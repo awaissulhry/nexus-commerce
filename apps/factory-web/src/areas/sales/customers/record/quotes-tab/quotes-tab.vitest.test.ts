@@ -258,7 +258,7 @@ describe('F-CQ-101: the words in both languages (before-order.json; no key left,
     }
     const it = createTranslator('it', messagesFor('it', ['before-order'])['before-order']!)
     expect(it('group.WAITING_CUSTOMER', { customer: 'Seed Racing' })).toBe('In attesa di Seed Racing')
-    expect(it('band.newQuoteShort')).toBe('Nuovo preventivo…')
+    expect(it('band.newQuoteShort')).toBe('Nuova offerta…')
   })
 })
 

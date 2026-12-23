@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { FastifyRequest } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -23,6 +24,7 @@ import { startHarness, type Answer, type Browser, type Harness } from '../../../
 import { useScanner } from '../../../platform/files/scan/service'
 import { officePutBackFile as officePutBackFamilyFile, officeRemoveFile as officeRemoveFamilyFile, refuseEndedRequestFile } from '../file-acts/acts' // s3-files
 import { FILE_ACT_REFUSALS } from '../file-acts/rules' // s3-files
+import { styleDraftOfRequest } from './style-draft'
 import { listOfficeRequests, officeRequestView } from './office'
 import { officeAnnounceFile, officeCompleteFile, officeDraftView, officeRemoveFile } from './office-drafts' // owr-s5-f1011; s3-files: + officeDraftView
 import { officeRequestPreviews } from './request-previews' // s2-request-files
@@ -227,6 +229,22 @@ describe('B-CP-072: a draft order’s files', { timeout: SLOW_TEST_TIMEOUT_MS },
     const audits = await admin<{ actorId: string }>(`SELECT "actorId" FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'portalOrdering.addDraftFile' AND "recordId" = $2 ORDER BY at`, [T, draft.id])
     expect(audits.map((row) => row.actorId)).toEqual([ids.aBuyer, ids.aDesigner, ids.aBuyer])
     expect((await admin(`SELECT 1 FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'portal_order_request.draft_changed' AND subject = $2`, [T, draft.id])).length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('a picture that is a reference (it has no category) goes onto a new design and onto the office’s style draft; a measurement sheet never', async () => {
+    const draft = await draftWithLine()
+    const picture = await upload('aBuyer', draft.id, 'REFERENCE', 'made-up-front.png', 'image/png', png('made-up front'), draft.lineId)
+    const sheet = await upload('aBuyer', draft.id, 'SHEET', 'made-up-sizes.png', 'image/png', png('made-up sizes'), draft.lineId)
+    expect(await admin('SELECT category::text AS category FROM "StoredFile" WHERE id = $1', [picture.id])).toEqual([{ category: null }])
+    const design = await ok('aBuyer', 'POST', '/portal/catalogue/designs', { name: 'Made-up jacket with a picture', kind: 'suit', pictureFileId: picture.id }, 201)
+    expect(design.pictureWords).toBeNull()
+    expect(await admin('SELECT f."originalName" AS name FROM "StyleImage" i JOIN "StoredFile" f ON f.id = i."fileId" WHERE i."styleId" = $1', [design.styleId])).toEqual([{ name: 'made-up-front.png' }])
+    expect((await call('aBuyer', 'POST', '/portal/catalogue/designs', { name: 'Made-up jacket of a sheet', kind: 'suit', pictureFileId: sheet.id })).status).toBe(400)
+    const [{ scale, version }] = (await admin<{ scale: string; version: number }>('SELECT s."sizeScaleId" AS scale, r.version FROM "Style" s, "PortalOrderRequest" r WHERE s.id = $1 AND r.id = $2', [G.style, draft.id])) as [{ scale: string; version: number }]
+    const office = officeWith(['orders.view', 'threads.read', 'files.read', 'files.upload', 'product.styles.view', 'product.styles.manage'])
+    const body = { version, code: 'MADE-UP-PIC-1', productType: 'JACKET' as const, sizeScaleId: scale, sizes: ['50'], baseSize: '50', ppeCategory: 'NOT_PPE' as const }
+    await expect(styleDraftOfRequest(h.app, office as unknown as FastifyRequest, draft.id, { ...body, fileIds: [sheet.id] })).rejects.toThrow('Pick logos or references of this draft')
+    expect((await styleDraftOfRequest(h.app, office as unknown as FastifyRequest, draft.id, { ...body, fileIds: [picture.id] })).files.notCarried).toEqual([])
   })
 
   it('the office reads them; a measurement sheet is named only with sales.measurements.view (else locked, no name)', async () => {

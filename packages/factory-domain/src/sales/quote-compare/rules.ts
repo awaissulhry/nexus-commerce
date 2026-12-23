@@ -76,7 +76,7 @@ export interface QuoteLineFacts {
   readonly colourwayId: string
   /** "BLK Black". */
   readonly colourway: string
-  /** "Rev 1" (the revision costed from), or null. */
+  /** "v1" (the revision costed from), or null. */
   readonly revision: string | null
   readonly description: string | null
   readonly note: string | null
@@ -190,7 +190,7 @@ export const LINE_FIELDS: readonly CompareField[] = [
   { id: 'section', label: 'Section' },
   { id: 'description', label: 'Text' },
   { id: 'note', label: 'Note' },
-  { id: 'revision', label: 'Revision' },
+  { id: 'revision', label: 'Version' },
   { id: 'deliveries', label: 'Delivery schedule' },
   { id: 'options', label: 'Options' },
   { id: 'quantity', label: 'Times' },

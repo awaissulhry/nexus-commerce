@@ -84,7 +84,7 @@ describe('one order, one row', () => {
     const rows = show({
       rows: [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED'), row('O8', 'CONFIRMED')],
       lacks: [lack('s2', 'O4', 'O5')],
-      items: [item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O5 · revision 1' })],
+      items: [item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O5 · version 1' })],
     })
     expect(rows.map((entry) => [said(entry.first), entry.then.map((need) => need.row!.id), entry.more.map(said)])).toEqual([
       ['lack', ['O4', 'O5'], []],
@@ -123,7 +123,7 @@ describe('one order, one row', () => {
   })
 
   it('d) an approval that is late, or a change with extra pieces, stands before a calm Print or Confirm', () => {
-    const late = item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O4 · revision 1' }, {}, 'HIGH')
+    const late = item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O4 · version 1' }, {}, 'HIGH')
     expect(heads(show({ rows: [row('O4', 'CONFIRMED')], items: [late] }))).toEqual([['APPROVAL_TASK', 0, ['print'], 0]])
     const extra = item('WORK_ORDER_CHANGE', { type: 'WorkOrder', id: 'w1', label: 'SEED-WO-1' }, { order: 'SEED-O4' }, 'HIGH')
     expect(heads(show({ rows: [row('O4', 'CONFIRMED')], items: [extra, late] }))).toEqual([['WORK_ORDER_CHANGE', 0, ['APPROVAL_TASK', 'print'], 1]])
@@ -141,7 +141,7 @@ describe('one order, one row', () => {
   it('a number that two companies use finds no order', () => {
     const twins = [row('O4', 'CONFIRMED'), row('O5', 'CONFIRMED', { number: 'SEED-O4' })]
     expect(numbersOf(twins).size).toBe(0)
-    expect(show({ rows: twins, items: [item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O4 · revision 1' })] })).toHaveLength(3)
+    expect(show({ rows: twins, items: [item('APPROVAL_TASK', { type: 'ApprovalTask', id: 't1', label: 'SEED-O4 · version 1' })] })).toHaveLength(3)
   })
 
   it('a confirm waits for no price: Confirm stays what the row shows', () => {

@@ -8,13 +8,13 @@ import { inLanguage } from '../threads/two-languages'
 
 /** "We changed your order": the question of a changed order, by its revision. */
 export const revisedQuestion = (revision: number, language: string | null): string =>
-  language === 'it' ? `Abbiamo cambiato il vostro ordine (revisione ${revision}). Accettate la nuova versione?` : `We changed your order (revision ${revision}). Do you accept the new version?`
+  language === 'it' ? `Abbiamo cambiato il vostro ordine (versione ${revision}). Accettate la nuova versione?` : `We changed your order (version ${revision}). Do you accept the new version?`
 
-const REVISED = /^(?:Abbiamo cambiato il vostro ordine \(revisione|We changed your order \(revision) (\d+)\)\./
+const REVISED = /^(?:Abbiamo cambiato il vostro ordine \((?:versione|revisione)|We changed your order \((?:version|revision)) (\d+)\)\./ // "revision": asked before the word was "version"
 
 export function questionIn(asked: string, locale: 'it' | 'en'): string {
   const question = inLanguage(asked, locale)
   if (question === priceQuestion('it') || question === priceQuestion('en')) return priceQuestion(locale)
   const revision = REVISED.exec(question)?.[1]
-  return revision !== undefined && [revisedQuestion(Number(revision), 'it'), revisedQuestion(Number(revision), 'en')].includes(question) ? revisedQuestion(Number(revision), locale) : question
+  return revision !== undefined && [revisedQuestion(Number(revision), 'it'), revisedQuestion(Number(revision), 'en')].includes(question.replace(/\(revision(e?) /, '(version$1 ')) ? revisedQuestion(Number(revision), locale) : question
 }

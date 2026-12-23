@@ -76,7 +76,7 @@ async function makeOne(caller: CommandCaller, input: { readonly styleId: string;
       const taken = await tx.labelTemplate.findMany({ where: { code }, select: { revision: true, status: true, styleId: true }, orderBy: { revision: 'desc' } })
       if (taken.some((row) => row.styleId !== style.id)) throw new ConflictError(`Label ${code} exists already for another product: make this product's label in Compliance › Labels & marking.`)
       const draft = taken.find((row) => row.status === 'DRAFT')
-      if (draft) throw new ConflictError(`Label ${code} revision ${draft.revision} is started already: finish it in Compliance › Labels & marking.`)
+      if (draft) throw new ConflictError(`Label ${code} version ${draft.revision} is started already: finish it in Compliance › Labels & marking.`)
       const fromFacts = own ? null : await standardContent(tx, fresh, input.companyId ?? null, languages.chosen ?? languages.print)
       if (fromFacts?.coloursDiffer) {
         const message = `The fibres of ${fresh.code} are not the same in every colour, and one label names them for all: make its labels by hand in Compliance › Labels & marking.`

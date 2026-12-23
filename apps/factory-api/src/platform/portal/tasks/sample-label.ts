@@ -32,14 +32,15 @@ export async function ordersOfRounds(client: Client, partyId: string, roundIds: 
   if (roundIds.length === 0) return new Map()
   const gates = await client.orderGate.findMany({
     where: { sampleRoundId: { in: [...roundIds] }, salesOrder: { partyId, status: { not: 'CANCELLED' } } },
-    select: { sampleRoundId: true, passedAt: true, overriddenAt: true, salesOrder: { select: { id: true, customerSeq: true } } },
+    select: { sampleRoundId: true, passedAt: true, overriddenAt: true, salesOrder: { select: { id: true, customerSeq: true, status: true } } },
     orderBy: [{ salesOrder: { createdAt: 'asc' } }, { salesOrderId: 'asc' }],
   })
   const out = new Map<string, { id: string; customerSeq: number | null; waits: boolean }>()
   for (const gate of gates) {
-    const waits = gate.passedAt === null && gate.overriddenAt === null
+    // A closed order waits for nothing any more (sales/orders/waits.ts says none for it).
+    const waits = gate.passedAt === null && gate.overriddenAt === null && gate.salesOrder.status !== 'CLOSED'
     const known = gate.sampleRoundId ? out.get(gate.sampleRoundId) : undefined
-    if (gate.sampleRoundId && (!known || (waits && !known.waits))) out.set(gate.sampleRoundId, { ...gate.salesOrder, waits })
+    if (gate.sampleRoundId && (!known || (waits && !known.waits))) out.set(gate.sampleRoundId, { id: gate.salesOrder.id, customerSeq: gate.salesOrder.customerSeq, waits })
   }
   return out
 }

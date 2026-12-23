@@ -8,12 +8,12 @@ import { definePermissions } from '../../auth/permissions/registry'
  * or scale (no company) is written only by a grant that reaches every company.
  */
 export const PRODUCT_STYLES_DEFINITIONS = definePermissions('product', {
-  'styles.view': { risk: 'read', description: 'See the styles: their colourways, size range, colour x size SKUs and barcodes, revisions, and the size scales.' },
-  'styles.manage': { risk: 'write', description: 'Create and edit styles, their colourways, size range and SKUs, start a revision, archive and reactivate them; keep the size scales.' },
+  'styles.view': { risk: 'read', description: 'See the styles: their colourways, size range, colour x size SKUs and barcodes, versions, and the size scales.' },
+  'styles.manage': { risk: 'write', description: 'Create and edit styles, their colourways, size range and SKUs, start a version, archive and reactivate them; keep the size scales.' },
   // owr-s4-eb (BLOCKS.md E12; the Owner 2026-12-04: everything in manufacturing may be overridden).
   'styles.editRule.override': {
     risk: 'write',
-    description: 'With a reason, kept in the audit: change a style, start or copy its revision past its edit rule ("only through a change order", "blocked").',
+    description: 'With a reason, kept in the audit: change a style, start or copy its version past its edit rule ("only through a change order", "blocked").',
   },
 })
 

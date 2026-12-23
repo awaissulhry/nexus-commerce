@@ -74,7 +74,7 @@
     "onHold": "In blocco",
     "since": "Dal {date}, da {by}",
     "sinceSystem": "Dal {date}, da un controllo del fido",
-    "holdStops": "I nuovi ordini attendono; gli ordini in corso si spediscono; i nuovi preventivi mostrano un avviso.",
+    "holdStops": "I nuovi ordini attendono; gli ordini in corso si spediscono; le nuove offerte mostrano un avviso.",
     "openHold": "Apri il blocco"
   },
   "team": {
@@ -99,10 +99,10 @@
     "release": "Togli il blocco",
     "noWhy": "Nessun motivo indicato",
     "stops": "Finché un blocco è in vigore, i nuovi ordini di questo cliente attendono lo sblocco. Gli ordini in corso proseguono e si spediscono.",
-    "waiting_one": "{count} preventivo accettato attende il suo ordine",
-    "waiting_other": "{count} preventivi accettati attendono il loro ordine",
-    "quoteRev": "{number} rev. {revision}",
-    "waitingHint": "Dopo lo sblocco, crea l’ordine dal preventivo (Vendite › Ordini).",
+    "waiting_one": "{count} offerta accettata attende il suo ordine",
+    "waiting_other": "{count} offerte accettate attendono il loro ordine",
+    "quoteRev": "{number} v{revision}",
+    "waitingHint": "Dopo lo sblocco, crea l’ordine dall’offerta (Vendite › Ordini).",
     "history": "Blocchi tolti",
     "system": "il sistema",
     "dialog": {
@@ -197,7 +197,7 @@
     "OTHER": "Altro"
   },
   "stage": {
-    "QUOTE": "il preventivo",
+    "QUOTE": "l'offerta",
     "ORDER": "l’ordine",
     "PACKING": "la schermata di prelievo e imballo",
     "SHIPMENT": "la checklist di spedizione",
@@ -254,7 +254,7 @@
     "LEGAL_DUTY": "GDPR art. 6(1)(c)"
   },
   "basisWhy": {
-    "CONTRACT": "Servono i dati per preventivare, consegnare e fatturare ciò che ordinano.",
+    "CONTRACT": "Servono i dati per fare offerte, consegnare e fatturare ciò che ordinano.",
     "CONSENT": "La persona ha acconsentito: indica quando e come.",
     "LEGITIMATE_INTEREST": "Il nostro interesse a restare in contatto, bilanciato con i diritti della persona.",
     "LEGAL_DUTY": "Una legge ci obbliga a conservarli (fatture, registri fiscali)."
@@ -268,7 +268,7 @@
   },
   "copy": {
     "title": "Copia dei dati di {name}",
-    "body": "Tutto ciò che teniamo sulla persona (GDPR art. 15): i suoi dati, perché li teniamo, preventivi, richieste, resi, reclami, mail, messaggi, link, profili di misura e utenti del portale. La copia viene registrata.",
+    "body": "Tutto ciò che teniamo sulla persona (GDPR art. 15): i suoi dati, perché li teniamo, offerte, richieste, resi, reclami, mail, messaggi, link, profili di misura e utenti del portale. La copia viene registrata.",
     "words": "Cosa ha chiesto la persona e come",
     "wordsHint": "Senza i suoi dati: “Richiesta per mail il 3 nov.”",
     "confirm": "Crea la copia",
@@ -287,7 +287,7 @@
     "passOn": "Scarica la copia e mandala alla persona attraverso il canale con cui l’ha chiesta.",
     "download": "Scarica la copia",
     "fileName": "copia-dati-{date}.json",
-    "quotes": "Preventivi",
+    "quotes": "Offerte",
     "inquiries": "Richieste",
     "returns": "Resi",
     "complaints": "Reclami",
@@ -303,7 +303,7 @@
     "title": "Cancella {name}",
     "forGood": "Non si può annullare.",
     "blanks": "Nome, e-mail e telefono vengono cancellati per sempre e il contatto archiviato come “Contatto cancellato”.",
-    "keeps": "Resta ciò che la legge richiede: preventivi, ordini, DDT e fatture tengono le proprie copie; il registro delle modifiche tiene ciò che ha registrato.",
+    "keeps": "Resta ciò che la legge richiede: offerte, ordini, DDT e fatture tengono le proprie copie; il registro delle modifiche tiene ciò che ha registrato.",
     "words": "Cosa ha chiesto la persona e come",
     "wordsHint": "Senza i suoi dati: “Cancellazione chiesta per lettera il 3 nov.”",
     "code": "Prima della cancellazione viene chiesto un nuovo codice dall’app di autenticazione.",

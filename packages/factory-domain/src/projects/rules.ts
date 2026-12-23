@@ -192,7 +192,7 @@ export const PROJECT_REFUSALS = Object.freeze({
     en: 'This season is not a season of the project’s company.',
   },
   LINK_TYPE: {
-    it: 'Un progetto collega modelli, giri campione, preventivi, ordini, ordini d’acquisto e di lavorazione, modifiche, certificati, richieste, spedizioni e profili di misura.',
+    it: 'Un progetto collega modelli, giri campione, offerte, ordini, ordini d’acquisto e di lavorazione, modifiche, certificati, richieste, spedizioni e profili di misura.',
     en: 'A project links styles, sample rounds, quotes, orders, purchase and subcontract orders, changes, certificates, requests, shipments and measurement profiles.',
   },
   LINK_COMPANY: {

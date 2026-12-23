@@ -553,6 +553,8 @@ const waiveBody = input({
   version,
   /** Why the customer need not pay it in advance. */
   reason: z.string().trim().min(3).max(500),
+  /** Who asks the money now: the steps that are left (as before the choice), or the invoice of the goods. */
+  rest: z.enum(['STEPS', 'INVOICE']).optional(),
 })
 const waiveAnswer = output({ ...scheduleFields, waived: output({ milestoneIds: z.array(id()), depositRequestId: id().nullable() }) })
 

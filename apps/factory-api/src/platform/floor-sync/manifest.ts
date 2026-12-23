@@ -1,4 +1,4 @@
-import { defineManifest } from '../../core/manifest'
+import { defineManifest, PUBLIC } from '../../core/manifest'
 
 /**
  * The floor sync's routes (B-W0-30; PLT-237, PLT-239, PLT-240, PLT-189): the tablet sends its queue, reads and discards
@@ -9,6 +9,8 @@ import { defineManifest } from '../../core/manifest'
 export const manifest = defineManifest({
   // Urgent: the tablet's queue brings its calls for help and its reports.
   'POST /floor/sync': { audiences: ['floor'], permission: 'floor.work', scope: 'site', urgent: true },
+  // A report of an accident while nobody is signed in: the enrolled device alone (its token, ./device-report.ts). Only this kind, of its own site.
+  'POST /floor/sync/device': { audiences: PUBLIC, permission: PUBLIC, scope: 'none', urgent: true },
   'GET /floor/sync': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'POST /floor/sync/refused/:refusedId/discard': { audiences: ['floor'], permission: 'floor.work', scope: 'site' },
   'GET /floor-sync/refused': { audiences: ['office'], permission: 'floorsync.view', scope: 'record' },

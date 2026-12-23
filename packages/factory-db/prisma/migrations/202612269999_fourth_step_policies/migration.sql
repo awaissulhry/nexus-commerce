@@ -404,6 +404,15 @@ REVOKE ALL ON TABLE "public"."BankLine" FROM PUBLIC, "factory_floor_runtime", "f
 GRANT SELECT, INSERT ON TABLE "public"."BankLine" TO "factory_runtime";
 CREATE POLICY "factory_runtime_select" ON "public"."BankLine" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 CREATE POLICY "factory_runtime_insert" ON "public"."BankLine" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+-- "public"."BankLineAside"
+ALTER TABLE "public"."BankLineAside" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "public"."BankLineAside" FORCE ROW LEVEL SECURITY;
+DO $$ DECLARE existing record; BEGIN FOR existing IN SELECT policyname FROM pg_policies WHERE schemaname = 'public' AND tablename = 'BankLineAside' LOOP EXECUTE format('DROP POLICY %I ON %I.%I', existing.policyname, 'public', 'BankLineAside'); END LOOP; END $$;
+REVOKE ALL ON TABLE "public"."BankLineAside" FROM PUBLIC, "factory_floor_runtime", "factory_partner_runtime", "factory_platform", "factory_runtime";
+GRANT SELECT, INSERT, UPDATE ON TABLE "public"."BankLineAside" TO "factory_runtime";
+CREATE POLICY "factory_runtime_select" ON "public"."BankLineAside" AS PERMISSIVE FOR SELECT TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_insert" ON "public"."BankLineAside" AS PERMISSIVE FOR INSERT TO "factory_runtime" WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
+CREATE POLICY "factory_runtime_update" ON "public"."BankLineAside" AS PERMISSIVE FOR UPDATE TO "factory_runtime" USING ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid) WITH CHECK ("tenantId" = NULLIF(current_setting('factory.tenant_id', true), '')::uuid);
 -- "public"."BankMatch"
 ALTER TABLE "public"."BankMatch" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "public"."BankMatch" FORCE ROW LEVEL SECURITY;

@@ -4,7 +4,8 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Check, FileText } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Input, Pill, Spinner } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Pill, Spinner } from '@nexus/ui/primitives'
+import { useUnitWords } from '../../../../../lib/record-sections/Kit'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayInstant, money, unitPrice } from '../../../_shared/model'
@@ -15,15 +16,19 @@ import type { ToPayRow } from '../api'
 export interface ToPayPanelActions {
   onClose?: () => void
   onRetry?: () => void
-  onYes?: () => void
+  /** `knows`: the first invoice of a supplier they added themself, and nobody else may say yes: they know them. */
+  onYes?: (knows: boolean) => void
   onTake?: (matchId: string, note: string) => void
   onNo?: (reason: string) => void
 }
 
 /** Why a yes waits, in this page's own words; another reason has the invoice's own. */
-const WAITS = ['DIFFERENCES', 'NOT_MATCHED', 'OWN_ACCEPTANCE', 'OWN_INVOICE', 'OWN_MAPPING', 'SECOND_APPROVER', 'WAITING_GOODS']
+const WAITS = ['DIFFERENCES', 'NOT_MATCHED', 'OWN_ACCEPTANCE', 'OWN_INVOICE', 'OWN_MAPPING', 'OWN_SUPPLIER', 'SECOND_APPROVER', 'WAITING_GOODS']
 const asOrdered = (match: InvoiceMatch): boolean => match.withinTolerance
 const number = (value: string | null): string => (value === null ? '—' : String(Number(value)))
+
+/** A few names, and how many more. */
+const namesOf = (names: readonly string[], locale: string): string => new Intl.ListFormat(locale, { type: 'disjunction' }).format(names.length > 3 ? [...names.slice(0, 3), `+${names.length - 3}`] : names)
 
 /** One supplier invoice beside its order: what was ordered, what came, what they ask; take a difference, say no, or say yes. Fetches nothing. */
 export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, actions }: { readonly prefix: string; readonly can: PayablesCan; readonly row: ToPayRow | null; readonly detail: { readonly value: SupplierInvoice | null; readonly problem: string | null }; readonly problem: readonly { readonly key: string; readonly params?: Record<string, string | number> }[] | null; readonly busy: string | null; readonly me: string | null; readonly actions?: ToPayPanelActions }) {
@@ -31,12 +36,15 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
   const f = useT('finance')
   const p = useT('finance-payables')
   const locale = useLocale()
+  const unit = useUnitWords()
   const [saysNo, setSaysNo] = useState(false)
   const [reason, setReason] = useState('')
   const invoice = detail.value
   const open = invoice?.status === 'RECEIVED'
-  const first = invoice?.approval.problems[0] ?? null
-  const wait = busy ? t('pay.busy') : first ? (WAITS.includes(first.code) ? t(`look.wait.${first.code}`) : p(refusalPhrase(first.code).key)) : null
+  const [knows, setKnows] = useState(false)
+  const first = invoice?.approval.problems.find((entry) => entry.code !== 'KNOW_SUPPLIER') ?? null
+  const mustKnow = open && !first && !!invoice?.approval.problems.length
+  const wait = busy ? t('pay.busy') : first ? (WAITS.includes(first.code) ? t(`look.wait.${first.code}`) : p(refusalPhrase(first.code).key)) : mustKnow && !knows ? t('look.wait.KNOW_SUPPLIER') : null
   return (
     <section className="fw-mtp-side" aria-label={t('look.title')}>
       <header className="fw-mtp-side-head">
@@ -77,7 +85,7 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
                   <div className="fw-mtp-line">
                     <span className="fw-mtp-who">
                       <b>{line.description}</b>
-                      <span className="fw-fin-hint">{[line.quantity ? `${number(line.quantity)} ${line.uom ?? ''}`.trim() : null, line.purchaseOrderLine?.orderNumber ?? line.subcontractOrder?.number ?? t('row.noOrder')].filter(Boolean).join(' · ')}</span>
+                      <span className="fw-fin-hint">{[line.quantity ? `${number(line.quantity)} ${unit(line.uom)}`.trim() : null, line.purchaseOrderLine?.orderNumber ?? line.subcontractOrder?.number ?? t('row.noOrder')].filter(Boolean).join(' · ')}</span>
                     </span>
                     {line.netAmount !== undefined && <b className="fw-mtp-amount">{money(line.netAmount, invoice.currency, locale)}</b>}
                   </div>
@@ -115,19 +123,21 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
       </div>
       {invoice && open && (
         <footer className="fw-mtp-side-foot">
+          {can.approve && mustKnow && !saysNo && <Checkbox className="fw-mtp-know" checked={knows} onChange={(event) => setKnows(event.target.checked)} label={t('look.knows', { name: invoice.supplier.name })} />}
           {can.manage && !saysNo && (
             <Button heldReason={busy ? t('pay.busy') : null} onClick={() => setSaysNo(true)}>
               {t('look.no')}
             </Button>
           )}
           {can.approve ? (
-            <Button variant="primary" heldReason={wait} aria-busy={busy === 'yes' || undefined} onClick={actions?.onYes}>
+            <Button variant="primary" heldReason={wait} aria-busy={busy === 'yes' || undefined} onClick={() => actions?.onYes?.(mustKnow)}>
               <Check size={14} aria-hidden /> {t('look.yes')}
             </Button>
           ) : (
-            <span className="fw-fin-hint">{t(invoice.registeredBy?.id === me ? 'look.askMine' : 'look.ask')}</span>
+            !invoice.approval.whose && <span className="fw-fin-hint">{t(invoice.registeredBy?.id === me ? 'look.askMine' : 'look.ask')}</span>
           )}
           {can.approve && wait && !busy && <span className="fw-fin-hint fw-mtp-wait">{wait}</span>}
+          {invoice.approval.whose && (!can.approve || !!first) && <span className="fw-fin-hint fw-mtp-wait">{invoice.approval.whose.length > 0 ? t('look.who', { names: namesOf(invoice.approval.whose, locale) }) : t('look.whoNobody')}</span>}
         </footer>
       )}
     </section>
@@ -138,6 +148,7 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
 function Beside({ match, currency, mayTake, busy, onTake }: { readonly match: InvoiceMatch; readonly currency: string; readonly mayTake: boolean; readonly busy: string | null; readonly onTake: (note: string) => void }) {
   const t = useT('finance-money')
   const locale = useLocale()
+  const unit = useUnitWords()
   const [note, setNote] = useState('')
   const difference = match.differenceAmount
   const same = asOrdered(match)
@@ -146,15 +157,15 @@ function Beside({ match, currency, mayTake, busy, onTake }: { readonly match: In
       <dl>
         <div>
           <dt>{t('look.ordered')}</dt>
-          <dd>{[match.orderedQuantity === null ? null : `${number(match.orderedQuantity)} ${match.unit}`, match.orderedUnitPrice === undefined ? null : t('look.at', { price: unitPrice(match.orderedUnitPrice, currency, locale) })].filter(Boolean).join(' ') || '—'}</dd>
+          <dd>{[match.orderedQuantity === null ? null : `${number(match.orderedQuantity)} ${unit(match.unit)}`, match.orderedUnitPrice === undefined ? null : t('look.at', { price: unitPrice(match.orderedUnitPrice, currency, locale) })].filter(Boolean).join(' ') || '—'}</dd>
         </div>
         <div>
           <dt>{t('look.came')}</dt>
-          <dd>{`${number(match.receivedQuantity)} ${match.unit}`}</dd>
+          <dd>{`${number(match.receivedQuantity)} ${unit(match.unit)}`}</dd>
         </div>
         <div>
           <dt>{t('look.asked')}</dt>
-          <dd>{[`${number(match.invoicedQuantity)} ${match.unit}`, match.invoicedUnitPrice === undefined ? null : t('look.at', { price: unitPrice(match.invoicedUnitPrice, currency, locale) })].filter(Boolean).join(' ')}</dd>
+          <dd>{[`${number(match.invoicedQuantity)} ${unit(match.unit)}`, match.invoicedUnitPrice === undefined ? null : t('look.at', { price: unitPrice(match.invoicedUnitPrice, currency, locale) })].filter(Boolean).join(' ')}</dd>
         </div>
       </dl>
       {same ? (

@@ -501,7 +501,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
   it('is frozen after the release: the API answers 409 before the database, which refuses any edit itself', async () => {
     const url = `/production/work-orders/${released.id}`
     expect((await refused('planner', 'PUT', `${url}/cells`, { cells: [{ salesOrderLineId: released.cells[0].salesOrderLineId, size: '50', quantity: 1 }] }, 409)).message).toMatch(/is RELEASED; its cells are frozen/)
-    expect((await refused('planner', 'PATCH', url, { styleRevisionId: newId() }, 409)).message).toBe(`Work order ${released.number} is RELEASED; its revision is frozen (a different specification is a new work order).`)
+    expect((await refused('planner', 'PATCH', url, { styleRevisionId: newId() }, 409)).message).toBe(`Work order ${released.number} is RELEASED; its version is frozen (a different specification is a new work order).`)
     expect((await release(released.id)).statusCode).toBe(409)
     await expect(asOffice((tx) => tx.workOrderSize.update({ where: { id: released.cells[0].id }, data: { quantity: 5 } }))).rejects.toThrow(/frozen/)
     await expect(asOffice((tx) => tx.workOrderMaterial.updateMany({ where: { workOrderId: released.id }, data: { quantity: '1' } }))).rejects.toThrow(/frozen/)
@@ -597,21 +597,21 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
 
   it('names a revision that is not released and its missing label template and routing', async () => {
     const revision2 = newId()
-    await asOffice((tx) => tx.styleRevision.create({ data: { id: revision2, styleId: A.style, revision: 2, status: 'DRAFT', changeNote: 'Made-up next revision.' }, select: { id: true } }))
+    await asOffice((tx) => tx.styleRevision.create({ data: { id: revision2, styleId: A.style, revision: 2, status: 'DRAFT', changeNote: 'Made-up next version.' }, select: { id: true } }))
     const { workOrder } = await draft([{ colour: 'BLK', sizes: { '52': 1 } }])
     const changed = await ok('planner', 'PATCH', `/production/work-orders/${workOrder.id}`, { styleRevisionId: revision2 })
     expect(changed.workOrder).toMatchObject({ revision: { id: revision2, revision: 2, status: 'DRAFT' }, labelTemplate: null, spec: { operations: [], materials: [] } })
     const error = (await release(workOrder.id)).json().error
-    expect(error.message).toBe(`Work order ${workOrder.number} cannot be released yet: 3 problem(s) to fix first (revision, label template, work centres).`)
+    expect(error.message).toBe(`Work order ${workOrder.number} cannot be released yet: 3 problem(s) to fix first (version, label template, work centres).`)
     expect(error.issues).toEqual([
-      { path: 'checks/REVISION/draft', message: "Revision 2 is DRAFT; a work order is released only with a RELEASED revision. The style's released revision now is 1: choose it on the work order." }, // owr-ov-b3 (B9): its own path
-      { path: 'checks/LABEL_TEMPLATE/none', message: 'Revision 2 names no garment label template: set one on the revision before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
-      { path: 'checks/WORK_CENTRES/none', message: "The revision's routing has no step: the floor would have nothing to scan." } /* owr-ov-bmig (B12): its own path */,
+      { path: 'checks/REVISION/draft', message: "Version 2 is DRAFT; a work order is released only with a RELEASED version. The style's released version now is 1: choose it on the work order." }, // owr-ov-b3 (B9): its own path
+      { path: 'checks/LABEL_TEMPLATE/none', message: 'Version 2 names no garment label template: set one on the version before it is released (Product › Labels).' }, // owr-ov-b2 (B10): its own path
+      { path: 'checks/WORK_CENTRES/none', message: "The version's routing has no step: the floor would have nothing to scan." } /* owr-ov-bmig (B12): its own path */,
     ])
     // The frozen spec against today's master: the draft's revision 2 against the released revision 1.
     const compare = await ok('viewer', 'GET', `/production/work-orders/${workOrder.id}/spec/compare`)
     expect(compare).toMatchObject({ revision: { revision: 2 }, master: { revision: { id: A.revision, revision: 1 } }, sameRevision: false, labelChanged: true })
-    expect(compare.summary[0]).toBe("The style's released revision is now 1; the work order keeps revision 2.")
+    expect(compare.summary[0]).toBe("The style's released version is now 1; the work order keeps version 2.")
     expect(compare.bom.added).toHaveLength(3)
     expect(compare.routing.added.map((step: Json) => step.code)).toEqual(['SEED-CUT-LEA', 'SEED-SEW-ASM', 'SEED-FIN-QC', 'SEED-PACK'])
     // Back to the released revision: releasable again.
@@ -635,7 +635,7 @@ describe('the release (MES-005, MES-076; A1 §2.5)', () => {
 
   it('compares the frozen spec with the master: nothing changed while its revision is still released', async () => {
     const compare = await ok('viewer', 'GET', `/production/work-orders/${released.id}/spec/compare`)
-    expect(compare).toMatchObject({ frozen: true, sameRevision: true, noMaster: false, labelChanged: false, summary: ["Revision 1 is still the style's released revision: nothing changed."], certificate: { state: 'OK' } })
+    expect(compare).toMatchObject({ frozen: true, sameRevision: true, noMaster: false, labelChanged: false, summary: ["Version 1 is still the style's released version: nothing changed."], certificate: { state: 'OK' } })
     expect(compare.bom).toMatchObject({ added: [], removed: [], changed: [], unchanged: 3 })
   })
 })

@@ -36,7 +36,7 @@ async function draftFilesOf(request: FastifyRequest, row: RequestRow, picked: re
   if (picked.length === 0) return []
   const lineIds = (await request.withClient((client) => readLines(client, [row.id]))).map((line) => line.id)
   const files = await request.withClient((client) =>
-    client.storedFile.findMany({ where: { AND: [draftFilesWhere([row.id], lineIds), { partyId: row.partyId, status: 'AVAILABLE', NOT: { category: 'MEASUREMENTS' } }] }, select: { id: true, originalName: true, visibility: true } }),
+    client.storedFile.findMany({ where: { AND: [draftFilesWhere([row.id], lineIds), { partyId: row.partyId, status: 'AVAILABLE', OR: [{ category: null }, { category: { not: 'MEASUREMENTS' } }] }] }, select: { id: true, originalName: true, visibility: true } }),
   )
   return picked.flatMap((fileId) => files.filter((file) => file.id === fileId)).map((file) => ({ id: file.id, originalName: file.originalName ?? '', visibility: [...file.visibility] as string[] }))
 }

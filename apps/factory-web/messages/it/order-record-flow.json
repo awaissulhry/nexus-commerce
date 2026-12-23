@@ -119,12 +119,12 @@
     "sizeReason": "La taglia chiesta, solo su questa riga.",
     "madeNotes": "Guarda questi punti",
     "madeRead": "OK",
-    "leftOutSize": "Riga {seq}: la taglia {size} non è più disponibile ed è rimasta fuori dal preventivo.",
-    "leftOut": "La riga {seq} è rimasta fuori dal preventivo: aggiungila lì.",
+    "leftOutSize": "Riga {seq}: la taglia {size} non è più disponibile ed è rimasta fuori dall'offerta.",
+    "leftOut": "La riga {seq} è rimasta fuori dall'offerta: aggiungila lì.",
     "usual": "Il nostro tempo solito: {days} giorni, dagli ultimi {count} ordini.",
     "usualCustomer": "Il tempo solito per questo cliente: {days} giorni, dagli ultimi {count} ordini.",
     "laterThanWanted": "Il nostro giorno solito è più tardi.",
-    "asQuote": "Come preventivo",
+    "asQuote": "Come offerta",
     "backLater": "Si annulla anche dopo: menu, Annulla un passo…",
     "allAnswered": "Tutto risposto",
     "toAnswer_one": "{count} cosa a cui rispondere",
@@ -592,7 +592,7 @@
     "lines": {
       "designerReads": "Tu leggi le righe. Le modificano le vendite.",
       "noCharge": "Nessun costo extra.",
-      "chargesInfo": "I costi extra di questo ordine: sviluppo, campioni, attrezzature. Un costo cambia dal preventivo.",
+      "chargesInfo": "I costi extra di questo ordine: sviluppo, campioni, attrezzature. Un costo cambia dall'offerta.",
       "totalsInfo": "I capi di questo ordine; gli importi per chi può vedere i prezzi."
     },
     "next": {
@@ -781,6 +781,7 @@
         "all": "Un solo piano: tutto con l’ordine.",
         "none": "Un solo piano: tutto {when}. Nessun acconto.",
         "split": "Un solo piano: {pct} % con l’ordine, il resto {when}.",
+        "waits": "Un solo piano: arriva con il prezzo.",
         "when": {
           "BEFORE_SHIPPING": "prima della spedizione",
           "ON_DELIVERY": "alla consegna",
@@ -810,6 +811,7 @@
         "paid": "Pagato",
         "still": "Ancora da pagare",
         "set": "Fissato",
+        "priceMissing": "Manca ancora",
         "issued": "Emessa",
         "notYet": "Non ancora",
         "paidIs": {
@@ -1122,7 +1124,7 @@
       "theirNumber": "Il loro numero",
       "goesTo": "Va a",
       "madeFrom": "Nato da",
-      "quote": "Preventivo {number}",
+      "quote": "Offerta {number}",
       "office": "Scritto dall’ufficio",
       "more": "Altri dati e collegamenti",
       "portal": "Inviato dal portale da {name}"

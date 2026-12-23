@@ -338,7 +338,7 @@ async function checkConcern(client: FactoryClient | CommandTx, companyId: string
   const style = await client.style.findUnique({ where: { id: concern.styleId }, select: { companyId: true } })
   if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: `${at}/styleId`, message: 'Not a style of this company.' })
   if (concern.styleRevisionId && !(await client.styleRevision.findFirst({ where: { id: concern.styleRevisionId, styleId: concern.styleId }, select: { id: true } }))) {
-    problems.push({ path: `${at}/styleRevisionId`, message: 'Not a revision of this style.' })
+    problems.push({ path: `${at}/styleRevisionId`, message: 'Not a version of this style.' })
   }
   if (concern.lotIds.length) {
     const found = new Set((await client.lot.findMany({ where: { id: { in: [...concern.lotIds] }, companyId }, select: { id: true } })).map((lot) => lot.id))

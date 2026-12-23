@@ -36,7 +36,7 @@
     },
     "change": {
       "title": "Chiedete una modifica alla fabbrica",
-      "info": "Dite alla fabbrica cosa cambiare in questo design. La fabbrica risponde con una nuova revisione.",
+      "info": "Dite alla fabbrica cosa cambiare in questo design. La fabbrica risponde con una nuova versione.",
       "none": "Nessuna modifica è chiesta.",
       "field": "Cosa deve cambiare?",
       "placeholder": "Per esempio: un collo più largo",
@@ -103,7 +103,7 @@
       "title": "Tabella taglie",
       "answer": "Le misure finite di ogni taglia, in millimetri.",
       "point": "Punto",
-      "info": "Dalla revisione rilasciata del prodotto. Qui non c'è niente da scrivere."
+      "info": "Dalla versione rilasciata del prodotto. Qui non c'è niente da scrivere."
     },
     "howTo": {
       "title": "Come misurare",

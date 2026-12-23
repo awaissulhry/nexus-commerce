@@ -147,7 +147,7 @@
     "none": "Non ancora deciso"
   },
   "document": {
-    "QUOTE": "Preventivo",
+    "QUOTE": "Offerta",
     "ORDER": "Ordine",
     "WORK_ORDER": "Ordine di lavoro"
   },
@@ -469,8 +469,8 @@
   "impact": {
     "nothingMade": "Ancora niente prodotto",
     "made": "{cut} cesti tagliati ({cutPieces} pezzi), {worked} lavorati ({workedPieces} pezzi)",
-    "driftFailed": "Non è stato possibile leggere preventivi e ordini aperti",
-    "noDrift": "Nessun preventivo o ordine aperto è su una versione più vecchia.",
+    "driftFailed": "Non è stato possibile leggere offerte e ordini aperti",
+    "noDrift": "Nessuna offerta o ordine aperto è su una versione più vecchia.",
     "held": "Non nel tuo ruolo: {kinds}",
     "revisionMove": "Versione {from}, ora {to}",
     "same": "La stessa scheda",
@@ -486,12 +486,12 @@
     "noWorkOrders": "Nessun ordine di lavoro aperto di questo prodotto.",
     "notAssessed": "Non ancora valutato",
     "dispositionOf": "Cosa succede a {number}",
-    "drift": "Preventivi e ordini aperti su versioni più vecchie",
+    "drift": "Offerte e ordini aperti su versioni più vecchie",
     "requestNone": "Nulla di aperto usa i prodotti coinvolti: la richiesta non indica un ordine di lavoro.",
     "workOrder": "Ordine di lavoro",
     "alreadyMade": "Già prodotto",
     "requestHint": "L’ordine di modifica che la porta dice cosa succede a ogni lavoro in corso.",
-    "intro": "Cosa fa ogni ordine di lavoro aperto del prodotto quando la modifica è rilasciata, e i preventivi e ordini ancora su una versione più vecchia."
+    "intro": "Cosa fa ogni ordine di lavoro aperto del prodotto quando la modifica è rilasciata, e le offerte e ordini ancora su una versione più vecchia."
   },
   "smvSource": {
     "TIME_STUDY": "Rilevazione tempi",

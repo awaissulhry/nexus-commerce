@@ -39,7 +39,7 @@ interface Facts {
 async function readFacts(db: Reader, styleId: string, revisionId: string): Promise<Facts> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, name: true, companyId: true, status: true, ppeCategory: true, brandPartyId: true } })
   const revision = await db.styleRevision.findUnique({ where: { id: revisionId }, select: { id: true, styleId: true, revision: true, status: true, version: true, labelTemplateId: true } })
-  if (!style || !revision || revision.styleId !== styleId) throw new NotFoundError('Revision not found.')
+  if (!style || !revision || revision.styleId !== styleId) throw new NotFoundError('Version not found.')
   const brand = style.brandPartyId ? await db.party.findUnique({ where: { id: style.brandPartyId }, select: { id: true, legalName: true, tradeName: true } }) : null
   // The brand's ACTIVE set of the style's company; a tenant-wide style: the brand's only ACTIVE set (several: none, in words).
   const sets = style.brandPartyId

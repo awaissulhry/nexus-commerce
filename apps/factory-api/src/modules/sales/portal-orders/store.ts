@@ -4,7 +4,7 @@ import type { CommandTx } from '../../../core/command'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { ProductionShareLevel } from '@nexus/factory-domain/production-brand/levels'
-import type { PromiseMove } from '@nexus/factory-domain/sales/portal-orders/promise'
+import { saidPromises, type PromiseEvent, type SaidPromises } from '@nexus/factory-domain/sales/portal-orders/promise'
 // B-OP-044 (order page N6, lines-derived): a shipment's orders are its lines' orders.
 import { orderIdsOfShipments, shipmentsOfOrdersWhere } from '../../shipping/shipments/orders-of'
 // pg-fx4: a sent draft's pieces by the od- lane's ONE rule, over its own partner reads of the lines and their people.
@@ -344,44 +344,50 @@ interface StatusAudit {
 export interface OrderHistory {
   /** The first time the order reached each status (the office's moves and the system's). */
   readonly reached: ReadonlyMap<string, Date>
-  readonly moves: readonly PromiseMove[]
+  /** Its states and the moves of its day, as they came (./store promiseSaidOf: what of them the customer was told). */
+  readonly events: readonly PromiseEvent[]
+}
+
+interface HistoryRow {
+  readonly at: Date
+  readonly action: string
+  readonly after: unknown
+  readonly reason: string | null
+}
+
+const eventsOfRow = (row: HistoryRow): PromiseEvent[] => {
+  const after = (row.after ?? {}) as StatusAudit
+  return [
+    ...(typeof after.status === 'string' ? [{ at: row.at, status: after.status }] : []),
+    ...(row.action === 'orders.changePromise' && typeof after.promiseDate === 'string'
+      ? [{ at: row.at, move: { at: row.at, from: typeof after.previous === 'string' ? after.previous : null, to: after.promiseDate, lineIds: Array.isArray(after.lineIds) ? after.lineIds.filter((id): id is string => typeof id === 'string') : [], reason: row.reason } }]
+      : []),
+  ]
 }
 
 /** The order's audit rows read for the customer: when each status was first reached, and the promise moves. */
-export async function orderHistory(db: Reader, orderId: string): Promise<OrderHistory> {
+export async function orderHistory(db: Pick<Reader, 'auditLog'>, orderId: string): Promise<OrderHistory> {
   const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: orderId }, select: { at: true, action: true, after: true, reason: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+  const events = rows.flatMap(eventsOfRow)
   const reached = new Map<string, Date>()
-  const moves: PromiseMove[] = []
-  for (const row of rows) {
-    const after = (row.after ?? {}) as StatusAudit
-    if (typeof after.status === 'string' && !reached.has(after.status)) reached.set(after.status, row.at)
-    if (row.action === 'orders.changePromise' && typeof after.promiseDate === 'string') {
-      moves.push({
-        at: row.at,
-        from: typeof after.previous === 'string' ? after.previous : null,
-        to: after.promiseDate,
-        lineIds: Array.isArray(after.lineIds) ? after.lineIds.filter((id): id is string => typeof id === 'string') : [],
-        reason: row.reason,
-      })
-    }
-  }
-  return { reached, moves }
+  for (const event of events) if ('status' in event && !reached.has(event.status)) reached.set(event.status, event.at)
+  return { reached, events }
 }
 
-/** The moves of a day that the customer had been told: none before our yes (an order that never waited for one: all). */
-export function movesSaid(status: string, history: OrderHistory): readonly PromiseMove[] {
-  if (status === 'PENDING_APPROVAL') return []
-  const yes = history.reached.has('PENDING_APPROVAL') ? history.reached.get('CONFIRMED') : undefined
-  return yes ? history.moves.filter((move) => move.at >= yes) : history.moves
-}
+type Promised = { readonly status: string; readonly promiseDate: Date | null; readonly originalPromiseDate: Date | null }
 
-/** When each of these orders' promise last moved (the list's "Date moved"). */
-export async function lastPromiseMoves(db: Reader, orderIds: readonly string[], since: Date): Promise<Map<string, Date>> {
-  if (orderIds.length === 0) return new Map()
-  const rows = await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: { in: [...orderIds] }, action: 'orders.changePromise', at: { gte: since } }, select: { recordId: true, at: true } })
-  const last = new Map<string, Date>()
-  for (const row of rows) if (!last.has(row.recordId) || last.get(row.recordId)! < row.at) last.set(row.recordId, row.at)
-  return last
+/** The first day the customer was told and the changes of a day it had been told (the ONE rule, factory-domain saidPromises); none while the order waits for our yes. */
+export const promiseSaidOf = (order: Promised, history: Pick<OrderHistory, 'events'>): SaidPromises =>
+  order.status === 'PENDING_APPROVAL' ? { first: null, moves: [] } : saidPromises(history.events, dayOrNull(order.promiseDate), dayOrNull(order.originalPromiseDate))
+
+/** The same for the rows of a list: only the orders whose day ever moved need their history read. */
+export async function promisesSaid(db: Reader, orders: readonly (Promised & { readonly id: string })[]): Promise<(order: Promised & { readonly id: string }) => SaidPromises> {
+  const ids = orders.filter((order) => order.status !== 'PENDING_APPROVAL').map((order) => order.id)
+  const moved = ids.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: { in: ids }, action: 'orders.changePromise' }, distinct: ['recordId'], select: { recordId: true } })
+  const rows = moved.length === 0 ? [] : await db.auditLog.findMany({ where: { recordType: 'SalesOrder', recordId: { in: moved.map((row) => row.recordId) } }, select: { recordId: true, at: true, action: true, after: true, reason: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+  const events = new Map<string, PromiseEvent[]>()
+  for (const row of rows) events.set(row.recordId, [...(events.get(row.recordId) ?? []), ...eventsOfRow(row)])
+  return (order) => promiseSaidOf(order, { events: events.get(order.id) ?? [] })
 }
 
 /** The first work order released for the order's lines (production started), when the audit has no move for it. */

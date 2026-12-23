@@ -39,9 +39,9 @@ describe('the /design/ds-product-parts lab', () => {
 
   it('the Italian page shows no DS English', () => {
     const html = render('it', {})
-    for (const word of ['Rev 3 a confronto con Rev 4', 'Usa come nota di modifica', 'Assente in Rev 3', 'Un preventivo va approvato quando il margine è sotto 20 %', 'Almeno una (O)', 'Aggiungi una condizione', 'Riempi dalla taglia base…', 'Nessuna zona scelta', 'Difetti per zona negli ultimi 30 giorni', 'Impatto (livello 2)'])
+    for (const word of ['Versione 3 a confronto con Versione 4', 'Usa come nota di modifica', 'Assente in Versione 3', 'Un&#x27;offerta va approvata quando il margine è sotto 20 %', 'Almeno una (O)', 'Aggiungi una condizione', 'Riempi dalla taglia base…', 'Nessuna zona scelta', 'Difetti per zona negli ultimi 30 giorni', 'Impatto (livello 2)'])
       expect(html).toContain(word)
-    expect(html).not.toMatch(/compared with|Use as change note|Not in Rev|is under|Any of them|Add a condition|No zone picked|Marked zones|Jacket, front/)
+    expect(html).not.toMatch(/compared with|Use as change note|Not in Version|is under|Any of them|Add a condition|No zone picked|Marked zones|Jacket, front/)
   })
 
   it('each held state says why', () => {
@@ -54,7 +54,7 @@ describe('the /design/ds-product-parts lab', () => {
     expect(read).toContain('Read-only: the rule is used by 3 open quotes.')
     expect(read).not.toContain('<select')
     expect(render('en', caseModel('rule-options'))).toContain('When the option is Perforation and made to measure is no — the thermal liner is excluded (block)')
-    expect(render('en', caseModel('sizes-released'))).toContain('Rev 3 is released and frozen.')
+    expect(render('en', caseModel('sizes-released'))).toContain('Version 3 is released and frozen.')
     expect(render('en', caseModel('zones-held'))).toContain('Signed: it no longer changes.')
     expect(render('en', caseModel('zones-heat'))).toContain('Defects by zone in the last 30 days')
   })

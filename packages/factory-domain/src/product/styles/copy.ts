@@ -102,13 +102,13 @@ export function offerReasonWords(part: CopyPart, reason: OfferReason): string {
     case 'NOT_MADE_TO_MEASURE':
       return `${reason.style} is not made to measure.`
     case 'NO_REVISION':
-      return `${reason.style} has no revision yet.`
+      return `${reason.style} has no version yet.`
     case 'NO_BOM_LINES':
-      return `Revision ${reason.revision} has no BOM lines.`
+      return `Version ${reason.revision} has no BOM lines.`
     case 'NO_ROUTING_STEPS':
-      return `Revision ${reason.revision} has no routing steps.`
+      return `Version ${reason.revision} has no routing steps.`
     case 'NO_LABEL':
-      return `Revision ${reason.revision} has no garment label.`
+      return `Version ${reason.revision} has no garment label.`
     case 'OWN_LABEL':
       return `${label} is ${reason.style}'s own label: make one for the copy in Compliance.`
     case 'LABEL_RETIRED':
@@ -156,7 +156,7 @@ export function copyNoteWords(note: CopyNote): string {
     case 'BOM_LINES_LEFT_OUT':
       return `${note.count} BOM line(s) of colourways left out are not copied.`
     case 'PICTURES_LEFT_OUT':
-      return `${note.count} picture(s) of another revision or of a colourway left out are not copied.`
+      return `${note.count} picture(s) of another version or of a colourway left out are not copied.`
   }
 }
 
@@ -249,4 +249,4 @@ export function copyRoutingSteps(steps: readonly StepData[], subcontracts: Reado
 
 /** The copy's first revision's change note. */
 export const copyNote = (source: { readonly code: string }, revision: { readonly revision: number } | null, typed?: string): string =>
-  typed ?? (revision ? `Copied from ${source.code} revision ${revision.revision}.` : `Copied from ${source.code}.`)
+  typed ?? (revision ? `Copied from ${source.code} version ${revision.revision}.` : `Copied from ${source.code}.`)

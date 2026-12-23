@@ -68,7 +68,7 @@ export const designScreen = defineDesignScreen<SupplierCaseBuilder>({
   view: SupplierCase,
   cases: [
     { id: 'lines', label: 'Lines', model: recordCase(OPEN, 'lines'), note: 'Every line in the supplier’s terms: their code first, our description, colour, the leather facts (grade, thickness, one dye batch, ± area, hides), the Cr VI report; no price.' },
-    { id: 'lines-revised', label: 'Lines of version 2 (What changed open)', model: recordCase(REVISED, 'lines', () => ({ changesOpen: true })), note: 'Open by itself on the first visit after a revision; “was 1.200 ft²” beside a changed value.' },
+    { id: 'lines-revised', label: 'Lines of version 2 (What changed open)', model: recordCase(REVISED, 'lines', () => ({ changesOpen: true })), note: 'Open by itself on the first visit after a version; “was 1.200 ft²” beside a changed value.' },
     { id: 'lines-confirmed', label: 'Lines of a confirmed order, part received', model: recordCase(confirmedPage(), 'lines') },
     { id: 'confirm', label: 'Confirm or propose', model: recordCase(OPEN, 'confirm'), note: 'Confirm all as asked in one tap, or a line’s Change (the DS sheet: other date or quantity, two deliveries, cannot deliver, a substitute from the articles offered or in words, a change that needs the buyer’s yes).' },
     { id: 'confirm-answered', label: 'An answer line by line, ready to send', model: recordCase(OPEN, 'confirm', () => ({ draft: { answers: ANSWERS, supplierRef: 'CP-OC-401', note: '' } })), note: '“1 line as asked · 1 later date · 1 substitute”: the line as asked is confirmed at once, the changes wait for the buyer.' },

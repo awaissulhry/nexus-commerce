@@ -122,7 +122,7 @@ async function unitFacts(tx: CommandTx, input: { readonly styleId: string; reado
   }
   const latest = (await latestOf(tx, input.profile))!
   if (latest.id !== input.profile.id) {
-    const message = `Revision ${input.profile.revision} of ${input.profile.riderName}'s ${input.profile.garmentType} measures is not the newest (revision ${latest.revision} is): use the newest.`
+    const message = `Version ${input.profile.revision} of ${input.profile.riderName}'s ${input.profile.garmentType} measures is not the newest (version ${latest.revision} is): use the newest.`
     throw new DomainError('conflict', message, [{ path: `${at}/measurementProfileId`, message }])
   }
   if (input.baseSize && !style.sizes.includes(input.baseSize)) throw invalid([{ path: `${at}/baseSize`, message: `${input.baseSize} is not a size of ${style.code}'s range (${style.sizes.join(', ') || 'none'}).` }])
@@ -271,7 +271,7 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     if (line.kind !== 'MADE_TO_MEASURE' || !line.measurementProfileId) throw new InvalidStateError('This line is not a made-to-measure unit: change it as a size-grid line.')
     const was = (await profileOf(tx, line.measurementProfileId))!
     const next = profile ?? was
-    if (profile && (profile.riderName !== was.riderName || profile.garmentType !== was.garmentType)) throw invalid([{ path: 'body/measurementProfileId', message: `A revision of ${was.riderName}'s ${was.garmentType} measures: another rider or garment is another unit.` }])
+    if (profile && (profile.riderName !== was.riderName || profile.garmentType !== was.garmentType)) throw invalid([{ path: 'body/measurementProfileId', message: `A version of ${was.riderName}'s ${was.garmentType} measures: another rider or garment is another unit.` }])
     // owr-s4-ov4b/ov6a (BLOCKS A20 on the unit): as the add.
     const wanted = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: [] }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
@@ -347,7 +347,7 @@ export async function quoteUnits(caller: CommandCaller, quoteId: string) {
   return caller.withClient(async (db) => {
     const version = await readCurrentVersion(db, quote)
     const lines = await db.quoteLine.findMany({ where: { versionId: version.id, kind: 'MADE_TO_MEASURE' }, select: { id: true, seq: true, styleId: true, colourwayId: true, measurementProfileId: true, baseSize: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
-    return { made: { kind: 'QUOTE' as const, id: quote.id, number: version.revision > 1 ? `${quote.number} rev ${version.revision}` : quote.number, status: version.status as string, waitsForReview: false, units: await unitViews(db, 'QUOTE', lines) } }
+    return { made: { kind: 'QUOTE' as const, id: quote.id, number: version.revision > 1 ? `${quote.number} v${version.revision}` : quote.number, status: version.status as string, waitsForReview: false, units: await unitViews(db, 'QUOTE', lines) } }
   })
 }
 

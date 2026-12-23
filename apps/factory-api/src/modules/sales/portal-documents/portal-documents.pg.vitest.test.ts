@@ -253,7 +253,7 @@ describe('the library per account by role (SAL-086)', { timeout: SLOW_TEST_TIMEO
     expect(doc).toMatchObject({ group: 'CONFORMITY', version: 1, language: 'it', current: true, replacedBy: null, new: true, for: { type: 'Shipment', label: expect.stringMatching(/^DDT 144\//), order: { yourNumber: { seq: expect.any(Number) } } } })
     expect(doc.for.order.number).toBeUndefined()
     for (const item of (list.items as Json[]).filter((entry) => entry.for?.type === 'Shipment')) expect(item.for.label ?? '', item.kind).not.toMatch(/SH-\d/)
-    expect(doc.title.en).toMatch(/^EU declaration of conformity · .*SEED-JKT-02 · rev 1$/)
+    expect(doc.title.en).toMatch(/^EU declaration of conformity · .*SEED-JKT-02 · v1$/)
     expect(doc.fingerprint).toBe(doc.sha256.slice(0, 12))
     expect(byKind(list, 'INSPECTION_REPORT')).toMatchObject({ version: 1, language: 'en' })
     expect(byKind(list, 'ORDER_CONFIRMATION')).toMatchObject({ group: 'ORDERS', for: { type: 'Quote' } })

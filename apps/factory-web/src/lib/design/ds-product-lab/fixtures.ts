@@ -19,7 +19,7 @@ export const designScreen = defineDesignScreen<DsProductLabModel>({
     { id: 'rule-offline', label: 'Rule: offline', model: { show: 'rules', rule: 'offline' }, note: 'The rows stay editable; Apply held with the page’s reason.' },
     { id: 'rule-readonly', label: 'Rule: read only', model: { show: 'rules', rule: 'readonly' }, note: 'Drawn as words, not greyed inputs.' },
     { id: 'sizes-missing', label: 'Sizes: values missing', model: { show: 'sizes', sizes: 'missing' }, note: 'A missing value reads “— missing” in the error tone, never 0; fill row B from the base.' },
-    { id: 'sizes-released', label: 'Sizes: a released revision', model: { show: 'sizes', sizes: 'released' }, note: 'Read only; the fill held with the reason.' },
+    { id: 'sizes-released', label: 'Sizes: a released version', model: { show: 'sizes', sizes: 'released' }, note: 'Read only; the fill held with the reason.' },
     { id: 'zones-held', label: 'Zones: held', model: { show: 'zones', zones: 'held' }, note: 'The pin and the words only, with the reason.' },
     { id: 'zones-heat', label: 'Zones: a heat map', model: { show: 'zones', zones: 'heat' }, note: 'Marked zones in four steps with their number, and the table of zones.' },
   ],

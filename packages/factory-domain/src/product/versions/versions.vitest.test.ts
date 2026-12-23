@@ -194,19 +194,19 @@ describe('released data is locked (PRD-167)', () => {
   it('locks everything but a draft, in words per part', () => {
     expect(isLocked({ status: 'DRAFT' })).toBe(false)
     expect(lockedRefusal({ revision: 3, status: 'DRAFT' }, 'BomLine')).toBeNull()
-    expect(lockedRefusal({ revision: 2, status: 'RELEASED' }, 'BomLine')).toBe('Revision 2 is released and locked: its BOM cannot change. Start a new revision (a copy of it, as a draft) to change it.')
-    expect(lockedRefusal({ revision: 2, status: 'RELEASED' })).toBe('Revision 2 is released and locked: it cannot change. Start a new revision (a copy of it, as a draft) to change it.')
-    expect(lockedRefusal({ revision: 1, status: 'OBSOLETE' }, 'PatternPiece')).toBe('Revision 1 is obsolete and kept as it was: its pattern pieces cannot change. Start a new revision from the released one to change the spec.')
+    expect(lockedRefusal({ revision: 2, status: 'RELEASED' }, 'BomLine')).toBe('Version 2 is released and locked: its BOM cannot change. Start a new version (a copy of it, as a draft) to change it.')
+    expect(lockedRefusal({ revision: 2, status: 'RELEASED' })).toBe('Version 2 is released and locked: it cannot change. Start a new version (a copy of it, as a draft) to change it.')
+    expect(lockedRefusal({ revision: 1, status: 'OBSOLETE' }, 'PatternPiece')).toBe('Version 1 is obsolete and kept as it was: its pattern pieces cannot change. Start a new version from the released one to change the spec.')
   })
 
   it("says the database's refusal in the same words", () => {
     const id = '0190f1f2-0000-7000-8000-000000000001'
     expect(databaseLockWords(`product: revision ${id} is RELEASED; its "MeasurementSpecValue" rows never change, a change is a new revision`)).toEqual({
       revisionId: id,
-      message: 'This revision is released and locked: its measurement spec cannot change. Start a new revision (a copy of it, as a draft) to change it.',
+      message: 'This version is released and locked: its measurement spec cannot change. Start a new version (a copy of it, as a draft) to change it.',
     })
     expect(databaseLockWords(`product: revision ${id} is OBSOLETE; it never changes, a change is a new revision`, 4)!.message).toBe(
-      'Revision 4 is obsolete and kept as it was: it cannot change. Start a new revision from the released one to change the spec.',
+      'Version 4 is obsolete and kept as it was: it cannot change. Start a new version from the released one to change the spec.',
     )
     expect(databaseLockWords('product: a row of "BomLine" never moves to another revision')).toBeNull()
     expect(databaseLockWords('period lock: closed')).toBeNull()
@@ -228,14 +228,14 @@ describe('a newer spec for a work order (PRD-195) and drift (PRD-194)', () => {
       state: 'NEWER_RELEASED',
       banner: true,
       newPages: false,
-      message: 'A newer spec exists: revision 2. This work order is made to revision 1. Keep to revision 1 until the office decides.',
+      message: 'A newer spec exists: version 2. This work order is made to version 1. Keep to version 1 until the office decides.',
     })
     // No change order asks about it: the floor has nothing to wait for and reads nothing.
     expect(newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: r(2), decision: null, asked: false })).toMatchObject({ state: 'NEWER_RELEASED', banner: false, newPages: false })
     expect(newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: r(2), decision: { disposition: 'FINISH_OLD', changeOrder: 'ECO-2026-0001' } })).toMatchObject({ newPages: false })
     const rework = newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: r(2), decision: { disposition: 'REWORK', changeOrder: 'ECO-2026-0001' } })
     expect(rework.newPages).toBe(true)
-    expect(rework.message).toContain('Decided in ECO-2026-0001: rework to revision 2; the new pages apply.')
+    expect(rework.message).toContain('Decided in ECO-2026-0001: rework to version 2; the new pages apply.')
     expect(newerSpecOf({ pinned: r(1, 'OBSOLETE'), released: null, decision: null })).toMatchObject({ state: 'WITHDRAWN', banner: true, newPages: false })
   })
 
@@ -244,7 +244,7 @@ describe('a newer spec for a work order (PRD-195) and drift (PRD-194)', () => {
     expect(driftOf(r(1), r(2))).toBe('DIFFERENT')
     expect(driftOf(null, r(2))).toBe('NO_REVISION')
     expect(driftOf(r(1), null)).toBe('NO_RELEASED')
-    expect(driftWords('ORDER', 'SO-0002', 10, 1, 2, 'the spec in force', 'BOM: 1 changed')).toBe('Order SO-0002 line 10 is on revision 1; revision 2 is the spec in force: BOM: 1 changed.')
-    expect(driftWords('WORK_ORDER', 'WO-0001', null, 1, 2, 'the spec in force', 'the same spec')).toBe('Work order WO-0001 is on revision 1; revision 2 is the spec in force: the same spec.')
+    expect(driftWords('ORDER', 'SO-0002', 10, 1, 2, 'the spec in force', 'BOM: 1 changed')).toBe('Order SO-0002 line 10 is on version 1; version 2 is the spec in force: BOM: 1 changed.')
+    expect(driftWords('WORK_ORDER', 'WO-0001', null, 1, 2, 'the spec in force', 'the same spec')).toBe('Work order WO-0001 is on version 1; version 2 is the spec in force: the same spec.')
   })
 })

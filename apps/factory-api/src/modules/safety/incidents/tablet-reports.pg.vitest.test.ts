@@ -15,7 +15,9 @@ import { buildApp } from '../../../core/app'
 import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
-import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
+import { DEVICE_COOKIE } from '../../../platform/auth/floor/cookies'
+import { floorHash, mintSiteToken } from '../../../platform/auth/floor/tokens'
+import { Browser, startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { incidentHandlers } from './handlers'
@@ -31,6 +33,7 @@ let h: Harness
 let app: FastifyInstance
 const ns = 'tablet-reports'
 const idOf = (key: string) => seedUuid(ns, key)
+let deviceToken = ''
 const A = { tenant: idOf('tenant'), company: idOf('company:A'), site: idOf('site:A1'), anna: idOf('worker:A1:operator'), ben: idOf('worker:A1:lead'), tablet: newId() }
 const floorAs = (actorId: string): SessionContext =>
   ({ audience: 'floor', tenantId: A.tenant, actorId, siteId: A.site, deviceId: A.tablet, grants: [{ permissions: ['floor.work'] as Permission[], companies: [A.company], sites: [A.site], parties: 'all' }] }) as SessionContext
@@ -85,7 +88,9 @@ beforeAll(async () => {
   await seedReasons({ db: h.database, namespace: ns })
   await seedAndon({ db: h.database, namespace: ns })
   await seedNumbering({ db: h.database, namespace: ns })
-  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt") VALUES ($1, $2, $3, $4, 'STATION', 'Made-up tablet of the hall', 'TABLET', 'ACTIVE', now() - interval '1 day')`, [A.tablet, A.tenant, A.company, A.site])
+  const token = mintSiteToken(A.tenant, A.site, A.tablet)
+  deviceToken = token.value
+  await admin(`INSERT INTO "Device" (id, "tenantId", "companyId", "siteId", mode, name, kind, status, "enrolledAt", "tokenHash") VALUES ($1, $2, $3, $4, 'STATION', 'Made-up tablet of the hall', 'TABLET', 'ACTIVE', now() - interval '1 day', $5)`, [A.tablet, A.tenant, A.company, A.site, floorHash(token.value)])
   for (const [key, id] of OFFICE) await admin(`INSERT INTO "User" (id, "tenantId", email, "displayName", status) VALUES ($1, $2, $3, $4, 'ACTIVE')`, [id, A.tenant, `${id}@example.test`, `Made-up ${key}`])
   ;[ANNA, BEN] = [await names(A.anna), await names(A.ben)]
   // Anna worked here until half an hour ago; since then it is Ben.
@@ -367,5 +372,71 @@ describe('its reminders', () => {
     for (const secret of [ANNA, BEN, 'tablet of the hall', 'cut at the press']) expect(JSON.stringify(drafts)).not.toContain(secret)
     await ok('hr', 'POST', `/safety/incidents/refused/${row!.id}/put-away`, { reason: 'MISTAKE' })
     expect(await ring()).toEqual([])
+  })
+})
+
+/** The tablet alone: its own token through the app's real door, and nobody signed in on it. */
+describe('nobody is signed in on the tablet', () => {
+  beforeEach(() => siteNames('WORKER'))
+  const tabletOf = async (token: string | null = deviceToken): Promise<Browser> => {
+    const browser = new Browser(h.app)
+    if (token) browser.cookies.set(DEVICE_COOKIE, token)
+    await browser.get('/auth/csrf')
+    return browser
+  }
+  const alone = async (event: object, tablet?: Browser) => (tablet ?? (await tabletOf())).post('/floor/sync/device', { sentAt: new Date().toISOString(), event })
+
+  it('the report goes out by itself, at once, and names who pressed it; the answer names nobody', async () => {
+    const event = reportOf(HURT)
+    const answer = await alone(event)
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    expect(answer.body.event).toMatchObject({ status: 'accepted', kind: 'safety.incident.report', result: { type: 'Incident' } })
+    for (const secret of [ANNA, A.anna, 'cut at the press', 'tablet of the hall']) expect(JSON.stringify(answer.body)).not.toContain(secret)
+    const id = answer.body.event.result.id as string
+    expect(await admin(`SELECT "reportedByWorkerId", "deviceId", "reportedVia"::text AS via, "siteId" FROM "Incident" WHERE id = $1`, [id])).toEqual([{ reportedByWorkerId: A.anna, deviceId: A.tablet, via: 'FLOOR', siteId: A.site }])
+    expect(await peopleOf(id)).toEqual([ANNA])
+    // Sent again, by the tablet or by who signs in after: the same one.
+    expect((await alone(event)).body.event).toMatchObject({ status: 'duplicate', result: { id } })
+    expect((await send('ben', event))[0]).toMatchObject({ status: 'duplicate', result: { id } })
+  })
+
+  it('nobody can say who pressed: a colleague who is not named yet', async () => {
+    const answer = await alone(reportOf(HURT, { occurredAt: ago(400) }))
+    const id = answer.body.event.result.id as string
+    expect(await admin(`SELECT "reportedByWorkerId", "deviceId" FROM "Incident" WHERE id = $1`, [id])).toEqual([{ reportedByWorkerId: null, deviceId: A.tablet }])
+    expect(await peopleOf(id)).toEqual(['A colleague'])
+  })
+
+  it('one that the server cannot take is kept as the presser’s and reaches the safety people', async () => {
+    const event = reportOf(GONE)
+    expect((await alone(event)).body.event).toMatchObject({ status: 'refused', refusal: { id: expect.any(String) } })
+    const [row] = await refusedRows(event)
+    expect(row!.payload).toMatchObject({ pressedBy: A.anna })
+    expect((await listed()).some((report) => report.id === row!.id)).toBe(true)
+    expect((await ok('hr', 'POST', `/safety/incidents/refused/${row!.id}/open`)).report.sender).toBe(ANNA)
+  })
+
+  it('it opens nothing else: no other kind, no second event, no other device, no request from another page', async () => {
+    const tablet = await tabletOf()
+    expect((await alone(reportOf({ code: 'BN-AB-000123-7', good: 1 }, { kind: 'production.scan.report' }), tablet)).status).toBe(400)
+    expect((await tablet.post('/floor/sync/device', { event: reportOf(HURT), events: [reportOf(HURT)] })).status).toBe(400)
+    expect((await tablet.post('/floor/sync', { events: [reportOf(HURT)] })).status).toBe(401)
+    expect((await tablet.get('/floor/sync')).status).toBe(401)
+    expect((await alone(reportOf(HURT), await tabletOf(null))).status).toBe(401)
+    expect((await alone(reportOf(HURT), await tabletOf(mintSiteToken(A.tenant, A.site, newId()).value))).status).toBe(401)
+    const bare = await h.app.inject({ method: 'POST', url: '/floor/sync/device', cookies: { [DEVICE_COOKIE]: deviceToken }, payload: { event: reportOf(HURT) } })
+    expect(bare.statusCode).toBe(403)
+  })
+
+  it('the tablet alone and who signs in send it in the same second: one incident, one answer for both, and no "did not arrive"', async () => {
+    for (let turn = 0; turn < 8; turn++) {
+      const event = reportOf(HURT)
+      const before = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Incident"`))[0]!.n
+      const [one, [two]] = await Promise.all([alone(event), send('ben', event)])
+      expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Incident"`))[0]!.n, `turn ${turn}`).toBe(before + 1)
+      expect([one.body.event.status, two!.status].sort(), `turn ${turn}`).toEqual(['accepted', 'duplicate'])
+      expect(one.body.event.result.id).toBe(two!.result.id)
+      expect(await refusedRows(event)).toEqual([])
+    }
   })
 })

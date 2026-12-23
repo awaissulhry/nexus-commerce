@@ -381,7 +381,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms'
+export type CheckFix = 'party' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -397,6 +397,8 @@ export const CHECK_CODES = [
   'SELLER',
   'BUYER',
   'FATTURAPA',
+  // The last day of a collective invoice has passed: the draft is made an ordinary invoice of today.
+  'COLLECTIVE_LATE',
   'DEPOSIT_NOT_OFF',
   'DEPOSIT_TWICE',
   'VAT_DIFFERS',
@@ -463,6 +465,7 @@ export function checkOf(problem: { code: string; path: string }): { key: string;
   const path = problem.path
   let fix: CheckFix = 'none'
   if (code === 'SERIES') fix = 'series'
+  else if (code === 'COLLECTIVE_LATE') fix = 'late'
   // B-W2b-417: a code not in force and the accountant's switches are fixed in Finance settings; the stamp duty line by "Decide again".
   else if (code === 'TAX_CODE' || code === 'DEBIT_NOTE_OFF' || code === 'SELF_INVOICE_OFF') fix = 'company'
   // The draft is made again: nothing on it is repaired.
@@ -794,6 +797,7 @@ export function writeProblem(error: unknown): WriteProblem {
     // The deposit of these goods goes on its own invoice first (factory-domain invoicing/deposit).
     const first = DEPOSIT_FIRST.find((code) => paths.includes(`refusal/${code}`))
     if (first) return { key: `problem.write.${first}`, reload: false }
+    if (paths.includes('draft/CUSTOMS')) return { key: 'problem.write.draftCustoms', reload: false }
     if (paths.includes('sdi/PAUSED')) return { key: 'problem.write.sdiPaused', reload: false }
     if (paths.some((path) => path.split(/[./]/).includes('version'))) return { key: 'problem.write.moved', reload: true }
     if (paths.some((path) => path.includes('externalRef'))) return { key: 'problem.write.reference', reload: false }

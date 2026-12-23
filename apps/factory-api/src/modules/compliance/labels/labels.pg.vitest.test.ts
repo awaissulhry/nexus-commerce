@@ -251,22 +251,22 @@ describe('building, activating and revising a label', () => {
 
     // An ACTIVE template is never edited, by the API or by the database.
     const frozen = await refused('manager', 'PATCH', `/compliance/labels/${created.id}`, { version: active.version, name: 'Changed' }, 409)
-    expect(frozen).toMatchObject({ code: 'invalid_state', message: 'Label LBL-T-JKT r1 is active: active labels are never edited, a change is a new revision. Work orders keep the revision they were released with.' })
+    expect(frozen).toMatchObject({ code: 'invalid_state', message: 'Label LBL-T-JKT r1 is active: active labels are never edited, a change is a new version. Work orders keep the version they were released with.' })
     await expect(admin(`UPDATE "LabelTemplate" SET name = 'Changed' WHERE id = $1`, [created.id])).rejects.toThrow(/only its status changes/)
     expect((await admin<{ name: string }>('SELECT name FROM "LabelTemplate" WHERE id = $1', [created.id]))[0]!.name).toBe('Seed leather jacket garment label')
     await refused('manager', 'POST', `/compliance/labels/${created.id}/activate`, { version: active.version }, 409)
     // The code is taken.
-    expect((await refused('manager', 'POST', '/compliance/labels', jacketBody({ code: 'LBL-T-JKT' }), 409)).message).toContain('exists already (revision 1)')
+    expect((await refused('manager', 'POST', '/compliance/labels', jacketBody({ code: 'LBL-T-JKT' }), 409)).message).toContain('exists already (version 1)')
 
     // A change is a new revision: a draft with the same content; one draft per code.
     const r2 = (await ok('manager', 'POST', `/compliance/labels/${created.id}/revisions`, {}, 201)).template
     expect(r2).toMatchObject({ code: 'LBL-T-JKT', revision: 2, status: 'DRAFT', makerName: 'Seed Customer One S.r.l.', composition: created.composition, revisions: [{ revision: 1, status: 'ACTIVE' }, { revision: 2, status: 'DRAFT' }] })
-    expect((await refused('manager', 'POST', `/compliance/labels/${created.id}/revisions`, {}, 409)).message).toBe('Label LBL-T-JKT has a draft already: revision 2. Edit it, or retire it first.')
+    expect((await refused('manager', 'POST', `/compliance/labels/${created.id}/revisions`, {}, 409)).message).toBe('Label LBL-T-JKT has a draft already: version 2. Edit it, or retire it first.')
     const edited = (await ok('manager', 'PATCH', `/compliance/labels/${r2.id}`, { version: r2.version, heightMm: '90', care: [{ symbol: 'wash-30', text: { it: 'Lavare a 30 °C', en: 'Wash at 30 °C' } }] })).template
     expect(edited).toMatchObject({ heightMm: '90.00', problems: [], care: [{ symbol: 'wash-30' }] })
     await ok('manager', 'POST', `/compliance/labels/${r2.id}/activate`, { version: edited.version })
     // Revision 1 stays active until retired: work orders and style revisions keep the revision they name.
-    const retired = (await ok('manager', 'POST', `/compliance/labels/${created.id}/retire`, { version: active.version, reason: 'Replaced by revision 2.' })).template
+    const retired = (await ok('manager', 'POST', `/compliance/labels/${created.id}/retire`, { version: active.version, reason: 'Replaced by version 2.' })).template
     expect(retired).toMatchObject({ status: 'RETIRED', nextStatuses: [] })
     expect((await eventsOf(created.id)).at(-1)).toEqual(['compliance.label_template_retired', { templateId: created.id, code: 'LBL-T-JKT', revision: 1, styleId: jacket, previousStatus: 'ACTIVE', releasedRevisions: 0 }])
     expect((await refused('manager', 'PATCH', `/compliance/labels/${created.id}`, { version: retired.version, name: 'x' }, 409)).message).toContain('is retired')
@@ -343,11 +343,11 @@ describe('naming a label on a style revision', () => {
     const own = (await ok('manager', 'POST', '/compliance/labels', jacketBody({ code: 'LBL-T-ASSIGN' }), 201)).template
     const named = await ok('manager', 'PUT', `/product/styles/${jacket}/revisions/${jacketRev1}/label`, { labelTemplateId: own.id, version: 1 })
     // A draft label may be named; the release waits for it to be active.
-    expect(named).toMatchObject({ revision: { labelTemplateId: own.id, version: 2 }, warnings: [{ path: 'body/labelTemplateId', message: 'Label LBL-T-ASSIGN r1 is draft: the revision is released only once it is active.' }] })
+    expect(named).toMatchObject({ revision: { labelTemplateId: own.id, version: 2 }, warnings: [{ path: 'body/labelTemplateId', message: 'Label LBL-T-ASSIGN r1 is draft: the version is released only once it is active.' }] })
     expect((await auditOf(jacketRev1)).at(-1)).toMatchObject({ action: 'compliance.labels.assign', before: { labelTemplateId: seedLabel }, after: { labelTemplateId: own.id } })
     await refused('manager', 'PUT', `/product/styles/${jacket}/revisions/${jacketRev1}/label`, { labelTemplateId: seedLabel, version: 1 }, 409)
     expect((await refused('manager', 'PUT', `/product/styles/${jacket}/revisions/${jacketRev2}/label`, { labelTemplateId: own.id, version: 1 }, 409)).message).toBe(
-      'Revision 2 of style SEED-JKT-01 is released: its label is frozen with it. Start a new revision to name another label.',
+      'Version 2 of style SEED-JKT-01 is released: its label is frozen with it. Start a new version to name another label.',
     )
     const vestLabel = (await ok('manager', 'GET', `/compliance/labels?styleId=${vest}`)).templates[0]
     expect(paths((await refused('manager', 'PUT', `/product/styles/${jacket}/revisions/${jacketRev1}/label`, { labelTemplateId: vestLabel.id, version: 2 }, 400)).issues)).toEqual(['body/labelTemplateId'])

@@ -374,7 +374,7 @@ describe('withdrawing a generated draft', () => {
   it('withdraws the original with its draft translations, with the reason; it changes no more', async () => {
     await no('quality', 'POST', `/compliance/declarations/${original.id}/withdraw`, { version: original.version, reason: 'no' }, 400)
     const current = (await ok('quality', 'GET', `/compliance/declarations/${original.id}`)).declaration
-    const withdrawn = (await ok('quality', 'POST', `/compliance/declarations/${original.id}/withdraw`, { version: current.version, reason: 'Made for the test; replaced by the next revision.' })).declaration
+    const withdrawn = (await ok('quality', 'POST', `/compliance/declarations/${original.id}/withdraw`, { version: current.version, reason: 'Made for the test; replaced by the next version.' })).declaration
     expect(withdrawn.status).toBe('WITHDRAWN')
     expect(withdrawn.languages.every((entry: Json) => entry.status === 'WITHDRAWN')).toBe(true)
     expect((await no('quality', 'PATCH', `/compliance/declarations/${original.id}`, { version: withdrawn.version, number: 'X' }, 409)).issues[0].path).toBe('refusal/NOT_DRAFT')

@@ -13,7 +13,7 @@ import { DocumentLinkView } from './view/DocumentLinkView'
  */
 
 const DDT_PDF = samplePdf(['Documento di trasporto 2026/0153', 'Officina Demo S.r.l.', 'Destinatario: Cliente Demo S.r.l.', 'Colli 2 · Peso lordo 7,40 kg'])
-const DOC_PDF = samplePdf(['Dichiarazione UE di conformita', 'DEMO-JKT-01 Giacca Demo · revisione 3', 'Regolamento (UE) 2016/425', 'EN 17092-4:2020 classe A'])
+const DOC_PDF = samplePdf(['Dichiarazione UE di conformita', 'DEMO-JKT-01 Giacca Demo · versione 3', 'Regolamento (UE) 2016/425', 'EN 17092-4:2020 classe A'])
 
 const uid = (n: number) => `0190f0e2-7101-7000-8000-${String(n).padStart(12, '0')}`
 
@@ -37,12 +37,12 @@ const document = (n: number, over: Partial<LinkDocument>): LinkDocument => ({
 
 const STYLE = { code: 'DEMO-JKT-01', name: 'Giacca Demo', revision: 3 }
 const DDT = document(1, { kind: 'DDT', title: 'DDT 2026/0153', number: '2026/0153', date: '2026-11-12', originalName: 'DDT 2026-0153.pdf' })
-const DOC_IT = document(2, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 revision 3 (it)', style: STYLE, language: 'it', originalName: 'Dichiarazione UE di conformita DEMO-JKT-01 rev. 3 (it).pdf' })
-const DOC_EN = document(3, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 revision 3 (en)', style: STYLE, language: 'en', originalName: 'EU Declaration of Conformity DEMO-JKT-01 rev. 3 (en).pdf' })
-const INFO_EN = document(4, { kind: 'USER_INFORMATION', title: 'User information, DEMO-JKT-01 revision 3 (en)', style: STYLE, language: 'en', originalName: 'User information DEMO-JKT-01 rev. 3 (en).pdf' })
+const DOC_IT = document(2, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 version 3 (it)', style: STYLE, language: 'it', originalName: 'Dichiarazione UE di conformita DEMO-JKT-01 rev. 3 (it).pdf' })
+const DOC_EN = document(3, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 version 3 (en)', style: STYLE, language: 'en', originalName: 'EU Declaration of Conformity DEMO-JKT-01 rev. 3 (en).pdf' })
+const INFO_EN = document(4, { kind: 'USER_INFORMATION', title: 'User information, DEMO-JKT-01 version 3 (en)', style: STYLE, language: 'en', originalName: 'User information DEMO-JKT-01 rev. 3 (en).pdf' })
 
 /** Wrong, and taken back after the goods left with it: the right one stands before it. */
-const OLD_IT = document(5, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 revision 3 (it)', style: STYLE, language: 'it', originalName: 'Dichiarazione vecchia.pdf', replacedOn: '2026-11-20' })
+const OLD_IT = document(5, { kind: 'DECLARATION_OF_CONFORMITY', title: 'EU Declaration of Conformity, DEMO-JKT-01 version 3 (it)', style: STYLE, language: 'it', originalName: 'Dichiarazione vecchia.pdf', replacedOn: '2026-11-20' })
 
 const linkDocuments = (over: Partial<LinkDocuments> = {}): LinkDocuments => ({
   shipment: { number: 'SH-26-0042', status: 'SHIPPED', shippedAt: '2026-11-12T15:05:00.000Z', deliveredAt: null },

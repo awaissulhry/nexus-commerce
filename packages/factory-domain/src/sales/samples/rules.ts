@@ -143,7 +143,7 @@ export function stageMoveRefusal(round: RoundFacts, to: SampleStage): SampleRefu
 export function roundEditRefusal(round: RoundFacts & { readonly revision: number }, fields: readonly string[]): SampleRefusal | null {
   if (!isOpenStage(round.stage)) return refusal('ROUND_CLOSED', `${closedWords(round)}: its request no longer changes.`)
   if (fields.includes('revisionId') && round.stage !== 'REQUESTED') {
-    return refusal('REVISION_FROZEN', `Sample round ${round.number} is ${STAGE_WORDS[round.stage].en.toLowerCase()}: it is made from revision ${round.revision} (pinned). The revision changes only while it is requested.`)
+    return refusal('REVISION_FROZEN', `Sample round ${round.number} is ${STAGE_WORDS[round.stage].en.toLowerCase()}: it is made from version ${round.revision} (pinned). The version changes only while it is requested.`)
   }
   return null
 }
@@ -154,12 +154,12 @@ export function cancelRefusal(round: RoundFacts): SampleRefusal | null {
 
 /** A revision a round is made from: a DRAFT or the RELEASED one, never an OBSOLETE one. */
 export function revisionRefusal(revision: { readonly revision: number; readonly status: string }): SampleRefusal | null {
-  return revision.status === 'OBSOLETE' ? refusal('REVISION_OBSOLETE', `Revision ${revision.revision} is obsolete: a sample is made from the released revision or a draft.`) : null
+  return revision.status === 'OBSOLETE' ? refusal('REVISION_OBSOLETE', `Version ${revision.revision} is obsolete: a sample is made from the released version or a draft.`) : null
 }
 
 /** A style without any revision yet: samples are made from one (pinned). */
 export const noRevisionRefusal = (styleCode: string): SampleRefusal =>
-  refusal('NO_REVISION', `Style ${styleCode} has no revision yet: start revision 1 (Products › Styles) before asking for samples.`)
+  refusal('NO_REVISION', `Style ${styleCode} has no version yet: start version 1 (Products › Styles) before asking for samples.`)
 
 /** A style a new round is asked for: not archived, not discontinued. */
 export function styleRefusal(style: { readonly code: string; readonly status: string; readonly lifecycle: string }): SampleRefusal | null {

@@ -22,7 +22,7 @@ import { urgentOrderOf } from './sort'
 import { ORDER_DEPOSIT_ONLY } from '../deposits/deposits'
 import { assertMay, mayOn /* owr-s2-34 */, officeContextOf, seenOrdersWhere } from './access'
 // owb-of1a (R20): a list adds the orders the designer is on (orders.view.own), ids in SQL before paging.
-import { typedFor } from '../../brand-privacy/mask'
+import { refFor, typedFor } from '../../brand-privacy/mask'
 import { ownOrdersOf } from './on-the-order'
 import { makeOrderInCommand } from './make'
 // B-TH-017: what each row carries beside the order (picture, labels, Invoiced, the ids its doors open).
@@ -502,7 +502,7 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           companyId: row.companyId,
           partyId: row.partyId,
           partyName: parties.get(row.partyId) ?? '',
-          customerRef: row.customerRef,
+          customerRef: refFor(actorOf(context), row, row.customerRef),
           customerSeq: row.customerSeq ?? null, // B-SA-070b
           subject: typedFor(actorOf(context), row, subjects.get(row.id)?.subject ?? null), // owr-s2-29
           status: row.status,

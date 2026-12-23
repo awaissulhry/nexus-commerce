@@ -232,7 +232,7 @@ describe('Change: revision 2 with a visible diff and a new confirmation (SCM-058
     const { order: sent, sent: answer, token } = await send(order, { changeNote: 'Our customer doubled the run.' })
     expect(sent).toMatchObject({ status: 'SENT', revision: 2, netAmount: sent.lines[0].netAmount })
     const text = textOf(mailOf(answer.emailId)!.raw)
-    expect(text).toContain(`vi inviamo la revisione ${sent.number} rev. 2 del nostro ordine di acquisto, che sostituisce ${sent.number}`)
+    expect(text).toContain(`vi inviamo la versione ${sent.number} rev. 2 del nostro ordine di acquisto, che sostituisce ${sent.number}`)
     expect(text).toMatch(/Cosa cambia:\s+- Riga 10 \(.+\): quantità 105 ft² → 140 ft²\s+- Riga 20 \(.+\): annullata/)
     expect(text).toContain('Il motivo: Our customer doubled the run.')
     const row = await one('SELECT before, after, "beforePrices", "afterPrices", "changeNote" FROM "PurchaseOrderRevision" WHERE "purchaseOrderId" = $1 AND revision = 2', [order.id])

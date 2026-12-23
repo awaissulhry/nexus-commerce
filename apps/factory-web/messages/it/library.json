@@ -301,7 +301,7 @@
     },
     "tileHint": {
       "leather": "Pelli attive, acquistate a pelle e tracciate a lotto o pelle per pelle.",
-      "missingCost": "Preventivi e schede costo non possono ancora costarli.",
+      "missingCost": "Offerte e schede costo non possono ancora costarli.",
       "crvi": "Ogni lotto resta bloccato finché non arriva la prova del cromo VI (REACH allegato XVII voce 47).",
       "ppe": "Protezioni e altre parti citate dal certificato del capo."
     },
@@ -335,7 +335,7 @@
     "cost": {
       "title_one": "Imposta il costo standard di {count} materiale",
       "title_other": "Imposta il costo standard di {count} materiali",
-      "intro": "Per unità di base, come lo usano preventivi e schede costo finché non ci sono listini fornitore. Lascia vuoto un campo per mantenerne il costo.",
+      "intro": "Per unità di base, come lo usano offerte e schede costo finché non ci sono listini fornitore. Lascia vuoto un campo per mantenerne il costo.",
       "now": "Ora {cost} per {unit}",
       "new": "Nuovo costo per {unit}",
       "newOf": "Nuovo costo standard di {code}",
@@ -464,7 +464,7 @@
     "crViLimit": "Limite (mg/kg)",
     "crViLimitHint": "Al massimo 3 mg/kg per legge; un marchio può chiedere meno.",
     "standardCost": "Prezzo d’acquisto standard",
-    "standardCostHint": "Quello che usano preventivi e schede costo finché non ci sono listini fornitore.",
+    "standardCostHint": "Quello che usano offerte e schede costo finché non ci sono listini fornitore.",
     "costPer": "Costo per {unit} (€)",
     "animalOrigin": "Contiene parti di origine animale",
     "animalOriginHint": "L’etichetta del capo lo dice (Reg. (UE) 1007/2011 art. 12).",
@@ -566,7 +566,7 @@
     },
     "cost": {
       "title": "Costo standard",
-      "intro": "Per unità di base: quello che usano preventivi e schede costo finché non ci sono listini fornitore.",
+      "intro": "Per unità di base: quello che usano offerte e schede costo finché non ci sono listini fornitore.",
       "notInRole": "Non nel tuo ruolo: lo mostra la visibilità dei costi.",
       "perBase": "Per {unit}",
       "perUnit": "Per {unit}",
@@ -838,25 +838,25 @@
       "count_other": "{count} passi",
       "col": {
         "style": "Modello",
-        "revision": "Revisione",
+        "revision": "Versione",
         "step": "Passo",
         "minutes": "Minuti nel ciclo",
         "difference": "Rispetto alla libreria"
       },
-      "revision": "Rev {revision}",
+      "revision": "Versione {revision}",
       "same": "Uguale alla libreria",
       "diff": "{diff} min",
       "update_one": "Aggiorna {count} al valore di libreria",
       "update_other": "Aggiorna {count} al valore di libreria",
       "held": {
-        "released": "Rilasciata: bloccata. Una nuova revisione prende il valore di libreria.",
+        "released": "Rilasciata: bloccata. Una nuova versione prende il valore di libreria.",
         "obsolete": "Superata: bloccata.",
         "same": "Ha già il valore di libreria.",
         "noRouting": "Modificare un ciclo richiede il permesso cicli."
       },
       "confirmTitle_one": "Aggiorna {count} passo al valore di libreria",
       "confirmTitle_other": "Aggiorna {count} passi al valore di libreria",
-      "confirmIntro": "Ogni passo di ciclo in bozza prende i minuti della libreria, uno alla volta con la versione della sua revisione.",
+      "confirmIntro": "Ogni passo di ciclo in bozza prende i minuti della libreria, uno alla volta, ciascuno nella sua versione del modello.",
       "step": "passo {seq}",
       "min": "min",
       "empty": {

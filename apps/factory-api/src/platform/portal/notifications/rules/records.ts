@@ -1,3 +1,4 @@
+import { orderHistory, promiseSaidOf } from '../../../../modules/sales/portal-orders/store'
 import { SAMPLE_ROUND_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { partnerRecordWords, partnerRefsOf } from '../../tasks/partner-label'
 import { pricesToldOf } from '../../../../modules/sales/order-price/told'
@@ -225,9 +226,9 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     events: ['sales_order.promise_changed'],
     async drafts(context, raw) {
       const event = payload<{ orderId: string; promiseDate: string }>(salesEvents, 'sales_order.promise_changed', raw)
-      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, status: true, companyId: true, partyId: true, customerSeq: true } })
-      // While the order waits for our yes no day was promised, so none has moved.
-      if (!order || order.status === 'PENDING_APPROVAL') return []
+      const order = await context.tx.salesOrder.findUnique({ where: { id: event.orderId }, select: { id: true, number: true, status: true, promiseDate: true, originalPromiseDate: true, companyId: true, partyId: true, customerSeq: true } })
+      // Only the change of a day they had been told: none before our yes, also when this is read after it.
+      if (!order || !promiseSaidOf(order, await orderHistory(context.tx, order.id)).moves.some((move) => move.to === event.promiseDate)) return []
       // The new date at noon Rome time: the sentence's "(by 12 Dec)" is a day.
       const named = orderNamed(order)
       return [draft({ partyId: order.partyId, companyId: order.companyId, record: named.record, messageKey: 'portal.order.dates_changed', params: { ...named.params, dueAt: `${event.promiseDate}T11:00:00.000Z` }, anchor: null })]

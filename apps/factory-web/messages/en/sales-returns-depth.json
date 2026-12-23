@@ -81,8 +81,8 @@
     "empty": "Add parts and jobs",
     "emptyBody": "Make the estimate: the parts and the work, with their prices, for the customer to approve before the repair starts.",
     "new": "New estimate",
-    "revise": "New revision",
-    "revisions": "Revision shown",
+    "revise": "New version",
+    "revisions": "Version shown",
     "revisionOption": "Estimate {revision} · {status}",
     "revisionN": "Estimate {revision}",
     "more": "More for this estimate",
@@ -106,8 +106,8 @@
     "by": "by {name}",
     "recordedBy": "Recorded by the office: {name}",
     "noDecision": "No answer yet",
-    "history": "Revisions",
-    "historySub": "Every revision is kept: what was sent and what the customer answered.",
+    "history": "Versions",
+    "historySub": "Every version is kept: what was sent and what the customer answered.",
     "col": {
       "what": "Part or job",
       "quantity": "Qty",
@@ -115,7 +115,7 @@
       "minutes": "Labour minutes",
       "total": "Total",
       "cost": "Our cost",
-      "revision": "Revision",
+      "revision": "Version",
       "status": "State",
       "made": "Made",
       "decision": "Customer decision"
@@ -149,15 +149,15 @@
     },
     "work": {
       "waiting": "Approval and the repair wait for the customer's answer to estimate {revision}.",
-      "declined": "The customer declined estimate {revision}: make a new revision, or cancel or send back the repair.",
+      "declined": "The customer declined estimate {revision}: make a new version, or cancel or send back the repair.",
       "held": "The estimate holds the approval and the repair."
     },
     "held": {
       "prices": "Estimates are prices: your role doesn't see prices.",
       "edit": {
-        "SENT": "The estimate is sent: what the customer sees no longer changes (make a new revision).",
+        "SENT": "The estimate is sent: what the customer sees no longer changes (make a new version).",
         "ACCEPTED": "The customer accepted the estimate: it no longer changes.",
-        "DECLINED": "The customer declined the estimate: make a new revision.",
+        "DECLINED": "The customer declined the estimate: make a new version.",
         "WITHDRAWN": "The estimate is withdrawn."
       },
       "stage": "Not possible at this stage of the repair.",
@@ -166,7 +166,7 @@
       "garmentFirst": "Receive the garment first: the estimate is sent once it is here.",
       "expired": "The estimate's last valid day is past: change it in Edit terms.",
       "notSent": "Only a sent estimate gets an answer.",
-      "notNewest": "Only the newest revision may be revised.",
+      "notNewest": "Only the newest version may be revised.",
       "draftOpen": "Estimate {revision} is still a draft: finish it or withdraw it."
     },
     "problem": {
@@ -190,7 +190,7 @@
       "first": "A new draft estimate, empty: add its parts and labour.",
       "copies_one": "A new draft that starts from estimate {revision} with its {count} line.",
       "copies_other": "A new draft that starts from estimate {revision} with its {count} lines.",
-      "replaces": "Estimate {revision} was sent: the new revision withdraws it, and the customer sees the new one once it is sent.",
+      "replaces": "Estimate {revision} was sent: the new version withdraws it, and the customer sees the new one once it is sent.",
       "submit": "Make it"
     },
     "send": {
@@ -198,7 +198,7 @@
       "title": "Send estimate {revision} of {number}",
       "to": "Customer",
       "portal": "The customer sees it in their portal and accepts or declines it there.",
-      "frozen": "After sending, its lines and terms no longer change: a change is a new revision.",
+      "frozen": "After sending, its lines and terms no longer change: a change is a new version.",
       "stage": "The repair moves to Estimated.",
       "noMail": "Nothing is mailed: a customer without the portal answers by phone or mail, and the office records the answer.",
       "submit": "Send"
@@ -226,7 +226,7 @@
     "withdraw": {
       "open": "Withdraw the estimate",
       "title": "Withdraw estimate {revision}",
-      "body": "The draft is withdrawn: it stays in the revisions.",
+      "body": "The draft is withdrawn: it stays in the versions.",
       "bodySent": "The sent estimate is withdrawn: the customer can no longer answer it.",
       "reason": "Why",
       "submit": "Withdraw"

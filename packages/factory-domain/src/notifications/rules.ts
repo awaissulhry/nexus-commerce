@@ -84,9 +84,9 @@ export const MESSAGE_TEMPLATES = {
   'notifications.following.mail_out': { en: '{actor} sent a message on {record}, which you follow', it: '{actor} ha inviato un messaggio su {record}, che segui' },
   'notifications.assigned.today': { en: '{actor} assigned you {record} on Today ({kind})', it: '{actor} ti ha assegnato {record} su Oggi ({kind})' },
   'notifications.assigned.task': { en: '{actor} assigned you the task "{title}" ({record})', it: '{actor} ti ha assegnato l’attività "{title}" ({record})' },
-  'notifications.approval.quote_requested': { en: '{actor} asks you to approve quote {record}{figure}', it: '{actor} ti chiede di approvare il preventivo {record}{figure}' },
-  'notifications.approval.quote_decided': { en: '{actor} {status} your approval request for quote {record}', it: '{actor} ha {status} la tua richiesta di approvazione del preventivo {record}' },
-  'notifications.approval.nudged': { en: '{actor} reminds you: quote {record} still waits for your approval', it: '{actor} ti ricorda: il preventivo {record} aspetta ancora la tua approvazione' },
+  'notifications.approval.quote_requested': { en: '{actor} asks you to approve quote {record}{figure}', it: '{actor} ti chiede di approvare l\'offerta {record}{figure}' },
+  'notifications.approval.quote_decided': { en: '{actor} {status} your approval request for quote {record}', it: '{actor} ha {status} la tua richiesta di approvazione dell\'offerta {record}' },
+  'notifications.approval.nudged': { en: '{actor} reminds you: quote {record} still waits for your approval', it: '{actor} ti ricorda: l\'offerta {record} aspetta ancora la tua approvazione' },
   // B-W2a-35 (modules/plant): a machine problem reported (to who triages it), an unsafe one, a job given to a technician.
   // modules/people: somebody left with baskets on their name (to the leaders of the team; only where the site may say who works on what).
   'notifications.people.freeBaskets': { en: '{record}: {title} left. Baskets free now: {count}', it: '{record}: {title} non lavora più qui. Cesti liberi ora: {count}' },
@@ -107,7 +107,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.mailbox.stopped': { en: 'No mail leaves from {title} any more: connect the mailbox again', it: 'Da {title} non parte più nessuna email: ricollega la casella' },
   'notifications.mailbox.full': { en: 'Today’s mails from {title} are used up: papers and messages wait and go by themselves', it: 'Le email di oggi da {title} sono finite: documenti e messaggi aspettano e partono da soli' },
   'notifications.mailbox.codes': { en: 'Too many sign-in codes were asked for today: no more go from {title} until tomorrow. Give a link by hand', it: 'Oggi sono stati chiesti troppi codici di accesso: da {title} non ne partono altri fino a domani. Dai un link a mano' },
-  'notifications.mailbox.links': { en: 'Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again', it: 'Le email di oggi da {title} sono finite: un’email con un link (un preventivo, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo' },
+  'notifications.mailbox.links': { en: 'Today’s mails from {title} are used up: a mail with a link (a quote, a purchase order) did not go. Raise the limit, then send it again', it: 'Le email di oggi da {title} sono finite: un’email con un link (un’offerta, un ordine di acquisto) non è partita. Alza il limite, poi inviala di nuovo' },
   'notifications.mailbox.refuses': { en: 'The mail service takes no mail from {title}: open the mailbox in your browser, a message there often says why', it: 'Il servizio di posta non prende le email da {title}: apri la casella nel browser, spesso un messaggio dice perché' },
   'notifications.mailbox.limitSet': { en: '{actor} set the limit of {title} to {count} mails in 24 hours', it: '{actor} ha messo il limite di {title} a {count} email in 24 ore' },
   'notifications.mailbox.returnsOn': { en: '{actor} switched on: the app looks in {title} for letters that say “this mail did not arrive”', it: '{actor} ha acceso: l’app cerca in {title} le lettere che dicono «questa email non è arrivata»' },
@@ -211,6 +211,7 @@ export const MESSAGE_TEMPLATES = {
   'notifications.changes.workInProgress': { en: 'Change order {record} was released: {title}. It decides what happens to work orders {kind}', it: 'L’ordine di modifica {record} è stato rilasciato: {title}. Decide cosa succede agli ordini di lavoro {kind}' },
   // B-W2b-307: the approval engine's requests (to their deciders; the decision to who asked) and an SMV change to its approvers.
   'notifications.approval.taskAsked': { en: '{actor} asks for your yes on {record}: {title}', it: '{actor} chiede il tuo sì su {record}: {title}' },
+  'notifications.approval.taskNobody': { en: 'Nobody can say yes to {record} yet: {title}. Its approval rule needs another person.', it: 'Per ora nessuno può dire sì a {record}: {title}. La sua regola di approvazione ha bisogno di un’altra persona.' },
   'notifications.approval.taskDecided': { en: '{actor} {status} your request on {record}: {title}', it: '{actor} ha {status} la tua richiesta su {record}: {title}' },
   'notifications.approval.smvAsked': { en: '{actor} asks you to approve an SMV change of operation {record}: {title}', it: '{actor} ti chiede di approvare una modifica del tempo standard dell’operazione {record}: {title}' },
   'notifications.complaint.safety': { en: 'Safety complaint {record}: {title}. It is in the PPE register; the owner acknowledges it on the complaint', it: 'Reclamo di sicurezza {record}: {title}. È nel registro DPI; il titolare ne prende atto sul reclamo' },
@@ -374,8 +375,8 @@ export const MESSAGE_TEMPLATES = {
   // The Owner's bell for a rule of law, of safety or of money that got softer (org/softer.ts): what it lets through now, never an amount.
   // {record}: the company, the site or the group whose rule it is; {count}: how many, when one save made several softer.
   'notifications.rules.softer.quoteDiscount': { en: '{actor} changed a rule at {record}: more discount may be given without asking', it: '{actor} ha cambiato una regola di {record}: si può dare più sconto senza chiedere' },
-  'notifications.rules.softer.quoteMargin': { en: '{actor} changed a rule at {record}: a quote may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: un preventivo può rendere meno prima che serva un sì' },
-  'notifications.rules.softer.quoteMarginRole': { en: '{actor} changed a rule at {record}: the quotes of one role may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: i preventivi di un ruolo possono rendere meno prima che serva un sì' },
+  'notifications.rules.softer.quoteMargin': { en: '{actor} changed a rule at {record}: a quote may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: un\'offerta può rendere meno prima che serva un sì' },
+  'notifications.rules.softer.quoteMarginRole': { en: '{actor} changed a rule at {record}: the quotes of one role may earn less before somebody must say yes', it: '{actor} ha cambiato una regola di {record}: le offerte di un ruolo possono rendere meno prima che serva un sì' },
   'notifications.rules.softer.quoteDeposit': { en: '{actor} changed a rule at {record}: a customer pays less before we start', it: '{actor} ha cambiato una regola di {record}: un cliente paga meno prima che iniziamo' },
   'notifications.rules.softer.cancelFee': { en: '{actor} changed a rule at {record}: a cancelled order costs the customer less', it: '{actor} ha cambiato una regola di {record}: un ordine annullato costa meno al cliente' },
   'notifications.rules.softer.returnFee': { en: '{actor} changed a rule at {record}: a return costs the customer less', it: '{actor} ha cambiato una regola di {record}: un reso costa meno al cliente' },
@@ -397,6 +398,10 @@ export const MESSAGE_TEMPLATES = {
   'notifications.rules.softer.lockReport': { en: '{actor} changed a rule at {record}: locking a machine reports no danger any more', it: '{actor} ha cambiato una regola di {record}: bloccare una macchina non segnala più un pericolo' },
   'notifications.rules.softerMany': { en: '{actor} made {count} rules at {record} softer: look in Settings › Rules', it: '{actor} ha reso meno severe {count} regole di {record}: guarda in Impostazioni › Regole' },
   // B-W2b-403 (FIN-169): money notifications.
+  // A supplier's invoice ({title}: the supplier) waits for the reader's yes; the answer to who prepared it.
+  'notifications.payables.yesAsked': { en: 'Invoice {record} of {title} waits for your yes', it: 'La fattura {record} di {title} aspetta il tuo sì' },
+  'notifications.payables.yesSaid': { en: '{actor} said yes to invoice {record} of {title}: it can be paid', it: '{actor} ha detto sì alla fattura {record} di {title}: si può pagare' },
+  'notifications.payables.noSaid': { en: '{actor} said no to invoice {record} of {title}: the reason is on it', it: '{actor} ha detto no alla fattura {record} di {title}: il motivo è lì' },
   'notifications.money.sdiRejected': { en: 'Invoice {record} was rejected by SDI: fix it and send it again with the same number and date', it: 'La fattura {record} è stata scartata dallo SDI: correggila e inviala di nuovo con lo stesso numero e la stessa data' },
   'notifications.money.overdue': { en: '{record}: {count} overdue invoices, a reminder waits for a yes', it: '{record}: {count} fatture scadute, un sollecito attende un sì' },
   'notifications.money.reconciliationDifference': { en: 'Payments do not reconcile at {record}: {count} payment checks failed', it: 'I pagamenti non quadrano in {record}: {count} controlli sui pagamenti non superati' },

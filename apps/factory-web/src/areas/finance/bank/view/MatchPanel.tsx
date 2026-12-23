@@ -8,8 +8,9 @@ import { Button, Checkbox, Input, Pill, Radio, Select, Spinner, Tag } from '@nex
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { dayInstant, knownName, money } from '../../_shared/model'
+import type { BankLineAside } from '@nexus/factory-domain/payments/bank/import'
 import { WRITE_OFF_REASONS, type BankLine, type BankMatch, type WriteOffReason } from '../api'
-import { acceptHeld, chooseHeld, CONFIDENCE_TONE, invoiceHref, LEAVE_HELD, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
+import { acceptHeld, besideOf, chooseHeld, CONFIDENCE_TONE, asidesOf, invoiceHref, maskIban, paymentHref, recordsPayment, reverseHeld, supplierInvoiceHref, type Phrase } from '../model'
 import type { BankModel } from './BankView'
 
 export interface WriteOffDraft {
@@ -25,6 +26,8 @@ export interface MatchState {
   readonly busy: boolean
   readonly problems: readonly Phrase[] | null
   readonly writeOff: WriteOffDraft
+  /** "It is this one all the same": the bank paid another amount than the supplier's invoice asks. */
+  readonly allTheSame: boolean
   /** The month is soft-locked: accepting again asks why it goes in (accounting's override). */
   readonly lockAsked: boolean
   readonly lockReason: string
@@ -32,15 +35,18 @@ export interface MatchState {
   readonly accepted: { readonly lineId: string; readonly paymentId: string | null; readonly recorded: boolean } | null
 }
 
-export const MATCH_IDLE: MatchState = { picked: null, busy: false, problems: null, writeOff: { on: false, reason: 'ROUNDING', note: '' }, lockAsked: false, lockReason: '', accepted: null }
+export const MATCH_IDLE: MatchState = { picked: null, busy: false, problems: null, writeOff: { on: false, reason: 'ROUNDING', note: '' }, allTheSame: false, lockAsked: false, lockReason: '', accepted: null }
 
 export interface MatchActions {
   onPick?: (matchId: string) => void
   onWriteOff?: (next: WriteOffDraft) => void
+  onAllTheSame?: (on: boolean) => void
   onLockReason?: (text: string) => void
   onAccept?: () => void
   onChoose?: () => void
   onReverse?: () => void
+  /** Put away (a cost of the bank, or no invoice of ours); null: back to match. */
+  onPutAway?: (as: BankLineAside | null) => void
   onStep?: (by: 1 | -1) => void
 }
 
@@ -50,7 +56,7 @@ export interface MatchActions {
  * amount (price grain), reference text, the bank's reference, the payer and its account (masked) — and its suggestions, each
  * with the customer, the invoices or deposit requests it pays (and what is open on each), High · Medium · Low and the reasons
  * in words, and what accepting would leave (a small difference that may be written off within the tolerance). Accept the
- * chosen one (Enter), Choose another / Split (s), Leave unmatched (held: no column says a line is set aside yet); a matched
+ * chosen one (Enter), Choose another / Split (s), put it away (a cost of the bank, or no invoice of ours); a matched
  * line shows its acceptance, its payment (a real link: ⌘-click opens the Payment record in a new tab) and Take back. J / K
  * step through the list's lines while the panel has the focus.
  */
@@ -73,7 +79,8 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
   const picked = line ? (line.suggestions.find((match) => match.id === state.picked) ?? line.suggestions.find((match) => !match.stale) ?? null) : null
   // The missing right first (it holds every line), then what holds this line.
   const held = !can.match ? { key: 'held.match' } : line && picked ? acceptHeld(line, picked, can) : line && line.state === 'MATCHED' ? { key: 'held.matched' } : { key: 'held.noPick' }
-  const acceptHeldWords = state.busy ? t('held.busy') : held ? phrase(held) : state.writeOff.on && state.writeOff.reason === 'OTHER' && state.writeOff.note.trim() === '' ? t('held.writeOffNote') : state.lockAsked && state.lockReason.trim() === '' ? t('held.lockReason') : null
+  const beside = besideOf(picked)
+  const acceptHeldWords = state.busy ? t('held.busy') : held ? phrase(held) : beside && !state.allTheSame ? t('beside.held') : state.writeOff.on && state.writeOff.reason === 'OTHER' && state.writeOff.note.trim() === '' ? t('held.writeOffNote') : state.lockAsked && state.lockReason.trim() === '' ? t('held.lockReason') : null
   const chooseWords = line ? chooseHeld(line, can) : { key: 'held.noLine' }
   const reverseWords = line ? reverseHeld(line, can) : { key: 'held.noLine' }
 
@@ -170,6 +177,19 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
             )}
             {line.accepted ? (
               <Accepted line={line} match={line.accepted} model={model} reverseHeld={reverseWords ? phrase(reverseWords) : null} onReverse={() => actions?.onReverse?.()} />
+            ) : line.aside ? (
+              <div className="fw-bank-stack">
+                <span className="fw-bank-inline">
+                  <Pill tone="neutral">{t('aside.away')}</Pill>
+                  <b>{t(`aside.is.${line.aside.as}`)}</b>
+                </span>
+                <p className="fw-bank-muted">{t(line.aside.by ? 'aside.byOn' : 'aside.on', { name: line.aside.by ?? '', date: formatDate(line.aside.at, { locale }) })}</p>
+                <span>
+                  <Button size="sm" heldReason={!can.match ? t('held.match') : state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(null)}>
+                    <Undo2 size={14} aria-hidden /> {t('aside.back')}
+                  </Button>
+                </span>
+              </div>
             ) : line.suggestions.length === 0 ? (
               <EmptyState title={t('panel.noSuggestion.title')} description={t(line.direction === 'IN' ? 'panel.noSuggestion.bodyIn' : 'panel.noSuggestion.bodyOut')} />
             ) : (
@@ -217,6 +237,11 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
                   ))}
               </div>
             )}
+            {beside && !line.accepted && (
+              <Banner tone="warning" title={t(`beside.${beside}`, { number: picked?.supplierInvoice?.number ?? '—' })}>
+                <Checkbox checked={state.allTheSame} onChange={(event) => actions?.onAllTheSame?.(event.target.checked)} label={t('beside.same')} />
+              </Banner>
+            )}
             {state.lockAsked && !line.accepted && (
               <div className="fw-bank-stack">
                 <p className="fw-bank-muted">{t('period.softAsk')}</p>
@@ -224,17 +249,24 @@ export function MatchPanel({ model, focusNonce, actions, onRetry }: { model: Ban
               </div>
             )}
             {state.problems && state.problems.length > 0 && <Banner tone="danger" title={state.problems.map(phrase).join(' ')} />}
-            {!line.accepted && (
+            {!line.accepted && !line.aside && (
               <div className="fw-bank-actions">
-                <Button size="sm" variant="primary" heldReason={acceptHeldWords} aria-keyshortcuts="Enter" onClick={() => actions?.onAccept?.()}>
-                  <Check size={14} aria-hidden /> {state.busy ? t('common.working') : picked && recordsPayment(line, picked) ? t('panel.acceptRecord') : t('panel.accept')}
-                </Button>
-                <Button size="sm" heldReason={chooseWords ? phrase(chooseWords) : null} aria-keyshortcuts="s" onClick={() => actions?.onChoose?.()}>
-                  <Scissors size={14} aria-hidden /> {t('panel.choose')}
-                </Button>
-                <Button size="sm" variant="quiet" heldReason={phrase(LEAVE_HELD)}>
-                  {t('panel.leave')}
-                </Button>
+                {line.suggestions.length > 0 && (
+                  <Button size="sm" variant="primary" heldReason={acceptHeldWords} aria-keyshortcuts="Enter" onClick={() => actions?.onAccept?.()}>
+                    <Check size={14} aria-hidden /> {state.busy ? t('common.working') : picked && recordsPayment(line, picked) ? t('panel.acceptRecord') : t('panel.accept')}
+                  </Button>
+                )}
+                {line.direction === 'IN' && (
+                  <Button size="sm" heldReason={chooseWords ? phrase(chooseWords) : null} aria-keyshortcuts="s" onClick={() => actions?.onChoose?.()}>
+                    <Scissors size={14} aria-hidden /> {t('panel.choose')}
+                  </Button>
+                )}
+                {can.match &&
+                  asidesOf([line]).map((as) => (
+                    <Button key={as} size="sm" variant={line.suggestions.length > 0 ? 'quiet' : 'secondary'} heldReason={state.busy ? t('held.busy') : null} onClick={() => actions?.onPutAway?.(as)}>
+                      {t(`aside.as.${as}`)}
+                    </Button>
+                  ))}
               </div>
             )}
           </>

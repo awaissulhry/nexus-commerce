@@ -759,7 +759,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
   const deviceKey = me?.device.id ?? device?.device.id ?? null
   useEffect(() => keepSiteNumber(deviceKey, signInNumber), [deviceKey, signInNumber])
   // A real reload, or a start, while no server answers: one small page says the number, instead of the browser's own.
-  useNoNetworkPage({ ready: online && deviceKey !== null, locale: spoken, number: siteNumber, messages })
+  const reportsWait = queuedCount(queueSnapshot.items.filter((item) => !isHurt(item))) + keptSnapshot.waiting > 0
+  useNoNetworkPage({ ready: starts && deviceKey !== null, online, waits: reportsWait, locale: spoken, number: siteNumber, messages })
   const aloneNotice = useAloneNotice({ api, active: alone, online })
   const calledIds = useMemo<ReadonlySet<string>>(() => new Set(callsForMe.calls.map((call) => call.id)), [callsForMe.calls])
   const frame = useCallback(

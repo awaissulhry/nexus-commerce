@@ -335,7 +335,7 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     // ── Lines ──
     { id: 'lines', label: 'Lines', model: recordCase({ tab: 'lines' }), note: 'Each line with pieces ordered / shipped / open, unit price and line amount, the line’s own date; the size run of each line below; the totals with the deposit paid and what is left to pay on the invoice.' },
     { id: 'lines-sizes', label: 'A line’s sizes open', model: recordCase({ tab: 'lines', model: () => ({ openLine: RECORD.lines[0]!.id }) }) },
-    { id: 'lines-mtm', label: 'A made-to-measure line', model: recordCase({ record: MTM, tab: 'lines', model: () => ({ requests: NO_REQUESTS }) }), note: 'The rider and the measurement revision (“Marco B. · rev. 3”).' },
+    { id: 'lines-mtm', label: 'A made-to-measure line', model: recordCase({ record: MTM, tab: 'lines', model: () => ({ requests: NO_REQUESTS }) }), note: 'The rider and the measurement version (“Marco B. · rev. 3”).' },
     { id: 'lines-no-prices', label: 'Lines without prices (a reader)', model: recordCase({ record: withoutPrices(RECORD), tab: 'lines', model: () => ({ lines: createElement(PortalLines, linesHostOf(withoutPrices(RECORD), { may: { ask: false, own: false } })) }) }) },
     // ---- F-CP-148 (the money wall, Owner O4): the Lines tab seen as each of Brand Alpha's people — its Buyer (and Admin) gives its own
     // price and reads the check; its Finance reads them; its Designer, Production and Viewer read no price at all (lines-no-prices).

@@ -37,7 +37,7 @@
       "paymentTerms": "Termini di pagamento",
       "promiseDate": "Data promessa",
       "quantity": "Volte",
-      "revision": "Revisione",
+      "revision": "Versione",
       "section": "Sezione",
       "seq": "Posizione",
       "shipComplete": "Spedizione completa",
@@ -49,17 +49,17 @@
     },
     "from": "Da",
     "held": {
-      "notDraft": "Solo una bozza accetta una nota: prima crea la revisione {next}.",
+      "notDraft": "Solo una bozza accetta una nota: prima crea la versione {next}.",
       "reading": "Attendi il confronto.",
       "same": "Nulla è diverso."
     },
     "noPrices": "I prezzi non sono nel tuo ruolo: il confronto mostra pezzi e condizioni.",
     "noteDone": "Nella nota delle modifiche",
     "noteSaved": "Il campo Cosa è cambiato della bozza ora contiene questa differenza.",
-    "option": "Revisione {n} · {status}",
-    "pickTwo": "Scegli due revisioni diverse da confrontare.",
+    "option": "Versione {n} · {status}",
+    "pickTwo": "Scegli due versioni diverse da confrontare.",
     "reading": "Confronto in corso…",
-    "same": "Le due revisioni sono uguali.",
+    "same": "Le due versioni sono uguali.",
     "section": {
       "lines": "Righe",
       "margin": "Margine",
@@ -67,8 +67,8 @@
       "terms": "Condizioni e consegna"
     },
     "sentOn": "inviata il {date}",
-    "swap": "Scambia le due revisioni",
-    "title": "Confronta revisioni",
+    "swap": "Scambia le due versioni",
+    "title": "Confronta versioni",
     "to": "A",
     "total": {
       "deposit": "Acconto",
@@ -81,7 +81,7 @@
     },
     "unchanged": "Uguale in entrambe: {sections}.",
     "useNote": "Usa come nota delle modifiche",
-    "version": "Revisione {n}",
+    "version": "Versione {n}",
     "yes": "Sì"
   },
   "composer": {
@@ -125,7 +125,7 @@
       "archived": "Archiviata: ripristinala per modificarla.",
       "right": "Il tuo ruolo non può gestire le curve taglie."
     },
-    "how": "Nel preventivo: Azioni del modello › Riempi con una curva sul blocco modello, indica il totale, le taglie restano modificabili.",
+    "how": "Nell'offerta: Azioni del modello › Riempi con una curva sul blocco modello, indica il totale, le taglie restano modificabili.",
     "keys": {
       "new": "Nuova curva"
     },
@@ -148,7 +148,7 @@
     "scalesFailed": "Impossibile leggere le scale taglie.",
     "shareOf": "{size} %",
     "shares": "Percentuale per taglia",
-    "sub": "Curve in percentuale per Riempi con una curva sulle righe del preventivo; una curva somma esattamente 100 %.",
+    "sub": "Curve in percentuale per Riempi con una curva sulle righe dell'offerta; una curva somma esattamente 100 %.",
     "title": "Curve taglie",
     "total": "Totale {total}",
     "totalHint": "Salva attende che il totale sia esattamente 100 %.",
@@ -227,14 +227,14 @@
     "allSet_other": "Le sue {count} righe sono pronte: niente da scegliere.",
     "colourAtUse": "scelta all’uso",
     "colourway": "Variante colore",
-    "doneBodyInquiry": "{number} è stato creato dalla richiesta {from}; la richiesta risulta quotata.",
-    "doneBody_one": "{number} è stato creato da {from} con 1 riga.",
-    "doneBody_other": "{number} è stato creato da {from} con {count} righe.",
-    "doneTitle": "{number} è pronto",
+    "doneBodyInquiry": "{number} è stata creata dalla richiesta {from}; la richiesta risulta Con offerta.",
+    "doneBody_one": "{number} è stata creata da {from} con 1 riga.",
+    "doneBody_other": "{number} è stata creata da {from} con {count} righe.",
+    "doneTitle": "{number} è pronta",
     "held": {
       "inquiry": "Scegli una richiesta.",
       "noInquiries": "Il tuo ruolo non vede le richieste.",
-      "noInquiryManage": "Il tuo ruolo non può creare un preventivo da una richiesta.",
+      "noInquiryManage": "Il tuo ruolo non può creare un'offerta da una richiesta.",
       "pieces": "Riga {line}, taglia {size}: solo pezzi interi.",
       "reading": "Attendi il modello.",
       "template": "Scegli un modello.",
@@ -245,11 +245,11 @@
     "inquiryLine": "{pieces} pezzi · ricevuta il {received}",
     "left": {
       "archived": "Riga {line}: il modello è archiviato.",
-      "feeNet": "Riga {line}: l’addebito è netto e questo cliente compra IVA inclusa: aggiungilo nel preventivo.",
-      "feeNoPrice": "Riga {line}: un addebito senza prezzo: aggiungilo nel preventivo con il prezzo.",
+      "feeNet": "Riga {line}: l’addebito è netto e questo cliente compra IVA inclusa: aggiungilo nell’offerta.",
+      "feeNoPrice": "Riga {line}: un addebito senza prezzo: aggiungilo nell'offerta con il prezzo.",
       "mtm": "Riga {line}: un capo su misura si quota a parte.",
-      "noColourway": "Riga {line}: nessuna variante scelta: aggiungila nel preventivo.",
-      "noSizes": "Riga {line}: nessun pezzo indicato: aggiungili nel preventivo.",
+      "noColourway": "Riga {line}: nessuna variante scelta: aggiungila nell'offerta.",
+      "noSizes": "Riga {line}: nessun pezzo indicato: aggiungili nell'offerta.",
       "noStyle": "Riga {line}: nessun modello indicato.",
       "noneOffered": "Riga {line}: nessuna sua taglia è offerta in questa variante.",
       "other": "Riga {line}: non aggiunta.",
@@ -265,11 +265,11 @@
     "noTemplates": "Nessun modello: creane uno in Vendite › Impostazioni vendite.",
     "noneOfferedYet": "Questa variante non è ancora prodotta in alcuna taglia: quello che indichi viene escluso e indicato dopo la creazione.",
     "open": "Apri {number}",
-    "openLines_one": "1 riga si sceglie quando nasce il preventivo: indica variante o pezzi, oppure escludila.",
-    "openLines_other": "{count} righe si scelgono quando nasce il preventivo: indica variante o pezzi, oppure escludile.",
+    "openLines_one": "1 riga si sceglie quando nasce l'offerta: indica variante o pezzi, oppure escludila.",
+    "openLines_other": "{count} righe si scelgono quando nasce l'offerta: indica variante o pezzi, oppure escludile.",
     "option": {
       "inquiry": "Richiesta",
-      "template": "Modello di preventivo"
+      "template": "Modello di offerta"
     },
     "optionBody": {
       "inquiry": "Una delle richieste aperte del cliente: le sue righe e la scheda tecnica del marchio.",
@@ -327,7 +327,7 @@
     "noneUnder": "Nessuna",
     "of": "Obiettivo per",
     "ofLine": "Una riga",
-    "ofTotal": "Il totale del preventivo",
+    "ofTotal": "Il totale dell'offerta",
     "raiseValue": "{pct} sopra il punto di partenza",
     "reading": "Calcolo di cosa comporta…",
     "reason": "Scritto con il motivo \"Prezzo obiettivo\".",
@@ -372,7 +372,7 @@
     "promise": "Date promesse",
     "promiseHeld": "Il tuo ruolo non apre Pianificazione › Date promesse.",
     "promiseHint": "Apre Pianificazione › Date promesse",
-    "templates": "Modelli di preventivo",
+    "templates": "Modelli di offerta",
     "templatesHint": "Apre Vendite › Impostazioni vendite"
   },
   "paste": {
@@ -402,14 +402,14 @@
       "nothing": "Riga {row}: nessun pezzo può entrare.",
       "other": "Riga {row}: non può entrare.",
       "priceBad": "Riga {row}: il prezzo non si legge: vale il prezzo di listino.",
-      "priceKept": "Riga {row}: la riga è già nel preventivo e mantiene il prezzo (cambialo con Prezzo obiettivo).",
+      "priceKept": "Riga {row}: la riga è già nell'offerta e mantiene il prezzo (cambialo con Prezzo obiettivo).",
       "schedule": "Riga {row}: il piano di consegna della riga non tornerebbe più.",
       "style": "Riga {row}: non è un modello venduto da questa azienda.",
       "twice": "Riga {row}: questo modello e colore sono incollati due volte."
     },
     "leftTitle_one": "1 cosa non è entrata",
     "leftTitle_other": "{count} cose non sono entrate",
-    "notThere": "Non nel preventivo",
+    "notThere": "Non nell'offerta",
     "price": {
       "KEPT": "la riga mantiene il suo prezzo",
       "LIST": "il prezzo di listino del cliente",
@@ -444,7 +444,7 @@
       "notOpen": "L’acconto non è più aperto.",
       "right": "La invia l’amministrazione: serve il permesso di registrare i pagamenti."
     },
-    "hint": "Link › Pagamento online: bonifico o carta, inviato al contatto del preventivo.",
+    "hint": "Link › Pagamento online: bonifico o carta, inviato al contatto dell'offerta.",
     "keep": "Non ora",
     "send": "Invia la pagina di pagamento online",
     "sendGo": "Invia",
@@ -496,7 +496,7 @@
     "removed": "Eliminata",
     "result": {
       "added": "Aggiunta",
-      "gone": "Non è più nel preventivo",
+      "gone": "Non è più nell'offerta",
       "removed": "Eliminata",
       "saved": "Salvata"
     },
@@ -581,7 +581,7 @@
       "MADE_TO_MEASURE": "Su misura",
       "SIZE_GRID": "Griglia taglie"
     },
-    "label": "Righe del preventivo",
+    "label": "Righe dell'offerta",
     "openLine": "Apri la riga {line}",
     "warnings_one": "1 avviso",
     "warnings_other": "{count} avvisi"
@@ -677,7 +677,7 @@
       "used": "Usato"
     },
     "company": "Azienda",
-    "companyHint": "Tutte le aziende: un preventivo di qualsiasi azienda può partire da qui.",
+    "companyHint": "Tutte le aziende: un'offerta di qualsiasi azienda può partire da qui.",
     "count_one": "1 modello",
     "count_other": "{count} modelli",
     "create": "Crea il modello",
@@ -686,7 +686,7 @@
     "description": "Descrizione",
     "dialog": {
       "edit": "Modello · {name}",
-      "new": "Nuovo modello di preventivo"
+      "new": "Nuovo modello di offerta"
     },
     "done": {
       "archived_one": "1 modello archiviato.",
@@ -700,7 +700,7 @@
     "down": "Sposta giù la riga {n}",
     "empty": "Ancora nessun modello",
     "emptyArchived": "Nessun modello archiviato",
-    "emptyBody": "Creane uno vuoto o da un preventivo che invii spesso.",
+    "emptyBody": "Creane uno vuoto o da un'offerta che invii spesso.",
     "everyCompany": "Tutte le aziende",
     "failed": "Impossibile leggere i modelli.",
     "filter": {
@@ -711,13 +711,13 @@
     "firmOffer": "Offerta ferma",
     "fromQuote": {
       "every": "Per tutte le aziende (i suoi modelli devono essere di tutte le aziende)",
-      "found_one": "1 preventivo",
-      "found_other": "{count} preventivi",
+      "found_one": "1 offerta",
+      "found_other": "{count} offerte",
       "hint": "Scrivi parte del numero o il nome del cliente.",
-      "line": "Revisione {revision} · {lines} righe · {units} pezzi",
-      "none": "Nessun preventivo trovato.",
-      "search": "Numero del preventivo",
-      "type": "Scrivi per trovare il preventivo."
+      "line": "Versione {revision} · {lines} righe · {units} pezzi",
+      "none": "Nessuna offerta trovata.",
+      "search": "Numero dell'offerta",
+      "type": "Scrivi per trovare l'offerta."
     },
     "held": {
       "archived": "Archiviato: ripristinalo per modificarlo.",
@@ -726,9 +726,9 @@
       "noChange": "Nessuna modifica.",
       "noneActive": "Nessuno dei selezionati è attivo.",
       "noneArchived": "Nessuno dei selezionati è archiviato.",
-      "pickQuote": "Scegli il preventivo.",
+      "pickQuote": "Scegli l'offerta.",
       "pickStyle": "Prima scegli un modello.",
-      "right": "Il tuo ruolo non può gestire i modelli di preventivo."
+      "right": "Il tuo ruolo non può gestire i modelli di offerta."
     },
     "keys": {
       "new": "Nuovo modello"
@@ -749,7 +749,7 @@
     "noStyles": "Nessun modello trovato",
     "otherStyle": "Un altro modello",
     "pickStyle": "Modello trovato",
-    "piecesHint": "Pezzi per taglia; lascia vuote tutte le taglie per indicarle quando nasce il preventivo.",
+    "piecesHint": "Pezzi per taglia; lascia vuote tutte le taglie per indicarle quando nasce l'offerta.",
     "price": "Prezzo unitario",
     "priceFromList": "dal listino",
     "priceHint": "Vuoto: lo prezza il listino del cliente.",
@@ -767,17 +767,17 @@
     "readOnly": "Sola lettura: il tuo ruolo vede i modelli ma non li modifica.",
     "remove": "Elimina la riga {n}",
     "save": "Salva il modello",
-    "saveFromQuote": "Crea il modello dal preventivo",
+    "saveFromQuote": "Crea il modello dall'offerta",
     "section": "Sezione",
-    "sectionHint": "Un titolo nel preventivo (\"Giacche\"); facoltativo.",
+    "sectionHint": "Un titolo nell'offerta (\"Giacche\"); facoltativo.",
     "sizesAtUse": "indicati all’uso",
     "start": {
       "empty": "Vuoto",
-      "quote": "Un preventivo"
+      "quote": "Un'offerta"
     },
     "startBody": {
       "empty": "Indica intestazione e righe qui.",
-      "quote": "Un preventivo come modello: righe, sezioni e condizioni della revisione corrente."
+      "quote": "Un'offerta come modello: righe, sezioni e condizioni della versione corrente."
     },
     "startFrom": "Parti da",
     "status": {
@@ -789,9 +789,9 @@
     "styleHint": "Scrivi codice o nome del modello.",
     "stylesFound_one": "1 modello: sceglilo",
     "stylesFound_other": "{count} modelli: scegline uno",
-    "sub": "Partenze salvate di un preventivo: righe in sezioni, validità, condizioni, modalità di accettazione. Nuovo preventivo › Parti da: Modello li usa.",
+    "sub": "Partenze salvate di un'offerta: righe in sezioni, validità, condizioni, modalità di accettazione. Nuova offerta › Parti da: Modello le usa.",
     "termsVersion": "Versione delle condizioni",
-    "title": "Modelli di preventivo",
+    "title": "Modelli di offerta",
     "up": "Sposta su la riga {n}",
     "validity": "Validità (giorni)",
     "validityHint": "Vuoto: i giorni delle impostazioni vendite."
@@ -800,10 +800,10 @@
     "compare": "Confronta",
     "compareLatest": "Confronta {from} con {to}",
     "compareThese": "Confronta {from} e {to}",
-    "count_one": "1 revisione",
-    "count_other": "{count} revisioni",
-    "downloadOf": "Scarica il PDF della revisione {revision}",
-    "pickTwo": "Seleziona esattamente due revisioni."
+    "count_one": "1 versione",
+    "count_other": "{count} versioni",
+    "downloadOf": "Scarica il PDF della versione {revision}",
+    "pickTwo": "Seleziona esattamente due versioni."
   },
   "view": {
     "blocks": "Blocchi",
@@ -815,7 +815,7 @@
   "warn": {
     "code": {
       "ACCOUNT_OVERDUE": "Il cliente ha fatture scadute con questa azienda: verifica con l’amministrazione prima di promettere altro.",
-      "other": "Una regola chiede di controllare il preventivo prima dell’invio."
+      "other": "Una regola chiede di controllare l’offerta prima dell’invio."
     },
     "countBlocks_one": "1 blocca l’invio",
     "countBlocks_other": "{count} bloccano l’invio",
