@@ -45,7 +45,7 @@ import { AskBar, ComposerHeld, ComposerRow, composerKeys, LinkBar, ReaderTabs, R
 import { audienceOf, audiencesOf, AUDIENCE_TONE, draftForAudience, hintKey, voiceAudienceOf, type Audience, type VoiceAudience } from '../model'
 import { answersFloor, crossedAsked, floorAsks, floorToOf, floorToWords, withoutCrossed, type FloorTo } from '../model'
 import { isFloorReadRoom } from '@nexus/factory-domain/threads/chat/floor-chat' // session 5 N24
-import { roomDraft } from '../model'
+import { hintName, roomDraft } from '../model'
 import { showsMic } from '../../voice/model'
 import { useComposerVoice } from '../../voice/view/VoiceBar'
 import type { VoiceTake } from '../../../voice'
@@ -454,7 +454,7 @@ export function Composer(props: ComposerProps) {
   // The microphone stands where Send stands while the box is empty: every reader but an e-mail's.
   const micShows = Boolean(props.onVoice && voiceTo && showsMic({ body: draft.body, hasFiles: props.hasFiles, voice: true }) && !floorAsks(draft, context) && !filesStay(draft, context))
   const mic = micShows ? { label: t('voice.office.record'), onRecord: voice.start } : null
-  const placeholder = room ? t('placeholder.floor') : audience === 'floor' ? t('placeholder.floor') : audience === 'office' ? t('placeholder.office') : bridge?.roomy ? t('placeholderBridge') : t(bridge ? 'placeholder.plain' : 'placeholder.customer', { party })
+  const placeholder = room ? t('placeholder.floor') : audience === 'floor' ? t('placeholder.floor') : audience === 'office' ? t('placeholder.office') : bridge?.roomy ? t('placeholderBridge') : t(bridge ? 'placeholder.plain' : 'placeholder.customer', { party: hintName(party) })
 
   return (
     <ComposerRow
