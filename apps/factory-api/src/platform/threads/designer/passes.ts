@@ -536,14 +536,19 @@ export async function passedWords(client: Client, userId: string, recordIds: rea
   const idsOf = (values: readonly (string | null)[]) => [...new Set(values.filter((id): id is string => id !== null))]
   const [messages, changes, people] = await Promise.all([
     client.message.findMany({ where: { id: { in: idsOf(rows.map((row) => row.messageId)) } }, select: { id: true, bodyText: true } }),
-    client.approvalRequest.findMany({ where: { id: { in: idsOf(rows.map((row) => row.approvalRequestId)) } }, select: { id: true, answer: true } }),
+    client.approvalRequest.findMany({ where: { id: { in: idsOf(rows.map((row) => row.approvalRequestId)) } }, select: { id: true, answer: true, reversedAt: true } }),
     client.user.findMany({ where: { id: { in: idsOf(rows.map((row) => row.createdById)) } }, select: { id: true, displayName: true } }),
   ])
   const said = new Map(messages.map((message) => [message.id, message.bodyText.trim()]))
   const asked = new Map(changes.map((change) => [change.id, change.answer?.trim() ?? '']))
   const names = new Map(people.map((person) => [person.id, person.displayName]))
+  const back = new Set(changes.flatMap((change) => (change.reversedAt === null ? [] : [change.id])))
   const out = new Map<string, PassedWord>()
+  const none = new Set<string>()
   for (const row of rows) {
+    // The newest word was an answer that the office took back: it counts no more, and an older one does not come up in its place.
+    if (row.approvalRequestId && back.has(row.approvalRequestId) && !out.has(row.recordId)) none.add(row.recordId)
+    if (none.has(row.recordId)) continue
     // The change's own words before the message that carries them; a picture alone has none.
     const words = (row.approvalRequestId ? asked.get(row.approvalRequestId) : '') || (row.messageId ? said.get(row.messageId) : '') || ''
     if (words && !out.has(row.recordId)) out.set(row.recordId, { by: row.createdById ? (names.get(row.createdById) ?? null) : null, at: toUtcIso(row.createdAt), words })

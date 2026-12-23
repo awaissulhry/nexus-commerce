@@ -343,7 +343,10 @@ describe('THINGS', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await planted(h, [{ sql: `UPDATE "ApprovalRequest" SET "reversedAt" = now(), "reversedById" = $2, "reverseReason" = 'Made-up: it was about another picture' WHERE id = $1`, values: [request.id, designerId] }])
     expect((await went(sales)).approval).toMatchObject({ status: 'BACK', by: null, takeBack: false })
     expect((await went(designer)).approval).toMatchObject({ status: 'OPEN', at: null })
-    expect((await ok(designer.get('/design-desk'))).approvals).toEqual([])
+    const deskNow = await ok(designer.get('/design-desk'))
+    expect(deskNow.approvals).toEqual([])
+    expect(text(deskNow)).not.toContain('CHANGEWORDS')
+    expect((await passes(designer)).filter((pass) => pass.change)).toEqual([])
     await planted(h, [{ sql: `UPDATE "ApprovalRequest" SET "reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL WHERE id = $1`, values: [request.id] }])
   })
 
