@@ -56,6 +56,7 @@ import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoSho
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
 import { guardSamePlace } from './frame/same-place'
+import { guardGround } from './frame/window-ground'
 import { CorrectHost } from './basket/counts/CorrectHost'
 import { correctDoor } from './basket/counts/correct-door'
 import { forgetAllDepartments } from './frame/all-departments'
@@ -520,6 +521,8 @@ export function FloorApp({ appVersion, catalogues, urduFont, children }: { appVe
 
   // "Done" pressed twice never meets the "Undo" that stands there now.
   useEffect(() => guardSamePlace(), [])
+  // The dark ground of a window closes nothing right after a call's card, nor a window somebody worked in.
+  useEffect(() => guardGround(), [])
   // B-W2b-F6: the pages a worker moves between, held whole while online (moves.ts): from the start, as a kiosk's clock opens with
   // nobody signed in. A line board has no moves.
   const holdsPages = device !== null && device.rules?.landing !== 'LINE_BOARD'

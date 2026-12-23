@@ -349,7 +349,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         {frame.pad ? null : hurtCard(frame.aloneNotice != null && isTheBigOne(frame.aloneNotice.notice.call))}
         {calls?.opened && calls.closeOpened ? <OpenedLine call={calls.opened} onClose={calls.closeOpened} /> : null}
         {frame.pad ? null : languages}
-        <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={Boolean(frame.idle)} />
+        <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={frame.idle?.warning ?? false} />
         {frame.pad ? null : crew}
         {frame.moveHeld ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">

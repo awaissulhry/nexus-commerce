@@ -35,7 +35,10 @@ it('the window on top: the last one opened; one under another is still, and is n
 })
 
 it('the frame of every page draws it', () => {
-  expect(readFileSync(fileURLToPath(new URL('./view/FloorFrameView.tsx', import.meta.url)), 'utf8')).toContain('<CallsHere strip={strip}')
+  const frame = readFileSync(fileURLToPath(new URL('./view/FloorFrameView.tsx', import.meta.url)), 'utf8')
+  expect(frame).toContain('<CallsHere strip={strip}')
+  // The cover of "Are you still there?" while it is up, not only that there is one.
+  expect(frame).toContain('covered={frame.idle?.warning ?? false}')
 })
 
 it('on the page the card stays in sight while a call waits, also scrolled down; answered, it scrolls away with the page', () => {

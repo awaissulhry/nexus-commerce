@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useT } from '../../lib/i18n/provider'
 import type { CallForMe } from '../calls/api'
@@ -8,7 +8,9 @@ import { mineOf } from '../calls/model'
 import { CallsStrip, type CallsStripProps } from '../calls/view/CallsStrip'
 import { followSizes, isSmall, nextSmallIn, ringsOf, sizedBy, type CallSizes } from './call-size'
 import { callsOver, isWriting, topWindow } from './calls-over'
+import { placeOf, putBack } from './keep-place'
 import { CallLine, MakeSmall } from './view/CallLine'
+import { restGround, restInside } from './window-ground'
 import './calls-over.css'
 
 /**
@@ -16,7 +18,7 @@ import './calls-over.css'
  *
  *   on the page   first of all, and in sight while a call waits for an answer, also when the page is scrolled down
  *   in a window   the same card at the top of the open window, with its presses: everything outside of a window takes no press and no key. The
- *                 window keeps what the person picked or typed
+ *                 window keeps what the person picked or typed, and what stands in it keeps its place under the finger (./keep-place.ts)
  *   small         one line at the same place (./call-size.ts), so that nobody says "I am coming" only to see their page again
  *
  *   the focus     goes to the card in a window (to the card, never to its button: a key meant for the window answers no call), and only when
@@ -123,6 +125,18 @@ function useOver(strip: CallsStripProps | null, covered: boolean) {
 function InWindow({ came, host, first, shows, children }: { readonly came: string | null; readonly host: HTMLElement; readonly first: CallForMe | null; readonly shows: boolean; readonly children: ReactNode }) {
   const t = useT('floor-calls')
   const card = useRef<HTMLDivElement>(null)
+  // Where the inside of the window stands before this draw, and after it.
+  const stood = placeOf(host)
+  useLayoutEffect(() => {
+    if (Math.abs(putBack(host, stood)) > 4) restInside()
+  })
+  // A card went, or got small: the second tap of the finger falls on what is under it now.
+  const height = useRef(0)
+  useLayoutEffect(() => {
+    const now = card.current?.offsetHeight ?? 0
+    if (now < height.current) restGround()
+    height.current = now
+  })
   useEffect(() => {
     if (came !== null && !isWriting(document.activeElement)) card.current?.focus({ preventScroll: true })
   }, [came, host])
