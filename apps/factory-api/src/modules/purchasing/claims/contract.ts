@@ -98,6 +98,8 @@ const claimDetail = output({
   goodsReceipt: output({ id: id(), number: z.string(), supplierDdtNumber: z.string().nullable(), supplierDdtDate: businessDate().nullable() }).nullable(),
   purchaseOrder: output({ id: id(), number: z.string() }).nullable(),
   supplierAnswer: z.string().nullable(),
+  /** The day the supplier said the new goods come by (its answer in the portal). */
+  supplierBy: businessDate().nullable(),
   closeNote: z.string().nullable(),
   cancelledAt: instant().nullable(),
   cancelReason: z.string().nullable(),
@@ -124,6 +126,8 @@ const claimDetail = output({
   actions: output(Object.fromEntries(CLAIM_ACTIONS.map((action) => [action, z.string().nullable()])) as Record<(typeof CLAIM_ACTIONS)[number], z.ZodNullable<z.ZodString>>),
   /** B-W2b-14 (SCM-135): the claim's own photos of what is wrong (CLAIM_PHOTO). */
   photos: z.array(claimFile),
+  /** What the supplier sent in its portal, with its answer or in the conversation. */
+  supplierFiles: z.array(claimFile),
   /** The photos of the receipt discrepancies its lines pursue (they stay the discrepancy's). */
   discrepancyPhotos: z.array(claimFile.extend({ discrepancyId: id(), discrepancySeq: z.number().int().nullable() })),
   /** The claim letter's versions, the newest (the current one) first. */

@@ -22,6 +22,7 @@ import { events as emailEvents } from '@nexus/factory-domain/email/events' // B-
 // B-TH-068: a project's news to its members only; a member added is told.
 import { events as projectEvents } from '@nexus/factory-domain/projects/events'
 import { PORTAL_PROJECTS_VIEW } from '@nexus/factory-domain/projects/permissions'
+import { readsPortalClaims } from '@nexus/factory-domain/purchasing/claims/portal'
 // th2-backend step 7 (§0.5): a customer's order, quote or request by its own number, never the office's series.
 import { customerRefOf, type CustomerNumberKind } from '@nexus/factory-domain/sales/customer-numbers'
 import { requestYourNumber } from '../../../../modules/sales/portal-ordering/your-number' // owr-s2-22: a sent request's own number
@@ -310,12 +311,13 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
     name: 'portalNews.claimSent',
     events: ['supplier_claim.sent'],
     async drafts(context, raw) {
-      // No false door: while the portal has no page of a claim, its news would open "Record not found". The mail to the order desk tells it.
-      if (!partnerViewOf('SupplierClaim')) return []
       const event = payload<{ supplierClaimId: string }>(purchasingEvents, 'supplier_claim.sent', raw)
       const claim = await context.tx.supplierClaim.findUnique({ where: { id: event.supplierClaimId }, select: { id: true, number: true, companyId: true, partyId: true } })
       if (!claim) return []
-      return [draft({ partyId: claim.partyId, companyId: claim.companyId, record: { type: 'SupplierClaim', id: claim.id, label: claim.number }, messageKey: 'portal.claim.sent', params: {}, anchor: null })]
+      // Whoever may answer it has the request ("<Company> asks you: answer our claim", ./tasks): one claim, one bell item. The others who read orders hear of it.
+      const ask = await context.tx.partnerTask.findFirst({ where: { recordType: 'SupplierClaim', recordId: claim.id, partyId: claim.partyId, kind: 'ANSWER_MESSAGE', status: 'OPEN' }, select: { kind: true, companyId: true, partyId: true, sourceKey: true } })
+      const news = draft({ partyId: claim.partyId, companyId: claim.companyId, record: { type: 'SupplierClaim', id: claim.id, label: claim.number }, messageKey: 'portal.claim.sent', params: {}, anchor: null })
+      return [{ ...news, forReader: (reader: PartnerReader) => news.forReader(reader) && readsClaims(reader, claim) && (ask === null || !isTaskFor(reader.actor, ask)) }]
     },
   },
   {
@@ -386,6 +388,9 @@ async function windowedMail(tx: CommandTx, messageId: string): Promise<boolean> 
 }
 
 /** The news of our OUTBOUND shared message to the thread's party (portalNews.messagePosted; B-TH-048's portalNews.mailLeft). */
+/** Whoever opens our claims in the portal. */
+const readsClaims = (reader: PartnerReader, claim: { readonly companyId: string; readonly partyId: string }): boolean => readsPortalClaims(reader.actor, { companyId: claim.companyId, partyId: claim.partyId })
+
 async function messageDrafts(context: PartnerRuleContext, event: { readonly threadId: string; readonly messageId: string; readonly batchId?: string }): Promise<readonly PartnerDraft[]> {
   const thread = await context.tx.thread.findUnique({ where: { id: event.threadId }, select: { companyId: true, partyId: true, recordType: true, recordId: true } })
   if (!thread?.partyId) return []
@@ -423,8 +428,8 @@ async function chatDrafts(
   // Only a record the customer opens in its portal (its partner view: the account itself): a company-less thread of a record with
   // no portal page (a rider's measurements) stays news for the office alone.
   if (!thread.companyId && !partnerViewOf(thread.recordType)) return []
-  // The same for a claim on a supplier (no page yet): its words went by mail, and are answered by mail.
-  if (thread.recordType === 'SupplierClaim' && !partnerViewOf(thread.recordType)) return []
+  // The mail a claim went out with is the claim itself: its own news and its request tell it (claimSent, ./tasks), never a "new message" beside.
+  if (thread.recordType === 'SupplierClaim' && news.messageId !== null && (await context.tx.partnerTask.findFirst({ where: { recordType: 'SupplierClaim', recordId: thread.recordId, sourceKey: { endsWith: `:${news.messageId}` } }, select: { id: true } }))) return []
   const companies = thread.companyId ? [thread.companyId] : (await context.tx.company.findMany({ orderBy: { id: 'asc' }, take: MAX_COMPANIES, select: { id: true } })).map((row) => row.id)
   const threadScope = { companyId: thread.companyId, partyId }
   // ── B-TH-068 (threads plan TH-5, PROJ-G06; wall W06): a project's news reaches only its MEMBERS — the portal people of its outside
@@ -457,7 +462,8 @@ async function chatDrafts(
       (members === null || (members.has(reader.personId) && can(reader.actor, PORTAL_PROJECTS_VIEW, threadScope))) && // B-TH-068
       (group === undefined || (group !== null && mayOnThread({ ...reader.actor, userId: reader.personId }, THREADS_READ, CHAT_GROUP_RECORD, group))) && // owr-s1-2
       (!isDraft || can(reader.actor, PORTAL_ORDER_DRAFTS_EDIT, threadScope)) && // B-CP-071
-      (floorAsk === null || !isTaskFor(reader.actor, floorAsk)), // owr-s3-asks
+      (floorAsk === null || !isTaskFor(reader.actor, floorAsk)) && // owr-s3-asks
+      (thread.recordType !== 'SupplierClaim' || readsClaims(reader, { companyId, partyId })), // whoever cannot open the claim hears nothing of it
   }))
   // ── end B-TH-045
 }

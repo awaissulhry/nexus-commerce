@@ -4,6 +4,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { ageDays, claimActions, CLAIM_REASON_LIST, claimReasonOf, linesValue } from '@nexus/factory-domain/purchasing/claims/rules'
 import { dayOf, quantityText, type Reader } from '../store'
 import { nameOf } from '../subcontracting/store'
+import { lastAnswerOf } from './portal'
 import { factsOf, readLines, type ClaimRow, type LineRow } from './store'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
 
@@ -127,6 +128,7 @@ export async function claimDetailOf(db: Reader, claim: ClaimRow, now: Date) {
     goodsReceipt: receipt ? { id: receipt.id, number: receipt.number, supplierDdtNumber: receipt.supplierDdtNumber, supplierDdtDate: dayOf(receipt.supplierDdtDate) } : null,
     purchaseOrder: order,
     supplierAnswer: claim.supplierAnswer,
+    supplierBy: claim.answeredAt ? ((await lastAnswerOf(db, claim.id))?.by ?? null) : null,
     closeNote: claim.closeNote,
     cancelledAt: claim.cancelledAt ? toUtcIso(claim.cancelledAt) : null,
     cancelReason: claim.cancelReason,
@@ -195,6 +197,8 @@ async function evidenceOf(db: Reader, claim: ClaimRow, lines: readonly LineRow[]
   const fileSelect = { id: true, recordId: true, originalName: true, contentType: true, sizeBytes: true, status: true, version: true, createdAt: true, createdById: true } as const
   const photos = await db.storedFile.findMany({ where: { recordType: 'SupplierClaim', recordId: claim.id, kind: 'PHOTO', status: { not: 'DELETED' } }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const discrepancyIds = unique(lines.map((line) => line.discrepancyId))
+  // What the supplier sent in its portal with its answer: attachments of the claim that nobody of the office made (platform/threads/partner).
+  const theirs = await db.storedFile.findMany({ where: { recordType: 'SupplierClaim', recordId: claim.id, kind: 'ATTACHMENT', partyId: claim.partyId, createdById: null, status: 'AVAILABLE' }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const seqs = discrepancyIds.length === 0 ? new Map<string, number>() : new Map((await db.receiptDiscrepancy.findMany({ where: { id: { in: discrepancyIds } }, select: { id: true, seq: true } })).map((row) => [row.id, row.seq]))
   const discrepancyPhotos =
     discrepancyIds.length === 0 ? [] : await db.storedFile.findMany({ where: { recordType: 'ReceiptDiscrepancy', recordId: { in: discrepancyIds }, kind: 'PHOTO', status: { not: 'DELETED' } }, select: fileSelect, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
@@ -212,6 +216,7 @@ async function evidenceOf(db: Reader, claim: ClaimRow, lines: readonly LineRow[]
   const file = (row: (typeof photos)[number]) => ({ id: row.id, originalName: row.originalName, contentType: row.contentType, sizeBytes: row.sizeBytes, status: row.status, version: row.version, createdAt: toUtcIso(row.createdAt), createdById: row.createdById })
   return {
     photos: photos.map(file),
+    supplierFiles: theirs.map(file),
     discrepancyPhotos: discrepancyPhotos.map((row) => ({ ...file(row), discrepancyId: row.recordId, discrepancySeq: seqs.get(row.recordId) ?? null })),
     letters: letters.map((letter) => ({ id: letter.id, version: letter.version, language: letter.language, number: letter.number, fileId: letter.fileId, createdAt: toUtcIso(letter.createdAt), createdById: letter.createdById })),
     supplierContact: contact ? { id: contact.id, name: contact.name, email: contact.email!, roles: [...contact.roles] } : null,
