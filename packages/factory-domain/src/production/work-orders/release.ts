@@ -294,6 +294,6 @@ export function releaseChecklist(checks: readonly ReleaseCheck[]): ReleaseCheckl
 
 /** The release's refusal message (409): how many problems, for the work order. */
 export function releaseRefusal(number: string, checklist: ReleaseChecklist): string {
-  const held = checklist.checks.filter((check) => check.state === 'BLOCKED').map((check) => check.code.toLowerCase().replace(/_/g, ' '))
+  const held = checklist.checks.filter((check) => check.state === 'BLOCKED').map((check) => (check.code === 'REVISION' ? 'version' : check.code.toLowerCase().replace(/_/g, ' ')))
   return `Work order ${number} cannot be released yet: ${checklist.blockers.length} problem(s) to fix first (${held.join(', ')}).`
 }
