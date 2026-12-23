@@ -1046,7 +1046,7 @@ function ResultLine({ inspection, t }: { inspection: InspectionModel; t: Transla
 function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt: Translate }) {
   if (problem.kind === 'forbidden' && problem.path === 'maker') {
     return (
-      <TaskLine tone="danger" icon={<UserRoundX />} alert>
+      <TaskLine tone="danger" icon={<UserRoundX />} alert answers={problem}>
         {t('maker.made')}
       </TaskLine>
     )
@@ -1054,14 +1054,14 @@ function NoticeLine({ problem, t, tt }: { problem: TaskProblem; t: Translate; tt
   if (problem.kind === 'refused') {
     const own = refusalWords(t, problem.code)
     return (
-      <TaskLine tone="danger" icon={<CircleAlert />} alert>
+      <TaskLine tone="danger" icon={<CircleAlert />} alert answers={problem}>
         {own ? `${own.message} ${own.fix ?? ''}` : `${problem.message} ${problem.fix ?? ''}`}
       </TaskLine>
     )
   }
   const kind = problem.kind === 'stepUp' ? 'forbidden' : problem.kind
   return (
-    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert>
+    <TaskLine tone={kind === 'offline' || kind === 'unavailable' ? 'warning' : 'danger'} icon={<CircleAlert />} alert answers={problem}>
       {`${tt(`problem.${kind}.title`)}: ${tt(`problem.${kind}.body`)}`}
     </TaskLine>
   )
