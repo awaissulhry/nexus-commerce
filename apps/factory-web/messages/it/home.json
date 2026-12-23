@@ -822,6 +822,8 @@
       "GARMENT_ON_HOLD.WAITS_other": "{garment}: {count} capi in quarantena in {place}.",
       "GARMENT_ON_HOLD.RETURNED_one": "{garment}: {count} capo in quarantena in {place} (reso {returns}).",
       "GARMENT_ON_HOLD.RETURNED_other": "{garment}: {count} capi in quarantena in {place} (reso {returns}).",
+      "GARMENT_ON_HOLD.MAYBE_one": "{garment}: {count} capo in quarantena in {place}. Può essere del reso {returns}: guarda il capo.",
+      "GARMENT_ON_HOLD.MAYBE_other": "{garment}: {count} capi in quarantena in {place}. Possono essere del reso {returns}: guarda i capi.",
       "GARMENT_ON_HOLD.blocks": "Nessuno può venderlo. Decidi tu che cosa segue: è buono e va al suo scaffale, con il tuo motivo, oppure si scarta.",
       "why.GARMENT_ON_HOLD.quality_lots_release": "Decidi tu in questo stabilimento quando la merce bloccata è buona.",
       "RETURN_TURN.DECIDE_one": "{customer}, reso {number}: {count} capo è stato guardato. Decidi che cosa se ne fa.",
