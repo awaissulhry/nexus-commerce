@@ -63,14 +63,29 @@ export const isOldCall = (call: HurtCall, comers: readonly Comer[], at: Date): b
 /** Open, and no sign of life for longer than a shift: it rings nowhere any more, and nobody closed it. The safety people read it on their list. */
 export const isForgotten = (call: HurtCall, comers: readonly Comer[], at: Date): boolean => isOpenCall(call.status) && at.getTime() - signOf(call, comers) > SHIFT_MS
 
-/** Does a press of the person at that moment ring everybody again? Not the second tap of one press; but always when somebody said "I am here" before it. */
+/** When an end of a call ("Solved", "By mistake") was said, and which press the screen it was said on knew last. Absent or null: not known. */
+export interface EndSaid {
+  readonly at?: Date | null | undefined
+  readonly sawPressAt?: Date | null | undefined
+}
+/**
+ * Did the person call again after an end of the call was said, or before it without that screen knowing? Such an end speaks of before: it was kept on a
+ * phone with no network, or the screen was a moment old. It ends nothing, or somebody lies there and nobody hears it any more.
+ */
+export const calledAgainSince = (call: Pick<HurtCall, 'pressedAgainAt'>, said: EndSaid): boolean =>
+  call.pressedAgainAt !== null && [said.at, said.sawPressAt].some((time) => time != null && time.getTime() < call.pressedAgainAt!.getTime())
+
+/**
+ * Does a press of the person at that moment ring everybody again? Not the second tap of one press; but always when somebody said "I am here" before it.
+ * A ring of the clock a moment before is no press: the call must know that they pressed, or a "Solved" of before would end it.
+ */
 export const pressRings = (call: HurtCall, comers: readonly Comer[], pressedAt: Date): boolean =>
   isOpenCall(call.status) &&
-  (pressedAt.getTime() - latest(call.sentAt, call.rungAt) >= RING_GAP_MS || comers.some((comer) => (hereSince(call, comer)?.getTime() ?? Infinity) < pressedAt.getTime()))
+  (pressedAt.getTime() - latest(call.sentAt, call.pressedAgainAt) >= RING_GAP_MS || comers.some((comer) => (hereSince(call, comer)?.getTime() ?? Infinity) < pressedAt.getTime()))
 
 /** Does an old call ring again beside the new one that a press of that moment makes? Its person may still lie there; after a shift it is silent. */
 export const ringsBeside = (call: HurtCall, comers: readonly Comer[], at: Date): boolean =>
-  isOldCall(call, comers, at) && at.getTime() - signOf(call, comers) <= SHIFT_MS && pressRings(call, comers, at)
+  isOldCall(call, comers, at) && at.getTime() - signOf(call, comers) <= SHIFT_MS && at.getTime() - latest(call.sentAt, call.rungAt) >= RING_GAP_MS
 
 /**
  * Is it time to ring again: nobody is there, and two minutes since it rang and since somebody said that they come? Half an hour after the last

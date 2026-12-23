@@ -3,8 +3,9 @@ import type { Reader } from '../scans/store'
 
 /**
  * A garment made to one person's measures: its basket says so before its size, because the size is only the one its pattern starts from. The
- * measures are that person's body data: no floor screen shows them, not even as "there is a sheet, open it". They are on the paper that the
- * office prints with the design and puts into the basket; the floor hears only whether such a paper was printed (`paper`).
+ * measures are that person's body data. They are on the paper that the office prints with the design and puts into the basket, and the floor hears
+ * whether such a paper was printed (`paper`). One screen shows the numbers: the phone of who lays the garment out or cuts it, for the basket they
+ * have started (./measures-in-hand.ts); a sheet that came as a file never opens on the floor.
  *
  *   to measure   the work order makes one unit for one rider (WorkOrder.kind MADE_TO_MEASURE), its cell names the rider's profile, or its line
  *                carries a measurement sheet of its own (a suit ordered in a size, with the sheet beside it)
@@ -37,4 +38,24 @@ export async function toMeasureOf(db: Reader, cellIds: readonly string[]): Promi
       return print.kind === 'FIRST' && pages.some((page) => page.salesOrderLineId === lineId) && sheets.some((sheet) => sheet.recordId === lineId && sheet.createdAt.getTime() <= print.createdAt.getTime())
     })
   return new Map(rows.map((row) => [row.id, { paper: row.salesOrderLineId !== null && printed(row.salesOrderLineId) }]))
+}
+
+/** Who a garment is made for, as far as a floor screen has to leave it out: the names on its record of measures, and whether the customer is a private person. */
+export interface MeasuredPerson {
+  readonly name: string | null
+  readonly privateCustomer: boolean
+}
+
+/**
+ * By the basket's cell, of those made to one person's measures (`toMeasureOf`). Beside the numbers of a body no page of the floor says whose they are: a
+ * column of the customer that names the person is left out, and so is the code of a customer who is a private person (it can be their surname).
+ */
+export async function measuredPersonsOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, MeasuredPerson>> {
+  if (cellIds.length === 0) return new Map()
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: [...new Set(cellIds)] } }, select: { id: true, partyId: true, measurementProfileId: true, workOrder: { select: { partyId: true } } } })
+  const records = await db.measurementProfile.findMany({ where: { id: { in: cells.flatMap((cell) => cell.measurementProfileId ?? []) } }, select: { id: true, riderName: true } })
+  const parties = await db.party.findMany({ where: { id: { in: cells.flatMap((cell) => cell.workOrder.partyId ?? cell.partyId ?? []) } }, select: { id: true, kind: true } })
+  const nameOf = new Map(records.map((row) => [row.id, row.riderName]))
+  const kindOf = new Map(parties.map((row) => [row.id, row.kind]))
+  return new Map(cells.map((cell) => [cell.id, { name: nameOf.get(cell.measurementProfileId ?? '') ?? null, privateCustomer: kindOf.get(cell.workOrder.partyId ?? cell.partyId ?? '') === 'PERSON' }]))
 }

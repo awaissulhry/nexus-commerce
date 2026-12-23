@@ -47,10 +47,12 @@ import { stateView, subjectOf } from '../terminal/timing'
 import { giveDays, givenToday } from '../dispatch/gives'
 import { helpedTeamOf, isOwnTeam } from './helped-team'
 import type { BasketView, HISTORY_KINDS } from './contract'
+import { measuresHere } from './measures-in-hand'
 import { newCountWaits } from './new-count-waits'
 import { lineOwnFactsOf } from './own-facts'
 import { shownPictures } from './pictures'
-import { toMeasureOf } from './to-measure'
+import { withoutName } from '@nexus/factory-domain/production/baskets/person-left-out'
+import { measuredPersonsOf, toMeasureOf } from './to-measure'
 // owr-s5-6 (F2, F4): the help-take's history line; the basket's floor photos.
 import { HELP_TAKE_NOTE } from './help-take-contract'
 // owr-s5-14 (walk 19): the ask the page shows — the open one, else the newest answered one.
@@ -208,15 +210,19 @@ function historyOf(input: { readonly reports: readonly { readonly serverTime: Da
 
 /**
  * The new count of a basket that came back (./new-count-waits.ts): `waits` until it is answered, wherever the basket is by now, with the garments that
- * are left once the answer is yes; `refused` when the answer was no since it last came back here and nothing was asked since.
+ * are left once the answer is yes; to a team leader also a count somebody asked to correct; `refused` when the answer was no since it last came back here and nothing was asked since.
  */
 async function newCountOf(
   caller: CommandCaller,
   basket: { readonly bundle: { readonly id: string; readonly code: string }; readonly route: readonly ScanOperation[]; readonly flow: { readonly quantity: number; readonly standing: ReadonlyMap<string, ScanFact> }; readonly scans: readonly ScanFact[]; readonly place: BasketPlace; readonly moves: readonly MoveFact[] },
   readerId: string | null,
+  leads: boolean,
 ): Promise<{ readonly waits: BasketView['countWaits']; readonly refused: boolean }> {
   const { place, moves, scans } = basket
   const waiting = await caller.withClient((client) => newCountWaits(client, scans))
+  // A count somebody asked to correct stops nothing here; the team leader is led to this page for their yes (the row of their home), so they find it here.
+  const asked = waiting === null && leads ? ((await caller.withClient((client) => readCorrectionRequests(client, { scanIds: [...standingScans(scans).values()].map((scan) => scan.id), status: 'PENDING' }))).at(-1) ?? null) : null
+  if (asked) return { waits: { requestId: asked.id, version: asked.version, good: asked.goodQuantity, scrap: asked.scrapQuantity, rework: asked.reworkQuantity, lines: asked.defects.map(({ kind, reason, quantity }) => ({ kind, reason, quantity })), mine: readerId !== null && asked.askedById === readerId }, refused: false }
   if (waiting) {
     const counts = { goodQuantity: waiting.goodQuantity, scrapQuantity: waiting.scrapQuantity, reworkQuantity: waiting.reworkQuantity }
     const good = leftAfterCount(basket.bundle, basket.route, waiting.workOrderOperationId, basket.flow, counts)
@@ -299,9 +305,15 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
 
   // What the floor role may not read: through the tenant's system view after the checks above (the office: its own client).
   // owb-fl-lm13 (look row 4): the line's own columns too, through S1's reader only (./own-facts).
-  const { order, ownFacts, toMeasure } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
+  const { order, ownFacts, toMeasure, person } = await (floor ? systemView(caller) : caller).withClient(async (db: Reader) => {
     const orderFacts = await orderFactsOf(db, { workOrderId, workOrderSizeId: facts.own.workOrderSizeId })
-    return { order: orderFacts, ownFacts: await lineOwnFactsOf(db, orderFacts), toMeasure: (await toMeasureOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null }
+    const madeTo = (await toMeasureOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null
+    // Made to one person's measures, at a step where the numbers can open (Pattern, Cutting): the floor's page leaves their name out (./to-measure.ts).
+    // At every other step it is read as it was typed: it can belong on the garment.
+    const atMeasures = facts.place.operationId !== null && facts.stepDepartment.get(facts.place.operationId)?.workCentreKind === 'CUTTING'
+    const of = floor && madeTo && atMeasures ? ((await measuredPersonsOf(db, [facts.own.workOrderSizeId])).get(facts.own.workOrderSizeId) ?? null) : null
+    const own = await lineOwnFactsOf(db, orderFacts)
+    return { order: orderFacts, ownFacts: own, toMeasure: madeTo, person: of }
   })
   // owb-fl-lm8: the holder's name — the floor where its site names workers, the office through the worker gate (the Board's rule).
   const holderName = !facts.holderId
@@ -346,8 +358,11 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const mayTakeOver = openByOther && takeOverPlace !== undefined && takeOverAnywayOf({ rows: facts.timingRows, subject: facts.subject, place: { bundleCode: card.bundle.code, operation: takeOverPlace }, scanSubject: facts.scanSubject, takeOver: { lead, leaderTeamId, basketTeamId, restrictedToThem } }) !== null
   // owr-s5-6 (F2): another team's basket opens for the worker it was given to (by name, or taken with "Help: take it").
   // The check is nobody's team's: whoever checks and releases opens every team's basket at its quality step, as their home lists it (./home.ts
-  // forCheck). A restricted order stays with the people it was given to.
-  const checksIt = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION' && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
+  // forCheck), and one that went on while its release waits; and who signed it reads what became of it. A restricted order stays with the people it was
+  // given to.
+  const atCheck = facts.place.operationId !== null && facts.route.find((operation) => operation.id === facts.place.operationId)?.workCentreKind === 'INSPECTION'
+  const signed = facts.standingCheck !== null && (facts.standingCheck.release === null || (floor !== null && facts.standingCheck.inspectorWorkerId === floor.actorId))
+  const checksIt = (atCheck || signed) && holds(actor, QUALITY_INSPECTIONS_RECORD) && holds(actor, QUALITY_GARMENTS_RELEASE)
   const restricted: BasketView['restricted'] = !floor ? null : order.floorRestricted && !lead && !facts.given ? 'RESTRICTED' : !isOwnTeam(basketTeamId, facts) && !lead && !facts.given && !checksIt ? 'OTHER_TEAM' : null
   const hidden = restricted === 'RESTRICTED'
   // owr-s5-15 (P/floor.js:53): the locked basket's one-tap ask — the site's active ASK_ACCESS type, and this person's ask that waits.
@@ -459,8 +474,30 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
   const answer = facts.calls.find((row) => row.status === 'SOLVED' && floorGroupOf(row.typeCode) === 'ASK' && (row.resolutionNote ?? '').trim() !== '' && row.solvedAt !== null) ?? null
 
   // The newest move that counts, when it is Quality's "Not good" with its words; a later move on, or the quality step again, ends it.
-  const sentBack: BasketView['sentBack'] = hidden ? null : sentBackOf(facts.moves, atQuality)
-  const newCount = hidden ? { waits: null, refused: false } : await newCountOf(caller, facts, floor?.actorId ?? null)
+  // What the customer and the office wrote, on the page of a garment made to one person's measures: the wish stays, their name goes, and it is said.
+  let nameLeft = false
+  const said = (text: string) => {
+    const out = person?.name ? withoutName(text, person.name) : { text, left: false }
+    nameLeft ||= out.left
+    return out
+  }
+  const back = hidden ? null : sentBackOf(facts.moves, atQuality)
+  const sentBack: BasketView['sentBack'] = back && { ...back, note: back.note === null ? null : said(back.note).text }
+  const wishes = hidden
+    ? []
+    : ownFacts.map((fact) => {
+        // A value chosen from a list, a number or a day is nobody's name.
+        if (fact.kind !== 'TEXT') return fact
+        const { text, left } = said(fact.value)
+        return left ? { ...fact, value: text, nameLeftOut: true } : fact
+      })
+  const changed = designNote ? { words: said(designWordsOf(designNote.text)).text, at: designNote.at, seen: false } : null
+  const written = notes.map((note) => ({ at: note.at, words: said(note.text).text, fileIds: [] }))
+  const answerWords = answer ? said(answer.resolutionNote!.trim()).text : ''
+  // Pattern and Cutting read the measures of the basket in their hands here; everybody else on the paper.
+  const { stop } = floor && toMeasure && !hidden && holds(actor, 'floor.work') ? await measuresHere(caller, floor, { bundleId, workOrderId, workOrderSizeId: facts.own.workOrderSizeId, toMeasure: true }) : { stop: 'ON_PAPER' as const }
+  const measures = stop === null ? ('OPEN' as const) : stop === 'NOT_STARTED' ? ('START_FIRST' as const) : null
+  const newCount = hidden ? { waits: null, refused: false } : await newCountOf(caller, facts, floor?.actorId ?? null, floor !== null && holds(actor, FLOOR_LEAD))
 
   return {
     scanned: query.via === 'scan',
@@ -475,7 +512,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       workOrderNumber: card.workOrder.number,
       salesOrderId: order.salesOrderId,
       salesOrderNumber: order.salesOrderNumber,
-      customerCode: order.customerCode ?? '',
+      customerCode: person?.privateCustomer ? '' : (order.customerCode ?? ''),
       due: facts.header?.dueDate ? facts.header.dueDate.toISOString().slice(0, 10) : null,
       // The cell's size and colour; the label says what the basket is (owb-fl-lm8: the product's name and the part it carries,
       // as every basket row says it); owb-fl-lm11 (look row 4): the leather what it is made of — the cell's colourway's name, as the
@@ -485,8 +522,8 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
       rush: card.workOrder.rush,
       worker: facts.holderId && holderName && !hidden ? { name: holderName, mine: floor !== null && facts.holderId === floor.actorId } : null,
       // owb-fl-lm13 (look row 4): the line's own columns (the customer's facts and words); none on a restricted basket.
-      ownColumns: hidden ? [] : ownFacts,
-      toMeasure: hidden ? null : toMeasure,
+      ownColumns: wishes,
+      toMeasure: hidden || !toMeasure ? null : { ...toMeasure, measures, nameLeftOut: nameLeft },
       // owr-s5-6 (F5): the order is restricted on the floor — the head's "Restricted" chip for a reader who may see it.
       restricted: order.floorRestricted,
       // owr-s5-6 (F4): the "Photos n" chip (shown when above 0).
@@ -508,13 +545,13 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     here,
     hold,
     // owr-s5-14 (look/S5.md W-82): the note's words without its "The design changed:" prefix (the yellow note's title says it).
-    changedDesign: designNote ? { words: designWordsOf(designNote.text), at: designNote.at, seen: false } : null,
+    changedDesign: changed,
     flags: {
       first: facts.first,
       late: facts.late ? { days: facts.late.days, reason: facts.late.reason } : null,
       problem: await withHeard(caller, callOf(facts.calls, 'PROBLEM', now, floor?.deviceId ?? null)),
       ask: await withHeard(caller, askOf(facts.calls, now, floor?.deviceId ?? null)),
-      answer: answer ? { callId: answer.id, words: answer.resolutionNote!.trim(), at: toUtcIso(answer.solvedAt!), pictures: hidden ? [] : await answerPicturesOf(caller, answer.id, card.workOrder.siteId) } : null,
+      answer: answer ? { callId: answer.id, words: answerWords, at: toUtcIso(answer.solvedAt!), pictures: hidden ? [] : await answerPicturesOf(caller, answer.id, card.workOrder.siteId) } : null,
     },
     restricted,
     access,
@@ -527,7 +564,7 @@ export async function readBasket(caller: CommandCaller, bundleIdOrCode: string, 
     countRefused: newCount.refused,
     passes, // owr-s5-c15-fold
     next: { operationId: nextId, department: look(nextId) },
-    notes: notes.map((note) => ({ at: note.at, words: note.text, fileIds: [] })),
+    notes: written,
     history: historyOf({
       reports: facts.scans.filter((scan) => scan.kind !== 'UNDO' && !voidedIds(facts.scans).has(scan.id)),
       moves: facts.moves,

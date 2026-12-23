@@ -86,6 +86,8 @@ export const callOut = output({
   old: z.boolean(),
   /** Its last sign of life: a screen with no network counts from it. Null: every other kind. */
   aliveAt: z.string().nullable(),
+  /** A person hurt: when they pressed last. A screen that ends the call says back which press it knew. */
+  pressedAt: z.string().nullable(),
   type: output({ id: id(), code: z.string(), kind: z.enum(CALL_KINDS), ...typeWords }),
   /** Where it was sent from; a sender who stood at no station: the place they said, or words that it is not known (`saidPlace`). */
   station: place,
@@ -266,7 +268,9 @@ export const detailsContract = defineContract({
   response: { 200: callAnswer },
 })
 
-const stationClose = input({ version: version().optional(), occurredAt: instant().optional() })
+/** The last press for a person hurt that the screen knew when its person said that the call is over (factory-domain calls/ring calledAgainSince). */
+const sawPressAt = () => instant().optional()
+const stationClose = input({ version: version().optional(), occurredAt: instant().optional(), sawPressAt: sawPressAt() })
 export const stationSolveContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
 export const stationCancelContract = defineContract({ params: callParams, body: stationClose, response: { 200: callAnswer } })
 /** Two open calls for a person hurt of one caller (./same.ts): the same person, and where they are; and the way back. */
@@ -305,6 +309,8 @@ export const forMeContract = defineContract({
           here: z.boolean(),
           comers: z.array(output({ name: z.string().nullable(), office: z.boolean(), minutes: z.number().int(), here: z.boolean() })),
           rung: z.number().int(),
+          /** A person hurt: when they pressed last (null: another kind of call). */
+          pressedAt: z.string().nullable(),
           /** The reader said "I am here", and the person called again since: they say it anew. */
           again: z.boolean(),
           /** The person called again from another place: where they were when the reader was coming. */
@@ -325,7 +331,7 @@ export const forMeContract = defineContract({
 
 // ---- answering (the line view, the office) --------------------------------------------------------------------------------
 
-const answerBody = { version: version().optional(), occurredAt: instant().optional() }
+const answerBody = { version: version().optional(), occurredAt: instant().optional(), sawPressAt: sawPressAt() }
 export const seenContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
 export const onTheWayContract = defineContract({ params: callParams, body: input(answerBody), response: { 200: callAnswer } })
 /** A person hurt: who comes says that they are there, or that they cannot come after all. */
@@ -363,6 +369,7 @@ export const queuedAnswerBody = input({
   step: z.enum(CALL_MOVES),
   version: version().optional(),
   occurredAt: instant().optional(),
+  sawPressAt: sawPressAt(),
   resolutionCode: z.string().trim().regex(RESOLUTION_CODE).optional(),
   resolutionNote: note(CALL_LIMITS.resolutionNote).optional(),
   reason: note(CALL_LIMITS.reason).optional(),

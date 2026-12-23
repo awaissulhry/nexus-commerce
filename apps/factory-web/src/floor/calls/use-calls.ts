@@ -24,7 +24,12 @@ type Pressed = Readonly<Record<string, { readonly step: HurtStep; readonly clien
 
 /** The answers pressed here, with where each stands. */
 const answersOf = (pressed: Pressed, snapshot: QueueSnapshot, calls: readonly CallForMe[]): Record<string, SentAnswer> =>
-  Object.fromEntries(Object.entries(pressed).map(([callId, one]) => [callId, { ...one, ticks: ticksOf(queuedView(snapshot, one.clientEventId), one.step, calls.some((call) => call.id === callId && call.mine)) }]))
+  Object.fromEntries(
+    Object.entries(pressed).map(([callId, one]) => {
+      const view = queuedView(snapshot, one.clientEventId)
+      return [callId, { ...one, ticks: ticksOf(view, one.step, calls.some((call) => call.id === callId && call.mine)), calledAgain: view?.refusal?.code === 'CALLED_AGAIN' }]
+    }),
+  )
 
 export interface CallsForMe {
   readonly calls: readonly CallForMe[]
@@ -152,7 +157,7 @@ export function useCallsForMe(input: { readonly api: ApiClient; readonly queue: 
       keepCards(card.cards)
       const { send } = card
       if (send === null) return feedback('success')
-      void answerCall(queue, callId, send)
+      void answerCall(queue, callId, send, call?.pressedAt ?? null)
         .then((item) => {
           feedback('success')
           keepPressed({ ...pressedNow.current, [callId]: { step: send, clientEventId: item.clientEventId } })

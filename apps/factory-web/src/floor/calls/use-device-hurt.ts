@@ -45,6 +45,8 @@ export interface DeviceHurt {
   readonly state: DeviceHurtState | null
   /** A press that the office has not yet: where it stands. */
   readonly unsent: TickState | null
+  /** How many of them wait: one for each person hurt. */
+  readonly unsentCount?: number
   /** The device could neither keep nor send it. */
   readonly failed: boolean
   readonly press: () => void
@@ -87,7 +89,8 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
     if (active && online) void read()
     if (!active) setFailed(false)
   }, [active, online, read, snapshot.lastSentAt])
-  const waits = snapshot.items.find((item) => isHurt(item) && item.state === 'waiting') ?? null
+  const waiting = snapshot.items.filter((item) => isHurt(item) && item.state === 'waiting')
+  const waits = waiting[0] ?? null
   const open = (state?.calls.length ?? 0) > 0
   useEffect(() => {
     if (!active || !online || !open) return
@@ -119,6 +122,7 @@ export function useDeviceHurt(input: { readonly api: ApiClient; readonly queue: 
   return {
     state,
     unsent: waits ? (queuedView(snapshot, waits.clientEventId)?.ticks ?? 'saved') : null,
+    unsentCount: waiting.length,
     failed,
     press: () => send(false),
     another: () => send(true),

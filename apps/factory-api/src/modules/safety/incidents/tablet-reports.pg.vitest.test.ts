@@ -197,6 +197,52 @@ describe('one press is one report', () => {
     expect(await refusedRows(event)).toEqual([])
   })
 
+  it('the office makes the report and the tablet sends it again in the same second: one incident, every time', async () => {
+    for (let turn = 0; turn < 8; turn++) {
+      const event = reportOf(GONE)
+      await send('ben', event)
+      const [row] = await refusedRows(event)
+      const before = (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Incident"`))[0]!.n
+      const good = { ...event, payload: HURT }
+      const [made, [again]] = await Promise.all([call('safety_officer', 'POST', `/safety/incidents/refused/${row!.id}/report`), send('ben', good)])
+      expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Incident"`))[0]!.n, `turn ${turn}: ${made.statusCode} ${again!.status}`).toBe(before + 1)
+      expect([200, 201, 409]).toContain(made.statusCode)
+      expect(['accepted', 'duplicate']).toContain(again!.status)
+      expect((await listed()).some((report) => report.id === row!.id)).toBe(false)
+    }
+  })
+
+  it('while the tablet waits at the lock the office makes the report: the tablet gets that one', async () => {
+    const event = reportOf(GONE)
+    await send('ben', event)
+    const [row] = await refusedRows(event)
+    // The office's command, held open between its writing and its end.
+    const office = h.db.admin
+    const [other] = await admin<{ id: string }>(`SELECT id FROM "Incident" ORDER BY "createdAt" LIMIT 1`)
+    const before = await admin(`SELECT count(*)::int AS n FROM "Incident"`)
+    try {
+      await office.query('BEGIN')
+      await office.query(`SELECT id FROM "FloorRefusedAction" WHERE id = $1 FOR UPDATE`, [row!.id])
+      const sending = send('ben', { ...event, payload: HURT })
+      let done = false
+      void sending.then(() => (done = true))
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+      expect(done, 'it waits at the lock').toBe(false)
+      await office.query(`UPDATE "FloorRefusedAction" SET "version" = "version" WHERE id = $1`, [row!.id])
+      await office.query('SET LOCAL session_replication_role = replica')
+      await office.query(
+        `INSERT INTO "AuditLog" SELECT (jsonb_populate_record(a, jsonb_build_object('id', $1::text, 'action', 'safety.reportFromRefused', 'recordType', 'FloorRefusedAction', 'recordId', $2::text, 'after', jsonb_build_object('incidentId', $3::text)))).* FROM "AuditLog" a WHERE a."recordType" = 'FloorRefusedAction' LIMIT 1`,
+        [newId(), row!.id, other!.id],
+      )
+      await office.query('COMMIT')
+      expect((await sending)[0]).toMatchObject({ status: 'duplicate', result: { id: other!.id } })
+      expect(await admin(`SELECT count(*)::int AS n FROM "Incident"`)).toEqual(before)
+    } catch (error) {
+      await office.query('ROLLBACK')
+      throw error
+    }
+  })
+
   it('a person named twice is one person, and the row that says they were hurt stays', async () => {
     const twice = [{ who: 'ME', involvement: 'INVOLVED' }, { who: 'WORKER', workerId: A.anna, involvement: 'INJURED', bodyParts: ['HAND'], nature: 'CUT' }]
     const staff = newId()

@@ -519,6 +519,9 @@ describe('owr-s4-14a — K9: the add row as the design (A1, A8, A14; prototype j
     const office = priceCell(context('office', OFFICE, none, { pick: null }), rowOf(none, 0), 'c5-s1', true)
     expect(textOf(office)).toContain('Add this product')
     expect(office).not.toContain('aria-disabled')
+    // Nothing to pick: the office reads where the way out is; with products, what comes next.
+    expect(textOf(office)).toContain('A product stands here when its Materials tab says in which leathers it can be made.')
+    expect(textOf(priceCell(context('office', OFFICE, EMPTY_SHEET), rowOf(EMPTY_SHEET, 0), 'c5-s1', true))).toContain('Then type its prices.')
     // owr-s4-20a (moved pin, look S4 K9; js/sheet.js:261 `btn sm`): the DS sm button (at 30 px: agreed-grid.css), never the 23 px xs
     expect(office).toContain('class="nds-btn sm"')
     expect(office).not.toContain('nds-btn xs')

@@ -142,7 +142,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
         ) : null}
         {sent?.ticks === 'refused' ? (
           <p className="fw-call-state" role="alert">
-            {fw('failed')}
+            {fw(sent.calledAgain ? 'calledAgain' : 'failed')}
           </p>
         ) : waits ? (
           <p className="fw-call-state">

@@ -115,7 +115,8 @@
       "office": "Poi scrivi i suoi prezzi.",
       "portal": "La fabbrica risponde con un prezzo. Nulla cambia prima."
     },
-    "noChoice": "Nessun prodotto da aggiungere."
+    "noChoice": "Nessun prodotto da aggiungere.",
+    "noChoiceWhy": "Un prodotto compare qui quando la sua scheda Materiali dice in quali pelli si può fare."
   },
   "busy": "Salvataggio…",
   "bulk": {

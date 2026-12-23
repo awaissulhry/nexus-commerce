@@ -76,6 +76,7 @@ describe('Call for help (SCR-172)', () => {
   it('queues the type alone and a close by its step', () => {
     expect(sendPayload(type)).toEqual({ typeId: 'type-1' })
     expect(closePayload(call(), 'CANCELLED')).toEqual({ callId: 'call-1', step: 'CANCELLED' })
+    expect(closePayload({ id: 'call-1', pressedAt: '2026-01-05T08:00:00.000Z' }, 'SOLVED')).toEqual({ callId: 'call-1', step: 'SOLVED', sawPressAt: '2026-01-05T08:00:00.000Z' })
   })
 
   it('shows Sent → Seen → On the way → Solved with times, and who took each step', () => {

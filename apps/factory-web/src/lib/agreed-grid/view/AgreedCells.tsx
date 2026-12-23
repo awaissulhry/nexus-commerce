@@ -382,7 +382,8 @@ export function AddButton({ ctx }: { ctx: AgreedContext }) {
         {door === 'office' ? <Plus size={14} aria-hidden /> : <MessageSquare size={14} aria-hidden />}
         {t(`add.button.${door}`)}
       </Button>
-      <span className="fw-agr-muted fw-agr-small">{t(`add.line.${door}`)}</span>
+      {/* Nothing to pick: the office reads where a product gets the leathers it stands here by. */}
+      <span className="fw-agr-muted fw-agr-small">{door === 'office' && ctx.sheet.choices.length === 0 ? t('add.noChoiceWhy') : t(`add.line.${door}`)}</span>
     </span>
   )
 }

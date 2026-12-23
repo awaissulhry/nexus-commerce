@@ -918,6 +918,32 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     }
   })
 
+  it('who says no may set their own price in the same window, or on the Prices page while the changed order waits: the customer has one question, on that price', async () => {
+    const [windowId, sheetId] = [await confirmed(await sentOrder('Made-up suits, the director types another')), await confirmed(await sentOrder('Made-up suits, the director types on the sheet'))]
+    const other = await officePerson('nora.owner', 'owner')
+    const rule = newId()
+    await force(`INSERT INTO "ApprovalRule" (id, "tenantId", "companyId", kind, name, condition, "approverUserId", active, "effectiveFrom", "updatedAt") SELECT $1, $2, $3, 'SALES_ORDER', 'Made-up: the director says no', $4, u.id, true, now() - interval '30 days', now() FROM "User" u WHERE u.email = $5`, [rule, world.tenantId, world.companyA, JSON.stringify({ combinator: 'and', rows: [{ id: 'r1', field: 'orderValue', operator: 'gte', value: '1000' }] }), `olga.owner.${NS}@seed-a.example.com`])
+    const says = (orderId: string) => inTenant(h, world, (client) => priceYesOpen(client, orderId))
+    const no = async (orderId: string) => {
+      const task = await one<{ id: string; version: number }>(`SELECT id, version FROM "ApprovalTask" WHERE kind = 'SALES_ORDER' AND "recordId" = $1 AND status = 'PENDING'`, [orderId])
+      await as(owner, 'POST', `/approvals/tasks/${task.id}/reject`, { version: task.version, reasonCode: 'OTHER', reason: 'Made-up: not that much.' })
+    }
+    const theirPrice = async (orderId: string) => Number((await as(buyer, 'GET', `/portal/sales-orders/${orderId}`)).lines[0].unitPrice)
+    try {
+      for (const orderId of [windowId, sheetId]) {
+        const [line] = await linesNow(orderId)
+        await as(other, 'POST', `/sales/orders/${orderId}/amendments`, { version: await orderVersion(orderId), reason: 'Made-up: another price', askCustomer: true, lines: [{ id: line!.id, unitPrice: '5000' }] }, 201)
+        await no(orderId)
+        expect([await says(orderId), await openQuestions(orderId)]).toEqual(['NO', []])
+        if (orderId === windowId) await priced(orderId, ['4500'], true)
+        else await onTheSheet(orderId, line!.id, '4500')
+        expect([await says(orderId), (await openQuestions(orderId)).length, await theirPrice(orderId)]).toEqual([null, 1, 4500])
+      }
+    } finally {
+      await force('UPDATE "ApprovalRule" SET active = false WHERE id = $1', [rule])
+    }
+  })
+
   it('the prices of many lines at once are the same as order by order, for every order of this file', async () => {
     const [untouched, asked] = [await confirmed(await sentOrder('Made-up suits, never talked about')), await confirmed(await sentOrder('Made-up suits, asked in a list', 2))]
     const [first, second] = await linesNow(asked)
@@ -1201,6 +1227,34 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
           expect((await theirPage(orderId)).lines).toEqual([90, 105, 115])
         } finally {
           await rules.off()
+        }
+      })
+
+      it('one press that lowers one price and gives another line its first one asks our side once, on the whole, and the customer reads what they knew', async () => {
+        for (const how of ['WAITS', 'NO'] as const) {
+          const orderId = await confirmed(await sentOrder(`Made-up suits, two prices in one press ${how}`, 2))
+          const [dear, later] = (await linesNow(orderId)).map((line) => line.id)
+          await toFollow([later!])
+          // The first line alone: the other one has no price yet.
+          const before = { ...(await theirPage(orderId)), net: 82_000 }
+          const rules = await amountRules(false)
+          const quiet = () => admin(`SELECT m."eventKey" FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = $1 AND m."eventKey" = 'quiet.lineChanged'`, [orderId])
+          try {
+            await amend(orderId, { askCustomer: false, lines: [{ id: dear!, unitPrice: '12000' }, { id: later! }] })
+            if (how === 'NO') await decide(orderId, 'reject')
+            expect([await says(orderId), await theirPage(orderId)]).toEqual([how, before])
+            await priced(orderId, ['9000', '4000'], false)
+            expect([await says(orderId), (await yesTasks(orderId)).length, await theirPage(orderId)]).toEqual(['WAITS', 1, before])
+            expect((await as(owner, 'POST', `/sales/orders/${orderId}/confirmation`, {}, 409)).error.message).toBe(PAPER_AFTER_YES_WORDS.WAITS.en)
+            // Nor does their chat say that something changed: a price alone is told with the question about it.
+            expect(await quiet()).toEqual([])
+            await amend(orderId, { askCustomer: false, lines: [{ id: dear!, sizes: [{ size: '50', quantity: 3 }] }, { id: later! }] })
+            expect(await quiet()).toHaveLength(1)
+            await decide(orderId, 'approve')
+            expect([await says(orderId), (await theirPage(orderId)).lines]).toEqual([null, [9000, 4000]])
+          } finally {
+            await rules.off()
+          }
         }
       })
 

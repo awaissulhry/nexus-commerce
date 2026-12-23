@@ -10,6 +10,8 @@ export interface SentAnswer {
   readonly step: HurtStep
   readonly clientEventId: string
   readonly ticks: TickState
+  /** Refused because they called again since: the card says to look first. */
+  readonly calledAgain?: boolean
 }
 export type SentAnswers = Readonly<Record<string, SentAnswer>>
 

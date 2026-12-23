@@ -4,7 +4,7 @@ import { requestDepartmentsOf } from './request-departments' // owr-s2-1 P8: the
 import { lastNewsOf } from './last-news' // owr-s2-2 (web A's ask, P2): the List's "Last news"
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
-import type { OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
+import { pageStatusWords, type OrderChip } from '@nexus/factory-domain/sales/portal-orders/status'
 import { bandCounts, type BandRow } from '@nexus/factory-domain/sales/portal-orders/status' // pg-s1 S1.2
 import type { ExportCell, ExportLocale } from '@nexus/factory-domain/views/exports'
 import { writeExport } from '../../../platform/exports/writer'
@@ -14,6 +14,9 @@ import { listOrders, type ListQuery } from './orders'
 import { listOrdersWithRows } from './orders' // pg-s1 S1.2
 import { shares } from '@nexus/factory-domain/production-brand/levels' // owr-s2-21: the share level gates the departments
 import { shareLevelOf } from './store' // owr-s2-21
+import { can } from '@nexus/factory-domain/core/permissions'
+import { PORTAL_PRODUCTION_VIEW } from '@nexus/factory-domain/production-brand/permissions'
+import { boardStagesOf } from '../../production/brand-portal/stage'
 import { inquiryStyleIds, requestStatesOf } from '../portal-requests/views' // pg-s1 S1.2: the party's own requests, by the partner read
 import type { FilterChoice } from '../../../platform/list-filters/source' // N33
 import { keptByBar, portalOrdersAsks, sheetBarRow } from './bar' // N33
@@ -114,6 +117,10 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
   // started"); null: no line names a product, or none has a route (./request-departments.ts). Numbers only.
   // PR-16: a withdrawn or refused request has no route ahead (no bar).
   const requestDepartments = seesDepartments ? await requestDepartmentsOf(reader, items.filter((item) => item.kind !== 'ORDER' && !closedIds.has(item.id)).map((item) => item.id)) : new Map<string, OrderDepartment[] | null>()
+  // Who may open the board reads its word for an order in the work here too, from the same read ("Cutting"). With departments shown the bar
+  // says it.
+  const inWork = !seesDepartments && can(reader.actor, PORTAL_PRODUCTION_VIEW, { companyId: reader.session.company.id, partyId: reader.session.partyId }) ? items.filter((item) => item.kind === 'ORDER' && (item.status === 'CONFIRMED' || item.status === 'IN_PRODUCTION')).map((item) => item.id) : []
+  const stages = inWork.length > 0 ? await boardStagesOf(reader, request, inWork, now) : new Map<string, { readonly words: Words }>()
   // owr-s2-2 (web A's ask, P2): each row's newest log line the customer may read (./last-news.ts: the ONE faces allow-list).
   const news = await lastNewsOf(reader, items)
   return {
@@ -123,7 +130,7 @@ export async function orderSheet(app: FastifyInstance, request: FastifyRequest, 
     columns: columns.map((column) => ({ ...column, options: column.options && [...column.options] })),
     // Plan §0.5: a row shows the customer's own number only (`yourNumber`), never the office's series (pg-s1 S1.3: the list answers
     // `number: null` for an order and a request alike). owb- po1.1: + a draft's row (number null too) and every row's facts.
-    items: items.map((item) => ({ ...item, values: rows.get(item.id) ?? {}, ...facts.get(item.id)!, departments: (item.kind === 'ORDER' ? departments.get(item.id) : requestDepartments.get(item.id)) ?? null, lastNews: news.get(item.id) ?? null })),
+    items: items.map((item) => ({ ...item, values: rows.get(item.id) ?? {}, ...facts.get(item.id)!, departments: (item.kind === 'ORDER' ? departments.get(item.id) : requestDepartments.get(item.id)) ?? null, stage: stages.get(item.id)?.words ?? null, lastNews: news.get(item.id) ?? null })),
     ownColumns, // owb- po1.1
   }
 }
@@ -178,10 +185,11 @@ export async function orderSheetFile(app: FastifyInstance, request: FastifyReque
     say(KIND_WORDS[item.kind]),
     item.customerRef,
     day(item.orderedOn),
-    say(item.words),
+    say(item.kind === 'DRAFT' ? item.words : pageStatusWords(item.status, item.pieces)),
     day(item.requestedDate),
-    day(item.promiseDate),
-    item.promiseMoved ? day(item.originalPromiseDate) : null,
+    // A promise is said once the order is accepted, as on the page.
+    item.status === 'REQUESTED' ? null : day(item.promiseDate),
+    item.promiseMoved && item.status !== 'REQUESTED' ? day(item.originalPromiseDate) : null,
     item.pieces.ordered,
     item.pieces.shipped,
     item.pieces.open,

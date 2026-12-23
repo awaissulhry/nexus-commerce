@@ -70,7 +70,7 @@ export function useDoor({ busy, act, reload, who = 'before', onDismiss }: DoorOp
     const { items, before, again } = asked
     last.current = { draft, codes: codesOf(items) }
     const passed = new Map<string, Passed>()
-    let moved = draft.solved.length > 0
+    let moved = draft.solved.length > 0 || draft.printed.length > 0
     for (const item of going) {
       let whoReason: string | null = null
       if (item.stops.some((stop) => stop.code === WHO_TOOK)) {
