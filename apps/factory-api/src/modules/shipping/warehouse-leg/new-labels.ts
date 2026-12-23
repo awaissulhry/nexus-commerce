@@ -51,7 +51,7 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
     where: { recordType: 'Shipment', recordId: { in: sent.map((shipment) => shipment.id) }, at: { gte: since }, OR: [BOX_LABEL_OLD_ON, BOX_LABEL_NOT_OUT].map((code) => ({ after: { path: ['overridden', 'codes'], array_contains: [code] } })) },
     select: { recordId: true, at: true },
   })
-  const jobs = await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true } })
+  const jobs = await db.printJob.findMany({ where: { recordType: 'Parcel', recordId: { in: parcels.map((parcel) => parcel.id) }, labelKind: 'CARTON', createdAt: { gte: since } }, select: { recordId: true, scanId: true, labelKind: true, status: true, createdAt: true, lastError: true, printedAt: true } })
   const gone = legs.flatMap((leg) => (leg.forwardedAt ? [leg.shipmentId] : []))
   const sentTo = await sentToOf(db, gone)
   const now = serverClock.now()

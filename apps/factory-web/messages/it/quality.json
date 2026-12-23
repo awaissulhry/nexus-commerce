@@ -584,6 +584,7 @@
     "secondPerson": "Rilascia una seconda persona, non l'ispettore che ha firmato:",
     "serials": "Numeri di serie da rilasciare",
     "noSerials": "Nessun numero di serie è pronto (prodotto, etichettato e non imballato).",
+    "readSerials": "Leggi il numero su ogni capo che rilasci e spuntalo qui.",
     "quantity": "Capi da rilasciare",
     "quantityHint_one": "Al massimo {count}.",
     "quantityHint_other": "Al massimo {count}.",

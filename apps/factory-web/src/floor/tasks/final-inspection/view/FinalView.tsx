@@ -14,9 +14,11 @@ import type { TaskProblem } from '../../shared/task-api'
 import { HeldLine, ListFooter, PinSign, ProblemState, ReasonGrid, TaskCard, TaskLine, type PinProblem } from '../../shared/view/TaskParts'
 import type { PickerList } from '../../reasons/model'
 import { ReasonPickerBody, useDoneHeld, type ReasonPickerModel } from '../../reasons/view/ReasonPicker'
-import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReleaseHeld } from '../model'
+import { mostNumbers } from '@nexus/factory-domain/quality/release/numbers'
+import { assigneeKey, CHECKLIST_GROUPS, groupsDone, groupState, itemsOf, openOf, reasonsOf, type Answer, type BenchAssignee, type Check, type ChecklistGroup, type HoldHeld, type Plan, type PlanField, type ReadySerial, type ReleaseHeld, serialsHeld } from '../model'
 import { allTaken, type LotPick } from '../model'
 import { LooksAt, LotPicks } from './LotPicks'
+import { SerialPicks } from './SerialPicks'
 // B-W2b-109: the bench on its plan (AQL sample, checks, measurements, serial or batch check, photo set) and scan to start.
 import { PinSignBlock } from '@nexus/ui/components/PinSignBlock/index'
 import { useDsWords } from '../../../../lib/i18n/ds-parts'
@@ -67,6 +69,8 @@ export interface CellModel {
   released: number
   releasable: number
   labelsPrinted: number
+  /** Garments with a number of their own that can go now; empty: they go by count. */
+  serials: readonly ReadySerial[]
   checks: Check[]
   /** Why a second person releases it (empty: the inspector releases alone). */
   secondPerson: string[]
@@ -151,7 +155,7 @@ export type FinalStep =
   | { kind: 'plan'; order: OrderModel; plan: Plan; field: PlanField | null; maxLot: number; picks?: readonly LotPick[]; picked?: ReadonlySet<string> }
   | { kind: 'checklist'; order: OrderModel; inspection: InspectionModel; group: ChecklistGroup; failing: string | null }
   | { kind: 'sign'; order: OrderModel; inspection: InspectionModel; result: 'PASS' | 'FAIL'; statement: boolean }
-  | { kind: 'release'; order: OrderModel; cell: CellModel; quantity: number; signing: boolean; refused: Check[] }
+  | { kind: 'release'; order: OrderModel; cell: CellModel; quantity: number; /** The picked ones of `cell.serials`. */ serials: readonly string[]; signing: boolean; refused: Check[] }
   | { kind: 'labels'; order: OrderModel; cell: CellModel; jobs: JobModel[]; refused: string | null }
   | { kind: 'done'; order: OrderModel; cell: string; quantity: number; releaseNumber: string | null; secondPerson: boolean }
   | { kind: 'problem'; problem: TaskProblem; code?: string | null }
@@ -208,6 +212,7 @@ export type FinalAction =
   | { type: 'hold-confirm' }
   | { type: 'release'; cellId: string }
   | { type: 'release-quantity'; value: number | null }
+  | { type: 'release-serial'; id: string }
   | { type: 'release-confirm' }
   | { type: 'labels'; cellId: string }
   | { type: 'print' }
@@ -633,6 +638,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
 
     case 'release': {
       const { cell } = step
+      const pickHeld = serialsHeld(cell, step.quantity)
       body = (
         <>
           <OrderStrip order={step.order} t={t} />
@@ -681,6 +687,8 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
               busy={model.busy}
               problem={model.online ? (model.pin ?? null) : 'offline'}
             />
+          ) : cell.serials.length > 0 ? (
+            <SerialPicks serials={cell.serials} releasable={cell.releasable} picked={new Set(step.serials)} onPick={(id) => send({ type: 'release-serial', id })} />
           ) : (
             <QuantityPad
               label={t('release.quantity')}
@@ -701,7 +709,7 @@ export function FinalView({ model, onAction, onFrame, camera }: FinalViewProps) 
         step.signing ? null : holdOf(step.order),
         step.signing
           ? null
-          : { label: t('release.confirm', { count: step.quantity }), icon: <PackageCheck />, onPress: () => send({ type: 'release-confirm' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : cell.held && cell.held !== 'offline' ? t(`held.${cell.held}`) : null) },
+          : { label: t('release.confirm', { count: step.quantity }), icon: <PackageCheck />, onPress: () => send({ type: 'release-confirm' }), heldReason: offlineHeld ?? (model.busy ? t('busy') : cell.held && cell.held !== 'offline' ? t(`held.${cell.held}`) : pickHeld ? t(pickHeld, { count: mostNumbers(cell.releasable) }) : null) },
       ])
       break
     }

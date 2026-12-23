@@ -197,6 +197,8 @@ export interface ShipLine {
   /** Where it goes: our warehouse first (its name), else the customer. */
   readonly to: { readonly kind: 'warehouse'; readonly name: string } | { readonly kind: 'customer'; readonly name: string }
   readonly sentOn: boolean
+  /** Pieces of it left our warehouse on their own: each arrives by itself. */
+  readonly apart: boolean
   readonly carrier: string | null
   readonly transportBy: 'CARRIER' | 'SENDER' | 'RECIPIENT' | null
   readonly others: readonly string[]
@@ -217,7 +219,7 @@ export interface ShipLine {
   readonly noDdt: boolean
 }
 
-export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>, leg: Pick<Leg, 'state' | 'warehouse' | 'arrivedAt'> | null): ShipLine {
+export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>, leg: Pick<Leg, 'state' | 'warehouse' | 'arrivedAt' | 'gone'> | null): ShipLine {
   const mine = row.contents ? sumOf(row.contents.map((entry) => entry.pieces)) : null
   // The tracking: the number typed for it, else its parcels' (the tracking read's, else the parcels' own numbers).
   const tracking = row.tracking ? (row.tracking.number ? [row.tracking.number] : row.tracking.parcels.map((parcel) => parcel.number)) : (row.parcels ?? []).flatMap((parcel) => (parcel.number ? [parcel.number] : []))
@@ -231,6 +233,7 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
     // owr-s2-39a step 2 (look round 7 W-14f "C-name"; P/ship.js:148 `cn = esc(custOf(o).name)`): "To Seed Racing", the short name.
     to: leg ? { kind: 'warehouse', name: leg.warehouse.name } : { kind: 'customer', name: order.party ? customerNameOf(order.party) : '' },
     sentOn: leg?.state === 'SENT_ON',
+    apart: (leg?.gone ?? 0) > 0,
     carrier: row.carrier?.name ?? row.carrier?.code ?? null,
     transportBy: row.transportBy ?? null,
     others: (row.orders ?? []).filter((entry) => entry.id !== order.id).map((entry) => entry.number),
@@ -254,7 +257,8 @@ export function shipLineOf(row: ShipmentRow, order: Pick<Order, 'id' | 'party'>,
  * steps kept: a draft → **Pack it…** (pack and send) or **Open the plan…** (plan only); packed → **Ship it** once its papers are done
  * (owr-s3-5: the row ships at once, ship.js shRow `shShip`), else Warehouse's own next legal step there ("Next: issue the DDT ›" — law:
  * the DDT is ONE path, in Warehouse); on its way to our warehouse → **It arrived at the warehouse** (at once, owr-s3-5); on its way to
- * the customer → **Mark delivered…** (Warehouse's window, held with why). A held shipment, or none to do: nothing.
+ * the customer → **Mark delivered…** (Warehouse's window, held with why); never while it lies in our warehouse, nor of the whole once pieces of it
+ * left there on their own (the row's menu still has it, and the server asks). A held shipment, or none to do: nothing.
  *
  * owr-s3-5 step 2 (plan.md § 1 "a second door"): Pack it… / Open the plan… and the row's expand button open the shipment WINDOW
  * (warehouse/shipments/window) on the same Warehouse commands; its page stays one click away from the window.
@@ -267,7 +271,7 @@ export type NextAct =
   | { readonly kind: 'row'; readonly act: RowAct }
   | null
 
-export function nextActOf(line: Pick<ShipLine, 'status' | 'held'>, input: { readonly plan: boolean; readonly send: boolean; readonly legActs: readonly LegAct[]; readonly rowActs: readonly RowAct[]; readonly step: { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' } | null }): NextAct {
+export function nextActOf(line: Pick<ShipLine, 'status' | 'held'> & Partial<Pick<ShipLine, 'to' | 'sentOn' | 'apart'>>, input: { readonly plan: boolean; readonly send: boolean; readonly legActs: readonly LegAct[]; readonly rowActs: readonly RowAct[]; readonly step: { readonly kind: 'step'; readonly step: 'pack' | 'ddt' | 'hand'; readonly tab: 'lines' | 'documents' | 'carrier' } | { readonly kind: 'held' } | null }): NextAct {
   if (line.held) return null
   if (line.status === 'DRAFT') return input.send ? { kind: 'open', word: 'pack' } : input.plan ? { kind: 'open', word: 'plan' } : null
   if (line.status === 'PACKED') {
@@ -277,6 +281,7 @@ export function nextActOf(line: Pick<ShipLine, 'status' | 'held'>, input: { read
   }
   if (input.legActs.includes('ARRIVED')) return { kind: 'leg', act: 'ARRIVED' }
   if (line.status === 'SHIPPED') {
+    if (line.apart || (line.to?.kind === 'warehouse' && !line.sentOn)) return null
     const delivered = input.rowActs.find((act) => act.id === 'delivered' && act.held === null)
     return delivered ? { kind: 'row', act: delivered } : null
   }

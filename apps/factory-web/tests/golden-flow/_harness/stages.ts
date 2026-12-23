@@ -56,7 +56,7 @@ const FILE = /^(\d{2}[a-z]?-[a-z0-9-]+)\.ts$/
 // asks its factory designer, its Buyer sends it (keyboard only); alone on a fresh stack too (`--stages cp-portal-draft`).
 // owr-s1-r5-5 (no-stops row 5): the design yes before Confirm (cp-design-yes) after cp-portal-draft — Sales sends the design on the brand's
 // Sent order, its Buyer says yes in the portal's design window, Sales confirms and the order reads it approved; alone on a fresh stack too.
-export const AFTER_STAGES: Readonly<Record<string, readonly string[]>> = Object.freeze({ '07-order': ['th8-dock'], '16-close': ['th9-order-page', 'cp-portal-draft', 'cp-design-yes'] })
+export const AFTER_STAGES: Readonly<Record<string, readonly string[]>> = Object.freeze({ '07-order': ['th8-dock'], '16-close': ['th9-order-page', 'cp-portal-draft', 'cp-design-yes', 'th10-serial'] })
 
 /** The plan's stages and any other stage file of the folder, in name order; a stage of AFTER_STAGES right after its own. */
 export function stageNames(): string[] {

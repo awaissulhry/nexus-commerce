@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TAKEN_BACK } from '../../../platform/print/rules'
-import { notOnPaper, oldLabelIsOn, saidPrinted, type LabelMade } from './label-jobs'
+import { labelWord, notOnPaper, oldLabelIsOn, type LabelMade } from './label-jobs'
 
 /** A label of a box, printed so many seconds ago; the last print is the newest. */
 const at = (seconds: number) => new Date(1_000_000 - seconds * 1_000)
@@ -28,6 +28,18 @@ describe('whether the last label of a box is on paper', () => {
   })
 })
 
+describe('thirty boxes sent with one press', () => {
+  const one = (box: string, seconds: number, status: string, out: number | null = null) => ({ recordId: box, status, createdAt: at(seconds), lastError: null, printedAt: out === null ? null : at(out) })
+  const last = (...jobs: ReturnType<typeof one>[]) => notOnPaper(jobs, { id: 'b30', marksPrintedAt: at(50) }, now)
+  it('the last one waits for its turn: every label that comes out gives the next one its own seconds', () => {
+    expect(last(one('b1', 50, 'PRINTED', 48), one('b29', 50, 'PRINTED', 2), one('b30', 50, 'SENT'))).toBe(false)
+    // Nothing came for more than twenty seconds: the printer stopped before it.
+    expect(last(one('b1', 50, 'PRINTED', 48), one('b29', 50, 'PRINTED', 25), one('b30', 50, 'SENT'))).toBe(true)
+    // One that failed is asked about at once, whatever the others do.
+    expect(last(one('b29', 50, 'PRINTED', 2), one('b30', 50, 'FAILED'))).toBe(true)
+  })
+})
+
 describe('whether the label on the box may be an old one', () => {
   const label = (seconds: number, out: LabelMade['out'], zpl: string | null, mark: string | null = null, of: number | null = null): LabelMade => ({ at: at(seconds), out, zpl, says: mark === null ? null : { mark, of } })
   it('an old one came out, the new one is lost: yes, at once; came out too, or made as a PDF: no', () => {
@@ -48,14 +60,20 @@ describe('whether the label on the box may be an old one', () => {
   })
 })
 
-describe('whether the printer said "printed" of the label the box carries now', () => {
-  const box = (seconds: number | null) => ({ id: 'box', marksPrintedAt: seconds === null ? null : at(seconds) })
-  it('only then no paper brings it again', () => {
-    expect(saidPrinted([job(40, 'PRINTED')], box(40))).toBe(true)
-    expect(saidPrinted([job(90, 'FAILED', 'paper out'), job(40, 'PRINTED')], box(40))).toBe(true)
+describe('what the last label of a box says against now', () => {
+  const says = { mark: 'now', of: 2 }
+  const label = (seconds: number, more: Partial<LabelMade> = {}): LabelMade => ({ at: at(seconds), out: 'YES', says, zpl: null, ...more })
+  it('the same, and the printer called it printed: no paper brings it again', () => {
+    expect(labelWord([label(40)], says)).toBe('SAID')
+    expect(labelWord([label(90, { out: 'NO' }), label(40), label(400, { says: { mark: 'before', of: 2 } })], says)).toBe('SAID')
+    // "Box 1" is the same label when there are two.
+    expect(labelWord([label(40, { says: { mark: 'now', of: null } })], says)).toBe('SAID')
   })
-  it('one only sent, one that failed, one of another box, one made as a PDF since, or a label that is due again is nobody’s word', () => {
-    expect([[job(5, 'QUEUED')], [job(5, 'SENT')], [job(5, 'FAILED', 'paper out')], [job(40, 'PRINTED'), job(5, 'SENT')], []].map((jobs) => saidPrinted(jobs, box(40)))).toEqual([false, false, false, false, false])
-    expect([saidPrinted([{ ...job(40, 'PRINTED'), recordId: 'other' }], box(40)), saidPrinted([job(40, 'PRINTED')], box(5)), saidPrinted([job(40, 'PRINTED')], box(null))]).toEqual([false, false, false])
+  it('only sent, failed, made as a PDF, or from before it was kept what one says: nobody can say', () => {
+    expect([[label(5, { out: 'MAYBE' })], [label(5, { out: 'NO' })], [label(5, { pdf: true })], [label(40), label(5, { out: 'MAYBE' })], [label(40, { says: null })], []].map((labels) => labelWord(labels, says))).toEqual(['OPEN', 'OPEN', 'OPEN', 'OPEN', 'OPEN', 'OPEN'])
+  })
+  it('something on it changed since, also when the printer or a PDF brought it', () => {
+    const before = { mark: 'before', of: 2 }
+    expect([label(40, { says: before }), label(40, { says: before, pdf: true }), label(40, { says: before, out: 'MAYBE' }), label(40, { says: { mark: 'now', of: 3 } })].map((one) => labelWord([one], says))).toEqual(['OTHER', 'OTHER', 'OTHER', 'OTHER'])
   })
 })

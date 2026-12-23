@@ -74,8 +74,8 @@ const printed = output({
 const finished = output({
   shipment: output({ id: id(), number: z.string(), status: statusSchema, version: z.number().int() }),
   boxes: z.array(output({ parcelId: id(), seq: z.number().int(), of: z.number().int(), code: z.string(), grossWeightKg: z.string().nullable(), pieces: z.number().int() })),
-  /** `due`: a box label was to be printed by this press (one that is printed already is not). `there`: none was, the printer said "printed" of each box's label before. */
-  labels: printed.extend({ due: z.boolean(), there: z.boolean() }),
+  /** `due`: a box label was to be printed by this press (one that is printed already is not). `there`: none was, for each box has its label: the printer said "printed" before, or the goods left and the door asked; and it says what it would say now. No paper brings it again. */
+  labels: printed.extend({ due: z.boolean(), there: z.boolean(), /** The boxes whose label this press sent to a printer. */ boxIds: z.array(id()) }),
   note: printed.extend({
     /** MADE by this press · THERE before it · OFFICE: this person may not make it, the office does · NOT_NEEDED. */
     state: z.enum(FINISH_NOTES),

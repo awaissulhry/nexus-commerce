@@ -1,6 +1,7 @@
 import { expect, type Page, type Route } from '@playwright/test'
 import { CUSTOMER } from './01-customer'
 import { STYLE } from './02-style'
+import { fileSignedPapers, openMore } from './_harness/papers'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, pdf, pickDate, press } from './_harness/ui'
 import { words } from './_harness/words'
@@ -59,17 +60,6 @@ async function aLateReadKeepsWhatIsTyped(page: Page, labelId: string): Promise<v
   await expect(parts.nth(0), 'and the one typed before it').toHaveValue('shell')
   await page.unroute(mine, hold)
   await parts.nth(1).fill('lining')
-}
-
-/**
- * owr-s4-30 (since owr-s4-11 / owr-s4-14c, the product's Compliance tab as the design: the checks, the certificates, the documents, the
- * label template and the tracing sit in the closed "More" card — "Closed to keep the page short"): open it before working in it.
- */
-async function openMore(page: Page): Promise<void> {
-  const details = page.getByRole('region', { name: 'More', exact: true }).locator('details').first()
-  await details.waitFor({ state: 'attached' })
-  if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) await press(details.locator('summary').first())
-  await expect.poll(() => details.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(true)
 }
 
 const P = words('products')
@@ -170,17 +160,7 @@ export default defineStage({
     await flow.step('the inspector files the signed DoC and the user information, it and en, for the released revision', async () => {
       await inspector.go(`/products/styles/${styleId}?tab=compliance`)
       await openMore(page)
-      for (const table of ['EU declaration of conformity (signed)', 'User information leaflet']) {
-        for (const language of ['IT', 'EN']) {
-          await press(page.getByRole('table', { name: table }).getByRole('button', { name: `Upload the ${language} file` }))
-          const form = dialog(page)
-          await form.locator('input[type="file"]').setInputFiles(pdf(`${table} ${language} ${STYLE.code} rev 1`))
-          // A paper counts at once: it is ticked as the signed one first.
-          await form.getByRole('checkbox', { name: /^This is the signed one/ }).check()
-          await answerOf(page, 'POST', /\/compliance\/documents\/[0-9a-f-]+\/files\/[0-9a-f-]+\/complete$/, () => press(form.getByRole('button', { name: 'Upload', exact: true })))
-          await expect(page.getByText(P('notice.uploaded')).first()).toBeVisible()
-        }
-      }
+      await fileSignedPapers(page, STYLE.code)
       await flow.shot(page, 'compliance-documents')
     })
 
