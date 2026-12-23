@@ -95,16 +95,16 @@ describe('words of ours that took in a customer’s text', () => {
     expect(apart('It is not true: the seam opened by itself. It was cut.', ['The seam opened by itself.'])).toEqual({ ours: 'It is not true. It was cut.', theirs: ['the seam opened by itself.'] })
   })
 
-  it('the longest text (4,000 signs) of the shortest sentences is told apart in less than 50 ms, also when nothing of it is found', () => {
+  it('the longest text (4,000 signs) of the shortest sentences is told apart in a moment, also when nothing of it is found', () => {
     const longest = { same: 'a. '.repeat(1_333), numbers: Array.from({ length: 1_000 }, (_, at) => `${at}.`).join('\n'), oneSentence: `${'a '.repeat(1_999).trim()}.` }
     for (const [name, text] of Object.entries(longest)) {
-      // The best of five: the first runs warm the engine up, and the machine may do other work beside.
+      // The best of five: the first runs warm the engine up, and the machine may do other work beside. Usually 30 to 110 ms; the fault it guards against took 79 s.
       const times = Array.from({ length: 5 }, () => {
         const started = performance.now()
         expect(apart(`${text} ${OURS}`, [text]).ours, name).toBe(OURS)
         return performance.now() - started
       })
-      expect(Math.min(...times), name).toBeLessThan(50)
+      expect(Math.min(...times), name).toBeLessThan(500)
       expect(apart(`We say b ${text}`, [`${text} more`]).ours.startsWith('We say b'), name).toBe(true)
     }
   })
