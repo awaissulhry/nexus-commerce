@@ -178,11 +178,6 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
         </section>
       ) : null}
       {model.code !== null && list.returns.length > 1 ? <p className="fw-wh-note"><Info aria-hidden="true" />{t('returns.several')}</p> : null}
-      {model.code !== null ? (
-        <FloorButton size="md" variant="secondary" block onClick={() => onAction({ type: 'all' })}>
-          {fw('returns.all')}
-        </FloorButton>
-      ) : null}
       {list.returns.length > 0 ? (
         <ul className="fw-bkc-list" aria-label={t('returns.title')}>
           {list.returns.map((row) => (
@@ -201,6 +196,11 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
         </ul>
       ) : model.code === null ? (
         <FloorState tone="success" icon={<Check />} title={t('returns.empty')} />
+      ) : null}
+      {model.code !== null ? (
+        <FloorButton size="md" variant="secondary" block onClick={() => onAction({ type: 'all' })}>
+          {fw('returns.all')}
+        </FloorButton>
       ) : null}
       {list.more > 0 ? <p className="fw-floor-muted">{t('returns.more', { count: list.more })}</p> : null}
     </>
