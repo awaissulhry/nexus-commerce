@@ -7,10 +7,11 @@ import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import type { AskImpact, AskVerdict, ChangeRequest, ChangeRules } from './api'
-import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, nothingToSay, productionAskRefusal, splitIsWhole, verdictKey, type AskDraft } from './ask-model'
+import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactShown, impactViewOf, nothingToSay, productionAskRefusal, splitIsWhole, verdictKey, type AskDraft } from './ask-model'
 import { orderBandOf } from './band'
 import { at, dayAt, orderRecord, orderWords, PREFIX, requestsOf, rulesOf, TODAY } from './design-data'
 import { AskDialogBody, type AskDialogModel } from './view/AskDialog'
+import { impactKeyOf } from './use-live-impact'
 import { AskImpact as AskImpactView } from './view/AskImpact'
 // F-SA-246: the design change (its model, files, doors and the request card's kinds).
 import { ORDER_REQUEST_KINDS } from '@nexus/factory-domain/sales/change-requests/rules'
@@ -33,7 +34,7 @@ import { designScreen as recordScreen } from './record/fixtures' // pp-fx4 (walk
  * F-PR-13 — the portal Ask dialog (production plan §3 "Brand asks, we decide", §5; 06-tree B.2 P-ORD-ask; wall PW-P06): step 1
  * offers change and cancel and only the production asks the customer's limits open ("Urgent – asked" only while its urgency
  * switch is on); a kind whose request waits is withdrawn there or, countered, answered in Waiting for you; step 2 takes the
- * details of a production ask; step 3 says what it means before Send — frozen, the cost (an amount only for a price role,
+ * details of a production ask, and under them says what it means before the one press — fixed, the cost (an amount only for a price role,
  * else "A price may apply"), the earliest date, and that after release a size change means cancel and remake. Brand Beta's
  * dialog names only its own order. Made-up data.
  */
@@ -136,7 +137,7 @@ describe('step 2: the details, and what Send sends (only its own order’s lines
 
 const IMPACT: AskImpact = {
   kind: 'CHANGE',
-  frozen: [{ field: 'SIZE_QUANTITY', lineId: 'x', line: '2', size: '52', state: 'CHANGE_REQUEST', words: say('Line 2, size 52: Cutting started — size frozen') }],
+  frozen: [{ field: 'SIZE_QUANTITY', lineId: 'x', line: '2', size: '52', state: 'CHANGE_REQUEST', words: say('Line 2, size 52 can change, but a price may apply: cutting started') }],
   blocked: false,
   priced: true,
   earliest: { date: '2026-12-02', partial: true, meetsWanted: false },
@@ -144,7 +145,7 @@ const IMPACT: AskImpact = {
 }
 const money = (minor: number) => `EUR ${(minor / 100).toFixed(2)}`
 
-describe('step 3: what it means before Send', () => {
+describe('what it means, before Send', () => {
   it('the cost: an amount only for a price role (a cancel’s fee); everyone else reads "A price may apply"; none: "No price applies"', () => {
     const cancel: AskImpact = { kind: 'CANCEL', frozen: [], blocked: false, priced: true, earliest: null, notes: [] }
     expect(impactViewOf('CANCEL', cancel, { seesPrices: true, fee: 29550, money, sizesAsked: false }).cost).toEqual({ key: 'ask.impact.fee', params: { fee: 'EUR 295.50' } })
@@ -162,11 +163,41 @@ describe('step 3: what it means before Send', () => {
     expect(impactHeld({ state: 'loading', view: null })).toBe('ask.impact.reading')
     expect(impactHeld(null)).toBeNull()
     const text = textOf(render(createElement(AskImpactView, { model: { state: 'ready', view } })))
-    for (const words of ['What it means', 'Line 2, size 52: Cutting started — size frozen', 'A price may apply: we will tell you.', 'From about', 'Some lines are not dated yet', 'we cancel that line and make it again']) expect(text).toContain(words)
+    for (const words of ['What it means', 'Line 2, size 52 can change, but a price may apply: cutting started', 'A price may apply: we will tell you.', 'From about', 'Some lines are not dated yet', 'we cancel that line and make it again']) expect(text).toContain(words)
     expect(text).not.toMatch(/EUR|€/)
+    // One fixed part is said once, with why: no headline over it that says less.
+    expect(text).not.toContain('Part of what you ask')
+    const two = impactViewOf('CHANGE', { ...IMPACT, frozen: [IMPACT.frozen[0]!, { ...IMPACT.frozen[0]!, size: '54', words: say('Line 2, size 54 can change, but a price may apply: cutting started') }] }, { seesPrices: false, fee: null, money, sizesAsked: false })
+    const both = textOf(render(createElement(AskImpactView, { model: { state: 'ready', view: two } })))
+    for (const words of ['Part of what you ask', 'size 52', 'size 54']) expect(both, words).toContain(words)
   })
 
-  it('it goes at once only when there is nothing to say: no cost, nothing fixed, no day', () => {
+  it('stands under the form only when it says something; Send waits while it is read, when it could not be read, and for a no', () => {
+    const calm = { kind: 'HOLD' as const, frozen: [], blocked: false, priced: false, earliest: null, notes: [] }
+    const view = (over: Partial<AskImpact>) => impactViewOf('HOLD', { ...calm, ...over } as AskImpact, { seesPrices: true, fee: null, money: String, sizesAsked: false })
+    const said = { state: 'ready' as const, view: view({ priced: true }), problem: null }
+    expect(impactShown(said)).toBe(said)
+    for (const nothing of [null, { state: 'loading' as const, view: null, problem: null }, { state: 'ready' as const, view: view({}), problem: null }, { state: 'error' as const, view: null, problem: 'ask.verdict.LOCKED' }]) expect(impactShown(nothing)).toBeNull()
+    expect(impactShown({ state: 'error' as const, view: null, problem: null })).not.toBeNull() // "Try again" stands there
+    expect(impactHeld({ state: 'error', view: null, problem: 'ask.verdict.LOCKED' })).toBe('ask.verdict.LOCKED')
+    expect(impactHeld({ state: 'error', view: null, problem: null })).toBe('ask.impact.failedHeld')
+  })
+
+  it('hangs on what is asked: a word more in the note, or a file, reads nothing again', () => {
+    const day = { kind: 'RUSH' as const, requestedDate: '2026-12-20' }
+    expect(impactKeyOf({ ...day, note: 'a' })).toBe(impactKeyOf({ ...day, note: 'a longer word' }))
+    expect(impactKeyOf(day)).not.toBe(impactKeyOf({ ...day, requestedDate: '2026-12-21' }))
+  })
+
+  it('a day that is fixed is said before anything is typed, and no day is asked for', () => {
+    const fixed = rules({ frozen: { deliveryDate: { state: 'BLOCKED', words: say('The delivery day cannot change any more: sewing started') }, shipTo: { state: 'OPEN', words: say('Still open') } } })
+    const text = textOf(drawAsk({ rules: fixed }))
+    expect(text).toContain('The delivery day cannot change any more: sewing started')
+    expect(text).not.toContain('Needed by')
+    expect(textOf(drawAsk())).toContain('Needed by')
+  })
+
+  it('it goes without a word only when there is nothing to say: no cost, nothing fixed, no day', () => {
     const calm = { kind: 'HOLD' as const, frozen: [], blocked: false, priced: false, earliest: null, notes: [] }
     const view = (over: Partial<AskImpact> = {}, fee: number | null = null) => impactViewOf('HOLD', { ...calm, ...over } as AskImpact, { seesPrices: true, fee, money: String, sizesAsked: false })
     expect(nothingToSay(view())).toBe(true)
@@ -186,7 +217,7 @@ describe('step 3: what it means before Send', () => {
 
 function drawAsk(over: Partial<AskDialogModel> = {}, locale: 'en' | 'it' = 'en') {
   const read = over.rules ?? rules()
-  const model: AskDialogModel = { state: 'ready', number: 'Your order 4', rules: read, step: 'details', kind: 'RUSH', draft: EMPTY_ASK, held: null, impact: null, busy: false, problem: null, today: TODAY, ...over }
+  const model: AskDialogModel = { state: 'ready', number: 'Your order 4', rules: read, kind: 'RUSH', draft: EMPTY_ASK, held: null, impact: null, busy: false, problem: null, today: TODAY, ...over }
   return render(createElement(AskDialogBody, { model }), locale)
 }
 
@@ -316,15 +347,15 @@ describe('F-SA-246: step 2 — the lines, what to change (required), up to ten f
     store.name = 'StoreError'
     expect(uploadFailureOf(store, words)).toBe(words.store)
     // The file's row says it, with Retry.
-    const html = drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel({ upload: uploadModel([held({ state: 'failed', failure: closed })]) }) })
+    const html = drawAsk({ rules: designRules(), kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel({ upload: uploadModel([held({ state: 'failed', failure: closed })]) }) })
     expect(textOf(html)).toContain(`Did not go: ${closed}`)
     expect(textOf(html)).toContain('Retry the file')
   })
 
   it('the details draw the lines, “What to change”, the files and “Files are checked before we open them.”; a person who may not write here is held with why', () => {
-    const text = textOf(drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }))
+    const text = textOf(drawAsk({ rules: designRules(), kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }))
     for (const words of ['Pick the lines, say what to change', 'What to change', 'Files are checked before we open them.', 'Up to 10 files', 'Files already on the order', 'artwork-v2.pdf', 'collar.png', 'On line 1', 'On the order', '30 pieces ordered']) expect(text).toContain(words)
-    const heldText = textOf(drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel({ upload: uploadModel([], { readOnly: true, heldReason: 'Sending files needs the right to write in the conversation: ask your admin.' }) }) }))
+    const heldText = textOf(drawAsk({ rules: designRules(), kind: 'DESIGN', draft: EMPTY_ASK, design: designModel({ upload: uploadModel([], { readOnly: true, heldReason: 'Sending files needs the right to write in the conversation: ask your admin.' }) }) }))
     expect(heldText).toContain('Sending files needs the right to write in the conversation')
   })
 })
@@ -332,21 +363,21 @@ describe('F-SA-246: step 2 — the lines, what to change (required), up to ten f
 describe('F-SA-246: step 3 — what it means, never a guessed date', () => {
   const DESIGN_IMPACT: AskImpact = { kind: 'DESIGN', frozen: [], blocked: false, priced: true, earliest: { date: '2026-12-02', partial: false, meetsWanted: null }, notes: [say('Cutting has started on line 1: the change may cost extra or apply to the next order'), say('Line 2 is not in production yet')] }
 
-  it('cut already: "Frozen since cutting: a design change is priced"; each line’s stage in the API’s words; the date with our answer only', () => {
+  it('cut already: "Cutting started: a change of the design has a price"; each line’s stage in the API’s words; the date with our answer only', () => {
     const view = impactViewOf('DESIGN', DESIGN_IMPACT, { seesPrices: false, fee: null, money, sizesAsked: false })
     expect(view).toMatchObject({ headline: { key: 'ask.design.impact.priced', tone: 'warning' }, cost: { key: 'ask.impact.mayApply' }, earliest: { key: 'ask.design.impact.date', date: null }, blocked: false, afterRelease: false })
     expect(view.lines).toHaveLength(2)
     expect(impactViewOf('DESIGN', { ...DESIGN_IMPACT, priced: false }, { seesPrices: false, fee: null, money, sizesAsked: false }).headline.key).toBe('ask.design.impact.notCut')
     const text = textOf(render(createElement(AskImpactView, { model: { state: 'ready', view } })))
-    for (const words of ['Frozen since cutting: a design change is priced.', 'We tell you the date with our answer.', 'Cutting has started on line 1', 'Line 2 is not in production yet']) expect(text).toContain(words)
+    for (const words of ['Cutting started: a change of the design has a price.', 'We tell you the date with our answer.', 'Cutting has started on line 1', 'Line 2 is not in production yet']) expect(text).toContain(words)
     // Never a guessed date (the impact's estimate is not drawn).
     expect(text).not.toContain('From about')
   })
 
-  it('the review says what is asked, the files counted, and the uploads still being checked', () => {
+  it('stands under what is typed, on the same page, with the uploads still being checked', () => {
     const impact = { state: 'ready' as const, view: impactViewOf('DESIGN', DESIGN_IMPACT, { seesPrices: false, fee: null, money, sizesAsked: false }) }
-    const text = textOf(drawAsk({ rules: designRules(), step: 'impact', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()], note: 'A shorter collar', fileIds: ['f-order'] }, impact, design: designModel({ uploaded: ['u1'], scanning: 1 }) }))
-    for (const words of ['Change the design', 'A shorter collar', '2 files', '1 file is still being checked', 'What it means']) expect(text).toContain(words)
+    const text = textOf(drawAsk({ rules: designRules(), kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()], note: 'A shorter collar', fileIds: ['f-order'] }, impact, design: designModel({ uploaded: ['u1'], scanning: 1 }) }))
+    for (const words of ['A shorter collar', 'What to change', 'artwork-v2.pdf', '1 file is still being checked', 'What it means']) expect(text).toContain(words)
   })
 
   it('a refusal at Send in neutral words: a file not the order’s own reads again the order’s files; a closed ask reads the rules again', () => {
@@ -389,7 +420,7 @@ describe('F-SA-246: the doors, the request card and the words', () => {
     const base = designRules()
     const beta: ChangeRules = { ...base, lines: base.lines.map((line) => ({ ...line, style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, colourway: { code: 'BK', name: 'Black' } })) }
     for (const locale of ['en', 'it'] as const) {
-      const html = drawAsk({ rules: beta, step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale)
+      const html = drawAsk({ rules: beta, kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale)
       expect(scanText(html, BRAND_ALPHA), locale).toEqual([])
     }
   })
@@ -409,16 +440,16 @@ describe('B-SA-046b: which pieces the design change is for', () => {
     expect(designBodyOf(designRules(), { lineIds: [lineOne()], note: 'x', fileIds: [] }, [])).not.toHaveProperty('appliesTo')
   })
 
-  it('step 2 offers both, the default picked; step 3 says the choice; in both languages, "voi" in Italian', () => {
+  it('offers both, the default picked; what is picked stands; in both languages, "voi" in Italian', () => {
     for (const locale of ['en', 'it'] as const) {
-      const details = drawAsk({ rules: designRules(), step: 'details', kind: 'DESIGN', draft: asked, design: designModel() }, locale)
+      const details = drawAsk({ rules: designRules(), kind: 'DESIGN', draft: asked, design: designModel() }, locale)
       const text = textOf(details)
       expect(text, locale).toContain(locale === 'en' ? 'Which pieces' : 'Quali pezzi')
       expect(text, locale).toContain(locale === 'en' ? 'Apply to pieces not started yet' : 'Applicare ai pezzi non ancora iniziati')
       expect(text, locale).toContain(locale === 'en' ? 'Also pieces already made (rework may cost)' : 'Anche ai pezzi già fatti (la rilavorazione può costare)')
       expect(details, locale).toMatch(/value="NOT_STARTED"[^>]*checked|checked[^>]*value="NOT_STARTED"/)
-      const review = textOf(drawAsk({ rules: designRules(), step: 'impact', kind: 'DESIGN', draft: { ...asked, appliesTo: 'ALSO_MADE' }, design: designModel() }, locale))
-      expect(review, locale).toContain(locale === 'en' ? 'Also pieces already made (rework may cost)' : 'Anche ai pezzi già fatti (la rilavorazione può costare)')
+      const picked = drawAsk({ rules: designRules(), kind: 'DESIGN', draft: { ...asked, appliesTo: 'ALSO_MADE' }, design: designModel() }, locale)
+      expect(picked, locale).toMatch(/value="ALSO_MADE"[^>]*checked|checked[^>]*value="ALSO_MADE"/)
     }
     expect(CATALOGUE.it['portal-orders']!['ask.design.appliesTo.hint.ALSO_MADE']).toContain('vi diciamo')
   })
@@ -457,7 +488,7 @@ describe('B-SA-046d: the design change names each line with its picture', () => 
     expect(linePictureOf(read.lines[0]!)).toMatchObject({ fileId: null, small: true, styleCode: read.lines[0]!.style?.code ?? '' })
     expect(linePictureOf(read.lines[1]!)).toBeNull()
     for (const locale of ['en', 'it'] as const) {
-      const html = drawAsk({ rules: read, step: 'details', kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }, locale)
+      const html = drawAsk({ rules: read, kind: 'DESIGN', draft: { ...EMPTY_ASK, lineIds: [lineOne()] }, design: designModel() }, locale)
       expect(html, locale).toContain('src="https://files.example.com/small/line-1.jpg?sig=demo"')
       expect((html.match(/<img /g) ?? []).length, locale).toBe(1)
       expect(html, locale).toContain('fw-pord-line-title')
@@ -467,7 +498,7 @@ describe('B-SA-046d: the design change names each line with its picture', () => 
   it("Brand Beta's lines with pictures hold nothing of Brand Alpha", () => {
     const base = withPictures()
     const beta: ChangeRules = { ...base, lines: base.lines.map((line) => ({ ...line, style: { code: BRAND_BETA.numbers.style, name: 'Beta jacket' }, colourway: { code: 'BK', name: 'Black' } })) }
-    for (const locale of ['en', 'it'] as const) expect(scanText(drawAsk({ rules: beta, step: 'details', kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale), BRAND_ALPHA), locale).toEqual([])
+    for (const locale of ['en', 'it'] as const) expect(scanText(drawAsk({ rules: beta, kind: 'DESIGN', draft: EMPTY_ASK, design: designModel() }, locale), BRAND_ALPHA), locale).toEqual([])
   })
 })
 // ── end B-SA-046d ──

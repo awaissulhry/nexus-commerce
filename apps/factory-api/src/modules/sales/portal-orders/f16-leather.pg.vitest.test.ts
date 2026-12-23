@@ -4,8 +4,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { businessDate } from '@nexus/factory-domain/core/time'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedAgreedPrices, type AgreedPricesSeed } from '../../../../../../packages/factory-db/seed/agreed-prices'
+import { customerOfferOf } from '../portal-ordering/catalogue'
 import { ownWithoutList } from '../portal-ordering/no-list'
 import { seed as seedTwoBrands, type TwoBrandsSeed } from '../../../../../../packages/factory-db/seed/two-brands'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
@@ -64,6 +66,7 @@ const A = { orderId: '', orderLines: [] as string[], draftId: '', draftLines: []
 /** Customer B's order line and draft (written as the app's writers leave them; B's rows are never P1's). */
 const B = { partyId: '', orderId: '', orderLineId: '', draftId: '', draftLineId: '' }
 
+const today = () => businessDate(new Date())
 const admin = async <R = Json>(sql: string, values: unknown[] = []): Promise<R[]> => (await h.db.admin.query(sql, values)).rows as R[]
 const one = async <R = Json>(sql: string, values: unknown[] = []): Promise<R> => (await admin<R>(sql, values))[0]!
 let serial = 0
@@ -295,7 +298,8 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
     const offered = (rows: Json[]) => rows.filter((row) => !row.worksOnIt).map((row) => row.id as string)
     const jacket = async () => offered(await list()).includes(S.jkt01)
     /** What the other customer would be offered (no person of it signs in here). */
-    const ofTheOther = async () => [...(await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => ownWithoutList(client, { companyId: companyA, partyId: B.partyId })))]
+    const ofTheOther = async () => [...(await h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => ownWithoutList(client, { companyId: companyA, partyId: B.partyId, day: today() })))]
+    const offerOf = (partyId: string) => h.database.withScope({ audience: 'office', tenantId: T, actorId: newId() }, (client) => customerOfferOf(client, { companyId: companyA, partyId, day: today() }))
     const set = (sql: string, values: unknown[]) => withGuardsOff(() => h.db.admin.query(sql, values))
     const before = offered(await list())
     const revision = await one<{ id: string; status: string }>(`SELECT id, status::text FROM "StyleRevision" WHERE "styleId" = $1 ORDER BY revision DESC LIMIT 1`, [S.jkt01])
@@ -335,11 +339,17 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       expect(JSON.stringify(rows)).not.toContain(brands.styleId)
       const draft = await draftWith('Made-up order without prices', 'PO-F16-NOPRICE', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
       expect((((await ok('buyer', 'GET', base(draft.id))).request.lines as Json[])[0]!).style.id).toBe(S.jkt01)
+      expect(await offerOf(P1), 'the office reads: they see only their own products').toBe('OWN')
       // Any list that was in force, here another customer's: the lists say what is sold, also on a day between two lists and when it is archived.
       await set(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind) VALUES ($1, $2, 'F16-THEIRS', 'Made-up list of the other customer', 'CUSTOMER')`, [listId, T])
       await set(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision, status, "validFrom") VALUES ($1, $2, $3, 1, 'ACTIVE', '2020-01-01')`, [versionId, T, listId])
       expect(await jacket()).toBe(false)
-      await set(`UPDATE "PriceListVersion" SET "validTo" = '2020-12-31' WHERE id = $1`, [versionId])
+      expect(await offerOf(P1), 'the office reads: nothing is offered to them, now that another customer has a list').toBe('NOTHING')
+      // Made ready for a later day: until that day nothing is closed.
+      await set(`UPDATE "PriceListVersion" SET "validFrom" = '2099-01-01' WHERE id = $1`, [versionId])
+      expect(await jacket(), 'a list for a later day closes nothing today').toBe(true)
+      expect(await offerOf(P1)).toBe('OWN')
+      await set(`UPDATE "PriceListVersion" SET "validFrom" = '2020-01-01', "validTo" = '2020-12-31' WHERE id = $1`, [versionId])
       expect(await jacket(), 'a gap day opens nothing').toBe(false)
       await set(`UPDATE "PriceList" SET status = 'ARCHIVED' WHERE id = $1`, [listId])
       expect(await jacket()).toBe(false)
@@ -354,6 +364,37 @@ describe('owr-b-83 F16: every Material shows the LEATHER', { timeout: SLOW_TEST_
       await set(`UPDATE "PriceListVersion" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [versions])
     }
     expect(offered(await list())).toEqual(before)
+  })
+
+  it('a product another customer ordered and nobody labelled: at the customer\'s door neither it nor its leather is read, and no price is asked for it; the office picks it', async () => {
+    const ref = { styleId: brands.styleId, materialValueId: B_HIDES.ostrich }
+    const label = (partyId: string | null) => withGuardsOff(() => h.db.admin.query('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [brands.styleId, partyId]))
+    const sheet = async () => ok('buyer', 'GET', '/portal/pricing/agreed')
+    const named = async () => ((await ok('buyer', 'GET', base(A.draftId))).request.materials as Json[]).map((material) => material.name as string)
+    const code = (await one<{ code: string }>('SELECT code FROM "Style" WHERE id = $1', [brands.styleId])).code
+    await label(null)
+    try {
+      const read = await sheet()
+      expect((read.sheet.choices as Json[]).map((choice) => choice.styleId), 'its own products may still be asked').toContain(S.jkt01)
+      expect(JSON.stringify(read)).not.toContain(brands.styleId)
+      for (const word of [B_HIDES.name, code]) expect(JSON.stringify(read), word).not.toContain(word)
+      expect(await named()).toEqual(expect.arrayContaining(['Cowhide', 'Kangaroo']))
+      expect(await named()).not.toContain(B_HIDES.name)
+      for (const [url, body] of [['/portal/pricing/agreed/rows', { year: read.year, ref }], ['/portal/pricing/agreed/asks', { year: read.year, cells: [{ ref, stepId: read.sheet.steps[0].id }] }]] as const) {
+        const answer = await browsers.buyer.post(url, body)
+        expect(answer.status, `${url}: ${JSON.stringify(answer.body)}`).toBe(400)
+        expect(JSON.stringify(answer.body)).not.toContain(B_HIDES.name)
+      }
+      const office = await ok('owner', 'GET', `/pricing/agreed?year=${read.year}&partyId=${P1}`)
+      expect((office.sheets[0].choices as Json[]).map((choice) => choice.styleId), 'the office may agree a price for it, or label it').toContain(brands.styleId)
+      // Labelled for this customer: read and asked like its others.
+      await label(P1)
+      expect(((await sheet()).sheet.choices as Json[]).map((choice) => choice.styleId)).toContain(brands.styleId)
+      expect(await named()).toContain(B_HIDES.name)
+    } finally {
+      await label(B.partyId)
+    }
+    expect(JSON.stringify(await sheet())).not.toContain(brands.styleId)
   })
 
   it('S6: the portal order page\'s lines carry `material: { name }` or null — the name only, never its id', async () => {

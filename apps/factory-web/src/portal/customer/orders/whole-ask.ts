@@ -28,7 +28,7 @@ const changeOpen = (choices: readonly AskChoice[]): boolean => {
 const blocked = (freeze: { readonly state: string } | undefined): boolean => freeze?.state === 'BLOCKED'
 
 /** Whether another day, another address can be asked at all now. */
-export const mayAskDay = (rules: Pick<ChangeRules, 'frozen'>, choices: readonly AskChoice[]): boolean => choice(choices, 'RUSH')?.possible === true || (changeOpen(choices) && !blocked(rules.frozen?.deliveryDate))
+export const mayAskDay = (rules: Pick<ChangeRules, 'frozen'>, choices: readonly AskChoice[]): boolean => !blocked(rules.frozen?.deliveryDate) && (choice(choices, 'RUSH')?.possible === true || changeOpen(choices))
 export const mayAskAddress = (rules: Pick<ChangeRules, 'frozen'>, choices: readonly AskChoice[]): boolean => changeOpen(choices) && !blocked(rules.frozen?.shipTo)
 
 /** The lines that go to an own address: they stay there, and the window names them. */
@@ -60,7 +60,7 @@ export function wholeAskOf(id: WholeAskId, draft: WholeDraft, facts: { readonly 
 /**
  * What it means holds nothing to read before it goes: no cost, nothing fixed, and the day that is asked can be met. An address says no day.
  */
-export const goesAtOnce = (id: WholeAskId, view: ImpactView): boolean =>
+export const nothingNew = (id: WholeAskId, view: ImpactView): boolean =>
   nothingToSay(view) || (!view.blocked && view.headline.tone === 'success' && view.cost.key === 'ask.impact.noPrice' && (id === 'ADDRESS' || view.earliest?.key === 'ask.impact.earliest'))
 
 /** "3 days later", "1 week sooner" is counted in days; null: no day to compare. */

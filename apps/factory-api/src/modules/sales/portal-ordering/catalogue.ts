@@ -5,7 +5,7 @@ import { mayOffer, offeredSizes, type LineFacts } from '@nexus/factory-domain/sa
 import type { CatalogueEntry } from '@nexus/factory-domain/sales/portal-ordering/upload'
 import type { ReorderFacts } from '@nexus/factory-domain/sales/portal-ordering/reorder'
 import type { CommandTx } from '../../../core/command'
-import { ownWithoutList } from './no-list'
+import { everHadList, ownWithoutList } from './no-list'
 import { ownDesignsOf } from './own-designs'
 import type { PriceChain } from '../pricelists/store'
 // owr-s4-1 (step 1.3, S2's yes 2026-11-30): the customer's chain and its own agreed prices come from the one price function's module.
@@ -183,6 +183,25 @@ export async function readCatalogue(db: FactoryClient | CommandTx, input: { read
     codes: new Map(rows.map((row) => [row.id, { code: row.code, name: row.name }])),
     colourways: new Map(rows.flatMap((row) => row.colourways.map((colourway) => [colourway.id, { styleId: row.id, code: colourway.code, name: colourway.name }] as const))),
   }
+}
+
+/**
+ * The products a customer may NAME at its own door (ask a price for, take a leather of): what it is offered today, and its own label's, also
+ * while they are drawn. A product without a label that it is not offered may be another customer's: neither read nor asked.
+ */
+export async function namedByCustomer(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate }): Promise<ReadonlySet<string>> {
+  const { styles } = await readCatalogue(db, input)
+  const own = await db.style.findMany({ where: { brandPartyId: input.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: input.companyId }] }, select: { id: true } })
+  return new Set([...styles.keys(), ...own.map((style) => style.id)])
+}
+
+/** What a customer finds on its product page: LISTED (a price list or a price agreed with it), OWN (there was never a list: its own products alone), NOTHING. */
+export type CustomerOffer = 'LISTED' | 'OWN' | 'NOTHING'
+export async function customerOfferOf(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate }): Promise<CustomerOffer> {
+  if (!(await everHadList(db, input.companyId, input.day))) return 'OWN'
+  const company = await db.company.findUnique({ where: { id: input.companyId }, select: { currency: true } })
+  const chain = await portalChainOf(db, { ...input, currency: company?.currency ?? 'EUR', styleIds: undefined })
+  return chain.levels.some((level) => level.versionId !== null) || (await ownAgreedOf(db, input)).size > 0 ? 'LISTED' : 'NOTHING'
 }
 
 /**

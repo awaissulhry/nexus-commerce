@@ -436,7 +436,7 @@
     "unknown": "No answer came. The list was read again: look there whether it went.",
     "failed": "It did not work. Nothing was sent.",
     "tellInChat": "Tell it in the chat",
-    "tellInChatHint": "One of these is of no order. This copies your message and opens the chat: paste it there and send it.",
+    "tellInChatHint": "One of these is of no order. The chat opens with your message: read it and send it.",
     "paidMessage": "We paid: {papers}."
   }
 }

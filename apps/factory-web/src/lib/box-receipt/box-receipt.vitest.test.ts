@@ -62,7 +62,7 @@ describe('what may be pressed', () => {
     const reader = sampleBoxes({ may: { receive: false, held: 'NOT_LEFT', undoHeld: null } })
     expect(reader.boxes.map((box) => rowAct(reader, box))).toEqual([null, null, null])
     // A person without the right is told so, and whom to ask; nothing once every box arrived.
-    expect(heldWords(reader, 'portal', t('en'))).toMatch(/not mark them received.*in your company/)
+    expect(heldWords(reader, 'portal', t('en'))).toMatch(/not say that they are here.*in your company/)
     expect(heldWords(reader, 'office', t('it'))).toMatch(/Il tuo ruolo/)
     expect(heldWords(withReceived(reader, [1, 2, 3]), 'office', t('en'))).toBeNull()
     expect(heldWords({ ...reader, may: { ...reader.may, held: 'CANCELLED' } }, 'portal', t('en'))).toBe('The shipment is cancelled.')
@@ -116,7 +116,7 @@ describe('the calls', () => {
 describe('the list', () => {
   it('draws each box, its contents at once, who received it, the count and the buttons', () => {
     const html = draw({ boxes: sampleBoxes(), door: 'portal' })
-    for (const words of ['1 of 3 boxes received', 'Mark the other 2 received', 'Box 1', 'PO-78. JKT-02 Racing jacket, Black: S 5, M 5', '10 pieces', 'Lia Cliente, 22 Dec 14:02', 'Undo: box 1 is not received', 'Received: box 2']) expect(html, words).toContain(words)
+    for (const words of ['1 of 3 boxes are here', 'The other 2 are here', 'Box 1', 'PO-78. JKT-02 Racing jacket, Black: S 5, M 5', '10 pieces', 'Lia Cliente, 22 Dec 14:02', 'Undo: box 1 is not here', 'Box 2 is here']) expect(html, words).toContain(words)
     expect(html).not.toContain('Show all')
   })
 

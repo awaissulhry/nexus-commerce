@@ -45,7 +45,6 @@ import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { orderActsOf } from '../acts/model'
 import { actMenuItems } from '../acts/view/RowActs'
 import { lifeOfStatus } from '../../../../lib/order-cells/model'
-import type { AskDialogModel } from '../view/AskDialog'
 // ---- end F-PR-13
 // ---- F-CP-148 (the money wall, Owner O4): the customer's own price check on its order, seen as each of its people ----
 import type { PortalPriceCheck } from '../price-check'
@@ -172,13 +171,13 @@ function askRules(): ChangeRules {
   }
 }
 const RUSH_IMPACT: AskImpact = { kind: 'RUSH', frozen: [], blocked: false, priced: false, earliest: { date: dayAt(12), partial: false, meetsWanted: true }, notes: [say('We look at the date again', 'Rivediamo la data')] }
-function askDialog(over: { step?: AskDialogModel['step']; kind?: StepKind; draft?: Partial<AskDraft>; impact?: AskImpact | null; problem?: string | null } = {}): OrderDialog {
+function askDialog(over: { kind?: StepKind; draft?: Partial<AskDraft>; impact?: AskImpact | null; problem?: string | null } = {}): OrderDialog {
   const rules = askRules()
   const kind = over.kind ?? 'RUSH'
   const impact = over.impact ? { state: 'ready' as const, view: impactViewOf(kind, over.impact, { seesPrices: true, fee: null, money: String, sizesAsked: false }) } : null
   return {
     kind: 'ask',
-    model: { state: 'ready', number: own(RECORD), rules, step: over.step ?? 'details', kind, draft: { ...EMPTY_ASK, ...over.draft }, held: askHeld(kind, rules, askChoicesOf(rules, []), FACTS), impact, busy: false, problem: over.problem ?? null, today: dayAt(0) },
+    model: { state: 'ready', number: own(RECORD), rules, kind, draft: { ...EMPTY_ASK, ...over.draft }, held: askHeld(kind, rules, askChoicesOf(rules, []), FACTS), impact, busy: false, problem: over.problem ?? null, today: dayAt(0) },
   }
 }
 /** "Ask the factory": every ask that is open on this order; `waits`: one that was asked before. */
@@ -419,11 +418,11 @@ export const designScreen = defineDesignScreen<CustomerCaseBuilder>({
     { id: 'cancel-mtm', label: 'Ask to cancel: made to measure for a consumer', model: recordCase({ record: MTM, model: () => ({ requests: NO_REQUESTS, dialog: cancelDialog({}, rulesOf({ cancel: { possible: true, code: 'FREE', day: null, words: { it: 'Libero', en: 'Free' } }, noWithdrawal: NO_WITHDRAWAL_WORDS, cancelFee: { pct: null, words: { it: 'Nessuna penale', en: 'No fee' }, currency: 'EUR', wholeOrderFee: 0 } }), own(MTM)) }) }), note: '“No right of withdrawal applies (Codice del Consumo art. 59)”.' },
     // ── pop:reconfirm ──
     // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send
-    { id: 'ask-rush', label: 'I need it sooner: the day', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'RUSH', draft: { requestedDate: dayAt(9) } }) }) }) },
-    { id: 'ask-split', label: 'Ship what is ready: the first part', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SPLIT_SHIPMENT', draft: { cells: { [rulesOf().lines[1]!.lineId]: { '50': 4 } } } }) }) }) },
-    { id: 'ask-sample', label: 'Another sample first', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'details', kind: 'SAMPLE_ROUND', draft: { lineId: rulesOf().lines[0]!.lineId } }) }) }), note: 'A pre-production sample is held after the leather was cut; the top of production stays open.' },
-    { id: 'ask-impact', label: 'An ask with a later day or a cost: shown before it goes', model: recordCase({ model: () => ({ dialog: askDialog({ step: 'impact', kind: 'RUSH', draft: { requestedDate: dayAt(9) }, impact: RUSH_IMPACT }) }) }), note: 'Nothing frozen, no price, the earliest date (an estimate, a date only).' },
-    { id: 'cancel-review', label: 'Ask to cancel: what it means before Send', model: recordCase({ model: () => ({ dialog: (() => { const dialog = cancelDialog({ scope: 'LINES', lineIds: [rulesOf().lines[1]!.lineId], reasonCode: 'NOT_NEEDED', step: 'review' }); return dialog.kind === 'cancel' ? { ...dialog, model: { ...dialog.model, impact: { state: 'ready' as const, view: impactViewOf('CANCEL', { kind: 'CANCEL', frozen: [], blocked: false, priced: true, earliest: null, notes: [] }, { seesPrices: true, fee: 29550, money: (minor) => `€ ${(minor / 100).toFixed(2)}`, sizesAsked: false }) } } } : dialog })() }) }) },
+    { id: 'ask-rush', label: 'I need it sooner: the day', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'RUSH', draft: { requestedDate: dayAt(9) } }) }) }) },
+    { id: 'ask-split', label: 'Ship what is ready: the first part', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'SPLIT_SHIPMENT', draft: { cells: { [rulesOf().lines[1]!.lineId]: { '50': 4 } } } }) }) }) },
+    { id: 'ask-sample', label: 'Another sample first', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'SAMPLE_ROUND', draft: { lineId: rulesOf().lines[0]!.lineId } }) }) }), note: 'A pre-production sample is held after the leather was cut; the top of production stays open.' },
+    { id: 'ask-impact', label: 'An ask with a later day or a cost: said under the form', model: recordCase({ model: () => ({ dialog: askDialog({ kind: 'RUSH', draft: { requestedDate: dayAt(9) }, impact: RUSH_IMPACT }) }) }), note: 'Nothing frozen, no price, the earliest date (an estimate, a date only).' },
+    { id: 'cancel-review', label: 'Ask to cancel: what it means, under the form', model: recordCase({ model: () => ({ dialog: (() => { const dialog = cancelDialog({ scope: 'LINES', lineIds: [rulesOf().lines[1]!.lineId], reasonCode: 'NOT_NEEDED' }); return dialog.kind === 'cancel' ? { ...dialog, model: { ...dialog.model, impact: { state: 'ready' as const, view: impactViewOf('CANCEL', { kind: 'CANCEL', frozen: [], blocked: false, priced: true, earliest: null, notes: [] }, { seesPrices: true, fee: 29550, money: (minor) => `€ ${(minor / 100).toFixed(2)}`, sizesAsked: false }) } } } : dialog })() }) }) },
     // ---- end F-PR-13
     { id: 'reconfirm', label: 'pop:reconfirm — Re-confirm order version 2', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() }, dialog: reconfirm() }) }), note: 'Our message; why it changed; line by line old → new and the totals; Confirm or Decline; the typed name signs.' },
     { id: 'reconfirm-decline', label: 'Re-confirm: decline without a reason', model: recordCase({ record: REVISED, model: () => ({ revision: { state: 'ready', page: approvalPage() }, dialog: reconfirm({ decision: 'REFUSED', problem: 'reconfirm.problem.why' }) }) }) },

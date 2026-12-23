@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { dateOnly, type DatedLine, type DateOnly } from '@nexus/factory-domain/planning/promise/date-only'
-import { impactOf, type Impact, type ImpactAsk, type ImpactLine } from '@nexus/factory-domain/sales/change-requests/impact'
+import { fixedWords, impactOf, type Impact, type ImpactAsk, type ImpactLine } from '@nexus/factory-domain/sales/change-requests/impact'
 import type { AskedCell, DesignAppliesTo, OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules' // B-SA-046b: DesignAppliesTo
 import { freezeVerdict, type FreezeRuleFacts, type OrderFreezeField, type OrderFreezeStage } from '@nexus/factory-domain/sales/order-changes/freeze'
 import { countryOf } from '../../compliance/gates/facts'
@@ -204,8 +204,9 @@ export function impactFrom(ask: ImpactAsk, lines: readonly ImpactLine[], reads: 
   return impactOf(ask, { lines, orderStage: reads.stages.order.stage, rules: reads.rules, cancelFeePct, earliest })
 }
 
-/** A freeze verdict as the customer reads it (its state and words; never the rule). */
+/** A freeze verdict as the customer reads it: its state, which part is fixed and why (never the rule). */
 export function freezeOf(rules: readonly FreezeRuleFacts[], field: OrderFreezeField, stage: OrderFreezeStage | null) {
   const verdict = freezeVerdict(rules, field, stage)
-  return { state: verdict.state, words: { it: verdict.words.it, en: verdict.words.en } }
+  const words = fixedWords(rules, verdict) ?? verdict.words
+  return { state: verdict.state, words: { it: words.it, en: words.en } }
 }

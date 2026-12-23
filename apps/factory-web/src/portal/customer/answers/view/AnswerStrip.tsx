@@ -25,10 +25,10 @@ export function AnswerStrip({ asks, files, onOpen }: { readonly asks: readonly A
         const state = face ? files.of(face) : null
         return (
           <li key={ask.id}>
-            <button type="button" aria-haspopup="dialog" aria-label={words.t('strip.open', { name: words.nameOf(ask), about: words.aboutOf(ask) })} onClick={() => onOpen(ask.id)}>
+            <button type="button" aria-haspopup="dialog" aria-label={words.t('strip.open', { name: words.cardOf(ask), about: words.aboutOf(ask) })} onClick={() => onOpen(ask.id)}>
               <span className="fw-pans-face">{state?.state === 'picture' ? <img src={state.url} alt="" /> : state?.state === 'loading' ? <Skeleton height={44} /> : state?.state === 'pdf' ? <FileText size={22} aria-hidden /> : <ImageIcon size={22} aria-hidden />}</span>
               <span className="fw-pans-words">
-                <span className="fw-pans-name">{words.nameOf(ask)}</span>
+                <span className="fw-pans-name">{words.cardOf(ask)}</span>
                 <span className="fw-pans-about">{words.aboutOf(ask)}</span>
               </span>
             </button>

@@ -11,6 +11,8 @@ export interface AnswerWords {
   readonly locale: Locale
   /** "Race suit 2", else "Design". */
   readonly nameOf: (ask: Ask) => string
+  /** "Sample: Race suit 2": among several, what it is comes first. */
+  readonly cardOf: (ask: Ask) => string
   /** "Your order 14", else the record's own words. */
   readonly aboutOf: (ask: Ask) => string
   readonly aboutWords: (about: string) => string
@@ -25,6 +27,7 @@ export function answerWordsOf(t: AnswerWords['t'], locale: Locale): AnswerWords 
     t,
     locale,
     nameOf: (ask) => ask.name ?? t(`kind.${ask.kind}`),
+    cardOf: (ask) => (ask.name ? t('kindOf', { kind: t(`kind.${ask.kind}`), name: ask.name }) : t(`kind.${ask.kind}`)),
     aboutOf: (ask) => aboutWords(ask.about),
     aboutWords,
   }

@@ -49,7 +49,7 @@ describe('owr-s2-19 step 1 — the read and its pure helpers', () => {
   })
 
   it('BRAND WALL: only the answer for THIS party is drawn (a late answer for another customer shows nothing); an order with no thing is left out', () => {
-    const answer = { partyId: BRAND_BETA.ids.order, ownProductsOnly: false, orders: [order({ orderId: BRAND_BETA.ids.order, number: BRAND_BETA.numbers.order }), order({ orderId: 'o-2', things: [] })] }
+    const answer = { partyId: BRAND_BETA.ids.order, offer: 'LISTED', orders: [order({ orderId: BRAND_BETA.ids.order, number: BRAND_BETA.numbers.order }), order({ orderId: 'o-2', things: [] })] }
     expect(ordersOfParty(answer, BRAND_BETA.ids.order).map((row) => row.number)).toEqual([BRAND_BETA.numbers.order])
     expect(ordersOfParty({ ...answer, partyId: BRAND_ALPHA.ids.order }, BRAND_BETA.ids.order)).toEqual([])
   })
@@ -80,7 +80,7 @@ describe('owr-s2-19 step 1 — the card as the design (rec.js:252)', () => {
     expect(view).toContain('const count = orders ? (waitsCountOf(orders) ?? 0) + offers || null : offers || null')
   })
   it('a company without a price list: one line says what the customer sees, with the door to the price lists for who may open them', () => {
-    const waits = { orders: [], problem: null, pictures: null, ownProductsOnly: true }
+    const waits = { orders: [], problem: null, pictures: null, offer: 'OWN' as const }
     const html = draw(portalModel('customers', { waits: { ...waits, priceListsHref: '/w/DEMO/sales/price-lists' } }))
     expect(textOf(html)).toContain('No price list yet: they see only their own products.')
     expect(html).toContain('href="/w/DEMO/sales/price-lists"')
@@ -88,6 +88,11 @@ describe('owr-s2-19 step 1 — the card as the design (rec.js:252)', () => {
     expect(textOf(shut)).toContain('Ancora nessun listino: vedono solo i propri prodotti.')
     expect(shut).not.toContain('price-lists')
     expect(textOf(draw(portalModel('customers')))).not.toContain('No price list yet')
+    // Others have a list and this customer none: said too, with the same door.
+    const none = draw(portalModel('customers', { waits: { ...waits, offer: 'NOTHING', priceListsHref: '/w/DEMO/sales/price-lists' } }))
+    expect(textOf(none)).toContain('No price list for this customer: none of our products is offered to them.')
+    expect(none).toContain('href="/w/DEMO/sales/price-lists"')
+    expect(textOf(draw(portalModel('customers', { waits: { ...waits, offer: 'LISTED' } })))).not.toContain('No price list')
   })
   // owr-s4-f3 (PRODUCTS row 14; design rec.js:245, :249): "n new prices wait for the customer to accept" — the agreed-price offers, a price
   // holder's count only (null / absent: no row, never 0); counted in the head; the calm line only when nothing waits at all.

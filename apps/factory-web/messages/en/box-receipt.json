@@ -33,7 +33,7 @@
   "arrivedAtWarehouse": "The shipment arrived at our warehouse.",
   "readOnly": {
     "office": "Your role can see the boxes but not mark them received. Ask a person who manages the shipments.",
-    "portal": "Your access lets you see the boxes but not mark them received. Ask the person who manages the portal in your company."
+    "portal": "Your access lets you see the boxes but not say that they are here. Ask the person who manages the portal in your company."
   },
   "failed": "Not saved. Try again.",
   "retry": "Try again",
@@ -55,10 +55,10 @@
       "DELIVERED": "The last box made the shipment delivered. To take a box back, use Undo delivered on the shipment first."
     },
     "portal": {
-      "NOT_LEFT": "The shipment has not left the factory yet: you can mark the boxes received after it leaves.",
+      "NOT_LEFT": "The shipment has not left the factory yet: you can say that a box is here after it leaves.",
       "CANCELLED": "The shipment is cancelled.",
       "CAME_BACK": "The shipment came back to the factory.",
-      "AT_OUR_WAREHOUSE": "The boxes go to the factory's warehouse first: you can mark them received after they are sent on to you.",
+      "AT_OUR_WAREHOUSE": "The boxes go to the factory's warehouse first: you can say that they are here after they are sent on to you.",
       "DELIVERED": "The shipment is delivered. To take a box back, ask the factory."
     }
   },
@@ -93,5 +93,24 @@
     "what": "What is in each box, and which ones arrived.",
     "loading": "Reading the boxes…",
     "failed": "The boxes could not be read."
+  },
+  "customer": {
+    "receive": "It is here",
+    "receiveOf": "Box {seq} is here",
+    "undoOf": "Undo: box {seq} is not here",
+    "receivedWord": "It is here:",
+    "count_one": "{received} of {count} box is here",
+    "count_other": "{received} of {count} boxes are here",
+    "markAll_one": "{count} is here",
+    "markAll_other": "All {count} are here",
+    "markBoth": "Both are here",
+    "markOther_one": "The other one is here",
+    "markOther_other": "The other {count} are here",
+    "allReceived_one": "The box is here.",
+    "allReceived_other": "All {count} boxes are here.",
+    "bothReceived": "Both boxes are here.",
+    "page": {
+      "received": "Box {seq} is here"
+    }
   }
 }

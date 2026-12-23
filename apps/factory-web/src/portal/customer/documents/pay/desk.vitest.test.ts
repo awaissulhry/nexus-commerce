@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
@@ -64,6 +65,8 @@ describe('the page', () => {
     expect(panel({})).toContain('I paid it: tell the factory')
     const ofAnOrder = payDeskModelOf({ state: 'ready', rows: [row('FT-7')], ticked: ['FT-7'], today: '2026-12-22', prefix: '/p/SEED', facts: { preview: false, offline: false, mayPay: true, card: { available: false, reason: null } }, held: null, mayNot: null })
     expect(panel({ onChatPaid: () => undefined }, ofAnOrder)).toContain('I paid it: tell the factory')
+    // The message stands in the chat already: nothing is copied and pasted.
+    expect(readFileSync(new URL('../DocumentsPage.tsx', import.meta.url), 'utf8')).toContain('onChatPaid: (message: string) => frame.ask(null, { text: message })')
   })
 
   const draw = (id: string, locale: 'en' | 'it' = 'en') => render(createElement(designScreen.view, { model: designScreen.cases.find((entry) => entry.id === id)!.model }), locale)

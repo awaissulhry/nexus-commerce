@@ -109,8 +109,9 @@ import { fetchProductionQuality, fetchQualityReport, qualityPhotoBytes, type Qua
 import { qualityShared } from '../production/model'
 // ---- end F-PR-12c
 // ---- F-PR-13: the Ask dialog (B-PR-25: the production asks the customer's limits open, the impact before Send)
-import { fetchImpact, type AskBody, type ImpactRead } from './api'
-import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactViewOf, nothingToSay, isAskKind, productionAskRefusal, type AskDraft, type AskKind, type ImpactView, type StepKind } from './ask-model'
+import { fetchImpact, type AskBody } from './api'
+import { askBodyOf, askChoicesOf, askHeld, askProblem, EMPTY_ASK, impactHeld, impactShown, impactViewOf, isAskKind, productionAskRefusal, type AskDraft, type AskKind, type StepKind } from './ask-model'
+import { useLiveImpact } from './use-live-impact'
 // ---- end F-PR-13
 // ---- F-SA-246 (R6): the design change — its lines, words and files (from the device through the order's conversation, or already on it)
 import { fetchOrderFiles, type PortalOrderFiles } from './api'
@@ -212,16 +213,12 @@ function OrderRoute({ id }: { id: string }) {
   return allowed ? <OrderContainer id={id} /> : <Closed title={t('list.title')} />
 }
 
-// F-PR-13: the impact read before Send (change, cancel and the production asks), and the Ask dialog's own state.
-type ImpactPart = { state: 'loading' | 'error' | 'ready'; view: ImpactView | null }
-type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem: string | null; impact?: ImpactPart | null }
+type CancelState = { kind: 'cancel'; draft: CancelDraft; busy: boolean; problem: string | null }
 type AskState = {
   kind: 'ask'
-  step: 'details' | 'impact'
   /** owr-s2-6 (P2): an ask, or "Report a problem" (step 1's last choice; Next opens its own window). */
   ask: StepKind
   draft: AskDraft
-  impact: ImpactPart | null
   busy: boolean
   problem: string | null
   /** F-SA-246: a design change — the order's shared files (the ones it may name; a clean upload of ours is listed there). */
@@ -679,7 +676,7 @@ function OrderContainer({ id }: { id: string }) {
     if (kind === 'CHANGE') return router.push(recordHref(frame.prefix, id, 'lines')) // a change is typed in the lines
     if (kind === 'CANCEL') return openCancel()
     writeKey.current = null
-    setDialog({ kind: 'ask', step: 'details', ask: kind, draft: EMPTY_ASK, impact: null, busy: false, problem: null })
+    setDialog({ kind: 'ask', ask: kind, draft: EMPTY_ASK, busy: false, problem: null })
     designUploads.clear() // F-SA-246: a new ask starts with no file of the device
     void loadRules()
     void loadRequests()
@@ -695,52 +692,47 @@ function OrderContainer({ id }: { id: string }) {
     openAsk(askParam)
   }, [askParam, mayAsk, preview])
 
-  /** The impact of what is asked, read again for every body (the newest answer wins); a failure says so with Try again. */
-  const impactSeq = useRef(0)
-  /** Read before an ask goes. What came: the view; 'no' the ask itself was refused (said in the window); null it could not be read. */
-  const readImpact = (kind: AskKind, body: AskBody): Promise<ImpactView | 'no' | null> => {
-    const seq = ++impactSeq.current
-    const put = (part: ImpactPart) => setDialog((current) => (seq !== impactSeq.current || !current || (current.kind !== 'ask' && current.kind !== 'cancel') ? current : { ...current, impact: part }))
-    put({ state: 'loading', view: null })
-    return fetchImpact(api, id, body)
-      .then((read: ImpactRead) => {
-        const fee = read.cancelFee?.totalFee ?? null
-        const view = impactViewOf(kind, read.impact, { seesPrices, fee, money: (minor) => words.money(minor, read.cancelFee?.currency ?? record?.order.currency ?? null), sizesAsked: false })
-        put({ state: 'ready', view })
-        return view
-      })
-      .catch((error: unknown) => {
-        // A refusal of the ask itself (closed, held): said in the dialog, the rules read again; anything else: the impact failed.
-        // F-SA-246: a design change's file the order does not hold as theirs ("File not found.", 404) is said too, the files read again.
-        const design = kind === 'DESIGN' ? designAskRefusal(error) : null
-        const refusal = design ?? productionAskRefusal(error)
-        const said = isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid' || design?.files === true)
-        if (said) setDialog((current) => (seq === impactSeq.current && current && (current.kind === 'ask' || current.kind === 'cancel') ? { ...current, problem: refusal.key } : current))
-        put({ state: 'error', view: null })
-        if (design?.files) void loadDesignFiles()
-        if (refusal.reread) void loadRules()
-        return said ? 'no' : null
-      })
-  }
   const askFacts = (busy: boolean) => ({ ...facts, busy })
-  /** The cancel's own hold, then — on its review step — what it means (read, nothing blocked). */
-  const cancelHeldWithImpact = (state: CancelState): { key: string; field: 'scope' | 'reason' | 'note' | null } | null => {
-    const own = cancelHeld(rules.read, state.draft, { ...facts, busy: state.busy })
-    if (own || state.draft.step !== 'review') return own
-    const impact = impactHeld(state.impact ?? null)
-    return impact ? { key: impact, field: null } : null
-  }
-  const askNextHeld = (state: AskState): string | null => {
+  /** Why an ask as it is typed cannot go, before what it means is looked at. */
+  const askOwnHeld = (state: AskState): string | null => {
     const held = askHeld(state.ask, rules.read, choices, askFacts(state.busy))
     if (held || !rules.read) return held
-    // F-SA-246: a design change — its lines, their words, at most ten files, none still uploading; then what it means.
-    if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: goingUploadsOf(designUploads.held), uploading: uploading(designUploads.held) }) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
-    return askProblem(state.ask, rules.read, state.draft, today) ?? (state.step === 'impact' ? impactHeld(state.impact) : null)
+    // F-SA-246: a design change — its lines, their words, at most ten files, none still uploading.
+    if (state.ask === 'DESIGN') return designProblem(rules.read, state.draft, { uploaded: goingUploadsOf(designUploads.held), uploading: uploading(designUploads.held) })
+    return askProblem(state.ask, rules.read, state.draft, today)
   }
   // ---- F-SA-246: a design change's body (the uploads as they are now: a clean one of ours goes, one held for the scan stays on the order)
   const designBody = (draft: AskDraft) => designBodyOf(rules.read ?? { lines: [] }, draft, sentUploadsOf(designUploads.current()))
   const askBody = (state: AskState): AskBody | null =>
     !rules.read ? null : state.ask === 'DESIGN' ? designBody(state.draft) : askBodyOf(state.ask, rules.read, state.draft)
+  // What the ask in the open window means, read while it is filled in: it stands under the form, and the one button sends.
+  const typedAsk = ((): AskBody | null => {
+    if (dialog?.kind === 'ask') return askOwnHeld({ ...dialog, busy: false }) === null ? askBody(dialog) : null
+    if (dialog?.kind === 'cancel') return rules.read && cancelHeld(rules.read, dialog.draft, { ...facts, busy: false }) === null ? cancelBodyOf(rules.read, dialog.draft) : null
+    return null
+  })()
+  const meaning = useLiveImpact({
+    body: typedAsk,
+    read: (body, signal) =>
+      fetchImpact(api, id, body, signal).then((read) =>
+        impactViewOf(body.kind, read.impact, { seesPrices, fee: read.cancelFee?.totalFee ?? null, money: (minor) => words.money(minor, read.cancelFee?.currency ?? record?.order.currency ?? null), sizesAsked: false }),
+      ),
+    // A no to the ask itself (closed, held) is said in the window and the rules are read again; anything else: what it means could not be read.
+    // F-SA-246: a design change's file the order does not hold as theirs ("File not found.", 404) is said too, the files read again.
+    refused: (error) => {
+      const design = typedAsk?.kind === 'DESIGN' ? designAskRefusal(error) : null
+      const refusal = design ?? productionAskRefusal(error)
+      if (design?.files) void loadDesignFiles()
+      if (refusal.reread) void loadRules()
+      return isApiError(error) && (error.kind === 'conflict' || error.kind === 'invalid' || design?.files === true) ? refusal.key : null
+    },
+  })
+  const askNextHeld = (state: AskState): string | null => askOwnHeld(state) ?? impactHeld(meaning.impact)
+  const cancelNextHeld = (state: CancelState): { key: string; field: 'scope' | 'reason' | 'note' | null } | null => {
+    const own = cancelHeld(rules.read, state.draft, { ...facts, busy: state.busy })
+    const impact = own ? null : impactHeld(meaning.impact)
+    return own ?? (impact ? { key: impact, field: null } : null)
+  }
   /** The ask goes; a refusal is said over the form, which stays as typed. */
   const postAsk = (kind: AskKind, body: AskBody) => {
     setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: true, problem: null } : current))
@@ -752,29 +744,20 @@ function OrderContainer({ id }: { id: string }) {
       .catch((error: unknown) => {
         const design = kind === 'DESIGN' ? designAskRefusal(error) : null
         const refusal = design ?? productionAskRefusal(error)
-        setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, problem: refusal.key, step: refusal.reread || design?.files ? 'details' : current.step } : current))
+        setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, problem: refusal.key } : current))
         if (design?.files) void loadDesignFiles()
         if (refusal.reread) readAsks()
       })
   }
-  /** "Ask the factory" under the form: what it means is read first. With nothing to say (no cost, nothing fixed) it goes at once; else that is shown before. */
-  const askNow = async () => {
+  /** "Ask the factory": one page, one press. */
+  const sendAsk = async () => {
     if (dialog?.kind !== 'ask' || dialog.busy || askNextHeld(dialog)) return
-    const { ask } = dialog
-    setDialog({ ...dialog, busy: true, problem: null })
-    if (ask === 'DESIGN') {
+    if (dialog.ask === 'DESIGN') {
+      setDialog({ ...dialog, busy: true, problem: null })
       // The files of the device go up now, not before: one taken off again was never stored.
       if (!(await designUploads.goUp())) return setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false } : current))
       await loadDesignFiles()
     }
-    const body = askBody(dialog)
-    if (!body) return
-    const view = await readImpact(ask, body)
-    if (view !== 'no' && view && nothingToSay(view)) return postAsk(ask, body)
-    setDialog((current) => (current?.kind === 'ask' ? { ...current, busy: false, step: view === 'no' ? 'details' : 'impact' } : current))
-  }
-  const sendAsk = () => {
-    if (dialog?.kind !== 'ask' || dialog.busy || dialog.step !== 'impact' || askNextHeld(dialog)) return
     const body = askBody(dialog)
     if (body) postAsk(dialog.ask, body)
   }
@@ -842,19 +825,11 @@ function OrderContainer({ id }: { id: string }) {
         if (refusal.reread) void loadRules()
       })
   }
-  /** As "Ask the factory" of the other asks: with nothing to say it goes at once, else what it means is shown before. */
-  const cancelNow = async () => {
+  /** "Ask to cancel": one page, one press. What is missing is said in its field. */
+  const sendCancel = () => {
     if (dialog?.kind !== 'cancel' || !rules.read || dialog.busy) return
     if (cancelHeld(rules.read, dialog.draft, facts)) return setDialog({ ...dialog, draft: { ...dialog.draft, tried: true } })
-    const body = cancelBodyOf(rules.read, dialog.draft)
-    setDialog({ ...dialog, busy: true, problem: null })
-    const view = await readImpact('CANCEL', body)
-    if (view !== 'no' && view && nothingToSay(view)) return postCancel(body)
-    setDialog((current) => (current?.kind === 'cancel' ? { ...current, busy: false, draft: { ...current.draft, step: view === 'no' ? 'edit' : 'review' } } : current))
-  }
-  const sendCancel = () => {
-    if (dialog?.kind !== 'cancel' || !rules.read || dialog.busy || dialog.draft.step !== 'review' || impactHeld(dialog.impact ?? null)) return
-    postCancel(cancelBodyOf(rules.read, dialog.draft))
+    if (!cancelNextHeld(dialog)) postCancel(cancelBodyOf(rules.read, dialog.draft))
   }
 
   const withdraw = (request: ChangeRequest) => {
@@ -1537,8 +1512,7 @@ function OrderContainer({ id }: { id: string }) {
     : dialog.kind === 'cancel'
         ? {
             kind: 'cancel',
-            // F-PR-13: Send waits for what it means (read, nothing blocked).
-            model: { state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading', number: orderNameOf(record.order, locale, t), rules: rules.read, draft: dialog.draft, held: cancelHeldWithImpact(dialog), busy: dialog.busy, problem: dialog.problem, impact: dialog.draft.step === 'review' ? (dialog.impact ?? null) : null },
+            model: { state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading', number: orderNameOf(record.order, locale, t), rules: rules.read, draft: dialog.draft, held: cancelNextHeld(dialog), busy: dialog.busy, problem: dialog.problem ?? meaning.impact?.problem ?? null, impact: impactShown(meaning.impact) },
           }
         : dialog.kind === 'ask' // F-PR-13
           ? {
@@ -1547,13 +1521,12 @@ function OrderContainer({ id }: { id: string }) {
                 state: rules.read ? 'ready' : rules.state === 'error' ? 'error' : 'loading',
                 number: orderNameOf(record.order, locale, t), // pp-fx4 (walk W-17): the band's name, "Your order 12", in every pop-up
                 rules: rules.read,
-                step: dialog.step,
                 kind: dialog.ask,
                 draft: dialog.draft,
                 held: askNextHeld(dialog),
-                impact: dialog.step === 'impact' ? dialog.impact : null,
+                impact: impactShown(meaning.impact),
                 busy: dialog.busy,
-                problem: dialog.problem,
+                problem: dialog.problem ?? meaning.impact?.problem ?? null,
                 today,
                 // F-SA-246: a design change's files (the device's through the order's conversation; the order's own shared ones).
                 design:
@@ -1836,39 +1809,31 @@ function OrderContainer({ id }: { id: string }) {
           cancel: {
             onDraft: (draft) => setDialog((current) => (current?.kind === 'cancel' ? { ...current, draft, problem: null } : current)),
             onSend: sendCancel,
-            onReview: () => void cancelNow(),
             onWhat: () => {
               if (dialog?.kind !== 'cancel' || dialog.busy) return
               setDialog(null)
               openAskWindow()
             },
-            onBack: () => setDialog((current) => (current?.kind === 'cancel' ? { ...current, draft: { ...current.draft, step: 'edit' } } : current)),
-            onRetryImpact: () => (dialog?.kind === 'cancel' && rules.read ? void readImpact('CANCEL', cancelBodyOf(rules.read, dialog.draft)) : undefined),
-            // ---- end F-PR-13
+            onRetryImpact: meaning.again,
             onClose: () => setDialog((current) => (current?.kind === 'cancel' && current.busy ? current : null)),
             onRetry: () => void loadRules(),
           },
           // ---- F-PR-13: the Ask dialog
           ask: {
-            // From what it means back to the form; from the form back to every ask.
+            // Back to every ask.
             onBack: () => {
               if (dialog?.kind !== 'ask' || dialog.busy) return
-              if (dialog.step === 'impact') return setDialog({ ...dialog, step: 'details', problem: null })
               setDialog(null)
               openAskWindow()
             },
-            onReview: () => void askNow(),
-            onSend: sendAsk,
+            onSend: () => void sendAsk(),
             onDraft: (draft) => setDialog((current) => (current?.kind === 'ask' ? { ...current, draft, problem: null } : current)),
             onClose: () => setDialog((current) => (current?.kind === 'ask' && current.busy ? current : null)),
             onRetry: () => {
               void loadRules()
               void loadRequests()
             },
-            onRetryImpact: () => {
-              const body = dialog?.kind === 'ask' ? askBody(dialog) : null
-              if (dialog?.kind === 'ask' && body) void readImpact(dialog.ask, body)
-            },
+            onRetryImpact: meaning.again,
             // ---- F-SA-246: a design change's files from the device, and the order's files read again
             onUpload: (files) => designUploads.add(files),
             onUploadRemove: (key) => designUploads.remove(key),

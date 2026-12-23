@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { changeRequestSchema } from './api'
 import type { AskChoice } from './ask-model'
 import { requestsOf } from './design-data'
-import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, goesAtOnce, ownAddressLines, leftAlready, TYPED_ID, wholeAskOf } from './whole-ask'
+import { impactViewOf } from './ask-model'
+import { daysMoved, EMPTY_WHOLE, mayAskAddress, mayAskDay, nothingNew, ownAddressLines, leftAlready, TYPED_ID, wholeAskOf } from './whole-ask'
 import { WholeAskBody, type WholeAskModel } from './view/WholeAskWindow'
 
 /** Another day and another address for a whole order: one window, one ask. Made-up orders. */
@@ -46,13 +47,13 @@ describe('another address for the whole order', () => {
   })
 })
 
-describe('one press when there is nothing to read first', () => {
+describe('what it means stands there only when it says something', () => {
   const view = (over: object = {}) => ({ headline: { key: 'x', tone: 'success' }, frozen: [], cost: { key: 'ask.impact.noPrice' }, earliest: { key: 'ask.impact.earliest', date: '2027-01-22', partial: false }, notes: [], lines: [], afterRelease: false, blocked: false, ...over }) as never
   it('a day that can be met and an address go at once; a cost, a fixed thing or a later day are read first', () => {
-    expect([goesAtOnce('DAY', view()), goesAtOnce('ADDRESS', view())]).toEqual([true, true])
+    expect([nothingNew('DAY', view()), nothingNew('ADDRESS', view())]).toEqual([true, true])
     const later = { earliest: { key: 'ask.impact.earliestLater', date: '2027-01-22', partial: false } }
-    expect([goesAtOnce('DAY', view(later)), goesAtOnce('ADDRESS', view(later))]).toEqual([false, true])
-    for (const over of [{ cost: { key: 'ask.impact.fee' } }, { blocked: true }, { headline: { key: 'x', tone: 'warning' } }]) expect(goesAtOnce('ADDRESS', view(over))).toBe(false)
+    expect([nothingNew('DAY', view(later)), nothingNew('ADDRESS', view(later))]).toEqual([false, true])
+    for (const over of [{ cost: { key: 'ask.impact.fee' } }, { blocked: true }, { headline: { key: 'x', tone: 'warning' } }]) expect(nothingNew('ADDRESS', view(over))).toBe(false)
   })
 })
 
@@ -62,17 +63,24 @@ describe('when the doors are there', () => {
     expect([mayAskDay({}, waits), mayAskAddress({}, waits)]).toEqual([true, true])
     expect([mayAskDay({}, [choice('CHANGE', false)]), mayAskAddress({}, [choice('CHANGE', false)])]).toEqual([false, false])
     const fixed = { frozen: { deliveryDate: { ...OPEN, state: 'BLOCKED' as const }, shipTo: { ...OPEN, state: 'BLOCKED' as const } } }
-    expect([mayAskDay(fixed, [choice('CHANGE')]), mayAskAddress(fixed, [choice('CHANGE')]), mayAskDay(fixed, [choice('RUSH')])]).toEqual([false, false, true])
+    expect([mayAskDay(fixed, [choice('CHANGE')]), mayAskAddress(fixed, [choice('CHANGE')]), mayAskDay(fixed, [choice('RUSH')])]).toEqual([false, false, false]) // a fixed day cannot be asked as a rush either: Send refuses it
   })
 })
 
 describe('the window', () => {
-  const model: WholeAskModel = { id: 'ADDRESS', number: 'Your order 14', state: 'ready', draft: { ...EMPTY_WHOLE, typed, addressId: TYPED_ID }, step: 'edit', impact: null, busy: false, held: null, problem: null, today: '2026-12-22', promise: '2027-02-10', moved: null, addresses: [{ id: 'x1', label: 'Seed depot' }], ownLines: '2', left: 3 }
+  const model: WholeAskModel = { id: 'ADDRESS', number: 'Your order 14', state: 'ready', draft: { ...EMPTY_WHOLE, typed, addressId: TYPED_ID }, impact: null, busy: false, held: null, problem: null, today: '2026-12-22', promise: '2027-02-10', moved: null, addresses: [{ id: 'x1', label: 'Seed depot' }], ownLines: '2', left: 3 }
   const draw = (over: Partial<WholeAskModel>, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'ds-words', 'lines-grid', ORDERS_NS, ORDER_PAGE_NS]) }, createElement(WholeAskBody, { model: { ...model, ...over } })))
   it('names the addresses, the typed one, and the lines that keep their own; no raw key in either language', () => {
     for (const words of ['Seed depot', 'Seed shop', 'Seed road 9, 00000 Seedville, DE', 'These lines keep their own address: 2.', '3 pieces have left already, to the old address.']) expect(draw({}), words).toContain(words)
     for (const locale of ['en', 'it'] as const) for (const id of ['DAY', 'ADDRESS'] as const) expect(draw({ id, moved: 3 }, locale)).not.toMatch(/wholeAsk\.|askFactory\./)
     expect(draw({ id: 'DAY', moved: 3 })).toContain('3 days later than')
+  })
+  it('is one page: what it means stands under the answer, never on a second page with the same button', () => {
+    const later = impactViewOf('CHANGE', { kind: 'CHANGE', frozen: [], blocked: false, priced: false, earliest: { date: '2027-02-20', partial: false, meetsWanted: false }, notes: [] }, { seesPrices: false, fee: null, money: String, sizesAsked: false })
+    const text = draw({ id: 'DAY', moved: -3, impact: { state: 'ready', view: later } })
+    for (const words of ['Which day?', 'A word to the factory', 'What it means', 'later than the date you asked']) expect(text, words).toContain(words)
+    // "All you ask can still be changed" says nothing about a day: it is not there.
+    expect(text).not.toContain('still be changed')
   })
 })
 

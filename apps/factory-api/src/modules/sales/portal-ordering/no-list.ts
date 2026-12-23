@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -10,8 +11,8 @@ import type { CommandTx } from '../../../core/command'
  *             orders them again, its drafts keep working). A product without a label is offered to nobody by itself: the label can have been
  *             forgotten, and it may be another brand's. The office puts it on a list, agrees a price, or labels it
  */
-export async function ownWithoutList(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly styleIds?: readonly string[] | undefined }): Promise<ReadonlySet<string>> {
-  if (await everHadList(db, input.companyId)) return new Set()
+export async function ownWithoutList(db: FactoryClient | CommandTx, input: { readonly companyId: string; readonly partyId: string; readonly day: BusinessDate; readonly styleIds?: readonly string[] | undefined }): Promise<ReadonlySet<string>> {
+  if (await everHadList(db, input.companyId, input.day)) return new Set()
   const rows = await db.style.findMany({
     where: {
       ...(input.styleIds ? { id: { in: [...input.styleIds] } } : {}),
@@ -31,6 +32,9 @@ export async function ownWithoutList(db: FactoryClient | CommandTx, input: { rea
   return new Set(rows.map((row) => row.id))
 }
 
-/** Whether a price list was ever in force for this company: a version keeps that state when its days are over, and when its list is archived. */
-export const everHadList = async (db: FactoryClient | CommandTx, companyId: string): Promise<boolean> =>
-  (await db.priceListVersion.findFirst({ where: { status: 'ACTIVE', list: { OR: [{ companyId: null }, { companyId }] } }, select: { id: true } })) !== null
+/**
+ * Whether a price list was ever in force for this company, on the day or before it: a version keeps that state when its days are over, and
+ * when its list is archived. One made ready for a later day is not in force yet, and closes nothing before that day.
+ */
+export const everHadList = async (db: FactoryClient | CommandTx, companyId: string, day: BusinessDate): Promise<boolean> =>
+  (await db.priceListVersion.findFirst({ where: { status: 'ACTIVE', validFrom: { lte: new Date(`${day}T00:00:00.000Z`) }, list: { OR: [{ companyId: null }, { companyId }] } }, select: { id: true } })) !== null
