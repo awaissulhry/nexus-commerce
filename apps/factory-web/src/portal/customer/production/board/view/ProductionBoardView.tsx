@@ -16,7 +16,7 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { healthInputOf, rowHref, rowName, stylesText } from '../../model'
 import { useProductionPageWords } from '../../words'
 import type { CountedOrder } from '../whole'
-import { holdChipsOf, lanesOf, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
+import { holdChipsOf, lanesOf, nothingBegun, pickedLane, unplacedOf, urgentChipOf, type BoardCard, type BoardLane } from '../model'
 import '../../../../../lib/department/department.css'
 import '../../../../../lib/dept-solid/dept-solid.css'
 import '../board.css'
@@ -80,6 +80,13 @@ export function ProductionBoardView({ model, actions, menuOf }: { model: Product
         <p className="fw-pboard-note is-line">
           <Info size={14} aria-hidden />
           <span>{t('board.statusOnly')}</span>
+        </p>
+      ) : null}
+
+      {board && nothingBegun(board, model.sent) ? (
+        <p className="fw-pboard-note is-line">
+          <Info size={14} aria-hidden />
+          <span>{t('board.notBegun')}</span>
         </p>
       ) : null}
 
