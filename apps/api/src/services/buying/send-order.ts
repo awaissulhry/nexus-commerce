@@ -244,6 +244,11 @@ export async function approveAndSend(id: string, options: { actor: string | null
   if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
   if (!po.supplier) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
   if (!po.items.some((i) => i.quantityOrdered > 0)) throw new BuyingError('NO_LINES', `${po.poNumber} has no pieces yet.`)
+  if (['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL', 'RECEIVED'].includes(po.status)) {
+    // The second press of a moment ago gets the first mail as its answer; later it is a question of "Send again".
+    const recent = await prisma.supplierComm.findFirst({ where: { purchaseOrderId: id, kind: 'ORDER', mailState: { in: ['SENT', 'WAITING'] }, createdAt: { gt: new Date(Date.now() - JUST_SENT_MS) } }, select: { id: true } })
+    if (!recent) throw new BuyingError('ALREADY_SENT', `${po.poNumber} was sent already. Press "Send again" to mail it once more.`)
+  }
   let asked: SendResult['asked'] = null
   if (po.status === 'DRAFT') {
     const moved = await transitionPo({ poId: id, transition: 'submit-for-review', userId: options.actor })

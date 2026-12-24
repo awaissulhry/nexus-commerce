@@ -408,11 +408,12 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       {data && askWait && <WaitModal order={data} open busy={busy} onClose={() => setAskWait(false)} onWait={(reason, until) => void letWait(reason, until)} />}
       {data && (
         <Modal open={askCancel} onClose={() => setAskCancel(false)} size="md" title={`Cancel order ${data.channelOrderId}?`}
-          subtitle={`Nexus cancels it now; ${channelName} is told only when its cancel switch is on.`}
+          subtitle="This cannot be undone."
           footer={<>
             <Button data-autofocus onClick={() => setAskCancel(false)}>Keep the order</Button>
             <Button variant="danger" heldReason={busy ? 'Working…' : !why ? 'Choose why first' : null} onClick={() => void cancel()}>Cancel the order</Button>
           </>}>
+          <Banner tone={!cancelTold || cancelTold.told ? 'info' : 'warning'} title={cancelTold?.title ?? `Reading whether ${channelName} is told…`}>{cancelTold?.words ?? ''}</Banner>
           <div className={styles.reasons} role="radiogroup" aria-label="Why do you cancel it?">
             <p className={styles.reasonsHead}>Why do you cancel it?</p>
             {cancelReasons(data.channel).map((c) => (
@@ -421,7 +422,6 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
           </div>
           <ul className="nds-grid-confirm-list">
             <li>Its parcels are voided and cancelled, and the held stock goes back</li>
-            <li>Switch on: {channelName} cancels the order and refunds the buyer. Switch off: cancel it on {channelName} yourself</li>
             <li>A shipped or partly shipped order cannot be cancelled: file a return</li>
           </ul>
         </Modal>

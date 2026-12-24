@@ -192,7 +192,9 @@ export async function cancelOrder(id: string, input: { reason?: string | null },
     if (going) throw new BuyingError('MAIL_GOING', 'The mail to the supplier is going out right now. Try again in a minute.')
     await tx.purchaseOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date(), cancelledReason: reason ?? 'no reason given', sendWhenApproved: null, version: { increment: 1 } } })
     await tx.purchaseOrderRevision.updateMany({ where: { purchaseOrderId: id, status: { in: ['PENDING', 'APPLIED', 'SUPPLIER_NOTIFIED'] } }, data: { status: 'CANCELLED', cancelledAt: new Date() } })
-    return { po, retired: await retireExpectedShipments(tx, id, { bin: false }), tell: HAS_IT.includes(po.status), settled: false }
+    // They have it when the order counts as sent, and also in the moment between the mail and that mark.
+    const mailed = await tx.supplierComm.findFirst({ where: { purchaseOrderId: id, kind: { in: ['ORDER', 'CHANGE'] }, mailState: 'SENT' }, select: { id: true } })
+    return { po, retired: await retireExpectedShipments(tx, id, { bin: false }), tell: HAS_IT.includes(po.status) || !!mailed, settled: false }
   })
   for (const shipmentId of done.retired) publishInboundEvent({ type: 'inbound.cancelled', shipmentId, ts: Date.now() })
   if (done.settled) publishPoEvent({ type: 'po.updated', poId: id, reason: 'decline-settled', ts: Date.now() })

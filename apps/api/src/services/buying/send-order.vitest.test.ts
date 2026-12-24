@@ -86,6 +86,10 @@ describe('one press', () => {
     const first = await press(id)
     expect(await press(id)).toMatchObject({ outcome: 'SENT', mail: { already: true, link: first.mail!.link } })
     expect(mails()).toHaveLength(1)
+    // An hour later it is a question of "Send again", never of a second order mail by the same button.
+    await inside(() => db().supplierComm.updateMany({ where: { purchaseOrderId: id }, data: { createdAt: new Date(Date.now() - 3_600_000) } }))
+    expect(await press(id)).toMatchObject({ outcome: 'REFUSED', code: 'ALREADY_SENT' })
+    expect(mails()).toHaveLength(1)
   })
   it('Italian and Chinese: their language, with the English under it', async () => {
     await press(await order({}, { country: 'IT' }))

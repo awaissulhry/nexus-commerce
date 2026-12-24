@@ -9,6 +9,7 @@ import { channelName, type OrderView } from '@nexus/shared/messages'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, RadioCard } from '@/design-system/primitives'
 import { cancelReasons } from '../../fulfillment/outbound/_order/orderModalModel'
+import { useCancelInfo } from '../../fulfillment/outbound/_order/useCancelInfo'
 import { send } from '../_lib/api'
 import { cancelCost } from '../_lib/orderPanelModel'
 import s from './cancelWindow.module.css'
@@ -20,6 +21,7 @@ export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onC
   const cost = cancelCost(order.channel)
   const channel = channelName(order.channel)
   const reasons = cancelReasons(order.channel)
+  const told = useCancelInfo(order.id, channel)
   const cancel = async () => {
     setBusy(true)
     setProblem(null)
@@ -30,19 +32,19 @@ export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onC
   }
   return (
     <Modal
-      open onClose={() => { if (!busy) onClose() }} size="md" title={`Cancel order ${order.number}?`} subtitle="The stock goes back. This cannot be undone."
+      open onClose={() => { if (!busy) onClose() }} size="md" title={`Cancel order ${order.number}?`} subtitle="The stock goes back when the order is cancelled. This cannot be undone."
       footer={<>
         <Button data-autofocus heldReason={busy ? 'Working…' : null} onClick={onClose}>Keep the order</Button>
         <Button variant="danger" heldReason={busy ? 'Working…' : why ? null : 'Pick a reason first'} onClick={() => void cancel()}>{busy ? 'Cancelling…' : 'Cancel the order'}</Button>
       </>}
     >
       <div className={s.body}>
+        <Banner tone={!told || told.told ? 'info' : 'warning'} title={told?.title ?? `Reading whether ${channel} is told…`}>{told?.words ?? ''}</Banner>
         <Banner tone={cost.tone} title={cost.title}>{cost.words}</Banner>
         {problem && <Banner tone="danger" title="The order is not cancelled.">{problem}</Banner>}
         <div role="radiogroup" aria-label="Why do you cancel it?" className={s.reasons}>
           {reasons.map((reason) => <RadioCard key={reason.id} name="cancel-why" checked={why === reason.id} selected={why === reason.id} onChange={() => setWhy(reason.id)} title={reason.title} description={reason.note ?? undefined} />)}
         </div>
-        <p className={s.small}>Nexus tells {channel} only when the cancel switch of {channel} is on. Else cancel it on {channel} too.</p>
       </div>
     </Modal>
   )

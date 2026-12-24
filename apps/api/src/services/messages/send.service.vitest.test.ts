@@ -45,11 +45,16 @@ vi.mock('../gateway/amazon-sdk.js', async (original) => ({ ...(await original<ob
 vi.mock('../connection-resolver.service.js', async (original) => ({ ...(await original<object>()), tryResolveConnection: vi.fn(async () => ({ id: 'conn-amazon' })) }))
 vi.mock('../business-identity.service.js', async (original) => ({ ...(await original<object>()), resolveBusinessIdentity: vi.fn(async () => ({ ok: true, identity: { brandName: 'Test shop', emailFrom: 'Test shop <hello@example.test>', supportEmail: 'help@example.test' } })) }))
 
-const cancel = vi.hoisted(() => ({ calls: [] as string[], ack: null as null | { ok: boolean; dryRun: boolean; error?: string } }))
+const cancel = vi.hoisted(() => ({ calls: [] as string[], refuses: null as string | null }))
 vi.mock('../order-cancellation/cancel-order.service.js', async (original) => ({
   ...(await original<object>()),
-  // As the real one: cancelled in Nexus first, then the channel is told.
-  cancelOrder: vi.fn(async (id: string, reason: string) => { cancel.calls.push(reason); await database.client.order.update({ where: { id }, data: { status: 'CANCELLED' } }); return { ok: true, status: 200, body: { channelAck: cancel.ack } } }),
+  // As the real one with its switch on: eBay decides, then the order is cancelled in Nexus.
+  cancelOrder: vi.fn(async (id: string, reason: string) => {
+    cancel.calls.push(reason)
+    if (cancel.refuses) return { ok: false, status: 409, body: { error: cancel.refuses, code: 'EBAY_ASKED' } }
+    await database.client.order.update({ where: { id }, data: { status: 'CANCELLED' } })
+    return { ok: true, status: 200, body: { channelAck: { ok: true, dryRun: false } } }
+  }),
 }))
 import { GatewayNoAnswer } from '../gateway/gateway.js'
 import sharp from 'sharp'
@@ -371,7 +376,7 @@ describe('"Cancel and send the link" on eBay', () => {
   }
   const press = async (threadId: string, canCancel = true) => queueSend(threadId, { text: 'Hallo, wir haben die Bestellung storniert.', language: 'de', seenMessageId: await newest(threadId), action: 'CANCEL_ORDER' }, { actor: ACTOR, sendKey: `cancel-key-${++n}`, via: 'app', canCancel })
   const live = () => { open('EBAY'); vi.stubEnv('NEXUS_ENABLE_EBAY_ORDER_CANCEL', 'true') }
-  beforeEach(() => { cancel.calls.length = 0; cancel.ack = { ok: true, dryRun: false } })
+  beforeEach(() => { cancel.calls.length = 0; cancel.refuses = null })
 
   it('stays shut with its own switch: nothing is queued, nothing is cancelled', async () => {
     open('EBAY')
@@ -398,19 +403,30 @@ describe('"Cancel and send the link" on eBay', () => {
     expect(await row(again.messageId)).toMatchObject({ status: 'SENT', actionState: { done: true } })
   })
 
-  it('eBay does not take the cancel: the buyer reads nothing; a person cancels there, and "Send again" sends only the words', async () => {
+  it('eBay has not cancelled it yet: the buyer reads nothing; "Send again" looks once more, and then the words go', async () => {
     live()
-    cancel.ack = { ok: false, dryRun: false, error: 'Not eligible' }
-    const { threadId } = await cancelChat()
+    cancel.refuses = 'eBay has the cancel, but it is not done yet.'
+    const { threadId, orderId } = await cancelChat()
     const { messageId } = await inside(() => press(threadId))
     await due(messageId)
     await inside(() => deliver(messageId))
-    expect(await row(messageId)).toMatchObject({ status: 'FAILED', errorCode: 'ACTION', error: expect.stringMatching(/eBay did not take the cancel \(Not eligible\)/) })
-    expect(wire.ebay).toEqual([])
+    expect(await row(messageId)).toMatchObject({ status: 'FAILED', errorCode: 'ACTION', error: 'eBay has the cancel, but it is not done yet.', actionState: null })
+    expect([wire.ebay, (await inside(() => db().order.findUniqueOrThrow({ where: { id: orderId } }))).status]).toEqual([[], 'PROCESSING'])
+    cancel.refuses = null
     await inside(() => sendAgain(messageId, {}, { actor: ACTOR, sendKey: `cancel-again-${n}`, via: 'app', canCancel: true }))
     await due(messageId)
     await inside(() => deliver(messageId))
-    expect([cancel.calls.length, wire.ebay.length, (await row(messageId)).status]).toEqual([1, 1, 'SENT'])
+    expect([cancel.calls.length, wire.ebay.length, (await row(messageId)).status]).toEqual([2, 1, 'SENT'])
+  })
+
+  it('a person cancelled it on eBay meanwhile: only the words go', async () => {
+    live()
+    const { threadId, orderId } = await cancelChat()
+    const { messageId } = await inside(() => press(threadId))
+    await inside(() => db().order.update({ where: { id: orderId }, data: { status: 'CANCELLED' } }))
+    await due(messageId)
+    await inside(() => deliver(messageId))
+    expect([cancel.calls, (await row(messageId)).status]).toEqual([[], 'SENT'])
   })
 })
 

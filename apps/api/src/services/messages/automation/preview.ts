@@ -102,10 +102,12 @@ export async function testRun(ruleId: string, input: Record<string, unknown>, no
   const orders = await prisma.order.findMany({ where: { ...candidateWhere(rule.kind, now, rule.delayMinutes), channel: { in: rule.channels as never } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 500, select: ORDER_FACTS_SELECT })
   const about = orders.filter((order) => !['NOT_MINE', 'LATER'].includes(decide(rule, baseFacts(order, now), now).kind))
   const facts = await orderFacts(about, [rule], now)
+  const had = new Set((await prisma.messageRuleRun.findMany({ where: { kind: rule.kind, orderId: { in: about.map((o) => o.id) }, state: { not: 'SKIPPED' } }, select: { orderId: true } })).map((r) => r.orderId))
   let example: TestRunView['example'] = null
   const rows = about.map((order): TestRunOrder => {
     const f = facts.get(order.id)!
-    const d = decide(rule, f, now)
+    const found = decide(rule, f, now)
+    const d = found.kind === 'ASK' && had.has(order.id) ? { kind: 'NO' as const, words: 'It had its question already.' } : found
     const line = d.kind === 'ASK' ? d.line : lineFor(rule, f.lines, null).line
     const product = line ? [line.name, d.kind === 'ASK' && d.sizes.length ? joined(d.sizes, 'en') : line.size].filter(Boolean).join(' · ') : null
     const buyer = shownName(order.customerName) ?? 'Buyer'

@@ -3,10 +3,10 @@
  * (order-cancellation/cancel-order.service.ts); here only when it may be offered at all, and what its answer means for the
  * message behind it: a buyer never reads "we have cancelled it" while the channel does not know.
  *
- * That service cancels in Nexus FIRST and tells the channel after it. So with the channel's switch shut nothing may start
- * here; and when the channel says no, the message stays and a person finishes it on the channel's page.
+ * With the switch on, that service asks eBay first and cancels in Nexus only when eBay has it cancelled. With the switch off
+ * it would cancel in Nexus alone, so nothing may start here then. When eBay says no, or not yet, the message stays: a person
+ * reads why, and "Send again" looks once more.
  */
-import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { channelCancelMode } from '../order-cancellation/cancel-order.service.js'
 import { mapReasonToEbay } from '../order-cancellation/ebay-cancel-reason.js'
@@ -37,10 +37,7 @@ export async function cancelForBuyer(orderId: string): Promise<string | null> {
   const log = { warn: (...rest: unknown[]) => logger.warn('messages: a cancel', { orderId, words: rest.filter((x) => typeof x === 'string').join(' ') }), error: () => logger.error('messages: a cancel broke', { orderId }) }
   const answer = await cancelOrder(orderId, BUYER_ASKED, log)
   if (!answer.ok) return String((answer.body as { error?: unknown } | null)?.error ?? 'The order could not be cancelled.')
-  const channel = (answer.body as { channelAck?: { ok: boolean; dryRun: boolean; error?: string } | null }).channelAck
-  if (channel?.ok && !channel.dryRun) return null
-  return `eBay did not take the cancel${channel?.error ? ` (${channel.error.slice(0, 200)})` : ''}. Nexus shows the order as cancelled. Cancel it on eBay now, then press “Send again”.`
+  // The switch may have been shut in between: then only Nexus cancelled it.
+  const told = (answer.body as { channelAck?: { ok: boolean; dryRun: boolean } | null }).channelAck
+  return told?.ok && !told.dryRun ? null : 'Nexus cancelled the order, but eBay was not told: its switch is off. Cancel it on eBay now, then press “Send again”.'
 }
-
-/** For a test and the size card: the order as it stands now. */
-export const orderIsCancelled = async (orderId: string): Promise<boolean> => (await prisma.order.count({ where: { id: orderId, status: 'CANCELLED' } })) === 1

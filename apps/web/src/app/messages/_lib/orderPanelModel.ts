@@ -40,5 +40,5 @@ export const skippedWords = (skipped: readonly Skipped[] | undefined, fallback: 
 export function cancelCost(channel: string): { tone: 'warning' | 'info'; title: string; words: string } {
   if (channel === 'AMAZON') return { tone: 'warning', title: 'A cancel from here counts against the shop.', words: 'Better: ask the buyer to press “Cancel items” in “Your Orders”. Their own cancel does not count.' }
   if (channel === 'EBAY') return { tone: 'info', title: 'Pick “The buyer asked for it” only when they did.', words: 'That reason is not a defect on eBay. “Out of stock” is one.' }
-  return { tone: 'info', title: 'The buyer gets the money back.', words: 'A cancel from here has no effect on any score.' }
+  return { tone: 'info', title: 'No effect on any score.', words: 'Look that the buyer gets the money back: a cancel alone does not always pay it.' }
 }

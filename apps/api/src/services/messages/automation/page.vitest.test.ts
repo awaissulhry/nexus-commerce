@@ -152,7 +152,7 @@ describe('texts per product', () => {
     const save = (texts: unknown, version = win.levels[0].version) => call('PUT', `/automation/rules/${id}/texts`, { level: 'LINE', targetId: 'p-line', texts, version })
     expect((await save({ it: { text: 'Taglia {size}?' } })).status).toBe(200)
     expect((await save({ it: { text: 'Un altro testo {size}' } })).body.code).toBe('VERSION')
-    expect((await save({ it: { text: 'Prezzo {price}?' } }, undefined as never)).body).toMatchObject({ code: 'CHECK', error: expect.stringContaining('{price}') })
+    expect((await call('PUT', `/automation/rules/${id}/texts`, { level: 'LINE', targetId: 'p-line', texts: { it: { text: 'Prezzo {price}?' } } })).body).toMatchObject({ code: 'CHECK', error: expect.stringContaining('{price}') })
     // Taking the last own word away takes the row away: the line uses the general text again.
     const now = (await call<TextWindowView>('GET', `/automation/rules/${id}/texts?level=LINE&targetId=p-line`)).body
     await save({ it: null }, now.levels[0].version)
@@ -200,7 +200,11 @@ describe('preview and test run', () => {
     const run = async (body: unknown) => (await call<TestRunView>('POST', '/automation/rules/new:SIZE_CHECK/test', body)).body
     const view = await run({ scope: { types: ['OUTERWEAR'] } })
     expect(view).toMatchObject({ looked: 3, asked: 1, example: { buyer: 'Ada Prova', product: 'Giacca Prova · M', waitUntil: at(24).toISOString(), shipBy: at(26).toISOString() } })
-    expect(view.orders.map((o) => o.words)).toEqual(['Would be asked', expect.stringContaining('Too late'), expect.stringContaining('Amazon')])
+    expect(view.orders.map((o) => o.words)).toEqual(['Would be asked', expect.stringContaining('Amazon'), expect.stringContaining('Too late')])
+    // One that was asked before is not asked again.
+    await inside(async () => { await db().messageRuleRun.create({ data: { kind: 'SIZE_CHECK', orderId: view.orders[0].orderId, onceKey: 'x', state: 'SENT' } as never }) })
+    expect((await run({ scope: { types: ['OUTERWEAR'] } })).orders.map((o) => o.words)).toContain('It had its question already.')
+    await inside(() => db().messageRuleRun.deleteMany({}))
     expect(await run({ scope: { types: ['GLOVES'] }, twoSizes: false })).toMatchObject({ asked: 0, orders: [] })
     expect(await inside(async () => [await db().messageRuleRun.count(), await db().messageRule.count(), await db().buyerThread.count()])).toEqual([0, 0, 0])
   })

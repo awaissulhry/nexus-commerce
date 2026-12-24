@@ -31,6 +31,23 @@ export function channelCancelMode(channel: string): string {
   return `Nexus only: ${channel} orders have no channel cancel`
 }
 
+const CHANNEL_WORDS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
+/** What a cancel of this order does to the channel NOW, for the window before the press. `told` false = a person has to do it there. */
+export interface CancelInfo { channel: string; told: boolean; title: string; words: string }
+export function cancelInfoOf(channel: string): CancelInfo {
+  if (channel === 'MANUAL') return { channel, told: true, title: 'This order is only in Nexus.', words: 'No channel has to know.' }
+  const name = CHANNEL_WORDS[channel] ?? channel
+  if (!channelCancelMode(channel).startsWith('live')) return { channel, told: false, title: `${name} is NOT told.`, words: `Nexus cancels the order only here. Cancel it on ${name} too: else the buyer still waits for the parcel.` }
+  if (channel === 'EBAY') return { channel, told: true, title: 'eBay is asked first.', words: 'Nexus cancels only when eBay has cancelled the order. eBay pays the buyer back.' }
+  if (channel === 'SHOPIFY') return { channel, told: true, title: 'Nexus cancels, then tells Shopify.', words: 'Shopify does not pay the buyer back by this: do the refund too.' }
+  return { channel, told: true, title: `Nexus cancels, then tells ${name}.`, words: `Look on ${name} later whether it took the cancel.` }
+}
+/** GET /api/orders/:id/cancel; null = no such order. */
+export async function cancelInfo(id: string): Promise<CancelInfo | null> {
+  const order = await prisma.order.findUnique({ where: { id }, select: { channel: true } })
+  return order && cancelInfoOf(String(order.channel))
+}
+
 /** POST /api/orders/:id/cancel — the answer the route gives. */
 export async function cancelOrder(id: string, reasonText: string | undefined, log: RouteLog): Promise<RouteAnswer> {
   const reply = new AnswerReply()

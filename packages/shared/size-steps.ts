@@ -116,7 +116,7 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
           after: [`The reply goes to ${buyer}, with the eBay link. The parcel stays here.`, `${buyer} asks for the cancel on eBay: accept it there.`, `${buyer} buys size ${wanted}.`, waits],
         } : {
           id: 'cancel', best: true, title: `Cancel, reason “buyer asked”, and send the link to ${wanted}`, what: `The money goes back. They buy ${wanted}.`, held: none, send: 'Cancel and send the link', action: 'CANCEL_ORDER',
-          after: ['Nexus cancels on eBay with the reason “buyer asked to cancel”.', 'The money goes back to the buyer.', `The reply goes out with the eBay link to size ${wanted}.`],
+          after: ['Nexus asks eBay to cancel, reason “buyer asked to cancel”.', 'eBay pays the buyer back. Then Nexus cancels the order here too.', `The reply goes out with the eBay link to size ${wanted}.`],
         }, keep, anyway,
       ],
     }

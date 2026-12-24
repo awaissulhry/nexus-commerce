@@ -227,6 +227,9 @@ export async function computeForecastReport(
     }
   }
 
+  // What a piece really brought, without VAT, in the last 30 days (services/numbers); else the shared price less the home VAT.
+  const ctx = await readingContext()
+  const homeVat = vatPercentOn(ctx.rates, ctx.home, null, dayOf(new Date(), ctx.place.timeZone)).percent ?? 0
   const [products, stockLevels, recentSales, accuracyRows] = await Promise.all([
     prisma.product.findMany({
       where: { sku: { in: skus } },
@@ -237,17 +240,7 @@ export async function computeForecastReport(
       where: { product: { sku: { in: skus } } },
       _sum: { available: true },
     }),
-    prisma.orderItem.findMany({
-      where: {
-        sku: { in: skus },
-        order: {
-          purchaseDate: { gte: new Date(today.getTime() - 30 * 24 * 3600_000) },
-          deletedAt: null,
-        },
-      },
-      select: { sku: true, quantity: true, price: true },
-      take: 200_000,
-    }),
+    readSales({ from: new Date(today.getTime() - 30 * 24 * 3600_000), to: new Date() }, ctx),
     prisma.forecastAccuracy.findMany({
       where: {
         day: { gte: new Date(today.getTime() - 30 * 24 * 3600_000) },

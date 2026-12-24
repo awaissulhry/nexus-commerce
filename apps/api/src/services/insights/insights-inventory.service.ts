@@ -15,6 +15,7 @@
  */
 
 import prisma from '../../db.js'
+import { insightsBook } from './book.js'
 import {
   type InsightsFilters,
   resolveWindowRange,
@@ -33,8 +34,9 @@ export interface InventoryRow {
   revenue: number
   daysOfInventory: number | null
   lastMovementAt: string | null
-  stockoutDays: number
-  stockoutCostEstimate: number
+  /** Not known here: Stock › Insights measures sold-out days and lost sales. Until 24 December 2026 this was days × 0.3, a guess. */
+  stockoutDays: number | null
+  stockoutCostEstimate: number | null
   returnsCount: number
   returnRatePct: number | null
   abcClass: string | null
@@ -56,7 +58,7 @@ export interface InventoryReport {
     deadStockValue: number
     deadStockSkus: number
     avgDaysOfInventory: number | null
-    stockoutCostEstimate: number
+    stockoutCostEstimate: number | null
     returnRatePct: number | null
   }
   abcMix: AbcBucket[]
@@ -79,14 +81,7 @@ export async function computeInventoryReport(
 ): Promise<InventoryReport> {
   const current = resolveWindowRange(filters)
 
-  const whereChannel =
-    filters.channels.length > 0
-      ? { in: filters.channels as Array<'AMAZON' | 'EBAY' | 'SHOPIFY'> }
-      : undefined
-  const whereMarket =
-    filters.markets.length > 0 ? { in: filters.markets } : undefined
-
-  const [products, stockLevels, salesItems, movements, returns] = await Promise.all([
+  const [products, stockLevels, book, movements, returnedItems] = await Promise.all([
     prisma.product.findMany({
       where: { status: 'ACTIVE', deletedAt: null } as never,
       select: {
@@ -103,23 +98,7 @@ export async function computeInventoryReport(
       by: ['productId'],
       _sum: { available: true, reserved: true },
     }),
-    prisma.orderItem.findMany({
-      where: {
-        order: {
-          createdAt: { gte: current.from, lt: current.to },
-          deletedAt: null,
-          ...(whereChannel ? { channel: whereChannel as never } : {}),
-          ...(whereMarket ? { marketplace: whereMarket } : {}),
-        },
-      },
-      select: {
-        productId: true,
-        sku: true,
-        quantity: true,
-        price: true,
-      },
-      take: 200_000,
-    }),
+    insightsBook(filters),
     prisma.stockMovement.findMany({
       where: {
         createdAt: { gte: current.from, lt: current.to },
@@ -128,12 +107,10 @@ export async function computeInventoryReport(
       orderBy: { createdAt: 'desc' },
       take: 200_000,
     }),
-    prisma.return.findMany({
-      where: {
-        createdAt: { gte: current.from, lt: current.to },
-      },
-      select: { orderId: true },
-      take: 50_000,
+    // The pieces that came back, not every line of their orders; a refused return did not come back.
+    prisma.returnItem.findMany({
+      where: { productId: { not: null }, return: { createdAt: { gte: current.from, lt: current.to }, status: { not: 'REJECTED' } } },
+      select: { productId: true, quantity: true },
     }),
   ])
 
@@ -151,16 +128,12 @@ export async function computeInventoryReport(
     string,
     { units: number; revenue: number; orderIds: Set<string> }
   >()
-  for (const it of salesItems) {
-    if (!it.productId) continue
-    const slot = salesByProduct.get(it.productId) ?? {
-      units: 0,
-      revenue: 0,
-      orderIds: new Set(),
-    }
-    slot.units += it.quantity ?? 0
-    slot.revenue += Number(it.price ?? 0) * (it.quantity ?? 0)
-    salesByProduct.set(it.productId, slot)
+  for (const l of book.current.lines) {
+    if (!l.productId) continue
+    const slot = salesByProduct.get(l.productId) ?? { units: 0, revenue: 0, orderIds: new Set<string>() }
+    slot.units += l.pieces
+    slot.revenue += (l.netEur ?? 0) / 100
+    salesByProduct.set(l.productId, slot)
   }
 
   const lastMovementByProduct = new Map<string, Date>()
@@ -170,22 +143,8 @@ export async function computeInventoryReport(
     }
   }
 
-  const returnOrderIds = new Set(returns.map((r) => r.orderId ?? ''))
   const returnsByProduct = new Map<string, number>()
-  if (returnOrderIds.size > 0) {
-    const returnedItems = await prisma.orderItem.findMany({
-      where: { orderId: { in: [...returnOrderIds].filter(Boolean) } },
-      select: { productId: true },
-      take: 50_000,
-    })
-    for (const it of returnedItems) {
-      if (!it.productId) continue
-      returnsByProduct.set(
-        it.productId,
-        (returnsByProduct.get(it.productId) ?? 0) + 1,
-      )
-    }
-  }
+  for (const it of returnedItems) returnsByProduct.set(it.productId!, (returnsByProduct.get(it.productId!) ?? 0) + it.quantity)
 
   const days =
     (current.to.getTime() - current.from.getTime()) / (24 * 3600_000)
@@ -203,12 +162,6 @@ export async function computeInventoryReport(
     const daysOfInventory =
       avgDailyUnits > 0 ? stock.available / avgDailyUnits : null
     const lastMv = lastMovementByProduct.get(p.id) ?? null
-    const stockoutDays =
-      stock.available === 0 && sales.units > 0
-        ? days * 0.3
-        : 0
-    const avgDailyRevenue = sales.revenue / Math.max(days, 1)
-    const stockoutCostEstimate = stockoutDays * avgDailyRevenue
     const returnsCount = returnsByProduct.get(p.id) ?? 0
     const returnRatePct =
       sales.units > 0 ? (returnsCount / sales.units) * 100 : null
@@ -226,8 +179,8 @@ export async function computeInventoryReport(
       daysOfInventory:
         daysOfInventory == null ? null : Math.round(daysOfInventory * 10) / 10,
       lastMovementAt: lastMv?.toISOString() ?? null,
-      stockoutDays: Math.round(stockoutDays),
-      stockoutCostEstimate: Math.round(stockoutCostEstimate),
+      stockoutDays: null,
+      stockoutCostEstimate: null,
       returnsCount,
       returnRatePct,
       abcClass: p.abcClass,
@@ -268,10 +221,10 @@ export async function computeInventoryReport(
     revenueShare: totalRevenue > 0 ? b.revenueShare / totalRevenue : 0,
   }))
 
-  const deadStock = rows
+  const allDeadStock = rows
     .filter((r) => r.unitsSold === 0 && r.available > 0)
     .sort((a, b) => b.inventoryValue - a.inventoryValue)
-    .slice(0, 50)
+  const deadStock = allDeadStock.slice(0, 50)
 
   const stockoutWatch = rows
     .filter((r) => r.daysOfInventory != null && r.daysOfInventory < 7 && r.unitsSold > 0)
@@ -296,13 +249,10 @@ export async function computeInventoryReport(
     totals: {
       skuCount: rows.length,
       inventoryValue: totalInventoryValue,
-      deadStockValue: deadStock.reduce((s, r) => s + r.inventoryValue, 0),
-      deadStockSkus: deadStock.length,
+      deadStockValue: allDeadStock.reduce((s, r) => s + r.inventoryValue, 0),
+      deadStockSkus: allDeadStock.length,
       avgDaysOfInventory,
-      stockoutCostEstimate: rows.reduce(
-        (s, r) => s + r.stockoutCostEstimate,
-        0,
-      ),
+      stockoutCostEstimate: null,
       returnRatePct,
     },
     abcMix,
@@ -348,8 +298,8 @@ export function inventoryReportToCsv(report: InventoryReport): string {
         r.unitsSold,
         r.revenue,
         r.daysOfInventory ?? '',
-        r.stockoutDays,
-        r.stockoutCostEstimate,
+        r.stockoutDays ?? 'not known',
+        r.stockoutCostEstimate ?? 'not known',
         r.returnsCount,
         r.returnRatePct == null ? '' : r.returnRatePct.toFixed(2),
         r.lastMovementAt ?? '',

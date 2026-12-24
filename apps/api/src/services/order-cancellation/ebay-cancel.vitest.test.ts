@@ -37,7 +37,7 @@ vi.mock('../connection-resolver.service.js', async (original) => ({ ...(await or
 vi.mock('./index.js', async (original) => { const real = await original<typeof import('./index.js')>(); return { ...real, handleOrderCancelled: vi.fn(async (id: string) => { wire.cleaned.push(id); return real.handleOrderCancelled(id) }) } })
 
 import { GatewayNoAnswer, GatewayRefusal } from '../gateway/gateway.js'
-import { cancelOrder } from './cancel-order.service.js'
+import { cancelInfoOf, cancelOrder } from './cancel-order.service.js'
 import { mapReasonToEbay } from './ebay-cancel-reason.js'
 import { __test } from './ebay-cancel.js'
 
@@ -184,5 +184,15 @@ describe('the switch is off', () => {
     const id = await order()
     expect(await press(id)).toMatchObject({ status: 200, body: { channelPushbackPending: true, channelAck: { dryRun: true } } })
     expect([wire.calls, await statusOf(id)]).toEqual([[], 'CANCELLED'])
+  })
+  it('the window says before the press who is told, and never more than is true', () => {
+    vi.stubEnv('NEXUS_ENABLE_EBAY_ORDER_CANCEL', '')
+    vi.stubEnv('NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL', '')
+    expect(cancelInfoOf('EBAY')).toMatchObject({ told: false, title: 'eBay is NOT told.', words: expect.stringMatching(/Cancel it on eBay too/) })
+    expect([cancelInfoOf('ETSY').told, cancelInfoOf('MANUAL').told]).toEqual([false, true])
+    vi.stubEnv('NEXUS_ENABLE_EBAY_ORDER_CANCEL', 'true')
+    vi.stubEnv('NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL', 'true')
+    expect(cancelInfoOf('EBAY')).toMatchObject({ told: true, title: 'eBay is asked first.' })
+    expect(cancelInfoOf('SHOPIFY').words).toMatch(/does not pay the buyer back/)
   })
 })

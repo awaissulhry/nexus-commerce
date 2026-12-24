@@ -25,6 +25,7 @@ export interface RefundLine {
   channel: string
   market: string
   country: string | null
+  area: string | null
   sentByAmazon: boolean
   sku: string
   productId: string | null
@@ -156,7 +157,7 @@ export function refundLines(p: Paid, order: readonly SaleLine[], ctx: Pick<Readi
     const netCents = p.withoutVat ? amounts[i] : amounts[i] - Math.round(amounts[i] * vatShare)
     const paidCents = p.withoutVat ? Math.round(amounts[i] / (1 - vatShare)) : amounts[i]
     return {
-      refundId: p.id, orderId: p.orderId, orderNo: line?.orderNo ?? '', returnId: p.returnId, day, channel: p.channel, market: line?.market ?? 'OTHER', country: line?.country ?? null, sentByAmazon: line?.sentByAmazon ?? false,
+      refundId: p.id, orderId: p.orderId, orderNo: line?.orderNo ?? '', returnId: p.returnId, day, channel: p.channel, market: line?.market ?? 'OTHER', country: line?.country ?? null, area: line?.area ?? null, sentByAmazon: line?.sentByAmazon ?? false,
       sku: x.sku, productId: x.productId, reason: p.reason, currency: p.currency, paidCents, netCents,
       paidEur: perEuro ? Math.round(paidCents / perEuro) : null, netEur: perEuro ? Math.round(netCents / perEuro) : null,
       vatPercent: line?.vatPercent ?? null, vatPlace: line?.vatPlace ?? 'NO_COUNTRY', apart: perEuro ? null : 'NO_RATE',
