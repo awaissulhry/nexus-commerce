@@ -61,6 +61,9 @@ const GATES = {
   'DS fonts self-test': node('scripts/check-font-families.mjs', '--self-test'),
   'CSS parse': node('scripts/check-css-parse.mjs'),
   'CSS DS shadow': node('scripts/check-css-ds-shadow-ratchet.mjs', '--check'),
+  // 2026-12-24 — a `:has()` on the page root, in the grid, or about any element made big pages freeze for half a minute.
+  'CSS :has() on whole pages': node('scripts/check-css-has-ratchet.mjs', '--check'),
+  'CSS :has() self-test': node('scripts/check-css-has-ratchet.mjs', '--self-test'),
   'silent disabled (U13)': node('scripts/check-silent-disabled.mjs'),
   'button vocabulary (D2c)': node('scripts/check-button-vocabulary.mjs'),
   'help cursor': node('scripts/check-help-cursor.mjs'),

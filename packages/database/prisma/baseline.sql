@@ -13192,6 +13192,9 @@ CREATE INDEX "AmazonAdsDailyPerformance_marketplace_date_adProduct_idx" ON "Amaz
 CREATE INDEX "AmazonAdsDailyPerformance_entityType_entityId_date_idx" ON "AmazonAdsDailyPerformance"("entityType", "entityId", "date");
 
 -- CreateIndex
+CREATE INDEX "AmazonAdsDailyPerformance_workspaceId_entityType_date_idx" ON "AmazonAdsDailyPerformance"("workspaceId", "entityType", "date");
+
+-- CreateIndex
 CREATE INDEX "AmazonAdsDailyPerformance_workspaceId_idx" ON "AmazonAdsDailyPerformance"("workspaceId");
 
 -- CreateIndex
@@ -13289,6 +13292,9 @@ CREATE INDEX "AmazonAdsSearchTerm_campaignId_date_idx" ON "AmazonAdsSearchTerm"(
 
 -- CreateIndex
 CREATE INDEX "AmazonAdsSearchTerm_profileId_query_idx" ON "AmazonAdsSearchTerm"("profileId", "query");
+
+-- CreateIndex
+CREATE INDEX "AmazonAdsSearchTerm_workspaceId_date_idx" ON "AmazonAdsSearchTerm"("workspaceId", "date");
 
 -- CreateIndex
 CREATE INDEX "AmazonAdsSearchTerm_workspaceId_idx" ON "AmazonAdsSearchTerm"("workspaceId");

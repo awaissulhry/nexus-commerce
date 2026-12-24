@@ -493,6 +493,9 @@ export const ENTRIES: Entry[] = [
   // The places of the advertising pages and the numbers of a choice of them (routes/advertising-places.routes.ts): reads,
   // ads.view; money keys stripped without the financials permissions. Named on their own.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/places(\/summary)?$/.test(p)),
+  // The lists of the Ad Manager (routes/advertising-manager.routes.ts): reads, ads.view; money keys stripped without the
+  // financials permissions, and nothing sorted or filtered by them. Named on their own.
+  P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/manager\/(lines|compare|tabs|choices)$/.test(p)),
   // KAPI-B — one keyword's Auto / Manual (routes/advertising-bid-mode.routes.ts): a hold of its bid or the hand-back,
   // ads.bids.edit, named on its own so no reorder of the broader rules below can hand it another permission.
   P(F.adsBidsEdit, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/bids\/[^/]+\/mode$/.test(p)),

@@ -2,7 +2,7 @@
 /**
  * check-dark-pin-parity — the light pin must cover every token `.dark` actually changes.
  *
- * `shared-shell.css` pins ~95 tokens back to their light values on `body:has(.h10-shell)`, so a
+ * `shared-shell.css` pins ~95 tokens back to their light values on `body[data-nds-has-h10-shell]`, so a
  * console page ignores the OS/`.dark` theme. That list is maintained BY HAND, and its own header
  * says so: "Adding a `.dark` override to a token in the DS means adding its pin HERE too."
  *
@@ -26,7 +26,7 @@
  * The alias hole was live and is why this exists: `--nds-topbar-bg` is `var(--nds-chrome-bg)` with
  * NO `.dark` entry of its own. DS.2 measured that an alias re-resolves only when its target is
  * redefined on the SAME element — `var()` is substituted where declared, and the RESOLVED value is
- * what inherits — so pinning the target on `body:has(.h10-shell)` does not re-pin an alias declared
+ * what inherits — so pinning the target on `body[data-nds-has-h10-shell]` does not re-pin an alias declared
  * up in `:root`. On `/products/next` with `.dark` forced, the topbar painted `rgb(30,48,80)` beside
  * a light-pinned rail. Text comparison could not see it; the texts are identical in both themes.
  *
@@ -49,7 +49,7 @@ const DARK_SHEETS = [
 ]
 const SHELL = 'apps/web/src/app/_shared/shared-shell.css'
 /** The pin's selector. If this ever changes, the guard must fail loudly rather than find nothing. */
-const PIN_SELECTOR = 'body:has(.h10-shell)'
+const PIN_SELECTOR = 'body[data-nds-has-h10-shell]'
 
 /** CSS has only block comments, so this is complete for the language. */
 const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
@@ -107,7 +107,7 @@ export function analyse({ darkSources, shellSource }) {
   /**
    * EVERY block in the shell sheet that targets this element, in source order — not just the pin
    * list. `shared-shell.css:606` re-declares `--nds-rail-bg: var(--nds-chrome-bg)` on a selector list
-   * that includes `body:has(.h10-shell)` itself, later and at equal specificity, so it wins there.
+   * that includes `body[data-nds-has-h10-shell]` itself, later and at equal specificity, so it wins there.
    * A model that read only the pin block would resolve `--nds-topbar-bg: var(--nds-rail-bg)` through
    * the pin's own rail-bg (`var(--nds-rail-surface)` = #f1f3f5) and report drift on a line that is
    * correct. Reading one block and calling it the cascade is how the hub's #601 ruling went wrong.

@@ -15,7 +15,7 @@ import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
 import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../../pim/market-currency.js'
 import { adsMode } from '../ads-api-client.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
-import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceDetail } from './source.js'
+import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceAccess, type PlaceDetail } from './source.js'
 import type { DayFact, PlaceRow } from './sums.js'
 
 const CHANNEL = 'AMAZON'
@@ -42,12 +42,12 @@ async function places(): Promise<PlaceRow[]> {
 }
 
 /** The report jobs that were taken in, by market. */
-async function takenIn(where: { from?: string; to?: string } = {}) {
+async function takenIn(where: { from?: string; to?: string; reports?: readonly string[] } = {}) {
   const profiles = new Map((await prisma.amazonAdsConnection.findMany({ select: { profileId: true, marketplace: true } })).map((p) => [p.profileId, adsMarketCode(p.marketplace)]))
   const jobs = await prisma.amazonAdsReportJob.groupBy({
     by: ['profileId', 'startDate', 'endDate'],
     where: {
-      reportTypeId: { in: CAMPAIGN_REPORTS }, ingestedAt: { not: null },
+      reportTypeId: { in: [...(where.reports ?? CAMPAIGN_REPORTS)] }, ingestedAt: { not: null },
       ...(where.from ? { endDate: { gte: dateOf(where.from) } } : {}), ...(where.to ? { startDate: { lte: dateOf(where.to) } } : {}),
     },
     _max: { ingestedAt: true },
@@ -58,49 +58,63 @@ async function takenIn(where: { from?: string; to?: string } = {}) {
   })
 }
 
+async function access(places: PlaceRow[]): Promise<Map<string, PlaceAccess>> {
+  const markets = new Map((await adsMarketLists({ currency: false })).markets.map((m) => [m.code, m]))
+  const off = adsMode() === 'sandbox' ? 'Changes to Amazon ads are switched off: they are saved in Nexus and not sent to Amazon.' : null
+  return new Map(places.map((p) => {
+    const m = markets.get(p.market!)
+    return [p.id, {
+      access: m?.write && !off ? 'write' as const : 'read' as const,
+      whyReadOnly: m ? m.whyNoWrite ?? off : `No Amazon Ads account of ${p.market} is connected, so Nexus changes nothing there.`,
+    }]
+  }))
+}
+
 async function details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>> {
-  const [lists, jobs, newest] = await Promise.all([
-    adsMarketLists({ currency: false }),
+  const [may, jobs, newest] = await Promise.all([
+    access(places),
     takenIn(),
     prisma.amazonAdsDailyPerformance.groupBy({ by: ['marketplace'], where: { entityType: 'CAMPAIGN' }, _max: { reportedAt: true, date: true } }),
   ])
-  const access = new Map(lists.markets.map((m) => [m.code, m]))
-  const off = adsMode() === 'sandbox' ? 'Changes to Amazon ads are switched off: they are saved in Nexus and not sent to Amazon.' : null
   return new Map(places.map((p) => {
-    const m = access.get(p.market!)
     const own = jobs.filter((j) => j.place === p.id)
     const rows = newest.filter((n) => adsMarketCode(n.marketplace) === p.market)
     const times = [...own.map((j) => j.at), ...rows.map((r) => r._max.reportedAt)].filter((d): d is Date => !!d)
     const days = [...own.map((j) => j.to), ...rows.map((r) => (r._max.date ? dayOf(r._max.date) : ''))].filter(Boolean).sort()
     return [p.id, {
-      access: m?.write && !off ? 'write' as const : 'read' as const,
-      whyReadOnly: m ? m.whyNoWrite ?? off : `No Amazon Ads account of ${p.market} is connected, so Nexus changes nothing there.`,
+      ...may.get(p.id)!,
       lastReadAt: times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null,
       readThrough: days.at(-1) ?? null,
     }]
   }))
 }
 
+/** The days of a report (the campaign reports when none is named) that were taken in, by place. */
+export async function amazonReadDays(places: readonly PlaceRow[], from: string, to: string, reports?: readonly string[]): Promise<Map<string, Set<string>>> {
+  const jobs = await takenIn({ from, to, reports })
+  return new Map(places.map((p) => [p.id, daysInside(jobs.filter((j) => j.place === p.id), from, to)]))
+}
+
 interface AdsRow { marketplace: string; currency: string; date: Date; views: bigint; clicks: bigint; cost: bigint; sales: bigint; orders: bigint }
 
 async function ads(places: PlaceRow[], from: string, to: string) {
-  const [rows, jobs] = await Promise.all([
-    // One read through (entityType, entityId, date): every campaign's days of the window, added up per market and day.
+  const [rows, readDays] = await Promise.all([
+    // One read through (workspaceId, entityType, date): every campaign's days of the window, added up per market and day. By a
+    // list of days, not "from … to": why is said in ../manager/numbers.ts.
     prisma.$queryRawUnsafe<AdsRow[]>(`
       SELECT p.marketplace, p."currencyCode" AS currency, p.date,
              SUM(p.impressions)::bigint AS views, SUM(p.clicks)::bigint AS clicks, SUM(p."costMicros")::bigint AS cost,
              COALESCE(SUM(p."sales7dCents"), 0)::bigint AS sales, COALESCE(SUM(p."orders7d"), 0)::bigint AS orders
         FROM "AmazonAdsDailyPerformance" p
-       WHERE p."entityType" = 'CAMPAIGN' AND p.date BETWEEN $1::date AND $2::date AND ${excludeAmsDailySql('p')}
+       WHERE p."entityType" = 'CAMPAIGN' AND p.date = ANY(ARRAY(SELECT x::date FROM generate_series($1::date, $2::date, '1 day') x)) AND ${excludeAmsDailySql('p')}
        GROUP BY 1, 2, 3`, from, to),
-    takenIn({ from, to }),
+    amazonReadDays(places, from, to),
   ])
   const wanted = new Set(places.map((p) => p.id))
   const facts: DayFact[] = rows.map((r) => ({
     place: adsPlaceId(CHANNEL, adsMarketCode(r.marketplace) || null), date: dayOf(r.date), currency: r.currency,
     costMicros: BigInt(r.cost), clicks: Number(r.clicks), views: Number(r.views), orders: Number(r.orders), salesCents: Number(r.sales),
   })).filter((f) => wanted.has(f.place))
-  const readDays = new Map(places.map((p) => [p.id, daysInside(jobs.filter((j) => j.place === p.id), from, to)]))
   return { rows: facts, readDays }
 }
 
@@ -138,4 +152,4 @@ async function shop(places: PlaceRow[], from: string, to: string) {
   }
 }
 
-export const amazonPlaces: AdsPlaceSource = { card, places, details, ads, shop }
+export const amazonPlaces: AdsPlaceSource = { card, places, access, details, ads, readDays: amazonReadDays, shop }

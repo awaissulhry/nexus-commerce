@@ -16,7 +16,7 @@ import { listActiveConnections } from '../../connection-resolver.service.js'
 import { checkMarketingWriteGate } from '../../marketing/marketing-write-gate.js'
 import { marketCurrencyRows } from '../../pim/market-currency.js'
 import { currencyOf } from './amazon.js'
-import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceDetail } from './source.js'
+import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceAccess, type PlaceDetail } from './source.js'
 import type { PlaceRow, ShopFact } from './sums.js'
 
 const CHANNEL = 'EBAY'
@@ -54,36 +54,48 @@ const takenIn = (where: { from?: string; to?: string } = {}) => prisma.ebayAdsRe
   select: { marketplaces: true, dateFrom: true, dateTo: true, ingestedAt: true },
 }).then((tasks) => tasks.flatMap((t) => (t.marketplaces[0] ? [{ place: placeOf(t.marketplaces[0]), from: dayOf(t.dateFrom), to: dayOf(t.dateTo), at: t.ingestedAt }] : [])))
 
+async function access(places: PlaceRow[]): Promise<Map<string, PlaceAccess>> {
+  const accounts = await listActiveConnections(CHANNEL)
+  return new Map(places.map((p) => {
+    // The same gate every eBay ads change goes through, asked with a change that costs nothing.
+    const live = checkMarketingWriteGate({ channel: CHANNEL, marketplace: p.market, payloadValueCents: 0 }).mode === 'live'
+    const why = !accounts.length ? 'No eBay account is connected, so Nexus changes nothing there.' : live ? null : 'Changes to eBay ads are switched off: they are saved in Nexus and not sent to eBay.'
+    return [p.id, { access: why ? 'read' as const : 'write' as const, whyReadOnly: why }]
+  }))
+}
+
 async function details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>> {
-  const [tasks, newest, accounts] = await Promise.all([
+  const [tasks, newest, may] = await Promise.all([
     takenIn(),
     prisma.ebayAdsDailyPerformance.groupBy({ by: ['marketplace'], where: { entityType: 'CAMPAIGN' }, _max: { reportedAt: true, date: true } }),
-    listActiveConnections(CHANNEL),
+    access(places),
   ])
   return new Map(places.map((p) => {
     const own = tasks.filter((t) => t.place === p.id)
     const rows = newest.filter((n) => placeOf(n.marketplace) === p.id)
     const times = [...own.map((t) => t.at), ...rows.map((r) => r._max.reportedAt)].filter((d): d is Date => !!d)
     const days = [...own.map((t) => t.to), ...rows.map((r) => (r._max.date ? dayOf(r._max.date) : ''))].filter(Boolean).sort()
-    // The same gate every eBay ads change goes through, asked with a change that costs nothing.
-    const live = checkMarketingWriteGate({ channel: CHANNEL, marketplace: p.market, payloadValueCents: 0 }).mode === 'live'
-    const why = !accounts.length ? 'No eBay account is connected, so Nexus changes nothing there.' : live ? null : 'Changes to eBay ads are switched off: they are saved in Nexus and not sent to eBay.'
     return [p.id, {
-      access: why ? 'read' as const : 'write' as const, whyReadOnly: why,
+      ...may.get(p.id)!,
       lastReadAt: times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null,
       readThrough: days.at(-1) ?? null,
     }]
   }))
 }
 
+async function readDays(places: PlaceRow[], from: string, to: string): Promise<Map<string, Set<string>>> {
+  const tasks = await takenIn({ from, to })
+  return new Map(places.map((p) => [p.id, daysInside(tasks.filter((t) => t.place === p.id), from, to)]))
+}
+
 async function ads(places: PlaceRow[], from: string, to: string) {
-  const [rows, tasks] = await Promise.all([
+  const [rows, days] = await Promise.all([
     prisma.ebayAdsDailyPerformance.groupBy({
       by: ['marketplace', 'currency', 'date'],
       where: { entityType: 'CAMPAIGN', date: { gte: dateOf(from), lte: dateOf(to) } },
       _sum: { impressions: true, clicks: true, adFeesCents: true, salesCents: true, soldQty: true },
     }),
-    takenIn({ from, to }),
+    readDays(places, from, to),
   ])
   const wanted = new Set(places.map((p) => p.id))
   return {
@@ -92,7 +104,7 @@ async function ads(places: PlaceRow[], from: string, to: string) {
       costMicros: BigInt(r._sum.adFeesCents ?? 0) * 10_000n, clicks: r._sum.clicks ?? 0, views: r._sum.impressions ?? 0,
       orders: r._sum.soldQty ?? 0, salesCents: r._sum.salesCents ?? 0,
     })).filter((f) => wanted.has(f.place)),
-    readDays: new Map(places.map((p) => [p.id, daysInside(tasks.filter((t) => t.place === p.id), from, to)])),
+    readDays: days,
   }
 }
 
@@ -113,24 +125,22 @@ export function listingMarkets(...tiers: Array<Array<{ itemId: string | null; ma
   return out
 }
 
-interface SaleRow { day: Date; currency: string | null; item: string | null; cents: bigint }
+interface SaleRow { day: Date; currency: string | null; item: string | null; product: string | null; cents: bigint }
 
-async function shop(places: PlaceRow[], from: string, to: string) {
-  const [sales, span] = await Promise.all([
-    // The order's total shared over its lines by pieces, on the day of Rome: as DailySalesAggregate counts a sale.
-    prisma.$queryRaw<SaleRow[]>`
-      SELECT s.day, s.currency, s.item, ROUND(SUM(s.amount) * 100)::bigint AS cents FROM (
+/** eBay's sales of the days, by listing and product, each with the market of its listing (null: nobody knows). */
+export async function ebaySales(from: string, to: string): Promise<Array<SaleRow & { market: string | null }>> {
+  // The order's total shared over its lines by pieces, on the day of Rome: as DailySalesAggregate counts a sale.
+  const sales = await prisma.$queryRaw<SaleRow[]>`
+      SELECT s.day, s.currency, s.item, s.product, ROUND(SUM(s.amount) * 100)::bigint AS cents FROM (
         SELECT date_trunc('day', o."purchaseDate" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome')::date AS day, o."currencyCode" AS currency,
-               i."ebayMetadata"->>'legacyItemId' AS item,
+               i."ebayMetadata"->>'legacyItemId' AS item, i."productId" AS product,
                CASE WHEN o."totalPrice" > 0 AND SUM(i.quantity) OVER (PARTITION BY o.id) > 0
                     THEN o."totalPrice" * i.quantity / SUM(i.quantity) OVER (PARTITION BY o.id) ELSE i.price END AS amount
           FROM "Order" o JOIN "OrderItem" i ON i."orderId" = o.id
          WHERE o.channel = 'EBAY' AND o.status <> 'CANCELLED'
            AND o."purchaseDate" >= ${from}::date - 1 AND o."purchaseDate" < ${to}::date + 2) s
        WHERE s.day BETWEEN ${from}::date AND ${to}::date
-       GROUP BY 1, 2, 3`,
-    prisma.dailySalesAggregate.aggregate({ where: { channel: CHANNEL }, _min: { day: true }, _max: { day: true } }),
-  ])
+       GROUP BY 1, 2, 3, 4`
   const items = [...new Set(sales.map((r) => r.item).filter((i): i is string => !!i))]
   const [index, listings, shared] = items.length ? await Promise.all([
     prisma.ebayListingIndex.findMany({ where: { itemId: { in: items }, detailSyncAt: { not: null } }, select: { itemId: true, marketplace: true } }),
@@ -138,11 +148,17 @@ async function shop(places: PlaceRow[], from: string, to: string) {
     prisma.sharedListingMembership.findMany({ where: { itemId: { in: items } }, select: { itemId: true, marketplace: true } }),
   ]) : [[], [], []]
   const market = listingMarkets(index, listings.map((l) => ({ itemId: l.externalListingId, marketplace: l.marketplace })), shared)
+  return sales.map((r) => ({ ...r, market: (r.item && market.get(r.item)) || null }))
+}
 
+async function shop(places: PlaceRow[], from: string, to: string) {
+  const [sales, span] = await Promise.all([
+    ebaySales(from, to),
+    prisma.dailySalesAggregate.aggregate({ where: { channel: CHANNEL }, _min: { day: true }, _max: { day: true } }),
+  ])
   const byPlace = new Map<string, ShopFact>()
   for (const r of sales) {
-    const at = r.item ? market.get(r.item) : undefined
-    const place = at ? adsPlaceId(CHANNEL, at) : null
+    const place = r.market ? adsPlaceId(CHANNEL, r.market) : null
     const fact = { channel: CHANNEL, place, date: dayOf(r.day), currency: r.currency ?? 'EUR', grossRevenueCents: 0 }
     const key = `${place}|${fact.date}|${fact.currency}`
     const sum = byPlace.get(key) ?? fact
@@ -154,4 +170,4 @@ async function shop(places: PlaceRow[], from: string, to: string) {
   return { rows: [...byPlace.values()], known, profit: [], feesKnown: false }
 }
 
-export const ebayPlaces: AdsPlaceSource = { card, places, details, ads, shop }
+export const ebayPlaces: AdsPlaceSource = { card, places, access, details, ads, readDays, shop }
