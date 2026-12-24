@@ -114,9 +114,17 @@ function SignInScreen() {
   })
 
   const owner = ownPersonOf(device)
+  /** How often the page began again. An answer for a press of before that comes back afterwards is for nobody here any more: `isLate` of it says so. */
+  const begun = useRef(0)
+  const watchLate = () => {
+    const at = begun.current
+    return () => begun.current !== at
+  }
   /** The page as nobody has touched it: a person's own phone greets them, every other one asks a badge. Nothing of anybody before is held. */
   const startAgain = () => {
+    begun.current += 1
     turns.current.begin()
+    setBusy(false)
     held.current = owner ? { workerId: owner.id, name: owner.name } : {}
     heldJoin.current = null
     setAnyway(null)
@@ -165,7 +173,10 @@ function SignInScreen() {
     setBusy(true)
     setProblem(null)
     const route: SignInRoute = switching ? 'switch' : adding ? 'crew-join' : member && me ? 'crew-switch' : 'sign-in'
+    const isLate = watchLate()
     const answer = await signIn(store.api, credentials, route)
+    // A refusal is told to who pressed. A yes is always taken: the server holds that sign-in on this tablet now.
+    if (isLate() && !answer.ok) return
     setBusy(false)
     if (!answer.ok) {
       // owr-s5-ov-c3b-web (C23): a team leader's join on a full crew — the window; the credentials wait in the ref for its Add a person.
@@ -214,8 +225,10 @@ function SignInScreen() {
       return setProblem('unavailable')
     }
     setAnyway({ ...anyway, busy: true })
+    const isLate = watchLate()
     const answer = await signIn(store.api, credentials, 'crew-join', override)
     heldJoin.current = null
+    if (isLate() && !answer.ok) return
     held.current = {}
     setAnyway(null)
     if (!answer.ok) {
@@ -343,7 +356,10 @@ function SignInScreen() {
     }
     if (step.first) return firstPin(pin)
     setBusy(true)
+    const isLate = watchLate()
     const answer = await changePin(store.api, held.current.pin ?? '', pin)
+    // Their sign-in has ended meanwhile: the new PIN stands, if it was taken, and nobody is signed in by it.
+    if (isLate()) return
     setBusy(false)
     if (!answer.ok) {
       feedback('error')
@@ -367,7 +383,9 @@ function SignInScreen() {
     const badgeCode = held.current.badgeCode
     if (!badgeCode) return setStep({ kind: 'badge' })
     setBusy(true)
+    const isLate = watchLate()
     const answer = await chooseFirstPin(store.api, badgeCode, pin)
+    if (isLate()) return
     setBusy(false)
     held.current.newPin = undefined
     if (answer.ok) {
