@@ -176,3 +176,25 @@ describe('a price list goes to the supplier it names', () => {
     expect(rows.map((r) => [r.supplierId, r.costCents, r.currencyCode])).toEqual([[named.id, 400, 'USD']])
   })
 })
+
+describe('goods are booked once', () => {
+  it('the same press twice does not book the pieces twice, with the key of the press and without it', async () => {
+    const receive = async (po: { id: string; items: Array<{ id: string }> }, extra: Record<string, unknown>) =>
+      call('POST', `/fulfillment/purchase-orders/${po.id}/quick-receive`, { items: [{ purchaseOrderItemId: po.items[0].id, quantityReceived: 10 }], reference: 'DDT 12', ...extra })
+    for (const extra of [{ idempotencyKey: 'press-1' }, {}]) {
+      const po = await order({ status: 'SUBMITTED' })
+      expect((await receive(po, extra)).status).toBe(200)
+      await receive(po, extra)
+      const after = await fresh(po.id)
+      expect(after).toMatchObject({ status: 'RECEIVED', items: [{ quantityReceived: 10 }] })
+      expect(after.inboundShipments.map((s) => [s.reference, s.items[0].quantityReceived])).toEqual([['DDT 12', 10]])
+    }
+  })
+})
+
+describe('the tax on the order', () => {
+  it.each([['IT', 'VAT', 2200], ['PT', 'REVERSE_CHARGE', 0], ['PK', 'IMPORT', 0], [null, 'VAT', 2200]])('a supplier in %s: %s', async (country, rule, ivaCents) => {
+    const { taxOf } = await import('./order-place.js')
+    expect(taxOf(10_000, country, 2200)).toMatchObject({ rule, ivaCents, totalGrossCents: 10_000 + ivaCents })
+  })
+})

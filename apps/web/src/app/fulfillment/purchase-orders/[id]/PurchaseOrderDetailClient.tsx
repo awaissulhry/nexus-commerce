@@ -64,6 +64,7 @@ import { useDraft, useSaveQueue } from '../_shared/use-po-autosave'
 import { ThreeWayMatchPanel } from '../_shared/ThreeWayMatchPanel'
 import { QuickReceiveModal } from '../_shared/QuickReceiveModal'
 import { SupplierScorecardDrawer } from '../_shared/SupplierScorecardDrawer'
+import { CostInput } from '../_shared/CostInput'
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -2326,17 +2327,10 @@ function RevisionEditor({
                     />
                   </td>
                   <td className="px-3 py-2 text-right">
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={(it.unitCostCents / 100).toFixed(2)}
-                      onChange={(e) => {
-                        const raw = e.target.value.replace(',', '.')
-                        const n = parseFloat(raw)
-                        updateItem(idx, {
-                          unitCostCents: Number.isFinite(n) ? Math.round(n * 100) : 0,
-                        })
-                      }}
+                    <CostInput
+                      label={`Unit cost of ${it.sku || 'this line'}`}
+                      cents={it.unitCostCents}
+                      onCents={(unitCostCents) => updateItem(idx, { unitCostCents })}
                       className="w-full h-8 px-2 text-base text-right tabular-nums border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
                     />
                   </td>

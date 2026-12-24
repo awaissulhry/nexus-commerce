@@ -1,6 +1,5 @@
 import { getAmazonSellerId } from '../../lib/amazon-sp-client.js'
 import { EBAY_REASON_NEEDED, mapReasonToEbay } from './ebay-cancel-reason.js'
-import { ebaySend } from '../gateway/ebay.js'
 import { amazonSpClient } from '../../lib/amazon-sp-client.js'
 /**
  * O.50 — Channel-side cancellation pushback.
@@ -24,9 +23,8 @@ import { amazonSpClient } from '../../lib/amazon-sp-client.js'
  * - Amazon: SP-API Feeds with feedType=POST_ORDER_ACKNOWLEDGEMENT_DATA
  *   and StatusCode=Failure (StatusReason=NoInventory or other from a
  *   small enum). Async — returns feedId; ack lands when polled.
- * - eBay:   Fulfillment API POST /sell/fulfillment/v1/order/{orderId}
- *           /cancellation_request. Synchronous; eBay returns 201 +
- *           Location header with the cancellation id.
+ * - eBay:   Post-Order API POST /post-order/v2/cancellation, asked
+ *           BEFORE Nexus cancels anything (ebay-cancel.ts).
  * - Shopify: Admin GraphQL `orderCancel` mutation with reason +
  *            refund flag. Synchronous.
  */
@@ -40,6 +38,8 @@ export interface ChannelCancelResult {
   ackRef: string | null
   /** True when NEXUS_ENABLE_*_ORDER_CANCEL=false. */
   dryRun: boolean
+  /** eBay only: what is known for sure. */
+  state?: 'CANCELLED' | 'REFUSED' | 'ASKED' | 'NOT_SURE'
   error?: string
 }
 
@@ -141,11 +141,12 @@ function isEbayReal() {
   return process.env.NEXUS_ENABLE_EBAY_ORDER_CANCEL === 'true'
 }
 
+/** eBay is asked, and its answer decides (ebay-cancel.ts). `ok` only when eBay really has the order cancelled. */
 export async function cancelOnEbay(
   ebayOrderId: string,
   reason: string | undefined,
   connectionId: string,
-  orderId?: string,
+  orderId: string,
 ): Promise<ChannelCancelResult> {
   if (!isEbayReal()) {
     return {
@@ -156,68 +157,11 @@ export async function cancelOnEbay(
       dryRun: true,
     }
   }
-  const cancellationReason = mapReasonToEbay(reason)
-  if (!cancellationReason) {
-    return { ok: false, channel: 'EBAY', channelOrderId: ebayOrderId, ackRef: null, dryRun: false, error: EBAY_REASON_NEEDED }
-  }
-  try {
-    const { EbayAuthService } = await import('../ebay-auth.service.js')
-    const { recordApiCall } = await import('../outbound-api-call-log.service.js')
-    const auth = new EbayAuthService()
-    const token = await auth.getValidToken(connectionId)
-    const url = `https://api.ebay.com/sell/fulfillment/v1/order/${encodeURIComponent(ebayOrderId)}/cancellation_request`
-    return await recordApiCall<ChannelCancelResult>(
-      {
-        channel: 'EBAY',
-        operation: 'cancelOrder',
-        endpoint: '/sell/fulfillment/v1/order/{orderId}/cancellation_request',
-        method: 'POST',
-        connectionId,
-        triggeredBy: 'manual',
-        orderId,
-      },
-      async () => {
-        const res = await ebaySend(connectionId, url, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-            'Content-Language': 'en-US',
-          },
-          body: JSON.stringify({ cancellationReason }),
-        })
-        if (res.status === 201) {
-          const loc = res.headers.get('location') ?? ''
-          return {
-            ok: true,
-            channel: 'EBAY' as const,
-            channelOrderId: ebayOrderId,
-            ackRef: loc.split('/').pop() ?? `unknown-${Date.now()}`,
-            dryRun: false,
-          }
-        }
-        const text = await res.text()
-        let body: any = null
-        try { body = text ? JSON.parse(text) : null } catch { /* */ }
-        const firstErr = body?.errors?.[0]
-        const err = new Error(
-          firstErr?.message ?? `eBay API error ${res.status}: ${text.slice(0, 500)}`,
-        ) as Error & { statusCode: number; body: unknown }
-        err.statusCode = res.status
-        err.body = body ?? text
-        throw err
-      },
-    )
-  } catch (err: any) {
-    return {
-      ok: false,
-      channel: 'EBAY',
-      channelOrderId: ebayOrderId,
-      ackRef: null,
-      dryRun: false,
-      error: err?.message ?? String(err),
-    }
-  }
+  const cancelReason = mapReasonToEbay(reason)
+  if (!cancelReason) return { ok: false, channel: 'EBAY', channelOrderId: ebayOrderId, ackRef: null, dryRun: false, state: 'REFUSED', error: EBAY_REASON_NEEDED }
+  const { cancelEbayOrder } = await import('./ebay-cancel.js')
+  const { state, cancelId, words } = await cancelEbayOrder({ orderId, ebayOrderId, reason: cancelReason, connectionId })
+  return { ok: state === 'CANCELLED', channel: 'EBAY', channelOrderId: ebayOrderId, ackRef: cancelId, dryRun: false, state, ...(words ? { error: words } : {}) }
 }
 
 // ── Shopify ────────────────────────────────────────────────────────────

@@ -76,14 +76,15 @@ describe('R12 — stop-automation / resume-automation', () => {
     expect(await inside(() => database.client.adsAutomationState.findUniqueOrThrow({ where: { id: 'singleton' } }))).toMatchObject({ halted: false })
   })
 
-  it('eBay ads, the fleet and the review mailer stop and resume through their own switches', async () => {
-    for (const area of ['ebay-ads', 'agent-fleet', 'review-mailer']) {
+  it('eBay ads, the fleet, the review mailer and the automatic messages stop and resume through their own switches', async () => {
+    for (const area of ['ebay-ads', 'agent-fleet', 'review-mailer', 'buyer-messages']) {
       expect(await run('stop-automation', { area, reason: 'TEST stop' }), area).toMatchObject({ ok: true })
       expect((await dry('stop-automation', { area, reason: 'TEST stop' })).error, area).toContain('already stopped')
       expect(await run('resume-automation', { area }), area).toMatchObject({ ok: true })
     }
     expect(await inside(() => database.client.marketingAutomationState.findFirstOrThrow({ where: { channel: 'EBAY' } }))).toMatchObject({ halted: false })
     expect(await inside(() => database.client.reviewMailerState.findFirstOrThrow())).toMatchObject({ isPaused: false })
+    expect(await inside(() => database.client.messageSettings.findFirstOrThrow())).toMatchObject({ pausedAt: null, automation: 'OFF' })
   })
 
   it('rules: every switched-on rule of a domain goes off, the ids are recorded, and the undo switches exactly those back on', async () => {

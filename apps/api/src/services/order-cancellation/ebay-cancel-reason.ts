@@ -1,4 +1,5 @@
-export type ChannelReasonEbay = 'OUT_OF_STOCK_OR_CANNOT_FULFILL' | 'BUYER_CANCEL_OR_ADDRESS_ISSUE' | 'BUYER_ASKED_CANCEL' | 'ORDER_UNPAID'
+/** eBay's CancelReasonEnum, the values a seller may send. BUYER_CANCEL_OR_ADDRESS_ISSUE is not one of them any more. */
+export type ChannelReasonEbay = 'OUT_OF_STOCK_OR_CANNOT_FULFILL' | 'ADDRESS_ISSUES' | 'BUYER_ASKED_CANCEL' | 'ORDER_UNPAID'
 
 /**
  * eBay's word for the reason, or null when the reason names none of them. eBay counts OUT_OF_STOCK as a defect of the
@@ -8,7 +9,7 @@ export function mapReasonToEbay(reason: string | undefined): ChannelReasonEbay |
   const r = (reason ?? '').toLowerCase()
   if (/out of stock|not in stock|no stock|inventory|can(no|')t (fulfil|ship|send)/.test(r)) return 'OUT_OF_STOCK_OR_CANNOT_FULFILL'
   if (/unpaid|not paid/.test(r)) return 'ORDER_UNPAID'
-  if (r.includes('address')) return 'BUYER_CANCEL_OR_ADDRESS_ISSUE'
+  if (r.includes('address')) return 'ADDRESS_ISSUES'
   if (/(buyer|customer)\b.*\b(ask|want|request|cancel|chang)/.test(r)) return 'BUYER_ASKED_CANCEL'
   return null
 }

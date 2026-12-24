@@ -9,6 +9,10 @@
  * sync or a second cancel in between wins, and nothing runs); the cascade (void parcels, restore stock); and the
  * channel's own cancel — a dry run unless NEXUS_ENABLE_{AMAZON,EBAY,SHOPIFY}_ORDER_CANCEL is on. A channel cancel
  * refunds the buyer. It runs in the caller's business.
+ *
+ * eBay, with its switch on, is the other way round since 2026-12-24: eBay is asked FIRST (ebay-cancel.ts). Only when eBay
+ * has the order cancelled does Nexus cancel it and put the stock back; refused, not done yet, or no clear answer → 409 with
+ * the words, and nothing changes here. (Amazon and Shopify still cancel here first.)
  */
 
 import { EBAY_REASON_NEEDED, mapReasonToEbay } from './ebay-cancel-reason.js'
@@ -22,7 +26,7 @@ import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../li
 export function channelCancelMode(channel: string): string {
   const live = (name: string) => process.env[name] === 'true'
   if (channel === 'AMAZON') return live('NEXUS_ENABLE_AMAZON_ORDER_CANCEL') ? 'live: Amazon cancels it and refunds the buyer' : 'dry run: Amazon is not told (NEXUS_ENABLE_AMAZON_ORDER_CANCEL off)'
-  if (channel === 'EBAY') return live('NEXUS_ENABLE_EBAY_ORDER_CANCEL') ? 'live: eBay cancels it and refunds the buyer' : 'dry run: eBay is not told (NEXUS_ENABLE_EBAY_ORDER_CANCEL off)'
+  if (channel === 'EBAY') return live('NEXUS_ENABLE_EBAY_ORDER_CANCEL') ? 'live: eBay is asked first; Nexus cancels only when eBay has cancelled it, and eBay refunds the buyer' : 'dry run: eBay is not told (NEXUS_ENABLE_EBAY_ORDER_CANCEL off)'
   if (channel === 'SHOPIFY') return live('NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL') ? 'live: Shopify cancels it and refunds the buyer' : 'dry run: Shopify is not told (NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL off)'
   return `Nexus only: ${channel} orders have no channel cancel`
 }
@@ -89,13 +93,26 @@ export async function cancelOrder(id: string, reasonText: string | undefined, lo
     }
   }
 
+  // eBay first: what the buyer sees decides, never what Nexus wishes.
+  let channelAck: import('../order-cancellation/channel-cancel.js').ChannelCancelResult | null = null
+  if (existing.channel === 'EBAY' && existing.channelOrderId && channelCancelMode('EBAY').startsWith('live')) {
+    const account = await resolveConnection({ orderId: id }).catch((err: unknown) => { log.warn({ err, orderId: id }, 'eBay cancel: could not resolve the order\'s account'); return null })
+    if (!account?.id) return reply.status(409).send({ error: 'Nexus does not know the eBay account of this order, so eBay was not asked. Nothing was cancelled.', code: 'EBAY_REFUSED' })
+    const { cancelOnEbay } = await import('../order-cancellation/channel-cancel.js')
+    channelAck = await cancelOnEbay(existing.channelOrderId, reason, account.id, id)
+    if (!channelAck.ok) return reply.status(409).send({ error: channelAck.error ?? 'eBay did not cancel the order. Nothing was cancelled.', code: `EBAY_${channelAck.state ?? 'NOT_SURE'}`, channelAck })
+  }
+
   // 07 O1 — compare-and-swap: the order is cancelled only if it still has the status read above. A channel
   // sync (or a second cancel) that moved it in between wins, and nothing here runs.
   const swapped = await prisma.order.updateMany({
     where: { id, status: existing.status },
     data: { status: 'CANCELLED', cancelledAt: new Date() },
   })
-  if (swapped.count !== 1) {
+  // eBay's own news can be faster than this line: the order is cancelled here already, and that is what was asked.
+  const alreadyByEbay = swapped.count !== 1 && !!channelAck?.ok && (await prisma.order.count({ where: { id, status: 'CANCELLED' } })) === 1
+  if (swapped.count !== 1 && !alreadyByEbay) {
+    if (channelAck?.ok) return reply.status(409).send({ error: 'eBay has cancelled the order, but it changed in Nexus at the same moment. Load it again and look.', code: 'ORDER_CHANGED', channelAck })
     return reply.status(409).send({
       error: 'The order changed while it was being cancelled (a channel update or another cancel). Nothing was cancelled: reload it and try again.',
       code: 'ORDER_CHANGED',
@@ -115,8 +132,7 @@ export async function cancelOrder(id: string, reasonText: string | undefined, lo
   // failure doesn't roll back the local cancellation (operator
   // already chose to cancel; we just couldn't notify upstream
   // automatically).
-  let channelAck: import('../order-cancellation/channel-cancel.js').ChannelCancelResult | null = null
-  if (existing.channel !== 'MANUAL' && existing.channelOrderId) {
+  if (!channelAck && existing.channel !== 'MANUAL' && existing.channelOrderId) {
     const channelCancel = await import(
       '../order-cancellation/channel-cancel.js'
     )

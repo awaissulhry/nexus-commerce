@@ -28,13 +28,22 @@ async function mustRead(ruleId: string): Promise<EngineRule> {
 }
 const targetOf = (line: Pick<Line, 'id' | 'familyId' | 'type'>): TextTarget => ({ productId: null, lineId: line.id, familyId: line.familyId, type: line.type })
 
-/** Sent in 30 days, per line. */
-async function sentPerLine(ruleId: string, now: Date): Promise<Map<string, number>> {
-  if (kindOfNew(ruleId)) return new Map()
-  const runs = await prisma.messageRuleRun.findMany({ where: { ruleId, messages: { some: { status: 'SENT', sentAt: { gte: new Date(now.getTime() - 30 * DAY) } } } }, select: { orderItemId: true } })
-  const items = await prisma.orderItem.findMany({ where: { id: { in: runs.flatMap((r) => r.orderItemId ?? []) } }, select: { product: { select: { id: true, parentId: true } } } })
-  const out = new Map<string, number>()
-  for (const { product } of items) if (product) { const line = product.parentId ?? product.id; out.set(line, (out.get(line) ?? 0) + 1) }
+interface LineNumbers { sent: number; changed: number }
+/** Sent in 30 days per line, and how many of those buyers took another size. */
+async function numbersPerLine(ruleId: string, now: Date): Promise<Map<string, LineNumbers>> {
+  const out = new Map<string, LineNumbers>()
+  if (kindOfNew(ruleId)) return out
+  const runs = await prisma.messageRuleRun.findMany({ where: { ruleId, orderItemId: { not: null }, messages: { some: { status: 'SENT', sentAt: { gte: new Date(now.getTime() - 30 * DAY) } } } }, select: { orderItemId: true, answer: true, confirmedBy: true } })
+  const items = await prisma.orderItem.findMany({ where: { id: { in: runs.map((r) => r.orderItemId!) } }, select: { id: true, product: { select: { id: true, parentId: true } } } })
+  const lineOf = new Map(items.flatMap((i) => (i.product ? [[i.id, i.product.parentId ?? i.product.id] as const] : [])))
+  for (const run of runs) {
+    const line = lineOf.get(run.orderItemId!)
+    if (!line) continue
+    const row = out.get(line) ?? { sent: 0, changed: 0 }
+    row.sent++
+    if (run.answer === 'OTHER' && run.confirmedBy) row.changed++
+    out.set(line, row)
+  }
   return out
 }
 
@@ -46,7 +55,7 @@ export const isTodo = (row: Pick<TextsRow, 'states' | 'never'>) => !row.never &&
 
 export async function readTextsTable(ruleId: string, now = new Date()): Promise<TextsView> {
   const rule = await mustRead(ruleId)
-  const [all, sent] = await Promise.all([readLines(), sentPerLine(ruleId, now)])
+  const [all, numbers] = await Promise.all([readLines(), numbersPerLine(ruleId, now)])
   const lines = linesOfKind(all, rule.kind)
   const own = new Set(rule.texts.filter((t) => t.level === 'LINE').map((t) => t.targetId))
   // The ones a rule is about first, then those with own words, then by name.
@@ -55,7 +64,7 @@ export async function readTextsTable(ruleId: string, now = new Date()): Promise<
   const images = await lineProducts(shown.map((line) => line.id))
   const rows: TextsRow[] = [generalRow(rule.texts), ...shown.map((line): TextsRow => {
     const states = statesOf(rule.texts, targetOf(line))
-    return { level: 'LINE', targetId: line.id, name: line.name, sub: [line.sku, line.type && typeName(line.type)].filter(Boolean).join(' · '), type: line.type, familyId: line.familyId, image: productOf(images, line.id).thumbnailUrl, states, sent: sent.get(line.id) ?? 0, never: rule.scope.never.includes(line.id) || Object.values(states).includes('NEVER') }
+    return { level: 'LINE', targetId: line.id, name: line.name, sub: [line.sku, line.type && typeName(line.type)].filter(Boolean).join(' · '), type: line.type, familyId: line.familyId, image: productOf(images, line.id).thumbnailUrl, states, sent: numbers.get(line.id)?.sent ?? 0, never: rule.scope.never.includes(line.id) || Object.values(states).includes('NEVER') }
   })]
   return { ruleId, kind: rule.kind, rows, todo: rows.filter(isTodo).length, more: Math.max(0, lines.length - ROW_LIMIT) }
 }
@@ -67,11 +76,11 @@ export async function readTextWindow(ruleId: string, level: string, targetId: st
   const rule = await mustRead(ruleId)
   const line = level === 'LINE' ? (await readLines()).find((l) => l.id === targetId) : null
   if (level !== 'ALL' && !line) return refuse('NOT_FOUND', 'This product is not here any more.')
-  const [stored, people, orders, image, sent, returns] = await Promise.all([
+  const [stored, people, orders, image, numbers, returns] = await Promise.all([
     prisma.messageRuleText.findMany({ where: { ruleId }, select: { level: true, targetId: true, updatedAt: true, updatedBy: true } }), readPeople(), previewOrders(rule, line ?? null), line ? lineProducts([line.id]) : null,
-    line ? sentPerLine(ruleId, now) : null, line && rule.kind === 'SIZE_CHECK' ? wrongSizeReturns(kindOfNew(ruleId) ? null : ruleId, { all: false, types: [], familyIds: [], lineIds: [line.id], productIds: [], never: [] }, now) : { before: null, after: null },
+    line ? numbersPerLine(ruleId, now) : null, line && rule.kind === 'SIZE_CHECK' ? wrongSizeReturns(kindOfNew(ruleId) ? null : ruleId, { all: false, types: [], familyIds: [], lineIds: [line.id], productIds: [], never: [] }, now) : { before: null, after: null },
   ])
-  const changed = line && !kindOfNew(ruleId) ? await prisma.messageRuleRun.count({ where: { ruleId, answer: 'OTHER', confirmedBy: { not: null }, updatedAt: { gte: new Date(now.getTime() - 30 * DAY) }, orderItemId: { in: (await prisma.orderItem.findMany({ where: { messageRuleRuns: undefined, order: { messageRuleRuns: { some: { ruleId } } }, product: { OR: [{ parentId: line.id }, { id: line.id }] } } as never, select: { id: true } })).map((i) => i.id) } } }) : null
+  const mine = numbers?.get(line?.id ?? '') ?? { sent: 0, changed: 0 }
   const at = (of: TextLevel, id: string, name: string) => {
     const row = rule.texts.find((t) => t.level === of && t.targetId === id)
     const meta = stored.find((t) => t.level === of && t.targetId === id)
@@ -80,9 +89,9 @@ export async function readTextWindow(ruleId: string, level: string, targetId: st
   const general = generalRow(rule.texts)
   const states = line ? statesOf(rule.texts, targetOf(line)) : general.states
   return {
-    row: line ? { level: 'LINE', targetId: line.id, name: line.name, sub: [line.sku, line.type && typeName(line.type)].filter(Boolean).join(' · '), type: line.type, familyId: line.familyId, image: productOf(image!, line.id).thumbnailUrl, states, sent: sent?.get(line.id) ?? 0, never: Object.values(states).includes('NEVER') } : general,
+    row: line ? { level: 'LINE', targetId: line.id, name: line.name, sub: [line.sku, line.type && typeName(line.type)].filter(Boolean).join(' · '), type: line.type, familyId: line.familyId, image: productOf(image!, line.id).thumbnailUrl, states, sent: mine.sent, never: Object.values(states).includes('NEVER') } : general,
     levels: line ? [at('LINE', line.id, 'This product'), ...(line.familyId && line.family ? [at('FAMILY', line.familyId, `Family ${line.family}`)] : []), ...(line.type ? [at('TYPE', line.type, `All ${typeName(line.type).toLowerCase()}`)] : []), at('ALL', '', 'General text')] : [at('ALL', '', 'General text')],
-    orders, numbers: { sent: sent?.get(line?.id ?? '') ?? 0, changed, ...returns },
+    orders, numbers: { sent: mine.sent, changed: line && rule.kind === 'SIZE_CHECK' ? mine.changed : null, ...returns },
   }
 }
 
@@ -172,9 +181,8 @@ export async function translateText(ruleId: string, text: string, from: MessageL
 export async function writeText(ruleId: string, input: Record<string, unknown>): Promise<{ text: string; by: string }> {
   const rule = await mustRead(ruleId)
   const language = isLanguage(input.language) ? input.language : refuse('BAD_INPUT')
-  const now = typeof input.text === 'string' ? input.text.trim().slice(0, MAX_TEXT) : ''
-  const general = textFor(rule.texts, { productId: null, lineId: null, familyId: null, type: null }, language)
-  const example = now || (general && general !== 'NEVER' ? general.text : textFor(rule.texts, { productId: null, lineId: null, familyId: null, type: null }, 'en') as { text: string } | null && '') || ''
+  const general = (l: MessageLanguage) => { const found = textFor(rule.texts, { productId: null, lineId: null, familyId: null, type: null }, l); return found && found !== 'NEVER' ? found.text : '' }
+  const example = (typeof input.text === 'string' ? input.text.trim().slice(0, MAX_TEXT) : '') || general(language) || general('en')
   if (!example) refuse('BAD_INPUT', 'Write a few words first, in any language.')
   const about = { SIZE_CHECK: 'asks if the ordered size is right before the parcel leaves', ADDRESS_CHECK: 'asks for the part that is missing in the address', ORDER_RECEIVED: 'says that the order came in', AFTER_DELIVERY: 'asks if all is well after the parcel arrived' }[rule.kind]
   const product = typeof input.product === 'string' ? input.product.slice(0, 200) : ''

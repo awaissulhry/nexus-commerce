@@ -52,6 +52,9 @@ import { Listbox } from '@/design-system/components/Listbox'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useTranslations } from '@/lib/i18n/use-translations'
 import { cn } from '@/lib/utils'
+import { typedCents } from '@/lib/typed-money'
+import { sendCommand, useCommandKey } from '@/lib/command-key'
+import { aiLines } from './buyingModel'
 
 // ── Types ──────────────────────────────────────────────────────────
 
@@ -137,14 +140,8 @@ function todayPlusDays(days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-function parseCentsField(value: string): number {
-  // Accept "12", "12.34", "12,34" (Italian decimal). Negative → 0.
-  const normalized = value.replace(',', '.').trim()
-  if (!normalized) return 0
-  const n = parseFloat(normalized)
-  if (!Number.isFinite(n) || n <= 0) return 0
-  return Math.round(n * 100)
-}
+/** "12", "12.34" and "12,34" → cents; what is no amount → 0. */
+const parseCentsField = (value: string): number => typedCents(value) ?? 0
 
 function roundUpToCasePack(qty: number, casePack: number | null): number {
   if (!casePack || casePack <= 1) return qty
@@ -188,6 +185,8 @@ export function CreatePoModal({
 
   // ── Lines ───────────────────────────────────────────────────────
   const [lines, setLines] = useState<DraftLine[]>([newLine()])
+  // One press, one order: a second press, or a retry after a lost answer, gets the first order back.
+  const createKey = useCommandKey()
 
   // ── Submit ─────────────────────────────────────────────────────
   const [submitting, setSubmitting] = useState(false)
@@ -371,22 +370,7 @@ export function CreatePoModal({
         setNotes(draft.notes)
       }
       if (Array.isArray(draft.items) && draft.items.length > 0) {
-        const newLines: DraftLine[] = draft.items.map((it: any) => ({
-          uid: `l${++lineSeq}`,
-          productId: null,
-          supplierSku: null,
-          sku: String(it.sku ?? '').trim(),
-          moq: 1,
-          casePack: null,
-          quantityOrdered: String(it.quantityOrdered ?? ''),
-          unitCostCents:
-            typeof it.unitCostCents === 'number' && it.unitCostCents > 0
-              ? (it.unitCostCents / 100).toFixed(2)
-              : '',
-          note: typeof it.note === 'string' ? it.note : '',
-          noteEditing: !!it.note,
-        }))
-        setLines(newLines)
+        setLines(aiLines(draft.items).map((line) => ({ ...newLine(), ...line })))
       }
     } catch (err) {
       setAiError(err instanceof Error ? err.message : String(err))
@@ -426,7 +410,7 @@ export function CreatePoModal({
           }
         : null
 
-      const res = await fetch(`${getBackendUrl()}/api/fulfillment/purchase-orders`, {
+      const { response: res, body: answer } = await sendCommand<{ error?: string }>(createKey, `${getBackendUrl()}/api/fulfillment/purchase-orders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -449,10 +433,7 @@ export function CreatePoModal({
           })),
         }),
       })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body.error ?? `HTTP ${res.status}`)
-      }
+      if (!res.ok) throw new Error(answer?.error ?? `HTTP ${res.status}`)
       await onCreated()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))

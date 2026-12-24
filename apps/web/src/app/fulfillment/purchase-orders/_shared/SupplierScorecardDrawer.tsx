@@ -5,33 +5,14 @@
 // supplier-name cell in PO rows + from the spend tile's Top
 // Suppliers list.
 //
-// Scorecard fields surfaced (from the H.13 endpoint):
-//   - leadTimeDays  avg / median / max (observed)
-//   - onTimePercent supplier OTIF
-//   - defectRate    quality
-//   - openPOs       count
-//   - spend         all-time total
+// The answer's shape is read in buyingModel.ts (scorecardView), with a test.
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { AlertCircle, ExternalLink, Loader2, X } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { formatCurrency } from './po-lens'
-
-interface SupplierScorecard {
-  supplier: { id: string; name: string }
-  windowDays: number
-  leadTimeDays: {
-    avg: number | null
-    median: number | null
-    max: number | null
-    sampleCount: number
-  }
-  onTimePercent: number | null
-  defectRate: number | null
-  openPOs: number
-  spend: { cents: number; currencyCode: string }
-}
+import { scorecardView, type ScorecardView } from './buyingModel'
 
 export function SupplierScorecardDrawer({
   supplierId,
@@ -40,7 +21,7 @@ export function SupplierScorecardDrawer({
   supplierId: string
   onClose: () => void
 }) {
-  const [data, setData] = useState<SupplierScorecard | null>(null)
+  const [data, setData] = useState<ScorecardView | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -56,7 +37,7 @@ export function SupplierScorecardDrawer({
         const body = await res.json().catch(() => ({}))
         throw new Error(body?.error ?? `HTTP ${res.status}`)
       }
-      setData(await res.json())
+      setData(scorecardView(await res.json()))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -118,7 +99,7 @@ export function SupplierScorecardDrawer({
             <>
               <div>
                 <div className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-                  {data.supplier.name}
+                  {data.name}
                 </div>
                 <div className="text-sm text-slate-500 dark:text-slate-400">
                   Window: trailing {data.windowDays} days
@@ -129,13 +110,13 @@ export function SupplierScorecardDrawer({
                 <Tile
                   label="Lead time (avg)"
                   value={
-                    data.leadTimeDays.avg != null
-                      ? `${data.leadTimeDays.avg.toFixed(0)} d`
+                    data.leadTime.avg != null
+                      ? `${data.leadTime.avg.toFixed(0)} d`
                       : '—'
                   }
                   secondary={
-                    data.leadTimeDays.sampleCount > 0
-                      ? `median ${data.leadTimeDays.median ?? '—'}d · max ${data.leadTimeDays.max ?? '—'}d`
+                    data.leadTime.samples > 0
+                      ? `median ${data.leadTime.median ?? '—'}d · max ${data.leadTime.max ?? '—'}d`
                       : 'no observed receipts in window'
                   }
                 />
@@ -143,16 +124,16 @@ export function SupplierScorecardDrawer({
                   label="OTIF"
                   value={
                     data.onTimePercent != null
-                      ? `${(data.onTimePercent * 100).toFixed(0)}%`
+                      ? `${data.onTimePercent.toFixed(0)}%`
                       : '—'
                   }
                   secondary="on-time deliveries"
                   tone={
                     data.onTimePercent == null
                       ? 'slate'
-                      : data.onTimePercent >= 0.9
+                      : data.onTimePercent >= 90
                         ? 'green'
-                        : data.onTimePercent >= 0.7
+                        : data.onTimePercent >= 70
                           ? 'amber'
                           : 'red'
                   }
@@ -160,46 +141,46 @@ export function SupplierScorecardDrawer({
                 <Tile
                   label="Defect rate"
                   value={
-                    data.defectRate != null
-                      ? `${(data.defectRate * 100).toFixed(1)}%`
+                    data.defectPercent != null
+                      ? `${data.defectPercent.toFixed(1)}%`
                       : '—'
                   }
                   secondary="FAIL + HOLD items / received"
                   tone={
-                    data.defectRate == null
+                    data.defectPercent == null
                       ? 'slate'
-                      : data.defectRate <= 0.01
+                      : data.defectPercent <= 1
                         ? 'green'
-                        : data.defectRate <= 0.05
+                        : data.defectPercent <= 5
                           ? 'amber'
                           : 'red'
                   }
                 />
                 <Tile
                   label="Open POs"
-                  value={`${data.openPOs}`}
+                  value={`${data.openOrders}`}
                   secondary="non-terminal"
                 />
               </div>
 
               <div className="bg-slate-50 dark:bg-slate-800 rounded p-3">
                 <div className="text-sm text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                  All-time spend
+                  Spend in this window
                 </div>
                 <div className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100 mt-1">
-                  {formatCurrency(data.spend.cents, data.spend.currencyCode)}
+                  {data.spend.length ? data.spend.map((s) => formatCurrency(s.cents, s.currencyCode)).join(' + ') : formatCurrency(0, 'EUR')}
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
                 <Link
-                  href={`/fulfillment/purchase-orders?supplierId=${data.supplier.id}`}
+                  href={`/fulfillment/purchase-orders?supplierIds=${data.id}`}
                   className="h-8 px-3 inline-flex items-center gap-1.5 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   POs from this supplier
                 </Link>
                 <Link
-                  href={`/products?supplierId=${data.supplier.id}`}
+                  href={`/products?supplierId=${data.id}`}
                   className="h-8 px-3 inline-flex items-center gap-1.5 text-base border border-default dark:border-slate-700 rounded hover:bg-slate-50 dark:hover:bg-slate-800"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />

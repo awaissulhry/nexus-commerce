@@ -14,7 +14,7 @@
  */
 import prisma from '../../db.js'
 import { productSpendThisMonth } from '../advertising/ads-strategy/spend.js'
-import { ebayAdsTrend } from '../marketing/ebay-ads-read.service.js'
+import { ebayAdsTrend, ebayMarketCurrencies } from '../marketing/ebay-ads-read.service.js'
 import { googleAdsOverview } from '../marketing/google-ads/read.service.js'
 import { metaAdsOverview } from '../marketing/meta-ads/read.service.js'
 import { logger } from '../../utils/logger.js'
@@ -125,11 +125,12 @@ export async function readAds(span: AdSpan, ctx: Reading, filter: { channels: re
       Object.assign(out, { byProduct: a.byProduct, amazonThrough: a.through, missingDays: a.missing })
     }),
     wants('EBAY') && safely('EBAY', async () => {
-      const markets = filter.markets.length ? filter.markets.map((m) => `EBAY_${m === 'UK' ? 'GB' : m}`) : [undefined]
-      for (const marketplace of markets) {
+      const code = (site: string) => site.replace(/^EBAY_/, '').replace('GB', 'UK')
+      const sites = [...(await ebayMarketCurrencies()).keys()].filter((site) => !filter.markets.length || filter.markets.includes(code(site)))
+      await Promise.all(sites.map(async (marketplace) => {
         const t = await ebayAdsTrend({ preset: 'custom', startDate: span.firstDay, endDate: span.lastDay, marketplace })
-        daily('EBAY', marketplace ? marketplace.slice(5).replace('GB', 'UK') : null, t.currency, t.points.map((p) => ({ date: p.date, cents: p.adFeesCents })))
-      }
+        daily('EBAY', code(marketplace), t.currency, t.points.map((p) => ({ date: p.date, cents: p.adFeesCents })))
+      }))
     }),
     safely('GOOGLE', async () => {
       const g = await googleAdsOverview(range, now)

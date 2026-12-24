@@ -18,6 +18,7 @@ interface PublicItem {
 }
 
 interface PublicPoView {
+  state: 'ask' | 'changed' | 'confirmed' | 'new_date' | 'declined' | 'cancelled' | 'received' | 'expired' | 'replaced'
   poNumber: string
   status: string
   currencyCode: string
@@ -72,10 +73,11 @@ export default function PoAckClient({ token }: { token: string }) {
       if (data.expectedDeliveryDate) {
         setProposedEta(data.expectedDeliveryDate.slice(0, 10))
       }
-      // Already-confirmed POs show the read-only outcome — no second
-      // confirm allowed.
-      if (data.supplierConfirmedAt) setOutcome('confirmed')
-      if (data.status === 'CANCELLED') setOutcome('declined')
+      // The server says what happened with this order; the page never guesses from a missing link.
+      setOutcome(data.state === 'confirmed' || data.state === 'new_date' ? 'confirmed' : data.state === 'declined' ? 'declined' : null)
+      if (data.state === 'cancelled') setLoadError('The buyer cancelled this order. Please do not make or send these goods.')
+      if (data.state === 'replaced') setLoadError('A newer link was sent for this order. Please use the link in the last e-mail.')
+      void fetch(`${getBackendUrl()}/api/po/ack/${token}/opened`, { method: 'POST' }).catch(() => {})
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     } finally {

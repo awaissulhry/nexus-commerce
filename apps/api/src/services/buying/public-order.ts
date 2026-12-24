@@ -70,14 +70,17 @@ export async function readPublicOrder(token: string, now = new Date()) {
     poNumber: po.poNumber,
     supplier: po.supplier ? { name: po.supplier.name } : null,
     linkUntil: po.supplierAckExpiresAt, canAskNewLink: closed && !po.deletedAt && CAN_ANSWER.includes(po.status), linkAsked: !!po.supplierLinkAskedAt,
+    // Until the new page is live, the page that suppliers have open reads these too.
+    status: po.status, expired: closed, supplierAckExpiresAt: po.supplierAckExpiresAt,
     canAnswer: current && ['ask', 'changed', 'confirmed', 'new_date', 'declined'].includes(state),
     answeredAt: po.supplierDeclinedAt ?? po.supplierConfirmedAt, answeredBy: po.supplierAnsweredBy, declineReason: po.supplierDeclineReason, theirNumber: po.supplierReference,
-    ...(closed ? {} : {
+    ...(closed ? { currencyCode: po.currencyCode, totalCents: 0, items: [], expectedDeliveryDate: null, supplierConfirmedAt: null, supplierConfirmedDeliveryDate: null, notes: null } : {
       currencyCode: po.currencyCode, totalCents: po.totalCents, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0),
       expectedDeliveryDate: po.expectedDeliveryDate, supplierConfirmedDeliveryDate: po.supplierConfirmedDeliveryDate, supplierConfirmedAt: po.supplierConfirmedAt,
       deliverTo: place ? { city: place.city, country: countryWords(place.country, language === 'zh' ? 'zh-CN' : language), lines: place.lines } : null,
       payment: po.paymentTerms ?? po.supplier?.paymentTerms ?? null,
       notes: noteForSupplier(po.notes), groups: await groupLines(po.items, { forSupplier: true }),
+      items: po.items.map((i) => ({ sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, note: i.note })),
       pdfHref: `/api/po/ack/${encodeURIComponent(token)}/order.pdf`,
     }),
   }

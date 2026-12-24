@@ -42,7 +42,7 @@ vi.mock('../../db.js', () => {
           purchaseOrder: { id: p.id, poNumber: p.poNumber, status: p.status, supplierId: p.supplierId },
         })))),
     },
-    supplier: { findUnique: vi.fn(async () => ({ id: 'sup', name: 'Supplier', isActive: true, leadTimeDays: 14, defaultCurrency: 'EUR' })) },
+    supplier: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, name: 'Supplier', isActive: true, leadTimeDays: 14, defaultCurrency: 'EUR' })) },
     supplierProduct: {
       findMany: vi.fn(async ({ where }: { where: { supplierId?: string } }) =>
         where.supplierId ? s.offers.filter((o) => o.supplierId === where.supplierId) : s.offers),

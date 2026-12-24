@@ -1,61 +1,105 @@
 /**
- * Messages › Automatic — the big switch, the rules with their numbers of 30 days, and the runs: what goes out next, what was
- * sent, what was not sent and why. READ ONLY. The engine (planner, runner) is not here.
+ * Messages › Automatic — the whole page in one read: the big switch and what holds it, the rules with their numbers of 30
+ * days, and the log: what goes out next, what was sent, what was not sent and why. READ ONLY.
  */
-import type { AutomationMode, AutomationView, RuleKind, RuleScope, RuleView, RunView, SavedTexts } from '@nexus/shared/messages'
-import { RULE_KIND_WORDS } from '@nexus/shared/messages'
+import { MESSAGE_LANGUAGES } from '@nexus/shared/message-language'
+import { RULE_KIND_WORDS, type AutomationView, type RuleKind, type RuleView, type RunView } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
-import { sizeOfVariant } from '../../reviews/review-fit.js'
-import { shownName } from '../thread-rules.js'
+import { findReviewMailerState } from '../../reviews/review-mailer-state.service.js'
+import { aiProblem } from '../ai-state.js'
+import { routeIsLive } from '../message-route.js'
+import { readPeople } from '../people.js'
+import { marketOf, shownName } from '../thread-rules.js'
+import { twoSizesOf } from './decide.js'
+import { linesOf } from './facts.js'
+import { choicesOf, lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
+import { engineHeld, sendHeld } from './locks.js'
+import { cellState, joined } from './rule-text.js'
+import { readRules, readState, type EngineRule } from './rule-store.js'
+import { runAfter } from './run-store.js'
 
-const list = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [])
-export function readScope(value: unknown): RuleScope {
-  const s = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
-  return { all: s.all === true, types: list(s.types), familyIds: list(s.familyIds), lineIds: list(s.lineIds), productIds: list(s.productIds), never: list(s.never) }
-}
-const RUN_LIMIT = 50
+const DAY = 86_400_000
+const PRODUCT = { select: { id: true, sku: true, name: true, parentId: true, familyId: true, productType: true, categoryAttributes: true, variantAttributes: true, parent: { select: { id: true, name: true, familyId: true, productType: true } } } } as const
 const RUN_SELECT = {
-  id: true, kind: true, orderId: true, threadId: true, state: true, plannedFor: true, reason: true, reasonWords: true, answer: true, answerSize: true, updatedAt: true, orderItemId: true, rule: { select: { name: true } },
-  order: { select: { channelOrderId: true, channel: true, marketplace: true, customerName: true, items: { select: { id: true, sku: true, product: { select: { name: true, categoryAttributes: true, variantAttributes: true, parent: { select: { name: true } } } } } } } },
+  id: true, kind: true, orderId: true, threadId: true, state: true, plannedFor: true, lastMoment: true, waitUntil: true, reason: true, reasonWords: true, answer: true, answerSize: true, answeredAt: true, updatedAt: true, orderItemId: true, rule: { select: { name: true } },
+  messages: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 1, select: { id: true, status: true, error: true, errorCode: true, sentAt: true } },
+  order: { select: { channelOrderId: true, channel: true, marketplace: true, customerName: true, items: { select: { id: true, sku: true, quantity: true, productId: true, ebayMetadata: true, product: PRODUCT } } } },
 } as const
-const STATE_WORDS: Record<RunView['state'], string> = { PLANNED: 'Planned', DRAFT: 'Waits for you', SENT: 'No answer yet', SKIPPED: 'Not asked', REFUSED: 'Refused' }
 
-export async function readAutomation(now = new Date()): Promise<AutomationView> {
-  const since = new Date(now.getTime() - 30 * 86_400_000)
-  const runs = (states: RunView['state'][], order: 'asc' | 'desc') => prisma.messageRuleRun.findMany({ where: { state: { in: states }, ...(order === 'desc' ? { updatedAt: { gte: since } } : {}) }, orderBy: order === 'asc' ? [{ plannedFor: 'asc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'desc' }], take: RUN_LIMIT, select: RUN_SELECT })
-  const [settings, rules, next, sent, notSent, sentCounts, answered, changed] = await Promise.all([
-    prisma.messageSettings.findFirst({ select: { automation: true, pausedAt: true, pausedBy: true, sendYesAt: true } }),
-    prisma.messageRule.findMany({ where: { deletedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }),
-    runs(['PLANNED', 'DRAFT'], 'asc'), runs(['SENT'], 'desc'), runs(['SKIPPED', 'REFUSED'], 'desc'),
-    prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { state: 'SENT', updatedAt: { gte: since } }, _count: { _all: true } }),
-    prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { state: 'SENT', updatedAt: { gte: since }, answeredAt: { not: null } }, _count: { _all: true } }),
-    prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { state: 'SENT', updatedAt: { gte: since }, answer: 'OTHER' }, _count: { _all: true } }),
+type RunRow = Awaited<ReturnType<typeof readRuns>>[number]
+const readRuns = (states: string[], order: 'asc' | 'desc', take: number, since: Date | null) => prisma.messageRuleRun.findMany({
+  where: { state: { in: states }, ...(since ? { updatedAt: { gte: since } } : {}) }, orderBy: order === 'asc' ? [{ plannedFor: 'asc' }, { id: 'asc' }] : [{ updatedAt: 'desc' }, { id: 'desc' }], take, select: RUN_SELECT,
+})
+
+/** What stands at the end of a line, and its colour. */
+function wordsOf(run: RunRow, state: RunView['state'], now: Date): { words: string; tone: RunView['tone'] } {
+  const status = run.messages[0]?.status
+  if (state === 'PLANNED') return { words: 'Planned', tone: 'neutral' }
+  if (state === 'DRAFT') return status === 'QUEUED' || status === 'SENDING' ? { words: 'Goes out now', tone: 'info' } : status === 'DRY_RUN' ? { words: 'Not sent: sending is off', tone: 'warn' } : status === 'UNKNOWN' ? { words: 'Not sure it went out', tone: 'warn' } : status === 'FAILED' ? { words: 'Did not go out', tone: 'bad' } : { words: 'Waits for you', tone: 'info' }
+  if (state === 'REFUSED') return { words: 'Refused', tone: 'bad' }
+  if (state === 'SKIPPED') return { words: ['STOPPED', 'NOT_SENT_IN_TIME', 'SENDING_OFF', 'PAUSED', 'RULE_OFF', 'LIMIT', 'TEXT_REFUSED'].includes(run.reason ?? '') ? 'Not sent' : 'Not asked', tone: 'neutral' }
+  if (run.answer === 'OTHER') return { words: run.answerSize ? `Wants ${run.answerSize}` : 'Wants another size', tone: 'warn' }
+  if (run.answer === 'RIGHT') return { words: 'Size is right', tone: 'good' }
+  if (run.answeredAt) return { words: 'Answered', tone: 'info' }
+  return { words: run.waitUntil && run.waitUntil <= now ? 'No answer' : 'No answer yet', tone: 'neutral' }
+}
+function viewOf(run: RunRow, now: Date): RunView {
+  const lines = linesOf(run.order.items as never)
+  const line = lines.find((l) => l.itemId === run.orderItemId) ?? lines[0]
+  const two = run.kind === 'SIZE_CHECK' ? twoSizesOf(lines) : null
+  // The page tells the truth at once; the job writes it down within two minutes.
+  const next = runAfter(run.state, run.messages[0] ?? null)
+  const state = (next?.state ?? run.state) as RunView['state']
+  const at = state === 'PLANNED' || state === 'DRAFT' ? run.plannedFor : state === 'SENT' ? run.messages[0]?.sentAt ?? run.updatedAt : run.updatedAt
+  return {
+    id: run.id, kind: run.kind as RuleKind, rule: run.rule?.name ?? RULE_KIND_WORDS[run.kind as RuleKind] ?? run.kind, orderId: run.orderId, orderNumber: run.order.channelOrderId, threadId: run.threadId, channel: run.order.channel, marketplace: marketOf(run.order.marketplace),
+    buyer: shownName(run.order.customerName) ?? 'Buyer', product: line ? [line.name, two && two.line?.itemId === line.itemId ? joined(two.sizes, 'en') : line.size].filter(Boolean).join(' · ') : null,
+    state, at: at?.toISOString() ?? null, reason: next ? next.words : run.reasonWords, answer: run.answer as RunView['answer'], answerSize: run.answerSize, messageId: run.messages[0]?.id ?? null, lastMoment: run.lastMoment?.toISOString() ?? null, ...wordsOf(run, state, now),
+  }
+}
+
+/** "Outerwear, Boots" · "All products" · "Orders with 2 sizes": what a rule is about, by name. */
+function coversOf(rule: EngineRule, lines: readonly Line[]): string[] {
+  if (rule.scope.all) return ['All products']
+  const { types, familyIds, lineIds, productIds } = rule.scope
+  const families = new Map(lines.flatMap((l) => (l.familyId && l.family ? [[l.familyId, l.family] as const] : [])))
+  const single = lineIds.length + productIds.length
+  return [...types.map(typeName), ...familyIds.map((id) => families.get(id) ?? 'A family that is gone'), ...(single ? [single === 1 ? lines.find((l) => l.id === lineIds[0])?.name ?? '1 product' : `${single} products`] : [])]
+}
+
+export async function readAutomation(options: { all?: boolean } = {}, now = new Date()): Promise<AutomationView> {
+  const since = new Date(now.getTime() - 30 * DAY)
+  const recent = { messages: { some: { status: 'SENT', sentAt: { gte: since } } } }
+  const [state, rules, people, lines, next, sent, notSent, asked, answered, changed, counted, mailer, reviews, aiHeld] = await Promise.all([
+    readState(), readRules(), readPeople(), readLines(), readRuns(['PLANNED', 'DRAFT'], 'asc', 200, null), readRuns(['SENT'], 'desc', options.all ? 300 : 20, since), readRuns(['SKIPPED', 'REFUSED'], 'desc', options.all ? 300 : 20, since),
+    prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: recent, _count: { _all: true } }), prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { ...recent, answeredAt: { not: null } }, _count: { _all: true } }),
+    // "Took another size" counts only what a person confirmed; an answer alone changes nothing.
+    prisma.messageRuleRun.groupBy({ by: ['ruleId'], where: { ...recent, answer: 'OTHER', confirmedBy: { not: null } }, _count: { _all: true } }),
+    prisma.messageRuleRun.groupBy({ by: ['state'], where: { OR: [{ state: { in: ['PLANNED', 'DRAFT'] } }, { updatedAt: { gte: since } }] }, _count: { _all: true } }),
+    findReviewMailerState(), prisma.reviewRequest.count({ where: { sentAt: { gte: since } } }), aiProblem('message-translate'),
   ])
   const countOf = (rows: { ruleId: string | null; _count: { _all: number } }[], id: string) => rows.find((row) => row.ruleId === id)?._count._all ?? 0
-  const view = (run: (typeof next)[number]): RunView => {
-    const item = run.order.items.find((i) => i.id === run.orderItemId) ?? run.order.items[0]
-    const size = item?.product ? sizeOfVariant(item.product) : null
-    const state = run.state as RunView['state']
-    return {
-      id: run.id, kind: run.kind as RuleKind, rule: run.rule?.name ?? RULE_KIND_WORDS[run.kind as RuleKind] ?? run.kind, orderId: run.orderId, orderNumber: run.order.channelOrderId, threadId: run.threadId, channel: run.order.channel, marketplace: run.order.marketplace,
-      buyer: shownName(run.order.customerName) ?? 'Buyer', product: item ? [item.product?.parent?.name ?? item.product?.name ?? item.sku, size].filter(Boolean).join(' · ') : null, state, at: (state === 'PLANNED' || state === 'DRAFT' ? run.plannedFor : run.updatedAt)?.toISOString() ?? null,
-      words: state === 'SENT' && run.answer === 'OTHER' ? (run.answerSize ? `Wants ${run.answerSize}` : 'Wants another size') : state === 'SENT' && run.answer === 'RIGHT' ? 'Size is right' : STATE_WORDS[state], reason: run.reasonWords, answer: run.answer as RunView['answer'], answerSize: run.answerSize,
-    }
-  }
+  const inState = (...states: string[]) => counted.filter((row) => states.includes(row.state)).reduce((sum, row) => sum + row._count._all, 0)
+  const returns = await Promise.all(rules.map((rule) => (rule.kind === 'SIZE_CHECK' ? wrongSizeReturns(rule.version ? rule.id : null, rule.scope, now) : null)))
+  const runs = [...next, ...sent, ...notSent].map((run) => viewOf(run, now))
+  const waiting = runs.filter((run) => run.state === 'PLANNED' || run.state === 'DRAFT')
   return {
-    state: { mode: (settings?.automation ?? 'OFF') as AutomationMode, pausedAt: settings?.pausedAt?.toISOString() ?? null, pausedBy: settings?.pausedBy ?? null, sendYesAt: settings?.sendYesAt?.toISOString() ?? null },
-    rules: rules.map((rule): RuleView => ({
-      id: rule.id, kind: rule.kind as RuleKind, name: rule.name, isOn: rule.isOn, mode: rule.mode as RuleView['mode'], channels: rule.channels, markets: rule.markets, startsAt: rule.startsAt as RuleView['startsAt'], delayMinutes: rule.delayMinutes, scope: readScope(rule.scope), twoSizes: rule.twoSizes,
-      waitHours: rule.waitHours, onSilence: rule.onSilence as RuleView['onSilence'], skipWhen: rule.skipWhen, sendFrom: rule.sendFrom, sendTo: rule.sendTo, dailyCap: rule.dailyCap, version: rule.version,
-      numbers: { sent: countOf(sentCounts, rule.id), answered: countOf(answered, rule.id), changed: rule.kind === 'SIZE_CHECK' ? countOf(changed, rule.id) : null },
-    })),
-    runs: { next: next.map(view), sent: sent.map(view), notSent: notSent.map(view) },
+    state: {
+      mode: state.automation, pausedAt: state.pausedAt?.toISOString() ?? null, pausedBy: people.people.find((p) => p.id === state.pausedBy)?.name ?? null, sendYesAt: state.sendYesAt?.toISOString() ?? null,
+      engineHeld: engineHeld(), sendHeld: sendHeld(), aiHeld, sendingOn: (['AMAZON', 'EBAY', 'EMAIL'] as const).some(routeIsLive),
+    },
+    rules: rules.map((rule, i): RuleView => {
+      const mine = linesOfKind(lines, rule.kind).filter((line) => lineInScope(rule.scope, line))
+      const { texts, ...settings } = rule
+      return {
+        ...(settings as Omit<RuleView, 'numbers'>), numbers: { sent: countOf(asked, rule.id), answered: countOf(answered, rule.id), changed: rule.kind === 'SIZE_CHECK' ? countOf(changed, rule.id) : null },
+        ...(returns[i] ? { returns: returns[i]! } : {}), products: mine.length, covers: coversOf(rule, lines),
+        missing: mine.reduce((sum, line) => sum + MESSAGE_LANGUAGES.filter((l) => cellState(texts, { productId: null, lineId: line.id, familyId: line.familyId, type: line.type }, l) === 'MISSING').length, 0),
+      }
+    }),
+    runs: { next: waiting, sent: runs.filter((run) => run.state === 'SENT'), notSent: runs.filter((run) => run.state === 'SKIPPED' || run.state === 'REFUSED') },
+    counts: { next: inState('PLANNED', 'DRAFT'), drafts: inState('DRAFT'), sent: inState('SENT'), notSent: inState('SKIPPED', 'REFUSED') },
+    review: { isOn: !mailer?.isPaused && process.env.NEXUS_ENABLE_REVIEW_INGEST === '1', sent: reviews },
+    choices: choicesOf(lines),
   }
-}
-
-/** The own texts of one rule as they are stored: which level, which target, which languages. */
-export async function readRuleTexts(ruleId: string): Promise<{ id: string; level: string; targetId: string; texts: SavedTexts; never: boolean }[] | null> {
-  if (!(await prisma.messageRule.findFirst({ where: { id: ruleId, deletedAt: null }, select: { id: true } }))) return null
-  const rows = await prisma.messageRuleText.findMany({ where: { ruleId }, orderBy: [{ level: 'asc' }, { targetId: 'asc' }] })
-  return rows.map((row) => ({ id: row.id, level: row.level, targetId: row.targetId, texts: (row.texts ?? {}) as SavedTexts, never: row.never }))
 }

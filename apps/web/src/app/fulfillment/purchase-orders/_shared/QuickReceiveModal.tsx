@@ -124,6 +124,8 @@ export function QuickReceiveModal({
     return s + q * r.unitCostCents
   }, 0)
 
+  const [pressKey] = useState(() => crypto.randomUUID())
+
   const submit = async () => {
     setError(null)
     const payloadItems = rows
@@ -151,6 +153,8 @@ export function QuickReceiveModal({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             items: payloadItems,
+            // The same press twice, or a retry after a lost answer, books the pieces once.
+            idempotencyKey: pressKey,
             reference: reference.trim() || undefined,
             carrierCode: carrierCode.trim() || undefined,
             trackingNumber: trackingNumber.trim() || undefined,

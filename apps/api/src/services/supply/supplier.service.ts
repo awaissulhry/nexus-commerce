@@ -68,6 +68,14 @@ export function supplierFields(body: Record<string, any>): Record<string, any> {
   return data
 }
 
+/** "12,50", "12.50" and "1.250,00" as a person writes them; NaN for what reads two ways ("1.250" is 1250 or 1.25: 1.25 here, as a program writes it). */
+function typedNumber(value: unknown): number {
+  const text = String(value).replace(/[\s\u00a0]/g, '')
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(text)) return Number(text.replace(/\./g, '').replace(',', '.'))
+  if (/^\d+,\d{1,4}$/.test(text)) return Number(text.replace(',', '.'))
+  return Number(text)
+}
+
 // Whitelist + validate a SupplierProduct payload. Accepts cost as either
 // costCents (int) or costEur (human-friendly decimal). Returns the
 // sanitized partial or an { error } string.
@@ -78,7 +86,7 @@ export function sanitizeSupplierProductInput(
   if (body.supplierSku !== undefined)
     data.supplierSku = body.supplierSku ? String(body.supplierSku).trim() : null
   if (body.costEur !== undefined && body.costEur !== null && body.costEur !== '') {
-    const eur = Number(body.costEur)
+    const eur = typedNumber(body.costEur)
     if (!Number.isFinite(eur) || eur < 0) return { error: 'costEur must be a non-negative number' }
     data.costCents = Math.round(eur * 100)
   } else if (body.costCents !== undefined) {

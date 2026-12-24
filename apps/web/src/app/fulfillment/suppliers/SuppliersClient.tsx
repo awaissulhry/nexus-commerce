@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getBackendUrl } from '@/lib/backend-url'
+import { parsePriceList } from './priceList'
 import { Search, Plus, Upload, Trash2, Star, Loader2, X, Check } from 'lucide-react'
 import { DateField } from '@/design-system/components/DateField'
 import '@/design-system/styles/tokens.css'
@@ -40,9 +41,13 @@ interface CatalogRow {
 
 const API = getBackendUrl()
 
-function eur(cents: number | null): string {
-  if (cents == null) return '—'
-  return `€${(cents / 100).toFixed(2)}`
+/** A cost in the currency it is stored in: dollars never look like euro. */
+function costWords(cents: number, currencyCode: string | null): string {
+  try {
+    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currencyCode || 'EUR', currencyDisplay: 'narrowSymbol' }).format(cents / 100)
+  } catch {
+    return `${(cents / 100).toFixed(2)} ${currencyCode}`
+  }
 }
 
 export default function SuppliersClient() {
@@ -1028,7 +1033,7 @@ function CatalogRowView({
               row.costCents == null ? 'text-rose-600' : 'text-emerald-600'
             }`}
           >
-            {row.costCents == null ? 'set cost' : eur(row.costCents)}
+            {row.costCents == null ? 'set cost' : costWords(row.costCents, row.currencyCode)}
           </button>
         )}
       </td>
@@ -1070,82 +1075,6 @@ function CatalogRowView({
   )
 }
 
-interface ParsedRow {
-  sku?: string
-  supplierSku?: string
-  costEur?: string
-  costCents?: string
-  currencyCode?: string
-  moq?: string
-  casePack?: string
-  leadTimeDaysOverride?: string
-  productionTimeDaysOverride?: string
-  productionUnitsPerDayOverride?: string
-  shippingTimeDaysOverride?: string
-  isPrimary?: boolean
-}
-
-function parseCsv(text: string): ParsedRow[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim())
-  if (lines.length < 2) return []
-  const splitLine = (line: string): string[] => {
-    const out: string[] = []
-    let cur = ''
-    let inQ = false
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i]
-      if (c === '"') {
-        if (inQ && line[i + 1] === '"') {
-          cur += '"'
-          i++
-        } else inQ = !inQ
-      } else if (c === ',' && !inQ) {
-        out.push(cur)
-        cur = ''
-      } else cur += c
-    }
-    out.push(cur)
-    return out.map((s) => s.trim())
-  }
-  const headers = splitLine(lines[0]).map((h) => h.toLowerCase().replace(/\s+/g, ''))
-  const norm: Record<string, keyof ParsedRow> = {
-    sku: 'sku',
-    suppliersku: 'supplierSku',
-    cost: 'costEur',
-    costeur: 'costEur',
-    costcents: 'costCents',
-    currency: 'currencyCode',
-    currencycode: 'currencyCode',
-    moq: 'moq',
-    casepack: 'casePack',
-    leadtime: 'leadTimeDaysOverride',
-    leadtimedaysoverride: 'leadTimeDaysOverride',
-    // S2 — production + shipping time columns.
-    productiontime: 'productionTimeDaysOverride',
-    productiondays: 'productionTimeDaysOverride',
-    productionrate: 'productionUnitsPerDayOverride',
-    unitsperday: 'productionUnitsPerDayOverride',
-    shippingtime: 'shippingTimeDaysOverride',
-    shippingdays: 'shippingTimeDaysOverride',
-    primary: 'isPrimary',
-    isprimary: 'isPrimary',
-  }
-  const rows: ParsedRow[] = []
-  for (let i = 1; i < lines.length; i++) {
-    const cells = splitLine(lines[i])
-    const row: ParsedRow = {}
-    headers.forEach((h, idx) => {
-      const key = norm[h]
-      if (!key) return
-      const v = cells[idx] ?? ''
-      if (key === 'isPrimary') row.isPrimary = /^(1|true|yes|y)$/i.test(v)
-      else (row as any)[key] = v
-    })
-    if (row.sku) rows.push(row)
-  }
-  return rows
-}
-
 function ImportModal({
   supplier,
   onClose,
@@ -1158,7 +1087,7 @@ function ImportModal({
   const [text, setText] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState<any>(null)
-  const parsed = useMemo(() => parseCsv(text), [text])
+  const parsed = useMemo(() => parsePriceList(text), [text])
 
   async function submit() {
     setSubmitting(true)

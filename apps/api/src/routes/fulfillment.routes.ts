@@ -6212,6 +6212,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         const line = await receiveLineFor(prisma, row.purchaseOrderItemId)
         if (!line) continue
         const seen = row.expectedReceived == null ? line.quantityReceived : Number(row.expectedReceived)
+        // Neither the count the screen showed nor the key of the press: a second press of the same button cannot be told
+        // from a new delivery. More than is still open is refused then (it was booked twice).
+        if (row.expectedReceived == null && !body.idempotencyKey && qty > Math.max(0, line.quantityExpected - line.quantityReceived)) {
+          return reply.code(409).send({ error: 'These pieces are booked already, or more came than was ordered. Reload the page and look at what is here.', code: 'ALREADY_RECEIVED' })
+        }
         const list = byShipment.get(line.inboundShipmentId) ?? []
         list.push({ itemId: line.id, quantityReceived: seen + qty, expectedReceived: seen, ...(body.idempotencyKey ? { idempotencyKey: `${body.idempotencyKey}:${row.purchaseOrderItemId}` } : {}) })
         byShipment.set(line.inboundShipmentId, list)
@@ -6223,7 +6228,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       }
       // The paperwork of this delivery lands on the shipment(s) it was received on, without overwriting what is there.
       for (const shipmentId of byShipment.keys()) {
-        const current = await prisma.inboundShipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { arrivedAt: true, carrierCode: true, trackingNumber: true, notes: true } })
+        const current = await prisma.inboundShipment.findUniqueOrThrow({ where: { id: shipmentId }, select: { arrivedAt: true, carrierCode: true, trackingNumber: true, notes: true, reference: true } })
         await prisma.inboundShipment.update({
           where: { id: shipmentId },
           data: {
@@ -6231,6 +6236,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
             ...(!current.carrierCode && body.carrierCode?.trim() ? { carrierCode: body.carrierCode.trim() } : {}),
             ...(!current.trackingNumber && body.trackingNumber?.trim() ? { trackingNumber: body.trackingNumber.trim() } : {}),
             ...(!current.notes && body.notes?.trim() ? { notes: body.notes.trim() } : {}),
+            // The paper's number takes the place of the words Nexus wrote itself, never of what a person wrote.
+            ...(body.reference?.trim() && (!current.reference || current.reference.startsWith('Expected from ')) ? { reference: body.reference.trim().slice(0, 200) } : {}),
           },
         })
       }

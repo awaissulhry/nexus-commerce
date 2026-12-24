@@ -41,6 +41,7 @@ import { DateField } from '@/design-system/components/DateField'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
 import { mayReseed, type SaveGate } from './po-autosave'
+import { CostInput } from './CostInput'
 import { formatCurrency } from './po-lens'
 import { useDraft, useSaveQueue } from './use-po-autosave'
 
@@ -108,14 +109,6 @@ function rowsFromServerItems(items: POItemInput[]): POItemInput[] {
 
 function isEditableStatus(status: string): boolean {
   return status === 'DRAFT' || status === 'REVIEW'
-}
-
-function parseCentsField(value: string): number {
-  const normalized = value.replace(',', '.').trim()
-  if (!normalized) return 0
-  const n = parseFloat(normalized)
-  if (!Number.isFinite(n) || n < 0) return 0
-  return Math.round(n * 100)
 }
 
 // ── Main component ────────────────────────────────────────────────
@@ -662,13 +655,10 @@ function EditableLineRow({
         )}
       </td>
       <td className="px-3 py-2 text-right align-top">
-        <input
-          type="text"
-          inputMode="decimal"
-          value={(row.unitCostCents / 100).toFixed(2)}
-          onChange={(e) =>
-            onUpdate({ unitCostCents: parseCentsField(e.target.value) })
-          }
+        <CostInput
+          label={`Unit cost of ${row.sku || 'this line'}`}
+          cents={row.unitCostCents}
+          onCents={(unitCostCents) => onUpdate({ unitCostCents })}
           className="w-full h-8 px-2 text-base text-right tabular-nums border border-default dark:border-slate-700 rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
         />
       </td>

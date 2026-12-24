@@ -13,7 +13,7 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify'
-import { parseInsightsFilters } from '../services/insights/index.js'
+import { insightsFilters } from '../services/insights/index.js'
 import { computeInsightsSummary } from '../services/insights/insights-summary.service.js'
 import { computeInsightsBreakdown } from '../services/insights/insights-breakdown.service.js'
 import { computeTopSKUs } from '../services/insights/insights-top-skus.service.js'
@@ -64,7 +64,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       const summary = await computeInsightsSummary(filters)
       return summary
@@ -80,7 +80,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       return await computeInsightsBreakdown(filters)
     } catch (err) {
@@ -97,7 +97,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
         'Cache-Control',
         'private, max-age=30, stale-while-revalidate=60',
       )
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       const limit = Math.min(50, Math.max(1, Number(request.query.limit ?? 10)))
       try {
         return { rows: await computeTopSKUs(filters, limit) }
@@ -112,7 +112,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/sales',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeSalesReport(filters)
         if (request.query.format === 'csv') {
@@ -140,7 +140,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/profit',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeProfitReport(filters)
         if (request.query.format === 'csv') {
@@ -168,7 +168,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/advertising',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeAdvertisingReport(filters)
         if (request.query.format === 'csv') {
@@ -196,7 +196,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/products',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeProductReport(filters)
         if (request.query.format === 'csv') {
@@ -224,7 +224,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/customers',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeCustomerReport(filters)
         if (request.query.format === 'csv') {
@@ -252,7 +252,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/inventory',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeInventoryReport(filters)
         if (request.query.format === 'csv') {
@@ -280,7 +280,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/fiscal',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeFiscalReport(filters)
         if (request.query.format === 'csv') {
@@ -309,7 +309,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
     '/insights/brief',
     async (request, reply) => {
       reply.header('Cache-Control', 'private, max-age=300')
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       const language = request.query.language === 'en' ? 'en' : 'it'
       try {
         return await computeExecutiveBrief(filters, { language })
@@ -324,7 +324,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/forecast',
     async (request, reply) => {
-      const filters = parseInsightsFilters(request)
+      const filters = await insightsFilters(request)
       try {
         const report = await computeForecastReport(filters)
         if (request.query.format === 'csv') {
@@ -354,7 +354,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       return await computeAnomalies(filters)
     } catch (err) {
@@ -369,7 +369,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       'Cache-Control',
       'private, max-age=30, stale-while-revalidate=60',
     )
-    const filters = parseInsightsFilters(request)
+    const filters = await insightsFilters(request)
     try {
       return await computeWhatChanged(filters)
     } catch (err) {

@@ -49,7 +49,7 @@ test('mapReasonToEbay: buyer asked → BUYER_ASKED_CANCEL', () => {
 test('mapReasonToEbay: the words of the cancel window and of a person', () => {
   assert(__test.mapReasonToEbay('The buyer asked to cancel') === 'BUYER_ASKED_CANCEL')
   assert(__test.mapReasonToEbay('Customer changed their mind') === 'BUYER_ASKED_CANCEL')
-  assert(__test.mapReasonToEbay('Wrong address') === 'BUYER_CANCEL_OR_ADDRESS_ISSUE')
+  assert(__test.mapReasonToEbay('Wrong address') === 'ADDRESS_ISSUES')
 })
 
 test('mapReasonToEbay: no reason, or an unknown one, is never "out of stock"', () => {
@@ -66,7 +66,7 @@ test('cancelOnAmazon dryRun returns ok mock with null ackRef', async () => {
 })
 
 test('cancelOnEbay dryRun returns ok mock', async () => {
-  const r = await cancelOnEbay('27-12345-67890', 'Buyer asked', 'fake-conn')
+  const r = await cancelOnEbay('27-12345-67890', 'Buyer asked', 'fake-conn', 'fake-order')
   assert(r.ok === true)
   assert(r.dryRun === true)
   assert(r.channel === 'EBAY')

@@ -74,6 +74,7 @@ import {
   type WorkflowTransition,
 } from './_shared/po-lens'
 import { PoLiveSyncChip } from './_shared/PoLiveSyncChip'
+import { oneResult } from './_shared/buyingModel'
 import { CreatePoModal } from './_shared/CreatePoModal'
 import { SpendSummaryTile } from './_shared/SpendSummaryTile'
 import { SupplierScorecardDrawer } from './_shared/SupplierScorecardDrawer'
@@ -631,7 +632,7 @@ export default function PurchaseOrdersClient() {
   const [bulkTxBusy, setBulkTxBusy] = useState<WorkflowTransition | null>(null)
   const [bulkTxResult, setBulkTxResult] = useState<{
     transition: string
-    succeeded: Array<{ poId: string; poNumber: string; fromStatus: string; toStatus: string; ackUrl?: string }>
+    succeeded: Array<{ poId: string; poNumber: string; fromStatus: string; toStatus: string; ackUrl?: string; mail?: string }>
     skipped: Array<{ poId: string; reason: string }>
     failed: Array<{ poId: string; error: string }>
     total: number
@@ -681,10 +682,10 @@ export default function PurchaseOrdersClient() {
             body: JSON.stringify({ transition, reason }),
           },
         )
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
-          throw new Error(body.error ?? `HTTP ${res.status}`)
-        }
+        const body = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
+        // One press sent the order: say what became of the mail, and keep the link in reach.
+        if (transition === 'send') setBulkTxResult(oneResult(transition, body))
         await fetchPos()
       } catch (err) {
         setActionError(err instanceof Error ? err.message : String(err))
@@ -1244,7 +1245,7 @@ function BulkTransitionSummary({
 }: {
   result: {
     transition: string
-    succeeded: Array<{ poId: string; poNumber: string; fromStatus: string; toStatus: string; ackUrl?: string }>
+    succeeded: Array<{ poId: string; poNumber: string; fromStatus: string; toStatus: string; ackUrl?: string; mail?: string }>
     skipped: Array<{ poId: string; reason: string }>
     failed: Array<{ poId: string; error: string }>
     total: number
@@ -1284,6 +1285,7 @@ function BulkTransitionSummary({
                   {r.poNumber}{' '}
                   <span className="text-slate-500 dark:text-slate-400 font-sans">
                     {r.fromStatus} → {r.toStatus}
+                    {r.mail ? ` · ${r.mail}` : ''}
                   </span>
                   {r.ackUrl && (
                     <a

@@ -14,6 +14,7 @@ interface PublicItem {
 }
 
 interface PublicView {
+  state: 'ask' | 'approved' | 'declined' | 'closed' | 'expired'
   poNumber: string
   status: string
   currencyCode: string
@@ -62,13 +63,8 @@ export default function PoApproveClient({ token }: { token: string }) {
       const data = (await res.json()) as PublicView
       setPo(data)
       // Pre-existing outcomes: PO already left REVIEW.
-      if (data.status === 'APPROVED') setOutcome('approved')
-      if (data.status === 'DRAFT' || data.status === 'CANCELLED') {
-        // Could be either declined-via-this-link or operator-side. We
-        // only assert "declined" via this link when the status went
-        // back to DRAFT; CANCELLED is an operator action.
-        setOutcome(data.status === 'DRAFT' ? 'declined' : null)
-      }
+      setOutcome(data.state === 'approved' ? 'approved' : data.state === 'declined' ? 'declined' : null)
+      if (data.state === 'closed') setLoadError('This order was cancelled or changed in the meantime. There is nothing to approve.')
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : String(err))
     } finally {

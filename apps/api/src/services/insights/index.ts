@@ -12,38 +12,14 @@
  * helpers (sales, profit, ads, …) here without bloating individual
  * route files.
  *
- * ─────────────────────────────────────────────────────────────────
- * DA-RT.7 — Order status semantic policy (canonical)
- * ─────────────────────────────────────────────────────────────────
- * Decision matrix for whether CANCELLED + PENDING + €0 orders count
- * toward each report. Apply consistently — divergence creates
- * cross-page disagreement (the symptom that prompted DA-RT-series).
- *
- *   Surface                       CANCELLED  PENDING  €0+units
- *   ────────────────────────────  ─────────  ───────  ─────────
- *   Global Snapshot tile (MS.6)   INCLUDE    INCLUDE  ESTIMATE  ← matches Amazon Seller Central "Sales" tile
- *   /insights/sales               INCLUDE    INCLUDE  ESTIMATE  ← same semantic as snapshot
- *   /insights/profit              EXCLUDE    INCLUDE  EXCLUDE   ← profit is realized; no revenue on €0 cancelled
- *   /insights/fiscal (IVA)        EXCLUDE    INCLUDE  WARN      ← regulatory: VAT on completed sales only
- *   DailySalesAggregate (F.1)     EXCLUDE    INCLUDE  APPORTION ← forecast/replenishment source of truth
- *   /orders workspace             EXCLUDE    INCLUDE  INCLUDE   ← operator "actionable" filter (OX.17)
- *   sales-reconciliation banner   INCLUDE    INCLUDE  WARN      ← matches snapshot tile for parity check
- *
- * "ESTIMATE" = surface fills in via ChannelListing.price-based
- * estimate (DA-RT.1 helper). Flagged with `*` annotation.
- * "WARN" = report includes the count + estimated value as a
- * separate metadata field but DOES NOT add into core totals — operator
- * resolves before downstream action (filing, reconciling).
- * "APPORTION" = Order.totalPrice apportioned by quantity share when
- * item prices are €0 (DA-RT.2 CTE logic).
- *
- * When in doubt: COMMENT the choice at the `where:` clause site.
- * Surfaces that diverge from this matrix need an explicit reason in
- * the comment + a follow-up to align, OR formal exemption added
- * here.
+ * WHAT COUNTS AS A SALE, A REFUND AND PROFIT is written once, in services/numbers (definition.ts, refunds.ts, numbers.ts),
+ * and every report here reads it from there (book.ts). Until 24 December 2026 each report had its own rule, and seven
+ * pages gave seven sums.
  */
 
 import type { FastifyRequest } from 'fastify'
+import { zonedMidnight, zonedStartOfDay } from '../dashboard/zoned-time.js'
+import { businessPlace } from '../numbers/period.js'
 
 export type InsightsWindow =
   | 'today'
@@ -65,44 +41,11 @@ export interface InsightsFilters {
   channels: string[]
   markets: string[]
   brands: string[]
+  /** The time zone of the business; absent = Italian time. */
+  timeZone?: string
 }
 
 const OPERATOR_TIMEZONE = 'Europe/Rome'
-
-function zonedMidnight(
-  y: number,
-  m: number,
-  d: number,
-  timeZone: string,
-): Date {
-  const probe = new Date(Date.UTC(y, m, d, 12, 0, 0))
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour12: false,
-    hour: '2-digit',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(probe)
-  const find = (t: string) =>
-    Number(parts.find((p) => p.type === t)?.value ?? 0)
-  const hour = find('hour')
-  // Compute zone offset in hours at noon UTC on this date (target zone
-  // hour vs UTC's 12). For midnight, simply subtract `hour` from probe.
-  const offsetHours = 12 - hour
-  return new Date(probe.getTime() - offsetHours * 3600_000)
-}
-
-function zonedStartOfDay(at: Date, timeZone: string): Date {
-  const ymd = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at)
-  const [y, m, d] = ymd.split('-').map(Number)
-  return zonedMidnight(y!, (m ?? 1) - 1, d!, timeZone)
-}
 
 /** I8 — extract Europe/Rome calendar Y/M/D from a Date.
  *  Used by addZonedDays to perform calendar arithmetic instead of
@@ -165,11 +108,12 @@ export function resolveWindowRange(filters: InsightsFilters): {
   from: Date
   to: Date
 } {
+  const timeZone = filters.timeZone ?? OPERATOR_TIMEZONE
   const now = new Date()
-  const today = zonedStartOfDay(now, OPERATOR_TIMEZONE)
+  const today = zonedStartOfDay(now, timeZone)
   // I8 — `to` = first instant of *tomorrow* in Rome (exclusive upper bound).
   // Computed via calendar addition so DST transitions don't shift it by 1h.
-  const endOfWindow = addZonedDays(today, 1, OPERATOR_TIMEZONE)
+  const endOfWindow = addZonedDays(today, 1, timeZone)
   switch (filters.window) {
     case 'today':
       return { from: today, to: endOfWindow }
@@ -177,38 +121,38 @@ export function resolveWindowRange(filters: InsightsFilters): {
       // I8 — calendar-day arithmetic. Spring-forward Sunday is still
       // a calendar day even though it's only 23 wall-clock hours.
       return {
-        from: addZonedDays(today, -6, OPERATOR_TIMEZONE),
+        from: addZonedDays(today, -6, timeZone),
         to: endOfWindow,
       }
     case '30d':
       return {
-        from: addZonedDays(today, -29, OPERATOR_TIMEZONE),
+        from: addZonedDays(today, -29, timeZone),
         to: endOfWindow,
       }
     case '90d':
       return {
-        from: addZonedDays(today, -89, OPERATOR_TIMEZONE),
+        from: addZonedDays(today, -89, timeZone),
         to: endOfWindow,
       }
     case 'mtd': {
-      const { y, m } = zonedYMD(now, OPERATOR_TIMEZONE)
+      const { y, m } = zonedYMD(now, timeZone)
       return {
-        from: zonedMidnight(y, m, 1, OPERATOR_TIMEZONE),
+        from: zonedMidnight(y, m, 1, timeZone),
         to: endOfWindow,
       }
     }
     case 'qtd': {
-      const { y, m } = zonedYMD(now, OPERATOR_TIMEZONE)
+      const { y, m } = zonedYMD(now, timeZone)
       const quarterStartMonth = Math.floor(m / 3) * 3
       return {
-        from: zonedMidnight(y, quarterStartMonth, 1, OPERATOR_TIMEZONE),
+        from: zonedMidnight(y, quarterStartMonth, 1, timeZone),
         to: endOfWindow,
       }
     }
     case 'ytd': {
-      const { y } = zonedYMD(now, OPERATOR_TIMEZONE)
+      const { y } = zonedYMD(now, timeZone)
       return {
-        from: zonedMidnight(y, 0, 1, OPERATOR_TIMEZONE),
+        from: zonedMidnight(y, 0, 1, timeZone),
         to: endOfWindow,
       }
     }
@@ -216,7 +160,7 @@ export function resolveWindowRange(filters: InsightsFilters): {
       // I8 — `filters.from`/`filters.to` arrive pre-parsed by parseInsightsFilters
       // using parseZonedDateInput, so YYYY-MM-DD strings get the operator's
       // local midnight rather than UTC midnight.
-      const from = filters.from ?? addZonedDays(today, -29, OPERATOR_TIMEZONE)
+      const from = filters.from ?? addZonedDays(today, -29, timeZone)
       const to = filters.to ?? endOfWindow
       return { from, to }
     }
@@ -236,9 +180,14 @@ export function resolveCompareRange(
   current: { from: Date; to: Date },
 ): { from: Date; to: Date } | null {
   if (filters.compare === 'none') return null
+  const timeZone = filters.timeZone ?? OPERATOR_TIMEZONE
   // I8 — span measured in calendar days (Rome) so we can shift via
   // addZonedDays and preserve day alignment across DST.
-  const spanDays = Math.max(1, zonedDayCount(current.from, current.to, OPERATOR_TIMEZONE))
+  const spanDays = Math.max(1, zonedDayCount(current.from, current.to, timeZone))
+  // Today is not over: the last day of the other side ends at the same time of the day.
+  const now = Date.now()
+  const left = now >= current.from.getTime() && now < current.to.getTime() ? current.to.getTime() - now : 0
+  const sameTimeOfDay = (range: { from: Date; to: Date }) => ({ from: range.from, to: new Date(range.to.getTime() - left) })
   const shiftDays: Partial<Record<InsightsCompare, number>> = {
     dod: 1,
     wow: 7,
@@ -246,20 +195,22 @@ export function resolveCompareRange(
     yoy: 365,
   }
   if (filters.compare === 'prev') {
-    return {
-      from: addZonedDays(current.from, -spanDays, OPERATOR_TIMEZONE),
+    return sameTimeOfDay({
+      from: addZonedDays(current.from, -spanDays, timeZone),
       to: current.from,
-    }
+    })
   }
   const shift = shiftDays[filters.compare] ?? spanDays
-  return {
-    from: addZonedDays(current.from, -shift, OPERATOR_TIMEZONE),
-    to: addZonedDays(current.to, -shift, OPERATOR_TIMEZONE),
-  }
+  return sameTimeOfDay({
+    from: addZonedDays(current.from, -shift, timeZone),
+    to: addZonedDays(current.to, -shift, timeZone),
+  })
 }
 
+/** `from` and `to` are the first and the last day, both in: "1 May to 31 May" holds all of 31 May. */
 export function parseInsightsFilters(
-  req: FastifyRequest,
+  req: Pick<FastifyRequest, 'query'>,
+  timeZone: string = OPERATOR_TIMEZONE,
 ): InsightsFilters {
   const q = (req.query ?? {}) as Record<string, string | undefined>
   const window = (q.window ?? '30d') as InsightsWindow
@@ -280,8 +231,9 @@ export function parseInsightsFilters(
     // I8 — YYYY-MM-DD interpreted as Europe/Rome midnight (operator-local).
     // `new Date('2026-05-21')` would land at UTC midnight = 02:00 Rome (CEST)
     // and silently exclude the first two hours of the day.
-    from: q.from ? parseZonedDateInput(q.from, OPERATOR_TIMEZONE) : null,
-    to: q.to ? parseZonedDateInput(q.to, OPERATOR_TIMEZONE) : null,
+    from: q.from ? parseZonedDateInput(q.from, timeZone) : null,
+    to: q.to ? afterLastDay(q.to, timeZone) : null,
+    timeZone,
     compare: [
       'prev',
       'dod',
@@ -296,6 +248,17 @@ export function parseInsightsFilters(
     markets: (q.markets ?? '').split(',').filter(Boolean),
     brands: (q.brands ?? '').split(',').filter(Boolean),
   }
+}
+
+/** The first moment after the last day; a full time stamp is taken as it is. */
+function afterLastDay(value: string, timeZone: string): Date | null {
+  const day = parseZonedDateInput(value, timeZone)
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(value) ? addZonedDays(day, 1, timeZone) : day
+}
+
+/** What a route reads: the filters, with the days in the time zone of the business. */
+export async function insightsFilters(req: Pick<FastifyRequest, 'query'>): Promise<InsightsFilters> {
+  return parseInsightsFilters(req, (await businessPlace()).timeZone)
 }
 
 export function deltaPct(current: number, previous: number): number | null {
