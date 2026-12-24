@@ -7,7 +7,6 @@ import type {
   ImpactItem,
   Milestone,
   MilestoneStatus,
-  NewLineInput,
   Order,
   OrderLine,
   OrderSnapshot,
@@ -161,22 +160,9 @@ export interface DraftLine {
   pieces?: number
 }
 
-export const newKey = (styleId: string, colourwayId: string): string => `new:${styleId}:${colourwayId}`
-
 const sizedOf = (line: Pick<DraftLine, 'sizes'>): number => Object.values(line.sizes).reduce((sum, value) => sum + (value > 0 ? value : 0), 0)
 /** A line's pieces: its sizes', or (owr-s2-ov2b) its pieces typed while its sizes follow when that is more. */
 export const piecesOf = (line: Pick<DraftLine, 'sizes' | 'pieces'>): number => Math.max(sizedOf(line), line.pieces ?? 0)
-
-/** Draft lines grouped by style, in the order the first line of each style appears. */
-export function draftGroups(lines: readonly DraftLine[]): { styleId: string; lines: DraftLine[] }[] {
-  const groups: { styleId: string; lines: DraftLine[] }[] = []
-  for (const line of lines) {
-    const group = groups.find((entry) => entry.styleId === line.styleId)
-    if (group) group.lines.push(line)
-    else groups.push({ styleId: line.styleId, lines: [line] })
-  }
-  return groups
-}
 
 export interface LineNames {
   style: string
@@ -211,11 +197,6 @@ export function draftGrid(lines: readonly DraftLine[], style: StyleDetail | null
   const value: Record<string, Record<string, number>> = {}
   for (const line of editable) value[line.key] = { ...line.sizes }
   return { sizes: keys.map((key) => ({ key, label: labels.get(key) ?? key })), colours, value }
-}
-
-/** A grid's change back into the draft (only the rows the grid holds). */
-export function withCells(lines: readonly DraftLine[], next: Readonly<Record<string, Readonly<Record<string, number>>>>): DraftLine[] {
-  return lines.map((line) => (next[line.key] ? { ...line, sizes: Object.fromEntries(Object.entries(next[line.key]!).filter(([, value]) => value > 0)) } : line))
 }
 
 const sizeInputs = (line: Pick<DraftLine, 'sizes'>) =>
@@ -261,19 +242,6 @@ export function changeOf(line: DraftLine, order: Pick<Order, 'lines'> | null): D
   if (Object.keys(textOf(line, own)).length > 0) return 'changed' // F-OP-109
   if (line.price.trim() !== '' && parsePrice(line.price) !== null && Number(parsePrice(line.price)) !== Number(own.unitPrice ?? 'NaN')) return 'changed'
   return null
-}
-
-/**
- * What a typed order sends: its lines with pieces (an empty price: the customer's list price). owr-s2-ov2b: a line whose pieces are more
- * than its sizes' goes with them (`pieces`): its sizes follow (the server asks "Line N: sizes come later" with a reason).
- */
-export function manualLines(lines: readonly DraftLine[]): NewLineInput[] {
-  return lines
-    .filter((line) => piecesOf(line) > 0)
-    .map((line) => {
-      const price = parsePrice(line.price)
-      return { styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizeInputs(line), ...(price !== null ? { unitPrice: price } : {}), ...(line.options?.length ? { options: line.options } : {}), ...(piecesOf(line) > sizedOf(line) ? { pieces: piecesOf(line) } : {}) }
-    })
 }
 
 // ── F-OP-107 (B2; 10-order-page §4.2; review R-16): the floors of each cell — what shipped, what is cut, what work orders make ──

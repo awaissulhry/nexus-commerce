@@ -11,9 +11,7 @@ import { LinesTab } from './view/LinesTab'
 // ---- F-OO-124: the Close / Reopen dialogs drawn with one line asked ----
 import { dialogLinesOf, type OrderRecordModel, type RecordDialog } from './record-model'
 import { CloseLinesDialog, ReopenLinesDialog } from './view/DailyDialogs'
-import { COMPOSER_EMPTY } from './record-model'
 import { useOverviewActs } from './use-overview-acts'
-import { LinesEditor, type LinesEditorModel } from './view/LinesEditor'
 // ---- F-OO-144: Requested by customer's small dialog — ONE amendment (no lines since ol-s1, the new date, the version) ----
 import { requestedBodyOf, requestedHeld, requestedProblem } from './record-model'
 import { RequestedDateDialog } from './view/RequestedDateDialog'
@@ -156,13 +154,6 @@ describe('F-OL-05: the doors land on a box of the Lines table — the old "Chang
     expect(hook).toContain("if (row) goTo(row.lineId, box === 'price' && can.price ? 'price:factory' : 'pieces')")
     expect(readFileSync(new URL('./view/LinesTab.tsx', import.meta.url), 'utf8')).toContain('if (row) door.current.goTo(row.id, place.cell)')
     expect(readFileSync(new URL('./use-overview-acts.ts', import.meta.url), 'utf8')).not.toContain('onLineChange')
-  })
-
-  it('the typed New order keeps today\'s editor (no anchor, no edit mode of its own)', () => {
-    const value = forRole(order('IN_PRODUCTION'), 'sales')
-    const editor: LinesEditorModel = { mode: 'new', lines: [], order: value, styles: {}, composer: COMPOSER_EMPTY, price: false, currency: 'EUR', priceBasis: 'NET', busy: false }
-    expect(render(createElement(LinesEditor, { model: editor }), 'en')).not.toContain('amend-style-')
-    expect(readFileSync(new URL('./view/LinesEditor.tsx', import.meta.url), 'utf8')).not.toMatch(/amendStyleAnchorOf|LineActs|onRemove|onText/)
   })
 })
 // ---- end F-OL-05

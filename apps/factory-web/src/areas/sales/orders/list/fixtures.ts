@@ -2,9 +2,9 @@ import { createElement, useMemo, useRef, useState, type ReactNode } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { BOARD_LANES } from '../api'
 import { DEMO_COMPANIES } from '../../../../shell/design-data'
-import { at, BOARD, canOf, forRole, inShell, LIST_ROWS, OPEN_ROWS, PARTY, PARTY_ROWS, PREFIX, TODAY, type Role } from '../_demo/fixtures'
+import { at, BOARD, canOf, forRole, inShell, LIST_ROWS, OPEN_ROWS, PREFIX, TODAY, type Role } from '../_demo/fixtures'
 import type { Lane } from '../model'
-import type { NewOrderDialogModel, OrdersListModel } from './list-model'
+import type { OrdersListModel } from './list-model'
 import { OrdersListView } from './view/OrdersListView'
 import { LIST_MARGINS } from './margin/fixtures'
 // ---- B-W2b-323 (orders in depth on screen) ----
@@ -63,21 +63,6 @@ const base = (role: Role, over: Partial<OrdersListModel> = {}): ListCase => ({
 })
 
 const board = (role: Role, over: Partial<OrdersListModel> = {}): ListCase => base(role, { layout: 'board', lanes: lanesOf(role), ...over })
-
-const newOrder = (over: Partial<NewOrderDialogModel> = {}): NewOrderDialogModel => ({
-  companies: DEMO_COMPANIES.slice(0, 1),
-  companyId: DEMO_COMPANIES[0].id,
-  results: PARTY_ROWS,
-  searchProblem: null,
-  party: null,
-  partyProblem: null,
-  contactId: '',
-  customerRef: '',
-  number: 'SO-2026-0089',
-  // B-TH-221: the one pointer — a written request goes to Incoming's New request.
-  incomingHref: `${PREFIX}/sales/incoming?new=1`,
-  ...over,
-})
 
 function OrdersDesign({ model }: { model: ListCase }) {
   const view = createElement(OrdersListView, { model: model.list })
@@ -216,11 +201,6 @@ export const designScreen = defineDesignScreen<ListCase>({
     { id: 'board-one-state', label: 'Board with In production pressed: that lane only', model: board('sales', { rows: 'IN_PRODUCTION', lanes: lanesOf('sales').filter((lane) => lane.status === 'IN_PRODUCTION') }) },
     { id: 'notice', label: 'A notice above the list', model: base('sales', { notice: { tone: 'danger', words: { key: 'problem.read.unavailable' } } }) },
     // ---- B-W2a-50 ---------------------------------------------------------------------------------------------------------
-    { id: 'new-order', label: 'od-w2.3 · Sales · the typed catalogue order (?new=1, "Type a catalogue order now" on the draft start): search the customer', model: base('sales', { newOrder: newOrder() }), note: 'od-w2.3: the list’s New order (c) opens the ONE draft order’s start (SCR-038-draft); this typed window is the fast lane for a catalogue repeat order, opened from the start’s one link. A request to answer first goes to Incoming’s New request.' },
-    { id: 'new-order-picked', label: 'W2a · Sales · New order: the customer picked, the orders contact chosen, the number it will get', model: base('sales', { newOrder: newOrder({ party: PARTY, contactId: PARTY.contacts[0]!.id, customerRef: 'PO-ESEMPIO-89' }) }) },
-    { id: 'new-order-blocked', label: 'W2a · Sales · New order: a blocked customer (Create held with the reason)', model: base('sales', { newOrder: newOrder({ party: { ...PARTY, status: 'BLOCKED' } }) }) },
-    { id: 'new-order-companies', label: 'W2a · Owner · New order: two selling companies; no number series yet', model: base('owner', { newOrder: newOrder({ companies: DEMO_COMPANIES, number: null }) }) },
-    { id: 'new-order-searching', label: 'W2a · Sales · New order: searching customers', model: base('sales', { newOrder: newOrder({ results: null, number: undefined }) }) },
     { id: 'new-order-held', label: 'W2a · Finance · New order held: taking orders is the sales right', model: base('finance') },
     { id: 'board-live', label: 'W2a · Owner · Board by state (follows live; Board in a new tab); a ready order offers Create shipment', model: board('owner'), note: 'Board in a new tab opens ?view=board: left open on a second screen it reads its lanes again on every change.' },
     // ---- B-W2a-72: Margin % (as estimated now; costing.view + the margin grain) ----

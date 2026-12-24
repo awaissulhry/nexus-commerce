@@ -209,21 +209,12 @@ describe('F-CP-102: Clear all goes back to the host\'s default view', () => {
 })
 // ---- end F-CP-102
 
-// ---- the New order window of the sheet: the customer page has none (its button makes the customer's draft) -------------------------
+// ---- New order beside the sheet: the ONE draft order's start (the customer page presses its own) ----------------------------------
 describe('New order beside the sheet', () => {
-  it('an old ?new=1 opens no window on the customer page, where any customer could be picked; elsewhere it opens as before', () => {
-    expect(draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA }, keep: ['tab'] }, `party=${ALPHA}&tab=work&new=1`).model.newOrder).toBeNull()
-    expect(draw({ basePath: '/sales/orders' }, `party=${BETA}&new=1`).model.newOrder).toMatchObject({ party: null })
-  })
-
-  it('the window asks the customer and its button says "Add the lines" (draft stays the portal\'s word)', () => {
-    const window = readFileSync(new URL('./view/NewOrderDialog.tsx', import.meta.url), 'utf8')
-    expect(window).toContain("t('newOrder.addLines')")
-    for (const locale of ['en', 'it'] as const) {
-      const catalogue = JSON.parse(readFileSync(new URL(`../../../../../messages/${locale}/orders.json`, import.meta.url), 'utf8')) as { newOrder: Record<string, unknown> }
-      expect(catalogue.newOrder.addLines, locale).toBe(locale === 'en' ? 'Add the lines' : 'Aggiungi le righe')
-      expect(catalogue.newOrder.create, `${locale}: the old words are gone`).toBeUndefined()
-    }
+  it('goes to the start of a new order, and no window of the sheet types one; an old ?new=1 opens nothing', () => {
+    draw({ basePath: '/sales/orders' }, `party=${BETA}&new=1`).actions.onNewOrder?.()
+    expect(nav.pushed.at(-1)).toMatch(/\/sales\/orders\/new$/)
+    expect(draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA }, keep: ['tab'] }, `party=${ALPHA}&tab=work&new=1`).model).not.toHaveProperty('newOrder')
   })
 
   // F-CW-102 (customer Work tab; lead settles S9, S20): on the EMPTY state the button is drawn only for a person who may take
@@ -234,7 +225,7 @@ describe('New order beside the sheet', () => {
     expect(view).toContain('(hostEmpty.newOrder && model.can.manage) || hostEmpty.link ? (')
     expect(view).toContain('{hostEmpty.newOrder && model.can.manage && (')
     expect(view).not.toContain(') : hostEmpty.newOrder ? (')
-    expect(view).toContain("heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNewOrder?.(true)}")
+    expect(view).toContain("heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNewOrder?.()}")
   })
 })
 // ---- end F-CP-104

@@ -1138,56 +1138,6 @@
     "shipToFollows": "To follow",
     "hiddenByBrand": "Hidden by the customer"
   },
-  "editor": {
-    "add": {
-      "title": "Add a style",
-      "style": "Style",
-      "styleHint": "Type its code or name, pick it, then the colours to add: their rows open in its grid.",
-      "placeholder": "Search styles",
-      "searching": "Searching styles…",
-      "none": "No style matches.",
-      "found_one": "{count} style",
-      "found_other": "{count} styles",
-      "estimate": "Draft costs only",
-      "noCost": "No cost sheet yet",
-      "change": "Choose another style",
-      "colours": "Colours to add",
-      "go_one": "Add {count} colour",
-      "go_other": "Add {count} colours"
-    },
-    "held": {
-      "style": "Pick a style first",
-      "colour": "Pick at least one colour"
-    },
-    "empty": {
-      "title": "No lines yet",
-      "new": "Add a style above, pick its colours and type the pieces per size."
-    },
-    "gridCaption": "Pieces of {style} by colour and size",
-    "pricesOf": "Prices of {style}",
-    "priceOf": "Unit price of {colour}",
-    "toFollow": "Sizes to follow",
-    "toFollowPieces": "Pieces of {colour}: their sizes follow",
-    "priceKept": "As accepted",
-    "priceList": "List: {price}",
-    "priceListUnknown": "Customer's list price",
-    "col": {
-      "change": "Change"
-    },
-    "change": {
-      "added": "Added",
-      "removed": "Removed",
-      "changed": "Changed",
-      "none": "Unchanged",
-      "empty": "Type its sizes"
-    },
-    "styleReading": "Reading the style…",
-    "styleUnread": "The style could not be read: only its sizes on the order",
-    "lockedLabel": "Lines kept as they are",
-    "lockedClosed_one": "{colour}: closed short ({count} piece): reopen it first to change it",
-    "lockedClosed_other": "{colour}: closed short ({count} pieces): reopen it first to change it",
-    "lockedMtm": "{colour}: a made-to-measure unit, kept as it is"
-  },
   "issue": {
     "state": "The order does not take this change in its state now.",
     "lines": "A line that work orders make, closed short, or that a shipment or invoice names cannot be removed: close it short or lower its sizes instead.",
@@ -1436,44 +1386,7 @@
     "noSnapshot": "The frozen snapshot is not available: the sizes come from the change itself."
   },
   "newOrder": {
-    "title": "New order",
-    "body": "Typed by the office (for example an order by phone or e-mail). Its lines are typed next; nothing is saved until Confirm order.",
-    "writtenRequest": "Not a firm order yet, but a request to answer first (an e-mail, a letter, a call)? Write it in Incoming: it is answered there and becomes the quote or the order.",
-    "writtenRequestLink": "New request in Incoming",
-    "company": "Selling company",
-    "customer": "Customer",
-    "customerHint": "Name, code, VAT number or tax code.",
-    "customerPlaceholder": "Search customers",
-    "searching": "Searching customers…",
-    "none": "No customer matches.",
-    "found_one": "{count} customer",
-    "found_other": "{count} customers",
-    "viesWarning": "VIES not valid",
-    "change": "Choose another customer",
-    "code": "Code",
-    "taxMode": "Tax mode",
-    "noTax": "No tax details yet: the prices are without VAT, and VAT comes with the invoice.",
     "terms": "Payment terms",
-    "termsNone": "The customer's default",
-    "warnings_one": "One thing is still missing on the customer’s record",
-    "warnings_other": "{count} things are still missing on the customer’s record",
-    "contact": "Contact",
-    "contactHint": "The orders contact is picked when there is one.",
-    "contactDefault": "The customer's default",
-    "noEmail": "no e-mail",
-    "customerRef": "Customer's order number",
-    "customerRefHint": "Their order number, printed on the documents.",
-    "numberLoading": "Reading the next number…",
-    "numberUnknown": "The number is given when the order is confirmed.",
-    "number": "It will get number {number} (unless another order takes it first).",
-    "numberDrawn": "It will get a number like {number}: the last digits are drawn at random when you save.",
-    "addLines": "Add the lines",
-    "partyStatus": {
-      "PROSPECT": "a prospect",
-      "ACTIVE": "active",
-      "BLOCKED": "blocked",
-      "ARCHIVED": "archived"
-    },
     "taxModes": {
       "IT_B2B": "Italian business",
       "IT_B2C": "Italian consumer",
@@ -1482,52 +1395,8 @@
       "EXTRA_EU": "Outside the EU",
       "none": "No tax details yet"
     },
-    "held": {
-      "customer": "Pick a customer first",
-      "party": "This customer is {status}: no order is taken from them",
-      "lines": "Add a line with at least one piece",
-      "pricing": "Pricing the order first",
-      "previewFailed": "The order could not be priced: try again",
-      "problems": "Fix what the summary lists first",
-      "made": "The order is made: retry its files, or open it."
-    },
     "pageTitle": "New order",
-    "reading": "Reading the customer…",
-    "state": {
-      "missing": {
-        "title": "No customer chosen",
-        "body": "Start a new order from the orders list: the dialog asks the customer first."
-      },
-      "error": {
-        "title": "The customer could not be read"
-      }
-    },
-    "startAgain": "Start a new order",
-    "discard": "Discard",
-    "confirm": "Confirm order",
-    "draft": "Not saved yet",
-    "contactIs": "Contact: {name}",
-    "nothingSaved": "Nothing is saved until Confirm order: the lines stay in this tab, even if it reloads. Confirm makes the order confirmed at once, with its deposit request.",
-    "details": "Dates and note",
-    "requested": "Requested by the customer",
-    "requestedHint": "Today or later; empty: none.",
-    "promise": "Promise date",
-    "promiseHint": "Today or later; empty: given later.",
-    "note": "Office note",
-    "noteHint": "Staff only; never printed.",
-    "pricing": "Pricing…",
-    "depositValue": "{pct} · {amount}",
-    "scheduleLater": "The steps show once the order is priced.",
-    "problems_one": "{count} thing stops the order",
-    "problems_other": "{count} things stop the order",
-    "problem": {
-      "past": "A date is today or later."
-    },
-    "discardAsk": {
-      "title": "Discard this new order?",
-      "body": "What you typed is lost: the lines ({lines}), the dates and the note. Nothing was saved yet.",
-      "keep": "Keep typing"
-    }
+    "promise": "Promise date"
   },
   "portal": {
     "forbidden": "You may not preview this customer's portal.",
@@ -2267,9 +2136,6 @@
       "state": "The shipment could not be recorded",
       "failed": "The shipment could not be recorded: try again"
     }
-  },
-  "priced": {
-    "fromList": "Priced from {customer}'s price list"
   },
   "priceCheck": {
     "EQUAL": "Equal",

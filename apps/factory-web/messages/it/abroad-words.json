@@ -20,10 +20,6 @@
       "TD24": "Fattura differita",
       "TD05": "Nota di debito"
     },
-    "newOrder": {
-      "customerHint": "Nome, codice o numero fiscale.",
-      "noTax": "Ancora nessun dato fiscale: i prezzi sono senza imposta, che arriva con la fattura."
-    },
     "priceCheck": {
       "col": {
         "value": "Senza imposta"
