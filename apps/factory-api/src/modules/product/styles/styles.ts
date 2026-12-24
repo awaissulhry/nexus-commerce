@@ -394,7 +394,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const checks: CheckResult[] = [...(!frozenSizes ? [] : onlyMoreSizes(current, next, changed) ? [sizeAdded(current, next)] : [{ code: 'SIZES_FROZEN', words: SIZES_FROZEN, overridable: true }]), ...(rule ? [rule] : [])]
       // A product whose pieces are out there does not stop being protective by an edit: the right for declarations, and a reason that is kept.
       // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
-      const protection = changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId }, current.protectionSaid ? current.ppeCategory : 'CATEGORY_II', next.ppeCategory) : null
+      const protection = changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid }, next.ppeCategory) : null
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)

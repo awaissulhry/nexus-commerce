@@ -12,7 +12,7 @@ import { migratedDatabase, type MigratedDatabase } from './testing/database'
  * not protective by silence, ordered or not, and those of which somebody said it. A replay from zero meets none.
  */
 
-const GUARDS = fileURLToPath(new URL('../prisma/migrations/202612291901_style_protection_said_guards/migration.sql', import.meta.url))
+const GUARDS = fileURLToPath(new URL('../prisma/migrations/202612301001_style_protection_said_guards/migration.sql', import.meta.url))
 
 let db: MigratedDatabase
 let factory: FactoryDatabase

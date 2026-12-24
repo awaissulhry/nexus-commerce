@@ -1,11 +1,12 @@
 import type { CheckResult } from '../../core/overrides'
-import { protectionCheck, PROTECTION_GOES } from './protection'
+import { answerCheck, ridingWear } from './protection'
 import type { PpeCategory } from './rules'
 
 /**
  * "Does it protect the rider?", said for one product or for many in one press. Yes: it stays kept as category II, and its standard, class
- * and certificate are asked where they are needed. No: it is not protective. Once a piece of it was ordered, made or sold, "no" is a
- * declaration (./protection): the right for the declarations of conformity, and a reason that is kept.
+ * and certificate are asked where they are needed. No: it is not protective. Once a piece of it was ordered, made or sold (what came from the
+ * shop was), and for riding clothing in any case, "no" is a declaration (./protection): the right for the declarations of conformity, and a
+ * reason that is kept.
  */
 
 /** Products of one press at most. */
@@ -14,6 +15,7 @@ export const SAY_PROTECTION_MAX = 200
 export interface SayRow {
   readonly id: string
   readonly name: string
+  readonly productType: string
   readonly ppeCategory: PpeCategory
   readonly protectionSaid: boolean
   /** Not archived. */
@@ -22,11 +24,11 @@ export interface SayRow {
   readonly mayEdit: boolean
   /** This person holds the right for the declarations of its company. */
   readonly mayDeclare: boolean
-  /** A piece of it was ordered, made or sold. */
+  /** A piece of it was ordered, made or sold, here or in the shop it came from. */
   readonly outThere: boolean
 }
 
-/** Why a product keeps waiting: somebody said it already · it is archived · this person may not edit it · a piece is out there, and this person keeps no declarations. */
+/** Why a product keeps waiting: somebody said it already · it is archived · this person may not edit it · "no" is a declaration, and this person keeps none. */
 export const SAY_LEFT = ['SAID', 'ARCHIVED', 'EDIT', 'DECLARATIONS'] as const
 export type SayLeft = (typeof SAY_LEFT)[number]
 
@@ -37,27 +39,21 @@ export interface SayPlan<Row extends SayRow> {
   readonly check: CheckResult | null
 }
 
-const NAMED = 3
-const listed = (names: readonly string[], more: (count: number) => string): string => (names.length <= NAMED ? names.join(', ') : `${names.slice(0, NAMED).join(', ')} ${more(names.length - NAMED)}`)
-
-function outThereCheck(names: readonly string[]): CheckResult {
-  const en = `Pieces are ordered, made or sold already: ${listed(names, (count) => `and ${count} more`)}. From now on none of them counts as protective: not in a return, not in the warehouse, not after an accident. Write how you know it.`
-  const it = `Ci sono già capi ordinati, fatti o venduti: ${listed(names, (count) => `e altri ${count}`)}. Da ora nessuno di loro vale come protettivo: né in un reso, né in magazzino, né dopo un incidente. Scrivi come lo sai.`
-  return { code: PROTECTION_GOES, words: en, said: { en, it }, overridable: true }
-}
-
 export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: boolean): SayPlan<Row> {
+  const declares = (row: Row): boolean => !protects && (row.outThere || ridingWear(row.productType))
   const because = (row: Row): SayLeft | null =>
-    row.protectionSaid ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : !protects && row.outThere && !row.mayDeclare ? 'DECLARATIONS' : null
+    row.protectionSaid ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : declares(row) && !row.mayDeclare ? 'DECLARATIONS' : null
   const left = rows.flatMap((row) => {
     const why = because(row)
     return why ? [{ row, because: why }] : []
   })
   const say = rows.filter((row) => because(row) === null)
-  const out = protects ? [] : say.filter((row) => row.outThere)
+  const held = left.filter((entry) => entry.because === 'DECLARATIONS').map((entry) => entry.row)
+  const check = (rows: readonly Row[], mayDeclare: boolean): CheckResult =>
+    answerCheck({ out: rows.filter((row) => row.outThere).map((row) => row.name), riding: rows.filter((row) => !row.outThere).map((row) => row.name), lost: 'ALL', mayDeclare })
+  const asked = say.filter(declares)
   // Nothing of it goes on, and only for want of the right for the declarations: said as that stop, not as an answer that did nothing.
-  const stopped = say.length === 0 && left.some((entry) => entry.because === 'DECLARATIONS')
-  return { say, left, check: stopped ? protectionCheck('ALL', false) : out.length > 0 ? outThereCheck(out.map((row) => row.name)) : null }
+  return { say, left, check: say.length === 0 && held.length > 0 ? check(held, false) : asked.length > 0 ? check(asked, true) : null }
 }
 
 /** "Undo": the answer goes, the question is open again, as it was. A "yes" to a product already in work does not go back to "not protective": that is said, with a reason. */

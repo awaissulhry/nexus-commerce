@@ -5,10 +5,10 @@ import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/pe
 import { maySayBack, sayPlan, type SayLeft } from '@nexus/factory-domain/product/styles/say-protection'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { command, type CommandCaller, type CommandTools } from '../../../core/command'
-import { actorOf } from '../../../core/context'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
+import { actorOf, type RequestContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
-import { mayDesign, mayManage } from '../drafts/may-edit'
+import { mayDesign, mayManage, type DraftState } from '../drafts/may-edit'
 import { mayWrite } from '../materials/store'
 import { madeOrSold } from './protection'
 import { contextOf } from './store'
@@ -25,7 +25,7 @@ import { styleWall } from './styles'
 
 export const SAY_PROTECTION = 'product.styles.sayProtection'
 
-const COLUMNS = { id: true, code: true, name: true, companyId: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
+const COLUMNS = { id: true, code: true, name: true, companyId: true, productType: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
 
 async function lockedStyles(tools: CommandTools, ids: readonly string[]) {
   const { tx, context } = tools
@@ -34,6 +34,15 @@ async function lockedStyles(tools: CommandTools, ids: readonly string[]) {
   if (rows.length < ids.length) throw new NotFoundError('Style not found.')
   return rows
 }
+
+/** The state of each product's newest version (who only designs writes while that is a draft). */
+async function newestOf(tx: CommandTx, styles: readonly { readonly id: string }[]): Promise<ReadonlyMap<string, DraftState>> {
+  const rows = await tx.styleRevision.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { styleId: true, status: true }, orderBy: { revision: 'asc' } })
+  return new Map(rows.map((row) => [row.styleId, row.status]))
+}
+/** Who may edit the product answers for it, and takes the answer back. */
+const mayAnswer = (context: RequestContext, style: { readonly companyId: string | null }, newest: DraftState | undefined): boolean =>
+  mayManage(context, style.companyId) || (mayDesign(context, style.companyId) && designerMayWrite(newest ?? null))
 
 export interface SayBody {
   readonly styleIds: readonly string[]
@@ -54,13 +63,13 @@ export async function sayProtection(caller: CommandCaller, body: SayBody, idempo
   const { result } = await command(caller, { name: SAY_PROTECTION, idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const styles = await lockedStyles(tools, [...new Set(body.styleIds)])
-    const newest = new Map<string, string>()
-    for (const row of await tx.styleRevision.findMany({ where: { styleId: { in: styles.map((style) => style.id) } }, select: { styleId: true, status: true }, orderBy: { revision: 'asc' } })) newest.set(row.styleId, row.status)
-    const rows = []
-    for (const style of styles) {
-      const mayEdit = mayManage(context, style.companyId) || (mayDesign(context, style.companyId) && designerMayWrite((newest.get(style.id) ?? null) as Parameters<typeof designerMayWrite>[0]))
-      rows.push({ ...style, open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: !body.protects && !style.protectionSaid && (await madeOrSold(tx, style.id)) })
-    }
+    const newest = await newestOf(tx, styles)
+    // "Yes" takes nothing away: only a "no" asks what is out there.
+    const out = body.protects ? new Set<string>() : await madeOrSold(tx, styles.filter((style) => !style.protectionSaid).map((style) => style.id))
+    const rows = styles.map((style) => {
+      const mayEdit = mayAnswer(context, style, newest.get(style.id))
+      return { ...style, open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: out.has(style.id) }
+    })
     const plan = sayPlan(rows, body.protects)
     if (plan.say.length === 0 && plan.left.every((entry) => entry.because === 'EDIT')) throw new ForbiddenError('Who may edit the product says if it protects its rider.')
     await passChecks(tools, plan.check ? [plan.check] : [], body.override)
@@ -90,13 +99,16 @@ export async function sayProtectionBack(caller: CommandCaller, body: SayBackBody
     if (context.audience !== 'office') throw new ForbiddenError()
     const asked = new Map(body.styles.map((entry) => [entry.id, entry.version]))
     const styles = await lockedStyles(tools, [...asked.keys()])
-    const answers = await tx.auditLog.findMany({ where: { action: SAY_PROTECTION, recordType: 'Style', recordId: { in: styles.map((style) => style.id) }, actorId: context.actorId }, select: { recordId: true, before: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
-    const beforeOf = new Map(answers.map((row) => [row.recordId, (row.before as { ppeCategory?: PpeCategory } | null)?.ppeCategory ?? null]))
+    const answers = await tx.auditLog.findMany({ where: { action: SAY_PROTECTION, recordType: 'Style', recordId: { in: styles.map((style) => style.id) } }, select: { recordId: true, before: true, actorId: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
+    // The LAST answer of each product counts, whoever gave it: only one's own is taken back.
+    const last = new Map(answers.map((row) => [row.recordId, row]))
+    const beforeOf = new Map([...last].map(([id, row]) => [id, row.actorId === context.actorId ? ((row.before as { ppeCategory?: PpeCategory } | null)?.ppeCategory ?? null) : null]))
+    const newest = await newestOf(tx, styles)
     const open: typeof styles = []
     const kept: typeof styles = []
     for (const style of styles) {
       const before = beforeOf.get(style.id) ?? null
-      const back = before !== null && style.protectionSaid && style.version === asked.get(style.id) && maySayBack({ ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass }, before)
+      const back = before !== null && mayAnswer(context, style, newest.get(style.id)) && style.protectionSaid && style.version === asked.get(style.id) && maySayBack({ ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass }, before)
       ;(back ? open : kept).push(style)
     }
     if (open.length === 0) throw new ConflictError('It was changed since: answer it again on the product’s page.')

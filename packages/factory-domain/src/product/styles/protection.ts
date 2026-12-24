@@ -39,3 +39,24 @@ export function protectionCheck(lost: ProtectionLost, mayDeclare: boolean): Chec
   const said = mayDeclare ? { en: `${OUT_THERE.en}. ${LOST[lost].en}`, it: `${OUT_THERE.it}. ${LOST[lost].it}` } : { en: `${OUT_THERE.en}: ${NO_RIGHT[lost].en}`, it: `${OUT_THERE.it}: ${NO_RIGHT[lost].it}` }
   return { code: PROTECTION_GOES, words: said.en, said, overridable: mayDeclare }
 }
+
+/** Riding clothing: it usually protects, so "it does not" is always a declaration, also before the first piece. */
+export const ridingWear = (productType: string): boolean => productType !== 'OTHER'
+
+const NAMED = 3
+const listed = (names: readonly string[], more: (count: number) => string): string => (names.length <= NAMED ? names.join(', ') : `${names.slice(0, NAMED).join(', ')} ${more(names.length - NAMED)}`)
+
+/**
+ * The first answer of products nobody spoke about yet, where it takes something away: what is out there already (`out`), and riding clothing
+ * (`riding`), each by name. The same right and the same kept reason as for a product that was protective.
+ */
+export function answerCheck(facts: { readonly out: readonly string[]; readonly riding: readonly string[]; readonly lost: ProtectionLost; readonly mayDeclare: boolean }): CheckResult {
+  const about = {
+    en: [...(facts.out.length > 0 ? [`Pieces are ordered, made or sold already: ${listed(facts.out, (count) => `and ${count} more`)}.`] : []), ...(facts.riding.length > 0 ? [`Riding clothing usually protects: ${listed(facts.riding, (count) => `and ${count} more`)}.`] : [])].join(' '),
+    it: [...(facts.out.length > 0 ? [`Ci sono già capi ordinati, fatti o venduti: ${listed(facts.out, (count) => `e altri ${count}`)}.`] : []), ...(facts.riding.length > 0 ? [`L’abbigliamento da moto di solito protegge: ${listed(facts.riding, (count) => `e altri ${count}`)}.`] : [])].join(' '),
+  }
+  const said = facts.mayDeclare
+    ? { en: `${about.en} ${LOST[facts.lost].en} Write how you know it.`, it: `${about.it} ${LOST[facts.lost].it} Scrivi come lo sai.` }
+    : { en: `${about.en} Only a person who keeps the declarations of conformity gives this answer.`, it: `${about.it} Questa risposta la dà solo chi tiene le dichiarazioni di conformità.` }
+  return { code: PROTECTION_GOES, words: said.en, said, overridable: facts.mayDeclare }
+}

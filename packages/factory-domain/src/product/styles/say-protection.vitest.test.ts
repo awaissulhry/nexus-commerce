@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { maySayBack, sayPlan, type SayRow } from './say-protection'
 
-const row = (name: string, over: Partial<SayRow> = {}): SayRow => ({ id: name, name, ppeCategory: 'CATEGORY_II', protectionSaid: false, open: true, mayEdit: true, mayDeclare: false, outThere: false, ...over })
+const row = (name: string, over: Partial<SayRow> = {}): SayRow => ({ id: name, name, productType: 'OTHER', ppeCategory: 'CATEGORY_II', protectionSaid: false, open: true, mayEdit: true, mayDeclare: false, outThere: false, ...over })
 
 describe('"does it protect the rider?" for many in one press', () => {
   it('answers for what waits, and names what stays open and why', () => {
@@ -20,6 +20,17 @@ describe('"does it protect the rider?" for many in one press', () => {
     expect(sayPlan([row('Tee', { outThere: true })], false)).toMatchObject({ say: [], check: { code: 'PROTECTION_GOES', overridable: false } })
     // "Yes" never asks a reason.
     expect(sayPlan([...sold, row('Belt 2', { outThere: true })], true)).toMatchObject({ left: [], check: null })
+  })
+
+  it('riding clothing is a declaration in any case, also before its first piece; "yes" asks nobody', () => {
+    const jacket = row('Jacket', { productType: 'JACKET' })
+    expect(sayPlan([row('Tee'), jacket], false)).toMatchObject({ say: [{ name: 'Tee' }], left: [{ row: { name: 'Jacket' }, because: 'DECLARATIONS' }], check: null })
+    expect(sayPlan([jacket], false)).toMatchObject({ say: [], check: { code: 'PROTECTION_GOES', overridable: false, said: { en: expect.stringContaining('Jacket. Only a person who keeps the declarations'), it: expect.stringContaining('dichiarazioni') } } })
+    const plan = sayPlan([row('Tee'), { ...jacket, mayDeclare: true }, row('Cap', { outThere: true, mayDeclare: true })], false)
+    expect(plan.say).toHaveLength(3)
+    expect(plan.check!.said!.en).toMatch(/^Pieces are ordered, made or sold already: Cap\. Riding clothing usually protects: Jacket\. .* Write how you know it\.$/)
+    for (const productType of ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST']) expect(sayPlan([row('x', { productType })], false).check, productType).toMatchObject({ overridable: false })
+    expect(sayPlan([jacket], true)).toMatchObject({ left: [], check: null })
   })
 
   it('"Undo" opens the question again; it never makes a protective one "not protective"', () => {

@@ -287,7 +287,7 @@ async function recordOf(db: Reader, file: FileRow, actor: Actor, now: Date) {
       signed: signed ? { id: signed.id, revision: signed.revision, signedAt: signed.signedAt ? toUtcIso(signed.signedAt) : null } : null,
       draft: draft ? { id: draft.id, revision: draft.revision } : null,
     },
-    completeProblems: file.status === 'OPEN' ? completeProblems({ status: file.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style?.ppeCategory ?? 'NOT_PPE', certificateId: file.certificateId }) : [],
+    completeProblems: file.status === 'OPEN' ? completeProblems({ status: file.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style?.ppeCategory ?? 'NOT_PPE', protectionSaid: style?.protectionSaid ?? true, certificateId: file.certificateId }) : [],
     asOf: toUtcIso(now),
   }
 }
@@ -513,7 +513,7 @@ export async function completeFile(caller: CommandCaller, fileId: string, body: 
         const before = await lockedFile(tx, context, fileId)
         const style = await readStyle(tx, before.styleId)
         const items = await readItems(tx, [fileId])
-        const problems = completeProblems({ status: before.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: categorySaid(style), certificateId: before.certificateId })
+        const problems = completeProblems({ status: before.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid, certificateId: before.certificateId })
         if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : `Technical file ${before.number} is not complete yet: ${problems.length} things are open.`, problems)
         const row = await tx.technicalFile.update({ where: { id: fileId }, data: { status: 'COMPLETE', completedAt: now, completedById: context.actorId, updatedAt: now }, select: FILE_SELECT })
         audit({ recordType: 'TechnicalFile', recordId: fileId, companyId: row.companyId, before: { status: before.status }, after: { status: 'COMPLETE' } })

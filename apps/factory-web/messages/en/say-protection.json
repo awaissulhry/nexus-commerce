@@ -17,7 +17,7 @@
     "SAID": "Answered already: {names}.",
     "ARCHIVED": "Archived, so left as they are: {names}.",
     "EDIT": "You may not edit: {names}.",
-    "DECLARATIONS": "Pieces are out there already, so who keeps the declarations of conformity answers: {names}."
+    "DECLARATIONS": "Who keeps the declarations of conformity answers for: {names}."
   },
   "undone_one": "The question is open again.",
   "undone_other": "The {count} questions are open again.",
@@ -39,8 +39,8 @@
     "no_one": "It does not protect",
     "no_other": "These {count} do not protect",
     "tickFirst": "Tick a product first",
-    "work_one": "{count} of them was ordered or made before. If it protects, its pieces wait for a certificate; if it does not, write how you know it.",
-    "work_other": "{count} of them were ordered or made before. If they protect, their pieces wait for a certificate; if they do not, write how you know it.",
-    "began": "ordered or made before"
+    "began": "ordered or made before",
+    "declare_one": "{count} of them is riding clothing, or was ordered or made before. Only a person who keeps the declarations of conformity can say that it does not protect, with a reason.",
+    "declare_other": "{count} of them are riding clothing, or were ordered or made before. Only a person who keeps the declarations of conformity can say that they do not protect, with a reason."
   }
 }

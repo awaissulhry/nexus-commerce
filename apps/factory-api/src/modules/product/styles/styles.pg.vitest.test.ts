@@ -777,6 +777,27 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     expect(kept[0]!.row).toMatchObject({ before: { ppeCategory: 'NOT_PPE', protectionSaid: false }, after: { ppeCategory: 'NOT_PPE', protectionSaid: true } })
     expect(JSON.stringify(kept[0]!.row)).toContain(reason)
 
+    // Riding clothing, and what came from the shop (its pieces were sold there): a declaration too, before the first piece here.
+    const jacket = (await ok('editor', 'POST', '/product/styles', { code: 'ASK-04', name: 'ASK-04 (made up)', productType: 'JACKET', sizeScaleId: scale!.id, sizes: [] }, 201)).style as Json
+    const shop = await silent('ASK-05')
+    await admin(`INSERT INTO "AuditLog" (id, "tenantId", at, audience, "actorId", "requestId", action, "recordType", "recordId", after) SELECT gen_random_uuid(), "tenantId", now(), (enum_range(NULL::"AuditAudience"))[1], gen_random_uuid(), 'made-up', 'product.styles.commerceImport', 'Style', id, '{}' FROM "Style" WHERE id = $1`, [shop.id])
+    const later = await silent('ASK-06')
+    const mixed = await say('editor', [jacket.id, shop.id, later.id], false)
+    expect(body(mixed)).toMatchObject({ said: [{ code: 'ASK-06' }], left: [{ code: 'ASK-04', because: 'DECLARATIONS' }, { code: 'ASK-05', because: 'DECLARATIONS' }] })
+    // The same on the product's own page.
+    expect(((await refused('editor', 'PATCH', `/product/styles/${jacket.id}`, { version: jacket.version, ppeCategory: 'NOT_PPE' }, 409)).issues as Json[]).map((issue) => issue.path)).toEqual(['check/PROTECTION_GOES'])
+    expect(((await refused('editor', 'PATCH', `/product/styles/${jacket.id}`, { version: jacket.version, ppeCategory: 'NOT_PPE', productType: 'OTHER' }, 409)).issues as Json[]).map((issue) => issue.path)).toContain('check/PROTECTION_GOES')
+    expect(body(await say('declarer', [jacket.id, shop.id], false, { override: { reason, codes: ['PROTECTION_GOES'] } }))).toMatchObject({ said: [{ code: 'ASK-04' }, { code: 'ASK-05' }], left: [] })
+
+    // The last answer is another person's: it is not taken back with one's own Undo.
+    SESSIONS.other = { ...(SESSIONS.editor as Extract<SessionContext, { audience: 'office' }>), actorId: newId() }
+    const mine = body(mixed).said[0] as Json
+    await ok('editor', 'POST', '/product/styles/say-protection/undo', { styles: [{ id: mine.id, version: mine.version }] })
+    const theirs = body(await say('other', [later.id], true)).said[0] as Json
+    expect((await refused('editor', 'POST', '/product/styles/say-protection/undo', { styles: [{ id: theirs.id, version: theirs.version }] }, 409)).code).toBe('conflict')
+    expect((await ok('other', 'POST', '/product/styles/say-protection/undo', { styles: [{ id: theirs.id, version: theirs.version }] })).open).toMatchObject([{ code: 'ASK-06' }])
+    await say('editor', [later.id], false)
+
     // Yes: it stays kept as it was, and nobody is asked again.
     expect(body(await say('editor', [cap.id], true))).toMatchObject({ said: [{ code: 'ASK-03' }], left: [] })
     expect((await ok('editor', 'GET', `/product/styles/${cap.id}`)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: true })

@@ -214,6 +214,7 @@
     "openPoints": "Prima ogni punto va verificato o segnato come non applicabile.",
     "openPointsList_one": "{count} punto ancora aperto: {points}. Verificalo o segnalo come non applicabile.",
     "openPointsList_other": "{count} punti ancora aperti: {points}. Verificali o segnali come non applicabili.",
+    "notSaid": "Nessuno ha ancora detto se il prodotto protegge chi lo indossa: dillo prima sulla sua pagina.",
     "certificateNeeded": "Un capo di categoria II o III richiede il certificato che sostiene: indicalo con Modifica.",
     "notComplete": "Si riapre solo un fascicolo completo.",
     "reviewed": "È già verificato.",

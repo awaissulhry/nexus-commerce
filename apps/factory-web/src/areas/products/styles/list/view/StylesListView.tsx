@@ -245,7 +245,7 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
       )}
       {/* "Does it protect the rider?", one answer for the ticked products nobody spoke about yet. */}
       {notSaid.length > 0 && actions?.onProtection && (
-        <Button size="sm" aria-label={t('list.bulk.protection', { count: notSaid.length })} heldReason={notSaid.length > SAY_PROTECTION_MAX ? t('list.bulk.protectionMany', { max: SAY_PROTECTION_MAX }) : null} onClick={() => actions.onProtection?.(notSaid.map((row) => ({ id: row.id, code: row.code, name: row.name, began: row.ppeCategory === 'NOT_PPE' })))}>
+        <Button size="sm" aria-label={t('list.bulk.protection', { count: notSaid.length })} heldReason={notSaid.length > SAY_PROTECTION_MAX ? t('list.bulk.protectionMany', { max: SAY_PROTECTION_MAX }) : null} onClick={() => actions.onProtection?.(notSaid.map((row) => ({ id: row.id, code: row.code, name: row.name, began: row.ppeCategory === 'NOT_PPE', riding: row.productType !== 'OTHER' })))}>
           <ShieldCheck size={13} aria-hidden /> <SelectionLabel>{t('list.bulk.protection', { count: notSaid.length })}</SelectionLabel>
         </Button>
       )}

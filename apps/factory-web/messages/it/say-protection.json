@@ -17,7 +17,7 @@
     "SAID": "Già risposto: {names}.",
     "ARCHIVED": "Archiviati, quindi restano come sono: {names}.",
     "EDIT": "Non puoi modificare: {names}.",
-    "DECLARATIONS": "Ci sono già capi in giro, quindi risponde chi tiene le dichiarazioni di conformità: {names}."
+    "DECLARATIONS": "Risponde chi tiene le dichiarazioni di conformità per: {names}."
   },
   "undone_one": "La domanda è di nuovo aperta.",
   "undone_other": "Le {count} domande sono di nuovo aperte.",
@@ -39,8 +39,8 @@
     "no_one": "Non protegge",
     "no_other": "Questi {count} non proteggono",
     "tickFirst": "Prima metti una spunta",
-    "work_one": "{count} di loro è già stato ordinato o fatto. Se protegge, i suoi capi aspettano un certificato; se non protegge, scrivi come lo sai.",
-    "work_other": "{count} di loro sono già stati ordinati o fatti. Se proteggono, i loro capi aspettano un certificato; se non proteggono, scrivi come lo sai.",
-    "began": "già ordinato o fatto"
+    "began": "già ordinato o fatto",
+    "declare_one": "{count} di loro è abbigliamento da moto, o è già stato ordinato o fatto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo.",
+    "declare_other": "{count} di loro sono abbigliamento da moto, o sono già stati ordinati o fatti. Solo chi tiene le dichiarazioni di conformità può dire che non proteggono, con un motivo."
   }
 }

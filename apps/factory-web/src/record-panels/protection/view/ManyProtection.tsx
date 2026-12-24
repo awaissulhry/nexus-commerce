@@ -12,8 +12,10 @@ export interface AskedProduct {
   readonly id: string
   readonly code: string
   readonly name: string
-  /** Ordered or made before anybody was asked: "no" wants a reason, "yes" its certificate. */
+  /** Ordered or made before anybody was asked. */
   readonly began: boolean
+  /** Riding clothing. For both a "no" is a declaration: its right, and a reason. */
+  readonly riding: boolean
 }
 export interface ManyProtectionModel {
   readonly products: readonly AskedProduct[]
@@ -32,7 +34,7 @@ export function ManyProtection({ model, actions }: { readonly model: ManyProtect
   const t = useT(SAY_PROTECTION_NS)
   const { products, ticked, busy, problem } = model
   const count = products.filter((product) => ticked.has(product.id)).length
-  const began = products.filter((product) => product.began && ticked.has(product.id)).length
+  const declared = products.filter((product) => (product.began || product.riding) && ticked.has(product.id)).length
   const held = busy ? t('busy') : count === 0 ? t('many.tickFirst') : null
   return (
     <Modal
@@ -62,7 +64,7 @@ export function ManyProtection({ model, actions }: { readonly model: ManyProtect
             </li>
           ))}
         </ul>
-        {began > 0 ? <Banner tone="info" title={t('many.work', { count: began })} /> : null}
+        {declared > 0 ? <Banner tone="info" title={t('many.declare', { count: declared })} /> : null}
         {problem ? <Banner tone="danger" title={problem} /> : null}
       </div>
     </Modal>
