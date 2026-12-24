@@ -46,11 +46,35 @@ Never `dc down -v`: it deletes the database and every file.
 
 ## Update to a new build
 1. Take the tag `sha-<commit>` from the "Factory images" run of that commit on GitHub.
-2. Put it in `FACTORY_IMAGE_TAG` of the settings file.
-3. `dc pull`, then `dc up -d`.
+2. On this machine, in a terminal, when nobody works in the factory:
 
-`migrate` runs the new migrations first, then the programs start again on the new images. Going back to the old tag
-works only when the new build added no migration: a migration does not undo itself.
+       bash update.sh sha-0123456789
+
+`update.sh` (beside this file) finds the running factory by itself. It downloads the new build, copies the live database
+into a folder that only you can read, and REHEARSES the new migrations on that copy in a throwaway PostgreSQL: it counts
+the rows before and after and measures the time. Until then the live factory is only read. Then it asks you to type YES,
+stops the programs, makes the last copy and reads it once to its end, starts the new build and waits until the API and
+the web are healthy. Ctrl-C is safe at every moment: it starts the old programs again, or says the way back.
+
+The first time, it adds three lines to the programs' secrets file: the keys that let phones ring for alarms. A file that
+has them already is not touched.
+
+From then on the factory runs with the compose file `compose.running.yml` beside the settings file: use that one in `dc`.
+
+Each update leaves a folder `update-…` beside the settings file, with a copy of the database and of the secrets file.
+Delete it when all is well for a week.
+
+Going back, to the old build AND the data from before the update:
+
+    bash update.sh back FOLDER        # the folder that the update named
+
+What people did since then is not in it, and what the factory sent since then (mails, invoices to the tax office) it can
+send AGAIN: look at these lists first. The data of until now is not deleted: it is kept as another database in the same
+PostgreSQL, and the script says its name and its size. The stored files and Redis stay as they are.
+
+By hand, without the rehearsal: put the tag in `FACTORY_IMAGE_TAG` of the settings file, then `dc pull`, then `dc up -d`.
+`migrate` runs the new migrations first, then the programs start again on the new images. The old tag alone brings you
+back only when the new build added no migration: a migration does not undo itself.
 
 ## After the machine restarts
 Docker starts the database, Redis and the programs again by itself (`restart: unless-stopped`), once Docker runs.
