@@ -28,7 +28,7 @@ export const ASKABLE: Record<string, readonly string[]> = {
   [P.bulkOperations]: [P.bulkOperations, F.productsView], [P.syncLogs]: [P.syncLogs], [P.performance]: [P.performance], [P.settings]: [P.settings, F.settingsView],
 }
 
-const isAskable = (right: unknown): right is string => typeof right === 'string' && Object.hasOwn(ASKABLE, right)
+const isAskable = (right: unknown): right is string => typeof right === 'string' && Object.prototype.hasOwnProperty.call(ASKABLE, right)
 
 const ASKED = 'right.asked'
 const ANSWERED = 'right.answered'

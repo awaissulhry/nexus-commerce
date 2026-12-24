@@ -168,6 +168,24 @@ describe('one question before money leaves', () => {
     expect((await shop.row(id)).refunds[0].currencyCode).toBe('GBP')
   })
 
+  it('🔴 a typed amount is never more than what is left, also when the channel sent no total', async () => {
+    const typed = async (id: string, itemId: string, cents: number) => (await post(`/${id}/pay-question`, { pieces: [{ itemId, cents }] }, null)).body as PayQuestion
+    // No total: the lines say what was paid at most.
+    const a = await jacketReturn('EBAY', {}, { totalPrice: '0.00' })
+    await post(`/${a.id}/check`, oneGrade(a.itemId, 'NEW'))
+    expect(await typed(a.id, a.itemId, 25000)).toMatchObject({ held: null, now: 10000, paid: 10000, left: 0, warn: expect.stringContaining('Only €100.00 is left') })
+    expect(await post(`/${a.id}/pay`, { pieces: [{ itemId: a.itemId, cents: 25000 }], expect: 25000 })).toMatchObject({ status: 409, body: { code: 'AMOUNT_CHANGED', now: 10000 } })
+    // Past the question, by the door of every refund (issue-refund.service.ts, under the lock of the order).
+    for (const more of [{}, { skipChannelPush: true }]) expect(await http.send('POST', `/fulfillment/returns/${a.id}/refund`, { refundCents: 10001, ...more })).toMatchObject({ status: 400, body: { code: 'OVER_REFUNDABLE', refundableCents: 10000 } })
+    expect(await post(`/${a.id}/paid`, { cents: 10001 })).toMatchObject({ status: 400, body: { code: 'OVER_REFUNDABLE' } })
+    // Neither a total nor a price: nothing can go back, and it says why.
+    const b = await jacketReturn('EBAY', {}, { totalPrice: '0.00', items: { create: [{ id: 'no-price', sku: 'TEST-JACKET-M', productId: 'jacket-M', quantity: 1, price: '0.00' }] } }, { orderItemId: 'no-price' })
+    await post(`/${b.id}/check`, oneGrade(b.itemId, 'NEW'))
+    expect(await typed(b.id, b.itemId, 500)).toMatchObject({ held: expect.stringContaining('no total'), paid: null })
+    expect(await http.send('POST', `/fulfillment/returns/${b.id}/refund`, { refundCents: 1 })).toMatchObject({ status: 400, body: { code: 'NO_TOTAL' } })
+    expect(ebay.sent).toEqual([])
+  })
+
   it('🔴 Amazon: Nexus pays nothing there; "I have paid it" is a person\'s word until Amazon shows it', async () => {
     const { id, itemId } = await jacketReturn('AMAZON', {}, { fulfillmentMethod: 'MFN' })
     await post(`/${id}/check`, oneGrade(itemId, 'GOOD'))

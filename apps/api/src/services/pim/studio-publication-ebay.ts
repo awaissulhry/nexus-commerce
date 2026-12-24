@@ -110,10 +110,12 @@ export function ebayLiveStock(item: Record<string, unknown>): EbayLiveStock {
   const variations: EbayLiveStock['variations'] = []
   for (const entry of ebayXmlList(ebayXmlObject(item.Variations).Variation).map(ebayXmlObject)) {
     const sku = ebayXmlText(entry.SKU)?.trim(), quantity = count(entry.Quantity)
-    if (sku && quantity != null) variations.push({ sku, quantity, sold: count(ebayXmlObject(entry.SellingStatus).QuantitySold) ?? 0 })
+    const sold = count(ebayXmlObject(entry.SellingStatus).QuantitySold)
+    // Without the sold count the total says nothing about what is left: that size has no known stock, and the Full update stops.
+    if (sku && quantity != null && sold != null) variations.push({ sku, quantity, sold })
   }
-  const quantity = count(item.Quantity)
-  return { item: quantity == null ? null : { quantity, sold: count(ebayXmlObject(item.SellingStatus).QuantitySold) ?? 0 }, variations }
+  const quantity = count(item.Quantity), sold = count(ebayXmlObject(item.SellingStatus).QuantitySold)
+  return { item: quantity == null || sold == null ? null : { quantity, sold }, variations }
 }
 
 /** What a Full update echoes: eBay's available number per SKU (and the single item's), sorted. */
@@ -181,8 +183,8 @@ export function ebayFullRevision(input: { shared: AddFixedPriceItemInput; settin
     for (const variation of liveVariations) {
       const sku = ebayXmlText(variation.SKU)?.trim()
       if (!sku || shared.variations.some(v => v.sku === sku) || renamedLive.has(sku)) continue
-      const sold = input.stock.variations.find(v => v.sku === sku)?.sold ?? 0
-      extras.push({ sku, action: sold > 0 ? 'zero' : 'delete', specifics: Object.fromEntries(Object.entries(specificsOf(variation)).map(([name, value]) => [nameOf(name), value])),
+      const known = input.stock.variations.find(v => v.sku === sku)
+      extras.push({ sku, action: !known || known.sold > 0 ? 'zero' : 'delete', specifics: Object.fromEntries(Object.entries(specificsOf(variation)).map(([name, value]) => [nameOf(name), value])),
         content: variation })
     }
     // A variation kept at 0 keeps its values in the listing's set (eBay refuses a variation whose value the set lacks).

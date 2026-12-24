@@ -23,7 +23,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import prisma from '../db.js'
 import { Prisma } from '@prisma/client'
-import { callTradingApi, siteIdForMarket } from './ebay-trading-api.service.js'
+import { callTradingApi, escapeXml, siteIdForMarket } from './ebay-trading-api.service.js'
 import { axisSynonymKey, axisValueSynonymKey } from './ebay-theme-axes.js'
 import { confirmLiveChannelSku } from './listings/channel-sku.js'
 import { ebayItemLabel, readEbayItemRows } from './listings/ebay-send-sku.js'
@@ -161,6 +161,42 @@ export interface ReconcileResult {
    *  'unsupported' = the listing rejects Trading revises (Inventory-managed);
    *  'failed' = revise errored (non-fatal). */
   customLabel?: 'set' | 'kept' | 'unsupported' | 'failed'
+  /** What the run would save, or saved: each size at eBay, and the SKUs that are not there any more. */
+  entries?: ReconcilePlanEntry[]
+  stale?: string[]
+}
+
+/** `planOnly`: read and say what would change, save nothing. `sendLabel: false`: never write the custom label to eBay. */
+export interface ReconcileOptions { planOnly?: boolean; sendLabel?: boolean }
+
+/** Item.SKU of a GetItem answer: the item's own custom label, never a variation's. */
+export const itemSkuOf = (raw: string): string => /<SKU>([^<]*)<\/SKU>/.exec((/<Item>([\s\S]*)/.exec(raw)?.[1] ?? '').replace(/<Variations>[\s\S]*?<\/Variations>/, ''))?.[1] ?? ''
+/** The custom label the item should have, or null when it has a good one, or Nexus knows no better. */
+export async function itemLabelWanted(itemId: string, market: string, connectionId: string, parentSku: string, liveItemSku: string): Promise<{ target: string; listingId: string | null } | null> {
+  const label = ebayItemLabel(await readEbayItemRows(prisma as never, { itemId, marketplace: market, accountId: connectionId }), parentSku)
+  const isRealParent = label.listingId !== null || (Boolean(label.target) && label.target !== itemId)
+  return label.refusal || !isRealParent || label.keep.includes(liveItemSku) ? null : { target: label.target, listingId: label.listingId }
+}
+/**
+ * Incident #33 — the listing-level custom label (Item.SKU) with the parent SKU, on listings created before the #30 fix.
+ * Metadata only; Inventory-managed listings reject Trading revises → 'unsupported'. S4 (per-channel SKU) — a listing whose main
+ * row has its own SKU is labelled with that row's WANTED SKU, never put back to Product.sku (`ebayItemLabel`): eBay holding the
+ * wanted or the confirmed SKU is kept. The memberships keep `parentSku` (Nexus's family grouping key). THIS WRITES TO EBAY.
+ */
+export async function sendItemLabel(itemId: string, market: string, ctx: { oauthToken: string; connectionId: string }, parentSku: string, liveItemSku: string): Promise<ReconcileResult['customLabel']> {
+  try {
+    const rows = ebayItemLabel(await readEbayItemRows(prisma as never, { itemId, marketplace: market, accountId: ctx.connectionId }), parentSku)
+    const wanted = await itemLabelWanted(itemId, market, ctx.connectionId, parentSku, liveItemSku)
+    if (!wanted) return !rows.refusal && rows.keep.includes(liveItemSku) ? 'kept' : undefined
+    const reviseXml = `<?xml version="1.0" encoding="utf-8"?>\n<ReviseFixedPriceItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><Item><ItemID>${itemId}</ItemID><SKU>${escapeXml(wanted.target)}</SKU></Item></ReviseFixedPriceItemRequest>`
+    await callTradingApi('ReviseFixedPriceItem', reviseXml, { oauthToken: ctx.oauthToken, siteId: siteIdForMarket(market), connectionId: ctx.connectionId, market: market })
+    // S4 — eBay took the main row's own SKU as the label: the SKU eBay holds for that row now.
+    if (wanted.listingId) await confirmLiveChannelSku(prisma as never, wanted.listingId, wanted.target)
+    return 'set'
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return /magazzino|inventory/i.test(msg) ? 'unsupported' : 'failed'
+  }
 }
 
 /**
@@ -176,6 +212,7 @@ export async function reconcileMembershipsFromEbay(
    *  children to the POOL family parent — right for adopted primary
    *  listings, wrong for ALT shells (their parent SKU is the shell). */
   preferredParentSku?: string,
+  options: ReconcileOptions = {},
 ): Promise<ReconcileResult> {
   const pushControls = await readPushControls({ channel: 'EBAY', externalIds: [itemId] })
   for (const row of pushControls) {
@@ -272,6 +309,13 @@ export async function reconcileMembershipsFromEbay(
   }
   if (!parentSku) parentSku = itemId
 
+  const liveSkus = new Set(live.map((v) => v.sku))
+  const stale = existing.filter((m) => !liveSkus.has(m.sku))
+  if (options.planOnly) {
+    return { itemId, marketplace: market, liveVariations: live.length, matched: plan.matched, rewritten: 0, removedStale: 0, unmatched: plan.unmatched,
+      skuless: plan.entries.filter((e) => !String(e.liveSku ?? '').trim()).length, entries: plan.entries, stale: stale.map((m) => m.sku) }
+  }
+
   let rewritten = 0
   let skuless = 0
   for (const e of plan.entries) {
@@ -309,8 +353,6 @@ export async function reconcileMembershipsFromEbay(
 
   // Remove stale memberships whose SKU is NOT live on this listing (the
   // file-SKU rows that could never sync).
-  const liveSkus = new Set(live.map((v) => v.sku))
-  const stale = existing.filter((m) => !liveSkus.has(m.sku))
   if (stale.length > 0) {
     await prisma.sharedListingMembership.deleteMany({
       where: { marketplace: market, itemId, sku: { in: stale.map((m) => m.sku) } },
@@ -324,26 +366,7 @@ export async function reconcileMembershipsFromEbay(
   // with that row's WANTED SKU, never put back to Product.sku (`ebayItemLabel`):
   // eBay holding the wanted or the confirmed SKU is kept (moving a live SKU is
   // step S10). The memberships keep `parentSku` (Nexus's family grouping key).
-  let customLabel: ReconcileResult['customLabel']
-  try {
-    const liveItemSku = /<Item>[\s\S]*?<SKU>([^<]*)<\/SKU>/.exec(res.raw)?.[1] ?? ''
-    const label = ebayItemLabel(await readEbayItemRows(prisma as never, { itemId, marketplace: market, accountId: ctx.connectionId }), parentSku)
-    const isRealParent = label.listingId !== null || (Boolean(label.target) && label.target !== itemId)
-    if (label.refusal || !isRealParent) {
-      customLabel = undefined
-    } else if (label.keep.includes(liveItemSku)) {
-      customLabel = 'kept'
-    } else {
-      const reviseXml = `<?xml version="1.0" encoding="utf-8"?>\n<ReviseFixedPriceItemRequest xmlns="urn:ebay:apis:eBLBaseComponents"><Item><ItemID>${itemId}</ItemID><SKU>${label.target}</SKU></Item></ReviseFixedPriceItemRequest>`
-      await callTradingApi('ReviseFixedPriceItem', reviseXml, { oauthToken: ctx.oauthToken, siteId: siteIdForMarket(market), connectionId: ctx.connectionId, market: market })
-      // S4 — eBay took the main row's own SKU as the label: the SKU eBay holds for that row now.
-      if (label.listingId) await confirmLiveChannelSku(prisma as never, label.listingId, label.target)
-      customLabel = 'set'
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err)
-    customLabel = /magazzino|inventory/i.test(msg) ? 'unsupported' : 'failed'
-  }
+  const customLabel = options.sendLabel === false ? undefined : await sendItemLabel(itemId, market, ctx, parentSku, itemSkuOf(res.raw))
 
   return {
     itemId,
@@ -355,5 +378,7 @@ export async function reconcileMembershipsFromEbay(
     unmatched: plan.unmatched,
     skuless,
     ...(customLabel ? { customLabel } : {}),
+    entries: plan.entries,
+    stale: stale.map((m) => m.sku),
   }
 }

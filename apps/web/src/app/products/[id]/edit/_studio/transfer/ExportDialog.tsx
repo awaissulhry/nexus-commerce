@@ -6,6 +6,7 @@ import { Button, CheckboxCard, SegmentedControl, Skeleton } from '@/design-syste
 import { Banner, Field, Modal, useToast } from '@/design-system/components'
 import { sheetTransferApi, type ExportNotes } from './sheetTransferApi'
 import { defaultExportChoice, exportBlocker, exportDestinations, exportLanguages, exportProductIds, exportSelection, languageName, type ExportChoice, type ExportContext } from './exportModel'
+import { useAmazonFile } from '../../../../_transfer/useAmazonFile'
 import styles from './sheetTransfer.module.css'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -22,6 +23,8 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notes, setNotes] = useState<ExportNotes | null>(null)
+  /** 'amazon' = Amazon's own Excel file (24 December 2026). */
+  const [kind, setKind] = useState<'nexus' | 'amazon'>('nexus')
 
   useEffect(() => {
     if (!open) return
@@ -42,6 +45,9 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
     const languages = exportLanguages(options, context, destinations.filter(d => choice.destinations.includes(d.key)))
     return { productIds, destinations, selection, languages, blocker: exportBlocker(selection) }
   }, [options, choice, context])
+
+  const skus = useMemo(() => { const ids = new Set(derived?.productIds ?? []); return options?.products.filter(p => ids.has(p.id)).map(p => p.sku) ?? [] }, [derived?.productIds, options])
+  const amazon = useAmazonFile({ on: kind === 'amazon', market: context.market, skus })
 
   const selectedRows = options ? options.products.filter(p => context.selectedIds.includes(p.id)).length : 0
   const update = (patch: Partial<ExportChoice>) => setChoice(current => current ? { ...current, ...patch } : current)
@@ -67,7 +73,9 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
         {onReference && <Button size="sm" variant="ghost" title="A CSV of the table on screen, for reading only. It cannot be imported." onClick={() => { onReference(); onClose() }}>Export table</Button>}
         <span className="grow" />
         <Button size="sm" variant="secondary" onClick={onClose}>{notes ? 'Close' : 'Cancel'}</Button>
-        <Button size="sm" variant="primary" disabled={!derived || !!derived.blocker || busy} onClick={download}>{busy ? 'Preparing file…' : 'Download'}</Button>
+        {kind === 'amazon'
+          ? <Button size="sm" variant="primary" heldReason={amazon.busy ? 'The file is being written.' : amazon.blocker} onClick={() => void amazon.run()}>{amazon.busy ? 'Preparing file…' : 'Download .xlsm'}</Button>
+          : <Button size="sm" variant="primary" disabled={!derived || !!derived.blocker || busy} onClick={download}>{busy ? 'Preparing file…' : 'Download'}</Button>}
       </>}>
       <div className={styles.body}>
         {error && <Banner tone="danger" title="The file could not be made">{error}</Banner>}
@@ -76,6 +84,12 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
           {notes.total > notes.notes.length && <p className={styles.muted}>And {notes.total - notes.notes.length} more.</p>}
         </Banner>}
         {!derived || !choice ? <div className={styles.loading} aria-busy="true"><Skeleton height={28} /><Skeleton height={56} /><Skeleton height={56} /></div> : <>
+          <Field label="File">
+            <SegmentedControl ariaLabel="File" size="sm" wrap value={kind} onChange={value => { setKind(value as 'nexus' | 'amazon'); setError(null); setNotes(null) }} options={[
+              { value: 'nexus', label: 'Nexus workbook' },
+              { value: 'amazon', label: 'Amazon\u2019s own file (.xlsm)' },
+            ]} />
+          </Field>
           <Field label="Products">
             <SegmentedControl ariaLabel="Products" size="sm" wrap value={choice.products} onChange={value => update({ products: value as ExportChoice['products'] })} options={[
               { value: 'product', label: 'This product' },
@@ -83,6 +97,8 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
               { value: 'selected', label: `Selected rows · ${selectedRows}`, disabled: !selectedRows, title: selectedRows ? undefined : 'Select rows in the sheet first' },
             ]} />
           </Field>
+          {amazon.element}
+          {kind === 'nexus' && <>
           <Field label="What to include" htmlFor="export-shared">
             <div className={styles.choices}>
               <CheckboxCard id="export-shared" title="Shared details" description="Titles, descriptions and attributes that every channel uses" checked={choice.shared} selected={choice.shared}
@@ -106,6 +122,7 @@ export function ExportDialog({ open, onClose, context, visibleFields, onReferenc
             Each channel tab uses its market&apos;s language. Leave a cell as it is to keep it; type #clear to empty it.
           </p>
           {derived.blocker && <p className={styles.warning} role="status">{derived.blocker}</p>}
+          </>}
         </>}
       </div>
     </Modal>

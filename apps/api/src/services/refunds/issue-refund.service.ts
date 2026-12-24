@@ -234,6 +234,7 @@ async function markReturnRefunded(id: string, data: Prisma.ReturnUpdateInput) {
 }
 
 function overRefundable(cap: Refundable, amountCents: number) {
+  if (!cap.paidCents) return { error: `The channel sent no total for order ${cap.channelOrderId}, so Nexus does not know what the buyer paid. Read the order again, or pay it on the page of the channel. Nothing was refunded.`, code: 'NO_TOTAL', refundableCents: 0, paidCents: 0, refundedCents: cap.refundedCents }
   return {
     error: `Refund of ${money(amountCents, cap.currencyCode)} is more than is still refundable on order ${cap.channelOrderId}: ${money(cap.leftCents, cap.currencyCode)} (paid ${money(cap.paidCents, cap.currencyCode)}, refunded ${money(cap.refundedCents, cap.currencyCode)}). Nothing was refunded.`,
     code: 'OVER_REFUNDABLE',

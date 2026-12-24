@@ -22,7 +22,7 @@ import { shipToOf } from '../../orders/ship-to.js'
 import { shortBuyer } from '../../orders/order-facts.js'
 import { channelLabel } from '../../pim/matrix-cells.js'
 import { partCents } from '@nexus/shared/order-lines'
-import { ACTIVE_REFUND_STATUSES } from '../../refunds/refundable.js'
+import { ACTIVE_REFUND_STATUSES, paidOnOrder } from '../../refunds/refundable.js'
 import { returnClocks } from '../return-clock.js'
 import { goodsOf, labelIsTest, moneyOf } from '../return-facts.js'
 import { agreedAmount, offOf, wayBackBy, workOut, type Amount } from './amount.js'
@@ -56,7 +56,7 @@ export interface Desk {
   amount: Amount
   /** What Nexus takes for the sum, before a person changes it. */
   start: { offPercent: number; firstShipping: boolean; firstShippingCents: number | null; wayBack: 'US' | 'BUYER'; wayBackCents: number | null; feePercent: number }
-  /** The order's own numbers; null = no order, or its price is not known. */
+  /** The order's own numbers; null = no order. `paidCents` 0 = the channel sent no total and no prices. */
   left: { paidCents: number; refundedCents: number; leftCents: number } | null
   reason: ReasonId
   company: boolean
@@ -104,8 +104,8 @@ async function leftOn(rows: readonly DeskReturn[]): Promise<Map<string, { paidCe
   for (const r of own) if (r.channelStatus !== 'NOT_IMPLEMENTED' || !r.return.refunds.some((o) => o.channelStatus === 'POSTED')) sums.set(r.return.orderId!, (sums.get(r.return.orderId!) ?? 0) + r.amountCents)
   return new Map(ids.flatMap((id) => {
     const order = orders.get(id)!
-    const paidCents = Math.round(Number(order.totalPrice) * 100)
-    if (!(paidCents > 0)) return []
+    // Without a total and without a price on the lines nothing can go back: 0 is left, never "no limit".
+    const paidCents = paidOnOrder(order)
     const record = records.filter((r) => r.orderId === id && r.currencyCode === (order.currencyCode ?? 'EUR')).reduce((n, r) => n + Math.round(Math.abs(Number(r._sum.amount ?? 0)) * 100), 0)
     const refundedCents = Math.max(sums.get(id) ?? 0, record)
     return [[id, { paidCents, refundedCents, leftCents: Math.max(0, paidCents - refundedCents) }] as const]

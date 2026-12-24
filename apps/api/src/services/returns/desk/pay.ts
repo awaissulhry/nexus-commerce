@@ -42,7 +42,9 @@ export function payHeld(desk: Desk): string | null {
     case 'swapped': return 'Another size goes to this buyer. Stop the swap first, then you can pay.'
     case 'unknown': return `${row.channelName} did not answer the last time. Compare first, so that nobody pays two times.`
     case 'none': return 'Nothing is to pay here.'
-    default: return desk.left && desk.left.leftCents <= 0 && facts.money === 'open' ? `The whole order is paid back already: ${cash({ cents: desk.left.refundedCents, currency: row.paid?.currency ?? 'EUR' })}.` : null
+    default:
+      if (desk.left && !desk.left.paidCents) return `${row.channelName} sent no total of this order, so nobody knows what is left. Pay it in ${canOf(row.channel).page}, then close this return with a note.`
+      return desk.left && desk.left.leftCents <= 0 && facts.money === 'open' ? `The whole order is paid back already: ${cash({ cents: desk.left.refundedCents, currency: row.paid?.currency ?? 'EUR' })}.` : null
   }
 }
 
@@ -122,12 +124,12 @@ export async function payQuestionOf(desk: Desk, viewer: Viewer, body: Partial<Pa
   const money = (cents: number) => cash({ cents, currency })
   const ship = desk.start.firstShippingCents
   return {
-    returnId: row.id, where, held, currency, page: payPage(desk), failed: facts.money === 'failed' ? facts.refund?.error?.replace(/^eBay rejected refund: /, '').slice(0, 300) || `${row.channelName} said no.` : null, warn: earlyWords(desk), title: where === 'HERE' ? `Pay ${money(now)} back to ${row.buyer ?? 'the buyer'}?` : `Pay ${money(now)} back in ${can.page}`,
+    returnId: row.id, where, held, currency, page: payPage(desk), failed: facts.money === 'failed' ? facts.refund?.error?.replace(/^eBay rejected refund: /, '').slice(0, 300) || `${row.channelName} said no.` : null, warn: [amount.capped ? `Only ${money(amount.cents ?? 0)} is left on this order: more cannot go back.` : null, earlyWords(desk)].filter(Boolean).join(' ') || null, title: where === 'HERE' ? `Pay ${money(now)} back to ${row.buyer ?? 'the buyer'}?` : `Pay ${money(now)} back in ${can.page}`,
     pieces: row.pieces.map((p, i) => ({ itemId: p.id, name: p.name, size: p.size, image: p.image, quantity: p.quantity, grade: p.grade, paid: p.paid, to: { cents: amount.pieces[i].cents, currency } })),
     offPercent: c.offPercent, offChoices: OFF_CHOICES.filter((n) => n <= can.offMax), offWords: OUR_FAULT.includes(desk.reason) ? 'The goods were not right: nothing is taken off by itself.' : can.offWords,
     firstShipping: { cents: ship, on: c.firstShipping && !!ship, words: ship === null ? `${row.channelName} does not say what the shipping cost.` : ship === 0 ? 'The buyer paid no shipping.' : desk.start.firstShipping ? 'The law: the cheapest shipping goes back too.' : 'Only a part of the order comes back.' },
     wayBack: { cents: desk.start.wayBackCents, by: c.wayBack, words: OUR_FAULT.includes(desk.reason) ? 'The goods were not right: we pay.' : ret.labelPaidBy ? (ret.labelPaidBy === 'US' ? 'We said that we pay.' : 'We said that the buyer pays.') : `Your rule says: ${desk.start.wayBack === 'US' ? 'we pay' : 'the buyer pays'}.` },
-    feeCents: amount.feeCents, now, paid: desk.left?.paidCents ?? null, already, left: desk.left ? Math.max(0, desk.left.leftCents + waitingCents(desk) - now) : null,
+    feeCents: amount.feeCents, now, paid: desk.left?.paidCents || null, already, left: desk.left ? Math.max(0, desk.left.leftCents + waitingCents(desk) - now) : null,
     hows: (['CARD', 'STORE_CREDIT', 'BANK'] as PayHow[]).filter((h) => where === 'HERE' && (h !== 'STORE_CREDIT' || row.channel === 'SHOPIFY')).map((id) => ({ id, name: HOWS[id], held: null })),
     happens: happensOf(desk, where, c.how, test, invoice), test,
     there: where === 'THERE' ? { page: payPage(desk), copy: factsToCopy(desk, { ...amount, cents: now }, c.offPercent, language), language: languageName(language), photos, photoNeeded: row.channel === 'AMAZON' && row.paid && now < row.paid.cents ? (photos.length ? 'Amazon asks for a photo with a lower amount.' : 'Amazon asks for a photo with a lower amount. There is none yet.') : null } : null,

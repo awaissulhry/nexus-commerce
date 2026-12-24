@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { PageHeader } from '@/design-system/patterns/PageHeader'
 import { Button, Input, Textarea } from '@/design-system/primitives'
@@ -11,6 +11,7 @@ import { SourcesPanel } from './SourcesPanel'
 import { WorkbookTemplate, type WorkbookSetup } from './WorkbookTemplate'
 import { defaultSourceMapping, type SourceInspection, type SourceMapping, type TransferJob, type TransferOptions } from './sourceMapping'
 import { transferApi } from './transferApi'
+import { useAmazonFile } from '../_transfer/useAmazonFile'
 import { destinationMarkets } from './workbookSelection'
 import { appendConfirmations, NO_CONFIRMATIONS, type Confirmations } from './reviewConfirmations'
 import { readsFileMarket, uploadMarket } from './reviewText'
@@ -37,6 +38,8 @@ export default function CatalogTransferPage() {
   const [confirmed, setConfirmed] = useState<Confirmations>(NO_CONFIRMATIONS)
   // CFI — an Amazon template's marketplace: '' = use the file's own (its settings name it); a choice is explicit.
   const [channelMarket, setChannelMarket] = useState('')
+  const skuList = useMemo(() => [...new Set(skus.split(/[\r\n,;]+/).map(s => s.trim()).filter(Boolean))], [skus])
+  const amazon = useAmazonFile({ on: tab === 'export' && purpose === 'amazon', market, skus: skuList })
   useEffect(() => {
     const abort = new AbortController()
     void transferApi<TransferOptions>('catalog-transfer/options', undefined, abort.signal).then(o => { if (!abort.signal.aborted) setOptions(o) }).catch(e => { if (!abort.signal.aborted) setError(e.message) })
@@ -113,11 +116,14 @@ export default function CatalogTransferPage() {
           </>}
           <p className={styles.secondary}>Omitted columns preserve data. Nexus workbook blanks follow the selected policy per language; explicit SET, CLEAR or INHERIT actions take precedence. Inventory and marketplace publication have separate workflows. Prices from an Amazon template or our eBay workbook are recorded in Nexus without being sent; prices in a Nexus workbook use the pricing workspace.</p>
         </div></Card> : <Card header={<h2>Choose what your export contains</h2>}><div className={styles.stack}>
-          <Field label="Export purpose"><Listbox options={[{ value: 'editing', label: 'Edit and re-import — exact accounts and overrides' }, { value: 'effective', label: 'Review effective listings — table data only' }]} value={purpose} onChange={setPurpose} disabled={busy} width="100%" /></Field>
-          <Field label="Listing marketplaces" hint="Shared translations are included in every editing export. Each listing keeps its own account, marketplace, category and version."><Listbox options={[{ value: 'all', label: 'All marketplaces for the selected products' }, { value: 'current', label: `Only ${market}` }]} value={exportMarkets} onChange={setExportMarkets} disabled={busy} width="100%" /></Field>
-          <Field label="Or select SKUs" hint="One SKU per line, overriding the family selection. Large editing exports are a ZIP of numbered workbooks; extract before importing."><Textarea value={skus} onChange={e => setSkus(e.target.value)} rows={5} disabled={busy} /></Field>
+          <Field label="Export purpose"><Listbox options={[{ value: 'editing', label: 'Edit and re-import — exact accounts and overrides' }, { value: 'effective', label: 'Review effective listings — table data only' }, { value: 'amazon', label: 'Amazon’s own file (.xlsm) — to upload in Seller Central' }]} value={purpose} onChange={setPurpose} disabled={busy} width="100%" /></Field>
+          {purpose === 'amazon' ? amazon.element : (
+          <Field label="Listing marketplaces" hint="Shared translations are included in every editing export. Each listing keeps its own account, marketplace, category and version."><Listbox options={[{ value: 'all', label: 'All marketplaces for the selected products' }, { value: 'current', label: `Only ${market}` }]} value={exportMarkets} onChange={setExportMarkets} disabled={busy} width="100%" /></Field>)}
+          <Field label={purpose === 'amazon' ? 'SKUs' : 'Or select SKUs'} hint={purpose === 'amazon' ? 'One SKU per line. Each brings its whole family.' : 'One SKU per line, overriding the family selection. Large editing exports are a ZIP of numbered workbooks; extract before importing.'}><Textarea value={skus} onChange={e => setSkus(e.target.value)} rows={5} disabled={busy} /></Field>
+          {purpose === 'amazon' ? <div><Button variant="primary" heldReason={amazon.busy ? 'The file is being written.' : amazon.blocker} onClick={() => void amazon.run()}>{amazon.busy ? 'Preparing file…' : 'Download .xlsm'}</Button></div> : <>
           <p>{purpose === 'editing' ? 'Includes stable SKUs, explicit account/market/listing coordinates, actual overrides, inheritance actions and record versions.' : 'Resolved values are for review. Table exports cannot safely round-trip listing ownership.'}</p>
           <div><Button variant="primary" disabled={busy || !familyId && !skus.trim()} onClick={() => run(async () => { await download('export', { purpose, market, marketplaces: exportMarkets === 'all' ? [] : [market], layout: 'wide', familyId: familyId || undefined, skus: skus.trim() ? [...new Set(skus.split(/\r?\n/).map(s => s.trim()).filter(Boolean))] : undefined }, `nexus-catalog-${purpose}.xlsx`); if (purpose === 'editing') { setMode('update'); setDownloaded('Edit the downloaded workbook and reimport it to review your changes. Keep its record versions intact.') } })}>{busy ? 'Preparing export…' : 'Download export'}</Button></div>
+          </>}
         </div></Card>}
       </>}
     </div>}
