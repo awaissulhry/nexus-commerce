@@ -16,6 +16,8 @@ async function probe(): Promise<'answers' | 'none'> {
   try {
     const response = await fetch(`${getBackendUrl()}/api/auth/me`, { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(SESSION_TIMEOUT_MS) })
     const json = /\bjson\b/i.test(response.headers.get('content-type') ?? '')
+    // Read to the end, though nobody needs the words: an answer that is not read keeps the call open (seen: 10 seconds).
+    await response.text()
     return answerKind(response) === 'good' && json && response.status !== 500 && response.status !== 429 ? 'answers' : 'none'
   } catch {
     return 'none'
