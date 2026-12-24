@@ -161,12 +161,27 @@ describe('Orders v2026-01-01 buyer personal data (amazon-address PR 0)', () => {
     { name: 'buyerInfo', re: /\bbuyerInfo\b/, allowed: {} },
   ]
 
+  /**
+   * Messages (24 December 2026): in a chat `'BUYER'` says who wrote ("from the buyer"), nothing is asked of Amazon with it.
+   * These files may use the word, and only while they name no `includedData` and no Orders API: then it is Amazon's section.
+   */
+  const chatFile = (rel: string) => rel.startsWith(join('services', 'messages') + '/')
+    || [join('routes', 'messages.routes.ts'), join('scripts', 'seed-messages-dev.ts')].includes(rel)
+  const ASKS_FOR_ORDERS = /includedData|orders\/(?:v0|2026)|searchOrders|getOrderAddress|getOrderBuyerInfo/i
+
+  it('a chat file asks Amazon for no order data (so its word BUYER is never the section of an order)', () => {
+    const chats = files.map((file) => file.slice(SRC.length + 1)).filter(chatFile)
+    expect(chats.length).toBeGreaterThan(20)
+    expect(chats.filter((rel) => codeLines(readFileSync(join(SRC, rel), 'utf8')).some((line) => ASKS_FOR_ORDERS.test(line)))).toEqual([])
+  })
+
   for (const { name, re, allowed } of PATTERNS) {
     it(`${name} appears only where it is allowed`, () => {
       const hits: string[] = []
       for (const file of files) {
         const rel = file.slice(SRC.length + 1)
         if (rel in allowed) continue
+        if (name === 'BUYER' && chatFile(rel)) continue
         for (const line of codeLines(readFileSync(file, 'utf8'))) {
           if (re.test(line)) hits.push(`src/${rel}: ${line.trim().slice(0, 120)}`)
         }
