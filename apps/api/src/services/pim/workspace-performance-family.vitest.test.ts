@@ -28,9 +28,10 @@ beforeAll(() => scoped(async () => {
   const product = async (key: string, parentId?: string) => { ids[key] = (await prisma.product.create({ data: { sku: `PERF-${key}`, name: key, basePrice: 10, parentId, isParent: !parentId } as never })).id }
   await product('parent'); await product('a', ids.parent); await product('b', ids.parent); await product('other')
   let n = 0
+  // `price` is one piece; eBay's lines hold the price of the whole line. The order's total is the true sum of both.
   const order = (channel: string, marketplace: string | null, lines: Array<[string, number]>, more = {}) => prisma.order.create({ data: {
-    channel, channelOrderId: `PERF-${++n}`, marketplace, channelConnectionId: account[channel], status: 'SHIPPED', currencyCode: 'EUR', totalPrice: 10, customerName: 'Test', customerEmail: 't@example.test',
-    shippingAddress: {}, purchaseDate: new Date(Date.now() - 3 * 86_400_000), items: { create: lines.map(([key, quantity]) => ({ sku: `PERF-${key}`, quantity, price: 10, productId: ids[key] })) }, ...more } as never })
+    channel, channelOrderId: `PERF-${++n}`, marketplace, channelConnectionId: account[channel], status: 'SHIPPED', currencyCode: 'EUR', totalPrice: lines.reduce((sum, [, quantity]) => sum + 10 * quantity, 0) + (channel === 'EBAY' ? 7 : 0), customerName: 'Test', customerEmail: 't@example.test',
+    shippingAddress: {}, purchaseDate: new Date(Date.now() - 3 * 86_400_000), items: { create: lines.map(([key, quantity]) => ({ sku: `PERF-${key}`, quantity, price: channel === 'EBAY' ? 10 * quantity : 10, productId: ids[key] })) }, ...more } as never })
   await order('AMAZON', 'IT', [['a', 2], ['b', 1]])
   await order('AMAZON', 'DE', [['a', 5]])
   await order('AMAZON', 'IT', [['a', 9]], { status: 'CANCELLED' })
@@ -56,7 +57,7 @@ describe('the performance of one channel', () => {
   it('a store’s orders carry no marketplace: they are its sales', async () => {
     expect((await read('SHOPIFY', 'GLOBAL')).sales).toEqual([{ currency: 'EUR', units: 1, revenue: 10, orders: 1 }])
   })
-  it('eBay never says the site of an order: the account’s sales, and the page says so', async () => {
+  it('eBay never says the site of an order: the account’s sales, each line once (its price is the whole line’s), and the page says so', async () => {
     const p = await read('EBAY', 'IT')
     expect(p.sales).toEqual([{ currency: 'EUR', units: 4, revenue: 40, orders: 1 }])
     expect(p.salesNote).toContain('the whole eBay account')

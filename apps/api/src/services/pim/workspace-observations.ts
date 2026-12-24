@@ -69,7 +69,12 @@ export async function getWorkspacePerformance(input: WorkspaceDestinationInput &
   const cutoff = new Date(Date.now() - input.days * 86400_000)
   // Order lines carry account/product attribution, but no listing-alias attribution.
   const attributed = !destination.listing && destination.aliasKey === null
+  // The value of a line: `price` is one piece, but an eBay line holds the price of the whole line. The reading that fits the
+  // order's total is the right one, as in Insights (services/numbers/definition.ts, lineValues).
+  const lineValue = Prisma.sql`CASE WHEN CASE WHEN COALESCE(o."totalPrice", 0) <= 0 THEN o.channel::text = 'EBAY'
+        ELSE ABS(t.whole - o."totalPrice") < ABS(t.each - o."totalPrice") END THEN i.price ELSE i.price * i.quantity END`
   const orderLines = Prisma.sql`FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId"
+      JOIN LATERAL (SELECT SUM(x.price) AS whole, SUM(x.price * x.quantity) AS each FROM "OrderItem" x WHERE x."orderId" = o.id) t ON TRUE
       WHERE i."productId" IN (${Prisma.join(ids)}) AND o."channelConnectionId" = ${destination.accountId}
         AND o.channel::text = ${destination.channel} AND ${orderMarket(destination)}
         AND COALESCE(o."purchaseDate", o."createdAt") >= ${cutoff} AND o.status::text <> 'CANCELLED'`
@@ -79,11 +84,11 @@ export async function getWorkspacePerformance(input: WorkspaceDestinationInput &
     prisma.stockLevel.aggregate({ where: { productId: { in: ids }, location: { type: 'AMAZON_FBA' } }, _sum: { available: true } }),
     attributed ? prisma.$queryRaw<Array<{ currency: string | null; units: bigint; revenue: Prisma.Decimal; orders: bigint }>>(Prisma.sql`
       SELECT o."currencyCode" AS currency, SUM(i.quantity)::bigint AS units,
-        SUM(i.price * i.quantity) AS revenue, COUNT(DISTINCT o.id)::bigint AS orders
+        SUM(${lineValue}) AS revenue, COUNT(DISTINCT o.id)::bigint AS orders
       ${orderLines}
       GROUP BY o."currencyCode" ORDER BY revenue DESC`) : Promise.resolve(null),
     attributed && variantIds.length ? prisma.$queryRaw<Array<{ productId: string; currency: string | null; units: bigint; revenue: Prisma.Decimal }>>(Prisma.sql`
-      SELECT i."productId" AS "productId", o."currencyCode" AS currency, SUM(i.quantity)::bigint AS units, SUM(i.price * i.quantity) AS revenue
+      SELECT i."productId" AS "productId", o."currencyCode" AS currency, SUM(i.quantity)::bigint AS units, SUM(${lineValue}) AS revenue
       ${orderLines}
       GROUP BY i."productId", o."currencyCode"`) : Promise.resolve([]),
   ])
