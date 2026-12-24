@@ -35,7 +35,7 @@ export interface ChoiceQuery {
 }
 
 /** The window as the ads pages understand it: days of Rome, 30 finished days when none is asked. */
-function windowOf(q: WindowQuery): SummaryWindow {
+export function windowOf(q: WindowQuery): SummaryWindow {
   if (!!q.from !== !!q.to) throw new PlacesQueryError('from and to go together')
   const r = resolveRange(q.from ? { startDate: q.from, endDate: q.to } : { preset: 'last30' })
   if (r.days > MAX_WINDOW_DAYS) throw new PlacesQueryError(`the window has ${r.days} days, at most ${MAX_WINDOW_DAYS} can be asked at once`)
@@ -71,7 +71,7 @@ export function choosePlaces(every: readonly PlaceRow[], q: ChoiceQuery): { plac
 async function everyPlace(): Promise<PlaceRow[]> {
   return (await Promise.all(ADS_PLACE_SOURCES.map((s) => s.places()))).flat()
 }
-const sourcesOf = (places: readonly PlaceRow[]) => ADS_PLACE_SOURCES.map((source) => ({ source, own: places.filter((p) => p.channel === source.card.channel) })).filter((x) => x.own.length)
+export const sourcesOf = (places: readonly PlaceRow[]) => ADS_PLACE_SOURCES.map((source) => ({ source, own: places.filter((p) => p.channel === source.card.channel) })).filter((x) => x.own.length)
 
 const NO_SHOP = { shop: [], shopKnown: new Map(), profit: [], profitChannels: new Set<string>() }
 
@@ -100,13 +100,18 @@ export async function adsPlaces(q: WindowQuery, opts: { orderByCost?: boolean } 
   return { window, places, channels: ADS_PLACE_SOURCES.map((s) => s.card).filter((c) => channels.has(c.channel)) }
 }
 
-export async function adsPlacesSummary(q: WindowQuery & ChoiceQuery & { split?: AdsPlaceSplit }, opts: { orderByCost?: boolean } = {}): Promise<AdsPlacesSummary> {
+/** The chosen places of a question, checked. Every read of the advertising pages that takes a choice asks here. */
+export async function chosenPlaces(q: ChoiceQuery): Promise<{ every: PlaceRow[]; places: PlaceRow[]; unknown: string[]; noMarket: string[] }> {
   const known = ADS_PLACE_SOURCES.map((s) => s.card.channel)
   const strange = (q.channels ?? []).filter((c) => !known.includes(c.toUpperCase()))
   if (strange.length) throw new PlacesQueryError(`channels: ${strange.join(', ')} is no ads channel. Known: ${known.map((c) => c.toLowerCase()).join(', ')}`)
-  const w = windowOf(q)
   const every = await everyPlace()
-  const choice = choosePlaces(every, q)
+  return { every, ...choosePlaces(every, q) }
+}
+
+export async function adsPlacesSummary(q: WindowQuery & ChoiceQuery & { split?: AdsPlaceSplit }, opts: { orderByCost?: boolean } = {}): Promise<AdsPlacesSummary> {
+  const w = windowOf(q)
+  const { every, ...choice } = await chosenPlaces(q)
   // One read covers the window and the days before it: they stand next to each other.
   const [from, to] = [w.comparison?.previousFrom ?? w.window.from, w.window.to]
   const read = await Promise.all(sourcesOf(choice.places).map(async ({ source, own }) => {
