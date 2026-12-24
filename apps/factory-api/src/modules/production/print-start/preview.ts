@@ -18,6 +18,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
 import { cameWithOf, NOTHING_CAME } from './came-with'
 import { readDesigns } from './design-facts'
+import { lookAtDesigns } from './page-counts'
 import { drawingOf, drawingProblems, drawingSeen, pagesToSay, standsOf } from './drawing'
 import { sheetsKeptBack } from './kept-back'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
@@ -68,6 +69,7 @@ export const printStartPreview = (caller: CommandCaller, orderId: string) => pre
 export async function previewWith(asker: CommandCaller, orderId: string, reads: (client: FactoryClient) => FactoryClient) {
   const caller: CommandCaller = { factoryContext: asker.factoryContext, withClient: (work) => asker.withClient((client) => work(reads(client))) }
   const { order, context } = await printOrder(caller, orderId)
+  await lookAtDesigns(caller, [order.id])
   // owr-s3-27: the press's own steps 3 and 4, run and rolled back — every problem the press will answer, before the press.
   const dry = PRINT_START_ORDER_STATUSES.includes(order.status) ? await dryRunChecks(caller, context, order.id) : null
   // One transaction for all its reads: each alone would begin and end one of its own, three trips to the database around every question. Its limits are

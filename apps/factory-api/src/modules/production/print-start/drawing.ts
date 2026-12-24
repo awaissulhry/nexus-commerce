@@ -8,7 +8,8 @@ import { command, type CommandCaller } from '../../../core/command'
 import { lineDesigns } from '../../sales/configurator/line-designs'
 import type { Reader } from '../scans/store'
 import { cutPagesOf, isPageOf } from './cut-pages'
-import { readDesigns, type DesignRead, type DrawingFile } from './design-facts'
+import { isOfOwnDesign, readDesigns, type DesignRead, type DrawingFile } from './design-facts'
+import { lookAtDesigns } from './page-counts'
 import { designAnswerOf, goodsLinesOf, printOrder, type PrintLine } from './store'
 
 /**
@@ -31,15 +32,16 @@ export interface OrderDrawing {
   readonly printedAt: string | null
 }
 
-/** Where one line stands, for a person: `NOW`: a page of the approved drawing. `KEPT`: a page of another drawing, and a person said that it stays. `OWN`: a design that was put on it by hand. `BEFORE`, `OWN_BEFORE`: something could have changed it since. */
-export type PageStands = 'NOW' | 'KEPT' | 'OWN' | 'BEFORE' | 'OWN_BEFORE'
-export function standsOf({ stands, shows, files }: DesignRead, lineId: string): PageStands | null {
+/** Where one line stands, for a person: `NOW`: a page of the approved drawing. `KEPT`: a page of another drawing, and a person said that it stays. `OWN`: a design that was put on it by hand. `BEFORE`, `OWN_BEFORE`: something could have changed it since. `WHICH`: its own design has several pages, and nobody said which one prints. */
+export type PageStands = 'NOW' | 'KEPT' | 'OWN' | 'BEFORE' | 'OWN_BEFORE' | 'WHICH'
+export function standsOf({ facts, stands, shows, offered }: DesignRead, lineId: string): PageStands | null {
   const shown = shows.get(lineId)
   if (!shown) return null
   const old = stands.lines.get(lineId)?.state !== 'FRESH'
+  if (stands.lines.get(lineId)?.than === 'WHICH') return 'WHICH'
   const { page } = shown
-  const ofIt = page !== null && (stands.offered.length === 0 || stands.offered.some((id) => isPageOf(page, files.get(id)!)))
-  return page ? (old ? 'BEFORE' : ofIt ? 'NOW' : 'KEPT') : old ? 'OWN_BEFORE' : 'OWN'
+  const ofIt = page !== null && (stands.offered.length === 0 || offered.some(({ file, only }) => isPageOf(page, file) && (only === null || only.includes(lineId))))
+  return page ? (old ? 'BEFORE' : isOfOwnDesign(facts, lineId, page) ? 'OWN' : ofIt ? 'NOW' : 'KEPT') : old ? 'OWN_BEFORE' : 'OWN'
 }
 
 /** Everything that could change what the products of this order print, in one word: a person who saw another one is asked to look again. */
@@ -52,18 +54,18 @@ export async function ordersWithPages(db: Reader, orderIds: readonly string[]): 
   const rows = await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, takenOut: false }, select: { id: true, orderId: true, quoteLineId: true } })
   const designs = await lineDesigns(db, rows)
   const cut = await cutPagesOf(db, [...designs.values()].map((design) => design.fileId))
-  // Only an order with such pages is looked at in full.
+  // Only an order with such pages is looked at in full. Which page of a line's own design prints is asked by the print, not here: no file is opened for a list.
   const some = new Set(rows.flatMap((row) => (cut.has(designs.get(row.id)?.fileId ?? '') ? [row.orderId] : [])))
   const out = new Map<string, 'NOW' | 'BEFORE'>()
-  for (const orderId of some) out.set(orderId, [...(await readDesigns(db, orderId)).stands.lines.values()].some((line) => line.state === 'OLD') ? 'BEFORE' : 'NOW')
+  for (const orderId of some) out.set(orderId, [...(await readDesigns(db, orderId)).stands.lines.values()].some((line) => line.state === 'OLD' && line.than !== 'WHICH') ? 'BEFORE' : 'NOW')
   return out
 }
 
 /** Whether a person can say anything about the pages now: a drawing with pages to give to a product without a design of its own, or something from before that no open question and no "no" stands against. */
-export const pagesToSay = ({ stands, shows }: DesignRead): boolean =>
-  [...stands.lines].some(([lineId, line]) => mayKeep(line) || (stands.offered.length > 0 && !(shows.get(lineId)?.page === null && line.state === 'FRESH')))
-/** What a line shows from before can stay by a person's word, but not against the customer's: while they are asked, or after their "no", there is nothing to keep. */
-export const mayKeep = (line: LineStands): boolean => line.state === 'OLD' && line.last !== 'WAITS' && line.last !== 'NO'
+export const pagesToSay = ({ stands, shows, offered }: DesignRead): boolean =>
+  [...stands.lines].some(([lineId, line]) => mayKeep(line) || (offered.some(({ only }) => only === null || only.includes(lineId)) && !(shows.get(lineId)?.page === null && line.state === 'FRESH')))
+/** What a line shows from before can stay by a person's word, but not against the customer's: while they are asked, or after their "no", there is nothing to keep. A design of several pages does not stay as it is: a person says which page. */
+export const mayKeep = (line: LineStands): boolean => line.state === 'OLD' && !line.which && line.last !== 'WAITS' && line.last !== 'NO'
 
 /** The approved drawing of the whole order, when one of these lines has no page of it and no design of its own; null: each has, or nothing is approved. */
 export async function drawingOf(db: Reader, orderId: string, lines: readonly PrintLine[], known?: DesignRead): Promise<OrderDrawing | null> {
@@ -73,10 +75,10 @@ export async function drawingOf(db: Reader, orderId: string, lines: readonly Pri
   const { facts, stands, shows } = read
   if (stands.approved.length === 0 || lines.every((line) => shows.has(line.id) && stands.lines.get(line.id)?.state === 'FRESH')) return null
   const drawings = stands.approved.map((id) => read.files.get(id)!)
-  // A drawing is on paper when a line shows it as it is, or when each of its pages is some line's page.
+  // A drawing is on paper when a line shows it as it is, and all of it, or when each of its pages is some line's page.
   const onPaper = (file: DrawingFile): boolean => {
     const pages = [...shows.values()].flatMap(({ page }) => (page && isPageOf(page, file) ? [page] : []))
-    return facts.lines.some((line) => line.shows !== null && line.shows.page === null && line.shows.keys.includes(`sha:${file.sha256}`)) || (pages.length > 0 && new Set(pages.map((page) => page.page)).size >= pages[0]!.of)
+    return facts.lines.some((line) => line.shows !== null && line.shows.page === null && !line.shows.several && line.shows.keys.includes(`sha:${file.sha256}`)) || (pages.length > 0 && new Set(pages.map((page) => page.page)).size >= pages[0]!.of)
   }
   const files = drawings.filter((file) => !onPaper(file))
   if (files.length === 0) return null
@@ -121,6 +123,7 @@ const MOVED = { en: 'Another drawing was approved since this window opened. Look
 /** `fileIds`: the files the person's window shows; what is kept in the history is what comes out of the printer. */
 export async function printDrawing(caller: CommandCaller, orderId: string, fileIds?: readonly string[], idempotencyKey?: string): Promise<OrderDrawing> {
   const { order } = await printOrder(caller, orderId)
+  await lookAtDesigns(caller, [order.id])
   const { result } = await command(caller, { name: ACTION, idempotencyKey, input: { orderId, fileIds: fileIds ?? null } }, async (tools) => {
     const drawing = await drawingOf(tools.tx, order.id, await goodsLinesOf(tools.tx, order.id))
     if (!drawing) throw new DomainError('conflict', NO_DRAWING.en, [{ path: 'refusal/NO_DRAWING', message: NO_DRAWING.en, words: NO_DRAWING }])

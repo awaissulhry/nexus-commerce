@@ -35,6 +35,7 @@ import { NO_SIZE_YET_WORDS, notConfirmedWords, printedAlreadyWords, PRINT_START_
 import { stopSaid } from '@nexus/factory-domain/production/print-start/said'
 import { beforeRelease } from '@nexus/factory-domain/production/work-orders/bulk'
 import { drawingProblems, drawingSeen, isAboutDrawing } from './drawing'
+import { lookAtDesigns } from './page-counts'
 import { untoldOf } from './untold'
 import { sheetsKeptBack } from './kept-back'
 import { divideShared, type Divided } from './divide'
@@ -126,6 +127,7 @@ const DESIGN_BEFORE_WORDS = 'The customer had been asked about the picture befor
 
 export async function printAndStart(caller: CommandCaller, orderId: string, body: PrintAndStartInput, idempotencyKey?: string, options: { /** Every stop that may be passed comes as the kit's own (`override/<CODE>`), the short material too: the page has the kit's window. */ readonly kit?: boolean; /** Also what waits for the yes to its own first piece: the press asks why. */ readonly withoutYes?: boolean | undefined } = {}) {
   const { order, context } = await printOrder(caller, orderId)
+  await lookAtDesigns(caller, [order.id])
   const reason = body.materialReason?.trim() ? body.materialReason.trim() : null
   // "Start anyway", a tick: the release keeps why it went on in the app's own words.
   const materialTicked = reason === null && (body.override?.codes.includes('MATERIAL') ?? false)

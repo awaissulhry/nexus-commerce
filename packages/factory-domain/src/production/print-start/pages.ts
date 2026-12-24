@@ -6,6 +6,10 @@ export interface DrawingFile {
   readonly fileId: string
   /** How many pages it has; a picture is one page. */
   readonly pages: number
+  /** The products it can be chosen for; left out: all of the order. */
+  readonly only?: readonly string[] | undefined
+  /** The products it came for: the customer put it on them. */
+  readonly cameFor?: readonly string[] | undefined
 }
 export interface PageOf {
   readonly fileId: string
@@ -31,15 +35,21 @@ export function pagesSaid(said: { readonly pages: readonly { readonly line: numb
 export const allPages = (files: readonly DrawingFile[]): PageOf[] => files.flatMap((file) => Array.from({ length: file.pages }, (_, index) => ({ fileId: file.fileId, page: index + 1 })))
 
 /**
- * What is chosen when the window opens, by line: what was said before stays, and the ONE page of an order of ONE product. Nothing else, however well the numbers
- * fit: the pages can lie in another order than the products, and a page that is filled in is saved unread. A person says it, product by product.
+ * What is chosen when the window opens, by line: what was said before stays, the ONE page of an order of ONE product, and the ONE page of what came for this very
+ * product. Nothing else, however well the numbers fit: the pages can lie in another order than the products, and a page that is filled in is saved unread. A person
+ * says it, product by product.
  */
 export function filledPages(files: readonly DrawingFile[], lines: readonly { readonly id: string; readonly page: PageOf | null; readonly own: boolean }[]): Map<string, PageOf> {
-  const pages = allPages(files)
-  const known = (page: PageOf | null): boolean => page !== null && pages.some((one) => one.fileId === page.fileId && one.page === page.page)
+  const pages = allPages(files.filter((file) => file.only === undefined))
+  const every = allPages(files)
+  const known = (page: PageOf | null): boolean => page !== null && every.some((one) => one.fileId === page.fileId && one.page === page.page)
   const said = new Map(lines.flatMap((line) => (known(line.page) ? [[line.id, line.page!] as const] : [])))
   const [only] = lines
   if (lines.length === 1 && pages.length === 1 && !only!.own) said.set(only!.id, pages[0]!)
+  for (const line of lines) {
+    const came = allPages(files.filter((file) => file.cameFor?.includes(line.id) === true))
+    if (!line.own && !said.has(line.id) && came.length === 1) said.set(line.id, came[0]!)
+  }
   return said
 }
 

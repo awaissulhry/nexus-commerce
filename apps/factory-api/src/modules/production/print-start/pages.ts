@@ -7,8 +7,9 @@ import { processFiles } from '../../../platform/files/service'
 import { placingOrder } from '../prints/placements'
 import { cutPage, opensForCutting, PageNotCut } from './cut-page'
 import { isPageOf } from './cut-pages'
-import { productOf, readDesigns, type DesignRead, type DrawingFile } from './design-facts'
+import { isOfOwnDesign, productOf, readDesigns, type DesignRead, type DrawingFile } from './design-facts'
 import { mayKeep, seenState, standsOf } from './drawing'
+import { lookAtDesigns } from './page-counts'
 import { goodsLinesOf } from './store'
 import { namesFor } from './whose'
 
@@ -29,8 +30,8 @@ import { namesFor } from './whose'
  * drawing. A design put on by hand is never taken off here; that it stays can be said, or a page is put over it.
  */
 export interface DrawingPages {
-  /** `locked`: no page can be taken out of it (a password, or damaged). */
-  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean }[]
+  /** `locked`: no page can be taken out of it (a password, or damaged). `only`: for these products alone; null: for all. `cameFor`: the products it came for. */
+  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean; readonly only: readonly string[] | null; readonly cameFor: readonly string[] }[]
   readonly seen: string
   readonly lines: {
     readonly salesOrderLineId: string
@@ -40,6 +41,8 @@ export interface DrawingPages {
     readonly who: string | null
     readonly code: string
     readonly own: boolean
+    /** Its own design has several pages: one of them prints, never none. */
+    readonly which: boolean
     readonly page: { readonly fileId: string; readonly page: number } | null
     readonly has: { readonly fileId: string; readonly contentType: string; readonly before: boolean } | null
   }[]
@@ -70,6 +73,7 @@ async function takeOff(tools: CommandTools, fileId: string, order: { readonly id
 export async function readDrawingPages(request: FastifyRequest, orderId: string): Promise<DrawingPages> {
   const caller = request as unknown as CommandCaller
   const { context } = await placingOrder(caller, orderId)
+  await lookAtDesigns(caller, [orderId])
   const read = await drawingPages(caller, orderId)
   const system = systemCallerOf(request)(context.tenantId)
   const locked = new Set<string>()
@@ -81,20 +85,21 @@ async function drawingPages(caller: CommandCaller, orderId: string): Promise<Dra
   const { order, context } = await placingOrder(caller, orderId)
   return caller.withClient(async (db) => {
     const read = await readDesigns(db, order.id)
-    const drawings = offeredOf(read)
     const names = new Map((await db.style.findMany({ where: { id: { in: read.lines.map((line) => line.styleId) } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
     // Of what the customer wants no more, nothing is asked.
     const wanted = new Set((await goodsLinesOf(db, order.id, true)).map((line) => line.id))
     const lines = read.lines.filter((line) => wanted.has(line.id))
     const whose = await namesFor(db, context, order, lines)
     return {
-      files: drawings.map((file) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false })),
+      files: read.offered.map(({ file, only, cameFor }) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false, only, cameFor })),
       seen: seenState(read),
       lines: lines.map((line) => {
         const shown = read.shows.get(line.id)
         const at = standsOf(read, line.id)
         const page = shown?.page ?? null
-        const from = at === 'NOW' && page ? drawings.find((file) => isPageOf(page, file)) : undefined
+        const state = read.stands.lines.get(line.id)!
+        const from = state.state === 'FRESH' && page ? read.offered.find(({ file, only }) => isPageOf(page, file) && (only === null || only.includes(line.id)))?.file : undefined
+        const which = state.which || isOfOwnDesign(read.facts, line.id, page)
         return {
           salesOrderLineId: line.id,
           seq: line.seq,
@@ -102,15 +107,15 @@ async function drawingPages(caller: CommandCaller, orderId: string): Promise<Dra
           name: names.get(line.styleId) ?? line.styleCode,
           who: whose.get(line.seq) ?? null,
           code: line.styleCode,
-          own: at === 'OWN' || at === 'OWN_BEFORE',
+          own: !which && (at === 'OWN' || at === 'OWN_BEFORE'),
+          which,
           page: page && from ? { fileId: from.id, page: page.page } : null,
-          has: shown && at !== 'OWN' ? { fileId: shown.fileId, contentType: shown.contentType, before: mayKeep(read.stands.lines.get(line.id)!) } : null,
+          has: shown && at !== 'OWN' && !state.which ? { fileId: shown.fileId, contentType: shown.contentType, before: mayKeep(state) } : null,
         }
       }),
     }
   })
 }
-const offeredOf = (read: DesignRead): readonly DrawingFile[] => read.stands.offered.map((id) => read.files.get(id)!)
 
 const OWN = { en: 'A product has a design of its own now: it keeps it. Close this window and open it again.', it: 'Un prodotto ora ha un disegno suo: lo tiene. Chiudete questa finestra e riapritela.' }
 const refusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
@@ -180,6 +185,7 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   const { pages } = said
   const keep = said.keep ?? []
   const none = said.none ?? []
+  await lookAtDesigns(caller, [order.id])
   const now = await drawingPages(caller, order.id)
   const read = await caller.withClient((db) => readDesigns(db, order.id))
   const lineOf = (id: string) => now.lines.find((line) => line.salesOrderLineId === id)
@@ -189,10 +195,11 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems)
   /** What does not fit what stands now: asked before anything is cut, and again inside the command. What a person said is about what they saw, and about nothing newer. */
   const check = (state: DesignRead): void => {
-    if (seenState(state) !== said.seen || pages.some((page) => !state.stands.offered.includes(page.fileId))) throw refusal('DRAWING_MOVED', MOVED)
+    if (seenState(state) !== said.seen || pages.some((page) => !state.offered.some(({ file, only }) => file.id === page.fileId && (only === null || only.includes(page.salesOrderLineId))))) throw refusal('DRAWING_MOVED', MOVED)
     const byHand = (id: string) => state.shows.has(id) && state.shows.get(id)!.page === null
-    // A page takes the place of a design that something could have changed since; that one stays under it, and nobody takes it off here.
-    if (none.some(byHand) || pages.some((page) => byHand(page.salesOrderLineId) && !mayKeep(state.stands.lines.get(page.salesOrderLineId)!))) throw refusal('OWN_DESIGN', OWN)
+    const which = (id: string) => state.stands.lines.get(id)!.which
+    // A page takes the place of a design that something could have changed since, or of one with several pages; that one stays under it, and nobody takes it off here.
+    if (none.some((id) => byHand(id) || isOfOwnDesign(state.facts, id, state.shows.get(id)?.page ?? null)) || pages.some((page) => byHand(page.salesOrderLineId) && !which(page.salesOrderLineId) && !mayKeep(state.stands.lines.get(page.salesOrderLineId)!))) throw refusal('OWN_DESIGN', OWN)
     if (keep.some((id) => !state.shows.has(id) || (state.stands.lines.get(id)!.state === 'OLD' && !mayKeep(state.stands.lines.get(id)!)))) throw refusal('NO_PAGE_TO_KEEP', NO_PAGE_TO_KEEP)
   }
   check(read)
@@ -227,8 +234,9 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
       if (old) await takeOff(tools, old.fileId, order, 'A person said that this product has no page.')
     }
     const named = (id: string) => ({ line: lineOf(id)!.seq, name: lineOf(id)!.name })
+    const drawings = now.files.flatMap((file) => (file.only === null ? [file.fileId] : []))
     const sentence = pagesSaid({
-      pages: filed.map(({ lineId, from, page }) => ({ ...named(lineId), page, drawing: now.files.length > 1 ? now.files.findIndex((file) => file.fileId === from) + 1 : null })),
+      pages: filed.map(({ lineId, from, page }) => ({ ...named(lineId), page, drawing: drawings.length > 1 && drawings.includes(from) ? drawings.indexOf(from) + 1 : null })),
       kept: kept.map(named),
       none: gone.map(named),
     })

@@ -252,7 +252,7 @@ export interface StartPiece {
   readonly seq: number
   readonly who: string | null
   /** Its page against the approved drawing; null: no page. */
-  readonly at: 'NOW' | 'KEPT' | 'BEFORE' | 'OWN' | 'OWN_BEFORE' | null
+  readonly at: 'NOW' | 'KEPT' | 'BEFORE' | 'OWN' | 'OWN_BEFORE' | 'WHICH' | null
 }
 
 export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {

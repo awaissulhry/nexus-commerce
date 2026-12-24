@@ -63,7 +63,7 @@ export const previewSchema = z.object({
       /** What the product is called. */
       name: z.string().optional(),
       /** Its page: of the approved drawing, or a design of its own; `BEFORE`: something could have changed it since; null: no page. */
-      at: z.enum(['NOW', 'KEPT', 'BEFORE', 'OWN', 'OWN_BEFORE']).nullable().optional(),
+      at: z.enum(['NOW', 'KEPT', 'BEFORE', 'OWN', 'OWN_BEFORE', 'WHICH']).nullable().optional(),
       /** For whom the line is, for who may read it. */
       who: z.string().nullable().optional(),
     }),
@@ -104,7 +104,7 @@ export function printStartPreview(api: ApiClient, orderId: string, signal?: Abor
 const drawingPagesSchema = z.object({
   /** The state these answers are about: the save sends it back. */
   seen: z.string().default(''),
-  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), /** No page can be taken out of it. */ locked: z.boolean().default(false) })),
+  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), /** No page can be taken out of it. */ locked: z.boolean().default(false), /** For these products alone; null: for all of the order. */ only: z.array(z.string()).nullable().default(null), /** The products it came for. */ cameFor: z.array(z.string()).default([]) })),
   lines: z.array(
     z.object({
       salesOrderLineId: z.string(),
@@ -115,6 +115,8 @@ const drawingPagesSchema = z.object({
       who: z.string().nullable().default(null),
       code: z.string().default(''),
       own: z.boolean(),
+      /** Its own design has several pages: one of them prints, never none. */
+      which: z.boolean().default(false),
       page: z.object({ fileId: z.string(), page: z.number() }).nullable(),
       /** What it prints now; `before`: something could have changed it since. */
       has: z.object({ fileId: z.string(), contentType: z.string(), before: z.boolean() }).nullable().default(null),

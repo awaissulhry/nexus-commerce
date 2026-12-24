@@ -3,8 +3,8 @@
     "title": "Quale pagina è di quale prodotto?",
     "save": "Salva",
     "notForYou": "Lo può dire solo chi stampa questo ordine o il grafico che ci lavora.",
-    "none": "Questo ordine non ha un disegno approvato.",
-    "filled": "Già scelto: l’ordine ha un prodotto e il disegno una pagina. Guardate, poi salvate.",
+    "none": "In questo ordine non c’è nessuna pagina da scegliere.",
+    "filled": "Già scelto dove c’è una pagina sola. Guardate, poi salvate.",
     "pick": "Premete la pagina di ogni prodotto. Da allora si stampa con il prodotto.",
     "own": "{name}: ha già un suo disegno.",
     "page": "Pagina {number}",
@@ -26,12 +26,15 @@
       "OWN": "Un disegno suo",
       "NONE": "Nessuna pagina",
       "OWN_BEFORE": "Il suo disegno, di prima dell’ultimo cambiamento",
-      "KEPT": "Tenuta, da un altro disegno"
+      "KEPT": "Tenuta, da un altro disegno",
+      "WHICH": "Il suo disegno: quale pagina si stampa?"
     },
     "line": "Riga {line} · {name}",
     "keepOwn": "Ce l’ha adesso: il suo file, di prima dell’ultimo cambiamento.",
     "keepDesign": "Tenere questo disegno",
-    "shutWhy": "Da qui non si stampa neanche tutto: chiede una password, è protetto contro la stampa o è danneggiato. Chiedetene uno senza protezione e mettetelo di nuovo."
+    "shutWhy": "Da qui non si stampa neanche tutto: chiede una password, è protetto contro la stampa o è danneggiato. Chiedetene uno senza protezione e mettetelo di nuovo.",
+    "which": "Ha un disegno suo. Premete la pagina che si stampa.",
+    "ownWhich": "{name}: nessuno ha detto quale pagina del suo disegno si stampa, e adesso qui non se ne può scegliere nessuna."
   },
   "start": {
     "title": "Stampa e avvia il lavoro",
