@@ -1368,7 +1368,8 @@
     "field": {
       "site": "Stabilimento",
       "station": "Postazione",
-      "stationHint": "Facoltativa: si può spostare dopo su una postazione dello stesso stabilimento.",
+      "stationHint": "Facoltativa. Dove il reparto scrive solo la postazione, un tablet senza postazione non registra lavoro.",
+      "stationNeeded": "Il reparto di questo stabilimento scrive solo la postazione: senza postazione questo tablet non registra lavoro.",
       "name": "Nome",
       "kind": "Tipo",
       "mode": "A cosa serve",
@@ -1377,6 +1378,14 @@
       "personHint": "Solo questa persona vi accede."
     },
     "noStation": "Ancora nessuna postazione",
+    "noStationsYet": "Questo stabilimento non ha ancora una postazione: aggiungila in Sistema › Società e stabilimenti.",
+    "chooseStation": "Scegli la postazione",
+    "stationOnly": {
+      "PHONE": "Il reparto di questo stabilimento scrive solo la postazione, nessun nome: dal telefono personale nessuno può registrare il lavoro.",
+      "LINE": "Il reparto di questo stabilimento scrive solo la postazione, nessun nome: questo tablet non registra lavoro finché non ha una postazione. Assegnala nella sua pagina, dopo averlo collegato."
+    },
+    "atWarehouse": "Nessuna: sta in magazzino e non registra lavoro",
+    "pickStation": "Scegli la postazione…",
     "scanBody": "Su {name} apri la fotocamera o la pagina iniziale di Nexus Factory e inquadra questo codice. Funziona una volta, per 15 minuti.",
     "qrLabel": "Codice di registrazione per {name}",
     "expiresIn": "Valido ancora {left}",
@@ -1437,6 +1446,7 @@
     },
     "modeProblem": {
       "line": "Scegli la linea che mostra.",
+      "station": "Scegli la postazione, o di’ che sta in magazzino.",
       "person": "Scegli la persona a cui serve.",
       "pc": "Un telefono personale è un palmare o un tablet, non un PC."
     },

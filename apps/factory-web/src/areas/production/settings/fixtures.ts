@@ -9,7 +9,8 @@ import { OfficeShellView, type OfficeShellViewModel } from '../../../shell/offic
 import type { NoticeAcks, RulesDetail, SiteRules } from './api'
 import { floorRulesCan, type Tab } from './model'
 import type { BundleRules, FloorRules, FullLists } from './w2b-api'
-import { FloorRulesView, type FloorRulesModel } from './view/FloorRulesView'
+import { ShowOneCard } from '../../../lib/one-card/OneCard'
+import { FloorRulesView, NAMES_CARD, type FloorRulesModel } from './view/FloorRulesView'
 
 /**
  * Design cases of SCR-074, Production › Settings › Floor rules & codes (made-up data: an invented company, two sites
@@ -110,13 +111,16 @@ export function base(role: Role, detail: RulesDetail = WORKER_SITE, over: Partia
   }
 }
 
-function FloorRulesDesign({ model }: { model: { role: Role; model: FloorRulesModel } }) {
-  return inShell(createElement(FloorRulesView, { model: model.model }), model.role)
+/** `alone`: the page of the point "Names on the floor" of "Get the factory ready". */
+type Case = { role: Role; model: FloorRulesModel; alone?: boolean }
+function FloorRulesDesign({ model }: { model: Case }) {
+  const view = createElement(FloorRulesView, { model: model.model })
+  return inShell(model.alone ? createElement(ShowOneCard, { card: NAMES_CARD, children: view }) : view, model.role)
 }
 
 const widenDraft = { subject: 'WORKER' as const, basisKind: 'UNION_AGREEMENT' as const, reference: 'Accordo RSU n. 14/2026 del 12/10/2026', reason: 'L’accordo con la RSU è firmato: le registrazioni nominano chi lavora.' }
 
-export const designScreen = defineDesignScreen<{ role: Role; model: FloorRulesModel }>({
+export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-074',
   title: 'Floor rules & codes (Production › Settings)',
   view: FloorRulesDesign,
@@ -124,6 +128,8 @@ export const designScreen = defineDesignScreen<{ role: Role; model: FloorRulesMo
     { id: 'worker-basis', label: 'Owner: the site names the worker, the RSU agreement on record; notice counts only', model: base('owner'), note: 'Choose “Name the station only”: the save bar appears; Apply asks “Record stations only”.' },
     { id: 'station', label: 'Production manager: the site names the station only (ready for the floor)', model: base('production', STATION_SITE) },
     { id: 'default-no-basis', label: 'A site without floor rules: names workers by default, no basis — not ready, in words', model: base('production', DEFAULT_SITE) },
+    { id: 'names-alone', label: 'Names on the floor, asked alone: not answered yet', model: { ...base('production', DEFAULT_SITE), alone: true } },
+    { id: 'names-alone-station', label: 'Names on the floor, asked alone: the station only', model: { ...base('production', STATION_SITE), alone: true } },
     { id: 'abroad-no-letter', label: 'A site outside Italy: one plain question, when did the workers get the letter?', model: base('production', ABROAD_SITE), note: 'The three answers of the Italian article are not asked there.' },
     { id: 'abroad-letter', label: 'A site outside Italy: the day of the letter on record', model: base('owner', { ...ABROAD_SITE, rules: rulesOf({ legalBasis: { ...BASIS, kind: 'WORKERS_INFORMED', reference: letterReference('2026-10-12') } }), status: { readyForFloor: true } }) },
     { id: 'widen-held', label: 'STATION → WORKER chosen, no basis yet: Apply held until the basis and reference are given', model: base('production', STATION_SITE, { draft: { subject: 'WORKER', basisKind: '', reference: '', reason: '' } }) },

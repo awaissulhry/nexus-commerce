@@ -36,7 +36,9 @@
     "confirm": "Look and confirm…",
     "print": "Open the order",
     "later": "Later",
-    "back": "Bring it back"
+    "back": "Bring it back",
+    "choose": "Choose…",
+    "station": "Choose its station…"
   },
   "next": {
     "done": "{point}: done",
@@ -73,7 +75,7 @@
     "cartons": "Boxes to pack in",
     "letter": "Letter to the workers",
     "workData": "Paper on work data",
-    "floorNames": "Legal basis for names on the floor",
+    "floorNames": "Names on the floor",
     "device": "A tablet or phone",
     "printer": "A printer for labels",
     "people": "Your people",
@@ -190,23 +192,25 @@
       "done": "In force: {names}"
     },
     "workData": {
-      "open": "No signed paper stored yet. Until then no floor work with names",
-      "openAt": "{name}: no signed paper stored yet. Until then no floor work with names",
+      "open": "No signed paper yet. Until then the floor reports no work and no cut, and no garment label prints",
+      "openAt": "{name}: no signed paper yet. Until then the floor reports no work and no cut, and no garment label prints",
       "done": "Stored: {names}"
     },
     "floorNames": {
-      "open": "{name}: none on record. Until then the floor waits. Or let the floor write the station only: then it needs none",
-      "letter": "{name}: say when the workers got the letter. Until then the floor waits",
-      "notMine": "{name}: none on record. The production manager writes it down",
+      "open": "{name}: choose. The station only, no names: one press. Names need a paper of the law first",
+      "letter": "{name}: choose. The station only, no names: one press. Names need the day the workers got the letter",
+      "notMine": "{name}: not chosen yet. The production manager chooses",
       "station": "The floor writes the station, no names: {names}",
-      "done": "On record: {names}"
+      "done": "The floor writes names, and what the law asks is on record: {names}"
     },
     "device": {
       "none": "Scan one code",
       "waiting_one": "1 waits for its code to be scanned",
       "waiting_other": "{count} wait for their code to be scanned",
       "done_one": "1 connected",
-      "done_other": "{count} connected"
+      "done_other": "{count} connected",
+      "bare_one": "{names} has no station: at that site the floor writes the station only, so it reports no work",
+      "bare_other": "{names} have no station: at that site the floor writes the station only, so they report no work"
     },
     "printer": {
       "asPdf": "Labels print as a PDF: nothing to add",

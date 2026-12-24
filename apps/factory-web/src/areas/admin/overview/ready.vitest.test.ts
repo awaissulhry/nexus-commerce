@@ -250,7 +250,7 @@ describe('the two lists', () => {
 
   it('the two papers of the law open the privacy pages of the company that lacks them', () => {
     expect(point('letter')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&write=WORKER_FLOOR` }, href: `${PREFIX}/admin/privacy?company=${company.id}&view=notices` })
-    expect(point('workData')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&view=dpia` } })
+    expect(point('workData')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&view=dpia&card=paper` } })
     const signed = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: true }, { key: 'dpia', done: false }] }])
     expect(point('letter', { privacy: signed }).state).toBe('done')
     expect(point('workData', { privacy: signed }).state).toBe('open')
@@ -265,7 +265,7 @@ describe('the two lists', () => {
 
   it('the floor of a site waits for the legal basis also after the letter and the paper: the point says so and opens that site', () => {
     const papers = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: true }, { key: 'dpia', done: true }] }])
-    expect(point('floorNames', { privacy: papers })).toMatchObject({ state: 'open', detail: { key: 'detail.floorNames.open' }, action: { label: 'setUp', href: `${PREFIX}/production/settings?site=${SITES[0]!.id}` } })
+    expect(point('floorNames', { privacy: papers })).toMatchObject({ state: 'open', detail: { key: 'detail.floorNames.open' }, action: { label: 'choose', href: `${PREFIX}/production/settings?site=${SITES[0]!.id}&card=names` } })
     const own = EMPTY_SETUP.floorNames!.sites[0]!
     // Outside Italy it asks one thing in plain words: when did the workers get the letter?
     expect(point('floorNames', setup({ floorNames: { sites: [{ ...own, inItaly: false }] } })).detail.key).toBe('detail.floorNames.letter')
@@ -322,6 +322,14 @@ describe('the two lists', () => {
     expect(point('mail', { identities: { state: 'no-right', need: 'email.send' } })).toMatchObject({ state: 'unknown', detail: { key: 'detail.noRight' } })
     expect(point('numbers', setup({ numbers: null })).state).toBe('unknown')
     expect(point('device', { devices: ok([{ status: 'PENDING' }]) }).state).toBe('waiting')
+    // Where the floor writes the station only, a tablet without one is named, with one press to choose it; the point stays done.
+    const own = EMPTY_SETUP.floorNames!.sites[0]!
+    const tablet = { id: 'd1', name: 'Tablet 1', siteId: own.siteId, stationId: null, status: 'ACTIVE', mode: 'STATION' as const }
+    const at = (state: 'STATION' | 'NAMES', devices: object[]) => point('device', { ...setup({ floorNames: { sites: [{ ...own, state }] } }), devices: ok(devices as (typeof tablet)[]) })
+    expect(at('STATION', [tablet])).toMatchObject({ state: 'done', detail: { key: 'detail.device.bare', params: { count: 1, names: 'Tablet 1' } }, action: { label: 'station', href: `${PREFIX}/admin/devices/d1` } })
+    expect(at('STATION', [tablet, { ...tablet, id: 'd2', name: 'Tablet 2' }]).action).toEqual({ label: 'station', href: `${PREFIX}/admin/devices` })
+    expect(at('STATION', [{ ...tablet, stationId: 'st' }]).detail.key).toBe('detail.device.done')
+    expect(at('NAMES', [tablet]).detail.key).toBe('detail.device.done')
     // A person who left does not count as somebody on the floor.
     const worker = (over: object) => ({ workers: ok([{ status: 'ACTIVE', hasPin: false, badge: { id: 'b' }, roles: [{}], displayName: 'Seed One', ...over }]) })
     expect(point('people', worker({ status: 'INACTIVE' })).state).toBe('open')

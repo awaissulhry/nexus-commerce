@@ -37,9 +37,15 @@ describe('the sites the enrol and printer dialogs offer', () => {
   const SITE = { id: 's1', companyId: 'c1', code: 'N', name: 'Sede Nord', lines: [place], workCentres: [place], stations: [{ ...place, id: 'st1', lineId: null, workCentreId: 'x' }] }
 
   it('B-W2b-73: a floor supervisor (devices.manage, plant.view, neither org read) gets the sites from the plant\'s places', async () => {
+    const choice = { id: 's1', name: 'Sede Nord', companyId: 'c1', stations: [{ id: 'st1', code: 'X', name: 'Place X' }], lines: [place] }
     const { api, calls } = mockApi([{ status: 200, body: { sites: [SITE] } }])
-    expect(await siteChoices(api, new Set(templateOf('floor_supervisor')!.permissions))).toEqual([{ id: 's1', name: 'Sede Nord', companyId: 'c1', stations: [{ id: 'st1', code: 'X', name: 'Place X' }], lines: [place] }])
-    expect(calls.map((call) => call.url)).toEqual(['/api/plant/places'])
+    // The floor rules could not be read: nothing is said about them, and the sites are there.
+    expect(await siteChoices(api, new Set(templateOf('floor_supervisor')!.permissions))).toEqual([choice])
+    expect(calls.map((call) => call.url)).toEqual(['/api/plant/places', '/api/production/settings'])
+    const rules = (scanSubject: string) => ({ site: { id: 's1', companyId: 'c1', code: 'N', name: 'Sede Nord' }, inItaly: true, rules: { scanSubject, isDefault: false, legalBasis: null, standardBundleSize: 1, version: 1, updatedAt: null }, status: { readyForFloor: true } })
+    const asked = (scanSubject: string) => siteChoices(mockApi([{ status: 200, body: { sites: [SITE] } }, { status: 200, body: { sites: [rules(scanSubject)] } }]).api, new Set(['plant.view', 'production.settings.view']))
+    expect(await asked('STATION')).toEqual([{ ...choice, stationOnly: true }])
+    expect(await asked('WORKER')).toEqual([choice])
   })
 
   it('whoever holds both org reads keeps them; a person with neither source asks nothing', async () => {

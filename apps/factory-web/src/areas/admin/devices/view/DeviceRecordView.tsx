@@ -157,7 +157,7 @@ function BindingTab({ model, actions }: { model: DeviceRecordModel; actions?: De
               <Input value={model.site?.name ?? '—'} readOnly />
             </Field>
             {draft.mode !== 'PHONE' && (
-              <Field label={t('devices.field.station')}>
+              <Field label={t('devices.field.station')} hint={model.site?.stationOnly ? t('devices.field.stationNeeded') : undefined}>
                 <Select value={draft.stationId} onChange={(event) => setDraft({ ...draft, stationId: event.target.value })}>
                   <option value="">{t('devices.noStation')}</option>
                   {(model.site?.stations ?? []).map((item) => (
