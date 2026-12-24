@@ -913,6 +913,8 @@ export async function startScheduler(): Promise<void> {
     const { startBudgetScheduleCron } = await import('../jobs/ad-budget-schedule.job.js');
     const { startBudgetEnforceCron } = await import('../jobs/ad-budget-enforce.job.js');
     const { startAutopilotCron } = await import('../jobs/ad-autopilot.job.js');
+    // The low-bid watch: finishes a stop that was cut off, and gives the bids back when nobody holds them low any more.
+    const { startLowBidWatchCron } = await import('../jobs/ads-low-bid-watch.job.js');
     // BID BRAIN BB-3 — the shadow bid brain: decides and logs IT/DE bids, writes nothing (NEXUS_BID_BRAIN_MODE=off stops it).
     const { startBidBrainCron } = await import('../jobs/ads-bid-brain.job.js');
     // ONE BRAIN AB-4 — the daily read of Amazon's own rules on brain campaigns (only while the brain is live or a product is enrolled).
@@ -998,6 +1000,7 @@ export async function startScheduler(): Promise<void> {
     startAdvertisingRuleEvaluatorCron();
     startBudgetPoolRebalanceCron();
     startBudgetEnforceCron();
+    startLowBidWatchCron();
     startMarketingRuleEvaluatorCron();
     startMarketingSyncDrainCron();
     startAdsSyncDrainCron();

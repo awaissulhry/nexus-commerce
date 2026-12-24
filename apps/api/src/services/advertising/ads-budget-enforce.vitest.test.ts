@@ -140,7 +140,7 @@ describe('marketCaps — which cap stops a market, which one pacing paces (pure)
 })
 
 describe('the preview — what the engine would do now', () => {
-  it('a market over its strategy cap: every campaign not yet floored drops to its stop bid; other owners\' floors stay', async () => {
+  it('a market over its strategy cap: every campaign without this engine\'s stop gets its stop bid; other owners\' floors stay', async () => {
     const r = await inA(() => computeBudgetEnforcement({ month }))
     expect(r.plans.map((p) => p.marketplace)).toEqual(['DE', 'IT'])
     const it_ = market(r, 'IT')
@@ -152,10 +152,11 @@ describe('the preview — what the engine would do now', () => {
     })
     expect(campaign(it_, ids.cA)).toMatchObject({ suppress: true, restore: false, stopBidCents: 9, stopBidFrom: MARKET_WORDS })
     expect(campaign(it_, ids.cB)).toMatchObject({ suppress: true, restore: false, stopBidCents: 5, stopBidFrom: PRODUCT_WORDS })
-    // Rank's floor is not this engine's: not stamped, not lifted. Its own floor stays while over the cap.
-    expect(campaign(it_, ids.cRank)).toMatchObject({ suppress: false, restore: false, currentlySuppressed: true })
+    // Rank's floor is not this engine's: not lifted, and this stop is kept beside it, so it is in force when rank's ends.
+    expect(campaign(it_, ids.cRank)).toMatchObject({ suppress: true, restore: false, currentlySuppressed: true })
+    // Its own floor stays while over the cap.
     expect(campaign(it_, ids.cOld)).toMatchObject({ suppress: false, restore: false, currentlySuppressed: true })
-    expect(r.totals).toMatchObject({ suppressing: 2, restoring: 1 })
+    expect(r.totals).toMatchObject({ suppressing: 3, restoring: 1 })
   })
 
   it('BID BRAIN pre-go-live — on a campaign the brain owns, its own Min-bid mark is no stop: over the cap the stop is declared', async () => {
@@ -168,8 +169,8 @@ describe('the preview — what the engine would do now', () => {
       vi.stubEnv('NEXUS_BID_BRAIN_MODE', '')
       await inA(() => db().bidBrainEnrollment.deleteMany({ where: { campaignId: ids.cRank } }))
     }
-    // Not owned: rank's own floor is left as it is, as before.
-    expect(campaign(market(await inA(() => computeBudgetEnforcement({ month })), 'IT'), ids.cRank)).toMatchObject({ suppress: false, currentlySuppressed: true })
+    // Not owned: rank's own floor counts as a stop on the screen, and this engine's is still kept beside it.
+    expect(campaign(market(await inA(() => computeBudgetEnforcement({ month })), 'IT'), ids.cRank)).toMatchObject({ suppress: true, currentlySuppressed: true })
   })
 
   it('#513 review — on a campaign the brain owns, another owner\'s mark is not this engine\'s stop: over the cap it declares its own; its STOP hold is its stop, and given back under the cap', async () => {
@@ -247,7 +248,8 @@ describe('the preview — what the engine would do now', () => {
 describe('a live run — the stop bid, the cap named, the market\'s own cap per run', () => {
   it('floors at the stop bid with the cap named; the market\'s "most actions per run" moves the next campaign to the next run', async () => {
     const run = await inA(() => applyBudgetEnforcement({ month, dryRun: false, actor: 'automation:budget-manager-cron' }))
-    // The first IT campaign writes 3 changes, the market's cap (3 a run): the second waits. DE has no cap of its own.
+    // The first IT campaign writes 3 changes, the market's cap (3 a run): the second waits, and so does the one rank holds low
+    // already (asked last: it does not spend). DE has no cap of its own.
     expect(run).toMatchObject({ dryRun: false, suppressed: 1, restored: 1, failed: 0 })
     expect(writes.suppress).toHaveBeenCalledTimes(1)
     const [floored, opts] = writes.suppress.mock.calls[0]!
@@ -255,7 +257,7 @@ describe('a live run — the stop bid, the cap named, the market\'s own cap per 
     expect(opts).toMatchObject({ actor: 'automation:budget-manager-cron', floorCents: want.floorCents })
     expect(opts.reason).toBe(`stop over spend: IT monthly cap reached (${MARKET_WORDS}) → bids to ${want.floorCents}¢ (${want.words})`)
     expect(writes.restore).toHaveBeenCalledWith(ids.cDe, expect.objectContaining({ reason: 'stop over spend: DE has no monthly cap in force any more' }))
-    expect(run.guard).toMatchObject({ posture: 'auto', deferredByCap: 1, marketCaps: [{ market: 'IT', perRun: 3, source: MARKET_WORDS, changes: 3, deferred: 1 }] })
+    expect(run.guard).toMatchObject({ posture: 'auto', deferredByCap: 2, marketCaps: [{ market: 'IT', perRun: 3, source: MARKET_WORDS, changes: 3, deferred: 2 }] })
   })
 
   it('a dry run writes nothing and asks nothing', async () => {

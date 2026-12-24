@@ -6,7 +6,7 @@
  *
  *   pool      the campaigns that can be added at all (the page reads them once).
  *   out       added campaigns this page cannot use, each with why: they stand first at the right, with one button to take
- *             them out, and are not offered at the left.
+ *             them out.
  */
 import { useMemo, useState, type ReactNode } from 'react'
 import { Check, MousePointerClick, Plus, RotateCw, Search, Trash2, X } from 'lucide-react'
@@ -37,7 +37,7 @@ export interface CampaignPickerProps {
   /** Under the left list. */
   note: string
   out?: readonly { id: string; why: string }[]
-  /** The page around it says which ones, with its own button: no second line here. */
+  /** The page around it says which ones, with its own button: no second line here, and the left does not offer them. */
   outSaid?: boolean
   height?: number
 }
@@ -63,7 +63,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
   const [q, setQ] = useState(''), [status, setStatus] = useState('all'), [per, setPer] = useState(50), [page, setPage] = useState(1)
   const words = q.trim().toLowerCase(), on = useMemo(() => new Set(picked), [picked]), why = useMemo(() => new Map(out.map((o) => [o.id, o.why])), [out])
   const byId = useMemo(() => new Map(pool.map((c) => [c.id, c])), [pool])
-  const list = useMemo(() => pool.filter((c) => !why.has(c.id) && (status === 'all' ? c.status !== 'archived' : c.status === status) && (tab === 'products' || !words || c.name.toLowerCase().includes(words))), [pool, status, words, tab, why])
+  const list = useMemo(() => pool.filter((c) => !(outSaid && why.has(c.id)) && (status === 'all' ? c.status !== 'archived' : c.status === status) && (tab === 'products' || !words || c.name.toLowerCase().includes(words))), [pool, status, words, tab, why, outSaid])
 
   const groups = useMemo((): Array<{ id: string; name: string; sub: string; items: PickCampaign[] }> | null => {
     if (tab === 'all') return null
@@ -96,7 +96,7 @@ export function CampaignPicker({ pool, portfolios, products, picked, onPicked, r
       {out.length > 0 && !outSaid && <Banner tone="warning" title={`${out.length} of ${many(picked.length)} cannot be in this`} action={<Button size="sm" onClick={() => onPicked(picked.filter((id) => !why.has(id)))}>Take out {out.length}</Button>}>{[...new Set(out.map((o) => o.why))].join('. ')}.</Banner>}
       <div className="ads-pick">
         <div className="ads-pick-l">
-          <Tabs ariaLabel="Pick from" size="md" overflow="scroll" tabs={[{ id: 'all', label: 'All campaigns', count: read ? undefined : pool.filter((c) => c.status !== 'archived' && !why.has(c.id)).length }, { id: 'portfolios', label: 'Portfolios' }, { id: 'products', label: 'Products' }]} active={tab} onChange={(t) => { setTab(t as Tab); setPage(1) }} />
+          <Tabs ariaLabel="Pick from" size="md" overflow="scroll" tabs={[{ id: 'all', label: 'All campaigns', count: read ? undefined : pool.filter((c) => c.status !== 'archived' && !(outSaid && why.has(c.id))).length }, { id: 'portfolios', label: 'Portfolios' }, { id: 'products', label: 'Products' }]} active={tab} onChange={(t) => { setTab(t as Tab); setPage(1) }} />
           <div className="ads-pick-tools">
             <Input size="sm" type="search" leadingIcon={<Search size={14} />} placeholder={tab === 'products' ? 'Search a product or SKU' : 'Search campaigns'} aria-label={tab === 'products' ? 'Search a product or SKU' : 'Search campaigns'} value={q} onChange={(e) => find(e.target.value)} />
             <SegmentedControl size="sm" ariaLabel="Campaign status" value={status} onChange={(v) => { setStatus(v); setPage(1) }} options={[{ value: 'all', label: 'All' }, { value: 'enabled', label: 'Enabled' }, { value: 'paused', label: 'Paused' }]} />

@@ -7,6 +7,19 @@ import type { EachResult } from '../../_shared/adsWrite'
 import { readAmount } from '../../_shared/budgetInput'
 import type { SentBid } from '../../rules-automation/bid/bids/suggestedModel'
 
+/** What a row remembers of its bid while a stop, or an hour with its own bids, changed it (the API's stored columns). */
+export interface BidMemory { suppressedFromBidCents?: number | null; baseBidFromCents?: number | null }
+
+/**
+ * The bid a grid shows and edits: the NORMAL one. While a stop holds the row low (the night hours, no stock, a cap), Amazon
+ * has 2 cents for some hours; a change is the bid that comes back, so the 2 cents are said beside it, never edited as the bid.
+ */
+export function normalOf(bidCents: number | null | undefined, row: BidMemory): { cents: number; lowNowCents: number | null } {
+  const now = bidCents ?? 0
+  const memory = row.suppressedFromBidCents
+  return memory != null && now < memory ? { cents: row.baseBidFromCents ?? memory, lowNowCents: now } : { cents: now, lowNowCents: null }
+}
+
 /** One Edit Targets row as the grid hands it over: only the fields that changed (collectEdits). */
 export interface TargetEdit { id: string; values: Record<string, string> }
 

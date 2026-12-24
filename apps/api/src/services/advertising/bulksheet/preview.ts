@@ -24,6 +24,7 @@ import type { PrismaClient } from '@prisma/client'
 import { parseRowKey, rowKeyMatchesEntity, isAdTargetEntity } from '@nexus/shared/ads-bulksheet'
 import { computeBaseline, baselineDrift, parseMoney, parseVocabulary } from '@nexus/shared/ads-bulksheet'
 import { FIELDS_BY_KIND, CREATE_COLUMNS } from './field-map.js'
+import { BID_MEMORY_SELECT, normalBidCents, normalDefaultBidCents } from '../normal-bid.js'
 
 /** One field that would change. */
 export interface FieldDiff {
@@ -206,11 +207,11 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
     }) : Promise.resolve([]),
     agIds.size || agLocal.size ? prisma.adGroup.findMany({
       where: eitherKey('externalAdGroupId', agIds, agLocal),
-      select: { id: true, externalAdGroupId: true, name: true, status: true, defaultBidCents: true },
+      select: { id: true, externalAdGroupId: true, name: true, status: true, defaultBidCents: true, ...BID_MEMORY_SELECT },
     }) : Promise.resolve([]),
     targetIds.size || targetLocal.size ? prisma.adTarget.findMany({
       where: eitherKey('externalTargetId', targetIds, targetLocal),
-      select: { id: true, externalTargetId: true, expressionValue: true, expressionType: true, status: true, bidCents: true, isNegative: true },
+      select: { id: true, externalTargetId: true, expressionValue: true, expressionType: true, status: true, bidCents: true, isNegative: true, ...BID_MEMORY_SELECT },
     }) : Promise.resolve([]),
     pfIds.size || pfLocal.size ? prisma.amazonAdsPortfolio.findMany({
       where: eitherKey('externalPortfolioId', pfIds, pfLocal),
@@ -362,7 +363,8 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
       current = {
         State: (a.status ?? '').toLowerCase(),
         'Ad group name': a.name,
-        'Ad Group Default Bid': fmtMoney(a.defaultBidCents / 100),
+        // The normal bid, as the sheet carries it: in a stopped hour the bid in force is the stop's 2¢ (normal-bid.ts).
+        'Ad Group Default Bid': fmtMoney(normalDefaultBidCents(a) / 100),
       }
       fields = ADGROUP_FIELDS
     } else if (entity === 'Product ad') {
@@ -389,7 +391,7 @@ export async function buildPreview(prisma: PrismaClient, jobId: string): Promise
       }
       base.targetId = t.id
       base.label = t.expressionValue
-      current = { State: (t.status ?? '').toLowerCase(), Bid: fmtMoney(t.bidCents / 100) }
+      current = { State: (t.status ?? '').toLowerCase(), Bid: fmtMoney(normalBidCents(t) / 100) }
       fields = TARGET_FIELDS
       // Match type is IMMUTABLE on Amazon. If the file asks to change it, say so
       // here — otherwise the row reports "unchanged" and the operator believes

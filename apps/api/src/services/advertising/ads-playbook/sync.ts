@@ -25,6 +25,7 @@
  */
 import { createHash } from 'node:crypto'
 import prisma from '../../../db.js'
+import { isStopped } from '../normal-bid.js'
 import type { AdsActor } from '../ads-mutation.service.js'
 import { familyOfProducts, familyOnly } from '../ads-winner-lock.js'
 import { ARTIFACT_COMPILERS, compileArtifacts, type ArtifactCompiler, type ArtifactContext } from './artifacts.js'
@@ -153,11 +154,11 @@ export async function syncedBidsToGiveBack(playbookId: string, scope: SyncedBidS
       id: { in: [...planned.keys()] }, isNegative: false, status: { not: 'ARCHIVED' }, suppressedFromBidCents: null, bidCents: { lte: SUPPRESSION_FLOOR_CENTS },
       adGroup: { bidsSuppressedAt: null, campaign: { status: { not: 'ARCHIVED' }, ...(only ? { id: { in: [...only] } } : {}) } },
     },
-    select: { id: true, adGroupId: true, expressionValue: true, bidCents: true, adGroup: { select: { campaignId: true, campaign: { select: { bidsSuppressedAt: true } } } } },
+    select: { id: true, adGroupId: true, expressionValue: true, bidCents: true, adGroup: { select: { campaignId: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true } } } } },
     orderBy: { id: 'asc' },
   })
   return rows
-    .filter((t) => !t.adGroup.campaign.bidsSuppressedAt || lifting.has(t.adGroup.campaignId))
+    .filter((t) => !isStopped(t.adGroup.campaign) || lifting.has(t.adGroup.campaignId))
     .map((t) => ({ adTargetId: t.id, campaignId: t.adGroup.campaignId, adGroupId: t.adGroupId, text: t.expressionValue, bidCents: t.bidCents, plannedCents: planned.get(t.id)! }))
 }
 

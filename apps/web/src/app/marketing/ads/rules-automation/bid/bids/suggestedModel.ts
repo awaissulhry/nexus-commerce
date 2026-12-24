@@ -17,7 +17,7 @@
 import { reasonText } from '../../../_shared/adsWrite'
 import type { OwnLimitLine } from '../../../_shared/sendAnyway'
 import { money, relWords } from '../_shared/format'
-import { MIN_BID_CENTS, ownerLabel, writerName, type BidGridRow } from './bidsModel'
+import { isLowNow, MIN_BID_CENTS, normalBid, ownerLabel, writerName, type BidGridRow } from './bidsModel'
 
 export interface SuggestedBid { targetId: string; low?: number | null; mid?: number | null; high?: number | null; theme?: string | null }
 export interface SuggestedAnswer { fetchedAt: string | null; rows: SuggestedBid[]; unavailable: string | null }
@@ -86,7 +86,7 @@ export function movesNext(row: Pick<BidGridRow, 'owner' | 'auto'>): { note: stri
 export function applyPlan(rows: readonly BidGridRow[], cellOf: (row: BidGridRow) => SuggestedCell): { lines: ApplyLine[]; send: ApplyLine[]; manual: number } {
   const lines = rows.map((row): ApplyLine => {
     const cell = cellOf(row)
-    const now = cents(row.bidNow) ? row.bidNow : null
+    const now = normalBid(row) // a bid held low for now: the bid it comes back to
     const next = cell.kind === 'bid' && cents(cell.bid.mid) ? Math.round(cell.bid.mid) : null
     const who = movesNext(row)
     const skip = row.writeBlock ? row.writeBlock
@@ -102,12 +102,21 @@ export function applyPlan(rows: readonly BidGridRow[], cellOf: (row: BidGridRow)
   return { lines, send, manual: send.filter((l) => l.goesManual).length }
 }
 
+/** When the bids go: at once, or — a bid held low for now — when it comes back. */
+export function sentWhen(rows: readonly Pick<BidGridRow, 'bidNormal'>[]): string {
+  const low = rows.filter(isLowNow).length
+  if (!low) return 'Sends to Amazon now.'
+  if (low === rows.length) return `Kept now, sent to Amazon when the low bid${low === 1 ? ' comes' : 's come'} back.`
+  return `Sends to Amazon now; ${low} held low for now ${low === 1 ? 'goes' : 'go'} when ${low === 1 ? 'its bid comes' : 'their bids come'} back.`
+}
+
 /** The review's one line: where it lands, and what else it does. */
 export function applySummary(plan: { send: readonly ApplyLine[]; manual: number }): string {
   if (!plan.send.length) return 'Nothing to apply.'
-  if (!plan.manual) return 'Sends to Amazon now.'
-  if (plan.send.length === 1) return `Sends to Amazon now. ${BRAIN_STOPS}.`
-  return `Sends to Amazon now. The brain stops moving ${plan.manual} of these keywords until you switch them back to Auto.`
+  const when = sentWhen(plan.send.map((l) => l.row))
+  if (!plan.manual) return when
+  if (plan.send.length === 1) return `${when} ${BRAIN_STOPS}.`
+  return `${when} The brain stops moving ${plan.manual} of these keywords until you switch them back to Auto.`
 }
 
 /** Why the left-out bids are left out, each reason once, without a doubled full stop: "Amazon suggests no bid; …". */

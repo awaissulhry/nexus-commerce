@@ -564,6 +564,11 @@ describe.skipIf(!concurrentDatabaseUrl())('BB-7 — an owned campaign\'s hourly 
     // The cap's owner lifts later: the bids come back (nothing of the recipe is left to give).
     await inside(() => restoreCampaignBids('c-it', { actor: BUDGET as never, reason: 'back under cap' }))
     expect(await bidOf('t-it')).toBeGreaterThan(3)
+    // Until Amazon has them the campaign does not go LIVE; then the ads worker forgets the bids from before (low-bid-memory.ts).
+    expect(await inside(() => tool.handler({ campaignId: 'c-it', op: 'live' }, {} as never))).toMatchObject({ ok: false, error: expect.stringMatching(/not back at Amazon yet after a stop/) })
+    await database.pool.query('UPDATE "AdTarget" t SET "suppressedFromBidCents" = NULL FROM "AdGroup" g WHERE g.id = t."adGroupId" AND g."campaignId" = \'c-it\'')
+    await database.pool.query('UPDATE "AdGroup" SET "suppressedFromBidCents" = NULL WHERE "campaignId" = \'c-it\'')
+    await database.pool.query('UPDATE "Campaign" SET "bidsGiveBackAt" = NULL, "bidsGiveBackBy" = NULL WHERE id = \'c-it\'')
   })
 
   it('AB-2 B3 — op live never drops a memory that is still owed: LIVE is refused until it is given back; a settled one is dropped', async () => {

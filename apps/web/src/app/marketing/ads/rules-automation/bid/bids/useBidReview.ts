@@ -26,7 +26,7 @@ import type { WriteResult } from '../../../_shared/adsWrite'
 import { currencySymbol, money, relWords } from '../_shared/format'
 import { adjustForm, adjustNothing, adjustPlan, adjustStart, adjustSummary, changeTitle, sendLabel, tableOrder, type AdjustDraft } from './adjustModel'
 import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, setBidLock, setKeywordMode, undoChange, type BidReason } from './bidsApi'
-import { AUTO_WORDS, modeChangeLine, type BidGridRow } from './bidsModel'
+import { AUTO_WORDS, modeChangeLine, normalBid, type BidGridRow } from './bidsModel'
 import type { BidAsk } from './BidDetail'
 import { ChangeBidForm } from './ChangeBidForm'
 import { GOAL_KEYS, GOAL_LABEL, goalBody, goalChanges, goalHeld, goalRaises, goalValueWords, type GoalChange, type InheritedGoal } from './goalModel'
@@ -213,10 +213,13 @@ export function useBidReview({ market, canGoal, cellOf, after, onSetGoal }: {
       try {
         const fresh = await readOneBid(r)
         if (!fresh) throw new Error('This bid could not be read again.')
-        const conflicts = typeof fresh.bidNow === 'number' && typeof r.bidNow === 'number' && fresh.bidNow !== r.bidNow
-          ? [{ label: 'Bid now', was: money(r.bidNow, r.currency), now: money(fresh.bidNow, r.currency) }]
+        // The bid the change starts from: a night floor that began or ended meanwhile is no change of it.
+        const was = normalBid(r)
+        const now = normalBid(fresh)
+        const conflicts = now !== null && was !== null && now !== was
+          ? [{ label: 'Bid now', was: money(was, r.currency), now: money(now, r.currency) }]
           : []
-        const rows = [{ ...r, bidNow: fresh.bidNow, owner: fresh.owner, auto: fresh.auto ?? r.auto }]
+        const rows = [{ ...r, bidNow: fresh.bidNow, bidNormal: fresh.bidNormal, owner: fresh.owner, auto: fresh.auto ?? r.auto }]
         setReview((v) => (v && v.ask === a && v.adjust ? { ...v, ...adjustFields(rows, v.adjust.draft), state: { phase: 'ready', conflicts } } : v))
       } catch (e) { fail(a, e) }
       return

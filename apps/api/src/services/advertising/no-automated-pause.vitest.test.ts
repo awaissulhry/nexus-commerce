@@ -14,6 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../test-support/formula-database.js'
+import { landAdWrites } from '../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
@@ -154,6 +155,7 @@ describe('dayparting_apply acts through bids, never campaign status', () => {
   it("an 'enable' window restores the bids this rule floored", async () => {
     const out = await run('dayparting_apply', { timezone: 'UTC', windows: allWeek('enable'), campaignIds: ['c-it'] }, { marketplace: 'IT' })
     expect(out).toMatchObject({ ok: true, output: { action: 'enable', changed: 1 } })
+    await inside(() => landAdWrites(database.client)) // the stop's mark goes when Amazon holds the bids again
     const c = await campaign('c-it')
     expect(c.status).toBe('ENABLED')
     expect(c.bidsSuppressedAt).toBeNull()

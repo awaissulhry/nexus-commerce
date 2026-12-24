@@ -9,13 +9,14 @@
  *
  * Money in cents of each row's own currency, rounded to the cent (half up). A result under Nexus's floor or over the
  * ceiling stops there and its line says so; a limit hit says "Stops at your limit". A bid that cannot change says why
- * (its market Nexus only reads, hidden, already there). Who may move it next, and the brain's Auto → Manual, are
+ * (its market Nexus only reads, hidden, already there). A bid held low for some hours (the night floor, a stop) is counted
+ * from its normal bid, never from the 2 cents: "raise by 20 %" of 0.35 is 0.42, and Nexus sends it when the bids come back. Who may move it next, and the brain's Auto → Manual, are
  * `movesNext` — the same rule as Apply suggested. A selection in more than one currency holds the money modes: an
  * amount means nothing across € and £, a percent does.
  */
 import { money } from '../_shared/format'
-import { bidProblem, MAX_BID_CENTS, MIN_BID_CENTS, parseBid, type BidGridRow } from './bidsModel'
-import { BRAIN_STOPS, movesNext, skipWords } from './suggestedModel'
+import { bidProblem, isLowNow, MAX_BID_CENTS, MIN_BID_CENTS, normalBid, parseBid, type BidGridRow } from './bidsModel'
+import { BRAIN_STOPS, movesNext, sentWhen, skipWords } from './suggestedModel'
 
 export const ADJUST_HOWS = ['set', 'raiseBy', 'lowerBy', 'raisePct', 'lowerPct'] as const
 export type AdjustHow = (typeof ADJUST_HOWS)[number]
@@ -148,9 +149,12 @@ export interface AdjustPlan {
 /** Cents changed by a percent in hundredths, rounded to the cent (integer maths: no float drift at the half cent). */
 const byPercent = (cents: number, hundredths: number): number => Math.round((cents * (10_000 + hundredths)) / 10_000)
 
+/** What a line says about a bid held low now: which bid the change starts from, and when it goes. */
+export const LOW_NOW = 'Low bid for now: this is its normal bid, sent when the bids come back'
+
 /** One row's new bid, or why it stays. */
 function lineOf(row: BidGridRow, input: AdjustInput): AdjustLine {
-  const now = typeof row.bidNow === 'number' && Number.isFinite(row.bidNow) ? row.bidNow : null
+  const now = normalBid(row)
   const stay = (skip: string): AdjustLine => ({ row, now, next: null, skip, note: skip, goesManual: false })
   if (row.writeBlock) return stay(row.writeBlock)
   if (now === null) return stay('Bids are hidden for you')
@@ -184,7 +188,7 @@ function lineOf(row: BidGridRow, input: AdjustInput): AdjustLine {
 
   if (next === now) return stay(limited ? `Already at your limit ${yours}` : how === 'set' ? 'Already at that bid' : 'Rounds to the same bid')
   const who = movesNext(row)
-  return { row, now, next, skip: null, note: [stop, who.note].filter(Boolean).join(' · ') || null, goesManual: who.goesManual }
+  return { row, now, next, skip: null, note: [stop, isLowNow(row) ? LOW_NOW : null, who.note].filter(Boolean).join(' · ') || null, goesManual: who.goesManual }
 }
 
 /** Every row's Now → New, or why it stays; the lines that go; how many go Manual. Nothing goes while the draft waits. */
@@ -200,9 +204,10 @@ export const tableOrder = (lines: readonly AdjustLine[]): AdjustLine[] => [...li
 
 /** The review's one line under its title: where it lands, and the brain's keywords that go Manual. */
 export function adjustSummary(plan: Pick<AdjustPlan, 'send' | 'manual'>): string {
-  if (!plan.manual) return 'Sends to Amazon now.'
-  if (plan.send.length === 1) return `Sends to Amazon now. ${BRAIN_STOPS}.`
-  return `Sends to Amazon now. The brain stops moving ${plan.manual} of these keywords until you switch them back to Auto.`
+  const when = sentWhen(plan.send.map((l) => l.row))
+  if (!plan.manual) return when
+  if (plan.send.length === 1) return `${when} ${BRAIN_STOPS}.`
+  return `${when} The brain stops moving ${plan.manual} of these keywords until you switch them back to Auto.`
 }
 
 /** The review's problem when the value is typed and still nothing can go: each reason once. */
@@ -258,7 +263,7 @@ export function adjustForm(rows: readonly BidGridRow[], draft: AdjustDraft, symb
     { value: 'raisePct', label: 'Raise by %' },
     { value: 'lowerPct', label: 'Lower by %' },
   ]
-  const one = rows.length === 1 && typeof rows[0].bidNow === 'number' ? rows[0].bidNow : null
+  const one = rows.length === 1 ? normalBid(rows[0]) : null
   const amount: AdjustField | null = mixed && isMoney(draft.how) ? null
     : draft.how === 'set' ? { label: 'New bid', prefix: mark, placeholder: one !== null ? (one / 100).toFixed(2) : '0.50', error: input.errors.amount }
       : isMoney(draft.how) ? { label: 'Amount', prefix: mark, placeholder: '0.05', error: input.errors.amount }

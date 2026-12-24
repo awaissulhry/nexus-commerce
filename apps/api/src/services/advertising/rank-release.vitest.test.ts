@@ -222,13 +222,14 @@ describe('a person stops a schedule holding a campaign (3.2)', () => {
     expect(await bids('rr-delta')).toMatchObject({ floored: false, group: { defaultBidCents: 40, suppressedFromBidCents: null, baseBidFromCents: null }, targets: [{ bidCents: 30, baseBidFromCents: null }] })
   })
 
-  it('a bid the write path does not take: the campaign is "failed", its memory and floor kept for the next run', async () => {
+  it('a bid the write path does not take: the campaign is "failed"; its memory is kept and the bid is asked for again', async () => {
     await seed('rr-fail', 40, [20, 25], 'automation:rank-defend-old')
     rec.fail.add('rr-fail-t1')
     const out = await inside(() => releaseScheduleMembers([{ scheduleId: 'old', campaignId: 'rr-fail', windows: [], defaultTargetKey: 'pause' }], 'test'))
     expect(out).toMatchObject({ restored: 0, failed: 1, writes: 2 })
-    expect(await bids('rr-fail')).toMatchObject({ floored: true, targets: [{ bidCents: 20, suppressedFromBidCents: null }, { bidCents: 2, suppressedFromBidCents: 25 }] })
-    await inside(() => db().campaign.update({ where: { id: 'rr-fail' }, data: { bidsSuppressedAt: null } })) // out of later arms' way
+    expect(await bids('rr-fail')).toMatchObject({ floored: false, targets: [{ bidCents: 20, suppressedFromBidCents: null }, { bidCents: 2, suppressedFromBidCents: 25 }] })
+    // Nothing holds the campaign any more; it says that a bid is still on its way back (ads-low-bid-watch.service.ts finishGiveBacks).
+    expect((await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'rr-fail' } }))).bidsGiveBackAt).toBeInstanceOf(Date)
   })
 
   it('counted against the caps, never refused by one', async () => {

@@ -27,6 +27,7 @@ import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { listingAccounts, productForChannelSkuOnAccounts } from '../listings/listing-sku-holders.js'
 import { liveCall, type AdsRegion } from './ads-api-client.js'
 import { syncHoldBack, type SyncHoldBack } from './ads-sync-hold-back.js'
+import { SYNC_BID_SELECT, keepStopMemory } from './low-bid-memory.js'
 import { HOLD_SELECT, keptPausedTurnedOn } from './waste/hold.js'
 
 // ── Resource configuration ────────────────────────────────────────────
@@ -538,7 +539,6 @@ export async function ingestCampaigns(profileId: string, records: V1Campaign[]):
 }
 
 export async function ingestAdGroups(profileId: string, records: V1AdGroup[]): Promise<number> {
-  void profileId
   // Build externalCampaignId → local Campaign.id map for FK resolution
   const extIds = [...new Set(records.map((r) => r.campaignId))]
   const campaigns = await prisma.campaign.findMany({
@@ -549,6 +549,7 @@ export async function ingestAdGroups(profileId: string, records: V1AdGroup[]): P
   const hb = await syncHoldBack('AD_GROUP') // CM-16
 
   let upserted = 0
+  const newIn = new Set<string>()
   for (const r of records) {
     if (!r.adGroupId) continue
     const localCampaignId = campMap.get(r.campaignId)
@@ -559,9 +560,9 @@ export async function ingestAdGroups(profileId: string, records: V1AdGroup[]): P
       externalAdGroupId: r.adGroupId,
       name: r.name,
       status: STATE_TO_PRISMA[stateLower] ?? 'ENABLED',
-      // v1 doesn't expose defaultBid on ad groups (bids are per-target);
-      // preserve existing value if present, default to 50¢ for new rows.
-      defaultBidCents: 50,
+      // v1 doesn't expose defaultBid on ad groups (bids are per-target): an existing value is preserved, and a new row holds
+      // 0 (not known) until it is read from Amazon, below. A guess here was sent to Amazon by the first give-back.
+      defaultBidCents: 0,
       deliveryStatus: r.deliveryStatus ?? null,
       deliveryReasons: r.deliveryReasons ?? [],
       lastSyncedAt: new Date(),
@@ -582,6 +583,7 @@ export async function ingestAdGroups(profileId: string, records: V1AdGroup[]): P
         if (!w.count) { hb.raced++; continue }
       } else {
         await prisma.adGroup.create({ data })
+        newIn.add(r.campaignId)
       }
       upserted += 1
     } catch (err) {
@@ -592,6 +594,11 @@ export async function ingestAdGroups(profileId: string, records: V1AdGroup[]): P
     }
   }
   logHoldBack('adGroups', hb)
+  if (newIn.size) {
+    const conn = await prisma.amazonAdsConnection.findFirst({ where: { profileId, isActive: true }, select: { region: true } })
+    const { syncAdGroupDefaultBids } = await import('./ads-ad-group-bid-sync.service.js')
+    await syncAdGroupDefaultBids({ profileId, region: conn?.region === 'NA' || conn?.region === 'FE' ? conn.region : 'EU', externalCampaignIds: [...newIn] })
+  }
   return upserted
 }
 
@@ -652,7 +659,7 @@ export async function ingestTargets(records: V1Target[]): Promise<{ upserted: nu
     ? await prisma.adTarget.findMany({
         where: { adGroupId: { in: [...new Set(rows.map((x) => x.adGroupId))] }, externalTargetId: { in: rows.map((x) => x.externalTargetId) } },
         // Negative Targeting (review M3) — with the kept-paused hold: a held target seen ENABLED is alerted here too.
-        select: { id: true, externalTargetId: true, adGroupId: true, updatedAt: true, status: true, isNegative: true, expressionValue: true, ...HOLD_SELECT, adGroup: { select: { campaign: { select: { marketplace: true } } } } },
+        select: { id: true, externalTargetId: true, adGroupId: true, updatedAt: true, status: true, isNegative: true, expressionValue: true, ...SYNC_BID_SELECT, ...HOLD_SELECT, adGroup: { select: { bidsSuppressedFloorCents: true, campaign: { select: { marketplace: true, bidsSuppressedFloorCents: true } } } } },
       })
     : []
   const existKey = new Map(existing.map((e) => [`${e.adGroupId}|${e.externalTargetId}`, e]))
@@ -671,7 +678,9 @@ export async function ingestTargets(records: V1Target[]): Promise<{ upserted: nu
       // genuine positive value.
       const data = { ...x.data }
       if (!data.bidCents || (data.bidCents as number) <= 0) delete data.bidCents
-      toUpdate.push({ id: found.id, updatedAt: found.updatedAt, data: await hb.without(found.id, found.updatedAt, data) })
+      const write = await hb.without(found.id, found.updatedAt, data)
+      if (!found.isNegative) await keepStopMemory('AD_TARGET', found, (data.bidCents as number | undefined) ?? null, [found.adGroup?.bidsSuppressedFloorCents, found.adGroup?.campaign?.bidsSuppressedFloorCents], write)
+      toUpdate.push({ id: found.id, updatedAt: found.updatedAt, data: write })
     } else { toCreate.push(x.data) }
   }
   ;(bd as Record<string, unknown>).toCreate = toCreate.length

@@ -65,8 +65,8 @@ export async function campaignAdGroupsForRead(campaignId: string, opts: { status
 }
 
 /** An ad group's default bid, name and own floor now (a change records it; its undo compares it). */
-export async function adGroupState(id: string): Promise<{ defaultBidCents: number; name: string; bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; status: string } | null> {
-  const g = await prisma.adGroup.findFirst({ where: { id }, select: { defaultBidCents: true, name: true, bidsSuppressedAt: true, bidsSuppressedBy: true, status: true } })
+export async function adGroupState(id: string): Promise<{ defaultBidCents: number; name: string; bidsSuppressedAt: Date | null; bidsGiveBackAt?: Date | null; bidsSuppressedBy: string | null; status: string } | null> {
+  const g = await prisma.adGroup.findFirst({ where: { id }, select: { defaultBidCents: true, name: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, status: true } })
   return g ? { ...g, status: String(g.status) } : null
 }
 

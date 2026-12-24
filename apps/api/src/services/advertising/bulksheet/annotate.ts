@@ -23,6 +23,7 @@ import {
 } from '@nexus/shared/ads-bulksheet'
 import { createWriter, widthFor, type RowCell, type SheetColumnSpec } from './spreadsheet-adapter.js'
 import { coerceCell, SP_SHEET } from './build-workbook.js'
+import { BID_MEMORY_SELECT, normalBidCents, normalDefaultBidCents } from '../normal-bid.js'
 
 export const STATUS_HEADER = '_status'
 export const ERRORS_HEADER = '_errors'
@@ -88,8 +89,8 @@ export async function buildAnnotatedWorkbook(prisma: PrismaClient, jobId: string
   const [camps, ags, tgts] = appliedIds.length
     ? await Promise.all([
         prisma.campaign.findMany({ where: { id: { in: appliedIds } }, select: { id: true, name: true, status: true, dailyBudget: true, biddingStrategy: true, portfolioId: true } }),
-        prisma.adGroup.findMany({ where: { id: { in: appliedIds } }, select: { id: true, name: true, status: true, defaultBidCents: true } }),
-        prisma.adTarget.findMany({ where: { id: { in: appliedIds } }, select: { id: true, status: true, bidCents: true } }),
+        prisma.adGroup.findMany({ where: { id: { in: appliedIds } }, select: { id: true, name: true, status: true, defaultBidCents: true, ...BID_MEMORY_SELECT } }),
+        prisma.adTarget.findMany({ where: { id: { in: appliedIds } }, select: { id: true, status: true, bidCents: true, ...BID_MEMORY_SELECT } }),
       ])
     : [[], [], []]
   const campById = new Map(camps.map((c) => [c.id, c]))
@@ -119,14 +120,14 @@ export async function buildAnnotatedWorkbook(prisma: PrismaClient, jobId: string
       return computeBaseline(entity, (h) => ({
         State: (a.status ?? '').toLowerCase(),
         'Ad group name': a.name,
-        'Ad Group Default Bid': a.defaultBidCents / 100,
+        'Ad Group Default Bid': normalDefaultBidCents(a) / 100,
       } as Record<string, unknown>)[h])
     }
     const t = tgtById.get(targetId)
     if (t) {
       return computeBaseline(entity, (h) => ({
         State: (t.status ?? '').toLowerCase(),
-        Bid: t.bidCents / 100,
+        Bid: normalBidCents(t) / 100,
       } as Record<string, unknown>)[h])
     }
     return undefined

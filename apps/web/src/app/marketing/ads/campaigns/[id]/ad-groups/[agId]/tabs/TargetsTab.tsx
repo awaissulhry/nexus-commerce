@@ -17,7 +17,8 @@ import { AdsDataGrid, type GridColumn, type GridFilter, type GridEditMode } from
 import { num, eur, int, STATUS_PILL, latestReportLabel, METRIC_TIPS, acosRank, acosFilterValue } from '../../../../_grid/format'
 import { pickMetricFilters } from '../../../../_grid/filters'
 import { bulkBid, bulkPatch, AdjustBidModal } from '../../../../_grid/bulkActions'
-import { mergeEach, splitTargetEdits } from '../../../../_grid/targetBids'
+import { mergeEach, normalOf, splitTargetEdits, type BidMemory } from '../../../../_grid/targetBids'
+import { BidCell } from '../../../../_grid/BidCell'
 import { ArchiveConfirm } from '../../../../../_shared/ArchiveConfirm'
 import { StatusOptions, AD_STATUS_OPTS } from '../../../../FilterDropdown'
 import { ColumnNA, naCell } from '../../../../../_shared/RuleColumnCells'
@@ -32,7 +33,7 @@ import { KeptPausedConfirm } from './KeptPausedConfirm'
 import { focusText, isFocusRow, scrollToMarked } from '../focusRow'
 import focusStyles from '../focusRow.module.css'
 
-interface TargetRow {
+interface TargetRow extends BidMemory {
   id: string
   expressionValue: string
   expressionType?: string | null
@@ -114,7 +115,7 @@ export function TargetsTab({ adGroup, onRefresh, focus }: { adGroup: AdGroupDeta
 
   const columns: GridColumn<TargetRow>[] = useMemo(() => [
     { key: 'status', label: 'Status', metric: false, sortable: false, render: (r) => { const sp = STATUS_PILL[r.status] ?? { label: r.status, cls: '' }; return <span className={focusStyles.statusCell}>{isKeptPaused(r) && <span title={keptPausedWords(r, me)}><LockGlyph reason={keptPausedWords(r, me)} /></span>}<Pill tone={pillTone(sp.cls)}>{sp.label}</Pill></span> }, total: '' },
-    { key: 'bid', label: 'Bid', render: (r) => eur(num(r.bidCents) / 100), sortValue: (r) => num(r.bidCents), filterValue: (r) => num(r.bidCents) / 100, total: '' },
+    { key: 'bid', label: 'Bid', render: (r) => <BidCell bidCents={r.bidCents} row={r} />, sortValue: (r) => normalOf(r.bidCents, r).cents, filterValue: (r) => normalOf(r.bidCents, r).cents / 100, total: '' },
     { key: 'spend', label: 'Spend', tip: METRIC_TIPS.spend, render: (r) => eur(spendOf(r)), sortValue: spendOf, filterValue: spendOf, total: (vr) => { const T = tot(vr); return eur(T.spend) } },
     { key: 'sales', label: 'Sales', tip: METRIC_TIPS.sales, render: (r) => eur(salesOf(r)), sortValue: salesOf, filterValue: salesOf, total: (vr) => { const T = tot(vr); return eur(T.sales) } },
     { key: 'acos', label: 'ACoS', tip: METRIC_TIPS.acos, render: (r) => <span className="h10-acos">{salesOf(r) ? `${acosOf(r).toFixed(2)}%` : '-%'}<i className="dot" /></span>, sortValue: acosSort, filterValue: acosFilter, total: (vr) => { const T = tot(vr); return <span className="h10-acos">{T.sales ? `${((T.spend / T.sales) * 100).toFixed(2)}%` : '-%'}<i className="dot" /></span> } },
@@ -159,7 +160,7 @@ export function TargetsTab({ adGroup, onRefresh, focus }: { adGroup: AdGroupDeta
     label: 'Edit Targets',
     fields: [
       { key: 'status', initial: (r) => r.status, render: (v, set) => <Listbox width="100%" value={v} onChange={set} options={AD_STATUS_OPTS} ariaLabel="Status" />, renderPopover: (v, set) => <StatusOptions value={v} onChange={set} /> },
-      { key: 'bid', initial: (r) => (num(r.bidCents) / 100).toFixed(2), render: (v, set) => <div className="h10-edit-money"><span className="cur">€</span><input inputMode="decimal" value={v} onChange={(e) => set(e.target.value)} aria-label="Bid" /></div> },
+      { key: 'bid', initial: (r) => (normalOf(r.bidCents, r).cents / 100).toFixed(2), render: (v, set) => <div className="h10-edit-money"><span className="cur">€</span><input inputMode="decimal" value={v} onChange={(e) => set(e.target.value)} aria-label="Bid" /></div> },
     ],
     // Editing correctness (group 3) — every bid of the save in ONE request (bulk-bid, as the Bid page's Change bid), then
     // each status its own write; a row whose bid box holds no bid sends nothing. Kept-paused asks only for a turn-on.

@@ -54,6 +54,7 @@
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
+import { isLifting, isStopped } from '../../advertising/normal-bid.js'
 import { isPlainCreateLog, previewRollbackOfAction, rollbackByActionLogId, rollbackByChangeSetId, wasSbSdWrite } from '../../advertising/rollback.service.js'
 import { setLiveWrites } from '../../advertising/campaign-settings.service.js'
 import { adsProfileFor } from '../../advertising/ads-profile-resolver.js'
@@ -63,7 +64,7 @@ import { getBidGrid, type BidTargetRow } from '../../advertising/bid-grid.servic
 import { createHash } from 'node:crypto'
 import { updatePlacementBidding } from '../../advertising/ads-create.service.js'
 import { adGroupCampaigns, adGroupDefaultBids, adGroupSuppressionCounts, highestAdGroupBidAbove } from '../../advertising/ads-entity-lookup.service.js'
-import { openStopHolds, restoreBidsFor, restoreCampaignBids, suppressCampaignBids, SUPPRESSION_FLOOR_CENTS } from '../../advertising/ads-bid-suppression.service.js'
+import { endPersonsStopHolds, newGiveBackOut, openStopHolds, restoreBidsFor, restoreCampaignBids, suppressCampaignBids, SUPPRESSION_FLOOR_CENTS } from '../../advertising/ads-bid-suppression.service.js'
 import { stopBidsFor, strategySourceWords } from '../../advertising/ads-strategy/effective.js'
 import { playbookHoldOf, playbookHolds, startOnlyRefusal } from '../../advertising/ads-playbook/held.js'
 import { amountLabel, campaignCurrency, checkLiveReach, liftSuppressionRefusal, suppressionOf, type AdWriteIntent, type LiveReach } from './ads-tool-guards.js'
@@ -583,7 +584,7 @@ const undoAdChange: AgentTool = {
 const CAMPAIGN_FOR_CHANGE = {
   id: true, name: true, type: true, adProduct: true, marketplace: true, dailyBudget: true, dailyBudgetCurrency: true,
   dynamicBidding: true, minBudgetCents: true, maxBudgetCents: true, pinPlacement: true, pinBids: true, pinBudget: true, pinNote: true,
-  liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsSuppressedBy: true,
+  liveBidWritesEnabled: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true,
   budgetJson: true, // W4-11 — a Sponsored Brands budget is set only when Nexus has read it is daily
   costType: true, // P2b — a Sponsored Display campaign is stopped with low bids only when it pays per click
 } as const
@@ -1555,8 +1556,10 @@ const bulkAdBidChange: AgentTool = {
 
 /** What suppression state a campaign is in, as a suppress / restore change records it and undo compares it. */
 async function suppressionState(campaignId: string): Promise<{ campaignId: string; suppressed: boolean; by: string | null }> {
-  const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsSuppressedBy: true } })
-  return { campaignId, suppressed: !!c?.bidsSuppressedAt, by: c?.bidsSuppressedAt ? (c.bidsSuppressedBy ?? null) : null }
+  const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
+  // A stop that was lifted is over, also while its bids are still on their way back.
+  const on = !!c && isStopped(c)
+  return { campaignId, suppressed: on, by: on ? (c.bidsSuppressedBy ?? null) : null }
 }
 
 async function suppressPreview(args: Record<string, unknown>, ctx?: Pick<ToolContext, 'approvalId'>): Promise<ToolResult> {
@@ -1569,9 +1572,12 @@ async function suppressPreview(args: Record<string, unknown>, ctx?: Pick<ToolCon
   if (!campaign) return { ok: false, error: `campaign ${campaignId} not found` }
   const notSp = stopRefusal(campaign)
   if (notSp) return { ok: false, error: notSp }
-  if (campaign.bidsSuppressedAt) {
-    return { ok: false, error: `${campaign.name}'s bids are already suppressed (by ${campaign.bidsSuppressedBy ?? 'an unrecorded actor'} since ${campaign.bidsSuppressedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC).` }
-  }
+  const already = campaign.bidsSuppressedAt && isStopped(campaign)
+    ? `${campaign.name}'s bids are already suppressed (by ${campaign.bidsSuppressedBy ?? 'an unrecorded actor'} since ${campaign.bidsSuppressedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC)` : null
+  // An engine's stop ends by itself (a night hour, a cap): a person's stop on top of it is kept beside it, so the campaign
+  // stays low when the engine's ends. A person's own stop, or one kept already, is said and left.
+  const beside = !!already && !!campaign.bidsSuppressedBy && !campaign.bidsSuppressedBy.startsWith('user:')
+  if (already && (!beside || ((await openStopHolds([campaign.id])).get(campaign.id) ?? []).some((by) => by.startsWith('user:')))) return { ok: false, error: `${already}.` }
   // ADS AUTONOMY W1-6 — the stop bid: the ads strategy's for this campaign (its market, the lower across its products),
   // else the 2-cent floor. A stop is low bids whatever stop method the strategy names.
   const stop = (await stopBidsFor([{ id: campaign.id, marketplace: campaign.marketplace }])).get(campaign.id) ?? { cents: SUPPRESSION_FLOOR_CENTS, source: null }
@@ -1581,7 +1587,7 @@ async function suppressPreview(args: Record<string, unknown>, ctx?: Pick<ToolCon
     prisma.adTarget.count({ where: { adGroup: { campaignId }, isNegative: false, bidCents: { gt: floor }, suppressedFromBidCents: null } }),
     adGroupSuppressionCounts(campaignId, floor),
   ])
-  if (!targets && !groups.aboveFloor) return { ok: false, error: `Every bid of ${campaign.name} is already at the floor: there is nothing to lower.` }
+  if (!beside && !targets && !groups.aboveFloor) return { ok: false, error: `Every bid of ${campaign.name} is already at the floor: there is nothing to lower.` }
   const intent = { campaignId, marketplace: campaign.marketplace, changes: [{ field: 'bid', valueCents: floor }], isSuppression: true, ...(isSdCampaign(campaign) ? { write: STOP_WRITE } : {}) }
   const reach = await checkLiveReach(intent)
   if (reach.reach === 'refused') return { ok: false, error: reachRefusal(reach) }
@@ -1617,7 +1623,8 @@ async function suppressPreview(args: Record<string, unknown>, ctx?: Pick<ToolCon
       ...(bound.note ? { alsoChangedByNote: bound.note } : {}),
       ...rule,
       ...sourcePreview(changeSource),
-      effect: `Lowers every bid of ${campaign.name} to ${floorWords} — ${targets} target${targets === 1 ? '' : 's'} and ${groups.aboveFloor} ad group default${groups.aboveFloor === 1 ? '' : 's'} — so it stops winning auctions without being paused. Each bid is remembered; restore-campaign puts them back.`,
+      ...(beside ? { keptBeside: campaign.bidsSuppressedBy } : {}),
+      effect: beside ? `${already}. This stop is kept beside it: when that one ends, the bids of ${campaign.name} stay at ${floorWords} until restore-campaign gives them back.` : `Lowers every bid of ${campaign.name} to ${floorWords} — ${targets} target${targets === 1 ? '' : 's'} and ${groups.aboveFloor} ad group default${groups.aboveFloor === 1 ? '' : 's'} — so it stops winning auctions without being paused. Each bid is remembered; restore-campaign puts them back.`,
     },
   }
 }
@@ -1669,9 +1676,9 @@ const suppressCampaign: AgentTool = {
   async execute(args, ctx) {
     const fresh = await suppressPreview(args, ctx)
     // W1-6 — the stop bid is material: a strategy change since the approval stops the run.
-    const refusal = recheck(ctx, fresh, ['moves', 'reach', 'stopBidCents'])
+    const refusal = recheck(ctx, fresh, ['moves', 'reach', 'stopBidCents', 'keptBeside'])
     if (refusal) return notRun(refusal)
-    const p = fresh.preview as { campaign: { id: string }; reach: StoredReach; effect: string; stopBidCents: number }
+    const p = fresh.preview as { campaign: { id: string }; reach: StoredReach; effect: string; stopBidCents: number; keptBeside?: string }
     const run = approvedRun(ctx, String(args.why ?? '') || 'no-pause stop: bids floored instead of pausing')
     if ('refusal' in run) return notRun(`Not run: ${run.refusal}.`)
     const changeSource = sourceOf(args.source)
@@ -1682,8 +1689,8 @@ const suppressCampaign: AgentTool = {
     await settleSources([changeSource], run.changeSetId)
     return {
       ok: true,
-      data: { campaignId: p.campaign.id, moved, reach: p.reach, changeSetId: run.changeSetId, note: 'Bids floored and remembered; each lowered bid is sent to Amazon at once.' },
-      change: { before: { campaignId: p.campaign.id, suppressed: false, by: null, changeSetId: run.changeSetId, ...sourcesRecord([changeSource]) }, after: now },
+      data: { campaignId: p.campaign.id, moved, reach: p.reach, changeSetId: run.changeSetId, note: p.keptBeside ? 'The bids were low already; this stop is kept, and holds them low when the other one ends.' : 'Bids floored and remembered; each lowered bid is sent to Amazon at once.' },
+      change: { before: { campaignId: p.campaign.id, suppressed: !!p.keptBeside, by: p.keptBeside ?? null, changeSetId: run.changeSetId, ...sourcesRecord([changeSource]) }, after: now },
     }
   },
 }
@@ -1728,11 +1735,27 @@ async function restorePreview(args: Record<string, unknown>, ctx?: Pick<ToolCont
   if (notSp) return { ok: false, error: notSp }
   // #513 review — a stop declared as a STOP hold (a campaign the bid brain owns) is a suppression too.
   const stopHolds = (await openStopHolds([campaign.id])).get(campaign.id) ?? []
-  const refused = liftSuppressionRefusal(campaign, stopHolds)
+  // A person's stop kept beside an engine's: restore takes that one back, and the engine's low bids stay until it lifts them.
+  const engineHolds = !!campaign.bidsSuppressedAt && isStopped(campaign) && !!campaign.bidsSuppressedBy && !campaign.bidsSuppressedBy.startsWith('user:')
+  const persons = engineHolds ? stopHolds.filter((by) => by.startsWith('user:')) : []
+  // A stop lifted before whose bids are not all back at Amazon may be asked again by anyone: nobody holds it.
+  const refused = persons.length || isLifting(campaign) ? null : liftSuppressionRefusal(campaign, stopHolds)
   if (refused) return { ok: false, error: `${campaign.name} is not restored here: ${refused}.` }
   // PB-5b — a playbook's campaign (built, or at a floor its stop holds) gets its bids back only with the playbook's START.
   const playbookHeld = (await playbookHolds([campaign.id])).get(campaign.id)
   if (playbookHeld) return { ok: false, error: `${campaign.name} is not restored here — ${startOnlyRefusal('it', playbookHeld)}.` }
+  if (persons.length) {
+    const reach = await checkLiveReach({ campaignId, marketplace: campaign.marketplace, changes: [], isSuppression: true })
+    if (reach.reach === 'refused') return { ok: false, error: reachRefusal(reach) }
+    return {
+      ok: true,
+      preview: {
+        action: 'restore-campaign', campaign: { id: campaign.id, name: campaign.name, marketplace: campaign.marketplace }, suppressedBy: campaign.bidsSuppressedBy, endsStopOf: persons,
+        currency: campaignCurrency(campaign), restores: { targets: 0, adGroups: 0 }, bids: [], highestRestoredBidCents: 0, basis: persons.join('|'), reach: storedReach(reach),
+        effect: `Takes back the stop a person set on ${campaign.name}. Its bids stay low for now: ${campaign.bidsSuppressedBy} holds them too, and gives them back when its own stop ends. No bid moves now.`,
+      },
+    }
+  }
   const [remembered, groups] = await Promise.all([
     // W1-6b — what the restore gives back: not the ad groups floored on their own (a product over its monthly cap).
     prisma.adTarget.findMany({
@@ -1811,6 +1834,7 @@ const RESTORE_LIMITS = adKitLimits({ maxItems: 1 }, {
 
 /** AA-W2-9 — the highest bid a restore puts back, within this tool's limit (0 by default: every restore waits). */
 function restoreRefusal(preview: unknown, limits: Record<string, unknown>): string | null {
+  if ((preview as { endsStopOf?: unknown } | null | undefined)?.endsStopOf) return 'it takes back a stop a person set; a person decides'
   const highest = Number((preview as { highestRestoredBidCents?: unknown } | null | undefined)?.highestRestoredBidCents)
   if (!Number.isFinite(highest)) return 'the preview does not say the highest bid it puts back; a person decides'
   const max = typeof limits.maxRestoredBidCents === 'number' ? limits.maxRestoredBidCents : 0
@@ -1867,11 +1891,17 @@ const restoreCampaign: AgentTool = {
     const p = fresh.preview as { campaign: { id: string }; suppressedBy: string | null; reach: StoredReach; effect: string }
     const run = approvedRun(ctx, String(args.why ?? '') || 'restore after a no-pause stop')
     if ('refusal' in run) return notRun(`Not run: ${run.refusal}.`)
-    const restored = await restoreCampaignBids(p.campaign.id, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, allowSbSd: true })
+    if ('endsStopOf' in p) {
+      await endPersonsStopHolds(p.campaign.id, run.actor)
+      const after = await suppressionState(p.campaign.id)
+      return { ok: true, data: { campaignId: p.campaign.id, restored: 0, reach: p.reach, changeSetId: run.changeSetId, note: `The person's stop is taken back; the bids stay low until ${after.by ?? 'the other stop'} lifts its own.` }, change: { before: { campaignId: p.campaign.id, suppressed: true, by: p.suppressedBy, changeSetId: run.changeSetId }, after } }
+    }
+    const back = newGiveBackOut()
+    const restored = await restoreCampaignBids(p.campaign.id, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, allowSbSd: true, out: back })
     const now = await suppressionState(p.campaign.id)
     const change = { before: { campaignId: p.campaign.id, suppressed: true, by: p.suppressedBy, changeSetId: run.changeSetId }, after: now }
-    if (now.suppressed) {
-      return { ok: false, error: `Partly restored: ${restored} bid${restored === 1 ? '' : 's'} put back, some not; the campaign stays suppressed until all are. Approve again to retry.`, change }
+    if (now.suppressed || back.failed) {
+      return { ok: false, error: `Partly restored: ${restored} bid${restored === 1 ? '' : 's'} put back, some not${back.refused ? ` (${back.refused})` : ''}; the campaign stays suppressed until all are. Nexus asks for the rest again by itself; approve again to retry at once.`, change }
     }
     return { ok: true, data: { campaignId: p.campaign.id, restored, reach: p.reach, changeSetId: run.changeSetId }, change }
   },
