@@ -4,6 +4,7 @@
  * again, and says when a read failed, so a page never goes empty or green because of us.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ANSWERS_AGAIN } from '@/lib/auth/nexus-answers'
 import { getBackendUrl } from '@/lib/backend-url'
 
 export type Answer<T> = { data: T; error: null; status: number; body: unknown } | { data: null; error: string; status: number; body: unknown }
@@ -62,7 +63,7 @@ export interface Read<T> {
   /** Put a value in at once (after a press), before the server is asked again. */
   set: (next: (now: T) => T) => void
 }
-/** Read an address, again every `every` ms while the page is seen, and at once when somebody comes back to it. `null` = nothing to read. */
+/** Read an address, again every `every` ms while the page is seen, at once when somebody comes back to it, and when Nexus answers again. `null` = nothing to read. */
 export function useRead<T>(path: string | null, every = 0): Read<T> {
   const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; at: number | null }>({ path: null, data: null, error: null, at: null })
   const [reading, setReading] = useState(false)
@@ -82,11 +83,14 @@ export function useRead<T>(path: string | null, every = 0): Read<T> {
   }, [path])
   useEffect(() => {
     void reload()
-    if (!every) return () => run.current?.abort()
+    const again = () => void reload()
+    window.addEventListener(ANSWERS_AGAIN, again)
+    const stop = () => { window.removeEventListener(ANSWERS_AGAIN, again); run.current?.abort() }
+    if (!every) return stop
     const tick = () => { if (!document.hidden) void reload() }
     const timer = window.setInterval(tick, every)
     window.addEventListener('focus', tick)
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', tick); run.current?.abort() }
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', tick); stop() }
   }, [reload, every])
   const here = state.path === path
   const set = useCallback((next: (now: T) => T) => setState((s) => (s.data === null ? s : { ...s, data: next(s.data) })), [])

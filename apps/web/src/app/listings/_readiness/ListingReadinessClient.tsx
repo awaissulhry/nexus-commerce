@@ -52,6 +52,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { WORKSPACES_ENABLED, browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { getBackendUrl } from '@/lib/backend-url'
+import { readFailure, readTime } from '@/components/no-answer/noAnswerWords'
 import { useInvalidationChannel, type InvalidationEvent, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
@@ -1205,7 +1206,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
 
   const emptyState = listError && !listError.kept ? (
     // A failed read is not an empty result and not a slow one.
-    <EmptyState icon={<AlertTriangle size={20} />} title="Could not load the listings" description={`The server said: ${listError.message}`} action={<Button size="sm" onClick={refetch}>Try again</Button>} />
+    <EmptyState icon={<AlertTriangle size={20} />} title="Could not load the listings" description={readFailure(listError.message).page} action={<Button size="sm" onClick={refetch}>Try again</Button>} />
   ) : query.q || filterCount > 0 || query.state || scopeChips || anyLiveTileFilter(liveTileFilters) ? (
     <EmptyState title={query.q ? `Nothing found for “${query.q}”` : 'No products match'} description={query.q ? 'The search reads SKUs, names and the ids on the channels.' : 'Take a filter off to see more.'}
       action={<Button size="sm" onClick={showAll}>Show all products</Button>} />
@@ -1220,7 +1221,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
       {listError?.kept ? (
         // The old rows stay; the strip says what failed, since when they are old, and asks again.
         <span className={styles.footError} role="alert">
-          <AlertTriangle size={13} aria-hidden /> Could not refresh ({listError.message}). These rows are from {readAt ? new Date(readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'before'}.
+          <AlertTriangle size={13} aria-hidden /> {readFailure(listError.message).strip} These rows are from {readTime(readAt)}.
           <Button size="xs" onClick={refetch}>Try again</Button>
         </span>
       ) : problemsShown ? <span><b>{problemsCount.shown}</b> {problemsCount.unit}</span> : count}

@@ -168,7 +168,8 @@ export function ActivityClient() {
   const isNow = (to: Partial<View>) => (view.kind === to.kind && view.state === to.state)
   const search = <Input ref={box} size="sm" type="search" aria-label="Search the logs" placeholder="SKU, order or words of the channel" leadingIcon={<Search size={13} aria-hidden />} value={words} onChange={(e) => setWords(e.target.value)} />
   const exportFile = async () => { const no = await download(query('/channel-desk/activity/export', askOf(view))); if (no) failed(no) }
-  const readFailed = list.error && <div className={s.state}><Banner tone="danger" title="The logs could not be read" action={<Button size="sm" onClick={() => void list.reload()}>Try again</Button>}>{list.at ? `Last good read ${clock(new Date(list.at))}. ` : ''}{list.error}</Banner></div>
+  // A read that fails again keeps the rows of before: the note beside the title says how old they are.
+  const readFailed = list.error && !list.data && <div className={s.state}><Banner tone="danger" title="The logs could not be read" action={<Button size="sm" onClick={() => void list.reload()}>Try again</Button>}>{list.at ? `Last good read ${clock(new Date(list.at))}. ` : ''}{list.error}</Banner></div>
   const nothing = { title: active ? 'No row fits' : live ? 'Nothing in the last hour' : 'Nothing here in this time', message: active ? 'Take a filter away.' : undefined, ...(active ? { action: { label: 'Clear', onClick: clear } } : {}) }
   const footer = <AreaGridFooter offset={(view.page - 1) * view.size} pageSize={view.size} total={total} onPage={(offset) => go({ page: Math.floor(offset / view.size) + 1 }, true)} onPageSize={(size) => go({ size })} hints={narrow ? null : [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'j', label: 'Next row' }, { keyLabel: 'k', label: 'Previous row' }, { keyLabel: 'Esc', label: 'Close the row' }]} />
   const canTick = view.kind === 'push' && !narrow

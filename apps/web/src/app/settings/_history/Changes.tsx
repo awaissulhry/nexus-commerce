@@ -61,7 +61,8 @@ export function Changes({ only }: { only: HistoryKind | null }) {
   const search = <Input size="sm" type="search" aria-label="Search the changes" placeholder="Product, SKU, order or setting" leadingIcon={<Search size={13} aria-hidden />} value={sheet.words} onChange={(e) => sheet.setWords(e.target.value)} />
   const footer = <AreaGridFooter offset={(sheet.page - 1) * sheet.size} pageSize={sheet.size} total={total} onPage={sheet.onPage} onPageSize={sheet.onSize} hints={null} />
   const nothing = { title: active ? 'No change fits' : 'No change in the last 7 days', ...(active ? { action: { label: 'Clear', onClick: clear } } : { action: { label: 'Look at all', onClick: () => sheet.go({ days: 'all' }) } }) }
-  const failedRead = read.error && <div className={s.state}><Banner tone="danger" title="The changes could not be read" action={<Button size="sm" onClick={reload}>Try again</Button>}>{read.at ? `Last good read ${clock(new Date(read.at))}. ` : ''}{read.error}</Banner></div>
+  // A read that fails again keeps the rows of before; the count says how old they are.
+  const failedRead = read.error && !page && <div className={s.state}><Banner tone="danger" title="The changes could not be read" action={<Button size="sm" onClick={reload}>Try again</Button>}>{read.at ? `Last good read ${clock(new Date(read.at))}. ` : ''}{read.error}</Banner></div>
   return (
     <GridDensityProvider value="compact">
       {!only && (
@@ -72,7 +73,7 @@ export function Changes({ only }: { only: HistoryKind | null }) {
       )}
       {narrow ? <><div className={s.phoneTools}>{search}{bar}</div>{failedRead || (!page ? <div className={s.state}><Skeleton height={300} /></div> : rows.length === 0 ? <div className={s.state}><EmptyState title={nothing.title} action={<Button onClick={nothing.action.onClick}>{nothing.action.label}</Button>} /></div> : <><GridCardList<HistoryRow> label="Changes" rows={rows} rowId={(r) => r.id} columns={cols} />{footer}</>)}</> : (
         <div className={s.sheet}>
-          <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'change')}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
+          <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'change')}{read.error && page && <span role="alert"> · could not refresh, from {clock(new Date(read.at!))}</span>}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
             {failedRead || <NexusGrid<HistoryRow> rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
           </GridCard>
         </div>

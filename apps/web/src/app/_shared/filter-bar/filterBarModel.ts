@@ -3,12 +3,15 @@
  * groups, what "Find a filter" finds, and when the F key may open the bar.
  *
  * A filter IS the design system's `FilterDimension` plus the group it stands in: a new filter is one entry, never a new design.
+ * Days (`date`, `dateRange`) are left out until a page with this bar filters by one: their calendar opens a window of its own.
  */
 import type { FilterDimension } from '@/design-system/patterns'
-import { chipName, chipWindow, chipDay, clearDimension } from '@/design-system/patterns/filterChipsModel'
+import { chipName, clearDimension } from '@/design-system/patterns/filterChipsModel'
 import { matchGridShortcut, type ShortcutContainer, type ShortcutKeyEvent } from '@/design-system/grid/hooks/gridShortcuts'
 
-export type BarFilter<G extends string = string> = FilterDimension & { group: G }
+type BarDimension = Exclude<FilterDimension, { kind: 'date' | 'dateRange' }>
+
+export type BarFilter<G extends string = string> = BarDimension & { group: G }
 
 export interface FilterGroup<G extends string = string> {
   id: G
@@ -29,10 +32,10 @@ export const filterName = (filter: BarFilter): string => chipName(filter)
 export const clearFilter = (filter: BarFilter): void => clearDimension(filter)
 
 /** A pick that is not in the list (yet, or no longer) says its own value: a filter that is on is never without words. */
-const optionWords = (filter: Extract<FilterDimension, { kind: 'multiselect' | 'select' | 'listbox' }>, value: string) =>
+const optionWords = (filter: Extract<BarDimension, { kind: 'multiselect' | 'select' | 'listbox' }>, value: string) =>
   filter.options.find((option) => option.value === value)?.label ?? value
 
-function picked(filter: FilterDimension): { value: string; full: string } | null {
+function picked(filter: BarDimension): { value: string; full: string } | null {
   const same = (words: string) => (words ? { value: words, full: words } : null)
   switch (filter.kind) {
     case 'multiselect': {
@@ -52,17 +55,13 @@ function picked(filter: FilterDimension): { value: string; full: string } | null
       if (filter.min && filter.max) return same(`${bound(filter.min)} to ${bound(filter.max)}`)
       return filter.min ? same(`from ${bound(filter.min)}`) : filter.max ? same(`up to ${bound(filter.max)}`) : null
     }
-    case 'date':
-      return filter.value ? same(chipDay(filter.value)) : null
-    case 'dateRange':
-      return same(chipWindow(filter.from, filter.to))
     case 'toggle':
       return filter.value ? same('On') : null
   }
 }
 
 /** The words for "nothing picked": the filter's own, or "All". */
-function restWords(filter: FilterDimension): string {
+function restWords(filter: BarDimension): string {
   if (filter.kind === 'toggle') return 'Off'
   return ('placeholder' in filter && filter.placeholder) || 'All'
 }

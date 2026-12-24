@@ -48,7 +48,7 @@
   overscroll-behavior: contain;
   padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-12);
   border-bottom: 1px solid var(--nds-border-subtle);
-  background: var(--nds-surface-sunken);
+  background: var(--nds-surface-raised);
 }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-12); min-height: var(--nds-control-h-sm); }
 .find { flex: 0 1 230px; min-width: 160px; }

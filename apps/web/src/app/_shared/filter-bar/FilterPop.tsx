@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom'
 import { ListboxPanel, OptionList, useClickAway } from '@/design-system/components'
 import { usePopoverPosition } from '@/design-system/components/usePopoverPosition'
 import { opensDark } from '@/design-system/lib/opens-dark'
-import type { FilterBarOption, FilterDimension } from '@/design-system/patterns'
+import type { FilterBarOption } from '@/design-system/patterns'
 import { Input } from '@/design-system/primitives'
 
 import { filterName, type BarFilter } from './filterBarModel'
@@ -55,28 +55,17 @@ export function Pop({ anchor, id, label, onClose, list, children }: PopProps & {
 export const optionLabel = (option: FilterBarOption): ReactNode =>
   (option.count == null ? option.label : <>{option.label} <span className="nds-ms-count">{option.count.toLocaleString('en-GB')}</span></>)
 
-type BoxedFilter = Extract<FilterDimension, { kind: 'range' | 'date' | 'dateRange' }>
-
-/** The boxes of a filter that is typed: a range of numbers, a day, or a window of days. */
-export function FilterBoxes({ filter, touch }: { filter: BoxedFilter & { group: string }; touch?: boolean }) {
+/** The two boxes of a range: from and to. */
+export function FilterBoxes({ filter, touch }: { filter: Extract<BarFilter, { kind: 'range' }>; touch?: boolean }) {
   const name = filterName(filter)
-  const size = touch ? 'md' as const : 'sm' as const
-  if (filter.kind === 'range') {
-    const unit = filter.unit === '€' ? { prefix: '€' } : filter.unit ? { suffix: filter.unit } : {}
-    return (
-      <span className={styles.boxes}>
-        <Input {...unit} size={size} touch={touch} className={filter.inputClassName} inputMode="decimal" placeholder="Min" aria-label={`${name}, minimum`} value={filter.min} onChange={(event) => filter.onChange(event.target.value, filter.max)} />
-        <Input {...unit} size={size} touch={touch} className={filter.inputClassName} inputMode="decimal" placeholder="Max" aria-label={`${name}, maximum`} value={filter.max} onChange={(event) => filter.onChange(filter.min, event.target.value)} />
-      </span>
-    )
-  }
-  if (filter.kind === 'date') {
-    return <Input size={size} touch={touch} type="date" aria-label={name} value={filter.value} min={filter.min || undefined} max={filter.max || undefined} onChange={(event) => filter.onChange(event.target.value)} />
+  const same = {
+    ...(filter.unit === '€' ? { prefix: '€' } : filter.unit ? { suffix: filter.unit } : {}),
+    size: touch ? 'md' as const : 'sm' as const, touch, className: filter.inputClassName, inputMode: 'decimal' as const,
   }
   return (
     <span className={styles.boxes}>
-      <Input size={size} touch={touch} type="date" aria-label={`${name}, from`} value={filter.from} max={filter.to || undefined} onChange={(event) => filter.onChange(event.target.value, filter.to)} />
-      <Input size={size} touch={touch} type="date" aria-label={`${name}, to`} value={filter.to} min={filter.from || undefined} onChange={(event) => filter.onChange(filter.from, event.target.value)} />
+      <Input {...same} placeholder="Min" aria-label={`${name}, minimum`} value={filter.min} onChange={(event) => filter.onChange(event.target.value, filter.max)} />
+      <Input {...same} placeholder="Max" aria-label={`${name}, maximum`} value={filter.max} onChange={(event) => filter.onChange(filter.min, event.target.value)} />
     </span>
   )
 }
@@ -109,7 +98,7 @@ export function FilterPop({ filter, ...pop }: Omit<PopProps, 'label'> & { filter
             labels={filter.allLabel ? { selectAll: filter.allLabel } : undefined} />
         </Pop>
       )
-    default:
+    case 'range':
       return (
         <Pop {...pop} label={label}>
           {/* The rows follow what is typed, so Enter has nothing left to do but close the boxes. */}

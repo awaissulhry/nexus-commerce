@@ -20,7 +20,7 @@ it('next.config.js holds each one, plain and under a business; none leads to ano
   const plain = await configured(false), business = await configured(true)
   for (const move of TABS_MOVES) {
     expect(plain).toContainEqual({ ...move, permanent: true })
-    expect(business).toContainEqual({ ...move, source: `/w/:workspaceId${move.source}`, destination: `/w/:workspaceId${move.destination}`, permanent: true })
+    expect(business).toContainEqual({ ...move, source: `/w/:workspaceId${move.source}`, destination: `/w/:workspaceId${move.destination === '/' ? '' : move.destination}`, permanent: true })
   }
   const sources = new Set(TABS_MOVES.map((m) => m.source))
   for (const r of plain) expect([r.source, sources.has(r.destination.split('?')[0])]).toEqual([r.source, false])

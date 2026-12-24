@@ -16,6 +16,7 @@ import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printe
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { readFailure, readTime } from '@/components/no-answer/noAnswerWords'
 import { useTypedRange } from '@/lib/typed-range'
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -1615,7 +1616,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const filtered = activeFilterCount > 0 || !!activeTile || !!searchApplied
   const emptyState = listError && !listError.kept ? (
     // A failed read is NOT an empty catalogue and NOT a slow one.
-    <EmptyState icon={<AlertTriangle size={20} />} title="Could not load the products" description={`The server said: ${listError.message}`}
+    <EmptyState icon={<AlertTriangle size={20} />} title="Could not load the products" description={readFailure(listError.message).page}
       action={<Button size="sm" onClick={refetch}>Try again</Button>} />
   ) : filtered ? (
     <EmptyState title={searchApplied ? `Nothing found for “${searchApplied}”` : 'No products match'} description={searchApplied ? 'The search reads names, SKUs, brands and barcodes, those of the variations too.' : 'Take a filter off to see more.'}
@@ -1630,7 +1631,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       {listError?.kept ? (
         // The old rows stay; the strip says what failed, since when they are old, and asks again.
         <span className={styles.footError} role="alert">
-          <AlertTriangle size={13} aria-hidden /> Could not refresh ({listError.message}). These rows are from {readAt ? new Date(readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'before'}.
+          <AlertTriangle size={13} aria-hidden /> {readFailure(listError.message).strip} These rows are from {readTime(readAt)}.
           <Button size="xs" onClick={refetch}>Try again</Button>
         </span>
       ) : (

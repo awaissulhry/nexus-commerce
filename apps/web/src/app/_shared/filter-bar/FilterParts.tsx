@@ -29,7 +29,10 @@ function useOpener({ filter, open, onOpen, onCleared }: PartProps) {
   const opener = () => host.current?.querySelector<HTMLButtonElement>('button') ?? null
   const clear = () => { onOpen(false); clearFilter(filter); onCleared(opener()) }
   const held = filter.kind === 'multiselect' && !!filter.heldReason
-  const press = () => { if (filter.kind === 'toggle') filter.onChange(!filter.value); else if (!held) onOpen(!open) }
+  const press = () => {
+    if (filter.kind !== 'toggle') { if (!held) onOpen(!open) } else if (filter.value) clear()
+    else filter.onChange(true)
+  }
   return {
     host, words, clear,
     props: {
@@ -41,8 +44,9 @@ function useOpener({ filter, open, onOpen, onCleared }: PartProps) {
         if ((event.key === 'Backspace' || event.key === 'Delete') && words.on) { event.preventDefault(); clear() }
       },
       ...(filter.kind === 'toggle' ? {} : {
-        'aria-haspopup': filter.kind === 'multiselect' || filter.kind === 'select' || filter.kind === 'listbox' ? 'listbox' as const : 'dialog' as const,
-        'aria-expanded': open, 'aria-controls': open ? id : undefined,
+        'aria-haspopup': filter.kind === 'range' ? 'dialog' as const : 'listbox' as const, 'aria-expanded': open,
+        // The list panel of a single pick has no id to point at.
+        'aria-controls': open && (filter.kind === 'range' || filter.kind === 'multiselect') ? id : undefined,
       }),
     },
     pop: open && <FilterPop filter={filter} anchor={host} id={id} onClose={(back) => { onOpen(false); if (back) opener()?.focus({ preventScroll: true }) }} />,
@@ -78,7 +82,8 @@ export function FilterBoxField(part: PartProps) {
       <Button size="sm" block variant={words.on ? 'tonal' : 'secondary'} heldReason={held} {...props}>
         <span className={styles.fieldName}>{words.name}</span>
         <span className={styles.fieldValue}>{words.value}</span>
-        {words.on ? <span className={styles.room} /> : <ChevronDown size={14} aria-hidden />}
+        {/* A yes-or-no filter opens no list: no arrow. */}
+        {words.on || part.filter.kind === 'toggle' ? <span className={styles.room} /> : <ChevronDown size={14} aria-hidden />}
       </Button>
       {words.on && <Cross name={words.name} onClick={clear} />}
       {pop}
@@ -89,7 +94,7 @@ export function FilterBoxField(part: PartProps) {
 /** At most this many options stand as chips to press in the phone's sheet; a longer list keeps its search. */
 const SHEET_CHIPS_MAX = 12
 
-/** A filter in the phone's sheet: a short list as chips, a long one as a list with its search, numbers and days as boxes. */
+/** A filter in the phone's sheet: a short list as chips, a long one as a list with its search, a range as two boxes. */
 export function FilterSheetField({ filter }: { filter: BarFilter }) {
   const label = useId()
   const control = () => {
@@ -97,8 +102,6 @@ export function FilterSheetField({ filter }: { filter: BarFilter }) {
       case 'toggle':
         return <Toggle checked={filter.value} onChange={filter.onChange} aria-labelledby={label} />
       case 'range':
-      case 'date':
-      case 'dateRange':
         return <FilterBoxes filter={filter} touch />
       default: {
         const many = filter.kind === 'multiselect'

@@ -79,7 +79,7 @@ export function Deleted({ onChanged }: { onChanged: () => void }) {
   const footer = <AreaGridFooter offset={(sheet.page - 1) * sheet.size} pageSize={sheet.size} total={total} onPage={sheet.onPage} onPageSize={sheet.onSize} hints={null} />
   const filtered = !!kind || !!sheet.get('q')
   const nothing = { title: filtered ? 'Nothing fits' : 'Nothing is deleted', ...(filtered ? { action: { label: 'Clear', onClick: () => { sheet.setWords(''); sheet.go({ kind: '', q: '' }) } } } : {}) }
-  const failedRead = read.error && <div className={s.state}><Banner tone="danger" title="The deleted things could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner></div>
+  const failedRead = read.error && !page && <div className={s.state}><Banner tone="danger" title="The deleted things could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner></div>
   return (
     <GridDensityProvider value="compact">
       <div className={s.notice}><Banner tone="info" title="Nothing goes away by itself">All stays here until somebody presses “Delete for good”. A product that comes back is off on the channels: you switch it on again.</Banner></div>

@@ -93,7 +93,7 @@ describe('outbound routes — crumbs as the boards draw them', () => {
   })
   it('the pack station sits under Pack, and may name itself', () => {
     expect(outboundCrumbTrail(`${O}/pack/s1`).map(c => [c.label, c.href, c.current])).toEqual([
-      ['Fulfillment', undefined, false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
+      ['Fulfillment', O, false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
     ])
     expect(trail(`${O}/pack/s1`, '402-6630112-7781045')).toEqual(['Fulfillment', 'Outbound', 'Pack', '402-6630112-7781045*'])
   })

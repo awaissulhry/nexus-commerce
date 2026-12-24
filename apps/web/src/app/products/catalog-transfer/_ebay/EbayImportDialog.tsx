@@ -10,7 +10,8 @@ import { Button, Checkbox } from '@/design-system/primitives'
 import { importLines, nothingToImport, overwriteKey, readEbayImport, runEbayImport, type EbayImportPreview, type EbayImportResult } from './ebayImport'
 import styles from './ebayImport.module.css'
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+/** eBay's reader names the login by its number inside Nexus; a person reads what to do. */
+const messageOf = (error: unknown) => { const said = error instanceof Error ? error.message : String(error); return /^Connection \S+ has no credentials/.test(said) ? 'Nexus is not signed in to eBay. Sign in again under Channels.' : said }
 
 export function EbayImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (result: EbayImportResult) => void }) {
   const [look, setLook] = useState<EbayImportPreview | null>(null)
@@ -19,7 +20,7 @@ export function EbayImportDialog({ onClose, onDone }: { onClose: () => void; onD
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     let on = true
-    readEbayImport().then((answer) => { if (on) setLook(answer) }, (e) => { if (on) setError(`eBay's list could not be read: ${messageOf(e)}`) })
+    readEbayImport().then((answer) => { if (on) setLook(answer) }, (e) => { if (on) setError(`Nexus could not read your eBay store. ${messageOf(e)}`) })
     return () => { on = false }
   }, [])
 

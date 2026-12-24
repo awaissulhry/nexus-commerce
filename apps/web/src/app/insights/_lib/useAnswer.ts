@@ -3,9 +3,10 @@
 /**
  * Insights — one read of a page, kept fresh. What was read before stays on the screen while a new read runs and when it fails;
  * an answer that was read for the same choice shows at once (another tab of the page, Back). `tick` reads again with `fresh=1`:
- * ↻, a new order, or a change made here.
+ * ↻, a new order, or a change made here. When Nexus did not answer and is back, it reads by itself.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ANSWERS_AGAIN } from '@/lib/auth/nexus-answers'
 import { browserWorkspaceId } from '@/lib/workspaces/paths'
 import { get } from './api'
 
@@ -53,7 +54,9 @@ export function useAnswer<T>(path: string | null, tick: number): Read<T> & { aga
     setState((s) => (have ? { data: have.data, old: false, reading: true, error: null, noRight: false, at: have.at, path } : { ...s, old: s.data !== null && s.path !== path, reading: true, error: null }))
     void read(fresh)
     const timer = window.setInterval(() => { if (!document.hidden) void read(false) }, EVERY)
-    return () => { control.abort(); window.clearInterval(timer) }
+    const back = () => void read(false)
+    window.addEventListener(ANSWERS_AGAIN, back)
+    return () => { control.abort(); window.clearInterval(timer); window.removeEventListener(ANSWERS_AGAIN, back) }
   }, [path, tick, asked])
 
   return { ...state, again: useCallback(() => setAsked((n) => n + 1), []) }

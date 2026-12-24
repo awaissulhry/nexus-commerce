@@ -41,7 +41,7 @@ export function ProductEvents() {
   const clear = () => { sheet.setWords(''); sheet.go({ type: '', days: '', q: '' }) }
   const search = <Input size="sm" type="search" aria-label="Search the events" placeholder="Product, SKU or file" leadingIcon={<Search size={13} aria-hidden />} value={sheet.words} onChange={(e) => sheet.setWords(e.target.value)} />, bar = <FilterBar layout="chips" dimensions={dims} activeCount={active} onClear={clear} />
   const footer = <AreaGridFooter offset={(sheet.page - 1) * sheet.size} pageSize={sheet.size} total={total} onPage={sheet.onPage} onPageSize={sheet.onSize} hints={null} />
-  const failedRead = read.error && <div className={s.state}><Banner tone="danger" title="The events could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner></div>
+  const failedRead = read.error && !page && <div className={s.state}><Banner tone="danger" title="The events could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner></div>
   const nothing = { title: active ? 'No event fits' : 'Nothing in the last 7 days', ...(active ? { action: { label: 'Clear', onClick: clear } } : {}) }
   return (
     <GridDensityProvider value="compact">
@@ -51,7 +51,7 @@ export function ProductEvents() {
       </div>
       {narrow ? <><div className={s.phoneTools}>{search}{bar}</div>{failedRead || (!page ? <div className={s.state}><Skeleton height={300} /></div> : rows.length === 0 ? <div className={s.state}><EmptyState title={nothing.title} /></div> : <><GridCardList<EventRow> label="Product events" rows={rows} rowId={(r) => r.id} columns={cols} />{footer}</>)}</> : (
         <div className={s.sheet}>
-          <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'event')}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
+          <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'event')}{read.error && page && <span role="alert"> · could not refresh, from {clock(new Date(read.at!))}</span>}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
             {failedRead || <NexusGrid<EventRow> rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
           </GridCard>
         </div>

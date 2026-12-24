@@ -51,7 +51,7 @@ export function ErrorGroups({ channel, names, may, narrow, tools, onDone, onFail
   ]
   const n = (id: Status) => read.data?.totals.find((t) => t.status === id)?.count ?? 0
   const chips = <>{TABS.map(([id, label]) => <FilterChip key={id} pressed={status === id} count={read.data ? n(id) : undefined} onClick={() => setStatus(id)}>{label}</FilterChip>)}</>
-  const body = read.error ? <div className={s.state}><Banner tone="danger" title="The errors could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner></div>
+  const body = read.error && !read.data ? <div className={s.state}><Banner tone="danger" title="The errors could not be read" action={<Button size="sm" onClick={() => void read.reload()}>Try again</Button>}>{read.error}</Banner></div>
     : read.data?.items.length === 0 ? <div className={s.state}><EmptyState title={status === 'ACTIVE' ? 'No error in the last 7 days' : 'Nothing here'} /></div> : null
   if (narrow) return <><div className={s.chips}>{chips}</div>{body ?? <GridCardList<ErrorGroup> label="Errors" rows={read.data?.items ?? null} rowId={(g) => g.id} columns={cols} />}</>
   return (
