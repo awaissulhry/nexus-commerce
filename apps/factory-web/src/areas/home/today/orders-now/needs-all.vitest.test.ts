@@ -4,7 +4,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
-import { firstStepsOf, floorStill, mayReady, notBegun, printsNext, toReadyOf } from './FactoryReady'
+import { basketThere, firstStepsOf, floorStill, mayReady, notBegun, printsNext, toReadyOf } from './FactoryReady'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
@@ -149,16 +149,21 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(toReadyOf(station('done', 'done'))).toMatchObject({ floor: 0, papersOnly: false })
     // With names nobody works without them.
     expect(toReadyOf(lists([], { letter: 'open', floorNames: 'done' }))).toMatchObject({ floor: 1, papersOnly: false })
+    // Put on Later they are missing all the same.
+    expect(toReadyOf({ road: [], order: [], floor: [{ id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }], aside: [{ id: 'letter', state: 'open' }, { id: 'mail', state: 'open' }], later: [] } as never)).toMatchObject({ floor: 1, papersOnly: true })
     const print = { id: 'print', state: 'open', action: { label: 'print', href: '/w/A/sales/orders/o1' } }
     const road = [{ id: 'site', state: 'done' }, print]
-    const steps = (order: number, floor: number, way: unknown[] = []) => firstStepsOf({ order, floor, papersOnly: false, road: way as never })
+    const steps = (order: number, floor: number, way: unknown[] = [], still = true) => firstStepsOf({ order, floor, papersOnly: false, road: way as never }, still)
     expect(steps(10, 8, toReadyOf(lists(['open'], {}, road)).road as never).map((step) => step.kind)).toEqual(['road'])
     // A road that is walked is no road.
     expect(toReadyOf(lists([], {}, [{ id: 'site', state: 'done' }])).road).toEqual([])
     expect(steps(1, 8).map((step) => step.kind)).toEqual(['floor'])
     expect(steps(3, 0).map((step) => step.kind)).toEqual(['ready'])
     expect(steps(0, 0)).toEqual([])
-    expect(firstStepsOf(null)).toEqual([])
+    expect(firstStepsOf(null, true)).toEqual([])
+    // A factory that works is asked nothing, though its newest orders all wait for their print.
+    expect(steps(3, 8, [], false)).toEqual([])
+    expect([basketThere([{ baskets: [{ since: null }] }], []), basketThere([{ baskets: [] }], [{}]), basketThere([{ baskets: [] }], [])]).toEqual([true, true, false])
     // The order whose print is the next step is not said twice.
     expect([printsNext(steps(0, 0, road), 'o1'), printsNext(steps(0, 0, road), 'o2'), printsNext(steps(0, 0, [{ id: 'site', state: 'open' }, print]), 'o1')]).toEqual([true, false, false])
     expect(floorStill([{ baskets: [{ since: null }] }, { baskets: [] }], [])).toBe(true)

@@ -464,6 +464,13 @@ describe('the short road to the first basket', () => {
     expect(step(stopped('CERTIFICATE', false))?.action).toBeUndefined()
   })
 
+  it('a step somebody may not read is no step of theirs; what could not be read leaves the points in their lists', () => {
+    expect(road({ ...FILLED, products: null }).road.map((each) => each.id)).toEqual(['site', 'fill', 'firstOrder', 'print'])
+    expect(step({ ...FILLED, numbers: null, products: null })).toMatchObject({ id: 'firstOrder' })
+    const failed = road({}, { companies: { state: 'failed', problem: 'problem.internal' } })
+    expect([failed.road, failed.order.some((each) => each.id === 'site' && each.state === 'failed')]).toEqual([[], true])
+  })
+
   it('nor of a team with nobody in it; an older server that does not say it changes nothing', () => {
     const team = (people: number | undefined) => point('team', setup({ teams: { sites: [{ ...EMPTY_SETUP.teams!.sites[0]!, teams: 1, people }] } }))
     expect(team(0)).toMatchObject({ state: 'open', detail: { key: 'detail.team.nobody' }, action: { label: 'open' } })
@@ -482,6 +489,15 @@ describe('Later', () => {
     expect(put(['product']).aside).toEqual([])
     // Not read, or it failed: every point stands where it was.
     expect(lists({ later: { state: 'failed', problem: 'problem.internal' } }).aside).toEqual([])
+  })
+
+  it('the last open points on Later do not make the factory ready: the line says how many wait', () => {
+    const View = designScreen.view as ComponentType<{ model: unknown }>
+    const done = designScreen.cases.find((item) => item.id === 'all-done')!.model
+    const draw = (aside: readonly Point[]) => renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['shell']) }, createElement(View, { model: { ...done, lists: { ...done.lists, aside } } }))).replace(/<!-- -->/g, '')
+    expect(draw([])).toContain('The factory is ready.')
+    expect(draw([point('mail')])).toContain('All is done but 1 point that you put on Later.')
+    expect(draw([point('mail')])).not.toContain('The factory is ready.')
   })
 
   it('each open point has its press, and one press brings it back; the last step of the road stands on top', () => {

@@ -634,7 +634,8 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (setup.state !== 'ok') return point('fill', pending(setup))
     const { numbers: papers, departments: rooms, baskets: print } = setup.value
     if (active.length > 0 && site().state !== 'done') return point('fill', said('blocked', 'detail.blocked.site'))
-    const short = [numbers(), departments(), baskets()].filter((each) => each.state !== 'done')
+    // What this person may not read says nothing about what is there.
+    const short = [numbers(), departments(), baskets()].filter((each) => each.state !== 'done' && each.state !== 'unknown')
     if (short.length === 0) return point('fill', said('done', 'detail.fill.done'))
     const mine = rooms?.may === true || papers?.companies.some((entry) => entry.may) === true || print?.sites.some((entry) => entry.may) === true
     return point('fill', { ...said('open', mine ? 'detail.fill.open' : 'detail.fill.notMine'), ...(mine ? act('fill', admin('?show=fill')) : {}) })
@@ -655,8 +656,10 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   }
   const first = setup.state === 'ok' ? setup.value.firstBasket : null
   // A factory with a printed basket is past the road, whatever changed since: nothing of it is asked again.
-  const road = first === null ? [] : [active.length === 0 ? company() : site(), fill(), product(), firstOrder(first), print(first)].map((each) => (first.printed ? { ...each, state: 'done' as const } : each))
-  const onRoad = new Set<PointId>(first === null || first.printed ? [] : road.map((each) => each.id))
+  const steps = first === null ? [] : [active.length === 0 ? company() : site(), fill(), product(), firstOrder(first), print(first)].map((each) => (first.printed ? { ...each, state: 'done' as const } : each))
+  // A step this person may not read is no step of theirs; one that could not be read leaves the points where they are, with their Try again.
+  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown')
+  const onRoad = new Set<PointId>(first?.printed ? [] : road.map((each) => each.id))
 
   const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]
   const floor = [baskets(), places(), morningRun(), helpCalls(), phones(), shiftEnds(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()]

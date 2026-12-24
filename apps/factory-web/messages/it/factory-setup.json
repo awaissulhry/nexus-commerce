@@ -48,7 +48,9 @@
     },
     "all": "{point}: fatto. Tutti i punti sono fatti",
     "to": "Avanti: {point}",
-    "close": "Chiudi questa riga"
+    "close": "Chiudi questa riga",
+    "allButLater_one": "{point}: fatto. Resta solo ciò che hai messo in Più tardi: {count} punto",
+    "allButLater_other": "{point}: fatto. Resta solo ciò che hai messo in Più tardi: {count} punti"
   },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",

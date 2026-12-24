@@ -28,8 +28,11 @@ const PAPERS: readonly PointId[] = ['letter', 'workData']
 const OPEN: readonly Point['state'][] = ['open', 'waiting', 'blocked']
 const isLeft = (point: Point): boolean => point.state !== 'done' && point.state !== 'off'
 
+type Columns = readonly { readonly baskets: readonly { readonly since?: string | null | undefined }[] }[]
+/** A basket is there: the first one was printed, whatever the newest orders say. */
+export const basketThere = (columns: Columns, readyToShip: readonly unknown[]): boolean => readyToShip.length > 0 || columns.some((column) => column.baskets.length > 0)
 /** Baskets were printed, and nothing ever moved one: the floor has not begun. */
-export const floorStill = (columns: readonly { readonly baskets: readonly { readonly since?: string | null | undefined }[] }[], readyToShip: readonly unknown[]): boolean => {
+export const floorStill = (columns: Columns, readyToShip: readonly unknown[]): boolean => {
   const baskets = columns.flatMap((column) => column.baskets)
   return readyToShip.length === 0 && baskets.length > 0 && baskets.every((basket) => basket.since === null)
 }
@@ -47,10 +50,11 @@ export const NOTHING_TO_READY: ToReady = Object.freeze({ order: 0, floor: 0, pap
 export function toReadyOf(lists: ReadyLists): ToReady {
   const floor = lists.floor.filter(isLeft)
   const station = lists.floor.some((point) => point.id === 'floorNames' && point.state === 'done' && point.detail.key === 'detail.floorNames.station')
-  // That somebody waits is said only of what is known to be open; a read that failed says nothing about the floor.
-  const needed = lists.floor.filter((point) => OPEN.includes(point.state) && FLOOR_NEEDS.includes(point.id))
+  // That somebody waits is said only of what is known to be open; a read that failed says nothing about the floor. What was put on Later is
+  // missing all the same: while a printed basket waits, the floor is told true.
+  const needed = [...lists.floor, ...lists.aside].filter((point) => OPEN.includes(point.state) && FLOOR_NEEDS.includes(point.id))
   // A point that could not be read is not done: "all is ready" is said only when it is.
-  return { order: lists.order.filter(isLeft).length, floor: needed.length > 0 ? floor.length : 0, papersOnly: station && needed.length > 0 && needed.every((point) => PAPERS.includes(point.id)), road: roadOpen(lists) ? lists.road : [] }
+  return { order: lists.order.filter(isLeft).length, floor: needed.length > 0 ? floor.length + needed.filter((point) => lists.aside.includes(point)).length : 0, papersOnly: station && needed.length > 0 && needed.every((point) => PAPERS.includes(point.id)), road: roadOpen(lists) ? lists.road : [] }
 }
 
 /** A new factory: what is still to do, by the page's own lists; null: being read. Not asked: nothing. */
@@ -71,11 +75,15 @@ export function useFactoryReady(asked: boolean, permissions: readonly string[], 
   return asked ? toReady : NOTHING_TO_READY
 }
 
-/** The next step of a new factory, first of all: the road to its first basket; then the floor, until somebody can work there. */
+/**
+ * The next step of a new factory, first of all: the road to its first basket; then, while nothing on the floor ever moved (`still`), the floor, until
+ * somebody can work there, and what else is open. A factory that works is asked nothing here.
+ */
 export type FirstStep = { readonly kind: 'road'; readonly road: readonly Point[] } | { readonly kind: 'ready' | 'floor'; readonly count: number; readonly papersOnly?: boolean }
-export function firstStepsOf(toReady: ToReady | null): FirstStep[] {
+export function firstStepsOf(toReady: ToReady | null, still: boolean): FirstStep[] {
   if (!toReady) return []
   if (toReady.road.length > 0) return [{ kind: 'road', road: toReady.road }]
+  if (!still) return []
   if (toReady.floor > 0) return [{ kind: 'floor', count: toReady.floor, papersOnly: toReady.papersOnly }]
   return toReady.order > 0 ? [{ kind: 'ready', count: toReady.order }] : []
 }

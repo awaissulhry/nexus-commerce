@@ -33,7 +33,7 @@ import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { CustomersWaitCard, useCustomersWaiting } from './CustomersWait'
-import { FirstStepCard, firstStepsOf, floorStill, mayReady, notBegun, printsNext, useFactoryReady } from './FactoryReady'
+import { basketThere, FirstStepCard, firstStepsOf, floorStill, mayReady, notBegun, printsNext, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
 import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point, urgentRows } from './one-order'
 import { Behind } from './Behind'
@@ -171,10 +171,10 @@ function Now() {
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
   // A factory whose first basket is not printed yet, or whose baskets nobody ever moved: its next step stands first of all.
-  const empty = orders && first.status === 'ready' && notBegun(first.value.rows)
+  const empty = orders && first.status === 'ready' && notBegun(first.value.rows) && !(board.status === 'ready' && basketThere(board.value.columns, board.value.readyToShip))
   const still = board.status === 'ready' && floorStill(board.value.columns, board.value.readyToShip)
   const toReady = useFactoryReady((empty || still) && mayReady(session.permissions), session.permissions, prefix)
-  const steps = empty || still ? firstStepsOf(toReady) : []
+  const steps = empty || still ? firstStepsOf(toReady, still) : []
   const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions).filter((need) => !(need.kind === 'print' && need.row && printsNext(steps, need.row.id))) : []
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)

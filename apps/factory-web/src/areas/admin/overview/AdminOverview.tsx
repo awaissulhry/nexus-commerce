@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { DepartmentWork } from '@nexus/factory-domain/production/departments/ready'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -87,6 +87,7 @@ export function AdminOverview() {
   const [numberOf, setNumberOf] = useState<EmergencySite | null>(null)
   const [numberProblem, setNumberProblem] = useState<string | null>(null)
   const router = useRouter()
+  const laterTurn = useRef<Promise<void>>(Promise.resolve())
   const readAttentionList = useCallback(() => {
     readAttention(api).then(setAttention, () => undefined)
   }, [api])
@@ -259,13 +260,13 @@ export function AdminOverview() {
     const { ids, may } = facts.later.value
     const next = { ids: [...ids.filter((id) => id !== point.id), ...(on ? [point.id] : [])], may }
     setFacts((known) => ({ ...known, later: { state: 'ok', value: next } }))
-    try {
-      await putLater(api, point.id, on)
-    } catch (error) {
-      setNotice({ kind: 'problem', key: problemKey(error) })
-    } finally {
-      await readOne('later', true)
-    }
+    // One after the other: two quick presses would both write over the same version, and the second would be refused.
+    const mine = (laterTurn.current = laterTurn.current.then(() => putLater(api, point.id, on)).then(
+      () => undefined,
+      (error: unknown) => setNotice({ kind: 'problem', key: problemKey(error) }),
+    ))
+    await mine
+    if (laterTurn.current === mine) await readOne('later', true)
   }
 
   /** One act on the departments: its words, then the parts read again (a new kind of work may bring a work centre). */

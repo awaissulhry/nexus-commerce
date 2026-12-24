@@ -48,7 +48,9 @@
     },
     "all": "{point}: done. Every point is done",
     "to": "Next: {point}",
-    "close": "Close this line"
+    "close": "Close this line",
+    "allButLater_one": "{point}: done. What is left stands on Later: {count} point",
+    "allButLater_other": "{point}: done. What is left stands on Later: {count} points"
   },
   "point": {
     "company": "Company, and what its papers need",

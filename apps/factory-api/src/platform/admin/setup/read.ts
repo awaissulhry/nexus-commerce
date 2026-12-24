@@ -4,6 +4,7 @@ import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/tim
 import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
+import { CERTIFIED_CATEGORIES } from '@nexus/factory-domain/compliance/cert-gate/gate'
 import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import { INVENTORY_LOCATIONS_MANAGE, INVENTORY_LOCATIONS_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
@@ -124,10 +125,14 @@ export const mayKeepPlaces = (actor: Actor, site: { readonly id: string; readonl
 
 const todayValue = (): Date => dayValue(businessDate(serverClock.now(), BUSINESS_TIME_ZONE))
 
-/** The first print of such a product is not stopped by the law: it was said that it protects nobody, or a certificate that holds today covers it. */
+/**
+ * The first print of such a product is not stopped by the law: it was said whether it protects, and it is of no category that needs a certificate
+ * (cert-gate CERTIFIED_CATEGORIES), or one that holds today covers it. For the first look only: which size and colour, and whether an own-brand
+ * certificate has its base in force, the print asks itself; a company that took the certificate off its release prints before this says so.
+ */
 const printable = (today: Date): Prisma.StyleWhereInput => ({
   protectionSaid: true,
-  OR: [{ ppeCategory: 'NOT_PPE' }, { coverage: { some: { status: 'ACTIVE', certificate: { status: 'VALID', validFrom: { lte: today }, validTo: { gte: today } } } } }],
+  OR: [{ ppeCategory: { notIn: [...CERTIFIED_CATEGORIES] } }, { coverage: { some: { status: 'ACTIVE', certificate: { status: 'VALID', validFrom: { lte: today }, validTo: { gte: today } } } } }],
 })
 
 /** The first basket of the orders this person sees: printed, or the order that is nearest to it (the newest of its state). */
@@ -137,10 +142,10 @@ async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder'
   if (await client.orderPrint.findFirst({ where: { ...STANDING_PRINT, salesOrder: seen }, select: { id: true } })) return { printed: true, may, order: null }
   const newest = [{ createdAt: 'desc' as const }, { id: 'desc' as const }]
   const orderAt = (status: Prisma.SalesOrderWhereInput['status']) => client.salesOrder.findFirst({ where: { AND: [seen, { status }] }, orderBy: newest, select: { id: true } })
+  // Orders that were made and shipped with no print here (brought in from before): the first basket was long ago, whatever was confirmed since.
+  if (await orderAt({ notIn: ['CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED'] })) return { printed: true, may, order: null }
   const confirmed = await orderAt('CONFIRMED')
   if (confirmed) return { printed: false, may, order: { kind: 'ORDER', id: confirmed.id, state: 'CONFIRMED' } }
-  // Orders that were made and shipped with no print here (brought in from before): the first basket was long ago.
-  if (await orderAt({ notIn: ['CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED'] })) return { printed: true, may, order: null }
   const waits = await orderAt('PENDING_APPROVAL')
   if (waits) return { printed: false, may, order: { kind: 'ORDER', id: waits.id, state: 'WAITS' } }
   const requestAt = (status: 'SENT' | 'DRAFT') => client.portalOrderRequest.findFirst({ where: { AND: [seenRequestsOf(actor, null), { status }] }, orderBy: newest, select: { id: true } })

@@ -9,7 +9,9 @@
     "count": "{done} of {total} points are done.",
     "show": "Show the points",
     "hide": "Hide the points",
-    "then": "Then: what else a factory needs."
+    "then": "Then: what else a factory needs.",
+    "later_one": "All is done but {count} point that you put on Later.",
+    "later_other": "All is done but {count} points that you put on Later."
   },
   "state": {
     "ok": "fine",

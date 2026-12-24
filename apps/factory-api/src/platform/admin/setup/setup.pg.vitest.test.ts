@@ -392,6 +392,10 @@ describe('the first basket', () => {
     const jacket = await style('SEED-J', 'CATEGORY_II', true)
     expect(await at()).toEqual({ may: true, count: 1, ready: false, stopped: { id: jacket, name: 'Seed SEED-J', waits: 'CERTIFICATE', may: false } })
     expect((await at('certifier')).stopped).toMatchObject({ waits: 'CERTIFICATE', may: true })
+    // Category I needs no certificate.
+    const visor = await style('SEED-V', 'CATEGORY_I', true)
+    expect(await at()).toEqual({ may: true, count: 2, ready: true, stopped: null })
+    await replica(`UPDATE "Style" SET status = 'ARCHIVED' WHERE id = $1`, [visor])
     const unsaid = await style('SEED-K', 'CATEGORY_II', false)
     expect((await at()).stopped).toEqual({ id: unsaid, name: 'Seed SEED-K', waits: 'PROTECTION', may: true })
 
@@ -434,6 +438,9 @@ describe('the first basket', () => {
     expect((await at()).printed).toBe(false)
     await replica(`UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, [order])
     expect((await at()).printed).toBe(true)
+    // An order that was brought in and is long gone: a new confirmed one opens no road.
+    await replica(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "billTo", "shipTo", status) VALUES ($1, $2, $3, $4, 'SEED-SO-2', CURRENT_DATE, '{}', '{}', 'CONFIRMED')`, [newId(), tenant, company, party])
+    expect(await at()).toEqual({ printed: true, may: true, order: null })
   })
 })
 

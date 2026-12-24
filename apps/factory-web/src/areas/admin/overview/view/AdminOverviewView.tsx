@@ -113,11 +113,13 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
   const { done, total } = doneCount(model.lists)
   // The short road stands first and alone: what comes after the first basket waits behind one line.
   const road = roadOpen(model.lists)
-  const allDone = done === total && !road
+  // What the person put on Later is not done: the line says how much of it there is.
+  const later = done === total && !road ? model.lists.aside.length : 0
+  const allDone = done === total && !road && later === 0
   const reading = [...model.lists.order, ...model.lists.floor].some((point) => point.state === 'checking')
   const [own, setOwn] = useState<boolean | null>(null)
   // Folded while the points are read (no list that opens and shuts by itself), open while something is missing.
-  const open = model.showPoints ?? own ?? (!allDone && !reading && !road)
+  const open = model.showPoints ?? own ?? (!allDone && !reading && !road && later === 0)
   const show = (next: boolean) => {
     setOwn(next)
     actions?.onPoints?.(next)
@@ -126,12 +128,12 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
   return (
     <div id="points" className="fw-adm">
       {road && !reading && <RoadCard road={model.lists.road} {...(actions?.onFill ? { onFill: actions.onFill } : {})} {...(actions?.onGo ? { onGo: actions.onGo } : {})} />}
-      {(allDone || !open) && (
+      {(allDone || later > 0 || !open) && (
         <Card padded>
           <div className={`fw-set-line${allDone ? ' is-done' : ''}`}>
             <Icon size={18} aria-hidden />
             <span className="fw-set-line-text">
-              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : 'ready.notYet')}</strong> {reading ? null : t('ready.count', { done, total })}
+              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : later > 0 ? 'ready.later' : 'ready.notYet', { count: later })}</strong> {reading ? null : t('ready.count', { done, total })}
             </span>
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
               {t(open ? 'ready.hide' : 'ready.show')}

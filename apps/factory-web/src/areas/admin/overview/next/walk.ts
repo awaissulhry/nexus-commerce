@@ -41,7 +41,7 @@ export function keptPoint(memory: Memory, prefix: string): Kept | null {
 }
 
 /** Where it goes on: the page of the next point, the list (the next one is answered there, or somebody else does it), or nothing is left. */
-export type NextStep = { readonly kind: 'point' | 'more'; readonly id: PointId; readonly href: string; readonly press?: PointAction } | { readonly kind: 'list' } | { readonly kind: 'all' }
+export type NextStep = { readonly kind: 'point' | 'more'; readonly id: PointId; readonly href: string; readonly press?: PointAction } | { readonly kind: 'list' } | { readonly kind: 'all'; /** What stands on Later: not everything is done. */ readonly later: number }
 
 /**
  * The next point after this one: the short road to the first basket first, then the lists in their order, then from the start; null: this one is
@@ -56,7 +56,7 @@ export function nextAfter(lists: ReadyLists, { id, href }: Kept): NextStep | nul
   if (here?.action && ONE_MORE.includes(here.action.label) && here.action.href !== href) return { kind: 'more', id, href: here.action.href, press: here.action.label }
   if (here?.state !== 'done') return null
   const left = [...road, ...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))].filter((point) => point.state !== 'done')
-  if (left.length === 0) return { kind: 'all' }
+  if (left.length === 0) return { kind: 'all', later: lists.aside.length }
   const next = left.find((point) => point.state === 'open' || point.state === 'waiting')
   return next?.action ? { kind: 'point', id: next.id, href: next.action.href } : { kind: 'list' }
 }
