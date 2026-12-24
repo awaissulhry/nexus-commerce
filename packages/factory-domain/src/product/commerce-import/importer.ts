@@ -3,6 +3,7 @@ import { namesOf } from '../../imports/headers'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { IMPORT_LIMITS } from '../../imports/job'
 import { COLOURWAY_CODE, COLOURWAY_CODE_RULE } from '../styles/colourways'
+import { goodsByName, protectorAt } from '../styles/protects-by-name'
 import { PRODUCT_TYPES, STYLE_CODE, STYLE_CODE_RULE, type ProductType } from '../styles/rules'
 import { parseGtin, SKU } from '../styles/sku'
 import { ONE_SIZE, sameSizeKey, shapeShopFile } from './shop-file'
@@ -140,6 +141,12 @@ export const commerceStylesImporter = defineImporter({
       type: cell.text({ max: 120 }),
       description: 'Blank: the one size scale that holds every size of the family.',
     },
+    shopKind: {
+      label: 'Kind in the shop',
+      aliases: ['tipo nel negozio'],
+      type: cell.text({ max: 120 }),
+      description: "What the shop calls it, where neither its name nor our types say it (boots): it stands in the product's description.",
+    },
   },
   keyColumns: ['sku'],
   maxRows: COMMERCE_IMPORT_LIMITS.rows,
@@ -192,21 +199,29 @@ export function colourwayCodeOf(values: RowValues): string | null {
 }
 
 const TYPE_WORDS: readonly (readonly [RegExp, ProductType])[] = [
-  [/\b(giacc|giubb|giubbin|jacket|blouson|parka|coat|cappott|anorak)/, 'JACKET'],
-  [/\b(tut[ae]\b|suit|one ?piece|intero)/, 'SUIT'],
-  [/\b(pantal|trouser|pants?\b|jeans?\b|overpant)/, 'TROUSERS'],
-  [/\b(guant|glove)/, 'GLOVES'],
-  [/\b(gilet|vest|panciott)/, 'VEST'],
+  [/\b(giacc|giubb|giubbin|jacket|blouson|parka|coat|cappott|anorak|chaquet|cazadora|veste\b)|jacken?\b/, 'JACKET'],
+  [/\b(tut[ae]\b|suit|one ?piece|intero|combinaison|mono de)|kombi\b/, 'SUIT'],
+  [/\b(pantal|trouser|pants?\b|jeans?\b|overpant|hosen\b)|(leder|motorrad|jeans|textil)hose\b/, 'TROUSERS'],
+  [/\b(guant|glove|gants?\b)|handschuh/, 'GLOVES'],
+  [/\b(gilet|vest|panciott|chaleco)|weste\b/, 'VEST'],
   [/\b(altro|altri|other|accessor)/, 'OTHER'],
 ]
 
-/** A product type from the words of a type or a Commerce category ("Giacche moto" → JACKET), or null when none fits. */
+/**
+ * A product type from the words of a type or a Commerce category ("Giacche moto" → JACKET), or null when none fits. What the thing is stands before
+ * what it is for: "Borsa porta tuta" is no suit, and "Paraschiena per giacca" no jacket.
+ */
 export function productTypeOf(text: string): ProductType | null {
-  const folded = foldWord(text).replace(/[^a-z0-9 ]+/g, ' ')
-  const exact = PRODUCT_TYPES.find((type) => type.toLowerCase() === folded.trim())
+  const folded = foldWord(text).replace(/[^a-z0-9]+/g, ' ').trim()
+  const exact = PRODUCT_TYPES.find((type) => type.toLowerCase() === folded)
   if (exact) return exact
-  for (const [pattern, type] of TYPE_WORDS) if (pattern.test(folded)) return type
-  return null
+  if (goodsByName(folded)) return 'OTHER'
+  const typed = (words: string): ProductType | null => {
+    const found = TYPE_WORDS.find(([pattern]) => pattern.test(words))
+    const protector = protectorAt(words)
+    return protector !== null && (!found || protector < words.search(found[0])) ? 'OTHER' : (found?.[1] ?? null)
+  }
+  return typed(folded.split(/ (?:per|for|con|with) /)[0]!) ?? typed(folded)
 }
 
 /** The GTIN of a row as stored (canonical), or undefined when none is given. */
@@ -400,6 +415,8 @@ export interface FamilyPlan {
   readonly name: string
   readonly productType: ProductType
   readonly season: string | null
+  /** What the shop calls it, where its name does not say that it protects. */
+  readonly shopKind: string | null
   readonly brandPartyId: string | null
   /** Empty: the scale of one size is still to be made (ONE_SIZE_TO_MAKE). */
   readonly sizeScaleId: string
@@ -574,9 +591,10 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
     }
     const typeText = agreed(familyRows, 'productType', 'product type')
     const season = agreed(familyRows, 'season', 'season')
+    const shopKind = agreed(familyRows, 'shopKind', 'kind')
     const brandText = agreed(familyRows, 'brand', 'brand')
     const scaleText = agreed(familyRows, 'sizeScale', 'size scale')
-    for (const [column, answer] of [['productType', typeText], ['season', season], ['brand', brandText], ['sizeScale', scaleText]] as const) {
+    for (const [column, answer] of [['productType', typeText], ['season', season], ['shopKind', shopKind], ['brand', brandText], ['sizeScale', scaleText]] as const) {
       if (answer.problem) problems.push({ index: null, issue: { column, message: answer.problem } })
     }
     let brandPartyId: string | null = null
@@ -661,6 +679,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       name,
       productType: typeText.value === null ? 'OTHER' : (productTypeOf(typeText.value) ?? 'OTHER'),
       season: season.value,
+      shopKind: shopKind.value,
       brandPartyId,
       sizeScaleId: scale!.id,
       sizes: [...range, ...newSizes].sort(bySeq),

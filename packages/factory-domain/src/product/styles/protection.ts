@@ -57,13 +57,18 @@ const NAMED = 3
 const listed = (names: readonly string[], more: (count: number) => string): string => (names.length <= NAMED ? names.join(', ') : `${names.slice(0, NAMED).join(', ')} ${more(names.length - NAMED)}`)
 
 /**
- * The first answer of products nobody spoke about yet, where it takes something away: what is out there already (`out`), and riding clothing
- * (`riding`), each by name. The same right and the same kept reason as for a product that was protective.
+ * The first answer of products nobody spoke about yet, where it takes something away: first what usually protects (`usual`: riding clothing,
+ * protectors, boots, ./protects-by-name), then what nobody can tell from its name (`unsure`), then what was ordered, made or sold here (`out`), then what came from the shop, where it may have been
+ * sold (`shop`), each by name. The same right and the same kept reason as for a product that was protective.
  */
-export function answerCheck(facts: { readonly out: readonly string[]; readonly riding: readonly string[]; readonly lost: ProtectionLost; readonly mayDeclare: boolean }): CheckResult {
+export function answerCheck(facts: { readonly usual: readonly string[]; readonly unsure?: readonly string[]; readonly out: readonly string[]; readonly shop?: readonly string[]; readonly lost: ProtectionLost; readonly mayDeclare: boolean }): CheckResult {
+  const parts = (about: readonly (readonly [readonly string[], string])[], more: (count: number) => string): string =>
+    about.flatMap(([names, words]) => (names.length > 0 ? [`${words}: ${listed(names, more)}.`] : [])).join(' ')
+  const shop = facts.shop ?? []
+  const unsure = facts.unsure ?? []
   const about = {
-    en: [...(facts.out.length > 0 ? [`Pieces are ordered, made or sold already: ${listed(facts.out, (count) => `and ${count} more`)}.`] : []), ...(facts.riding.length > 0 ? [`Riding clothing usually protects: ${listed(facts.riding, (count) => `and ${count} more`)}.`] : [])].join(' '),
-    it: [...(facts.out.length > 0 ? [`Ci sono già capi ordinati, fatti o venduti: ${listed(facts.out, (count) => `e altri ${count}`)}.`] : []), ...(facts.riding.length > 0 ? [`L’abbigliamento da moto di solito protegge: ${listed(facts.riding, (count) => `e altri ${count}`)}.`] : [])].join(' '),
+    en: parts([[facts.usual, 'These usually protect the rider'], [unsure, 'The name does not say if these protect'], [facts.out, 'Pieces are ordered, made or sold already'], [shop, 'They come from the shop, so pieces may be sold already']], (count) => `and ${count} more`),
+    it: parts([[facts.usual, 'Questi di solito proteggono il pilota'], [unsure, 'Il nome non dice se questi proteggono'], [facts.out, 'Ci sono già capi ordinati, fatti o venduti'], [shop, 'Vengono dal negozio: qualche pezzo può essere già venduto']], (count) => `e altri ${count}`),
   }
   const said = facts.mayDeclare
     ? { en: `${about.en} ${LOST[facts.lost].en} Write how you know it.`, it: `${about.it} ${LOST[facts.lost].it} Scrivi come lo sai.` }

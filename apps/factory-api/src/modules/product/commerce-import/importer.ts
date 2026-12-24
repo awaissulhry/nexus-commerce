@@ -182,7 +182,7 @@ async function startStyle(tools: CommandTools, planned: FamilyPlan, companyId: s
   const scale = await scaleProblems(tx, plan.sizeScaleId, companyId, true)
   if (scale.length > 0) throw new FamilyRefused(plan.family, scale.map((issue) => issue.message).join(' '))
   const outcome = newStyle(
-    { code: plan.styleCode, name: plan.name, productType: plan.productType, season: plan.season, brandPartyId: plan.brandPartyId, sizeScaleId: plan.sizeScaleId, sizes: plan.sizes },
+    { code: plan.styleCode, name: plan.name, productType: plan.productType, season: plan.season, description: plan.shopKind, brandPartyId: plan.brandPartyId, sizeScaleId: plan.sizeScaleId, sizes: plan.sizes },
     await readScaleSizes(tx, plan.sizeScaleId),
   )
   if (!outcome.ok) throw new FamilyRefused(plan.family, outcome.issues.map((issue) => `${issue.path}: ${issue.message}`).join(' '))

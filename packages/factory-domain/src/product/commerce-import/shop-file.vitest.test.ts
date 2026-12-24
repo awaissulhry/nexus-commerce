@@ -57,6 +57,15 @@ describe('the export to bring: Catalog import & export, "Edit and re-import"', (
     expect(family).toEqual({ sku: 'B', name: 'Seed', productType: 'OTHER', style: 'B' })
   })
 
+  it('keeps the shop\'s word where only that says that the product protects; a word that the name says already is not said twice', () => {
+    const kinds = (name: string, type: string) => read(export3({ sku: 'A', name, type }, { sku: 'A-42', parent: 'A', color: 'Nero', size: '42' })).map((row) => [row.productType, row.shopKind])
+    expect(kinds('Race Pro 2', 'boots')).toEqual([['OTHER', 'boots'], ['OTHER', 'boots']])
+    expect(kinds('Stivali Race', 'boots')).toEqual([['OTHER', undefined], ['OTHER', undefined]])
+    expect(kinds('Race Team', 'mugs')).toEqual([['OTHER', 'mugs'], ['OTHER', 'mugs']])
+    expect(kinds('Tazza', 'mugs')).toEqual([['OTHER', undefined], ['OTHER', undefined]])
+    expect(kinds('Giacca Race', 'boots')).toEqual([['JACKET', undefined], ['JACKET', undefined]])
+  })
+
   it('no parent, no colour, no size in the shop: never refused for it, and said once how many', () => {
     const file = export3({ sku: 'CAP', name: 'Seed Cap', ean: '2000000000015' }, { sku: 'B', name: 'Seed' }, { sku: 'B-M', parent: 'B', size: 'M' }, { sku: 'B-L', parent: 'B', size: 'L', color: 'Nero' }, { sku: 'C', name: 'Seed' }, { sku: 'C-RED', parent: 'C', color: 'Red' })
     const [cap, , plain, black, , red] = read(file)

@@ -288,6 +288,19 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     expect(again).toMatchObject({ createCount: 0, unchangedCount: 3 })
   })
 
+  it('keeps what the shop calls a product where only that says that it protects, and the list says it beside the name', async () => {
+    const sheet = csv(['sku,version,parentSku,name,productType,color,size,ean', 'SEED-RP-42,1,,Race Pro Seed,boots,Nero,ONE,', 'SEED-PS,1,,Protettore spalla Seed,accessories,Nero,,', 'SEED-MG,1,,Tazza Seed,mugs,Nero,,'])
+    const job = await upload('product', sheet, { companyId: companyA })
+    expect(job, JSON.stringify(job)).toMatchObject({ status: 'PLANNED', errorCount: 0 })
+    await apply('product', job)
+    const [boots] = await admin<{ description: string; type: string }>(`SELECT description, "productType"::text AS type FROM "Style" WHERE name = 'Race Pro Seed'`)
+    expect(boots).toEqual({ description: 'boots', type: 'OTHER' })
+    const listed = (await call('product', 'GET', '/product/styles?q=Seed&limit=100')).json().styles as { name: string; alsoCalled?: string }[]
+    const called = (name: string) => listed.find((row) => row.name === name)
+    expect([called('Race Pro Seed')?.alsoCalled, called('Protettore spalla Seed')?.alsoCalled, called('Tazza Seed')?.alsoCalled]).toEqual(['boots', undefined, undefined])
+    expect((await admin(`SELECT 1 FROM "Style" WHERE name IN ('Protettore spalla Seed', 'Tazza Seed') AND description IS NULL`)).length).toBe(2)
+  })
+
   it('no parent, no colour, no size: products all the same, in one size that is made once', async () => {
     // A company without a list of one size: the first product that needs it makes it.
     await admin(`UPDATE "SizeScale" SET status = 'ARCHIVED' WHERE id IN (SELECT "scaleId" FROM "Size" WHERE code = 'ONE')`)

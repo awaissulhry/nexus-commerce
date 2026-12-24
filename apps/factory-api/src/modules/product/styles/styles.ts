@@ -6,6 +6,7 @@ import { colourwayListProblems, normaliseColourway } from '@nexus/factory-domain
 import type { CreateStyleBody, GarmentTrackingBody, ListStylesQuery, StyleRow, StyleView, UpdateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import { followPlan, generatePlan } from '@nexus/factory-domain/product/styles/matrix'
 import { asksAgain } from '@nexus/factory-domain/product/styles/protection'
+import { alsoCalled } from '@nexus/factory-domain/product/styles/protects-by-name'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import {
   changeStyle,
@@ -175,7 +176,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
     const colourways = forOrder ? await forOrder.colourwaysOf(client, ids) : null // B-OL-033
     const last = page.at(-1)
     return {
-      styles: page.map((row) => ({ ...styleSummaryView(row, { skuCount: skuCount.get(row.id) ?? 0, revisions: revisions.filter((entry) => entry.styleId === row.id) }), ...extras.get(row.id)!, ...(colourways ? { colourways: colourways.get(row.id) ?? [] } : {}) })),
+      styles: page.map((row) => ({ ...alsoCalled(row), ...styleSummaryView(row, { skuCount: skuCount.get(row.id) ?? 0, revisions: revisions.filter((entry) => entry.styleId === row.id) }), ...extras.get(row.id)!, ...(colourways ? { colourways: colourways.get(row.id) ?? [] } : {}) })),
       nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null,
       count,
     }
@@ -401,7 +402,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
       // Other goods that become riding clothing, with an answer in the same edit: a first answer, about the type it becomes.
       const anew = turns && next.protectionSaid
-      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
+      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, description: current.description, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)
