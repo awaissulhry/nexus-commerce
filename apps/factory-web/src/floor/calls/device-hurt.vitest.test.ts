@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
+import { heldFor, HOLDS } from '../frame/same-place'
 import { WindowHelp } from '../frame/view/WindowHelp'
 import { makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
 import { DeviceHurtCard, saysOf } from './view/DeviceHurtCard'
@@ -53,7 +54,7 @@ describe('a person is hurt and nobody is signed in', () => {
   })
 
   it('closed by somebody: who, as a role, and the red button again; in the three languages', () => {
-    expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).toMatch(/A team leader closed this call\.[^]*A person is hurt: call for help/)
+    expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).toMatch(/Call 1122 too\.[^]*A team leader closed this call\.[^]*A person is hurt: call for help/)
     expect(draw({ state: state({ calls: [call()] }) }, 'it')).toContain('L’aiuto è stato chiamato.')
     expect(draw({ state: state({ calls: [call()] }) }, 'ur')).toContain('مدد بلا لی گئی ہے۔')
   })
@@ -69,6 +70,22 @@ describe('a person is hurt and nobody is signed in', () => {
     expect(out[0]).toContain('Call again')
     // Help in the head of a window is the way to it.
     expect(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(WindowHelp, { onPress: () => undefined }) })))).toContain('data-help="true"')
+  })
+
+  it('closed by somebody, pressed again, and it could not go: the card says so first, and never only that the call was closed', () => {
+    const html = draw({ failed: true, state: state({ closed: { id: 'c', by: 'LEADER' } }) })
+    expect(html).toMatch(/NOT SENT YET[^]*It did not go\. Press again\.[^]*Call 1122 too\.[^]*A team leader closed this call\.[^]*A person is hurt: call for help/)
+    expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).not.toContain('NOT SENT YET')
+  })
+
+  it('after "Yes, it was a mistake" the red button that comes back stands where acts are done: the second tap of the same hand calls nobody again', () => {
+    expect(draw({ state: state({ closed: { id: 'c', by: 'HERE' } }) })).toMatch(/^<section class="fw-calls"[^>]*>[^]*data-to-help="true"[^]*<\/section>$/)
+    expect(HOLDS.split(', ')).toContain('.fw-calls')
+    // It begins at the top of the window too, where the number stands.
+    expect(readFileSync(new URL('./view/DeviceHurtCard.tsx', import.meta.url), 'utf8').match(/<section ref=\{card\}/g)).toHaveLength(2)
+    const back = { name: 'A person is hurt: call for help', left: 20, top: 400, right: 370, bottom: 470, acts: true }
+    expect(heldFor({ x: 200, y: 430, at: 0, name: 'Yes, it was a mistake' }, back, 2_900)).toBeGreaterThan(0)
+    expect(heldFor({ x: 200, y: 430, at: 0, name: 'Yes, it was a mistake' }, back, 3_000)).toBe(0)
   })
 
   it('the place is asked after the call from a device at no station, and said once it is known', () => {
