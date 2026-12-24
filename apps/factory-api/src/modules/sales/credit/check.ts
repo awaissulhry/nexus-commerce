@@ -260,9 +260,13 @@ export class CreditHeldError extends DomainError {
 /** Who said no and why, in both languages. */
 export type CreditNo = { readonly en: string; readonly it: string }
 
-/** The no that stands on a hold: the newest yes asked on it was refused (null: none was, or it was asked again since). Its reason may name an amount: only with the price right. */
-async function noOn(tools: CommandTools, checkId: string): Promise<CreditNo | null> {
-  const last = await tools.tx.approvalTask.findFirst({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: checkId }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
+/**
+ * The no that stands on a held record: the newest yes asked about it was refused (null: none was, or it was asked again since). A check made again
+ * with nobody to ask leaves the no as it is. Its reason may name an amount: only with the price right.
+ */
+async function noOn(tools: CommandTools, input: GateInput, partyId: string): Promise<CreditNo | null> {
+  const checks = await tools.tx.creditCheck.findMany({ where: { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId, result: 'HOLD' }, select: { id: true } })
+  const last = await tools.tx.approvalTask.findFirst({ where: { kind: 'CREDIT_OVERRIDE', recordType: 'CreditCheck', recordId: { in: checks.map((check) => check.id) } }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { status: true, decidedById: true, rejectReason: true } })
   if (last?.status !== 'REJECTED') return null
   const by = last.decidedById ? ((await tools.tx.user.findUnique({ where: { id: last.decidedById }, select: { displayName: true } }))?.displayName ?? null) : null
   const mayReadWhy = tools.context.audience === 'office' && seesPrices(tools.context)
@@ -328,7 +332,7 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
       continue
     }
     // Goods somebody said no to: said again with who and why, and asked again only by a press of its own (askCreditAgainInCommand).
-    const refused = input.step === 'SHIPMENT' && last?.held ? await noOn(tools, last.id) : null
+    const refused = input.step === 'SHIPMENT' && last?.held ? await noOn(tools, input, partyId) : null
     if (refused) {
       no = refused
       continue
@@ -356,7 +360,7 @@ export async function creditWaitInCommand(tools: CommandTools, input: GateInput)
     const last = await newestCheck(tools.tx, { step: input.step, recordType: input.recordType, recordId: input.recordId, partyId })
     if (last?.overridesCheckId) continue
     let asked = last?.held === true && last.pendingTaskId !== null
-    const no = !asked && last?.held ? await noOn(tools, last.id) : null
+    const no = !asked && last?.held ? await noOn(tools, input, partyId) : null
     if (!asked && !no) {
       const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
       asked = (await askOverride(tools, checkId, actor, plan)).asked

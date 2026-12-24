@@ -315,7 +315,7 @@
       "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto.",
       "gone": "Non c'è più.",
       "failed": "Non si è potuta inviare: riprova.",
-      "asks": "{what} Apri la spedizione e premi “È partito”: lì te lo chiede.",
+      "asks": "{what} Apri la spedizione e premi “È partita”: lì te lo chiede.",
       "rule": "{what}"
     },
     "held": {

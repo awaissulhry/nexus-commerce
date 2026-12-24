@@ -402,6 +402,13 @@ describe('a release and a shipment (SAL-241)', () => {
     expect(await refused('sales')).toMatchObject({ path: 'credit/NO', words: { en: 'Held for credit. Made-up finance said no. Ask them why.' } })
     expect(await refused('owner')).toMatchObject({ path: 'credit/NO', words: { en: 'Held for credit. Made-up finance said no: “Made-up: two invoices are 60 days late.”' } })
     expect(await checksOf(shipment.id)).toHaveLength(1)
+    // The only one who may say yes checks it again: still over the limit, and nobody to ask. The no stands.
+    const [named] = await admin<Json>(`SELECT "approverRoleId" AS role FROM "ApprovalRule" WHERE id = $1`, [ruleId])
+    await admin(`UPDATE "ApprovalRule" SET "approverRoleId" = NULL, "approverUserId" = $2 WHERE id = $1`, [ruleId, PEOPLE.finance])
+    expect(await ok('finance', 'POST', `/sales/credit/records/Shipment/${shipment.id}/check`, {})).toMatchObject({ result: 'HOLD', asked: false })
+    await admin(`UPDATE "ApprovalRule" SET "approverRoleId" = $2, "approverUserId" = NULL WHERE id = $1`, [ruleId, named!.role])
+    expect(await refused('sales')).toMatchObject({ path: 'credit/NO' })
+    expect(await checksOf(shipment.id)).toHaveLength(2)
     // Asked again with a word, by the person who asks now; the yes lets it go.
     const again = () => command(officeCaller('sales'), { name: 'test.askAgain', input: {} }, async (tools) => {
       tools.audit({ recordType: 'Shipment', recordId: shipment.id, after: { test: 'asked' } })
@@ -409,7 +416,7 @@ describe('a release and a shipment (SAL-241)', () => {
     })
     expect((await again()).result).toBe('ASKED')
     expect((await again()).result).toBe('WAITS')
-    const [, second] = await checksOf(shipment.id)
+    const second = (await checksOf(shipment.id)).at(-1)
     expect(second).toMatchObject({ result: 'HOLD', createdById: PEOPLE.sales })
     const [asked] = await tasksOf(second!.id)
     expect((await ok('finance', 'GET', `/approvals/tasks/${asked!.id}`)).task.history).toEqual([expect.objectContaining({ action: 'REQUESTED', words: 'They pay on Friday (made-up).' })])
