@@ -536,13 +536,13 @@ export interface PortalJobsQuery {
 export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQuery, now: Date) {
   const session = portalSessionOf(request)
   const locale = localeOf(session.person.locale)
-  const zone = await portalTimeZone(request)
-  const today = businessDate(now, zone)
   // N33 F3: what the bar asks (400 / 403 before any read), asked of the database BEFORE the newest jobs are taken (a style as the
   // ids of its work orders, read in the system scope: ids only, narrowed to the workshop's own jobs by its scope below).
   const asks = portalJobsAsks(actorOf(requireContext(request)), query.f)
   const styles = (asks.get('product') as ChoiceAsk | undefined)?.values ?? []
   const styleOrders = styles.length === 0 ? [] : (await systemOf(request, session.tenantId).withClient((client) => client.workOrder.findMany({ where: { styleId: { in: styles.filter(isUuid) } }, select: { id: true } }))).map((row) => row.id)
+  const zone = await portalTimeZone(request)
+  const today = businessDate(now, zone)
   const own = await request.withClient(async (client) => {
     const orders = await client.subcontractOrder.findMany({ where: { AND: [heldWhere(session), portalJobsWhere(asks, today, styleOrders)] }, orderBy: [{ issuedAt: 'desc' }, { number: 'desc' }], take: LIST_MAX + 1, select: JOB_ORDER_COLUMNS })
     const ids = orders.slice(0, LIST_MAX).map((order) => order.id)

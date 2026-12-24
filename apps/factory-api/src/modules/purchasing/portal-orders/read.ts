@@ -91,10 +91,10 @@ export interface PortalListQuery {
 /** GET /portal/purchase-orders: the chips with their counts, the orders of a chip, late ones marked (no price). */
 export async function listPortalOrders(request: FastifyRequest, query: PortalListQuery, now: Date) {
   const session = portalSessionOf(request)
-  const zone = await portalTimeZone(request)
-  const today = businessDate(now, zone)
   // N33 F3: what the bar asks (400 / 403 before any read), narrowing the read before its cut.
   const asks = portalOrdersAsks(actorOf(requireContext(request)), query.f)
+  const zone = await portalTimeZone(request)
+  const today = businessDate(now, zone)
   const rows = await request.withClient((client) =>
     client.purchaseOrder.findMany({
       where: { AND: [heldWhere(session), searchOf(query.q), portalOrdersWhere(asks, today, zone)] },

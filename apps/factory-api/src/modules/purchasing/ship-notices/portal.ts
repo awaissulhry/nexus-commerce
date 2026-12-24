@@ -153,10 +153,10 @@ export interface ListQuery {
 /** GET /portal/ship-notices: every notice of the portal's company, newest first, its state in the design's words. */
 export async function listNotices(request: FastifyRequest, query: ListQuery, now: Date) {
   const session = portalSessionOf(request)
-  const today = await portalDay(request, now)
   const text = query.q?.trim()
   // N33 F3: what the bar asks (400 / 403 before any read), narrowing the read before its cut.
   const asks = portalNoticesAsks(actorOf(requireContext(request)), query.f)
+  const today = await portalDay(request, now)
   const rows = await request.withClient(async (client) =>
     client.shipNotice.findMany({
       where: {
