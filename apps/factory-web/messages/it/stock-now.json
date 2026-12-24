@@ -724,6 +724,7 @@
     "of": "di {count}",
     "howMany": "Quanti: {garment}",
     "held": "Di’ quale è.",
-    "tooMany": "Lì non ce ne sono così tanti: al massimo {count}."
+    "tooMany": "Lì non ce ne sono così tanti: al massimo {count}.",
+    "upTo": "fino a {count} capi"
   }
 }

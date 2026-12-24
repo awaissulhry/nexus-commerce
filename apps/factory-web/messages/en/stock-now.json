@@ -724,6 +724,7 @@
     "of": "of {count}",
     "howMany": "How many: {garment}",
     "held": "Say which one it is.",
-    "tooMany": "So many do not lie there: at most {count}."
+    "tooMany": "So many do not lie there: at most {count}.",
+    "upTo": "up to {count} pieces"
   }
 }

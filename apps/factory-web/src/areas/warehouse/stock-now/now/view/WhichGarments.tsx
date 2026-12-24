@@ -11,6 +11,7 @@ export function WhichGarments({ waits, picks, say, onPicks }: { readonly waits: 
   const words = (garment: WaitingGarment): string =>
     [
       garment.number ?? t('which.noNumber'),
+      ...(garment.atMost > 1 ? [t('which.upTo', { count: garment.atMost })] : []),
       garment.paper ? t(`which.cameWith.${garment.came}`, { paper: garment.paper }) : t(`which.came.${garment.came}`),
       formatDateTime(garment.since, { locale: say.locale }),
     ].join(' · ')

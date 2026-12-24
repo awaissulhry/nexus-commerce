@@ -381,11 +381,11 @@ describe('which garment is it', () => {
     const state = { ref: OPEN, item: jacket, places: PLACES, failed: false, draft: { ...draft, which: pick({}, bare, 2) }, waits, busy: false, problem: null }
     const window = (over: object, locale: 'en' | 'it') => render(createElement(MoveWindow, { state: { ...state, ...over }, say: say[locale], onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }), locale)
     const html = window({}, 'en')
-    for (const words of ['Which one?', 'SEED-SN-0002 · return SEED-RMA-7', 'SEED-SN-0003 · came back in an opened parcel', 'no number · opened parcel SEED-SH-9', 'of 3', '2 of 5 go.', 'Move | goes']) expect(html, words).toContain(words)
+    for (const words of ['Which one?', 'SEED-SN-0002 · return SEED-RMA-7', 'SEED-SN-0003 · came back in an opened parcel', 'no number · up to 3 pieces · opened parcel SEED-SH-9', 'of 3', '2 of 5 go.', 'Move | goes']) expect(html, words).toContain(words)
     expect(html).not.toContain('All of it')
     expect(html).not.toMatch(NO_KEYS)
     const italian = window({ draft }, 'it')
-    for (const words of ['Quale?', 'SEED-SN-0002 · reso SEED-RMA-7', 'senza numero · pacco aperto SEED-SH-9', 'Sposta | Di’ quale è.']) expect(italian, words).toContain(words)
+    for (const words of ['Quale?', 'SEED-SN-0002 · reso SEED-RMA-7', 'senza numero · fino a 3 capi · pacco aperto SEED-SH-9', 'Sposta | Di’ quale è.']) expect(italian, words).toContain(words)
     expect(italian).not.toMatch(NO_KEYS)
     expect(window({ waits: null }, 'en')).toContain('Move | Reading…')
   })
