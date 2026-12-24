@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
-const node = (args: readonly string[], env: NodeJS.ProcessEnv = {}) => spawnSync(process.execPath, args, { cwd: root, env: { PATH: process.env.PATH, ...env }, encoding: 'utf8', timeout: 120_000 })
+const node = (args: readonly string[]) => spawnSync(process.execPath, args, { cwd: root, env: {}, encoding: 'utf8', timeout: 120_000 })
 
 describe('the built server', { timeout: 150_000 }, () => {
   beforeAll(() => {
-    const built = node(['build.mjs'], { HOME: process.env.HOME })
+    const built = node(['build.mjs'])
     expect(built.stderr + built.stdout, 'the build').not.toMatch(/error/i)
     expect(built.status).toBe(0)
   }, 150_000)
