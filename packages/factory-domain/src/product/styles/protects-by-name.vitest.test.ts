@@ -31,8 +31,19 @@ describe('what the name of a product says about protection', () => {
   it('a thing is harmless when it is what is sold, whatever is printed on it', () => {
     for (const name of ['Adesivi logo', 'Tazza Speedster', 'Portachiavi', 'Calendario moto 2027', 'Buono regalo', 'Mug Race Team', 'Keyring', 'Umbrella', 'Gift card', 'Aufkleber', 'Schlüsselanhänger', 'Gutschein', 'Autocollants', 'Porte-clés', 'Carte cadeau', 'Pegatinas', 'Llavero'])
       expect(says(name), name).toBe('HARMLESS')
-    // What comes with it is not what is sold.
-    for (const name of ['Occhiali con adesivi', 'Visor + stickers', 'Goggle case, keyring included']) expect(says(name), name).not.toBe('HARMLESS')
+    for (const name of ['Race stickers', 'Mug and coaster', 'Poster Monza', 'Stickers logo 5 pack', 'AB-120 Mug']) expect(says(name), name).toBe('HARMLESS')
+  })
+
+  it('a gift beside a thing never makes the thing harmless', () => {
+    for (const name of [
+      'Occhiali con adesivi', 'Visor + stickers', 'Goggle case, keyring included',
+      // Joined by another word, or by none.
+      'Lederanzug inkl. Aufkleber', 'Lederanzug und Aufkleber', 'Lederanzug / Schlüsselanhänger', 'Race leather and stickers', 'Race leather - keyring', 'Race leather w/ stickers', 'Cuir racing et autocollants', 'Cuir moto - porte-clés offert', 'Occhiali moto e portachiavi', 'Visiera scura - adesivi',
+      'Maschera cross e adesivi', 'Gafas moto y pegatinas', 'Antiacqua / portachiavi', 'Smanicato moto e adesivi', 'Race leather free stickers', 'Race leather stickers included', 'Visiera scura adesivi omaggio', 'Lederanzug Aufkleber gratis', 'Maschera cross adesivi inclusi',
+      // The word of a thing that means another thing here.
+      'Catarifrangenti adesivi', 'Cuscinetti adesivi 8 mm', 'Riding shell magnet closing', 'Checkered flag race top', 'Kill switch lanyard', 'Crash pads decals', 'Cheek pads magnet',
+    ])
+      for (const variant of typed(name)) expect(says(variant), variant).not.toBe('HARMLESS')
   })
 
   it('what is worn or carried is harmless only when every other word is a plain one', () => {

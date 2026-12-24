@@ -31,7 +31,7 @@ const PROTECTOR_ITSELF =
 const PROTECTIVE: readonly RegExp[] = [
   PROTECTOR_ITSELF,
   // Armour, airbags, sliders, belts for the kidneys, cloth and norms that are made to protect.
-  /prote[ck]t|protett|protez|schutz|panzer|schoner|\b(air ?bags?|armou?r|armatur|corazz|pettorin|corpett|plastron|peto\b|collarin|minerve|kevlar|aramid|dyneema|armalite|cordura|d3o|saponett|impact|imbottit|padd(ed|ing)|piastr|placc|coques?\b|insert|roost|goggles?\b|hi ?vis|alta visib|haute visib|high visib|reflect|rifletten|reflectan|deslizader|abrasion|abrasione|dorsalin|gonfiabil|inflatab|nomex|ignifug|fireproof|antitaglio|cut resist|rinforz|reinforc|reforzad|renforc|verstarkt)|airbag|aramid|slider|schleifer|nierengurt|warnweste/,
+  /prote[ck]t|protett|protez|schutz|panzer|schoner|\b(air ?bags?|armou?r|armatur|corazz|pettorin|corpett|plastron|peto\b|collarin|minerve|kevlar|aramid|dyneema|armalite|cordura|d3o|saponett|impact|imbottit|padd(ed|ing)|piastr|placc|coques?\b|insert|roost|goggles?\b|hi ?vis|alta visib|haute visib|high visib|reflect|rifletten|reflectan|deslizader|abrasion|abrasione|dorsalin|catarifrang|crash|cheek pad|gonfiabil|inflatab|nomex|ignifug|fireproof|antitaglio|cut resist|rinforz|reinforc|reforzad|renforc|verstarkt)|airbag|aramid|slider|schleifer|nierengurt|warnweste/,
   /\b(ce|dpi|ppe|epi|psa)\b|\b(fascia|cintura|ceinture|faja|belt) (lomb|lumb|rena|rein|rinon|kidney)|kidney belt|\ben ?(iso ?)?(1621|13634|13594|17092|20471|343|14021|13158)|\b(ce|cat) (a{1,3}|ii?i?|level|livello|niveau)\b|\b(level|livello|niveau|nivel|liv|lvl) ?[123]\b|\ba{2,3}\b/,
   // Feet, head and hands.
   /\b(stival|boots?\b|scarp[ae]\b|scarponc|shoes?\b|sneaker|calzatur|casc(o|hi|os)\b|helmets?\b|casques?\b|guant|gants?\b|gloves?\b|chaussures?\b|baskets\b|bottes?\b|bottines?\b|zapat|botas?\b|botines?\b|calzado|portacasc|portatut|portastival)|stiefel|handschuh|schuhe?\b|helm/,
@@ -46,8 +46,13 @@ const protective = (words: string): boolean => PROTECTIVE.some((pattern) => patt
 // ---- what is surely harmless --------------------------------------------------------------------------------------------------------
 
 /** Things nobody wears: harmless when they are what is sold, whatever is printed on them. */
-const THINGS =
-  /\b(adesiv[oi]|stickers?|decals?|autocollants?|pegatinas?|tazz[ae]|mugs?|tasses?|tazas?|bicchier[ei]|borracc[ae]|posters?|affiches?|calendari[oi]?|calendars?|libr[oi]|books?|livres?|penn[ae]|pens?|quadern[oi]|notebooks?|cartolin[ae]|bandier[ae]|flags?|magnet[ei]?|magnets?|key ?(ring|chain|fob)s?|portachiavi|porta chiavi|porte ?cles|llaveros?|lanyards?|gift ?cards?|vouchers?|buon[oi] (regalo|sconto|acquisto)|cartes? cadeau|tarjetas? regalo|ombrell[oi]|umbrellas?|parapluies?|paraguas|asciugaman[oi]|towels?|telo mare)\b|aufkleber|schlusselanhanger|schlusselband|gutschein|regenschirm|handtuch|kalender/
+const THING =
+  'stickers?|decals?|autocollants?|pegatinas?|tazz[ae]|mugs?|tasses?|tazas?|bicchier[ei]|borracc[ae]|posters?|affiches?|calendari[oi]?|calendars?|libr[oi]|books?|livres?|penn[ae]|pens?|quadern[oi]|notebooks?|cartolin[ae]|bandier[ae]|flags?|magnet[ei]?|magnets?|key ?(?:ring|chain|fob)s?|portachiavi|porta chiavi|porte ?cles|llaveros?|gift ?cards?|vouchers?|buon[oi] (?:regalo|sconto|acquisto)|cartes? cadeau|tarjetas? regalo|ombrell[oi]|umbrellas?|parapluies?|paraguas|asciugaman[oi]|towels?|telo mare|\\w*(?:aufkleber|schlusselanhanger|gutschein|regenschirm|handtuch|kalender)'
+/** The thing is the first word of what is sold ("Tazza Speedster") or its last ("Race stickers"): "Checkered flag race top" is no flag. "Adesivi" also says how something sticks, so it counts only as the first. */
+const IS_THING = new RegExp(`^(?:${THING}|adesiv[oi])\\b|\\b(?:${THING})(?: (?:\\d+\\w*|logo|team|pack|set))*$`)
+/** Something is given with it: then the thing may be the gift, and what is sold is another word. */
+const GIFT = /\b(incl|inkl|free\b|gratis\b|omaggio\b|offert|(de|in) regalo\b)/
+
 /** T-shirts and caps, the plainest of what is worn: also a kind ("T-shirt") says it of a silent name. */
 const PLAIN_CLOTHES = /\b(t ?shirts?|tees?|magliett[ae]|camisetas?|polo ?shirts?|polos?|cappell(o|i|in[oi])|berrett[oi]|caps?|beanies?|casquettes?|bonnets?|gorr[ao]s?)\b|\bmutzen?\b/g
 /** What is worn or carried. */
@@ -59,8 +64,10 @@ const WORN_OR_CARRIED = new RegExp(
 const PLAIN_WORD =
   /^(\d+|\d+(x\d+|cm|mm|ml|l|g|pz|pcs|pack)|xx?s|x*[sml]|\dxl|ner[oai]|bianc(o|a|hi|he)|ross[oaie]|blu|verd[ei]|giall[oaie]|grigi[oae]?|marron[ei]|beige|aranci(o|one)|azzurr[oaie]|viola|rosa|black|white|red|blue|navy|green|yellow|gr[ea]y|brown|orange|pink|purple|schwarz|weiss|rot|blau|grun|gelb|grau|braun|noir|blanc|blanche|rouge|bleu|vert|jaune|gris|negr[oa]|blanc[oa]|roj[oa]|azul|verde|amarill[oa]|uomo|donna|bambin[oaie]|ragazz[oaie]|unisex|m[ae]ns?|wom[ae]ns?|kids?|boys?|girls?|herren|damen|kinder|homme|femme|enfant|hombre|mujer|nin[oa]s?|coton[ei]|cotton|baumwolle|algodon|lana|wool|wolle|laine|estiv[oaie]|invernal[ei]|estate|inverno|summer|winter|sommer|ete|hiver|verano|invierno|logo|logos|print|printed|stampa|stampat[oaie]|ricamat[oaie]|embroidered|bestickt|brode|team|basic|corta|corte|cort[oi]|maniche?|short|sleeves?|kurzarm|lungh[ei]|di|da|con|per|in|e|a|ed|il|la|with|and|for|the|of|mit|fur|und|avec|et|pour|de|du|des|para|y|set|paio|pack|taglia|size|colore|colou?r|made|up|sample|demo|test|prova)$/
 
-/** What is sold stands before what comes with it: "Occhiali con custodia" are glasses, "Tazza con casco" is a mug. */
-const soldThing = (text: string): string => folded(foldWord(text).split(/[+,&(]|\b(?:con|with|mit|avec|incl\w*|plus)\b/)[0] ?? '')
+/** What is sold stands before what comes with it: "Occhiali con custodia" are glasses, "Lederanzug und Aufkleber" is a suit, "Tazza con casco" is a mug. */
+const soldThing = (text: string): string => folded(foldWord(text).split(/[+,&(/|;:]|\s[-–—]\s|\b(?:con|with|mit|avec|incl\w*|inkl\w*|plus|and|und|e|ed|et|y|w)\b/)[0] ?? '')
+/** A thing is what is sold, and no gift beside something that nobody knows. */
+const isThing = (text: string): boolean => !GIFT.test(folded(text)) && IS_THING.test(soldThing(text))
 const onlyPlain = (words: string, known: RegExp): boolean => {
   const rest = words.replace(known, ' ')
   return rest !== words && rest.split(' ').every((word) => word === '' || PLAIN_WORD.test(word))
@@ -69,13 +76,13 @@ const onlyPlain = (words: string, known: RegExp): boolean => {
 const ofWords = (text: string): ProtectionByName => {
   const words = folded(text)
   if (protective(words)) return 'PROTECTS'
-  return THINGS.test(soldThing(text)) || onlyPlain(words, WORN_OR_CARRIED) ? 'HARMLESS' : 'UNSURE'
+  return isThing(text) || onlyPlain(words, WORN_OR_CARRIED) ? 'HARMLESS' : 'UNSURE'
 }
 /** A kind makes a silent name harmless only where it is a thing, a T-shirt or a cap: riding gear is sold in shops as "Belts" and "Underwear" too. */
 const kindOfWords = (kind: string): ProtectionByName => {
   const words = folded(kind)
   if (protective(words)) return 'PROTECTS'
-  return THINGS.test(soldThing(kind)) || onlyPlain(words, PLAIN_CLOTHES) ? 'HARMLESS' : 'UNSURE'
+  return isThing(kind) || onlyPlain(words, PLAIN_CLOTHES) ? 'HARMLESS' : 'UNSURE'
 }
 
 // ---- a product ----------------------------------------------------------------------------------------------------------------------
