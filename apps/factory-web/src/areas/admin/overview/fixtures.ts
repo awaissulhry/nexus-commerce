@@ -70,10 +70,11 @@ export const EMPTY_SETUP: SetupAnswer = {
   machines: { may: true, types: 0, missing: 14 },
   cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 0, missing: USUAL_CARTONS.map((carton) => ({ name: carton.name.en, lengthCm: Number(carton.innerLengthCm), widthCm: Number(carton.innerWidthCm), heightCm: Number(carton.innerHeightCm), maxWeightKg: Number(carton.maxWeightKg) })), may: true }] },
   packages: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', on: false, may: true }] },
-  products: { may: true, count: 0 },
+  products: { may: true, count: 0, ready: false, stopped: null },
+  firstBasket: { printed: false, may: true, order: null },
   prices: { may: true, ready: false, draft: false },
   customers: { may: true, count: 0 },
-  teams: { sites: [{ ...plant, teams: 0, may: true }] },
+  teams: { sites: [{ ...plant, teams: 0, people: 0, may: true }] },
   floorNames: { sites: [{ ...plant, state: 'NO_BASIS', inItaly: true, may: true }] },
   languages: { sites: [{ ...plant, locales: ['it', 'en'], waiting: [{ locale: 'ur', workers: 3, letter: false }], may: true }] },
 }
@@ -94,10 +95,11 @@ export const FULL_SETUP: SetupAnswer = {
   machines: { may: true, types: 8, missing: 0 },
   cartons: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', boxes: 3, missing: [], may: true }] },
   packages: { companies: [{ companyId: COMPANIES[0]!.id, name: 'Officina Demo', on: true, may: true }] },
-  products: { may: true, count: 4 },
+  products: { may: true, count: 4, ready: true, stopped: null },
+  firstBasket: { printed: true, may: true, order: null },
   prices: { may: true, ready: true, draft: false },
   customers: { may: true, count: 3 },
-  teams: { sites: [{ ...plant, teams: 2, may: true }] },
+  teams: { sites: [{ ...plant, teams: 2, people: 5, may: true }] },
   floorNames: { sites: [{ ...plant, state: 'NAMES', inItaly: true, may: true }] },
   languages: { sites: [{ ...plant, locales: ['it', 'en', 'ur'], waiting: [], may: true }] },
 }
@@ -121,6 +123,7 @@ const FACTS: OverviewFacts = {
   accounts: ok([]),
   workers: ok([]),
   phones: ok({ switchedOn: false, line: NO_PHONES }),
+  later: ok({ ids: [], may: true }),
 }
 const DONE: OverviewFacts = {
   companies: ok([COMPANIES[0]!]),
@@ -133,6 +136,7 @@ const DONE: OverviewFacts = {
   accounts: sdi('LIVE'),
   workers: ok(WORKERS),
   phones: ok({ switchedOn: true, line: { ...NO_PHONES, count: 4, ringNow: 3 } }),
+  later: ok({ ids: [], may: true }),
 }
 
 // ---- the cards, with made-up facts -------------------------------------------------------------------------------------------------
@@ -187,7 +191,6 @@ function model(facts: OverviewFacts, extra: Partial<OverviewViewModel> = {}, mor
     others: GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) })).filter((group) => group.entries.length > 0),
     find,
     newBrand: can('parties.manage'),
-    newOrder: can('orders.manage'),
     ...extra,
   }
 }
@@ -201,6 +204,7 @@ const ofRole = (key: string) => {
   return (right: string) => rights.has(right)
 }
 
+const STYLE_ID = '0190f0e2-7070-7000-8000-000000000021'
 /** A case may show one of the page's two windows over it. */
 type OverviewCase = OverviewViewModel & { readonly open?: 'fill' | DepartmentDialog }
 const noop = () => undefined
@@ -235,8 +239,11 @@ export const designScreen = defineDesignScreen<OverviewCase>({
   view: OverviewDesign,
   cases: [
     { id: 'normal', label: 'First day: the company and its site are there', model: model(FACTS), note: 'Each state is read from the API. The six departments are ticked and not made yet; "Fill in" shows its list first.' },
+    { id: 'after', label: 'First day: what comes after the first basket, opened', model: { ...model(FACTS), showPoints: true } },
+    { id: 'road-certificate', label: 'The first product protects its rider: its certificate is the next step', model: model({ ...DONE, setup: ok({ ...FULL_SETUP, products: { may: true, count: 1, ready: false, stopped: { id: STYLE_ID, name: 'Seed Jacket', waits: 'CERTIFICATE', may: true } }, firstBasket: { printed: false, may: true, order: null } }) }) },
+    { id: 'later', label: 'Two points on Later', model: { ...model({ ...FACTS, setup: ok({ ...EMPTY_SETUP, firstBasket: { printed: true, may: true, order: null } }), later: ok({ ids: ['mail', 'printer'], may: true }) }), showPoints: true } },
     { id: 'started', label: 'Filled in; the floor still waits', model: started, note: 'Nothing is left to fill in, so the band is gone. The e-invoice is connected as a test, one tablet waits for its code.' },
-    { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, printing: checking, privacy: checking, accounts: checking, workers: checking, phones: checking }) },
+    { id: 'checking', label: 'Checking', model: model({ companies: checking, setup: checking, identities: checking, devices: checking, printers: checking, printing: checking, privacy: checking, accounts: checking, workers: checking, phones: checking, later: checking }) },
     { id: 'first-day', label: 'No company yet', model: model({ ...FACTS, companies: ok([]), privacy: ok([]), setup: ok({ ...EMPTY_SETUP, numbers: { companies: [] }, cartons: { companies: [] }, packages: { companies: [] }, ...NO_SITES }) }) },
     { id: 'outside-italy', label: 'A company outside Italy', model: model({ ...FACTS, companies: ok([{ ...COMPANIES[0]!, country: 'DE' }]) }), note: 'No e-invoice and no tax rule of Italy.' },
     { id: 'two-companies', label: 'Two companies, the second one bare', model: model({ ...DONE, companies: ok(COMPANIES) }, {}, RUNNING) },
@@ -247,7 +254,7 @@ export const designScreen = defineDesignScreen<OverviewCase>({
       label: 'A person with one right only',
       model: model({
         ...FACTS,
-        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, shiftEnds: null, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
+        setup: ok({ numbers: { companies: [{ ...EMPTY_SETUP.numbers!.companies[0]!, may: false }] }, shiftEnds: null, emergency: null, sizes: { ...EMPTY_SETUP.sizes!, may: false }, departments: { ...EMPTY_SETUP.departments!, may: false }, baskets: EMPTY_SETUP.baskets, places: null, morningRun: null, helpCalls: null, machines: null, cartons: null, packages: null, products: null, firstBasket: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }),
         identities: { state: 'no-right', need: 'email.send' },
         privacy: { state: 'no-right', need: 'privacy.view' },
         accounts: { state: 'no-right', need: 'integrations.view' },
@@ -269,6 +276,6 @@ export const designScreen = defineDesignScreen<OverviewCase>({
     { id: 'attention', label: 'Something went wrong since', model: { ...allReady, attention: { count: 2, critical: false, first: 'Restore drill due in 8 days', href: `${PREFIX}/admin/security#attention` } }, note: 'One line; the list stands on Security.' },
     { id: 'asks', label: 'A customer asks for a new link', model: model(DONE, {}, RUNNING, every, { ...LOGINS, brands: [RACING, brand('p9', 'Seed Vries', [VERA])] }) },
     { id: 'supervisor', label: 'The floor supervisor', model: model({ ...DONE, setup: ok({ ...FULL_SETUP, departments: { ...FULL_SETUP.departments!, may: false } }) }, {}, { ...RUNNING, bank: null, mail: null, office: null, roles: null, papers: null }, ofRole('floor_supervisor')), note: 'Only the cards they may change something on.' },
-    { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, shiftEnds: null, emergency: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }, ofRole('buyer'), LOGINS) },
+    { id: 'buyer', label: 'The buyer', model: model({ ...DONE, companies: { state: 'no-right', need: 'companies.view' }, setup: ok({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, machines: null, shiftEnds: null, emergency: null, cartons: null, packages: null, products: null, firstBasket: null, prices: null, customers: null, teams: null, floorNames: null, languages: null }) }, {}, { bank: null, mail: null, office: null, roles: null, papers: null, floorLanguages: null, prints: null }, ofRole('buyer'), LOGINS) },
   ],
 })

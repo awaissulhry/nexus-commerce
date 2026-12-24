@@ -66,7 +66,7 @@ describe('an empty page says what stands there one day, and has the one press th
       'ready-to-ship': ['ready.empty', 'ready.emptyLine', 'ready.work'],
       'our-warehouses': ['none', 'noneLine', 'add'],
       finance: ['all', 'unpaid', 'paid'].flatMap((tab) => [`list.empty.${tab}`, `list.empty.${tab}Line`]).concat('list.empty.goods'),
-      'factory-setup': ['orderNow.title', 'orderNow.line', 'orderNow.press'],
+      'factory-setup': ['road.title', 'road.press.newOrder', 'road.press.product'],
     }
     for (const locale of LOCALES) for (const [space, keys] of Object.entries(KEYS)) for (const key of keys) expect((CATALOGUE[locale] as Record<string, Record<string, unknown> | undefined>)[space]?.[key], `${locale} ${space} ${key}`).toBeTruthy()
   })

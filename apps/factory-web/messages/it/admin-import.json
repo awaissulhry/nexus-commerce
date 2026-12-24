@@ -505,6 +505,8 @@
       "title": "In questo file",
       "PRODUCTS_one": "1 prodotto.",
       "PRODUCTS_other": "{count} prodotti.",
+      "BRAND_one": "La marca di questo file non viene presa: 1 prodotto ne ha una. Se lo fai per un solo cliente, dillo sul prodotto.",
+      "BRAND_other": "La marca di questo file non viene presa: {count} prodotti ne hanno una. Se ne fai uno per un solo cliente, dillo sul prodotto.",
       "NO_PARENT_one": "1 prodotto sta da solo nel negozio, senza prodotto padre. Diventa un prodotto a sé.",
       "NO_PARENT_other": "{count} prodotti stanno da soli nel negozio, senza prodotto padre. Ognuno diventa un prodotto a sé.",
       "NO_COLOUR_one": "1 prodotto non ha un colore nel negozio. Riceve un solo colore, “–”. Dagli un nome sul prodotto quando vuoi.",

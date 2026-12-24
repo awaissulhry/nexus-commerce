@@ -33,7 +33,7 @@ import { PrintNeedCard, usePrintNeeds } from '../print-needs/PrintNeedCards'
 import { NAMED, roleNameOf } from '../print-needs/model'
 import { fetchCounts } from '../../notifications/api'
 import { CustomersWaitCard, useCustomersWaiting } from './CustomersWait'
-import { FirstStepCard, firstStepsOf, floorStill, mayReady, notBegun, useFactoryReady } from './FactoryReady'
+import { basketThere, FirstStepCard, firstStepsOf, floorStill, mayReady, notBegun, printsNext, useFactoryReady } from './FactoryReady'
 import { readMyQueue, type MyQueue } from './my-queue'
 import { inReadingOrder, numbersOf, onePerOrder, pointsOf, type OrderRow, type Point, urgentRows } from './one-order'
 import { Behind } from './Behind'
@@ -170,7 +170,12 @@ function Now() {
   const rows = first.status === 'ready' ? first.value.rows : null
   // owr-s2-5 (O5 a): with the board, every basket with an open problem (the board's columns and Ready to ship).
   const baskets = useMemo(() => (board.status === 'ready' ? basketProblemsOf([...board.value.columns, { baskets: board.value.readyToShip }]) : null), [board])
-  const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions) : []
+  // A factory whose first basket is not printed yet, or whose baskets nobody ever moved: its next step stands first of all.
+  const empty = orders && first.status === 'ready' && notBegun(first.value.rows) && !(board.status === 'ready' && basketThere(board.value.columns, board.value.readyToShip))
+  const still = board.status === 'ready' && floorStill(board.value.columns, board.value.readyToShip)
+  const toReady = useFactoryReady((empty || still) && mayReady(session.permissions), session.permissions, prefix)
+  const steps = empty || still ? firstStepsOf(toReady, still) : []
+  const needs = rows ? needsOfReader(needsOf(rows, baskets), session.permissions).filter((need) => !(need.kind === 'print' && need.row && printsNext(steps, need.row.id))) : []
   // The factory's mailbox lets no mail out: first of all, for who can repair it (the queue of everyone else has its own row of it).
   const mailStopped = mailCardOf(mail, acts)
   // One row for one order: what several lists say about the same one stands together, its next step first (./one-order).
@@ -181,11 +186,6 @@ function Now() {
   const { now: rowsNow, later, others } = inReadingOrder(orderRows, asked?.first)
   const redBehind = urgentRows(others)
   const [pricing, setPricing] = useState<PriceWaiting | null>(null)
-  // A factory where no order works yet (a draft is none), or whose baskets nobody ever moved: its next step stands first of all.
-  const empty = orders && first.status === 'ready' && notBegun(first.value.rows)
-  const still = board.status === 'ready' && floorStill(board.value.columns, board.value.readyToShip)
-  const toReady = useFactoryReady((empty || still) && mayReady(session.permissions), session.permissions, prefix)
-  const steps = empty || still ? firstStepsOf({ begun: !empty, toReady, mayOrder: session.permissions.includes('orders.manage'), rows: rows ?? [] }) : []
   // The customers who wait for a word of ours, whatever it is about.
   const customers = useCustomersWaiting(session.permissions)
   // The number of the card is the number of its rows: what is seen is what is counted. What can wait has its own line, with its own number.

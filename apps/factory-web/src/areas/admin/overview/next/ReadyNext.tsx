@@ -29,8 +29,8 @@ export function ReadyNext() {
   useEffect(() => {
     setLoaded(first.current)
     first.current = false
-    // The list itself says what is done: the walk ends there, and a press on a point begins it again.
-    if (path === `${prefix}/admin`) forgetPoint(walkMemory())
+    // The list and Today say themselves what is next: the walk ends there, and a press on a point begins it again.
+    if (path === `${prefix}/admin` || path === `${prefix}/home/today`) forgetPoint(walkMemory())
     setPoint(keptPoint(walkMemory(), prefix))
   }, [path, prefix])
   if (point === null) return null
@@ -72,7 +72,11 @@ function Watch({ point, prefix, loaded, onGo, onClose }: { point: Kept; prefix: 
       timer.current = null
       const mine = ++turn.current
       void readOverviewFacts(api, held).then((facts) => {
-        if (mine === turn.current) setNext(nextAfter(readyLists(facts, 0, prefix, OFFICE_PAGES, locale), point))
+        if (mine !== turn.current) return
+        const step = nextAfter(readyLists(facts, 0, prefix, OFFICE_PAGES, locale), point)
+        // The next one is done on this very page (the confirmed order is printed where it stands): no press leads there, and its own "done" is waited for.
+        if (step && 'href' in step && step.href === window.location.pathname) onGo(step)
+        else setNext(step)
       })
     }, SOON_MS)
   }

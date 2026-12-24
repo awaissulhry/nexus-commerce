@@ -97,7 +97,7 @@ interface WizardParts {
 
 /** The wizard in a centred dialog (full sheet on a phone); the cancel confirm in its own small one. */
 /** What an import settles by itself, in our words (ShapedSheet `notes`). */
-const NOTES: readonly string[] = ['PRODUCTS', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE']
+const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE']
 
 /** The file is another program's: nothing is asked about it, and a ZIP of it is read too. */
 const asItComes = (importers: readonly Importer[], key: string): boolean => importers.find((importer) => importer.key === key)?.zip === true

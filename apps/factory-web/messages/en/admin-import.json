@@ -505,6 +505,8 @@
       "title": "In this file",
       "PRODUCTS_one": "1 product.",
       "PRODUCTS_other": "{count} products.",
+      "BRAND_one": "The brand in this file is not taken: 1 product has one. If you make it for one customer, say so on the product.",
+      "BRAND_other": "The brand in this file is not taken: {count} products have one. If you make one of them for one customer, say so on the product.",
       "NO_PARENT_one": "1 product stands alone in the shop, without a parent. It becomes a product of its own.",
       "NO_PARENT_other": "{count} products stand alone in the shop, without a parent. Each becomes a product of its own.",
       "NO_COLOUR_one": "1 product has no colour in the shop. It gets one colour, “–”. Name it on the product when you want.",

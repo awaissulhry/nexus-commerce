@@ -530,6 +530,15 @@
     padding: var(--nds-space-12) var(--nds-space-16) calc(64px + env(safe-area-inset-bottom) + var(--nds-space-16));
   }
 
+  /* The bar with Save stands over the bottom bar, on every page, and says no key of a keyboard. */
+  .fw-office:not(.fw-window) .nds-actionbar {
+    bottom: calc(64px + env(safe-area-inset-bottom) + var(--nds-space-8));
+  }
+
+  .fw-office .nds-actionbar-key {
+    display: none;
+  }
+
   /* B-W2b-05: a window has no bottom bar; its Back word gives way to its icon. */
   .fw-window-main {
     padding-bottom: calc(env(safe-area-inset-bottom) + var(--nds-space-16));

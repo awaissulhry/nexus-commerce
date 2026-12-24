@@ -64,8 +64,8 @@ describe('the export to bring: Catalog import & export, "Edit and re-import"', (
     expect(plain).toMatchObject({ colour: NO_COLOUR, colourCode: NO_COLOUR_CODE, size: 'M' })
     expect(black).toMatchObject({ colour: 'Nero', size: 'L' })
     expect(red).toMatchObject({ colour: 'Red', size: ONE_SIZE })
-    expect(shape(file).notes).toEqual([{ code: 'PRODUCTS', count: 3 }, { code: 'NO_PARENT', count: 1 }, { code: 'NO_COLOUR', count: 1 }, { code: 'SKU_NO_COLOUR', count: 1 }, { code: 'ONE_SIZE', count: 2 }])
-    expect(shape(export3({ sku: 'A', name: 'Seed' }, { sku: 'A-M', parent: 'A', size: 'M', color: 'Red' })).notes).toEqual([{ code: 'PRODUCTS', count: 1 }])
+    expect(shape(file).notes).toEqual([{ code: 'PRODUCTS', count: 3 }, { code: 'BRAND', count: 3 }, { code: 'NO_PARENT', count: 1 }, { code: 'NO_COLOUR', count: 1 }, { code: 'SKU_NO_COLOUR', count: 1 }, { code: 'ONE_SIZE', count: 2 }])
+    expect(shape(export3({ sku: 'A', name: 'Seed' }, { sku: 'A-M', parent: 'A', size: 'M', color: 'Red' })).notes).toEqual([{ code: 'PRODUCTS', count: 1 }, { code: 'BRAND', count: 1 }])
     expect(ONE_SIZE).toBe(ONE_SIZE_SCALE.size)
     // One SKU of a product that has sizes says none: that is a question.
     expect(read(export3({ sku: 'D', name: 'Seed' }, { sku: 'D-M', parent: 'D', size: 'M', color: 'Red' }, { sku: 'D-X', parent: 'D', color: 'Red' }))[2]).not.toHaveProperty('size')

@@ -14,7 +14,7 @@ import type { SheetRow } from '../../imports/plan'
  * The last two are refused in words that name the first. A sheet a person wrote with our own columns goes through as it is.
  *
  * What it settles, as the shop means it: `family` beside `parentSku` is the shop's template, never the parent; "Brand" is the shop's own
- * label, never a customer we make for; GTIN, EAN and UPC are one barcode, the first that is there; a value written as a list of one is that
+ * label, never a customer we make for (a note says how many products have one, so that none of a customer becomes ours unseen); GTIN, EAN and UPC are one barcode, the first that is there; a value written as a list of one is that
  * value; a family's own row carries no colour, size or barcode; a colour that only the family names is each SKU's; where the shop says no
  * colour it is NO_COLOUR, where a product has no size at all it is ONE_SIZE, and a product without a parent is one of its own: none of them is
  * refused for it, and `notes` says once how many there are; the type is the shop's word when we know it, else the name's, else "other"; a parent SKU that is no style code
@@ -45,6 +45,8 @@ const NAMES: Readonly<Record<Said, readonly string[]>> = {
   gtin: ['gtin', 'ean', 'upc', 'barcode'],
   season: ['season', 'stagione'],
 }
+/** The shop's own label: read only to say that it is not taken. */
+const BRAND: readonly string[] = ['brand', 'brand name', 'marca']
 /** Headers only the shop writes: one of them says that a file is the shop's. */
 const SHOP_MARKS = ['version', 'variation theme', 'hierarchy level', 'master sku', 'category ids', 'primary category id', 'base price', 'low stock threshold', 'asin']
 
@@ -97,9 +99,10 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
     return refuse(`This file does not say the colour and the size of each SKU${columns.parent.length === 0 ? ', nor which SKUs belong together' : ''}: no product can be made from it. ${RIGHT_FILE}`)
   }
 
+  const brands = keys.flatMap((key, index) => (BRAND.includes(key) ? [index] : []))
   const read = sheet.rows.filter((row) => !isKeys(row)).map((row) => {
     const pick = (part: Said): string => columns[part].map((index) => cellText(row.cells[index])).find((text) => text !== '') ?? ''
-    return { rowNumber: row.rowNumber, sku: pick('sku').toUpperCase(), parent: pick('parent').toUpperCase(), name: pick('name'), type: pick('type'), colour: pick('colour'), size: pick('size'), gtin: pick('gtin'), season: pick('season') }
+    return { rowNumber: row.rowNumber, brand: brands.some((index) => cellText(row.cells[index]) !== ''), sku: pick('sku').toUpperCase(), parent: pick('parent').toUpperCase(), name: pick('name'), type: pick('type'), colour: pick('colour'), size: pick('size'), gtin: pick('gtin'), season: pick('season') }
   })
   const parents = new Map(read.filter((row) => row.parent === '').map((row) => [row.sku, row]))
   const children = new Map<string, typeof read>()
@@ -139,6 +142,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
   const notes = (
     [
       ['PRODUCTS', new Set(read.map((row) => row.parent || row.sku))],
+      ['BRAND', new Set(read.filter((row) => row.brand).map((row) => row.parent || row.sku))],
       ['NO_PARENT', without.parent],
       ['NO_COLOUR', without.colour],
       ['SKU_NO_COLOUR', without.someColour],

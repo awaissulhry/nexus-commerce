@@ -6,9 +6,10 @@
   "show": "Show the points",
   "hide": "Hide the points",
   "lists": {
-    "order": "To take the first order",
-    "floor": "To start the floor",
-    "later": "Done at going live"
+    "order": "For your orders",
+    "floor": "For the floor",
+    "later": "Done at going live",
+    "aside": "Later"
   },
   "state": {
     "done": "done",
@@ -26,14 +27,30 @@
     "connect": "Connect…",
     "add": "Add…",
     "open": "Open…",
-    "switchOn": "Switch on"
+    "switchOn": "Switch on",
+    "fill": "Fill in…",
+    "certificate": "Add the certificate…",
+    "answer": "Say if it protects…",
+    "newOrder": "New order…",
+    "draft": "Open the draft",
+    "confirm": "Look and confirm…",
+    "print": "Open the order",
+    "later": "Later",
+    "back": "Bring it back"
   },
   "next": {
     "done": "{point}: done",
-    "more": "{point}: there is one more to look at",
+    "more": {
+      "look": "{point}: there is one more to look at",
+      "certificate": "{point}: it is made. Before its first print the law wants its certificate",
+      "answer": "{point}: it is made. Before its first print, say if it protects the rider",
+      "confirm": "{point}: it is written. Now look at it and confirm it"
+    },
     "all": "{point}: done. Every point is done",
     "to": "Next: {point}",
-    "close": "Close this line"
+    "close": "Close this line",
+    "allButLater_one": "{point}: done. What is left stands on Later: {count} point",
+    "allButLater_other": "{point}: done. What is left stands on Later: {count} points"
   },
   "point": {
     "company": "Company, and what its papers need",
@@ -64,7 +81,10 @@
     "team": "A team",
     "phones": "Phones that ring when somebody needs help",
     "packages": "Customers can ask you to send a package",
-    "emergency": "Emergency number"
+    "emergency": "Emergency number",
+    "fill": "The usual things",
+    "firstOrder": "Your first order",
+    "print": "Your first basket"
   },
   "detail": {
     "checking": "Checking…",
@@ -130,7 +150,9 @@
       "none": "None yet. An order needs one",
       "notMine": "None yet. Who keeps the products makes it",
       "done_one": "1 product",
-      "done_other": "{count} products"
+      "done_other": "{count} products",
+      "certificate": "“{name}” protects its rider: the law stops its first print until its certificate is here",
+      "protection": "“{name}”: say if it protects the rider. Before that the law stops its first print"
     },
     "price": {
       "none": "None yet. An order takes its price from here",
@@ -209,7 +231,8 @@
       "none": "{name} has none yet. An order goes to a team",
       "notMine": "{name} has none yet. Who keeps the structure makes it",
       "done_one": "1 team",
-      "done_other": "{count} teams"
+      "done_other": "{count} teams",
+      "nobody": "{name} has a team, and nobody is in it yet"
     },
     "places": {
       "open": "{name} lacks: {places}. “Fill in” makes them",
@@ -272,6 +295,24 @@
       "notMine": "{name}: the floor calls {number} when someone is badly hurt. The person who keeps the devices says if it is right",
       "done": "The floor calls {number}",
       "doneMany": "The floor calls {numbers}"
+    },
+    "fill": {
+      "open": "Numbers for papers, sizes, departments, places. You see the list first, then one press makes them all",
+      "notMine": "Numbers for papers, sizes and departments are not all there. The Owner makes them",
+      "done": "Ready"
+    },
+    "firstOrder": {
+      "none": "Who orders, what, and how many",
+      "notMine": "None yet. Who takes the orders writes it",
+      "draft": "A draft is there. Add what is ordered, then confirm it",
+      "sent": "An order waits for you to confirm it",
+      "waits": "The order waits for a yes",
+      "done": "Confirmed"
+    },
+    "print": {
+      "wait": "When an order is confirmed",
+      "open": "The order is confirmed. Print its cards: the work begins",
+      "done": "Printed"
     }
   },
   "field": {
@@ -407,9 +448,30 @@
     "saved": "{name}: the floor calls {number} when someone is badly hurt.",
     "ask": "Is this number right? It is on the red page of every phone and tablet of this site, also with no network."
   },
-  "orderNow": {
-    "title": "An order can come",
-    "line": "All that the first list asks is there.",
-    "press": "New order…"
-  }
+  "road": {
+    "title": "Your first basket",
+    "count": "{done} of {total} done",
+    "step": {
+      "site": "Your site",
+      "company": "Your company",
+      "fill": "The usual things",
+      "product": "A product",
+      "firstOrder": "An order",
+      "print": "Print it"
+    },
+    "press": {
+      "site": "Add your site…",
+      "company": "Add your company…",
+      "fill": "Fill in the usual things…",
+      "product": "Add a product…",
+      "certificate": "Add the certificate…",
+      "answer": "Say if it protects…",
+      "newOrder": "New order…",
+      "draft": "Open the draft",
+      "confirm": "Look and confirm…",
+      "open": "Open…",
+      "print": "Open the order"
+    }
+  },
+  "then": "Then"
 }
