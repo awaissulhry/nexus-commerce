@@ -9,7 +9,7 @@ import { Today } from '../Today'
 
 /**
  * Home › Today as it opens from the menu, in React's client renderer (a bare "DOM"; the cards are probes that keep what the page hands them): the
- * customers who wait for our answer are a row of "Needs you", for whoever reads the requests, with the number of Sales › Incoming's own tile.
+ * customers who wait for our answer are a row of "Needs you", for whoever answers the requests, with the number of Sales › Incoming's own tile.
  */
 const h = vi.hoisted(() => {
   class Node {
@@ -90,7 +90,7 @@ afterEach(async () => {
   Object.assign(h, { counted: null, replies: 6, fails: false, live: null, reads: 0 })
 })
 
-const REQUESTS = ['home.view', 'sales.inquiries.view', 'threads.read']
+const REQUESTS = ['home.view', 'sales.inquiries.view', 'sales.inquiries.manage', 'threads.read']
 
 describe('"Customers waiting for our answer" on Today', () => {
   it('whoever answers requests reads how many, and one press opens exactly them; it is one of the rows the card counts', async () => {
@@ -102,7 +102,7 @@ describe('"Customers waiting for our answer" on Today', () => {
     await open([...REQUESTS, 'orders.view', 'orders.manage'], 'it')
     expect(door().map((row) => row.title)).toEqual(['Clienti che aspettano una nostra risposta: 6'])
   })
-  it('no row when nobody waits, for who reads no conversations, and for who reads no requests (then nothing is asked)', async () => {
+  it('no row when nobody waits, for who reads no conversations, and for who does not answer requests (then nothing is asked)', async () => {
     h.replies = 0
     await open(REQUESTS)
     expect(door()).toEqual([])
@@ -110,8 +110,11 @@ describe('"Customers waiting for our answer" on Today', () => {
     await open(REQUESTS)
     expect(door()).toEqual([])
     h.reads = 0
-    await open(['home.view', 'threads.read'])
-    expect([door(), h.reads]).toEqual([[], 0])
+    h.replies = 6
+    for (const only of [['home.view', 'threads.read'], ['home.view', 'sales.inquiries.view', 'threads.read']]) {
+      await open(only)
+      expect([door(), h.reads]).toEqual([[], 0])
+    }
   })
   it('a customer writes: the number is read again; a word of the floor reads nothing', async () => {
     await open(REQUESTS)

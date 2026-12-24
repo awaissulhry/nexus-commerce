@@ -194,7 +194,8 @@ function Now() {
   const ready = (acts ? first.status !== 'loading' && board.status !== 'loading' && mine.status !== 'loading' : queue.status !== 'loading') && lacks !== null && toReady !== null
   const needsFailed = acts ? first.status === 'failed' || mine.status === 'failed' : queue.status === 'failed'
   const notAllRead = needsFailed || customers.failed
-  const settled = ready && toInvoice.ready && customers.count !== null
+  // The customers' number is waited for only while there is nothing else to show: no other row stands behind it.
+  const settled = ready && toInvoice.ready && (customers.count !== null || waiting > 0)
   const picture = (row: Pick<SheetRowRead, 'kind' | 'id' | 'number'>, size: 'board' | 'phone' = 'board') => (
     <RecordPicture source={row.kind === 'ORDER' ? 'order' : 'portalOrder'} recordId={row.id} number={row.number ?? sheet('part.noNumber')} size={size} read={pictures} />
   )

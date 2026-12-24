@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { SALES_INQUIRIES_MANAGE } from '@nexus/factory-domain/sales/inquiries/permissions'
 import { useT } from '../../../../lib/i18n/provider'
 import { RowCard } from '../../../../lib/orders-sheet/view/OfficeCards'
 import { useOfficeApi } from '../../../../lib/session/context'
@@ -19,13 +20,16 @@ export interface CustomersWaiting {
 /** What a read of Incoming's counts says; who reads no conversations has no such number: nothing waits for them. */
 export const customersWaitingOf = (counts: { readonly CUSTOMER_REPLIES?: number | null }): CustomersWaiting => ({ count: counts.CUSTOMER_REPLIES ?? 0, failed: false })
 
+/** Whoever answers requests: a person who only looks at them is never told to answer. */
+const answersRequests = (permissions: readonly string[]): boolean => mayReadIncoming(new Set(permissions), OFFICE_PAGES) && permissions.includes(SALES_INQUIRIES_MANAGE)
+
 /**
- * How many conversations wait for an answer of ours: the number of Incoming's "Customer replies" itself (one read with it), for whoever reads the
+ * How many conversations wait for an answer of ours: the number of Incoming's "Customer replies" itself (one read with it), for whoever answers the
  * requests. Read again when a customer writes, when we answer, and when the connection is back. A read that fails keeps the number before it.
  */
 export function useCustomersWaiting(permissions: readonly string[]): CustomersWaiting {
   const api = useOfficeApi()
-  const asks = useMemo(() => mayReadIncoming(new Set(permissions), OFFICE_PAGES), [permissions])
+  const asks = useMemo(() => answersRequests(permissions), [permissions])
   const [found, setFound] = useState<CustomersWaiting>({ count: null, failed: false })
   const read = useCallback(() => {
     fetchIncomingCounts(api).then(
