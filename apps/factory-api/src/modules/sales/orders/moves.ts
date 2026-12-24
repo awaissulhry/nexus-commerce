@@ -46,6 +46,7 @@ import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of
 import { closeRequestsInCancel } from '../change-requests/close-on-cancel' // gh-s1-cancel-requests (F8)
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { orderAddressesFor } from '../../brand-privacy/mask' // N22
+import { companyZone } from '../../../core/zones'
 
 /**
  * The sales order's moves (B-W1-25; SAL-204: one writer per move; factory-domain sales/orders salesOrderMachine), each
@@ -97,7 +98,7 @@ export async function recordAfter(caller: CommandCaller, orderId: string): Promi
   const { view, pictures, own } = await caller.withClient(async (client) => {
     const order = (await readOrder(client, orderId))!
     // B-OP-020: and the office reader, so the open requests for a yes are the ones it may see and decide.
-    const whole = await orderView(client, order, businessDate(serverClock.now()), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
+    const whole = await orderView(client, order, businessDate(serverClock.now(), await companyZone(client, order.companyId)), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
     // N22 (session 6): the factory's designer reads the order without its addresses, unless the customer's Admin shares them.
     const view = context && context.audience === 'office' ? orderAddressesFor(whole, await officeSees(client, context, order, { salesOrderId: order.id })) : whole
     // B-SA-035: each colour line's picture the reader may open (files.read), read with the order.

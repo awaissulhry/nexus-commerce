@@ -15,10 +15,10 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 // B-SA-020: the file of the view (the export source read as the person).
 import { callerFor } from '../../../core/command'
+import { groupToday } from '../../../core/today'
 import { completeContext } from '../../../core/context'
 import { exportSourceOf } from '../../../platform/exports/registry'
 // B-CW-001 / B-CW-002 / B-CW-003: the phase rule, and the counts by phase read as a person (their where is the wall).
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { ORDER_PHASES, type OrderPhase } from '@nexus/factory-domain/production-brand/stages'
 import { officeContextOf } from './access'
 import { whereOf } from './orders'
@@ -623,10 +623,9 @@ describe('phase: the list, the totals and the file hold the same rows, and the b
   })
 
   it('phaseCountsByParty: each customer reads phaseCounts narrowed to it, together they are phaseCounts; a limited reader\'s where gives its own customers only', async () => {
-    const today = businessDate(new Date())
     const read = async (session: string) => {
       const reader = callerFor(database, completeContext(SESSIONS[session]!(), `test-${newId()}`))
-      const where = whereOf(officeContextOf(reader), {}, today)
+      const where = whereOf(officeContextOf(reader), {}, await reader.withClient((client) => groupToday(client, new Date())))
       return reader.withClient(async (client) => {
         const all = await phaseCounts(client, where)
         const byParty = await phaseCountsByParty(client, where)

@@ -22,6 +22,7 @@ import type { Reader } from './store'
 import { waitingForTheYes } from './waits' // next round 2026-12-18 (B4): ACCEPT = the ONE rule of "waits for the new yes"
 import { openAboutBefore } from '../../../platform/approvals-out/picture-before'
 import { orderDesignRecords } from './design-records' // owr-s1-r5-2
+import { groupToday } from '../../../core/today'
 
 /**
  * owr-s2-9c (S2 web's ask 2026-11-30 07:27; O9 the customer's Portal settings › "Asks that wait for the customer"; prototype rec.js:245 +
@@ -105,7 +106,7 @@ export async function customerWaits(caller: CommandCaller, partyId: string): Pro
     })
     if (!reached) throw new NotFoundError('Customer not found.')
     const orders = await db.salesOrder.findMany({
-      where: { AND: [whereOf(context, { partyId }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...ENDED_STATUSES] } }] },
+      where: { AND: [whereOf(context, { partyId }, await groupToday(db, serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...ENDED_STATUSES] } }] },
       select: { id: true, number: true, partyId: true, companyId: true, status: true },
       orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }],
       take: CUSTOMER_WAITS_ORDERS,
