@@ -451,7 +451,7 @@ describe('the short road to the first basket', () => {
     expect(step(FILLED)).toMatchObject({ id: 'product', action: { label: 'add' } })
     const made = { ...FILLED, products: FULL_SETUP.products }
     expect(step(made)).toMatchObject({ id: 'firstOrder', action: { label: 'newOrder', href: `${PREFIX}/sales/orders/new` } })
-    expect(step({ ...made, ...near('DRAFT') })).toMatchObject({ id: 'firstOrder', action: { label: 'draft', href: `${PREFIX}/sales/orders/new?draft=o1` } })
+    expect(step({ ...made, ...near('DRAFT') })).toMatchObject({ id: 'firstOrder', action: { label: 'draft', href: `${PREFIX}/sales/orders/new?draft=o1&tab=lines` } })
     expect(step({ ...made, ...near('SENT') })).toMatchObject({ id: 'firstOrder', action: { label: 'confirm' } })
     expect(step({ ...made, ...near('WAITS', 'ORDER') })).toMatchObject({ id: 'firstOrder', state: 'waiting', action: { label: 'open', href: `${PREFIX}/sales/orders/o1` } })
     expect(step({ ...made, ...near('CONFIRMED', 'ORDER') })).toMatchObject({ id: 'print', action: { label: 'print', href: `${PREFIX}/sales/orders/o1` } })
@@ -467,9 +467,13 @@ describe('the short road to the first basket', () => {
 
   it('"done" is not said of a product whose print the law stops: it names the product and what is missing', () => {
     const stopped = (waits: 'CERTIFICATE' | 'PROTECTION', may = true) => ({ ...FILLED, products: { may: true, count: 1, ready: false, stopped: { ...JACKET, waits, may } } })
-    expect(step(stopped('CERTIFICATE'))).toMatchObject({ id: 'product', state: 'open', detail: { key: 'detail.product.certificate', params: { name: 'Seed jacket' } }, action: { label: 'certificate', href: `${PREFIX}/compliance/status/missing?certificate=s1` } })
+    expect(step(stopped('CERTIFICATE'))).toMatchObject({ id: 'product', state: 'open', detail: { key: 'detail.product.certificateOrder', params: { name: 'Seed jacket' } }, instead: { id: 'firstOrder', href: `${PREFIX}/sales/orders/new` }, action: { label: 'certificate', href: `${PREFIX}/compliance/status/missing?certificate=s1` } })
     expect(step(stopped('PROTECTION'))).toMatchObject({ detail: { key: 'detail.product.protection' }, action: { label: 'answer', href: `${PREFIX}/products/styles/s1` } })
     expect(step(stopped('CERTIFICATE', false))?.action).toBeUndefined()
+    // With the order taken there is one way on: its certificate.
+    expect(step({ ...stopped('CERTIFICATE'), ...near('CONFIRMED', 'ORDER') })).toMatchObject({ detail: { key: 'detail.product.certificate' } })
+    expect(step({ ...stopped('CERTIFICATE'), ...near('CONFIRMED', 'ORDER') })?.instead).toBeUndefined()
+    expect(step(stopped('PROTECTION'))?.instead).toBeUndefined()
   })
 
   it('a step somebody may not read is no step of theirs; what could not be read leaves the points in their lists', () => {
@@ -518,6 +522,8 @@ describe('Later', () => {
       expect(draw(locale, 'all-done')).not.toContain(title)
     }
     expect(draw('en', 'road-certificate')).toContain('Add the certificate…')
+    expect(draw('en', 'road-certificate')).toContain('Order first')
+    expect(draw('it', 'road-certificate')).toContain('Prima l’ordine')
     // "New brand…" is quiet while another press is the next step; what comes later stands behind one line.
     expect(draw('en', 'normal')).toMatch(/nds-btn[^"]*primary[^>]*>Fill in the usual things…/)
     expect(draw('en', 'normal')).not.toMatch(/primary[^>]*href="[^"]*customers\?new=1"/)

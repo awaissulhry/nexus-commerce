@@ -3,6 +3,7 @@ import { normaliseHeader } from '../../imports/headers'
 import type { FileSheet, ShapedSheet } from '../../imports/importer'
 import type { SheetRow } from '../../imports/plan'
 import { kindKept } from '../styles/protects-by-name'
+import { listWords, sizeListsOf, type SizedFamily } from './size-lists'
 
 /**
  * The files Nexus Commerce writes, made into the importer's own sheet before anything is judged. Pure; the shapes are the shop's own:
@@ -28,14 +29,15 @@ export const NO_COLOUR = '–'
 export const NO_COLOUR_CODE = 'ONE'
 /** The size of a product that has none in the shop: the factory's own "One size" (sales/other-products ONE_SIZE_SCALE). */
 export const ONE_SIZE = 'ONE'
+const ONE_SIZE_WORDS = /^(one ?size( fits (all|most))?|one|os|o\/s|taglia unica|unica|unico|tu|u|uni|unisize|einheitsgro(ss|ß)e|taille unique|talla unica|unic[oa]|free ?size)$/
 /** The words for a file that cannot make products, and where the right one is. */
 export const RIGHT_FILE =
   'In Nexus Commerce open Products, press “Import & export”, then “Export existing products”. Choose the product family (or paste the SKUs), keep “Edit and re-import”, press “Download export”, and bring that file here as it comes, also a ZIP.'
 
-const COLUMN = { sku: 'SKU', parent: 'Parent SKU', name: 'Name', type: 'Product type', colour: 'Colour', colourCode: 'Colour code', size: 'Size', gtin: 'EAN / GTIN', season: 'Season', style: 'Style code', shopKind: 'Kind in the shop' } as const
+const COLUMN = { sku: 'SKU', parent: 'Parent SKU', name: 'Name', type: 'Product type', colour: 'Colour', colourCode: 'Colour code', size: 'Size', gtin: 'EAN / GTIN', season: 'Season', style: 'Style code', shopKind: 'Kind in the shop', sizeList: 'Sizes that belong together' } as const
 type Part = keyof typeof COLUMN
 /** What the shop says itself. */
-type Said = Exclude<Part, 'style' | 'colourCode' | 'shopKind'>
+type Said = Exclude<Part, 'style' | 'colourCode' | 'shopKind' | 'sizeList'>
 /** The shop's names for each part, as `normaliseHeader` compares them; of several, the first that a row fills counts. */
 const NAMES: Readonly<Record<Said, readonly string[]>> = {
   sku: ['sku'],
@@ -116,6 +118,8 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
     typeOf(type, name) === 'OTHER' ? kindKept(type, name) : ''
   const parts = Object.keys(COLUMN) as Part[]
   const without = { parent: new Set<string>(), colour: new Set<string>(), someColour: new Set<string>(), size: new Set<string>() }
+  const sized = new Map<string, SizedFamily>()
+  const begun = new Set<string>()
   const rows = read.map((row) => {
     const own = row.parent === '' && children.has(row.sku)
     const key = row.parent !== '' ? row.parent : row.sku
@@ -125,7 +129,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
     const says = (part: 'type' | 'season') => of?.[part] || siblings.map((one) => one[part]).find((text) => text !== '') || row[part]
     const colour = own ? '' : row.colour || (of && row.parent !== '' ? of.colour : '') || NO_COLOUR
     // Some SKUs of the product have a size and this one has none: that is a question, not one size.
-    const size = own ? '' : row.size || (siblings.some((one) => one.size !== '') ? '' : ONE_SIZE)
+    const size = own ? '' : (ONE_SIZE_WORDS.test(foldWord(row.size)) ? ONE_SIZE : row.size) || (siblings.some((one) => one.size !== '') ? '' : ONE_SIZE)
     if (colour === NO_COLOUR) (siblings.some((one) => one.colour !== '') ? without.someColour : without.colour).add(key)
     if (size === ONE_SIZE && row.size === '') without.size.add(key)
     if (!own && row.parent === '') without.parent.add(key)
@@ -142,8 +146,18 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
       season: says('season').slice(0, 20),
       style: styleCodeFrom(key),
       shopKind: kindToKeep(says('type'), of?.name || row.name),
+      sizeList: '',
     }
-    return { rowNumber: row.rowNumber, cells: parts.map((part) => made[part] || null) }
+    if (!own && size !== '' && size !== ONE_SIZE) sized.set(made.style, { key: made.style, kind: says('type').split(/[>|/]/).at(-1)!.trim(), words: `${says('type')} ${of?.name || row.name}`, sizes: [...(sized.get(made.style)?.sizes ?? []), size] })
+    // The whole range of the product stands on its first row.
+    const first = !begun.has(made.style)
+    begun.add(made.style)
+    return { rowNumber: row.rowNumber, first, made }
+  })
+  const lists = sizeListsOf([...sized.values()])
+  const cells = rows.map(({ rowNumber, first, made }) => {
+    const list = first ? lists.get(made.style) : undefined
+    return { rowNumber, cells: parts.map((part) => (part === 'sizeList' && list ? listWords(list) : made[part]) || null) }
   })
   const notes = (
     [
@@ -155,7 +169,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
       ['ONE_SIZE', without.size],
     ] as const
   ).flatMap(([code, products]) => (products.size > 0 ? [{ code, count: products.size }] : []))
-  return { headers: parts.map((part) => COLUMN[part]), rows, notes }
+  return { headers: parts.map((part) => COLUMN[part]), rows: cells, notes }
 }
 
 /** "2XL" and "XXL" are one size; "Taglia 52" is 52. For comparing only: what a size list calls it stays its name. */

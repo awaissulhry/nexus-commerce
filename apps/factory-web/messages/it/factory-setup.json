@@ -154,7 +154,8 @@
       "done_one": "1 prodotto",
       "done_other": "{count} prodotti",
       "certificate": "“{name}” protegge il pilota: la legge ferma la prima stampa finché non c’è il certificato",
-      "protection": "“{name}”: di’ se protegge il pilota. Prima di questo la legge ferma la prima stampa"
+      "protection": "“{name}”: di’ se protegge il pilota. Prima di questo la legge ferma la prima stampa",
+      "certificateOrder": "“{name}” protegge il pilota: la legge ferma la prima stampa finché non c’è il certificato. L’ordine lo puoi prendere prima"
     },
     "price": {
       "none": "Ancora nessuno. Un ordine prende il prezzo da qui",
@@ -474,7 +475,8 @@
       "draft": "Apri la bozza",
       "confirm": "Guarda e conferma…",
       "open": "Apri…",
-      "print": "Apri l’ordine"
+      "print": "Apri l’ordine",
+      "orderFirst": "Prima l’ordine"
     }
   },
   "then": "Poi"

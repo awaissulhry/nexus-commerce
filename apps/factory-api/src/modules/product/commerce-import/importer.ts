@@ -11,6 +11,7 @@ import {
   judgeFamilies,
   knownRecordValues,
   ONE_SIZE_TO_MAKE,
+  settledRows,
   OPEN_LIFECYCLES,
   startedNote,
   styleCodeOf,
@@ -22,14 +23,16 @@ import {
   type ScaleFact,
   type StyleFact,
 } from '@nexus/factory-domain/product/commerce-import/importer'
+import { listCode } from '@nexus/factory-domain/product/commerce-import/size-lists'
 import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { newStyle } from '@nexus/factory-domain/product/styles/rules'
-import { normaliseScale, normaliseSize } from '@nexus/factory-domain/product/sizes/rules'
+import { normaliseScale, normaliseSize, type BodyMeasures } from '@nexus/factory-domain/product/sizes/rules'
+import { waitsForALook } from '@nexus/factory-domain/product/sizes/usual'
 import { ONE_SIZE_SCALE } from '@nexus/factory-domain/sales/other-products/rules'
 import { ApiError } from '../../../core/errors'
 import type { CommandTools, CommandTx } from '../../../core/command'
 // Types only: platform/imports/registry.ts lists this adapter, so a value import back from it would be a cycle.
-import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
+import type { CheckRow, ImportAdapter, ImportScope } from '../../../platform/imports/registry'
 import { mayWrite } from '../materials/store'
 import { writeScaleInCommand } from '../styles/scales'
 import { brandProblems, lockStyle, scaleProblems } from '../styles/store'
@@ -113,9 +116,14 @@ export async function readFacts(client: Reader, rows: readonly { readonly values
   const taken = new Map((gtins.length === 0 ? [] : await client.variant.findMany({ where: { gtin: { in: gtins } }, select: { gtin: true, sku: true } })).map((row) => [row.gtin!, row.sku]))
 
   // Every size scale of the tenant (a named one of another company is refused in words, not "not found").
-  const scaleRows = await client.sizeScale.findMany({ select: { id: true, code: true, name: true, companyId: true, status: true }, orderBy: { code: 'asc' } })
-  const sizes = scaleRows.length === 0 ? [] : await client.size.findMany({ where: { scaleId: { in: scaleRows.map((row) => row.id) } }, select: { scaleId: true, code: true, label: true, seq: true, status: true } })
-  const scales: ScaleFact[] = scaleRows.map((row) => ({ ...row, sizes: sizes.filter((size) => size.scaleId === row.id) }))
+  const scaleRows = await client.sizeScale.findMany({ select: { id: true, code: true, name: true, companyId: true, status: true, usualMeasures: true }, orderBy: { code: 'asc' } })
+  const sizes = scaleRows.length === 0 ? [] : await client.size.findMany({ where: { scaleId: { in: scaleRows.map((row) => row.id) } }, select: { scaleId: true, code: true, label: true, seq: true, status: true, bodyMeasures: true } })
+  const scales: ScaleFact[] = scaleRows.map(({ usualMeasures, ...row }) => {
+    const own = sizes.filter((size) => size.scaleId === row.id)
+    // The usual numbers of a man, whether somebody said "right" to them or nobody looked yet.
+    const men = usualMeasures || own.some((size) => waitsForALook({ usualMeasures: true }, { code: size.code, bodyMeasures: size.bodyMeasures as BodyMeasures | null }))
+    return { ...row, men, sizes: own }
+  })
 
   const fitting = { OR: [{ companyId: null }, ...(companyId === null ? [] : [{ companyId }])] }
   const wantsBrand = rows.some((row) => text(row.values.brand) !== null)
@@ -142,21 +150,28 @@ interface Passed {
   readonly families: ReadonlyMap<string, FamilyPlan>
   /** The style the code of a family found, for a family's own row whose style exists (nothing to write). */
   readonly existing: ReadonlyMap<string, string>
+  /** The products that are refused, by name. */
+  readonly refused: readonly string[]
 }
 const PASSED = new WeakMap<object, Passed>()
 /** What the batch wrote, per family: the style and its new SKUs by code. */
 const WRITTEN = new WeakMap<object, Map<string, { readonly styleId: string; readonly skus: ReadonlyMap<string, string> }>>()
 
-async function checkRows(client: CommandTx, rows: readonly CheckRow[], companyId: string | null): Promise<RowIssue[][]> {
+async function checkRows(client: CommandTx, rows: readonly CheckRow[], { companyId, applying }: ImportScope): Promise<RowIssue[][]> {
   const sheet = rows.map((row) => ({ rowNumber: row.rowNumber, values: { ...row.key, ...row.values } as RowValues }))
-  const facts = await readFacts(client, sheet, companyId)
+  const facts = { ...(await readFacts(client, sheet, companyId)), settled: applying ?? false }
   const judged = judgeFamilies(sheet, facts)
   const existing = new Map<string, string>()
   for (const row of sheet) {
     const style = facts.styles.get(styleCodeOf(row.values) ?? '')
     if (style && isFamilyRow(row.values)) existing.set(String(row.values.sku), style.id)
   }
-  PASSED.set(client, { families: new Map(judged.families.map((family) => [family.family, family])), existing })
+  const refused = new Map<string, string>()
+  sheet.forEach((row, index) => {
+    const code = styleCodeOf(row.values)
+    if (judged.issues[index]!.length > 0 && code !== null && !refused.has(code)) refused.set(code, text(row.values.name) ?? code)
+  })
+  PASSED.set(client, { families: new Map(judged.families.map((family) => [family.family, family])), existing, refused: [...refused.values()] })
   return judged.issues.map((list) => [...list])
 }
 
@@ -174,9 +189,21 @@ async function oneSizeScale(tools: CommandTools, companyId: string | null): Prom
   return writeScaleInCommand(tools, { companyId, fields: normaliseScale({ code, name: ONE_SIZE_SCALE.name }), dimensions: 1, sizes: [normaliseSize({ code: ONE_SIZE_SCALE.size, label: ONE_SIZE_SCALE.label })], fits: [null] })
 }
 
+/** A list of sizes the file needs: the one that a product before it made, else made now. The measures of the body stay empty: nobody said them. */
+async function listOfSizes(tools: CommandTools, companyId: string | null, list: ScaleFact): Promise<string> {
+  const { tx } = tools
+  const made = await tx.sizeScale.findMany({ where: { status: 'ACTIVE', name: list.name, usualMeasures: false, OR: [{ companyId: null }, ...(companyId === null ? [] : [{ companyId }])] }, select: { id: true }, orderBy: { code: 'asc' } })
+  const sizes = await tx.size.findMany({ where: { scaleId: { in: made.map((scale) => scale.id) }, status: 'ACTIVE' }, select: { scaleId: true, code: true } })
+  const found = made.find((scale) => list.sizes.every((size) => sizes.some((own) => own.scaleId === scale.id && own.code === size.code)))
+  if (found) return found.id
+  const taken = new Set((await tx.sizeScale.findMany({ select: { code: true } })).map((scale) => scale.code))
+  const code = taken.has(list.code) ? listCode({ name: list.name, sizes: [] }, taken) : list.code
+  return writeScaleInCommand(tools, { companyId, fields: normaliseScale({ code, name: list.name }), dimensions: 1, sizes: list.sizes.map((size) => normaliseSize({ code: size.code, label: size.label })), fits: list.sizes.map(() => null) })
+}
+
 /** A new style for a family: the rules again on the scale as it is now (locked), then the style, its parts and revision 1. */
 async function startStyle(tools: CommandTools, planned: FamilyPlan, companyId: string | null, jobId: string | null): Promise<{ styleId: string; skus: Map<string, string> }> {
-  const plan = planned.sizeScaleId === ONE_SIZE_TO_MAKE.id ? { ...planned, sizeScaleId: await oneSizeScale(tools, companyId) } : planned
+  const plan = planned.newList === null ? planned : { ...planned, sizeScaleId: planned.newList.code === ONE_SIZE_TO_MAKE.code ? await oneSizeScale(tools, companyId) : await listOfSizes(tools, companyId, planned.newList) }
   const { tx, now } = tools
   const action = COMMERCE_IMPORT_ACTION
   const scale = await scaleProblems(tx, plan.sizeScaleId, companyId, true)
@@ -293,7 +320,20 @@ export const commerceStylesImportAdapter: ImportAdapter = Object.freeze({
   },
 
   check(client, rows, scope) {
-    return checkRows(client, rows, scope.companyId)
+    return checkRows(client, rows, scope)
+  },
+
+  /** The list of sizes of each new product: the write takes this one and never looks again. */
+  settle(client, rows) {
+    const sheet = rows.map((row) => ({ rowNumber: row.rowNumber, values: row.values }))
+    return new Map([...(PASSED.get(client)?.families.values() ?? [])].flatMap((family) => [...settledRows(family, sheet)]))
+  },
+
+  /** The lists of sizes that come with the products, and the products that do not come: said before anything is written. */
+  notes(client) {
+    const names = [...new Set([...(PASSED.get(client)?.families.values() ?? [])].flatMap((family) => (family.existingStyleId === null && family.newList !== null && family.newList.code !== ONE_SIZE_TO_MAKE.code ? [family.newList.name] : [])))]
+    const refused = PASSED.get(client)?.refused ?? []
+    return [...(names.length > 0 ? [{ code: 'SIZE_LISTS', count: names.length, names }] : []), ...(refused.length > 0 ? [{ code: 'REFUSED', count: refused.length, names: refused.slice(0, 12) }] : [])]
   },
 
   async write(tools: CommandTools, row, scope) {

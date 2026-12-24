@@ -7,6 +7,8 @@ import { goodsByName, protectorAt } from '../styles/protects-by-name'
 import { PRODUCT_TYPES, STYLE_CODE, STYLE_CODE_RULE, type ProductType } from '../styles/rules'
 import { parseGtin, SKU } from '../styles/sku'
 import { ONE_SIZE, sameSizeKey, shapeShopFile } from './shop-file'
+import { listCode, listFromWords, listWords, sameBody, SIZE_WORDS_MAX, sizeCodeOf, sizeListsOf, saysToMeasure, type SizeList } from './size-lists'
+import { MAX_SCALE_SIZES } from '../sizes/rules'
 
 /**
  * Start a style from a Nexus Commerce product (B-W2b-209; PRD-265; plan W2b-4, Owner answer 2026-11-09 Q4 = A): a
@@ -147,6 +149,12 @@ export const commerceStylesImporter = defineImporter({
       type: cell.text({ max: 120 }),
       description: "What the shop calls it, where neither its name nor our types say it (boots): it stands in the product's description.",
     },
+    sizeList: {
+      label: 'Sizes that belong together',
+      aliases: ['taglie insieme'],
+      type: cell.text({ max: 2_000 }),
+      description: 'The list of sizes to make when the factory has none for the product: "Boots 36 to 47: 36, 37, …". Blank: made from its own sizes.',
+    },
   },
   keyColumns: ['sku'],
   maxRows: COMMERCE_IMPORT_LIMITS.rows,
@@ -241,6 +249,8 @@ export function commerceRowProblems(values: RowValues): RowIssue[] {
   const size = textOf(values.size)
   if (colour === null && size !== null) issues.push({ column: 'colour', message: "Give the SKU's colour (a family in one colour: the same colour on every row)." })
   if (size === null && colour !== null) issues.push({ column: 'size', message: "Give the SKU's size." })
+  if (size !== null && size !== ONE_SIZE && sizeCodeOf(size) === null)
+    issues.push({ column: 'size', message: saysToMeasure(size) ? `“${size}” means made to measure, and that is no size: take this row out of the file.` : `“${size}” is no size: write the size alone, ${SIZE_WORDS_MAX} letters at most.` })
   if (isFamilyRow(values)) {
     const family = textOf(values.family)
     if (family !== null && family !== sku) issues.push({ column: 'size', message: "A row with a Parent SKU is a SKU of that family: give its colour and size (the family's own row has no Parent SKU)." })
@@ -327,9 +337,12 @@ export function planCommerceRow(values: RowValues, existing: ExistingRecord | nu
     return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is a SKU of style ${known.style} already, not a family: give the family's rows its own code.` }] }
   }
   if (known.kind === 'style') return { action: 'ERROR', errors: [{ column: 'sku', message: `${sku} is the code of style ${known.style}, not of a SKU: change the SKU.` }] }
-  const same = known.style === styleCodeOf(values) && known.colourCode === colourwayCodeOf(values) && sameSizeKey(known.size) === sameSizeKey(String(values.size))
+  const same = known.style === styleCodeOf(values) && known.colourCode === colourwayCodeOf(values) && isSize(known.size, String(values.size))
   return same ? { action: 'UNCHANGED' } : { action: 'ERROR', errors: [{ column: 'sku', message: skuElsewhere(sku, known) }] }
 }
+
+/** The size a SKU has is the size as written: by its code, or the same in another spelling ("39-42" is kept as 39_42, "2XL" is XXL). */
+const isSize = (code: string, written: string): boolean => sameSizeKey(code) === sameSizeKey(written) || code === sizeCodeOf(written)
 
 /** A size as written, compared with a scale's codes (capitals, no spaces around). */
 export const sizeKey = (size: string): string => size.trim().toUpperCase()
@@ -365,6 +378,8 @@ export interface ScaleFact {
   readonly companyId: string | null
   readonly status: string
   readonly sizes: readonly { readonly code: string; readonly label: string | null; readonly seq: number; readonly status: string }[]
+  /** The measures of the body behind it are the usual ones for men: never for a product that does not say it is for men. */
+  readonly men?: boolean
 }
 
 export interface BrandFact {
@@ -395,6 +410,8 @@ export interface CommerceFacts {
   readonly brands: readonly BrandFact[]
   /** The library colours a colourway of the job's company may take (active). */
   readonly colours: readonly ColourFact[]
+  /** The write: the check chose each product's list of sizes, and it stands in its rows. It is never chosen again: other lists may be there by now. */
+  readonly settled?: boolean
 }
 
 /** A new SKU of a family, as the write makes it. */
@@ -418,8 +435,11 @@ export interface FamilyPlan {
   /** What the shop calls it, where its name does not say that it protects. */
   readonly shopKind: string | null
   readonly brandPartyId: string | null
-  /** Empty: the scale of one size is still to be made (ONE_SIZE_TO_MAKE). */
+  /** Empty: its list of sizes is still to be made (`newList`). */
   readonly sizeScaleId: string
+  readonly newList: ScaleFact | null
+  /** The code of its list of sizes, as the rows keep it for the write. */
+  readonly scaleCode: string
   /** The whole range afterwards, in the scale's order. */
   readonly sizes: readonly string[]
   /** The sizes the range gains (a new style: all of them). */
@@ -454,14 +474,34 @@ export function sizeInScale(scale: ScaleFact, size: string): string | null {
   const folded = foldWord(size)
   const active = scale.sizes.filter((entry) => entry.status === 'ACTIVE')
   // "2XL" on the sheet, "XXL" in the list: one size, by the list's name.
-  return active.find((entry) => entry.code === key)?.code ?? active.find((entry) => entry.label !== null && foldWord(entry.label) === folded)?.code ?? active.find((entry) => sameSizeKey(entry.code) === sameSizeKey(size))?.code ?? null
+  return active.find((entry) => entry.code === key)?.code ?? active.find((entry) => entry.label !== null && foldWord(entry.label) === folded)?.code ?? active.find((entry) => isSize(entry.code, size))?.code ?? null
 }
 
 /** The scale of one size, not made yet: the write makes it with the first product that needs it. */
 export const ONE_SIZE_TO_MAKE: ScaleFact = Object.freeze({ id: '', code: 'ONE-SIZE', name: 'One size', companyId: null, status: 'ACTIVE', sizes: [{ code: ONE_SIZE, label: 'One size', seq: 1, status: 'ACTIVE' }] })
 
-/** The scale of a new style: the one named (code or name; its sizes are checked row by row), else the one scale that holds every size. */
-export function scaleFor(named: string | null, sizes: readonly string[], scales: readonly ScaleFact[], companyId: string | null): { scale: ScaleFact } | { problem: RowIssue } {
+/** A list of sizes that is not there yet, as the write makes it with the first product that needs it: each size by a safe code, shown as the shop writes it. */
+export function listToMake(made: SizeList, scales: readonly ScaleFact[]): ScaleFact {
+  const code = listCode(made, new Set(scales.map((scale) => scale.code)))
+  return { id: '', code, name: made.name, companyId: null, status: 'ACTIVE', sizes: made.sizes.map((size, index) => ({ code: sizeCodeOf(size)!, label: sizeCodeOf(size) === size ? null : size, seq: index + 1, status: 'ACTIVE' })) }
+}
+
+/** The names a new list may take: its own, then with where it comes from, where another list has that name. */
+const nameOf = (name: string, at: number): string => (at === 0 ? name : `${name}, from the shop${at === 1 ? '' : ` ${at}`}`)
+
+/**
+ * The scale of a new style: the one named (code or name; its sizes are checked row by row). Else, of the lists that hold every size and are for
+ * the same body (sameBody): the one with the name the file proposes (`made`), or the only one. Else a new list: the proposed one, or one of its
+ * own sizes. A new list has no measures of the body, so in doubt a label asks for them; a wrong list would print another body's.
+ * `settled`: the check chose already, and only what stands in the rows counts.
+ */
+export function scaleFor(
+  named: string | null,
+  sizes: readonly string[],
+  scales: readonly ScaleFact[],
+  companyId: string | null,
+  { made = null, words = '', settled = false }: { readonly made?: SizeList | null; readonly words?: string; readonly settled?: boolean } = {},
+): { scale: ScaleFact } | { problem: RowIssue } {
   const usable = scales.filter((scale) => scale.status === 'ACTIVE' && fits(scale.companyId, companyId))
   if (named !== null) {
     const found = scales.find((scale) => scale.code === sizeKey(named)) ?? scales.find((scale) => foldWord(scale.name) === foldWord(named))
@@ -471,11 +511,42 @@ export function scaleFor(named: string | null, sizes: readonly string[], scales:
     // Each SKU's size is checked on its own row (a size the named scale lacks stops the family from that row).
     return { scale: found }
   }
-  const holding = usable.filter((scale) => sizes.every((size) => sizeInScale(scale, size) !== null))
-  if (holding.length === 1) return { scale: holding[0]! }
-  if (sizes.length === 1 && sizes[0] === ONE_SIZE) return { scale: holding[0] ?? ONE_SIZE_TO_MAKE }
-  if (holding.length === 0) return { problem: { column: 'size', message: `No size scale holds every size of the family (${list(sizes, 8)}): add them to a scale in Products › Sizes & measurements, or name the scale in a Size scale column.` } }
-  return { problem: { column: 'sizeScale', message: `Several size scales hold the family's sizes (${list(holding.map((scale) => scale.code))}): name one in a Size scale column.` } }
+  const holds = (scale: ScaleFact): boolean => sizes.every((size) => sizeInScale(scale, size) !== null)
+  const holding = usable.filter(holds)
+  // One size is no body.
+  if (sizes.length === 1 && sizes[0] === ONE_SIZE) return { scale: [...holding].sort((a, b) => a.sizes.length - b.sizes.length || a.code.localeCompare(b.code))[0] ?? ONE_SIZE_TO_MAKE }
+  const noList: RowIssue = { column: 'size', message: `These sizes make no list (${list(sizes, 8)}): a list has ${MAX_SCALE_SIZES} sizes at most. Make it under Products › Product set-up › New list…, and name it in the column Size scale.` }
+  if (settled) {
+    const chosen = made && listToMake(made, scales)
+    return chosen && holds(chosen) ? { scale: chosen } : { problem: noList }
+  }
+  const right = holding.filter((scale) => sameBody({ name: scale.name, men: scale.men ?? false, sizes: scale.sizes.filter((size) => size.status === 'ACTIVE').map((size) => (size.label !== null && sizeCodeOf(size.label) === size.code ? size.label : size.code)) }, made?.name ?? words, sizes, words))
+  const proposed = made ?? sizeListsOf([{ key: '', words, kind: '', sizes }]).get('') ?? null
+  if (proposed === null) return right.length === 1 ? { scale: right[0]! } : { problem: noList }
+  let at = 0
+  for (; ; at += 1) {
+    const same = scales.filter((scale) => foldWord(scale.name) === foldWord(nameOf(proposed.name, at)))
+    const own = same.find((scale) => right.includes(scale))
+    if (own) return { scale: own }
+    if (same.length === 0) break
+  }
+  if (right.length === 1) return { scale: right[0]! }
+  if (right.length > 1 && made === null) return { problem: { column: 'sizeScale', message: `Several lists hold these sizes (${list(right.map((scale) => scale.name), 4)}): name one in the column Size scale.` } }
+  const scale = listToMake({ name: nameOf(proposed.name, at), sizes: proposed.sizes }, scales)
+  return holds(scale) ? { scale } : { problem: noList }
+}
+
+/** What the check chose for a new style, as its first new row keeps it for the write: the code of a list, or the list to make in words. */
+export function settledRows(plan: FamilyPlan, rows: readonly CommerceRow[]): Map<number, RowValues> {
+  const out = new Map<number, RowValues>()
+  if (plan.existingStyleId !== null || plan.newList?.code === ONE_SIZE_TO_MAKE.code) return out
+  for (const row of rows) {
+    if (!plan.rowNumbers.includes(row.rowNumber)) continue
+    const { sizeScale: _scale, sizeList: _list, ...values } = row.values
+    const chosen: RowValues = plan.newList === null ? { sizeScale: plan.scaleCode } : { sizeList: listWords({ name: plan.newList.name, sizes: plan.newList.sizes.map((size) => size.label ?? size.code) }) }
+    out.set(row.rowNumber, (out.size === 0 ? { ...values, ...chosen } : values) as RowValues)
+  }
+  return out
 }
 
 function brandFor(text: string, brands: readonly BrandFact[]): { id: string } | { problem: RowIssue } {
@@ -540,7 +611,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         skuRows.push(index)
         continue
       }
-      const same = known.style === styleCodeOf(valuesOf(index)) && known.colourCode === colourwayCodeOf(valuesOf(index)) && sameSizeKey(known.size) === sameSizeKey(String(valuesOf(index).size))
+      const same = known.style === styleCodeOf(valuesOf(index)) && known.colourCode === colourwayCodeOf(valuesOf(index)) && isSize(known.size, String(valuesOf(index).size))
       if (!same) {
         issues[index]!.push({ column: 'sku', message: skuElsewhere(String(valuesOf(index).sku), known) })
         clashes.push(index)
@@ -594,6 +665,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
     const shopKind = agreed(familyRows, 'shopKind', 'kind')
     const brandText = agreed(familyRows, 'brand', 'brand')
     const scaleText = agreed(familyRows, 'sizeScale', 'size scale')
+    const listText = agreed(familyRows, 'sizeList', 'list of sizes')
     for (const [column, answer] of [['productType', typeText], ['season', season], ['shopKind', shopKind], ['brand', brandText], ['sizeScale', scaleText]] as const) {
       if (answer.problem) problems.push({ index: null, issue: { column, message: answer.problem } })
     }
@@ -610,7 +682,11 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       scale = facts.scales.find((entry) => entry.id === style.sizeScaleId) ?? null
       if (!scale) problems.push({ index: null, issue: { column: 'size', message: `The size scale of style ${style.code} cannot be read.` } })
     } else if (!scaleText.problem) {
-      const chosen = scaleFor(scaleText.value, [...new Set(skuRows.map((index) => sizeKey(String(valuesOf(index).size))))], facts.scales, facts.companyId)
+      const chosen = scaleFor(scaleText.value, [...new Set(skuRows.map((index) => sizeKey(String(valuesOf(index).size))))], facts.scales, facts.companyId, {
+        made: listText.value === null ? null : listFromWords(listText.value),
+        words: [typeText.value, typeText.value && productTypeOf(typeText.value)?.toLowerCase(), shopKind.value, name].filter(Boolean).join(' '),
+        settled: facts.settled ?? false,
+      })
       if ('problem' in chosen) problems.push({ index: null, issue: chosen.problem })
       else scale = chosen.scale
     }
@@ -625,7 +701,7 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
         const values = valuesOf(index)
         const size = sizeInScale(scale, String(values.size))
         if (size === null) {
-          problems.push({ index, issue: { column: 'size', message: `Size scale ${scale.code} has no active size ${String(values.size)}: add it in Products › Sizes & measurements, or name another scale.` } })
+          problems.push({ index, issue: { column: 'size', message: `Size scale ${scale.code} has no active size ${String(values.size)}: add it under Products › Product set-up, or name another list.` } })
           continue
         }
         const colourCode = colourwayCodeOf(values)!
@@ -682,6 +758,8 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
       shopKind: shopKind.value,
       brandPartyId,
       sizeScaleId: scale!.id,
+      newList: scale!.id === '' ? scale : null,
+      scaleCode: scale!.code,
       sizes: [...range, ...newSizes].sort(bySeq),
       newSizes,
       colourways: [...colourways.values()],

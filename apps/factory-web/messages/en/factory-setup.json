@@ -154,7 +154,8 @@
       "done_one": "1 product",
       "done_other": "{count} products",
       "certificate": "“{name}” protects its rider: the law stops its first print until its certificate is here",
-      "protection": "“{name}”: say if it protects the rider. Before that the law stops its first print"
+      "protection": "“{name}”: say if it protects the rider. Before that the law stops its first print",
+      "certificateOrder": "“{name}” protects its rider: the law stops its first print until its certificate is here. You can take the order before"
     },
     "price": {
       "none": "None yet. An order takes its price from here",
@@ -474,7 +475,8 @@
       "draft": "Open the draft",
       "confirm": "Look and confirm…",
       "open": "Open…",
-      "print": "Open the order"
+      "print": "Open the order",
+      "orderFirst": "Order first"
     }
   },
   "then": "Then"

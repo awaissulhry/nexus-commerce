@@ -49,6 +49,13 @@ export function Road({ road, onFill, onGo }: Parameters<typeof RoadCard>[0]) {
               </Fragment>
             ))}
           </p>
+          {next.instead && (
+            <Button asChild>
+              <Link href={next.instead.href} onClick={() => onGo?.({ ...road.find((point) => point.id === next.instead!.id)! })}>
+                {t('road.press.orderFirst')}
+              </Link>
+            </Button>
+          )}
           {next.action?.label === 'fill' && onFill ? (
             <Button variant="primary" onClick={onFill}>
               {t('road.press.fill')}
