@@ -158,6 +158,10 @@
       "types": "./dist/ads-manager.d.ts",
       "default": "./dist/ads-manager.js"
     },
+    "./ads-rule-maker": {
+      "types": "./dist/ads-rule-maker.d.ts",
+      "default": "./dist/ads-rule-maker.js"
+    },
     "./ads-budget-day": {
       "types": "./dist/ads-budget-day.d.ts",
       "default": "./dist/ads-budget-day.js"
