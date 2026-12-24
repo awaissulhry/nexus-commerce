@@ -146,8 +146,9 @@ export function ManagerList(p: ManagerListProps) {
 
   const onKey = (e: KeyboardEvent<HTMLElement>) => {
     // Enter on a cell presses what is in it: every button of the list works without a mouse.
-    if (e.key !== 'Enter' || !(e.target as HTMLElement).matches('.ag-cell')) return
-    const el = (e.target as HTMLElement).querySelector<HTMLElement>('[data-act], a[href]')
+    // On the button itself too (the keyboard is there after a menu): the grid would keep that Enter for itself.
+    if (e.key !== 'Enter') return
+    const at = e.target as HTMLElement, el = at.matches('.ag-cell') ? at.querySelector<HTMLElement>('[data-act], a[href]') : at.closest<HTMLElement>('.ag-cell [data-act], .ag-cell a[href]')
     if (el) { e.preventDefault(); e.stopPropagation(); el.click() }
   }
   const dropRow = (e: { target: EventTarget | null }) => { const el = e.target as HTMLElement; const row = gridRow(el); return row && p.drop?.over(row) ? { row, id: el.closest('[row-id]')!.getAttribute('row-id')! } : null }
