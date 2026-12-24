@@ -199,17 +199,17 @@ describe('F-CP-146: the New order sends no price key without the price grain', (
 // The New order page's container moved out of its page shell into NewOrderEditor (never copied): /sales/orders/new mounts it as a
 // page (the header from the address), the customer page as a large centred window (the header from the New order window, no
 // address of its own). Discard asks first when something is typed; Confirm is held without orders.manage, as on the page.
-describe('F-CP-113: one New order editor, mounted by the page and by the customer page\'s window', () => {
+// The customer's page makes the customer's draft now (customers/record/use-start-order.ts) and mounts no editor of its own.
+describe('F-CP-113: one New order editor, mounted by its page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
-  it('both doors mount the same NewOrderEditor; the order is made in one place only (no copy)', () => {
+  it('the page mounts the NewOrderEditor; the order is made in one place only (no copy)', () => {
     const page = read('./NewOrderPage.tsx')
     expect(page).toContain('<NewOrderEditor')
     expect(page).toContain('frame="page"')
     expect(page).not.toContain('createManualOrder')
     const work = read('../../customers/record/view/WorkTab.tsx')
-    expect(work).toContain('<NewOrderEditor')
-    expect(work).toContain('frame="window"')
+    expect(work).not.toContain('NewOrderEditor')
     const editor = read('./NewOrderEditor.tsx')
     expect(editor.match(/createManualOrder\(/g)?.length).toBe(1)
     expect(editor).toContain("const View = frame === 'window' ? NewOrderWindow : NewOrderView")

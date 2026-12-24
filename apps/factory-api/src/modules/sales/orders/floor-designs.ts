@@ -3,7 +3,7 @@ import { NEW_DESIGN_ON_FLOOR_ACTION } from '@nexus/factory-domain/sales/order-lo
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { fileLivePartyId } from '../../../platform/files/record-scope'
 import { designOf, lineDesigns, orderLinesArtwork } from '../configurator/line-designs'
-import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from './floor-picture'
+import { currentPictures, isOnFloor, mayReachFloor, ordersOfOneProduct, PICTURE_FILE, type PictureFile } from './floor-picture'
 import type { Reader } from './log'
 
 /**
@@ -64,11 +64,13 @@ export async function floorDesignPlan(db: Reader, orderId: string, when: { reado
     return design !== null && design.fileId !== order.pictureFileId && files.some((file) => file.fileId === order.pictureFileId) && (order.pictureSetAt === null || Date.parse(design.createdAt) > order.pictureSetAt.getTime())
   })
   const pictureId = older ? null : order.pictureFileId
+  // In an order of several products no basket shows it as its piece's design (production/baskets/pictures.ts), so none is told of it.
+  const ofLine = pictureId && (await ordersOfOneProduct(db, [orderId])).has(orderId) ? pictureId : null
 
   const wanted = new Map<string, { readonly siteId: string; readonly companyId: string }>()
   const shows = [...made].flatMap(([lineId, at]) => {
     const design = designOf(artwork.get(lineId) ?? [])
-    const fileId = design?.fileId ?? pictureId
+    const fileId = design?.fileId ?? ofLine
     if (fileId && !wanted.has(fileId)) wanted.set(fileId, at)
     return fileId ? [{ lineId, at, fileId, since: design ? null : order.pictureSetAt }] : []
   })
@@ -126,7 +128,7 @@ export interface FloorFile {
 /** Which files the floor gets when this order prints: a drawing can hold a price or a name in its lines, so the office reads the list before the press. */
 export async function floorFilesAtPrint(db: Reader, order: { readonly id: string; readonly companyId: string }, lines: readonly { readonly id: string; readonly quoteLineId: string | null }[]): Promise<FloorFile[]> {
   const named = (await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { pictureFileId: true } })).pictureFileId
-  const pictureFileId = named && (await currentPictures(db, [named])).get(named)!
+  const pictureFileId = named && (await ordersOfOneProduct(db, [order.id])).has(order.id) ? (await currentPictures(db, [named])).get(named)! : null
   const designs = await lineDesigns(db, lines)
   const linesOf = new Map<string, string[]>()
   for (const line of lines) {

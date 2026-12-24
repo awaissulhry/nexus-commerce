@@ -7,8 +7,9 @@ import { requireFloorStepUp } from '../../../platform/auth/floor/step-up'
 import { requireStepUp } from '../../../platform/auth/office/account'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { onlyForNamedPeople } from '../../quality/final/named-answer'
-import { labelsPdfContract, elsewhereContract, elsewhereUndoContract, lookedContract, lookedUndoContract, notGoodContract, labelsOwedContract, labelsViewContract, printLabelsContract, printOwedContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
+import { labelsPdfContract, withoutFibresContract, elsewhereContract, elsewhereUndoContract, lookedContract, lookedUndoContract, notGoodContract, labelsOwedContract, labelsViewContract, printLabelsContract, printOwedContract, reprintCellContract, reprintSerialContract, scanContract, voidSerialContract, workOrderSerialsContract } from './contract'
 import { garmentLabelsPdf } from './garment-pdf'
+import { printWithoutFibres } from './without-fibres'
 import { printLabels, reprintCellLabels, reprintSerial, voidSerial } from './labels'
 import { manifest } from './manifest'
 import { printNotGood, printOwed, readLabelsOwed, sayElsewhere, sayLookedAt, takeBackElsewhere, takeBackLookedAt } from './owed'
@@ -47,6 +48,8 @@ export default defineRoutes('production.serials', manifest, async (app) => {
     const { pdf, fileName } = await garmentLabelsPdf(request, request.body.entryIds, idempotencyKeyFrom(request))
     return reply.type('application/pdf').header('content-disposition', attachmentDisposition(fileName)).header('cache-control', 'no-store').send(pdf)
   })
+
+  app.post('/production/serials/work-orders/:workOrderId/without-fibres', { schema: withoutFibresContract }, async (request) => printWithoutFibres(request, request.params.workOrderId, request.body, idempotencyKeyFrom(request)))
 
   app.get('/production/serials/scan', { schema: scanContract }, async (request) => scanForLabels(request, request.query.code))
 

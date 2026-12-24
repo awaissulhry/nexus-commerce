@@ -26,6 +26,7 @@ import { leavingWarningsOf, unpaidAtLeaving } from '../warehouse-leg/payment'
 import { freeSerialsOf, pieceLabel } from './boxes'
 import type { WindowView } from './contract'
 import { courierLabelFilesOf } from './papers'
+import { twinNamesOf } from '../twin-names'
 
 /**
  * What the window "Pack…" shows (./contract.ts windowView): everything the app knows, so the person types the weight and presses once.
@@ -86,7 +87,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
 
   return {
     shipment: isNew ? null : { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, packageId: shipment.packageId },
-    customer: { id: shipment.partyId, name: party?.tradeName?.trim() || party?.legalName || '' },
+    customer: { id: shipment.partyId, name: (await twinNamesOf(db, [shipment.partyId])).get(shipment.partyId) ?? (party?.tradeName?.trim() || party?.legalName || '') },
     orders: orders.map((order) => ({ id: order.id, number: order.number })),
     to: {
       name: text(shipment.shipTo, 'name'),

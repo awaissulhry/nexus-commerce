@@ -407,6 +407,21 @@ export function wantsChange(events: ReadonlySet<string>, type: string): boolean 
   return events.has(type)
 }
 
+/** Several events of one change arrive together: one read for them. */
+const TOGETHER_MS = 500
+/** While the floor works a scan comes every few seconds, and hardly one changes a row: they get one read a minute. */
+const SCAN_REST_MS = 60_000
+const SCANS: ReadonlySet<string> = new Set(['production.scan_recorded'])
+
+/**
+ * When the page reads again after this change (a time in ms). A scan waits until a minute after the last read, and never puts off a read that is
+ * due sooner; the last scan of a minute is read too.
+ */
+export function nextReadAt(type: string | null, now: number, lastRead: number, due: number | null): number {
+  if (type === null || !SCANS.has(type)) return now + TOGETHER_MS
+  return due ?? Math.max(now + TOGETHER_MS, lastRead + SCAN_REST_MS)
+}
+
 /** How many rows of a fresh first page the screen does not show yet (they wait behind "N new · Show"). */
 export function freshCount(shown: readonly { readonly key: string }[], fetched: readonly { readonly key: string }[]): number {
   const seen = new Set(shown.map((item) => item.key))

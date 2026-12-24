@@ -1,3 +1,4 @@
+import { typesOfSide } from '@nexus/factory-domain/threads/view-gates'
 import type { IncomingList } from '@nexus/factory-domain/sales/incoming/contracts'
 import type { Loaded } from '../model'
 
@@ -18,9 +19,13 @@ import type { Loaded } from '../model'
 export const INCOMING_PAGE = '/sales/incoming'
 
 /** The live changes after which the counts are read again (requests, catalogue orders, change requests, a customer's or our own message). */
-export const INCOMING_LIVE_PREFIXES: readonly string[] = Object.freeze(['inquiry.', 'portal_order_request.', 'order_change_request.', 'thread.message_posted'])
+export const INCOMING_LIVE_PREFIXES: readonly string[] = Object.freeze(['inquiry.', 'portal_order_request.', 'order_change_request.'])
 
-export const incomingWants = (type: string): boolean => INCOMING_LIVE_PREFIXES.some((prefix) => type.startsWith(prefix))
+/** A message counts only on a record whose conversation may wait for us there: never the floor's, nor an order of ours to a supplier. */
+const REPLY_TYPES: ReadonlySet<string> = new Set([...typesOfSide('CUSTOMER'), 'ChatGroup', 'PortalOrderRequest'])
+
+export const incomingWants = (change: { readonly type: string; readonly fields?: Readonly<Record<string, unknown>> }): boolean =>
+  change.type === 'thread.message_posted' ? REPLY_TYPES.has(String(change.fields?.recordType)) : INCOMING_LIVE_PREFIXES.some((prefix) => change.type.startsWith(prefix))
 
 export type IncomingLineId = 'NEW' | 'CATALOGUE_ORDERS' | 'WAITING_US' | 'CUSTOMER_REPLIES'
 

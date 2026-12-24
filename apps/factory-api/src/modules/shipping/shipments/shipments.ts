@@ -41,6 +41,7 @@ import { openDeliveryOfOrder } from '../../brand-book/orders'
 import { legStateOf } from '@nexus/factory-domain/shipping/warehouse-leg/rules'
 import { newLabelsOf, newLabelView } from '../warehouse-leg/new-labels'
 import { shipToOfDelivery } from '../deliver-to'
+import { twinNamesOf } from '../twin-names'
 
 /**
  * The office's shipments (B-W1-46; LOG-001, LOG-002, LOG-039, GAP-002; A2 SCR-066, SCR-067): plan a DRAFT shipment
@@ -259,6 +260,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
   const page = rows.slice(0, query.limit)
   // B-OP-041: every order each shipment carries, the first first (one query for the page).
   const ordersOf = await caller.withClient((client) => orderRefsOfShipments(client, page))
+  const twins = await caller.withClient((client) => twinNamesOf(client, page.map((row) => row.partyId)))
   // owr-s3-fin2 (finish audit row 25; ship.js:56 destWord "Directly to X"): a shipment that goes straight to the brand's own customer —
   // no warehouse leg, no address named by the office, and its order carries an open delivery address (the create's own rule).
   const directOrders = await caller.withClient(async (client) => {
@@ -302,7 +304,7 @@ export async function listShipments(caller: CommandCaller, query: ListShipmentsQ
       siteId: row.siteId,
       partyId: row.partyId,
       partyName: row.salesOrder.party.legalName,
-      partyTradeName: row.salesOrder.party.tradeName, // owr-s3-fin2 (ship.js:56 "To Seed Racing": the customer's short name)
+      partyTradeName: twins.get(row.partyId) ?? row.salesOrder.party.tradeName, // owr-s3-fin2 (ship.js:56 "To Seed Racing": the customer's short name)
       salesOrderId: row.salesOrderId,
       salesOrderNumber: row.salesOrder.number,
       // B-OP-041: every order it carries (partyName and currency stay the first order's: one customer, one currency).

@@ -128,7 +128,10 @@ export const SUPPLIER_SIDE_TYPES = Object.freeze(['PurchaseOrder', 'SubcontractO
 // B-TH-066: a project with an outside company waits on that company's side (an office-only project has no shared message: never listed).
 export const EITHER_SIDE_TYPES = Object.freeze(['Party', 'ChangeRequest', 'ApprovalRequest', 'PpeRegisterEntry', 'DistributorNotice', 'Project'] as const)
 
-/** Incoming's own rows (a request, a catalogue order, a change request): they wait there, never in "Customer replies". */
+/**
+ * Incoming's own rows (a request, a catalogue order, a change request): they wait there, never in "Customer replies". One exception: a
+ * catalogue order that was answered or taken back is no row there any more, and waits here (platform/threads/waiting-list.ts asks its state).
+ */
 export const INCOMING_OWN_TYPES = Object.freeze(['Inquiry', 'PortalOrderRequest', 'OrderChangeRequest'] as const)
 
 /** The record types a side's list reads (its own and the either-side ones). */

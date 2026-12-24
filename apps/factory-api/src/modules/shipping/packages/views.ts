@@ -14,6 +14,7 @@ import { customerNumberOfParcel, customerUrlOfParcel } from '../../sales/portal-
 import type { LinePicture } from '../../sales/portal-orders/line-pictures'
 import type { CustomerPicture, MadeFor } from './made-for'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
+import { twinNamesOf } from '../twin-names'
 import { unpaidAtLeaving } from '../warehouse-leg/payment'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
 import { packersOf, type PackerView } from './packer'
@@ -317,7 +318,8 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
       names.set(key, name)
       partyOfLine.set(key, partyId)
     }
-  const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, { id: party.id, code: party.code, name: party.tradeName?.trim() || party.legalName }]))
+  const twins = await twinNamesOf(db, partyIds)
+  const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, { id: party.id, code: party.code, name: twins.get(party.id) ?? (party.tradeName?.trim() || party.legalName) }]))
   const steps = [...facts.values()].flatMap((fact) => fact.steps)
   const userIds = [...new Set([...packs.flatMap((pack) => [pack.askedById, pack.answeredById]), ...steps.map((step) => step.byUserId)].filter((id): id is string => id !== null))]
   const users = new Map((userIds.length > 0 ? await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Eye, ShoppingBag, X } from 'lucide-react' // F-OP-203: the segments' icons; owr-s2-10b: the card's bag; owr-s2-10c: Show all
 import { Section } from '../../../../../lib/record-sections/Kit' // owr-s2-10b step 3 (O10): the design's card around the band
@@ -28,11 +28,9 @@ import type { OrdersListModel } from '../../../orders/list/list-model'
 import { WORK_DEFAULT_ROWS, workEntry, type useCustomerWork, type WorkCan } from '../use-customer-work'
 import { workViewCounts } from '../use-customer-work' // F-CP-103: the Views ▾ counts from the strip's one count read
 import { requestsDoorOf, reviewNamed } from '../use-customer-work' // cw fx5 (W-1): the door of "Requests to answer N"; cw fx6: its window names the customer as the page does
-import type { WorkAsk } from '../use-customer-work' // F-CP-104: the band's New order / ⋯ Import orders, served in place
+import type { WorkAsk } from '../use-customer-work' // F-CP-104: the band's ⋯ Import orders, served in place
 import { priceDifferOf } from '../use-customer-work' // F-CP-141: the Not equal view's count (the customer's own counts)
 // ---- F-CP-113: the New order page's own lines editor, in a large window on this page ----
-import type { NewOrderHeader } from '../../../orders/new/new-model'
-import { NewOrderEditor } from '../../../orders/new/NewOrderEditor'
 // ---- F-CQ-303 (customer page › Quotes & incoming, 13-backend R14): the customer's portal drafts left the Work tab — they are "Customer
 // is writing" on Quotes & incoming (the same list and window, mounted there); the line's drafts part and the empty line's way to them
 // open that tab at WRITING.
@@ -123,7 +121,7 @@ export function workEmptyOf(
   customer: string,
   t: (key: string, params?: Record<string, string | number>) => string,
   allHref: string,
-  door: { readonly phase?: OrderPhase | null; readonly plain?: boolean; readonly drafts?: { readonly count: number; readonly href: string } | null; /** cw fx5 (W-11): the priority door's level, in words. */ readonly priority?: string | null } = {},
+  door: { readonly phase?: OrderPhase | null; readonly plain?: boolean; readonly drafts?: { readonly count: number; readonly href: string } | null; /** cw fx5 (W-11): the priority door's level, in words. */ readonly priority?: string | null; /** False: no order is started for this customer now (the band's own rule). */ readonly mayNew?: boolean } = {},
 ): OrdersListModel['empty'] {
   const all = { href: allHref, label: t('customers.work.showAll') }
   const plain = door.plain !== false
@@ -138,7 +136,7 @@ export function workEmptyOf(
   // F-CP-102: each keyed to its view (the sheet shows it on that view when nothing else narrows it).
   if (rows === 'all') {
     const drafts = door.drafts && door.drafts.count > 0 ? door.drafts : null
-    return { title: t('customers.work.emptyAll', { customer }), view: 'all', newOrder: true /* F-CP-104: New order beside it */, ...(drafts ? { body: t('customers.work.emptyDrafts', { count: drafts.count }), link: { href: drafts.href, label: t('customers.work.showDrafts') } } : {}) }
+    return { title: t('customers.work.emptyAll', { customer }), view: 'all', ...(door.mayNew === false ? {} : { newOrder: true }) /* F-CP-104: New order beside it */, ...(drafts ? { body: t('customers.work.emptyDrafts', { count: drafts.count }), link: { href: drafts.href, label: t('customers.work.showDrafts') } } : {}) }
   }
   if (rows === 'IN_PRODUCTION') return { title: t('customers.work.empty', { customer }), link: all, view: 'IN_PRODUCTION' }
   if (rows === 'late') return plain ? { title: t('customers.work.none.late', { customer }), link: all, always: true } : null
@@ -297,7 +295,9 @@ export interface WorkTabProps {
   readonly urgencyFoot?: UrgencyFoot | null
   /** cw fx5 (walk W-10): the reader may open Sales › Incoming — "Replies waiting on us" is a door only then (else its count, plain). */
   readonly mayIncoming?: boolean
-  /** F-CP-104: the page's ask (the band's New order, ⋯ Import orders for <customer>…), served once the sheet is here; then `onAsked`. */
+  /** The page's "New order": the draft of this customer, its lines open (use-start-order.ts); absent: no order for this customer now. */
+  readonly onNewOrder?: () => void
+  /** F-CP-104: the page's ask (⋯ Import orders for <customer>…), served once the sheet is here; then `onAsked`. */
   readonly ask?: WorkAsk | null
   readonly onAsked?: () => void
   /**
@@ -330,20 +330,14 @@ export function WorkTab(props: WorkTabProps) {
   )
 }
 
-function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow, ask, onAsked, before, urgencyFoot = null, mayIncoming = false, tools }: WorkTabProps) {
+function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow, onNewOrder, ask, onAsked, before, urgencyFoot = null, mayIncoming = false, tools }: WorkTabProps) {
   const t = useT('parties')
   const o = useT('orders')
   const s = useT(SHEET_NS) // F-CW-101
   const workGroups = useMemo(() => workColumnGroupsOf(t), [t]) // owr-s2-10c step 3 (O10a)
   const d = useT('sales-orders-depth') // cw fx5 (W-11): our priority's level words
   const params = useSearchParams()
-  // ---- F-CP-113: "Add the lines" opens the ONE lines editor (the New order page's own) in a large window here: no page hop, no
-  // address term. Discard and a made order close it (the new order docks, its row arrives behind "N updates · Show"); × keeps the
-  // typed lines in this tab.
   const router = useRouter()
-  const { toast } = useToast()
-  const [lines, setLines] = useState<NewOrderHeader | null>(null)
-  // ---- end F-CP-113
   const frame = useRecordFrame() // F-SA-279: a phone card's door shows the conversation (the full-width view)
   const basePath = `/sales/customers/${encodeURIComponent(party.id)}`
   const host: OrdersSheetHost = {
@@ -358,21 +352,19 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
     keep: ['tab', 'dock', COLS_TERM /* F-CP-105: Work · Money, kept on every view (Clear all drops it) */],
     listKey: ORDERS_LIST_KEY,
     clearTo: WORK_DEFAULT_ROWS, // F-CP-102: Clear all goes back to All orders (the "Showing" line compares with it)
-    onAddLines: setLines, // F-CP-113: the lines window on this page
     // A row click docks the order's conversation; ⌘ / Ctrl opens the order in a new tab.
     onRowClick: (row, newTab) => (newTab ? window.open(`${prefix}/sales/orders/${encodeURIComponent(row.id)}`, '_blank', 'noopener') : onPick(pickOfRow(row))),
   }
   const sheet = useOrdersSheet(host)
   const workRoom = useWorkRoom() // F-CW-103 (S11): the tab's own room (owr-s2-34: only the Money set's wide columns read it), never the window
-  // ---- F-CP-104: the band's New order (the customer picked and held: no Change) and ⋯ Import orders open here, once each ask; no
+  // ---- F-CP-104: the band's ⋯ Import orders opens here, once each ask; no
   // address term is written for them (fx-12: nothing to loop on; a reload does not reopen the window).
   const latest = useRef(sheet.actions)
   latest.current = sheet.actions
   useEffect(() => {
     if (!ask) return
     onAsked?.()
-    if (ask === 'new') latest.current.onNewOrder?.(true)
-    else latest.current.onImport?.()
+    latest.current.onImport?.()
   }, [ask]) // eslint-disable-line react-hooks/exhaustive-deps
   // ---- end F-CP-104
   // The review window on this page (the four-door window): the customer's requests that wait on us, a batch as one entry.
@@ -450,6 +442,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
     empty:
       workEmptyOf(rows, waiting, party.name, t, all, {
         phase,
+        mayNew: onNewOrder !== undefined,
         // cw fx5 (walk W-11): a priority door's own sentence, the level in the words the Priority chip says it.
         priority: sheet.model.extra?.priority ? d(`priority.level.${sheet.model.extra.priority}`) : null,
         plain: sheet.model.q.trim() === '' && !sheet.model.brand && !sheet.model.company && !sheet.model.cf && !sheet.model.kind && !sheet.model.bar?.own /* N33 */ && Object.keys(sheet.model.extra ?? {}).every((key) => key === 'phase' || key === 'priority'),
@@ -476,6 +469,7 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
   // ---- end F-CW-101
   const actions = {
     ...sheet.actions,
+    onNewOrder: () => onNewOrder?.(),
     onRows: viewRows, // F-CP-141; F-CW-101
     onWaiting: viewWaiting, // F-CP-141; F-CW-101
     // F-CP-105: a pick writes `cols` through the sheet (one replace; none when it is the view's own columns: the term goes).
@@ -580,22 +574,6 @@ function WorkSheet({ party, prefix, work, can, picked, onPick, onFocus, onWindow
       </div>
       <RequestDoorWindow door={{ ...door, window: { ...door.window, review: reviewNamed(door.window.review, party.name) } } /* cw fx6 (re-walk W-8) */} />
       {/* F-CQ-303: the draft's read-only window opens from Quotes & incoming now. */}
-      {lines && (
-        // F-CP-113: the same editor as /sales/orders/new, its customer and header set by the New order window.
-        <NewOrderEditor
-          frame="window"
-          prefix={prefix}
-          header={lines}
-          onClose={() => setLines(null)}
-          onDiscarded={() => setLines(null)}
-          onMade={(order) => {
-            setLines(null)
-            toast(o('newOrder.window.made', { number: order.number }), 'success')
-            if (can.threads) onPick(pickOfRow({ id: order.id, number: order.number, companyId: lines.companyId }))
-          }}
-          onOpen={(href) => router.push(href)}
-        />
-      )}
     </CustomerOverrideProvider>
   )
 }

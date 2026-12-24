@@ -16,6 +16,7 @@ import { recordLabelOf } from './labels'
 import { mayOnThread, readsCustomerWords, wallScopesOf } from './records'
 // owb- po2.4 (R20): the designer wall on an order's conversation.
 import { ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
+import { REQUEST_RECORD } from '../../modules/sales/orders/on-the-order'
 import { ORDER_THREAD_TYPES, orderWallFilter } from './order-wall'
 import { contextOf } from './threads'
 import { deletionsOf } from './chat/deleted' // owr-s1-2 (R18)
@@ -38,7 +39,8 @@ import { workerGatesFor } from '../../modules/people/privacy/worker-gate'
  * permission over the same scope (factory-domain threads/view-gates: one per type; a type without one is listed to nobody). So a
  * person limited to customer A lists none of customer B's conversations (W27, W30), and the production manager, who reads threads
  * but no quotes, is never listed a quote's conversation. A party's own thread, a product change request, an approval request …
- * are on the side of the party's roles. Incoming's own kinds (requests, catalogue orders, change requests) wait as Incoming's rows.
+ * are on the side of the party's roles. Incoming's own kinds (requests, catalogue orders, change requests) wait as Incoming's rows; a
+ * catalogue order leaves Incoming when it is answered (a quote, an order, a no) or taken back: from then on it waits here.
  *
  * Each row names its record (its label, as a chip shows it), the customer or supplier, the message that waits (who wrote it, when,
  * its first words) and how long it waits (working minutes on the record's company calendar; amber over the rule's days). Office
@@ -119,12 +121,14 @@ function typesFor(actor: Actor, query: Pick<WaitingQuery, 'side' | 'recordType'>
   // owb- po2.4 (R20): an order's conversation is also listed to a reader with orders.view.own (the rows it is on: the wall below).
   const viewable = (type: string) => grantsFor(actor, sideGateOf(type, query.side)!).length > 0 || (ORDER_THREAD_TYPES.has(type) && grantsFor(actor, ORDERS_VIEW_OWN).length > 0)
   // Session 5 (N23's open point): + a floor bridge's chat group on the CUSTOMER side (the statement keeps a bridge's group only).
-  const types = [...typesOfSide(query.side), ...(query.side === 'CUSTOMER' ? [CHAT_GROUP_RECORD] : [])]
+  // And a sent order that Incoming holds no more (the statement leaves out the ones it holds).
+  const types = [...typesOfSide(query.side), ...(query.side === 'CUSTOMER' ? CUSTOMER_TOO : [])]
   return types.filter((type) => (query.recordType === undefined || query.recordType === type) && viewable(type))
 }
 
-/** Session 5: is this conversation on the side — a floor bridge's group (the statement kept bridges only) waits on the CUSTOMER side. */
-const waitsOnSide = (recordType: string, side: WaitingSide, partyRoles: readonly string[]): boolean => (recordType === CHAT_GROUP_RECORD ? side === 'CUSTOMER' : onSide(recordType, side, partyRoles))
+/** Types that wait on the CUSTOMER side only in some states, which the statement asks: a floor bridge's group (session 5), a sent order that was answered. */
+const CUSTOMER_TOO: readonly string[] = [CHAT_GROUP_RECORD, REQUEST_RECORD]
+const waitsOnSide = (recordType: string, side: WaitingSide, partyRoles: readonly string[]): boolean => (CUSTOMER_TOO.includes(recordType) ? side === 'CUSTOMER' : onSide(recordType, side, partyRoles))
 
 /**
  * The conversations of the side that wait on us and that this office reader may open (see the module's head), oldest first.
@@ -160,6 +164,9 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
        AND last."direction" = 'INBOUND'
        -- Session 5 (N23's open point): a chat group waits only when it is a floor bridge (the brand wrote last in a chat with the floor).
        AND (t."recordType" <> 'ChatGroup' OR EXISTS (SELECT 1 FROM "ChatFloorBridge" b WHERE b."tenantId" = t."tenantId" AND b."groupId" = t."recordId"))
+       -- A sent order: once it is answered or taken back. While it is SENT it is Incoming's row (it would count twice); a draft never sent is nobody's here.
+       AND (t."recordType" <> 'PortalOrderRequest' OR EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."tenantId" = t."tenantId" AND r."id" = t."recordId"
+             AND (r."status"::text IN ('ACCEPTED', 'REFUSED') OR r."status"::text = 'WITHDRAWN' AND r."sentAt" IS NOT NULL)))
        AND (${companyId}::uuid IS NULL OR t."companyId" = ${companyId}::uuid)
        AND (${partyId}::uuid IS NULL OR t."partyId" = ${partyId}::uuid)
        AND (${partyIds}::uuid[] IS NULL OR t."partyId" = ANY(${partyIds}::uuid[])) -- B-CL-004

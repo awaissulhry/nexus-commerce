@@ -153,6 +153,41 @@ describe('the office chat list', () => {
     expect(keys).not.toContain(`PortalOrderRequest:${seeded.rq3}`)
   })
 
+  it('a sent order answered with a quote keeps its chat, and a question there counts, while the quote stands; then it is gone', async () => {
+    const listed = async () => (await allPages('owner', 'ALL', 50)).find((row) => key(row) === `PortalOrderRequest:${seeded.rq1}`)
+    const unread = async () => (await get('owner', '/chat/count')).json().unread as number
+    const [quote, version, message] = [newId(), newId(), newId()]
+    const before = await listed()
+    expect(before).toMatchObject({ life: { life: 'SENT', note: null } })
+    await planted([
+      { sql: `INSERT INTO "Quote" SELECT q.* FROM (SELECT to_jsonb(o) || jsonb_build_object('id', $1::text, 'number', 'SEED-QT-9001', 'customerSeq', 9001, 'status', 'SENT') AS made FROM "Quote" o WHERE o."tenantId" = $2 LIMIT 1) one, jsonb_populate_record(NULL::"Quote", one.made) q`, values: [quote, tenant] },
+      { sql: `INSERT INTO "QuoteVersion" SELECT v.* FROM (SELECT to_jsonb(o) || jsonb_build_object('id', $1::text, 'quoteId', $2::text, 'status', 'SENT', 'sentAt', now(), 'validUntil', '2099-01-22') AS made FROM "QuoteVersion" o WHERE o."tenantId" = $3 LIMIT 1) one, jsonb_populate_record(NULL::"QuoteVersion", one.made) v`, values: [version, quote, tenant] },
+      { sql: `UPDATE "PortalOrderRequest" SET status = 'ACCEPTED', "decidedAt" = now(), "quoteId" = $2 WHERE id = $1`, values: [seeded.rq1, quote] },
+    ])
+    try {
+      // The sent order it was, "A quote" beside it; its own chat, for nothing else is about it yet.
+      expect(await listed()).toMatchObject({ key: before!.key, title: before!.title, life: { life: 'SENT', note: 'QUOTE' } })
+      const count = await unread()
+      const note = await post('owner', `/threads/PortalOrderRequest/${seeded.rq1}/notes`, { body: 'Made-up: we sent a quote.' })
+      expect(note.statusCode, note.body).toBe(201)
+      await planted([{ sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt") SELECT $1, $2, t.id, 'INBOUND', 'PARTNER', 'PORTAL', 'PARTY', 'Made-up buyer', 'Made-up: and in blue?', '{}', '{}', now() + interval '1 second', now() FROM "Thread" t WHERE t."recordType" = 'PortalOrderRequest' AND t."recordId" = $3`, values: [message, tenant, seeded.rq1] }])
+      expect(await listed()).toMatchObject({ unread: 1, last: { excerpt: 'Made-up: and in blue?' } })
+      expect(await unread()).toBe(count + 1)
+      // Its last day passed, or the customer said no: in no list, as a refused one.
+      for (const over of [`UPDATE "QuoteVersion" SET "validUntil" = '2020-01-22' WHERE "quoteId" = $1`, `UPDATE "Quote" SET status = 'DECLINED' WHERE id = $1`]) {
+        await planted([{ sql: over, values: [quote] }])
+        expect(await listed()).toBeUndefined()
+        expect(await unread()).toBe(count)
+      }
+    } finally {
+      await planted([
+        { sql: `UPDATE "PortalOrderRequest" SET status = 'SENT', "decidedAt" = NULL, "quoteId" = NULL WHERE id = $1`, values: [seeded.rq1] },
+        { sql: `DELETE FROM "Message" WHERE "threadId" IN (SELECT id FROM "Thread" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1)`, values: [seeded.rq1] },
+        { sql: `UPDATE "Thread" SET "lastMessageAt" = NULL WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1`, values: [seeded.rq1] },
+      ])
+    }
+  })
+
   it('chats with a message come first, newest first; then no-message chats newest first', async () => {
     const rows = await allPages('owner', 'ORDERS', 50)
     expect(rows[0]!.key).toEqual({ recordType: 'SalesOrder', recordId: seeded.so1 })

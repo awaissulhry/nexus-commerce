@@ -1,3 +1,4 @@
+import { COMPONENTS, LACKS } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { z } from 'zod'
 import { SOURCE_KINDS } from '@nexus/factory-domain/compliance/labels/render'
 import {
@@ -239,6 +240,7 @@ const standardPlan = {
       output({ kind: z.literal('MEASURES'), scaleId: id(), sizes: z.array(z.string()), usual: z.boolean() }),
       output({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: id(), sizes: z.array(z.string()) }),
       output({ kind: z.literal('PAPER'), paper: z.enum(DOCUMENT_KINDS), languages: z.array(z.string()) }),
+      output({ kind: z.literal('FIBRES'), parts: z.array(z.enum(COMPONENTS)), materials: z.array(output({ id: id(), code: z.string(), name: z.string(), part: z.enum(COMPONENTS), lacks: z.enum(LACKS), by: z.string().optional() })) }),
       output({ kind: z.literal('CERTIFICATE') }),
       output({ kind: z.literal('NO_PRINTER'), siteId: id(), site: z.string() }),
       output({ kind: z.literal('PRINTER_TOO_SMALL'), siteId: id(), site: z.string(), printer: output({ id: id(), code: z.string(), widthMm: z.number().int(), heightMm: z.number().int() }), label: labelMm }),

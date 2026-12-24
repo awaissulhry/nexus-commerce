@@ -1246,7 +1246,7 @@ export function replyWaiting(row: Pick<WaitingRow, 'waiting'>): { readonly time:
 }
 
 /** The record's kind in words (`recordType.<type>`), else the record's own label alone (a type without words says nothing more). */
-export const REPLY_RECORD_TYPES = ['SalesOrder', 'Quote', 'Invoice', 'PaymentReminder', 'Shipment', 'Ddt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'Style', 'Certificate', 'Capa', 'MeasurementProfile', 'Party', 'ChangeRequest', 'ApprovalRequest', /* session 5 N23 N24 */ 'ChatGroup', 'FloorRoom', 'TeamRoom', 'WorkOrder'] as const
+export const REPLY_RECORD_TYPES = ['SalesOrder', 'PortalOrderRequest', 'Quote', 'Invoice', 'PaymentReminder', 'Shipment', 'Ddt', 'ReturnAuthorisation', 'RepairOrder', 'Complaint', 'SampleRound', 'ServiceCase', 'ProductSafetyReport', 'Style', 'Certificate', 'Capa', 'MeasurementProfile', 'Party', 'ChangeRequest', 'ApprovalRequest', /* session 5 N23 N24 */ 'ChatGroup', 'FloorRoom', 'TeamRoom', 'WorkOrder'] as const
 export const replyTypeKey = (recordType: string): string | null => ((REPLY_RECORD_TYPES as readonly string[]).includes(recordType) ? `recordType.${recordType}` : null)
 // ---- end B-TH-233
 

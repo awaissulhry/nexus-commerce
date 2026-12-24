@@ -52,7 +52,7 @@ export function ReleasePane({ model, rows, onAction }: { readonly model: Quality
                   {waits.length > 0 || standing.secondPerson ? (
                     <ul className="fw-qc-things">
                       {waits.map((wait) => (
-                        <WaitLine key={wait.code} wait={wait} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} may={model.mayLabel} />
+                        <WaitLine key={wait.code} wait={wait} prefix={model.prefix} labelAct={model.labelAct} paperAct={model.paperAct} fibresAct={model.fibresAct} may={model.mayLabel} />
                       ))}
                       {standing.secondPerson ? (
                         <li>

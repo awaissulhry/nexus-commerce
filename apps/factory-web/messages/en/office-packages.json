@@ -63,7 +63,7 @@
     "pays_open": "nobody said yet who pays"
   },
   "warn": {
-    "NOT_PAID": "Order {order} is not paid yet",
+    "NOT_PAID": "A payment for order {order} is still open",
     "OTHER_COUNTRY": "Order {order} was for another country ({value}): look at the tax",
     "ORDER_LATE": "Order {order} may get late",
     "SEVERAL_BOXES": "It leaves in {value} boxes",

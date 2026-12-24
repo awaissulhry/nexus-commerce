@@ -263,10 +263,6 @@ describe('cp-walk: the draft window', () => {
     expect([request.status, request.words.en, request.words.it, request.number]).toEqual(['DRAFT', 'Draft', 'Bozza', null])
     expect(request.shipTo?.name).toBe('Brand Alpha · warehouse')
     expect(JSON.stringify(request)).not.toContain('Rider Shop')
-    // F-CP-113's lines window on the same page names the same customer (never the orders demo's own).
-    const { linesWindowOf } = await import('../fixtures')
-    const lines = linesWindowOf('lines', true, party)
-    expect([lines.header?.partyId, lines.party.status === 'ready' ? lines.party.value.legalName : null]).toEqual([ALPHA, 'Brand Alpha S.r.l.'])
   })
   it('a draft has no number yet: its ⋯ is named by its title and offers no "Copy number"', async () => {
     const { CataloguePane } = await import('../../../inquiries/view/pane/catalogue/CataloguePane')

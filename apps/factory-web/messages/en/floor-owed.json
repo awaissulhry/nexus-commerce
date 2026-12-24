@@ -68,10 +68,21 @@
     "RETIRED": "The label was put away. The office makes a new one.",
     "CERTIFICATE": "Its certificate waits for an answer. The office looks at it.",
     "RULE": "A rule stops it. The office sees which.",
-    "NOT_PRINTABLE": "It cannot be printed. Tell the office."
+    "NOT_PRINTABLE": "It cannot be printed. Tell the office.",
+    "NO_FIBRES": "The label names no fibres for: {parts}. The law asks for them. The office fills them in."
   },
   "file": {
     "lost": "The labels are made, and the PDF did not come.",
-    "again": "Print the PDF"
+    "made": "The labels were made as a PDF a moment ago.",
+    "once_one": "Print the {count} label of {name} again",
+    "once_other": "Print the {count} labels of {name} again",
+    "again_one": "Print the {count} label of {name}",
+    "again_other": "Print the {count} labels of {name}"
+  },
+  "part": {
+    "SHELL": "the outer fabric",
+    "LINING": "the lining",
+    "PADDING": "the padding",
+    "MEMBRANE": "the membrane"
   }
 }

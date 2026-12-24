@@ -163,6 +163,8 @@ export const ATTENTION_KINDS = [
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
   'LEFT_SIGN_IN_OPEN',
+  // No mail reaches an Owner, or the news of the bank account did not: for the other Owners, until they know.
+  'OWNER_UNREACHED',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
   'PAPER_MISSING',
   // Somebody outside who is no customer wrote and waits for our answer (the accountant, a supplier, a workshop): for who answers there.
@@ -278,11 +280,11 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
   INVOICE_SDI: rule({
     kind: 'INVOICE_SDI',
     category: 'ALERT',
-    label: 'Invoices SDI rejected or did not take, not delivered, or without their files; credit notes nobody issued',
+    label: 'Invoices SDI rejected or did not take, not delivered, or without their files; credit notes nobody issued; drafts whose delivery note was annulled',
     view: INVOICES_VIEW,
     act: [INVOICES_ISSUE],
     decide: 'OPEN',
-    live: ['invoice.draft_saved', 'invoice.draft_deleted', 'invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
+    live: ['invoice.draft_saved', 'invoice.draft_deleted', 'ddt.cancelled', 'ddt.source_cancelled', 'invoice.sent_elsewhere', 'invoice.issued', 'invoice.files_attached', 'invoice.sdi_status_changed', 'invoice.sdi_corrected', 'invoice.courtesy_copy_queued', 'invoice.courtesy_copy_missing'],
   }),
   QUOTE_APPROVAL: rule({
     kind: 'QUOTE_APPROVAL',
@@ -704,6 +706,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: ['users.deactivate'],
     decide: 'OPEN',
     live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
+  }),
+  // An Owner no mail reaches (modules/insights/sources/owners-unreached.ts), opened on their page.
+  OWNER_UNREACHED: rule({
+    kind: 'OWNER_UNREACHED',
+    category: 'ALERT',
+    label: 'Owners no mail reaches',
+    view: 'users.view',
+    act: ['users.deactivate'],
+    decide: 'OPEN',
+    live: ['email.address_unblocked', 'email.status_changed', 'email.bounce_noted', 'company.bank_details_changed'],
   }),
   // A paper that checked pieces wait for (modules/insights/sources/missing-papers.ts), added in one window.
   PAPER_MISSING: rule({

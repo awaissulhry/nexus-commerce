@@ -75,8 +75,8 @@
     "invoice": "La fattura viaggia con la merce. Una volta partita, torna solo come reso."
   },
   "unpaid": {
-    "title_one": "L'ordine {orders} non è pagato",
-    "title_other": "Gli ordini {orders} non sono pagati",
+    "title_one": "Per l'ordine {orders} c'è ancora un pagamento aperto",
+    "title_other": "Per gli ordini {orders} ci sono ancora pagamenti aperti",
     "text": "Mandala lo stesso. “È partita” non lo chiede più. Chi segue i pagamenti lo vede."
   },
   "foot": {

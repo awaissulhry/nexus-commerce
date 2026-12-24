@@ -50,7 +50,7 @@ import { assertMay, mayOn, officeContextOf } from '../access'
 import { tenantOf } from '../cells'
 import { shipmentDetail, officeShipment } from '../shipments/shipments'
 import { lawHoldsFor } from '../documents/law'
-import { whenShipped, type LeaveOptions } from '../shipments/leave'
+import { hardStopsInCommand, whenShipped, type LeaveOptions } from '../shipments/leave'
 // B-OP-032 (order page N5): a shipment made elsewhere.
 import { elsewhereRefusalPath, nexusDdtWords } from '@nexus/factory-domain/shipping/elsewhere'
 import { lockedStatus, readShipment, shipmentFacts, type ShipmentHeader } from '../store'
@@ -219,6 +219,7 @@ async function assertMayLeave(
   shipment: ShipmentHeader,
   asked: { readonly mayPass: boolean; readonly toOurWarehouse: boolean; readonly printsLabels: { readonly labelsBefore: readonly AskedBox[] } | null; readonly override?: OverrideInput | undefined; readonly overrides?: readonly OrderWarningKind[] | undefined },
 ): Promise<LeavingPassed> {
+  await hardStopsInCommand(tools, shipment)
   // A change of the customer's package that it has not answered: "Send as last agreed", one press.
   const waits = await changeWaitsCheck(tools, shipment)
   const open = await packagingOpenOf(tools.tx, shipment.id)
@@ -344,7 +345,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   })
   // owb- (S3 ss1): a SHIPPED shipment's DDT is a replacement only when none is live (else it is the sale DDT of Send on).
   const replacement = current.status === 'SHIPPED' && facts.liveDdtNumber === null
-  const shipped = body.ship === true ? await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, collectionChecked: true /* owr-ov-d2 */ }) : null
+  const shipped = body.ship === true ? await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, collectionChecked: true /* owr-ov-d2 */, hardStopsChecked: true }) : null
   tools.audit({
     recordType: 'Ddt',
     recordId: id,
@@ -592,7 +593,7 @@ export async function shipInCommand(
   // owb- (S3 ss1 step 1.4; settle L2, R39 (a)): to the customer, an open before-shipping payment step is a warning passed on (409
   // in words until the body's `overrides` names it; then this row keeps `passedWarnings`); to our own warehouse first, none.
   const passed = await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: (await legOf(tools.tx, current.id)) !== null, printsLabels: body.printsLabels ?? null, override: body.override, overrides: body.overrides })
-  const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */ })
+  const serials = await shipGoods(tools, current, { periodLockOverride: body.periodLockOverride, ...(shippedAt ? { shippedAt } : {}) /* B-OS-014 */, collectionChecked: true /* owr-ov-d2 */, hardStopsChecked: true })
   tools.audit({
     recordType: 'Shipment',
     recordId: current.id,

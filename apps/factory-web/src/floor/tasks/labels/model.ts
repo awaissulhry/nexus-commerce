@@ -112,10 +112,10 @@ export type GateModel =
   /** No certificate is asked for this style (not a PPE). */
   | { kind: 'notRequired' }
   /** Red: the certificate gate or another label rule refuses this size today (its code; the API's words as data). */
-  | { kind: 'refused'; code: string; message: string; fix: string }
+  | { kind: 'refused'; code: string; message: string; fix: string; /** The textile parts without fibres. */ parts?: readonly string[] }
 
 export function gateOf(cell: ViewCell): GateModel {
-  if (cell.refusal) return { kind: 'refused', code: cell.refusal.code, message: cell.refusal.message, fix: cell.refusal.fix }
+  if (cell.refusal) return { kind: 'refused', code: cell.refusal.code, message: cell.refusal.message, fix: cell.refusal.fix, ...(cell.refusal.parts ? { parts: cell.refusal.parts } : {}) }
   if (cell.gate.outcome === 'refused') return { kind: 'refused', code: 'CERTIFICATE', message: cell.gate.words, fix: '' }
   if (cell.gate.outcome === 'covered' && cell.gate.certificate) {
     const certificate = cell.gate.certificate

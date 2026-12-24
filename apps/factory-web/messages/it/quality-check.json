@@ -190,7 +190,8 @@
     "RETIRED": "L'etichetta del capo di questo ordine è stata messa via.",
     "LABEL_CERTIFICATE": "Prima si guarda il suo certificato: una modifica attende la risposta.",
     "RULE": "Una regola ferma la sua etichetta.",
-    "NOT_PRINTABLE": "La sua etichetta non si può stampare."
+    "NOT_PRINTABLE": "La sua etichetta non si può stampare.",
+    "NO_FIBRES": "L’etichetta non dice le fibre di una parte tessile, e la legge le chiede."
   },
   "do": {
     "CERTIFICATE": "Aggiungi il certificato",
