@@ -57,7 +57,8 @@ export async function portfolioScope(q: ManagerQuery, opts: { withDaysBefore?: b
 
 export async function portfolioAnswer(q: ManagerQuery & { fresh?: boolean }, sorted: AdsManagerAnswer['sorted'], rights: ManagerRights): Promise<AdsManagerAnswer<AdsManagerPortfolioLine>> {
   const { scope, own } = await portfolioScope(q)
-  const { status, ranges: _ranges, q: words, portfolio, ...about } = q.filters
+  // `about` speaks about campaigns; the others about the portfolio itself, which can have none.
+  const { status, ranges: _ranges, q: words, portfolio, cap, show, ...about } = q.filters
   const asked: Asked = { scope: own, level: 'campaigns', filters: { ...about, status: [...ADS_MANAGER_STATUSES], ranges: {} }, narrowed: await narrowedBy(q.filters, 'campaigns'), wide: false, fresh: q.fresh }
   const [portfolios, connections, campaigns, rules] = await Promise.all([
     stored(), prisma.amazonAdsConnection.findMany({ select: { profileId: true, marketplace: true } }), own.places.length ? campaignsOf(asked, scope.window) : new Map<string, SqlLine[]>(),
@@ -122,7 +123,6 @@ export async function portfolioAnswer(q: ManagerQuery & { fresh?: boolean }, sor
       return [{ line, sums: s }]
     }),
   ]
-  const { cap, show } = q.filters
   const fits = ({ line }: (typeof lines)[number]) =>
     (!words || line.name.toLowerCase().includes(words.toLowerCase())) && (!portfolio?.length || portfolio.includes(line.id)) && (!show?.includes('only_in_nexus') || line.portfolio?.atShop === false)
     && (!cap?.length || cap.some((c) => (c === 'has' ? line.cap : c === 'none' ? !line.cap && line.portfolio : (line.cap?.usedPct ?? 0) >= 90)))

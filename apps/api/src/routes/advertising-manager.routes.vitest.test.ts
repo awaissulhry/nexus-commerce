@@ -203,6 +203,30 @@ describe('campaigns', () => {
   })
 })
 
+describe('every filter and every order', () => {
+  it.each([
+    ['campaigns', 'rule=yes', 0], ['campaigns', 'rule=no&channels=amazon,ebay', 6], ['campaigns', 'lock=none&channels=amazon', 5], ['campaigns', 'lock=bids,places,budget', 0], ['campaigns', 'self=on', 0], ['campaigns', 'self=off', 5],
+    ['campaigns', 'shop=shows', 5], ['campaigns', 'shop=budget_used_up,portfolio_cap', 1], ['campaigns', 'hide=gone,no_stock,budget_yesterday', 0], ['campaigns', 'low=no&channels=amazon', 4], ['campaigns', 'target=no&channels=amazon', 4],
+    ['campaigns', 'budget=5..15', 5], ['campaigns', 'ctr=1..&cvr=0.5..&roas=2..&cpc=..1&orders=1..&clicks=1..&views=1..&sales=1..', 3], ['campaigns', 'who=nobody,person,rule,brain,engine,shop', 5], ['campaigns', 'who=nobody&channels=ebay', 1],
+    ['groups', 'who=plan', 1], ['groups', 'product=scarf', 2], ['groups', 'low=no&channels=amazon', 3], ['keywords', 'product=scarf', 1], ['keywords', 'campaign=words', 2], ['ads', 'product=scarf', 2], ['ads', 'q=glove m', 3], ['ads', 'low=yes', 1],
+    ['searches', 'match=broad', 3], ['searches', 'job=clicks_no_sale', 1], ['searches', 'q=SCARF', 1], ['searches', 'product=glove&channels=amazon', 3], ['searches', 'kind=sb', 0],
+    ['products', 'q=scarf', 1], ['products', 'goal=grow', 0], ['products', 'type=shoes', 0], ['products', 'show=low_stock', 3], ['products', 'portfolio=pf1', 2], ['products', 'spend=7..', 1],
+    ['portfolios', 'cap=none&markets=IT', 1], ['portfolios', 'cap=over_90', 0], ['portfolios', 'show=only_in_nexus', 1], ['portfolios', 'status=archived', 0], ['portfolios', 'spend=5..&markets=IT', 1], ['portfolios', 'product=scarf&markets=IT', 2],
+  ])('%s: %s', async (level, q, expected) => {
+    const a = await lines(`level=${level}&${q}`)
+    expect([a.page.lines, a.lines.length]).toEqual([expected, expected])
+  })
+
+  it('a level can be sorted by each of its numbers, both ways', { timeout: 90_000 }, async () => {
+    for (const level of ['campaigns', 'groups', 'keywords', 'searches', 'ads', 'products', 'portfolios']) for (const sort of ['name', 'spend', 'sales', 'acos', 'roas', 'orders', 'clicks', 'views', 'cpc', 'ctr', 'cvr', 'cpa', 'aov', 'budget', 'bid', ...(level === 'searches' ? [] : ['status']), 'market', ...(level === 'products' ? ['tacos', 'profit', 'stock'] : [])]) {
+      const [up, down] = await Promise.all(['asc', 'desc'].map((dir) => lines(`level=${level}&sort=${sort}&dir=${dir}`)))
+      expect([level, sort, up!.lines.map((l) => l.key).sort()]).toEqual([level, sort, down!.lines.map((l) => l.key).sort()])
+    }
+    const spend = (await lines('level=campaigns&sort=spend&dir=asc')).lines.map((l) => l.numbers.spendCents)
+    expect(spend).toEqual([0, 200, 300, 400, 1000, null])
+  })
+})
+
 describe('below the campaign', () => {
   it('ads add up to their campaign: by the parts of the report, in equal parts where there is none', async () => {
     const a = await lines<AdsManagerAdLine>('level=ads&channels=amazon&markets=IT&campaign=words,brand&sort=name&dir=asc')
