@@ -65,7 +65,7 @@ const doors = [
   ...new Set(
     [BARE, { ...BARE, companies: ok([]) }, { ...BARE, companies: ok([{ ...company, sites: [] }]) }, { ...BARE, setup: ok({ ...EMPTY_SETUP, products: { count: 1, may: true } }) }]
       .flatMap((facts) => { const lists = readyLists(facts as OverviewFacts, 0, PREFIX, OFFICE_PAGES); return [...lists.order, ...lists.floor] })
-      .flatMap((point) => (point.action && /[?&](?:new|enrol|write|site)=/.test(point.action.href) ? [point.action.href] : [])),
+      .flatMap((point) => (point.action && /[?&](?:new|enrol|write|site|card)=/.test(point.action.href) ? [point.action.href] : [])),
   ),
 ]
 
@@ -83,12 +83,13 @@ describe('the windows of "Get the factory ready"', () => {
         "/admin/companies?new=site&company=…",
         "/admin/devices?enrol=1",
         "/admin/devices?mode=printers&new=printer",
+        "/admin/privacy?company=…&view=dpia&card=paper",
         "/admin/privacy?company=…&write=PORTAL_TERMS",
         "/admin/privacy?company=…&write=WORKER_FLOOR",
         "/admin/users?audience=floor&new=worker",
         "/admin?new=company",
         "/people/structure?new=team",
-        "/production/settings?site=0190f0e2-2222-7000-8000-000000000001",
+        "/production/settings?site=0190f0e2-2222-7000-8000-000000000001&card=names",
         "/sales/customers?new=1",
         "/sales/price-lists?new=1&kind=BASE",
       ]

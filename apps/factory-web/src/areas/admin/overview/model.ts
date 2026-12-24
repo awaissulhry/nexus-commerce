@@ -142,7 +142,7 @@ export const POINT_READ: Readonly<Record<PointId, ReadName>> = {
 
 /** `off`: a switch that may stay off; it is no point to do and is not counted. */
 export type PointState = 'done' | 'open' | 'waiting' | 'blocked' | 'unknown' | 'failed' | 'checking' | 'off'
-export type PointAction = 'connect' | 'add' | 'open' | 'setUp' | 'look'
+export type PointAction = 'choose' | 'connect' | 'add' | 'open' | 'setUp' | 'look'
 
 /** The company whose customers may ask for a package. */
 export interface PackagesOf {
@@ -520,8 +520,8 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('cartons', said('open', 'detail.cartons.open', { name: bare.name, count: bare.missing.length }), door)
   }
 
-  /** A paper of the law, per company; `write`: its button opens the very window that writes it. */
-  const duty = (id: 'portalRules' | 'letter' | 'workData', key: string, view: string, write?: NoticeKind): Point => {
+  /** A paper of the law, per company; `write`: its button opens the very window that writes it; `card`: the page with only that paper on it. */
+  const duty = (id: 'portalRules' | 'letter' | 'workData', key: string, view: string, write?: NoticeKind, card?: string): Point => {
     const { privacy } = facts
     if (privacy.state !== 'ok') return point(id, pending(privacy))
     const door = admin(`/privacy?view=${view}`)
@@ -529,7 +529,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const open = privacy.value.find((entry) => !entry.duties.some((each) => each.key === key && each.done))
     if (!open) return point(id, said('done', `detail.${id}.done`, { names: namesOf(privacy.value.map((entry) => entry.company.name)) }), door)
     const page = admin(`/privacy?company=${open.company.id}&view=${view}`)
-    return point(id, { ...said('open', `detail.${id}.${privacy.value.length > 1 ? 'openAt' : 'open'}`, { name: open.company.name }), ...act('open', write && page ? writeHref(prefix, open.company.id, write) : page) }, page)
+    return point(id, { ...said('open', `detail.${id}.${privacy.value.length > 1 ? 'openAt' : 'open'}`, { name: open.company.name }), ...act('open', write && page ? writeHref(prefix, open.company.id, write) : page && card ? `${page}&card=${card}` : page) }, page)
   }
 
   const floorNames = (): Point => {
@@ -541,7 +541,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const bare = part.sites.find((entry) => entry.state === 'NO_BASIS')
     if (!bare) return point('floorNames', said('done', part.sites.every((entry) => entry.state === 'STATION') ? 'detail.floorNames.station' : 'detail.floorNames.done', { names: namesOf(part.sites.map((entry) => entry.name)) }), door)
     if (!bare.may) return point('floorNames', said('open', 'detail.floorNames.notMine', { name: bare.name }), door)
-    return point('floorNames', { ...said('open', bare.inItaly ? 'detail.floorNames.open' : 'detail.floorNames.letter', { name: bare.name }), ...act('setUp', link(`/production/settings?site=${bare.siteId}`)) }, door)
+    return point('floorNames', { ...said('open', bare.inItaly ? 'detail.floorNames.open' : 'detail.floorNames.letter', { name: bare.name }), ...act('choose', link(`/production/settings?site=${bare.siteId}&card=names`)) }, door)
   }
 
   const device = (): Point => {
@@ -603,7 +603,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   }
 
   const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]
-  const floor = [baskets(), places(), morningRun(), helpCalls(), phones(), shiftEnds(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()]
+  const floor = [baskets(), places(), morningRun(), helpCalls(), phones(), shiftEnds(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia', undefined, 'paper'), floorNames(), device(), printer(), people(), languages(), team()]
   const mine = (each: Point) => each.later !== true
   return { order: order.filter(mine), floor: floor.filter(mine), later: [...order, ...floor].filter((each) => !mine(each)) }
 }

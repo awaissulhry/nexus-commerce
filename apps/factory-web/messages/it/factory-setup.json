@@ -26,7 +26,8 @@
     "connect": "Collega…",
     "add": "Aggiungi…",
     "open": "Apri…",
-    "switchOn": "Attiva"
+    "switchOn": "Attiva",
+    "choose": "Scegli…"
   },
   "next": {
     "done": "{point}: fatto",
@@ -56,7 +57,7 @@
     "cartons": "Scatole per imballare",
     "letter": "Lettera ai lavoratori",
     "workData": "Documento sui dati del lavoro",
-    "floorNames": "Base giuridica per i nomi in reparto",
+    "floorNames": "Nomi in reparto",
     "device": "Un tablet o telefono",
     "printer": "Una stampante per etichette",
     "people": "Le tue persone",
@@ -168,16 +169,16 @@
       "done": "In vigore: {names}"
     },
     "workData": {
-      "open": "Ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
-      "openAt": "{name}: ancora nessun documento firmato. Fino ad allora nessun lavoro in reparto con i nomi",
+      "open": "Ancora nessun documento firmato. Fino ad allora il reparto non registra lavoro né taglio, e non si stampa nessuna etichetta dei capi",
+      "openAt": "{name}: ancora nessun documento firmato. Fino ad allora il reparto non registra lavoro né taglio, e non si stampa nessuna etichetta dei capi",
       "done": "Archiviato: {names}"
     },
     "floorNames": {
-      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta. Oppure il reparto scrive solo la postazione: allora non serve",
-      "letter": "{name}: scrivi quando i lavoratori hanno ricevuto la lettera. Fino ad allora il reparto aspetta",
-      "notMine": "{name}: nessuna registrata. La scrive il responsabile di produzione",
+      "open": "{name}: scegli. Solo la postazione, nessun nome: un clic. Per i nomi la legge chiede prima un documento",
+      "letter": "{name}: scegli. Solo la postazione, nessun nome: un clic. Per i nomi serve il giorno in cui i lavoratori hanno ricevuto la lettera",
+      "notMine": "{name}: non ancora scelto. Sceglie il responsabile di produzione",
       "station": "Il reparto scrive la postazione, nessun nome: {names}",
-      "done": "Registrata: {names}"
+      "done": "Il reparto scrive i nomi, e quello che chiede la legge è registrato: {names}"
     },
     "device": {
       "none": "Basta leggere un codice",

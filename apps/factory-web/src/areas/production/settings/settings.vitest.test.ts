@@ -8,7 +8,8 @@ import { I18nProvider } from '../../../lib/i18n/provider'
 import type { Rules } from './api'
 import { designScreen } from './fixtures'
 import { bundleHeld, changeProblem, draftOf, floorRulesCan, heldFor, impactOf, letterBasis, letterDayIn, planOf, readinessOf, StepUpCancelled, subjectBody, tabOf, withStepUp } from './model'
-import { FloorRulesView } from './view/FloorRulesView'
+import { ShowOneCard } from '../../../lib/one-card/OneCard'
+import { FloorRulesView, NAMES_CARD } from './view/FloorRulesView'
 
 const TOPS = [...new Set(Object.keys(CATALOGUE.en['floor-rules'] ?? {}).map((key) => key.split('.')[0]!))]
 const LEFT_KEY = new RegExp(`(?:^|[\\s>"])(?:${TOPS.join('|')})\\.[a-zA-Z]+(?:\\.[a-zA-Z_]+)*`)
@@ -20,6 +21,46 @@ const rules = (over: Partial<Rules> = {}): Rules => ({ scanSubject: 'WORKER', is
 /** The design cases by id. */
 const cases = Object.fromEntries(designScreen.cases.map((item) => [item.id, item.model.model]))
 const AFFECTED = { openWorkOrders: 4, workersActive: 36, workersNotAcknowledged: 2, devicesWithoutStation: 1 }
+
+describe('names on the floor, asked alone ("Get the factory ready")', () => {
+  const alone = (id: string, locale: 'it' | 'en' = 'en') =>
+    renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'floor-rules', 'lists', 'factory-setup']) }, createElement(ShowOneCard, { card: NAMES_CARD, children: createElement(FloorRulesView, { model: cases[id] as never }) })))
+
+  it('the simple answer first, one press; names second, with what the law asks before; no other setting stands there', () => {
+    const page = alone('default-no-basis')
+    expect(page.indexOf('Write the station only')).toBeGreaterThan(0)
+    expect(page.indexOf('Write the station only')).toBeLessThan(page.indexOf('The workers by name'))
+    expect(page).toContain('an agreement with the union, a yes of the labour inspectorate, or the written opinion of your adviser')
+    // It promises no more than it does: the letter and the paper are asked either way.
+    expect(page).toContain('the letter to the workers and the paper on work data are needed too')
+    expect(page).toMatch(/href="[^"]*\/admin\?show=points"/)
+    expect(page).not.toMatch(/Bundle codes|Standard bundle size|role="radiogroup"|<select/)
+    // Outside Italy the law's three answers are not asked, only the day of the letter.
+    expect(alone('abroad-no-letter')).not.toContain('union')
+    for (const locale of LOCALES) for (const id of ['default-no-basis', 'abroad-no-letter', 'station', 'worker-basis', 'supervisor']) expect(alone(id, locale), `${id} ${locale}`).not.toMatch(LEFT_KEY)
+  })
+
+  it('answered already: it says which, and leads back to the list; who may not choose presses nothing', () => {
+    expect(alone('station')).toContain('The floor writes the station only, no names.')
+    expect(alone('worker-basis')).toContain('The floor writes the names of the workers.')
+    expect(alone('station')).toContain('Back to the list')
+    expect(alone('supervisor')).not.toContain('Choose again')
+  })
+
+  it('the press is the narrowing of the rules: no code, no reason, and no name from then on', () => {
+    const bare = rules({ legalBasis: null, isDefault: true, version: null })
+    const station = { ...draftOf(bare), subject: 'STATION' as const }
+    const plan = planOf(bare, station)
+    expect(plan).toMatchObject({ action: 'scanSubject', held: null, stepUp: false })
+    expect(subjectBody(bare, station, plan)).toEqual({ scanSubject: 'STATION' })
+  })
+
+  it('on the page itself the station stands first, and the whole page is there', () => {
+    const page = draw(cases['default-no-basis'])
+    expect(page.indexOf('Name the station only')).toBeLessThan(page.indexOf('Name the signed-in worker'))
+    expect(page).toContain('Standard bundle size')
+  })
+})
 
 describe('Floor rules (SCR-074): the monitoring switch', () => {
   it('narrowing never asks a code, only the confirm; nothing changed applies nothing', () => {

@@ -47,7 +47,9 @@ import {
   writeOf,
   writeTarget,
 } from './model'
+import { ShowOneCard } from '../../../lib/one-card/OneCard'
 import { paperHtml } from './print-paper'
+import { PAPER_CARD } from './view/PrivacyView'
 import { depthDutyStates } from './requests/DepthDuties'
 
 // The windows draw in the page's body: here in place, so their words can be read.
@@ -263,6 +265,41 @@ function render(model: unknown, locale: (typeof LOCALES)[number]): string {
   return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model }))).replace(/<!-- -->/g, '')
 }
 const draw = (id: string, locale: (typeof LOCALES)[number] = 'en') => render(designScreen.cases.find((item) => item.id === id)!.model, locale)
+
+describe('the paper on work data, asked alone ("Get the factory ready")', () => {
+  const alone = (id: string, locale: (typeof LOCALES)[number] = 'en') => {
+    const View = designScreen.view as ComponentType<{ model: unknown }>
+    const { model } = designScreen.cases.find((item) => item.id === id)!
+    return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'factory-setup']) }, createElement(ShowOneCard, { card: PAPER_CARD, children: createElement(View, { model }) }))).replace(/<!-- -->/g, '')
+  }
+
+  it('first: what it is, print, sign, upload, later; no other duty, no list, no number of a law', () => {
+    const page = alone('paper-first')
+    const order = ['Paper on work data', 'Print to sign', 'Sign it', 'Upload the signed one', 'Later, back to the list'].map((words) => page.indexOf(words))
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(order[0]).toBeGreaterThan(0)
+    expect(page).not.toMatch(/Do it|Record of processing|Public privacy notice|New notice version|GDPR|DPIA/)
+    // It stays a sample that an adviser reads, and the page says what waits for it.
+    expect(page).toContain('let your adviser read it before you sign')
+    expect(page).toContain('no garment label prints')
+    // Who signed and when is asked once there is a paper.
+    expect(page).not.toContain('Keep the signed paper')
+    expect(page.match(/href="[^"]*\/admin\?show=points"/g)).toHaveLength(2)
+  })
+
+  it('uploaded: who signed it, when, and one press keeps it; kept: it says so and leads back', () => {
+    const uploaded = alone('paper-uploaded')
+    expect(uploaded.match(/<button[^>]*>(?:(?!<\/button>).)*Keep the signed paper/)?.[0]).not.toContain('aria-disabled="true"')
+    expect(alone('owner')).toMatch(/The signed paper is here: [^<]+/)
+    expect(alone('owner')).not.toContain('Upload the signed one')
+    for (const locale of LOCALES) for (const id of ['paper-first', 'paper-uploaded', 'owner', 'read-only']) expect(alone(id, locale), `${id} ${locale}`).not.toMatch(/\b(?:workPaper|dpia|held|point|act)\.[a-zA-Z]+/)
+  })
+
+  it('who may not keep it uploads nothing, and the page itself is as it was', () => {
+    expect(alone('read-only').includes('type="file"')).toBe(false)
+    expect(draw('empty')).toContain('Record of processing')
+  })
+})
 
 describe('SCR-086 draws every case in both languages with no key left on screen', () => {
   it('has every state and role case', () => {

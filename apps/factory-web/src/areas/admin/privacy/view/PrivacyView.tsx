@@ -11,7 +11,9 @@ import { formatDate, formatDateTime, formatTime } from '../../../../lib/i18n/for
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
+import { useOneCard } from '../../../../lib/one-card/OneCard'
 import { WithMessages } from '../../../../record-panels/i18n'
+import { WorkPaper } from './WorkPaper'
 import { useKeysHelp } from '../../kit/list'
 import type { Activity, CompanyOverview, Dpia, Notice, NoticeKind } from '../api'
 import {
@@ -108,6 +110,9 @@ export function PrivacyView({ model, actions, slots }: { model: PrivacyViewModel
   )
 }
 
+/** The paper on work data alone (`?card=paper`). */
+export const PAPER_CARD = 'paper'
+
 const DUTY_ICON = { done: CheckCircle2, needs: CircleAlert, review: Clock } as const
 const DUTY_TONE = { done: 'success', needs: 'warning', review: 'info' } as const
 export const STATUS_TONE = { DRAFT: 'info', PUBLISHED: 'success', SUPERSEDED: 'neutral', STORED: 'success', ACTIVE: 'success', ARCHIVED: 'neutral' } as const
@@ -123,7 +128,8 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   const place = { locale, timeZone: model.timeZone }
   const say = (phrase: Phrase | null | undefined) => (phrase ? t(phrase.key, phrase.params) : null)
   // A link to one of the lists (All settings: "Paper on work data") lands on that list, once.
-  const toLists = model.toLists === true && model.overview.value !== null
+  const paper = useOneCard() === PAPER_CARD
+  const toLists = model.toLists === true && model.overview.value !== null && !paper
   useEffect(() => {
     if (toLists) return landOnLists()
   }, [toLists])
@@ -131,7 +137,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      if (event.metaKey || event.ctrlKey || event.altKey || model.dialog || model.stepUp.open) return
+      if (paper || event.metaKey || event.ctrlKey || event.altKey || model.dialog || model.stepUp.open) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"]') || target.isContentEditable)) return
       const index = views.findIndex((_, at) => String(at + 1) === event.key)
       if (index >= 0) {
@@ -155,6 +161,27 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
       </div>
     )
   }
+
+  const stepUp = (
+    <StepUpModal
+      open={model.stepUp.open}
+      title={t('pv.stepUp.title')}
+      sentence={t(model.stepUp.sentence)}
+      busy={model.stepUp.busy}
+      error={model.stepUp.problem ? admin(model.stepUp.problem) : null}
+      confirmLabel={t('pv.stepUp.confirm')}
+      onSubmit={(code) => actions?.onStepUpSubmit?.(code)}
+      onClose={() => actions?.onStepUpClose?.()}
+    />
+  )
+  // "Get the factory ready": only the paper on work data, no other duty.
+  if (paper)
+    return (
+      <div className="fw-pv">
+        <WorkPaper model={model} actions={actions} />
+        {stepUp}
+      </div>
+    )
 
   const companies = model.overview.value ?? []
   const overview = companies.find((entry) => entry.company.id === model.companyId) ?? null
@@ -278,16 +305,7 @@ function Privacy({ model, actions, slots }: { model: PrivacyViewModel; actions?:
         </>
       )}
       <PrivacyDialogs model={model} actions={actions} />
-      <StepUpModal
-        open={model.stepUp.open}
-        title={t('pv.stepUp.title')}
-        sentence={t(model.stepUp.sentence)}
-        busy={model.stepUp.busy}
-        error={model.stepUp.problem ? admin(model.stepUp.problem) : null}
-        confirmLabel={t('pv.stepUp.confirm')}
-        onSubmit={(code) => actions?.onStepUpSubmit?.(code)}
-        onClose={() => actions?.onStepUpClose?.()}
-      />
+      {stepUp}
     </div>
   )
 }
@@ -738,16 +756,16 @@ function DpiaView({ model, actions }: { model: PrivacyViewModel; actions?: Priva
 }
 
 /** The signed PDF (one file; the dropzone's own words are the DS's). */
-function DpiaDrop({ busy, replace, onFile }: { busy: boolean; replace: boolean; onFile: (file: File) => void }) {
+export function DpiaDrop({ busy, replace, hint, onFile }: { busy: boolean; replace: boolean; hint?: string | undefined; onFile: (file: File) => void }) {
   const t = useT('privacy')
   return (
     <div className="fw-pv-drop">
-      <FileDropzone accept=".pdf" maxBytes={20 * 1024 * 1024} disabled={busy} hint={t(replace ? 'pv.dpia.replacePdf' : 'pv.dpia.dropPdf')} onFiles={(files) => files[0] && onFile(files[0])} />
+      <FileDropzone accept=".pdf" maxBytes={20 * 1024 * 1024} disabled={busy} hint={hint ?? t(replace ? 'pv.dpia.replacePdf' : 'pv.dpia.dropPdf')} onFiles={(files) => files[0] && onFile(files[0])} />
     </div>
   )
 }
 
-function DpiaForm({ model, actions }: { model: PrivacyViewModel; actions?: PrivacyActions }) {
+export function DpiaForm({ model, actions }: { model: PrivacyViewModel; actions?: PrivacyActions }) {
   const t = useT('privacy')
   const locale = useLocale()
   const editable = model.can.manage

@@ -247,6 +247,26 @@
       "language": "Language signed",
       "record": "Record the signed copy"
     },
+    "workPaper": {
+      "title": "Paper on work data",
+      "line": "The law wants one signed paper that says which data on work the app keeps, why, and how they are protected. The text is written already.",
+      "step1": "1. Print it",
+      "sample": "It is a sample. Fill in the lines, and let your adviser read it before you sign.",
+      "print": "Print to sign",
+      "step2": "2. Sign it",
+      "sign": "By hand, with your name and the date.",
+      "step3": "3. Upload the signed one",
+      "drop": "The signed paper, as a PDF",
+      "uploaded": "The signed paper is uploaded",
+      "notYours": "Who looks after privacy puts the signed paper here.",
+      "keep": "Keep the signed paper",
+      "later": "Later, back to the list",
+      "until": "Until the signed paper is here, the floor reports no work and no cut, and no garment label prints.",
+      "here": "The signed paper is here: {name}, {date}",
+      "review": "You look at it again on {date}.",
+      "back": "Back to the list",
+      "again": "Try again"
+    },
     "newNotice": {
       "title": "New notice version",
       "kind": "Which notice",
