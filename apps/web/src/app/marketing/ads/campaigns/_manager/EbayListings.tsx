@@ -117,7 +117,7 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
     type D = Draw<Row>
     const sumOf = (r: Row, f: (l: EbayListing) => number) => (r.kind === 'listing' ? f(r.listing) : r.kind === 'listing-group' ? r.group.listings.reduce((a, l) => a + f(l), 0) : null), cur = (r: Row) => (r.kind === 'listing' ? r.listing.currency : r.kind === 'listing-group' ? r.group.listings[0]!.currency : r.kind === 'total' ? r.currency : 'EUR')
     const col = (id: string, head: string, width: number, value: (r: Row) => string | number | null, draw: D, o: { right?: boolean; sort?: string; hide?: boolean; flex?: boolean; hint?: string; pin?: 'right' } = {}): Col => ({
-      colId: id, headerName: head, headerTooltip: o.hint, hide: o.hide, ...(o.flex ? { flex: 1, minWidth: width } : { width }), ...(o.pin ? { pinned: o.pin } : {}), valueGetter: (p) => (p.data ? value(p.data) : null), cellRenderer: phone ? reactCell(draw) : domCell(draw), ...(o.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
+      colId: id, headerName: head, headerTooltip: o.hint, hide: o.hide, ...(o.flex ? { flex: 1, minWidth: width } : { width }), ...(o.pin ? { pinned: o.pin } : {}), valueGetter: (p) => (!p.data ? null : phone && id === 'name' ? p.data.name : value(p.data)), cellRenderer: phone ? reactCell(draw) : domCell(draw), ...(o.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
       suppressHeaderMenuButton: true, sortable: !!o.sort, comparator: () => 0, sortingOrder: ['desc', 'asc'], sort: o.sort && o.sort === sort.sort ? sort.dir : null, context: { sort: o.sort },
     })
     const n = (id: string, head: string, width: number, f: (l: EbayListing) => number, show: (v: number, c: string | null) => string, key: 'spendCents' | 'salesCents' | 'orders' | 'clicks' | 'views', o: { hide?: boolean } = {}) => col(id, head, width, (r) => (r.kind === 'total' ? r.numbers[key] : sumOf(r, f)), (r) => { const v = r.kind === 'total' ? r.numbers[key] : sumOf(r, f); return v == null ? null : h(r.kind === 'listing' ? 'span' : 'b', 'am-num', show(v, cur(r))) }, { right: true, sort: id, ...o })
@@ -127,6 +127,7 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
       if (r.kind === 'listing-more') return attrs(h('span', 'am-tree', button('am-link am-small', 'wide', undefined, r.name)), { 'data-depth': '1' })
       if (r.kind !== 'listing') return null
       const l = r.listing, many = r.group.listings.length > 1
+      if (phone) return h('span', 'am-prod', thumb(l.imageUrl), h('span', '', h('b', '', l.label === 'Listing' || !many ? r.group.name : l.label), h('em', '', `${adsMarketName(l.market)} · ${l.itemId}`)))
       const words = h('span', 'am-two', h('span', 'am-lv', h('b', '', many ? l.label : r.group.name), many && r.group.best?.key === l.key ? tag('positive', 'Sells best') : many && l.main ? tag('neutral', 'Main') : null), attrs(h('em', '', `${many ? '' : `${adsMarketName(l.market)} · `}${l.itemId}${many && l.label === l.title ? '' : ` · ${l.title}`}`), { title: l.title }))
       return attrs(h('span', 'am-tree', many ? null : thumb(l.imageUrl), words), { 'data-depth': many ? '1' : '0' })
     }

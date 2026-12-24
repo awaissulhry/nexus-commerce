@@ -224,7 +224,7 @@ button.am-edit:hover { background: var(--nds-primary-soft); }
 .am-money .t { display: flex; flex-direction: column; justify-content: center; padding: 0 var(--nds-space-10); font-variant-numeric: tabular-nums; }
 .am-money .sum { border-top: 1px solid var(--nds-border); padding-top: var(--nds-space-8); }
 @media (max-width: 760px) {
-  .am-money { grid-template-columns: 74px repeat(var(--n, 4), minmax(64px, 1fr)) 78px; }
+  .am-money { grid-template-columns: 64px repeat(var(--n, 4), minmax(74px, 1fr)) 74px; }
   .am-money .c { padding: var(--nds-space-6); }
   .am-money .c em { display: none; }
   .am-money .h, .am-money .t { padding-inline: var(--nds-space-4); }
@@ -325,6 +325,8 @@ button.am-x:hover { background: var(--nds-surface-hover); color: var(--nds-text-
   .am-phone .am-cell { width: auto; height: auto; }
   .am-phone .am-edit { width: auto; margin: 0; padding: 0; }
   .am-omni, .am-phone { min-width: 0; }
+  .am-phone .nds-cardlist-search { flex: 1; min-width: 0; }
+  .am-phone .nds-cardlist-search > *, .am-phone .nds-cardlist-search input { width: 100%; min-width: 0; }
   .am-card > .hd .t { min-width: 0; flex-basis: 100%; }
   .am-door { grid-template-columns: 22px minmax(0, 1fr); }
   .am-door > :last-child { grid-column: 2; justify-self: start; }

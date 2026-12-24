@@ -47,7 +47,8 @@ function build(list: readonly ColumnIn[], phone: boolean, sort: { sort: AdsManag
   return list.map((c) => ({
     colId: c.id, headerName: c.head, headerTooltip: c.hint, hide: c.hide,
     ...(c.flex ? { flex: 1, minWidth: c.width } : { width: c.width }), ...(c.pin ? { pinned: c.pin } : {}),
-    valueGetter: (p) => (p.data ? c.value(p.data) : null), cellRenderer: phone ? reactCell(c.draw) : domCell(c.draw),
+    // On a card the name is the title, in words; in the list its value also says when the cell must be drawn again.
+    valueGetter: (p) => (!p.data ? null : phone && c.id === 'name' ? keywordWords(p.data.name) : c.value(p.data)), cellRenderer: phone ? reactCell(c.draw) : domCell(c.draw),
     ...(c.right ? { type: 'rightAligned', cellClass: 'nds-ag-cell am-r' } : { cellClass: 'nds-ag-cell' }),
     suppressHeaderMenuButton: true, sortable: !!c.sort, comparator: () => 0, sortingOrder: c.sort === 'name' ? ['asc', 'desc'] : ['desc', 'asc'],
     sort: c.sort && c.sort === sort.sort ? sort.dir : null, context: { sort: c.sort },
