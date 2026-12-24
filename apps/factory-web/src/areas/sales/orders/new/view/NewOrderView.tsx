@@ -5,11 +5,10 @@ import { useEffect } from 'react'
 import Link from 'next/link'
 import { FileX } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, RecordLayout } from '@nexus/ui/components'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react' // F-CP-113
 import { DetailHeader } from '@nexus/ui/patterns'
 import { Button, Pill, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { DateField, Textarea, Timeline } from '../../../../../lib/i18n/ds-parts'
-import { DetailModal, Modal } from '../../../../../lib/i18n/ds-parts' // F-CP-113: the window and the Discard question
+import { Modal } from '../../../../../lib/i18n/ds-parts' // the Discard question
 import { formatDate } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
@@ -32,27 +31,17 @@ import '../../orders.css'
  * API as it is typed — net, VAT, gross, the deposit and the payment schedule the order will get, the problems in words.
  * Nothing is written before Confirm order; this tab keeps the lines if it is reloaded.
  * F-CP-146: a person without the price grain reads "Priced from <customer>'s price list" above the lines and sends no price.
- * F-CP-113: two frames of the ONE view — the page (its band) and the window (NewOrderWindow: a DS DetailModal over the customer page,
- * the band's title, facts and buttons in its header); every part is the same. Discard asks first when something is typed.
+ * Discard asks first when something is typed.
  */
 export function NewOrderView({ model, actions }: { model: NewOrderModel; actions?: NewOrderActions }) {
   return (
     <WithMessages namespaces={['orders', 'sales', 'lists']}>
-      <NewOrder model={model} actions={actions} frame="page" />
+      <NewOrder model={model} actions={actions} />
     </WithMessages>
   )
 }
 
-/** F-CP-113: the same New order in a large centred window (the customer page's door); × / Esc closes it, the typed lines kept. */
-export function NewOrderWindow({ model, actions }: { model: NewOrderModel; actions?: NewOrderActions }) {
-  return (
-    <WithMessages namespaces={['orders', 'sales', 'lists']}>
-      <NewOrder model={model} actions={actions} frame="window" />
-    </WithMessages>
-  )
-}
-
-function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: NewOrderActions; frame: 'page' | 'window' }) {
+function NewOrder({ model, actions }: { model: NewOrderModel; actions?: NewOrderActions }) {
   const t = useT('orders')
   const locale = useLocale()
   const listHref = `${model.prefix}/sales/orders`
@@ -65,9 +54,8 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
   const { nets, prices } = previewByKey(model.draft, model.preview.value)
   const pieces = model.draft.lines.reduce((sum, line) => sum + piecesOf(line), 0)
 
-  // ⌘↵ confirms (not inside a dialog); leaving with lines typed asks first. F-CP-113: the window listens on its own body.
+  // ⌘↵ confirms (not inside a dialog); leaving with lines typed asks first.
   useEffect(() => {
-    if (frame === 'window') return
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return
       if ((event.target as HTMLElement | null)?.closest('[role="dialog"]')) return
@@ -89,18 +77,6 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
 
   if (!model.header || model.party.status !== 'ready') {
     const state = !model.header ? 'missing' : model.party.status
-    // F-CP-113: the window reads its customer in its own body (Reading… / the problem and Try again).
-    if (frame === 'window')
-      return (
-        <DetailModal
-          open
-          onClose={() => actions?.onClose?.()}
-          title={t('newOrder.pageTitle')}
-          loading={state === 'loading'}
-          error={model.party.status === 'error' ? t(model.party.problem) : state === 'missing' ? t('newOrder.state.missing.title') : undefined}
-          onRetry={model.party.status === 'error' ? () => actions?.onRetry?.() : undefined}
-        />
-      )
     return (
       <div className="fw-so">
         <div className="fw-so-band">
@@ -150,7 +126,7 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
   const noTax = priced?.taxMode === null // no tax details yet: VAT is added later
   const contact = party?.contacts.find((entry) => entry.id === model.header?.contactId) ?? null
 
-  // ---- F-CP-113: the band's parts, drawn by the page's band or the window's header ----
+  // ---- the band's parts ----
   const buttons = (
     <span className="fw-so-actions">
       <Button size="sm" onClick={() => actions?.onDiscard?.()} heldReason={made ? t('newOrder.held.made') : model.busy ? t('held.busy') : null}>
@@ -322,26 +298,6 @@ function NewOrder({ model, actions, frame }: { model: NewOrderModel; actions?: N
       />
     </>
   )
-  if (frame === 'window') {
-    // ⌘↵ confirms from anywhere in the window (not from a dialog above it: the options window, the Discard question).
-    const onKey = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return
-      if ((event.target as HTMLElement | null)?.closest('[role="dialog"]') !== event.currentTarget.closest('[role="dialog"]')) return
-      event.preventDefault()
-      if (!heldText) actions?.onConfirm?.()
-    }
-    return (
-      <>
-        <DetailModal open onClose={() => actions?.onClose?.()} title={title} meta={facts} actions={buttons}>
-          <div className="fw-so" onKeyDown={onKey}>
-            {body}
-          </div>
-        </DetailModal>
-        {ask}
-        {anyway}
-      </>
-    )
-  }
   return (
     <div className="fw-so">
       <div className="fw-so-band">

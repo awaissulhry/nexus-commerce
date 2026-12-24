@@ -90,7 +90,7 @@ describe('owr-s2-ov2a: the typed New order — S4’s BELOW_MINIMUM / A20 never 
     expect(confirmHeld({ can: canOf('sales'), draft, preview: preview([{ path: 'override/BELOW_MINIMUM', message: 'x' }, { path: 'body/lines/0/unitPrice', message: 'Type its price.' }]), today: TODAY, busy: false })?.key).toBe('newOrder.held.problems')
     expect(confirmHeld({ can: canOf('sales'), draft, preview: preview([]), today: TODAY, busy: false })?.key).toBe('newOrder.held.problems')
   })
-  it('the editor opens the window on the 409, sends the same order with the reason and a new key; both frames draw it', () => {
+  it('the editor opens the window on the 409, sends the same order with the reason and a new key; the page draws it', () => {
     const editor = read('./new/NewOrderEditor.tsx')
     expect(editor).toContain('const warnings = overrideWarningsOf(error)')
     expect(editor).toContain('if (override) confirmKey.current = newIdempotencyKey()')
@@ -98,7 +98,7 @@ describe('owr-s2-ov2a: the typed New order — S4’s BELOW_MINIMUM / A20 never 
     expect(editor).toContain('onConfirmAnyway: (override) => void confirm(override)')
     const view = read('./new/view/NewOrderView.tsx')
     expect(view).toContain("act={{ words: t('newOrder.confirm'), run: (override) => actions?.onConfirmAnyway?.(override), busy: model.busy }}")
-    expect(view.match(/\{anyway\}/g)).toHaveLength(2)
+    expect(view.match(/\{anyway\}/g)).toHaveLength(1)
     expect(read('./api.ts')).toContain('override?: OverrideInput\n}')
   })
 })

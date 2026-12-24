@@ -55,8 +55,6 @@ export interface NewOrderDialogModel {
   incomingHref?: string | null
   /** F-CP-146 (money wall D1-c): false — the person sees no price: the window says the lines take the customer's price list. */
   price?: boolean
-  /** F-CP-104: the host holds the customer (the customer page): it is picked on open and the window offers no Change. */
-  partyLocked?: boolean
 }
 // B-TH-230
 import type { UnreadMap } from '../../../../lib/last-message-cell/model'

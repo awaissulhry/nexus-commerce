@@ -12,7 +12,7 @@ import { NewLineOptions } from '../../_shared/options-entry/NewLineOptions'
 import { abilitiesOf, readProblem, romeToday, writeProblem } from '../model'
 import { COMPOSER_EMPTY } from '../record/record-model'
 import { draftKey, EMPTY_DRAFT, manualBody, parseDraft, sentLines, typedSomething, type NewOrderDraft, type NewOrderHeader, type NewOrderModel } from './new-model'
-import { NewOrderView, NewOrderWindow } from './view/NewOrderView'
+import { NewOrderView } from './view/NewOrderView'
 // B-TH-231: the customer's files, held in the page and attached to the new order right after Confirm.
 import { completeUpload, requestUpload } from '../../../../record-panels/api'
 import { putToStore, sha256Hex } from '../../../../record-panels/store'
@@ -22,32 +22,23 @@ import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 
 /**
- * F-CP-113 (customer page plan C2a; review A2, lead pick "one editor, a large centred window"): the typed New order's ONE editor —
- * the container that was the page's body (B-W2a-50), moved out of its page shell, never copied. Two doors mount it:
- *   page     `/w/<company>/sales/orders/new?company=&party=&contact=&ref=` (Sales › Orders' New order window → Add the lines): the
- *            header comes from the address, Discard goes back to the list, a made order opens
- *   window   the customer page: the same editor in a large centred window (DS DetailModal) over the Work tab, the header given by
- *            the New order window; it writes no address; Discard and a made order close it, × closes it keeping the typed lines
- * It reads the customer and the number the order will get, holds the typed lines (this tab's session storage keeps them over a
- * reload and a closed window), asks the API's price preview a moment after each change (nothing written), and on "Confirm order"
- * makes the order in one command (POST /sales/orders/manual, one Idempotency-Key per confirm). Discard asks first when something
- * is typed.
+ * The typed New order's ONE editor, mounted by its page `/w/<company>/sales/orders/new?company=&party=&contact=&ref=`: the header comes from the
+ * address, Discard goes back to the list, a made order opens. It reads the customer and the number the order will get, holds the typed lines (this
+ * tab's session storage keeps them over a reload), asks the API's price preview a moment after each change (nothing written), and on "Confirm order"
+ * makes the order in one command (POST /sales/orders/manual, one Idempotency-Key per confirm). Discard asks first when something is typed.
  */
 
 export interface NewOrderEditorProps {
   /** `/w/<company>`. */
   readonly prefix: string
-  /** The New order window's answers (company, customer, contact, PO); null: none chosen (the page's address lacks them). */
+  /** Company, customer, contact and PO; null: none chosen (the page's address lacks them). */
   readonly header: NewOrderHeader | null
-  readonly frame: 'page' | 'window'
-  /** Discard done (the draft is gone): the page goes back to its list, the window closes. */
+  /** Discard done (the draft is gone): the page goes back to its list. */
   readonly onDiscarded: () => void
-  /** The order is made and its files attached: the page opens it, the window closes on it. */
+  /** The order is made and its files attached: the page opens it. */
   readonly onMade: (order: { readonly id: string; readonly number: string; readonly href: string }) => void
   /** "Open the order" after some files did not attach. */
   readonly onOpen: (href: string) => void
-  /** The window only: closed without discarding (the typed lines stay in this tab). */
-  readonly onClose?: () => void
 }
 
 export function NewOrderEditor(props: NewOrderEditorProps) {
@@ -76,7 +67,7 @@ const store = {
   },
 }
 
-function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }: NewOrderEditorProps) {
+function Editor({ prefix, header, onDiscarded, onMade, onOpen }: NewOrderEditorProps) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const can = useMemo(() => abilitiesOf(session.permissions), [session.permissions])
@@ -255,10 +246,9 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
     setDiscardAsk(false)
     onDiscarded()
   }
-  const View = frame === 'window' ? NewOrderWindow : NewOrderView
 
   return (
-    <View
+    <NewOrderView
       model={model}
       actions={{
         onCells: (styleId, next) => {
@@ -325,7 +315,6 @@ function Editor({ prefix, header, frame, onDiscarded, onMade, onOpen, onClose }:
         onDiscard: () => (typedSomething(draft) ? setDiscardAsk(true) : discard()), // F-CP-113
         onDiscardConfirm: discard, // F-CP-113
         onDiscardCancel: () => setDiscardAsk(false), // F-CP-113
-        ...(onClose ? { onClose } : {}), // F-CP-113: the window closes, the typed lines stay in this tab
         onRetry: () => {
           if (party.status !== 'ready') loadHeader()
           else runPreview()

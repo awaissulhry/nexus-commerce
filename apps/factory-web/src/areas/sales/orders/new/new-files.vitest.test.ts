@@ -153,7 +153,7 @@ describe('F-CP-146: the New order sends no price key without the price grain', (
     const window = readFileSync(new URL('../list/view/NewOrderDialog.tsx', import.meta.url), 'utf8')
     expect(window).toContain("model.price === false && <p className=\"fw-so-hint\">{t('priced.fromList'")
     const sheet = readFileSync(new URL('../list/use-orders-sheet.ts', import.meta.url), 'utf8')
-    expect(sheet.match(/emptyNew\([^\n]*can\.price/g)?.length).toBe(2)
+    expect(sheet.match(/emptyNew\([^\n]*can\.price/g)?.length).toBe(1)
   })
 
   it('the page says "Priced from <customer>\'s price list" to a person without prices, never to the Owner', () => {
@@ -197,8 +197,7 @@ describe('F-CP-146: the New order sends no price key without the price grain', (
 
 // ---- F-CP-113 (customer page plan C2a; review A2, lead pick "one editor, a large centred window"): ONE lines editor, two doors ------
 // The New order page's container moved out of its page shell into NewOrderEditor (never copied): /sales/orders/new mounts it as a
-// page (the header from the address), the customer page as a large centred window (the header from the New order window, no
-// address of its own). Discard asks first when something is typed; Confirm is held without orders.manage, as on the page.
+// page (the header from the address). Discard asks first when something is typed; Confirm is held without orders.manage, as on the page.
 // The customer's page makes the customer's draft now (customers/record/use-start-order.ts) and mounts no editor of its own.
 describe('F-CP-113: one New order editor, mounted by its page', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
@@ -206,16 +205,14 @@ describe('F-CP-113: one New order editor, mounted by its page', () => {
   it('the page mounts the NewOrderEditor; the order is made in one place only (no copy)', () => {
     const page = read('./NewOrderPage.tsx')
     expect(page).toContain('<NewOrderEditor')
-    expect(page).toContain('frame="page"')
     expect(page).not.toContain('createManualOrder')
     const work = read('../../customers/record/view/WorkTab.tsx')
     expect(work).not.toContain('NewOrderEditor')
     const editor = read('./NewOrderEditor.tsx')
     expect(editor.match(/createManualOrder\(/g)?.length).toBe(1)
-    expect(editor).toContain("const View = frame === 'window' ? NewOrderWindow : NewOrderView")
   })
 
-  it('the editor writes no address and moves no page: its door decides (the page: its list or the order; the window: closes)', () => {
+  it('the editor writes no address and moves no page: its door decides (its list, or the order)', () => {
     const editor = read('./NewOrderEditor.tsx')
     expect(editor).not.toMatch(/useRouter|useSearchParams|usePathname|router\.|writeSearch/)
     const page = read('./NewOrderPage.tsx')
@@ -237,19 +234,17 @@ describe('F-CP-113: one New order editor, mounted by its page', () => {
     expect(view).toContain('onClick={() => actions?.onDiscardConfirm?.()}')
   })
 
-  it('Confirm is held without orders.manage in the window as on the page (the same rule)', () => {
+  it('Confirm is held without orders.manage', () => {
     const ready = { phase: 'ready' as const, value: null, problem: null }
     expect(confirmHeld({ can: { ...canOf('sales'), manage: false }, draft: { lines: [], requestedDate: '', promiseDate: '', internalNote: '' }, preview: ready, today: '2026-10-29', busy: false })?.key).toBe('held.noManage')
   })
 
-  it('the page frame still draws its band and the same body (the window draws the body in a DetailModal)', () => {
+  it('the page draws its band and its body', () => {
     const model: NewOrderModel = { prefix: '/w/DEMO', can: canOf('owner'), today: '2026-10-29', header: { companyId: COMPANY, partyId: PARTY.id, contactId: '', customerRef: 'PO-1' }, party: { status: 'ready', value: PARTY }, number: 'SO-2026-0089', draft: { lines: [], requestedDate: '', promiseDate: '', internalNote: '' }, styles: {}, composer: COMPOSER_EMPTY, preview: { phase: 'idle', value: null, problem: null }, busy: false, problem: null }
     const text = textOf(render(createElement(NewOrderView, { model })))
     expect(text).toContain('Confirm order')
     expect(text).toContain('Discard')
     expect(text).toContain(PARTY.legalName)
-    const view = read('./view/NewOrderView.tsx')
-    expect(view).toContain('<DetailModal open onClose={() => actions?.onClose?.()} title={title} meta={facts} actions={buttons}>')
   })
 
   it('the words in both languages', () => {
@@ -257,7 +252,6 @@ describe('F-CP-113: one New order editor, mounted by its page', () => {
       const t = createTranslator(locale, messagesFor(locale, ['orders']).orders!)
       for (const key of ['newOrder.discardAsk.title', 'newOrder.discardAsk.keep']) expect(t(key), `${locale} ${key}`).not.toBe(key)
       expect(t('newOrder.discardAsk.body', { lines: 2 }), locale).toContain('2')
-      expect(t('newOrder.window.made', { number: 'SO-2026-0089' }), locale).toContain('SO-2026-0089')
     }
   })
 })

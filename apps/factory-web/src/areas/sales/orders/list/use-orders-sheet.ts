@@ -21,7 +21,6 @@ import { getProfile } from '../../mtm/api' // F-SA-222: the rider chip's name
 import { abilitiesOf, brandFromAddress, cfFromAddress, companyFromAddress, laneQuery, sortFromAddress, layoutFromAddress, listAddress, listTouches, partyFromAddress, readProblem, romeToday, rowsFromAddress, rowsQuery, type Lane, type Layout, type Narrowing, type RowView } from '../model'
 import type { OrderSort } from '../api' // B-TH-057
 import { newOrderAddress } from '../new/new-model'
-import type { NewOrderHeader } from '../new/new-model' // F-CP-113: the lines editor's header, handed to a host's window
 import type { NewOrderDialogModel, OrdersListActions, OrdersListModel } from './list-model'
 import { useListMargins } from './margin/use-list-margins'
 // ---- B-W2b-323 (orders in depth on screen) ----
@@ -91,7 +90,6 @@ import { useOrderCommandMany } from './commands/use-order-command-many' // F-CP-
  *   onRowClick a row's click (default: the order opens; ⌘ / Ctrl: a new tab); the customer page docks the order instead
  *   clearTo    F-CP-102: the host's default rows view — where Clear all (and a view chip's ✕) goes back to, and what the "Showing: …"
  *              line compares with (default 'open': Sales › Orders; the customer page passes 'all')
- *   onAddLines F-CP-113: "Add the lines" opens the host's own lines window (the customer page) instead of the editor's page
  *
  * A host's default view is written into the address by the host on entry (not an option here); the column preset is the built-in
  * view's columns.
@@ -115,11 +113,6 @@ export interface OrdersSheetHost {
   readonly onRowClick?: (row: OrderRow, newTab: boolean) => void
   /** F-CP-102: the host's default rows view (Clear all goes back to it; the "Showing: …" line compares with it); default 'open'. */
   readonly clearTo?: RowView
-  /**
-   * F-CP-113: "Add the lines" on this host — the New order window closes and the host opens the ONE lines editor itself (the customer
-   * page: a large centred window, no page hop, no address term); absent: the editor's page `/sales/orders/new?…`.
-   */
-  readonly onAddLines?: (header: NewOrderHeader) => void
   // ---- cw fx5 (the walk fix wave) ----
   /**
    * Walk W-8: the locked customer's DISPLAY name, as the host's page names it (the record's name the band uses). Every word of the
@@ -273,7 +266,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   const [receipt, setReceipt] = useState<{ words: Words; at: number } | null>(null)
   const readId = useRef(0)
   const companyId = session.company?.id ?? session.companies[0]?.id ?? ''
-  const [newOrder, setNewOrder] = useState<NewOrderDialogModel | null>(params?.get('new') === '1' && can.manage ? emptyNew(session.companies, companyId, incomingOf(prefix, session.permissions), can.price /* F-CP-146 */, !!host.locked?.party /* F-CP-104 */) : null)
+  const [newOrder, setNewOrder] = useState<NewOrderDialogModel | null>(params?.get('new') === '1' && can.manage && !host.locked?.party ? emptyNew(session.companies, companyId, incomingOf(prefix, session.permissions), can.price /* F-CP-146 */) : null)
   const searchSeq = useRef(0)
 
   const go = useCallback(
@@ -641,12 +634,11 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   )
   const opened = newOrder !== null
   const openedCompany = newOrder?.companyId ?? ''
-  const openedLocked = !!newOrder?.partyLocked // F-CP-104: a held customer needs no customer search
   useEffect(() => {
     if (!opened) return
-    if (!openedLocked) searchCustomers('', openedCompany)
+    searchCustomers('', openedCompany)
     readNumber(openedCompany)
-  }, [opened, openedCompany, openedLocked, searchCustomers, readNumber])
+  }, [opened, openedCompany, searchCustomers, readNumber])
 
   // B-TH-244: the rows on screen (the grouped view's are its groups' reads).
   const shownItems = grouped ? groupedRows : list.items
@@ -840,8 +832,8 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   // B-TH-293: on one customer's sheet (the one customer filtered) the import is offered that customer's remembered columns.
   const importer = useOrdersImport(api, session, locale === 'en' ? 'en' : 'it', () => void load(), customer)
 
-  // ---- F-SA-271: the customer page's doors, once on arrival — `new=1&party=<id>` opens New order with that customer chosen (the
-  // customer's band primary), `import=1` the import with that customer's remembered columns (its ⋯ "Import orders for <customer>…").
+  // ---- F-SA-271: the customer page's door, once on arrival — `import=1` the import with that customer's remembered columns (its ⋯
+  // "Import orders for <customer>…"). Its "New order" makes the customer's draft itself (customers/record/use-start-order.ts).
   const pickNew = (partyId: string | null) => {
     if (!partyId) {
       setNewOrder((current) => (current ? { ...current, party: null, partyProblem: null, contactId: '' } : current))
@@ -858,7 +850,6 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   useEffect(() => {
     if (arrived.current) return
     arrived.current = true
-    if (params?.get('new') === '1' && party) pickNew(party)
     if (params?.get('import') === '1') importer.open()
     // Once, on arrival.
   }, [])
@@ -1052,20 +1043,14 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     onShowUpdates: () => void load(),
     onOpen: (id) => router.push(`${prefix}/sales/orders/${id}`),
     onDismissNotice: () => setNotice(null),
-    // F-CP-104: on a host that holds the customer (the customer page) the window opens with it picked, and keeps it (no Change).
+    // "New order" opens the ONE draft order's start (the customer above the mail); the customer page has its own (its customer's draft at once).
     onNewOrder: (open) => {
-      // od-w2.3: on the Orders list "New order" opens the ONE draft order's start (the customer above the mail; the typed catalogue
-      // order is one link there, `?new=1`); a host that holds the customer (the customer page) keeps today's window with it picked.
-      if (open && can.manage && !host.locked?.party) {
-        router.push(`${prefix}/sales/orders/new`)
-        return
-      }
-      setNewOrder(open && can.manage ? emptyNew(session.companies, companyId, incomingOf(prefix, session.permissions), can.price /* F-CP-146 */, !!host.locked?.party /* F-CP-104 */) : null)
-      if (open && can.manage && host.locked?.party) pickNew(host.locked.party) // F-CP-104
+      if (open && can.manage) router.push(`${prefix}/sales/orders/new`)
+      else setNewOrder(null)
     },
-    onNewCompany: (company) => setNewOrder((current) => (current ? { ...current, companyId: company, party: current.partyLocked ? current.party : null /* F-CP-104 */, contactId: current.partyLocked ? current.contactId : '' } : current)),
+    onNewCompany: (company) => setNewOrder((current) => (current ? { ...current, companyId: company, party: null, contactId: '' } : current)),
     onNewSearch: (query) => newOrder && searchCustomers(query, newOrder.companyId),
-    onNewPick: pickNew, // F-SA-271: one pick (also the customer page's New order door)
+    onNewPick: pickNew,
     onNewField: (field, value) => setNewOrder((current) => (current ? { ...current, [field]: value } : current)),
     // ---- B-W2b-323 ----
     depth: listDepth.actions,
@@ -1079,20 +1064,14 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
     onWeekRetry: week.retry,
     onNewCreate: () => {
       if (!newOrder?.party) return
-      const header: NewOrderHeader = { companyId: newOrder.companyId, partyId: newOrder.party.id, contactId: newOrder.contactId, customerRef: newOrder.customerRef }
-      // F-CP-113: a host with its own lines window takes the header there (the New order window closes); else the editor's page.
-      if (host.onAddLines) {
-        setNewOrder(null)
-        return host.onAddLines(header)
-      }
-      router.push(newOrderAddress(prefix, header))
+      router.push(newOrderAddress(prefix, { companyId: newOrder.companyId, partyId: newOrder.party.id, contactId: newOrder.contactId, customerRef: newOrder.customerRef }))
     },
   }
   return { model, actions }
 }
 
-function emptyNew(companies: NewOrderDialogModel['companies'], companyId: string, incomingHref: string | null, price: boolean /* F-CP-146 */, partyLocked: boolean /* F-CP-104 */): NewOrderDialogModel {
-  return { companies, companyId, results: null, searchProblem: null, party: null, partyProblem: null, contactId: '', customerRef: '', number: undefined, incomingHref, price, partyLocked }
+function emptyNew(companies: NewOrderDialogModel['companies'], companyId: string, incomingHref: string | null, price: boolean /* F-CP-146 */): NewOrderDialogModel {
+  return { companies, companyId, results: null, searchProblem: null, party: null, partyProblem: null, contactId: '', customerRef: '', number: undefined, incomingHref, price }
 }
 
 /** B-TH-221: New order's one pointer — a written request goes to Incoming's New request, for who may make one there. */

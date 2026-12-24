@@ -29,8 +29,6 @@ function CustomerLacks({ title, codes }: { readonly title: string; readonly code
  * lines" opens the order's Lines on the screen — nothing is written until "Confirm order" there (the API keeps
  * no draft order). ⌘↵ creates; Esc closes. B-TH-221: one line points a written request (a mail, a letter, a call to answer
  * first) to Incoming's New request.
- * F-CP-104 (customer page C2a; review A9: "draft" stays the portal's word): on the customer page the customer is the page's own —
- * read on open, no search and no Change (`partyLocked`).
  */
 export function NewOrderDialog({ model, actions }: { model: NewOrderDialogModel; actions?: OrdersListActions }) {
   const t = useT('orders')
@@ -93,16 +91,7 @@ export function NewOrderDialog({ model, actions }: { model: NewOrderDialogModel;
             </Select>
           </Field>
         )}
-        {!party && model.partyLocked ? (
-          // F-CP-104: the page's own customer, still read (or why it could not be).
-          model.partyProblem ? (
-            <Banner tone="danger" title={t(model.partyProblem)} />
-          ) : (
-            <p className="fw-so-hint" role="status">
-              <Spinner size={14} /> {t('newOrder.reading')}
-            </p>
-          )
-        ) : !party ? (
+        {!party ? (
           <>
             <Field label={t('newOrder.customer')} hint={t('newOrder.customerHint')}>
               <Input
@@ -151,12 +140,9 @@ export function NewOrderDialog({ model, actions }: { model: NewOrderDialogModel;
           <>
             <div className="fw-so-card-head">
               <strong>{party.legalName}</strong>
-              {/* F-CP-104: the customer page holds its customer — no Change there. */}
-              {!model.partyLocked && (
-                <Button size="sm" variant="quiet" onClick={() => actions?.onNewPick?.(null)}>
-                  {t('newOrder.change')}
-                </Button>
-              )}
+              <Button size="sm" variant="quiet" onClick={() => actions?.onNewPick?.(null)}>
+                {t('newOrder.change')}
+              </Button>
             </div>
             <KeyValue
               dense

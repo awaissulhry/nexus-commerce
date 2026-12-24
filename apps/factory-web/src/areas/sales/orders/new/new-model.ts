@@ -206,8 +206,6 @@ export interface NewOrderActions {
   /** F-CP-113: the Discard question's two answers. */
   onDiscardConfirm?: () => void
   onDiscardCancel?: () => void
-  /** F-CP-113: the window's × / Esc — closed, the typed lines kept in this tab. */
-  onClose?: () => void
   onRetry?: () => void
   /** B-TH-231: the fold's own actions. */
   files?: CustomerFilesActions
