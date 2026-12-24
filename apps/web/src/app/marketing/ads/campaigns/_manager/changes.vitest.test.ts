@@ -1,8 +1,10 @@
 /** What a change becomes, what is left out and why, and what the answers of the server mean. Nothing is sent. */
 import { describe, expect, it } from 'vitest'
+import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
 import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
 import { canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Post } from './send'
+import { bidPlan, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
   level: 'campaigns', key: 'amazon:c1', id: 'c1', channel: 'AMAZON', market: 'IT', place: 'amazon-IT', currency: 'EUR', name: 'Boots | IT | Exact', notRead: null, kind: 'sp_manual', status: 'on', shopId: '9', low: null, setBy: null,
@@ -162,5 +164,36 @@ describe('sending', () => {
     const out = await takeBack([{ step: step(line(), 'budget', { budget: { mode: 'set', value: 12 } }), state: 'on_its_way', logId: 'l1' }, { step: step(line(), 'acos', { acos: 18 }), state: 'saved' }], send)
     expect(out.map((o) => o.state)).toEqual(['back', 'back'])
     expect(seen.map((r) => [r.path, r.body?.targetAcos]).sort()).toEqual([['/api/advertising/campaigns/c1/automation', 0.25], ['/api/advertising/changes/l1/undo', undefined]])
+  })
+})
+
+describe('what lies under a campaign', () => {
+  const keyword = (over: Partial<AdsManagerKeywordLine> = {}): AdsManagerKeywordLine => ({
+    level: 'keywords', key: 'amazon:k1', id: 'k1', channel: 'AMAZON', market: 'IT', place: 'amazon-IT', currency: 'EUR', name: 'red boots', notRead: null, kind: 'sp_manual', status: 'on', campaignStatus: 'on', low: null, setBy: null, numbers: line().numbers,
+    access: { mayWrite: 'yes', why: null }, campaign: { id: 'c1', name: 'Boots' }, group: { id: 'g1', name: 'Main' }, match: 'exact', bid: { bidCents: 35 }, keptOff: null, targetAcosPct: null, ...over,
+  })
+  it('a bid that is held low: the normal one is changed, and it is said so', () => {
+    const p = bidPlan(keyword({ bid: { bidCents: 35, lowNowCents: 2 } }), 40)
+    expect(p.state === 'change' && [p.step.now, p.step.next, p.step.note]).toEqual(['€0.35', '€0.40', 'Held low now (€0.02). This is the bid that comes back'])
+  })
+  it('up, down and set, never under what a shop takes', () => expect([nextBid(35, 'up', 10, 'EUR'), nextBid(35, 'down', 99, 'EUR'), nextBid(35, 'set', 0.47, 'EUR')]).toEqual([39, 2, 47]))
+  it('many bids are one request; the answer names each one, also the ones that wait for the person', () => {
+    const steps = ['k1', 'k2', 'k3'].map((id) => { const p = bidPlan(keyword({ id, key: `amazon:${id}` }), 50); if (p.state !== 'change') throw new Error('?'); return p.step })
+    const [job, ...rest] = jobsOf(steps)
+    expect([rest.length, (job!.req.body.entries as unknown[]).length]).toEqual([0, 3])
+    const out = readAnswer(job!, 200, { ok: true, outcomes: [{ ok: true, outboundQueueId: 'q1', actionLogId: 'l1' }, { ok: false, error: 'bid_below_floor_5_cents' }], needsConfirmation: [{ adTargetId: 'k2', limits: [{ reason: 'over your highest bid' }] }] })
+    expect(out.map((o) => o.state)).toEqual(['on_its_way', 'waits', 'refused'])
+    expect(out[2]!.why).toMatch(/under 5 cents/)
+  })
+  it('a keyword a person keeps off is not turned on with many others', () => {
+    const kept = keyword({ status: 'paused', keptOff: { since: '', until: null, why: null } })
+    expect(runPlan(kept, 'on').state).toBe('out')
+    const p = runPlan(kept, 'on', { release: true })
+    expect(p.state === 'change' && p.step.req.body).toMatchObject({ status: 'ENABLED', releaseKeptPaused: true })
+  })
+  it('eBay keywords go to their campaign, those of one campaign together', () => {
+    const steps = ['a', 'b'].map((id) => { const p = runPlan(keyword({ id, key: `ebay:${id}`, channel: 'EBAY', kind: 'ebay_priority' }), 'pause'); if (p.state !== 'change') throw new Error('?'); return p.step })
+    expect(jobsOf(steps)).toHaveLength(1)
+    expect(jobsOf(steps)[0]!.req.body).toEqual({ updates: [{ keywordId: 'a', status: 'PAUSED' }, { keywordId: 'b', status: 'PAUSED' }] })
   })
 })

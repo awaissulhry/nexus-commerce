@@ -19,6 +19,8 @@ export const WAIT_MINUTES = 5
 
 export type Line = AdsManagerCampaignLine
 export type Kind = 'budget' | 'rate' | 'rates' | 'onoff' | 'acos' | 'bids' | 'limits' | 'places' | 'type' | 'may' | 'portfolio' | 'self' | 'algo' | 'rule' | 'agent'
+/** Changes of ad groups, keywords and ads (`small.ts`). */
+export type SmallKind = 'bid' | 'run' | 'mode' | 'name'
 export type OnOff = 'on' | 'sleep' | 'pause' | 'archive'
 export type BiddingType = 'LEGACY_FOR_SALES' | 'AUTO_FOR_SALES' | 'MANUAL'
 export type BidGoal = 'TARGET_ACOS' | 'MAX_IMPRESSIONS' | 'MAX_ORDERS'
@@ -47,10 +49,12 @@ export interface Asked {
 }
 
 export interface Req { method: 'PATCH' | 'POST' | 'PUT'; path: string; body: Record<string, unknown> }
+/** What a step needs to know of its line, on any level. */
+export interface StepLine { key: string; id: string; name: string; channel: string }
 export interface Step {
   id: string
-  kind: Kind
-  line: Line
+  kind: Kind | SmallKind
+  line: StepLine
   now: string
   next: string
   note?: string
@@ -62,7 +66,7 @@ export interface Step {
   stops?: boolean
   /** One request; steps with the same `many` go together in one. */
   req: Req
-  many?: 'suppress' | 'restore' | 'live-on' | 'live-off' | 'rules'
+  many?: 'suppress' | 'restore' | 'live-on' | 'live-off' | 'rules' | 'bids' | `ebay:${string}`
   /** Writes the old value again: the way back of a setting the server keeps no undo for. */
   back?: Req
   /** Must be done before this one. */
@@ -268,7 +272,9 @@ export function jobsOf(steps: readonly Step[]): Job[] {
     if (!at || at.steps.length >= TOGETHER) { const job = { steps: [s], req: s.req }; open.set(s.many, job); jobs.push(job); continue }
     at.steps.push(s)
     const a = at.req.body, b = s.req.body
-    at.req = { ...at.req, body: s.many === 'live-on' || s.many === 'live-off' ? { ...a, campaignIds: [...(a.campaignIds as string[]), ...(b.campaignIds as string[])] } : { ...a, changes: [...(a.changes as unknown[]), ...(b.changes as unknown[])] } }
+    // The one list both bodies carry (`campaignIds`, `changes`, `entries`, `updates`) grows; all else is the same.
+    const list = Object.keys(b).find((k) => Array.isArray(b[k]))!
+    at.req = { ...at.req, body: { ...a, [list]: [...(a[list] as unknown[]), ...(b[list] as unknown[])] } }
   }
   return jobs
 }

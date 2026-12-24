@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { AdsManagerAnswer, AdsManagerChoices, AdsManagerCompareAnswer, AdsManagerLine, AdsManagerTabs } from '@nexus/shared/ads-manager'
 import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { getBackendUrl } from '@/lib/backend-url'
+import type { Where } from '../../_frame'
 import { linesQuery, type Days, type ManagerView } from './view'
 
 export class ReadError extends Error { constructor(message: string, readonly status: number) { super(message) } }
@@ -73,6 +74,26 @@ export function useRead<T>(path: string | null, o: { /** Show nothing instead of
   return useMemo(() => ({
     data: path ? mine?.data ?? null : null, waiting: !!path && mine?.path !== path && failed?.path !== path, error: failed && failed.path === path ? failed.error : null, at: mine?.path === path ? mine.at : null, again,
   }), [path, mine, failed, again])
+}
+
+/**
+ * The choice of places as the question to the API. When the list of places comes in, "Amazon and eBay" may turn out to be
+ * everything the business has: the same places in other words. Then nothing is asked a second time.
+ */
+export function useSteadyQuery(where: Pick<Where, 'query' | 'list'>): Record<string, string> {
+  const kept = useRef<Record<string, string> | null>(null)
+  const next = JSON.stringify(where.query)
+  return useMemo(() => {
+    const query = JSON.parse(next) as Record<string, string>, places = where.list.answer?.places
+    if (kept.current && places && placesOf(kept.current, places) === placesOf(query, places)) return kept.current
+    kept.current = query
+    return query
+  }, [next, where.list.answer])
+}
+function placesOf(q: Record<string, string>, places: ReadonlyArray<{ id: string; channel: string; market: string | null }>): string {
+  const list = (s: string | undefined) => (s ? new Set(s.toLowerCase().split(',')) : null)
+  const [at, channels, markets] = [list(q.at), list(q.channels), list(q.markets)]
+  return places.filter((p) => (at ? at.has(p.id.toLowerCase()) : (!channels || channels.has(p.channel.toLowerCase())) && (!markets || (p.market != null && markets.has(p.market.toLowerCase()))))).map((p) => p.id).join()
 }
 
 const withDays = (p: URLSearchParams, days: Days | null) => { if (days) { p.set('from', days.from); p.set('to', days.to) } return p }

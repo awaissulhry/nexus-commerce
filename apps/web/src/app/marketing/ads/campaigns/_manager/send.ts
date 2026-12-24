@@ -20,7 +20,7 @@ export interface Outcome { step: Step; state: Happened; why?: string; /** The wa
 /** The page's rows changed when one of these happened. */
 export const wrote = (o: Outcome): boolean => o.state === 'on_its_way' || o.state === 'saved' || o.state === 'back'
 
-type Answer = Record<string, unknown> & { ok?: boolean; error?: string | null; results?: Array<{ entityId: string; ok: boolean; error?: string; detail?: string; needsConfirmation?: { limits?: Array<{ reason: string }> } }> }
+type Answer = Record<string, unknown> & { ok?: boolean; error?: string | null; results?: Array<{ entityId?: string; key?: string; ok: boolean; error?: string | null; blocked?: string; warning?: string | null; detail?: string; needsConfirmation?: { limits?: Array<{ reason: string }> } }>; outcomes?: Array<{ ok: boolean; outboundQueueId?: string | null; actionLogId?: string | null; error?: string | null; needsConfirmation?: { limits: Array<{ reason: string }> } }>; needsConfirmation?: Array<{ adTargetId: string; limits: Array<{ reason: string }> }> | { limits: unknown } }
 export type Post = (req: { method: string; path: string; body?: Record<string, unknown> }) => Promise<{ status: number; body: Answer }>
 
 export const post: Post = async ({ method, path, body }) => {
@@ -38,14 +38,31 @@ export function readAnswer(job: Job, status: number, body: Answer): Outcome[] {
   const waiting = readNeedsConfirmation(status, body)
   if (waiting) return job.steps.map((step) => ({ step, state: 'waits', limits: waiting.map((l) => l.reason), why: waiting.map((l) => l.reason).join('; ') }))
   const reason = reasonText(body.reason ?? (body.refusal as { reason?: unknown } | undefined)?.reason ?? body.message ?? body.error, status)
-  if (Array.isArray(body.results) && okay) {
+  if (Array.isArray(body.outcomes) && okay) {
+    // Many bids: one answer for each, in the order they were asked, without the ones that wait for the person.
+    const held = new Map((Array.isArray(body.needsConfirmation) ? body.needsConfirmation : []).map((x) => [x.adTargetId, x.limits.map((l) => l.reason)]))
+    const asked = job.steps.length === body.outcomes.length ? job.steps : job.steps.filter((s) => !held.has(s.line.id))
     return job.steps.map((step): Outcome => {
-      const r = body.results!.find((x) => x.entityId === step.line.id)
+      const limits = held.get(step.line.id)
+      if (limits) return { step, state: 'waits', limits, why: limits.join('; ') }
+      const r = body.outcomes![asked.indexOf(step)]
+      if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
+      return r.ok ? { step, state: r.outboundQueueId ? 'on_its_way' : 'saved', ...(r.outboundQueueId ? { queueId: r.outboundQueueId } : {}), ...(r.actionLogId ? { logId: r.actionLogId } : {}) } : { step, state: 'refused', why: reasonText(r.error) }
+    })
+  }
+  if (Array.isArray(body.results) && okay) {
+    return job.steps.map((step, i): Outcome => {
+      // eBay answers for each listing; one step can carry all listings of a campaign.
+      if (!step.many && body.results!.length && body.results!.every((x) => x.entityId === undefined)) {
+        const bad = body.results!.filter((x) => !x.ok), some = bad.length < body.results!.length
+        return { step, state: some ? done(step) : 'refused', ...(bad.length ? { why: `${bad.length} of ${body.results!.length} listings refused: ${reasonText(bad[0]!.blocked ?? bad[0]!.error)}` } : {}) }
+      }
+      const r = body.results!.find((x) => x.entityId === step.line.id || x.key === step.line.id) ?? (step.many?.startsWith('ebay:') ? body.results![i] : undefined)
       if (!r) return { step, state: 'failed', why: 'The server did not say what happened to it.' }
       if (r.needsConfirmation) { const limits = (r.needsConfirmation.limits ?? []).map((l) => l.reason); return { step, state: 'waits', limits, why: limits.join('; ') } }
-      if (!r.ok) return { step, state: 'refused', why: reasonText(r.error) }
+      if (!r.ok) return { step, state: 'refused', why: reasonText(r.blocked ?? r.error) }
       if (/^0 /.test(r.detail ?? '')) return { step, state: 'nothing', why: step.many === 'suppress' ? NOTHING_LOW : NOTHING_BACK }
-      return { step, state: done(step) }
+      return r.warning ? { step, state: /already/.test(r.warning) ? 'nothing' : done(step), why: r.warning } : { step, state: done(step) }
     })
   }
   if (!okay || body.ok === false) return job.steps.map((step) => ({ step, state: status >= 500 && !body.reason && !body.error ? 'failed' : 'refused', why: reason }))

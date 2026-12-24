@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CAMPAIGN_COLUMNS, OLD_COLUMN_KEYS, SETS, columnsFromOld, columnsOf, setsAsked, widthsFromOld } from './columnSets'
 import { dayWords, money, percent, readNumber, whenWords } from './format'
 import { FILTERS, LEVELS } from './levels'
+import { presetView, viewWords } from './views'
 import { START_VIEW, filtersFor, filtersOn, linesQuery, nextView, sortFor, viewFromAddress, withView, type ManagerView } from './view'
 
 const view = (over: Partial<ManagerView>): ManagerView => ({ ...START_VIEW, ...over })
@@ -113,4 +114,16 @@ describe('numbers in words', () => {
     expect(whenWords(new Date(2026, 5, 9, 23, 5).toISOString(), now)).toBe('yesterday 23:05')
     expect(whenWords(null)).toBe('never')
   })
+})
+
+describe('what the old list kept', () => {
+  it('a filter preset becomes a view', () => {
+    const v = presetView({ name: ' Loses money ', statuses: ['ENABLED'], types: ['SP_AUTO', 'NEW'], portfolio: 'p7', campaigns: [], ranges: { acos: { min: '40', max: '' }, impressions: { min: '', max: '1000,5' }, cpc: { min: 'x', max: '' } }, rule: 'none' })!
+    expect(v.name).toBe('Loses money')
+    expect(v.view).toMatchObject({ level: 'campaigns', filters: { status: ['on'], kind: ['sp_auto'], portfolio: ['p7'], rule: ['no'] }, ranges: { acos: '40..', views: '..1000.5' } })
+    expect(v.view.ranges.cpc).toBeUndefined()
+  })
+  it('"on and paused" was the start of the old list: no filter', () => expect(presetView({ name: 'a', statuses: ['ENABLED', 'PAUSED'], types: [], portfolio: '', campaigns: [], ranges: {} })!.view.filters).toEqual({}))
+  it('nonsense is no view', () => { for (const x of [null, 3, {}, { name: '' }]) expect(presetView(x)).toBeNull() })
+  it('says what a view shows', () => expect(viewWords('level=campaigns&status=on&acos=40..&set=delivery')).toBe('Campaigns · 2 filters · delivery'))
 })

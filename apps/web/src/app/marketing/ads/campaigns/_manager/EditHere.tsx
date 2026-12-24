@@ -1,0 +1,40 @@
+'use client'
+
+/**
+ * One number, changed where it stands: a small box on top of the cell that was pressed. Enter keeps it, Escape leaves it as
+ * it was. Nothing is sent: the change waits with the others for "Review".
+ */
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Check } from 'lucide-react'
+import { ToolbarButton } from '@/design-system/components'
+import { Button, Input } from '@/design-system/primitives'
+import { currencySymbol } from '../../_shell/adsMarkets'
+import { readNumber } from './format'
+import { isLine, type Row } from './rows'
+
+export interface EditAt { row: Row; field: 'budget' | 'acos' | 'bid'; at: DOMRect; /** Smallest unit for money, percent for a target. */ value: number | null }
+const LABEL = { budget: 'Budget a day', acos: 'Target ACoS', bid: 'Bid' }
+
+export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: string | null) => void; onClose: () => void }) {
+  const percent = at.field === 'acos'
+  const [text, setText] = useState(at.value == null ? '' : percent ? String(at.value) : (at.value / 100).toFixed(2))
+  const box = useRef<HTMLDivElement>(null)
+  const n = readNumber(text), bad = !(n !== null && n > 0)
+  const keep = () => { if (percent && !text.trim()) onKeep(null); else if (!bad) onKeep(text) }
+  useEffect(() => {
+    box.current?.querySelector('input')?.select()
+    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose() }
+    document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', onClose, true); window.addEventListener('resize', onClose)
+    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', onClose, true); window.removeEventListener('resize', onClose) }
+  }, [onClose])
+  const width = percent ? 188 : 148, left = Math.max(8, Math.min(window.innerWidth - width - 8, at.at.right - width))
+  const currency = isLine(at.row) && at.row.line.level !== 'products' ? at.row.line.currency : 'EUR'
+  return createPortal(
+    <div ref={box} className="am-edithere nds-theme-responsive" style={{ left, top: at.at.top + at.at.height / 2 - 19, width }} role="dialog" aria-label={`${LABEL[at.field]} of ${at.row.name}`}
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); keep() } if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+      <Input size="sm" autoFocus prefix={percent ? undefined : currencySymbol(currency)} suffix={percent ? '%' : undefined} value={text} inputMode="decimal" aria-label={`${LABEL[at.field]} of ${at.row.name}`} aria-invalid={bad && !!text.trim()} onChange={(e) => setText(e.target.value)} />
+      <ToolbarButton icon={<Check size={14} />} label="Keep (Enter)" onClick={keep} />
+      {percent && <Button size="xs" onClick={() => onKeep(null)}>None</Button>}
+    </div>, document.body)
+}

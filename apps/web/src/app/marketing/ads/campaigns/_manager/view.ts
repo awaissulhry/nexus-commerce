@@ -14,7 +14,7 @@ export interface Days { from: string; to: string }
 export interface ManagerView {
   level: AdsManagerLevel
   set: SetId | 'own'
-  /** The columns of `set: 'own'`, in order. */
+  /** The columns of `set: 'own'`, in order; on every level a person may choose. */
   cols: string[] | null
   q: string
   filters: Record<string, string[]>
@@ -56,7 +56,8 @@ export const filtersOn = (v: Pick<ManagerView, 'level' | 'filters' | 'ranges'>):
 
 export function viewFromAddress(params: URLSearchParams): ManagerView {
   const level = params.get('level') as AdsManagerLevel, set = params.get('set'), sort = params.get('sort') as AdsManagerSort, size = Number(params.get('size')), page = Number(params.get('page'))
-  const cols = list(params.get('cols')).filter((c) => ALL_COLUMNS.has(c))
+  const at = LEVELS.includes(level) ? level : START_VIEW.level
+  const cols = list(params.get('cols')).filter((c) => (at === 'campaigns' ? ALL_COLUMNS.has(c) : /^[\w-]{1,20}$/.test(c)))
   const filters: ManagerView['filters'] = {}, ranges: ManagerView['ranges'] = {}
   for (const key of FILTER_KEYS) {
     const raw = params.get(key)
@@ -68,7 +69,7 @@ export function viewFromAddress(params: URLSearchParams): ManagerView {
   if (filters.status) filters.status = filters.status.map((s) => (s === 'LIMITED' ? 'budget_used_up' : ({ ENABLED: 'on', RUNNING: 'on', PAUSED: 'paused', ARCHIVED: 'archived', ENDED: 'ended' } as Record<string, string>)[s] ?? s))
   const from = params.get('from'), to = params.get('to')
   return {
-    level: LEVELS.includes(level) ? level : START_VIEW.level,
+    level: at,
     set: cols.length ? 'own' : set && set in SETS ? (set as SetId) : START_VIEW.set, cols: cols.length ? cols : null,
     q: (params.get('q') ?? '').slice(0, 200), filters, ranges,
     sort: ADS_MANAGER_SORTS.includes(sort) ? sort : START_VIEW.sort, dir: params.get('dir') === 'asc' ? 'asc' : params.get('dir') === 'desc' ? 'desc' : sort === 'name' ? 'asc' : 'desc',
@@ -128,7 +129,7 @@ export function linesQuery(v: ManagerView, where: Record<string, string>, o: { f
 export function nextView(v: ManagerView, change: Partial<ManagerView>): ManagerView {
   const next = { ...v, ...change }
   if (!('page' in change) && ['level', 'q', 'filters', 'ranges', 'sort', 'dir', 'size', 'days', 'set'].some((k) => k in change)) next.page = 1
-  if (change.level && change.level !== v.level) { next.q = change.q ?? ''; next.sort = sortFor(change.level, change.sort ?? v.sort); if (next.sort !== v.sort && !change.dir) next.dir = 'desc' }
+  if (change.level && change.level !== v.level) { next.q = change.q ?? ''; next.sort = sortFor(change.level, change.sort ?? v.sort); if (next.sort !== v.sort && !change.dir) next.dir = 'desc'; if (!change.cols) { next.cols = null; if (next.set === 'own') next.set = START_VIEW.set } }
   if (change.set && change.set !== 'own') next.cols = null
   return next
 }

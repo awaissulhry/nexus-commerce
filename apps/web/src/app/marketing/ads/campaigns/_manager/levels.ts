@@ -75,7 +75,7 @@ const NUMBERS: RangeFilter[] = [
 /** The chips in the bar, and what is behind "More filters". */
 export const FILTERS: Record<AdsManagerLevel, { chips: ManagerFilter[]; more: ManagerFilter[] }> = {
   products: {
-    chips: [pick('show', 'Show', [['loses_money', 'Loses money'], ['low_stock', 'Stock under 14 days'], ['no_ads', 'No ads yet']]), pick('type', 'Kind of product', [])],
+    chips: [pick('show', 'Show', [['loses_money', 'Loses money'], ['low_stock', 'Stock under 14 days'], ['no_ads', 'No ads yet']])],
     more: NUMBERS.filter((r) => ['spend', 'orders', 'clicks', 'views'].includes(r.key)),
   },
   portfolios: {
