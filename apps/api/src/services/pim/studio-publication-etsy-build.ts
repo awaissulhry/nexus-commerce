@@ -213,6 +213,9 @@ const propertyIdOf = (target: string | null) => {
   const match = /^property_(\d+)$/.exec(target ?? '')
   return match ? Number(match[1]) : null
 }
+/** What Publish says of a variation Etsy has no property for: it refuses the listing. The studio's readiness says the same words. */
+export const etsyAxisUnchosen = (axis: { label?: string; channelName?: string | null }): string =>
+  `${axis.label || axis.channelName}: choose an Etsy variation property for it in Variations.`
 /** The taxonomy spec labels a variation-only property "Size (100)"; Etsy's name for it is "Size". */
 const propertyName = (label: string, id: number) => label.replace(new RegExp(` \\(${id}\\)$`), '').trim() || label
 
@@ -429,7 +432,7 @@ export function etsyInventory(input: EtsyBuildInput, problems: EtsyProblems): { 
   for (const axis of input.axes.slice(0, MAX_PROPERTIES)) {
     if (axis.custom) { properties.push({ axis, property_id: ETSY_CUSTOM_PROPERTY_IDS[customs++], property_name: axis.channelName, custom: true }); continue }
     const id = propertyIdOf(axis.target)
-    if (id === null) { problems.add(`${axis.label || axis.channelName}: choose an Etsy variation property for it in Variations.`, { field: 'variationTheme' }); continue }
+    if (id === null) { problems.add(etsyAxisUnchosen(axis), { field: 'variationTheme' }); continue }
     properties.push({ axis, property_id: id, property_name: propertyName(axis.channelName || axis.label, id), custom: false })
   }
   // Each row's values, as Etsy takes them.

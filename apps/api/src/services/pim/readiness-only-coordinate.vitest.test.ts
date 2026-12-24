@@ -17,6 +17,7 @@ vi.mock('./family-account.js', () => ({ readFamilyAccountId: async (_id: string,
 vi.mock('./workspace-destination.js', () => ({ resolveWorkspaceDestination: async (input: { accountId?: string }) => ({ accountId: input.accountId, aliasKey: null }) }))
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { READINESS_RULES_VERSION } from './readiness-model.js'
 import { getProductReadiness as readiness, ReadinessCoordinateRequiredError } from './scope-readiness.service.js'
 
 /** Production runs with business profiles on: every call here runs inside a business, as real callers do. */
@@ -42,7 +43,7 @@ beforeAll(() => scoped(async () => {
         productId, coordinateKey: channel ? JSON.stringify([channel, market, accountId, null]) : '[]', channel, market, accountId, language,
         label: channel ? `${channel} · ${market}` : 'Shared product', pct: 50, state: 'warn', requiredFilled: 1, requiredTotal: 2,
         missing: [{ productId, field: 'brand', label: 'Brand', reason: 'empty' }], optionalFilled: 2, optionalTotal: 62, optionalMissing: FIELDS,
-        mappingRules: channel ? 3 : null, computedAt: new Date('2026-09-30T06:00:00Z'),
+        mappingRules: channel ? 3 : null, rulesVersion: READINESS_RULES_VERSION, computedAt: new Date('2026-09-30T06:00:00Z'),
       } })
     }
   }

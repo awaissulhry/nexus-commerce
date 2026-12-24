@@ -28,7 +28,7 @@ import { SELLING_STATE_WORD } from '@/design-system/grid/renderers/sellingStatus
 import type { Tone } from '@/design-system/primitives/tone'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { liveMark, liveTotals, problemParts, stateParts as liveStateParts } from './liveMarks'
-import { channelLabel, worstChip } from './marketChips'
+import { channelLabel, stateWord, worstChip } from './marketChips'
 import { relativeTime } from './relativeTime'
 import type { ReadinessDataRow } from './readinessRows'
 
@@ -92,18 +92,18 @@ export function detailPath(query: Record<string, string>, target: { productId: s
 export interface StatePart { state: ReadinessScopeState; count: number; label: string; tone: ReadinessTone; text: string }
 
 /** Listings by state, worst first, only the states that have any: "3 blocked", "17 ready" (the DS words, lower case). */
-export function stateParts(counts: ReadinessStateCounts): StatePart[] {
+export function stateParts(counts: ReadinessStateCounts, channel?: string | null): StatePart[] {
   return SCOPE_READINESS_STATES
     .filter((state) => (counts[state] ?? 0) > 0)
     .map((state) => {
-      const meta = readinessMeta(state, 'scope')
-      return { state, count: counts[state], label: meta.label, tone: meta.tone, text: `${count(counts[state])} ${meta.label.toLowerCase()}` }
+      const label = stateWord(state, channel)
+      return { state, count: counts[state], label, tone: readinessMeta(state, 'scope').tone, text: `${count(counts[state])} ${label.toLowerCase()}` }
     })
 }
 
 /** The summary's line for one destination: "21 products, all blocked", or "21 products: 18 blocked · 3 ready". */
-export function stateLine(counts: ReadinessStateCounts): string {
-  const parts = stateParts(counts)
+export function stateLine(counts: ReadinessStateCounts, channel?: string | null): string {
+  const parts = stateParts(counts, channel)
   const total = listingTotal(counts)
   const products = `${count(total)} ${total === 1 ? 'product' : 'products'}`
   if (parts.length === 1) return total === 1 ? `${products}, ${parts[0].label.toLowerCase()}` : `${products}, all ${parts[0].label.toLowerCase()}`
@@ -144,9 +144,10 @@ export function productTitle(
  * state that was never measured, or one that is not set up, says so; a Blocked or Warnings state without problem
  * details says that the details did not come, rather than "nothing to fix" under a red pill.
  */
-export function emptyWords(state: ReadinessScopeState, destinationLabel: string): { title: string; description: string | null } {
+export function emptyWords(state: ReadinessScopeState, destinationLabel: string, channel?: string | null): { title: string; description: string | null } {
   const meta = readinessMeta(state, 'scope')
   if (state === 'ready') return { title: `Nothing to fix on ${destinationLabel}`, description: null }
+  if (state === 'absent' && channel && channel !== 'SHARED') return { title: `${stateWord(state, channel)} on ${destinationLabel}`, description: 'There is no listing there, so nothing can be wrong. Open the studio to start one.' }
   if (state === 'notComputed' || state === 'absent') return { title: `${meta.label} on ${destinationLabel}`, description: `${meta.hint}.` }
   return { title: `${meta.label} on ${destinationLabel}`, description: 'The check named no fields here. Open the studio to see its checks.' }
 }

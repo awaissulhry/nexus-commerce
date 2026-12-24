@@ -25,8 +25,8 @@ vi.mock('../ebay-category.service.js', () => ({
 import prisma from '../../db.js'
 import { ebaySpecFromCache, type EbayCachedAspect } from './channel-specs/ebay.js'
 import { diffChannelSpecs, READINESS_CHANGES } from './channel-specs/spec-diff.js'
-import { productsInChannelCategory } from './schema-change-impact.service.js'
-import { reconcileFamilyReadiness } from './readiness-index.service.js'
+import { productsInChannelCategory, recheckDestination, recheckFamily } from './schema-change-impact.service.js'
+import { drainPendingReadiness, reconcileFamilyReadiness } from './readiness-index.service.js'
 import { CategorySchemaService } from '../categories/schema-sync.service.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 /** Production runs with business profiles on: every database call here runs inside a business, as real callers do. */
@@ -85,12 +85,39 @@ describe('a rule change reaches exactly the products it touches', () => {
     expect(impact.rootIds).toEqual(['sci-jacket'])
   }))
 
-  it('a new eBay rule version logs its changes, records the affected products and marks only that family pending', () => scoped(async () => {
+  const pendingRows = () => prisma.readinessIndex.findMany({ where: { pendingSince: { not: null } }, select: { productId: true, channel: true, market: true } })
+
+  it('"Download rules" — the FIRST copy — asks for the check again: the dot was red because nothing could be checked (2026-12-24)', () => scoped(async () => {
+    const of = { channel: 'EBAY', market: 'IT', productId: 'sci-jacket' }
+    const before = await prisma.readinessIndex.findFirstOrThrow({ where: of })
+    expect(before).toMatchObject({ state: 'blocked', note: 'eBay\'s rules for category 177104 are not downloaded yet.' })
     const service = new CategorySchemaService(prisma as never, { isConfigured: async () => false } as never)
     state.aspects = [{ name: 'Marca', englishName: 'Brand', values: [], mode: 'FREE_TEXT', required: false, usage: 'OPTIONAL', cardinality: 'SINGLE', variantEligible: false, dataType: 'STRING' }]
     await service.refreshSchema({ channel: 'EBAY', marketplace: 'IT', productType: '177104' })
-    expect(await prisma.readinessIndex.count({ where: { pendingSince: { not: null } } })).toBe(0)   // first version: nothing to compare
+    const pending = await pendingRows()
+    expect(new Set(pending.map(p => p.productId))).toEqual(new Set(['sci-jacket', 'sci-jacket-kid']))
+    expect(pending.every(p => p.channel === 'EBAY' && p.market === 'IT')).toBe(true)
+    await drainPendingReadiness({})
+    // The rules are read at once: no cached "not downloaded" column set survives the download.
+    const after = await prisma.readinessIndex.findFirstOrThrow({ where: of })
+    expect(after.note).not.toContain('not downloaded')
+    expect(await pendingRows()).toEqual([])
+  }), 60_000)
 
+  it('a category chosen (or a mapping rule changed) for a destination, and a family\'s own categories, ask for it too', () => scoped(async () => {
+    expect(await recheckDestination('EBAY', 'IT')).toBe(3)
+    expect((await pendingRows()).every(p => p.channel === 'EBAY' && p.market === 'IT')).toBe(true)
+    await drainPendingReadiness({})
+    expect(await recheckFamily('sci-glove')).toBe(1)
+    const pending = await pendingRows()
+    expect(new Set(pending.map(p => p.productId))).toEqual(new Set(['sci-glove', 'sci-glove-kid']))
+    expect(pending.some(p => p.channel === null)).toBe(true)
+    await drainPendingReadiness({})
+  }), 60_000)
+
+  it('a new eBay rule version logs its changes, records the affected products and marks only that family pending', () => scoped(async () => {
+    const service = new CategorySchemaService(prisma as never, { isConfigured: async () => false } as never)
+    expect(await prisma.readinessIndex.count({ where: { pendingSince: { not: null } } })).toBe(0)
     state.aspects = [{ name: 'Marca', englishName: 'Brand', values: [], mode: 'FREE_TEXT', required: true, usage: 'REQUIRED', cardinality: 'SINGLE', variantEligible: false, dataType: 'STRING' }]
     await service.refreshSchema({ channel: 'EBAY', marketplace: 'IT', productType: '177104' })
 

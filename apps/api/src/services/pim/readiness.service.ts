@@ -68,6 +68,9 @@ import { columnApplies, columnRequiredHere, columnForCategory, dictionaryConditi
 import type { SheetColumn, SheetCoordinate } from './sheet-columns.service.js'
 import { coerceForShape, isBlankValue, readListValue, readMeasureValue } from './sheet-values.js'
 
+/** A row with no category on a channel: its reader replaces this with the sentence that says what to choose, and where. */
+export const NO_CATEGORY_MESSAGE = 'Product type is not set, so no channel schema can be resolved — nothing on this row has been validated'
+
 /** The row shape the validators consume: a flat key → value map. */
 export type FlatRow = Record<string, unknown>
 
@@ -225,7 +228,7 @@ export function evaluateRow(row: FlatRow, v: CoordinateValidators, content?: {
     issues.push({
       field: 'productType',
       severity: 'error',
-      message: 'Product type is not set, so no channel schema can be resolved — nothing on this row has been validated',
+      message: NO_CATEGORY_MESSAGE,
     })
   }
 

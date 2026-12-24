@@ -2,7 +2,7 @@ import { variationBag } from './shared-variation-values.js'
 import { offerActiveHonoured } from '@nexus/shared/listing-capabilities'
 import { inDatabaseReadTransaction } from '../../lib/database-context.js'
 import { studioContentFacts } from './studio-content-wire.js'
-import { amazonImmutableDraftWarning } from './amazon-draft-policy.js'
+import { amazonDraftChanged, amazonImmutableDraftWarning } from './amazon-draft-policy.js'
 import type { ResolvedContent as importResolvedContent } from '@nexus/shared/content-language'
 import type { ContentWriteFacts } from '@nexus/shared/content-language'
 import type { AmazonOfferCellExtras } from './amazon-offer-cells.js'
@@ -56,7 +56,11 @@ import { linkForCoordinate, type FieldLinkGroupLike } from './resolve-channel-fi
 // (reference_tool_registry_needs_redis). Types are `import type`, so they erase.
 import type { ResolvedCell } from './mapping/resolve-batch.service.js'
 import type { ResolvedCategory } from './mapping/category-mapping.service.js'
-import { buildCoordinateValidators, evaluateRow, type FlatRow } from './readiness.service.js'
+import { buildCoordinateValidators, evaluateRow, NO_CATEGORY_MESSAGE, type FlatRow } from './readiness.service.js'
+import { AMAZON_TYPE_UNSET_KEY, missingRuleSentence, type ListingStanding } from '@nexus/shared/listing-readiness'
+import { listingStandings } from './publication-members.js'
+import { applyPublishVerdict, textColumns } from './studio-sheet-verdict.js'
+import { rowTextProblems } from './publish-review-gate.js'
 import { columnApplies, columnEditableOnRow, columnRequiredByAny, columnRequiredHere, columnForCategory, familyRowHoldsValue, productRoleOf } from '@nexus/shared/master-sheet'
 import { relationshipColumns, relationshipValues } from './studio-relationships.js'
 import { groupSheetColumns } from '@nexus/shared/sheet-groups'
@@ -358,6 +362,9 @@ export interface StudioRow {
   skuFacts?: StudioRowSku
   readiness: SheetReadiness
   completeness: MasterCompleteness
+  /** `forReadiness` on a channel scope only: where this row stands in the listing (`listingStandings`), and why it is out. */
+  standing?: ListingStanding
+  standingReason?: string | null
 }
 
 export interface AliasReadiness {
@@ -525,6 +532,8 @@ export interface GetStudioSheetInput {
   /** Fill the Mode / Qty / Buffer and ASIN cells (one Matrix read of the family). Only the sheet a person sees asks for
    * them; readiness, import previews, transfers and other internal reads skip the extra read (the columns still come). */
   stockCells?: boolean
+  /** The readiness writer: each channel row also says where it stands in the listing (`StudioRow.standing`). */
+  forReadiness?: boolean
   /**
    * Bulk Operations (D3) — keep the Nexus catalog status (`Product.status`) column on the Shared scope. The studio drops
    * it there (each channel scope has its own Status); the bulk page edits it, through the same row writer,
@@ -604,6 +613,8 @@ const LISTING_SELECT = {
   // offer's method: the first two tiers of `effectiveFulfilment`.
   fulfillmentMethod: true,
   offers: { where: { isActive: true }, select: { fulfillmentMethod: true }, take: 1 },
+  // What Publish asks about a row before it judges it (`listingStandings`): its Status choice and a relist choice made after a delete.
+  sellingTarget: true, sellingTargetAt: true, publishAction: true, publishActionAt: true,
 } as const
 
 const FOLLOW_FLAGS = ['followMasterTitle', 'followMasterDescription', 'followMasterPrice', 'followMasterQuantity', 'followMasterImages', 'followMasterBulletPoints'] as const
@@ -1697,7 +1708,8 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
             rootImmutable: !!channelFacts?.attribute && immutableAmazonRoots?.has(channelFacts.attribute) })
           const immutableListingField = !!listingRow?.externalListingId && channelFacts?.editableOnExisting === false && !immutableDraftWarning
           const cellEditable = col.editable && !immutableListingField && shopifyOwnerApplies && !shopifyApplicability && (familyHolds ? columnEditableOnRow(axisColumn, rowShape) : appliesHere(col))
-          if (immutableDraftWarning && cellEditable) draftWarnings.push({ key: col.key, label: col.label, message: immutableDraftWarning, severity: 'warn' })
+          if (immutableDraftWarning && cellEditable && amazonDraftChanged({ fieldKey: channelFacts?.key, ownValue: cell.source === 'channelExplicit', value: cell.value,
+            shared: channelFacts?.key === 'brand' ? [product.brand, parent?.brand] : [product.gtin, product.ean, product.upc] })) draftWarnings.push({ key: col.key, label: col.label, message: immutableDraftWarning, severity: 'warn' })
           // The COLUMN's own refusal speaks first, because it applies on every row.
           // Measured while verifying this: `sku` is both per-variant scoped AND
           // read-only, and putting the axis rule first made the parent row say
@@ -1912,7 +1924,10 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
 
         const flat: FlatRow = {}
         for (const [k, cell] of Object.entries(values)) flat[k] = cell.mapped?.status === 'mapped' ? cell.mapped.value : cell.value
-        const issues: ReadinessIssue[] = evaluateRow(flat, validatorsFor(rowShape), { requested: locale, fields: Object.fromEntries(Object.entries(values).filter(([, cell]) => cell.language).map(([key, cell]) => [key, { language: cell.language }])) }).map((i) => ({
+        const rulesMissing = missingSchemaFor(effectiveCategory)
+        // A row whose rules are not here says ONE sentence about it (below), never "Product type" on a channel that has none.
+        const issues: ReadinessIssue[] = evaluateRow(flat, validatorsFor(rowShape), { requested: locale, fields: Object.fromEntries(Object.entries(values).filter(([, cell]) => cell.language).map(([key, cell]) => [key, { language: cell.language }])) })
+          .filter((i) => !(rulesMissing && i.message === NO_CATEGORY_MESSAGE)).map((i) => ({
           key: i.field,
           label: issueFieldLabel(columns, i.field, coordinate && coordinate.channel !== 'WOOCOMMERCE' ? coordinate.channel : 'shared'),
           message: i.message,
@@ -1944,11 +1959,17 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
             }
           }
         }
-        if (missingSchemaFor(effectiveCategory)) {
+        // A missing translation is a warning everywhere, as Publish says it (the source text shows meanwhile). On a channel
+        // `applyPublishVerdict` says it after the mapping's own findings; the Shared sheet has none.
+        if (!coordinate) for (const issue of issues) if (issue.kind === 'language-fallback') issue.severity = 'warn'
+        if (rulesMissing) {
           const categoryKey = channelCategoryField(coordinate?.channel) ?? 'productType'
           const categoryColumn = columns.find(column => column.key === categoryKey || Object.values(column.channels ?? {}).some(facts => facts.key === categoryKey))
+          const missingKey = effectiveCategory ? coordinate!.channel === 'AMAZON' ? effectiveCategory : coordinate!.channel === 'SHOPIFY' ? 'SHOPIFY:*' : `${coordinate!.channel}:${effectiveCategory}`
+            : coordinate!.channel === 'AMAZON' ? AMAZON_TYPE_UNSET_KEY : `${coordinate!.channel}:*`
           issues.push({ key: categoryColumn?.key ?? categoryKey, label: 'Channel requirements', severity: 'error',
-            message: `Requirements for ${effectiveCategory ?? 'this category'} on ${coordinate!.label} are unavailable. Readiness cannot be verified until the category schema is loaded.` })
+            kind: effectiveCategory || coordinate!.channel === 'SHOPIFY' ? 'rules-missing' : 'category-unset',
+            message: missingRuleSentence(coordinate!.channel, coordinate!.marketplace, missingKey) })
         }
         const hasErrors = issues.some((i) => i.severity === 'error')
         const readiness: SheetReadiness = {
@@ -2017,6 +2038,10 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
   // The facts are gathered by `variation-theme-facts.ts` from CACHED sources only — the latest `CategorySchema` row
   // regardless of expiry for Amazon, the sheet's own `variantEligible` columns for eBay — so opening the editor
   // costs no schema call (T13).
+  let excluded = new Set<string>()
+  let exclusionKnown = true
+  /** The axes each listing's projection has, by `root:alias` — what an eBay listing sends as variation specifics. */
+  const axesByListing = new Map<string, ReadonlyArray<{ included: boolean; channelName?: string | null; familyKey?: string; label?: string }>>()
   {
     const { buildVariationThemeCells } = await import('./variation-theme-facts.js')
     const themeColumn = columns.find((c) => c.key === VARIATION_THEME_KEY) ?? { key: VARIATION_THEME_KEY, writeField: VARIATION_THEME_KEY, storage: 'listing' as const, kind: 'variationTheme' as const, editable: true }
@@ -2029,8 +2054,6 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
     // page's cannot disagree. Master scope has no inclusion concept: every child is part of the family.
     // An unreadable exclusion store means the collision count is NOT COMPUTED, never silently zero: the cell then
     // reports `collisions: null` rather than "0 collisions", which is a different sentence.
-    let excluded = new Set<string>()
-    let exclusionKnown = true
     if (coordinate && listingRows.length > 0) {
       try { excluded = await readExcludedListingIds(listingRows.map((l) => l.id)) }
       catch { exclusionKnown = false }
@@ -2105,6 +2128,7 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
         })])),
       })
 
+      for (const [aliasKey, cell] of cells) if (cell?.axes) axesByListing.set(`${rootId}:${aliasKey}`, cell.axes)
       for (const row of rows) {
         const parentRow = row.parentId === null
         const cell = parentRow ? cells.get(row.aliasId ?? '') ?? null : null
@@ -2138,7 +2162,11 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
         // touched - it reads only the materialized `ReadinessIndex` ("never construct a sheet here"), so emitting
         // these from the sheet is the only place the facts exist without a new index column and its writer.
         if (parentRow && cell) {
-          for (const item of variationReadinessItems(cell, coordinate?.label ?? 'Master')) {
+          for (const found of variationReadinessItems(cell, coordinate?.label ?? 'Master')) {
+            // Etsy has no listing without a property for each variation: Publish refuses it, so it blocks here too, in
+            // Publish's words (2026-12-24). On eBay and Shopify the push goes out without the axis: a warning.
+            const axis = coordinate?.channel === 'ETSY' && found.kind === 'attribute-unbound' ? cell.axes.find((a) => a.axisKey === found.subjects[0]) : undefined
+            const item = axis ? { ...found, severity: 'error' as const, message: (await import('./studio-publication-etsy-build.js')).etsyAxisUnchosen(axis) } : found
             row.readiness.issues.push({
               key: VARIATION_THEME_KEY,
               label: 'Variation theme',
@@ -2187,7 +2215,7 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
   // Audit P5 (2026-10-01) — what eBay needs for a NEW listing beyond its category's fields (an item location, the three
   // business policies), named on the main row only when Nexus KNOWS publish could not fill it (`ebay-publish-readiness.ts`).
   if (coordinate?.channel === 'EBAY') {
-    const { addEbayPublishReadiness, judgeEbayItemLevelOnMainRow } = await import('./ebay-publish-readiness.js')
+    const { judgeEbayItemLevelOnMainRow } = await import('./ebay-publish-readiness.js')
     // Wave 2 (C6) — a variation row shows the main row's value of those fields, read-only, with the reason. Not for the
     // readers that judge rows by their own values. An Inventory-model listing keeps condition and package per variation.
     if (!input.rowOwnValues) {
@@ -2207,8 +2235,66 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
       recount: (row, kept) => completenessFor(kept as SheetColumn[], { isParent: row.isParent, productType: row.productType, familyId: row.familyId }, row.values as Record<string, SheetCellValue>),
       restate: row => row.readiness.issues.some(issue => issue.severity === 'error') ? 'errors'
         : listedState(row.listing, coordinate.channel) ?? (!row.listing ? 'unlisted' : row.readiness.issues.length ? 'missing' : 'ready') })
-    // One read of the account for every family; it names its issues on each main row (a row without a parent).
-    if (context?.connectionId) await addEbayPublishReadiness({ rows, columns, label: coordinate.label, market: coordinate.marketplace, accountId: context.connectionId })
+  }
+
+  // ── 5d. Publish's own answer about every row (`studio-sheet-verdict.ts`) ──
+  // Which rows are in the listing, and how hard each problem is, from the functions Publish itself calls: the row's pill,
+  // the listing's band, the dot and Publish say one thing.
+  const standingOf = new Map<string, { standing: ListingStanding; reason: string | null }>()
+  if (coordinate) {
+    const { readListingDeletions } = await import('../listings/listing-deletions.js')
+    const deletions = await readListingDeletions(listingRows)
+    /** A column's name on the channel, as the mapping run answers it (the same rule as the cells above). */
+    const mappedField = (col: (typeof columns)[number]) => {
+      const facts = col.channels?.[coordinate.label]
+      return coordinate.channel === 'EBAY' ? facts?.key ?? col.key : facts?.attribute && facts.path.length === 0 ? facts.attribute : facts?.key ?? (col.slot ? col.slot.of : col.key)
+    }
+    const columnByField = new Map<string, (typeof columns)[number]>()
+    for (const col of columns) for (const field of [mappedField(col), col.slot ? col.slot.of : col.key]) if (!columnByField.has(field)) columnByField.set(field, col)
+    const fields = coordinate.channel !== 'EBAY' ? [] : columns.flatMap((col) => {
+      const store = col.channels?.[coordinate.label]?.store as import('./ebay-listing-level.js').ListingLevelField['store']
+      return store ? [{ key: mappedField(col), label: col.label, store, names: [mappedField(col), col.key, col.label] }] : []
+    })
+    const { ebayAxisIdentities, projectionAxisNames } = await import('./ebay-listing-level.js')
+    const { ebayStoredSpecificIssues } = await import('./ebay-stored-specifics.js')
+    const languages = coordinate.languages ?? []
+    const textColumnOf = textColumns(columns)
+    const specificColumnOf = (name: string) => columns.find((col) => { const store = col.channels?.[coordinate.label]?.store as { kind?: string; path?: string[] } | undefined
+      return store?.kind === 'platformAttributes' && store.path?.[0] === 'itemSpecifics' && store.path[1] === name })
+    for (const { rootId, root, family, projections, rows: familyRows } of built) for (const projection of projections) {
+      const aliasKey = projection.id ?? ''
+      const rowOf = (productId: string) => listingByRow.get(`${productId}:${aliasKey}`) ?? null
+      const own = family.flatMap((product) => rowOf(product.id) ?? [])
+      const standings = listingStandings({ channel: coordinate.channel, aliasKey, familyId: rootId, products: family, listings: own, excludedIds: excluded, deletions, rowOf,
+        closedOffer: (productId) => coordinate.channel === 'AMAZON' && !!rowOf(productId)?.offerClosedAt })
+      const aliasRows = familyRows.filter((row) => (row.aliasId ?? '') === aliasKey)
+      for (const row of aliasRows) standingOf.set(`${row.id}:${aliasKey}`, standings.rows.get(row.id)!)
+      const names = projectionAxisNames(axesByListing.get(`${rootId}:${aliasKey}`))
+      applyPublishVerdict({ channel: coordinate.channel, place: coordinate.label, familyId: rootId, rows: aliasRows, standings, isFamily: root.isParent === true || family.length > 1,
+        cellsOf: (productId) => mappedByRow[`${productId}:${aliasKey}`], columnOf: (field) => columnByField.get(field), textColumnOf, specificColumnOf, fields,
+        axes: coordinate.channel === 'EBAY' ? ebayAxisIdentities(names.length ? names : (root.variationAxes ?? [])) : null,
+        live: (productId) => !!rowOf(productId)?.externalListingId,
+        textOf: (productId, variationText) => {
+          const product = family.find((p) => p.id === productId)
+          return !product || !languages.length ? [] : rowTextProblems({ product: product as never, parent: productId === rootId ? null : root as never, listing: rowOf(productId),
+            channel: coordinate.channel, marketplace: coordinate.marketplace, languages, variationText }).filter((problem) => problem.language === null || problem.language === locale)
+        },
+        storedSpecifics: (included, axes) => ebayStoredSpecificIssues({ parentId: rootId, rows: included, listings: own,
+          fields: fields.filter((field) => mappedByRow[`${rootId}:${aliasKey}`]?.[field.key]), axes }) })
+    }
+    // eBay only — one read of the account for every family; it names its issues on each main row (a row without a parent).
+    if (coordinate.channel === 'EBAY' && context?.connectionId) {
+      const { addEbayPublishReadiness } = await import('./ebay-publish-readiness.js')
+      await addEbayPublishReadiness({ rows, columns, label: coordinate.label, market: coordinate.marketplace, accountId: context.connectionId })
+    }
+    for (const row of rows) {
+      const place = standingOf.get(`${row.id}:${row.aliasId ?? ''}`)
+      // A row that is not in the listing is not "Errors": nothing of it is refused. Its problems stay listed (still to fill).
+      const counts = !place || place.standing === 'listed'
+      row.readiness.state = counts && row.readiness.issues.some((issue) => issue.severity === 'error') ? 'errors'
+        : listedState(row.listing, coordinate.channel) ?? (!row.listing || !counts ? 'unlisted' : row.readiness.issues.length ? 'missing' : 'ready')
+      if (input.forReadiness && place) { row.standing = place.standing; row.standingReason = place.reason }
+    }
   }
 
   // ── 6. alias group summaries ──────────────────────────────────────
@@ -2219,9 +2305,11 @@ async function studioFamiliesRead(input: StudioFamiliesInput, unknownProductId?:
         const mine = rows.filter((r) => r.aliasId === g.id)
         // PAGE-3b2 — a family with no category here (beside families that have one) counts against the generic columns.
         const genericForRows = genericColumns && withoutCategory(rows.map((r) => r.id)) ? genericColumns : null
-        const errors = mine.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'error').length, 0)
-        const warnings = mine.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'warn').length, 0)
-        const rowsMissingRequired = mine.filter((r) => r.readiness.issues.some((i) => i.severity === 'error')).length
+        // Only the rows of this listing count (a variant left out of it, or a listing that does not exist yet, refuses nothing).
+        const counted = mine.filter((r) => { const place = standingOf.get(`${r.id}:${g.id ?? ''}`); return !place || place.standing === 'listed' })
+        const errors = counted.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'error').length, 0)
+        const warnings = counted.reduce((n, r) => n + r.readiness.issues.filter((i) => i.severity === 'warn').length, 0)
+        const rowsMissingRequired = counted.filter((r) => r.readiness.issues.some((i) => i.severity === 'error')).length
         // Readiness is measured against the REQUIRED-field schema (layout §1),
         // not overall completeness: a listing is publishable when what the
         // channel demands is present, regardless of optional richness.

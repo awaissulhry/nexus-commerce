@@ -72,7 +72,6 @@ import {
   gridDensity,
   gridGeometry,
   prefsToColumnState,
-  readinessMeta,
   useGridState,
   type AgMenuItemDef,
   type DefaultMenuItem,
@@ -121,7 +120,7 @@ import {
   type ReadinessViewFilters,
 } from './readinessQuery'
 import { canExpand, isFamilyRow, isReadinessFooter, readinessRowId, type ReadinessDataRow, type ReadinessGridRow } from './readinessRows'
-import { listingsInView, readinessFilterOptions, rowReadinessTiles, stateForTile, tileAccent, tileCount, tileHint, tileIsLit, tileLabel } from './readinessTiles'
+import { NOT_CHECKED_LABEL, listingsInView, readinessFilterOptions, rowReadinessTiles, stateForTile, tileAccent, tileCount, tileHint, tileIsLit, tileLabel } from './readinessTiles'
 import { channelLabel, destinationLookup, orderedChips, plural } from './marketChips'
 import { marketsColumnState, marketsFill, marketsFillForWindow, sizingForWidth } from './marketsWidth'
 import { relativeTime } from './relativeTime'
@@ -1045,7 +1044,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // Live layer step 7: the Problems view counts problems.
   const problemsCount = problemsCountWords(problemsPage)
   const notFound = query.parent ? null : notFoundWords(families?.search)
-  const stateChip = query.parent && query.state ? (query.state === 'notChecked' ? 'Not set up or not computed' : readinessMeta(query.state, 'scope').label) : null
+  const stateChip = query.parent && query.state ? (query.state === 'notChecked' ? NOT_CHECKED_LABEL : tileLabel(query.state)) : null
   // One family's page on a store page: the store page is one more crumb (on /listings the chip below is the way back).
   const crumbs = query.parent && lock ? [...words.crumbs, { label: words.title, href: readinessPath(lock) }] : words.crumbs
 

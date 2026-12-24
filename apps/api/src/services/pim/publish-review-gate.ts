@@ -15,6 +15,7 @@
 import prisma from '../../db.js'
 import { contentListing } from './content-read.js'
 import { resolveContent, translationMissing, type ContentProduct, type ResolvedContent } from './content-resolver.js'
+import { foreignOwnTextIssues } from './foreign-own-text.js'
 import { marketLanguages } from './market-languages.js'
 
 export interface PublishContentInput {
@@ -43,8 +44,12 @@ const languageName = (language: string) => new Intl.DisplayNames(['en'], { type:
 
 /** Publish and preflight consume the exact same resolved values and review verdict. */
 export async function resolvePublishContent(input: PublishContentInput): Promise<PublishContentRow[]> {
+  return publishContentRows(input, await marketLanguages(input.channel ?? 'AMAZON', input.marketplace))
+}
+
+/** The same, for a caller that already holds the market's languages (`marketLanguages`): no read. */
+export function publishContentRows(input: PublishContentInput, languages: readonly string[]): PublishContentRow[] {
   const channel = input.channel ?? 'AMAZON'
-  const languages = await marketLanguages(channel, input.marketplace)
   const coordinate = { channel, market: input.marketplace,
     ...(input.listing?.channelConnectionId ? { accountId: input.listing.channelConnectionId } : {}),
     ...(input.listing?.aliasKey ? { aliasId: input.listing.aliasKey } : {}) }
@@ -69,7 +74,7 @@ export const unreviewedMachineDraft = (resolved: Pick<ResolvedContent, 'translat
 export function publishReviewIssues(content: readonly PublishContentRow[]): PublishContentIssue[] {
   return content.flatMap(row => Object.entries(row.fields).filter(([, value]) => unreviewedMachineDraft(value))
     .map(([field]) => ({ language: row.language, field, severity: 'ERROR' as const,
-      message: `Review the ${languageName(row.language)} (${row.language}) ${field} before publishing.` })))
+      message: `Review the ${languageName(row.language)} (${row.language}) ${field === 'bulletPoints' ? 'bullet points' : field} before publishing.` })))
 }
 
 /**
@@ -89,6 +94,29 @@ export function publishUntranslatedIssues(content: readonly PublishContentRow[])
 /** Everything a preflight shows for one coordinate, in one call. */
 export function publishContentIssues(content: readonly PublishContentRow[]): PublishContentIssue[] {
   return [...publishReviewIssues(content), ...publishUntranslatedIssues(content)]
+}
+
+export interface RowTextProblem { field: string; severity: 'error' | 'warning'; message: string; language: string | null }
+
+/**
+ * What Publish says about ONE row's text on one destination — one rule, for Publish (`studio-publication-plan.ts`) and for
+ * the readiness dot (`studio-sheet-verdict.ts`): an AI draft nobody reviewed blocks (D7), a text with no translation is
+ * left out of the send (a warning), and a listing's own text in the primary language on a foreign market warns (A-32).
+ * `variationText`: an eBay variation listing sends ONE title and description, the main row's, so a variation's are not judged.
+ */
+export function rowTextProblems(input: PublishContentInput & { languages: readonly string[]; variationText?: boolean }): RowTextProblem[] {
+  const skip = (field: string | undefined) => !!input.variationText && ['title', 'description'].includes(field ?? '')
+  const out: RowTextProblem[] = []
+  for (const issue of publishContentIssues(publishContentRows(input, input.languages))) {
+    if (issue.severity === 'ERROR' && !requireReviewedContent()) continue
+    if (skip(issue.field)) continue
+    out.push({ field: issue.field, severity: issue.severity === 'ERROR' ? 'error' : 'warning', message: issue.message, language: issue.language })
+  }
+  for (const issue of foreignOwnTextIssues({ channel: input.channel ?? 'AMAZON', marketplace: input.marketplace, marketLanguages: input.languages,
+    product: input.product as never, parent: input.parent as never, listing: input.listing as never })) {
+    if (!skip(issue.field)) out.push({ field: issue.field, severity: 'warning', message: issue.message, language: null })
+  }
+  return out
 }
 
 export class ContentReviewRequired extends Error {

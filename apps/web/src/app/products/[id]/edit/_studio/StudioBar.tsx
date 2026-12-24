@@ -10,15 +10,17 @@ import { useListingChoices } from './useListingChoices'
 import { ScopeBar } from '@/design-system/patterns'
 import { languageSummary, orderedLocales } from './languageControl'
 import { participationSuffix, scopeItems } from './scopeItems'
-import { useScopeReadiness, useStudioScope, useStudioSave } from './contracts'
+import { useReadinessRefresh, useRegisterViewChip, useScopeReadiness, useStudioScope, useStudioSave, useViewChips } from './contracts'
+import { DOT_CHIP, openDotChip } from './dotRows'
 import { MASTER_SCOPE } from './types'
 import { languageLabel, scopeLanguages } from './scopes'
 import styles from './studio.module.css'
 
 /** Scope selects the owner; product navigation selects the work. Grid controls stay in the sheet. */
 export function StudioBar() {
-  const { marketplaces, listingId, destination, setListing, accountId, accounts, setAccount, scope, market, locale, locales, setLocales, setLanguages, primaryLanguage, options, setScope, setMarket, setLocale } = useStudioScope()
+  const { marketplaces, listingId, destination, setListing, accountId, accounts, setAccount, scope, market, locale, locales, setLocales, setLanguages, primaryLanguage, options, setScope, setMarket, setLocale, showDotRows } = useStudioScope()
   const readiness = useScopeReadiness()
+  const refreshReadiness = useReadinessRefresh()
   const discovery = useStudioDiscovery()
   const save = useStudioSave()
   const product = useStudioProduct()
@@ -30,8 +32,13 @@ export function StudioBar() {
   // The open channel's primary destination has no listing on this market (an alias destination is a choice, not a fact).
   const unlisted = destination.status === 'ready' && !destination.data.listing && !destination.data.aliasKey
   const items = useMemo(() => scopeItems({ channels: options.channels, market, marketplaces, readiness, scope, save, locale,
-    discoveryFailed: discovery?.failed === true, destination: destination.status, unlisted }),
-  [options.channels, market, marketplaces, readiness, scope, save, locale, discovery?.failed, destination.status, unlisted])
+    discoveryFailed: discovery?.failed === true, destination: destination.status, unlisted,
+    onShow: (id, _show, language) => showDotRows(id, language), onRetry: () => refreshReadiness() }),
+  [options.channels, market, marketplaces, readiness, scope, save, locale, discovery?.failed, destination.status, unlisted, showDotRows, refreshReadiness])
+  /* "Show the row": the open scope's dot is a filter of its sheet while it is asked for (`?chip=dot`) and names rows. */
+  const filtering = useViewChips().activeId === DOT_CHIP
+  const dotFilter = useMemo(() => !filtering ? null : openDotChip(readiness, scope, marketplaces.find(m => m.channel === scope && m.code === market)?.languages ?? [], locale), [filtering, readiness, scope, marketplaces, market, locale])
+  useRegisterViewChip(DOT_CHIP, dotFilter)
   const available = options.locales.map(language => language.code)
   /* SHEET-VIEWS (Owner, 2026-09-26: "why do we have two different dropdowns for the country and then the
      language?"). On a channel scope the language list is the MARKET's languages, and every market but

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../../db.js', () => ({ default: {} }))
 import {
   chipsOf, compareRows, describeDestinations, detailProblems, detailQuery, destinationInfos, familiesOf, familiesQuery, fillNotComputed, foldListings,
-  matchesState, membersQuery, nextStepOf, pickNextStep, problemSummaries, searchScope, studioHref, summarizeMembers, channelName, aliasNameOf, countStates,
+  matchesState, membersQuery, nextStepOf, pickNextStep, problemSummaries, rowStateOf, searchScope, studioHref, summarizeMembers, channelName, aliasNameOf, countStates,
   NOT_CHECKED_MESSAGE, NOT_SET_UP_MESSAGE, type LightRow, type ProblemSummary, type ProblemAggregateRow,
 } from './listing-readiness-families.service.js'
 import { listingIssueKind, readinessProblemKind } from './listing-readiness.service.js'
@@ -158,8 +158,20 @@ describe('chips and the next step', () => {
     expect(nextStepOf(pickNextStep(notComputed, new Map(), order), coordinate, { productId: 'v1', locale: 'it' })).toEqual({ destinationKey: AMAZON_IT, field: null, label: 'Not computed',
       message: NOT_CHECKED_MESSAGE, kind: 'check', affected: 2, productId: 'v1', locale: 'it', href: '/products/v1/edit/studio?scope=AMAZON&locale=it&tab=errors&market=IT&account=a1' })
     const absent = chipsOf([listing('v1', AMAZON_IT, 'absent')], order)
-    expect(nextStepOf(pickNextStep(absent, new Map(), order), coordinate, { productId: 'v1', locale: 'it' })).toMatchObject({ message: NOT_SET_UP_MESSAGE, kind: 'setup', label: 'Not set up' })
+    expect(nextStepOf(pickNextStep(absent, new Map(), order), coordinate, { productId: 'v1', locale: 'it' })).toMatchObject({ message: NOT_SET_UP_MESSAGE, kind: 'setup', label: 'Not listed' })
     expect(nextStepOf(pickNextStep(absent, new Map(), order), coordinate, { productId: 'v1', locale: 'it', note: 'Category metadata is incomplete: COAT' })).toMatchObject({ message: 'Category metadata is incomplete: COAT' })
+    // Not selling somewhere is no work to do while the product has an answer elsewhere (2026-12-24).
+    expect(pickNextStep(chipsOf([listing('v1', AMAZON_IT, 'absent'), listing('v1', SHARED, 'ready')], order), new Map(), order)).toBeNull()
+  })
+  it('a variant left out of a listing, or a market with nothing listed, never hides a real answer', () => {
+    expect(chipsOf([listing('v1', AMAZON_IT, 'ready'), listing('v2', AMAZON_IT, 'absent')], order)[0].state).toBe('ready')
+    expect(rowStateOf(chipsOf([listing('v1', AMAZON_IT, 'absent'), listing('v1', SHARED, 'ready')], order))).toBe('ready')
+    expect(rowStateOf(chipsOf([listing('v1', AMAZON_IT, 'absent')], order))).toBe('absent')
+  })
+  it('on a blocked place the problem that blocks comes before one that only warns', () => {
+    const chips = chipsOf([listing('v1', AMAZON_IT, 'blocked')], order)
+    const problems = new Map([[AMAZON_IT, [problem(AMAZON_IT, 'size', 'required', 9), { ...problem(AMAZON_IT, 'title', 'check', 1), blocks: true }]]])
+    expect(pickNextStep(chips, problems, order)!.problem).toMatchObject({ field: 'title' })
   })
 })
 
@@ -190,8 +202,8 @@ describe('problems', () => {
       agg('brand', '|0', 1), agg('brand', '|1', 1), agg('brand', null, 1),
     ]).get('root')!.get(AMAZON_IT)!
     expect(summaries).toEqual([
-      { destinationKey: AMAZON_IT, field: 'title', label: 'TITLE', kind: 'translation', message: 'title:language-fallback|1', affected: 6, productId: 'v2', locale: 'de' },
-      { destinationKey: AMAZON_IT, field: 'brand', label: 'BRAND', kind: 'required', message: 'brand:|1', affected: 1, productId: 'v1', locale: 'it' },
+      { destinationKey: AMAZON_IT, field: 'title', label: 'TITLE', kind: 'translation', message: 'title:language-fallback|1', affected: 6, productId: 'v2', locale: 'de', blocks: false },
+      { destinationKey: AMAZON_IT, field: 'brand', label: 'BRAND', kind: 'required', message: 'brand:|1', affected: 1, productId: 'v1', locale: 'it', blocks: false },
     ])
   })
   it('the Fix window: required → translation → setup → rule → check, then listings touched; products capped at 50', () => {

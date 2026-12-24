@@ -3423,6 +3423,41 @@ button.nds-acct-row:focus-visible { outline: 2px solid var(--nds-text); outline-
 .nds-scope-trigger .nds-scope-label { overflow: hidden; text-overflow: ellipsis; }
 .nds-scope-trigger .chev { flex: none; color: var(--nds-text-2); }
 .nds-scope-menu-pop { min-width: 260px; }
+/* ScopeBar `detail` (opt-in, 2026-12-24): room for a sentence — the scope's name is never cut, the state text takes what is
+   left — and a card with the reason and one action beside the open list, or under the closed trigger. */
+.nds-scope-menu.has-detail .nds-scope-trigger { max-width: min(600px, 100%); }
+.nds-scope-menu.has-detail .nds-scope-label { flex: none; overflow: visible; }
+.nds-scope-menu.has-detail .nds-scope-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nds-scope-pop { z-index: var(--nds-z-popover); display: flex; align-items: flex-start; gap: var(--nds-space-8); max-width: calc(100vw - 16px); }
+.nds-scope-pop > .nds-scope-menu-pop { flex: 0 1 auto; max-width: 600px; }
+.nds-scope-pop .nds-listbox-label { flex: 1 0 auto; }
+.nds-scope-pop .nds-listbox-trailing { flex: 0 1 auto; max-width: none; padding-left: var(--nds-space-24); }
+.nds-scope-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); flex: 0 0 auto; width: 320px; max-width: 100%;
+  padding: var(--nds-space-12) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-menu); color: var(--nds-text); font-size: var(--nds-font-size-base); line-height: 1.4; }
+.nds-scope-card p { margin: 0; }
+.nds-scope-card-hd { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.nds-scope-card-line { font-weight: 600; }
+.nds-scope-card-items { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; width: 100%; }
+.nds-scope-card-items li { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.nds-scope-card-items img, .nds-scope-card-noimg { flex: none; width: 32px; height: 36px; border-radius: var(--nds-radius-sm); object-fit: cover; background: var(--nds-surface-sunken); }
+.nds-scope-card-what { display: flex; flex-direction: column; min-width: 0; }
+.nds-scope-card-title { overflow-wrap: anywhere; }
+.nds-scope-card-text { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.nds-scope-card-note { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+@media (max-width: 760px) {
+  /* A phone: the words take two lines on the button and all they need in the list, each target is 44 px, and the card stands under the list. */
+  .nds-scope-menu.has-detail { flex: 1 1 100%; }
+  .nds-scope-menu.has-detail .nds-scope-trigger { max-width: 100%; width: 100%; height: auto; min-height: 44px; border-radius: var(--nds-radius-xl); }
+  .nds-scope-menu.has-detail .nds-scope-face { flex: 1 1 auto; }
+  .nds-scope-menu.has-detail .nds-scope-state { white-space: normal; text-align: start; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .nds-scope-pop { flex-direction: column; align-items: stretch; max-height: var(--nds-popover-room); overflow-y: auto; }
+  .nds-scope-pop > .nds-scope-menu-pop { flex: none; max-width: 100%; max-height: none; min-width: 0; }
+  .nds-scope-pop .nds-listbox-trailing { white-space: normal; text-align: end; }
+  .nds-scope-pop .nds-scope-menu-pop button { min-height: 44px; }
+  .nds-scope-card { width: 100%; }
+  .nds-scope-card .nds-scope-card-action { min-height: 44px; }
+}
 
 /* GridToolbarFold `activeLabel` — a folded filter that is ON reads as pressed, like its chip. */
 .nds-btn.nds-toolbar-fold-trigger.is-active {

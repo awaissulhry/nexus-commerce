@@ -6,7 +6,8 @@ import { resolveWorkspaceDestination } from './workspace-destination.js'
 import { coordinatesFor } from './sheet-columns.service.js'
 import { normalizeLanguage } from './content-language.js'
 import { PRIMARY_CONTENT_LOCALE } from './content-locale.js'
-import { readinessLanguages, readinessCoordinateKey, type ProductReadiness, type ReadinessCoordinate, type ReadinessMatrixEntry, type MissingReadinessField, type OptionalEmptyField, type ScopeReadiness } from './readiness-model.js'
+import { countedRows, scopeVerdict } from './readiness-verdict.js'
+import { readinessLanguages, readinessCoordinateKey, staleRules, worstState, type ScopeState, type ProductReadiness, type ReadinessCoordinate, type ReadinessMatrixEntry, type MissingReadinessField, type OptionalEmptyField, type ScopeReadiness } from './readiness-model.js'
 export { readinessFromSheet } from './readiness-model.js'
 export type { ScopeReadiness, ScopeState, ProductReadiness, ReadinessMatrixEntry } from './readiness-model.js'
 
@@ -16,7 +17,9 @@ export type { ScopeReadiness, ScopeState, ProductReadiness, ReadinessMatrixEntry
  * for it. Declaring it here instead would put one entry per family product on every scope chip in the
  * response for nothing.
  */
-export function summarizeReadinessIndex(rows: ReadinessIndex[], c: ReadinessCoordinate, language: string, label: string): Omit<ReadinessMatrixEntry, 'byProduct'> {
+export function summarizeReadinessIndex(allRows: ReadinessIndex[], c: ReadinessCoordinate, language: string, label: string): Omit<ReadinessMatrixEntry, 'byProduct'> {
+  // A variant that is not in the listing does not count: not for the state, not for the filled values, not for the fields.
+  const rows = countedRows(allRows)
   const required = rows.reduce((sum, r) => ({ filled: sum.filled + r.requiredFilled, total: sum.total + r.requiredTotal }), { filled: 0, total: 0 })
   const unscorable = !rows.length || rows.some(r => r.pct === null) || !required.total
   const notes = [...new Set(rows.filter(r => r.pct === null).map(r => r.note).filter((n): n is string => !!n))]
@@ -29,17 +32,19 @@ export function summarizeReadinessIndex(rows: ReadinessIndex[], c: ReadinessCoor
     // to answer `absent`, which is the word for "nothing is set up here" — so an
     // index that has never been built (production: 0 rows) was indistinguishable
     // from a scope an operator had deliberately left empty.
-    state: !rows.length ? 'notComputed' : rows.some(r => r.state === 'blocked') ? 'blocked' : rows.some(r => r.state === 'absent') ? 'absent' : rows.some(r => r.state === 'warn') ? 'warn' : 'ready',
-    note: !rows.length ? 'Readiness has not been computed for this language.' : notes.length ? notes.join(' · ') : `${required.filled} of ${required.total} required values filled across this scope. Information completeness does not establish publication eligibility or provider acceptance.`,
+    state: worstState(rows.map(r => r.state as ScopeState)),
+    note: !rows.length ? 'Readiness has not been computed for this language.' : notes.length ? notes.join(' · ') : `${required.filled} of ${required.total} required values filled.`,
     aliasCount: new Set(rows.map(r => r.aliasId).filter(Boolean)).size,
     mappingRules: c.channel ? Math.max(0, ...rows.map(r => r.mappingRules ?? 0)) : null,
-    missing: rows.flatMap(r => r.missing as unknown as MissingReadinessField[]),
+    // Every product's own entries, a left-out variant's too: its row's progress card names them.
+    missing: allRows.flatMap(r => r.missing as unknown as MissingReadinessField[]),
     optional,
-    optionalMissing: optionalRecorded ? rows.flatMap(r => ((r.optionalMissing ?? []) as unknown as Array<{ field: string; label: string }>)
+    optionalMissing: optionalRecorded ? allRows.flatMap(r => ((r.optionalMissing ?? []) as unknown as Array<{ field: string; label: string }>)
       .map((m): OptionalEmptyField => ({ productId: r.productId, field: m.field, label: m.label }))) : [],
     computedAt: rows.length ? new Date(Math.min(...rows.map(r => r.computedAt.getTime()))).toISOString() : null,
     // P2 — any pending row makes the whole verdict provisional; the earliest mark says since when.
-    ...(rows.some(r => r.pendingSince) ? { pendingSince: new Date(Math.min(...rows.filter(r => r.pendingSince).map(r => r.pendingSince!.getTime()))).toISOString() } : {}),
+    // A row written by older rules is provisional too, from the moment it was written: it is being written again.
+    ...(allRows.some(r => r.pendingSince || staleRules(r)) ? { pendingSince: new Date(Math.min(...allRows.filter(r => r.pendingSince || staleRules(r)).map(r => (r.pendingSince ?? r.computedAt).getTime()))).toISOString() } : {}),
     // VT.4b — the provenance VT.1b's producer stamps, read back. The FIRST non-null across this coordinate's
     // rows: a coordinate groups the parent with its children, and a child has no projection, so it is NULL by
     // design. `null` therefore means "no row here carried a provenance" = NOT COMPUTED, never `derived`.
@@ -78,12 +83,15 @@ export async function getProductReadiness(input: { productId: string; market: st
   const [familyRows, markets] = await Promise.all([
     prisma.readinessIndex.findMany({ where: { product: { OR: [{ id: rootId }, { parentId: rootId }], deletedAt: null },
       ...(only ? { channel: only.channel, accountId: only.accountId, ...(only.aliasId !== null ? { aliasId: only.aliasId } : {}) } : {}) },
-    orderBy: [{ coordinateKey: 'asc' }, { language: 'asc' }, { productId: 'asc' }] }),
+    orderBy: [{ coordinateKey: 'asc' }, { language: 'asc' }, { productId: 'asc' }], include: { product: { select: { sku: true } } } }),
     prisma.marketplace.findMany({ where: { isActive: true }, orderBy: [{ channel: 'asc' }, { code: 'asc' }], select: { channel: true, code: true, name: true, languages: true, language: true } }),
   ])
   const onlyCoordinate = only ? coordinatesFor(market, markets, { only: [only.channel] })[0] : undefined
   if (only && !onlyCoordinate) throw new ReadinessCoordinateRequiredError()
   const rows = onlyCoordinate ? familyRows.filter(r => r.market === onlyCoordinate.marketplace) : familyRows
+  // Rows of older rules are written again by the readiness-pending drain. The family a person opens does not wait for its
+  // turn: it is rebuilt now, after this answer, and the page's next read waits for it (`familyReadinessSettled`).
+  if (rows.some(staleRules)) (await import('./readiness-index.service.js')).rebuildStaleFamily(rootId)
   const groups = new Map<string, ReadinessIndex[]>()
   for (const row of rows) { const key = JSON.stringify([row.coordinateKey, row.language]); const group = groups.get(key) ?? []; group.push(row); groups.set(key, group) }
   const languages = readinessLanguages(markets)
@@ -111,13 +119,19 @@ export async function getProductReadiness(input: { productId: string; market: st
   })).sort((a, b) =>
     Number(!!a.channel) - Number(!!b.channel) || a.coordinateKey.localeCompare(b.coordinateKey) || languages.indexOf(a.language) - languages.indexOf(b.language))
   const shared: ReadinessCoordinate = { channel: null, market: null, accountId: null, aliasId: null }
-  const languageSummaries = (candidates: ReadinessIndex[], c: ReadinessCoordinate, label: string) => [...new Set(candidates.map(r => r.language))].map(language => {
-    const result = summarizeReadinessIndex(candidates.filter(r => r.language === language), c, language, label)
-    return { language, pct: result.pct, state: result.state }
+  type FamilyRow = (typeof familyRows)[number]
+  /** The dot's words, over the same rows as its state. The pictures are filled in below, in one read. */
+  const verdictOf = (own: FamilyRow[], c: ReadinessCoordinate, state: ScopeState, language: string) => scopeVerdict(own.map(r => ({ ...r, sku: r.product?.sku })), c, state, language)
+  const languageSummaries = (candidates: FamilyRow[], c: ReadinessCoordinate, label: string) => [...new Set(candidates.map(r => r.language))].map(language => {
+    const own = candidates.filter(r => r.language === language)
+    const result = summarizeReadinessIndex(own, c, language, label)
+    return { language, pct: result.pct, state: result.state, verdict: verdictOf(own, c, result.state, language) }
   })
   const scopes: ScopeReadiness[] = []
   if (!onlyCoordinate) {
-    const master = summarizeReadinessIndex(rows.filter(r => !r.channel && r.language === locale), shared, locale, 'Shared product')
+    const masterRows = rows.filter(r => !r.channel && r.language === locale)
+    const master = summarizeReadinessIndex(masterRows, shared, locale, 'Shared product')
+    master.verdict = verdictOf(masterRows, shared, master.state, locale)
     master.languages = languageSummaries(rows.filter(r => !r.channel), shared, 'Shared product')
     scopes.push(master)
   }
@@ -130,9 +144,21 @@ export async function getProductReadiness(input: { productId: string; market: st
     const candidates = rows.filter(r => r.channel === coordinate.channel && r.market === coordinate.marketplace && r.accountId === accountId && r.language === locale && (aliasId === null || r.aliasId === aliasId))
     const summary = summarizeReadinessIndex(candidates, { channel: coordinate.channel, market: coordinate.marketplace, accountId, aliasId }, locale, coordinate.label)
     if (unavailable) { summary.pct = null; summary.state = 'absent'; summary.note = unavailable }
+    summary.verdict = verdictOf(unavailable ? [] : candidates, summary, summary.state, locale)
+    if (unavailable) summary.verdict.details = [unavailable]
     summary.languages = languageSummaries(rows.filter(r => r.channel === coordinate.channel && r.market === coordinate.marketplace && r.accountId === accountId && (aliasId === null || r.aliasId === aliasId)), summary, coordinate.label)
     if (onlyCoordinate) { delete (summary as Partial<typeof summary>).missing; delete (summary as Partial<typeof summary>).optionalMissing }
     scopes.push(summary)
   }
+  await verdictPictures(scopes)
   return { market, locale, scopes, matrix, computedAt: rows.length ? new Date(Math.min(...rows.map(r => r.computedAt.getTime()))).toISOString() : new Date().toISOString() }
+}
+
+/** The pictures of the products the verdicts name: one read, a handful of ids. A missing picture is null, never an error. */
+async function verdictPictures(scopes: ScopeReadiness[]): Promise<void> {
+  const items = scopes.flatMap(scope => [scope.verdict, ...(scope.languages ?? []).map(language => language.verdict)]).flatMap(verdict => verdict?.items ?? [])
+  if (!items.length) return
+  const faces = await prisma.productReadCache.findMany({ where: { id: { in: [...new Set(items.map(item => item.productId))] } }, select: { id: true, imageUrl: true } })
+  const urls = new Map(faces.map(face => [face.id, face.imageUrl]))
+  for (const item of items) item.imageUrl = urls.get(item.productId) ?? null
 }

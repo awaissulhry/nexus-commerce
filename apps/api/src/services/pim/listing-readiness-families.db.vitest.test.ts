@@ -64,8 +64,9 @@ it('one row per family, worst first; tiles count folded listings; chips name the
   ])
   expect(family.nextStep).toEqual({ destinationKey: key(AMAZON_IT), field: 'brand', label: 'Brand', message: 'Required and empty', kind: 'required', affected: 1,
     productId: 'lf-v1', locale: 'it', href: studioHref('lf-v1', { channel: 'AMAZON', market: 'IT', accountId: 'lf-a1', aliasId: null }, 'it', 'brand') })
-  expect(solo).toMatchObject({ isParent: false, variantCount: 0, imageUrl: null, photoCount: 0, state: 'absent',
-    nextStep: { field: null, kind: 'setup', message: 'Category metadata is incomplete: GLOVES', href: '/products/lf-solo/edit/studio?scope=AMAZON&locale=it&tab=errors&market=IT&account=lf-a2' } })
+  expect(solo).toMatchObject({ isParent: false, variantCount: 0, imageUrl: null, photoCount: 0,
+    // Nothing is listed on its Amazon IT: that is no verdict and no work to do, so the row keeps Shared's answer (2026-12-24).
+    state: 'ready', nextStep: null })
 })
 
 it('the state tile filters rows after the fold but never the tiles; Not checked = absent + not computed', async () => {

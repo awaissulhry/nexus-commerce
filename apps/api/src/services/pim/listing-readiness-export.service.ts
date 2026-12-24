@@ -17,7 +17,7 @@
  */
 import { SELLING_STATE_LABEL } from '@nexus/shared/listing-actions'
 import {
-  READINESS_EXPORT_MAX_ROWS,
+  NOT_LISTED_LABEL, READINESS_EXPORT_MAX_ROWS,
   type ReadinessExportFormat, type ReadinessExportLevel, type ReadinessLiveSummary, type ReadinessNextStep, type ReadinessPushSummary, type ReadinessScopeState,
   type ReadinessStateFilter,
 } from '@nexus/shared/listing-readiness'
@@ -74,6 +74,8 @@ export function spreadsheetSafe(value: unknown): unknown {
 export const READINESS_STATE_WORD: Record<ReadinessScopeState, string> = {
   blocked: 'Blocked', warn: 'Warnings', notComputed: 'Not computed', absent: 'Not set up', ready: 'Ready',
 }
+/** The page's word on a destination: `absent` on a channel means that nothing is listed there. */
+const stateWord = (state: ReadinessScopeState, onChannel: boolean) => state === 'absent' && onChannel ? NOT_LISTED_LABEL : READINESS_STATE_WORD[state]
 
 /** The last push in words ("Failed", "Failed · 3 of 20"); empty when nothing here was ever pushed. */
 export function pushWords(push: ReadinessPushSummary | undefined): string {
@@ -184,7 +186,7 @@ async function listingRows(items: readonly FamilyPageItem[], state: ReadinessSta
     const product = row.members[0].product
     const chip = chips[0]
     const base = [product.sku, product.name ?? '', family.root.sku, facts.stores.get(listing.destinationKey) ?? '', marketOfKey(listing.destinationKey),
-      READINESS_STATE_WORD[rowState], chip?.issueCount ?? 0, stepWords(nextStep)]
+      stateWord(rowState, !!coordinateOfKey(listing.destinationKey).channel), chip?.issueCount ?? 0, stepWords(nextStep)]
     const checked = listing.computedAt?.toISOString() ?? ''
     if (!facts.read) return [...base, checked]
     const shared = !coordinateOfKey(listing.destinationKey).channel
@@ -202,9 +204,9 @@ async function familyRows(items: readonly FamilyPageItem[], facts: { order: Read
   const rows = await familyPageRows(items, facts.order, facts.infos)
   return rows.map((row, i) => {
     const words = (key: string) => facts.label.get(key) ?? key
-    const markets = row.chips.map(chip => `${words(chip.destinationKey)}: ${READINESS_STATE_WORD[chip.state]}${chip.state !== 'ready' && chip.issueCount ? ` · ${chip.issueCount}` : ''}`).join('; ')
+    const markets = row.chips.map(chip => `${words(chip.destinationKey)}: ${stateWord(chip.state, !!coordinateOfKey(chip.destinationKey).channel)}${chip.state !== 'ready' && chip.issueCount ? ` · ${chip.issueCount}` : ''}`).join('; ')
     const listings = row.chips.reduce((n, chip) => n + chip.counts.blocked + chip.counts.warn + chip.counts.notComputed + chip.counts.absent + chip.counts.ready, 0)
-    const base = [row.sku, row.name ?? '', row.variantCount, markets, listings, READINESS_STATE_WORD[row.state],
+    const base = [row.sku, row.name ?? '', row.variantCount, markets, listings, stateWord(row.state, row.chips.some(chip => chip.state === 'absent' && !!coordinateOfKey(chip.destinationKey).channel)),
       row.chips.reduce((n, chip) => n + chip.issueCount, 0), stepWords(row.nextStep, row.nextStep ? words(row.nextStep.destinationKey) : undefined)]
     const checked = row.computedAt ?? ''
     if (!facts.dest || !facts.read) return [...base, checked]

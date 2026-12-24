@@ -8,12 +8,12 @@
  * `AMAZON:category not selected`, `EBAY:<leaf>` / `EBAY:*`, `ETSY:<taxonomy>` / `ETSY:*`, `SHOPIFY:*`.
  */
 import { categoryHref } from '@/app/catalog/categories/api'
-import { channelLabel } from '../../scopes'
+import { AMAZON_TYPE_UNSET_KEY as AMAZON_TYPE_UNSET, FAMILY_UNSET_KEY, missingRuleSentence, SHOPIFY_FIELDS_UNREAD_KEY as SHOPIFY_FIELDS_UNREAD } from '@nexus/shared/listing-readiness'
 
-const SHOPIFY_FIELDS_UNREAD = 'SHOPIFY:*'
-const AMAZON_TYPE_UNSET = 'AMAZON:category not selected'
 /** The Shared product's own key (`sheet-columns.service.ts`): the family that declares the shared fields is not chosen. */
-export const FAMILY_UNSET = 'MASTER:product family not selected'
+export const FAMILY_UNSET = FAMILY_UNSET_KEY
+/** The sentences live beside the readiness types: the dot (API) says the same words as this sheet. */
+export { missingRuleSentence }
 
 export interface RulesStatus {
   tone: 'warning' | 'neutral'
@@ -30,23 +30,6 @@ export function downloadableCategory(key: string): string | null {
   const scoped = /^(EBAY|ETSY):(.+)$/.exec(key)
   if (scoped) return scoped[2]
   return key.includes(':') ? null : key
-}
-
-/**
- * One missing key, as a sentence. Step 4 (D7, 2026-10-01): one verb for a choice not made — "is chosen" — where these
- * said "set", "selected" and "chosen" for the same thing, and the raw key ("MASTER:product family not selected") no
- * longer reaches the screen.
- */
-export function missingRuleSentence(channel: string, market: string, key: string): string {
-  const where = `${channelLabel(channel)} · ${market}`
-  if (key === FAMILY_UNSET) return 'No product family is chosen. The shared fields come from it.'
-  if (key === SHOPIFY_FIELDS_UNREAD) return 'The Shopify store fields are still loading.'
-  if (key === AMAZON_TYPE_UNSET) return 'No Amazon product type is chosen. Choose one to load its fields.'
-  if (key === 'ETSY:*') return 'No Etsy category is chosen. Choose one to load its fields.'
-  if (key === 'EBAY:*') return `No eBay category is chosen for ${where}. Choose one in Categories.`
-  const scoped = /^(EBAY|ETSY):(.+)$/.exec(key)
-  if (scoped) return `${scoped[1] === 'EBAY' ? 'eBay' : 'Etsy'}'s rules for category ${scoped[2]} are not downloaded yet.`
-  return `Amazon's rules for ${key} on ${where} are not downloaded yet, so only the fixed columns show.`
 }
 
 /**

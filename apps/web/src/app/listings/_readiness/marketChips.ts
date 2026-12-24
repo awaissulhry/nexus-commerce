@@ -9,7 +9,7 @@
  *
  * Pure — no React — so the chip text and the screen-reader sentence are tests.
  */
-import type { ReadinessChip, ReadinessDestination, ReadinessNextStep, ReadinessStateCounts } from '@nexus/shared/listing-readiness'
+import { NOT_LISTED_LABEL, type ReadinessChip, type ReadinessDestination, type ReadinessNextStep, type ReadinessScopeState, type ReadinessStateCounts } from '@nexus/shared/listing-readiness'
 import { readinessMeta, SCOPE_READINESS_STATES } from '@/design-system/grid/renderers/readiness'
 import { liveSentence } from './liveMarks'
 
@@ -17,6 +17,13 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 export const listingTotal = (counts: ReadinessStateCounts): number =>
   counts.blocked + counts.warn + counts.notComputed + counts.absent + counts.ready
+
+/**
+ * A state in words, there. The design system's word, but on a channel "Not set up" is "Not listed" (2026-12-24): nothing is
+ * listed on that market, which is a fact and not a fault. The Shared product keeps "Not set up".
+ */
+export const stateWord = (state: ReadinessScopeState, channel: string | null | undefined): string =>
+  state === 'absent' && channel && channel !== 'SHARED' ? NOT_LISTED_LABEL : readinessMeta(state, 'scope').label
 
 const CHANNEL_WORDS: Record<string, string> = { SHARED: 'Shared', AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
 export function channelLabel(channel: string | null | undefined): string {
@@ -116,9 +123,8 @@ export function destinationLines(destinations: readonly ReadinessDestination[]):
  * `channel` is the destination's channel (`AMAZON`); without it the live part is left out.
  */
 export function chipAriaLabel(chip: ReadinessChip, label: string, channel?: string): string {
-  const meta = readinessMeta(chip.state, 'scope')
   const products = listingTotal(chip.counts)
-  const parts = [meta.label]
+  const parts = [stateWord(chip.state, channel)]
   if (chip.issueCount > 0) parts.push(plural(chip.issueCount, 'problem'))
   parts.push(plural(products, 'product'))
   const readiness = `${label}: ${parts.join(', ')}`
@@ -127,9 +133,10 @@ export function chipAriaLabel(chip: ReadinessChip, label: string, channel?: stri
   return `${sentence}${sentence.endsWith('.') ? '' : '.'} Checking again now; this is the last result.`
 }
 
-const RANK = new Map(SCOPE_READINESS_STATES.map((s, i) => [s, i]))
+/** The design system's order, with the places where nothing is listed last: that is no verdict, so it never comes before one (`FOLD_ORDER`, API). */
+const RANK = new Map([...SCOPE_READINESS_STATES.filter((s) => s !== 'absent'), 'absent' as const].map((s, i) => [s, i]))
 
-/** The chip that needs attention first, in the design system's severity order (Blocked → Warnings → Not computed → Not set up → Ready). */
+/** The chip that needs attention first: Blocked → Warnings → Not computed → Ready → Not listed. */
 export function worstChip(chips: readonly ReadinessChip[]): ReadinessChip | null {
   let worst: ReadinessChip | null = null
   for (const chip of chips) {

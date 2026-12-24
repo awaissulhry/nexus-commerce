@@ -85,8 +85,15 @@ describe('destinations', () => {
 
 describe('the Next step', () => {
   const step = { destinationKey: 'next', field: 'sizeChart', label: 'Size chart', message: 'Add a size chart', kind: 'required' as const, affected: 20, productId: 'p', locale: 'de', href: '/x' }
-  it('the chip that needs attention first (Blocked → Warnings → Not computed → Not set up → Ready)', () => {
+  it('nothing listed on a channel is a fact, in its own word; Shared keeps "Not set up" (2026-12-24)', () => {
+    const none = chip('k', { state: 'absent', counts: counts({ absent: 1 }) })
+    expect(chipAriaLabel(none, 'eBay DE', 'EBAY')).toBe('eBay DE: Not listed, 1 product')
+    expect(chipAriaLabel(none, 'Shared', 'SHARED')).toBe('Shared: Not set up, 1 product')
+  })
+  it('the chip that needs attention first (Blocked → Warnings → Not computed → Ready → Not listed)', () => {
     expect(worstChip([chip('r'), chip('n', { state: 'absent' }), chip('c', { state: 'notComputed' })])?.destinationKey).toBe('c')
+    // A market with nothing listed never hides the answer of one where something is.
+    expect(worstChip([chip('n', { state: 'absent' }), chip('r')])?.destinationKey).toBe('r')
     expect(worstChip([])).toBeNull()
   })
   it('the next step says where and how many', () => {

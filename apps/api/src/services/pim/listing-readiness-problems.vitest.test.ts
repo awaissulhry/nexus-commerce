@@ -114,7 +114,7 @@ describe('the families the page lists', () => {
   it('every family without a state tile; with one, the families with a listing in that state (the fill counts as Not computed)', () => {
     expect(sql({})).toBe('pr_keep AS (SELECT DISTINCT root FROM f)')
     expect(sql({ state: 'blocked' })).toContain('HAVING bool_or(rank IN (0)))')
-    expect(sql({ state: 'notChecked' })).toContain('bool_or(rank IN (3,2)) OR count(DISTINCT pid) * count(DISTINCT ck) - count(*) > 0')
+    expect(sql({ state: 'notChecked' })).toContain('bool_or(rank IN (4,2)) OR count(DISTINCT pid) * count(DISTINCT ck) - count(*) > 0')
     expect(sql({ state: 'notChecked', listingIds: ['l1'] })).not.toContain('count(DISTINCT pid)')
   })
 })

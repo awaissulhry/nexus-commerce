@@ -4,6 +4,16 @@
   decimal comma, so a typed "139,90" was saved as 13990. A text that is no clear price ("1.050") keeps the price from before
   the typing, and the hint line says why. An empty field still ends the sale. Nothing else changes.
 
+## dot-says-why — ScopeBar `detail`: room for the words, and a card with the reason and one action — 2026-12-24
+
+The Product Edit Studio's dot said "Blocked" and never why. The Owner approved the picture (a wider button, the channel's name
+never cut, a card with "Show the row").
+- **ScopeBar `readiness.detail`** (opt-in, `variant="menu"` only): a headline, the first few things with their reason and
+  picture, notes, and ONE action. The card opens under the trigger on hover and on keyboard focus, and stands beside the open
+  list for the row under the pointer or the cursor (under the list on a phone). Keys: → or Tab from the list steps into the
+  action, ← or Shift+Tab goes back, Esc closes. A bar that has it is as wide as its words need (at most 600 px) and draws no
+  native tooltip over the card. Without it the menu and the chips render byte-for-byte as before.
+
 ## low-band — DetailHeader `tabs`: title, pages and buttons in one 48 px row — 2026-12-24
 
 The rebuild's areas (Messages, Orders, Pricing, Insights, Content, Channels) show their pages as tabs in the page band itself.

@@ -37,7 +37,7 @@ import {
   requiredByWords, salesHref, shownTab, stateLine, syncActivityHref, syncedWords, tabCount, tabLabel, windowTabs, windowTitle, type ListingTab,
 } from './listingDialogModel'
 import { ChannelTab, HistoryTab, PriceTab } from './ListingDialogTabs'
-import { channelLabel, destinationLines } from './marketChips'
+import { channelLabel, destinationLines, stateWord } from './marketChips'
 import { absoluteTime } from './relativeTime'
 import styles from './ListingDialog.module.css'
 
@@ -220,11 +220,11 @@ export function ListingDialog({
 /** Readiness, the channel's selling state, and when each was last known. */
 function Summary({ detail, now }: { detail: ReadinessDetail; now: number }) {
   const meta = readinessMeta(detail.state, 'scope')
-  const parts = listingTotal(detail.counts) > 1 ? stateLine(detail.counts) : null
+  const parts = listingTotal(detail.counts) > 1 ? stateLine(detail.counts, detail.destination.channel) : null
   const live = detail.channel?.summary ?? null
   return (
     <span className={styles.summary}>
-      <Pill tone={meta.tone}>{meta.label}</Pill>
+      <Pill tone={meta.tone}>{stateWord(detail.state, detail.destination.channel)}</Pill>
       {live && (
         <span title={`On ${channelLabel(detail.destination.channel)}`}>
           <SellingStatePill pill={{ label: SELLING_STATE_WORD[live.state] ?? live.state, tone: SELLING_STATE_TONE[live.state] ?? 'neutral', glyph: 'dot' }} />
@@ -244,8 +244,9 @@ function Summary({ detail, now }: { detail: ReadinessDetail; now: number }) {
 /** The Readiness tab: the Fix window's content. */
 function ReadinessBody({ detail, destinationLabel, note }: { detail: ReadinessDetail; destinationLabel: string; note: string | null }) {
   const headingId = useId()
-  const notSetUp = readinessMeta('absent', 'scope').label
-  const empty = !note && detail.problems.length === 0 && detail.notes.length === 0 ? emptyWords(detail.state, destinationLabel) : null
+  const { channel } = detail.destination
+  const notSetUp = stateWord('absent', channel)
+  const empty = !note && detail.problems.length === 0 && detail.notes.length === 0 ? emptyWords(detail.state, destinationLabel, channel) : null
   return (
     <div className={styles.body}>
       {/* A listing on a destination Nexus does not check (no account, a market outside the footprint, …): why. */}
@@ -256,7 +257,7 @@ function ReadinessBody({ detail, destinationLabel, note }: { detail: ReadinessDe
             const meta = readinessMeta(language.state, 'scope')
             return (
               <span key={language.locale} className={styles.language}>
-                {languageLabel(language.locale)} <Pill tone={meta.tone}>{meta.label}</Pill>
+                {languageLabel(language.locale)} <Pill tone={meta.tone}>{stateWord(language.state, channel)}</Pill>
               </span>
             )
           })}

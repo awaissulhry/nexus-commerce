@@ -23890,6 +23890,14 @@ model ReadinessIndex {
   sortTitle       String?
   sortDescription String?
   computedAt      DateTime
+  /// The version of the readiness RULES that wrote this row (`READINESS_RULES_VERSION`, readiness-model.ts). A row of an
+  /// older version (NULL = before versions) is not the current answer: the readiness-pending job marks it pending, the
+  /// drain rebuilds it, and until then a reader says "Checking…". So a rule change reaches every row without a person.
+  rulesVersion    Int?
+  /// Where this product stands on this destination: 'listed' | 'notListed' | 'leftOut' | 'ended' (`ListingStanding`,
+  /// @nexus/shared/listing-readiness), by the rules Publish sends with. Only a 'listed' row can block a dot. NULL on the
+  /// Shared product, on a destination that could not be read, and on every row written before this column.
+  standing        String?
   /// P2 (docs/attributes/PLAN.md §4.7) — set when a write changed this product's values but readiness was NOT rebuilt
   /// inside that write (a bulk edit spanning more families than `INLINE_READINESS_MAX_FAMILIES`). The row still holds
   /// the PREVIOUS answer; a reader must say "checking…" instead of showing it as current. The pending-readiness drain

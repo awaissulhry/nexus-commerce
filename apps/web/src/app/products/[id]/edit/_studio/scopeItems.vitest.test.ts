@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { scopeMenuOptions } from '@/design-system/patterns/ScopeBar'
+import { scopeDetailText, scopeMenuOptions } from '@/design-system/patterns/ScopeBar'
 import { connectionHealth } from './presence/connection'
 import { parseReadinessResponse } from './readiness'
-import { measuredNonParticipation, participationSuffix, scopeItems, type ScopeItemsInput } from './scopeItems'
+import { dotMarket, measuredNonParticipation, participationSuffix, scopeItems, type ScopeItemsInput } from './scopeItems'
 import { deriveScopeOptions, flattenGrouped } from './scopes'
 import type { MarketplaceLite, ScopeReadinessQuery } from './types'
 
@@ -59,7 +59,11 @@ const input = (over: Partial<ScopeItemsInput> & Pick<ScopeItemsInput, 'marketpla
 })
 const menu = (i: ScopeItemsInput) => scopeMenuOptions(scopeItems(i)).map(o => o.trailing)
 const item = (i: ScopeItemsInput, id: string) => scopeItems(i).find(x => x.id === id)
-const title = (i: ScopeItemsInput, id: string) => scopeMenuOptions(scopeItems(i)).find(o => o.value === id)?.title
+/** The reason behind the word: the card's words (2026-12-24), or the tooltip of an answer without a card. */
+const title = (i: ScopeItemsInput, id: string) => {
+  const readiness = item(i, id)?.readiness
+  return readiness && readiness !== 'loading' && readiness.detail ? scopeDetailText(readiness.detail) : scopeMenuOptions(scopeItems(i)).find(o => o.value === id)?.title
+}
 
 /** Shared product · DE — the landing screen (a two-channel tie broken alphabetically). The Shared language is Italian. */
 const xaviaSharedDE = input({ marketplaces: xavia, market: 'DE', scope: 'master', locale: 'it', readiness: ready([
@@ -146,7 +150,7 @@ describe('A-55 arm C and cases (2)/(3) — an unmeasured scope is never "Not set
   it('T8: while a channel scope\'s destination loads, every row says Checking…', () => {
     const i = input({ marketplaces: xavia, market: 'DE', scope: 'EBAY', locale: 'de', destination: 'loading',
       readiness: { status: 'unavailable', reason: 'No market selected.' } })
-    expect(menu(i)).toEqual(['Checking…', 'Checking…', 'Checking…', undefined])
+    expect(menu(i)).toEqual(['Checking…', 'Checking…', 'Checking…', 'Checking…'])
   })
   it('T9: a failed readiness read is "Not computed", and the hover carries the failure verbatim', () => {
     const i = input({ marketplaces: xavia, market: 'DE', scope: 'master', locale: 'de', readiness: { status: 'error', message: 'Readiness request failed (500).' } })
@@ -161,31 +165,32 @@ describe('A-55 arm C and cases (2)/(3) — an unmeasured scope is never "Not set
 
 describe('A-55 — T11: the four production screens, as the menu prints them', () => {
   it('(a) Xavia · Shared · DE (the landing screen)', () => {
-    expect(menu(xaviaSharedDE)).toEqual(['See each channel', 'Blocked · 48%', 'Blocked · —', undefined])
+    expect(menu(xaviaSharedDE)).toEqual(['Each channel has its own dot', 'Blocked · 48%', 'Blocked · —', 'Blocked · —'])
   })
-  it('(b) Xavia · eBay · IT', () => {
-    expect(menu(xaviaEbayIT)).toEqual(['See each channel', 'Blocked · 100%', 'Blocked · 100%', undefined])
+  it('(b) Xavia · eBay · IT — Shopify has no markets: its answer shows on every market (it was blank until 2026-12-24)', () => {
+    expect(menu(xaviaEbayIT)).toEqual(['Each channel has its own dot', 'Blocked · 100%', 'Blocked · 100%', 'Blocked · —'])
   })
   it('(c) Xavia · Shopify · GLOBAL', () => {
-    expect(menu(xaviaShopifyGlobal)).toEqual(['See each channel', undefined, undefined, 'Blocked · —'])
+    // The shared facts themselves are blocked here, so the Shared product says so (2026-12-24).
+    expect(menu(xaviaShopifyGlobal)).toEqual(['Blocked · 100%', undefined, undefined, 'Blocked · —'])
   })
   it('(d) Motovento · eBay · DE', () => {
-    expect(menu(motoventoEbayDE)).toEqual(['See each channel', 'Not computed', undefined])
+    expect(menu(motoventoEbayDE)).toEqual(['Each channel has its own dot', 'Not computed', 'Not computed'])
   })
 })
 
 describe('Step 4 (D2) — "not listed here" reads the same on the chip as on the sheet', () => {
   it('the open channel with no listing and no verdict says "Not listed yet", and the hover is the sheet notice', () => {
     const i = { ...motoventoEbayDE, unlisted: true }
-    expect(menu(i)).toEqual(['See each channel', 'Not listed yet', undefined])
+    expect(menu(i)).toEqual(['Each channel has its own dot', 'Not listed yet', 'Not computed'])
     expect(title(i, 'EBAY')).toContain('Not listed on eBay · DE yet. Your first edit here starts a draft.')
   })
   it('a real verdict still wins: the rules are judged before the first listing exists', () => {
-    expect(menu({ ...xaviaEbayIT, unlisted: true })).toEqual(['See each channel', 'Blocked · 100%', 'Blocked · 100%', undefined])
+    expect(menu({ ...xaviaEbayIT, unlisted: true })).toEqual(['Each channel has its own dot', 'Blocked · 100%', 'Blocked · 100%', 'Blocked · —'])
   })
   it('only the OPEN scope is known to have no listing; another channel keeps its own answer', () => {
     const i = { ...input({ marketplaces: xavia, market: 'DE', scope: 'EBAY', locale: 'de', readiness: ready([{ id: 'master', pct: 100, state: 'warn' }]) }), unlisted: true }
-    expect(menu(i)).toEqual(['See each channel', 'Not computed', 'Not listed yet', undefined])
+    expect(menu(i)).toEqual(['Each channel has its own dot', 'Not computed', 'Not listed yet', 'Not computed'])
   })
   it('a channel the response did not score says so in plain words', () => {
     const i = input({ marketplaces: xavia, market: 'DE', scope: 'master', locale: 'de', readiness: ready([{ id: 'master', pct: 100, state: 'warn' }]) })
@@ -202,6 +207,72 @@ describe('editing speed (2026-10-13) — a scope the server is checking again sa
       { id: 'AMAZON', pct: 48, state: 'blocked', pendingSince: PENDING },
       { id: 'EBAY', pct: null, state: 'blocked' },
     ]) })
-    expect(menu(i)).toEqual(['Checking…', 'Checking…', 'Blocked · —', undefined])
+    expect(menu(i)).toEqual(['Checking…', 'Checking…', 'Blocked · —', 'Not computed'])
+  })
+})
+
+/** 2026-12-24 — the Owner: "every dot is red and nobody says why". The words are the server's; the bar adds one action. */
+describe('the dot says how many, why and where, with one action', () => {
+  const blocked = { summary: '1 of 21 products blocked: Brand is required by eBay Italy', headline: '1 of 21 products cannot go out.', details: ['The other 20 have no blocking problem.'],
+    items: [{ productId: 'p7', sku: 'SKU-7', field: 'brand', label: 'Brand', text: 'Brand is empty. eBay Italy requires it.', imageUrl: 'https://img.test/7.jpg' }], more: 0,
+    show: { aliasId: null, rows: [{ productId: 'p7', fields: ['brand'] }] } }
+  const absent = { summary: 'Not listed yet', headline: 'Not listed on Amazon Italy yet.', details: ['Still to fill: Title.'], items: [], more: 0, show: null }
+  const it21 = (over: Partial<ScopeItemsInput> = {}) => input({ marketplaces: xavia, market: 'IT', scope: 'master', locale: 'it', readiness: ready([
+    { id: 'master', pct: 100, state: 'ready', verdict: { summary: 'Ready', headline: 'All 21 products can go out.', details: [], items: [], more: 0, show: null } },
+    { id: 'AMAZON', pct: null, state: 'absent', verdict: absent }, { id: 'EBAY', pct: 97, state: 'blocked', verdict: blocked },
+  ]), ...over })
+
+  it('the server\'s sentence is the row\'s text, with no percentage beside it; the Shared product stays hollow', () => {
+    expect(menu(it21())).toEqual(['Each channel has its own dot', 'Not listed yet', '1 of 21 products blocked: Brand is required by eBay Italy', 'Not computed'])
+    expect(item(it21(), 'master')?.readiness).toMatchObject({ state: 'absent' })
+    expect(item(it21(), 'AMAZON')?.readiness).toMatchObject({ state: 'absent' })
+  })
+  it('the card: the product with its picture and reason, the others, and "Show the row" opens that scope in the language it was read in', () => {
+    const shown: unknown[] = []
+    const r = item(it21({ onShow: (...args) => { shown.push(args) } }), 'EBAY')?.readiness
+    if (!r || r === 'loading') throw new Error('no answer')
+    expect(r.detail).toMatchObject({ headline: '1 of 21 products cannot go out.', items: [{ title: 'SKU-7', text: 'Brand is empty. eBay Italy requires it.', imageUrl: 'https://img.test/7.jpg' }],
+      notes: ['The other 20 have no blocking problem.'], action: { label: 'Show the row' } })
+    r.detail!.action!.onSelect()
+    expect(shown).toEqual([['EBAY', blocked.show, 'it']])
+  })
+  it('several rows: the button counts them; more products than the card names are counted too', () => {
+    const many = { ...blocked, more: 2, show: { aliasId: null, rows: ['a', 'b', 'c', 'd', 'e'].map(productId => ({ productId, fields: ['brand'] })) } }
+    const r = item(it21({ onShow: () => {}, readiness: ready([{ id: 'EBAY', pct: null, state: 'blocked', verdict: many }]) }), 'EBAY')?.readiness
+    expect(r).toMatchObject({ detail: { action: { label: 'Show the 5 rows' }, notes: ['And 2 more products.', 'The other 20 have no blocking problem.'] } })
+  })
+  it('a language this market does not sell: its own language\'s words, and the card says which', () => {
+    const i = input({ marketplaces: xavia, market: 'DE', scope: 'master', locale: 'it', onShow: () => {}, readiness: ready([
+      { id: 'AMAZON', pct: null, state: 'notComputed', languages: [{ language: 'de', pct: 48, state: 'blocked', verdict: blocked }] }]) })
+    expect(menu(i)[1]).toBe(blocked.summary)
+    expect(title(i, 'AMAZON')).toContain('Shown in German: Italian is not sold on Amazon · DE.')
+  })
+  it('a market with two languages: the card adds the other language\'s answer (Publish sends both)', () => {
+    const i = input({ marketplaces: xavia, market: 'BE', scope: 'AMAZON', locale: 'fr', readiness: ready([
+      { id: 'AMAZON', pct: 100, state: 'ready', verdict: { summary: 'Ready', headline: 'This product can go out.', details: [], items: [], more: 0, show: null },
+        languages: [{ language: 'fr', pct: 100, state: 'ready' }, { language: 'nl', pct: 80, state: 'warn', verdict: { summary: 'Will publish with 1 warning', headline: '', details: [], items: [], more: 0, show: null } }] }]) })
+    expect(title(i, 'AMAZON')).toBe('This product can go out. Dutch: Will publish with 1 warning.')
+  })
+  it('fault 10: a check that could not run again never keeps the old colour; it says since when, and tries again', () => {
+    let retried = 0
+    const at = new Date(2026, 11, 24, 14, 5).getTime()
+    const base = it21().readiness
+    if (base.status !== 'ready') throw new Error('not ready')
+    const i = it21({ readiness: { ...base, at, refreshError: 'Readiness request failed (502).' }, onRetry: () => { retried += 1 } })
+    expect(menu(i)).toEqual(['Not checked since 14:05', 'Not checked since 14:05', 'Not checked since 14:05', 'Not computed'])
+    const r = item(i, 'EBAY')?.readiness
+    expect(r).toMatchObject({ state: 'notComputed', detail: { action: { label: 'Try again' } } })
+    if (r && r !== 'loading') r.detail!.action!.onSelect()
+    expect(retried).toBe(1)
+    expect(title(i, 'EBAY')).toContain('Readiness request failed (502).')
+  })
+  it('a save that failed says "Not saved" with the reason, not "Blocked"', () => {
+    const i = it21({ scope: 'EBAY', save: { kind: 'error', message: 'The value is too long.' } as ScopeItemsInput['save'] })
+    expect(menu(i)[2]).toBe('Not saved')
+    expect(title(i, 'EBAY')).toBe('The value is too long.')
+  })
+  it('a channel without markets has one dot, whatever market is open; a channel that is not in this market has none', () => {
+    expect([dotMarket({ markets: ['GLOBAL'] }, 'IT'), dotMarket({ markets: ['IT', 'DE'] }, 'IT'), dotMarket({ markets: ['DE'] }, 'IT'), dotMarket({ markets: [] }, 'IT'), dotMarket({ markets: ['GLOBAL'] }, null)])
+      .toEqual(['GLOBAL', 'IT', null, null, null])
   })
 })

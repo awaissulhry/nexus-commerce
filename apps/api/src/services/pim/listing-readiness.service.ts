@@ -38,7 +38,7 @@ export function readinessQuery(query: Record<string, unknown>) {
 /**
  * Why a stored `missing[]` entry is a problem, in the page's words. The producers: `kind` is stamped by the studio sheet
  * (`language-fallback`) and the variation checks (`theme-unset`, `theme-deprecated`, `attribute-unbound`, `collision`,
- * `value-missing`); `requiredEmpty` is a flag beside it (readiness-model.ts). A required field that only lacks its
+ * `value-missing`) and the channel's set-up (`category-unset`, `rules-missing`); `requiredEmpty` is a flag beside it (readiness-model.ts). A required field that only lacks its
  * translation is stamped `language-fallback` AND flagged: its value exists in another language, so the fix is to
  * translate it — the kind wins over the flag. Unknown or absent kinds (validators, mapping verdicts) are other checks.
  */
@@ -46,7 +46,7 @@ export function readinessProblemKind(entry: { kind?: unknown; requiredEmpty?: un
   switch (entry.kind) {
     case 'language-fallback': return 'translation'
     case 'value-missing': return 'required'
-    case 'theme-unset': case 'theme-deprecated': case 'attribute-unbound': return 'setup'
+    case 'theme-unset': case 'theme-deprecated': case 'attribute-unbound': case 'category-unset': case 'rules-missing': return 'setup'
     case 'collision': return 'rule'
   }
   return entry.requiredEmpty === true ? 'required' : 'check'
