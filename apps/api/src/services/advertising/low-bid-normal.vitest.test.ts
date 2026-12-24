@@ -230,3 +230,20 @@ describe('copies and other engines', () => {
     expect((await contexts()).map((c) => c.currentBidMinor).sort()).toEqual([35, 60])
   })
 })
+
+describe('what a screen counts a percent from', () => {
+  it('the budget canvas and the suggestions list hand out the normal bid while a stop holds it low, and the bid in force otherwise', async () => {
+    const { getOntologyChildren } = await import('./ads-ontology.service.js')
+    const { attachDecisionData } = await import('./ads-suggestions.service.js')
+    const suggestion = { id: 's1', status: 'pending', entityType: 'AD_TARGET', entityId: 't1', entityName: 'kw t1', marketplace: 'IT', proposedAction: { type: 'bid_apply', op: 'incPct', value: 20 }, createdAt: new Date() }
+    const read = () => inside(async () => ({
+      group: (await getOntologyChildren({ parentType: 'campaign', parentId: 'c' })).children.map((c) => c.defaultBidCents),
+      keywords: Object.fromEntries((await getOntologyChildren({ parentType: 'adgroup', parentId: 'g' })).children.map((c) => [c.id, c.bidCents])),
+      suggestion: (await attachDecisionData([suggestion] as never[])).map((x) => { const y = x as unknown as { current: { bidCents?: number }; suggested: { bidCents?: number } }; return [y.current.bidCents, y.suggested.bidCents] }),
+    }))
+    const normal = { group: [40], keywords: { t1: 35, t2: 60 }, suggestion: [[35, 42]] }
+    expect(await read()).toEqual(normal)
+    await goLow()
+    expect(await read()).toEqual(normal)
+  })
+})

@@ -66,7 +66,7 @@ import { logger } from '../../../utils/logger.js'
 import { updateAdGroupWithSync } from '../../advertising/ads-mutation.service.js'
 import { AdSkuConflictError, resolveSellerSku } from '../../advertising/ads-create.service.js'
 import { campaignNameProblem } from '@nexus/shared/ads-campaign-name'
-import { isStopped } from '../../advertising/normal-bid.js'
+import { isStopped, normalDefaultBidCents } from '../../advertising/normal-bid.js'
 import { lowerAdGroupBids, markAdGroupBornAtFloor, newGiveBackOut, rememberPlannedBid, restoreAdGroupBids, restoreBidsFor, SUPPRESSION_FLOOR_CENTS } from '../../advertising/ads-bid-suppression.service.js'
 import { AD_GROUP_CAMPAIGN_SELECT, adGroupForChange, adGroupNamedInCampaign, adGroupState, campaignAdGroupsForRead, ownFloorsOf } from '../../advertising/ad-group-lookup.service.js'
 import { groupSelfCompetition, type SelfCompetitionConflict } from '../../advertising/campaign-settings.service.js'
@@ -142,7 +142,7 @@ interface CampaignRow {
 
 interface GroupRow {
   id: string; name: string; status: unknown; defaultBidCents: number; externalAdGroupId: string | null; orphanedAt: Date | null
-  suppressedFromBidCents: number | null; bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null
+  suppressedFromBidCents: number | null; baseBidFromCents: number | null; bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null
   campaignId: string; campaign: CampaignRow
 }
 
@@ -1266,7 +1266,7 @@ async function editPreview(a: SetArgs, group: GroupRow, ctx: Pick<ToolContext, '
     // group — is his own limit (W4-4, bidStepOf, as set-target-bid): a person's approval sends the bid asked for, the card
     // warning him past the step; a run by rule writes the stepped bid. The write gate judges the band either way.
     const strategy = await bidLimitsFor({ marketplace: campaign.marketplace, adGroupId: group.id, campaignId: campaign.id })
-    const step = bidStepOf({ currentCents: current, wantedCents: a.defaultBidCents, dynamicBidding: campaign.dynamicBidding, strategy, label: `the default bid of ad group "${group.name}"`, currency })
+    const step = bidStepOf({ currentCents: current, normalCents: normalDefaultBidCents(group), wantedCents: a.defaultBidCents, dynamicBidding: campaign.dynamicBidding, strategy, label: `the default bid of ad group "${group.name}"`, currency })
     // No-pause: a bid a floor holds is never raised here; the floor's own give-back lifts it.
     const verdict = suppressionOf({ id: group.id, bidCents: current, suppressedFromBidCents: group.suppressedFromBidCents }, step.personCents)
     if (verdict !== 'ok' || ((group.bidsSuppressedAt || campaign.bidsSuppressedAt) && step.personCents > current)) {
