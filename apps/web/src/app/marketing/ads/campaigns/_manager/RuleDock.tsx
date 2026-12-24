@@ -26,13 +26,13 @@ export function RuleDock({ open, onOpen, onPlace }: { open: boolean; onOpen: (op
   useEffect(() => { try { if (window.localStorage.getItem(KEY) === 'open') onOpen(true) } catch { /* folded */ } }, [onOpen])
   const fold = (next: boolean) => { onOpen(next); try { window.localStorage.setItem(KEY, next ? 'open' : 'collapsed') } catch { /* for this visit */ } }
   const mode = async (r: RuleOnBoard, level: string) => { setBusy(r.id); const why = await setMode(r.id, level); if (why) setError(`“${r.name}” was not changed: ${why}`); await load(); setBusy(null) }
-  if (!open) return <button type="button" className="am-dock-edge" onClick={() => fold(true)} aria-label="Open the rules, to drag them on a line"><ChevronsLeft size={15} aria-hidden /><span>Rules</span><b>{rules?.length ?? '…'}</b></button>
+  if (!open) return <Button variant="ghost" className="am-dock-edge" onClick={() => fold(true)} aria-label="Open the rules, to drag them on a line"><ChevronsLeft size={15} aria-hidden /><span>Rules</span><b>{rules?.length ?? '…'}</b></Button>
   const kinds = ['All', ...new Set((rules ?? []).map(kindOf))], list = (rules ?? []).filter((r) => kind === 'All' || kindOf(r) === kind)
   return (
     <aside className="am-dock" aria-label="Rules">
       <div className="top"><Workflow size={15} aria-hidden /><b>Rules</b><span className="am-small am-sub">{rules?.length ?? ''}</span><span className="am-grow" /><ToolbarButton icon={<ChevronsRight size={15} />} label="Fold to the edge. All rules go on" onClick={() => fold(false)} /></div>
       <p className="am-small am-sub">Drag a rule on a line. Then it works only there.</p>
-      {error && <p className="am-small am-over" role="alert">{error} <button type="button" className="am-link" onClick={() => void load()}>Try again</button></p>}
+      {error && <p className="am-small am-over" role="alert">{error} <Button variant="link" inline onClick={() => void load()}>Try again</Button></p>}
       <div className="am-row am-tight">{kinds.map((k) => <FilterChip key={k} pressed={kind === k} onClick={() => setKind(k)}>{k}</FilterChip>)}</div>
       {!rules && !error && <Skeleton height={180} />}
       <ul>{list.map((r) => (

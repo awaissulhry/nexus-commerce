@@ -52,7 +52,7 @@ export function MoneyMap({ places, summary, error }: { places: AdsPlacesAnswer |
                 {t.rows.map((r) => [
                   <span key={`${r.market}:n`} className="n">{r.market === NO_MARKET ? 'All markets' : marketName(r.market)}</span>,
                   ...r.cells.map((c, i) => (c
-                    ? <button key={c.place.id} type="button" className="c" aria-pressed={!!where.choice.places?.includes(c.place.id)} data-off={!c.on || undefined} style={{ ['--w' as never]: c.weight.toFixed(3) }} title={`Look only at ${c.place.name}`} onClick={() => only(c.place.id)}><b>{c.words}</b><em>{c.under}</em></button>
+                    ? <Button variant="ghost" key={c.place.id} className="c" aria-pressed={!!where.choice.places?.includes(c.place.id)} data-off={!c.on || undefined} style={{ ['--w' as never]: c.weight.toFixed(3) }} title={`Look only at ${c.place.name}`} onClick={() => only(c.place.id)}><b>{c.words}</b><em>{c.under}</em></Button>
                     : <span key={`${r.market}:${t.channels[i]}`} className="none">No ads</span>)),
                   <span key={`${r.market}:t`} className="t"><b>{r.total}</b></span>,
                 ])}

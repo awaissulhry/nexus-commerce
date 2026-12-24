@@ -10,9 +10,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
-import type { GridApi } from 'ag-grid-community'
 import type { AdsManagerSort } from '@nexus/shared/ads-manager'
-import { GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection } from '@/design-system/grid'
+import { GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type GridApi, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Input } from '@/design-system/primitives'
@@ -59,6 +58,8 @@ export interface ManagerListProps {
 export const PAGE_SIZES = [25, 50, 100, 200]
 /** From here the grid gets a height of its own and draws only what is seen. */
 const TALL = 60
+
+const keyOf = (x: { data: Row }) => x.data.key
 
 /** Words typed in the search: asked 250 ms after the last key. */
 export function SearchBox({ words, value, onChange }: ManagerListProps['search']) {
@@ -112,6 +113,15 @@ export function ManagerList(p: ManagerListProps) {
     setting.current = false
   }, [p.picked.rows, p.picked.all, p.rows])
 
+  // The grid keeps these: a new function each time would make it work out its columns again (`latest` has today's page).
+  const on = useMemo((): Pick<NexusGridProps<Row>, 'getRowClass' | 'onGridReady' | 'onSelectionChanged' | 'onColumnResized' | 'onSortChanged' | 'onRowClicked'> => ({
+    getRowClass: (x) => (x.data && latest.current.rowClass?.(x.data)) || undefined,
+    onGridReady: (e) => { api.current = e.api; const w = Object.entries(latest.current.widths); if (w.length) e.api.applyColumnState({ state: w.map(([colId, width]) => ({ colId, width, flex: null })) }) },
+    onSelectionChanged: (e) => { if (!setting.current && e.source !== 'api' && e.source !== 'rowDataChanged') latest.current.picked.onChange(e.api.getSelectedRows()) },
+    onColumnResized: (e) => { if (e.finished && e.source === 'uiColumnResized' && e.column) latest.current.onWidth(e.column.getColId(), e.column.getActualWidth()) },
+    onSortChanged: (e) => { if (e.source !== 'uiColumnSorted') return; const c = e.api.getColumnState().find((s) => s.sort); const sort = c && (e.api.getColumnDef(c.colId)?.context as { sort?: AdsManagerSort } | undefined)?.sort; if (sort) latest.current.sort.onChange(sort, c!.sort as 'asc' | 'desc') },
+    onRowClicked: (e) => { const t = e.event?.target as HTMLElement | undefined; if (e.data && t && !t.closest('button, a, input, [role=switch], [data-act], .ag-selection-checkbox, .ag-checkbox-input-wrapper')) latest.current.onOpen(e.data) },
+  }), [])
   const tall = p.rows.length > TALL
   const selection = useMemo(() => gridSelection<Row>({ isRowSelectable: (n) => !n.rowPinned && isPickable(n.data) }), [])
   const bar = <FilterBar layout="chips" dimensions={p.filters.chips} more={p.filters.more.length ? { dimensions: p.filters.more } : undefined} activeCount={p.filters.on} onClear={p.filters.onClear} />
@@ -157,13 +167,8 @@ export function ManagerList(p: ManagerListProps) {
         {p.state ?? (
           <NexusGrid<Row>
             key={tall ? 'tall' : 'auto'} density="cozy" rows="two-line" {...(tall ? { height: 'min(78vh, 980px)' } : { domLayout: 'autoHeight' as const })}
-            rowData={p.rows} pinnedBottomRowData={p.totals} getRowId={(x) => x.data.key} columnDefs={p.cols} rowSelection={selection} maintainColumnOrder={false} suppressColumnVirtualisation={false}
-            getRowClass={(x) => (x.data && p.rowClass?.(x.data)) || undefined} suppressCellFocus={false} animateRows={false}
-            onGridReady={(e) => { api.current = e.api; const w = Object.entries(latest.current.widths); if (w.length) e.api.applyColumnState({ state: w.map(([colId, width]) => ({ colId, width, flex: null })) }) }}
-            onSelectionChanged={(e) => { if (!setting.current && e.source !== 'api' && e.source !== 'rowDataChanged') latest.current.picked.onChange(e.api.getSelectedRows()) }}
-            onColumnResized={(e) => { if (e.finished && e.source === 'uiColumnResized' && e.column) latest.current.onWidth(e.column.getColId(), e.column.getActualWidth()) }}
-            onSortChanged={(e) => { if (e.source !== 'uiColumnSorted') return; const c = e.api.getColumnState().find((s) => s.sort); const sort = c && (e.api.getColumnDef(c.colId)?.context as { sort?: AdsManagerSort } | undefined)?.sort; if (sort) latest.current.sort.onChange(sort, c!.sort as 'asc' | 'desc') }}
-            onRowClicked={(e) => { const t = e.event?.target as HTMLElement | undefined; if (e.data && t && !t.closest('button, a, input, [role=switch], [data-act], .ag-selection-checkbox, .ag-checkbox-input-wrapper')) latest.current.onOpen(e.data) }}
+            rowData={p.rows} pinnedBottomRowData={p.totals} getRowId={keyOf} columnDefs={p.cols} rowSelection={selection} maintainColumnOrder={false}
+            suppressCellFocus={false} animateRows={false} {...on}
           />
         )}
       </GridCard>

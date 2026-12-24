@@ -1,6 +1,7 @@
 'use client'
 
 /** One keyword: its bid and who sets it, the searches of its ad group, what was changed. And one ad with its numbers. */
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { useEffect, useState } from 'react'
 import { Lock, Package } from 'lucide-react'
 import type { AdsManagerAdLine, AdsManagerKeywordLine, AdsManagerSearchLine } from '@nexus/shared/ads-manager'
@@ -79,7 +80,7 @@ export function AdWindow({ line, all, onClose, onOpen }: WindowProps & { line: A
   const rows = (also.data?.lines ?? []).filter((x) => x.key !== a.key && x.product?.id === a.product?.id)
   return (
     <DetailModal open onClose={onClose} nav={{ ids: all.map((x) => x.key), current: a.key, onGo: setAt, noun: 'ad' }} title={a.product?.name ?? a.name} subtitle={[a.sku, a.shopItem].filter(Boolean).join(' · ')} meta={<><Tag tone={on ? 'positive' : 'warning'}>{on ? 'On' : 'Off'}</Tag>{a.listing && <Tag>{a.listing.label}</Tag>}</>}
-      actions={<>{a.product && <Button size="sm" onClick={() => window.open(`/products/${a.product!.familyId}/edit`, '_blank', 'noopener')}><Package size={13} aria-hidden /> Open the product</Button>}<Button size="sm" heldReason={held} onClick={() => onOpen({ kind: 'run', to: on ? 'pause' : 'on', lines: [a] })}>{on ? 'Pause…' : 'Turn on…'}</Button></>}>
+      actions={<>{a.product && <Button size="sm" onClick={() => window.open(workspaceHref(browserWorkspaceId(), `/products/${a.product!.familyId}/edit`), '_blank', 'noopener')}><Package size={13} aria-hidden /> Open the product</Button>}<Button size="sm" heldReason={held} onClick={() => onOpen({ kind: 'run', to: on ? 'pause' : 'on', lines: [a] })}>{on ? 'Pause…' : 'Turn on…'}</Button></>}>
       <div className="am-col am-gap">
         <Numbers l={a} over={a.losesOverPct} />
         {a.made && a.made !== 'read' && <p className="am-sub">These numbers are shared out: {a.made === 'equal_parts' ? 'the shop gives only the number of the campaign, so it is cut in equal parts.' : 'the number of the campaign, by the parts of the shop’s product report.'}</p>}

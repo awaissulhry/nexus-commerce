@@ -12,6 +12,7 @@ import { EmptyState, type MenuItemDef } from '@/design-system/components'
 import type { FilterDimension } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { thumb, type Col } from './columns'
 import { attrs, button, domCell, h, icon, link, muted, reactCell, tag, twoLines, type Draw } from './dom'
 import { LISTING_FILTERS, askListings, generalRate, listingGroups, ratesOf, type EbayListing, type ListingGroup, type WireListings } from './ebayListings'
@@ -35,7 +36,7 @@ const SIZE = 25
 const SORTS: Record<'spend' | 'sales' | 'orders' | 'clicks' | 'views', (l: EbayListing) => number> = { spend: (l) => l.feesCents, sales: (l) => l.salesCents, orders: (l) => l.orders, clicks: (l) => l.clicks, views: (l) => l.views }
 
 export function EbayListings({ q, onWords, markets, days, phone, testMode, tools, onChanged }: { q: string; onWords: (q: string) => void; markets: ReadonlySet<string> | null; days: Days; phone: boolean; testMode: boolean; tools: ReactNode; onChanged: (o: readonly Outcome[]) => void }) {
-  const router = useRouter()
+  const router = useRouter(), inBusiness = useWorkspaceHref()
   const read = useRead<WireListings>(`/ebay-ads/products?${new URLSearchParams({ startDate: days.from, endDate: days.to, marketplace: 'all' })}`)
   // The rates stand with the ads: two pages of 200, then a rate is a dash with its reason.
   const adsPath = (page: number) => `/advertising/manager/lines?${new URLSearchParams({ level: 'ads', channels: 'ebay', kind: 'ebay_general', size: '200', page: String(page), from: days.from, to: days.to })}`
@@ -67,13 +68,13 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
   const more: FilterDimension[] = ([['rate', 'Rate', '%'], ['spend', 'Ad fees', '€'], ['sales', 'Sales', '€'], ['orders', 'Orders', ''], ['price', 'Price', '€'], ['views', 'Views', ''], ['clicks', 'Clicks', '']] as Array<[string, string, '€' | '%' | '']>).map(([key, label, unit]) => { const [min = '', max = ''] = (ranges[key] ?? '').split('..'); return { key, label, kind: 'range', unit, min, max, onChange: (a, b) => setRanges((r) => { const next = { ...r }, n = (s: string) => s.trim().replace(',', '.'); if (n(a) || n(b)) next[key] = `${n(a)}..${n(b)}`; else delete next[key]; return next }) } })
   const on = Object.values(picks).filter((x) => x.length).length + Object.keys(ranges).length, chosen = picked.flatMap((r) => (r.kind === 'listing' ? [r.listing] : []))
   const items = (row: Row): MenuItemDef[] => {
-    if (row.kind === 'listing-group') return [{ id: 'w', label: 'Which one wins?', onSelect: () => setWin({ kind: 'wins', g: whole(row.group) }) }, { id: 'p', label: 'Promote its other listings…', onSelect: () => setWin({ kind: 'promote', list: row.group.listings.filter((l) => !l.runs.length) }), disabled: row.group.listings.every((l) => l.runs.length) }, ...(row.group.listings[0]!.productId ? [{ id: 'o', label: 'Open the product in Commerce', href: `/products/${row.group.listings[0]!.productId}/edit`, target: '_blank' as const }] : [])]
+    if (row.kind === 'listing-group') return [{ id: 'w', label: 'Which one wins?', onSelect: () => setWin({ kind: 'wins', g: whole(row.group) }) }, { id: 'p', label: 'Promote its other listings…', onSelect: () => setWin({ kind: 'promote', list: row.group.listings.filter((l) => !l.runs.length) }), disabled: row.group.listings.every((l) => l.runs.length) }, ...(row.group.listings[0]!.productId ? [{ id: 'o', label: 'Open the product in Commerce', href: inBusiness(`/products/${row.group.listings[0]!.productId}/edit`), target: '_blank' as const }] : [])]
     if (row.kind !== 'listing') return []
     const l = row.listing, general = l.runs.some((r) => r.general)
     return [
       { id: 'p', label: 'Promote…', onSelect: () => setWin({ kind: 'promote', list: [l] }) }, ...(generalRate(l) != null ? [{ id: 'r', label: 'Change the rate…', onSelect: () => setWin({ kind: 'rate', list: [l] }) }] : []), ...(general ? [{ id: 't', label: 'Take out of the ads…', onSelect: () => setWin({ kind: 'out', list: [l] }) }] : []),
       ...(row.group.listings.length > 1 ? [{ id: 'w', label: 'Compare with its sisters…', onSelect: () => setWin({ kind: 'wins', g: whole(row.group) }) }] : []), { id: 'm', label: 'Match with a product…', onSelect: () => setWin({ kind: 'match', l }) }, { id: 'c', label: l.hasCost ? 'Change the cost…' : 'Add its cost…', onSelect: () => setWin({ kind: 'cost', l }), ...(l.matched ? {} : { disabled: true, description: 'Match it with a product first' }) },
-      { id: 's', separator: true } as MenuItemDef, ...(l.productId ? [{ id: 'o', label: 'Open the product in Commerce', href: `/products/${l.productId}/edit`, target: '_blank' as const }] : []), { id: 'e', label: 'See it at eBay', href: `https://www.ebay.com/itm/${l.itemId}`, target: '_blank' as const },
+      { id: 's', separator: true } as MenuItemDef, ...(l.productId ? [{ id: 'o', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.productId}/edit`), target: '_blank' as const }] : []), { id: 'e', label: 'See it at eBay', href: `https://www.ebay.com/itm/${l.itemId}`, target: '_blank' as const },
     ]
   }
   /** The product with all its listings, not only the ones a filter left. */
@@ -98,7 +99,7 @@ export function EbayListings({ q, onWords, markets, days, phone, testMode, tools
         picked={{ rows: picked, all: false, onChange: setPicked, bar: <><b className="am-picked">{chosen.length} picked</b>{act(`Promote ${chosen.length}…`, () => setWin({ kind: 'promote', list: chosen }), true)}{act(`Rate of ${chosen.length}…`, () => setWin({ kind: 'rate', list: chosen }))}{act('Cost…', () => setWin({ kind: 'cost', l: chosen[0]! }), false, chosen.length === 1 ? null : 'One cost at a time')}{act('Take out of the ads…', () => setWin({ kind: 'out', list: chosen }))}<Button size="sm" variant="link" onClick={() => setPicked([])}>Clear</Button></> }}
         onAct={onAct} onOpen={(r) => { if (r.kind === 'listing-group' || (r.kind === 'listing' && r.group.listings.length > 1)) setWin({ kind: 'wins', g: whole(r.group) }) }} waiting={read.waiting} redraw={{ keys: [], stamp: 0 }}
         state={!rows.length ? <EmptyState icon={<Rows3 size={22} />} title={on || q ? 'No listing fits these filters' : 'No listing is for sale here'} description={on || q ? `${count(groups.reduce((a, g) => a + g.listings.length, 0))} listings are here. Your filters hide them all.` : 'Nexus found no live eBay listing in the chosen markets.'} action={on || q ? <Button size="sm" onClick={() => { setPicks({}); setRanges({}); onWords('') }}>Clear the filters</Button> : undefined} /> : undefined} />
-      <p className="am-help"><Info size={14} aria-hidden /><span>These are the listings of Nexus Commerce, with the names they have there. {idle > 0 && <>{count(idle)} more {idle === 1 ? 'is' : 'are'} for sale without an ad: <button type="button" className="am-link" onClick={() => setPicks((p) => ({ ...p, runs: ['no_ads'] }))}>show them</button>. </>}What is left for you after cost, eBay fees and sending <b>is not known yet</b>: “Loses over” says how much of a sale the ads may take.</span></p>
+      <p className="am-help"><Info size={14} aria-hidden /><span>These are the listings of Nexus Commerce, with the names they have there. {idle > 0 && <>{count(idle)} more {idle === 1 ? 'is' : 'are'} for sale without an ad: <Button variant="link" inline onClick={() => setPicks((p) => ({ ...p, runs: ['no_ads'] }))}>show them</Button>. </>}What is left for you after cost, eBay fees and sending <b>is not known yet</b>: “Loses over” says how much of a sale the ads may take.</span></p>
       {menu && <RowMenu key={menu.row.key} at={menu.at} el={menu.el} name={menu.row.name} items={items(menu.row)} onNavigate={(href) => router.push(href)} onClose={() => setMenu(null)} />}
       {win?.kind === 'match' && <MatchWindow l={win.l} onClose={close} onDone={() => again([])} />}
       {win?.kind === 'cost' && <CostWindow l={win.l} onClose={close} onDone={() => again([])} />}

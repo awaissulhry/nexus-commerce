@@ -3,6 +3,7 @@
  * grid, `reactCell` to the cards of a phone, so both draw the same thing. What can be pressed carries `data-act`; the list
  * listens once for all cells (`ManagerList.tsx`).
  */
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { useLayoutEffect, useRef } from 'react'
 import { stamp, type IconName, type Tone } from './stamps'
 
@@ -31,7 +32,8 @@ export const mark = (channel: string): Element => stamp(`ch-${channel.toLowerCas
 /** The words an action's button says to a screen reader, and what it does. */
 export const act = <E extends Element>(el: E, what: string, label?: string): E => attrs(el, { 'data-act': what, 'aria-label': label })
 export const button = (cls: string, what: string, label: string | undefined, ...children: Child[]) => act(attrs(h('button', cls, ...children), { type: 'button' }), what, label)
-export const link = (href: string, words: string, cls = 'am-name') => attrs(h('a', cls, words), { href, title: words })
+/** With the business in front, so that a new tab opens the same one. */
+export const link = (href: string, words: string, cls = 'am-name') => attrs(h('a', cls, words), { href: workspaceHref(browserWorkspaceId(), href), title: words })
 /** Two lines: the value, and a small word under it. */
 export const twoLines = (first: Child, second: Child, end = true) => h('span', `am-two${end ? ' am-end' : ''}`, first, second && h('em', '', second))
 export const muted = (words: string, title?: string) => attrs(h('span', 'am-muted', words), { title })

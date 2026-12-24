@@ -8,7 +8,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Columns3, Download } from 'lucide-react'
 import { EmptyState } from '@/design-system/components'
-import { GridCard, GridPager, GridToolbar, NexusGrid, type ColDef } from '@/design-system/grid'
+import { GridCard, GridPager, GridToolbar, NexusGrid, type ColDef, type NexusGridProps } from '@/design-system/grid'
 import { GridCardList, useCardList } from '@/design-system/grid/card-list'
 import { FilterBar, PreferencesModal, type FilterDimension } from '@/design-system/patterns'
 import { filterRows } from '@/design-system/patterns/workspace-grid/filterRows'
@@ -32,6 +32,7 @@ export interface LookGridProps<T> {
   storageKey: string
   emptyLabel?: string; rowHeight?: number; onRowClick?: (row: T) => void
 }
+const idOf = (x: { data: { id: string } }) => x.data.id
 const FIRST = 'first', words = (n: string) => n.charAt(0).toLowerCase() + n.slice(1)
 const text = (x: ReactNode): string | null => (typeof x === 'string' || typeof x === 'number' ? String(x) : null)
 
@@ -60,11 +61,15 @@ export function LookGrid<T>(p: LookGridProps<T>) {
     })
     const by = new Map(columns.map((c) => [c.key, c]))
     return [
-      col(FIRST, p.firstColLabel, (r) => { const under = latest.current.sub?.(r); return <span className="am-two">{latest.current.onRowClick ? <button type="button" className="am-name am-namebtn" onClick={() => latest.current.onRowClick!(r)}>{latest.current.renderFirst(r)}</button> : <b>{latest.current.renderFirst(r)}</b>}{under && <em>{under}</em>}</span> }, `${p.totalFirst ? 'All' : 'The'} ${count(fits.length)} ${fits.length === 1 ? noun : many} shown`, { right: false, sort: !!p.firstSortValue, first: true }),
+      col(FIRST, p.firstColLabel, (r) => { const under = latest.current.sub?.(r); return <span className="am-two">{latest.current.onRowClick ? <Button variant="link" inline className="am-name am-namebtn" onClick={() => latest.current.onRowClick!(r)}>{latest.current.renderFirst(r)}</Button> : <b>{latest.current.renderFirst(r)}</b>}{under && <em>{under}</em>}</span> }, `${p.totalFirst ? 'All' : 'The'} ${count(fits.length)} ${fits.length === 1 ? noun : many} shown`, { right: false, sort: !!p.firstSortValue, first: true }),
       ...shown.flatMap((k) => { const c = by.get(k); return c ? [col(k, lookLabel(c), c.render, typeof c.total === 'function' ? c.total(fits) : c.total, { right: c.align ? c.align === 'right' : c.metric !== false, sort: !!c.sortValue && c.sortable !== false, tip: c.tip, width: c.width })] : [] }),
     ]
   }, [columns, shown, fits, sort]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const heard = useMemo((): Pick<NexusGridProps<Line>, 'onSortChanged' | 'onRowClicked'> => ({
+    onSortChanged: (e) => { if (e.source !== 'uiColumnSorted') return; const s = e.api.getColumnState().find((c) => c.sort); if (s) { setSort({ key: s.colId, dir: s.sort as 'asc' }); setPage(1) } },
+    onRowClicked: (e) => { if (e.data?.row && !(e.event?.target as HTMLElement).closest('button, a, input')) latest.current.onRowClick?.(e.data.row) },
+  }), [])
   const dims = (p.filters ?? []).map((f): FilterDimension => {
     const v = picked[f.key], label = f.label === 'Campaign type' ? 'Type' : f.label
     if (f.kind === 'range') { const r = (v as RangeVal | undefined) ?? { min: '', max: '' }; return { key: f.key, label: lookLabel({ key: f.key, label: f.label }), kind: 'range', unit: f.unit, min: r.min, max: r.max, onChange: (min, max) => change(f.key, { min, max }) } }
@@ -98,9 +103,7 @@ export function LookGrid<T>(p: LookGridProps<T>) {
         </div>
       ) : (
         <GridCard toolbar={<GridToolbar wrap count={amount} right={tools}>{search && <span className="am-search">{search}</span>}{bar}</GridToolbar>} footer={pager}>
-          {state ?? <NexusGrid<Line> key={shown.join()} density="cozy" rows="two-line" rowHeight={p.rowHeight} domLayout="autoHeight" rowData={lines} pinnedBottomRowData={total} getRowId={(x) => x.data.id} columnDefs={cols} animateRows={false}
-            onSortChanged={(e) => { if (e.source !== 'uiColumnSorted') return; const s = e.api.getColumnState().find((c) => c.sort); if (s) { setSort({ key: s.colId, dir: s.sort as 'asc' }); setPage(1) } }}
-            onRowClicked={(e) => { if (e.data?.row && !(e.event?.target as HTMLElement).closest('button, a, input')) p.onRowClick?.(e.data.row) }} />}
+          {state ?? <NexusGrid<Line> key={shown.join()} density="cozy" rows="two-line" rowHeight={p.rowHeight} domLayout="autoHeight" rowData={lines} pinnedBottomRowData={total} getRowId={idOf} columnDefs={cols} animateRows={false} {...heard} />}
         </GridCard>
       )}
       {choosing && <PreferencesModal open onClose={() => setChoosing(false)} title="Columns" value={{ visibleColumns: [FIRST, ...shown], stickyFirstColumn: true, stickyLastColumn: false, pageSize: size, sortBy: sort.key, sortDir: sort.dir }} defaultVisible={[FIRST, ...NEAR_COLUMNS(columns)]} showSticky={false} pageSizeChoices={[25, 50, 100, 200]} inViewCount

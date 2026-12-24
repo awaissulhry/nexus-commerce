@@ -1,6 +1,7 @@
 'use client'
 
 /** One product over all its channels: do I earn with it, its variations, and its goal. And the goal of many at once. */
+import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { useEffect, useState } from 'react'
 import { ArrowRight, Info, Package } from 'lucide-react'
 import type { AdsManagerProductLine } from '@nexus/shared/ads-manager'
@@ -64,7 +65,7 @@ export function ProductWindow({ id, tab: t0, view, query, answer, onClose, onOpe
     <DetailModal open onClose={onClose} loading={!p && !error} error={!p && error ? error : undefined} title={p?.name ?? 'Product'} subtitle={p ? `${p.sku} · ${p.variations} ${p.variations === 1 ? 'variation' : 'variations'} · ${!p.stock ? 'stock not known' : !p.stock.units ? 'no stock' : p.stock.days == null ? `${count(p.stock.units)} pieces` : `${count(p.stock.days)} days of stock`}` : undefined}
       nav={list.length > 1 && list.some((x) => x.id === at) ? { ids: list.map((x) => x.id), current: at, onGo: setAt, noun: 'product' } : undefined}
       meta={profit?.profitAfterAdsCents != null ? <Tag tone={profit.profitAfterAdsCents > 0 ? 'positive' : 'danger'}>{profit.profitAfterAdsCents > 0 ? 'Earns' : 'Loses'} {money(Math.abs(profit.profitAfterAdsCents), profit.currency, true)}</Tag> : undefined}
-      actions={p && <><Button size="sm" onClick={() => { onClose(); where.set({}); router.push(`/marketing/ads/campaigns?level=campaigns&product=${p.id}`) }}>{count(n)} {n === 1 ? 'campaign' : 'campaigns'} <ArrowRight size={13} aria-hidden /></Button><Button size="sm" onClick={() => window.open(`/products/${p.id}/edit`, '_blank', 'noopener')}><Package size={13} aria-hidden /> Open the product</Button></>}
+      actions={p && <><Button size="sm" onClick={() => { onClose(); where.set({}); router.push(`/marketing/ads/campaigns?level=campaigns&product=${p.id}`) }}>{count(n)} {n === 1 ? 'campaign' : 'campaigns'} <ArrowRight size={13} aria-hidden /></Button><Button size="sm" onClick={() => window.open(workspaceHref(browserWorkspaceId(), `/products/${p.id}/edit`), '_blank', 'noopener')}><Package size={13} aria-hidden /> Open the product</Button></>}
       activeTab={tab} onTabChange={setTab} tabs={[{ id: 'money', label: 'Do I earn?' }, { id: 'vars', label: 'Variations', count: p?.variations }, { id: 'goal', label: 'Goal and mode' }]}>
       {p && tab === 'money' && <div className="am-col am-gap">
         {steps ? <Waterfall label={`From sales to profit, ${days} days`} format={(v: number) => money(v * 100, shop!.currency, true)} steps={steps} /> : <p className="am-help"><Info size={14} aria-hidden /><span>{!shop ? 'The shop sales of this product are not known here, so nobody can say if it earns.' : `The cost of ${profit ? `only ${percent(profit.knownPct, 0)}` : 'none'} of its sales is known. Give the product its cost in Commerce, then the profit stands here.`}</span></p>}

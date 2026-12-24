@@ -19,6 +19,7 @@ import { EditModeBar, PreferencesModal } from '@/design-system/patterns'
 import { useCardList } from '@/design-system/grid/card-list'
 import { Button, Skeleton, Tooltip } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { useWorkspaceHref } from '@/lib/workspaces/useWorkspace'
 import { AdsPage, useWhere } from '../../_frame'
 import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
 import { CAMPAIGN_COLUMNS, SETS, columnsOf, widthsFromOld, type SetId } from './columnSets'
@@ -60,7 +61,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 export interface Draft { line: Line | SmallLine; budget?: number; acos?: number | null; bid?: number }
 
 export function AdManager() {
-  const router = useRouter()
+  const router = useRouter(), inBusiness = useWorkspaceHref()
   const phone = useCardList()
   const where = useWhere()
   const { view, set, replace } = useView()
@@ -275,34 +276,34 @@ export function AdManager() {
     if (l.level === 'products') return [
       { id: 'o', label: 'Do I earn?', onSelect: () => open({ kind: 'product', id: l.id, tab: 'money' }) }, { id: 'g', label: 'Goal and mode…', onSelect: () => open({ kind: 'product', id: l.id, tab: 'goal' }) }, { id: 'c', label: 'See its campaigns', onSelect: () => campaignsOf(l) },
       { id: 'b', label: 'Budgets of all its campaigns…', onSelect: () => open({ kind: 'change', products: [l.id], what: 'budget' }) }, { id: 's', label: 'Sleep or pause all…', onSelect: () => open({ kind: 'change', products: [l.id], what: 'onoff' }) },
-      { id: 'n', label: 'New campaign for it…', href: `${ADS}/campaign-builder` }, sep, { id: 'p', label: 'Open the product in Commerce', href: `/products/${l.id}/edit`, target: '_blank' },
+      { id: 'n', label: 'New campaign for it…', href: inBusiness(`${ADS}/campaign-builder`) }, sep, { id: 'p', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.id}/edit`), target: '_blank' },
     ]
     if (l.level === 'portfolios') {
       const see: MenuItemDef = { id: 's', label: 'See its campaigns', onSelect: () => set({ level: 'campaigns', filters: { portfolio: [l.id] }, ranges: {} }) }
       if (!l.portfolio) return [{ ...see, label: 'See these campaigns' }]
       const why = heldWhy(l), held = why ? { disabled: true, description: why } : {}
-      return [{ id: 'o', label: 'Open', href: world.current.portfolioHref(l.id) }, see, { id: 'c', label: 'Change the cap…', onSelect: () => open({ kind: 'cap', line: l }), ...held }, { id: 'n', label: 'Rename…', onSelect: () => open({ kind: 'rename', line: l }), ...held }, { id: 'r', label: 'Put a rule on it…', onSelect: () => open({ kind: 'where', portfolio: l }) }, sep, { id: 'a', label: 'Archive…', onSelect: () => open({ kind: 'archive', lines: [l] }), ...held }]
+      return [{ id: 'o', label: 'Open', href: inBusiness(world.current.portfolioHref(l.id)) }, see, { id: 'c', label: 'Change the cap…', onSelect: () => open({ kind: 'cap', line: l }), ...held }, { id: 'n', label: 'Rename…', onSelect: () => open({ kind: 'rename', line: l }), ...held }, { id: 'r', label: 'Put a rule on it…', onSelect: () => open({ kind: 'where', portfolio: l }) }, sep, { id: 'a', label: 'Archive…', onSelect: () => open({ kind: 'archive', lines: [l] }), ...held }]
     }
     if (l.level === 'campaigns') {
       const eb = l.channel === 'EBAY', off = heldWhy(l), held = off ? { disabled: true, description: off } : {}
       return [
-        { id: 'o', label: 'Open', href: world.current.campaignHref(l) }, { id: 'c', label: 'Change…', onSelect: () => openChange([l], eb && l.kind === 'ebay_general' ? 'rate' : 'budget'), ...held }, { id: 'p', label: eb ? 'Pause or start…' : 'Sleep or pause…', onSelect: () => openChange([l], 'onoff'), ...held },
-        { id: 'a', label: 'At the shop: why, and my last change…', onSelect: () => open({ kind: 'shop', line: l }) }, ...(eb ? [] : [{ id: 'r', label: 'Rules…', onSelect: () => openChange([l], 'rule'), ...held }]), { id: 'h', label: 'History', href: eb ? `${world.current.campaignHref(l)}?tab=activity` : `${ADS}/changelog?campaignId=${l.id}` },
-        eb ? { id: 'd', label: 'Copy the campaign…', onSelect: () => open({ kind: 'copy', line: l }), ...held } : { id: 'd', label: 'Copy the campaign…', href: `${ADS}/campaign-builder/replicate` },
-        ...(eb || !l.shopId ? [] : [{ id: 'f', label: 'Give to a Claude worker…', href: `/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId)}&targetLabel=${encodeURIComponent(l.name)}` }]), sep,
+        { id: 'o', label: 'Open', href: inBusiness(world.current.campaignHref(l)) }, { id: 'c', label: 'Change…', onSelect: () => openChange([l], eb && l.kind === 'ebay_general' ? 'rate' : 'budget'), ...held }, { id: 'p', label: eb ? 'Pause or start…' : 'Sleep or pause…', onSelect: () => openChange([l], 'onoff'), ...held },
+        { id: 'a', label: 'At the shop: why, and my last change…', onSelect: () => open({ kind: 'shop', line: l }) }, ...(eb ? [] : [{ id: 'r', label: 'Rules…', onSelect: () => openChange([l], 'rule'), ...held }]), { id: 'h', label: 'History', href: inBusiness(eb ? `${world.current.campaignHref(l)}?tab=activity` : `${ADS}/changelog?campaignId=${l.id}`) },
+        eb ? { id: 'd', label: 'Copy the campaign…', onSelect: () => open({ kind: 'copy', line: l }), ...held } : { id: 'd', label: 'Copy the campaign…', href: inBusiness(`${ADS}/campaign-builder/replicate`) },
+        ...(eb || !l.shopId ? [] : [{ id: 'f', label: 'Give to a Claude worker…', href: inBusiness(`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(l.shopId)}&targetLabel=${encodeURIComponent(l.name)}`) }]), sep,
         { id: 'x', label: eb ? 'End for ever…' : 'Archive for ever…', onSelect: () => open({ kind: 'change', ids: [l.id], what: 'onoff', start: 'archive' }), ...held },
       ]
     }
-    if (l.level === 'searches') { const ok = l.state === 'new' && l.channel === 'AMAZON' && !heldWhy(l); return [{ id: 'k', label: 'Make it a keyword…', disabled: !ok, onSelect: () => open({ kind: 'keyword', lines: [l] }) }, { id: 'b', label: 'Block it…', disabled: !ok, onSelect: () => open({ kind: 'block', lines: [l] }) }, ...(l.campaign ? [{ id: 'o', label: 'Open its campaign', href: world.current.campaignHref({ channel: l.channel, id: l.campaign.id }) }] : [])] }
+    if (l.level === 'searches') { const ok = l.state === 'new' && l.channel === 'AMAZON' && !heldWhy(l); return [{ id: 'k', label: 'Make it a keyword…', disabled: !ok, onSelect: () => open({ kind: 'keyword', lines: [l] }) }, { id: 'b', label: 'Block it…', disabled: !ok, onSelect: () => open({ kind: 'block', lines: [l] }) }, ...(l.campaign ? [{ id: 'o', label: 'Open its campaign', href: inBusiness(world.current.campaignHref({ channel: l.channel, id: l.campaign.id })) }] : [])] }
     const off = shopHeldWhy(l), held = off ? { disabled: true, description: off } : {}, isOn = l.status === 'on' || l.status === 'sleeping'
     const flip: MenuItemDef = { id: 'p', label: isOn ? 'Pause…' : 'Turn on…', onSelect: () => (l.level === 'keywords' && l.keptOff && !isOn ? open({ kind: 'kept', line: l }) : open({ kind: 'run', to: isOn ? 'pause' : 'on', lines: [l] })), ...held }
     const gone: MenuItemDef = { id: 'x', label: 'Archive for ever…', onSelect: () => open({ kind: 'run', to: 'archive', lines: [l] }), ...held }
-    if (l.level === 'groups') return [{ id: 'o', label: 'Open', href: world.current.groupHref(l) }, { id: 'n', label: 'Rename…', onSelect: () => open({ kind: 'groupName', line: l }), ...held }, { id: 'b', label: 'Change the start bid…', onSelect: () => open({ kind: 'bids', lines: [l] }), ...held }, flip, sep, gone]
+    if (l.level === 'groups') return [{ id: 'o', label: 'Open', href: inBusiness(world.current.groupHref(l)) }, { id: 'n', label: 'Rename…', onSelect: () => open({ kind: 'groupName', line: l }), ...held }, { id: 'b', label: 'Change the start bid…', onSelect: () => open({ kind: 'bids', lines: [l] }), ...held }, flip, sep, gone]
     if (l.level === 'keywords') {
       const mine = l.setBy?.kind === 'person'
       return [{ id: 'o', label: 'Why this bid?', onSelect: () => onAct('open', row, document.body) }, { id: 'c', label: 'Change the bid…', onSelect: () => open({ kind: 'bids', lines: [l] }), ...held }, ...(l.channel === 'AMAZON' ? [{ id: 'i', label: 'Use Amazon’s idea…', onSelect: () => open({ kind: 'bids', lines: [l], how: 'idea' }), ...held }, { id: 'l', label: mine ? 'Let Nexus set it again…' : 'Only I set it…', onSelect: () => open({ kind: 'mode', to: mine ? 'AUTO' : 'MANUAL', lines: [l] }), ...held }] : []), flip, ...(l.channel === 'AMAZON' ? [sep, gone] : [])]
     }
-    return [{ id: 'w', label: 'Its numbers', onSelect: () => onOpen(row) }, ...(l.product ? [{ id: 'p0', label: 'Open the product in Commerce', href: `/products/${l.product.familyId}/edit`, target: '_blank' as const }] : []), flip, sep, gone]
+    return [{ id: 'w', label: 'Its numbers', onSelect: () => onOpen(row) }, ...(l.product ? [{ id: 'p0', label: 'Open the product in Commerce', href: inBusiness(`/products/${l.product.familyId}/edit`), target: '_blank' as const }] : []), flip, sep, gone]
   }
 
   // ── the tools at the right of the bar ──
@@ -385,7 +386,7 @@ function Notes({ answer: a, noun, onHidden }: { answer: NonNullable<ReturnType<t
   const channels = [...new Set(away.map((x) => name(x.place)))].map((c) => a.channels.find((k) => k.channel.toLowerCase() === c)?.label ?? c)
   const none = a.withoutProduct?.filter((x) => x.spendCents > 0) ?? []
   const items = [
-    a.hidden.lines > 0 && <span key="h">{count(a.hidden.lines)} archived or ended {noun} are not in the list and its totals{a.hidden.cost.length ? `. They cost ${cost(a.hidden.cost)} in these days` : ''}. {a.level !== 'searches' && a.level !== 'products' && a.level !== 'portfolios' && <button type="button" className="am-link" onClick={onHidden}>Show them</button>}</span>,
+    a.hidden.lines > 0 && <span key="h">{count(a.hidden.lines)} archived or ended {noun} are not in the list and its totals{a.hidden.cost.length ? `. They cost ${cost(a.hidden.cost)} in these days` : ''}. {a.level !== 'searches' && a.level !== 'products' && a.level !== 'portfolios' && <Button variant="link" inline onClick={onHidden}>Show them</Button>}</span>,
     channels.length > 0 && <span key="l">{channels.join(' and ')}: {away.some((x) => x.why === 'own_page') ? `their ${noun} stand on the page of the channel. Pick only ${channels.length === 1 ? 'this channel' : 'one of them'} above to see them.` : `${channels.length === 1 ? 'it has' : 'they have'} no ${noun}.`}</span>,
     ...a.otherWindows.map((w) => <span key={w.channel}>{a.channels.find((k) => k.channel === w.channel)?.label ?? w.channel} gives these numbers only as one sum of other days: {w.from} to {w.to}.</span>),
     none.length > 0 && <span key="p">{cost(none)} of ads cost belongs to campaigns whose product Nexus does not know: it is in no line.</span>,

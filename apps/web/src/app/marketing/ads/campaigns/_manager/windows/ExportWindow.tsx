@@ -49,7 +49,7 @@ export function ExportWindow({ view, query, answer, onClose, onChanged }: Window
         <div className="am-door"><Download size={18} aria-hidden /><span><b>This list</b><em>The {count(Math.min(MOST, total))} {noun} that fit your filters{total > MOST ? `, the first ${count(MOST)} of ${count(total)}` : ''}, with their numbers. CSV: every sheet opens it.</em></span><Go size="sm" busy={busy} onClick={list}>Download</Go></div>
         <div className="am-door"><FileSpreadsheet size={18} aria-hidden /><span><b>Amazon, to change many in Excel</b><em>Amazon’s own sheet. Change it, bring it back, look, send.</em></span><Go size="sm" busy={busy} onClick={excel}>Choose…</Go></div>
         <div className="am-door"><FileSpreadsheet size={18} aria-hidden /><span><b>eBay, CSV</b><em>All eBay campaigns with rates and budgets. The same file can come back with changes.</em></span><span className="am-row am-tight"><Button size="sm" onClick={() => window.open(`${getBackendUrl()}/api/ebay-ads/export.csv`, '_blank', 'noopener')}><Download size={13} aria-hidden /> Download</Button><Button size="sm" onClick={() => setSub('import')}><Upload size={13} aria-hidden /> Bring back…</Button></span></div>
-        <p className="am-sub">Files you brought in before, and how to take one back: <button type="button" className="am-link" onClick={() => router.push('/marketing/ads/bulk')}>Excel</button></p>
+        <p className="am-sub">Files you brought in before, and how to take one back: <Button variant="link" inline onClick={() => router.push('/marketing/ads/bulk')}>Excel</Button></p>
         {error && <Banner tone="danger" title="The file could not be made">{error}</Banner>}
       </div>
     </Modal>

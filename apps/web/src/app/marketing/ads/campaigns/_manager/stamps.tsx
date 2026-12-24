@@ -43,7 +43,7 @@ export function Stamps({ channels }: { channels: readonly string[] }) {
       <span data-stamp="off"><Toggle checked={false} onChange={NOOP} aria-label="x" /></span>
       <span data-stamp="on-held"><Toggle checked disabled onChange={NOOP} aria-label="x" /></span>
       <span data-stamp="off-held"><Toggle checked={false} disabled onChange={NOOP} aria-label="x" /></span>
-      <span data-stamp="more"><button type="button" className="nds-btn sm icon"><MoreHorizontal size={14} aria-hidden /></button></span>
+      <span data-stamp="more"><Button size="sm" className="icon"><MoreHorizontal size={14} aria-hidden /></Button></span>
       <span data-stamp="xs"><Button size="xs">x</Button></span>
       <span data-stamp="xs-tonal"><Button size="xs" variant="tonal">x</Button></span>
       <GridDensityProvider value="cozy">
