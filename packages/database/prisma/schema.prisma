@@ -4070,6 +4070,9 @@ model AmazonAdsDailyPerformance {
   // entityId-only branch in computeCampaignDetailMetrics seq-scanned. This
   // index makes the detail-page aggregation an index range scan.
   @@index([entityType, entityId, date])
+  // The Ad Manager's lists sum ALL campaigns (ads, keywords) of a business over a window: no id to start from, only the
+  // business, the kind and the days. Without this one the read walked the whole unique key of the business.
+  @@index([workspaceId, entityType, date])
   @@index([workspaceId])
 }
 
@@ -4477,6 +4480,8 @@ model AmazonAdsSearchTerm {
   @@index([profileId, date])
   @@index([campaignId, date])
   @@index([profileId, query])
+  // All searches of a business in a window (the Ad Manager's level Searches).
+  @@index([workspaceId, date])
   @@index([workspaceId])
 }
 
