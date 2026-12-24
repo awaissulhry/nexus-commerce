@@ -35,10 +35,12 @@ export interface TemplatesWindowProps {
   picked?: { week: Week }
   onClose: () => void
   onDone: (words: string) => void
+  /** No plan yet: a new one begins with this week. */
+  onNew?: (templateId: string) => void
 }
 type Doing = null | 'save' | 'rename' | 'over' | 'delete' | 'use'
 
-export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, picked, onClose, onDone }: TemplatesWindowProps) {
+export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, picked, onClose, onDone, onNew }: TemplatesWindowProps) {
   const read = useRead<{ items: WeekTemplate[] }>('rank-templates')
   const all = useMemo(() => [...readyWeeks(new Set(levels.map((l) => l.key))), ...(read.data?.items ?? [])], [levels, read.data])
   const [chosen, setChosen] = useState(''), [doing, setDoing] = useState<Doing>(saveOf || picked ? 'save' : null), [name, setName] = useState(''), [from, setFrom] = useState(saveOf ?? plans[0]?.id ?? '')
@@ -109,7 +111,7 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
       footer={<>
         {doing !== 'save' && <Button heldReason={here || plans.length ? null : 'No plan yet'} onClick={() => { setDoing('save'); setName('') }}>{here ? 'Save this week as template…' : 'Save the week of a plan as template…'}</Button>}
         <span className="ads-grow" /><Button onClick={onClose}>Close</Button>
-        <Button variant="primary" heldReason={!t ? 'No template yet' : here || plans.length ? null : 'No plan yet'} onClick={() => { if (here && t) { here.onUse(t); onClose() } else setDoing('use') }}>{here ? 'Use it' : 'Use it…'}</Button>
+        <Button variant="primary" heldReason={!t ? 'No template yet' : null} onClick={() => { if (here && t) { here.onUse(t); onClose() } else if (!plans.length && t) onNew?.(t.id); else setDoing('use') }}>{here ? 'Use it' : plans.length ? 'Use it…' : 'New plan with it'}</Button>
       </>}>
       <div className="ads-col ads-gap">
         {error && <Banner tone="danger" title="Not saved">{error}</Banner>}

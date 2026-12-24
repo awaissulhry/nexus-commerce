@@ -12,9 +12,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { GridApi } from 'ag-grid-community'
-import { Columns3, Download, RefreshCw, Search } from 'lucide-react'
-import { Menu, ToolbarButton } from '@/design-system/components'
-import { GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type ColDef, type GridRowKind } from '@/design-system/grid'
+import { Columns3, Download, MoreHorizontal, RefreshCw, Search } from 'lucide-react'
+import { Menu, ToolbarButton, type MenuItemDef } from '@/design-system/components'
+import { actionsColumn, GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type ColDef, type GridRowKind } from '@/design-system/grid'
 import { GridCardList, useCardList, type CardFieldOverride } from '@/design-system/grid/card-list'
 import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
@@ -42,6 +42,9 @@ export interface ListCardProps<T extends { id: string }> {
   actions?: ReactNode
   bulk?: (rows: T[], clear: () => void) => ReactNode
   onOpen?: (row: T) => void
+  /** The ⋯ of a row, on a phone at the end of its card. Its name for a screen reader: `rowMenuName`. */
+  rowMenu?: (row: T) => MenuItemDef[]
+  rowMenuName?: (row: T) => string
   hrefOf?: (row: T) => string | null
   /** The row with the sums, from the rows the search leaves. */
   totals?: (shown: readonly T[]) => T
@@ -82,13 +85,17 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
 
   const words = q.trim().toLowerCase()
   const shown = useMemo(() => (p.rows ?? []).filter((r) => !words || p.searchIn(r).toLowerCase().includes(words)), [p.rows, words, p.searchIn])
+  const menu = useRef(p.rowMenu); menu.current = p.rowMenu
+  const menuName = useRef(p.rowMenuName); menuName.current = p.rowMenuName
+  const hasMenu = !!p.rowMenu
+  const all = useMemo((): ColDef<T>[] => (hasMenu ? [...p.cols, actionsColumn<T>({ menuLabel: (r) => menuName.current?.(r) ?? 'More', items: (r) => menu.current?.(r) ?? [] })] : p.cols), [p.cols, hasMenu])
   const cols = useMemo(() => {
-    if (!layout) return p.cols
+    if (!layout) return all
     const at = new Map(layout.map((l, i) => [l.key, { i, visible: l.visible }]))
-    const place = p.cols.filter(named).map((c, i) => ({ c: { ...c, hide: !(at.get(c.colId!)?.visible ?? !c.hide) }, i: at.get(c.colId!)?.i ?? 100 + i })).sort((a, b) => a.i - b.i).map((x) => x.c)
+    const place = all.filter(named).map((c, i) => ({ c: { ...c, hide: !(at.get(c.colId!)?.visible ?? !c.hide) }, i: at.get(c.colId!)?.i ?? 100 + i })).sort((a, b) => a.i - b.i).map((x) => x.c)
     let n = 0
-    return p.cols.map((c) => (named(c) ? place[n++]! : c))
-  }, [layout, p.cols])
+    return all.map((c) => (named(c) ? place[n++]! : c))
+  }, [layout, all])
   const hidden = cols.filter((c) => named(c) && c.hide).length
   const narrowed = !!words || shown.length !== p.total
 
@@ -107,12 +114,13 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
 
   if (phone) {
     const under: ColDef<T>[] = p.cardSub ? [{ colId: '__sub', headerName: 'More', cellRenderer: (x: { data: T }) => <span className="ads-small ads-sub">{p.cardSub!(x.data)}</span> }] : []
+    const more: ColDef<T>[] = hasMenu ? [{ colId: '__menu', headerName: '', cellRenderer: (x: { data: T }) => { const items = p.rowMenu!(x.data); return items.length ? <Menu align="right" touch label={<MoreHorizontal size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': p.rowMenuName?.(x.data) ?? 'More' }} items={items} /> : null } }] : []
     const many = page * 25
     return (
       <div className="ads-phone-list">
         {(views || fresh) && <div className="ads-phone-bar">{views}{fresh}</div>}
         {p.actions && <div className="ads-phone-bar">{p.actions}</div>}
-        <GridCardList<T> label={p.noun} rows={p.rows ? shown.slice(0, many) : null} rowId={(r) => r.id} columns={[...p.cols.filter((c) => !c.hide), ...under]}
+        <GridCardList<T> label={p.noun} rows={p.rows ? shown.slice(0, many) : null} rowId={(r) => r.id} columns={[...p.cols.filter((c) => !c.hide), ...under, ...more]}
           fields={{ ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
           state={p.rows && !shown.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
           selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
@@ -159,7 +167,7 @@ export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
               onGridReady={(e) => { api.current = e.api }} onGridPreDestroyed={() => { api.current = null }}
               onPaginationChanged={(e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())) }}
               onSelectionChanged={(e) => pick(e.api.getSelectedRows())}
-              onRowClicked={(e) => { const t = e.event?.target as HTMLElement | null; if (e.data && !e.node.rowPinned && !t?.closest('button, a, input, [role=switch], .ag-selection-checkbox, .nds-mode')) p.onOpen?.(e.data) }}
+              onRowClicked={(e) => { const t = e.event?.target as HTMLElement | null; if (e.data && !e.node.rowPinned && !t?.closest('button, a, input, [role=switch], .ag-selection-checkbox, .nds-cell-mode')) p.onOpen?.(e.data) }}
             />
           )}
       </GridCard>

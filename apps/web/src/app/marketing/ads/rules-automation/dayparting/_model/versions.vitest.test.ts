@@ -4,7 +4,7 @@ import { whatChanged, type Version } from './versions'
 const v: Version = { id: '1', name: 'A', windows: [{ days: [1], startHour: 8, endHour: 10, targetKey: 'own' }], defaultTargetKey: 'rest', campaignCount: 4, enabled: true, createdAt: '' }
 const name = (k: string) => ({ own: 'Own top', min: 'Min bid', rest: 'Rest' })[k] ?? k
 it('what changed between two versions of a plan', () => {
-  expect(whatChanged(v, undefined, name)).toBe('First version, 4 campaigns')
+  expect(whatChanged(v, undefined, name)).toBe('The first version kept, 4 campaigns')
   expect(whatChanged(v, v, name)).toBe('Saved again')
   const next = { ...v, windows: [...(v.windows as object[]), { days: [0, 1, 2], startHour: 0, endHour: 5, targetKey: 'min' }], campaignCount: 6 }
   expect(whatChanged(next, v, name)).toBe('15 hours to “Min bid” · 2 campaigns added')

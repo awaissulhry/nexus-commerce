@@ -29,7 +29,7 @@ export function WeekList({ week, levels, prices, brush, onWeek }: { week: Week; 
             <ArrowRight size={14} aria-hidden className="ads-muted" />
             <Select size="sm" aria-label="Level" disabled={!onWeek} value={r.key} onChange={(e) => set(i, { key: e.target.value })}>{levels.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}{!levels.some((x) => x.key === r.key) && <option value={r.key}>{l.name}</option>}</Select>
             <span className="ads-sub ads-grow">{r.days.length ? `${levelSays(l, money)}${price ? ` · about ${price} a click` : ''}` : 'No day is chosen: this row does nothing'}</span>
-            {onWeek && <><ToolbarButton size="sm" icon={<Copy size={14} />} label="Copy to every day" onClick={() => set(i, { days: [0, 1, 2, 3, 4, 5, 6] })} /><ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label="Remove" onClick={() => put(rows.filter((_, x) => x !== i))} /></>}
+            {onWeek && <><ToolbarButton size="sm" tooltipAlign="end" icon={<Copy size={14} />} label="Copy to every day" onClick={() => set(i, { days: [0, 1, 2, 3, 4, 5, 6] })} /><ToolbarButton size="sm" tone="danger" tooltipAlign="end" icon={<Trash2 size={14} />} label="Remove" onClick={() => put(rows.filter((_, x) => x !== i))} /></>}
           </div>
         )
       })}

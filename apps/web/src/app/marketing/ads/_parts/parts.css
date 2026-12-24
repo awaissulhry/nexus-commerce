@@ -4,6 +4,7 @@
 .ads-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .ads-row.tight { gap: var(--nds-space-6); }
 .ads-grow { flex: 1; }
+.ads-nowrap { flex-wrap: nowrap; }
 .ads-col { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
 .ads-gap { gap: var(--nds-space-16); }
 .ads-muted { color: var(--nds-text-3); }
@@ -46,7 +47,7 @@
 .ads-skeleton > div { display: flex; align-items: center; gap: var(--nds-space-24); min-height: 48px; padding: 0 var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); }
 .ads-skeleton > div > :first-child { flex: 1; }
 /* The row of totals holds no control of its own. */
-.nds-ag-wrap .ag-row-pinned .nds-mode { display: none; }
+.nds-ag-wrap .ag-row-pinned .nds-cell-mode { display: none; }
 
 /* ── a page that makes or changes one thing ── */
 .ads-maker .nds-builder.page .nds-builder-section { padding: 0; border: 0; background: none; box-shadow: none; }

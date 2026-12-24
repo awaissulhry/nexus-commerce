@@ -6,7 +6,7 @@ export interface Version { id: string; name: string; windows: unknown; defaultTa
 const n = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
 /** `older`: the version before it; undefined for the first one. `levelName`: a level's name from its key. */
 export function whatChanged(v: Version, older: Version | undefined, levelName: (key: string) => string): string {
-  if (!older) return `First version, ${n(v.campaignCount, 'campaign')}`
+  if (!older) return `The first version kept, ${n(v.campaignCount, 'campaign')}`
   const out: string[] = [], a = weekOf(older.windows), b = weekOf(v.windows), hours = changedHours(a, b)
   if (hours) {
     const now = new Set<string>(), days = new Set<number>()

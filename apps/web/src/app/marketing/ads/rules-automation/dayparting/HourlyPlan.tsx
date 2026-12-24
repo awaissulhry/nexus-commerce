@@ -4,7 +4,7 @@
  * New hourly plan, and "Change the plan": what the ads pay in every hour of the week, on one page.
  *
  *   address   ?plan=<id> change that plan · ?copy=<id> a new one like it · ?hours=6.15-18&level=<key> hours picked in the map
- *             ?campaigns=<id,id> campaigns picked in the list · ?scheduleId=<id> an old schedule, opened as a new plan.
+ *             ?campaigns=<id,id> campaigns picked in the list · ?template=<id> a ready week · ?scheduleId=<id> an old schedule, opened as a new plan.
  *
  * Nothing is written before Save (a level "for all plans" and a new level have their own button and say so). Save sends the
  * whole plan (`planBody`): what nobody touched goes back exactly as it came. Special days of a new plan are written right
@@ -30,11 +30,12 @@ import { acosOf, cents, engineWords, statusOf } from './_data/board'
 import { pricesOf, type Touch, type Writes } from './_data/plan'
 import { useHourly } from './_data/useHourly'
 import { classicDraft, type ClassicSchedule } from './_model/classic'
-import { CLOCKS, clockOf, daySaid } from './_model/clock'
+import { CLOCKS, clockOf, daySaid, whenSaid } from './_model/clock'
 import { addUp, bestHours, bestOf, ENOUGH_ORDERS, HOUR_NUMBERS, hourCell, hourGrid, isHourNumber, sameDaySales, sureWords, type HourCellWire, type HourGrid, type HourNumber } from './_model/hourNumbers'
 import { levelIn, levelOf, levelSays, type LevelRow } from './_model/levels'
 import { draftOf, isDirty, newDraft, planBody, saveHeld, splitValues, type PlanDraft } from './_model/planDraft'
 import { oneLevel, type SpecialDraft } from './_model/special'
+import { readyWeeks, type WeekTemplate } from './_model/starters'
 import { copyDay, DAYS_LONG, emptyWeek, hh, HOURS, lowTooOften, momentIn, paint, paintSpots, sameWeek, spotsFromText, weekOf, windowsToSave, type Week } from './_model/week'
 import { AllLevels, type LevelScope, type LevelUse, type OwnState } from './_parts/AllLevels'
 import { Lv } from './_parts/bits'
@@ -65,14 +66,15 @@ function useSettled<T>(value: T, ms: number): T {
 interface Start { draft: PlanDraft; specials: SpecialDraft[]; note?: 'classic' }
 
 export function HourlyPlan() {
-  const params = useSearchParams(), planId = params?.get('plan') || null, copyId = params?.get('copy') || null, classicId = params?.get('scheduleId') || null
+  const params = useSearchParams(), planId = params?.get('plan') || null, copyId = params?.get('copy') || null, classicId = params?.get('scheduleId') || null, templateId = params?.get('template') || null
   const { board, rows, read, options, levels, again } = useHourly({ runtime: false })
   const events = useRead<{ items: Array<SpecialDraft & { id: string }> }>(planId ?? copyId ? `rank-schedule-groups/${planId ?? copyId}/events` : null)
   const classic = useRead<ClassicSchedule>(classicId ? `automation-rules/${classicId}` : null)
+  const templates = useRead<{ items: WeekTemplate[] }>(templateId ? 'rank-templates' : null)
   const stored = board.data?.plans.find((p) => p.id === (planId ?? copyId)) ?? null
   const start = useRef<Start | null>(null)
 
-  if (!start.current && read && board.data && (!classicId || classic.data) && (!(planId ?? copyId) || events.data)) {
+  if (!start.current && read && board.data && (!classicId || classic.data) && (!templateId || templates.data) && (!(planId ?? copyId) || events.data)) {
     const rest = rows.some((r) => r.key === 'rest-of-search') ? 'rest-of-search' : ''
     const hours = spotsFromText(params?.get('hours') ?? null), level = params?.get('level') || 'own-top', asked = (params?.get('campaigns') ?? '').split(',').filter((id) => board.data!.campaigns.some((c) => c.id === id))
     const specials = (events.data?.items ?? []).map((e) => ({ id: e.id, name: e.name, startsAt: e.startsAt, endsAt: e.endsAt, windows: e.windows, defaultTargetKey: e.defaultTargetKey, enabled: e.enabled }))
@@ -80,13 +82,16 @@ export function HourlyPlan() {
     // A campaign can be in one plan only: a copy takes the week and the values, not the campaigns.
     else if (stored) start.current = { draft: { ...draftOf(stored), name: '', campaignIds: [], campaignOwn: {}, portfolioId: '', auto: false }, specials: specials.filter((s) => new Date(s.endsAt).getTime() > Date.now()).map(({ id: _id, ...s }) => ({ ...s, enabled: false })) }
     else if (classic.data) start.current = { draft: classicDraft(classic.data, newDraft(rest), new Set(board.data.campaigns.map((c) => c.id))), specials: [], note: 'classic' }
-    else { const d = newDraft(rest); start.current = { draft: { ...d, week: paintSpots(d.week, hours, level), campaignIds: asked }, specials: [] } }
+    else {
+      const d = newDraft(rest), ready = templateId ? [...readyWeeks(new Set(rows.map((r) => r.key))), ...(templates.data?.items ?? [])].find((t) => t.id === templateId) : undefined
+      start.current = { draft: { ...d, week: paintSpots(ready ? weekOf(ready.windows) : d.week, hours, level), rest: ready ? ready.defaultTargetKey ?? '' : d.rest, campaignIds: asked }, specials: [] }
+    }
   }
   const missing = !!read && !!(planId ?? copyId) && !stored
   if (missing) return <AdsPage title="This plan is not there any more" crumb="Plan"><Banner tone="warning" title="Somebody deleted it" action={<Button size="sm" asChild><AdsLink href={HOURLY_BIDS}>All hourly plans</AdsLink></Button>}>Its campaigns run with your own bids.</Banner></AdsPage>
   if (!start.current || !read || !board.data) {
-    const failed = (!board.data && board.error) || (!levels.data && levels.error) || (!!(planId ?? copyId) && !events.data && events.error) || (classicId && !classic.data && classic.error)
-    return <AdsPage title={planId ? 'Change the plan' : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." crumb={planId ? 'Change the plan' : 'New plan'}>{failed ? <NotRead what={planId ? 'This plan' : 'What a plan needs'} onRetry={() => { void again(); void events.again(); void classic.again() }}>Nothing is changed. Your plans go on as before.</NotRead> : <ReadingLines rows={8} label="the plan" />}</AdsPage>
+    const failed = (!board.data && board.error) || (!levels.data && levels.error) || (!!(planId ?? copyId) && !events.data && events.error) || (classicId && !classic.data && classic.error) || (templateId && !templates.data && templates.error)
+    return <AdsPage title={planId ? 'Change the plan' : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." crumb={planId ? 'Change the plan' : 'New plan'}>{failed ? <NotRead what={planId ? 'This plan' : 'What a plan needs'} onRetry={() => { void again(); void events.again(); void classic.again(); void templates.again() }}>Nothing is changed. Your plans go on as before.</NotRead> : <ReadingLines rows={8} label="the plan" />}</AdsPage>
   }
   return <Maker key={planId ?? copyId ?? 'new'} start={start.current} planId={planId} hourly={{ board: board.data, rows, plans: read.plans, campaigns: read.campaigns, options: options.data, optionsError: options.error, again }} backFrom={params?.get('from')} />
 }
@@ -108,6 +113,10 @@ function Maker({ start, planId, hourly }: MakerProps) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [nameError, setNameError] = useState(''), [said, setSaid] = useState('')
   const [ends, setEnds] = useState(false)
 
+  // Somebody else (or Claude, or another tab) saved this plan while it is open here: a save would write over it unseen.
+  const live = edit ? board.plans.find((p) => p.id === planId) ?? null : null, moved = !!live && !!stored && live.changedAt !== stored.changedAt && !busy
+  const take = (p: NonNullable<typeof stored>) => { setStored(p); setWas(draftOf(p)); setD(draftOf(p)); setPast([]); setFuture([]) }
+
   // ── campaigns: a whole portfolio is always in, as the server saves it ──
   const byId = useMemo(() => new Map(board.campaigns.map((c) => [c.id, c])), [board]), strays = useMemo(() => new Map(board.strays.map((c) => [c.id, c])), [board])
   const folder = useMemo(() => (d.portfolioId ? board.campaigns.filter((c) => c.portfolioId === d.portfolioId).map((c) => c.id) : []), [board, d.portfolioId])
@@ -117,12 +126,12 @@ function Maker({ start, planId, hourly }: MakerProps) {
     return other ? splitValues(other.values, other.campaignIds).campaigns[id] : (board.own[id] as PlanDraft['campaignOwn'][string] | undefined)
   }, [board, planId])
   /** A campaign brings its own level values along; one that goes takes them away again. */
-  const setCampaigns = (next: string[]) => setD((x) => {
+  const setCampaigns = useCallback((next: string[]) => setD((x) => {
     const own = { ...x.campaignOwn }
     for (const id of next) if (!x.campaignIds.includes(id) && !own[id]) { const v = was.campaignOwn[id] ?? ownThere(id); if (v && Object.keys(v).length) own[id] = v }
     for (const id of Object.keys(own)) if (!next.includes(id)) delete own[id]
     return { ...x, campaignIds: next, campaignOwn: own }
-  })
+  }), [was, ownThere])
   const setFolder = (portfolioId: string) => { setD((x) => ({ ...x, portfolioId })); const more = portfolioId ? board.campaigns.filter((c) => c.portfolioId === portfolioId).map((c) => c.id) : []; if (more.length) setCampaigns([...new Set([...d.campaignIds, ...more])]) }
   // Campaigns that are new in the portfolio join with the next save: the server takes them in. They bring their own values too.
   const joiners = useMemo(() => folder.filter((id) => !d.campaignIds.includes(id)), [folder, d.campaignIds])
@@ -159,10 +168,14 @@ function Maker({ start, planId, hourly }: MakerProps) {
 
   // ── the week: one drag or one button is one step back ──
   const change = useCallback((next: Week) => setD((x) => { if (sameWeek(x.week, next)) return x; stroke.current ??= x.week; return { ...x, week: next } }), [])
-  const settle = useCallback(() => window.setTimeout(() => { const before = stroke.current; stroke.current = null; if (before) { setPast((p) => [...p.slice(-99), before]); setFuture([]) } }, 0), [])
+  // The week between two drags. What is said over the painter follows this one: a line that comes while a person drags would
+  // move the hours away under the pointer, and paint another day.
+  const [calm, setCalm] = useState(d.week), latest = useRef(d.week); latest.current = d.week
+  useEffect(() => { if (!stroke.current) setCalm(d.week) }, [d.week])
+  const settle = useCallback(() => window.setTimeout(() => { const before = stroke.current; stroke.current = null; setCalm(latest.current); if (before) { setPast((p) => [...p.slice(-99), before]); setFuture([]) } }, 0), [])
   const step = (next: Week) => { change(next); settle() }
-  const undo = () => { const w = past.at(-1); if (w) { setFuture([d.week, ...future]); setPast(past.slice(0, -1)); setD({ ...d, week: w }) } }
-  const redo = () => { const w = future[0]; if (w) { setPast([...past, d.week]); setFuture(future.slice(1)); setD({ ...d, week: w }) } }
+  const undo = () => { const w = past.at(-1); if (w) { setFuture([d.week, ...future]); setPast(past.slice(0, -1)); setD((x) => ({ ...x, week: w })) } }
+  const redo = () => { const w = future[0]; if (w) { setPast([...past, d.week]); setFuture(future.slice(1)); setD((x) => ({ ...x, week: w })) } }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable], [role=dialog]')) return
@@ -252,14 +265,15 @@ function Maker({ start, planId, hourly }: MakerProps) {
 
   const mix = [...levels.map((l) => ({ key: l.key, l, n: d.week.flat().filter((k) => k === l.key).length })), { key: '', l: levelIn(levels, d.rest), n: d.week.flat().filter((k) => !k).length }].filter((m) => m.n > 0)
   const shade = (m: (typeof mix)[number]) => ({ '--lv': m.key ? m.l.color : `color-mix(in srgb, ${m.l.color} 30%, var(--nds-surface-sunken))` }) as React.CSSProperties
-  const late = lowTooOften(d.week, d.rest, (k) => levelIn(levels, k).low), money = prices.money ?? ((c: number) => (c / 100).toFixed(2))
+  const late = lowTooOften(calm, d.rest, (k) => levelIn(levels, k).low), money = prices.money ?? ((c: number) => (c / 100).toFixed(2))
   const plural = (n: number) => `${n} ${n === 1 ? 'campaign' : 'campaigns'}`
   const nameWords = nameError || (twin ? 'You have a plan with this name. Give this one another name, or open the old plan.' : '')
 
-  const who = (
+  // While a person paints, only the week is drawn again: the cards that do not show it keep what they drew.
+  const who = useMemo(() => (
     <Card step={1} done={!!ids.length && !!d.name.trim() && !nameWords} title="Name and campaigns" sub="One plan sets all campaigns you add here. A campaign can be in one plan only.">
       <div className="ads-two">
-        <Field label="Plan name" error={nameWords || undefined}><Input id="hourly-plan-name" value={d.name} maxLength={120} disabled={!may} onChange={(e) => { setNameError(''); setD({ ...d, name: e.target.value }) }} placeholder="For example: Jackets Italy, evenings" /></Field>
+        <Field label="Plan name" error={nameWords || undefined}><Input id="hourly-plan-name" value={d.name} maxLength={120} disabled={!may} onChange={(e) => { const name = e.target.value; setNameError(''); setD((x) => ({ ...x, name })) }} placeholder="For example: Jackets Italy, evenings" /></Field>
         <Field label="Whole portfolio" hint={hourly.optionsError && !options ? 'The names of the portfolios could not be read' : 'New campaigns of the portfolio join when the plan is saved again'}><Listbox searchable width="100%" ariaLabel="Whole portfolio" value={d.portfolioId} onChange={setFolder} disabled={!may} options={[{ value: '', label: 'None, I pick campaigns' }, ...(options?.portfolios ?? []).map((p) => ({ value: p.externalPortfolioId, label: p.name })), ...(d.portfolioId && !options?.portfolios.some((p) => p.externalPortfolioId === d.portfolioId) ? [{ value: d.portfolioId, label: `Portfolio ${d.portfolioId}` }] : [])]} /></Field>
       </div>
       {picking && may ? (
@@ -277,7 +291,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
         </Banner>
       )}
     </Card>
-  )
+  ), [d.name, d.portfolioId, d.campaignIds, ids, people, pool, products, options, hourly.optionsError, folder, joiners, conflicts, picking, nameWords, may, edit, was, setCampaigns])
   const theWeek = (
     <Card step={2} done={d.week.some((r) => r.some(Boolean))} title="The week" sub="Pick a level, then paint: click, drag, press a day or an hour."
       right={<div className="ads-row tight">
@@ -289,7 +303,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
       {brushRow && <LevelPanel row={brushRow} own={d} onOwn={onOwn} campaigns={people} week={d.week} use={use(brush)} prices={prices} symbol={symbol} examples={examples} scope={scope} onScope={setScope} onNew={() => setWin('fresh')} onAll={() => setWin('levels')} onRows={hourly.again} readOnly={!may} />}
       <div className="ads-row">
         <span className="ads-sub">All other hours hold</span>
-        <span className="ads-rest-select"><Select size="sm" value={d.rest} disabled={!may} onChange={(e) => setD({ ...d, rest: e.target.value })} aria-label="Level for all other hours"><option value="">Nothing, leave my bids as they are</option>{levels.map((l) => <option key={l.key} value={l.key}>{l.name} · {levelSays(l, money)}</option>)}{d.rest && !levels.some((l) => l.key === d.rest) && <option value={d.rest}>Deleted level · holds nothing</option>}</Select></span>
+        <span className="ads-rest-select"><Select size="sm" value={d.rest} disabled={!may} onChange={(e) => { const rest = e.target.value; setD((x) => ({ ...x, rest })) }} aria-label="Level for all other hours"><option value="">Nothing, leave my bids as they are</option>{levels.map((l) => <option key={l.key} value={l.key}>{l.name} · {levelSays(l, money)}</option>)}{d.rest && !levels.some((l) => l.key === d.rest) && <option value={d.rest}>Deleted level · holds nothing</option>}</Select></span>
         <span className="ads-grow" />
         {may && <>
           <ToolbarButton size="sm" icon={<Undo2 size={15} />} label="Undo" disabled={!past.length} onClick={undo} />
@@ -320,7 +334,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
       <div className="ads-mix-legend">{mix.map((m) => <span key={m.key || 'rest'} style={shade(m)}><i />{m.key ? m.l.name : 'All other hours'} <b>{m.n} h</b></span>)}</div>
     </Card>
   )
-  const theDays = (
+  const theDays = useMemo(() => (
     <Card step={3} title="Special days and time" sub="Not needed for a normal plan. A special day replaces the week and ends by itself." right={may && <Button size="sm" variant="tonal" onClick={() => setWin({ special: firstSpecial(levels.find((l) => l.key === 'own-top-allout')?.key ?? levels[0]?.key ?? '') })}><CalendarPlus size={13} aria-hidden /> Add a special day</Button>}>
       {specials.length > 0 && (
         <SummaryTable label="Special days" density="roomy" stackOnPhone columns={['Special day', 'From', 'To', 'Does', 'Works', '']} widths={['24%', '18%', '18%', '20%', '10%', '10%']} rows={specials.map((s, i) => {
@@ -333,18 +347,18 @@ function Maker({ start, planId, hourly }: MakerProps) {
         })} />
       )}
       <div className="ads-three">
-        <Field label="Time zone"><Listbox width="100%" ariaLabel="Time zone" value={clockOf(d.timezone).value} disabled={!may} onChange={(v) => setD({ ...d, timezone: clockOf(was.timezone).value === v ? was.timezone : v })} options={[...CLOCKS.map((c) => ({ value: c.value, label: c.label })), ...(CLOCKS.some((c) => c.value === clockOf(d.timezone).value) ? [] : [{ value: d.timezone, label: d.timezone }])]} /></Field>
+        <Field label="Time zone"><Listbox width="100%" ariaLabel="Time zone" value={clockOf(d.timezone).value} disabled={!may} onChange={(v) => setD((x) => ({ ...x, timezone: clockOf(was.timezone).value === v ? was.timezone : v }))} options={[...CLOCKS.map((c) => ({ value: c.value, label: c.label })), ...(CLOCKS.some((c) => c.value === clockOf(d.timezone).value) ? [] : [{ value: d.timezone, label: d.timezone }])]} /></Field>
         <Field label={<>Starts <Tag>Planned</Tag></>}><DateField value="" onChange={() => {}} disabled placeholder="At once" ariaLabel="Starts, planned" /></Field>
         <Field label={<>Ends <Tag>Planned</Tag></>}><div className="ads-row ads-field-row"><Toggle checked={!ends} onChange={() => setEnds(!ends)} aria-label="Never ends" /><span>Never ends</span>{ends && <DateField value="" onChange={() => {}} disabled placeholder="A day" ariaLabel="Ends, planned" />}</div></Field>
       </div>
       <div className="ads-row"><span className="ads-sub">Leave out <Tag>Planned</Tag></span><Button size="xs" heldReason="Planned: it does nothing yet">Dates</Button><span className="ads-small ads-sub">“Planned” does nothing yet. To stop a plan for some days, use a special day.</span></div>
     </Card>
-  )
+  ), [specials, d.timezone, was.timezone, levels, ends, may, planId])
   const run = (
     <Card step={4} title="How it runs" sub="You can change this at any time, also from the list.">
       <div className="ads-two" role="radiogroup" aria-label="How it runs">
-        <RadioCard name="run" checked={auto} selected={auto} disabled={!may} onChange={() => setD({ ...d, auto: true })} title="Auto" description="Nexus sets the level of each hour by itself, and writes only when the hour changes." />
-        <RadioCard name="run" checked={d.auto === false} selected={d.auto === false} disabled={!may} onChange={() => setD({ ...d, auto: false })} title="Off" description="Only save the plan. It sets nothing, and gives back every bid it holds low." />
+        <RadioCard name="run" checked={auto} selected={auto} disabled={!may} onChange={() => setD((x) => ({ ...x, auto: true }))} title="Auto" description="Nexus sets the level of each hour by itself, and writes only when the hour changes." />
+        <RadioCard name="run" checked={d.auto === false} selected={d.auto === false} disabled={!may} onChange={() => setD((x) => ({ ...x, auto: false }))} title="Off" description="Only save the plan. It sets nothing, and gives back every bid it holds low." />
       </div>
       {auto && board.test && <Banner tone="info">Amazon is in test mode: the plan runs, and nothing goes to Amazon.</Banner>}
       {auto && !board.test && engine && <Banner tone="warning" title="It would set nothing now">{engine} The plan is saved as Auto and begins when that changes.</Banner>}
@@ -355,13 +369,13 @@ function Maker({ start, planId, hourly }: MakerProps) {
       <MakerPage crumb={edit ? was.name : 'New plan'} title={edit ? was.name : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." back={HOURLY_BIDS} dirty={dirty} busy={busy}
         save={edit ? 'Save changes' : auto ? 'Create and start' : 'Create plan'} held={edit && !changed && !held ? 'Nothing is changed yet' : held} onSave={() => void save()}
         message={<><b>{d.name.trim() || 'No name yet'}</b> · {plural(ids.length)} · {auto ? (edit && was.auto ? 'works within 15 minutes' : 'starts within 15 minutes') : edit && was.auto ? 'stops, and every low bid goes back' : 'saved, it sets nothing yet'}</>}
-        notice={error ? <Banner tone="danger" title="Not saved" onDismiss={() => setError('')}>{error}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}
+        notice={error ? <Banner tone="danger" title="Not saved" onDismiss={() => setError('')}>{error}</Banner> : moved ? <Banner tone="warning" title={`This plan was saved somewhere else, ${whenSaid(live!.changedAt).replace(/^[TY]/, (x) => x.toLowerCase())}`} action={<Button size="sm" onClick={() => take(live!)}>Read it again</Button>}>{changed ? 'Save writes your version over it. To see the new one first, read it again: what you changed here is lost then.' : 'You see the one of before.'}</Banner> : start.note === 'classic' ? <Banner tone="info" title="Made from an old schedule">Look at the week before you save. The old schedule goes on until you switch it off in All automations.</Banner> : undefined}
         aside={<PlanLive week={d.week} rest={d.rest} levels={levels} prices={prices} now={now} auto={auto} campaigns={ids.length} touch={touch} writes={writes} engine={engine} />}
         sections={[
           { id: 'who', label: 'Campaigns', content: who }, { id: 'week', label: 'The week', content: theWeek }, { id: 'days', label: 'Special days', content: theDays }, { id: 'run', label: 'How it runs', content: run },
           ...(edit ? [{ id: 'hist', label: 'History', content: <Card title="History" sub="Every saved version of this plan. Going back keeps the newer ones."><Versions planId={planId} levels={levels} timezone={d.timezone} held={!may ? 'You may look, not change' : changed ? 'Save or leave your changes first' : null} onBack={async (words) => {
-            const res = await call<NonNullable<typeof stored>>('GET', `rank-schedule-groups/${planId}`)
-            if (res.ok && res.body) { const fresh = { ...stored!, ...res.body }; setStored(fresh); setWas(draftOf(fresh)); setD(draftOf(fresh)); setPast([]); setFuture([]) }
+            const res = await call<NonNullable<typeof stored> & { updatedAt: string }>('GET', `rank-schedule-groups/${planId}`)
+            if (res.ok && res.body) take({ ...stored!, ...res.body, changedAt: res.body.updatedAt })
             setSaid(words)
           }} /></Card> }] : []),
         ]} />

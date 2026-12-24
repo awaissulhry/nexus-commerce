@@ -65,7 +65,7 @@ export function LevelForm({ under, own, level: l, reach, prices, symbol, onEdit,
       })}
       <div className="c wide">
         <span className="t">The bid itself</span>
-        <span className="ads-row tight">
+        <span className="ads-row tight ads-nowrap">
           {low ? <b className="ads-lowword">As low as possible</b> : (
             <Select size="sm" aria-label="The bid itself" value={l.base} disabled={readOnly} onChange={(e) => onEdit({ base: e.target.value as Base })}>
               <option value="keep">Keep my bids</option><option value="pct">My bids, plus or minus %</option><option value="set">One fixed bid</option><option value="floor">As low as possible, {amount(LOWEST_CENTS)}</option>

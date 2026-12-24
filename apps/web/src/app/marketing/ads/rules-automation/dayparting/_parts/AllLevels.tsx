@@ -25,7 +25,7 @@ export interface LevelUse { hours: number; others: string[] }
 const NEW = '__new'
 const newRow = (rows: readonly LevelRow[]): LevelRow => {
   const used = new Set(rows.map((r) => r.color?.toLowerCase()))
-  return { id: NEW, key: NEW, name: '', placement: 'PLACEMENT_TOP', biasPct: 50, maxCpcCents: null, pause: false, floorBidCents: null, lanes: [], bidMode: null, bidValueCents: null, bidDeltaPct: null, color: (SWATCHES.find((s) => !used.has(s.hex.toLowerCase())) ?? SWATCHES[0]!).hex, builtIn: false }
+  return { id: NEW, key: NEW, name: '', placement: 'PLACEMENT_TOP', biasPct: 60, maxCpcCents: null, pause: false, floorBidCents: null, lanes: [{ placement: 'PLACEMENT_TOP', biasPct: 60 }, { placement: 'PLACEMENT_REST_OF_SEARCH', biasPct: 20 }], bidMode: null, bidValueCents: null, bidDeltaPct: null, color: (SWATCHES.find((s) => !used.has(s.hex.toLowerCase())) ?? SWATCHES[0]!).hex, builtIn: false }
 }
 export const usedWords = (u: LevelUse) => `${u.hours} ${u.hours === 1 ? 'hour' : 'hours'} in this plan${u.others.length ? ` and ${u.others.length === 1 ? `the plan “${u.others[0]}”` : `${u.others.length} other plans`}` : ''}`
 
@@ -45,7 +45,7 @@ export interface AllLevelsProps {
 }
 export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbol, examples, start, fresh, onClose, onOwn, onRows }: AllLevelsProps) {
   const [key, setKey] = useState(fresh ? NEW : start), [made, setMade] = useState<LevelRow | null>(fresh ? newRow(rows) : null)
-  const [scope, setScope] = useState<LevelScope>(fresh ? 'all' : 'here'), [campaign, setCampaign] = useState(campaigns[0]?.id ?? '')
+  const [scope, setScope] = useState<LevelScope>(fresh && !campaigns.length ? 'all' : 'here'), [campaign, setCampaign] = useState(campaigns[0]?.id ?? '')
   const [own, setOwn] = useState(own0), [std, setStd] = useState<Record<string, Own>>({})
   const [gone, setGone] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState('')
   const isNew = key === NEW
@@ -104,9 +104,9 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
   return (
     <>
       <Modal open onClose={onClose} busy={busy} size="detail" title={isNew ? 'New level' : 'All levels'} subtitle="What each colour does in the hours you paint with it."
-        headerActions={<SegmentedControl size="sm" ariaLabel={isNew ? 'Show it in' : 'Change it for'} value={scope} onChange={(v) => setScope(v as LevelScope)} options={[{ value: 'here', label: 'Only this plan' }, { value: 'one', label: 'One campaign', disabled: !campaigns.length }, { value: 'all', label: 'Everywhere' }]} />}
+        headerActions={<SegmentedControl size="sm" ariaLabel={isNew ? 'Show it in' : 'Change it for'} value={scope} onChange={(v) => setScope(v as LevelScope)} options={[{ value: 'here', label: 'Only this plan', disabled: isNew && !campaigns.length }, { value: 'one', label: 'One campaign', disabled: !campaigns.length }, { value: 'all', label: 'Everywhere' }]} />}
         footer={<>
-          {!isNew && <Button variant="quiet" heldReason={canBack ? null : scope === 'all' ? 'This is your own level: it has no other values' : 'It has no own value here'} onClick={() => void standard()}><RotateCcw size={13} aria-hidden /> Use the standard again</Button>}
+          {!isNew && (canBack || row.builtIn) && <Button variant="quiet" heldReason={canBack ? null : 'It has no own value here'} onClick={() => void standard()}><RotateCcw size={13} aria-hidden /> Use the standard again</Button>}
           {!row.builtIn && !isNew && <Button variant="danger-outline" onClick={() => setGone(true)}><Trash2 size={13} aria-hidden /> Delete this level…</Button>}
           <span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={held} onClick={() => void save()}>{isNew ? 'Add level' : 'Save levels'}</Button>
         </>}>
@@ -114,7 +114,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
         <div className="ads-lved">
           <div className="side" role="listbox" aria-label="Levels">
             {all.map((x) => <button type="button" role="option" aria-selected={x.key === row.key} key={x.key} onClick={() => setKey(x.key)} style={colour(levelOf(x))}><i /><span><b>{x.name || 'New level'}</b><em>{levelSays(levelOf(x, one || here ? own.planOwn[x.key] : null), prices.money ?? ((c) => (c / 100).toFixed(2)))}</em></span></button>)}
-            {!made && <Button size="sm" block onClick={() => { setMade(newRow(rows)); setKey(NEW); setScope('all') }}><Plus size={13} aria-hidden /> New level</Button>}
+            {!made && <Button size="sm" block onClick={() => { setMade(newRow(rows)); setKey(NEW) }}><Plus size={13} aria-hidden /> New level</Button>}
           </div>
           <div className="main">
             <div className="ads-two">
@@ -122,6 +122,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
               <Field label="Colour"><ColorSwatchPicker value={row.color} onChange={(color) => change({ color })} ariaLabel="Colour" /></Field>
             </div>
             {scope === 'one' && <Field label={isNew ? 'For this campaign' : 'Only for this campaign'} hint={isNew ? 'It stands in the list only for this campaign and its plan' : 'All other campaigns of the plan keep the plan’s value'}><Listbox searchable width="100%" ariaLabel="Campaign" value={campaign} onChange={setCampaign} options={campaigns.map((c) => ({ value: c.id, label: c.name }))} /></Field>}
+            {isNew && scope === 'here' && <p className="ads-sub">Only this plan, and other plans of its campaigns, have it in their list.</p>}
             {here && <p className="ads-sub">Nexus writes this value to each campaign of the plan, also to campaigns that join later.</p>}
             {scope === 'all' && !isNew && <Banner tone="warning">This changes the level in {plans === 0 ? 'every plan that uses it later. No plan uses it now.' : plans === 1 ? 'the 1 plan that uses it.' : `all ${plans} plans that use it.`} It works at the next look, within 15 minutes.</Banner>}
             <LevelForm key={`${row.key} ${scope} ${campaign}`} under={under} own={value} level={level} reach={isNew || scope === 'all' ? 'standard' : 'own'} prices={prices} symbol={symbol} onEdit={edit} />

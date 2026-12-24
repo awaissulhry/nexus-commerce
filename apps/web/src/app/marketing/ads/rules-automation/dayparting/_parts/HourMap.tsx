@@ -14,7 +14,7 @@ import '../hours.css'
 export const spot = (d: number, h: number) => `${d}-${h}`
 const STEP: Record<string, [number, number]> = { ArrowRight: [0, 1], ArrowLeft: [0, -1], ArrowDown: [1, 0], ArrowUp: [-1, 0] }
 
-export function HourMap({ number, grid, symbol, picked, onPicked, busy }: { number: HourNumber; grid: HourGrid; symbol?: string; picked: ReadonlySet<string>; onPicked?: (s: Set<string>) => void; busy?: boolean }) {
+export function HourMap({ number, grid, symbol, picked, onPicked, busy, unread }: { number: HourNumber; grid: HourGrid; symbol?: string; picked: ReadonlySet<string>; onPicked?: (s: Set<string>) => void; busy?: boolean; /** Nothing is read yet: empty cells, never a 0. */ unread?: boolean }) {
   const cell = (c: Parameters<typeof hourCell>[1]) => hourCell(number, c, symbol)
   const cells = useMemo(() => grid.map((r) => r.map(cell)), [grid, number, symbol])
   const days = useMemo(() => grid.map(addUp), [grid]), hours = useMemo(() => HOURS.map((h) => addUp(grid.map((r) => r[h]!))), [grid])
@@ -67,22 +67,22 @@ export function HourMap({ number, grid, symbol, picked, onPicked, busy }: { numb
             <button type="button" role="rowheader" onClick={() => line((x) => x === d)} aria-label={`Pick all of ${DAYS_LONG[d]}`}>{DAYS[d]}</button>
             {row.map((c, h) => (
               <button type="button" role="gridcell" key={h} data-c={spot(d, h)} aria-selected={picked.has(spot(d, h))} tabIndex={focus[0] === d && focus[1] === h ? 0 : -1} className={c.thin ? `c ${c.thin}` : 'c'}
-                style={{ '--p': c.thin ? 0 : Math.round((c.v / top) * 62) } as CSSProperties} aria-label={`${DAYS_LONG[d]} ${hh(h)}, ${number} ${c.words}`} title={`${DAYS_LONG[d]} ${hh(h)} · ${number} ${c.words}`}
+                style={{ '--p': c.thin ? 0 : Math.round((c.v / top) * 62) } as CSSProperties} aria-label={`${DAYS_LONG[d]} ${hh(h)}, ${number} ${unread ? 'not read yet' : c.words}`} title={unread ? undefined : `${DAYS_LONG[d]} ${hh(h)} · ${number} ${c.words}`}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return
                   e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); (e.currentTarget as HTMLElement).focus({ preventScroll: true })
                   base.current = e.shiftKey || e.metaKey || e.ctrlKey ? new Set(picked) : new Set()
                   from.current = [d, h]; setFocus([d, h]); drag(d, h)
                 }}
-                onPointerEnter={() => drag(d, h)} onKeyDown={onKey(d, h)}>{c.words}</button>
+                onPointerEnter={() => drag(d, h)} onKeyDown={onKey(d, h)}>{unread ? '' : c.words}</button>
             ))}
-            <span className="sum" role="gridcell" data-best={d === bestDay}>{cell(days[d]!).words}</span>
+            <span className="sum" role="gridcell" data-best={d === bestDay}>{unread ? '' : cell(days[d]!).words}</span>
           </div>
         ))}
         <div className="r tot" role="row">
           <span className="lbl" role="rowheader">All</span>
-          {hours.map((c, h) => <span key={h} role="gridcell" className="sum" data-best={h === bestHour}>{cell(c).words}</span>)}
-          <span className="sum" role="gridcell"><b>{all.words}</b></span>
+          {hours.map((c, h) => <span key={h} role="gridcell" className="sum" data-best={h === bestHour}>{unread ? '' : cell(c).words}</span>)}
+          <span className="sum" role="gridcell"><b>{unread ? '' : all.words}</b></span>
         </div>
       </div>
     </div>

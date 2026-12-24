@@ -15,7 +15,7 @@ import { acosOf, cents, levelNow, moneyIn, statusOf, type Board, type CampaignRo
 import { pricesOf, type Touch, type Writes } from '../_data/plan'
 import { clockOf, daySaid, whenSaid } from '../_model/clock'
 import { addUp, bestOf, hourCell, hourGrid, shareIn } from '../_model/hourNumbers'
-import { clickCosts, isLow, levelIn, levelSays, nameInText, ownWords, priceWords, pushes, withOwn, type LevelRow } from '../_model/levels'
+import { clickCosts, isLow, levelIn, levelOf, levelSays, levelShort, nameInText, ownWords, priceWords, pushes, withOwn, type LevelRow } from '../_model/levels'
 import { oneLevel, type SpecialDraft } from '../_model/special'
 import { at, hh, HOURS, lowTooOften, whenWords, type Week } from '../_model/week'
 import type { PlanTab } from '../_model/address'
@@ -177,7 +177,7 @@ function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: rea
     if (!res.ok) { setError(res.error); return }
     emitAdsChange('ads.schedule.changed'); onChanged()
   }
-  const own = (c: CampaignRow) => Object.entries(c.own ?? {}).flatMap(([key, v]) => { const r = byKey.get(key); return r ? [`${r.name}: ${ownWords(withOwn(r, p.own[key]), v, moneyIn(c.c.currency)) || 'other settings'}`] : [] })
+  const own = (c: CampaignRow) => Object.entries(c.own ?? {}).flatMap(([key, v]) => { const r = byKey.get(key); return r ? [{ short: `${r.name}: ${levelShort(levelOf(r, p.own[key], v), moneyIn(c.c.currency))}`, words: `${r.name}: ${ownWords(withOwn(r, p.own[key]), v, moneyIn(c.c.currency)) || 'other settings'}` }] : [] })
   return (
     <div className="ads-col ads-gap">
       {closed.length > 0 && <Banner tone="warning" title={`Nexus may not change ${closed.length} of the ${p.size} campaigns`} action={<Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus in</AdsLink></Button>}>{closed.slice(0, 3).map((c) => c.c.name).join(', ')}{closed.length > 3 && ` and ${closed.length - 3} more`}. The plan does nothing there.</Banner>}
@@ -187,7 +187,7 @@ function CampsTab({ p, mine, board, rows, may, onChanged }: { p: Plan; mine: rea
         rows={[...mine.map((c) => { const acos = acosOf({ spend: c.c.spendCents ?? null, sales: c.c.salesCents ?? null }), words = own(c); return { id: c.id, cells: [
           <AdsLink key="a" className="ads-link" href={`/marketing/ads/campaigns/${c.id}`}>{c.c.name}</AdsLink>,
           c.c.whyNoWrite || !p.on || !c.level || c.c.middleBidCents == null ? '–' : cents(clickCosts(c.level, c.c.middleBidCents), c.c.currency), c.c.today.changes,
-          words.length ? <span key="o" className="ads-row tight"><Tag tone="info">{words[0]}</Tag>{words.length > 1 && <span className="ads-sub">+{words.length - 1}</span>}{may && <Button size="xs" heldReason={busy ? 'One moment…' : null} onClick={() => void clear(c)} aria-label={`Take the own values of ${c.c.name} away`}>Take it away</Button>}</span> : <span key="o" className="ads-muted">None</span>,
+          words.length ? <span key="o" className="ads-row tight" title={words.map((w) => w.words).join(' · ')}><Tag tone="info">{words[0]!.short}</Tag>{words.length > 1 && <span className="ads-sub">+{words.length - 1}</span>}{may && <Button size="xs" heldReason={busy ? 'One moment…' : null} onClick={() => void clear(c)} aria-label={`Take the own values of ${c.c.name} away`}>Take it away</Button>}</span> : <span key="o" className="ads-muted">None</span>,
           cents(c.c.spendCents, c.c.currency, 0), acos == null ? '–' : `${Math.round(acos)}%`, <AtAmazon key="t" row={c} timezone={p.timezone} onLook={() => setLook(c)} />] } }),
         ...p.strays.map((c) => ({ id: c.id, cells: [c.name, '–', 0, '', '–', '–', <Tag key="t">{statusOf(c.status) === 'archived' ? 'Archived' : 'Not possible here'}</Tag>] }))]} />
       {look && <CampaignLook row={look} test={board.test} onClose={() => setLook(null)} />}

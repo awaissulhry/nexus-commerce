@@ -9,9 +9,9 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutTemplate, Plus } from 'lucide-react'
-import { Banner, DateRangePicker, EmptyState, Listbox, Menu, MetricStrip } from '@/design-system/components'
+import { Banner, DateRangePicker, EmptyState, Listbox, Menu, MetricStrip, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { EditModeBar, ReviewChangesModal, type FilterDimension } from '@/design-system/patterns'
-import { actionsColumn, modeColumn, type ColDef } from '@/design-system/grid'
+import { modeColumn, type ColDef } from '@/design-system/grid'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
@@ -67,7 +67,7 @@ export function HourlyBids() {
 type Win = null | { kind: 'add' } | { kind: 'noplan' } | { kind: 'low' } | { kind: 'templates'; ticked?: string[]; saveOf?: string; picked?: boolean } | { kind: 'delete'; ids: string[] } | { kind: 'rename'; id: string } | { kind: 'put' | 'out'; ids: string[] } | { kind: 'look'; id: string }
 
 function Hours() {
-  const where = useWhere(), params = useSearchParams(), router = useRouter(), may = usePermission('ads.campaigns.manage')
+  const where = useWhere(), params = useSearchParams(), router = useRouter(), may = usePermission('ads.campaigns.manage'), phone = useNarrow()
   const { board, levels: levelsRead, options, run, rows, read, again } = useHourly()
   const writesRead = useRead<unknown>('rank-schedule-groups/write-projection'), low = useRead<LiveOrphanList>('rank-release/enabled-orphans')
   const writes = useMemo(() => parseWriteProjections(writesRead.data), [writesRead.data])
@@ -125,22 +125,27 @@ function Hours() {
 
   // ── the columns ──
   const pending = useRef<Record<string, boolean>>({}); pending.current = draft
-  const act = useRef<(what: string, p: Plan) => void>(() => {})
-  act.current = (what, p) => {
-    if (what === 'open') put({ plan: p.id, tab: null })
-    else if (what === 'edit') router.push(planPage(p.id))
-    else if (what === 'copy') router.push(`${NEW_PLAN}?copy=${p.id}`)
-    else setWin(what === 'rename' ? { kind: 'rename', id: p.id } : what === 'template' ? { kind: 'templates', saveOf: p.id } : { kind: 'delete', ids: [p.id] })
+  const planMenu = (r: PlanLine): MenuItemDef[] => {
+    const p = r.plan
+    if (!p) return []
+    return [
+      { id: 'open', label: 'Open', onSelect: () => put({ plan: p.id, tab: null }) }, { id: 'edit', label: may ? 'Change the plan…' : 'Look at the plan', onSelect: () => router.push(planPage(p.id)) },
+      ...(may ? [
+        ...(phone ? [{ id: 'mode', label: (draft[p.id] ?? p.on) ? 'Switch off…' : 'Switch to Auto…', onSelect: () => { setMode(p, !(draft[p.id] ?? p.on)); setReview(true) } }] : []),
+        { id: 'copy', label: 'Copy…', onSelect: () => router.push(`${NEW_PLAN}?copy=${p.id}`) }, { id: 'rename', label: 'Rename…', onSelect: () => setWin({ kind: 'rename', id: p.id }) }, { id: 'template', label: 'Save as template…', onSelect: () => setWin({ kind: 'templates', saveOf: p.id }) },
+        { id: 'line', separator: true }, { id: 'delete', label: 'Delete…', tone: 'danger' as const, onSelect: () => setWin({ kind: 'delete', ids: [p.id] }) },
+      ] : []),
+    ]
   }
   const planCols = useMemo((): ColDef<PlanLine>[] => {
     const total = (p: { data?: PlanLine }) => p.data?.id === TOTALS_ID
     return [
       { colId: 'name', headerName: 'Plan', flex: 1, minWidth: 230, valueGetter: (p) => p.data?.name, cellRenderer: (p: { data: PlanLine }) => <span className="ads-two-line"><b>{p.data.name}</b><em>{p.data.sub}</em></span> },
-      { colId: 'week', headerName: 'The week', width: 164, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? weekSaid(p.data.plan.week, p.data.plan.rest, p.data.plan.levels) : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return x ? <WeekMini week={x.week} rest={x.rest} levels={x.levels} label={weekSaid(x.week, x.rest, x.levels)} now={x.on ? x.now : null} /> : null } },
-      { width: 164, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (r) => r.id in pending.current, lockReason: (r) => (r.id === TOTALS_ID ? 'All plans together have no mode' : r.may ? null : 'You may look, not change') }) },
-      { colId: 'works', headerName: 'Works?', width: 132, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.works.word ?? '', cellRenderer: (p: { data: PlanLine }) => { const w = p.data.plan?.works; return w ? <span title={w.why}><Tag tone={WORKS_TONE[w.word]}>{w.word}</Tag></span> : null } },
-      { colId: 'now', headerName: 'Now', width: 174, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? levelNow(p.data.plan).name : 'Sets nothing') : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; if (!x) return null; if (!x.on) return <span className="ads-muted">Sets nothing</span>; const l = levelNow(x); return <span className="ads-two-line"><Lv level={l} />{x.middleBid != null && l.key && x.sums.currency ? <em>about {cents(clickCosts(l, x.middleBid), x.sums.currency)} a click</em> : <em>{levelSays(l, moneyIn(x.sums.currency))}</em>}</span> } },
-      { colId: 'next', headerName: 'Then', width: 174, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => { const x = p.data?.plan; return x?.on && x.next ? `${levelIn(x.levels, x.next.key).name}, ${whenWords(x.now, x.next)}` : '' }, cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return !x ? null : !x.on || !x.next ? <span className="ads-muted">{x.on ? 'Nothing changes' : 'Nothing'}</span> : <span className="ads-two-line"><Lv level={levelIn(x.levels, x.next.key)} /><em>{whenWords(x.now, x.next)}</em></span> } },
+      { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? weekSaid(p.data.plan.week, p.data.plan.rest, p.data.plan.levels) : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return x ? <WeekMini week={x.week} rest={x.rest} levels={x.levels} label={weekSaid(x.week, x.rest, x.levels)} now={x.on ? x.now : null} /> : null } },
+      { width: 146, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (r) => r.id in pending.current, lockReason: (r) => (r.id === TOTALS_ID ? 'All plans together have no mode' : r.may ? null : 'You may look, not change') }) },
+      { colId: 'works', headerName: 'Works?', width: 130, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.works.word ?? '', cellRenderer: (p: { data: PlanLine }) => { const w = p.data.plan?.works; return w ? <span title={w.why}><Tag tone={WORKS_TONE[w.word]}>{w.word}</Tag></span> : null } },
+      { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? levelNow(p.data.plan).name : 'Sets nothing') : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; if (!x) return null; if (!x.on) return <span className="ads-muted">Sets nothing</span>; const l = levelNow(x); return <span className="ads-two-line"><Lv level={l} />{x.middleBid != null && l.key && x.sums.currency ? <em>about {cents(clickCosts(l, x.middleBid), x.sums.currency)} a click</em> : <em>{levelSays(l, moneyIn(x.sums.currency))}</em>}</span> } },
+      { colId: 'next', headerName: 'Then', width: 162, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => { const x = p.data?.plan; return x?.on && x.next ? `${levelIn(x.levels, x.next.key).name}, ${whenWords(x.now, x.next)}` : '' }, cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return !x ? null : !x.on || !x.next ? <span className="ads-muted">{x.on ? 'Nothing changes' : 'Nothing'}</span> : <span className="ads-two-line"><Lv level={levelIn(x.levels, x.next.key)} /><em>{whenWords(x.now, x.next)}</em></span> } },
       { colId: 'spend', headerName: 'Spend 30 d', width: 116, type: 'rightAligned', valueGetter: (p) => (p.data?.sums.spend == null ? null : p.data.sums.spend / 100), valueFormatter: (p) => (p.data?.sums.mixed ? 'Two currencies' : cents(p.data?.sums.spend, p.data?.sums.currency, 0)) },
       { colId: 'acos', headerName: 'ACoS', width: 86, type: 'rightAligned', valueGetter: (p) => (p.data ? acosOf(p.data.sums) : null), valueFormatter: (p) => (p.value == null ? '–' : `${Math.round(p.value)}%`) },
       { colId: 'changes', headerName: 'Changes a day', width: 134, type: 'rightAligned', hide: true, valueGetter: (p) => (p.data?.writes ? p.data.writes.perDay : null), valueFormatter: (p) => (total(p) ? (p.value == null ? '–' : `about ${Number(p.value).toLocaleString('en-GB')}`) : p.data?.plan && !p.data.plan.on ? '0' : p.data?.writes ? writesCell(p.data.writes) : '–') },
@@ -152,10 +157,6 @@ function Hours() {
       { colId: 'seen', headerName: 'Last check', width: 124, hide: true, valueGetter: (p) => p.data?.plan?.stored.lastLook ?? '', valueFormatter: (p) => (total(p) ? '' : p.value ? relativeWords(p.value) : 'Not yet') },
       { colId: 'camps', headerName: 'Campaigns', width: 112, hide: true, type: 'rightAligned', valueGetter: (p) => p.data?.size },
       { colId: 'portfolio', headerName: 'Portfolio', width: 160, hide: true, valueGetter: (p) => p.data?.plan?.portfolio ?? '' },
-      actionsColumn<PlanLine>({ menuLabel: (r) => `More for ${r.name}`, items: (r) => (!r.plan ? [] : [
-        { id: 'open', label: 'Open', onSelect: () => act.current('open', r.plan!) }, { id: 'edit', label: r.may ? 'Change the plan…' : 'Look at the plan', onSelect: () => act.current('edit', r.plan!) },
-        ...(r.may ? [{ id: 'copy', label: 'Copy…', onSelect: () => act.current('copy', r.plan!) }, { id: 'rename', label: 'Rename…', onSelect: () => act.current('rename', r.plan!) }, { id: 'template', label: 'Save as template…', onSelect: () => act.current('template', r.plan!) }, { id: 'line', separator: true }, { id: 'delete', label: 'Delete…', tone: 'danger' as const, onSelect: () => act.current('delete', r.plan!) }] : []),
-      ]) }),
     ]
   }, [])
   const see = useRef<{ look: (r: CampaignRow) => void; put: (r: CampaignRow) => void; open: (p: Plan) => void; product: (id: string) => string; folder: (id: string | null) => string }>(null as never)
@@ -170,7 +171,7 @@ function Hours() {
     return [
       { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 220, valueGetter: (p) => p.data?.c.name, cellRenderer: (p: { data: CampaignRow }) => <AdsLink className="ads-link" href={`/marketing/ads/campaigns/${p.data.id}`}>{p.data.c.name}</AdsLink> },
       { colId: 'plan', headerName: 'Plan', width: 200, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.name ?? '', cellRenderer: (p: { data: CampaignRow }) => (p.data.plan ? <Button variant="link" inline onClick={() => see.current.open(p.data.plan!)}>{p.data.plan.name}</Button> : <Button size="xs" onClick={() => see.current.put(p.data)}><Plus size={12} aria-hidden /> Add to a plan</Button>) },
-      { colId: 'now', headerName: 'Now', width: 174, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? p.data.level?.name ?? '' : 'Plan is off') : 'Same all day'), cellRenderer: (p: { data: CampaignRow }) => (!p.data.plan ? <span className="ads-muted">Same all day</span> : !p.data.plan.on ? <span className="ads-muted">Plan is off</span> : p.data.level ? <Lv level={p.data.level} /> : null) },
+      { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? p.data.level?.name ?? '' : 'Plan is off') : 'Same all day'), cellRenderer: (p: { data: CampaignRow }) => (!p.data.plan ? <span className="ads-muted">Same all day</span> : !p.data.plan.on ? <span className="ads-muted">Plan is off</span> : p.data.level ? <Lv level={p.data.level} /> : null) },
       { colId: 'top', headerName: 'Top · Rest · Prod.', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => placesOf(p.data)[0], cellRenderer: (p: { data: CampaignRow }) => { const x = placesOf(p.data); return x.every((v) => v == null) ? <span className="ads-muted" title="Not read yet">–</span> : <span className="ads-num"><b>{no(x[0]!)}</b> · {no(x[1]!)} · {no(x[2]!)} %</span> } },
       { colId: 'cap', headerName: 'Highest price', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.run?.ceiling?.maxCpcCents ?? null, cellRenderer: (p: { data: CampaignRow }) => { const c = p.data.run?.ceiling; return !c ? <span className="ads-muted">None set</span> : c.baseAlone ? <span title={c.label}><Tag tone="warning">Bid is over it</Tag></span> : c.binding ? <span title={c.label}><Tag tone="info">Holds at +{c.capPct ?? 0}%</Tag></span> : <span className="ads-muted" title={c.label}>Not reached</span> } },
       { colId: 'state', headerName: 'At Amazon', width: 158, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data ? campaignState(p.data).words : ''), cellRenderer: (p: { data: CampaignRow }) => <AtAmazon row={p.data} timezone={p.data.plan?.timezone ?? 'Europe/Rome'} onLook={() => see.current.look(p.data)} /> },
@@ -238,7 +239,7 @@ function Hours() {
         : empty && view === 'plans' ? <Card title="Your plans"><EmptyState title="No plan yet" description="A plan pays more in the hours that sell and almost nothing at night. Your bids always come back." action={<span className="ads-row tight">{makeNew}<Button size="sm" onClick={() => setWin({ kind: 'templates' })}>Start from a template</Button></span>} /></Card>
         : view === 'plans' ? (
           <ListCard<PlanLine> key="plans" noun="plans" remember="hourly-plans" rows={lines} total={plans?.length ?? 0} cols={planCols} kind="two-line" pager={false} views={VIEWS} view={view} onView={onView} totals={totals} nothing={none}
-            searchIn={(l) => `${l.name} ${l.sub} ${l.plan?.members.map((c) => c.name).join(' ') ?? ''}`} onOpen={(l) => l.plan && put({ plan: l.id, tab: null })} hrefOf={(l) => `${PATH}?plan=${l.id}`} onClear={clearFilters}
+            searchIn={(l) => `${l.name} ${l.sub} ${l.plan?.members.map((c) => c.name).join(' ') ?? ''}`} rowMenu={planMenu} rowMenuName={(l) => `More for ${l.name}`} onOpen={(l) => l.plan && put({ plan: l.id, tab: null })} hrefOf={(l) => `${PATH}?plan=${l.id}`} onClear={clearFilters}
             onFresh={stamp && seen.current !== stamp && !win && !openPlan ? () => { seen.current = stamp; void again() } : null}
             handlers={{ onMode: (l: PlanLine, next: string) => l.plan && setMode(l.plan, next === 'AUTO') }}
             filters={[multi('mode', 'Mode', STEPS.map((s) => ({ ...s, count: count((p) => p.on === (s.value === 'AUTO')) }))), multi('works', 'Works?', WORKS_WORDS.map((v) => ({ value: v, label: v, count: count((p) => p.works.word === v) })).filter((o) => o.count || chosen('works').includes(o.value))), multi('portfolio', 'Portfolio', portfolios)]}
@@ -250,6 +251,10 @@ function Hours() {
             card={{ works: { role: 'hidden' }, name: { role: 'title', draw: (l) => l.name } }} cardSub={(l) => l.sub} cardMeta={(l) => (l.plan ? <Tag tone={WORKS_TONE[l.plan.works.word]}>{l.plan.works.word}</Tag> : null)} actions={<>{templates}{makeNew}</>} />
         ) : (
           <ListCard<CampaignRow> key="campaigns" noun="campaigns" remember="hourly-campaigns" rows={shownCampaigns} total={campaigns?.length ?? 0} cols={campCols} views={VIEWS} view={view} onView={onView} nothing={none} searchIn={(r) => `${r.c.name} ${r.plan?.name ?? ''}`} onClear={clearFilters}
+            rowMenuName={(r) => `More for ${r.c.name}`} rowMenu={phone ? (r) => [
+              ...(r.plan ? [{ id: 'open', label: 'Open its plan', onSelect: () => put({ plan: r.plan!.id, tab: null }) }] : []), { id: 'look', label: 'What waits at Amazon', onSelect: () => setWin({ kind: 'look', id: r.id }) },
+              ...(may ? [{ id: 'put', label: r.plan ? 'Into another plan…' : 'Add to a plan…', onSelect: () => setWin({ kind: 'put', ids: [r.id] }) }, ...(r.plan ? [{ id: 'out', label: 'Take out of the plan…', onSelect: () => setWin({ kind: 'out', ids: [r.id] }) }] : [])] : []),
+            ] : undefined}
             filters={[multi('plan', 'Plan', [{ value: 'none', label: 'No plan', count: free.length }, ...(plans ?? []).map((p) => ({ value: p.id, label: p.name, count: p.members.length }))]), multi('now', 'Now', levelOptions), multi('portfolio', 'Portfolio', portfolios)]}
             more={[multi('product', 'Product', products), multi('campaign', 'Campaign', (campaigns ?? []).map((r) => ({ value: r.id, label: r.c.name }))), multi('cap', 'Highest click price', [{ value: 'held', label: 'Holds the % down' }, { value: 'over', label: 'The bid alone is over it' }, { value: 'free', label: 'Not reached' }, { value: 'none', label: 'None set' }]), multi('state', 'State now', ['As the plan says', 'Held down', 'At the lowest bid', 'Refused', 'Nexus may not', 'Out of budget', 'Another plan', 'Campaign paused', 'Plan is off', 'No plan'].map((v) => ({ value: v, label: v }))), multi('status', 'Campaign status', [{ value: 'enabled', label: 'Enabled' }, { value: 'paused', label: 'Paused' }])]}
             bulk={may ? (ticked) => <><Button size="sm" variant="primary" onClick={() => setWin({ kind: 'put', ids: ticked.map((r) => r.id) })}>Add {ticked.length} to a plan…</Button><Button size="sm" heldReason={ticked.some((r) => r.plan) ? null : 'None of them is in a plan'} onClick={() => setWin({ kind: 'out', ids: ticked.map((r) => r.id) })}>Take out of the plan…</Button></> : undefined}
@@ -267,7 +272,7 @@ function Hours() {
       {win?.kind === 'add' && brushLevel && <AddWindow spots={picked} level={brushLevel} plans={read?.plans ?? []} levels={levels} onClose={() => setWin(null)} onDone={(s) => { setPicked(new Set()); done(s) }} />}
       {win?.kind === 'noplan' && <NoPlanWindow markets={markets} plans={read?.plans ?? []} onClose={() => setWin(null)} onDone={done} />}
       {win?.kind === 'low' && board.data && <LowWindow board={board.data} onClose={() => setWin(null)} onDone={done} onOpen={(id) => { setWin(null); put({ plan: id, tab: 'camps' }) }} />}
-      {win?.kind === 'templates' && <TemplatesWindow levels={levels} plans={read?.plans ?? []} ticked={win.ticked} saveOf={win.saveOf} picked={win.picked && brushLevel ? { week: paintSpots(emptyWeek(), picked, brushLevel.key) } : undefined} onClose={() => setWin(null)} onDone={(title) => done({ tone: 'success', title })} />}
+      {win?.kind === 'templates' && <TemplatesWindow levels={levels} plans={read?.plans ?? []} ticked={win.ticked} saveOf={win.saveOf} picked={win.picked && brushLevel ? { week: paintSpots(emptyWeek(), picked, brushLevel.key) } : undefined} onClose={() => setWin(null)} onDone={(title) => done({ tone: 'success', title })} onNew={(id) => router.push(`${NEW_PLAN}?template=${encodeURIComponent(id)}`)} />}
       {win?.kind === 'delete' && <DeleteWindow plans={(read?.plans ?? []).filter((p) => win.ids.includes(p.id))} onClose={() => setWin(null)} onDone={done} onTemplate={(id) => setWin({ kind: 'templates', saveOf: id })} />}
       {win?.kind === 'rename' && read?.plans.some((p) => p.id === win.id) && <RenameWindow plan={read.plans.find((p) => p.id === win.id)!} plans={read.plans} onClose={() => setWin(null)} onDone={done} />}
       {win?.kind === 'put' && <PutInPlan rows={(read?.campaigns ?? []).filter((r) => win.ids.includes(r.id))} plans={read?.plans ?? []} onClose={() => setWin(null)} onDone={done} />}
@@ -301,7 +306,7 @@ function MapCard({ markets, plans, campaigns, picked, onPicked, brush, levels, o
         <Listbox size="sm" width={180} ariaLabel="Whose hours" value={plan ? plan.id : 'all'} onChange={(v) => put({ of: v === 'all' ? null : v })} searchable options={[{ value: 'all', label: 'All campaigns' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]} />
         <Listbox size="sm" width={172} ariaLabel="Number in the map" value={number} onChange={(v) => put({ number: v === 'Orders' ? null : v })} options={HOUR_NUMBERS.map((m) => ({ value: m, label: m }))} />
       </div>}>
-      {!d ? (read.error ? <NotRead what="The hours" onRetry={() => void read.again()} /> : <HourMap number={number} grid={grid} picked={picked} busy />)
+      {!d ? (read.error ? <NotRead what="The hours" onRetry={() => void read.again()} /> : <HourMap number={number} grid={grid} picked={picked} busy unread />)
         : !d.hasData ? <EmptyState title="No hours to show yet" description="Amazon sends numbers by the hour from the day you connect. The first map is ready after 2 full weeks." action={<Button asChild><AdsLink href="/settings/advertising">Look at the connection</AdsLink></Button>} />
         : mixed ? <EmptyState title="These markets pay in different money" description={`${number} cannot be added up over ${currencies.filter(Boolean).join(' and ')}. Pick one market in the bar “Where”, or look at orders.`} action={<Button onClick={() => put({ number: null })}>Show orders</Button>} />
         : <HourMap number={number} grid={grid} symbol={currencySymbol(currencies[0] ?? 'EUR')} picked={picked} onPicked={onPicked} busy={read.loading} />}

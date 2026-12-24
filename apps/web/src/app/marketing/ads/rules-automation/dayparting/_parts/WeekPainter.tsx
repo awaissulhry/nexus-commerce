@@ -3,7 +3,8 @@
 /**
  * A week of 7 days × 24 hours that a person paints with levels.
  *
- *   mouse      click, drag, press a day or an hour.
+ *   mouse      click, drag (the whole block between the first hour and this one, so a fast hand leaves no hole; back is
+ *              smaller again), press a day or an hour.
  *   keyboard   arrows move, Space or Enter paints, Shift + arrows paint on the way; 1 … 9 choose a level, 0 the rubber.
  *   phone      one day of big tiles at a time.
  *
@@ -67,18 +68,23 @@ function DayPainter({ week, rest, levels, prices, brush, onChange, onStroke, bar
 }
 
 function WeekGrid({ week, rest, levels, prices, brush, onChange, onStroke, bars, now }: PainterProps) {
-  const down = useRef(false), root = useRef<HTMLDivElement>(null)
+  /** The drag that goes on: where it began, and the week of before it. */
+  const from = useRef<{ d: number; h: number; week: Week } | null>(null), root = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<[number, number] | null>(null), [focus, setFocus] = useState<[number, number]>([0, 0])
   const over = useRef(onStroke); over.current = onStroke
-  // A drag can paint faster than React draws: the next cell goes on from the last painted week.
+  // The next stroke goes on from the last painted week, also when React has not drawn it yet.
   const latest = useRef(week); latest.current = week
   useEffect(() => {
-    const up = () => { if (down.current) { down.current = false; over.current?.() } }
+    const up = () => { if (from.current) { from.current = null; over.current?.() } }
     window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
     return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
   }, [])
   const put = (w: Week) => { latest.current = w; onChange?.(w) }
   const one = (d: number, h: number) => { if (onChange && latest.current[d]![h] !== brush) put(paintWeek(latest.current, brush, (a, b) => a === d && b === h)) }
+  const block = (d: number, h: number) => {
+    const f = from.current
+    if (f) put(paintWeek(f.week, brush, (a, b) => a >= Math.min(f.d, d) && a <= Math.max(f.d, d) && b >= Math.min(f.h, h) && b <= Math.max(f.h, h)))
+  }
   const line = (on: (d: number, h: number) => boolean) => { if (onChange) { put(paintWeek(latest.current, brush, on)); onStroke?.() } }
   const best = useMemo(() => (bars ? HOURS.reduce((b, h) => (bars.hour(h) > bars.hour(b) ? h : b), 0) : -1), [bars])
 
@@ -129,8 +135,8 @@ function WeekGrid({ week, rest, levels, prices, brush, onChange, onStroke, bars,
               <button type="button" key={h} role="gridcell" data-c={`${d}-${h}`} tabIndex={focus[0] === d && focus[1] === h ? 0 : -1} style={colour(l)}
                 className={['cell', k ? '' : 'rest', first ? 'first' : '', last ? 'last' : '', now?.day === d && now.hour === h ? 'now' : '', at?.[0] === d && at[1] === h ? 'at' : ''].filter(Boolean).join(' ')}
                 aria-label={`${DAYS_LONG[d]} ${hh(h)}: ${l.name}${k ? '' : ', not painted'}${price ? `, about ${price} a click` : ''}${bar ? `, ${bars!.of} ${bar.words}` : ''}`}
-                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); (e.currentTarget as HTMLElement).focus({ preventScroll: true }); down.current = !!onChange; setFocus([d, h]); one(d, h) }}
-                onPointerEnter={() => { setAt([d, h]); if (down.current) one(d, h) }} onFocus={() => setAt([d, h])} onBlur={() => setAt(null)} onKeyDown={onKey(d, h)}>
+                onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); (e.currentTarget as HTMLElement).focus({ preventScroll: true }); setFocus([d, h]); if (onChange) { from.current = { d, h, week: latest.current }; block(d, h) } }}
+                onPointerEnter={() => { setAt([d, h]); block(d, h) }} onFocus={() => setAt([d, h])} onBlur={() => setAt(null)} onKeyDown={onKey(d, h)}>
                 {first && k && <span className={run === 1 ? 'words one' : 'words'} style={{ '--run': run } as CSSProperties}>{run >= 3 ? l.name : run === 2 ? levelShort(l, say(prices)) : levels.findIndex((x) => x.key === l.key) + 1 || '–'}</span>}
                 {bar && bar.v > 0 && <i className="sold" style={{ height: `${Math.max(2, Math.round(bar.v * 13))}px` }} />}
               </button>
