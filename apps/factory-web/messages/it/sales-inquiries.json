@@ -991,6 +991,7 @@
     "acceptOrder": "Accetta come ordine",
     "acceptQuote": "Accetta come offerta",
     "refuse": "Rifiuta",
+    "nextUp": "Successiva: {next}",
     "handled": "Qualcun altro ha cambiato quest'ordine dal portale alle {time}",
     "held": {
       "DRAFT": "Il cliente lo sta ancora scrivendo",

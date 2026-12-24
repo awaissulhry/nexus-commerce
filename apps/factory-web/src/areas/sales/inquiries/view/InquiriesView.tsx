@@ -158,6 +158,8 @@ export interface InquiriesModel {
   built?: ReadonlySet<string> | readonly string[]
   /** The catalogue order beside the list (`?catalogue=`). */
   catalogue?: CatalogueModel | null
+  /** After a decision beside the list: the next row, offered by its name. */
+  catalogueNext?: { readonly id: string; readonly label: string } | null
   // ── end B-TH-233 ──
   /** B-TH-285: ⋯ Inquiry addresses (open or not) and the band's line while the orders@ door is not open (null: nothing to say). */
   addresses?: { readonly open: boolean; readonly model: AddressesModel; readonly door: Phrase | null }
@@ -1259,6 +1261,7 @@ function List({ model, actions, slots }: { model: InquiriesModel; actions?: Inqu
                 nav={{ ids: navIds, onGo: (id) => actions?.onOpen?.(id) }}
                 onClose={() => actions?.onOpen?.(null)}
                 onNext={actions?.pane?.onNext}
+                nextUp={model.catalogueNext ?? null}
                 companyName={manyCompanies && model.address.catalogue ? companyName(byId.get(model.address.catalogue)?.companyId ?? null) : null}
               />
             </div>

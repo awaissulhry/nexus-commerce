@@ -38,6 +38,7 @@ import {
   HOME_ADDRESS,
   inquiriesCan,
   nextAfter,
+  nextUpOf,
   queryOf,
   readProblem,
   fullPageHref,
@@ -417,6 +418,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
   const [verbTarget, setVerbTarget] = useState<string | null>(null)
   const [catalogueTarget, setCatalogueTarget] = useState<{ readonly id: string; readonly companyId: string | null } | null>(null)
   const [cataloguePending, setCataloguePending] = useState<'order' | 'quote' | 'refuse' | null>(null)
+  const [decided, setDecided] = useState<{ readonly id: string; readonly next: string | null } | null>(null)
   // ---- end F-CQ-204
   const record = useInquiry({
     inquiryId: address.open ?? verbTarget,
@@ -439,16 +441,18 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     pending: cataloguePending,
     onPendingDone: () => setCataloguePending(null),
     onChanged: () => void load(),
+    // The page stays and says what was done: another customer's order never opens under a hand that still presses. The next one is offered.
     onDecided: (requestId) => {
       const next = nextAfter(idsRef.current, requestId)
-      if (next && next !== requestId) openId(next)
+      setDecided({ id: requestId, next: next === requestId ? null : next })
     },
   })
+  const catalogueNext = useMemo(() => nextUpOf(list, address.catalogue, decided), [list, address.catalogue, decided])
   const catalogueNotice = catalogue.model.notice
   useEffect(() => {
-    // The decision's receipt stays on the page when the queue moves on.
-    if (catalogueNotice && catalogueNotice.key.startsWith('catalogue.done.')) setNotice(catalogueNotice)
-  }, [catalogueNotice])
+    // The decision's receipt stands in the pane; on a host whose dock is the pane, on the page.
+    if (paneHost && catalogueNotice && catalogueNotice.key.startsWith('catalogue.done.')) setNotice(catalogueNotice)
+  }, [catalogueNotice, paneHost])
   const detailNotice = record.model.notice
   useEffect(() => {
     // A decision's receipt stays on the page when the queue moves on to the next inquiry.
@@ -683,6 +687,7 @@ export function useInquiriesList(host: InquiriesListHost): { model: InquiriesMod
     questions: repliesView ? questions : null, // session 5 N24
     built: OFFICE_PAGES,
     catalogue: address.catalogue ? catalogue.model : null,
+    catalogueNext,
     // ---- end B-TH-233
     // B-TH-285; F-SA-277: an embedding host draws no band.
     ...(embedded ? {} : { addresses: { open: addressesOpen, model: addresses.model, door } }),

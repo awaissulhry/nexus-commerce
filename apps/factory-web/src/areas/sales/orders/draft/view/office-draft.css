@@ -41,3 +41,6 @@
 .fw-od-pick {
   display: contents;
 }
+
+/* The two answers to a sent order side by side: Refuse…, then Confirm. On a phone they stand in the band's own row (record-frame.css). */
+.fw-od-decide { display: inline-flex; align-items: center; gap: var(--nds-space-8); }

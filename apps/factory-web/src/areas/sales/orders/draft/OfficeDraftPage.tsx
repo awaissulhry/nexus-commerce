@@ -38,6 +38,8 @@ import { useNewCustomer } from '../../customers/new-brand/use-new-customer'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
 import { RefusedBack } from './RefusedBack'
+import { RefuseOrder } from './RefuseOrder'
+import { refuseCatalogueOrder } from '../../inquiries/api'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { BEFORE_CONFIRM_TABS, OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -933,7 +935,7 @@ function OfficeDraftContainer() {
         }}
       />
     ) : record?.request.status === 'REFUSED' ? (
-      <RefusedBack requestId={record.request.id} version={record.request.version} number={draftMailName(record.request, t)} reason={record.request.refuseReason ?? null} onDone={() => recheck()} />
+      <RefusedBack requestId={record.request.id} version={record.request.version} number={draftMailName(record.request, t)} reason={record.request.refuseReason ?? null} onDone={() => void read()} />
     ) : null
   const view = (
     <OfficeDraftView
@@ -968,6 +970,17 @@ function OfficeDraftContainer() {
         band, // owb-of5
         page: record ? page : null, // N14, N15, N32 (Session 3)
         beforeWork,
+        refuse:
+          record?.request.status === 'SENT' && office?.may.refuse ? (
+            <RefuseOrder
+              requestId={record.request.id}
+              number={draftMailName(record.request, t)}
+              customer={office.request.party.name}
+              held={held}
+              send={(reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key))}
+              onDone={() => void read()}
+            />
+          ) : null,
         design: design.model, // owr-s1-r5-3
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,

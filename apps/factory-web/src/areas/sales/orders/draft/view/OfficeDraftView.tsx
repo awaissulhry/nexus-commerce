@@ -143,6 +143,8 @@ export interface OfficeDraftModel {
   design?: RequestDesign['model']
   /** "Before the work starts" (../before-work): the page's own part, for it reads; absent: a design case. */
   beforeWork?: ReactNode
+  /** "Refuse…" of a sent order, for who may refuse it: beside the Confirm. */
+  refuse?: ReactNode
 }
 
 export interface OfficeDraftActions {
@@ -505,11 +507,14 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           <Button size="sm" variant="primary" heldReason={model.design.send.held} onClick={model.design.send.onSend}>
             <Send size={14} aria-hidden /> {f(designSendKey(model.design.send.toOffice))}
           </Button>
-        ) : confirmable ? (
-          <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
-            <Check size={14} aria-hidden /> {f('act.confirm')}
-          </Button>
+        ) : confirmable || model.refuse ? (
+          <span className="fw-od-decide">
+            {model.refuse}
+            {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+              {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
+              <Check size={14} aria-hidden /> {f('act.confirm')}
+            </Button> : null}
+          </span>
         ) : undefined,
       }}
     >
