@@ -8,7 +8,8 @@
  *                                    looks pale meanwhile, so nobody meets a dead button, and is there again by itself
  *   beside the button                a second tap lands up to `reachPx` beside the first: a button that reaches there now is held too, unless it
  *                                    stood there already at the first press (the next key of a number pad is meant)
- *   never held                       the same act again ("Next", "Next"; a digit twice), a press by keyboard, and a telephone number
+ *   never held                       the same act again ("Next", "Next"; a digit twice), a press by keyboard, a telephone number, the
+ *                                    red button for a person who is hurt, and Help, the way to them (it writes nothing)
  *
  * Only the LAST press counts: who presses something else in between means what they press. One listener for the whole floor (FloorApp), so
  * no page can forget it.
@@ -18,8 +19,8 @@ export const SAME_PLACE = Object.freeze({ bounceMs: 700, nearPx: 48, /** A secon
 /** Where acts are done. */
 export const HOLDS = '.nds-floor-frame-actions, .fw-bk-dock, .fw-bk-undo, .fw-floor-dialog-actions, .fw-calls'
 const ACT = 'button, a[href], [role="button"], [role="switch"]'
-/** Never held, here and in a window whose inside moved (./window-ground.ts): the number to call, and the red button for a person who is hurt. */
-export const FREE = 'a[href^="tel:"], [data-hurt-button]'
+/** Never held, here and in a window whose inside moved (./window-ground.ts): the number to call, the red button for a person who is hurt, and Help (`.nds-floor-help`: the design system's). */
+export const FREE = 'a[href^="tel:"], [data-hurt-button], [data-help], .nds-floor-help'
 
 export interface Press {
   /** Where the finger was. */

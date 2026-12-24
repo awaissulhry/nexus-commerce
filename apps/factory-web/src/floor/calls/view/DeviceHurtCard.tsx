@@ -67,7 +67,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   if (below && calls.length === 0 && !hurt.failed) {
     return (
       <section className="fw-calls fw-calls-below" aria-label={th('hurt')}>
-        <FloorButton size="md" variant="secondary" icon={<ShieldAlert />} onClick={hurt.press}>
+        <FloorButton size="md" variant="secondary" data-to-help="true" icon={<ShieldAlert />} onClick={hurt.press}>
           {th('hurt')}
         </FloorButton>
       </section>
@@ -148,7 +148,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
           ) : null}
         </article>
       ))}
-      <FloorButton size="lg" variant="danger" block icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
+      <FloorButton size="lg" variant="danger" block data-to-help="true" icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
         {calls.length > 0 ? t('callAgain') : th('hurt')}
       </FloorButton>
       {another ? (

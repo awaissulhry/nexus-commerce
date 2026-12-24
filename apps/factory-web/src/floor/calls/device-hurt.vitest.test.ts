@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { FloorWordsProvider } from '../../lib/floor-words/provider'
 import { messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
+import { WindowHelp } from '../frame/view/WindowHelp'
 import { makesCall, type DeviceHurt, type DeviceHurtState } from './use-device-hurt'
 import { DeviceHurtCard, saysOf } from './view/DeviceHurtCard'
 
@@ -55,6 +56,19 @@ describe('a person is hurt and nobody is signed in', () => {
     expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).toMatch(/A team leader closed this call\.[^]*A person is hurt: call for help/)
     expect(draw({ state: state({ calls: [call()] }) }, 'it')).toContain('L’aiuto è stato chiamato.')
     expect(draw({ state: state({ calls: [call()] }) }, 'ur')).toContain('مدد بلا لی گئی ہے۔')
+  })
+
+  it('its red button is never held in a window, in every state; the one for ANOTHER person has its own rest', () => {
+    const marked = (html: string) => [...html.matchAll(/<button[^>]*data-to-help="true"[^>]*>[^]*?<\/button>/g)].map(([button]) => button.replace(/<[^>]+>/g, ''))
+    expect(marked(draw({}))).toEqual(['A person is hurt: call for help'])
+    expect(marked(draw({}, 'en', true))).toEqual(['A person is hurt: call for help'])
+    expect(marked(draw({ failed: true }))).toEqual(['A person is hurt: call for help'])
+    expect(marked(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) }))).toEqual(['A person is hurt: call for help'])
+    const out = marked(draw({ state: state({ calls: [call()] }) }))
+    expect(out).toHaveLength(1)
+    expect(out[0]).toContain('Call again')
+    // Help in the head of a window is the way to it.
+    expect(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(WindowHelp, { onPress: () => undefined }) })))).toContain('data-help="true"')
   })
 
   it('the place is asked after the call from a device at no station, and said once it is known', () => {

@@ -30,7 +30,10 @@ describe('what stands in the window keeps its place when a card comes', () => {
 })
 
 describe('a window whose inside moved a moment ago', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
   /** An element that is what `is` says, in an open window. */
   class Fake {
     constructor(private readonly is: string) {}
@@ -46,10 +49,19 @@ describe('a window whose inside moved a moment ago', () => {
     end()
     return went
   }
-  it('takes no press for a moment; but the red button for a person who is hurt, the number to call and the keyboard always do', () => {
+  const WORK = '.a-reason'
+  const HELPS = ['[data-hurt-button]', 'a[href^="tel:"]', '[data-to-help]', '[data-help]', '.nds-floor-help']
+  it('in the first 100 ms, and at every moment after: the red button for a person hurt, the number to call and Help go; a button that writes work rests', () => {
+    vi.useFakeTimers({ now: 1_000_000 })
     restInside()
-    expect([pressed('.a-reason'), pressed('[data-hurt-button]'), pressed('a[href^="tel:"]'), pressed('.a-reason', false)]).toEqual([false, true, true, true])
-    restInside(Date.now() - 5_000)
-    expect(pressed('.a-reason')).toBe(true)
+    for (const after of [0, 50, 50, 300, 199]) {
+      vi.advanceTimersByTime(after)
+      expect(HELPS.map((is) => pressed(is)), `${after}`).toEqual(HELPS.map(() => true))
+      expect(pressed(WORK), `${after}`).toBe(false)
+    }
+    // By the keyboard, and once the moment is over, everything goes.
+    expect(pressed(WORK, false)).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(pressed(WORK)).toBe(true)
   })
 })
