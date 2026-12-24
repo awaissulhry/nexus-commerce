@@ -16,9 +16,9 @@
  * permanent/logic errors (400/404/…); those will never land, so re-pushing them
  * is pointless and would loop forever — we leave them FAILED for the operator.
  *
- * A bid whose row remembers another is not this sweep's: a stop's low bid or its give-back is asked again by the stop's
- * owner or the low-bid watch, an hour's base bid by the hour's next tick (low-bid-memory.ts). Its row shows what Amazon
- * holds, so re-sending that value would only write 2¢ over the give-back on its way.
+ * A bid a stop's memory stands behind is not this sweep's: a stop's low bid or its give-back is asked again by the stop's
+ * owner or the quarter-hourly finish (low-bid-memory.ts). Its row shows what Amazon holds, so re-sending that value would
+ * only write 2¢ over the give-back on its way.
  *
  * Bounded (a per-sweep cap) and gated (every push still hits checkAdsWriteGate —
  * env live + production connection + per-campaign allowlist), so it is sandbox-safe
@@ -45,11 +45,14 @@ export interface WriteReconcileResult {
 /**
  * Only retry transient failures. A 4xx logic error (bad arg, entity gone) will
  * never succeed on re-push, so it must NOT be swept (else it re-fires forever).
+ * So with `amazon_rejected`: Amazon answered, and refused this item itself (archived, a bid out of its range, …). Only an
+ * item it says it was too busy for is asked again.
  * Unknown/empty errors get the benefit of the doubt (treated as transient).
  */
 export function isRetryableSyncError(err: string | null | undefined): boolean {
   if (!err) return true
   const e = err.toLowerCase()
+  if (e.startsWith('amazon_rejected') && !/throttl|too.?many|internal.?(server.?)?error|temporar|unavailable|time.?out|try again/.test(e)) return false
   if (
     /\b(400|401|403|404|409|410|422)\b/.test(e) ||
     /not.?found|does not exist|invalid|unauthor|forbidden|duplicate|malformed|bad request|no_external_id/.test(e)
@@ -89,7 +92,6 @@ export async function reconcileFailedAmazonWrites(
       externalAdGroupId: { not: null },
       lastSyncedAt: { gte: since },
       suppressedFromBidCents: null,
-      baseBidFromCents: null,
     },
     select: { id: true, defaultBidCents: true, lastSyncError: true },
     take: limit,
@@ -130,7 +132,6 @@ export async function reconcileFailedAmazonWrites(
       bidCents: { gte: 0 },
       lastSyncedAt: { gte: since },
       suppressedFromBidCents: null,
-      baseBidFromCents: null,
     },
     select: { id: true, bidCents: true, lastSyncError: true },
     take: limit,
