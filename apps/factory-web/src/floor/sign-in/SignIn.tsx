@@ -113,17 +113,34 @@ function SignInScreen() {
     },
   })
 
-  // The phone belongs to somebody else since a moment ago: the PIN of the new person goes out with their own name, never with the old one.
   const owner = ownPersonOf(device)
+  /** The page as nobody has touched it: a person's own phone greets them, every other one asks a badge. Nothing of anybody before is held. */
+  const startAgain = () => {
+    turns.current.begin()
+    held.current = owner ? { workerId: owner.id, name: owner.name } : {}
+    heldJoin.current = null
+    setAnyway(null)
+    setProblem(null)
+    setChangeProblem(null)
+    setForgot(false)
+    setStep(owner ? { kind: 'pin', forName: owner.name } : { kind: 'badge' })
+  }
+
+  // Somebody signed in here and the sign-in ended on this very page (a PIN of the office, and they left before they chose their own; a person who was
+  // being added): the page is not made anew, and it would stand there for the next person with the steps and the PIN of the last one.
+  const wasIn = useRef(me !== null)
+  useEffect(() => {
+    if (wasIn.current && !me) startAgain()
+    wasIn.current = me !== null
+  }, [me])
+
+  // The phone belongs to somebody else since a moment ago: the PIN of the new person goes out with their own name, never with the old one.
   const ownerWas = useRef(owner?.id ?? null)
   useEffect(() => {
     if (me || crewStep) return
     const does = afterOwnPerson(ownerWas.current, owner, { kind: step.kind, workerId: held.current.workerId, badgeCode: held.current.badgeCode })
     ownerWas.current = owner?.id ?? null
-    if (does === null) return
-    held.current = does === 'greet' && owner ? { workerId: owner.id, name: owner.name } : {}
-    setProblem(null)
-    setStep(does === 'greet' && owner ? { kind: 'pin', forName: owner.name } : { kind: 'badge' })
+    if (does !== null) startAgain()
   }, [owner?.id, me, crewStep])
 
   // B-W2b-67: whether the site clocks at all, so the kiosk's button says why it waits.
