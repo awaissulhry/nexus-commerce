@@ -93,9 +93,10 @@ describe('the ONE people read', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(viewer).toMatchObject({ side: 'CUSTOMER', hidden: false, mentionable: true, mayTakeOut: true, madeIt: false })
     expect(typeof viewer.company).toBe('string')
     expect(answer.people.find((person) => person.userId === PEOPLE.followsOrder.id)).toMatchObject({ side: 'FACTORY', name: PEOPLE.followsOrder.name, hidden: false })
-    // The same read for the request it came from (both ways).
-    const ofRequest = await officeChatPeople(officeAs(world.officeId, [...READER, 'orders.view']), { type: 'PortalOrderRequest', id: seeded.rq2 })
-    expect(ofRequest.people.map((person) => person.userId)).toEqual(expect.arrayContaining([PEOPLE.followsOrder.id, PEOPLE.followsRequest.id, seeded.viewerId]))
+    // The sent order it came from is there to read: its own people alone, and nobody is added there or taken out.
+    const ofRequest = await officeChatPeople(officeAs(world.officeId, [...READER, 'orders.view', 'threads.groups.manage']), { type: 'PortalOrderRequest', id: seeded.rq2 })
+    expect(ofRequest.people.map((person) => [person.userId, person.mayTakeOut])).toEqual([[PEOPLE.followsRequest.id, false]])
+    expect(ofRequest.may.addPeople).toBe(false)
   })
 
   it('PORTAL: a factory person not in the pool is hidden, has no id, is not mentionable; given to the customer, named', async () => {

@@ -1,7 +1,7 @@
 /**
  * A card that comes into an open window (./CallsHere.tsx) must not move what the finger is about to press: "Quality" would become "Machines".
  * What stands in the window keeps its place on the screen: first the window grows upwards, then its own scrolling takes the rest of the card's height.
- * A sheet at the foot of a phone does not leave the foot: it scrolls.
+ * A sheet at the foot of a phone does not leave the foot: it scrolls. But a window that begins with words ("It cannot be taken back") is not scrolled away from them.
  * What is still left (a window with no room above, that does not scroll) moves; a press in that moment then takes nothing.
  */
 export interface Moved {
@@ -31,6 +31,10 @@ const insideOf = (dialog: Element): HTMLElement | null => dialog.querySelector<H
 /** Where the inside of a window stands now. */
 export const placeOf = (dialog: Element | null): number | null => dialog && (insideOf(dialog)?.firstElementChild?.getBoundingClientRect().top ?? null)
 
+/** The window stands at its first words: they are read before a press, so they stay in sight. A hint over a list to pick from is none, and the keys of a PIN keep their place too. */
+export const readsFirst = (inside: Pick<HTMLElement, 'scrollTop' | 'querySelector'>): boolean =>
+  inside.scrollTop === 0 && inside.querySelector(':scope > :first-child > p:first-child:not(.fw-floor-muted)') !== null && inside.querySelector('.nds-floor-pin') === null
+
 const EDGE = 8
 /** Puts the inside back to where it stood; answers what moved all the same. */
 export function putBack(dialog: HTMLElement, stood: number | null): number {
@@ -39,7 +43,7 @@ export function putBack(dialog: HTMLElement, stood: number | null): number {
   if (!inside || stands === null || stood === null || Math.abs(stands - stood) < 1) return 0
   const up = Number(dialog.dataset.up ?? 0)
   const { top, bottom } = dialog.getBoundingClientRect()
-  const moved = keepPlace({ by: stands - stood, canScroll: inside.scrollHeight - inside.clientHeight - inside.scrollTop, canScrollBack: inside.scrollTop, up, room: bottom >= window.innerHeight - 1 && up === 0 ? 0 : top - EDGE })
+  const moved = keepPlace({ by: stands - stood, canScroll: readsFirst(inside) ? 0 : inside.scrollHeight - inside.clientHeight - inside.scrollTop, canScrollBack: inside.scrollTop, up, room: bottom >= window.innerHeight - 1 && up === 0 ? 0 : top - EDGE })
   if (moved.scroll !== 0) inside.scrollTop += moved.scroll
   if (moved.up !== up) {
     dialog.dataset.up = String(moved.up)

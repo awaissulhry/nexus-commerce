@@ -209,42 +209,12 @@ describe('F-CP-102: Clear all goes back to the host\'s default view', () => {
 })
 // ---- end F-CP-102
 
-// ---- F-CP-104 (customer page plan C2a; review A9): the New order window on a host that holds the customer ---------------------------
-describe('F-CP-104: New order on the customer page holds its customer', () => {
-  it('an old ?new=1 opens the window on arrival; on the customer page it holds the customer (no Change), on Sales › Orders it does not', () => {
-    const customer = draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA }, keep: ['tab'] }, `party=${ALPHA}&tab=work&new=1`).model
-    expect(customer.newOrder?.partyLocked).toBe(true)
-    const orders = draw({ basePath: '/sales/orders' }, `party=${BETA}&new=1`).model
-    expect(orders.newOrder?.partyLocked).toBe(false)
-    expect(draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA } }, `party=${ALPHA}`).model.newOrder).toBeNull()
-  })
-
-  it('New order on a host that holds the customer reads that customer at once (no search); nothing is written into the address', () => {
-    const asked: string[] = []
-    const before = world.api.get
-    world.api.get = ((path: string) => (asked.push(path), new Promise(() => undefined))) as typeof world.api.get
-    try {
-      draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA }, keep: ['tab'] }, `party=${ALPHA}&tab=work`).actions.onNewOrder?.(true)
-    } finally {
-      world.api.get = before
-    }
-    expect(asked.some((path) => path.includes(ALPHA))).toBe(true)
-    expect(nav.replaced).toEqual([])
-    expect(nav.pushed).toEqual([])
-  })
-
-  it('the window: no Change and no search while it holds the customer; its button says "Add the lines" (draft stays the portal\'s word)', () => {
-    const window = readFileSync(new URL('./view/NewOrderDialog.tsx', import.meta.url), 'utf8')
-    expect(window).toContain('{!model.partyLocked && (')
-    expect(window).toContain('{!party && model.partyLocked ? (')
-    expect(window).toContain("t('newOrder.addLines')")
-    const sheet = readFileSync(new URL('./use-orders-sheet.ts', import.meta.url), 'utf8')
-    expect(sheet).toContain('party: current.partyLocked ? current.party : null')
-    for (const locale of ['en', 'it'] as const) {
-      const catalogue = JSON.parse(readFileSync(new URL(`../../../../../messages/${locale}/orders.json`, import.meta.url), 'utf8')) as { newOrder: Record<string, unknown> }
-      expect(catalogue.newOrder.addLines, locale).toBe(locale === 'en' ? 'Add the lines' : 'Aggiungi le righe')
-      expect(catalogue.newOrder.create, `${locale}: the old words are gone`).toBeUndefined()
-    }
+// ---- New order beside the sheet: the ONE draft order's start (the customer page presses its own) ----------------------------------
+describe('New order beside the sheet', () => {
+  it('goes to the start of a new order, and no window of the sheet types one; an old ?new=1 opens nothing', () => {
+    draw({ basePath: '/sales/orders' }, `party=${BETA}&new=1`).actions.onNewOrder?.()
+    expect(nav.pushed.at(-1)).toMatch(/\/sales\/orders\/new$/)
+    expect(draw({ basePath: `/sales/customers/${ALPHA}`, locked: { party: ALPHA }, keep: ['tab'] }, `party=${ALPHA}&tab=work&new=1`).model).not.toHaveProperty('newOrder')
   })
 
   // F-CW-102 (customer Work tab; lead settles S9, S20): on the EMPTY state the button is drawn only for a person who may take
@@ -255,7 +225,7 @@ describe('F-CP-104: New order on the customer page holds its customer', () => {
     expect(view).toContain('(hostEmpty.newOrder && model.can.manage) || hostEmpty.link ? (')
     expect(view).toContain('{hostEmpty.newOrder && model.can.manage && (')
     expect(view).not.toContain(') : hostEmpty.newOrder ? (')
-    expect(view).toContain("heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNewOrder?.(true)}")
+    expect(view).toContain("heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNewOrder?.()}")
   })
 })
 // ---- end F-CP-104

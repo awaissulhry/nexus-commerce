@@ -21,11 +21,11 @@ export const INCOMING_PAGE = '/sales/incoming'
 /** The live changes after which the counts are read again (requests, catalogue orders, change requests, a customer's or our own message). */
 export const INCOMING_LIVE_PREFIXES: readonly string[] = Object.freeze(['inquiry.', 'portal_order_request.', 'order_change_request.'])
 
-/** A message counts only on a record whose conversation may wait for us there: never the floor's, nor an order of ours to a supplier. */
+/** A message, or a press on Done, counts only on a record whose conversation may wait for us there: never the floor's, nor an order of ours to a supplier. */
 const REPLY_TYPES: ReadonlySet<string> = new Set([...typesOfSide('CUSTOMER'), 'ChatGroup', 'PortalOrderRequest'])
 
 export const incomingWants = (change: { readonly type: string; readonly fields?: Readonly<Record<string, unknown>> }): boolean =>
-  change.type === 'thread.message_posted' ? REPLY_TYPES.has(String(change.fields?.recordType)) : INCOMING_LIVE_PREFIXES.some((prefix) => change.type.startsWith(prefix))
+  change.type === 'thread.message_posted' || change.type === 'thread.done_changed' ? REPLY_TYPES.has(String(change.fields?.recordType)) : INCOMING_LIVE_PREFIXES.some((prefix) => change.type.startsWith(prefix))
 
 export type IncomingLineId = 'NEW' | 'CATALOGUE_ORDERS' | 'WAITING_US' | 'CUSTOMER_REPLIES'
 

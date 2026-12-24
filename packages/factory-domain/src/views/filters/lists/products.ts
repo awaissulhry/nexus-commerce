@@ -23,7 +23,7 @@ export const PPE_CHOICES = ['NOT_SAID', ...PPE_CATEGORIES] as const
 
 /**
  * Products. `customer`: who it is made for; `family`: our own range, or made for a customer; `type`: the factory's own product type;
- * `season`: the word as the office wrote it.
+ * `season`: the word as the office wrote it; `company`: what a company makes, with the products that every company makes.
  */
 export const STYLE_FILTERS = listFilters({
   list: 'products.styles',
@@ -35,6 +35,7 @@ export const STYLE_FILTERS = listFilters({
     { key: 'season', kind: 'choice', codes: true },
     { key: 'family', kind: 'choice', values: STYLE_FAMILIES },
     { key: 'sizeScale', kind: 'choice' },
+    { key: 'company', kind: 'choice' },
   ],
 })
 

@@ -612,7 +612,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const lifeT = useT('order-life')
   const runExport = useCallback(
     (keys: readonly string[]) => {
-      const text = csvOf(rowsRef.current ?? [], keys, t, (row) => lifeT(`life.${row.life}`))
+      const text = csvOf(rowsRef.current ?? [], keys, t, (row) => lifeT(row.refused ? 'note.REFUSED' : `life.${row.life}`))
       downloadText(`orders-${new Date().toISOString().slice(0, 10)}.csv`, text)
     },
     [t, lifeT],

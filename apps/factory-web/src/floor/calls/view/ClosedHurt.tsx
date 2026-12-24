@@ -18,7 +18,7 @@ export function ClosedHurt({ by, label, onPress, held = null }: { readonly by: C
       <div>
         <p className="fw-call-who">{fw(`closed.${by}`)}</p>
         <p>{fw('closed.again')}</p>
-        <FloorButton size="lg" variant="danger" block icon={<ShieldAlert />} heldReason={held} onClick={onPress}>
+        <FloorButton size="lg" variant="danger" block data-to-help="true" icon={<ShieldAlert />} heldReason={held} onClick={onPress}>
           {label}
         </FloorButton>
       </div>

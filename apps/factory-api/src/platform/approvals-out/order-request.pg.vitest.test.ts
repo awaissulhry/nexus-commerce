@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
-import { callerFor } from '../../core/command'
+import { callerFor, command } from '../../core/command'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
@@ -10,6 +10,7 @@ import { addUser, Browser, enrolTotp, notBehindSystemClock, START, startHarness,
 import { storeGeneratedFile } from '../files/files'
 import { systemContext } from '../outbox/system'
 import { waitingFrom } from '../threads/first-day'
+import { writeQuietLine } from '../threads/quiet-lines'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../search/partner/testing/world'
 
 /**
@@ -351,6 +352,9 @@ describe('owr-s1-r5-2 carried at Confirm: the order reads its request’s artwor
         FROM "Message" m JOIN "Thread" t ON t.id = m."threadId" WHERE t."recordId" = '${orderId}' AND m.direction = 'INBOUND' ORDER BY m.at DESC LIMIT 1`)
     expect((await waiting()).map((row) => [row.recordId, row.lastMessage.excerpt])).toEqual([[orderId, 'Made-up: and when does it leave?']])
     expect([await onTop(), await forANewColleague()]).toEqual([[null, 'US'], [orderId]])
+    // A line of the app (the date moved) answers nobody: the list and the top of the chat say the same.
+    await command(system(), { name: 'test.quietLine', input: {} }, async (tools) => ({ id: await writeQuietLine(tools, { record: { type: 'SalesOrder', id: orderId }, eventKey: 'quiet.promiseSet', eventArgs: {}, by: 'FACTORY' }) }))
+    expect([(await waiting()).map((row) => row.recordId), await onTop()]).toEqual([[orderId], [null, 'US']])
     await past(`DELETE FROM "Message" WHERE id = '${question}'`)
     expect(await said()).toEqual(nobody)
   })

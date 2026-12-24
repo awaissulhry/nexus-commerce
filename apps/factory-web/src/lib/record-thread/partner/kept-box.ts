@@ -61,8 +61,11 @@ export function keepBox(key: string, parts: BoxParts, blobs: ReadonlyMap<string,
   else inThisTab.set(key, { files: parts.files, replyTo: parts.replyTo, blobs: new Map([...blobs].filter(([file]) => parts.files.some((one) => one.key === file))) })
 }
 
-/** The box of one chat, put back when the chat stands on screen and kept as it changes. `personId` null: nobody to keep it for. */
-export function useKeptBox(personId: string | null, record: { readonly type: string; readonly id: string }, parts: BoxParts, blobs: { readonly current: Map<string, File> }, putBack: (parts: KeptParts) => void): void {
+/**
+ * The box of one chat, put back when the chat stands on screen and kept as it changes. `personId` null: nobody to keep it for. Answers how its words leave
+ * for another chat: forgotten at once, also when this chat goes off the screen with the same press.
+ */
+export function useKeptBox(personId: string | null, record: { readonly type: string; readonly id: string }, parts: BoxParts, blobs: { readonly current: Map<string, File> }, putBack: (parts: KeptParts) => void): () => void {
   const key = personId ? draftKey(personId, record, 'portal') : null
   const latest = useRef({ parts, putBack })
   latest.current = { parts, putBack }
@@ -95,4 +98,8 @@ export function useKeptBox(personId: string | null, record: { readonly type: str
     }, 400)
     return () => clearTimeout(id)
   }, [key, draft, files, replyTo, blobs])
+  return () => {
+    latest.current = { ...latest.current, parts: { ...latest.current.parts, draft: '' } }
+    if (key) keepBox(key, latest.current.parts, blobs.current, device(), Date.now())
+  }
 }

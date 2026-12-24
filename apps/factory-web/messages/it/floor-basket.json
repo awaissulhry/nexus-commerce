@@ -92,6 +92,8 @@
     "retry": "Riprova",
     "designPage": "Pagina del disegno",
     "designTitle": "Pagina del disegno · {name}",
+    "productPicture": "Immagine del prodotto",
+    "productTitle": "Immagine del prodotto · {name}",
     "readAloud": "Cesto {code}. {state}. {step}",
     "readStep": "Fase {at} di {total}: {now}.",
     "readNext": "Poi: {next}."
@@ -617,6 +619,7 @@
     "releasedTitle": "Rilasciati oggi",
     "undoFor": "Annulla il rilascio di {code}",
     "undoOffice": "È andato avanti. Lo riprende l'ufficio.",
+    "withoutFibresSaid": "Non è ancora stampato nulla. L’etichetta si stampa quando il capo è superato e rilasciato.",
     "ahead": "Puoi controllarlo ora. Si rilascia quando questo è a posto.",
     "wait": {
       "DOCUMENTS": "Manca la dichiarazione UE o il foglio per l'utilizzatore",

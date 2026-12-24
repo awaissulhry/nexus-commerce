@@ -26,7 +26,7 @@ describe('owr-s1-f4c: the ONE text-order rule', () => {
     expect(textOrderOf({ ...typed.request, lines: [lineOf(1, {}, false)], note: null })).toBeNull()
   })
   it('the Draft / Sent page\'s notice reads the same rule (no second copy)', () => {
-    expect(read('./view/OfficeDraftView.tsx')).toContain('const textOrder = !!record && textOrderOf(record.request) !== null')
+    expect(read('./view/OfficeDraftView.tsx')).toContain('&& textOrderOf(record.request) !== null')
     expect(read('./view/OfficeDraftView.tsx')).not.toContain('textCardOf(record.request) !== null')
   })
 })

@@ -8,7 +8,7 @@ import { Button, Skeleton, Tag } from '@nexus/ui/primitives'
 import { FileRow, Modal } from '../../../../../lib/i18n/ds-parts'
 import type { InquiryView } from '../../api'
 import { isOpen, priceText, recordHref, workingTime, type Phrase } from '../../model'
-import { isPageKey, NoticeLine, StatusPill, useWords } from '../../parts'
+import { isPageKey, NextUp, NoticeLine, StatusPill, useWords } from '../../parts'
 import type { InquiryRecordActions, InquiryRecordModel } from '../../record-model'
 import { LinesRead } from '../LinesEditor'
 import { PaneActions } from './actions/PaneActions'
@@ -57,6 +57,8 @@ export interface RequestPaneProps {
   /** Someone else changed the request meanwhile: when (row 1's "Handled meanwhile" line). */
   handled?: string | null
   onNext?: () => void
+  /** After a decision made here: the next row of the list by its name, offered and never opened by itself. */
+  nextUp?: { readonly id: string; readonly label: string } | null
   /** The menu's extra rights: privacy requests (erasure) and closing the thread. */
   rights?: { readonly erase: boolean; readonly closeThread: boolean }
   onErase?: () => void
@@ -131,14 +133,16 @@ export function RequestPane(props: RequestPaneProps) {
   return <Loaded {...props} view={view} />
 }
 
-function Loaded({ model, actions, slots, nav, onClose, picture, companyName, handled, onNext, rights, onErase, onCloseThread, place = 'pane', fullHref, detailsOpen, editing: editingAtStart, sheetOpen, view }: RequestPaneProps & { view: InquiryView }) {
+function Loaded({ model, actions, slots, nav, onClose, picture, companyName, handled, onNext, nextUp, rights, onErase, onCloseThread, place = 'pane', fullHref, detailsOpen, editing: editingAtStart, sheetOpen, view }: RequestPaneProps & { view: InquiryView }) {
   const { t, say } = useWords()
   const [folded, setFolded] = useState(!detailsOpen)
   const [editing, setEditing] = useState(!!editingAtStart)
   // B-TH-219: on a phone the full page keeps its details behind "i" (a bottom sheet).
   const [sheet, setSheet] = useState(!!sheetOpen)
-  const latest = useRef({ nav, view })
-  latest.current = { nav, view }
+  // Reopened by the same press that decides: it waits for us again, so nothing else is offered.
+  const after = nextUp && !isOpen(view.status) ? nextUp : null
+  const latest = useRef({ nav, view, after })
+  latest.current = { nav, view, after }
   useRecordKeys(model, actions)
 
   // J / K: the next and previous request in the list's order, from anywhere on the page but the thread's feed (its own J / K walk
@@ -159,11 +163,12 @@ function Loaded({ model, actions, slots, nav, onClose, picture, companyName, han
         closeRef.current()
         return
       }
-      const { nav: now, view: current } = latest.current
+      const { nav: now, view: current, after: offered } = latest.current
       if (!now) return
       const index = now.ids.indexOf(current.id)
-      const next = event.key === 'j' ? now.ids[index + 1] : now.ids[index - 1]
-      if (index < 0 || !next) return
+      // Decided and gone from the list: J goes to the one that is offered.
+      const next = index < 0 ? (event.key === 'j' ? offered?.id : undefined) : event.key === 'j' ? now.ids[index + 1] : now.ids[index - 1]
+      if (!next) return
       event.preventDefault()
       event.stopPropagation()
       now.onGo(next)
@@ -213,7 +218,7 @@ function Loaded({ model, actions, slots, nav, onClose, picture, companyName, han
       <NoticeLine notice={model.notice} onDismiss={actions?.onDismissNotice} />
       <div className="fw-rp-row2">
         {/* B-TH-218: ONE main button that follows the request, the others held with their reasons. */}
-        <div className="fw-rp-actions">{slots?.actions ?? <PaneActions model={model} view={view} actions={actions} onEdit={model.can.manage && view.actions.edit.allowed ? () => setEditing(true) : undefined} />}</div>
+        <div className="fw-rp-actions">{slots?.actions ?? <PaneActions model={model} view={view} actions={actions} onEdit={model.can.manage && view.actions.edit.allowed ? () => setEditing(true) : undefined} />} <NextUp next={after} onGo={nav?.onGo} /></div>
         <Button size="sm" variant="quiet" className="fw-rp-fold" aria-expanded={!folded} aria-controls={`fw-rp-details-${view.id}`} onClick={() => setFolded((now) => !now)}>
           {label ? t('pane.detailsOf', { facts: label }) : t('pane.details')} <ChevronDown size={13} aria-hidden />
         </Button>

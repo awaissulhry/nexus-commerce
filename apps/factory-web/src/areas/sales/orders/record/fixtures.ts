@@ -5,12 +5,7 @@ import { Building2, Eye, Lock, ShoppingBag } from 'lucide-react' // F-OP-217: th
 import { defineDesignScreen, type DesignCase } from '../../../../lib/design/design-screen'
 import type { OpenApproval, Order, OrderLine } from '../api' // F-OP-101: OpenApproval
 import type { AmendPreview, WorkOrderPlan } from '../api' // F-OP-129: the edit strip's previews
-import { newKey, type DraftLine } from '../daily-model'
 import { STEP_UP_CLOSED } from '../hooks'
-import type { NewOrderModel } from '../new/new-model'
-import { NewOrderView } from '../new/view/NewOrderView'
-// B-TH-231: the fold's held files.
-import { holdFiles, type HeldFile } from '../new/new-files'
 import {
   AMEND_PREVIEW,
   AMEND_PREVIEW_PROBLEMS,
@@ -29,8 +24,6 @@ import {
   inShell,
   LINE_BLK,
   LINE_RED,
-  MANUAL_PREVIEW,
-  MANUAL_PROBLEMS,
   NO_AMENDMENTS,
   order,
   PAID,
@@ -47,7 +40,6 @@ import {
   SETTLEMENT_SHIPPED,
   STYLE,
   STYLE_ID,
-  STYLE_ROWS,
   TD02,
   TD02_ID,
   TODAY,
@@ -55,7 +47,7 @@ import {
   WORK_ORDERS,
   type Role,
 } from '../_demo/fixtures'
-import { COMPOSER_EMPTY, type OrderRecordModel } from './record-model'
+import { type OrderRecordModel } from './record-model'
 // ---- F-OM T.1: the Money lane's gallery cases ----
 import type { MoneyPlanState } from './record-model'
 import type { DepositRequest, PlanPayment, PlanRequest, Schedule, Settlement } from '../api'
@@ -175,7 +167,7 @@ function OrderThread() {
 /** The element a design case passes to OrderRecordView as its `thread`. */
 export const orderDesignThread = () => createElement(OrderThread)
 
-type RecordCase = { role: Role; record: OrderRecordModel; draft?: undefined; /** F-OP-217: the dock's scope (absent: the order's thread alone). */ dock?: DockScope; /** F-OO-211: the order's custom fields beside Order facts (the panel's own model; absent: none apply). */ customFields?: CustomFieldsModel } | { role: Role; draft: NewOrderModel; record?: undefined; dock?: undefined; customFields?: undefined }
+type RecordCase = { role: Role; record: OrderRecordModel; /** F-OP-217: the dock's scope (absent: the order's thread alone). */ dock?: DockScope; /** F-OO-211: the order's custom fields beside Order facts (the panel's own model; absent: none apply). */ customFields?: CustomFieldsModel }
 
 // ---- F-OP-217 (order page plan N4; 11-dock §2, §3, §7): the dock's scopes in SCR-039 — the pick band inside the ONE card on This order,
 // <Customer> (general), a work order's notes (office only: its line in the office tone) and All of <Customer> (read only: its Head, the
@@ -385,45 +377,6 @@ export const closedShort = (() => {
 
 const COPIED = { quote: { id: '0190f0e2-4141-7000-8000-000000000201', number: 'QT-2026-00201' }, dropped: [{ seq: 20, size: '56' }], warnings: [] }
 
-/** The typed New order (the draft studio before "Confirm order"). */
-function draftCase(role: Role, over: Partial<NewOrderModel> = {}): RecordCase {
-  const can = canOf(role)
-  return {
-    role,
-    draft: {
-      prefix: PREFIX,
-      can,
-      today: TODAY,
-      header: { companyId: COMPANY, partyId: PARTY.id, contactId: PARTY.contacts[0]!.id, customerRef: 'PO-ESEMPIO-89' },
-      party: { status: 'ready', value: PARTY },
-      number: 'SO-2026-0089',
-      draft: { lines: [], requestedDate: '', promiseDate: '', internalNote: '' },
-      styles: {},
-      composer: COMPOSER_EMPTY,
-      preview: { phase: 'idle', value: null, problem: null },
-      busy: false,
-      problem: null,
-      ...over,
-    },
-  }
-}
-const TYPED: DraftLine[] = [
-  { key: newKey(STYLE_ID, BLK.id), lineId: null, styleId: STYLE_ID, colourwayId: BLK.id, sizes: { '48': 2, '50': 2, '52': 2, '54': 2 }, price: '', locked: false },
-  { key: newKey(STYLE_ID, BRN.id), lineId: null, styleId: STYLE_ID, colourwayId: BRN.id, sizes: { '50': 2, '52': 2 }, price: '430', locked: false },
-]
-const typedDraft = { lines: TYPED, requestedDate: '2026-12-01', promiseDate: '2026-12-08', internalNote: 'Etichetta del cliente sulle giacche.' }
-// B-TH-231: the customer's files held in the new order (made up).
-const HELD: HeldFile[] = holdFiles(
-  [],
-  [
-    { name: 'Rider sheet (made up).pdf', type: 'application/pdf', size: 320_000 },
-    { name: 'Collar detail.jpg', type: 'image/jpeg', size: 2_100_000 },
-    { name: 'Logo.ai', size: 4_200_000 },
-    { name: 'logo.svg', type: 'image/svg+xml', size: 12_000 },
-  ],
-  (index) => `held-${index}`,
-).held.map((file, index): HeldFile => (index === 0 ? { ...file, sheet: true } : file))
-
 // ---- B-W2b-323 ----
 const waitingOrder = order('CONFIRMED', { status: 'PENDING_APPROVAL' })
 // ---- F-OP-101: the order read's open yes (B-OP-020: the engine's rows) — for an approver who did not ask, for the asker, for others ----
@@ -502,7 +455,6 @@ const W2B_323 = [
 ]
 
 function OrderDesign({ model }: { model: RecordCase }) {
-  if (model.draft) return inShell('/sales/orders/new', createElement(NewOrderView, { model: model.draft }), model.role)
   // F-OP-217: a case may dock a scope of the pick (the order page's dock), else the order's thread alone.
   const thread = model.dock ? createElement(DesignDock, { scope: model.dock, prefix: model.record.prefix }) : orderDesignThread()
   // F-OO-211: a case may give the order's custom fields (drawn by Overview beside Order facts, as the container's RecordCustomFields).
@@ -1390,22 +1342,8 @@ export const designScreen = defineDesignScreen<RecordCase>({
     { id: 'w2b16-closed-short-code', label: 'W2b · Sales · Lines: the closed line names its reason code in words', model: base('sales', closedShort, { cancelReasons: CANCEL_REASONS }) },
     { id: 'money-schedule-manager', label: 'W2a · Production manager · Payment schedule without money', model: base('manager', paidNotSent, { tab: 'money' }) },
     { id: 'money-schedule-error', label: 'W2a · Sales · The payment schedule could not be read (Try again)', model: base('sales', confirmed, { tab: 'money', schedule: { value: null, problem: 'problem.read.unavailable' } }) },
-    { id: 'new-empty', label: 'W2a · Sales · New order (typed): the draft studio, no line yet — Confirm held', model: draftCase('sales'), note: 'Add a style (n), pick colours, type sizes; the rail prices it as you type.' },
-    { id: 'new-priced', label: 'W2a · Owner · New order: two colour lines priced by the API (list price and a typed one), deposit and schedule', model: draftCase('owner', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null } }) }, // B-CP-011
-    { id: 'new-owner', label: 'W2a · Owner · New order priced: cost too (cost grain)', model: draftCase('owner', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null } }) },
-    { id: 'new-pricing', label: 'W2a · Owner · New order: pricing while typing', model: draftCase('owner', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'reading', value: MANUAL_PREVIEW, problem: null } }) }, // B-CP-011
-    { id: 'new-problems', label: 'W2a · Sales · New order: the API’s problems by place, in words — Confirm held', model: draftCase('sales', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PROBLEMS, problem: null } }) },
-    { id: 'new-refused', label: 'W2a · Sales · New order: Confirm refused (said above the lines; the lines stay)', model: draftCase('sales', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null }, problem: { key: 'problem.write.unavailable' } }) },
-    { id: 'new-composer', label: 'W2a · Sales · New order: Add a style — colours picked', model: draftCase('sales', { composer: { ...COMPOSER_EMPTY, query: 'DEMO', results: STYLE_ROWS, chosen: STYLE, picked: [BRN.id] } }) },
-    { id: 'new-reading', label: 'W2a · New order: reading the customer', model: draftCase('sales', { party: { status: 'loading' }, number: undefined }) },
-    { id: 'new-missing', label: 'W2a · New order: an address without a customer (start again from the list)', model: draftCase('sales', { header: null, party: { status: 'missing' } }) },
     // ---- B-TH-231: the fold "Customer files" — held in the page, attached right after Confirm (O-SAL-ORD-NEW.form-F08)
-    { id: 'th-231-files', label: 'TH-2 · Sales · New order: Customer files held until Confirm (a ticked measurement sheet, a photo, a refused SVG)', model: draftCase('sales', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null }, files: { held: HELD, canUpload: true, leftOut: 0, made: null, busy: false } }), note: '"Added to the order when you confirm, for the office only": nothing exists before the order.' },
-    { id: 'th-231-files-failed', label: 'TH-2 · Sales · Order made; 2 files did not attach — Retry', model: draftCase('sales', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null }, files: { held: HELD.map((file, index): HeldFile => (file.problem ? file : { ...file, state: index === 0 ? 'attached' : 'failed' })), canUpload: true, leftOut: 0, made: { number: 'SO-2026-0089', href: `${PREFIX}/sales/orders/x` }, busy: false } }), note: 'The order stays made (Confirm is held: never twice); Retry sends only what did not attach.' },
-    { id: 'th-231-files-no-right', label: 'TH-2 · Sales · New order: no right to upload files (said; the order is made without them)', model: draftCase('sales', { files: { held: [], canUpload: false, leftOut: 0, made: null, busy: false } }) },
     // ---- end B-TH-231
-    { id: 'new-error', label: 'W2a · New order: the customer could not be read (Try again)', model: draftCase('sales', { party: { status: 'error', problem: 'problem.read.unavailable' } }) },
-    { id: 'new-no-manage', label: 'W2a · Finance · New order held: taking orders is the sales right', model: draftCase('finance', { draft: typedDraft, styles: { [STYLE_ID]: STYLE }, preview: { phase: 'ready', value: MANUAL_PREVIEW, problem: null } }) },
     // ---- B-W2a-72: the Margin tab (margin grain only; Owner answer S2: sales see %, never cost amounts) ----
     { id: 'w2a-margin', label: 'W2a · Finance · Money › Margin: quoted → now → so far, where the margin went, by line', model: base('finance', production, { tab: 'money', margin: marginAs('finance', MARGIN) }), note: 'Quoted 5,160.00 (43.0 %) → material −200.00 → subcontract −60.00 → overhead −80.00 → now 4,820.00 (40.2 %): −340.00.' },
     // B-CP-011: "margin % only" was Sales under S2; O1 reverses it — Sales reads no margin (the Margin section is not drawn).

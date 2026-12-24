@@ -79,6 +79,11 @@ export const createStyleBody = input({
   colourways: z.array(colourwayBody).max(MAX_COLOURWAYS).optional(),
   /** Make the SKU matrix at once (default false: generate it later from the style page). */
   generateSkus: z.boolean().optional(),
+  /**
+   * false: the person leaves open if it protects its rider; somebody else says it later. Its type's own word and standard do not answer for them,
+   * nor does a category beside it. Left out: the body's category, else its type's, else "not said yet".
+   */
+  protectionSaid: z.literal(false).optional(),
   /** Riding clothing made as "not protective": the reason of who keeps the declarations of conformity (./protection). */
   override: overrideField().optional(),
 })

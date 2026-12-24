@@ -143,6 +143,7 @@ export function workTouchedBy(type: string): boolean {
     type.startsWith('order_change_request.') ||
     type.startsWith('brand_production.') ||
     type === 'thread.message_posted' ||
+    type === 'thread.done_changed' ||
     type.startsWith('thread.waiting')
   )
 }

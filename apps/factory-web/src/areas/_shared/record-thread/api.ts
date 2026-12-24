@@ -1,3 +1,4 @@
+import { nowOrderSchema, talkBeforeSchema } from '../../../lib/record-thread/talk/model'
 import { withAnyway } from '../../../lib/window-shell/ask-anyway'
 import { z } from 'zod'
 import { oksSchema } from '../../../lib/record-thread/oks'
@@ -113,6 +114,9 @@ const page = z.object({
   // The designer's wall: a factory designer's contact with this record's customer (absent: no designer). Below WRITE the page holds the
   // office's words alone, and the box writes to the office.
   contact: z.enum(CONTACT_STEPS).optional().catch(undefined),
+  // The talk before this order, for who may open it; and, on a sent order that is an order now, that order: nothing new is written here.
+  before: talkBeforeSchema,
+  now: nowOrderSchema,
   // An order's page: whom a message for the floor can reach now (nobody yet, nobody any more, or the work that is being made).
   floorWork: z.object({ state: z.enum(['NOT_STARTED', 'OVER', 'RUNS']), work: z.array(z.object({ id: z.string(), number: z.string(), name: z.string(), baskets: z.array(z.object({ id: z.string(), name: z.string() })) })) }).optional().catch(undefined),
   // F-SA-244 (B-SA-048): a record whose conversation is another record's (a customer's change request: its order's) answers that

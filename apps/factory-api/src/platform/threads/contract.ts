@@ -355,6 +355,10 @@ export const readThreadContract = defineContract({
         }).nullable(),
       }).optional(),
       // ---- end B-TH-028
+      /** Office only, an order's newest page: the sent order whose talk came before this one (./talk-before.ts); absent: none, or not for this reader. */
+      before: output({ type: z.literal('PortalOrderRequest'), id: id() }).optional(),
+      /** Office only, a sent order that became an order: nothing new is written here. `id`, `number`: null when the reader may not open that order. */
+      now: output({ type: z.literal('SalesOrder'), id: id().nullable(), number: z.string().nullable() }).optional(),
       /**
        * Office only, a sales order's page with its floor: whom a message for the floor can reach now — nobody yet (no work was started), nobody any
        * more, or the work that is being made with its baskets. Absent: any other record, or work this person does not reach.

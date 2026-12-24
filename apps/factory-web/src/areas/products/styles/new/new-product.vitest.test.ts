@@ -6,7 +6,7 @@ import { createTranslator } from '../../../../lib/i18n/messages'
 import { render, textOf } from '../../../../lib/record-thread/parts/testing'
 import { offerSchema, openSchema } from './api'
 import { BORA, HOODIE, MADE, OFFER, OPEN, RACE, TEAM } from './fixtures'
-import { declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
+import { answerOf, declarationStopOf, coloursOf, asksOf, certificateOf, fillBodyOf, footOf, heldOf, likeBodyOf, madeWords, NEW_NS, newForm, partRows, shownWider, withPart, withProduct, withWay, sizingOf, TO_MEASURE, protectionOf } from './model'
 import { placeOf } from './use-still-open'
 import { NewProductWindow, type NewProductModel } from './view/NewProductWindow'
 import { StillOpenCard } from './view/StillOpenCard'
@@ -152,6 +152,9 @@ describe('empty', () => {
     const form = { ...withWay(newForm(), 'EMPTY', OFFER), name: 'New jacket', kindId: 'k', protects: false }
     expect(drawn({ form, problem: 'Only a person who keeps the declarations says it.', later: true })).toContain('Make it, they answer later')
     expect(drawn({ form, problem: 'Another problem.' })).not.toContain('Make it, they answer later')
+    // "Later" is said aloud, also with a kind that says "yes" by itself.
+    expect(answerOf(false, { says: 'CATEGORY_II' }, true)).toEqual({ protectionSaid: false })
+    expect(answerOf(true, { says: 'CATEGORY_III' }, false)).toEqual({ ppeCategory: 'CATEGORY_III' })
   })
 
   it('what its fields show is what it gets: the first size list with its middle as the base, or made to measure with no size', () => {

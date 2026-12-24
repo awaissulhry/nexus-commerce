@@ -4,11 +4,14 @@ import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { whyMine } from '@nexus/factory-domain/insights/attention'
+import { sectionLine } from '@nexus/factory-domain/insights-digest/digest'
 import { seed as seedCore } from '../../../../../packages/factory-db/seed/_core'
 import { seed as seedReturns, type ReturnsSeed } from '../../../../../packages/factory-db/seed/returns'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { callerFor } from '../../core/command'
 import { startHarness, type Harness } from '../../platform/auth/sessions/testing/harness'
+import { listStyles } from '../product/styles/styles'
+import { digestContent } from './digest/content'
 import { SOURCES } from './sources'
 import { today } from './today'
 
@@ -190,5 +193,34 @@ describe('products nobody spoke about yet', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect((await read()).map((item) => item.sentence)).toEqual(['1 product: does it protect the rider?'])
     await said(styles[1]!.id, true)
     expect(await read()).toEqual([])
+  })
+
+  it('where two companies have some, each has its row with its name, its number and its own list; the morning mail says what waits', async () => {
+    const [one, two] = await admin<{ id: string; code: string }>(`SELECT id, code FROM "Company" WHERE "tenantId" = $1 ORDER BY code LIMIT 2`, [T])
+    const styles = await admin<{ id: string }>(`SELECT id FROM "Style" WHERE "tenantId" = $1 AND status <> 'ARCHIVED' ORDER BY code LIMIT 3`, [T])
+    expect([one, two, ...styles].filter(Boolean)).toHaveLength(5)
+    const of = (id: string, company: string | null, yes: boolean) => put('Style', id, `"companyId" = ${company ? `'${company}'` : 'NULL'}, "brandPartyId" = NULL, "protectionSaid" = ${yes}, "ppeCategory" = 'CATEGORY_II', "ppeStandard" = NULL, "ppeClass" = NULL`)
+    const owner = { audience: 'office' as const, tenantId: T, actorId: newId(), requestId: newId(), grants: [{ permissions: [...templateOf('owner')!.permissions] as Permission[], companies: 'all' as const, sites: 'all' as const, parties: 'all' as const }] } as never
+    const caller = callerFor(h.database, owner)
+    const rows = async () => (await today(caller, { category: 'APPROVAL', limit: 500 } as never)).items.filter((item) => item.kind === 'PRODUCT_PROTECTION').map((item) => ({ company: item.record.id, state: item.state, count: Number(item.words.sentence.params.count) })).sort((a, b) => (a.company === one!.id ? -1 : 1) - (b.company === one!.id ? -1 : 1))
+    const list = async (f: string) => (await listStyles(caller, { status: 'OPEN', limit: 200, f } as never)).styles.map((style) => style.id).sort()
+    await of(styles[0]!.id, one!.id, false)
+    await of(styles[1]!.id, two!.id, false)
+    await of(styles[2]!.id, null, true)
+    expect(await rows()).toEqual([{ company: one!.id, state: 'OF_COMPANY', count: 1 }, { company: two!.id, state: 'OF_COMPANY', count: 1 }])
+    // A product that every company makes stands in each list, and is counted in each: the number is what the list shows.
+    await of(styles[2]!.id, null, false)
+    for (const row of await rows()) {
+      const shown = await list(`ppe:NOT_SAID;company:${row.company}`)
+      expect([shown.length, row.count]).toEqual([2, 2])
+      expect(shown).toContain(styles[2]!.id)
+    }
+    const mail = await digestContent(caller, owner, { companyIds: [one!.id, two!.id], everyCompany: true, timeZone: 'Europe/Rome' }, ['APPROVALS'], [], h.clock.now())
+    expect(sectionLine(mail.sections[0]!, 'en')).toContain(`2 products without an answer on protection (${one!.code})`)
+    expect(sectionLine(mail.sections[0]!, 'it')).toContain(`2 prodotti senza risposta sulla protezione (${two!.code})`)
+    // One company left with some: one row, without a name, and the whole list.
+    await of(styles[1]!.id, two!.id, true)
+    expect(await rows()).toEqual([{ company: one!.id, state: 'OPEN', count: 2 }])
+    expect(await list('ppe:NOT_SAID')).toEqual([styles[0]!.id, styles[2]!.id].sort())
   })
 })

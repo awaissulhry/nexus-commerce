@@ -35,7 +35,7 @@ import { mayOnThread, resolveRecord, type RecordScope } from './records'
 import { mayShare, notShareableRefusal } from './records' // B-PR-08a
 import { wallScopeOf, type WallScope } from './records' // B-PR-08a part 2
 import { designerStepOf, livePartyOf } from './records' // B-SA-002; the designer's wall
-import { threadPlaceOf } from './records' // B-SA-048
+import { orderMadeOf, threadPlaceOf, writePlaceOf } from './records' // B-SA-048
 // ---- B-TH-027 / B-TH-028: the reader's own read mark; the office's head (who answers, what waits).
 import { serverClock } from '../../core/time'
 import { headOf } from './owner'
@@ -67,6 +67,7 @@ import { inboundMailsOf, NO_INBOUND_MAILS, type MailDetails } from './feed-depth
 import { clearDraftInCommand } from './draft-keys'
 // ---- B-TH-093: Done, a work state apart from Close (the office's head; a new shared message reopens it).
 import { doneOf, reopenOnSharedMessage, type DoneView } from './work-state'
+import { talkFor, type NowOrder, type TalkBefore } from './talk-before'
 // ---- fix-wall-1: a file whose content is another customer's (an old copy of a mixed lot's photo) never reaches a portal or a link.
 import { contentWalledFor, walledForOutside } from '../files/content-wall'
 import { LIVE_FILE_STATUS } from '../files/live' // s3-files (N11)
@@ -676,6 +677,9 @@ export interface ThreadPage {
   readonly floorWork?: FloorWorkFacts
   /** The office's only: the reader's own messages for the customer that have not gone (chat/waiting.ts). Absent: none. */
   readonly waiting?: WaitingView[]
+  /** The office's only: the talk before this order, and the order a sent order is now (./talk-before.ts). Absent: neither. */
+  readonly before?: TalkBefore
+  readonly now?: NowOrder
 }
 
 /**
@@ -757,6 +761,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
     let waits: { readonly waiting?: WaitingView[] } = {} // the reader's own, before they go to the customer
     let customer: string | null = null // the designer's wall: the name that stands for the customer's people
     let work0: { readonly floorWork?: FloorWorkFacts } = {}
+    let talk: { readonly before?: TalkBefore; readonly now?: NowOrder } = {}
     if (office) {
       const found = await officeRecord(client, record)
       if (!mayOnThread(actor, THREADS_READ, record.type, found.scope)) throw new NotFoundError('Record not found.')
@@ -776,8 +781,9 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
       if (cursor === null) {
         const own = await waitingOf(client, context as OfficeContext, record)
         if (own.length > 0) waits = { waiting: own }
+        talk = await talkFor(client, context as OfficeContext, record)
       }
-      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact, ...work0, ...waits }
+      if (!thread && floor.threads.length === 0) return { ...EMPTY, reading: null, head: withoutWaiting(await headOf(client, record, null, serverClock.now()), contact), ...contact, ...work0, ...waits, ...talk }
       // ---- end B-TH-028
     } else {
       // Row-level security shows a partner only its own party's threads; "none" and "not yours" look the same.
@@ -878,6 +884,7 @@ export async function readThread(caller: CommandCaller, record: RecordRef, page:
       ...contact,
       ...work0,
       ...waits,
+      ...talk,
     }
     // ---- end B-TH-079
   })
@@ -916,10 +923,13 @@ export type ThreadTools = Pick<CommandTools, 'tx' | 'context' | 'now' | 'audit' 
  * both insert with ON CONFLICT DO NOTHING on (tenant, record): one row wins, and both go on with it. The thread takes
  * the record's company, site and party from its resolver; a thread made before its record had a party takes the
  * party once it has one. No permission check here: the caller (a route, an email job) has done its own.
+ * A sent order that became an order has the order's thread: a mail, an answer or a line of the system that names it goes there (records.ts writePlaceOf).
  */
 // owb- po2.3: it needs only the transaction, the time and the audit (a quiet line's writer passes no more).
 export async function ensureThread(tools: Pick<CommandTools, 'tx' | 'now' | 'audit'>, record: RecordRef, createdById: string | null): Promise<{ thread: ThreadRow; created: boolean }> {
   const { tx, now } = tools
+  const order = await orderMadeOf(tx, record)
+  if (order) return ensureThread(tools, order, createdById)
   // ---- B-PR-08a: a work order's, hold's or NCR's party is a wall party, never the thread's share party (records.ts NOT_SHAREABLE):
   // its thread is made, and stays, without one.
   const resolved: RecordScope | null = await resolveRecord(tx, record.type, record.id)
@@ -1317,11 +1327,15 @@ async function floorRoomFileProblems(tx: CommandTx, fileIds: readonly string[]):
   return fileIds.flatMap((fileId, index) => (known.has(fileId) && !shared.has(fileId) ? [{ path: `body/attachments/${index}`, message: OFFICE_FLOOR_WORDS.ROOM_FILE_NOT_FLOOR.en }] : []))
 }
 
+/** What was written about a sent order goes into the order's conversation: there it answers or corrects no message of the talk before. */
+export const inPlace = <T extends { readonly replyToMessageId?: string | null | undefined; readonly correctsMessageId?: string | null | undefined }>(asked: RecordRef, input: T): T =>
+  asked.type === 'PortalOrderRequest' ? { ...input, replyToMessageId: undefined, correctsMessageId: undefined } : input
+
 /** POST /threads/<type>/<id>/notes (threads.postNote): an internal note, the thread made with the first one. */
 export async function postNote(caller: CommandCaller, record: RecordRef, input: NoteInput, idempotencyKey?: string): Promise<{ thread: ThreadView; message: MessageView }> {
   // ---- B-SA-048 (review F-6): a note on a change request goes into its order's conversation (one place to talk).
-  const place = await caller.withClient((client) => threadPlaceOf(client, record))
-  if (place) return postNote(caller, place, input, idempotencyKey)
+  const place = await caller.withClient((client) => writePlaceOf(client, record))
+  if (place) return postNote(caller, place, inPlace(record, input), idempotencyKey)
   // ---- end B-SA-048
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()

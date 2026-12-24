@@ -1,3 +1,4 @@
+import { nowOrderSchema, talkBeforeSchema } from '../../lib/record-thread/talk/model'
 import { APPROVAL_KINDS } from '@nexus/factory-domain/approvals-out/kinds'
 import { z } from 'zod'
 import { oksSchema } from '../../lib/record-thread/oks'
@@ -229,6 +230,9 @@ export const partnerThreadSchema = z.object({
   reading: z.object({ lastReadMessageId: z.string().nullable(), newCount: z.number().int(), firstNewMessageId: z.string().nullable() }).nullable().optional(),
   // The factory's designers who write with the customer on this order (first names); absent: none.
   designers: z.array(z.string()).optional().catch(undefined),
+  // The talk before this order; and the order a sent order is now (then nothing new is written here).
+  before: talkBeforeSchema,
+  now: nowOrderSchema,
 })
 export type PartnerThreadRead = z.infer<typeof partnerThreadSchema>
 

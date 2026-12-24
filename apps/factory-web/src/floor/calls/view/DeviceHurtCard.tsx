@@ -59,7 +59,17 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
       </>
     )
   }
-  if (closed && calls.length === 0) return <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
+  // In the section of the calls, where acts are done (../../frame/same-place.ts): after "Yes, it was a mistake" the red button comes back under the finger,
+  // and the second tap of the same hand must not call everybody again.
+  if (closed && calls.length === 0)
+    return (
+      <section ref={card} className="fw-calls" aria-label={th('hurt')}>
+        {hurt.failed ? <NotSentYet number={number} ticks="refused" /> : null}
+        {/* The person may still be hurt: the number stands here as in every other state. */}
+        <NumberLine number={number} />
+        <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
+      </section>
+    )
   const departments = (hurt.state?.departments ?? []).flatMap((look) => deptOf(look, locale) ?? [])
   const named = (hurt.state?.departments ?? []).map((look) => ({ name: look.name, shortName: look.shortName ?? look.name, nameI18n: look.nameI18n ?? null }))
   // "Call again" rings the open ones, so the way to call for somebody else stands beside it from the first moment (it rests for the second tap).
@@ -67,7 +77,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   if (below && calls.length === 0 && !hurt.failed) {
     return (
       <section className="fw-calls fw-calls-below" aria-label={th('hurt')}>
-        <FloorButton size="md" variant="secondary" icon={<ShieldAlert />} onClick={hurt.press}>
+        <FloorButton size="md" variant="secondary" data-to-help="true" icon={<ShieldAlert />} onClick={hurt.press}>
           {th('hurt')}
         </FloorButton>
       </section>
@@ -148,7 +158,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
           ) : null}
         </article>
       ))}
-      <FloorButton size="lg" variant="danger" block icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
+      <FloorButton size="lg" variant="danger" block data-to-help="true" icon={calls.length > 0 ? <BellRing /> : <ShieldAlert />} onClick={hurt.press}>
         {calls.length > 0 ? t('callAgain') : th('hurt')}
       </FloorButton>
       {another ? (

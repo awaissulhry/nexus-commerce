@@ -209,6 +209,6 @@ describe('owb-po5.4 — Chat in the top bar: the count, the list → one chat �
     const view = readFileSync(new URL('../../shell/view/PortalShellView.tsx', import.meta.url), 'utf8')
     expect(view).toContain("onClick={() => onOpen?.('chat')}")
     const shell = readFileSync(new URL('../../shell/PortalShell.tsx', import.meta.url), 'utf8')
-    expect(shell).toContain('<PortalThread type={chat.record.type} id={chat.record.id} />')
+    expect(shell).toContain('<PortalThread key={`${chat.record.type}:${chat.record.id}`} type={chat.record.type} id={chat.record.id} />')
   })
 })

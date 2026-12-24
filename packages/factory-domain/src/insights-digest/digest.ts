@@ -121,6 +121,8 @@ export function digestHeld(enabled: boolean, switchedOn: number): DigestHeld | n
 export interface DigestItem {
   /** The record's own number or label (SO-2026-0012, WO-0098): the same in both languages. */
   readonly label: string
+  /** Where the label alone says nothing (a company's code): what waits there, in the reader's language. */
+  readonly words?: Readonly<Record<DigestLocale, string>> | undefined
   /** Days late (LATE), days waited (WIP_STUCK); null elsewhere. */
   readonly days: number | null
   /** The line's code (WIP_STUCK), else null. */
@@ -176,10 +178,19 @@ export function digestDayWords(day: BusinessDate, locale: DigestLocale): string 
 
 const plural = (count: number, one: string, other: string): string => `${count} ${count === 1 ? one : other}`
 
+/** What an item is called in a language. */
+export const itemLabel = (item: Pick<DigestItem, 'label' | 'words'>, locale: DigestLocale): string => item.words?.[locale] ?? item.label
+
+/** Products nobody spoke about yet, as the mail names them among the approvals: they are many, so their number, and whose they are. */
+export const productsNotSaid = (count: number, company: string | null): Readonly<Record<DigestLocale, string>> => ({
+  en: `${plural(count, 'product', 'products')} without an answer on protection${company ? ` (${company})` : ''}`,
+  it: `${plural(count, 'prodotto', 'prodotti')} senza risposta sulla protezione${company ? ` (${company})` : ''}`,
+})
+
 /** The records a section names: "SO-0012, SO-0015 and 3 more". */
 function itemsText(content: DigestSectionContent, locale: DigestLocale, detail: (item: DigestItem) => string): string {
   if (content.items.length === 0) return ''
-  const named = content.items.map((item) => `${item.label}${detail(item)}`).join(', ')
+  const named = content.items.map((item) => `${itemLabel(item, locale)}${detail(item)}`).join(', ')
   const more = content.count - content.items.length
   if (more <= 0) return `: ${named}`
   return locale === 'it' ? `: ${named} e altri ${more}` : `: ${named} and ${more} more`

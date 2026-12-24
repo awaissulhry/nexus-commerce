@@ -175,8 +175,25 @@ describe('OTO-5: ordersUserIsOn', () => {
     expect(requestSide.salesOrderIds).toEqual([seeded.so2])
     const orderSide = await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.follower }))
     expect(orderSide.salesOrderIds).toEqual([seeded.so1])
-    expect(await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.designer }))).toEqual({ salesOrderIds: [], requestIds: [] })
-    expect(await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.stranger }))).toEqual({ salesOrderIds: [], requestIds: [] })
+    // What a conversation asks: only the sent orders that were given to the person themselves.
+    expect([requestSide.followedRequestIds, orderSide.followedRequestIds]).toEqual([[seeded.rq2], []])
+  })
+
+  it('itself: who is put on the order made from a sent order is on both by the pair, and on the sent order itself they are not', async () => {
+    const later = newId()
+    await planted([
+      user(later, 'put-on-later', 'OFFICE', null),
+      { sql: `INSERT INTO "RecordFollower" (id, "tenantId", "recordType", "recordId", "userId", reason, "createdById") VALUES ($1, $2, 'SalesOrder', $3, $4, 'ADDED', $5)`, values: [newId(), tenant, seeded.so2, later, PEOPLE.boss] },
+    ])
+    const on = (userId: string, itself: boolean) => read((client) => isOnOrder(client, { tenantId: tenant, userId, requestId: seeded.rq2, itself }))
+    expect([await on(later, false), await on(later, true)]).toEqual([true, false])
+    expect([await on(PEOPLE.requestFollower, false), await on(PEOPLE.requestFollower, true)]).toEqual([true, true])
+    expect((await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: later })))).toEqual({ salesOrderIds: [seeded.so2], requestIds: [seeded.rq2], followedRequestIds: [] })
+  })
+
+  it('nobody is on an order because of the designer slot', async () => {
+    expect(await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.designer }))).toEqual({ salesOrderIds: [], requestIds: [], followedRequestIds: [] })
+    expect(await read((client) => ordersUserIsOn(client, { tenantId: tenant, userId: PEOPLE.stranger }))).toEqual({ salesOrderIds: [], requestIds: [], followedRequestIds: [] })
   })
 })
 

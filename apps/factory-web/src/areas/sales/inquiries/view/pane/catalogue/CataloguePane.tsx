@@ -4,10 +4,10 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, FileText, MoreHorizontal, ShoppingCart, X, XCircle } from 'lucide-react'
 import { Banner, Field, KeyValue, Menu, SummaryTable } from '@nexus/ui/components'
 import { Button, Input, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
-import { DateField, Modal, Textarea } from '../../../../../../lib/i18n/ds-parts'
+import { DateField, Modal } from '../../../../../../lib/i18n/ds-parts'
 import type { CatalogueRecord, IncomingRow } from '../../../api'
 import { NewAddresses } from '../../../../orders/draft/view/NewAddresses'
-import { acceptHeld, addressesToRead, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, refuseHeld, REFUSE_MAX, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
+import { acceptHeld, addressesToRead, catalogueHeld, catalogueMain, catalogueOutcome, lineSizes, type CatalogueActions, type CatalogueAction, type CatalogueModel } from '../../../catalogue-model'
 // ---- F-CP-157: the accept window's line map ----
 import { Lock, Plus, Trash2 } from 'lucide-react'
 import { Select } from '@nexus/ui/primitives'
@@ -15,8 +15,9 @@ import { Combobox } from '../../../../../../lib/i18n/ds-parts'
 import { customWords, lineMapRowsOf, linesToMap, MAP_INTO_MAX, ownSizesOf, type CatalogueDialog } from '../../../catalogue-model'
 // ---- end F-CP-157
 import { priceText, waitingOf, type Phrase } from '../../../model'
-import { isPageKey, NoticeLine, useWords } from '../../../parts'
+import { isPageKey, NextUp, NoticeLine, useWords } from '../../../parts'
 import type { PaneNav } from '../RequestPane'
+import { RefuseWindow } from './RefuseWindow'
 
 /**
  * B-TH-233 (threads plan TH-3; B-TH-040, O-SAL-INQ-LIST.pane-actions-F13): a catalogue order beside the Incoming list, read like the
@@ -40,6 +41,8 @@ export interface CataloguePaneProps {
   readonly nav?: PaneNav | null
   readonly onClose?: () => void
   readonly onNext?: () => void
+  /** After a decision made here: the next row of the list by its name, offered and never opened by itself. */
+  readonly nextUp?: { readonly id: string; readonly label: string } | null
   /** The company's name when the reader sees more than one. */
   readonly companyName?: string | null
 }
@@ -89,20 +92,20 @@ export function CataloguePane(props: CataloguePaneProps) {
   return <Loaded {...props} record={model.loaded.value} />
 }
 
-function Loaded({ model, actions, thread, row, nav, onClose, onNext, companyName, record }: CataloguePaneProps & { record: CatalogueRecord }) {
+function Loaded({ model, actions, thread, row, nav, onClose, onNext, nextUp, companyName, record }: CataloguePaneProps & { record: CatalogueRecord }) {
   const { t, say, day, when, locale } = useWords()
   const request = record.request
   const number = request.number ?? ''
   const index = nav ? nav.ids.indexOf(request.id) : -1
-  const latest = useRef({ nav, onClose })
-  latest.current = { nav, onClose }
+  const latest = useRef({ nav, onClose, nextUp })
+  latest.current = { nav, onClose, nextUp }
 
   // J / K the next and previous row that opens here, Esc closes — as in the request's pane (never from the thread's feed or a field).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.key !== 'j' && event.key !== 'k' && event.key !== 'Escape') || !isPageKey(event)) return
       if ((event.target as HTMLElement | null)?.closest('.fw-rt-column')) return
-      const { nav: now, onClose: close } = latest.current
+      const { nav: now, onClose: close, nextUp: after } = latest.current
       if (event.key === 'Escape') {
         if (!close) return
         event.preventDefault()
@@ -111,8 +114,9 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, companyName
       }
       if (!now) return
       const at = now.ids.indexOf(request.id)
-      const next = event.key === 'j' ? now.ids[at + 1] : now.ids[at - 1]
-      if (at < 0 || !next) return
+      // Decided and gone from the list: J goes to the one that is offered.
+      const next = at < 0 ? (event.key === 'j' ? after?.id : undefined) : event.key === 'j' ? now.ids[at + 1] : now.ids[at - 1]
+      if (!next) return
       event.preventDefault()
       event.stopPropagation()
       now.onGo(next)
@@ -174,7 +178,8 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, companyName
           <span className="fw-rp-subject">{model.draft ? model.draft.title /* F-CP-107: a draft has no number yet */ : t('catalogue.title', { number })}</span>
         </h2>
         <span className="fw-rp-state">
-          <Pill tone={STATE_TONE[request.status]}>{request.words[locale]}</Pill>
+          {/* Answered with a quote: an offer is made, and nothing is confirmed before the customer says yes to it. */}
+          {request.status === 'ACCEPTED' && request.quote && !request.salesOrder ? <Pill tone="info">{t('catalogue.offerMade')}</Pill> : <Pill tone={STATE_TONE[request.status]}>{request.words[locale]}</Pill>}
           {waiting?.time && <span className={waiting.tone === 'warning' ? 'fw-rp-wait is-late' : 'fw-rp-wait'}>{say(waiting.time)}</span>}
         </span>
         {nav && index >= 0 && nav.ids.length > 1 && (
@@ -227,7 +232,12 @@ function Loaded({ model, actions, thread, row, nav, onClose, onNext, companyName
       <div className="fw-rp-row2">
         {/* cq fx2 W-06 (plan: a button you may not use is hidden): a draft the customer is still writing draws NO decision — the
             window's banner says it is read only; a sent order draws its acts, or what became of it. */}
-        <div className="fw-rp-actions">{model.draft ? null : main ? (['order', 'quote', 'refuse'] as const).map(button) : <span className="fw-inq-hint">{say(outcome)}</span>}</div>
+        <div className="fw-rp-actions">{model.draft ? null : main ? (['order', 'quote', 'refuse'] as const).map(button) : (
+          <>
+            <span className="fw-inq-hint">{say(outcome)}</span>
+            <NextUp next={nextUp} onGo={nav?.onGo} />
+          </>
+        )}</div>
       </div>
       {main && ship?.approvalStatus === 'WAITING' && <p className="fw-inq-hint">{t('catalogue.shipToWaiting')}</p>}
       <div className="fw-rp-body">
@@ -301,40 +311,8 @@ export function CatalogueDialogs({ model, actions, record }: { model: CatalogueM
   if (!dialog) return null
   const number = record.request.number ?? ''
   const close = () => actions?.onCloseDialog?.()
-  if (dialog.kind === 'refuse') {
-    const heldPhrase: Phrase | null = dialog.busy ? { key: 'common.working' } : refuseHeld(dialog.reason, model.offline)
-    return (
-      <Modal
-        open
-        onClose={close}
-        size="md"
-        title={t('catalogue.refuseTitle', { number })}
-        subtitle={record.request.party.name}
-        footer={
-          <span className="fw-inq-buttons">
-            <Button variant="secondary" onClick={close}>
-              {t('common.cancel')}
-            </Button>
-            <Button variant="danger" heldReason={say(heldPhrase)} onClick={() => actions?.onSubmit?.()}>
-              <XCircle size={14} aria-hidden /> {t('catalogue.refuse')}
-            </Button>
-          </span>
-        }
-      >
-        <div className="fw-inq-dialog">
-          <NoticeLine notice={dialog.notice} />
-          <Field label={t('catalogue.refuseReason')} hint={t('catalogue.refuseHint')}>
-            <Textarea value={dialog.reason} rows={4} honourRows maxLength={REFUSE_MAX} onChange={(event) => actions?.onReason?.(event.target.value)} />
-          </Field>
-          {dialog.reason.trim() && (
-            <Banner tone="info" title={t('catalogue.refusePreview', { customer: record.request.party.name })}>
-              <p className="fw-inq-text">{dialog.reason.trim()}</p>
-            </Banner>
-          )}
-        </div>
-      </Modal>
-    )
-  }
+  if (dialog.kind === 'refuse')
+    return <RefuseWindow number={number} customer={record.request.party.name} reason={dialog.reason} busy={dialog.busy} offline={model.offline} notice={dialog.notice} onReason={(reason) => actions?.onReason?.(reason)} onSubmit={() => actions?.onSubmit?.()} onClose={close} />
   const order = dialog.draft.as === 'ORDER'
   const addresses = addressesToRead(record, dialog)
   const heldPhrase: Phrase | null = dialog.busy ? { key: 'common.working' } : acceptHeld(record, dialog.draft, model.can, model.offline)

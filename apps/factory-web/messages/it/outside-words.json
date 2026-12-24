@@ -2,7 +2,8 @@
   "change-log": {
     "action": {
       "AT_OUR_WAREHOUSE": "Nel magazzino della fabbrica",
-      "SENT_ON": "Inoltrato a voi"
+      "SENT_ON": "Inoltrato a voi",
+      "REFUSED": "La fabbrica ha detto no"
     }
   },
   "ds-words": {
@@ -38,6 +39,9 @@
   "order-life": {
     "life": {
       "AT_OUR_WAREHOUSE": "Nel magazzino della fabbrica"
+    },
+    "note": {
+      "REFUSED": "La fabbrica ha detto no"
     }
   },
   "photo-kit": {

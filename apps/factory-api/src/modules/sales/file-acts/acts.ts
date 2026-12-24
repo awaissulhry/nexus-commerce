@@ -37,7 +37,8 @@ import type { FilesRuntime } from '../../../platform/files/service'
 import { renameFile } from '../../../platform/files/versions/document'
 import { lockSeries, requestNewVersion } from '../../../platform/files/versions/versions'
 import { commandOn } from '../../../platform/portal/tasks/clock'
-import { partnerUploader, UPLOAD_ACTION } from '../../../platform/threads/partner/service'
+import { partnerUploader } from '../../../platform/threads/partner/service'
+import { UPLOAD_ACTION } from '../../../platform/threads/partner/upload-action'
 import { writeQuietLine, writeQuietLineAfter } from '../../../platform/threads/quiet-lines'
 import { portalReader, type PortalReader } from '../portal-orders/access'
 import { familyPlaceOf, familyRecordsOf, isOpenOrder, isOrderFamily, type FamilyPlace } from './family'
@@ -171,8 +172,7 @@ export async function ownersOf(db: Reader, files: readonly Pick<OfficeRow, 'id' 
   for (let at = 0; at < nobody.length; at += 100) {
     const chunk = nobody.slice(at, at + 100)
     // The person's own row ON the file it added (a chat attachment from the portal). Only an adding action counts: a link's download and other
-    // rows of a person on a file (an open, a remove) say nothing of who added it. Named here and not at the top of the file: the module it
-    // comes from can load after this one.
+    // rows of a person on a file (an open, a remove) say nothing of who added it.
     const found = await db.auditLog.findMany({
       where: { audience: { in: ['PARTNER', 'LINK'] }, partyId: { not: null }, OR: [{ recordType: 'StoredFile', recordId: { in: chunk }, action: UPLOAD_ACTION }, ...chunk.map((id) => ({ action: { in: [...PORTAL_ADD_ACTIONS] }, after: { path: ['fileId'], equals: id } }))] },
       select: { actorId: true, partyId: true, recordType: true, recordId: true, after: true },

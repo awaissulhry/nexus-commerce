@@ -333,7 +333,7 @@ export function sourcesTouched(type: string): Array<keyof WorkReads> {
   // F-CW-101: + a stage reached on the floor moves an order from "Production not started" to "In production" (the band's counts).
   if (type.startsWith('sales_order.') || type.startsWith('deposit_request.') || type === 'payment.deposit_paid' || type === 'quote.accepted' || type === 'brand_production.stage_reached') out.push('board')
   if (type.startsWith('order_change_request.') || type.startsWith('brand_production.')) out.push('requests')
-  if (type === 'thread.message_posted' || type.startsWith('thread.waiting')) out.push('replies')
+  if (type === 'thread.message_posted' || type === 'thread.done_changed' || type.startsWith('thread.waiting')) out.push('replies')
   if (type.startsWith('partner_task.')) out.push('asks')
   if (type.startsWith('task.')) out.push('tasks')
   return out

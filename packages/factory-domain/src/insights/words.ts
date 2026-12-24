@@ -264,10 +264,13 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.REPORTED': '{machine} is broken: {wrong}. Nobody goes there yet.',
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
-  // Supplier invoices that need work before anybody can say yes, one row for each company.
+  // Products nobody spoke about yet; one row for each company, by its name, where more than one has some.
   'PRODUCT_PROTECTION.OPEN_one': '{count} product: does it protect the rider?',
   'PRODUCT_PROTECTION.OPEN_other': '{count} products: do they protect the rider?',
+  'PRODUCT_PROTECTION.OF_COMPANY_one': '{count} product of {company}: does it protect the rider?',
+  'PRODUCT_PROTECTION.OF_COMPANY_other': '{count} products of {company}: do they protect the rider?',
   'PRODUCT_PROTECTION.blocks': 'Their first print and their release wait for the answer.',
+  // Supplier invoices that need work before anybody can say yes, one row for each company.
   'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
   'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
   'SUPPLIER_INVOICES.blocks_one': '{count} of them is past its day of payment.',
@@ -826,9 +829,13 @@ export function leftSignInWords(facts: { readonly name: string; readonly day: st
   return { sentence: phrase('LEFT_SIGN_IN_OPEN.OPEN', { ...facts }), blocks: phrase('LEFT_SIGN_IN_OPEN.blocks') }
 }
 
+/** Products about which nobody said yet if they protect their rider; `company`: its name, where the reader has a row for more than one. */
+export const productProtectionWords = ({ count, company }: { readonly count: number; readonly company?: string | null }): RowWords => ({
+  sentence: company ? phrase('PRODUCT_PROTECTION.OF_COMPANY', { count, company }) : phrase('PRODUCT_PROTECTION.OPEN', { count }),
+  blocks: phrase('PRODUCT_PROTECTION.blocks'),
+})
+
 /** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */
-/** Products of a company about which nobody said yet if they protect their rider. */
-export const productProtectionWords = (facts: { readonly count: number }): RowWords => ({ sentence: phrase('PRODUCT_PROTECTION.OPEN', facts), blocks: phrase('PRODUCT_PROTECTION.blocks') })
 export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
   return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
 }

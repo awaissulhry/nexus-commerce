@@ -2,9 +2,11 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { command, type CommandCaller, type CommandTx } from '../../core/command'
+import { eventFor } from '@nexus/factory-domain/events/define'
+import { events as threadEvents } from '@nexus/factory-domain/threads/events'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
-import { mayOnThread } from './records'
+import { livePartyOf, mayOnThread, type WallScope } from './records'
 import { openedRecord } from './office-record'
 import { contextOf, type RecordRef } from './threads'
 
@@ -29,6 +31,13 @@ const refusal = (code: keyof typeof DONE_WORDS): DomainError => new DomainError(
 export interface DoneView {
   readonly at: string
   readonly by: { readonly id: string; readonly name: string | null }
+}
+
+const doneChanged = threadEvents.find((event) => event.type === 'thread.done_changed')!
+
+/** Every open page that counts what waits reads again (Today, Incoming, the chat lists). */
+export function tellDone(tools: Pick<CommandTools, 'emit'>, thread: { readonly id: string; readonly recordType: string; readonly recordId: string; readonly companyId: string | null; readonly siteId: string | null }, scope: WallScope, done: boolean): void {
+  tools.emit(eventFor(doneChanged, { subject: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, payload: { threadId: thread.id, recordType: thread.recordType, recordId: thread.recordId, done, partyId: livePartyOf(scope) } }))
 }
 
 /** The thread's work state as the office reads it (null: open work). */
@@ -56,6 +65,7 @@ export async function setThreadDone(caller: CommandCaller, record: RecordRef, bo
         data: body.done ? { doneAt: tools.now, doneById: context.actorId, version: row.version + 1, updatedAt: tools.now } : { doneAt: null, doneById: null, version: row.version + 1, updatedAt: tools.now },
         select: { id: true },
       })
+      tellDone(tools, thread, scope, body.done)
     }
     tools.audit({ action: body.done ? 'threads.markDone' : 'threads.reopenWork', recordType: 'Thread', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { done: row.doneAt !== null }, after: { done: body.done } })
     const after = await tools.tx.thread.findUniqueOrThrow({ where: { id: row.id }, select: { doneAt: true, doneById: true } })

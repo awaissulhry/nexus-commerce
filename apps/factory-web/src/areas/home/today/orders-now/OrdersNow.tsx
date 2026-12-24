@@ -348,7 +348,7 @@ function Now() {
           {toReady ? <FactoryReadyCard count={toReady} prefix={prefix} /> : null}
           {mailStopped && <RowCard tone="red" href={mailStopped.href} plain title={t(mailStopped.silent ? 'orders.mailSilent' : 'orders.mailStopped')} sub={t(mailStopped.silent ? 'orders.mailSilentDo' : 'orders.mailStoppedDo')}><Link className="nds-btn sm" href={mailStopped.href}>{t('orders.press.MAIL')}</Link></RowCard>}
           {rowsNow.slice(0, hurt).map(rowOf)}
-          {customers.count ? <CustomersWaitCard count={customers.count} prefix={prefix} /> : null}
+          {customers.count ? <CustomersWaitCard waiting={customers} prefix={prefix} /> : null}
           {rowsNow.slice(hurt).map(rowOf)}
         </RowCards>
       )}
