@@ -424,7 +424,8 @@ export async function applyBudgetEnforcement(opts: { month?: string; actor?: Ads
 
   if (guard) {
     for (const plan of result.plans) {
-      for (const d of plan.campaigns) {
+      // The campaigns that spend now first: a cap per run never goes to one another stop holds low already.
+      for (const d of [...plan.campaigns].sort((a, b) => Number(a.currentlySuppressed) - Number(b.currentlySuppressed))) {
         const brainHeld = d.targetDailyCents != null && d.deltaCents !== 0 ? pacingHolds.skip(d.id, 'budgets') : null
         if (brainHeld) logger.info('[budget-enforce] pacing left alone — one owner per lever', { campaignId: d.id, why: brainHeld.reason })
         const paces = d.targetDailyCents != null && d.deltaCents !== 0 && !brainHeld
