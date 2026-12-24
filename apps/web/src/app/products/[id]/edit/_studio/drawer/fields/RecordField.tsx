@@ -155,7 +155,7 @@ function RecordFieldImpl({
   // ever inferring it.
   const layer = resolveLayer(cell)
   const inherited = !isOwnValue(cell, scopeKind)
-  const origin = fieldOrigin(layer, { scopeKind, own: !inherited, parentSku })
+  const origin = fieldOrigin(layer, { scopeKind: scopeKind ?? 'master', own: !inherited, parentSku })
   // An axes cell is a structured projection. `String(value)` prints `[object Object]` and, worse,
   // routes it into the generic bulk text writer even though that writer explicitly refuses axes.
   // The dedicated editor lives in the sheet, so the drawer gives the same canonical summary and
@@ -603,7 +603,7 @@ function RecordFieldImpl({
   }
 
   const required = column.requiredBy.length > 0
-  const ruleHref = (cell?.mapped as { supplyingRule?: { href?: string } } | null | undefined)?.supplyingRule?.href
+  const ruleHref = cell?.mapped?.supplyingRule?.href
 
   return (
     <div

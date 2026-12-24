@@ -43,7 +43,7 @@ const PROGRESS_WIDTH_BEFORE = 152
  * A layout keeps the width of every column, also of the ones nobody touched, so the cut names would have stayed for
  * everybody who had opened the sheet before. A stored width equal to the server's own is not a choice.
  */
-export function untouchedWidths(state: ReadonlyArray<{ colId: string; width?: number }>, columns: ReadonlyArray<Parameters<typeof openingWidth>[0] & { key: string }>): Array<{ colId: string; width: number }> {
+export function untouchedWidths(state: ReadonlyArray<{ colId: string; width?: number | null }>, columns: ReadonlyArray<Parameters<typeof openingWidth>[0] & { key: string }>): Array<{ colId: string; width: number }> {
   const byKey = new Map(columns.map(c => [c.key, c]))
   return state.flatMap(({ colId, width }) => {
     const column = byKey.get(colId)

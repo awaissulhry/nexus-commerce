@@ -85,7 +85,8 @@ describe('every caller that puts an absolute element before a legacy <Input>', (
 
   it('finds them (control: the Customers toolbar is one)', () => {
     // 13 until 2026-10-26, when the old Listings page (one of them) was removed with the legacy exit.
-    expect(sites.length).toBeGreaterThanOrEqual(12)
+    // 6 since 2026-12-24: more old pages take the design system's field. It only proves that the finder finds.
+    expect(sites.length).toBeGreaterThanOrEqual(2)
     expect(sites.some((s) => s.at.startsWith('app/customers/CustomersWorkspace.tsx:'))).toBe(true)
   })
 

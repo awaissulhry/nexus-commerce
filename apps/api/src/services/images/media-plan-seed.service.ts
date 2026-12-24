@@ -110,7 +110,7 @@ async function amazonToolLayers(rootId: string, ids: string[], assetFor: (url: s
     for (const listing of saved.filter(l => l.channelConnectionId === accountId)) {
       const workspace = await amazonMediaDestination({ productId: rootId, accountId, market: listing.marketplace, listingId: listing.id }).then(d => readAmazonMedia(d)).catch(() => null)
       if (!workspace) { report.push(`Amazon ${listing.marketplace}: its saved photos could not be read and were left out.`); continue }
-      const url = new Map(workspace.assets.map(a => [a.id, a.url])), skus = new Map<string, { photos: string[]; safety: string[] }>()
+      const url = new Map<string, string>(workspace.assets.map((a): [string, string] => [a.id, a.url])), skus = new Map<string, { photos: string[]; safety: string[] }>()
       for (const item of workspace.items.filter(i => ids.includes(i.productId))) {
         const slots = effectiveImageSlots(workspace.draft, item.id)
         const at = (code: string) => { const a = slots[code as keyof typeof slots]; return a && url.has(a.assetId) ? [assetFor(url.get(a.assetId)!)] : [] }

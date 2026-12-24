@@ -49,7 +49,8 @@ describe('RestorePoint mirrors the API', () => {
     const api = members(interfaceBody(SOURCE, 'RestorePoint'))
     expect(api.length).toBeGreaterThan(4)
     // Compile-time mirror, asserted at runtime against the source of truth.
-    const mine: Record<keyof RestorePoint, true> = {
+    // `actorName` is added by the route (product-studio.routes.ts), not by this service.
+    const mine: Record<Exclude<keyof RestorePoint, 'actorName'>, true> = {
       at: true, action: true, actor: true, fields: true, restorableFields: true,
       restorable: true, restoreVia: true, formula: true, layer: true,
     }

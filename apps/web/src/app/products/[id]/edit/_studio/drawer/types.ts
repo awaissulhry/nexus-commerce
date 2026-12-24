@@ -260,6 +260,8 @@ export interface StudioCellValue extends Omit<SheetCellValue, 'inherited'> {
   /** False when this cell must not be written yet — `writeBlockedReason` says why. */
   writable?: boolean
   writeBlockedReason?: string | null
+  /** The catalog rule that supplied the value; null for a value Nexus holds itself. */
+  mapped?: { supplyingRule?: { href?: string } } | null
 }
 
 export interface SheetRow {
@@ -267,6 +269,8 @@ export interface SheetRow {
   sku: string
   name: string | null
   parentId: string | null
+  /** The parent product's SKU, sent with a variation. */
+  parentSku?: string | null
   isParent: boolean
   status: string
   productType: string | null

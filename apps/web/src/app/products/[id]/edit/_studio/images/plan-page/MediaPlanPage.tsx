@@ -27,7 +27,7 @@ import { PhotoWindow } from './PhotoWindow'
 import { setPhotoPublish } from './photoPublish'
 import { PickPhotoWindow, type PickAsk } from './PickPhotoWindow'
 import { PlaceList, PlaceNote } from './PlaceList'
-import { placeNote } from './placeNote'
+import { placeNote, readsOnOpen } from './placeNote'
 import { placeId, placeLayouts, placeLines, saleRows, samePlace, viewOf, type PlaceLine, type PlaceRef } from './places'
 import { PublishWindow } from './PublishWindow'
 import { SamePhotoDialog } from './SamePhotoDialog'
@@ -55,6 +55,10 @@ type Win = 'upload' | 'publish' | 'compare' | 'bring' | 'scene' | 'nexus' | 'vid
 const WIDE = 1120, NARROW = 780
 /** One edit holds at most 50 steps (the server's limit). */
 const STEPS = 50
+
+/** Places this window read by itself already: once is enough, also after another tab. */
+const readOnce = new Set<string>()
+const LOOKS = 1500
 
 function useWidth(narrowScreen: boolean) {
   const ref = useRef<HTMLDivElement | null>(null)
@@ -187,6 +191,14 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const amazon = d?.channel === 'AMAZON' ? d : read.destinations.find(x => x.channel === 'AMAZON' && x.targetable && x.markets.length) ?? null
   const zip = useZip({ read, amazon, here: line.at, saved, say: actions.say, refuse: actions.refuse })
   const readNow = (where: PlaceLine) => void places.readAgain(where.at).catch((e: Error) => actions.refuse(e.message))
+  // Opened and never read: Nexus looks once what buyers see here. A failure stands on the page; it is not said twice.
+  const { readAgain } = places, opens = readsOnOpen(line, place), openId = `${rootId}|${line.id}`, openAt = useRef(line.at)
+  openAt.current = line.at
+  useEffect(() => {
+    if (!opens || readOnce.has(openId)) return
+    const timer = window.setTimeout(() => { readOnce.add(openId); void readAgain(openAt.current).catch(() => undefined) }, LOOKS)
+    return () => window.clearTimeout(timer)
+  }, [opens, openId, readAgain])
   const act = (what: 'zip' | 'publish' | 'read') => { if (what === 'publish') setWin('publish'); else if (what === 'read') readNow(line); else zip.open(line.at.market) }
 
   // ── Library ──
@@ -235,7 +247,7 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     const missed = answer.failed.length ? ` ${answer.failed.length} could not be read.` : '', brought = `${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library.` : 'Your library had all of them.'}${missed}`
     if (!use) { actions.say(brought); return }
     const now = placeLayouts(fresh, languagesOf).get(line.id)
-    if (now && place) await run(view, liveOps(fresh, now, place, url => answer.photos[url] ?? null), `Bring in the photos of ${line.title}`, `${line.title} has the photos that are on sale. ${brought}`)
+    if (now && place) await run(view, liveOps(now, place, url => answer.photos[url] ?? null), `Bring in the photos of ${line.title}`, `${line.title} has the photos that are on sale. ${brought}`)
   }
 
   // ── Keys and drops for the whole page ──

@@ -64,7 +64,7 @@ interface Cause { id: string; fix: ProblemFix; title: (said: Said) => string; te
 const list = (words: readonly string[]) => words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
 
 /** What kind of problem one entry is. Two entries with one `id` are one line on the page. */
-function causeOf(m: Missing, entry: ReadinessMatrixEntry): Cause {
+function causeOf(m: Missing): Cause {
   const label = fieldWords(m.label)
   if (LOCKED.test(m.reason)) return { id: 'locked', fix: 'none', fields: true, title: () => 'Amazon keeps some fields of a live listing',
     text: () => 'You can write them here as a draft, but Amazon does not take a change of them. This does not stop a publish of the other fields.' }
@@ -127,11 +127,11 @@ export function groupProblems(entries: readonly ReadinessMatrixEntry[], pageProd
   const listed = entries.filter(entry => !isNotListed(entry))
   const languagesOf = new Map<string, number>()
   for (const entry of listed) languagesOf.set(entry.coordinateKey, (languagesOf.get(entry.coordinateKey) ?? 0) + 1)
-  const emptyFields = new Set(listed.flatMap(entry => (entry.missing as Missing[]).filter(m => causeOf(m, entry).id.startsWith(EMPTY_CAUSE)).map(m => m.field)))
+  const emptyFields = new Set(listed.flatMap(entry => (entry.missing as Missing[]).filter(m => causeOf(m).id.startsWith(EMPTY_CAUSE)).map(m => m.field)))
   const byCause = new Map<string, Group>()
   for (const entry of listed) {
     for (const m of entry.missing as Missing[]) {
-      let cause = causeOf(m, entry)
+      let cause = causeOf(m)
       if (emptyFields.size > EMPTY_LINES && cause.id.startsWith(EMPTY_CAUSE)) cause = { id: EMPTY_CAUSE, fix: 'sheet', fields: true, title: s => `${s.fields} fields are empty`, text: () => 'The channels need them.' }
       const group = byCause.get(cause.id) ?? { cause, blocks: false, here: false, fields: new Set(), products: new Set(), languages: new Set(), attributes: new Set(), limits: new Map(), places: new Map() }
       // One way in per place; a fault about a language has one per language.

@@ -91,7 +91,7 @@ describe('"Bring in live photos"', () => {
   const row = (sku: string, photos: string[]): LiveRow => ({ row: `sku:${sku}`, label: sku, sku, productId: sku, value: sku.startsWith('bk') ? 'color:black' : 'color:yellow', error: null, slots: photos.map((url, i) => ({ slot: i ? `PT0${i}` : 'MAIN', url, match: 'DIFFERENT', words: '' })) })
   it('the place shows exactly what is on sale: the photos all colours end with become Common, a size that differs its own', () => {
     const live = [row('bk-m', ['b3', 'b1', 'care', 'spare']), row('bk-l', ['b3', 'b1', 'care', 'spare']), row('bk-xl', ['fit', 'care', 'spare']), row('yl-m', ['y2', 'care', 'spare']), row('yl-l', ['y2', 'care', 'spare']), row('yl-xl', ['y2', 'care', 'spare'])]
-    const place = testPlace({ key: AMAZON, rows: [], live }), ops = liveOps(read, at(read, ALL)!, place, photo)
+    const place = testPlace({ key: AMAZON, rows: [], live }), ops = liveOps(at(read, ALL)!, place, photo)
     const after = board(applyLocal(read, viewOf(ALL), ops), ALL)
     expect(after.common.tiles.map(t => t.shown)).toEqual(['care', 'spare'])
     expect(after.values.map(show)).toEqual(['MAIN=b3 1=b1 2=care* 3=spare*', 'MAIN=y2 1=care* 2=spare*'])
@@ -100,6 +100,6 @@ describe('"Bring in live photos"', () => {
   it('eBay: the gallery is Common, each colour its row; a row that could not be read is left alone', () => {
     const ebay = (id: string, photos: string[], error: string | null = null): LiveRow => ({ row: id, label: id, value: null, error, slots: photos.map((url, i) => ({ slot: String(i + 1), url, match: 'SAME', words: '' })) })
     const place = testPlace({ key: EBAY, rows: [], live: [ebay('common', ['b1']), ebay('value:color:black', ['b2', 'b1']), ebay('value:color:yellow', [], 'no answer')] })
-    expect(liveOps(read, at(read, { key: EBAY, market: null })!, place, photo)).toEqual([{ op: 'replace', set: 'common', assetIds: ['b1'] }, { op: 'replace', set: 'value:color:black', assetIds: ['b2', 'b1'] }])
+    expect(liveOps(at(read, { key: EBAY, market: null })!, place, photo)).toEqual([{ op: 'replace', set: 'common', assetIds: ['b1'] }, { op: 'replace', set: 'value:color:black', assetIds: ['b2', 'b1'] }])
   })
 })

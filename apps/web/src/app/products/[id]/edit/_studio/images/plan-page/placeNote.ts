@@ -13,6 +13,15 @@ export interface PlaceNote {
 const country = (market: string) => { const code = market === 'UK' ? 'GB' : market; try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? market } catch { return market } }
 export const zipTip = (market: string) => `Make the ZIP here. In Seller Central open Image Manager → Country-Specific Upload, pick ${country(market)} and add the ZIP. Amazon gives Nexus no other way for one market.`
 
+/**
+ * A place nobody read yet is read once when it stands open (design: "Read on open", not all the time). Never for a draft, for
+ * Etsy, or where this business does not work with the channel now: there the person presses "Read now".
+ */
+export function readsOnOpen(line: PlaceLine, place: PlaceRead | null): boolean {
+  const said = line.summary
+  return !!line.d?.targetable && line.d.accountActive && line.channel !== 'ETSY' && line.state?.tone !== 'draft' && place?.live.state === 'NEVER' && !!said && (said.canSend || (!!line.at.market && said.ownPhotos))
+}
+
 export function placeNote(line: PlaceLine, place: PlaceRead | null, failure: string | null = null): PlaceNote {
   const none: PlaceNote = { pill: null, strong: null, text: '', tip: null, act: null }
   if (!line.d) return { ...none, text: 'Every place shows these photos. A place can have its own.' }

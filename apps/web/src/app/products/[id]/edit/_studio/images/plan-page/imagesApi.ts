@@ -34,6 +34,13 @@ export const openUploads = async (id: string) => (await must(apiGet<{ uploads: U
 export const closeUploads = (id: string, ids: string[]) => must(apiSend<{ closed: number }>(at(id, 'uploads/close'), 'POST', { ids }))
 
 export class UploadBroke extends Error {}
+/** What the upload answers: the record of the file (also a refused one, 422, which says why), or an error without a record. */
+type UploadReply = { kind: 'record'; record: UploadAnswer } | { kind: 'error'; message: string | null }
+function uploadReply(text: string): UploadReply {
+  let body: Partial<UploadAnswer> & { error?: string } = {}
+  try { body = (JSON.parse(text) ?? {}) as typeof body } catch { /* a proxy's page */ }
+  return body.id && body.state ? { kind: 'record', record: body as UploadAnswer } : { kind: 'error', message: body.error ?? body.message ?? null }
+}
 /** One file, with how much of it has left (0–1). A lost line is `UploadBroke`: the same id sends it again. */
 export function sendFile(productId: string, input: { uploadId: string; file: File; force?: boolean; target?: UploadTarget | null }, onProgress: (part: number) => void): Promise<UploadAnswer> {
   const query = new URLSearchParams({ uploadId: input.uploadId, ...(input.force ? { force: 'true' } : {}), ...(input.target ? { target: JSON.stringify(input.target) } : {}) })
@@ -46,11 +53,10 @@ export function sendFile(productId: string, input: { uploadId: string; file: Fil
     request.onerror = () => reject(new UploadBroke('The connection broke.'))
     request.ontimeout = () => reject(new UploadBroke('The server did not answer.'))
     request.onload = () => {
-      let answer: (Partial<UploadAnswer> & { error?: string; message?: string | null }) | null = null
-      try { answer = JSON.parse(request.responseText) as typeof answer } catch { /* a proxy's page */ }
-      if (answer?.state && answer.id) resolve(answer as UploadAnswer)
-      else if (request.status === 502 || request.status === 503 || request.status === 504 || request.status === 0) reject(new UploadBroke('The server did not answer.'))
-      else reject(new Error(answer?.error ?? answer?.message ?? `The file was not taken (${request.status}).`))
+      const reply = uploadReply(request.responseText)
+      if (reply.kind === 'record') resolve(reply.record)
+      else if ([0, 502, 503, 504].includes(request.status)) reject(new UploadBroke('The server did not answer.'))
+      else reject(new Error(reply.message ?? `The file was not taken (${request.status}).`))
     }
     request.send(body)
   })

@@ -137,25 +137,18 @@
 }
 
 /* "Ask AI": the chrome's own field colours, as the search beside it. A 44 px icon on a phone. */
-.nds-topbar-askai {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--nds-space-6);
+.nds-topbar .nds-topbar-askai {
   height: 32px;
-  padding: 0 var(--nds-space-12);
-  border: 1px solid var(--nds-topbar-field-border);
+  border-color: var(--nds-topbar-field-border);
   border-radius: var(--nds-radius-lg);
   background: var(--nds-topbar-field-bg);
   color: var(--nds-topbar-field-fg);
-  font: inherit;
-  font-size: var(--nds-font-size-base);
-  font-weight: 600;
 }
-.nds-topbar-askai:hover { border-color: var(--nds-chrome-fg-strong); }
-.nds-topbar-askai:focus-visible { outline: 2px solid var(--nds-chrome-fg-strong); outline-offset: 2px; }
+.nds-topbar .nds-topbar-askai:hover { border-color: var(--nds-chrome-fg-strong); }
+.nds-topbar .nds-topbar-askai:focus-visible { outline: 2px solid var(--nds-chrome-fg-strong); outline-offset: 2px; }
 @media (max-width: 719px) {
-  .nds-topbar-askai { width: 44px; height: 44px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
-  .nds-topbar-askai > span { display: none; }
+  .nds-topbar .nds-topbar-askai { width: 44px; height: 44px; padding: 0; justify-content: center; border-color: transparent; background: transparent; }
+  .nds-topbar-askai-word { display: none; }
 }
 
 /*

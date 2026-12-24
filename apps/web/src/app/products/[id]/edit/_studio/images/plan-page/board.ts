@@ -242,7 +242,7 @@ export function holds(read: MediaRead, at: PlaceRef, ref: MediaSetRef, id: strin
  * live address. Amazon keeps a list per SKU: what every colour shows at its end becomes Common, a colour whose sizes agree
  * becomes the colour's row, and a size that differs gets photos of its own.
  */
-export function liveOps(read: MediaRead, at: PlaceLayout, place: PlaceRead, photoOf: (url: string) => string | null): MediaOp[] {
+export function liveOps(at: PlaceLayout, place: PlaceRead, photoOf: (url: string) => string | null): MediaOp[] {
   const list = (row: PlaceRead['live']['rows'][number]) => [...new Set(row.slots.filter(s => s.url && s.slot !== 'SWCH' && s.slot !== 'Variant').flatMap(s => photoOf(s.url!) ?? []))]
   const rows = place.live.rows.filter(r => !r.error)
   const ops: MediaOp[] = [], replace = (set: MediaSetRef, assetIds: string[]) => ops.push({ op: 'replace', set, assetIds })

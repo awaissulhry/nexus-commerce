@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { ARCHIVE_LIMITS, archiveKindHint, archiveKindLabel, busyLabel, archivePreviewSchema, archiveSummary, countryName, filesByAsin, languageName, type ArchivePreview } from './archiveModel'
+import { aboutBytes, ARCHIVE_LIMITS, archiveKindHint, archiveKindLabel, busyLabel, archivePreviewSchema, archiveSummary, countryName, filesByAsin, filesInWords, languageName, shrunk, type ArchivePreview } from './archiveModel'
 
 const file = (asin: string, slot: string, skus: string[], photo = slot.toLowerCase()) => ({ name: `${asin}.${slot}.jpg`, asin, slot, skus, assetId: `a-${photo}`, photo })
 const preview = (extra: Partial<ArchivePreview> = {}): ArchivePreview => ({ market: 'DE', kind: 'slots', language: 'de', apiLanguage: 'it', apiMarket: 'IT', digest: 'a'.repeat(64),
@@ -55,5 +55,15 @@ describe('Amazon ZIP window (P4d)', () => {
   it('refuses a preview answer without a digest (the download is bound to it)', () => {
     expect(archivePreviewSchema.safeParse({ ...preview(), digest: 'short' }).success).toBe(false)
     expect(archivePreviewSchema.safeParse(preview()).success).toBe(true)
+  })
+  it('says "about" until every photo is made, and names only the photos that become smaller', () => {
+    const size = (bytes: number, exact: boolean) => ({ bytes, exact, ready: 1, photos: 1, files: 1, limitBytes: 1_073_741_824, photoLimitBytes: 10_485_760 })
+    expect([aboutBytes([size(50e6, false), size(10e6, true)]), aboutBytes([size(50e6, true)])]).toEqual(['about 60 MB', '50 MB'])
+    const photo = (assetId: string, bytes: number, asIs: boolean) => ({ assetId, photo: assetId, files: 1, slots: ['MAIN'], state: 'READY' as const, asIs, error: null, source: { bytes, width: 5400, height: 5400 }, bytes: 900_000, width: 2500, height: 2500 })
+    expect(shrunk(preview({ size: size(1, true), photos: [photo('big', 12e6, false), photo('small', 1e6, false), photo('good', 9e6, true)] })).map(p => p.assetId)).toEqual(['big'])
+  })
+  it('tells how the files come together', () => {
+    const files = ['M', 'L'].flatMap(z => [file(`B0NERO${z}`, 'MAIN', [`NERO-${z}`]), file(`B0NERO${z}`, 'PT01', [`NERO-${z}`]), file(`B0GIAL${z}`, 'MAIN', [`GIALLO-${z}`])])
+    expect(filesInWords(files, sku => sku.startsWith('NERO') ? 'Nero' : 'Giallo', n => `size${n === 1 ? '' : 's'}`)).toBe('Nero 2 × 2 sizes, Giallo 1 × 2 sizes')
   })
 })

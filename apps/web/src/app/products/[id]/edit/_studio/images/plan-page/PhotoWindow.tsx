@@ -77,9 +77,9 @@ export function PhotoWindow(props: PhotoWindowProps) {
   const copies = (photo.copies ?? []).filter(c => !photo.merged?.some(m => m.id === c)).length, told = versionWords(read, photo, uses)
 
   return <Modal open onClose={onClose} size="xxl" title={title} subtitle={[file, video ? null : pixelWords(photo), sizeWords(photo.fileSize), addedWords(photo.createdAt)].filter(Boolean).join(' · ')} footer={<>
-    <Button touch={phone} variant="danger-outline" heldReason={held} onClick={() => props.onDelete(photo)}><Trash2 size={15} aria-hidden />Delete</Button>
+    <Button touch={phone} variant="danger-outline" aria-label={phone ? 'Delete' : undefined} heldReason={held} onClick={() => props.onDelete(photo)}><Trash2 size={15} aria-hidden />{!phone && 'Delete'}</Button>
     <span className={w.footText}>Changes reach buyers only when you publish.</span>
-    <Button touch={phone} variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer"><Download size={15} aria-hidden />Download</a></Button>
+    <Button touch={phone} variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer" aria-label={phone ? 'Download' : undefined}><Download size={15} aria-hidden />{!phone && 'Download'}</a></Button>
     <Button touch={phone} variant="primary" heldReason={held} onClick={() => props.onReplace(photo)}><ArrowLeftRight size={15} aria-hidden />Replace everywhere</Button>
   </>}>
     <div className={w.photo} onKeyDown={onKeyDown}>

@@ -580,7 +580,6 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   )
 
   const stats = listMeta?.stats
-  const loading = listMeta == null && listError == null
   const totalCount = listMeta?.total ?? null
 
   /** How many products lie in Deleted; null until it is read (the chip then shows no number). */
@@ -1788,7 +1787,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
 }
 
 /** A full-width row: the strip under an open family, or on a phone the product as a card. */
-function FullWidthRow(p: ICellRendererParams & { verbs: RowActionDeps; canExpand: (row: ProductRow) => boolean; flat: boolean }) {
+function FullWidthRow(p: ICellRendererParams & { verbs: RowActionDeps; activeChannels: readonly string[]; canExpand: (row: ProductRow) => boolean; flat: boolean }) {
   return isFamilyFooter(p.data) ? <FamilyFooter {...(p as ICellRendererParams<FamilyFooterRow>)} /> : <ProductCard {...p} />
 }
 

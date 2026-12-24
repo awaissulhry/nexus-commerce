@@ -10,6 +10,7 @@ export type {
   RefundAttempt,
   CreditNoteRow,
   RefundRow,
+  ReturnMoney,
   ReturnRow,
   RefundDeadlineView,
   ReturnWindowView,

@@ -55,7 +55,7 @@ export function familyChips(rows: ReadonlyArray<{ chips: readonly ReadinessChip[
     const known = byKey.get(chip.destinationKey)
     if (!known) { byKey.set(chip.destinationKey, chip); continue }
     const a = known.live, b = chip.live
-    const live: ReadinessLiveSummary | null = !a || !b ? a ?? b : {
+    const live: ReadinessLiveSummary | null = !a || !b ? a ?? b ?? null : {
       ...a, state: a.state === b.state ? a.state : 'mixed',
       listed: sum(a, b, 'listed'), notListed: sum(a, b, 'notListed'), channelErrorCount: sum(a, b, 'channelErrorCount'),
       suppressedCount: sum(a, b, 'suppressedCount'), outOfSyncCount: sum(a, b, 'outOfSyncCount'), syncFailedCount: sum(a, b, 'syncFailedCount'),

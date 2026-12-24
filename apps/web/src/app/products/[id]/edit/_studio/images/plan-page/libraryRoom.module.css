@@ -10,7 +10,7 @@
 .room[data-narrow] :is(.find, .bar) button::after { content: ''; position: absolute; top: 50%; left: 50%; width: 100%; min-width: 44px; height: 100%; min-height: 44px; transform: translate(-50%, -50%); }
 .room[data-narrow] .grid label::after { content: ''; position: absolute; top: -4px; left: -4px; width: 44px; height: 44px; }
 .find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-8); margin-bottom: var(--nds-space-10); font-size: var(--nds-font-size-sm); }
-.search { flex: 1 1 200px; min-width: 0; }
+.search { display: grid; flex: 1 1 200px; min-width: 0; }
 .bar { position: sticky; top: calc(var(--nds-space-10) * -1); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin-bottom: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-10); border: 1px solid var(--nds-primary); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); font-size: var(--nds-font-size-base); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--nds-space-14) var(--nds-space-10); margin: 0; padding: 0; list-style: none; }
 .none { margin: var(--nds-space-24) 0; color: var(--nds-text-2); }

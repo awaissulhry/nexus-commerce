@@ -21,7 +21,7 @@
 /* ── places ── */
 .places { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--nds-border-subtle); background: var(--nds-surface-sunken); }
 .paneHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-6); }
-.paneHead h2, .placeHead h2 { margin: 0; font-size: var(--nds-font-size-md-minus); font-weight: 650; color: var(--nds-text-strong); white-space: nowrap; }
+.paneHead h2, .placeHead h2 { flex: none; margin: 0; font-size: var(--nds-font-size-md-minus); font-weight: 650; color: var(--nds-text-strong); white-space: nowrap; }
 .paneHead > span { font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); white-space: nowrap; }
 .placeList { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--nds-space-6) var(--nds-space-8); }
 .placeGroup { overflow: hidden; padding: var(--nds-space-8) var(--nds-space-6) var(--nds-space-2); font-size: var(--nds-font-size-xs); font-weight: 650; letter-spacing: .04em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; color: var(--nds-text-3); }
@@ -47,7 +47,7 @@
 
 .middle { position: relative; display: flex; flex-direction: column; min-width: 0; overflow-x: hidden; overflow-y: auto; }
 .placeHead { display: flex; align-items: center; gap: var(--nds-space-10); min-height: 42px; padding: var(--nds-space-6) var(--nds-space-12) var(--nds-space-2) var(--nds-space-16); }
-.placeHead h2 { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.placeHead h2 { overflow: hidden; min-width: 0; max-width: 45%; text-overflow: ellipsis; }
 .note { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); margin: 0 0 0 auto; min-width: 0; font-size: var(--nds-font-size-sm); color: var(--nds-text-2); }
 .note > * { flex: none; }
 .note > .noteText { flex: 0 1 auto; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.3; }
@@ -168,7 +168,7 @@
 .libShot .lang { right: 3px; left: auto; }
 .lib:hover .libShot { border-color: var(--nds-primary); }
 .lib[data-on] .libShot { border: 2px solid var(--nds-primary); }
-.libTick { position: absolute; top: 4px; left: 4px; display: grid; }
+.libTick { position: absolute; top: 4px; left: 4px; display: grid; border-radius: var(--nds-radius-sm); background: var(--nds-surface); }
 .libName { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text); }
 .libUse { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--nds-text-3); }
 .libUse[data-none] { color: var(--nds-amber-text); }

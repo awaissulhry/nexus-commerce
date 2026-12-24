@@ -43,6 +43,7 @@ import { ASK_AI_MARK, OPEN_COPILOT_EVENT, copilotOnPage } from '@/components/cop
 import { useTheme } from '@/lib/theme/use-theme'
 import NotificationsBell from '@/components/NotificationsBell'
 import { ToolbarButton, SearchTrigger } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
 import { ProfileSwitcher } from './ProfileSwitcher'
 
 function openCommandPalette() {
@@ -114,10 +115,10 @@ export function AppTopBar() {
         <ProfileSwitcher />
         {/* Until 2026-12-24 "Ask AI" floated over the bottom right corner and covered the last row's buttons. */}
         {copilotOnPage(pathname) && (
-          <button type="button" {...{ [ASK_AI_MARK]: '' }} aria-label="Ask AI" className="nds-topbar-askai"
+          <Button {...{ [ASK_AI_MARK]: '' }} aria-label="Ask AI" className="nds-topbar-askai"
             onClick={() => window.dispatchEvent(new CustomEvent(OPEN_COPILOT_EVENT))}>
-            <Sparkles size={15} aria-hidden /><span>Ask AI</span>
-          </button>
+            <Sparkles size={15} aria-hidden /><span className="nds-topbar-askai-word">Ask AI</span>
+          </Button>
         )}
         <span className="nds-tdivider" aria-hidden="true" />
         <ToolbarButton icon={<ThemeIcon size={16} />} label={themeLabel} onClick={cycleTheme} />
