@@ -219,6 +219,8 @@ describe('a REJECTED Shopify webhook is recorded too', () => {
     expect(res.statusCode).toBe(401)
     // The old path returned 401 and wrote nothing, so a forged webhook and one that
     // never arrived were indistinguishable afterwards.
+    // One line in the business of the shop it claims, so that Channels can say it there, and the one of the platform.
+    expect(recorded.shift()).toMatchObject({ connectionId: 'conn-1', signatureOk: false, lastError: 'Wrong signature', payload: {}, rawBody: null })
     expect(recorded).toHaveLength(1)
     expect(recorded[0].signatureOk).toBe(false)
     expect(recorded[0].status).toBe('failed')
@@ -322,12 +324,13 @@ describe('when the ledger or the routing is unavailable', () => {
     await app.close()
   })
 
-  it('a shop that is not connected: answered 200, and nothing is written', async () => {
+  it('a shop that is not connected: nothing is written, and Shopify is asked to send it again', async () => {
     shop = 'refused'
     const app = await buildApp()
     const res = await app.inject({ method: 'POST', url: PATH, headers: headers(), payload: BODY })
-    // Verified, so it is genuinely Shopify's, but of a shop nobody here has. Anything but 200 is sent again for hours.
-    expect([res.statusCode, res.json()]).toEqual([200, { success: true, ignored: 'shop_not_connected' }])
+    // Verified, so it is genuinely Shopify's. It may be a connected shop with a new name, which the next check of the
+    // sign-in learns: a 200 would lose the message for good.
+    expect(res.statusCode).toBe(503)
     expect([recorded, handled]).toEqual([[], []])
     await app.close()
   })

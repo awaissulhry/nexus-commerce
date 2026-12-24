@@ -63,13 +63,24 @@ export async function shopifyOrderImportStatus(accountId: string): Promise<Shopi
   return { accountId, switchOn: shopifyOrderIngestEnabled(), since: start ? start.since.toISOString() : null, by: start?.by ?? null }
 }
 
-/** Record the start date once (kept on every later run) and register the order webhooks. */
-export async function startShopifyOrderImport(accountId: string, by: string | null): Promise<ShopifyOrderImportStart> {
+/**
+ * Record the start date once (kept on every later run) and register the order webhooks. `earlier`: the start date this shop had in
+ * this business before it was disconnected, as the person saw it (services/shopify/order-reading.ts); refused when it is another one now.
+ */
+export async function startShopifyOrderImport(accountId: string, by: string | null, earlier?: string): Promise<ShopifyOrderImportStart> {
   if (!shopifyOrderIngestEnabled()) {
     throw new ShopifyOrderImportError(SHOPIFY_WEBHOOKS_OFF_CODE, `Shopify order import is switched off on this server (${SHOPIFY_ORDER_INGEST_FLAG} is not 1). Nothing was recorded and nothing was registered with Shopify.`, 409)
   }
   await shopifyAccount(accountId)
+  let taken = false
+  if (earlier !== undefined) {
+    const { orderReading, takeEarlierStart } = await import('./order-reading.js')
+    const known = (await orderReading(accountId))?.earlier?.since
+    if (!known || known !== earlier) throw new ShopifyOrderImportError('EARLIER_START_CHANGED', 'The earlier start date is not the one you saw. Look again, then press. Nothing was recorded.', 409)
+    taken = await takeEarlierStart(accountId, new Date(known), by)
+  }
+  // With an earlier date in place this only reads it back.
   const start = await recordShopifyOrderIngestStart(accountId, by)
   const registration = await ensureShopifyWebhookSubscriptions(accountId)
-  return { accountId, switchOn: true, since: start.since.toISOString(), by: start.by, newlyStarted: start.newlyStarted, registration }
+  return { accountId, switchOn: true, since: start.since.toISOString(), by: start.by, newlyStarted: start.newlyStarted || taken, registration }
 }

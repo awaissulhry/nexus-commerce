@@ -4,7 +4,7 @@ import { CASE_COPY } from '@nexus/shared/stock-cases'
 
 import {
   availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns,
-  keepCasesOf, keepRefusedEdits, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
+  undoOf, keepCasesOf, keepRefusedEdits, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type MatrixModel,
 } from './inventoryEditor.logic'
 import { concernsEditor } from './useInventoryEditor'
@@ -55,6 +55,16 @@ describe('pending edits sit over the server numbers', () => {
     expect(changesOf(p)).toEqual([{ productId: 'p1', locationId: 'it', value: 16, expected: 10 }])
     // Back to the base clears the edit, even though the server moved.
     expect(withEdit(p, reread.rows[0], 'it', 10).size).toBe(0)
+  })
+  it('🔴 the Undo of an Apply: only what was saved, back to the number of before, and never over a count that moved since', () => {
+    const changes = [
+      { productId: 'p1', locationId: 'it', value: 15, expected: 10 }, { productId: 'p2', locationId: 'it', value: 1, expected: 3 },
+      { productId: 'p1', locationId: 'x', value: 7, expected: 7 }, { productId: 'p2', locationId: 'y', cases: [{ unitsPerCase: 6, cases: 2 }] },
+    ]
+    const results = [{ productId: 'p1', locationId: 'it', ok: true }, { productId: 'p2', locationId: 'it', ok: false }, { productId: 'p1', locationId: 'x', ok: true, noop: true }, { productId: 'p2', locationId: 'y', ok: true }]
+    // `expected` = what this Apply wrote: a sale since then makes the server refuse the cell, by name.
+    expect(undoOf(changes, results, () => 5)).toEqual([{ productId: 'p1', locationId: 'it', value: 10, expected: 15 }, { productId: 'p2', locationId: 'y', cases: [{ unitsPerCase: 6, cases: 5 }] }])
+    expect(undoOf(changes, results.map((r) => ({ ...r, ok: false })), () => 5)).toEqual([])
   })
   it('after Apply: confirmed cells clear; a STALE_ON_HAND refusal keeps the value on the current number; other refusals keep the cell as it was', () => {
     let p = withEdit(new Map(), model().rows[0], 'it', 15)
@@ -324,6 +334,14 @@ describe('the count a person types in the stock window', () => {
     expect([farFrom(11, 12), farFrom(11, 11), farFrom(0, 500), farFrom(0, 0)]).toEqual([null, null, null, null])
   })
   // The browser's number box dropped what it did not expect: "1.200" was 100 pieces, "12,5" was 125 and "abc" was 0 (2026-12-24).
+  it('🔴 Redo brings the number back: the grid reads a cell again inside the same edit, before React draws', () => {
+    // The grid keeps for Redo what the cell says right after its setter. Read from the last draw, that was the OLD number.
+    const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')
+    for (const [renewed, told] of [['pendingRef.current = withEdit(', "onEdit(p.data, loc.locationId, n, 'onhand')"], ['pendingCasesRef.current = withCasesEdit(', "onEdit(p.data, loc.locationId, n, 'cases', units)"]]) {
+      expect(code.indexOf(renewed), renewed).toBeGreaterThan(0)
+      expect(code.indexOf(renewed)).toBeLessThan(code.indexOf(told))
+    }
+  })
   it('🔴 the cells are text boxes: what was typed reaches the reader as it was typed', () => {
     const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')
     expect(code).not.toMatch(/cellEditor: 'agNumberCellEditor'/)

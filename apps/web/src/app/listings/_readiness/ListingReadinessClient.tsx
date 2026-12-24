@@ -48,12 +48,13 @@ import { AlertTriangle, ChevronDown, Download, History, MoreHorizontal, Search, 
 import { READINESS_DESTINATION_SORTS, READINESS_EXPORT_MAX_ROWS, type ReadinessDestination, type ReadinessFamiliesPage } from '@nexus/shared/listing-readiness'
 import type { GridFilterModel } from '@nexus/shared/products-grid'
 
+import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { WORKSPACES_ENABLED, browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { getBackendUrl } from '@/lib/backend-url'
 import { usePageKeys } from '@/lib/page-keys'
-import { readFailure, readTime } from '@/components/no-answer/noAnswerWords'
+import { isSilence, readFailure, readTime } from '@/components/no-answer/noAnswerWords'
 import { useInvalidationChannel, type InvalidationEvent, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
@@ -70,7 +71,6 @@ import {
   GridSheet,
   GridSheetFooter,
   GridViewsMenu,
-  LoadedRowsSelectionHeader,
   NexusGrid,
   columnStateToPrefs,
   gridGeometry,
@@ -157,6 +157,7 @@ import {
   sortableColumns,
   type PageScope,
   type SortEntry,
+  searchWords,
 } from './listingColumns'
 import {
   CHANNEL_STATE_OPTIONS,
@@ -484,7 +485,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
 
   // ── What the last top-level answer said ───────────────────────
   const [top, setTop] = useState<ReadinessTopLevel | null>(null)
-  const [listError, setListError] = useState<{ message: string; kept: boolean } | null>(null)
+  const [listError, setListError] = useState<{ message: string; kept: boolean; before: boolean } | null>(null)
   /** When the rows on the screen were read. */
   const [readAt, setReadAt] = useState<number | null>(null)
   const phone = useNarrow()
@@ -523,8 +524,8 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
           setReadAt(Date.now())
           setUpdating(false)
         },
-        onError: (message, kept) => {
-          setListError({ message, kept })
+        onError: (message, kept, before) => {
+          setListError({ message, kept, before })
           setUpdating(false)
         },
       }),
@@ -870,7 +871,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     }),
     [],
   )
-  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader }), [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: PageRowsSelectionHeader }), [])
   /** Right-click a row: its ⋯ menu (on the chip under the pointer), then AG's own items (copy, export) below a rule. */
   const getContextMenuItems = useCallback((p: GetContextMenuItemsParams<ReadinessGridRow>) => {
     const defaults = (p.defaultItems ?? []) as (DefaultMenuItem | AgMenuItemDef<ReadinessGridRow>)[]
@@ -1154,8 +1155,8 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
         touch={phone}
         leadingIcon={<Search size={13} aria-hidden />}
         // With the live layer the search also finds channel ids, and many SKUs pasted at once.
-        placeholder={liveShown ? 'SKU, name, ASIN, Item ID…' : 'SKU or name'}
-        aria-label={liveShown ? 'Search SKU, name, ASIN or Item ID' : 'Search SKU or name'}
+        placeholder={searchWords(liveShown, lock?.channel).placeholder}
+        aria-label={searchWords(liveShown, lock?.channel).label}
         value={searchDraft}
         onChange={(e) => { searchDirty.current = true; setSearchDraft(e.target.value) }}
       />
@@ -1223,8 +1224,8 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
       {listError?.kept ? (
         // The old rows stay; the strip says what failed, since when they are old, and asks again.
         <span className={styles.footError} role="alert">
-          <AlertTriangle size={13} aria-hidden /> {readFailure(listError.message).strip} These rows are from {readTime(readAt)}.
-          <Button size="xs" onClick={refetch}>Try again</Button>
+          <AlertTriangle size={13} aria-hidden /> {phone ? null : `${readFailure(listError.message).strip} `}{phone ? 'Rows' : 'These rows are'} from {listError.before ? 'before your change' : readTime(readAt)}{phone ? '' : '.'}
+          {!(phone && isSilence(listError.message)) && <Button size="xs" onClick={refetch}>Try again</Button>}
         </span>
       ) : problemsShown ? <span><b>{problemsCount.shown}</b> {problemsCount.unit}</span> : count}
       {!phone && !listError?.kept && <span className={styles.footNote} title={note}>{shortNote}</span>}
@@ -1260,7 +1261,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
           {/* The grid, the DS Thumbnail and the cells follow this one density. */}
           <GridDensityProvider value={density}>
             {/* Live layer step 7: in the Problems view the Products grid stays mounted, off stage. */}
-            <div className={problemsShown ? problemsStyles.offstage : sheetStyles.body} aria-hidden={problemsShown || undefined}>
+            <div className={problemsShown ? problemsStyles.offstage : `${sheetStyles.body} ${listError?.before ? styles.rowsBefore : ''}`} aria-hidden={problemsShown || undefined}>
               <NexusGrid<ReadinessGridRow>
                 className={sheetStyles.cards}
                 fill

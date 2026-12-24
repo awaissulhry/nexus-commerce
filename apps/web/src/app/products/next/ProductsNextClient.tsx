@@ -16,9 +16,10 @@ import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printe
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { readFailure, readTime } from '@/components/no-answer/noAnswerWords'
+import { isSilence, readFailure, readTime } from '@/components/no-answer/noAnswerWords'
 import { usePageKeys } from '@/lib/page-keys'
 import { useTypedRange } from '@/lib/typed-range'
+import { PageRowsSelectionHeader } from '@/app/_shared/page-selection/PageRowsSelectionHeader'
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
@@ -44,7 +45,7 @@ import { eur0 } from '@/design-system/lib'
 // product owns around it: the theme and defaults (NexusGrid), the server contract
 // (productsServerContract), the Customise bridge (columnPrefs) and state persistence
 // (useGridViews). Nothing else.
-import { LoadedRowsSelectionHeader, NexusGrid, type ColDef, type GridApi, type GridReadyEvent, type GridState, type ICellRendererParams } from '@/design-system/grid'
+import { NexusGrid, type ColDef, type GridApi, type GridReadyEvent, type GridState, type ICellRendererParams } from '@/design-system/grid'
 import { createProductsDatasource, isFamilyFooter, type FamilyFooterRow, type ProductsDatasource, type ProductsListStats } from '@/app/products/next/productsDatasource'
 import { gridFilterDef } from '@/design-system/grid/filters/gridFilters'
 import {
@@ -385,7 +386,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     salesUnattributed: Array<{ channel: string; orders: number; units: number; revenueCents: number }> | null
   } | null>(null)
   /** The last read failed. `kept`: the rows of the last good answer are still on screen. */
-  const [listError, setListError] = useState<{ message: string; kept: boolean } | null>(null)
+  const [listError, setListError] = useState<{ message: string; kept: boolean; before?: boolean } | null>(null)
   const [readAt, setReadAt] = useState<number | null>(null)
   const [reading, setReading] = useState(false)
   /** The rows on screen belong to the question before this one: they stand paler until the new ones are read. */
@@ -854,7 +855,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
           setListMeta((prev) => ({ total, stats: stats && { ...stats, missing: stats.missing ?? prev?.stats?.missing }, salesUnattributed: response.salesUnattributed ?? null }))
         },
         onUnsupported: (items) => setUnsupported((prev) => (prev.join('|') === items.join('|') ? prev : items)),
-        onError: (message, kept) => { setListError({ message, kept }); setReading(false); setOldRows(false) },
+        onError: (message, kept, before) => { setListError({ message, kept, before }); setReading(false); setOldRows(before) },
       }),
     [],
   )
@@ -1408,7 +1409,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     [],
   )
   // The DS grid's checkbox column measures 43px; AG's default is 50.
-  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader }), [])
+  const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: PageRowsSelectionHeader }), [])
   const columnDialog = useMemo(() => ({ customise: openCustomize, reset: resetColumns }), [openCustomize, resetColumns])
   // AG's own words for the aggregate submenu; the operator sees what it does.
   const localeText = useMemo(() => ({ valueAggregation: 'Total on group rows' }), [])
@@ -1655,8 +1656,8 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       {listError?.kept ? (
         // The old rows stay; the strip says what failed, since when they are old, and asks again.
         <span className={styles.footError} role="alert">
-          <AlertTriangle size={13} aria-hidden /> {readFailure(listError.message).strip} These rows are from {readTime(readAt)}.
-          <Button size="xs" onClick={refetch}>Try again</Button>
+          <AlertTriangle size={13} aria-hidden /> {phone ? null : `${readFailure(listError.message).strip} `}{phone ? 'Rows' : 'These rows are'} from {listError.before ? 'before your change' : readTime(readAt)}{phone ? '' : '.'}
+          {!(phone && isSilence(listError.message)) && <Button size="xs" onClick={refetch}>Try again</Button>}
         </span>
       ) : (
         <>

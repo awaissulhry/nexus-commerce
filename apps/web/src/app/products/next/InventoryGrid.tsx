@@ -32,7 +32,7 @@ import { gridDensity, gridGeometry } from '@/design-system/tokens/grid'
 import type { DensityMode } from './density'
 import {
   availableOf, casesFailKey, casesOf, CASES_EDITOR_COPY, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns, onHandOf, pendingKey, rowSyncStatus,
-  rowTotalAvailable, stockLevelOf, totalsOf,
+  rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type LevelCell, type MatrixModel, type MatrixRow, type PendingCases, type PendingEdits,
 } from './inventoryEditor.logic'
 
@@ -197,6 +197,8 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
           if (!p.data || isTotals(p.data)) return false
           const n = countOf(p.newValue)
           if (n === null) { onRefused(countProblem(String(p.newValue ?? '')) ?? NOT_A_COUNT); return false }
+          // The grid reads the cell again before React draws, and keeps that number for Redo.
+          pendingRef.current = withEdit(pendingRef.current, p.data, loc.locationId, n)
           onEdit(p.data, loc.locationId, n, 'onhand')
           return true
         },
@@ -246,6 +248,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
             if (!has(p.data)) return false
             const n = countOf(p.newValue)
             if (n === null) { onRefused(countProblem(String(p.newValue ?? '')) ?? NOT_A_COUNT); return false }
+            pendingCasesRef.current = withCasesEdit(pendingCasesRef.current, p.data, loc.locationId, units, n, pendingRef.current)
             onEdit(p.data, loc.locationId, n, 'cases', units)
             return true
           },

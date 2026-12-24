@@ -8,7 +8,6 @@ import { withWorkspace, WorkspaceError, type WorkspaceContext } from './workspac
 import { withAuthenticatedUser, personalSettingsRoute } from './auth/identity-context.js'
 import { verifyCsrf } from './auth/csrf.js'
 import { verifyApiKey } from './api-key-auth.js'
-import { LEGACY_WORKSPACE_ID } from './workspace-context.js'
 import { publicTokenWorkspace } from './workspace-public-links.js'
 import { apiKeyPermission } from './workspace-api-key.js'
 
@@ -54,12 +53,8 @@ return (request, reply, done) => {
     } catch (error) { void reply.code(404).send({ error: 'This link is invalid.' }) }
     return
   }
-  if (path.startsWith('/webhooks/shopify/') || path.startsWith('/api/webhooks/sendcloud')) {
-    // The existing handlers still verify their provider secret.
-    // Environment credentials belong only to the migrated business.
-    withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done)
-    return
-  }
+  // Messages from outside (Shopify, Sendcloud, eBay, Etsy, Meta, mail) come without a business: they are public here, and their
+  // receivers find it from the signature before anything is read or written (lib/workspace-ingress.ts).
   if (control || (!isMe && permissionForRoute(request.method, path) === PUBLIC)) { done(); return }
   void (async () => {
     const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.authorization ?? '')?.[1]

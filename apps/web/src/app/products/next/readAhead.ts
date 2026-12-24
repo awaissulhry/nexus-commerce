@@ -47,8 +47,11 @@ export function useReadAhead<T extends { id: string }>(host: RefObject<HTMLEleme
       clearTimeout(timer)
       if (at) timer = setTimeout(() => ask(at), REST_MS)
     }
+    // The press came first: the grid asks by itself now.
+    const pressed = () => clearTimeout(timer)
     el.addEventListener('pointerover', over)
     el.addEventListener('focusin', over)
-    return () => { clearTimeout(timer); el.removeEventListener('pointerover', over); el.removeEventListener('focusin', over) }
+    el.addEventListener('pointerdown', pressed)
+    return () => { clearTimeout(timer); el.removeEventListener('pointerover', over); el.removeEventListener('focusin', over); el.removeEventListener('pointerdown', pressed) }
   }, [host, gridApi, source, block])
 }

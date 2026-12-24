@@ -9,12 +9,13 @@
  * Every read runs inside one business at a time (`withIngressWorkspace`): row-level security stays on, and nothing is written.
  */
 import prisma from '../../db.js'
+import type { ConnectionIdentity } from '../cx/catalog.js'
 import { activeChannelRoutes, legacyIngress, verifiedChannelWorkspace, withIngressWorkspace } from '../../lib/workspace-ingress.js'
 import { shopifyShopDomain } from '../cx/connectors/shopify/auth.js'
 
 export interface ShopRoute { workspaceId: string; connectionId: string }
-/** `connected`: the shops that are connected now, for the one line in the log. `two`: more than one connection has this name. */
-export interface NoShop { refused: 'shop_not_connected' | 'shop_connected_twice'; connected: string[] }
+/** `connected`: the shops that are connected now, for the one line in the log. `only`: the one active connection there is, if there is one. */
+export interface NoShop { refused: 'shop_not_connected' | 'shop_connected_twice'; connected: string[]; only: ShopRoute | null }
 export type ShopOfMessage = (ShopRoute & { unnamed?: true }) | NoShop
 
 const NAMES = { id: true, region: true, displayName: true, externalAccountId: true, identity: true } as const
@@ -25,10 +26,30 @@ interface Named { region: string | null; displayName: string | null; externalAcc
  * never named. The name on the page (`displayName`) is not one of them: a person can type it.
  */
 export function shopNamesOf(row: Omit<Named, 'displayName'>): string[] {
-  const identity = (row.identity ?? {}) as { username?: unknown; extra?: { myshopifyDomain?: unknown } | null }
-  const all = [row.region, row.externalAccountId, identity.username, identity.extra?.myshopifyDomain]
+  const identity = (row.identity ?? {}) as { username?: unknown; extra?: { myshopifyDomain?: unknown; earlierDomains?: unknown } | null }
+  const earlier = identity.extra?.earlierDomains
+  const all = [row.region, row.externalAccountId, identity.username, identity.extra?.myshopifyDomain, ...(Array.isArray(earlier) ? earlier : [])]
   return [...new Set(all.flatMap((name) => shopifyShopDomain(typeof name === 'string' ? name : null) ?? []))]
 }
+/**
+ * A shop can get another myshopify name (Shopify allows it once): the same shop id answers under a new name. What the connection
+ * keeps then: the new name, for its calls and (through the trigger on this row) for the index that finds its messages, and the
+ * old one as a name it had. Null: nothing changed, or it is not proven that it is the same shop.
+ */
+export function renamedShop(row: Named & { channelType: string }, answer: ConnectionIdentity | null | undefined) {
+  const stored = row.identity as ConnectionIdentity | null
+  if (row.channelType !== 'SHOPIFY' || !answer?.userId || stored?.userId !== answer.userId) return null
+  const given = answer.extra?.myshopifyDomain
+  const name = shopifyShopDomain(typeof given === 'string' ? given : null)
+  if (!name || name === shopifyShopDomain(row.region)) return null
+  const earlierDomains = shopNamesOf(row).filter((one) => one !== name)
+  return { name, earlierDomains, data: {
+    region: name, identity: { ...stored, ...answer, extra: { ...stored.extra, ...answer.extra, earlierDomains } },
+    // The page shows the name of the sign-in until a person typed another one.
+    ...(shopifyShopDomain(row.displayName) === shopifyShopDomain(row.region) ? { displayName: name } : {}),
+  } }
+}
+
 export const shopNamesOfConnection = async (connectionId: string): Promise<string[] | null> => {
   const row = await prisma.channelConnection.findUnique({ where: { id: connectionId }, select: NAMES })
   return row && shopNamesOf(row)
@@ -57,7 +78,8 @@ export async function shopOfMessage(header: string | undefined): Promise<ShopOfM
   // a person typed can only speak against it.
   const [only] = active
   if (active.length === 1 && !only.names.length && (!only.typed || only.typed === shop)) return { workspaceId: only.workspaceId, connectionId: only.connectionId, unnamed: true }
-  return { refused: mine.length > 1 ? 'shop_connected_twice' : 'shop_not_connected', connected: active.flatMap((one) => (one.names.length ? one.names : one.typed ?? [])) }
+  return { refused: mine.length > 1 ? 'shop_connected_twice' : 'shop_not_connected', connected: active.flatMap((one) => (one.names.length ? one.names : one.typed ?? [])),
+    only: active.length === 1 ? { workspaceId: only.workspaceId, connectionId: only.connectionId } : null }
 }
 
 /**

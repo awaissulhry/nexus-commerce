@@ -23,6 +23,8 @@ const CODE_WORDS: Readonly<Record<string, string>> = { bulletPoints: 'Bullet poi
 export const plainField = (label: string): string => CODE_WORDS[label] ?? label
 
 export function plainMessage(message: string): string {
+  // A channel with one market has no name for it: "Craft supply is required by Etsy · GLOBAL".
+  message = message.replace(/\b(Etsy|Shopify) · GLOBAL\b/g, '$1')
   if (message.startsWith(NO_TYPE)) return 'No product type yet. Choose one first: then Nexus can check the rest.'
   const homeless = NO_FIELD.exec(message)
   if (homeless) return `No ${homeless[2] ? `${homeless[2]} field` : 'field of the channel'} is chosen for ${homeless[1]}. Choose one in Variations.`

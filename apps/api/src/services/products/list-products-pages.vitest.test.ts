@@ -13,7 +13,9 @@ const state = vi.hoisted(() => ({ db: null as any, reads: [] as any[] }))
 vi.mock('@nexus/database', async (importOriginal) => {
   const { formulaDatabase } = await import('../../test-support/formula-database.js')
   state.db = await formulaDatabase()
-  const client = state.db.client.$extends({ query: { product: { findMany: ({ args, query }: any) => { state.reads.push(args); return query(args) } } } })
+  // Every read of products, as it was asked.
+  const heard = (model: any) => new Proxy(model, { get: (m, key) => (key === 'findMany' ? (args: unknown) => { state.reads.push(args); return m.findMany(args) } : m[key]) })
+  const client = new Proxy(state.db.client, { get: (c, key) => (key === 'product' ? heard(c.product) : c[key]) })
   return { ...await importOriginal<any>(), default: client, prisma: client }
 })
 

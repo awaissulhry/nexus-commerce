@@ -129,7 +129,8 @@ describe('the e-mail consent topic at the receiver', () => {
     const response = await deliver(CONSENT_PATH, CONSENT, sign('another body'))
     expect(response.statusCode).toBe(401)
     expect(m.consent).not.toHaveBeenCalled()
-    expect(m.recorded).toEqual([expect.objectContaining({ signatureOk: false, status: 'failed' })])
+    // One line in the business of the shop it claims, one of the platform; the words of the message in neither.
+    expect(m.recorded).toEqual([expect.objectContaining({ signatureOk: false, status: 'failed', connectionId: 'conn-1', payload: {} }), expect.objectContaining({ signatureOk: false, status: 'failed', payload: {} })])
   })
 
   it('the replay registry runs the same handler as the receiver', async () => {

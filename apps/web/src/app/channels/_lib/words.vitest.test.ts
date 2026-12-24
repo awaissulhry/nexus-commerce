@@ -1,6 +1,6 @@
 /** The words of Channels and Settings: times, ends, money. */
 import { describe, expect, it } from 'vitest'
-import { agoWords, changeLine, channelShort, dayWords, leftAtChannel, leftWords, momentWords, valueWords } from './words'
+import { agoWords, changeLine, channelShort, dayWords, leftAtChannel, leftWords, momentWords, valueWords, ordersChoices, ordersWords } from './words'
 
 /** A time on the wall of the shop, in summer and in winter, whatever clock the test machine has. */
 const at = (year: number, month: number, day: number, hour = 0, minute = 0) => new Date(Date.UTC(year, month, day, hour - (month > 2 && month < 9 ? 2 : 1), minute))
@@ -39,5 +39,24 @@ describe('what is left after "Disconnect"', () => {
     const left = leftAtChannel({ revokedAtChannel: false, revokeHint: null }, 'Etsy')
     expect(left?.text).toContain('Take Nexus away in the settings of Etsy.')
     expect(left?.link).toBeNull()
+  })
+})
+
+describe('the orders of a Shopify shop that was connected again', () => {
+  const now = new Date('2026-12-24T18:00:00Z')
+  const orders = { shop: 'a-test.myshopify.com', switchOn: true, since: null, openOrders: 0, earlier: null }
+  it('says from when they are read, or that a person has to say it', () => {
+    expect(ordersWords({ ...orders, since: '2026-12-24T17:05:00Z' }, now)).toEqual({ words: 'Orders are read from today 18:05 on.', ask: false })
+    expect(ordersWords(orders, now)).toMatchObject({ ask: true })
+  })
+  it('a shop that was never here before has one choice; both say that orders take stock', () => {
+    expect(ordersChoices(orders, now)).toEqual([{ id: 'now', label: 'From now on (today 19:00)', happens: ['Each new order takes its pieces out of your stock, on every channel.', 'Older orders do not come in.'] }])
+  })
+  it('🔴 the old day is the second choice, with the days it was away, and it promises no number of orders', () => {
+    const [first, second, ...more] = ordersChoices({ ...orders, openOrders: 2, earlier: { since: '2026-10-01T08:00:00Z', awaySince: '2026-12-21T09:30:00Z', awayDays: 4 } }, now)
+    expect(more).toEqual([])
+    expect(first.happens.join(' ')).toMatch(/4 days\) do not come in.*2 orders of this shop are still open here/)
+    expect(second.id).toBe('earlier')
+    expect(second.happens.join(' ')).toMatch(/4 days of orders can come in, and they take stock too\. Each one comes when something happens to it in Shopify, not all at once\. 2 orders still open here go on as before/)
   })
 })

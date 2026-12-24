@@ -9,9 +9,10 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * Sendcloud sends a webhook each time a parcel transitions: ready,
  * picked up by carrier, in transit, out for delivery, delivered,
  * exception, returned to sender, cancelled. Each call:
- *   1. Verifies the request signature (HMAC-SHA256 over the raw body
- *      with NEXUS_SENDCLOUD_WEBHOOK_SECRET, compared to the
- *      Sendcloud-Signature header).
+ *   1. Finds the business whose Sendcloud signed it (HMAC-SHA256 over the
+ *      raw body, services/fulfillment/sendcloud-message.ts), then writes
+ *      one row of the inbound ledger there. The same message twice is one row
+ *      and counts once, for each business.
  *   2. Resolves the parcel → Shipment via sendcloudParcelId.
  *   3. Maps the carrier code → our normalized TrackingEvent.code.
  *   4. Inserts a TrackingEvent row (idempotent on duplicate deliveries
@@ -30,8 +31,12 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  */
 
 import type { FastifyInstance } from 'fastify'
-import crypto from 'node:crypto'
 import prisma from '../db.js'
+import { withIngressWorkspace } from '../lib/workspace-ingress.js'
+import { logger } from '../utils/logger.js'
+import { claimInbound, runWithInboundClaim } from '../services/cx/ingress/claims.js'
+import { digestOf, inboundNotRecorded, recordInbound } from '../services/cx/ingress/ledger.js'
+import { keptOf, ownerOfMessage, SENDCLOUD_EVENT, type OwnerOfMessage, type SendcloudMessage } from '../services/fulfillment/sendcloud-message.js'
 import { registerRawJsonParser } from '../utils/webhook.js'
 import type { RawBodyRequest } from '../utils/webhook.js'
 import { publishOutboundEvent } from '../services/outbound-events.service.js'
@@ -73,39 +78,6 @@ const PARCEL_STATUS_MAP: Record<number, {
   999: { trackingCode: 'CANCELLED', shipmentStatus: 'CANCELLED' },
 }
 
-interface SendcloudWebhookBody {
-  action?: string
-  timestamp?: number
-  parcel?: {
-    id?: number
-    tracking_number?: string | null
-    tracking_url?: string | null
-    status?: { id?: number; message?: string }
-    carrier?: { code?: string }
-    parcel_status_history?: Array<{
-      parcel_status?: { id?: number; message?: string }
-      timestamp?: string
-      location?: string
-    }>
-  }
-}
-
-/**
- * Constant-time signature compare. Sendcloud sends the HMAC-SHA256 hex
- * digest in the Sendcloud-Signature header. We compute it over the raw
- * request body using the integration's webhook secret.
- */
-function verifySignature(rawBody: Buffer | string, signature: string | undefined, secret: string): boolean {
-  if (!signature) return false
-  const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
-  // Constant-time compare — both buffers must be the same length, so
-  // we pad/truncate via Buffer.from before timingSafeEqual.
-  const a = Buffer.from(expected, 'hex')
-  const b = Buffer.from(signature, 'hex')
-  if (a.length !== b.length) return false
-  return crypto.timingSafeEqual(a, b)
-}
-
 export async function sendcloudWebhookRoutes(app: FastifyInstance) {
   // CX.0 (S9): Sendcloud signs the bytes it sent — capture the raw JSON body
   // for this plugin only, instead of re-serialising the parsed object.
@@ -115,52 +87,59 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
   // we read raw and parse manually (form bodies wrap the JSON payload as a
   // single `payload` field per Sendcloud's docs).
   app.post('/api/webhooks/sendcloud', async (request, reply) => {
-    // CR.20: prefer the per-carrier rotated secret over the env var.
-    // Decrypts on each request — cheap (<1ms) and keeps the cleartext
-    // out of memory between webhook deliveries. Falls back to the env
-    // var so existing deployments keep working until operator rotates.
-    let secret: string | null = process.env.NEXUS_SENDCLOUD_WEBHOOK_SECRET ?? null
-    try {
-      const carrier = await prisma.carrier.findUnique({
-        where: { workspace_code: workspaceKey({ code: 'SENDCLOUD' }) },
-        select: { webhookSecret: true },
-      })
-      if (carrier?.webhookSecret) {
-        const { decryptSecret, isEncrypted } = await import('../lib/crypto.js')
-        secret = isEncrypted(carrier.webhookSecret)
-          ? decryptSecret(carrier.webhookSecret)
-          : carrier.webhookSecret
-      }
-    } catch (err) {
-      app.log.warn({ err }, '[sendcloud-webhook] per-carrier secret load failed; falling back to env')
-    }
-    if (!secret) {
-      app.log.warn('[sendcloud-webhook] no signing secret configured (env or carrier) — refusing')
-      return reply.code(503).send({ error: 'Webhook secret not configured' })
-    }
-
-    const sig = (request.headers['sendcloud-signature'] ?? request.headers['x-sendcloud-signature']) as string | undefined
+    const signature = (request.headers['sendcloud-signature'] ?? request.headers['x-sendcloud-signature']) as string | undefined
     // The raw JSON bytes come from registerRawJsonParser; a form-encoded
     // delivery arrives as a string body and is verified as-is.
-    const rawBody: Buffer | string | undefined =
+    const raw: Buffer | string | undefined =
       (request as RawBodyRequest).rawBody ?? (typeof request.body === 'string' ? request.body : undefined)
-    if (!rawBody) {
+    if (!raw) {
       app.log.warn('[sendcloud-webhook] raw body unavailable — refusing')
       return reply.code(400).send({ error: 'Raw body unavailable' })
     }
-    if (!verifySignature(rawBody, sig, secret)) {
-      app.log.warn('[sendcloud-webhook] signature mismatch')
-      return reply.code(401).send({ error: 'Invalid signature' })
+
+    // Whose message it is comes first: until then nothing of it is read or written anywhere.
+    let owner: OwnerOfMessage
+    try { owner = await ownerOfMessage(raw, signature) } catch (err) {
+      app.log.error({ err }, '[sendcloud-webhook] the business of a message could not be looked up')
+      return reply.code(503).send({ error: 'The business of this message could not be looked up.' })
+    }
+    if ('refused' in owner) {
+      app.log.warn({ reason: owner.refused }, '[sendcloud-webhook] refused, nothing written')
+      if (owner.refused === 'no_secret') return reply.code(503).send({ error: 'Webhook secret not configured' })
+      if (owner.refused === 'wrong_signature') return reply.code(401).send({ error: 'Invalid signature' })
+      // The signature is right, and sending it again changes nothing: 200, so that Sendcloud stops.
+      return reply.send({ ok: true, ignored: owner.refused === 'nobody_has_parcel' ? 'unknown_parcel' : owner.refused })
     }
 
-    const body = (typeof request.body === 'string'
-      ? JSON.parse(request.body)
-      : request.body) as SendcloudWebhookBody
+    const message = (typeof request.body === 'string' ? JSON.parse(request.body) : request.body) as SendcloudMessage
+    return withIngressWorkspace(owner.workspaceId, async () => {
+      const row = await recordInbound({
+        // The raw body holds the buyer's address: only its fingerprint is kept, as the key that knows the same message again.
+        channel: 'SENDCLOUD', eventType: SENDCLOUD_EVENT, externalId: `body:${digestOf(raw)}`, rawBody: null, payload: keptOf(message), signatureOk: true, verifiedBy: 'sendcloud_hmac',
+        providerTimestamp: message.timestamp ? new Date(message.timestamp * 1000) : null,
+      })
+      if (!row.id) {
+        app.log.error(`[sendcloud-webhook] not taken: ${inboundNotRecorded(row)}`)
+        return reply.code(503).send({ error: `Not recorded: ${inboundNotRecorded(row)}.` })
+      }
+      if (row.duplicate && row.existingStatus === 'done') return { ok: true, deduped: true }
+      const claim = await claimInbound(row.id)
+      if (!claim) return { ok: true, queued: true }
+      // When it throws, the row waits for its next try (jobs/inbound-retry.job.ts), and Sendcloud hears a 500.
+      return runWithInboundClaim(claim, (stored) => handleSendcloudMessage(stored.payload))
+    })
+  })
+}
 
+type Log = Record<'info' | 'warn' | 'error', (context: object, words: string) => void>
+const ours: Log = { info: (context, words) => logger.info(words, context), warn: (context, words) => logger.warn(words, context), error: (context, words) => logger.error(words, context) }
+
+/** One message of a parcel, inside its business: the receiver above and a later try both come here, with what the ledger keeps. */
+export async function handleSendcloudMessage(payload: unknown, _context?: unknown, log: Log = ours): Promise<Record<string, unknown>> {
+    const body = (payload ?? {}) as SendcloudMessage
     const parcel = body.parcel
-    if (!parcel?.id) {
-      return reply.code(400).send({ error: 'parcel.id required' })
-    }
+    // Sendcloud also tells about the integration itself: such a message proves that messages arrive, and changes nothing.
+    if (!parcel?.id) return { ok: true, ignored: 'no_parcel' }
 
     // Resolve parcel → Shipment first (the common, outbound path).
     const shipment = await prisma.shipment.findUnique({
@@ -220,7 +199,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         // when it fails, the minute job tries again.
         if (scanned || delivered) {
           const { swapMoves } = await import('../services/returns/desk/swap.js')
-          await swapMoves(ret.id, null).catch((err: unknown) => app.log.warn({ err, returnId: ret.id }, '[sendcloud-webhook] the parcel of a swap could not be made'))
+          await swapMoves(ret.id, null).catch((err: unknown) => log.warn({ err, returnId: ret.id }, '[sendcloud-webhook] the parcel of a swap could not be made'))
         }
         // Audit the carrier event regardless of whether we advanced
         // status — operators reading the audit trail want to see all
@@ -241,13 +220,13 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
             },
           })
         } catch (e) {
-          app.log.warn({ err: e }, '[sendcloud-webhook] return audit write failed')
+          log.warn({ err: e }, '[sendcloud-webhook] return audit write failed')
         }
         return { ok: true, kind: 'return', returnId: ret.id, advanced: isFirstScan }
       }
       // Unknown parcel — log + 200 so Sendcloud doesn't retry forever.
-      app.log.info({ parcelId: parcel.id }, '[sendcloud-webhook] unknown parcel')
-      return reply.code(200).send({ ok: true, ignored: 'unknown_parcel' })
+      log.info({ parcelId: parcel.id }, '[sendcloud-webhook] unknown parcel')
+      return { ok: true, ignored: 'unknown_parcel' }
     }
 
     const statusId = parcel.status?.id ?? 0
@@ -307,7 +286,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
       if (carrierKey) {
         await prisma.shipment.update({ where: { id: shipment.id }, data: { trackingCarrier: carrierKey } })
       } else if (parcel.carrier?.code) {
-        app.log.warn({ shipmentId: shipment.id, carrier: parcel.carrier.code }, '[sendcloud-webhook] carrier not in the tracking-carrier registry')
+        log.warn({ shipmentId: shipment.id, carrier: parcel.carrier.code }, '[sendcloud-webhook] carrier not in the tracking-carrier registry')
       }
     }
 
@@ -349,7 +328,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
           const shipped = await shipShipment({ id: shipment.id, source: 'carrier-scan', to: newStatus as 'SHIPPED' | 'IN_TRANSIT' | 'DELIVERED', occurredAt, data: scanData })
           if (shipped.outcome !== 'shipped') {
             // Another writer moved it since it was read (as a refused conditional move before K5).
-            request.log.warn({ shipmentId: shipment.id, outcome: shipped.outcome }, '[sendcloud-webhook] status move refused')
+            log.warn({ shipmentId: shipment.id, outcome: shipped.outcome }, '[sendcloud-webhook] status move refused')
             return { ok: true, statusSkipped: true }
           }
           statusNow = newStatus
@@ -357,7 +336,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
           // Conditional: only if no other writer moved the shipment since it was read.
           const moved = await moveShipment({ id: shipment.id, from: shipment.status, to: newStatus, data: updateData })
           if (!moved.ok) {
-            request.log.warn({ shipmentId: shipment.id, refusal: moved.refusal }, '[sendcloud-webhook] status move refused')
+            log.warn({ shipmentId: shipment.id, refusal: moved.refusal }, '[sendcloud-webhook] status move refused')
             return { ok: true, statusSkipped: true }
           }
           statusNow = newStatus
@@ -441,7 +420,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
                   locale: language === 'it' ? 'it' : 'en',
                 })
               } catch (err) {
-                app.log.warn({ err }, '[sendcloud-webhook] customer email failed (non-fatal)')
+                log.warn({ err }, '[sendcloud-webhook] customer email failed (non-fatal)')
               }
             })()
           }
@@ -464,7 +443,6 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
     }
 
     return { ok: true }
-  })
 }
 
 export default sendcloudWebhookRoutes

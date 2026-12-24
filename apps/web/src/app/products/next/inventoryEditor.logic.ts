@@ -313,6 +313,21 @@ export function changesOf(pending: PendingEdits, pendingCases: PendingCases = ne
   return out
 }
 
+/**
+ * The batch that takes an Apply back: every cell the server saved, to the number it had. `expected` is what the Apply wrote, so
+ * a sale or a count since then refuses the cell instead of being overwritten. `casesBefore`: the sealed cases of a size before it.
+ */
+export function undoOf(changes: readonly CellChange[], results: ReadonlyArray<{ productId: string; locationId: string; ok: boolean; noop?: boolean }>, casesBefore: (change: CellChange, unitsPerCase: number) => number): CellChange[] {
+  return changes.flatMap((c) => {
+    if (!results.some((r) => r.ok && !r.noop && r.productId === c.productId && r.locationId === c.locationId)) return []
+    return [{
+      productId: c.productId, locationId: c.locationId,
+      ...(c.value !== undefined && c.expected !== undefined ? { value: c.expected, expected: c.value } : {}),
+      ...(c.cases ? { cases: c.cases.map(({ unitsPerCase }) => ({ unitsPerCase, cases: casesBefore(c, unitsPerCase) })) } : {}),
+    }]
+  })
+}
+
 /** How many cells carry a pending change (on-hand, sealed counts, or both) — what Apply counts. */
 export function pendingCellCount(pending: PendingEdits, pendingCases: PendingCases): number {
   let n = pending.size

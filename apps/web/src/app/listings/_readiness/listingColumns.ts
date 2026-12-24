@@ -55,6 +55,12 @@ export const LISTING_COLUMNS = ['status', 'price', 'qty', 'channelId', 'lastPush
 export type ListingColumn = (typeof LISTING_COLUMNS)[number]
 
 const CHANNEL_ID_WORDS: Record<string, string> = { AMAZON: 'ASIN', EBAY: 'Item ID', SHOPIFY: 'Product ID', ETSY: 'Listing ID' }
+/** What the search box finds, in the words of the page's channel: an Etsy page does not ask for an ASIN. */
+export function searchWords(live: boolean, channel?: string | null): { placeholder: string; label: string } {
+  if (!live) return { placeholder: 'SKU or name', label: 'Search SKU or name' }
+  const ids = channel && CHANNEL_ID_WORDS[channel] ? [CHANNEL_ID_WORDS[channel]] : [CHANNEL_ID_WORDS.AMAZON, CHANNEL_ID_WORDS.EBAY]
+  return { placeholder: `SKU, name, ${ids.join(', ')}…`, label: `Search SKU, name${ids.length > 1 ? ',' : ' or'} ${ids.join(' or ')}` }
+}
 /** The column's words. The channel id is the channel's own name for it ("ASIN", "Item ID") on a store or market page. */
 export function listingColumnLabel(column: ListingColumn, channel?: string | null): string {
   switch (column) {

@@ -22,6 +22,7 @@ import { get, send, useRead } from '../_lib/api'
 import type { ConnectionView, DeskAccount, KeyView } from '../_lib/types'
 import { accountTitle, agoWords, clock, count, dateWords, dayWords, leftWords, momentWords } from '../_lib/words'
 import { DisconnectWindow } from './DisconnectWindow'
+import { MessagesCard } from './MessagesCard'
 import s from './connection.module.css'
 
 function Key({ k, now, action }: { k: KeyView; now: Date; action?: React.ReactNode }) {
@@ -154,18 +155,18 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
         <span>{account.channel === 'AMAZON_ADS' ? <Button asChild size="sm"><Link href="/settings/advertising">Open the switches of Amazon Ads</Link></Button> : null}</span>
       </section>}
 
-      <section className={s.card} aria-label="Calls and messages">
-        <header><h3>Calls and messages, 24 hours</h3></header>
+      <section className={s.card} aria-label="Calls">
+        <header><h3>Calls, 24 hours</h3></header>
         <KeyValue columns={2} dense items={[
           { label: 'Calls', value: count(c.calls.total), hint: c.calls.total ? `${count(c.calls.failed)} failed, ${((c.calls.failed / c.calls.total) * 100).toFixed(1)} %` : 'no call' },
           { label: 'Slow calls', value: c.calls.slowMs === null ? 'Not known' : `${(c.calls.slowMs / 1000).toFixed(1)} s`, hint: '5 of 100 are slower' },
           { label: 'Room left', value: c.calls.room ? `${count(c.calls.room.left)} of ${count(c.calls.room.of)}` : 'Not known', hint: c.calls.room ? 'at the last call' : `${account.channelName} does not say it` },
           { label: 'Given up', value: count(c.calls.givenUp), hint: c.calls.givenUp ? 'see Problems' : 'all arrived' },
-          { label: 'Last message in', value: c.calls.lastMessage ? momentWords(new Date(c.calls.lastMessage.at), now) : 'Not known', hint: c.calls.lastMessage?.what ?? 'none came yet' },
-          ...(delay ? [{ label: 'Messages come after', value: secondsWords(delay.p50Ms), hint: `5 of 100 after more than ${secondsWords(delay.p95Ms)}` }] : []),
           ...(account.channel === 'EBAY' ? [{ label: 'Category check', value: probe ? (probe.ok ? 'OK' : 'Failed') : <Button size="sm" variant="link" heldReason={waitFor('probe')} onClick={() => void check()}>Check now</Button>, hint: probe?.words ?? 'asks eBay Italy for a category' }] : []),
         ]} />
       </section>
+
+      <MessagesCard account={account} view={c.messages} held={held} comesAfter={delay ? `${secondsWords(delay.p50Ms)}, 5 of 100 after more than ${secondsWords(delay.p95Ms)}` : null} onChanged={changed} onDone={onDone} onFailed={onFailed} />
 
       {account.channel === 'GOOGLE' && !held && <div className={s.all}><GoogleAccountsCard connectionId={account.id} reloadSignal={signal} onReconnect={onSignIn} /></div>}
       {account.channel === 'META' && !held && <div className={s.all}><MetaConnectionCards connectionId={account.id} reloadSignal={signal} onChanged={changed} /></div>}

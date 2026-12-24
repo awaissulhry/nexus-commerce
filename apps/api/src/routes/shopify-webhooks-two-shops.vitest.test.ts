@@ -3,6 +3,9 @@
  * one it names, and to no other: not to "the only connected shop" (24 December 2026: an order of a shop that was switched off in
  * Nexus was written into the other business, and "app uninstalled" from that shop cut the other business off from Shopify).
  *
+ * A shop can also get another myshopify name. Then its messages name a shop nobody knows, until the check of the sign-in
+ * (every 15 minutes) has learned it: until then Shopify is asked to send them again (503), so no order is lost.
+ *
  * The real workspace hook, real signatures, row-level security. No channel is called; every name and number is made up.
  */
 import crypto from 'node:crypto'
@@ -25,23 +28,30 @@ vi.mock('../lib/queue.js', () => {
 vi.mock('../utils/logger.js', () => { const at = (level: string) => (message: string, context?: unknown) => { lines.push({ level, message, context }) }; return { logger: { info: at('info'), warn: at('warn'), error: at('error'), debug: at('debug') } } })
 vi.mock('../services/customer-cache.service.js', () => ({ linkAndRefreshCustomerForOrder: vi.fn(async () => undefined) }))
 vi.mock('../services/order-events.service.js', () => ({ publishOrderEvent: vi.fn() }))
+vi.mock('../services/monitoring/alert.service.js', () => ({ alertService: { createAlert: vi.fn(async () => ({})) }, AlertType: { CONNECTION_HEALTH: 'CONNECTION_HEALTH' } }))
 
 const A = 'nexus_legacy_workspace', B = 'test_business_two'
 const SHOP: Record<string, string> = { [A]: 'first-test.myshopify.com', [B]: 'second-test.myshopify.com' }
 const SECRET = 'test-app-secret'
+process.env.NEXUS_CREDENTIAL_ENC_KEY = crypto.randomBytes(32).toString('base64')
 const { withWorkspace } = await import('../lib/workspace-context.js')
+const { encryptCredentials } = await import('../lib/crypto.js')
 const inside = <T>(workspaceId: string, work: () => Promise<T>): Promise<T> => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const db = () => database.client as any
+/** What Shopify answers to the check of the sign-in: which shop it is, under which name; `moved` = the old address leads to the new one. */
+const shopify = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{}', { status: 500 }))
+vi.stubGlobal('fetch', (url: unknown, init?: RequestInit) => shopify(String(url), init))
 let app: FastifyInstance
 let number = 7000
 
 /** The connection of a business as the sign-in leaves it; `named: false` = one that was saved before the shop's name was kept. */
 async function connect(workspaceId: string, { on = true, named = true, ...data }: { on?: boolean; named?: boolean } & Record<string, unknown> = {}) {
   const id = `shop-${workspaceId}`, shop = SHOP[workspaceId]
+  const { blob } = await encryptCredentials({ accessToken: 'test-token', refreshToken: null, accessTokenExpiresAt: null, refreshTokenExpiresAt: null })
   await inside(workspaceId, async () => {
     await db().channelConnection.create({ data: {
-      id, channelType: 'SHOPIFY', isActive: on, authStatus: on ? 'connected' : 'disconnected', externalAccountId: named ? `gid://shopify/Shop/${shop.length}` : null,
-      ...(named ? { region: shop, displayName: 'A test shop', identity: { username: shop, extra: { myshopifyDomain: shop } } } : { displayName: 'Shopify' }), ...data,
+      id, channelType: 'SHOPIFY', credentialsEnc: blob, managedBy: 'oauth', isActive: on, authStatus: on ? 'connected' : 'disconnected', externalAccountId: named ? `gid://shopify/Shop/${shop.length}` : null,
+      ...(named ? { region: shop, displayName: 'A test shop', identity: { userId: `gid://shopify/Shop/${shop.length}`, username: shop, extra: { myshopifyDomain: shop } } } : { displayName: 'Shopify' }), ...data,
     } })
     await db().shopifyOrderIngest.create({ data: { connectionId: id, activatedAt: new Date('2026-01-01T00:00:00Z') } })
   })
@@ -59,9 +69,12 @@ const uninstalled = (shop: string) => ({ id: 9, myshopify_domain: shop })
 /** Everything a message can leave behind in a business. */
 const found = (workspaceId: string) => inside(workspaceId, async () => ({
   orders: (await db().order.findMany({ where: { channel: 'SHOPIFY' }, select: { channelOrderId: true, status: true }, orderBy: { channelOrderId: 'asc' } })).map((o: any) => `${o.channelOrderId} ${o.status}`),
-  returns: await db().return.count(), stock: await db().channelStockEvent.count(), messages: await db().webhookEvent.count(),
+  returns: await db().return.count(), stock: await db().channelStockEvent.count(), messages: await db().webhookEvent.count({ where: { eventType: { not: 'another shop' } } }),
   shops: (await db().channelConnection.findMany({ where: { channelType: 'SHOPIFY' }, select: { isActive: true, authStatus: true } })).map((c: any) => `${c.isActive ? 'on' : 'off'} ${c.authStatus}`),
 }))
+
+/** The line in Channels about messages that were not taken in. */
+const said = (workspaceId: string) => inside(workspaceId, () => db().webhookEvent.findMany({ where: { eventType: 'another shop' }, select: { lastError: true, deliveries: true, payload: true, rawBody: true, status: true, verificationHeaders: true, createdAt: true } })) as Promise<any[]>
 
 beforeAll(async () => {
   process.env.NEXUS_WORKSPACES_ENABLED = '1'; process.env.NEXUS_ENABLE_SHOPIFY_ORDER_INGEST = '1'
@@ -75,10 +88,10 @@ beforeAll(async () => {
   await app.register((await import('./shopify-webhooks.js')).shopifyWebhookRoutes)
   await app.ready()
 }, 120_000)
-afterAll(async () => { for (const k of ['NEXUS_WORKSPACES_ENABLED', 'NEXUS_ENABLE_SHOPIFY_ORDER_INGEST', 'SHOPIFY_APP_CLIENT_ID', 'SHOPIFY_APP_CLIENT_SECRET']) delete process.env[k]; await app?.close(); await database?.close() }, 60_000)
+afterAll(async () => { for (const k of ['NEXUS_WORKSPACES_ENABLED', 'NEXUS_ENABLE_SHOPIFY_ORDER_INGEST', 'SHOPIFY_APP_CLIENT_ID', 'SHOPIFY_APP_CLIENT_SECRET', 'NEXUS_CREDENTIAL_ENC_KEY']) delete process.env[k]; vi.unstubAllGlobals(); await app?.close(); await database?.close() }, 60_000)
 beforeEach(async () => {
   // Shipments, returns and messages of the test before; the ledger refuses a DELETE, so its rows go with the trigger off.
-  await database.db.exec(`SET session_replication_role = replica; DELETE FROM "ReturnItem"; DELETE FROM "Return"; DELETE FROM "ChannelStockEvent"; DELETE FROM "OrderItem"; DELETE FROM "Order"; DELETE FROM "WebhookEvent"; DELETE FROM "ShopifyOrderIngest"; DELETE FROM "ChannelAccountRoute"; DELETE FROM "ChannelAccountOwnership"; DELETE FROM "ChannelConnection"; SET session_replication_role = origin`)
+  await database.db.exec(`SET session_replication_role = replica; DELETE FROM "ReturnItem"; DELETE FROM "Return"; DELETE FROM "ChannelStockEvent"; DELETE FROM "OrderItem"; DELETE FROM "Order"; DELETE FROM "WebhookEvent"; DELETE FROM "ConnectionScope"; DELETE FROM "ConnectionEvent"; DELETE FROM "Notification"; DELETE FROM "ShopifyOrderIngest"; DELETE FROM "ChannelAccountRoute"; DELETE FROM "ChannelAccountOwnership"; DELETE FROM "ChannelConnection"; SET session_replication_role = origin`)
   lines.length = 0
 })
 
@@ -86,16 +99,25 @@ describe('🔴 only one shop is connected, and the message names another one', (
   const NOTHING = { orders: [], returns: 0, stock: 0, messages: 0, shops: ['on connected'] }
   beforeEach(async () => { await connect(A); await connect(B, { on: false }) })
 
-  it('an order is not written into the other business, and one line in the log names both shops', async () => {
+  it('an order is not written into the other business; Shopify is asked again, and one line in the log names both shops', async () => {
     const answer = await send('orders/create', order(++number), { shop: SHOP[B] })
     expect(await found(A)).toEqual(NOTHING)
     expect(await found(B)).toMatchObject({ orders: [], messages: 0 })
-    // 200: Shopify sends everything else again for hours, and then takes the subscription away.
-    expect([answer.statusCode, answer.json()]).toEqual([200, { success: true, ignored: 'shop_not_connected' }])
-    const said = lines.filter((l) => l.level === 'warn')
-    expect(said).toHaveLength(1)
-    expect(said[0].context).toMatchObject({ shopDomain: SHOP[B], connected: [SHOP[A]] })
-    expect(JSON.stringify(said)).not.toContain('buyer-of-two')
+    // 503: it may be a shop with a new name. Shopify sends it again for some hours, and then it stops.
+    expect(answer.statusCode).toBe(503)
+    const warned = lines.filter((l) => l.level === 'warn' && /refused/.test(l.message))
+    expect(warned).toHaveLength(1)
+    expect(warned[0].context).toMatchObject({ shopDomain: SHOP[B], connected: [SHOP[A]] })
+    expect(JSON.stringify(lines)).not.toContain('buyer-of-two')
+  })
+  it('🔴 it is not silent: Channels of the business that has this shop says so, with how many, and without a word of a buyer', async () => {
+    for (let i = 0; i < 3; i++) await send('orders/create', order(++number), { shop: SHOP[B] })
+    expect(await said(A)).toEqual([])
+    const [line, ...more] = await said(B)
+    expect(more).toEqual([])
+    expect(line).toMatchObject({ deliveries: 3, status: 'dlq', payload: { shop: SHOP[B] }, rawBody: null })
+    expect(line.lastError).toMatch(/^Messages came of a shop that is switched off here: second-test\.myshopify\.com\. Nothing was taken in\. It came 3 times today, the last time at \d\d:\d\d\.$/)
+    expect(JSON.stringify(line)).not.toMatch(/buyer|Two|TEST-SKU/)
   })
   it.each([
     ['orders/update', (same: number) => ({ ...order(same), financial_status: 'refunded' })],
@@ -109,7 +131,7 @@ describe('🔴 only one shop is connected, and the message names another one', (
     expect(before).toMatchObject({ orders: [`${same} PROCESSING`], messages: 1 })
     const answer = await send(topic, body(same), { shop: SHOP[B] })
     expect(await found(A)).toEqual(before)
-    expect(answer.statusCode).toBe(200)
+    expect(answer.statusCode).toBe(503)
   })
   it('“app uninstalled” cuts off nobody but the shop that said it', async () => {
     expect((await send('app/uninstalled', uninstalled(SHOP[B]), { shop: SHOP[B] })).statusCode).toBe(200)
@@ -122,14 +144,62 @@ describe('🔴 only one shop is connected, and the message names another one', (
     expect(answer.statusCode).toBe(200)
     expect([(await found(A)).messages, (await found(B)).messages]).toEqual([0, 1])
   })
-  it('a shop that nobody ever connected: answered, and nothing is written anywhere', async () => {
-    for (const topic of ['orders/create', 'app/uninstalled', 'shop/redact']) expect((await send(topic, { ...order(++number), myshopify_domain: 'stranger-test.myshopify.com' }, { shop: 'stranger-test.myshopify.com' })).statusCode).toBe(200)
+  it('a shop that nobody ever had: its orders are asked for again, its “uninstalled” and privacy requests are answered; the only connected business is told', async () => {
+    const answers: number[] = []
+    for (const topic of ['orders/create', 'products/update', 'app/uninstalled', 'shop/redact']) answers.push((await send(topic, { ...order(++number), myshopify_domain: 'stranger-test.myshopify.com' }, { shop: 'stranger-test.myshopify.com' })).statusCode)
+    expect(answers).toEqual([503, 503, 200, 200])
     expect(await found(A)).toEqual(NOTHING)
-    expect((await found(B)).messages).toBe(0)
+    expect([(await found(B)).messages, (await said(B)).length]).toEqual([0, 0])
+    expect((await said(A)).map((l) => l.lastError)).toEqual([expect.stringMatching(/^Messages of another shop came: stranger-test\.myshopify\.com\. Nothing was taken in\. It came 2 times today/)])
   })
   it('a message that names no shop is nobody’s', async () => {
     await send('orders/create', order(++number))
     expect(await found(A)).toEqual(NOTHING)
+  })
+})
+
+describe('🔴 a shop gets another myshopify name', () => {
+  const NEW = 'first-test-new.myshopify.com', ID = `gid://shopify/Shop/${SHOP[A].length}`
+  const check = () => inside(A, async () => (await import('../jobs/cx-heartbeat.job.js')).runHeartbeatFor(await db().channelConnection.findUniqueOrThrow({ where: { id: `shop-${A}` } })))
+  const answers = (id: string, name: string) => new Response(JSON.stringify({ data: { shop: { id, name: 'A test shop', myshopifyDomain: name, primaryDomain: { host: 'shop.example.test' } }, currentAppInstallation: { accessScopes: [{ handle: 'read_orders' }] } } }))
+  const names = () => inside(A, async () => (await db().channelAccountRoute.findUnique({ where: { connectionId: `shop-${A}` } })).inboundAliases as string[])
+  beforeEach(async () => { await connect(A); shopify.mockReset() })
+
+  it.each([
+    ['the old address still answers', async () => answers(ID, NEW)],
+    ['the old address leads to the new one', async (url: string) => (url.startsWith(`https://${SHOP[A]}/`) ? new Response(null, { status: 301, headers: { location: url.replace(SHOP[A], NEW) } }) : answers(ID, NEW))],
+  ])('%s: the first message is asked for again, the check learns the name, and the order is taken once', async (_how, answer) => {
+    const delivery = crypto.randomUUID(), body = order(++number)
+    expect((await send('orders/create', body, { shop: NEW, delivery })).statusCode).toBe(503)
+    expect((await found(A)).orders).toEqual([])
+    expect(await said(A)).toHaveLength(1)
+
+    shopify.mockImplementation(answer)
+    expect(await check()).toMatchObject({ ok: true, authStatus: 'connected' })
+    expect(await names()).toContain(NEW)
+
+    for (let i = 0; i < 2; i++) expect((await send('orders/create', body, { shop: NEW, delivery })).statusCode).toBe(200)
+    expect(await found(A)).toMatchObject({ orders: [`${number} PROCESSING`], messages: 1 })
+    // The old name stays a name of it, and the calls of Nexus go to the new one.
+    expect((await send('orders/create', order(++number), { shop: SHOP[A] })).statusCode).toBe(200)
+    expect((await found(A)).orders).toHaveLength(2)
+    expect(await inside(A, () => db().channelConnection.findFirst({ select: { region: true, externalAccountId: true } }))).toEqual({ region: NEW, externalAccountId: ID })
+    expect(await check()).toMatchObject({ ok: true })
+    // Its "app uninstalled" is known by the new name, too.
+    await send('app/uninstalled', uninstalled(NEW), { shop: NEW })
+    expect((await found(A)).shops).toEqual(['off revoked'])
+  })
+  it('another shop under that name is never taken', async () => {
+    shopify.mockImplementation(async () => answers('gid://shopify/Shop/999999', NEW))
+    expect(await check()).toMatchObject({ ok: false })
+    expect(await names()).toEqual([SHOP[A]])
+    expect((await send('orders/create', order(++number), { shop: NEW })).statusCode).toBe(503)
+    expect((await found(A)).orders).toEqual([])
+  })
+  it('the sign-in goes nowhere but to Shopify: an address outside it is not followed', async () => {
+    shopify.mockImplementation(async () => new Response(null, { status: 301, headers: { location: 'https://first-test.myshopify.com.elsewhere.example/admin' } }))
+    expect(await check()).toMatchObject({ ok: false })
+    expect(shopify.mock.calls.map(([url]) => new URL(url).hostname)).toEqual([SHOP[A]])
   })
 })
 
@@ -152,7 +222,7 @@ describe('what works today goes on working', () => {
     await send('app/uninstalled', uninstalled(SHOP[B]), { shop: SHOP[B] })
     expect((await found(A)).shops).toEqual(['on degraded'])
     await inside(A, () => db().channelConnection.updateMany({ data: { displayName: SHOP[A] } }))
-    expect((await send('orders/create', order(++number), { shop: SHOP[B] })).json()).toEqual({ success: true, ignored: 'shop_not_connected' })
+    expect((await send('orders/create', order(++number), { shop: SHOP[B] })).statusCode).toBe(503)
     expect((await found(A)).orders).toEqual([])
   })
   it('🔴 but “app uninstalled” does not cut an unnamed shop off: Channels asks a person to check the sign-in', async () => {

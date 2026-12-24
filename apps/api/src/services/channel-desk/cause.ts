@@ -32,7 +32,7 @@ export interface Cause {
   tone: 'danger' | 'warning'
 }
 
-const CHANNEL_NAMES: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce', AMAZON_ADS: 'Amazon Ads', GOOGLE: 'Google', META: 'Meta' }
+const CHANNEL_NAMES: Record<string, string> = { SENDCLOUD: 'Sendcloud', AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce', AMAZON_ADS: 'Amazon Ads', GOOGLE: 'Google', META: 'Meta' }
 export const channelName = (channel: string): string => CHANNEL_NAMES[channel] ?? channel
 
 const MISSING_CODES = new Set(['AMAZON:90220', 'EBAY:21919303', 'EBAY:21916519'])

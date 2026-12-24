@@ -20,6 +20,7 @@ import { digestOf, InboundDeferred, inboundNotRecorded, recordInbound } from "..
 import { claimInbound, runWithInboundClaim } from '../services/cx/ingress/claims.js';
 import { legacyIngress, withIngressWorkspace } from "../lib/workspace-ingress.js";
 import { businessThatHadShop, shopNamesOfConnection, shopOfMessage, type ShopRoute } from "../services/shopify/shop-of-message.js";
+import { noteOtherShop } from "../services/shopify/other-shop-note.js";
 import { shopifyShopDomain } from "../services/cx/connectors/shopify/auth.js";
 import { inboundHandlerFor } from "../services/cx/ingress/handlers.js";
 import type { RawBodyRequest } from "../utils/webhook.js";
@@ -40,6 +41,9 @@ import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
 import { lineBySku, linesNow, shopLineChanges, swappedLines, writeReadLine } from "../services/orders/change-size/changes.js";
+import { ownShopifyRefund, refundedInAll } from "../services/refunds/own-shopify-refund.js";
+import { tellOrdersNotRead } from "../services/shopify/order-reading.js";
+import { noteWrongSignature, signedByShopItself } from "../services/shopify/message-secret.js";
 import { captureBuyerConsentQuietly, handleEmailConsentWebhook, purgeShopifyMarketingConsent, redactShopifyMarketingConsent } from "../services/shopify/marketing-consent.service.js";
 
 interface ShopifyWebhookPayload {
@@ -636,32 +640,6 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
   }
 }
 
-/** What a Shopify refund message says was paid back in all (its successful refund transactions), in cents. */
-function refundedInAll(refund: any): number | null {
-  const paid = (Array.isArray(refund.transactions) ? refund.transactions : []).filter((t: any) => t.kind === 'refund' && t.status === 'success');
-  const cents = paid.reduce((sum: number, t: any) => sum + Math.round(Math.abs(Number(t.amount)) * 100), 0);
-  return Number.isFinite(cents) && cents > 0 ? cents : null;
-}
-
-/** The return whose refund, sent by Nexus, this message is about; null when somebody refunded in Shopify. */
-async function ownShopifyRefund(refundId: string, channelOrderId: string | null, refund: any): Promise<string | null> {
-  const known = await prisma.refund.findFirst({ where: { channel: 'SHOPIFY', channelRefundId: { in: [refundId, `gid://shopify/Refund/${refundId}`] } }, select: { returnId: true } });
-  if (known) return known.returnId;
-  const amountCents = refundedInAll(refund);
-  if (!channelOrderId || !amountCents) return null;
-  const waiting = await prisma.refund.findFirst({
-    where: { channel: 'SHOPIFY', channelStatus: { in: ['PENDING', 'UNKNOWN'] }, amountCents, createdAt: { gte: new Date(Date.now() - 86_400_000) }, return: { order: { channel: 'SHOPIFY', channelOrderId } } },
-    orderBy: { createdAt: 'desc' }, select: { id: true, returnId: true, channelStatus: true },
-  });
-  if (!waiting) return null;
-  // PENDING: its own answer is on the way and writes it.
-  if (waiting.channelStatus === 'UNKNOWN') {
-    const { confirmFoundRefund } = await import('../services/refunds/settle-refund.service.js');
-    await confirmFoundRefund(waiting.returnId, waiting.id, { how: 'SHOPIFY', at: refund.created_at ? new Date(refund.created_at) : new Date(), amountCents, channelRefundId: `gid://shopify/Refund/${refundId}` });
-  }
-  return waiting.returnId;
-}
-
 /**
  * R4.1 — Process refund/create webhook → Nexus Return.
  *
@@ -931,6 +909,8 @@ function fromStartDate(eventType: ShopifyOrderEventType, write: ShopifyOrderWrit
     if (verdict.admit) return write(payload, context);
     const gate = verdict as Extract<ShopifyOrderGate, { admit: false }>; // the api tsconfig is not strict: no narrowing
     const body = payload as { id?: unknown; order_id?: unknown };
+    // The shop is connected and nobody said from which day its orders are read: Channels says it, once a day.
+    if (gate.code === 'not_started' && context?.connectionId) await tellOrdersNotRead(context.connectionId);
     logger.info(`[ShopifyWebhooks] ${eventType} acknowledged, nothing written: ${gate.sentence}`, {
       eventType, skip: gate.code, shopifyOrderId: String(body?.order_id ?? body?.id ?? ''), connectionId: context?.connectionId ?? null,
     });
@@ -1171,7 +1151,21 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
         return reply.status(503).send({ success: false, error: "Shopify credentials are unavailable." });
       }
 
-      const validation = WebhookValidator.validateShopifySignature(body, signature, appSecret);
+      let validation = WebhookValidator.validateShopifySignature(body, signature, appSecret);
+      // Not the app of Nexus: a person can have made this message by hand in the shop, and then the shop signs it with its own
+      // secret. A wrong one is noted in the business of the shop it claims, so that Channels can say it there.
+      if (!validation.isValid && shopDomain) {
+        try {
+          const claimed = await shopOfMessage(shopDomain);
+          if (!("refused" in claimed) && !claimed.unnamed) {
+            if (await signedByShopItself(claimed, body, signature)) validation = { isValid: true };
+            else await noteWrongSignature(claimed, eventType, body);
+          }
+        } catch (error) {
+          logger.error("[ShopifyWebhooks] the shop of a message could not be looked up", { eventType, shopDomain, error: error instanceof Error ? error.message : String(error) });
+          return reply.status(503).send({ success: false, error: "The shop on this webhook could not be looked up." });
+        }
+      }
       if (!validation.isValid) {
         // Who sent it is not proven, so not one word of it is kept (until 24 December 2026 the whole body was, a buyer's
         // name included, and in the first business whatever shop it claimed): the time, the topic, the shop it claims and a
@@ -1198,17 +1192,20 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
       try {
         const shop = await shopOfMessage(shopDomain);
         if ("refused" in shop) {
+          const had = await businessThatHadShop(shopDomain);
           // "App uninstalled" and the requests about a buyer's data come after a shop was switched off, too: they belong to
           // the business that had it, and to nobody else.
-          const had = options.lifecycle ? await businessThatHadShop(shopDomain) : null;
-          if (!had) {
-            // One line, no word of the message, nothing written. 200: Shopify sends everything else again for hours and
-            // then takes the subscription away, and sending it again finds no shop either. Two connections with one name
-            // are a fault a person can mend while Shopify still tries: 503.
-            logger.warn("[ShopifyWebhooks] refused, nothing written: no connection is this shop", { eventType, shopDomain: shopDomain ?? null, reason: shop.refused, connected: shop.connected });
-            return shop.refused === "shop_connected_twice"
-              ? reply.status(503).send({ success: false, error: "This shop is connected twice." })
-              : reply.send({ success: true, ignored: shop.refused });
+          if (!had || !options.lifecycle) {
+            // Nothing of the message is written, and one line of the log has no word of it.
+            logger.warn("[ShopifyWebhooks] refused, nothing taken in: no connection is this shop", { eventType, shopDomain: shopDomain ?? null, reason: shop.refused, connected: shop.connected });
+            // 200 only for the notices about a shop that nobody ever had: there is nothing to do, and Shopify wants its answer.
+            if (options.lifecycle && shop.refused === "shop_not_connected") return reply.send({ success: true, ignored: shop.refused });
+            const note = had ?? shop.only, name = shopifyShopDomain(shopDomain);
+            if (note && name) await noteOtherShop(note, name, !!had);
+            // 503: Shopify sends it again for hours. A shop that got another myshopify name is known by then (cx-heartbeat.job.ts
+            // learns it every 15 minutes), and nothing is lost. For a shop that is really switched off Shopify stops after its
+            // tries and takes the subscription away; connecting the shop again signs up again (oauth.service.ts).
+            return reply.status(503).send({ success: false, error: shop.refused === "shop_connected_twice" ? "This shop is connected twice." : "The shop on this webhook is not connected." });
           }
           route = had;
         } else {

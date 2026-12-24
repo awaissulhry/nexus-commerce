@@ -19,7 +19,8 @@
  *
  * WHAT IT REMEMBERS (2026-12-24), so the page never goes empty under a person's hands:
  *   - the last answer of each root block. A refresh that fails gives those rows again and tells the page (`onError` with
- *     `kept`); a first read that fails gives none, and the page says what failed. A question asked before (a filter taken off
+ *     `kept`); a first read that fails gives none, and the page says what failed. A filter typed while Nexus is silent leaves the
+ *     rows of before (`before`: the page says so). A question asked before (a filter taken off
  *     again, a search cleared, the sort turned back) shows its rows at once and reads again behind them; a refresh of the
  *     question on the screen always asks the server.
  *   - what was read ahead (`readAhead`): the page asks while the pointer rests on a column head or on “Next page”, so the press
@@ -32,6 +33,7 @@
  */
 import type { IServerSideDatasource, IServerSideGetRowsParams, SortModelItem } from '@/design-system/grid'
 
+import { isSilence } from '@/components/no-answer/noAnswerWords'
 import { getBackendUrl } from '@/lib/backend-url'
 import { buildGridRequest, type ProductsGridContext, type ProductsGridResponse, type ProductsListStats } from './productsServerContract'
 
@@ -67,9 +69,9 @@ export interface ProductsDatasourceOptions<TRow> {
    * A block failed to load. AG shows its own failed-block state, but that is a cell-level
    * signal; the PAGE has to know too, or it sits on its loading skeleton forever — which reads as
    * "still loading" on a 401 and sends the next person looking for a bug in the grid. `kept`: the rows of the last good
-   * answer stay on screen.
+   * answer stay on screen. `before`: they answer the question of before (Nexus was silent when the new one was asked).
    */
-  onError?: (message: string, kept: boolean) => void
+  onError?: (message: string, kept: boolean, before: boolean) => void
   /** A read of the page's own rows starts (the page's "Updating…"). */
   onRequest?: () => void
 }
@@ -112,6 +114,8 @@ export function createProductsDatasource<TRow extends { id: string }>({
   /** The question on the screen, whatever its rows; and the last request, whole. */
   let shown: string | null = null
   let lastAsk: RootAsk | null = null
+  /** What stands on the screen, for a new question that gets no answer at all. */
+  let screen: { startRow: number; answer: RootAnswer<TRow> } | null = null
   const families = new Map<string, FamilyAnswer<TRow>>()
   const reading = new Map<string, Promise<FamilyAnswer<TRow>>>()
   const fresh = new Set<string>()
@@ -238,6 +242,7 @@ export function createProductsDatasource<TRow extends { id: string }>({
         // The numbers read only the ROOT request: a level inside a grouping reports its own stats, and opening
         // "Brand › Active" must not show 11 of 14 products.
         if (rootVersion !== null && rootVersion === rootRequest) {
+          screen = { startRow: request.startRow ?? 0, answer }
           onUnsupported?.(answer.response.unsupported ?? [])
           onTopLevel?.({ total: answer.total, stats: answer.response.stats, response: answer.response })
         }
@@ -264,7 +269,7 @@ export function createProductsDatasource<TRow extends { id: string }>({
             ready.set(key, Date.now() + AHEAD_MS)
             params.api.refreshServerSide({ purge: false })
           } catch (err) {
-            if (rootVersion === rootRequest) onError?.(err instanceof Error ? err.message : String(err), true)
+            if (rootVersion === rootRequest) onError?.(err instanceof Error ? err.message : String(err), true, false)
           }
           return
         }
@@ -275,8 +280,9 @@ export function createProductsDatasource<TRow extends { id: string }>({
         ready.delete(key)
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
-        const last = kept.get(key)
-        if (rootVersion == null || rootVersion === rootRequest) onError?.(message, !!last)
+        const own = kept.get(key)
+        const last = own ?? (root && isSilence(message) && screen?.startRow === (request.startRow ?? 0) ? screen.answer : undefined)
+        if (rootVersion == null || rootVersion === rootRequest) onError?.(message, !!last, !own && !!last)
         // Never AG's failed-block state: its cells say "ERR" where the page can keep the rows or say what failed.
         params.success(last ? { rowData: patched(last.rows), rowCount: last.total } : { rowData: [], rowCount: 0 })
       }

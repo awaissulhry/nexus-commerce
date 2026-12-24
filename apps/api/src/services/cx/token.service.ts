@@ -1059,6 +1059,7 @@ export async function revoke(connectionId: string, actor: Actor, reason: 'operat
     data: {
       credentialsEnc: null,
       credentialsKeyId: null,
+      webhookSecretEnc: null,
       accessToken: null,
       refreshToken: null,
       ebayAccessToken: null,

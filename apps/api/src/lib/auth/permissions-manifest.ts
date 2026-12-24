@@ -214,7 +214,7 @@ export const ENTRIES: Entry[] = [
   // connections. It spends the account's Shopify read budget, so it is not a general orders read.
   P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/shadow-report/:accountId'),
   // Shopify order import per account: its start date (T0, set once) and the order webhooks it registers.
-  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/order-import/:accountId' || p === '/api/shopify/order-import/:accountId/start'),
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/order-import/:accountId' || p === '/api/shopify/order-import/:accountId/look' || p === '/api/shopify/order-import/:accountId/start'),
   // Shopify marketing consent (2026-10-26) — the one-time backfill of buyers' e-mail consent, by the same people.
   P(F.settingsIntegrationsManage, (_m, p) => p === '/api/shopify/marketing-consent/:accountId/backfill'),
 

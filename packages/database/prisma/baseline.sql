@@ -4070,6 +4070,7 @@ CREATE TABLE "ChannelConnection" (
     "region" TEXT,
     "credentialsEnc" TEXT,
     "credentialsKeyId" TEXT,
+    "webhookSecretEnc" TEXT,
     "grantedScopes" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "accessTokenExpiresAt" TIMESTAMP(3),
     "refreshTokenExpiresAt" TIMESTAMP(3),

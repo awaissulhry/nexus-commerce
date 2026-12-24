@@ -12,6 +12,10 @@ describe('plainMessage: what the readiness check says, in words', () => {
     expect(plainMessage('Size binds to no attribute of this product type.')).toBe('No field of the channel is chosen for Size. Choose one in Variations.')
     expect(plainMessage('Product type is not set, so no channel schema can be resolved — nothing on this row has been validated')).toBe('No product type yet. Choose one first: then Nexus can check the rest.')
   })
+  it('🔴 a channel with one market is named without the code of that market', () => {
+    expect(plainMessage('Craft supply is required by Etsy · GLOBAL')).toBe('Craft supply is required by Etsy')
+    expect(plainMessage('Color on Shopify · GLOBAL binds to no attribute of this product type.')).toBe('No Shopify field is chosen for Color. Choose one in Variations.')
+  })
   it('a field reads as a word, also from a check that is older than the word', () => {
     expect(plainField('bulletPoints')).toBe('Bullet points')
     expect(plainField('Craft supply')).toBe('Craft supply')

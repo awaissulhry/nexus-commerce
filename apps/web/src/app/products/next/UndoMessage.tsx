@@ -3,6 +3,7 @@
 /** What happened, with Undo beside it: one press puts it back and says so; it can never run twice. */
 import { useState } from 'react'
 import { Undo2 } from 'lucide-react'
+import { useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 
 /**
@@ -13,6 +14,7 @@ export function UndoMessage({ words, done = 'Undone. Everything is as it was.', 
   const [said, setSaid] = useState<string | null>(null)
   const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready')
   const [failed, setFailed] = useState<string | null>(null)
+  const phone = useNarrow()
   const run = async () => {
     if (state !== 'ready') return
     setState('busy')
@@ -26,7 +28,7 @@ export function UndoMessage({ words, done = 'Undone. Everything is as it was.', 
   return (
     <>
       {failed ? `Could not undo: ${failed} ` : `${words} `}
-      <Button size="sm" variant="quiet" heldReason={state === 'busy' ? 'Putting it back…' : null} onClick={() => void run()}>
+      <Button size="sm" variant="quiet" touch={phone} heldReason={state === 'busy' ? 'Putting it back…' : null} onClick={() => void run()}>
         <Undo2 size={13} aria-hidden /> {failed ? 'Try again' : 'Undo'}
       </Button>
     </>

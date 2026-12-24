@@ -28,9 +28,22 @@ describe('a server that does not answer', () => {
     await s.getRows(again.params)
     expect(again.success).toHaveBeenCalledWith({ rowData: [{ id: 'a' }, { id: 'b' }], rowCount: 37 })
     expect(again.fail).not.toHaveBeenCalled()
-    expect(s.onError).toHaveBeenCalledWith('Request failed (502)', true)
+    expect(s.onError).toHaveBeenCalledWith('Request failed (502)', true, false)
   })
-  it('another search never shows the rows of the one before', async () => {
+  it('🔴 a search typed while Nexus is silent: the rows of before stay, and are named as such', async () => {
+    const s = source()
+    transferApi.mockResolvedValueOnce(page(['a'], 37)).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(page(['b']))
+    await s.getRows(ask().params)
+    s.search('other')
+    const next = ask()
+    await s.getRows(next.params)
+    expect(next.success).toHaveBeenCalledWith({ rowData: [{ id: 'a' }], rowCount: 37 })
+    expect(s.onError).toHaveBeenCalledWith('Failed to fetch', true, true)
+    const back = ask()
+    await s.getRows(back.params)
+    expect(back.success).toHaveBeenCalledWith({ rowData: [{ id: 'b' }], rowCount: 1 })
+  })
+  it('a search that the server refuses never shows the rows of the one before', async () => {
     const s = source()
     transferApi.mockResolvedValueOnce(page(['a'])).mockRejectedValueOnce(new Error('down'))
     await s.getRows(ask().params)
@@ -38,7 +51,7 @@ describe('a server that does not answer', () => {
     const next = ask()
     await s.getRows(next.params)
     expect(next.success).toHaveBeenCalledWith({ rowData: [], rowCount: 0 })
-    expect(s.onError).toHaveBeenCalledWith('down', false)
+    expect(s.onError).toHaveBeenCalledWith('down', false, false)
   })
   it('a family that does not load says so in its own row; the page does not report a failure', async () => {
     const s = source()

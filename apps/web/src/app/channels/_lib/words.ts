@@ -1,4 +1,5 @@
 /** Channels and Settings — how times, money and changes read. Pure; `words.vitest.test.ts` pins them. */
+import type { OrderReading } from './types'
 
 const DAY = 86_400_000
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -79,4 +80,28 @@ export function leftAtChannel(gone: { revokedAtChannel: boolean; revokeHint: Rev
   const title = `One step is left at ${channelName}`
   if (!gone.revokeHint) return { title, text: `Nexus does not use the account any more, but ${channelName} still lists Nexus as allowed. Take Nexus away in the settings of ${channelName}.`, link: null }
   return { title, text: `Nexus does not use the account any more, but ${channelName} still lists Nexus as allowed. You find it here: ${gone.revokeHint.label}.`, link: { href: gone.revokeHint.url, words: `Open ${channelName}` } }
+}
+
+/** Are the orders of this shop read? One sentence, and whether a person has to do something. */
+export function ordersWords(orders: OrderReading, now: Date): { words: string; ask: boolean } {
+  if (orders.since) return { words: `Orders are read from ${momentWords(new Date(orders.since), now)} on.`, ask: false }
+  return { words: 'Orders of this shop are not read. New orders do not come in, and they take no stock.', ask: true }
+}
+export interface OrdersChoice { id: 'now' | 'earlier'; label: string; /** What happens then, one line each. */ happens: string[] }
+/** The look before "Read its orders": what each choice does with orders and stock. Nobody can say how many orders came meanwhile, so it says the days. */
+export function ordersChoices(orders: OrderReading, now: Date): OrdersChoice[] {
+  const open = orders.openOrders
+  const stock = 'Each new order takes its pieces out of your stock, on every channel.'
+  return [
+    { id: 'now', label: `From now on (${momentWords(now, now)})`, happens: [
+      stock,
+      orders.earlier ? `Orders placed while the shop was away (${plural(orders.earlier.awayDays, 'day')}) do not come in. Look for them in Shopify.` : 'Older orders do not come in.',
+      ...(open ? [`${plural(open, 'order')} of this shop ${open === 1 ? 'is' : 'are'} still open here. What Shopify does with ${open === 1 ? 'it' : 'them'} later (sent, cancelled, paid back) is not read.`] : []),
+    ] },
+    ...(orders.earlier ? [{ id: 'earlier' as const, label: `From the old day on (${momentWords(new Date(orders.earlier.since), now)})`, happens: [
+      stock,
+      `The shop was away since ${momentWords(new Date(orders.earlier.awaySince), now)}: ${plural(orders.earlier.awayDays, 'day')} of orders can come in, and they take stock too. Each one comes when something happens to it in Shopify, not all at once.`,
+      ...(open ? [`${plural(open, 'order')} still open here ${open === 1 ? 'goes' : 'go'} on as before.`] : []),
+    ] }] : []),
+  ]
 }

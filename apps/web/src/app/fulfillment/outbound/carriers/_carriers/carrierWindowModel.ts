@@ -107,7 +107,7 @@ export interface CarriersAnswer {
   items: CarrierRow[]
   modes?: { SENDCLOUD: 'live' | 'test' | 'dry-run'; AMAZON_BUY_SHIPPING: 'live' | 'off' }
   keys?: { SENDCLOUD: { publicKeyEnd: string | null; integrationId: number | null } | null }
-  webhook?: { secret: 'nexus' | 'server' | 'none'; secretEnd: string | null; lastUpdateAt: string | null; lastUpdate: string | null }
+  webhook?: { address?: string | null; secret: 'nexus' | 'server' | 'key' | 'none'; secretEnd: string | null; lastUpdateAt: string | null; lastUpdate: string | null }
   /** The newest printed label per carrier code (ISO), also for a carrier with no row (Manual labels). An older API leaves it out. */
   lastLabelAt?: Partial<Record<string, string | null>>
 }
@@ -494,14 +494,19 @@ export function senderRows(warehouses: readonly Warehouse[], senders: readonly S
 
 export const WEBHOOK_PATH = '/api/webhooks/sendcloud'
 
-export function webhookView(answer: CarriersAnswer | null, now: number): { secret: string; secretMono: boolean; last: string } {
+/** What a person does in Sendcloud. Each business has its own Sendcloud, and all of them get the same address: the secret says whose message it is. */
+export const WEBHOOK_STEPS = 'In Sendcloud: Settings, Integrations, your integration. Paste the address as the webhook address and switch it on. Does it ask for a signature key? Make a new secret here and paste it there.'
+
+export function webhookView(answer: CarriersAnswer | null, now: number): { address: string; secret: string; secretMono: boolean; last: string; steps: string | null } {
   const w = answer?.webhook
-  if (!w) return { secret: '—', secretMono: false, last: '—' }
+  const address = w?.address ?? WEBHOOK_PATH
+  if (!w) return { address, secret: '—', secretMono: false, last: '—', steps: null }
   const secret = w.secret === 'nexus' && w.secretEnd ? `••••${w.secretEnd}`
     : w.secret === 'server' ? 'Set on the server'
-      : w.secret === 'none' ? 'None: Sendcloud\'s updates are refused' : 'Set in Nexus'
-  const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, { now })}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None received yet'
-  return { secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last }
+      : w.secret === 'key' ? 'The secret key of your Sendcloud keys'
+        : w.secret === 'none' ? 'None: Sendcloud\'s messages are refused' : 'Set in Nexus'
+  const last = w.lastUpdateAt ? `${whenWords(w.lastUpdateAt, { now })}${w.lastUpdate ? ` · ${w.lastUpdate}` : ''}` : 'None came yet'
+  return { address, secret, secretMono: w.secret === 'nexus' && !!w.secretEnd, last, steps: w.lastUpdateAt ? null : WEBHOOK_STEPS }
 }
 
 // ── The window: Accounts ────────────────────────────────────────────────────────────────────────────────────────────

@@ -44,7 +44,7 @@ import { MetricsTab } from './MetricsTab'
 import { PickupsTab } from './PickupsTab'
 import {
   ACCOUNTS_INTRO, ACCOUNT_MODE_HINT, ACCOUNT_MODE_OPTIONS, AMAZON_TEST_HELD, CHANNEL_OPTIONS, DISCONNECT_WORDS, EMPTY_ACCOUNT, EMPTY_MAPPING,
-  MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD, WEBHOOK_PATH,
+  MAPPINGS_NOTE, MAPPINGS_TITLE, MARKET_OPTIONS, NOT_CONNECTED_HELD, ROTATE_WORDS, SERVICES_TITLE, TEST_MODE_HELD,
   accountMapRows, accountRows, accountShown, accountTestNotice, loadMappingServices, mappingSaved, mappingServicesCountry,
   mappingServicesNote, reusedNotice, servicesForForm, addAccountNotice, carrierName, carrierTabs, connectNotice, connectView, disconnectNotice, isOn,
   keysWords, mappingHint, mappingNotice, mappingRows, newAccountBody, newAccountHeld, newMappingBody, newMappingHeld, preferenceRows,
@@ -936,15 +936,16 @@ function WebhookTab({ answer, heldReason, askRotate }: { answer: CarriersAnswer 
   const connected = isOn(answer, 'SENDCLOUD')
   return (
     <div className={s.body}>
-      <Card header="Status updates from Sendcloud" headingLevel={3}>
+      <Card header="Messages from Sendcloud" headingLevel={3}>
         <KeyValue
           columns={3}
           items={[
-            { label: 'Address to paste in Sendcloud', value: <span className={s.mono}>{WEBHOOK_PATH}</span> },
+            { label: 'Address to paste in Sendcloud', value: <span className={s.mono}>{w.address}</span> },
             { label: 'Secret', value: w.secretMono ? <span className={s.mono}>{w.secret}</span> : w.secret },
-            { label: 'Last update received', value: w.last },
+            { label: 'Last message', value: w.last },
           ]}
         />
+        {w.steps && <p className={s.steps}>{w.steps}</p>}
         <div className={`${s.row} ${s.rowTop}`}>
           <Button size="sm" onClick={askRotate} heldReason={heldReason ?? (connected ? null : 'Connect Sendcloud first: the secret is kept with its connection.')}>
             <Key size={13} aria-hidden /> Make a new secret…

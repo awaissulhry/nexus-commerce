@@ -6,6 +6,8 @@
  */
 import { trackingCarrierByKey, resolveTrackingCarrierKey, trackingUrlFor } from '@nexus/shared/tracking-carriers'
 import prisma from '../../db.js'
+import { inEveryBusiness, withIngressWorkspace } from '../../lib/workspace-ingress.js'
+import { logger } from '../../utils/logger.js'
 import { buyerContact } from '../business-identity.service.js'
 import { placeOf, marketOf } from '../messages/thread-rules.js'
 import { shipToOf } from '../orders/ship-to.js'
@@ -24,11 +26,30 @@ export interface ParcelPage extends ParcelWay {
 }
 
 const SCAN_LIMIT = 30
+// Typed by hand on a phone, the letters of a number are often small.
+const typed = (trackingNumber: string) => ({ in: [...new Set([trackingNumber, trackingNumber.toUpperCase()])] })
+
+/**
+ * The parcel of a number that names no business: typed by hand, or from a mail of the first business. It is shown from the business
+ * that sent it. Do two businesses have the same number, only the proof of a link says whose it is; without one nobody sees it.
+ */
+export async function readParcelAnywhere(trackingNumber: string, proof: unknown, now = new Date()) {
+  const asked = await inEveryBusiness(async () => {
+    const has = await prisma.shipment.findFirst({ where: { trackingNumber: typed(trackingNumber) }, select: { id: true } })
+    return { has: !!has, proven: !!has && parcelIsProven(trackingNumber, proof) }
+  })
+  const having = asked.filter((one) => one.found.has), proven = having.filter((one) => one.found.proven)
+  const owner = having.length === 1 ? having[0] : proven.length === 1 ? proven[0] : null
+  if (!owner) {
+    if (having.length) logger.warn('[public/track] one number, parcels in several businesses: shown to nobody', { businesses: having.length })
+    return null
+  }
+  return withIngressWorkspace(owner.workspaceId, () => readParcel(trackingNumber, proof, now))
+}
 
 export async function readParcel(trackingNumber: string, proof: unknown, now = new Date()) {
   const shipment = await prisma.shipment.findFirst({
-    // Typed by hand on a phone, the letters of a number are often small.
-    where: { trackingNumber: { in: [...new Set([trackingNumber, trackingNumber.toUpperCase()])] } },
+    where: { trackingNumber: typed(trackingNumber) },
     select: {
       id: true, status: true, carrierCode: true, trackingCarrier: true, trackingNumber: true, trackingUrl: true, packedAt: true, labelPrintedAt: true, shippedAt: true, deliveredAt: true,
       warehouse: { select: { city: true } },

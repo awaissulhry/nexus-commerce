@@ -9,7 +9,8 @@
  * keeps the base the person saw; the server books it only while the on-hand is still that number
  * and answers per change; a refused cell stays pending and marked (a sale in between moves its
  * base to the current number), a confirmed one clears. Nothing here writes a number the server
- * has not confirmed.
+ * has not confirmed. After an Apply its Undo stands beside the words: the saved cells go back to the number they had, and a cell
+ * that moved since stays and is named.
  *
  * Cases (Step 3): a typed sealed count (one per case size) sits in `pendingCases` and travels in
  * the SAME change as that cell's on-hand, so the server writes and checks them in one transaction.
@@ -29,8 +30,8 @@ import { useInventoryEditor, type InventoryEditorTarget } from './useInventoryEd
 import type { DensityMode } from './density'
 import { InventoryGrid, OPTIONAL_COLUMN_KINDS, OPTIONAL_COLUMN_LABELS, optionalKindsOf, type OptionalColumnKind } from './InventoryGrid'
 import {
-  casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, withCasesEdit, withEdit,
-  type MatrixRow, type PendingEdit,
+  casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, undoOf, withCasesEdit, withEdit,
+  type CellChange, type MatrixRow, type PendingEdit,
 } from './inventoryEditor.logic'
 import styles from './styles.module.css'
 
@@ -69,7 +70,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
   const [search, setSearch] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [applying, setApplying] = useState(false)
-  const [message, setMessage] = useState<{ text: string; tone: 'success' | 'danger' } | null>(null)
+  const [message, setMessage] = useState<{ text: string; tone: 'success' | 'danger'; undo?: CellChange[] } | null>(null)
   const [history, setHistory] = useState({ undo: 0, redo: 0 })
   const [setLocation, setSetLocation] = useState<string>('')
   const [setValue, setSetValue] = useState('')
@@ -158,6 +159,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     setApplying(true)
     setMessage(null)
     const changes = changesOf(pending, pendingCases)
+    const rows = model?.rows ?? []
     const res = await applyBatch({ reason, notes: notes.trim() || undefined, changes })
     setApplying(false)
     if (!res.ok) { setMessage({ text: res.error, tone: 'danger' }); return }
@@ -177,12 +179,26 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     setPendingCases((prev) => keepCasesOf(prev, refusedCells))
     setFailed(refused)
     setHistory({ undo: 0, redo: 0 })
+    const back = undoOf(changes, res.results, (c, size) => rows.find((r) => r.productId === c.productId)?.cells[c.locationId]?.cases?.find((x) => x.unitsPerCase === size)?.cases ?? 0)
+    const undo = back.length ? { undo: back } : {}
     setMessage(
       refusedCells.size
-        ? { text: `${applied} applied · ${refusedCells.size} refused — hover a red cell for why`, tone: 'danger' }
-        : { text: `${applied} ${applied === 1 ? 'change' : 'changes'} applied`, tone: 'success' },
+        ? { text: `${applied} applied · ${refusedCells.size} refused — hover a red cell for why`, tone: 'danger', ...undo }
+        : { text: `${applied} ${applied === 1 ? 'change' : 'changes'} applied`, tone: 'success', ...undo },
     )
-  }, [pending, pendingCases, pendingCount, applying, applyBatch, reason, notes])
+  }, [pending, pendingCases, pendingCount, applying, applyBatch, reason, notes, model])
+  /** Takes the last Apply back, once. The numbers go to the channels as after any count. */
+  const undoApplied = useCallback(async (changes: CellChange[]) => {
+    if (applying) return
+    setApplying(true)
+    const res = await applyBatch({ reason: 'INVENTORY_COUNT', notes: '[UNDO]', changes })
+    setApplying(false)
+    if (!res.ok) { setMessage({ text: `Could not undo: ${res.error}`, tone: 'danger', undo: changes }); return }
+    const left = res.results.filter((r) => !r.ok)
+    setMessage(left.length
+      ? { text: `${left.length} of ${changes.length} ${left.length === 1 ? 'stays as it is' : 'stay as they are'}: ${left[0].error ?? 'the count moved since'}`, tone: 'danger' }
+      : { text: changes.length === 1 ? 'The old count is back' : 'The old counts are back', tone: 'success' })
+  }, [applying, applyBatch])
 
   /**
    * Close asks first when there is unapplied work; the DS modal routes Esc, ✕ and the backdrop here too. Asking again
@@ -217,6 +233,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
           <Input fieldClassName={styles.ieNotes} placeholder="Notes (optional)" title="Stored on every movement in this batch" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Adjustment notes" />
           <GridFooterSpacer />
           {message && <span className={message.tone === 'danger' ? styles.ieMsgDanger : styles.ieMsgSuccess} role="status">{message.text}</span>}
+          {message?.undo && <Button size="sm" variant="quiet" heldReason={applying ? 'Saving…' : null} title="Put the counts of before back" onClick={() => void undoApplied(message.undo!)}><Undo2 size={13} aria-hidden /> Undo</Button>}
           <Button size="sm" variant="secondary" onClick={requestClose}>{pendingCount ? 'Cancel' : 'Close'}</Button>
           <Button size="sm" variant="primary" heldReason={mayNot ?? (applying ? 'Saving…' : pendingCount ? null : 'Type a new count first')} onClick={() => void apply()}>
             {applying ? 'Applying…' : pendingCount ? `Apply ${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'}` : 'Apply'}

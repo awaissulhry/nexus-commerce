@@ -8480,6 +8480,9 @@ model ChannelConnection {
   // nulled by the cx1-credentials-backfill job once this is populated.
   credentialsEnc        String?
   credentialsKeyId      String?
+  // The secret this shop signs its messages with, when a person made them by hand in the shop (encrypted, never shown). Null: the
+  // app of Nexus signs them (services/shopify/message-secret.ts).
+  webhookSecretEnc      String?
   grantedScopes         String[]  @default([])
   accessTokenExpiresAt  DateTime?
   refreshTokenExpiresAt DateTime?

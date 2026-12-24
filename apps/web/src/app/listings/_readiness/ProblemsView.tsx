@@ -16,10 +16,11 @@ import { AlertTriangle } from 'lucide-react'
 import type { ReadinessProblemRow, ReadinessProblemsPage } from '@nexus/shared/listing-readiness'
 
 import { Button, Spinner, Tag } from '@/design-system/primitives'
-import { Banner, EmptyState } from '@/design-system/components'
+import { Banner, EmptyState, useNarrow } from '@/design-system/components'
 import { NexusGrid, actionsColumn, numericColumn, type ColDef, type GridDensity, type ICellRendererParams } from '@/design-system/grid'
 
 import { transferApi } from '@/app/products/catalog-transfer/transferApi'
+import { plural } from './marketChips'
 import { plainField, plainMessage } from './plainMessage'
 import styles from './ProblemsView.module.css'
 import {
@@ -86,6 +87,25 @@ function WhereCell(p: CellParams) {
 
 function MessageCell(p: CellParams) {
   return p.data ? <span className={styles.message}>{plainMessage(p.data.message)}</span> : null
+}
+
+/** A phone: the whole problem in one card with its button, so nothing stands off the screen. */
+function problemCard(show: (row: ReadinessProblemRow) => void): ColDef<ReadinessProblemRow>[] {
+  const ProblemCard = (p: CellParams) => {
+    const row = p.data
+    if (!row) return null
+    return (
+      <div className={styles.card}>
+        <ProblemCell {...p} />
+        {row.message && row.message !== row.label && <p className={styles.cardMessage}>{plainMessage(row.message)}</p>}
+        <div className={styles.cardFoot}>
+          <span className={styles.where}>{row.destination.label} · {plural(row.listings, 'listing')}</span>
+          <Button size="sm" touch aria-label={showProductsLabel(row)} onClick={() => show(row)}>Show {plural(row.products, 'product')}</Button>
+        </div>
+      </div>
+    )
+  }
+  return [{ colId: 'problem', headerName: 'Problem', flex: 1, minWidth: 0, sortable: false, autoHeight: true, cellClass: 'nds-ag-cell', valueGetter: (v) => v.data?.label ?? null, cellRenderer: ProblemCard }]
 }
 
 function problemColumns(show: (row: ReadinessProblemRow) => void): ColDef<ReadinessProblemRow>[] {
@@ -157,7 +177,8 @@ export function ProblemsView({ query, refreshKey, density, onLoaded, onShowProdu
   }, [params, refreshKey, retry])
   useEffect(() => () => loadedRef.current(null), [])
 
-  const columnDefs = useMemo(() => problemColumns((row) => showRef.current(row)), [])
+  const phone = useNarrow()
+  const columnDefs = useMemo(() => (phone ? problemCard : problemColumns)((row) => showRef.current(row)), [phone])
 
   if (error) {
     return (
@@ -177,6 +198,7 @@ export function ProblemsView({ query, refreshKey, density, onLoaded, onShowProdu
       {capped && <Banner tone="info" className={styles.capped}>{capped}</Banner>}
       <NexusGrid<ReadinessProblemRow>
         domLayout="autoHeight"
+        {...(phone ? { headerHeight: 0 } : {})}
         density={density}
         rowData={page.rows}
         columnDefs={columnDefs}

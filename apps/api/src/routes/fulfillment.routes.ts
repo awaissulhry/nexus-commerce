@@ -1,5 +1,5 @@
 import { publicTokenBody } from '../lib/workspace-public-links.js'
-import { readParcel } from '../services/outside/parcel-view.service.js'
+import { readParcel, readParcelAnywhere } from '../services/outside/parcel-view.service.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
@@ -1021,11 +1021,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // towns and times. The goods come only with `k`, the proof in the link of our own mail (parcel-link.ts).
   fastify.get('/public/track/:trackingNumber', async (request, reply) => {
     try {
-      const trackingNumber = publicTokenBody((request.params as { trackingNumber?: string }).trackingNumber ?? '').trim()
+      const given = (request.params as { trackingNumber?: string }).trackingNumber ?? ''
+      const trackingNumber = publicTokenBody(given).trim()
       if (trackingNumber.length < 6 || trackingNumber.length > 64) {
         return reply.code(400).send({ error: 'Invalid tracking number' })
       }
-      const parcel = await readParcel(trackingNumber, (request.query as { k?: unknown } | undefined)?.k)
+      const proof = (request.query as { k?: unknown } | undefined)?.k
+      // A link of our mails names its business (`w.<business>.<number>`), and the request runs in it already. A bare number does not.
+      const parcel = given.startsWith('w.') ? await readParcel(trackingNumber, proof) : await readParcelAnywhere(trackingNumber, proof)
       if (!parcel) return reply.code(404).send({ error: 'Tracking number not found' })
       reply.header('Cache-Control', parcel.proven ? 'private, no-store' : 'public, max-age=300') // 5 min
       return parcel.body

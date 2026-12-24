@@ -19,13 +19,16 @@ export function noAnswerWords(lost: Pick<Lost, 'lastGood' | 'trying' | 'offline'
 /** "19:12", on the clock of the shop: when the rows on the page were read. */
 export const readTime = (at: number | null): string => (at === null ? 'before' : CLOCK.format(at))
 
+/** Nexus did not answer at all: the browser's own "Failed to fetch", or the number of a proxy. */
+export const isSilence = (message: string): boolean =>
+  /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)|^(HTTP 50[0234]|Request failed \(50[0234]\))\.?$/i.test(message)
+
 /**
  * A list that could not be read, in words for a person. The browser's own "Failed to fetch" and the number of a proxy ("HTTP 502")
  * mean the same: Nexus did not answer, and the page reads again by itself.
  */
 export function readFailure(message: string): { /** Where rows should stand. */ page: string; /** Under the rows that stay. */ strip: string } {
-  const silent = /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)|^(HTTP 50[0234]|Request failed \(50[0234]\))\.?$/i.test(message)
-  return silent
+  return isSilence(message)
     ? { page: 'Nexus did not answer. It reads again by itself as soon as it does.', strip: 'Nexus did not answer.' }
     : { page: `The server said: ${message}`, strip: `Could not refresh (${message}).` }
 }

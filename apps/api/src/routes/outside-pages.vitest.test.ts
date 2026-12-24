@@ -17,6 +17,7 @@ vi.mock('../db.js', async () => {
   const shipment = (trackingNumber: string) => ({ id: 's', status: 'IN_TRANSIT', carrierCode: 'BRT', trackingNumber, trackingUrl: null, shippedAt: null, deliveredAt: null, order: null, trackingEvents: [] })
   const sent = async () => (h.market === null ? null : { order: { marketplace: h.market } })
   return { default: {
+    workspace: { findMany: vi.fn(async () => [{ id: 'nexus_legacy_workspace' }, { id: 'second_business_test' }]) },
     shipment: { findFirst: vi.fn(async ({ where }: any) => (where.trackingNumber.in.includes(business() === 'second_business_test' ? 'SECOND-123' : 'FIRST-1234') ? shipment(where.trackingNumber.in[0]) : null)) },
     brandSettings: { findFirst: vi.fn(async () => h.brand[business()] ?? null) },
     order: { findMany: vi.fn(async () => [{ customerEmail: 'buyer@example.com' }]) },
@@ -51,8 +52,9 @@ it("🔴 a parcel names its own business, and an old link still finds the first 
   expect(mine.statusCode, mine.body).toBe(200)
   expect(mine.json()).toMatchObject({ trackingNumber: 'SECOND-123', seller: { name: 'Second Shop', email: 'help@second.example' } })
   expect((await get('/public/track/FIRST-1234')).json()).toMatchObject({ trackingNumber: 'FIRST-1234', seller: { name: expect.any(String), email: expect.stringContaining('@') } })
-  // Never across: a number without its business is not looked for in another one.
-  expect((await get('/public/track/SECOND-123')).statusCode).toBe(404)
+  // A bare number, typed by hand: shown from the business that sent the parcel, with that business's name.
+  expect((await get('/public/track/SECOND-123')).json()).toMatchObject({ trackingNumber: 'SECOND-123', seller: { name: 'Second Shop' } })
+  expect((await get('/public/track/NOBODY-123')).statusCode).toBe(404)
 })
 it('🔴 a business that has not said who it is names nobody, never another business', async () => {
   h.brand = {}

@@ -8,6 +8,7 @@ import type { ReadinessChip, ReadinessDestination, ReadinessLiveSummary } from '
 import { AG_AUTO_COL } from '@/design-system/grid/columns/columnPrefs'
 import {
   channelIdWords,
+  searchWords,
   destinationColumnsReady,
   filterModelOf,
   filtersFromModel,
@@ -63,6 +64,14 @@ describe('the columns per page scope', () => {
     expect(listingColumnsFor('store', { live: true, currencies: ['EUR', 'GBP', 'SEK'] })).toEqual(ALL.filter((c) => c !== 'price'))
     // Without live data none of them exist.
     for (const scope of ['all', 'store', 'market'] as const) expect(listingColumnsFor(scope, { live: false, currencies: ['EUR'] })).toEqual([])
+  })
+
+  it('🔴 the search box asks for the id of its own channel; the page of all channels names the two best known', () => {
+    expect(searchWords(true, 'ETSY')).toEqual({ placeholder: 'SKU, name, Listing ID…', label: 'Search SKU, name or Listing ID' })
+    expect(searchWords(true, 'SHOPIFY').placeholder).toBe('SKU, name, Product ID…')
+    expect(searchWords(true, 'AMAZON').placeholder).toBe('SKU, name, ASIN…')
+    expect(searchWords(true, null)).toEqual({ placeholder: 'SKU, name, ASIN, Item ID…', label: 'Search SKU, name, ASIN or Item ID' })
+    expect(searchWords(false, 'ETSY').placeholder).toBe('SKU or name')
   })
 
   it('Customise: a market page shows them (Readiness, the channel\'s own id word); a store page offers them hidden; On the channel waits on a market page', () => {

@@ -17,6 +17,7 @@ import type { ReadinessFamiliesPage, ReadinessMembersPage } from '@nexus/shared/
 import type { GridFilterModel } from '@nexus/shared/products-grid'
 import type { IServerSideDatasource, IServerSideGetRowsParams } from '@/design-system/grid'
 
+import { isSilence } from '@/components/no-answer/noAnswerWords'
 import { transferApi } from '@/app/products/catalog-transfer/transferApi'
 import { familiesParams, membersParams, MEMBER_PREVIEW_LIMIT, pageOfBlock, type ReadinessPageQuery } from './readinessQuery'
 import { failedFamily, familyPreview, type ReadinessGridRow } from './readinessRows'
@@ -37,8 +38,11 @@ export interface ReadinessDatasourceOptions {
   onRequest?: () => void
   /** The latest top-level answer: the header, the tiles, the toolbar count and the chip labels read it. */
   onTopLevel: (top: ReadinessTopLevel) => void
-  /** A read of the page's own rows failed. `kept`: the rows of the last good answer stay on the screen. */
-  onError: (message: string, kept: boolean) => void
+  /**
+   * A read of the page's own rows failed. `kept`: the rows of the last good answer stay on the screen. `before`: they answer the
+   * question of before, because Nexus was silent when the new one was asked.
+   */
+  onError: (message: string, kept: boolean, before: boolean) => void
 }
 
 const ROOT = 'catalog-transfer/readiness/families'
@@ -49,11 +53,16 @@ const membersPath = (rootId: string) => `${ROOT}/${encodeURIComponent(rootId)}/m
 export function createReadinessDatasource({ getQuery, onRequest, onTopLevel, onError }: ReadinessDatasourceOptions): IServerSideDatasource<ReadinessGridRow> {
   let rootRequest = 0
   const kept = new Map<string, { rowData: ReadinessGridRow[]; rowCount: number }>()
+  let screen: { startRow: number; answer: { rowData: ReadinessGridRow[]; rowCount: number } } | null = null
   const keep = (key: string, answer: { rowData: ReadinessGridRow[]; rowCount: number }) => {
     kept.delete(key)
     kept.set(key, answer)
     if (kept.size > KEPT_ANSWERS) kept.delete(kept.keys().next().value as string)
     return answer
+  }
+  const keepRoot = (key: string, startRow: number, answer: { rowData: ReadinessGridRow[]; rowCount: number }) => {
+    screen = { startRow, answer }
+    return keep(key, answer)
   }
   return {
     getRows: async (params: IServerSideGetRowsParams<ReadinessGridRow>) => {
@@ -79,14 +88,14 @@ export function createReadinessDatasource({ getQuery, onRequest, onTopLevel, onE
         if (isRoot && query.parent) {
           const page = await transferApi<ReadinessMembersPage>(path)
           if (version === rootRequest) onTopLevel({ kind: 'members', page })
-          params.success(keep(path, { rowData: page.rows, rowCount: page.total }))
+          params.success(keepRoot(path, startRow, { rowData: page.rows, rowCount: page.total }))
           return
         }
         if (isRoot) {
           const page = await transferApi<ReadinessFamiliesPage>(path)
           // The answer lands BEFORE the rows, so the chip labels and the destinations order are current when cells draw.
           if (version === rootRequest) onTopLevel({ kind: 'families', page })
-          params.success(keep(path, { rowData: page.rows.slice(block.skip, block.skip + block.take), rowCount: page.total }))
+          params.success(keepRoot(path, startRow, { rowData: page.rows.slice(block.skip, block.skip + block.take), rowCount: page.total }))
           return
         }
         // An open family: the capped preview, then the footer that closes the block.
@@ -96,8 +105,9 @@ export function createReadinessDatasource({ getQuery, onRequest, onTopLevel, onE
         params.success(keep(path, { rowData: rows, rowCount: rows.length }))
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
-        const last = kept.get(path)
-        if (isRoot && version === rootRequest) onError(message, !!last)
+        const own = kept.get(path)
+        const last = own ?? (isRoot && isSilence(message) && screen?.startRow === startRow ? screen.answer : undefined)
+        if (isRoot && version === rootRequest) onError(message, !!last, !own && !!last)
         // Never AG's failed-block state: its cells say "ERR" where the page can keep the rows or say what failed.
         if (last) params.success(last)
         else if (isRoot) params.success({ rowData: [], rowCount: 0 })

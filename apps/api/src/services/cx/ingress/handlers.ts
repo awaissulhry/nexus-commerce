@@ -51,6 +51,7 @@ const RECEIPT_REGISTRY: Record<string, Record<string, () => Promise<InboundRecei
 const SHOPIFY_WEBHOOKS = '../../../routes/shopify-webhooks.js'
 const ETSY_WEBHOOKS = '../../../routes/etsy-webhooks.routes.js'
 const MAIL_HANDLER = '../../messages/sources/mail/handle-mail.js'
+const SENDCLOUD_WEBHOOKS = '../../../routes/sendcloud-webhooks.routes.js'
 const META_WEBHOOKS = '../../marketing/meta-ads/webhook-receiver.js'
 
 /**
@@ -96,6 +97,10 @@ const REGISTRY: Record<string, Record<string, Loader>> = {
   // Messages — a mail to a reading address. The row holds ids only; the handler asks the mail service for the mail itself.
   MAIL: {
     'email.received': async () => (await import(MAIL_HANDLER)).handleInboundMail,
+  },
+  // Sendcloud — the way of a parcel. The row holds the parcel's number, its states and times, and nothing of the buyer.
+  SENDCLOUD: {
+    'parcel_status_changed': async () => (await import(SENDCLOUD_WEBHOOKS)).handleSendcloudMessage,
   },
   // Meta ads step 30 — the topics the Meta receiver acts on (a re-read of the ad account and/or an alerts-inbox
   // notice); META_HANDLED_TOPICS in marketing/meta-ads/webhook-topics.ts is the same list (a test holds them equal).

@@ -30,7 +30,7 @@
 .deletedCount { color: var(--nds-text); font-variant-numeric: tabular-nums; }
 .footWords { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; }
 .footNote { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-warning-text); }
-.footError { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.footError { display: inline-flex; align-items: center; white-space: nowrap; gap: var(--nds-space-6); color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 
 /* ── The delete question ────────────────────────────────────────────────────── */
 .deleteBody { display: flex; flex-direction: column; gap: var(--nds-space-12); font-size: var(--nds-font-size-base); }
@@ -162,7 +162,7 @@
 :global(.nds-modal.xxl).ieModal :global(.nds-modal-b) { padding: 18px; }
 
 /* The card's footer strip — the page's `.pager` row: same padding, same rule, small controls. */
-.ieReason { width: 180px; }
+.ieReason { width: 200px; }
 .ieNotes { width: 300px; }
 
 /* The box holds focus for a moment on open, until the grid's first cell takes it (InventoryEditorModal): it is not a

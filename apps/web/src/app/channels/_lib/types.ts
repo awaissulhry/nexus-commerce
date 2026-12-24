@@ -54,7 +54,14 @@ export interface ConnectionView {
   safety: { state: 'on' | 'stopped' | 'unknown'; words: string } | null
   rights: Array<{ words: string; has: boolean; scopes: string[] }>
   markets: Array<{ market: string; name: string; live: number; wrong: number; sentAt: string | null; orderAt: string | null }>
-  calls: { total: number; failed: number; slowMs: number | null; room: { left: number; of: number } | null; givenUp: number; lastMessage: { at: string; what: string } | null }
+  calls: { total: number; failed: number; slowMs: number | null; room: { left: number; of: number } | null; givenUp: number }
+  messages: MessagesView
+}
+/** What the channel tells Nexus by itself (api: channel-desk/messages-in.ts, shopify/order-reading.ts). */
+export interface OrderReading { shop: string | null; switchOn: boolean; since: string | null; earlier: { since: string; awaySince: string; awayDays: number } | null; openOrders: number }
+export interface MessagesView {
+  last: { at: string; what: string } | null; day: number; notTaken: Array<{ at: string; words: string }>; tells: boolean
+  shop: { name: string | null; twice: boolean; ownSecret: boolean; addresses: Array<{ what: string; address: string }>; orders: OrderReading | null } | null
 }
 export interface ConnectionLogRow { id: string; at: string; words: string; detail: string | null; who: Who; tone: 'good' | 'bad' | 'plain' }
 
