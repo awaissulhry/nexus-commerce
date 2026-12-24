@@ -37,6 +37,7 @@ import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
 import { customerAddressOf, sentToOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
+import { twinNamesOf } from '../twin-names'
 
 /**
  * Our warehouse first (owb- order workflow, S3 ss1 step 1.2; settles L4, L5; rules factory-domain shipping/warehouse-leg; design
@@ -365,9 +366,10 @@ export async function ourWarehouses(caller: CommandCaller) {
     const wanted = await askedPiecesOf(client, shipments.map((shipment) => shipment.id))
     for (const [shipmentId, count] of gone) pieces.set(shipmentId, (pieces.get(shipmentId) ?? 0) - count)
     const borders = await bordersOf(client, legs.filter((leg) => leg.arrivedAt !== null).map((leg) => ({ shipmentId: leg.shipmentId, warehouseSiteId: leg.warehouseSiteId, salesOrderId: leg.shipment.salesOrderId })))
+    const twins = await twinNamesOf(client, shipments.map((shipment) => shipment.partyId))
     const customerOf = (partyId: string) => {
       const party = parties.get(partyId)
-      return { partyId, code: party?.code ?? '', name: party?.tradeName?.trim() || party?.legalName || '' }
+      return { partyId, code: party?.code ?? '', name: twins.get(partyId) ?? (party?.tradeName?.trim() || party?.legalName || '') }
     }
     return {
       warehouses: sites.map((site) => {

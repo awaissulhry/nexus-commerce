@@ -394,6 +394,29 @@ describe('a customer over the credit limit', () => {
   })
 })
 
+describe('two customers with one name', () => {
+  it('each is said with its number behind the name, where it is packed and in the lists; and only while they share it', async () => {
+    const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
+    const [mine] = (await w.admin<Json>(`SELECT code, "legalName", "tradeName" FROM "Party" WHERE id = $1`, [w.alpha])) as [Json]
+    const [beta] = (await w.admin<Json>(`SELECT id, "tradeName" FROM "Party" WHERE code = 'BRAND-BETA'`)) as [Json]
+    const short = mine.tradeName ?? mine.legalName
+    const said = async () => {
+      const window = (await get('warehouse', path(shipment.id, 'finish'))).body.customer.name
+      const row = (await get('warehouse', '/shipping/shipments?limit=100')).body.shipments.find((one: Json) => one.id === shipment.id)
+      const ready = (await get('warehouse', '/shipping/ready?limit=100')).body.orders.filter((order: Json) => order.partyId === w.alpha).map((order: Json) => order.party.tradeName ?? order.party.legalName)
+      return [window, row.partyTradeName ?? row.partyName, ...new Set(ready)]
+    }
+    expect(new Set(await said())).toEqual(new Set([short]))
+    // Written in another way, it is the same name to who reads it.
+    await w.force(`UPDATE "Party" SET "tradeName" = $2 WHERE id = $1`, [beta.id, short.toUpperCase()])
+    try {
+      expect(new Set(await said())).toEqual(new Set([`${short} (${mine.code})`]))
+    } finally {
+      await w.force(`UPDATE "Party" SET "tradeName" = $2 WHERE id = $1`, [beta.id, beta.tradeName])
+    }
+  })
+})
+
 describe('one packer for one box', () => {
   it('names who has it, and lets another take it over on purpose', async () => {
     const shipment = await draft([{ colour: 'BLK', size: '50', quantity: 1 }])
