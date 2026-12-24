@@ -3,7 +3,8 @@
 /** "Review N changes": what was typed in the list, now → new, one save for all. Nothing went anywhere before this. */
 import { Banner, Modal, SummaryTable } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
-import { WAIT_MINUTES, type Step } from '../changes'
+import type { Step } from '../changes'
+import { waitsSays } from '../wait'
 import { Go, GoesTo } from '../parts'
 import { DoneFoot, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import type { WindowProps } from './Windows'
@@ -15,7 +16,7 @@ export function ReviewWindow({ steps, testMode, onClose, onChanged }: WindowProp
   return (
     <>
       <Modal open onClose={onClose} size="xl" title={done ? outcomeWords(flow.outcomes) : `Review ${steps.length} ${steps.length === 1 ? 'change' : 'changes'}`}
-        subtitle={done ? undefined : testMode ? 'Test mode: everything stays in Nexus.' : shops.length ? `Goes to ${shops.join(' and ')} when you press Send.${shops.includes('Amazon') ? ` Amazon gets it after ${WAIT_MINUTES} minutes, so you can stop it.` : ''}` : 'It stays in Nexus.'}
+        subtitle={done ? undefined : testMode ? 'Test mode: everything stays in Nexus.' : shops.length ? `Goes to ${shops.join(' and ')} when you press Send.${shops.includes('Amazon') ? ` ${waitsSays('Amazon')}` : ''}` : 'It stays in Nexus.'}
         footer={done ? <DoneFoot flow={flow} onClose={onClose} test={testMode} /> : <><GoesTo to={testMode || !shops.length ? 'Nexus' : shops.join(' and ')} /><span className="am-grow" />{flow.phase === 'sending' && <span className="am-sub" role="status">{flow.done} of {steps.length} sent</span>}<Button onClick={onClose}>Go on changing</Button><Go variant="primary" busy={flow.phase === 'sending'} onClick={() => flow.start(steps)}>{shops.length && !testMode ? `Send ${steps.length} to ${shops.join(' and ')}` : `Save ${steps.length}`}</Go></>}>
         {done ? <Results outcomes={flow.outcomes} noun="Where" /> : (
           <div className="am-col am-gap">

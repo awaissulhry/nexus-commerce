@@ -12,12 +12,13 @@ import { Button, Checkbox, Input, NumberStepper, RadioCard, SegmentedControl, Ta
 import { useRouter } from '@/lib/workspaces/navigation'
 import { currencySymbol } from '../../../_shell/adsMarkets'
 import type { BudgetMode } from '../../../_shared/budgetInput'
-import { GOAL_WORDS, TYPE_WORDS, WAIT_MINUTES, goesToShop, isEbay, isTest, kindsOf, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
+import { GOAL_WORDS, TYPE_WORDS, goesToShop, isEbay, isTest, kindsOf, nowWords, planOf, type Asked, type BidGoal, type BiddingType, type Kind, type Lane, type Line, type OnOff, type Step } from '../changes'
 import { count, money, percent, readNumber, whenWords } from '../format'
 import { isGoingBack } from '../levels'
 import { Go, GoesTo, NotRead, Planned, Reading } from '../parts'
 import { getJson } from '../read'
 import type { Outcome } from '../send'
+import { waitWords } from '../wait'
 import { DoneFoot, LeftOut, PastLimits, Results, outcomeWords, useFlow } from './flow'
 import { RulesPart, useBudgetRules } from './RulesPart'
 
@@ -123,7 +124,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const put = <T,>(set: (x: T) => void, k: Kind) => (x: T) => { set(x); touch(k) }
   const labelOf = (k: Kind) => (k === 'onoff' && eb ? 'On, pause, end' : WHATS.find((w) => w.id === k)!.label)
   const yes = danger ? (eb ? 'End for ever' : 'Archive for ever') : now.length > 1 ? `Save ${now.length} kinds of changes${one ? '' : ` for ${moved}`}` : one ? 'Save' : `Save ${moved}`
-  const wait = eb ? 'eBay gets it at once.' : stops ? 'A stop goes at once.' : toShop ? `It waits ${WAIT_MINUTES} minutes before it goes, so you can stop it.` : 'It stays in Nexus.'
+  const wait = eb ? 'eBay gets it at once.' : stops ? 'A stop goes at once.' : toShop ? `It waits ${waitWords()} before it goes, so you can stop it.` : 'It stays in Nexus.'
 
   return (
     <>

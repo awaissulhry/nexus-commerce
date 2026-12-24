@@ -4,7 +4,7 @@
  *
  * RULES
  *   · Nothing is a pause by accident: "sleep" lowers the bids and keeps the old ones, "pause" is its own choice.
- *   · A person's change waits the five minutes the server has, so it can be stopped. What makes ads stop goes at once.
+ *   · A person's change waits a moment (`wait.ts`), so it can be stopped. What makes ads stop goes at once.
  *   · What a shop refuses is left out before it is sent, with the reason; the server has the last word on all others.
  *   · A budget goes with the budget it was worked out from: when that moved, the server refuses it.
  */
@@ -13,9 +13,7 @@ import { isAdsTestMode } from '@nexus/shared/ads-places'
 import { nextDailyBudget, type BudgetMode } from '../../_shared/budgetInput'
 import { AMAZON_PLACEMENT } from '../../_shared/placementLanes'
 import { DASH, money, percent, unitsOf } from './format'
-
-/** How long the server holds a change before it goes to the shop, unless it is told to send at once. */
-export const WAIT_MINUTES = 5
+import { AT_ONCE, HELD } from './wait'
 
 export type Line = AdsManagerCampaignLine
 export type Kind = 'budget' | 'rate' | 'rates' | 'onoff' | 'acos' | 'bids' | 'limits' | 'places' | 'type' | 'may' | 'portfolio' | 'self' | 'algo' | 'rule' | 'agent'
@@ -146,7 +144,7 @@ export function budgetPast(l: Line, budgetCents: number): string | undefined {
   return undefined
 }
 
-const campaign = (l: Line, body: Record<string, unknown>, o: { now?: boolean } = {}): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}`, body: { ...body, applyImmediately: o.now === true, reason: 'Ad Manager' } })
+const campaign = (l: Line, body: Record<string, unknown>, o: { now?: boolean } = {}): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}`, body: { ...body, ...(o.now ? AT_ONCE : HELD), reason: 'Ad Manager' } })
 const automation = (l: Line, body: Record<string, unknown>): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}/automation`, body })
 const guardrails = (l: Line, body: Record<string, unknown>): Req => ({ method: 'PATCH', path: `${A}/campaigns/${encodeURIComponent(l.id)}/guardrails`, body })
 const LANE: Record<Lane, string> = { top: AMAZON_PLACEMENT.tos, rest: AMAZON_PLACEMENT.ros, page: AMAZON_PLACEMENT.pdp }
