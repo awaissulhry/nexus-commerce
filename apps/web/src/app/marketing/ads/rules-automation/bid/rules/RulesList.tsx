@@ -14,7 +14,7 @@ import { Button, Tag, Tooltip } from '@/design-system/primitives'
 import { useNarrow } from '@/design-system/components/useNarrow'
 import { getBackendUrl } from '@/lib/backend-url'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { ChannelMark, marketName } from '../../../_frame'
+import { AdsLink, ChannelMark, marketName } from '../../../_frame'
 import { ListCard } from '../../../_parts/ListCard'
 import type { ScopeFilter } from '../../_shared/scopeFilter/useScopeFilter'
 import type { RuleShow } from '../address'
@@ -28,6 +28,7 @@ import { archivable, bulkModeOptions, pickMode, pickModeFor, shownMode, type Mod
 import { changesCell, helpedCell, helpedWhy, modeNote } from './ruleLines'
 import { MODE_SAYS } from './RuleParts'
 import { RefLinks } from './RulesTable'
+import { makerHref } from '../../_maker/kinds'
 import { EBAY_RULES } from './RuleWindow'
 import type { RuleTasks } from './useRuleTasks'
 
@@ -87,6 +88,8 @@ export interface RulesListProps {
   tasks: RuleTasks
   /** Why no rule may change (the permissions); a line has its own reason too (`block`). And why no new one may be made. */
   held: string | null; newHeld: string | null
+  /** Where a new rule is made. */
+  newHref: string
   open: (id: string, tab?: string) => void; openOrder: (id: string | null) => void
   order: { current: () => string[] }
   /** Drawn when the read failed or nothing fits. */
@@ -95,7 +98,7 @@ export interface RulesListProps {
 
 export function RulesList(p: RulesListProps) {
   const router = useRouter(), phone = useNarrow(), picks = useMemo(() => columnsBefore('ads-bid-rules', BEFORE.hidden, BEFORE.all), [])
-  const edit = (l: RuleLine) => (isEbay(l.row) ? router.push(`${EBAY_RULES}/rules/${encodeURIComponent(l.id.slice(5))}`) : p.put({ ruleId: l.id, builder: null, rule: null, tab: null }))
+  const edit = (l: RuleLine) => (isEbay(l.row) ? router.push(`${EBAY_RULES}/rules/${encodeURIComponent(l.id.slice(5))}`) : router.push(makerHref('bid', { ruleId: l.id })))
   const menu = (l: RuleLine): MenuItemDef[] => {
     const r = l.row, held = p.held ?? l.block, shut = held ? { disabled: true, description: held } : {}
     const open = (id: string, label: string, tab?: string): MenuItemDef => ({ id, label, onSelect: () => p.open(l.id, tab) })
@@ -133,7 +136,7 @@ export function RulesList(p: RulesListProps) {
       {...p.viewSwitch} q={p.q} onQ={(q) => p.put({ q: q || null })} filters={[modeFilter, dims.portfolio, dims.product]} more={[dims.campaign, dims.adGroup, showFilter, archivedFilter]} onClear={p.clearAll}
       handlers={{ onMode: p.held ? undefined : (l: RuleLine, next: string) => { if (!l.block) p.setDraft((d) => (isEbay(l.row) && next === 'WATCH' ? d : pickMode(d, l.row, next as BidMode))) } }}
       onOpen={(l) => p.open(l.id)} rowMenu={menu} rowMenuName={(l) => `More for ${l.row.name}`} nothing={p.nothing ?? <EmptyState title="No rule here" description="Nothing fits your search and your filters." action={<Button size="sm" onClick={p.clearAll}>Clear all</Button>} />}
-      actions={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />{p.archived ? <Button size="sm" onClick={() => p.put({ archived: null })}>Back to the rules</Button> : p.newHeld ? <Button size="sm" variant="primary" heldReason={p.newHeld}><Plus size={14} aria-hidden /> New rule</Button> : <Button size="sm" variant="primary" onClick={() => p.put({ builder: 'new', ruleId: null })}><Plus size={14} aria-hidden /> New rule</Button>}</>}
+      actions={<><GridViewsMenu views={views} heldReason={phone ? 'Save a view on a wide screen: a phone has no columns' : null} />{p.archived ? <Button size="sm" onClick={() => p.put({ archived: null })}>Back to the rules</Button> : p.newHeld ? <Button size="sm" variant="primary" heldReason={p.newHeld}><Plus size={14} aria-hidden /> New rule</Button> : <Button size="sm" variant="primary" asChild><AdsLink href={p.newHref}><Plus size={14} aria-hidden /> New rule</AdsLink></Button>}</>}
       bulk={(ls, clear) => {
         const rows = ls.map((l) => l.row), shut = p.held ?? ls.find((l) => l.block)?.block ?? null, amazon = archivable(rows).filter((r) => !isEbay(r))
         if (p.archived) return <Button size="sm" heldReason={shut} onClick={() => p.tasks.askRestore(rows)}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button>

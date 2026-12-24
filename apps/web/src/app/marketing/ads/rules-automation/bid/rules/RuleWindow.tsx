@@ -13,6 +13,8 @@ import { AdsLink, marketName } from '../../../_frame'
 import { NotRead } from '../../../_parts/states'
 import type { ScopeOptionsAnswer } from '../../_shared/scopeFilter/scopeFilterModel'
 import { useRead } from '../../dayparting/_data/api'
+import { makerHref } from '../../_maker/kinds'
+import type { SavedKind } from '../../_maker/OpenMaker'
 import type { RuleTab } from '../address'
 import { currencyOf, dayWords, money, relWords, whenWords } from '../_shared/format'
 import { AskBody, AskFoot } from './AskWindow'
@@ -28,7 +30,6 @@ import type { RuleTasks } from './useRuleTasks'
 import type { Waiting } from './useWaiting'
 import { coverOf, pickedIn, sameWhere, scopeOf, whereChanges, whereOf, whereOpen, type WhereDraft } from './where'
 
-export const makerHref = (id: string) => `/marketing/ads/rules-automation/bid?ruleId=${encodeURIComponent(id)}`
 export const EBAY_RULES = '/marketing/ads/ebay/automation'
 
 export interface RuleWindowProps {
@@ -40,7 +41,7 @@ export interface RuleWindowProps {
   held: string | null; decideHeld: string | null
   onChanged: () => void; onClose: () => void; returnFocusTo?: () => HTMLElement | null
   /** Said once after the maker saved it. */
-  saved: 'made' | 'changed' | null; onSavedSeen: () => void
+  saved: SavedKind | null; onSavedSeen: () => void
 }
 
 export function RuleWindow(p: RuleWindowProps) {
@@ -62,12 +63,12 @@ export function RuleWindow(p: RuleWindowProps) {
       meta={<>{r.archived ? <Tag>Archived</Tag> : <Tag tone={r.mode.set === 'AUTO' && !acts ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>}{acts && <Tag tone="warning">{nowWords(r.mode)}</Tag>}<Tag>{r.market ? marketName(r.market) : 'All markets'}</Tag>{ebay ? <Tag>eBay</Tag> : <Tag>{r.scope.all ? 'Whole market' : plural(camps, 'campaign')}</Tag>}{r.scope.product && <Tag>{r.scope.product.name}</Tag>}</>}
       actions={r.archived ? <Button size="sm" variant="primary" heldReason={p.held} onClick={() => p.tasks.askRestore([r])}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button>
         : ebay ? <Button size="sm" asChild><AdsLink href={`${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>
-          : p.held ? <Button size="sm" heldReason={p.held}><Pencil size={13} aria-hidden /> Change the rule</Button> : <Button size="sm" asChild><AdsLink href={makerHref(r.id)}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}
+          : p.held ? <Button size="sm" heldReason={p.held}><Pencil size={13} aria-hidden /> Change the rule</Button> : <Button size="sm" asChild><AdsLink href={makerHref('bid', { ruleId: r.id })}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       footer={tab === 'waiting' && (lines?.length || a.decided) ? <AskFoot shown={lines ?? []} a={a} held={p.decideHeld} onClose={p.onClose} />
         : tab === 'what' && !r.archived ? <>{ebay ? <Button asChild><AdsLink href={EBAY_RULES}><ExternalLink size={13} aria-hidden /> All eBay rules</AdsLink></Button> : <Button variant="danger-outline" heldReason={p.held} onClick={() => p.tasks.askArchive([r])}><Archive size={13} aria-hidden /> Archive…</Button>}<span className="ads-grow" />{n > 0 && <span className="ads-sub">Not saved</span>}<Button variant="primary" heldReason={why} onClick={look}>Look and save…</Button></> : undefined}>
       {tab === 'what' && <What {...p} stored={stored.data?.rule ?? null} storedError={stored.error} again={() => void stored.again()} mode={mode ?? r.mode.set} onMode={setMode} acts={acts} own={own} ebay={ebay}
-        where={was && options.data && stored.data ? <RuleWhere rule={r} draft={where ?? was} picked={pickedIn(stored.data.rule)} options={options.data} held={p.held ?? (r.archived ? 'Bring the rule back first' : null)} changeHref={makerHref(r.id)} onDraft={setWhere} />
+        where={was && options.data && stored.data ? <RuleWhere rule={r} draft={where ?? was} picked={pickedIn(stored.data.rule)} options={options.data} held={p.held ?? (r.archived ? 'Bring the rule back first' : null)} changeHref={makerHref('bid', { ruleId: r.id })} onDraft={setWhere} />
           : ebay ? null : <Card header="Where it may act" headingLevel={3}>{options.error ? <NotRead what="The lists of campaigns" onRetry={() => void options.again()}>The rule works as before. <Refs row={r} set="scope" /></NotRead> : <Skeleton height={60} />}</Card>}
         covers={where && options.data && stored.data ? coverOf(where, pickedIn(stored.data.rule), options.data).hit : null} />}
       {tab === 'waiting' && <AskBody label={`Questions of ${r.name}`} w={p.w} lines={lines ?? []} a={a} nothing={`Nothing waits. ${r.archived || r.mode.set === 'OFF' ? 'The rule is off.' : r.mode.set === 'AUTO' && !acts ? 'This rule works alone.' : r.mode.acts === 'WATCH' ? 'This rule only watches: it asks nothing.' : r.nextRunAt ? `New questions come at the next check, ${whenWords(r.nextRunAt)}.` : 'New questions come with its next check.'}`} />}
@@ -86,8 +87,8 @@ function What({ rule: r, place, places, saved, onSavedSeen, tasks, held, stored,
   const low = items?.find((i) => i.label === 'Lowest')?.value, high = items?.find((i) => i.label === 'Highest')?.value
   return (
     <div className="ads-col ads-gap">
-      {saved && <Banner tone="success" title={saved === 'made' ? 'The rule is made' : 'Your changes are saved'} onDismiss={onSavedSeen} action={saved === 'made' ? <Button size="sm" onClick={() => { onSavedSeen(); tasks.askArchive([r]) }}><Undo2 size={13} aria-hidden /> Take back…</Button> : undefined}>
-        {saved === 'made' ? `${r.nextRunAt ? `Its first check is ${relWords(r.nextRunAt)}${r.schedule ? `, then: ${r.schedule.toLowerCase()}` : ''}. ` : 'It is off: it checks nothing. '}Take back = it goes to the archive.` : r.nextRunAt ? `It works with them from its next check, ${whenWords(r.nextRunAt)}.` : 'It is off: it checks nothing.'}</Banner>}
+      {saved && <Banner tone="success" title={saved === 'created' ? 'The rule is made' : 'Your changes are saved'} onDismiss={onSavedSeen} action={saved === 'created' ? <Button size="sm" onClick={() => { onSavedSeen(); tasks.askArchive([r]) }}><Undo2 size={13} aria-hidden /> Take back…</Button> : undefined}>
+        {saved === 'created' ? `${r.nextRunAt ? `Its first check is ${relWords(r.nextRunAt)}${r.schedule ? `, then: ${r.schedule.toLowerCase()}` : ''}. ` : 'It is off: it checks nothing. '}Take back = it goes to the archive.` : r.nextRunAt ? `It works with them from its next check, ${whenWords(r.nextRunAt)}.` : 'It is off: it checks nothing.'}</Banner>}
       {acts && <Banner tone="warning" icon={<ShieldAlert size={18} aria-hidden />} title={`Set to ${MODE_WORD[r.mode.set]}. ${nowWords(r.mode)}`}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}</Banner>}
       {!acts && note && <Banner tone="info" icon={<ShieldCheck size={18} aria-hidden />} title={holds[0]!.kind === 'brain' ? note.text.replace('Brain in', 'The Brain decides in').replace(/ of (\d+)$/, ' of its $1 campaigns') : note.text}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}{holds[0]!.kind === 'brain' && 'There a yes only gives the idea to the Brain, for 7 days.'}</Banner>}
       <div className="ads-b-plain"><h4>In plain words</h4>
@@ -101,7 +102,7 @@ function What({ rule: r, place, places, saved, onSavedSeen, tasks, held, stored,
       <h4 className="ads-h">How it runs</h4><RuleModes rule={r} mode={mode} held={held} onMode={onMode} />
       {where}
       {covers === 0 && <p className="ads-b-bad" role="status">With this choice it can do nothing: no campaign fits.</p>}
-      {!ebay && <Card header="All settings" headingLevel={3} headerAction={r.archived || held ? undefined : <Button size="sm" asChild><AdsLink href={makerHref(r.id)}>Change…</AdsLink></Button>}>
+      {!ebay && <Card header="All settings" headingLevel={3} headerAction={r.archived || held ? undefined : <Button size="sm" asChild><AdsLink href={makerHref('bid', { ruleId: r.id })}>Change…</AdsLink></Button>}>
         {storedError ? <NotRead what="The settings" onRetry={again}>The rule works with them as before.</NotRead> : !items ? <Skeleton height={80} /> : <KeyValue columns={3} dense labelCase="sentence" items={[
           ...items.map((i) => ({ label: SETTING_WORD[i.label] ?? i.label, value: i.note ? <span className="ads-row tight">{i.value}<InfoTip tip={i.note} /></span> : i.value })),
           { label: 'Order', value: place ? `${place} of ${places}` : '–', hint: place ? 'The upper rule goes first' : undefined },

@@ -129,8 +129,10 @@ describe('picksOutsideNotice for an hourly bid plan — a save leaves them out (
     const picker = readFileSync(new URL('../_schedule/CampaignSection.tsx', import.meta.url), 'utf8')
     expect(picker).toContain("holder = 'rule'")
     expect(picker).toContain('picksOutsideNotice(o, scope, holder)')
-    const rules = readFileSync(new URL('./RuleBuilder.tsx', import.meta.url), 'utf8')
-    expect(rules).toMatch(/<CampaignSection /)
-    expect(rules).not.toMatch(/<CampaignSection [^>]*\bholder=/)
+    // The rule maker has a picker of its own: it says the same two things, that they can never change and that it does not save.
+    const maker = readFileSync(new URL('../_maker/RuleMaker.tsx', import.meta.url), 'utf8')
+    expect(maker).toContain('This rule can never change ${out.length} of its')
+    expect(maker).toContain("Nexus does not save the rule with ${out.length === 1 ? 'it' : 'them'}.")
+    expect(maker).toContain('holdOf(live, { out: k.groups ? 0 : out.length')
   })
 })
