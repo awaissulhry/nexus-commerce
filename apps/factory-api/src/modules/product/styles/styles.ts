@@ -153,6 +153,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
       season: ({ values }) => ({ season: { in: [...values] } }),
       family: ({ values }) => ({ OR: [...(values.includes('OUR_RANGE') ? [{ brandPartyId: null }] : []), ...(values.includes('FOR_CUSTOMER') ? [{ brandPartyId: { not: null } }] : [])] }),
       sizeScale: ({ values }) => ({ sizeScaleId: { in: [...values] } }),
+      company: ({ values }) => ({ OR: [{ companyId: { in: [...values] } }, { companyId: null }] }),
     }),
   ]
   const cursor = decodeCursor(query.cursor)

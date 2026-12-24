@@ -56,7 +56,7 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.words.sentence.key === 'REPAIR_TURN.RELEASE' || item.words.sentence.key === 'REPAIR_TURN.COMPLETE') return { ...item, href: `${prefix}${recordAddress({ type: item.record.type, id: item.record.id, label: item.record.label }, built)}`, reviewHref: null }
   // Supplier invoices to look at: the list of all of them.
   // The products nobody spoke about yet: their list, where one press answers for many.
-  if (item.kind === 'PRODUCT_PROTECTION') return { ...item, href: `${prefix}/products/styles?f=${encodeURIComponent('ppe:NOT_SAID')}`, reviewHref: null }
+  if (item.kind === 'PRODUCT_PROTECTION') return { ...item, href: `${prefix}/products/styles?f=${encodeURIComponent(item.state === 'OF_COMPANY' ? `ppe:NOT_SAID;company:${item.record.id}` : 'ppe:NOT_SAID')}`, reviewHref: null }
   if (item.kind === 'SUPPLIER_INVOICES') return { ...item, href: `${prefix}/finance/payables`, reviewHref: null }
   if (item.kind === 'DESIGNER_WAITS') return { ...item, href: `${prefix}${chatOfOrder(item.record)}`, reviewHref: null }
   // Somebody outside wrote: their own conversation is a chat (it stands beside Today); an order of ours to them opens at its conversation.

@@ -784,6 +784,17 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
     expect(await copyOf(yes, 'YES-01-COPY')).toEqual({ category: 'CATEGORY_II', said: true })
     const cap = (await ok('editor', 'POST', '/product/styles', body('CAP-01', { productType: 'OTHER', ppeCategory: 'NOT_PPE' }), 201)).style as Json
     expect(await copyOf(cap, 'CAP-01-COPY')).toEqual({ category: 'NOT_PPE', said: true })
+    // "Later": a kind that brings "yes" with its standard does not answer for the person, nor does a category beside it.
+    const sure = newId()
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "defaultPpeCategory", "defaultPpeStandard", "defaultPpeClass", "createdAt", "updatedAt") VALUES ($1, $2, 'KIND-SURE', 'KIND-SURE', 'JACKET', 'CATEGORY_II', 'EN 17092-3:2020', 'AA', now(), now())`, [sure, tenantId])
+    const later = { productTypeProfileId: sure, protectionSaid: false }
+    for (const [code, more] of [['LATER-01', later], ['LATER-02', { ...later, ppeCategory: 'NOT_PPE' }], ['LATER-03', { ...later, ppeStandard: 'EN 17092-3:2020' }]] as const) {
+      expect((await ok('editor', 'POST', '/product/styles', body(code, more), 201)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: false, ppeStandard: null, ppeClass: null })
+    }
+    // Who says nothing about it takes the kind's own word, as before.
+    expect((await ok('editor', 'POST', '/product/styles', body('SURE-01', { productTypeProfileId: sure }), 201)).style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: true, ppeStandard: 'EN 17092-3:2020', ppeClass: 'AA' })
+    expect((await refused('editor', 'POST', '/product/styles', body('LATER-04', { protectionSaid: true }), 400)).code).toBe('validation_failed')
+
     // The factory's own kind of jackets says "no": it is no declaration, so the product is not said yet. A kind of other goods says it.
     for (const [productType, code, said] of [['JACKET', 'NO-02', { ppeCategory: 'CATEGORY_II', protectionSaid: false }], ['OTHER', 'NO-03', { ppeCategory: 'NOT_PPE', protectionSaid: true }]] as const) {
       const kind = newId()
