@@ -149,7 +149,7 @@ export async function holdTarget(tx: Tx, order: ChangeOrder, line: ChangeLine, t
 /** The shop refused: only the pieces of the other lines stay. */
 export const letGoOfTarget = (tx: Tx, order: ChangeOrder, to: Target, actor: string): Promise<OrderHoldsAfterCommit> => keep(tx, { order, actor, why: `Size ${to.size} is not sent` }, to.id, unitsOf(order, to.id))
 
-export interface SwapWrite { way: ChangeWay; actor: string; changeId: string; reason: string | null; /** The new line at the shop (SHOP). */ lineRef?: string | null; /** The SKU the line had before (Undo). */ sku?: string | null; tookOut?: boolean }
+export interface SwapWrite { way: ChangeWay; actor: string; changeId: string; reason: string | null; /** The new line at the shop (SHOP). */ lineRef?: string | null; tookOut?: boolean }
 /**
  * Writes the change: the line, its parcels, the stock of both sizes. The caller holds the locks and checked everything. When the
  * order was cancelled in the meantime (`closed`) the line is still written, and nothing is kept for it.
@@ -168,7 +168,7 @@ export async function writeSwap(tx: Tx, order: ChangeOrder, line: ChangeLine, fr
   await tx.orderItem.update({
     where: { id: line.id },
     data: {
-      productId: to.id, sku: back ? line.orderedSku! : input.sku ?? to.sku,
+      productId: to.id, sku: back ? line.orderedSku! : to.sku,
       ...(way === 'SHOP' || back ? { orderedSku: null, orderedProductId: null } : { orderedSku: line.orderedSku ?? line.sku, orderedProductId: line.orderedProductId ?? line.productId }),
       ...(way === 'SHOP' && input.lineRef ? { externalLineItemId: input.lineRef } : {}),
       // eBay's reader takes the stock of a line it calls "blocked" or "short" again: this one is held now (ebay-order-writer.ts).
@@ -181,7 +181,7 @@ export async function writeSwap(tx: Tx, order: ChangeOrder, line: ChangeLine, fr
 
   const parcels = order.shipments.filter((s) => !LEFT_PARCEL.includes(s.status)).map((s) => s.id)
   if (parcels.length) {
-    await tx.shipmentItem.updateMany({ where: { shipmentId: { in: parcels }, OR: [{ orderItemId: line.id }, { orderItemId: null, productId: from.id }] }, data: { productId: to.id, sku: back ? line.orderedSku! : input.sku ?? to.sku } })
+    await tx.shipmentItem.updateMany({ where: { shipmentId: { in: parcels }, OR: [{ orderItemId: line.id }, { orderItemId: null, productId: from.id }] }, data: { productId: to.id, sku: back ? line.orderedSku! : to.sku } })
     // A press on "Print label" that read the old size is refused: the parcel is newer now.
     await tx.shipment.updateMany({ where: { id: { in: parcels } }, data: { version: { increment: 1 } } })
   }

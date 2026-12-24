@@ -182,6 +182,32 @@ export interface WindowPapers {
 }
 export interface WindowReturn { id: string; number: string | null; words: string; tone: Tone; at: string; reason: string | null; paidBackCents: number | null; currency: string; items: Array<{ sku: string; quantity: number }> }
 export interface WindowNote { id: string; text: string; pinned: boolean; by: string | null; at: string }
+/** One way to send another size. HERE = only Nexus knows it; SHOP = the order itself changes at Shopify. The first is the usual one. */
+export interface SizeChangeWay { id: 'HERE' | 'SHOP'; label: string; what: string; warn: string | null }
+export interface SizeChangeLine {
+  lineId: string
+  /** The product that is sent now, and its size; null = Nexus does not know it. */
+  productId: string | null
+  size: string | null
+  /** Only when another size is sent than the buyer ordered: "Ordered 42, 43 is sent". */
+  ordered: { sku: string; size: string | null } | null
+  /** Why this line cannot change now; null = it can. */
+  held: string | null
+  /** The last change, when it can be taken back: "Send 42 again". */
+  undo: { id: string; words: string; held: string | null } | null
+}
+/** "Change size" in the order window. The sizes and their pieces stand in `sizes`. */
+export interface SizeChangeView {
+  /** Why nothing of this order can change now; null = it can. */
+  held: string | null
+  /** The parcel is picked: the page asks "Is the old size out of the parcel?" before the press (`tookOut`). */
+  picked: boolean
+  ways: SizeChangeWay[]
+  /** Shopify was asked, and the answer is not clear: "Look again". */
+  open: { words: string; notSure: boolean; detail: string | null } | null
+  lines: SizeChangeLine[]
+}
+
 export interface WindowEvent { at: string; words: string; detail: string | null; who: string | null; tone: Tone }
 
 export interface OrderWindowData {
@@ -199,6 +225,8 @@ export interface OrderWindowData {
   parcels: WindowParcel[]
   /** All sizes of what was ordered, with their stock; empty = no sizes, or it has left. */
   sizes: SizeStockView[]
+  /** Another size: per line what was ordered, what is sent, and what a press can do. */
+  sizeChange: SizeChangeView
   papers: WindowPapers
   returns: WindowReturn[]
   notes: WindowNote[]

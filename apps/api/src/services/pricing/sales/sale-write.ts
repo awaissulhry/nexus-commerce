@@ -287,10 +287,13 @@ export async function putBack(id: string, by: string | null, now = new Date()): 
 export interface TickAnswer { begun: number; ended: number; notBack: number }
 /**
  * What the clock does, every few minutes: the first day of a Shopify sale, the end of every sale, an Amazon sale that
- * waited for another one, and a look at the channel after the end. It only does what a person asked for with "Send".
+ * waited for another one, and a look at the channel after the end. It only does what a person asked for with "Send" in
+ * Pricing: an event ends in its own timer (`promotion-scheduler.service.ts`), and a discount from before this page is only
+ * shown (`leftovers.ts`). Nothing that existed before is ever touched (`after-a-release.vitest.test.ts`).
  */
+const MADE_HERE = ['PERSON', 'CLAUDE']
 export async function tickSales(now = new Date()): Promise<TickAnswer> {
-  const sales = await prisma.priceSale.findMany({ where: { endedAt: null, lines: { some: { state: { in: [...OPEN] } } } }, include: { lines: { where: { state: { in: [...OPEN] } } } } })
+  const sales = await prisma.priceSale.findMany({ where: { endedAt: null, source: { in: MADE_HERE }, lines: { some: { state: { in: [...OPEN] } } } }, include: { lines: { where: { state: { in: [...OPEN] } } } } })
   const answer: TickAnswer = { begun: 0, ended: 0, notBack: 0 }
   for (const sale of sales) {
     const over = sale.lines.filter((l) => whenOf(sale, l.marketplace, now) === 'ENDED')

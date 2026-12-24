@@ -223,6 +223,8 @@ export function rowHeld(v: Pick<RowVerbs, 'heldReason' | 'busy'>, id: string): s
   return v.heldReason ?? (v.busy.has(id) ? 'Working…' : undefined)
 }
 
+/** These have no end time and no way out in the list: a cancel, or a change of the size, that is open at the channel. */
+const NO_END = new Set(['CANCEL', 'CHANGE'])
 /**
  * The row's own buttons, for the Action column and the phone card alike: On hold → Release alone; else Create shipment,
  * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one; a parcel that waits → Release

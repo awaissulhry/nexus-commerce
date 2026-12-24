@@ -134,6 +134,12 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
       return reply.code(404).send({ error: 'volume promotion not found' })
     }
 
+    // An offer that is on eBay ends there first. "Ended" here alone left the offer to the buyers.
+    if (status === 'ENDED' && existing.externalPromotionId) {
+      const ended = await endVolumePromotion(prisma, id)
+      return ended.ok === false ? reply.code(ended.status).send({ error: ended.error }) : reply.send({ promotion: await prisma.ebayVolumePromotion.findUnique({ where: { id } }), warnings: [] })
+    }
+
     let warnings: string[] = []
     if (tiers !== undefined) {
       if (!Array.isArray(tiers)) {

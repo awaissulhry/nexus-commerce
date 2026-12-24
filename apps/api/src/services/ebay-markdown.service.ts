@@ -99,6 +99,13 @@ const photoOf = (product: { images: Array<{ url: string }>; parent: { images: Ar
 export type EndOnEbay = { ok: true; onEbay: boolean; status?: undefined; error?: undefined } | { ok: false; status: 404 | 409 | 502; error: string; onEbay?: undefined }
 
 /**
+ * Ended in Nexus, and eBay was never told (until 24 December 2026 "End" changed only the row here): buyers still get it.
+ * When eBay ends one through Nexus, its last moment is written down as over.
+ */
+export const stillOnEbay = (o: { status: string; externalPromotionId: string | null; endDate: Date | null }, now = new Date()) =>
+  ['ENDED', 'CANCELLED'].includes(o.status) && !!o.externalPromotionId && (o.endDate === null || o.endDate > now)
+
+/**
  * End a markdown, on eBay too. Until 24 December 2026 "End now" and "Cancel" changed only the row in Nexus, and buyers kept
  * the discount. One that waits for its first day is deleted at eBay; a running one gets "now" as its last moment. When
  * eBay does not take it, the row stays as it is and says eBay's words: a discount that runs is never shown as ended.
@@ -106,7 +113,7 @@ export type EndOnEbay = { ok: true; onEbay: boolean; status?: undefined; error?:
 export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status: 'ENDED' | 'CANCELLED' = 'ENDED', now = new Date()): Promise<EndOnEbay> {
   const markdown = await prisma.ebayMarkdown.findUnique({ where: { id }, include: { channelListing: { select: { marketplace: true, externalListingId: true, product: LISTING_PHOTO } } } })
   if (!markdown) return { ok: false, status: 404, error: 'markdown not found' }
-  if (['ENDED', 'CANCELLED'].includes(markdown.status)) return { ok: true, onEbay: false }
+  if (['ENDED', 'CANCELLED'].includes(markdown.status) && !stillOnEbay(markdown, now)) return { ok: true, onEbay: false }
   if (markdown.externalPromotionId) {
     if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'This discount is on eBay, and sending markdowns to eBay is switched off here (NEXUS_EBAY_MARKDOWN_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
     const benefit = ebayMarkdownBenefit({ discountType: markdown.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: Number(markdown.discountValue), price: Number(markdown.originalPrice), currency: markdown.currency })
@@ -118,7 +125,7 @@ export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status
       return { ok: false, status: 502, error: `eBay did not end it (${words}). Buyers still get this price.` }
     }
   }
-  await prisma.ebayMarkdown.update({ where: { id }, data: { status, ...(markdown.startDate <= now ? { endDate: now } : {}), ...(markdown.externalPromotionId ? { lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } : {}) } })
+  await prisma.ebayMarkdown.update({ where: { id }, data: { status, ...(markdown.startDate <= now || markdown.externalPromotionId ? { endDate: now } : {}), ...(markdown.externalPromotionId ? { lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } : {}) } })
   return { ok: true, onEbay: !!markdown.externalPromotionId }
 }
 /** A new last moment for a markdown that stands on eBay. When eBay does not take it, nothing changes here either. */

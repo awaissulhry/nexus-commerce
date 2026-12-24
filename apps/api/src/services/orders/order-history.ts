@@ -13,6 +13,7 @@ import { triesOf } from '../order-cancellation/cancel-tries.js'
 import { NOTICE } from '../messages/thread-facts.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { userNames } from '../supply/inbound-user-names.js'
+import { changesOf, changeWords, type SizeChangeRow } from './change-size/changes.js'
 
 const EVENTS_MAX = 200
 const OUT_WORDS: Record<string, { words: string; tone: Tone }> = {
@@ -27,10 +28,15 @@ const text = (value: unknown, key: string): string | null => { const v = (value 
 /** Acts of the audit log in words. `null` = said already by another row, with better words. */
 const ACTS: Record<string, { words: string; tone?: Tone } | null> = {
   'order.wait': { words: 'The parcel waits', tone: 'warning' }, 'order.wait.end': { words: 'The parcel waits no longer' }, 'order.block': { words: 'Stopped: the buyer is blocked', tone: 'danger' }, 'order.block.end': { words: 'Not stopped any more' },
-  hold: { words: 'Put on hold', tone: 'warning' }, release: { words: 'Released' }, 'print-label': { words: 'Label printed', tone: 'success' }, 'void-label': { words: 'Label cancelled' }, 'void-label-failed': { words: 'The carrier did not cancel the label', tone: 'danger' }, 'void-label-unknown': { words: 'Not sure the label was cancelled', tone: 'danger' }, 'void-checked': { words: 'Label checked at the carrier' },
+  'order.change-size': null, hold: { words: 'Put on hold', tone: 'warning' }, release: { words: 'Released' }, 'print-label': { words: 'Label printed', tone: 'success' }, 'void-label': { words: 'Label cancelled' }, 'void-label-failed': { words: 'The carrier did not cancel the label', tone: 'danger' }, 'void-label-unknown': { words: 'Not sure the label was cancelled', tone: 'danger' }, 'void-checked': { words: 'Label checked at the carrier' },
   'label-bought-not-recorded': { words: 'A paid label was not written down', tone: 'danger' }, 'label-purchase-unknown': { words: 'Not sure a label was bought', tone: 'danger' }, 'label-purchase-started': null, 'label-purchase-cleared': null, 'label-purchase-reconciled': { words: 'The label was found at the carrier' },
   'mark-shipped': { words: 'Marked shipped by hand' }, 'manual-cancel': { words: 'Cancelled by hand' }, 'invoice-assign': null, 'soft-delete': { words: 'Moved to the trash' }, restore: { words: 'Put back from the trash' }, join: { words: 'Two parcels joined into one' }, split: { words: 'Split into two parcels' }, 'ship-by-backfill': null, 'auto-cancel-from-order': null,
 }
+/** Another size: what was asked at Shopify, and what came of it; the reason in the words of the person. */
+const changeEvents = (c: SizeChangeRow): Raw[] => [
+  ...(c.way === 'SHOP' ? [{ at: c.askedAt, words: changeWords({ ...c, state: 'ASKING' }), who: c.askedBy, tone: 'info' as Tone }] : []),
+  ...(c.way === 'HERE' || c.state !== 'ASKING' ? [{ at: c.settledAt ?? c.askedAt, words: changeWords(c.state === 'UNDONE' ? { ...c, state: 'DONE' } : c), detail: c.state === 'DONE' || c.state === 'UNDONE' ? c.reason : c.channelWords, who: c.askedBy, tone: (c.state === 'NOT_SURE' ? 'danger' : c.state === 'REFUSED' ? 'warning' : 'info') as Tone }] : []),
+]
 const sentence = (action: string) => { const words = action.replace(/[._-]+/g, ' ').trim(); return words.charAt(0).toUpperCase() + words.slice(1) }
 
 export async function orderHistory(orderId: string, may: { chats: boolean }): Promise<WindowEvent[] | null> {
@@ -45,7 +51,8 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
     },
   })
   if (!order) return null
-  const [acts, tries, messages] = await Promise.all([
+  const [changes, acts, tries, messages] = await Promise.all([
+    changesOf(orderId),
     prisma.auditLog.findMany({ where: { OR: [{ entityType: 'Order', entityId: orderId }, { entityType: 'Shipment', entityId: { in: order.shipments.map((s) => s.id) } }] }, orderBy: { createdAt: 'desc' }, take: EVENTS_MAX, select: { action: true, userId: true, createdAt: true, before: true, after: true } }),
     triesOf(orderId),
     may.chats ? prisma.buyerMessage.findMany({ where: { deletedAt: null, OR: [{ orderId }, { thread: { orderId } }], status: { notIn: ['DRAFT'] } }, orderBy: { createdAt: 'desc' }, take: EVENTS_MAX, select: { direction: true, status: true, via: true, runId: true, channelAt: true, sentAt: true, createdAt: true, sentByUserId: true } }) : [],
@@ -73,6 +80,7 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
         ...(row.settledAt ? [{ at: row.settledAt, words: view.words, detail: row.channelWords, who: row.settledBy, tone: (view.state === 'CANCELLED' ? 'success' : 'danger') as Tone }] : []),
       ]
     }),
+    ...changes.flatMap(changeEvents),
     ...messages.map((m): Raw => {
       if (m.direction === 'IN') return { at: m.channelAt ?? m.createdAt, words: m.via === NOTICE ? `${name} sent a notice` : 'The buyer wrote', tone: 'info' }
       const said = OUT_WORDS[m.status] ?? { words: 'A message is on its way', tone: 'neutral' as Tone }

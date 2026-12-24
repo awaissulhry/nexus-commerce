@@ -22,6 +22,7 @@ import { priceBook } from '../prices/price-book.js'
 import { priceTable, type PriceCell, type PriceColumn, type PriceRow, type PriceSize, type PriceTable } from '../prices/prices-read.js'
 import { overlaps, wayOf, type SaleAsk } from './sale-plan.js'
 import { adoptMarkdowns } from './sale-records.js'
+import { findLeftovers, type Leftovers } from './leftovers.js'
 
 export type SaleKind = 'SALE' | 'TYPED' | 'EVENT' | 'BUY_MORE' | 'PRICE_CHANGE'
 export type SaleStateCode = 'LIVE' | 'UNDER_FLOOR' | 'PLANNED' | 'STOCK_SHORT' | 'BY_HAND' | 'NOT_BACK' | 'NOT_SENT' | 'ENDED' | 'DRAFT'
@@ -59,7 +60,7 @@ export interface SaleRow {
   listingIds?: string[]
   productId?: string
 }
-export interface SalesList { rows: SaleRow[]; counts: { RUNNING: number; PLANNED: number; ENDED: number }; channels: Array<{ channel: string; way: string; words: string; held: string | null }>; money: boolean; at: string }
+export interface SalesList { rows: SaleRow[]; counts: { RUNNING: number; PLANNED: number; ENDED: number }; channels: Array<{ channel: string; way: string; words: string; held: string | null }>; /** Ended here, and never on eBay: they wait for a person. */ leftovers: Leftovers | null; money: boolean; at: string }
 
 interface Spot { row: PriceRow; size: PriceSize; key: string; column: PriceColumn; cell: PriceCell }
 interface Part { spot: Spot | null; productId: string | null; sku: string; column: string; saleCents: number | null; state: string; words: string | null }
@@ -99,7 +100,7 @@ export async function salesList(money: boolean, now = new Date()): Promise<Sales
     const whens = s.lines.map((l) => saleWhen({ start: first, end: last ?? '9999-12-31' }, todayIn(l.marketplace, now)))
     const when = s.endedAt ? 'ENDED' : whens.every((w) => w === 'PLANNED') ? 'PLANNED' : whens.every((w) => w === 'ENDED') ? 'ENDED' : 'RUNNING'
     // Taken back before its first day: no buyer ever saw it.
-    if (s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && s.source === 'PERSON') continue
+    if ((s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && s.source === 'PERSON') || (last !== null && last < first)) continue
     const where = inOrder(s.lines.map((l) => (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`))
     const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), state: l.state, words: l.words }))
     drafts.push({
@@ -127,7 +128,7 @@ export async function salesList(money: boolean, now = new Date()): Promise<Sales
   const rank = { RUNNING: 0, PLANNED: 1, ENDED: 2 }
   rows.sort((a, b) => rank[a.when] - rank[b.when] || (a.when === 'PLANNED' ? (a.firstDay ?? '').localeCompare(b.firstDay ?? '') : (b.lastDay ?? '9999').localeCompare(a.lastDay ?? '9999') * (a.when === 'RUNNING' ? -1 : 1)) || a.name.localeCompare(b.name))
   const count = (when: SaleRow['when']) => rows.filter((r) => r.when === when).length
-  return { rows, counts: { RUNNING: count('RUNNING'), PLANNED: count('PLANNED'), ENDED: count('ENDED') }, channels: channelWords(table), money, at: now.toISOString() }
+  return { rows, counts: { RUNNING: count('RUNNING'), PLANNED: count('PLANNED'), ENDED: count('ENDED') }, channels: channelWords(table), leftovers: await findLeftovers(now), money, at: now.toISOString() }
 }
 const minDay = (a: string | null, b: string) => (a === null || b < a ? b : a)
 

@@ -14,6 +14,7 @@ import { pageOf, priceTable } from '../services/pricing/prices/prices-read.js'
 import { pricesFile } from '../services/pricing/prices/prices-file.js'
 import { SaleAskError, type SaleAsk, type SalePlan, type SalePlanLine } from '../services/pricing/sales/sale-plan.js'
 import { endOther, undoOther } from '../services/pricing/sales/sale-other.js'
+import { endLeftovers } from '../services/pricing/sales/leftovers.js'
 import { salesList } from '../services/pricing/sales/sales-read.js'
 import { changeSale, checkSale, endSale, makeSale, putBack, undoEnd, type SaleAnswer } from '../services/pricing/sales/sale-write.js'
 
@@ -125,6 +126,7 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
   app.get('/pricing/sales', (request, reply) => answer(request, reply, () => salesList(seesMoney(request))))
   app.post('/pricing/sales/check', (request, reply) => answer(request, reply, async () => { const plan = await checkSale(saleOf(request.body)); return seesMoney(request) ? plan : plainPlan(plan) }))
   app.post('/pricing/sales', (request, reply) => answer(request, reply, async () => sold(request, await makeSale(saleOf(request.body), { by: who(request), lowToo: lowToo(request.body) }))))
+  app.post('/pricing/sales/leftovers/end', (request, reply) => answer(request, reply, () => endLeftovers(ids(request.body, 'ids'), who(request))))
   app.patch<{ Params: { id: string } }>('/pricing/sales/:id', (request, reply) => answer(request, reply, async () => {
     const changed = await changeSale(request.params.id, saleOf(request.body), { by: who(request), lowToo: lowToo(request.body) })
     return changed ? sold(request, changed) : notThere(reply, NO_SALE)

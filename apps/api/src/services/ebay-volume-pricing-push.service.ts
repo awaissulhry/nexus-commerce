@@ -40,7 +40,7 @@ import type { PrismaClient } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
 import { endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
-import type { EndOnEbay } from './ebay-markdown.service.js'
+import { stillOnEbay, type EndOnEbay } from './ebay-markdown.service.js'
 import { validateVolumeTiers, type VolumeTier } from './ebay-volume-pricing.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 
@@ -104,7 +104,7 @@ function volumePayload(promo: { name: string; marketplace: string; startDate: Da
 export async function endVolumePromotion(prisma: PrismaClient, id: string, now = new Date()): Promise<EndOnEbay> {
   const promo = await prisma.ebayVolumePromotion.findUnique({ where: { id } })
   if (!promo) return { ok: false, status: 404, error: 'volume promotion not found' }
-  if (promo.status === 'ENDED') return { ok: true, onEbay: false }
+  if (promo.status === 'ENDED' && !stillOnEbay(promo, now)) return { ok: true, onEbay: false }
   if (promo.externalPromotionId) {
     if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here (NEXUS_EBAY_VOLUME_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
     const sent = await endOnEbay('/sell/marketing/v1/item_promotion', promo.externalPromotionId, { startsAt: promo.startDate, endsAt: promo.endDate }, now,

@@ -92,4 +92,19 @@ describe('a buy-more offer', () => {
     expect(state.calls).toEqual([{ method: 'PUT', path: '/sell/marketing/v1/item_promotion/V-1', body: expect.objectContaining({ promotionType: 'VOLUME_DISCOUNT', endDate: '2026-12-24T10:01:00.000Z' }) }])
     expect(await prisma.ebayVolumePromotion.findUniqueOrThrow({ where: { id: v.id } })).toMatchObject({ status: 'ENDED', endDate: NOW })
   }))
+  it('🔴 "Ended" on the old page ends it on eBay too, and stays running when eBay says no', () => scoped(async () => {
+    const { default: Fastify } = await import('fastify')
+    const app = Fastify()
+    app.addHook('preHandler', (_request, _reply, done) => { withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done) })
+    await app.register((await import('../../routes/ebay-volume-pricing.routes.js')).default)
+    const v = await prisma.ebayVolumePromotion.create({ data: { name: 'Two', marketplace: 'IT', tiers: [{ minQty: 2, percentOff: 8 }], skus: ['END-A'], status: 'ACTIVE', startDate: new Date(Date.now() - 86_400_000), externalPromotionId: 'V-2' } })
+    const patch = () => app.inject({ method: 'PATCH', url: `/ebay/volume-promotions/${v.id}`, payload: { status: 'ENDED' } })
+    state.answer = { status: 500, body: { errors: [{ errorId: 1, message: 'Try later' }] } }
+    expect((await patch()).statusCode).toBe(502)
+    expect((await prisma.ebayVolumePromotion.findUniqueOrThrow({ where: { id: v.id } })).status).toBe('ACTIVE')
+    state.answer = { status: 204, body: null }
+    expect((await patch()).statusCode).toBe(200)
+    expect(state.calls.at(-1)).toMatchObject({ method: 'PUT', path: '/sell/marketing/v1/item_promotion/V-2' })
+    await app.close()
+  }))
 })
