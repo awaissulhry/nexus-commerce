@@ -9,7 +9,10 @@
   "everyone": {
     "title": "Per ogni cliente",
     "words": "Ogni cliente trova il prodotto con questo prezzo.",
-    "brand": "Il prodotto è fatto per un marchio: solo quel marchio lo trova.",
+    "any": "Ogni cliente ha questo prezzo.",
+    "draft": "Ogni cliente ha questo prezzo. Trova il prodotto quando è messo in uso.",
+    "noSizes": "Ogni cliente ha questo prezzo. Trova il prodotto quando ha un colore con le taglie.",
+    "brand": "Il prodotto è fatto per un marchio: solo quel marchio ha questo prezzo.",
     "but_one": "Ogni cliente ha questo prezzo, tranne {count}: ha un listino suo.",
     "but_other": "Ogni cliente ha questo prezzo, tranne {count}: hanno listini propri.",
     "brandOwn": "Il prodotto è fatto per un marchio. Quel marchio ha un listino suo: non ha questo prezzo.",
@@ -62,6 +65,7 @@
     "forbidden": "I prezzi non fanno parte del tuo ruolo."
   },
   "none": "Ogni prodotto ha già un prezzo.",
+  "noneOne": "{customer} ha già un prezzo suo per ogni prodotto.",
   "listName": "Prezzi standard",
   "again": "Riprova"
 }

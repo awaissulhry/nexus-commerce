@@ -31,9 +31,11 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
   const p = useFirstPriceWords()
   const locale = useLocale()
   const { doneWithUndo } = useUndo()
-  const [reading, setReading] = useState<Reading>('reading')
-  const [answer, setAnswer] = useState<FirstPrice | null>(null)
-  const [products, setProducts] = useState<readonly PricedProduct[]>([])
+  /** What the window knows without a product: who may, and the products that have no price. Never asked when the page says the product. */
+  const [open, setOpen] = useState<FirstPrice | null>(null)
+  /** The same of the product it is about. */
+  const [about, setAbout] = useState<FirstPrice | null>(null)
+  const [reading, setReading] = useState<{ readonly open: Reading; readonly about: Reading }>({ open: 'reading', about: 'reading' })
   const [picked, setPicked] = useState<PricedProduct | null>(null)
   const [typed, setTyped] = useState('')
   const [chosen, setChosen] = useState<Whose | null>(null)
@@ -45,29 +47,46 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
   // One key while the body is the same: a press after a lost answer never writes it twice.
   const key = useRef<{ body: string; key: string } | null>(null)
 
-  const about = styleId ?? picked?.id ?? null
+  const productId = styleId ?? picked?.id ?? null
   const partyId = customer?.id ?? null
+  // Who keeps the prices of some customers alone types one customer's; so does who opens a product that has its price for every customer.
+  const known = about ?? open
+  const whose: Whose = chosen ?? (known && !known.may.everyone ? 'one' : 'everyone')
+  const listFor = whose === 'one' ? partyId : null
   useEffect(() => {
+    if (styleId !== null) return
     const abort = new AbortController()
-    setReading('reading')
-    readFirstPrice(api, { companyId, styleId: about ?? undefined, partyId: about && partyId ? partyId : undefined }, abort.signal).then(
+    setReading((now) => ({ ...now, open: 'reading' }))
+    readFirstPrice(api, { companyId, partyId: listFor ?? undefined }, abort.signal).then(
       (read) => {
-        setAnswer(read)
-        setReading('ready')
-        if (read.product) setPicked(read.product)
-        else {
-          setProducts(read.products)
-          // One product without a price: it is the one.
-          if (read.products.length === 1) setPicked(read.products[0]!)
-        }
+        setOpen(read)
+        setReading((now) => ({ ...now, open: 'ready' }))
+        // One product without a price: it is the one.
+        if (read.products.length === 1) setPicked((now) => now ?? read.products[0]!)
       },
-      () => (abort.signal.aborted ? undefined : setReading('failed')),
+      () => (abort.signal.aborted ? undefined : setReading((now) => ({ ...now, open: 'failed' }))),
     )
     return () => abort.abort()
-  }, [api, companyId, about, partyId, round])
+  }, [api, companyId, styleId, listFor, round])
+  const opened = useRef(false)
+  useEffect(() => {
+    if (productId === null) return
+    const abort = new AbortController()
+    setReading((now) => ({ ...now, about: 'reading' }))
+    readFirstPrice(api, { companyId, styleId: productId, partyId: partyId ?? undefined }, abort.signal).then(
+      (read) => {
+        setAbout(read)
+        setReading((now) => ({ ...now, about: 'ready' }))
+        if (read.product) setPicked(read.product)
+        // Decided once, as the window opens: a choice never moves by itself under a price that is typed.
+        if (!opened.current && styleId !== null && read.everyone?.no === 'PRICED' && read.may.customer) setChosen('one')
+        opened.current = true
+      },
+      () => (abort.signal.aborted ? undefined : setReading((now) => ({ ...now, about: 'failed' }))),
+    )
+    return () => abort.abort()
+  }, [api, companyId, styleId, productId, partyId, round])
 
-  // Who keeps the prices of some customers alone types one customer's.
-  const whose: Whose = chosen ?? (answer && !answer.may.everyone ? 'one' : 'everyone')
   const seq = useRef(0)
   const find = useCallback(
     (text: string) => {
@@ -83,7 +102,23 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
     if (whose === 'one') find('')
   }, [whose, find])
 
-  const model: FirstPriceModel = { prefix: companyPrefix(session.company?.code ?? ''), reading, answer, product: picked, picks: styleId === null && (products.length > 1 || (picked === null && products.length > 0)), products, typed, whose, customers, customer, busy, problem }
+  // The answer of another product is never read as this one's.
+  const answer = about?.product && about.product.id === productId ? about : productId === null ? open : open && { ...open, everyone: null, customer: null }
+  const products = open?.products ?? []
+  const model: FirstPriceModel = {
+    prefix: companyPrefix(session.company?.code ?? ''),
+    reading: reading.open === 'failed' || reading.about === 'failed' ? 'failed' : productId === null ? reading.open : reading.about,
+    answer,
+    product: picked,
+    picks: styleId === null && !(whose === 'everyone' && products.length === 1 && picked?.id === products[0]!.id),
+    products,
+    typed,
+    whose,
+    customers,
+    customer,
+    busy,
+    problem,
+  }
 
   const save = () => {
     const unitPrice = priceOf(typed)
@@ -131,7 +166,7 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
           setTyped(text)
           setProblem(null)
         },
-        onProduct: (id) => setPicked(products.find((row) => row.id === id) ?? null),
+        onProduct: (id) => setPicked((now) => products.find((row) => row.id === id) ?? now),
         onWhose: (next) => {
           setChosen(next)
           setProblem(null)

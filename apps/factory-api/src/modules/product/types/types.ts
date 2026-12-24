@@ -23,7 +23,7 @@ import {
   type StyleDefaults,
   type TypeRow,
 } from '@nexus/factory-domain/product/types/rules'
-import { command, type CommandCaller, type CommandTx } from '../../../core/command'
+import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { requireEditRule } from '../lifecycle/edit-rule'
 import { madeOrSold } from '../styles/protection'
@@ -339,6 +339,28 @@ const FIELDS = [
 
 const same = (left: unknown, right: unknown): boolean => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
 
+/**
+ * The kind itself gets another name: "it does not protect" was said about T-shirts, and now they are called protectors. The answers that leaned on the
+ * old name are open again, each in its own history (../styles/protection), also of what is archived: it may come back. With pieces out there the
+ * running work goes on as it began.
+ */
+async function openAgain(tools: CommandTools, typeId: string, from: string, to: string): Promise<void> {
+  const { tx, now } = tools
+  const said = await tx.style.findMany({ where: { productTypeProfileId: typeId, protectionSaid: true, ppeCategory: 'NOT_PPE' }, select: { id: true, code: true, companyId: true, name: true, nameI18n: true, description: true, productType: true, ppeCategory: true, protectionSaid: true }, orderBy: { id: 'asc' } })
+  const open = said.filter((style) => asksAgain(style, style, from, to))
+  const out = await madeOrSold(tx, open.map((style) => style.id))
+  const write = async (styles: typeof open, columns: { readonly ppeCategory?: 'CATEGORY_II' }) => {
+    if (styles.length === 0) return
+    await tx.style.updateMany({ where: { id: { in: styles.map((style) => style.id) } }, data: { protectionSaid: false, ...columns, version: { increment: 1 }, updatedAt: now } })
+    for (const style of styles) {
+      tools.audit({ recordType: 'Style', recordId: style.id, companyId: style.companyId, before: { protectionSaid: true, ppeCategory: style.ppeCategory }, after: { protectionSaid: false, ppeCategory: columns.ppeCategory ?? style.ppeCategory } })
+      tools.emit({ type: 'style.updated', subject: style.id, companyId: style.companyId, payload: { styleId: style.id, code: style.code, fields: ['ppeCategory', 'protectionSaid'] } })
+    }
+  }
+  await write(open.filter((style) => !out.has(style.id)), { ppeCategory: 'CATEGORY_II' })
+  await write(open.filter((style) => out.has(style.id)), {})
+}
+
 /** PATCH /product/types/:typeId */
 export async function updateType(caller: CommandCaller, typeId: string, body: UpdateTypeBody, idempotencyKey?: string): Promise<TypeView> {
   const context = contextOf(caller)
@@ -373,6 +395,7 @@ export async function updateType(caller: CommandCaller, typeId: string, body: Up
       const data = Object.fromEntries(changed.map((field) => [field, field === 'nameI18n' ? (next.nameI18n ?? undefined) : next[field as keyof typeof next]]))
       if (changed.includes('nameI18n') && next.nameI18n === null) await tx.$executeRaw`UPDATE "ProductTypeProfile" SET "nameI18n" = NULL WHERE "id" = ${typeId}::uuid`
       await tx.productTypeProfile.update({ where: { id: typeId }, data: { ...(data as Prisma.ProductTypeProfileUncheckedUpdateInput), updatedById: updatedByOf(tools) /* B-W2b-283 */ }, select: { id: true } })
+      if (changed.includes('name')) await openAgain(tools, typeId, row.name, next.name as string)
       tools.audit({
         action: 'product.types.update',
         recordType: 'ProductTypeProfile',
@@ -493,7 +516,7 @@ export async function setStyleType(caller: CommandCaller, styleId: string, body:
     { name: 'product.styles.setType', idempotencyKey, input: { styleId, ...body }, record: { type: 'Style', id: styleId, expectedVersion: body.version } },
     async (tools) => {
       const { tx } = tools
-      const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, name: true, description: true, status: true, companyId: true, productType: true, productTypeProfileId: true, ppeCategory: true, protectionSaid: true } })
+      const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, name: true, nameI18n: true, description: true, status: true, companyId: true, productType: true, productTypeProfileId: true, ppeCategory: true, protectionSaid: true } })
       if (style.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing it.')
       let opened: { ppeCategory?: 'CATEGORY_II'; protectionSaid?: false } = {}
       if (style.productTypeProfileId !== body.typeId) {

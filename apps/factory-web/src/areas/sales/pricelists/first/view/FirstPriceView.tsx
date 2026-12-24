@@ -8,7 +8,7 @@ import { Button, Input, RadioCard, Skeleton } from '@nexus/ui/primitives'
 import { formatDate, formatMoney } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
-import { elsewhereOf, heldOf, placeNow, priceOf, type FirstPriceModel, type Whose } from '../model'
+import { elsewhereOf, everyoneWords, heldOf, nothingLeft, placeNow, priceOf, type FirstPriceModel, type Whose } from '../model'
 import { useFirstPriceWords } from '../words'
 import '../first-price.css'
 
@@ -38,7 +38,8 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
   const currency = answer?.currency ?? 'EUR'
   const name = product?.name ?? ''
   const customer = model.customer?.name ?? ''
-  const none = model.reading === 'ready' && product === null && model.products.length === 0
+  const none = nothingLeft(model)
+  const options = product && !model.products.some((row) => row.id === product.id) ? [product, ...model.products] : model.products
   const typedWrong = model.typed.trim() !== '' && priceOf(model.typed) === null
   const no = place?.no ?? null
   const elsewhere = no && place ? elsewhereOf(no, place, model.prefix) : null
@@ -75,23 +76,13 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
           </Banner>
         ) : answer === null ? (
           <Skeleton height={160} />
-        ) : none ? (
-          <Banner tone="success" title={p('none')} />
         ) : (
           <>
-            {model.picks ? (
-              <Labelled id="fp-product" label={p('product')}>
-                <Combobox labelledBy="fp-product" options={model.products.map((row) => ({ value: row.id, label: `${row.name} · ${row.code}` }))} value={product?.id ?? ''} placeholder={p('productPick')} onChange={(id) => actions.onProduct?.(id)} />
-              </Labelled>
-            ) : null}
-            <Field label={p('price', { currency })} error={typedWrong ? p('held.unclear') : undefined}>
-              <Input className="fw-fp-price" inputMode="decimal" autoFocus={!model.picks || product !== null} placeholder={p('example')} value={model.typed} onChange={(event) => actions.onTyped?.(event.target.value)} />
-            </Field>
             <div className="fw-fp-whose" role="radiogroup" aria-label={p('whose')}>
               <RadioCard
                 name="fp-whose"
                 title={p('everyone.title')}
-                description={oneOnly ? p('everyone.notYours') : answer.notReached > 0 ? p(answer.product?.oneBrand ? 'everyone.brandOwn' : 'everyone.but', { count: answer.notReached }) : p(answer.product?.oneBrand ? 'everyone.brand' : 'everyone.words')}
+                description={p(oneOnly ? 'everyone.notYours' : everyoneWords(answer), { count: answer.notReached })}
                 checked={model.whose === 'everyone'}
                 selected={model.whose === 'everyone'}
                 disabled={oneOnly}
@@ -106,6 +97,20 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
                 </Labelled>
               </div>
             ) : null}
+            {none ? (
+              <Banner tone="success" title={p(model.whose === 'one' ? 'noneOne' : 'none', { customer })} />
+            ) : (
+              <>
+                {model.picks && (model.whose === 'everyone' || model.customer !== null) ? (
+                  <Labelled id="fp-product" label={p('product')}>
+                    <Combobox labelledBy="fp-product" options={options.map((row) => ({ value: row.id, label: `${row.name} · ${row.code}` }))} value={product?.id ?? ''} placeholder={p('productPick')} onChange={(id) => actions.onProduct?.(id)} />
+                  </Labelled>
+                ) : null}
+                <Field label={p('price', { currency })} error={typedWrong ? p('held.unclear') : undefined}>
+                  <Input className="fw-fp-price" inputMode="decimal" autoFocus={!model.picks || product !== null} placeholder={p('example')} value={model.typed} onChange={(event) => actions.onTyped?.(event.target.value)} />
+                </Field>
+              </>
+            )}
             {no && elsewhere ? (
               <Banner tone="info" title={p(words, { customer, price: place?.price == null ? '' : formatMoney(Number(place.price), currency, locale) })}>
                 <Link className="nds-btn sm" href={elsewhere.href}>

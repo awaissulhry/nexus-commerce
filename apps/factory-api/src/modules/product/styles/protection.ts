@@ -1,7 +1,6 @@
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { DECLARATIONS_MANAGE } from '@nexus/factory-domain/product/compliance/permissions'
-import { answerCheck, declaredNo, knownOf, protectionCheck, protectionLost } from '@nexus/factory-domain/product/styles/protection'
-import { protectionByName, type NamedProduct } from '@nexus/factory-domain/product/styles/protects-by-name'
+import { answerCheck, declaredNo, knownOf, protectionCheck, protectionLost, type ToldProduct } from '@nexus/factory-domain/product/styles/protection'
 import { actorOf, type RequestContext } from '../../../core/context'
 import type { PpeCategory } from '@nexus/factory-domain/product/styles/rules'
 import type { CommandTx } from '../../../core/command'
@@ -55,7 +54,7 @@ export async function cameFromShop(tx: Pick<Reads, 'auditLog'>, styleIds: readon
 export async function protectionStop(
   tx: CommandTx,
   context: RequestContext,
-  style: NamedProduct & { readonly id: string; readonly companyId: string | null; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+  style: ToldProduct & { readonly id: string; readonly companyId: string | null; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
   to: PpeCategory,
 ): Promise<CheckResult | null> {
   const lost = protectionLost(style.protectionSaid ? style.ppeCategory : 'CATEGORY_II', to)
@@ -64,7 +63,7 @@ export async function protectionStop(
   const shop = out && !(await madeHere(tx, [style.id])).has(style.id)
   const mayDeclare = mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId)
   if (style.protectionSaid && out) return protectionCheck(lost, mayDeclare)
-  const named = protectionByName(style)
+  const named = knownOf(style)
   if (!out && named === 'HARMLESS') return null
   const [here, none] = [[style.name], [] as string[]]
   return answerCheck({ usual: named === 'PROTECTS' ? here : none, unsure: named === 'UNSURE' ? here : none, out: named === 'HARMLESS' && !shop ? here : none, shop: named === 'HARMLESS' && shop ? here : none, lost, mayDeclare })
@@ -73,7 +72,7 @@ export async function protectionStop(
 /** The same for a product that is being made with "no" from the start, unless it is harmless for sure, by its words or by its `kind`. */
 export function declarationStop(
   context: RequestContext,
-  style: NamedProduct & { readonly companyId: string | null; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
+  style: ToldProduct & { readonly companyId: string | null; readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean },
   kind?: string | null,
 ): CheckResult | null {
   const lost = style.protectionSaid ? declaredNo(style, style.ppeCategory, kind) : null

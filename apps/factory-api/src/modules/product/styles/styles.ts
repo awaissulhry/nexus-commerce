@@ -318,7 +318,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   for (const [index, colourway] of colourways.entries()) problems.push(...(await colourProblems(tx, colourway.colourId, companyId, `body/colourways/${index}/colourId`)))
   if (problems.length > 0) throw invalid(problems)
   if (await codeTaken(tx, style.code)) throw codeConflict(style.code)
-  const declared = declarationStop(tools.context, { companyId, name: style.name, description: style.description, productType: style.productType, ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid }, kind)
+  const declared = declarationStop(tools.context, { companyId, name: style.name, nameI18n: style.nameI18n, description: style.description, productType: style.productType, ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid }, kind)
   await passChecks(tools, declared ? [declared] : [], body.override)
 
   const id = newId()
@@ -386,7 +386,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       const scale = await scaleProblems(tx, scaleId, row.companyId, scaleId !== current.sizeScaleId)
       if (scale.length > 0) throw invalid(scale)
       const kind = await typeNameOf(tx, styleId)
-      const turns = asksAgain(current, { productType: patch.productType ?? current.productType, name: patch.name ?? current.name, description: patch.description === undefined ? current.description : patch.description }, kind)
+      const turns = asksAgain(current, { productType: patch.productType ?? current.productType, name: patch.name ?? current.name, description: patch.description === undefined ? current.description : patch.description, nameI18n: patch.nameI18n === undefined ? current.nameI18n : patch.nameI18n }, kind)
       const change = changeStyle(current, patch as StylePatch, await readScaleSizes(tx, scaleId), { out: turns && (await madeOrSold(tx, [styleId])).has(styleId), kind })
       if (!change.ok) throw invalid(prefixed(change.issues))
       const { style: next, changed } = change

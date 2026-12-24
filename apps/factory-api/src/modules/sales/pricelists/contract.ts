@@ -219,14 +219,17 @@ export const firstPriceContract = defineContract({
     200: output({
       company: output({ id: id(), name: z.string() }),
       currency: z.string(),
-      product: output({ id: id(), code: z.string(), name: z.string(), open: z.boolean(), /** Made for one brand: only that brand finds it. */ oneBrand: z.boolean() }).nullable(),
-      /** Without a product: the ones that have no price for every customer, the newest first. */
+      product: output({ id: id(), code: z.string(), name: z.string(), open: z.boolean(), /** Made for one brand: only that brand finds it. */ oneBrand: z.boolean(), /** Whether a customer who has its price finds it today: a draft, or one without a colour with sizes, not yet. */ found: z.enum(['YES', 'DRAFT', 'NO_SIZES']) }).nullable(),
+      /** Without a product: the ones that have no price for every customer (with `partyId`: none of this customer's own), the newest first. */
       products: z.array(output({ id: id(), code: z.string(), name: z.string() })),
       /** The first price of the company: how many other products customers find today only because there is no list; null: there was one. */
       closes: z.number().int().nullable(),
       everyone: output(firstPlace).nullable(),
       /** Customers whose own price list never reaches the one for every customer: they do not get its price. */
       notReached: z.number().int(),
+      /** The customers with a price of their own for the product, in their own list; null: for some colours or some days. The first ones, and how many more. */
+      own: z.array(output({ id: id(), name: z.string(), price: money.price(z.string().nullable()) })),
+      ownMore: z.number().int(),
       customer: output({ id: id(), name: z.string(), ...firstPlace, may: z.boolean() }).nullable(),
       may: output({ everyone: z.boolean(), customer: z.boolean() }),
     }),

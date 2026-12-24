@@ -44,37 +44,42 @@ export function protectionCheck(lost: ProtectionLost, mayDeclare: boolean): Chec
 
 /** Riding clothing: it usually protects, so "it does not" is always a declaration, also before the first piece. */
 export const ridingWear = (productType: string): boolean => productType !== 'OTHER'
+/** A product with its names in other languages. */
+export interface ToldProduct extends NamedProduct {
+  readonly nameI18n?: unknown
+}
 /**
  * What is known of a product: by its own words, and by `kind`, the name of the factory's own kind it is one of ("Estate" of the kind "T-shirt").
- * A word that protects wins, in either; a harmless one says so where the other is silent.
+ * A word that protects wins, in either and in its name of any language; a harmless one says so where the other is silent.
  */
-export function knownOf(product: NamedProduct, kind?: string | null): ProtectionByName {
-  const known = [protectionByName(product), ...(kind ? [protectionByName({ productType: product.productType, name: product.name, description: kind })] : [])]
-  return known.includes('PROTECTS') ? 'PROTECTS' : known.includes('HARMLESS') ? 'HARMLESS' : 'UNSURE'
+export function knownOf(product: ToldProduct, kind?: string | null): ProtectionByName {
+  const { productType, name } = product
+  const known = [protectionByName(product), ...(kind ? [protectionByName({ productType, name, description: kind })] : [])]
+  const elsewhere = Object.values(product.nameI18n ?? {}).some((called) => typeof called === 'string' && protectionByName({ productType, name: called }) === 'PROTECTS')
+  return elsewhere || known.includes('PROTECTS') ? 'PROTECTS' : known.includes('HARMLESS') ? 'HARMLESS' : 'UNSURE'
 }
 /**
  * What a new product says less than it may do; null: nothing to declare (it protects, or it is harmless for sure). What can protect (riding
  * clothing, a protector, boots) and what nobody can tell by its words are both declared: a "no" is quick only for a mug.
  */
-export const declaredNo = (product: NamedProduct, category: PpeCategory, kind?: string | null): ProtectionLost | null => (knownOf(product, kind) === 'HARMLESS' ? null : protectionLost('CATEGORY_II', category))
+export const declaredNo = (product: ToldProduct, category: PpeCategory, kind?: string | null): ProtectionLost | null => (knownOf(product, kind) === 'HARMLESS' ? null : protectionLost('CATEGORY_II', category))
 
 const MORE: Readonly<Record<ProtectionByName, number>> = { HARMLESS: 0, UNSURE: 1, PROTECTS: 2 }
 /**
- * "It does not protect" was said, and the product becomes something that this was not said about: riding clothing, or a name that says more than the
- * old one (a mug that is called a protector now, or a word nobody knows). That is no answer any more. An edit that does not say it again leaves the
- * question open; one that does is asked as the new thing is. Other words in the description open nothing, unless they name what protects. Category I
- * still counts as protective: it stays said. `kind`: the name of the factory's own kind it is one of; `nextKind`: of the one it gets.
+ * "It does not protect" was said, and the product becomes something that this was not said about: riding clothing, or one whose words say more than
+ * the old ones did. A mug is called a protector now; or what made it harmless is gone, its name, its kind or the word in its description. That is
+ * no answer any more. An edit that does not say it again leaves the question open; one that does is asked as the new thing is. While it is still
+ * harmless by one of them, other words open nothing. Category I still counts as protective: it stays said. `kind`: the name of the factory's own
+ * kind it is one of; `nextKind`: of the one it gets.
  */
-export function asksAgain(current: NamedProduct & { readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean }, next: NamedProduct, kind?: string | null, nextKind: string | null | undefined = kind): boolean {
+export function asksAgain(current: ToldProduct & { readonly ppeCategory: PpeCategory; readonly protectionSaid: boolean }, next: ToldProduct, kind?: string | null, nextKind: string | null | undefined = kind): boolean {
   if (!current.protectionSaid || current.ppeCategory !== 'NOT_PPE') return false
-  if (!ridingWear(current.productType) && ridingWear(next.productType)) return true
-  const now = knownOf(next, nextKind)
-  return MORE[now] > MORE[knownOf(current, kind)] && (next.name !== current.name || now === 'PROTECTS')
+  return (!ridingWear(current.productType) && ridingWear(next.productType)) || MORE[knownOf(next, nextKind)] > MORE[knownOf(current, kind)]
 }
 /** A new name or a new kind, and an answer, in one edit: asked about the one of the two that says more. */
-export const saysMore = (current: NamedProduct, next: NamedProduct): NamedProduct => {
-  const { productType, name, description } = MORE[protectionByName(current)] >= MORE[protectionByName(next)] ? current : next
-  return { productType, name, ...(description === undefined ? {} : { description }) }
+export const saysMore = (current: ToldProduct, next: ToldProduct): ToldProduct => {
+  const { productType, name, description, nameI18n } = MORE[knownOf(current)] >= MORE[knownOf(next)] ? current : next
+  return { productType, name, nameI18n, ...(description === undefined ? {} : { description }) }
 }
 
 const NAMED = 3

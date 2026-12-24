@@ -1,6 +1,5 @@
 import type { CheckResult } from '../../core/overrides'
-import { answerCheck } from './protection'
-import { protectionByName } from './protects-by-name'
+import { answerCheck, knownOf } from './protection'
 import type { PpeCategory } from './rules'
 
 /**
@@ -18,6 +17,7 @@ export interface SayRow {
   readonly name: string
   readonly productType: string
   readonly description?: string | null
+  readonly nameI18n?: unknown
   readonly ppeCategory: PpeCategory
   readonly protectionSaid: boolean
   /** Not archived. */
@@ -44,7 +44,7 @@ export interface SayPlan<Row extends SayRow> {
 }
 
 export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: boolean): SayPlan<Row> {
-  const declares = (row: Row): boolean => !protects && (row.outThere || protectionByName(row) !== 'HARMLESS')
+  const declares = (row: Row): boolean => !protects && (row.outThere || knownOf(row) !== 'HARMLESS')
   const because = (row: Row): SayLeft | null =>
     row.protectionSaid ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : declares(row) && !row.mayDeclare ? 'DECLARATIONS' : null
   const left = rows.flatMap((row) => {
@@ -56,10 +56,10 @@ export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: bool
   const check = (rows: readonly Row[], mayDeclare: boolean): CheckResult =>
     // What usually protects is named first, whoever ticked it among the others and wherever it came from.
     answerCheck({
-      usual: rows.filter((row) => protectionByName(row) === 'PROTECTS').map((row) => row.name),
-      unsure: rows.filter((row) => protectionByName(row) === 'UNSURE').map((row) => row.name),
-      out: rows.filter((row) => protectionByName(row) === 'HARMLESS' && row.outThere && row.fromShop !== true).map((row) => row.name),
-      shop: rows.filter((row) => protectionByName(row) === 'HARMLESS' && row.fromShop === true).map((row) => row.name),
+      usual: rows.filter((row) => knownOf(row) === 'PROTECTS').map((row) => row.name),
+      unsure: rows.filter((row) => knownOf(row) === 'UNSURE').map((row) => row.name),
+      out: rows.filter((row) => knownOf(row) === 'HARMLESS' && row.outThere && row.fromShop !== true).map((row) => row.name),
+      shop: rows.filter((row) => knownOf(row) === 'HARMLESS' && row.fromShop === true).map((row) => row.name),
       lost: 'ALL',
       mayDeclare,
     })

@@ -7,7 +7,7 @@ import { typesPrices } from './model'
 export interface ProductPrice {
   /** What it costs for every customer today; null: not read (no price right), or not yet. */
   readonly answer: FirstPrice | null
-  /** Opens "What does it cost?"; null: this reader types no price, or it has one for every customer. */
+  /** Opens "What does it cost?"; null: this reader types no price of it (one for every customer is there, and they keep no customer's). */
   readonly open: (() => void) | null
   readonly window: ReactNode
   /** Moves when a price was written or taken back here. */
@@ -28,7 +28,7 @@ export function useProductPrice(input: { readonly api: ApiClient; readonly style
     return () => abort.abort()
   }, [api, reads, styleId, companyId, round])
   const show = useCallback(() => setShown(true), [])
-  const may = answer !== null && typesPrices(input.permissions) && answer.product?.open === true && (answer.may.everyone || answer.may.customer) && answer.everyone?.no !== 'PRICED'
+  const may = answer !== null && typesPrices(input.permissions) && answer.product?.open === true && ((answer.may.everyone && answer.everyone?.no !== 'PRICED') || answer.may.customer)
   return {
     answer,
     open: may ? show : null,
