@@ -55,7 +55,6 @@ const PREVIEW: PrintPreview = {
   ],
   placed: { done: 1, of: 3 },
   floorFiles: [],
-  drawingPages: false,
   designWaits: false,
   designBefore: false,
   printedAgain: [],
