@@ -19,6 +19,7 @@ import { refuse } from '../services/messages/refusal.js'
 import { answering, bodyOf } from '../services/messages/route-answer.js'
 import { readSettings, saveSettings } from '../services/messages/settings-store.js'
 import { readSources, senderOfTheBusiness } from '../services/messages/source-read.js'
+import { resetClocks } from '../services/messages/thread-store.js'
 import { changeSource, setUpMailSource } from '../services/messages/sources/source-store.js'
 import { testSource } from '../services/messages/sources/source-test.js'
 
@@ -35,6 +36,10 @@ const messageSourcesRoutes: FastifyPluginAsync = async (app) => {
   app.post<WithId>('/messages/sources/:id/test', async (request, reply) => answering(reply, 'testing an account', async () => one(await testSource(request.params.id, requestUserId(request)))))
   app.get('/messages/people', async (_request, reply) => answering(reply, 'the people', () => readPeople()))
   app.get('/messages/settings', async (_request, reply) => answering(reply, 'the settings', async () => ({ settings: await readSettings() })))
-  app.put('/messages/settings', async (request, reply) => answering(reply, 'the settings', async () => ({ settings: await saveSettings(bodyOf(request), requestUserId(request)) })))
+  app.put('/messages/settings', async (request, reply) => answering(reply, 'the settings', async () => {
+    const settings = await saveSettings(bodyOf(request), requestUserId(request))
+    if ('goals' in bodyOf(request)) await resetClocks()
+    return { settings }
+  }))
 }
 export default messageSourcesRoutes

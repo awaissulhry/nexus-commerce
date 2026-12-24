@@ -47,13 +47,14 @@ export function isOpenPickBatch(status: string | null | undefined): boolean {
 
 // ── which shipment a batch may take ─────────────────────────────────────────────────────────────────────────────────
 
-export type PickBatchRefusalReason = 'NOT_FOUND' | 'OTHER_WAREHOUSE' | 'BINNED' | 'HELD' | 'LABELLED' | 'STATUS' | 'IN_OPEN_BATCH'
+export type PickBatchRefusalReason = 'NOT_FOUND' | 'OTHER_WAREHOUSE' | 'BINNED' | 'HELD' | 'WAITS' | 'LABELLED' | 'STATUS' | 'IN_OPEN_BATCH'
 
 export const PICK_BATCH_REFUSAL_WORDS: Readonly<Record<PickBatchRefusalReason, string>> = {
   NOT_FOUND: 'This shipment does not exist.',
   OTHER_WAREHOUSE: 'This shipment ships from another warehouse: a batch picks in one warehouse.',
   BINNED: 'This shipment is in Trash.',
   HELD: 'This shipment is on hold: release it first.',
+  WAITS: 'The parcel of this order waits: release it first, or let the wait end by itself.',
   LABELLED: 'This shipment already has a label or a label purchase in progress.',
   STATUS: 'Only a shipment that is not picked yet (Draft or Ready to pick) can go in a batch.',
   IN_OPEN_BATCH: 'This shipment is already in another open batch.',
@@ -63,6 +64,8 @@ export interface PickBatchCandidate {
   status: string
   warehouseId: string | null
   heldAt?: Date | string | null
+  /** The order's parcel waits now (the buyer was asked, or somebody holds it). */
+  waits?: boolean
   deletedAt?: Date | string | null
   labelUrl?: string | null
   sendcloudParcelId?: string | null
@@ -74,7 +77,7 @@ export interface PickBatchCandidate {
 
 /**
  * Why a batch for `warehouseId` may NOT take this shipment, or null when it may: it must exist, ship from that warehouse,
- * be out of Trash, not held, without a label, DRAFT or READY_TO_PICK, and in no open batch (a picked or cancelled
+ * be out of Trash, not held, not waiting, without a label, DRAFT or READY_TO_PICK, and in no open batch (a picked or cancelled
  * batch does not hold it). The first reason in that order wins.
  */
 export function pickBatchRefusal(shipment: PickBatchCandidate | null | undefined, warehouseId: string): PickBatchRefusalReason | null {
@@ -82,6 +85,7 @@ export function pickBatchRefusal(shipment: PickBatchCandidate | null | undefined
   if (shipment.warehouseId !== warehouseId) return 'OTHER_WAREHOUSE'
   if (shipment.deletedAt) return 'BINNED'
   if (shipment.heldAt || shipment.status === 'ON_HOLD') return 'HELD'
+  if (shipment.waits) return 'WAITS'
   if (shipment.labelUrl || shipment.sendcloudParcelId || shipment.carrierShipmentId || shipment.labelAttemptId) return 'LABELLED'
   if (!(PICKABLE_SHIPMENT_STATUSES as readonly string[]).includes(shipment.status)) return 'STATUS'
   if (isOpenPickBatch(shipment.pickBatchStatus)) return 'IN_OPEN_BATCH'

@@ -6,6 +6,9 @@
  *   Instagram, Messenger   a wall, not a score: after 24 hours from the buyer's last message nobody may answer freely.
  *   eBay, Shopify and the others   no rule: our own goal (Messages › Settings, 24 hours when nobody set one).
  *
+ * Our own goal may be shorter than a channel's rule, never longer: "Amazon 20 h" ends the clock at 20 hours. For Instagram
+ * and Messenger a shorter goal is shown as a goal, never as a closed window: the channel still lets us answer until 24 hours.
+ *
  * Red is kept for what counts: a score clock with less than `redBeforeHours` left. A goal or a closing window turns amber.
  */
 import type { ClockKind, Tone } from './messages.js'
@@ -41,14 +44,19 @@ export function deadlineOf(input: Omit<ClockInput, 'now' | 'redBeforeHours'>): {
   const since = input.answerSince
   if (!since) return null
   const after = (from: Date, hours: number, kind: ClockKind) => ({ answerBy: new Date(from.getTime() + hours * HOUR), kind })
+  const set = Number(input.goals?.[input.channel])
+  const goal = Number.isFinite(set) && set > 0 ? set : null
   switch (input.channel) {
-    case 'AMAZON': return after(since, 24, 'SCORE')
+    case 'AMAZON': return after(since, Math.min(24, goal ?? 24), 'SCORE')
     case 'INSTAGRAM':
-    case 'MESSENGER': return after(input.lastInAt ?? since, 24, 'WINDOW')
-    case 'ETSY': if (input.firstInAt && since.getTime() <= input.firstInAt.getTime()) return after(since, 24, 'SCORE')
+    case 'MESSENGER': {
+      const window = after(input.lastInAt ?? since, 24, 'WINDOW')
+      const own = goal === null ? null : after(since, goal, 'GOAL')
+      return own && own.answerBy < window.answerBy ? own : window
+    }
+    case 'ETSY': if (input.firstInAt && since.getTime() <= input.firstInAt.getTime()) return after(since, Math.min(24, goal ?? 24), 'SCORE')
   }
-  const goal = Number(input.goals?.[input.channel])
-  return after(since, Number.isFinite(goal) && goal > 0 ? goal : DEFAULT_GOAL_HOURS, 'GOAL')
+  return after(since, goal ?? DEFAULT_GOAL_HOURS, 'GOAL')
 }
 
 /** The words and the colour of a deadline now. */

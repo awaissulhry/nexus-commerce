@@ -13,6 +13,7 @@
  * commit, ids only. Nothing in this file logs a word of a buyer.
  */
 import type { Prisma } from '@prisma/client'
+import { deadlineOf } from '@nexus/shared/message-clock'
 import { guessLanguage, languageOfPlace } from '@nexus/shared/message-language'
 import { namesOf, personOfAddress, withoutPerson } from '@nexus/shared/message-privacy'
 import { MESSAGE_TOPICS, type MessageTopic, type OrderCandidate, type ThreadChange, type ThreadChangeAnswer } from '@nexus/shared/messages'
@@ -79,6 +80,30 @@ export const usableEmail = (email: string | null | undefined): string | null => 
 async function lockThread(tx: Tx, id: string): Promise<Thread | null> {
   const [row] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "BuyerThread" WHERE id = ${id} FOR UPDATE`
   return row ? tx.buyerThread.findUnique({ where: { id } }) : null
+}
+
+/**
+ * Who answers (Settings): the line of the topic, else "All other chats". A chat keeps the person it has. One exception: it
+ * stood with "All other chats" because nobody knew the topic yet ("Buongiorno"), and the next message says it.
+ */
+function ownerFor(thread: { assignedToUserId: string | null; topic: string | null }, topic: string | null, owners: { topic: string; userId: string }[]): { assignedToUserId?: string } {
+  const rest = owners.find((owner) => owner.topic === 'ALL')?.userId ?? null
+  const own = topic && topic !== 'ALL' ? owners.find((owner) => owner.topic === topic)?.userId ?? null : null
+  const free = !thread.assignedToUserId || (!thread.topic && thread.assignedToUserId === rest)
+  const next = free ? own ?? (thread.assignedToUserId ? null : rest) : null
+  return next ? { assignedToUserId: next } : {}
+}
+
+/** New reply goals hold for the chats that wait now too. */
+export async function resetClocks(): Promise<void> {
+  const { goals } = await readSettings()
+  const waiting = await prisma.buyerThread.findMany({ where: { answerSince: { not: null }, deletedAt: null }, select: { id: true, channel: true, answerSince: true, firstInAt: true, lastInAt: true, answerBy: true, clockKind: true } })
+  for (const { id, answerBy, clockKind, ...facts } of waiting) {
+    const clock = deadlineOf({ ...facts, goals })
+    if (!clock || (clock.kind === clockKind && clock.answerBy.getTime() === answerBy?.getTime())) continue
+    // A message that came in meanwhile has written its own clock already.
+    await prisma.buyerThread.updateMany({ where: { id, answerSince: facts.answerSince, lastInAt: facts.lastInAt }, data: { answerBy: clock.answerBy, clockKind: clock.kind } })
+  }
 }
 
 /** Writes on the chat what its messages say now. Call it in the transaction that changed a message. */
@@ -243,7 +268,7 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
         language: guessLanguage(input.body) ?? thread.language, unread: { increment: 1 },
         ...(newest && !closed ? { state: 'TO_ANSWER', doneAt: null, doneBy: null, doneAs: null, snoozedUntil: null, deletedAt: null, deletedBy: null } : {}),
         ...(newest && topic && !(topic === 'THANKS' && thread.topic) ? { topic, topicBy: RULE_TOPIC } : {}),
-        ...(!thread.assignedToUserId && topic ? { assignedToUserId: settings.owners.find((owner) => owner.topic === topic)?.userId ?? null } : {}),
+        ...ownerFor(thread, topic, settings.owners),
         // A chat that was cleaned starts again: the new mail brings the person back, for 30 more days.
         ...(thread.purgedAt ? { purgedAt: null } : {}),
       } : {}),

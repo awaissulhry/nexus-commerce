@@ -18,7 +18,7 @@ vi.mock('../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), t
 import { threadFacts, type FactMessage } from './thread-facts.js'
 import { buyerKeyOf, firstWords, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
 import { refuseSent } from './send-outcome.js'
-import { ensureThreadForOrder, eraseBuyer, purgeDue, upsertIncoming, type IncomingMessage } from './thread-store.js'
+import { ensureThreadForOrder, eraseBuyer, purgeDue, resetClocks, upsertIncoming, type IncomingMessage } from './thread-store.js'
 
 const SECOND = 'test_store_second_business'
 const inside = <T>(work: () => Promise<T>, workspaceId = LEGACY_WORKSPACE_ID) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -148,6 +148,39 @@ describe('the channel refuses a message after it took it', () => {
     expect(await inside(() => db().buyerMessage.findUnique({ where: { id } }))).toMatchObject({ status: 'FAILED', error: 'The sender address is not on your list.', sentAt: null })
     expect(await inside(() => db().messageSource.findUnique({ where: { id: source.id } }))).toMatchObject({ lastFailureAt: expect.any(Date), lastFailureWords: 'The sender address is not on your list.' })
     expect(await inside(() => refuseSent(id, 'again'))).toBe(false)
+  })
+})
+
+describe('the settings decide who answers and until when', () => {
+  it('the line of the topic, else "All other chats"; a chat keeps its person, but "Buongiorno" waits for its topic', async () => {
+    await inside(() => db().messageSettings.create({ data: { owners: [{ topic: 'INVOICE', userId: 'sara' }, { topic: 'ALL', userId: 'you' }] } }))
+    const chat = (n: number, body: string) => incoming({ channel: 'EBAY', route: 'EBAY', threadKey: `ebay:who:${n}`, body })
+    const who = async (id: string) => (await thread(id)).assignedToUserId
+    const { threadId: hello } = await chat(1, 'Buongiorno')
+    expect(await who(hello)).toBe('you')
+    await chat(1, 'Vorrei la fattura, grazie.')
+    expect(await who(hello)).toBe('sara')
+    await chat(1, 'E quando arriva il pacco?')
+    expect(await who(hello)).toBe('sara')
+    const { threadId: parcel } = await chat(2, 'Quando arriva il pacco?')
+    expect(await who(parcel)).toBe('you')
+    await chat(2, 'Vorrei la fattura.')
+    expect(await who(parcel)).toBe('you')
+  })
+
+  it('a new goal holds for the chats that wait now, not for the answered ones', async () => {
+    const at = new Date(Date.now() - 3_600_000)
+    const { threadId: waits } = await incoming({ threadKey: 'mail:goal:1', at, body: 'Buongiorno, dove è il pacco?' })
+    const hours = async (id: string) => { const t = await thread(id); return t.answerBy && (t.answerBy.getTime() - at.getTime()) / 3_600_000 }
+    expect(await hours(waits)).toBe(24)
+    const { threadId: answered } = await incoming({ threadKey: 'mail:goal:2', at, body: 'Buongiorno' })
+    await incoming({ threadKey: 'mail:goal:2', from: 'US', body: 'Domani.' })
+    await inside(() => db().messageSettings.updateMany({ data: { goals: { AMAZON: 20 } } }))
+    await inside(() => resetClocks())
+    expect([await hours(waits), await hours(answered)]).toEqual([20, null])
+    await inside(() => db().messageSettings.deleteMany())
+    await inside(() => resetClocks())
+    expect(await hours(waits)).toBe(24)
   })
 })
 

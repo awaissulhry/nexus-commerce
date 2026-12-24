@@ -14,6 +14,7 @@ import { carrierListExtras } from '../services/fulfillment/carrier-list.service.
 import { knownLabelCostCents, labelCostSummary, lastLabelAt } from '../services/fulfillment/carrier-metrics.js'
 import { parseShipmentsTab, parseShipQueueTab, pendingOrdersQueue, shipmentById, shipmentRates, shipmentRatesBulk, shipmentsTab, shipQueueTab } from '../services/fulfillment/shipment-read.service.js'
 import { holdOrders, releaseOrders, snoozeOrders, wakeOrders } from '../services/fulfillment/ship-queue-actions.service.js'
+import { waitRefusal, WAIT_SELECT } from '../services/fulfillment/order-wait.js'
 import { shipWhatWeHave } from '../services/fulfillment/part-shipment.service.js'
 import { packShipment, splitShipment } from '../services/fulfillment/parcel-change.service.js'
 import { ShipQueueTooLargeError } from '../services/fulfillment/ship-readiness.js'
@@ -269,7 +270,7 @@ import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL,
 import { assertRequestPermission, requestUserId, sessionActor } from '../lib/auth/request-permission.js'
 import { outboundOrderExtras } from '../services/fulfillment/outbound-order-extras.service.js'
 import { outboundOrderWindow } from '../services/fulfillment/outbound-order-window.service.js'
-import { buildPickList } from '../services/fulfillment/pick-lines.js'
+import { buildPickListWithoutWaiting } from '../services/fulfillment/pick-lines.js'
 import { lineProducts, productOf } from '../services/supply/inbound-line-product.js'
 import { arrivalsSecondLines } from '../services/supply/inbound-arrivals-tiles.js'
 import { readSupplierScorecard } from '../services/supply/supplier-scorecard.js'
@@ -2240,12 +2241,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const { id } = request.params as { id: string }
       const shipment = await prisma.shipment.findUnique({
         where: { id },
-        select: { labelUrl: true, status: true },
+        select: { labelUrl: true, status: true, order: { select: WAIT_SELECT } },
       })
       if (!shipment) return reply.code(404).send({ error: 'Shipment not found' })
       if (!shipment.labelUrl) {
         return reply.code(400).send({ error: 'No label has been printed yet.' })
       }
+      // A second paper label ships as well as the first: not while the parcel waits (it still lies here then).
+      const waits = shipment.status === 'LABEL_PRINTED' && shipment.order ? waitRefusal(shipment.order) : null
+      if (waits) return reply.code(waits.status).send(waits.body)
       return { labelUrl: shipment.labelUrl, status: shipment.status }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[shipments/:id/reprint-label] failed')
@@ -2391,7 +2395,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
   // Outbound T5 — the Ship queue's bulk actions by ORDER id (services/fulfillment/ship-queue-actions.service.ts).
   // hold / release move each order's live shipments through the state table; an order with no shipment comes back in
-  // `skipped`. snooze / wake set Order.shipSnoozedUntil (until ≤ 30 days ahead). Actor = the signed-in user.
+  // `skipped`. snooze hides an order (until ≤ 30 days ahead), with { hold: true, reason } its parcel waits
+  // (order-wait.ts); release and wake end that. Actor = the signed-in user.
   const shipQueueAction = (label: string, run: (body: unknown, actor: string) => Promise<{ status: number; body: unknown }>) =>
     async (request: FastifyRequest, reply: FastifyReply) => {
       const actor = requestUserId(request)
@@ -2406,7 +2411,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/outbound/orders/hold', shipQueueAction('hold', holdOrders))
   fastify.post('/fulfillment/outbound/orders/release', shipQueueAction('release', releaseOrders))
   fastify.post('/fulfillment/outbound/orders/snooze', shipQueueAction('snooze', (body, actor) => snoozeOrders(body, actor)))
-  fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body) => wakeOrders(body)))
+  fastify.post('/fulfillment/outbound/orders/wake', shipQueueAction('wake', (body, actor) => wakeOrders(body, actor)))
   // Part shipments (PR A) — "Ship what we have": the root shipment with the units in stock, a held parcel ("Waiting for
   // stock") with the rest, in one transaction (services/fulfillment/part-shipment.service.ts). A second click is refused
   // SHIPMENT_EXISTS.
@@ -2997,12 +3002,14 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (q.warehouseId) where.warehouseId = q.warehouseId
 
       // Outbound B1 — the line builder lives in services/fulfillment/pick-lines.ts (pick batches read it too).
-      const { warehouses, totals } = await buildPickList(where, limit)
+      const { warehouses, totals, waiting } = await buildPickListWithoutWaiting(where, limit)
 
       return reply.send({
         success: true,
         warehouses,
         totals,
+        // Parcels that wait for the buyer or are held: not in the list, said on the page.
+        ...(waiting ? { waiting } : {}),
         statusFilter: statuses,
       })
     } catch (err) {

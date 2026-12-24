@@ -275,6 +275,8 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
     expect((await call('PUT', '/messages/settings', { version: 0, goals: { EBAY: 12 }, redBeforeHours: 6 })).body.settings).toMatchObject({ goals: { EBAY: 12 }, redBeforeHours: 6, version: 1 })
     expect((await call('PUT', '/messages/settings', { version: 0, redBeforeHours: 5 })).body.code).toBe('VERSION')
     expect((await call('PUT', '/messages/settings', { version: 1, goals: { EBAY: 0 } })).status).toBe(400)
+    expect((await call('PUT', '/messages/settings', { version: 1, owners: [{ topic: 'WEATHER', userId: 'u' }] })).status).toBe(400)
+    expect((await call('PUT', '/messages/settings', { version: 1, owners: [{ topic: 'ALL', userId: 'u' }] })).body.settings.owners).toEqual([{ topic: 'ALL', userId: 'u' }])
   })
 
   it('a size table of the type gives the centimetres beside the chat', async () => {

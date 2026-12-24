@@ -34,6 +34,13 @@ describe('clockOf', () => {
     expect(clockOf({ ...base, channel: 'EBAY', answerSince: at('01:00'), goals: { EBAY: 2 } })).toMatchObject({ tone: 'warning', words: 'Late by 6 h' })
   })
 
+  it('our goal makes a fixed clock shorter, never longer; it never says that an open window is closed', () => {
+    const hours = (channel: string, goal: number) => { const d = deadlineOf({ ...base, channel, answerSince: at('08:00'), goals: { [channel]: goal } })!; return [(d.answerBy.getTime() - at('08:00').getTime()) / 3_600_000, d.kind] }
+    expect([hours('AMAZON', 20), hours('AMAZON', 48), hours('ETSY', 20), hours('ETSY', 72)]).toEqual([[20, 'SCORE'], [24, 'SCORE'], [20, 'SCORE'], [24, 'SCORE']])
+    expect([hours('INSTAGRAM', 12), hours('MESSENGER', 48)]).toEqual([[12, 'GOAL'], [24, 'WINDOW']])
+    expect(clockOf({ ...base, channel: 'INSTAGRAM', answerSince: new Date('2027-01-06T19:00:00Z'), lastInAt: new Date('2027-01-06T19:00:00Z'), goals: { INSTAGRAM: 12 } })?.words).toBe('Late by 2 h')
+  })
+
   it('nobody waits: no clock', () => expect(clockOf({ ...base, channel: 'AMAZON', answerSince: null })).toBeNull())
 
   it('words for a time', () => expect([30_000, 50 * 60_000, 47 * 3_600_000, 72 * 3_600_000].map(durationWords)).toEqual(['1 min', '50 min', '47 h', '3 days']))

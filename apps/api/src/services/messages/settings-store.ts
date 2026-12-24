@@ -19,8 +19,8 @@ function goalsOf(value: unknown): MessageSettingsView['goals'] {
 }
 function ownersOf(value: unknown): MessageSettingsView['owners'] {
   return (Array.isArray(value) ? value : []).map(record)
-    .filter((row) => (MESSAGE_TOPICS as readonly unknown[]).includes(row.topic) && typeof row.userId === 'string' && row.userId)
-    .map((row) => ({ topic: row.topic as MessageTopic, userId: row.userId as string }))
+    .filter((row) => (row.topic === 'ALL' || (MESSAGE_TOPICS as readonly unknown[]).includes(row.topic)) && typeof row.userId === 'string' && row.userId)
+    .map((row) => ({ topic: row.topic as MessageTopic | 'ALL', userId: row.userId as string }))
 }
 
 /** The settings of this business, the defaults when nobody saved any. */

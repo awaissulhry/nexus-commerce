@@ -495,7 +495,8 @@ export interface TemplateView {
 export interface MessageSettingsView {
   goals: Partial<Record<MessageChannel, number>>
   redBeforeHours: number
-  owners: { topic: MessageTopic; userId: string }[]
+  /** Who answers a topic; ALL = every chat no other line fits. */
+  owners: { topic: MessageTopic | 'ALL'; userId: string }[]
   signatureOn: boolean
   signature: string | null
   keepMonths: number

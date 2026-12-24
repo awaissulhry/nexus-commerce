@@ -127,7 +127,7 @@ function stepsOf(facts: SourceFacts, broken: boolean): Step[] {
   switch (facts.kind) {
     case 'AMAZON_MAIL': return [
       step('sending', 'Messaging Permissions: add our sending address', facts.sendingAddress, 'PERSON', ticked('sending') && facts.sendingAddress !== null),
-      step('reading', 'Notification Preferences: put our reading address in the 4 boxes under Messaging, and in the boxes for returns and claims', facts.address, 'PERSON', ticked('reading') || came),
+      step('reading', 'Notification Preferences: put our reading address in the 4 Messaging boxes and at Returns and Claims', facts.address, 'PERSON', ticked('reading') || came),
       test('Press Test. Nexus waits for Amazon’s mail'),
     ]
     case 'ETSY_MAIL': return [
@@ -138,6 +138,22 @@ function stepsOf(facts: SourceFacts, broken: boolean): Step[] {
       step('reading', 'In your service mailbox: forward every mail to our reading address', facts.address, 'PERSON', ticked('reading') || came),
       test('Press Test, then write a mail to your service mailbox. It must come in here'),
     ]
+  }
+}
+
+/** What is wrong, or why the steps are needed, in one or two sentences; null = nothing to say. */
+function reasonOf(facts: SourceFacts, at: { signedOut: boolean; open: number; troubled: boolean }): string | null {
+  const channel = channelName(SOURCE_CHANNEL[facts.kind])
+  if (facts.lastFailureAt) return `${channel} refused an answer${facts.lastFailureWords ? `: “${facts.lastFailureWords.slice(0, 300)}”` : '.'}`
+  if (at.signedOut) return `The sign-in at ${channel} ended. Sign in there one more time.`
+  if (facts.hasRight === false) return 'This account was connected before eBay had this right. Sign in at eBay one more time. Listings and stock go on.'
+  if (facts.lastReadError && at.troubled) return facts.lastReadError
+  if (!at.open && !facts.notSetUp) return null
+  switch (facts.kind) {
+    case 'AMAZON_MAIL': return facts.lastInAt ? 'Mails of buyers come in. Amazon takes an answer only from an address it knows, so step 1 is still to do.' : 'Amazon has no other way: buyer mails must come to us by e-mail. About 5 minutes, one time.'
+    case 'ETSY_MAIL': return 'Etsy lets no program read its messages. Its notice mails tell us that somebody wrote.'
+    case 'SHOP_MAIL': return 'Messages of your own shop come by e-mail. The chat window of Shopify Inbox cannot be read: switch it off, or answer it in Shopify.'
+    default: return null
   }
 }
 
@@ -168,13 +184,7 @@ export function sourceView(facts: SourceFacts, now: Date): SourceView {
   }[facts.kind]
   if (facts.notSetUp && !send.locked) Object.assign(send, { words: 'Not yet', detail: 'Set it up first' })
 
-  const why = facts.lastFailureAt ? `${channelName(SOURCE_CHANNEL[facts.kind])} refused an answer${facts.lastFailureWords ? `: “${facts.lastFailureWords.slice(0, 300)}”` : '.'}`
-    : signedOut ? `The sign-in at ${channelName(SOURCE_CHANNEL[facts.kind])} ended. Sign in there one more time.`
-      : facts.hasRight === false ? 'This account was connected before eBay had this right. Sign in at eBay one more time. Listings and stock go on.'
-        : facts.lastReadError ? facts.lastReadError
-          : facts.kind === 'AMAZON_MAIL' && (open > 0 || facts.notSetUp) ? 'Amazon has no other way: buyer mails must come to us by e-mail. About 5 minutes, one time.'
-            : facts.kind === 'ETSY_MAIL' && (open > 0 || facts.notSetUp) ? 'Etsy lets no program read its messages. Its notice mails tell us that somebody wrote.'
-              : facts.kind === 'SHOP_MAIL' && (open > 0 || facts.notSetUp) ? 'Messages of your own shop come by e-mail. The chat window of Shopify Inbox cannot be read: switch it off, or answer it in Shopify.' : null
+  const why = reasonOf(facts, { signedOut, open, troubled: health.tone !== 'success' && health.tone !== 'locked' })
 
   const market = facts.markets.length === 1 ? facts.markets[0] : facts.markets.includes('IT') || !facts.markets.length ? 'IT' : facts.markets[0]
   const readOff = facts.readOn === false ? 'The server switch for reading is off.' : null
