@@ -48,6 +48,12 @@ const officeReadSchema = z.object({
     id: z.string(),
     party: z.object({ id: z.string(), code: z.string(), name: z.string() }),
     styles: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), status: z.string() })).optional().catch(undefined),
+    /** How it was answered, and by whom (absent: an older read). */
+    status: z.enum(['DRAFT', 'SENT', 'ACCEPTED', 'REFUSED', 'WITHDRAWN']).optional(),
+    decidedBy: z.string().nullable().optional(),
+    decidedAt: z.string().nullable().optional(),
+    salesOrder: z.object({ id: z.string() }).nullable().optional(),
+    quote: z.object({ id: z.string() }).nullable().optional(),
     // owr-s2-fl4 (full list row 10): Restrict on the floor of a Draft / Sent order — by whom and when; null: open; absent: an older read.
     restricted: z.object({ by: z.string(), at: z.string() }).nullable().optional(),
   }),

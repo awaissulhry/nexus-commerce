@@ -338,8 +338,7 @@
     "customerHeld": "Pick the customer first.",
     "newCustomer": "New customer “{name}”…",
     "prospect": "A prospect, not a customer yet?",
-    "request": "New request in Incoming",
-    "typed": "Type a catalogue order now"
+    "request": "New request in Incoming"
   },
   "still": {
     "none": "Nothing is open.",

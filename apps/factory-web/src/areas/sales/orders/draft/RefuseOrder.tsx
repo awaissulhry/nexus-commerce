@@ -1,30 +1,47 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { XCircle } from 'lucide-react'
-import { useToast } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import type { DraftRecord } from '../../../../lib/order-draft/schema'
+import type { AnsweredBy } from '../../inquiries/catalogue-model'
 import { fieldLines, writeProblem, type Notice } from '../../inquiries/model'
 import { useWords } from '../../inquiries/parts'
 import { RefuseWindow } from '../../inquiries/view/pane/catalogue/RefuseWindow'
 import { useEndUndo } from '../record/take-back/use-end-undo'
 
+export interface RefuseOrderInput {
+  readonly requestId: string
+  readonly number: string
+  readonly customer: string
+  /** The server lets this person refuse it, now. */
+  readonly offered: boolean
+  readonly held: string | null
+  /** Who answered it, and how; null: it still waits. */
+  readonly answered: AnsweredBy | null
+  /** The page's own write, after the ones still on their way. */
+  readonly send: (reason: string, key: string) => Promise<unknown>
+  /** Reads the page again. */
+  readonly onDone: () => void
+}
+
 /**
  * "Refuse…" on the page of a sent order, beside its Confirm: the window that Incoming opens, the reason the customer reads, and the message with
- * its Undo at the foot of the page. `send` is the page's own write (after the ones still on their way); `onDone` reads the page again; `reread` too, and
- * says the state it found: a no that came too late says why, for the window goes with the state it was for.
+ * its Undo at the foot of the page. The button goes when a colleague answers meanwhile; an open window stays, says who did what, and keeps the
+ * typed reason in sight.
  */
-export function RefuseOrder({ requestId, number, customer, held, send, onDone, reread }: { readonly requestId: string; readonly number: string; readonly customer: string; readonly held: string | null; readonly send: (reason: string, key: string) => Promise<unknown>; readonly onDone: () => void; readonly reread: () => Promise<DraftRecord['request']['status'] | null> }) {
+export function useRefuseOrder(input: RefuseOrderInput | null): { readonly button: ReactNode; readonly window: ReactNode } {
   const { t } = useWords()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
-  const ended = useEndUndo(onDone)
-  const { toast } = useToast()
+  const latest = useRef(input)
+  latest.current = input
+  const ended = useEndUndo(() => latest.current?.onDone())
   const key = useRef<{ readonly reason: string; readonly key: string } | null>(null)
+  if (!input) return { button: null, window: null }
+  const { requestId, number, customer, offered, held, answered, send, onDone } = input
   const close = () => {
     if (busy) return
     setOpen(false)
@@ -40,6 +57,7 @@ export function RefuseOrder({ requestId, number, customer, held, send, onDone, r
     try {
       await send(words, key.current.key)
       setOpen(false)
+      setReason('')
       ended({ kind: 'REFUSE', id: requestId, number })
       onDone()
     } catch (error) {
@@ -47,19 +65,18 @@ export function RefuseOrder({ requestId, number, customer, held, send, onDone, r
       setNotice({ key: problem.key, params: problem.params, tone: 'danger', lines: fieldLines(problem.paths) })
       if (problem.stale) {
         key.current = null
-        const now = await reread()
-        if (now !== null && now !== 'SENT') toast(t('catalogue.notRefused', { number, why: t(`catalogue.held.${now}`) }), 'danger')
+        onDone()
       }
     } finally {
       setBusy(false)
     }
   }
-  return (
-    <>
+  return {
+    button: offered ? (
       <Button size="sm" variant="danger-outline" heldReason={held} onClick={() => setOpen(true)}>
         <XCircle size={14} aria-hidden /> {t('catalogue.refuse')}…
       </Button>
-      {open ? <RefuseWindow number={number} customer={customer} reason={reason} busy={busy} notice={notice} onReason={setReason} onSubmit={() => void submit()} onClose={close} /> : null}
-    </>
-  )
+    ) : null,
+    window: open ? <RefuseWindow number={number} customer={customer} reason={reason} busy={busy} notice={notice} answered={answered} onReason={setReason} onSubmit={() => void submit()} onClose={close} /> : null,
+  }
 }

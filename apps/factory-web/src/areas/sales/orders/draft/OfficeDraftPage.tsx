@@ -38,9 +38,10 @@ import { useNewCustomer } from '../../customers/new-brand/use-new-customer'
 import { confirmDraft, createOfficeDraft, makeDraftStyle, officeDraftPort, readOfficeRequest, requestPreviewsRoute, restrictRequest, type ConfirmAnswer, type OfficeRead } from './api'
 import { useConfirmUndo } from './use-confirm-undo'
 import { RefusedBack } from './RefusedBack'
-import { RefuseOrder } from './RefuseOrder'
-import { readWhileShown } from './page-read'
+import { PagePerOrder } from './PagePerOrder'
+import { useRefuseOrder } from './RefuseOrder'
 import { refuseCatalogueOrder } from '../../inquiries/api'
+import { answeredOf } from '../../inquiries/catalogue-model'
 import { useConfirmOrder } from './use-confirm-order' // owb-of5 step 4: the ONE Confirm window's state and send (the promised day)
 import { BEFORE_CONFIRM_TABS, OfficeDraftView } from './view/OfficeDraftView'
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
@@ -84,10 +85,16 @@ export function OfficeDraftPage() {
     <WithMessages namespaces={[DRAFT_NS, 'ds-words', 'lists', 'records', 'orders' /* od-fx8 W-02: the band's ‹ Orders, New order */, 'sales-inquiries', COMPOSE_NS]}>
       {/* The office's whole word set (its voice) for the container's own words too. */}
       <DraftDoorProvider door="office">
-        <OfficeDraftContainer />
+        <OrderPages />
       </DraftDoorProvider>
     </WithMessages>
   )
+}
+
+/** One address for every draft and sent order; a page of its own for each of them. */
+function OrderPages() {
+  const id = useSearchParams()?.get('draft') ?? null
+  return <PagePerOrder id={id}>{(made) => <OfficeDraftContainer onMade={made} />}</PagePerOrder>
 }
 
 type Load = 'loading' | 'error' | 'missing' | 'withSales' /* owr-s2-4 step 5 (O16) */ | 'ready'
@@ -132,7 +139,7 @@ const DECISIONS: ReadonlySet<string> = new Set(['accepted', 'refused', 'open_aga
 
 const kindOf = (error: unknown): string | null => (isApiError(error) ? error.kind : null)
 
-function OfficeDraftContainer() {
+function OfficeDraftContainer({ onMade }: { /** The start page made its order: this page goes on with it. */ readonly onMade: (id: string) => void }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const router = useRouter()
@@ -175,6 +182,12 @@ function OfficeDraftContainer() {
   const [done, setDone] = useState<ConfirmAnswer['made'] | null>(null)
   const [band, setBand] = useState<RequestBand | null>(null) // owb-of5: the band of a Draft or Sent order (null: not read, or before of1)
 
+  /** The person is still on this page: an answer that comes later takes nobody away from another one. */
+  const here = useRef(true)
+  useEffect(() => {
+    here.current = true
+    return () => void (here.current = false)
+  }, [])
   const recordRef = useRef<DraftRecord | null>(null)
   recordRef.current = record
   const headerRef = useRef(header)
@@ -233,38 +246,30 @@ function OfficeDraftContainer() {
   )
 
   // ── reads ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
-  const shownId = useRef(draftId)
-  shownId.current = draftId
   const readOffice = useCallback((id: string) => {
     // owb-of5: the band's own read beside the office read (its number, subject, picture, life, open details, what this reader may do).
-    const still = () => shownId.current === null || shownId.current === id // null: just made on the start page, its address not changed yet
     readRequestBand(api, id)
-      .then((read) => still() && setBand(read))
-      .catch(() => still() && setBand(null))
+      .then(setBand)
+      .catch(() => setBand(null))
     readOfficeRequest(api, id)
       .then((read) => {
-        if (!still()) return
         setOffice(read)
         setPartyId(read.request.party.id)
       })
-      .catch(() => still() && setOffice(null))
+      .catch(() => setOffice(null))
   }, [api])
-  const read = useCallback(async (): Promise<DraftRecord | null> => {
-    if (!draftId) return null
+  const read = useCallback(async () => {
+    if (!draftId) return
     try {
-      const next = await readWhileShown(draftId, () => shownId.current, (id) => port.read(id))
-      if (!next) return null
+      const next = await port.read(draftId)
       apply(next)
       startFrom(next)
       setLetter(!next.request.note?.trim())
       setLoad('ready')
       readOffice(draftId)
-      return next
     } catch (error) {
       // owr-s2-36 step 1 (S2-18): a 404 asks the page read (the band, assertSeesPage) — a designer not on it reads "with sales".
-      const failed = await draftLoadOf(error, () => readRequestBand(api, draftId))
-      if (shownId.current === draftId) setLoad(failed)
-      return null
+      setLoad(await draftLoadOf(error, () => readRequestBand(api, draftId)))
     }
   }, [api, port, draftId, apply, startFrom, readOffice])
   useEffect(() => {
@@ -353,8 +358,9 @@ function OfficeDraftContainer() {
         startFrom(next)
         setLoad('ready')
         readOffice(next.request.id)
-        // It stays where the first word was typed: on the lines.
-        router.replace(`${officeDraftHref(prefix, next.request.id)}&tab=lines`, { scroll: false })
+        onMade(next.request.id)
+        // It stays where the first word was typed: on the lines. Gone elsewhere meanwhile: the draft waits among this customer's drafts.
+        if (here.current) router.replace(`${officeDraftHref(prefix, next.request.id)}&tab=lines`, { scroll: false })
         return next
       })()
       making.current = made
@@ -364,7 +370,7 @@ function OfficeDraftContainer() {
       return made
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [api, companyId, partyId, apply, startFrom, readOffice, router, prefix],
+    [api, companyId, partyId, apply, startFrom, readOffice, router, prefix, onMade],
   )
 
   const write = useCallback(
@@ -680,6 +686,7 @@ function OfficeDraftContainer() {
       if (made.as === 'ORDER' && made.salesOrderId !== null) {
         // The order's own page, with the message and its Undo at its foot; only what the order made has to say is read here first.
         confirmed({ orderId: made.salesOrderId, number: made.number, told: made.told, confirmed: made.confirmed, waitsFor: made.waitsFor })
+        if (!here.current) return
         if (made.warnings.length + made.dropped.length === 0) return router.replace(`${prefix}/sales/orders/${encodeURIComponent(made.salesOrderId)}`)
       }
       setDone(made)
@@ -815,6 +822,13 @@ function OfficeDraftContainer() {
       })
       .catch(() => undefined)
   }, [port, apply, startFrom, dirty])
+  const answeredMeanwhile = useRef(false)
+  const confirmOpen = confirm !== null
+  useEffect(() => {
+    if (confirmOpen || !answeredMeanwhile.current) return
+    answeredMeanwhile.current = false
+    void read()
+  }, [confirmOpen, read])
   /** N14, N9 (owner round 2026-12-17, Session 3): what waits, the message and who chose the picture — laid on the page, never under typed work. */
   const rereadFacts = useCallback(() => {
     const id = recordRef.current?.request.id
@@ -834,8 +848,13 @@ function OfficeDraftContainer() {
           rereadFacts()
         } else if (current && current.request.status !== 'DRAFT' && (change.fields.requestId === current.request.id || change.fields.recordId === current.request.id)) rereadFacts()
         if (!current || !change.type.startsWith('portal_order_request.') || change.fields.requestId !== current.request.id) return
-        // A colleague answered it, the no was taken back, or the customer took it back: the page says so, and offers no answer twice.
-        if (current.request.status !== 'DRAFT' && DECISIONS.has(change.type) && !confirm?.busy) return void read()
+        // A colleague answered it, the no was taken back, or the customer took it back: the page says so, and offers no answer twice. Never under
+        // the open Confirm window: its press is told, and the page is read when it closes.
+        if (current.request.status !== 'DRAFT' && DECISIONS.has(change.type)) {
+          if (confirm) answeredMeanwhile.current = true
+          else void read()
+          return
+        }
         if (typeof change.fields.version === 'number' && change.fields.version <= current.request.version) return
         recheck()
       },
@@ -951,6 +970,22 @@ function OfficeDraftContainer() {
     ) : record?.request.status === 'REFUSED' ? (
       <RefusedBack requestId={record.request.id} version={record.request.version} number={draftMailName(record.request, t)} reason={record.request.refuseReason ?? null} onDone={() => void read()} />
     ) : null
+  // Its own read of this order names the customer, what this person may do and who answered it.
+  const own = office && record && office.request.id === record.request.id ? office : null
+  const refuse = useRefuseOrder(
+    own && record
+      ? {
+          requestId: record.request.id,
+          number: draftMailName(record.request, t),
+          customer: own.request.party.name,
+          offered: record.request.status === 'SENT' && own.may.refuse === true,
+          held,
+          answered: answeredOf(own.request.status && own.request.status !== 'SENT' ? { ...own.request, status: own.request.status } : { status: record.request.status, quote: record.request.quote, salesOrder: record.request.salesOrder }),
+          send: (reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key)),
+          onDone: () => void read(),
+        }
+      : null,
+  )
   const view = (
     <OfficeDraftView
       thread={thread}
@@ -984,18 +1019,8 @@ function OfficeDraftContainer() {
         band, // owb-of5
         page: record ? page : null, // N14, N15, N32 (Session 3)
         beforeWork,
-        refuse:
-          record?.request.status === 'SENT' && office?.request.id === record.request.id && office.may.refuse ? (
-            <RefuseOrder
-              requestId={record.request.id}
-              number={draftMailName(record.request, t)}
-              customer={office.request.party.name}
-              held={held}
-              send={(reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key))}
-              onDone={() => void read()}
-              reread={async () => (await read())?.request.status ?? null}
-            />
-          ) : null,
+        refuse: refuse.button,
+        offerDoor: may('quotes.view') ? (may('quotes.manage') ? 'NEW' : 'OPEN') : null,
         design: design.model, // owr-s1-r5-3
         // owr-s2-f1 (finish row 3): Give the graphics to the designer — one press (orders.manage, as Add people), then the band again.
         designerGive: record && manages ? { busy: giveBusy.busy, problem: giveBusy.problem, onGive: giveDesigner } : null,
@@ -1159,6 +1184,7 @@ function OfficeDraftContainer() {
       </CustomerOverrideProvider>
       <NotSavedWindow ask={linesDoor.ask} />
       {priceWindow}
+      {refuse.window}
       <DesignLook api={api} open={design.look.open} fileId={design.look.fileId} others={design.look.others} saidNoAt={design.look.saidNoAt} customer={band?.party.name ?? office?.request.party.name ?? ''} order={title} busy={design.look.busy} problem={design.model?.problem ?? null} replaces={design.look.replaces} onSend={design.look.onSend} onClose={design.look.onClose} />
       <DoItAnywayWindow open={design.override.warnings !== null} onClose={design.override.onClose} warnings={design.override.warnings ?? []} act={{ words: flow('design.send'), run: design.override.onSend, busy: design.override.busy }} problem={design.model?.problem ?? null} />
       {ownWin && record ? (
