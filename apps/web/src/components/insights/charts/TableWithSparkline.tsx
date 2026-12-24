@@ -33,7 +33,7 @@ function renderCell(
     case 'currency':
       return (
         <span className="tabular-nums">
-          {formatCurrency(Number(raw ?? 0), currency)}
+          {formatCurrency(raw == null ? null : Number(raw), currency)}
         </span>
       )
     case 'number':

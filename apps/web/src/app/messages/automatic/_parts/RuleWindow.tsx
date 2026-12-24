@@ -192,7 +192,7 @@ function Side({ test, now, rule, sends }: { test: { view: TestRunView | null; er
           </ol>
         ) : <p className={s.quiet}>No order of the last 7 days would be asked now.</p>}
         <h3>Orders of the last 7 days</h3>
-        <p className={s.quiet} role="status">{view ? `${view.asked} of ${plural(view.looked, 'order')} would be asked.` : ''} Nothing was sent.</p>
+        <p className={s.quiet} role="status">{view ? `${view.asked} of ${plural(view.looked, 'order')} would be asked.` : ''} Nothing was sent. An order Nexus looked at once is not asked again.</p>
         {others.length > 0 && <ul className={s.orders}>{others.map((o) => <li key={o.orderId}>{o.asked ? <Check size={14} data-yes="" aria-label="asked" /> : <Ban size={14} aria-label="not asked" />}<span><b>{o.buyer}</b> <ChannelMark channel={o.channel} market={o.market} /><em>{o.asked ? o.product ?? o.words : `Not asked. ${o.words}`}</em></span></li>)}</ul>}
       </>}
       <p className={s.back}><Undo2 size={13} aria-hidden />Every change can go back one version.</p>

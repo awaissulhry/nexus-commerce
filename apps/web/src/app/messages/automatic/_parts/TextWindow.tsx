@@ -69,7 +69,9 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   const shown = view ? shownText(levels, drafts, level, language) : { text: '', level: null, own: false, old: false }
   const draft = drafts[level]?.[language]
   const value = draft ? draft.text : shown.text
-  const english = view && language !== 'en' ? shownText(levels, drafts, level, 'en').text : ''
+  // Only the English of the same place says the same as these words.
+  const inEnglish = view && language !== 'en' ? shownText(levels, drafts, level, 'en') : null
+  const english = inEnglish && inEnglish.level === (draft ? level : shown.level) ? inEnglish.text : ''
   const put = useCallback((text: string, more: Partial<Draft> = {}, to: MessageLanguage = language) => setDrafts((was) => ({ ...was, [level]: { ...was[level], [to]: { text, by: 'PERSON', fromLanguage: null, ...more } } })), [level, language])
 
   // What the buyer reads: asked again a moment after the last key.
@@ -203,7 +205,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
             <div className={s.from}><Bot size={14} aria-hidden /><b>{seen.view?.shop ?? 'Your shop'}</b>{order && <ChannelMark channel={order.channel} market={order.market} />}</div>
             {value.trim() ? <div className={s.bubble} lang={language}>{seen.view?.text ?? '…'}</div> : <div className={s.nothing}>Nothing: there is no {languageName(language)} text yet.</div>}
             {!!seen.view?.missing.length && value.trim() && <p className={s.note} data-warn="">This order cannot fill {seen.view.missing.map((part) => `{${part}}`).join(', ')}: then nothing is sent.</p>}
-            {language !== 'en' && value.trim() && seen.view?.textEn && <div className={s.english}><b>In English</b>{seen.view.textEn}</div>}
+            {language !== 'en' && value.trim() && (english ? seen.view?.textEn && <div className={s.english}><b>In English</b>{seen.view.textEn}</div> : <p className={s.note}>These words have no English yet.</p>)}
             {seen.error && <p className={s.note} role="alert">{seen.error}</p>}
           </div>
           {current && view && (

@@ -55,7 +55,8 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
   const words = await compose(input, decision.text.text, facts.language)
   if (words.missing.length) return stop('TEXT_REFUSED', `The text needs {${words.missing[0]}}, and this order cannot fill it.`)
   const english = facts.language === 'en' ? null : textFor(rule.texts, { productId: decision.line?.productId ?? null, lineId: decision.line?.lineId ?? null, familyId: decision.line?.familyId ?? null, type: decision.line?.type ?? null }, 'en')
-  const inEnglish = english && english !== 'NEVER' ? await compose(input, english.text, 'en') : null
+  // Only the English of the same place says the same: the general English under a product's own words would be wrong.
+  const inEnglish = english && english !== 'NEVER' && english.level === decision.text.level ? await compose(input, english.text, 'en') : null
   const bad = blockOf(checkText({ text: words.text, route: facts.route, language: facts.language, proactive: true }))
   if (bad) return stop('TEXT_REFUSED', `The text cannot go out: ${bad.words}`)
 

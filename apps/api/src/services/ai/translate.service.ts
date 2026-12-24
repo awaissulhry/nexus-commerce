@@ -84,6 +84,7 @@ function buildPrompt(input: TranslateInput, fields: TranslatableField[]): string
     lines.push('', 'Use these house terms exactly:')
     for (const g of input.glossary) {
       const avoid = g.avoid && g.avoid.length > 0 ? ` (do NOT use: ${g.avoid.join(', ')})` : ''
+      if (!g.preferred) { if (avoid) lines.push(`- Never write: ${g.avoid!.join(', ')}`); continue }
       lines.push(`- ${g.preferred}${avoid}${g.context ? ` — ${g.context}` : ''}`)
     }
   }

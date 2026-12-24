@@ -23,12 +23,11 @@ function Line({ run, now, touch, busy, heldSend, press }: Presses & { run: RunVi
   return (
     <li>
       <div className={s.logWords}>
-        <div className={s.logLine}><b>{run.buyer}</b><ChannelMark channel={run.channel} market={run.marketplace} /><span className={s.at}>{runTime(run, now)}</span></div>
+        <div className={s.logLine}>{run.threadId ? <Link className={s.who} href={`${MESSAGES_ROOT}?view=all&chat=${encodeURIComponent(run.threadId)}`} title="Open the chat">{run.buyer}</Link> : <b>{run.buyer}</b>}<ChannelMark channel={run.channel} market={run.marketplace} /><span className={s.at}>{runTime(run, now)}</span></div>
         <div className={s.logSub}>{runLine(run)}</div>
       </div>
       <Tag tone={run.tone ?? 'neutral'}>{run.words}</Tag>
       {what === 'open' && run.threadId && <Button {...size} asChild><Link href={`${MESSAGES_ROOT}?view=all&chat=${encodeURIComponent(run.threadId)}`} aria-label={`Open the chat with ${run.buyer}`}>Open</Link></Button>}
-      {what === 'send' && run.threadId && <Button {...size} variant="quiet" asChild><Link href={`${MESSAGES_ROOT}?view=all&chat=${encodeURIComponent(run.threadId)}`} aria-label={`Read the draft to ${run.buyer}`}>Read</Link></Button>}
       {what && what !== 'open' && <Button {...size} variant={what === 'send' ? 'primary' : 'secondary'} heldReason={held} onClick={() => void press(run, what === 'stop' ? 'stop' : 'send')} aria-label={`${PRESS[what]}: ${run.buyer}`}>{PRESS[what]}</Button>}
     </li>
   )

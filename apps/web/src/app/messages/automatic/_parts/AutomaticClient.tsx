@@ -28,9 +28,9 @@ import s from './auto.module.css'
 const REVIEWS = '/marketing/reviews'
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 /** The request for a review belongs to Reviews; its row only shows it. */
-interface ReviewRow { id: 'review'; name: string; isOn: boolean; sent: number }
-type Row = RuleView | ReviewRow
-const isRule = (row: Row): row is RuleView => row.id !== 'review'
+interface ReviewRow { id: 'review'; name: string; isOn: boolean; sent: number; pending?: boolean }
+type Row = (RuleView & { pending?: boolean }) | ReviewRow
+const isRule = (row: Row): row is RuleView & { pending?: boolean } => row.id !== 'review'
 type Cell = ICellRendererParams<Row>
 
 export function AutomaticClient() {
@@ -59,22 +59,22 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
   const latest = useRef({ onSwitch: (row: Row, on: boolean) => { if (isRule(row)) flip(row, on) } })
   useEffect(() => { latest.current.onSwitch = (row, on) => { if (isRule(row)) flip(row, on) } })
 
-  const rows = useMemo<Row[]>(() => (view ? [...view.rules, ...(view.review ? [{ id: 'review' as const, name: 'Review request', isOn: view.review.isOn, sent: view.review.sent }] : [])] : []), [view])
+  const rows = useMemo<Row[]>(() => (view ? [...view.rules.map((r) => ({ ...r, pending: busy === r.id })), ...(view.review ? [{ id: 'review' as const, name: 'Review request', isOn: view.review.isOn, sent: view.review.sent }] : [])] : []), [view, busy])
   const columns = useMemo<ColDef<Row>[]>(() => {
     const cell = (draw: (rule: RuleView) => React.ReactNode, review: React.ReactNode) => ({ data }: Cell) => data && (isRule(data) ? draw(data) : review)
     const two = (key: 'when' | 'products' | 'wait', review: { a: string; b: string }) => cell((r) => { const c = ruleCells(r)[key]; return <TwoLines a={c.a} b={c.b} /> }, <TwoLines {...review} />)
     return [
-      { colId: 'on', ...switchColumn<Row>('isOn', { header: 'On', label: (r) => `${r.name} is on`, disabledReason: (r) => (isRule(r) ? held : 'You switch this one in Reviews.'), pending: (r) => busy === r.id }), width: 72, minWidth: 72, ...still },
-      { ...still, colId: 'name', headerName: 'Message', flex: 1, minWidth: 172, cellRenderer: ({ data }: Cell) => data && <TwoLines strong a={data.name} b={isRule(data) ? ruleCells(data).what : 'Amazon’s own button'} /> },
-      { ...still, colId: 'when', headerName: 'When', flex: 1, minWidth: 172, cellRenderer: two('when', { a: 'After delivery', b: 'once for each order' }) },
-      { ...still, colId: 'products', headerName: 'Which products', flex: 1, minWidth: 158, cellRenderer: two('products', { a: 'All products', b: 'As Reviews says' }) },
+      { colId: 'on', ...switchColumn<Row>('isOn', { header: 'On', label: (r) => `${r.name} is on`, disabledReason: (r) => (isRule(r) ? held : 'You switch this one in Reviews.'), pending: (r) => !!r.pending }), width: 72, minWidth: 72, ...still },
+      { ...still, colId: 'name', headerName: 'Message', flex: 1.4, minWidth: 190, cellRenderer: ({ data }: Cell) => data && <TwoLines strong a={data.name} b={isRule(data) ? ruleCells(data).what : 'Amazon’s own button'} /> },
+      { ...still, colId: 'when', headerName: 'When', flex: 1.1, minWidth: 162, cellRenderer: two('when', { a: 'After delivery', b: 'once for each order' }) },
+      { ...still, colId: 'products', headerName: 'Which products', flex: 1, minWidth: 146, cellRenderer: two('products', { a: 'All products', b: 'As Reviews says' }) },
       { ...still, colId: 'channels', headerName: 'Which channels', width: 284, cellRenderer: cell((r) => <ChannelsCell rule={r} />, <span className={s.two}><ChannelMarks channels={[{ channel: 'AMAZON', name: 'Amazon', state: 'yes', why: null }]} /><span className={s.sub}>We ship and Amazon ships</span></span>) },
       { ...still, colId: 'wait', headerName: 'Parcel waits until', flex: 1, minWidth: 146, cellRenderer: two('wait', { a: 'It does not wait', b: 'the parcel is there' }) },
       { ...integerColumn<Row>('id' as never), ...still, colId: 'sent', headerName: 'Sent', headerTooltip: 'In the last 30 days', width: 66, minWidth: 60, valueGetter: (p) => (p.data ? (isRule(p.data) ? p.data.numbers.sent : p.data.sent) : null) },
       { ...still, colId: 'result', headerName: 'Result, 30 days', width: 166, cellRenderer: cell((r) => <ResultCell rule={r} />, <TwoLines a="Not known" b="Amazon does not say" />) },
       actionsColumn<Row>({ primary: (r) => [isRule(r) ? { id: 'edit', label: 'Edit', onClick: () => setOpen({ ruleId: r.id }), ariaLabel: () => `Edit: ${r.name}` } : { id: 'open', label: 'Open', href: () => REVIEWS, ariaLabel: () => 'Open Reviews' }] }),
     ]
-  }, [held, busy, setOpen])
+  }, [held, setOpen])
 
   if (!view) return <div className={s.page} data-messages-area="">{error ? <Banner tone="danger" title="The automatic messages could not be read." action={<Button size="sm" onClick={() => void refresh()}>Try again</Button>}>{error}</Banner> : <div className={s.cards} aria-busy="true" aria-label="The page is being read"><Skeleton height={68} radius={14} /><Skeleton height={236} radius={12} /><Skeleton height={320} radius={12} /></div>}</div>
   const saved = async (id?: string) => { await refresh(); if (id) setRuleId(id); await texts.refresh() }
@@ -86,7 +86,7 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
       {error && <Banner tone="danger" title="The page could not be read again." action={<Button size="sm" onClick={() => void refresh()}>Try again</Button>}>{error}</Banner>}
       <StateBar page={page} narrow={narrow} />
       {view.state.engineHeld && view.state.mode !== 'OFF' && !view.state.pausedAt && <Banner tone="info" title="Nothing is planned yet.">{view.state.engineHeld}</Banner>}
-      {narrow ? <RuleCards rows={rows} held={held} busy={busy} onFlip={flip} onEdit={(id) => setOpen({ ruleId: id })} /> : (
+      {narrow ? <RuleCards rows={rows} held={held} busy={busy} onFlip={flip} onEdit={(id) => setOpen({ ruleId: id })} onNew={() => setOpen({ ruleId: null })} /> : (
         <GridCard><NexusGrid<Row> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={(p) => p.data.id} columnDefs={columns} suppressCellFocus={false} context={latest} /></GridCard>
       )}
       <div className={s.halves}>
@@ -131,7 +131,7 @@ function StateBar({ page, narrow }: { page: Automatic; narrow: boolean }) {
   )
 }
 
-function RuleCards({ rows, held, busy, onFlip, onEdit }: { rows: readonly Row[]; held: string | null; busy: string | null; onFlip: (rule: RuleView, on: boolean) => void; onEdit: (id: string) => void }) {
+function RuleCards({ rows, held, busy, onFlip, onEdit, onNew }: { onNew: () => void; rows: readonly Row[]; held: string | null; busy: string | null; onFlip: (rule: RuleView, on: boolean) => void; onEdit: (id: string) => void }) {
   return (
     <div className={s.cards}>
       {rows.map((row) => {
@@ -143,10 +143,11 @@ function RuleCards({ rows, held, busy, onFlip, onEdit }: { rows: readonly Row[];
             <span>{c.when.a} · {c.products.a}</span>
             <ChannelMarks channels={channelsOf(row)} />
             <span className={s.sub}>{c.wait.a}, {c.wait.b}. Sent {row.numbers.sent} in 30 days{c.result ? `, ${c.result.a}` : ''}.</span>
-            <Button touch onClick={() => onEdit(row.id)}>Edit</Button>
+            <Button touch onClick={() => onEdit(row.id)} aria-label={`Edit: ${row.name}`}>Edit</Button>
           </article>
         )
       })}
+      <Button touch heldReason={held} onClick={onNew}><Plus size={14} aria-hidden />New message</Button>
     </div>
   )
 }
@@ -175,7 +176,7 @@ function Texts({ rules, rule, texts, held, aiHeld, narrow, onRule, onOpen, onSav
   const rows = useMemo(() => all.filter((r) => (!todo || isTodo(r)) && `${r.name} ${r.sub}`.toLowerCase().includes(q.trim().toLowerCase())), [all, todo, q])
   const count = view?.todo ?? 0
   const columns = useMemo<ColDef<TextsRow>[]>(() => [
-    { ...still, colId: 'name', headerName: 'Product', flex: 1, minWidth: 220, cellRenderer: ({ data }: ICellRendererParams<TextsRow>) => data && <span className={s.product}>{data.level === 'ALL' ? <span className={s.general}><FileText size={15} aria-hidden /></span> : <Thumbnail src={data.image ?? undefined} size="grid" alt="" />}<TwoLines strong a={data.name} b={data.sub} /></span> },
+    { ...still, colId: 'name', headerName: 'Product', flex: 1, minWidth: 220, cellRenderer: ({ data }: ICellRendererParams<TextsRow>) => data && <span className={s.product}>{data.level === 'ALL' ? <span className={s.general}><FileText size={15} aria-hidden /></span> : <Thumbnail src={data.image} size="grid" alt="" />}<TwoLines strong a={data.name} b={data.sub} /></span> },
     ...LANGUAGES.map((l): ColDef<TextsRow> => ({ ...still, colId: l, headerName: l.toUpperCase(), headerTooltip: languageName(l), width: 88, cellRenderer: ({ data }: ICellRendererParams<TextsRow>) => data && <SourceMark state={data.never ? 'NEVER' : data.states[l]} language={l} /> })),
     { ...still, colId: 'sent', headerName: 'Sent', headerTooltip: 'In the last 30 days', type: 'rightAligned', width: 62, valueGetter: (p) => p.data?.sent ?? '–' },
     actionsColumn<TextsRow>({ primary: { label: 'Edit', onClick: (r) => onOpen(r.targetId), ariaLabel: (r) => `Edit the text of ${r.name}` } }),

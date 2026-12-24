@@ -36,6 +36,8 @@ export interface RefundLine {
   netCents: number
   paidEur: number | null
   netEur: number | null
+  /** Channel fees that came back with it (less what the channel took for the refund). 0 when the record does not say. */
+  feeBackEur: number
   vatPercent: number | null
   vatPlace: SaleLine['vatPlace']
   apart: 'NO_RATE' | null
@@ -54,13 +56,17 @@ interface Paid {
   cents: number
   /** The amount holds no VAT (a channel record that keeps it apart). */
   withoutVat: boolean
+  /** Shipping that went back beside the price of a record, with its VAT. */
+  shippingCents: number
+  /** Fees Amazon gave back for it, less the one it took; null = the record does not say. */
+  feeBackCents: number | null
   currency: string
   channel: string
   reason: string | null
   items: Array<{ sku: string; productId: string | null; orderItemId: string | null; pieces: number; cents: number | null }>
 }
 
-interface RecordRow { id: string; orderId: string; at: Date; cents: number; currency: string; channel: string; vatCents: number | null; orderSplits: boolean }
+interface RecordRow { id: string; orderId: string; at: Date; cents: number; currency: string; channel: string; shippingCents: number; feeBackCents: number | null; vatCents: number | null; orderSplits: boolean }
 
 /** One record and one paid refund of an order are the same money. Pure; both lists are sorted by time. */
 export function matchRecords<R extends { id: string; orderId: string }, P extends { orderId: string | null }>(records: readonly R[], paid: readonly P[]): { free: R[]; matched: Map<P, R> } {
@@ -89,6 +95,8 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
   const [records, rows, old] = await Promise.all([
     ids.length ? prisma.$queryRaw<RecordRow[]>`
       SELECT f.id, f."orderId", f."transactionDate" AS at, ROUND(ABS(f.amount) * 100)::float8 AS cents, f."currencyCode" AS currency, o.channel::text AS channel,
+             COALESCE((f."amazonMetadata"->>'shipping')::numeric * 100, 0)::float8 AS "shippingCents",
+             CASE WHEN jsonb_typeof(f."amazonMetadata"->'feeBack') = 'number' THEN ROUND(((f."amazonMetadata"->>'feeBack')::numeric - COALESCE((f."amazonMetadata"->>'feeTaken')::numeric, 0)) * 100)::float8 END AS "feeBackCents",
              CASE WHEN jsonb_typeof(f."amazonMetadata"->'tax') = 'number' THEN ROUND(ABS((f."amazonMetadata"->>'tax')::numeric) * 100)::float8 END AS "vatCents",
              EXISTS (SELECT 1 FROM "FinancialTransaction" s WHERE s."orderId" = f."orderId" AND s."transactionType" = 'Order'
                        AND jsonb_typeof(s."amazonMetadata"->'tax') = 'number' AND (s."amazonMetadata"->>'tax')::numeric > 0) AS "orderSplits"
@@ -107,21 +115,22 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
   ])
 
   const paid: Paid[] = rows.map((f): Paid => ({
-    id: f.id, orderId: f.return.orderId, returnId: f.returnId, at: f.channelPostedAt ?? f.confirmedAt ?? f.createdAt, cents: f.amountCents, withoutVat: false, currency: f.currencyCode, channel: f.return.channel,
+    id: f.id, orderId: f.return.orderId, returnId: f.returnId, at: f.channelPostedAt ?? f.confirmedAt ?? f.createdAt, cents: f.amountCents, withoutVat: false, shippingCents: 0, feeBackCents: null, currency: f.currencyCode, channel: f.return.channel,
     reason: f.return.reason ?? f.reason, items: f.return.items.map((i) => ({ sku: i.sku, productId: i.productId, orderItemId: i.orderItemId, pieces: i.quantity, cents: perLine(f.perLineAmounts, i.id) })),
   })).sort((a, b) => a.at.getTime() - b.at.getTime() || a.id.localeCompare(b.id))
-  const { free } = matchRecords(records, paid)
+  const { free, matched } = matchRecords(records, paid)
+  for (const [refund, record] of matched) refund.feeBackCents = record.feeBackCents
   for (const r of free) {
     // Amazon keeps the VAT apart when it does so for the order itself; else its price holds it.
     const own = r.vatCents !== null && r.vatCents > 0
-    paid.push({ id: r.id, orderId: r.orderId, returnId: null, at: r.at, cents: r.cents, withoutVat: r.channel === 'AMAZON' && (own || r.orderSplits), currency: r.currency, channel: r.channel, reason: null, items: [] })
+    paid.push({ id: r.id, orderId: r.orderId, returnId: null, at: r.at, cents: r.cents, withoutVat: r.channel === 'AMAZON' && (own || r.orderSplits), shippingCents: r.shippingCents, feeBackCents: r.feeBackCents, currency: r.currency, channel: r.channel, reason: null, items: [] })
   }
   const unknown: RefundReading['unknown'] = []
   for (const r of old) {
     if (r.order?.financialTransactions.length) continue
     const at = r.refundedAt ?? r.channelRefundedAt ?? r.updatedAt
     if (r.refundCents === null || r.refundCents <= 0) unknown.push({ orderId: r.orderId, returnId: r.id, channel: r.channel, day: dayOf(at, ctx.place.timeZone) })
-    else paid.push({ id: r.id, orderId: r.orderId, returnId: r.id, at, cents: r.refundCents, withoutVat: false, currency: r.currencyCode, channel: r.channel, reason: r.reason, items: r.items.map((i) => ({ sku: i.sku, productId: i.productId, orderItemId: i.orderItemId, pieces: i.quantity, cents: null })) })
+    else paid.push({ id: r.id, orderId: r.orderId, returnId: r.id, at, cents: r.refundCents, withoutVat: false, shippingCents: 0, feeBackCents: null, currency: r.currencyCode, channel: r.channel, reason: r.reason, items: r.items.map((i) => ({ sku: i.sku, productId: i.productId, orderItemId: i.orderItemId, pieces: i.quantity, cents: null })) })
   }
 
   const inDays = paid.filter((p) => p.at >= span.from && p.at < span.to && (!channels.length || channels.includes(p.channel)))
@@ -150,16 +159,20 @@ export function refundLines(p: Paid, order: readonly SaleLine[], ctx: Pick<Readi
       : [{ line: undefined, sku: '', productId: null, given: null, weight: 1 }]
   const given = parts.every((x) => x.given !== null) && parts.reduce((s, x) => s + x.given!, 0) === p.cents
   const amounts = given ? parts.map((x) => x.given!) : share(p.cents, parts.map((x) => x.weight))
+  const weights = parts.map((x) => x.given ?? x.weight)
+  const [shipping, feeBack] = [share(p.shippingCents, weights), share(Math.abs(p.feeBackCents ?? 0), weights)]
   const perEuro = ctx.perEuro(p.currency, day)
   return parts.map((x, i): RefundLine => {
     const line = x.line ?? order[0]
     const vatShare = line?.vatShare ?? 0
-    const netCents = p.withoutVat ? amounts[i] : amounts[i] - Math.round(amounts[i] * vatShare)
-    const paidCents = p.withoutVat ? Math.round(amounts[i] / (1 - vatShare)) : amounts[i]
+    const net = (gross: number) => gross - Math.round(gross * vatShare)
+    const netCents = (p.withoutVat ? amounts[i] : net(amounts[i])) + net(shipping[i])
+    const paidCents = (p.withoutVat ? Math.round(amounts[i] / (1 - vatShare)) : amounts[i]) + shipping[i]
     return {
       refundId: p.id, orderId: p.orderId, orderNo: line?.orderNo ?? '', returnId: p.returnId, day, channel: p.channel, market: line?.market ?? 'OTHER', country: line?.country ?? null, area: line?.area ?? null, sentByAmazon: line?.sentByAmazon ?? false,
       sku: x.sku, productId: x.productId, reason: p.reason, currency: p.currency, paidCents, netCents,
       paidEur: perEuro ? Math.round(paidCents / perEuro) : null, netEur: perEuro ? Math.round(netCents / perEuro) : null,
+      feeBackEur: perEuro ? Math.round((feeBack[i] * Math.sign(p.feeBackCents ?? 0)) / perEuro) : 0,
       vatPercent: line?.vatPercent ?? null, vatPlace: line?.vatPlace ?? 'NO_COUNTRY', apart: perEuro ? null : 'NO_RATE',
     }
   }).filter((l) => l.paidCents > 0)

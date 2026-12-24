@@ -45,7 +45,7 @@ describe('a rule as words', () => {
 describe('one line of the log', () => {
   const run = (over: Partial<RunView>): RunView => ({ id: 'x', kind: 'SIZE_CHECK', rule: 'Size check', orderId: 'o', orderNumber: '1', threadId: 't', channel: 'EBAY', marketplace: 'IT', buyer: 'Test', product: 'Jacket · M', state: 'DRAFT', at: null, words: 'Waits for you', reason: null, answer: null, answerSize: null, ...over })
   it('the time and the button follow the state', () => {
-    expect([runTime(run({ lastMoment: '2026-12-25T09:00:00Z' }), NOW), runTime(run({ state: 'PLANNED', at: '2026-12-24T09:15:00Z' }), NOW), runTime(run({ state: 'SENT', at: '2026-12-23T21:10:00Z' }), NOW), runTime(run({ state: 'SENT', at: '2026-12-24T07:56:00Z' }), NOW)]).toEqual(['Send it before tomorrow 10:00', 'Comes today 10:15', 'Yesterday 22:10', '08:56'])
+    expect([runTime(run({ lastMoment: '2026-12-25T09:00:00Z' }), NOW), runTime(run({ state: 'PLANNED', at: '2026-12-24T09:15:00Z' }), NOW), runTime(run({ state: 'SENT', at: '2026-12-23T21:10:00Z' }), NOW), runTime(run({ state: 'SENT', at: '2026-12-24T07:56:00Z' }), NOW)]).toEqual(['until tomorrow 10:00', 'Comes today 10:15', 'Yesterday 22:10', '08:56'])
     expect([run({}), run({ words: 'Not sent: sending is off' }), run({ words: 'Goes out now' }), run({ state: 'PLANNED' }), run({ state: 'SENT' }), run({ state: 'SKIPPED', threadId: null })].map(runPress)).toEqual(['send', 'again', 'open', 'stop', 'open', null])
     expect([runLine(run({})), runLine(run({ state: 'SKIPPED', reason: 'Amazon ships it.' }))]).toEqual(['Size check · Jacket · M', 'Amazon ships it.'])
   })

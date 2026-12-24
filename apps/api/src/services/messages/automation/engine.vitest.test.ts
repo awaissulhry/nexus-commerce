@@ -26,6 +26,7 @@ import { planAutomatic } from './planner.js'
 import { runDue } from './runner.js'
 import { createRule, goBack, pauseAll, readRules, resumeAll, saveRule, setMode } from './rule-store.js'
 import { settleRuns } from './run-store.js'
+import { saveTexts } from './text-store.js'
 
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 const db = () => database.client
@@ -99,6 +100,17 @@ describe('from the order to the draft', () => {
     expect([await tick(at(0.4)), await tick(at(1))].map((t) => [t.plan.planned, t.run.drafts])).toEqual([[0, 0], [0, 0]])
     expect(await inside(() => db().buyerMessage.count())).toBe(1)
     expect(net).not.toHaveBeenCalled()
+  })
+  it('a product with its own words gets them; the English line never comes from another place', async () => {
+    const rule = await size()
+    await inside(() => saveTexts(rule.id, { level: 'LINE', targetId: 'e-line', texts: { it: { text: 'La {size} va bene?' } } }, USER))
+    const id = await order({ paidAt: at(-1) })
+    await tick(NOW)
+    expect((await run(id))!.messages[0]).toMatchObject({ body: 'La M va bene?', bodyEn: null, bodyEnBy: null })
+    await inside(() => saveTexts(rule.id, { level: 'LINE', targetId: 'e-line', texts: { en: { text: 'Is {size} fine?' } } }, USER))
+    const next = await order({ paidAt: at(-1) })
+    await tick(at(0.1))
+    expect((await run(next))!.messages[0]).toMatchObject({ body: 'La M va bene?', bodyEn: 'Is M fine?', bodyEnBy: 'PERSON' })
   })
   it('off, paused, or a rule that is off: nothing is planned and no parcel waits', async () => {
     const id = await order()

@@ -42,11 +42,14 @@ export function compactCurrencyFormatter(code: string): Intl.NumberFormat {
   return fresh
 }
 
-export function formatCurrency(n: number, code: string): string {
+/** An amount nobody knows is said so, never shown as 0. */
+export function formatCurrency(n: number | null | undefined, code: string): string {
+  if (n == null) return 'Not known'
   return currencyFormatter(code).format(Math.round(n))
 }
 
-export function formatCurrencyCompact(n: number, code: string): string {
+export function formatCurrencyCompact(n: number | null | undefined, code: string): string {
+  if (n == null) return 'Not known'
   return compactCurrencyFormatter(code).format(n)
 }
 

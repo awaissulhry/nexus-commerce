@@ -123,12 +123,14 @@ export async function referenceShopifyFile(accountId: string, id: string): Promi
   const file = await getShopifyFile(accountId, id)
   if (file.status !== 'READY' || !file.url) throw new ShopifyMediaError('This file is not ready to use. Refresh after Shopify finishes processing it.')
   const assetId = stableId('shopify', accountId, id)
-  const previous = await prisma.digitalAsset.findUnique({ where: { id: assetId }, select: { metadata: true } })
+  const previous = await prisma.digitalAsset.findUnique({ where: { id: assetId }, select: { metadata: true, label: true, originalFilename: true } })
   const metadata = previous?.metadata && typeof previous.metadata === 'object' && !Array.isArray(previous.metadata) ? previous.metadata : {}
   const data = { label: file.label, type: file.type, mimeType: file.mimeType ?? 'application/octet-stream', sizeBytes: file.sizeBytes ?? 0,
     storageProvider: 'shopify', storageId: id, url: file.url, originalFilename: file.label,
     metadata: { ...metadata, shopifyAccountId: accountId, shopifyFileId: id, remoteUpdatedAt: file.updatedAt, alt: file.alt, width: file.width, height: file.height, previewUrl: file.previewUrl, durationSeconds: file.durationSeconds, sizeKnown: file.sizeBytes !== null } }
-  await prisma.digitalAsset.upsert({ where: { id: assetId }, create: { id: assetId, ...data }, update: data })
+  // A name a person gave in Content › Library stays: the store only knows the file's own name.
+  const named = previous?.label && previous.originalFilename && previous.label !== previous.originalFilename ? { label: previous.label } : {}
+  await prisma.digitalAsset.upsert({ where: { id: assetId }, create: { id: assetId, ...data }, update: { ...data, ...named } })
   return { assetId, url: file.url, label: file.label }
 }
 

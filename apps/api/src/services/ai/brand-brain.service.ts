@@ -20,6 +20,7 @@
 import { randomUUID } from 'crypto'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { aplusParts } from '../aplus/aplus-modules.js'
 import { embedText, EMBEDDING_MODEL, EMBEDDING_DIMS } from './embedding.service.js'
 
 export const BRAND_BRAIN_ENABLED =
@@ -101,16 +102,14 @@ export async function ingestBrandVoice(id: string): Promise<boolean> {
 }
 
 export async function ingestAPlusContent(id: string): Promise<boolean> {
-  // Embed the latest version snapshot
-  const latest = await prisma.aPlusContentVersion.findFirst({
-    where: { contentId: id },
-    orderBy: { version: 'desc' },
-    select: { id: true, contentId: true, snapshot: true },
-  })
-  if (!latest) return false
-
-  const snap = latest.snapshot as Record<string, unknown> | null
-  const text = snap ? JSON.stringify(snap).slice(0, 4000) : ''
+  // The words buyers read in it (Content 2026-12-24: from the document itself; the versions hold JSON, not text).
+  const row = await prisma.aPlusContent.findFirst({ where: { id }, include: { modules: { orderBy: { position: 'asc' } } } })
+  if (!row) return false
+  const text = row.modules
+    .flatMap((m) => aplusParts(m.type, m.payload).flatMap((part) => (part.kind === 'text' ? [part.value.trim()] : [])))
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 4000)
   if (!text.trim()) return false
 
   const vec = await embedText(text)
@@ -168,9 +167,9 @@ export async function ingestAllPendingContent(): Promise<IngestSummary> {
   }
 
   // ── APlusContent ─────────────────────────────────────────
-  // Only embed PUBLISHED or latest-versioned content — DRAFT is noise.
+  // Only what Amazon has said yes to (a state read from Amazon, never a word of ours): a draft is noise.
   const aplus = await prisma.aPlusContent.findMany({
-    where: { status: { in: ['PUBLISHED', 'APPROVED', 'SUBMITTED'] } },
+    where: { status: 'APPROVED', amazonReadAt: { not: null }, isPattern: false, removedAt: null },
     select: { id: true },
     take: 200,
   })

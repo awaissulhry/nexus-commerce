@@ -3,14 +3,19 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import { FIELDS } from '@nexus/shared/permissions'
 import { assertRequestPermission } from '../../lib/auth/request-permission.js'
 import { logger } from '../../utils/logger.js'
+import { financialFilterHookWith } from '../../lib/auth/field-filter.js'
 import { BuyingError } from './buying-error.js'
+import { BUYING_MONEY } from './buying-money.js'
+
+const withoutMoney = financialFilterHookWith(BUYING_MONEY)
 
 /** Runs the work and answers a refusal with its status, its code and its words. `error` is the sentence people read. */
 export async function buying<T>(reply: FastifyReply, work: () => Promise<T>): Promise<T | FastifyReply> {
   try {
     return await work()
   } catch (error) {
-    if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code, ...error.more })
+    // A refusal passes the money filter too, also on the older routes, which do not have it.
+    if (error instanceof BuyingError) return reply.code(error.status).send(await withoutMoney(reply.request, reply, { error: error.message, code: error.code, ...error.more }) as object)
     if ((error as { message?: string })?.message === 'REVISION_CHANGED') throw error
     logger.error('buying route failed', { error: error instanceof Error ? error.message : String(error) })
     return reply.code(500).send({ error: 'Something went wrong on our side. Nothing was saved. Try again.', code: 'FAILED' })

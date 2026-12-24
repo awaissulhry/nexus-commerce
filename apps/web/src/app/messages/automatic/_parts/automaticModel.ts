@@ -69,7 +69,7 @@ export function ruleCells(rule: RuleView): RuleCells {
   const after = rule.returns?.after
   return {
     what: ABOUT[rule.kind],
-    when: rule.kind === 'ADDRESS_CHECK' ? { a: 'Address is not complete', b: 'house number or phone' } : delivered ? { a: rule.delayMinutes ? `${delayWords(rule.delayMinutes).replace(' later', '')} after delivery` : 'Parcel is delivered', b: 'not if a problem is open' } : { a: 'Order is paid', b: two ? 'also 2 sizes of 1 product' : delayWords(rule.delayMinutes) },
+    when: rule.kind === 'ADDRESS_CHECK' ? { a: 'Address not complete', b: 'house number or phone' } : delivered ? { a: rule.delayMinutes ? `${delayWords(rule.delayMinutes).replace(' later', '')} after delivery` : 'Parcel is delivered', b: 'not if a problem is open' } : { a: 'Order is paid', b: two ? 'also 2 sizes of 1 product' : delayWords(rule.delayMinutes) },
     products: covers.length ? { a: covers.join(', '), b: plural(count, 'product') } : two ? { a: 'Only orders with 2 sizes', b: 'No product is picked' } : { a: 'No product is picked', b: 'Press Edit to pick some' },
     channels: channelsOf(rule),
     channelNote: rule.kind === 'SIZE_CHECK' ? 'Only orders we ship' : rule.kind === 'ADDRESS_CHECK' ? 'Only orders we ship' : 'Amazon forbids it',
@@ -84,7 +84,7 @@ export function ruleCells(rule: RuleView): RuleCells {
 /** The time beside the buyer: when it comes, until when it still makes sense, or when it went. */
 export function runTime(run: RunView, now: Date): string {
   if (run.state === 'PLANNED') return run.at ? `Comes ${momentWords(run.at, now)}` : 'Comes soon'
-  if (run.state === 'DRAFT') return run.lastMoment ? `Send it before ${momentWords(run.lastMoment, now)}` : 'After your yes'
+  if (run.state === 'DRAFT') return run.lastMoment ? `until ${momentWords(run.lastMoment, now)}` : 'After your yes'
   if (!run.at) return ''
   const day = rowTime(run.at, now)
   return /^\d\d:\d\d$/.test(day) ? day : `${day} ${clockAt(run.at)}`

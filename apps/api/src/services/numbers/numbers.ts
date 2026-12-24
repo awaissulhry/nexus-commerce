@@ -205,7 +205,9 @@ export function tally(book: Book, keyOf: (fact: Fact) => string | null, ads: 'pr
     if (!c || r.netEur === null) continue
     c.refunds += r.netEur
     c.refunded.add(r.orderId ?? r.refundId)
-    if (noCost.has(skuKey(r))) { c.uncounted = true; c.notCounted -= r.netEur } else c.counted = true
+    const feeBack = book.withCosts ? r.feeBackEur : 0
+    if (feeBack) put(c.fees, -feeBack, 'REAL')
+    if (noCost.has(skuKey(r))) { c.uncounted = true; c.notCounted -= r.netEur - feeBack } else c.counted = true
   }
   for (const b of book.back) {
     const c = at({ kind: 'BACK', day: b.day, hour: null, channel: b.channel, market: b.market, country: b.country, sku: b.sku, productId: b.productId, sentByAmazon: null })

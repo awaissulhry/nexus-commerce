@@ -83,7 +83,7 @@ describe('what stands apart', () => {
 
 describe('refunds', () => {
   const at = new Date('2026-06-20T10:00:00Z')
-  const paid = (more: Record<string, unknown> = {}) => ({ id: 'r', orderId: 'o', returnId: 'x', at, cents: 6100, withoutVat: false, currency: 'EUR', channel: 'EBAY', reason: null, items: [], ...more }) as Parameters<typeof refundLines>[0]
+  const paid = (more: Record<string, unknown> = {}) => ({ id: 'r', orderId: 'o', returnId: 'x', at, cents: 6100, withoutVat: false, shippingCents: 0, feeBackCents: null, currency: 'EUR', channel: 'EBAY', reason: null, items: [], ...more }) as Parameters<typeof refundLines>[0]
   it("🔴 one record of the channel and one paid refund of an order are the same money", () => {
     const [one, two] = [{ orderId: 'o' }, { orderId: 'o' }]
     const { free, matched } = matchRecords([{ id: 'm1', orderId: 'o' }, { id: 'm2', orderId: 'p' }], [one, two])
@@ -93,6 +93,10 @@ describe('refunds', () => {
     const lines = saleLines(order(), ctx)
     expect(refundLines(paid(), lines, ctx)[0]).toMatchObject({ paidEur: 6100, netEur: 5000, day: '2026-06-20' })
     expect(refundLines(paid({ cents: 5000, withoutVat: true }), lines, ctx)[0]).toMatchObject({ paidEur: 6100, netEur: 5000 })
+  })
+  it("counts the shipping and the fee of Amazon's record", () => {
+    // 50.00 without VAT, 6.10 shipping with it (5.00 without), 1.50 fee back less 0.30 taken.
+    expect(refundLines(paid({ cents: 5000, withoutVat: true, shippingCents: 610, feeBackCents: 120 }), saleLines(order(), ctx), ctx)[0]).toMatchObject({ paidEur: 6710, netEur: 5500, feeBackEur: 120 })
   })
   it('goes to the lines that came back, by the amounts a person gave', () => {
     const lines = saleLines(order({ totalCents: 24400, lines: [{ lineId: 'l1', sku: 'A', productId: 'a', pieces: 1, priceCents: 12200, typedVatPercent: null }, { lineId: 'l2', sku: 'B', productId: 'b', pieces: 1, priceCents: 12200, typedVatPercent: null }] }), ctx)

@@ -42,5 +42,6 @@
 .waiting { display: grid; gap: var(--nds-space-8); padding: var(--nds-space-14); }
 @media (max-width: 1100px) { .page { grid-template-columns: minmax(0, 1fr) 340px; } }
 @media (max-width: 719px) {
-  .phone :global(.nds-fchip), .edit :global(.nds-listbox-btn) { min-height: 44px; }
+  .phone :global(.nds-fchip), .edit :global(.nds-listbox-btn), .parts :global(.nds-token), .parts :global(.nds-token) button { min-height: 44px; }
+  .head button { min-width: 44px; min-height: 44px; }
 }

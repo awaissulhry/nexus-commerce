@@ -1427,6 +1427,8 @@ Rules for the response:
     if (!entries || entries.length === 0) return ''
     const lines = entries.map((e) => {
       const ctx = e.context ? ` (${e.context})` : ''
+      // A word to avoid without another word for it (Content › Brand kit).
+      if (!e.preferred) return `- Never write ${(e.avoid ?? []).map((a) => `"${a}"`).join(', ')}${ctx}.`
       if (!e.avoid || e.avoid.length === 0) {
         return `- Use "${e.preferred}"${ctx}.`
       }

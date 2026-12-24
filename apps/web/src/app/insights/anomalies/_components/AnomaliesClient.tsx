@@ -40,6 +40,7 @@ interface AnomalyPoint {
 }
 
 interface AnomalyReport {
+  enoughDays?: boolean
   window: { from: string; to: string }
   referenceWindow: { from: string; to: string }
   items: AnomalyPoint[]
@@ -241,7 +242,9 @@ export default function AnomaliesClient() {
               <div className="flex flex-col items-center gap-1.5">
                 <Info className="w-6 h-6 opacity-40" />
                 <p className="text-sm">
-                  No anomalies detected for this window — everything looks normal.
+                  {report?.enoughDays === false
+                    ? 'There are too few days before this period to say what is normal.'
+                    : 'No anomalies detected for this window — everything looks normal.'}
                 </p>
               </div>
             )}

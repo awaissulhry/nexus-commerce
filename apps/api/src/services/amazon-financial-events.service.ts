@@ -5,11 +5,11 @@
  * OrderFinancialEvent.AmazonOrderId to an existing Order row, and
  * writes a summary FinancialTransaction per order.
  *
- * One FinancialTransaction row per Amazon order event:
+ * One FinancialTransaction row per Amazon event (an order can have several):
  *   - transactionType: 'Order'   → principal charges
  *   - transactionType: 'Refund'  → refund events (separate row)
  *
- * Idempotency: checks (orderId, transactionType, amazonTransactionId)
+ * Idempotency: checks (orderId, transactionType, amazonTransactionId, posted date)
  * before inserting — safe to re-run over the same date window.
  *
  * Rate limits:
@@ -132,6 +132,14 @@ interface FinancialSyncSummary {
   rawEventSample?: unknown
 }
 
+/**
+ * Is this record here already? An order can have several sales records (one for each parcel) and several refunds: Amazon
+ * posts each at its own time. Known by its order alone, the second one was thrown away (until 24 December 2026).
+ */
+async function recordExists(orderId: string, transactionType: 'Order' | 'Refund', amazonTransactionId: string, postedDate: Date | null): Promise<boolean> {
+  return !!(await prisma.financialTransaction.findFirst({ where: { orderId, transactionType, amazonTransactionId, ...(postedDate ? { transactionDate: postedDate } : {}) }, select: { id: true } }))
+}
+
 async function processOrderEvent(event: AmazonOrderFinancialEvent): Promise<{ created: number; skipped: number }> {
   const amazonOrderId = event.AmazonOrderId
   if (!amazonOrderId) return { created: 0, skipped: 1 }
@@ -144,12 +152,8 @@ async function processOrderEvent(event: AmazonOrderFinancialEvent): Promise<{ cr
 
   if (!order) return { created: 0, skipped: 1 }
 
-  // Idempotency: skip if we already have an Order-type tx for this Amazon order
-  const existing = await prisma.financialTransaction.findFirst({
-    where: { orderId: order.id, transactionType: 'Order', amazonTransactionId: amazonOrderId },
-    select: { id: true },
-  })
-  if (existing) return { created: 0, skipped: 1 }
+  const postedDate = event.PostedDate ? new Date(event.PostedDate) : new Date()
+  if (await recordExists(order.id, 'Order', amazonOrderId, event.PostedDate ? postedDate : null)) return { created: 0, skipped: 1 }
 
   // Aggregate all item-level charges across all shipment items
   const allItemCharges = (event.ShipmentItemList ?? []).flatMap(i => i.ItemChargeList ?? [])
@@ -191,8 +195,6 @@ async function processOrderEvent(event: AmazonOrderFinancialEvent): Promise<{ cr
   const netRevenue = grossRevenue - totalFees
   const currencyCode = event.ShipmentItemList?.[0]?.ItemChargeList?.[0]?.ChargeAmount?.CurrencyCode
     ?? order.currencyCode ?? 'EUR'
-
-  const postedDate = event.PostedDate ? new Date(event.PostedDate) : new Date()
 
   await prisma.financialTransaction.create({
     data: {
@@ -240,17 +242,17 @@ async function processRefundEvent(event: AmazonRefundEvent): Promise<{ created: 
   })
   if (!order) return { created: 0, skipped: 1 }
 
-  const existing = await prisma.financialTransaction.findFirst({
-    where: { orderId: order.id, transactionType: 'Refund', amazonTransactionId: amazonOrderId },
-    select: { id: true },
-  })
-  if (existing) return { created: 0, skipped: 1 }
+  const postedDate = event.PostedDate ? new Date(event.PostedDate) : new Date()
+  if (await recordExists(order.id, 'Refund', amazonOrderId, event.PostedDate ? postedDate : null)) return { created: 0, skipped: 1 }
 
   const allCharges = (event.ShipmentItemAdjustmentList ?? []).flatMap(i => i.ItemChargeAdjustmentList ?? [])
   const allFees = (event.ShipmentItemAdjustmentList ?? []).flatMap(i => i.ItemFeeAdjustmentList ?? [])
 
   const refundAmount = Math.abs(sumCharges(allCharges, 'Principal'))
   const refundFee = sumFees(allFees, 'RefundCommission', 'Commission')
+  // The price above is without its VAT. Which fee came back and which was taken: one sum of both says neither.
+  const refundedTax = Math.abs(sumCharges(allCharges, 'Tax') + sumCharges(allCharges, 'MarketplaceFacilitatorTax-Principal'))
+  const refundedShipping = Math.abs(sumCharges(allCharges, 'ShippingCharge') + sumCharges(allCharges, 'ShippingTax'))
 
   const currencyCode = allCharges[0]?.ChargeAmount?.CurrencyCode ?? order.currencyCode ?? 'EUR'
 
@@ -259,7 +261,7 @@ async function processRefundEvent(event: AmazonRefundEvent): Promise<{ created: 
       amazonTransactionId: amazonOrderId,
       orderId: order.id,
       transactionType: 'Refund',
-      transactionDate: event.PostedDate ? new Date(event.PostedDate) : new Date(),
+      transactionDate: postedDate,
       amount: -refundAmount,
       currencyCode,
       amazonFee: refundFee,
@@ -271,7 +273,7 @@ async function processRefundEvent(event: AmazonRefundEvent): Promise<{ created: 
       grossRevenue: -refundAmount,
       netRevenue: -(refundAmount - refundFee),
       status: 'Completed',
-      amazonMetadata: { postedDate: event.PostedDate, isRefund: true },
+      amazonMetadata: { postedDate: event.PostedDate, isRefund: true, tax: refundedTax, shipping: refundedShipping, feeBack: sumFees(allFees, 'Commission'), feeTaken: sumFees(allFees, 'RefundCommission') },
     },
   })
 

@@ -29,3 +29,7 @@
 .foot { display: flex; align-items: center; gap: var(--nds-space-8); width: 100%; flex-wrap: wrap; }
 .changed { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 @media (max-width: 900px) { .body { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 719px) {
+  .body :global(.nds-listbox-btn), .parts :global(.nds-token), .parts :global(.nds-token) button { min-height: 44px; }
+  .never { min-height: 44px; }
+}

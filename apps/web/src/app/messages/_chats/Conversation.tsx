@@ -192,7 +192,7 @@ export function Conversation(props: ConversationProps) {
     const ready = card ? card.steps.flatMap((one) => (one.reply ? [asBox(one.reply)] : [])) : old
     const next = pickedStep?.reply ? asBox(pickedStep.reply) : null
     const put = readyWords(words, [...ready, ...old], next)
-    if (put) suggest(put, next && pickedStep ? `Ready answer: ${pickedStep.title}` : null)
+    if (put) { filledIn.current.set(id, put); suggest(put, next && pickedStep ? `Ready answer: ${pickedStep.title}` : null) }
     else if (step && next && !isEmpty(words)) toast('Your own words stay in the box. Empty it to get the ready answer.', 'info')
     readyFor.current.set(id, stepKey)
     lastReady.current.set(id, ready)
