@@ -755,6 +755,19 @@ describe('no label printer can be added: the labels are one PDF, and a number is
     for (const session of ['floorB1', 'companyB', 'otherTenant', 'viewer', 'packNoLabels']) expect([403, 404], session).toContain((await fetched(made.pdf, session)).statusCode)
   })
 
+  it('a number whose label never came to the garment is owed one; made as a PDF it is owed no more', async () => {
+    const { id } = made.serials[1]!
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "GarmentSerial" SET status = 'RELEASED' WHERE id = '${id}';
+      INSERT INTO "GarmentLabelPrint" (id, "tenantId", "companyId", "siteId", "workOrderId", "workOrderSizeId", kind, tracking, quantity, "batchNumber", "serialIds", reason)
+      VALUES ('${newId()}', '${A.tenant}', '${A.companyA}', '${A.siteA1}', '${WO.sheets.id}', '${cellOf(WO.sheets)}', 'MISSING', 'SERIAL', 1, '${WO.sheets.batchNumber}', ARRAY['${id}']::uuid[], 'It did not come (made up).'); COMMIT;`)
+    const owed = async () => (await ok('pack', 'GET', `/production/serials/owed?workOrderId=${WO.sheets.id}`)).total as number
+    expect(await owed()).toBe(1)
+    const answer = await ok('pack', 'POST', '/production/serials/owed/print', { workOrderId: WO.sheets.id }, 200, freshKey())
+    expect(answer).toMatchObject({ printed: 1, waits: [], pdf: [expect.any(String)] })
+    expect(await owed()).toBe(0)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "GarmentSerial" SET status = 'MADE' WHERE id = '${id}'; COMMIT;`)
+  })
+
   it('the certificate is asked once more when the file is made', async () => {
     const validTo = (date: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Certificate" SET "validTo" = '${date}' WHERE number = 'T-${run}-CERT-50'; COMMIT;`)
     await validTo('2026-01-02')

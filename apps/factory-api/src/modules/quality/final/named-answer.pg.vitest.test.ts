@@ -73,6 +73,7 @@ const WORK: Readonly<Record<string, readonly string[]>> = {
     'GET /production/serials/work-orders/:workOrderId/reconciliation',
     'POST /production/serials/work-orders/:workOrderId/labels',
     'POST /production/serials/labels/pdf',
+    'POST /production/serials/work-orders/:workOrderId/without-fibres',
     'POST /production/serials/work-orders/:workOrderId/reprint',
     'POST /production/serials/work-orders/:workOrderId/spoiled',
     'POST /production/serials/:serialId/reprint',

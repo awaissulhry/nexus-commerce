@@ -11,6 +11,7 @@ const askSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('MEASURES'), scaleId: z.string(), sizes: z.array(z.string()), usual: z.boolean() }),
   z.object({ kind: z.literal('MEASURES_TO_CHECK'), scaleId: z.string(), sizes: z.array(z.string()) }),
   z.object({ kind: z.literal('PAPER'), paper: z.enum(['DECLARATION_OF_CONFORMITY', 'USER_INFORMATION']), languages: z.array(z.string()) }),
+  z.object({ kind: z.literal('FIBRES'), parts: z.array(z.string()), materials: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), lacks: z.enum(['FIBRES', 'WEIGHT', 'SUBSTITUTE']), by: z.string().optional() })) }),
   z.object({ kind: z.literal('CERTIFICATE') }),
   z.object({ kind: z.literal('NO_PRINTER'), siteId: z.string(), site: z.string() }),
   z.object({ kind: z.literal('PRINTER_TOO_SMALL'), siteId: z.string(), site: z.string(), printer: z.object({ id: z.string(), code: z.string(), widthMm: z.number(), heightMm: z.number() }), label: z.object({ widthMm: z.string(), heightMm: z.string() }) }),

@@ -152,7 +152,10 @@ async function serialsWithout(db: Reader, cellIds: readonly string[], counted: R
   if (since.size === 0) return []
   const serials = await db.garmentSerial.findMany({ where: { AND: [{ id: { in: [...since.keys()] }, workOrderSizeId: { in: [...cellIds] }, status: { in: ['RELEASED', 'SHIPPED'] } }, where] }, select: { id: true, serial: true, status: true, workOrderSizeId: true }, orderBy: { serial: 'asc' } })
   const later = await db.printJob.findMany({ where: { recordType: 'GarmentSerial', labelKind: CELL_JOBS.labelKind, recordId: { in: serials.map((serial) => serial.id) }, status: { not: 'FAILED' } }, select: { recordId: true, createdAt: true } })
-  return serials.filter((serial) => since.get(serial.id)! >= (counted.get(serial.workOrderSizeId)?.getTime() ?? 0) && !later.some((job) => job.recordId === serial.id && job.createdAt.getTime() > since.get(serial.id)!))
+  // Made as a PDF: no job stands for it, its entry in the label log does.
+  const asPdf = await db.garmentLabelPrint.findMany({ where: { workOrderSizeId: { in: [...cellIds] }, tracking: 'SERIAL', kind: { in: ['PRINT', 'REPRINT'] }, printerId: null, serialIds: { hasSome: serials.map((serial) => serial.id) } }, select: { serialIds: true, createdAt: true } })
+  const printed = [...later.map((job) => ({ ids: [job.recordId], at: job.createdAt.getTime() })), ...asPdf.map((entry) => ({ ids: entry.serialIds ?? [], at: entry.createdAt.getTime() }))]
+  return serials.filter((serial) => since.get(serial.id)! >= (counted.get(serial.workOrderSizeId)?.getTime() ?? 0) && !printed.some(({ ids, at }) => ids.includes(serial.id) && at > since.get(serial.id)!))
 }
 
 interface Note extends FromElsewhere {

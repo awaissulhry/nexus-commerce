@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { GATE_REASON_CODES, PPE_CATEGORIES } from '../../compliance/cert-gate/gate'
 import { CERTIFICATE_STATUSES } from '../../compliance/certificates/rules'
+import { COMPONENTS, LACKS } from '../../compliance/textile-rules/composition'
 import { businessDate, id, input, instant, output } from '../../core/contracts'
 import { REVISION_STATUSES } from '../styles/revisions'
 import { PRODUCT_TYPES, STYLE_STATUSES } from '../styles/rules'
@@ -172,6 +173,8 @@ export const styleComplianceView = output({
     /** The maker a new DoC row names (Annex IX 2): the label's, else the brand's, else the company's; null when unknown. */
     maker: output({ makerPartyId: id().nullable(), makerName: z.string(), makerAddress: z.string() }).nullable(),
   }),
+  /** Textile parts that neither the label nor the materials name fibres for: a missing point, no stop. Null: none, or no label yet. */
+  fibres: output({ parts: z.array(z.enum(COMPONENTS)), materials: z.array(output({ id: id(), code: z.string(), name: z.string(), part: z.enum(COMPONENTS), lacks: z.enum(LACKS), by: z.string().optional() })) }).nullable(),
   /** Every check in a fixed order; `blockers` are the BLOCKED ones. */
   checks: z.array(complianceCheckView),
   blockers: z.array(complianceCheckView),

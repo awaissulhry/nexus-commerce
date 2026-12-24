@@ -30,7 +30,8 @@
     "leaflet": "The paper for the user in {languages}.",
     "certificate": "A certificate for every colour and size.",
     "noPrinter": "A label printer at {site}.",
-    "printerSmall": "Bigger labels at {site}. The printer {printer} holds {holds} mm, this label is {label} mm."
+    "printerSmall": "Bigger labels at {site}. The printer {printer} holds {holds} mm, this label is {label} mm.",
+    "fibres": "The label names no fibres for: {parts}. The law asks for them on textile parts."
   },
   "do": {
     "fill": "Fill in the usual ones for men",
@@ -39,12 +40,19 @@
     "paper": "Add it",
     "certificate": "Add it",
     "printerAdd": "Add a printer",
-    "printerChange": "Change the printer"
+    "printerChange": "Change the printer",
+    "fibres": "Fill them in"
   },
   "fillFailed": "The measures were not written. Open the size list.",
   "said": {
     "made_one": "{count} product has its label now.",
     "made_other": "{count} products have their label now.",
     "open": "Not yet: {name}. {why}"
+  },
+  "part": {
+    "SHELL": "the outer fabric",
+    "LINING": "the lining",
+    "PADDING": "the padding",
+    "MEMBRANE": "the membrane"
   }
 }

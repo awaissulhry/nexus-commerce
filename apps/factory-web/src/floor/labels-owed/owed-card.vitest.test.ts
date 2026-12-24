@@ -111,9 +111,9 @@ describe('labels still to print, on the floor', () => {
     for (const words of ['Your PIN signs it', '2 garments have a label from elsewhere. Your PIN signs it.', 'Wrong PIN. Try again.']) expect(pin).toContain(words)
   })
   it('the labels were made and their PDF did not come: it is said, with the press that brings it', () => {
-    expect(card([line({ owed: 0, toLook: 2 })])).not.toContain('Print the PDF')
-    expect(card([], { file: true })).toMatch(/the PDF did not come.*<button.*Print the PDF/s)
-    for (const locale of LOCALES) expect(card([], { file: true }, locale), locale).not.toMatch(/file\.(lost|again)/)
+    expect(card([line({ owed: 0, toLook: 2 })])).not.toContain('Print the 2 labels of')
+    expect(card([], { file: { came: false, name: 'WO-12 50', count: 2 } })).toMatch(/the PDF did not come.*<button.*Print the 2 labels of WO-12 50/s)
+    for (const locale of LOCALES) expect(card([], { file: { came: false, name: 'WO-12 50', count: 2 } }, locale), locale).not.toMatch(/file\.(lost|again)/)
   })
 
   it('not good: a reason prints it again with one tap and no PIN; garments with a number are chosen by it', () => {

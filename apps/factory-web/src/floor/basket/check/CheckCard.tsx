@@ -20,7 +20,7 @@ import './check.css'
  * release it and who can now. Whoever may release it presses "Release" here, with their own PIN. Every line is what the office read a
  * moment ago (a paper added since is gone from it); "told at" stands only when the message to the office went. View only.
  */
-export function CheckCard({ standing, busy, fresh = false, labelReason = null, language = 'en', onRelease, onWithoutLabel }: { readonly standing: StandingCheck; readonly busy: boolean; /** Signed a moment ago on this page: the answer to that PIN. */ readonly fresh?: boolean; readonly onRelease: () => void } & WithoutLabel) {
+export function CheckCard({ standing, busy, fresh = false, labelReason = null, language = 'en', onRelease, onWithoutLabel, fibresAct = null }: { readonly standing: StandingCheck; readonly busy: boolean; /** Signed a moment ago on this page: the answer to that PIN. */ readonly fresh?: boolean; readonly onRelease: () => void } & WithoutLabel) {
   const tb = useT(BASKET_NS)
   const fw = useFloorWords(BASKET_NS)
   const locale = useFloorFormatLocale()
@@ -45,9 +45,10 @@ export function CheckCard({ standing, busy, fresh = false, labelReason = null, l
         <Line tone="success" icon={<Check />} title={tb('check.passedWaits')} text={tb(standing.mine ? 'check.passedByYou' : 'check.passedAt', { time: time(standing.passedAt) })} />
         {waits.map((wait) => {
           const name = nameOf(wait.people)
-          const who = wait.label ? labelLine(tb, wait) : wait.paper ? (name ? tb('check.adds', { name }) : tb('check.officeAdds')) : tb('check.officeClears')
+          const who = wait.label ? labelLine(tb, wait, language) : wait.paper ? (name ? tb('check.adds', { name }) : tb('check.officeAdds')) : tb('check.officeClears')
           return <Line key={wait.code} tone="warning" icon={<TriangleAlert />} title={tb(`check.wait.${waitWordsOf(wait.code)}`)} text={[who, ...(wait.toldAt ? [tb('check.toldAt', { time: time(wait.toldAt) })] : [])].join(' ')} />
         })}
+        {waits.some((wait) => wait.label === 'NO_FIBRES') ? fibresAct : null}
         <WithoutLabelPart waits={all} labelReason={labelReason} language={language} change onWithoutLabel={onWithoutLabel} />
         {second ? (
           <Line
@@ -100,15 +101,16 @@ export function CheckCard({ standing, busy, fresh = false, labelReason = null, l
  * Before the check: what its release would wait for, and who adds it, so that the paper can be on its way while the garment is looked at.
  * The check can be done now; nobody reads of a missing paper for the first time after the PIN.
  */
-export function AheadCard({ waits, labelReason = null, language = 'en', onWithoutLabel }: { readonly waits: readonly ReleaseWaitRead[] } & WithoutLabel) {
+export function AheadCard({ waits, labelReason = null, language = 'en', onWithoutLabel, fibresAct = null }: { readonly waits: readonly ReleaseWaitRead[] } & WithoutLabel) {
   const tb = useT(BASKET_NS)
   const open = stillWaits(waits, labelReason)
   return (
     <div className="fw-bk-card fw-ck-card" role="note">
       {open.map((wait) => {
         const name = nameOf(wait.people)
-        return <Line key={wait.code} tone="warning" icon={<TriangleAlert />} title={tb(`check.wait.${waitWordsOf(wait.code)}`)} text={wait.label ? labelLine(tb, wait) : wait.paper ? (name ? tb('check.adds', { name }) : tb('check.officeAdds')) : tb('check.officeClears')} />
+        return <Line key={wait.code} tone="warning" icon={<TriangleAlert />} title={tb(`check.wait.${waitWordsOf(wait.code)}`)} text={wait.label ? labelLine(tb, wait, language) : wait.paper ? (name ? tb('check.adds', { name }) : tb('check.officeAdds')) : tb('check.officeClears')} />
       })}
+      {open.some((wait) => wait.label === 'NO_FIBRES') ? fibresAct : null}
       <WithoutLabelPart waits={waits} labelReason={labelReason} language={language} onWithoutLabel={onWithoutLabel} />
       {open.some((wait) => !mayGoWithout(wait)) ? <p className="fw-ck-aheadnote">{tb('check.ahead')}</p> : null}
     </div>
@@ -121,6 +123,8 @@ interface WithoutLabel {
   readonly language?: string
   /** Opens "Without the label: why?". */
   readonly onWithoutLabel?: (() => void) | undefined
+  /** "Print without them": the label names no fibres for a textile part. */
+  readonly fibresAct?: ReactNode
 }
 
 /** The reason given, and the button to give it (or another one). `change`: a checked basket has its own big button for the first time. */
@@ -140,7 +144,7 @@ function WithoutLabelPart({ waits, labelReason, language = 'en', change = false,
 }
 
 /** Why there is no label, and that whoever may release the basket says why it goes without. */
-const labelLine = (tb: Translate, wait: Pick<ReleaseWaitRead, 'label' | 'labelWhy' | 'pass' | 'mine'>): string => [tb(`check.label.${LABEL_WAITS.find((key) => key === wait.label) ?? 'NOT_PRINTABLE'}`, labelFactsOf(wait.labelWhy)), tb(mayGoWithout(wait) ? 'check.withoutMay' : 'check.officeClears')].join(' ')
+const labelLine = (tb: Translate, wait: Pick<ReleaseWaitRead, 'label' | 'labelWhy' | 'pass' | 'mine'>, locale: string): string => [tb(`check.label.${LABEL_WAITS.find((key) => key === wait.label) ?? 'NOT_PRINTABLE'}`, labelFactsOf(wait.labelWhy, new Intl.ListFormat(locale, { type: 'conjunction' }).format((wait.labelWhy?.parts ?? []).map((part) => tb(`check.part.${part}`))))), tb(mayGoWithout(wait) ? 'check.withoutMay' : 'check.officeClears')].join(' ')
 
 function Line({ tone, icon, title, text }: { readonly tone: 'success' | 'warning'; readonly icon: ReactNode; readonly title: string; readonly text: string | null }) {
   return (
