@@ -60,6 +60,8 @@ import {
   type VariationThemeCell,
 } from '@/design-system/grid/renderers/variationTheme'
 import { overCapNote } from '../format'
+import { typedNumber } from '../typedNumber'
+import { isMoneyColumn } from '../../sheet/moneyFields'
 import { PressableRow } from '@/design-system/components/PressableRow'
 import styles from '../drawer.module.css'
 
@@ -194,6 +196,16 @@ function RecordFieldImpl({
     },
     [autosave, commit],
   )
+
+  const [numberProblem, setNumberProblem] = useState<string | null>(null)
+  /** What the one-line box holds when the person leaves it: a number is read first, and one that is none is not sent. */
+  const commitText = (text: string) => {
+    if (column.kind !== 'number') { commit(text); return }
+    const read = typedNumber(text, isMoneyColumn(column))
+    setNumberProblem('problem' in read ? read.problem : null)
+    if ('value' in read) commit(read.value)
+    else autosave.cancel()
+  }
 
   // `cell.editable` is the server's answer for THIS coordinate; the column's is the family-wide
   // default. The narrower one wins, because a field editable on master can be locked on a channel.
@@ -495,13 +507,14 @@ function RecordFieldImpl({
     control = (
       <Input
         size="sm"
-        type={column.kind === 'number' ? 'number' : column.kind === 'date' ? 'date' : 'text'}
+        type={column.kind === 'date' ? 'date' : 'text'}
+        inputMode={column.kind === 'number' ? 'decimal' : undefined}
         value={draft}
         disabled={!editable}
         title={disabledReason}
         autoFocus={editing}
         aria-label={column.label}
-        aria-invalid={over || issue?.severity === 'error' || undefined}
+        aria-invalid={over || !!numberProblem || issue?.severity === 'error' || undefined}
         onChange={(e) => {
           const next = e.target.value
           setDraft(next)
@@ -515,18 +528,24 @@ function RecordFieldImpl({
             setFormulaMode(true)
             return
           }
-          scheduleCommit(next)
+          setNumberProblem(null)
+          if (column.kind !== 'number') { scheduleCommit(next); return }
+          // Half a number ("12,") is not a mistake yet: the sentence waits until the person leaves the field.
+          const read = typedNumber(next, isMoneyColumn(column))
+          if ('value' in read) scheduleCommit(read.value)
+          else autosave.cancel()
         }}
         onBlur={() => {
           setEditing(false)
-          commit(draft)
+          commitText(draft)
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault()
-            commit(draft)
+            commitText(draft)
           } else if (e.key === 'Escape') {
             autosave.cancel()
+            setNumberProblem(null)
             e.preventDefault()
             // The dock's Esc-to-close is listening on document. Abandoning an edit must not also
             // shut the record the operator is reading.
@@ -603,6 +622,7 @@ function RecordFieldImpl({
         <div className={`${styles.issue} ${styles.issueWarn}`}>{FORMULA_BLOCKED_REASON}</div>
       )}
 
+      {numberProblem && <div className={`${styles.issue} ${styles.issueError}`} role="alert">{numberProblem}</div>}
       {formulaError && <div className={`${styles.issue} ${styles.issueError}`}>{formulaError}</div>}
 
       {/* Validation WARNS, never blocks — the layout spec's rule. The operator is told what the

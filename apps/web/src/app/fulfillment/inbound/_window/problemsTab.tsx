@@ -220,7 +220,7 @@ function AddProblemDialog({ shipment, held, send, onClose }: { shipment: WindowS
             <SegmentedControl ariaLabel="Short or over" size="sm" value={sideOf(d)} disabled={sideFixed}
               options={[{ value: 'short', label: 'Short' }, { value: 'over', label: 'Over' }]}
               onChange={(v) => setD({ ...d, side: v as 'short' | 'over' })} />
-            <Input id="add-problem-qty" type="number" inputMode="numeric" min={0} step={1} className={s.qtyInputSm} value={d.qty}
+            <Input id="add-problem-qty" inputMode="numeric" className={s.qtyInputSm} value={d.qty}
               onChange={(e) => setD({ ...d, qty: e.target.value })} />
             <span className={s.muted}>units</span>
           </div>

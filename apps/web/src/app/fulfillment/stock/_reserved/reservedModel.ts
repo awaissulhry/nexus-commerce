@@ -46,6 +46,8 @@ export function kindOf(reason: string, orderId: string | null): KindId {
 
 /** A person's own hold (the API's PERSON_HOLD_REASONS, minus Inbound's QC hold, released on Inbound). */
 const RELEASABLE: readonly KindId[] = ['manual', 'promotion', 'damaged', 'quarantine']
+/** The hold a person made for an order (New reservation › For an order). An order's own hold is OPEN_ORDER: the order settles it. */
+export const HAND_MADE_ORDER_HOLD = 'PENDING_ORDER'
 /** Units kept off sale on the shelf: they may leave stock as a write-off (POST /stock/holds/:id/write-off). */
 const WRITE_OFF: readonly KindId[] = ['damaged', 'quarantine']
 
@@ -211,7 +213,7 @@ export function reservedRow(r: ApiReservation): ReservedRow {
   } else if (kind === 'cart') {
     settlesBy = 'Ends by itself'
   }
-  const canRelease = open && RELEASABLE.includes(kind) && !r.orderId && !r.source
+  const canRelease = open && !r.source && (r.reason === HAND_MADE_ORDER_HOLD || (RELEASABLE.includes(kind) && !r.orderId))
   const title = r.product ? (r.variant && !r.product.name.endsWith(r.variant) ? `${r.product.name} · ${r.variant}` : r.product.name) : 'Product no longer in the catalog'
   return {
     id: r.id,
@@ -252,7 +254,7 @@ export function endsOf(row: Pick<ReservedRow, 'kind' | 'state' | 'expiresAt'>, n
   const at = new Date(row.expiresAt).getTime()
   if (Number.isNaN(at)) return { words: '—', tone: 'neutral', sub: null }
   const ms = at - now
-  if (ms > NO_END_AFTER) return { words: 'no end', tone: 'neutral', sub: null }
+  if (ms > NO_END_AFTER) return row.kind === 'order' ? { words: 'until it ships', tone: 'neutral', sub: 'ends by itself' } : { words: 'no end', tone: 'neutral', sub: null }
   const abs = Math.abs(ms)
   const span = abs < HOUR ? `${Math.max(1, Math.round(abs / 60_000))} min` : abs < DAY ? `${Math.round(abs / HOUR)} h` : `${Math.round(abs / DAY)} d`
   const sub = row.kind === 'order' ? 'ends by itself' : null

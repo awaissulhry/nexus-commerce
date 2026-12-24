@@ -60,6 +60,7 @@ import RepricerStatusBanner from './_components/RepricerStatusBanner'
 import { getBackendUrl } from '@/lib/backend-url'
 import { cn } from '@/lib/utils'
 import { DENSITY_CELL_CLASS } from '@/lib/products/theme'
+import { amountError, typedAmount } from '@/lib/typed-money'
 import { Listbox } from '@/design-system/components/Listbox'
 
 // SnapshotRow is the unit of the drawer (per-channel pricing). It's the
@@ -718,8 +719,10 @@ export default function PricingMatrixClient() {
     )
   }, [pricingColumnsAll, visibleColumns])
 
+  // A text that is no number holds Apply and says so; the browser's number field made 12990 of "129,90".
+  const bulkProblem = bulkMode === 'CLEAR' ? undefined : amountError(bulkValue)
   const applyBulkOverride = async () => {
-    if (selected.size === 0) return
+    if (selected.size === 0 || bulkProblem) return
     setBulkApplying(true)
     try {
       const res = await fetch(`${getBackendUrl()}/api/pricing/bulk-override`, {
@@ -728,7 +731,7 @@ export default function PricingMatrixClient() {
         body: JSON.stringify({
           snapshotIds: [...selected],
           mode: bulkMode,
-          value: bulkMode !== 'CLEAR' ? Number(bulkValue) : undefined,
+          value: bulkMode !== 'CLEAR' ? typedAmount(bulkValue) ?? undefined : undefined,
         }),
       })
       const json = await res.json()
@@ -880,10 +883,10 @@ export default function PricingMatrixClient() {
 
           {bulkMode !== 'CLEAR' && (
             <input
-              type="number"
-              step="0.01"
-              min="0"
+              type="text"
+              inputMode="decimal"
               placeholder={bulkMode === 'SET_FIXED' ? '0.00' : '0–99'}
+              aria-invalid={!!bulkProblem || undefined}
               value={bulkValue}
               onChange={(e) => setBulkValue(e.target.value)}
               aria-label={bulkMode === 'SET_FIXED' ? 'New price' : 'Discount %'}
@@ -903,11 +906,13 @@ export default function PricingMatrixClient() {
             size="sm"
             onClick={() => setBulkConfirmOpen(true)}
             loading={bulkApplying}
-            disabled={bulkApplying || (bulkMode !== 'CLEAR' && !bulkValue)}
+            disabled={bulkApplying || !!bulkProblem || (bulkMode !== 'CLEAR' && !bulkValue)}
             className="font-semibold"
           >
             {t('pricing.bulk.apply')}
           </Button>
+
+          {bulkProblem && <span role="alert" className="nds-type-base" style={{ color: 'inherit' }}>{bulkProblem}</span>}
 
           {/* Spacer pushes Clear to the right edge so it never
               competes with Apply for the operator's attention. */}
@@ -1107,8 +1112,8 @@ export default function PricingMatrixClient() {
             <div className="space-y-1.5 text-base text-slate-700 dark:text-slate-300">
               <div>
                 <span className="font-medium">{t('pricing.bulk.confirm.action')}:</span>{' '}
-                {bulkMode === 'SET_FIXED' && t('pricing.bulk.confirm.actionSetFixed', { value: bulkValue })}
-                {bulkMode === 'SET_PERCENT_DISCOUNT' && t('pricing.bulk.confirm.actionPercent', { value: bulkValue })}
+                {bulkMode === 'SET_FIXED' && t('pricing.bulk.confirm.actionSetFixed', { value: String(typedAmount(bulkValue) ?? '') })}
+                {bulkMode === 'SET_PERCENT_DISCOUNT' && t('pricing.bulk.confirm.actionPercent', { value: String(typedAmount(bulkValue) ?? '') })}
                 {bulkMode === 'CLEAR' && t('pricing.bulk.confirm.actionClear')}
               </div>
               <div className="text-sm text-slate-500 dark:text-slate-400">

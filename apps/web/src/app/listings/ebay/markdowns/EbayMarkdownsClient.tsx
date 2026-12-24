@@ -10,6 +10,7 @@
 // keyboard nav, density, and all future GridLens features apply here
 // automatically.
 
+import { NOT_AN_AMOUNT, typedAmount } from '@/lib/typed-money'
 import { useState, useMemo, useEffect, useCallback } from 'react'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
@@ -465,8 +466,8 @@ function CreateMarkdownModal({ onClose, onCreated }: { onClose: () => void; onCr
 
   const submit = async () => {
     if (!selectedListingId) { toast.error('Pick a listing first'); return }
-    const value = Number(discountValue)
-    if (!Number.isFinite(value) || value <= 0) { toast.error('Discount value must be a positive number'); return }
+    const value = typedAmount(discountValue)
+    if (!value) { toast.error(value === undefined ? NOT_AN_AMOUNT : 'Discount value must be a positive number'); return }
     if (discountType === 'PERCENTAGE' && value > 100) { toast.error('Percentage discount must be ≤ 100'); return }
     setBusy(true)
     try {
@@ -487,8 +488,8 @@ function CreateMarkdownModal({ onClose, onCreated }: { onClose: () => void; onCr
 
   const previewPrice = (() => {
     if (!selectedListing?.price) return null
-    const v = Number(discountValue)
-    if (!Number.isFinite(v) || v <= 0) return null
+    const v = typedAmount(discountValue)
+    if (!v) return null
     return discountType === 'PERCENTAGE' ? Math.max(0, selectedListing.price * (1 - v / 100)) : Math.max(0, v)
   })()
 
@@ -537,8 +538,7 @@ function CreateMarkdownModal({ onClose, onCreated }: { onClose: () => void; onCr
             <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-1">
               {discountType === 'PERCENTAGE' ? 'Discount %' : 'Sale price'}
             </label>
-            <Input type="number" step={discountType === 'PERCENTAGE' ? '1' : '0.01'} min="0.01"
-              max={discountType === 'PERCENTAGE' ? '100' : undefined}
+            <Input type="text" inputMode="decimal" aria-label={discountType === 'PERCENTAGE' ? 'Discount in percent' : 'Sale price'}
               value={discountValue} onChange={e => setDiscountValue(e.target.value)} />
             {previewPrice != null && (
               <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 tabular-nums">

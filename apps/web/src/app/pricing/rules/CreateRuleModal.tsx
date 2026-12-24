@@ -9,6 +9,7 @@ import { getBackendUrl } from '@/lib/backend-url';
 import { Modal, ModalBody, ModalFooter } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useTranslations } from '@/lib/i18n/use-translations';
+import { ruleNumber, ruleProblem } from '../typedNumbers';
 import { Listbox } from '@/design-system/components/Listbox';
 
 interface CreateRuleModalProps {
@@ -84,27 +85,30 @@ export default function CreateRuleModal({
     switch (formData.type) {
       case 'PERCENTAGE_BELOW':
         return {
-          percentageBelow: parseFloat(formData.parameters.percentageBelow || '5'),
+          percentageBelow: ruleNumber(formData.parameters.percentageBelow || '5'),
         };
       case 'COST_PLUS_MARGIN':
         return {
-          marginPercent: parseFloat(formData.parameters.marginPercent || '20'),
+          marginPercent: ruleNumber(formData.parameters.marginPercent || '20'),
         };
       case 'FIXED_PRICE':
         return {
-          fixedPrice: parseFloat(formData.parameters.fixedPrice || '0'),
+          fixedPrice: ruleNumber(formData.parameters.fixedPrice || '0'),
         };
       case 'DYNAMIC_MARGIN':
         return {
-          baseMargin: parseFloat(formData.parameters.baseMargin || '15'),
-          adjustmentFactor: parseFloat(formData.parameters.adjustmentFactor || '1'),
+          baseMargin: ruleNumber(formData.parameters.baseMargin || '15'),
+          adjustmentFactor: ruleNumber(formData.parameters.adjustmentFactor || '1'),
         };
       default:
         return {};
     }
   };
 
+  const wrong = ruleProblem([...Object.values(formData.parameters) as string[], formData.minMarginPercent, formData.maxMarginPercent]);
+
   const handleSimulate = async () => {
+    if (wrong) { setError(wrong); return; }
     setSimulating(true);
     setError(null);
     try {
@@ -115,7 +119,7 @@ export default function CreateRuleModal({
           type: formData.type,
           parameters: buildParameters(),
           minMarginPercent: formData.minMarginPercent
-            ? parseFloat(formData.minMarginPercent)
+            ? ruleNumber(formData.minMarginPercent)
             : null,
           limit: 100,
         }),
@@ -138,6 +142,7 @@ export default function CreateRuleModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (wrong) { setError(wrong); return; }
     try {
       setLoading(true);
       setError(null);
@@ -154,10 +159,10 @@ export default function CreateRuleModal({
         description: formData.description || undefined,
         priority: formData.priority,
         minMarginPercent: formData.minMarginPercent
-          ? parseFloat(formData.minMarginPercent)
+          ? ruleNumber(formData.minMarginPercent)
           : undefined,
         maxMarginPercent: formData.maxMarginPercent
-          ? parseFloat(formData.maxMarginPercent)
+          ? ruleNumber(formData.maxMarginPercent)
           : undefined,
         parameters: buildParameters(),
       });
@@ -275,8 +280,8 @@ export default function CreateRuleModal({
                   {t('pricing.rules.modal.percentBelow')}
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
                   value={formData.parameters.percentageBelow || '5'}
                   onChange={(e) =>
                     handleParameterChange('percentageBelow', e.target.value)
@@ -292,8 +297,8 @@ export default function CreateRuleModal({
                   {t('pricing.rules.modal.marginPercent')}
                 </label>
                 <input
-                  type="number"
-                  step="0.1"
+                  type="text"
+                  inputMode="decimal"
                   value={formData.parameters.marginPercent || '20'}
                   onChange={(e) =>
                     handleParameterChange('marginPercent', e.target.value)
@@ -309,8 +314,8 @@ export default function CreateRuleModal({
                   {t('pricing.rules.modal.fixedPrice')}
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
+                  type="text"
+                  inputMode="decimal"
                   value={formData.parameters.fixedPrice || '0'}
                   onChange={(e) =>
                     handleParameterChange('fixedPrice', e.target.value)
@@ -327,8 +332,8 @@ export default function CreateRuleModal({
                     {t('pricing.rules.modal.baseMargin')}
                   </label>
                   <input
-                    type="number"
-                    step="0.1"
+                    type="text"
+                    inputMode="decimal"
                     value={formData.parameters.baseMargin || '15'}
                     onChange={(e) =>
                       handleParameterChange('baseMargin', e.target.value)
@@ -341,8 +346,8 @@ export default function CreateRuleModal({
                     {t('pricing.rules.modal.adjustmentFactor')}
                   </label>
                   <input
-                    type="number"
-                    step="0.1"
+                    type="text"
+                    inputMode="decimal"
                     value={formData.parameters.adjustmentFactor || '1'}
                     onChange={(e) =>
                       handleParameterChange('adjustmentFactor', e.target.value)
@@ -360,8 +365,8 @@ export default function CreateRuleModal({
                 {t('pricing.rules.modal.minMarginLabel')}
               </label>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 value={formData.minMarginPercent}
                 onChange={(e) =>
                   setFormData({ ...formData, minMarginPercent: e.target.value })
@@ -375,8 +380,8 @@ export default function CreateRuleModal({
                 {t('pricing.rules.modal.maxMarginLabel')}
               </label>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 value={formData.maxMarginPercent}
                 onChange={(e) =>
                   setFormData({ ...formData, maxMarginPercent: e.target.value })

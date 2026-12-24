@@ -39,7 +39,7 @@ export function ConfirmDialog({ title, subtitle, confirm, cancel, busyWords, onC
 }
 
 const WHY: ReadonlyArray<{ id: NewHoldReason; label: string; hint: string }> = [
-  { id: 'MANUAL_HOLD', label: 'Manual', hint: 'Kept back by hand; it ends by the server’s default end, or when you release it.' },
+  { id: 'MANUAL_HOLD', label: 'Manual', hint: 'Kept back by hand until you release it.' },
   { id: 'PENDING_ORDER', label: 'For an order', hint: 'Kept for one order; it ends by itself when the order ships or is cancelled.' },
   { id: 'PROMOTION', label: 'Promotion', hint: 'Kept for a promotion or a bundle until you release it.' },
   { id: 'DAMAGED', label: 'Damaged', hint: 'Stays on the shelf, off sale and off the listings; release it or write it off.' },
@@ -67,7 +67,7 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
   const held = busy ? 'Reserving…'
     : !sku.trim() ? 'Type the SKU.'
       : !loc ? 'No own warehouse to reserve at.'
-        : qtyError ?? (why === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order id.' : null)
+        : qtyError ?? (why === 'PENDING_ORDER' && !orderId.trim() ? 'Type the order number.' : null)
   const code = warehouses.find((w) => w.id === loc)?.code ?? ''
   const save = async () => {
     if (held || n === null) return
@@ -108,7 +108,7 @@ export function NewReservationDialog({ warehouses, onClose, onDone }: {
           </Select>
         </Field>
         {why === 'PENDING_ORDER'
-          ? <Field label="Order id"><Input touch={narrow} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label="Order id" /></Field>
+          ? <Field label="Order number" hint="As it stands on the order."><Input touch={narrow} value={orderId} onChange={(e) => setOrderId(e.target.value)} aria-label="Order number" /></Field>
           : <Field label="Note" hint="Kept with the reservation’s movement."><Input touch={narrow} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Note" /></Field>}
       </form>
     </Modal>

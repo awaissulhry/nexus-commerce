@@ -11,6 +11,8 @@
  *   Done      failureWords (CHANGED_SINCE_PREVIEW in words), retryRows (the job's own settings), job words
  */
 
+import { typedAmount } from '@/lib/typed-money'
+
 // ── Types (the API's shapes, apps/api/src/services/stock-import.service.ts) ─────────────────────────────────────────
 
 export type ImportMode = 'ADJUST' | 'SET'
@@ -284,13 +286,23 @@ export function parseQuantityCell(value: unknown): { qty: number } | { reason: s
   return { qty: n }
 }
 
-/** A money cell ("12,50", "€ 12.50", 12.5) to a number; empty or unreadable → undefined (the server says why). */
+/**
+ * A money cell ("12,50", "€ 12.50", "1.234,56", 12.5) to a number; empty → undefined; no amount, or one that reads two ways
+ * ("1.050") → NaN: the row is an error and stays out, because a wrong cost would stay in the value of the stock.
+ */
 export function parseMoneyCell(value: unknown): number | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value : undefined
-  const s = String(value ?? '').replace(/[€\s]/g, '').trim()
-  if (!s) return undefined
-  const n = Number(s.includes(',') && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, ''))
-  return Number.isFinite(n) ? n : Number.NaN
+  const read = typedAmount(String(value ?? '').replace(/[€\s]/g, ''))
+  return read === null ? undefined : read ?? Number.NaN
+}
+
+/** The file named a unit cost and it could not be read (NaN here, `null` once it went through the server as JSON). */
+export const costUnread = (r: Pick<FileRow, 'unitCost'>): boolean => r.unitCost !== undefined && !Number.isFinite(r.unitCost)
+export const COST_UNREAD = 'Unit cost not read: write it like 25,90 in the file, or leave it empty'
+
+/** What stops this row: an emptied Qty, the server's own words, a unit cost that could not be read. Null: it can go in. */
+export function rowError(r: Pick<PreviewRow, 'unitCost' | 'error' | '_qtyEmpty'>): string | null {
+  return r._qtyEmpty ? 'Qty empty' : r.error || (costUnread(r) ? COST_UNREAD : null)
 }
 
 export interface BuiltRows { rows: FileRow[]; dropped: DroppedRow[] }
@@ -451,7 +463,7 @@ export const KIND_TONE = { change: 'success', unchanged: 'neutral', skipped: 'wa
 
 /** What a preview row does: an error (the server's, or a cleared Qty), skipped (no product), a change, or nothing. */
 export function rowKind(r: PreviewRow, target: ImportTarget): RowKind {
-  if (r._qtyEmpty || r.error) return 'error'
+  if (rowError(r)) return 'error'
   if (!r.productId) return 'skipped'
   const whChange = target !== 'CHANNEL' && r.wouldBeWarehouseQty != null && r.wouldBeWarehouseQty !== r.currentWarehouseQty
   const chChange = target !== 'WAREHOUSE' && r.channelListings.some((c) => c.wouldBe !== c.current)
@@ -517,20 +529,20 @@ export function listingName(c: Pick<ChannelListingPreview, 'channel' | 'marketpl
  */
 export function applyRows(rows: readonly PreviewRow[], skipErrors: boolean): Array<Record<string, unknown>> {
   return rows
-    .filter((r) => !(skipErrors && (r._qtyEmpty || r.error)))
+    .filter((r) => !(skipErrors && rowError(r)))
     .map((r) => ({
       raw: r.raw,
       quantity: r.quantity,
       productId: r.productId,
       resolvedSku: r.resolvedSku,
-      error: r._qtyEmpty ? 'Qty empty: no number was given, so nothing was written' : r.error,
+      error: r._qtyEmpty ? 'Qty empty: no number was given, so nothing was written' : rowError(r),
       currentWarehouseQty: r.currentWarehouseQty,
       ...(r.channel ? { channel: r.channel } : {}),
       ...(r.marketplace ? { marketplace: r.marketplace } : {}),
       ...(r.notes ? { notes: r.notes } : {}),
       ...(r.follow ? { follow: r.follow } : {}),
       ...(r.buffer !== undefined ? { buffer: r.buffer } : {}),
-      ...(r.unitCost !== undefined ? { unitCost: r.unitCost } : {}),
+      ...(r.unitCost !== undefined && !costUnread(r) ? { unitCost: r.unitCost } : {}),
     }))
 }
 
@@ -548,13 +560,13 @@ export function previewCsv(rows: readonly PreviewRow[], target: ImportTarget): s
       r.raw, r.resolvedSku ?? '', r.productName ?? '', r._qtyEmpty ? '' : r.quantity, r.currentWarehouseQty ?? '', r.wouldBeWarehouseQty ?? '',
       r.channelListings.map((c) => `${listingName(c)} ${c.current}→${c.wouldBe}${c.clamped ? ' (clamped)' : ''}`).join(' | '),
       r.follow ?? '', r.buffer ?? '', r.unitCost ?? '', rowTag(r, target).words,
-      [r._qtyEmpty ? 'Qty empty' : r.error, ...r.warnings].filter(Boolean).join(' | '),
+      [rowError(r), ...r.warnings].filter(Boolean).join(' | '),
     ]),
   ])
 }
 
 export function errorsCsv(rows: readonly PreviewRow[]): string {
-  return csvLines([['input', 'error'], ...rows.filter((r) => r._qtyEmpty || r.error).map((r) => [r.raw, r._qtyEmpty ? 'Qty empty' : r.error])])
+  return csvLines([['input', 'error'], ...rows.filter((r) => rowError(r)).map((r) => [r.raw, rowError(r)])])
 }
 
 // ── Apply and done ───────────────────────────────────────────────────────────────────────────────────────────────────

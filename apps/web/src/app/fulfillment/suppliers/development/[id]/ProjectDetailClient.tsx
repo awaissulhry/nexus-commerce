@@ -5,6 +5,7 @@
 // FP.7.) Migrates all the prior drawer logic into a proper light-themed
 // page with the shared Card/Badge/Button components.
 
+import { NOT_AN_AMOUNT, typedAmount } from '@/lib/typed-money'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -35,6 +36,14 @@ type Candidate = {
 }
 type DevAttachment = { id: string; kind: string; url: string; filename: string | null; uploadedAt: string; sortOrder?: number; caption?: string | null; includeInPack?: boolean }
 const ATT_KINDS = ['TECH_PACK', 'REFERENCE', 'MEASUREMENT', 'SAMPLE_PHOTO', 'OTHER'] as const
+/** Save a typed cost ("25,90" = "25.90"). A text that is no amount is not sent; the field says so. */
+function saveCost(field: HTMLInputElement, save: (euros: string) => void) {
+  const amount = typedAmount(field.value)
+  field.setCustomValidity(amount === undefined ? NOT_AN_AMOUNT : '')
+  if (amount === undefined) { field.reportValidity(); return }
+  save(amount === null ? '' : String(amount))
+}
+
 function isImageFile(a: { filename: string | null; url: string }): boolean {
   return /\.(jpe?g|png|webp|gif|bmp|tiff?)($|\?)/i.test(a.filename ?? a.url)
 }
@@ -242,7 +251,7 @@ function OverviewTab({ p, onPatch, onReload }: { p: ProjectDetail; onPatch: (b: 
           </label>
           <label className="block">
             <span className={labelCls}>Target cost (€)</span>
-            <input type="number" step="0.01" defaultValue={p.targetCostCents != null ? (p.targetCostCents / 100).toFixed(2) : ''} onBlur={(e) => onPatch({ targetCostEur: e.target.value })} className={`${inputCls} mt-1`} />
+            <input type="text" inputMode="decimal" defaultValue={p.targetCostCents != null ? (p.targetCostCents / 100).toFixed(2) : ''} onBlur={(e) => saveCost(e.target, (targetCostEur) => onPatch({ targetCostEur }))} className={`${inputCls} mt-1`} />
           </label>
           <div className="block">
             <span className={labelCls}>Target launch</span>
@@ -310,7 +319,7 @@ function SourcingTab({ p, suppliers, onReload, onPatchCandidate }: { p: ProjectD
                 {fastest && <Badge variant="info" size="sm">fastest</Badge>}
                 {over && <Badge variant="danger" size="sm">over target</Badge>}
                 <span className="ml-auto inline-flex items-center gap-1.5 text-sm text-slate-500">quote €
-                  <input type="number" step="0.01" defaultValue={c.quotedCostCents != null ? (c.quotedCostCents / 100).toFixed(2) : ''} onBlur={(e) => onPatchCandidate(c.id, { quotedCostEur: e.target.value })} className="h-8 w-20 rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 text-right text-base text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                  <input type="text" inputMode="decimal" defaultValue={c.quotedCostCents != null ? (c.quotedCostCents / 100).toFixed(2) : ''} onBlur={(e) => saveCost(e.target, (quotedCostEur) => onPatchCandidate(c.id, { quotedCostEur }))} className="h-8 w-20 rounded-md border border-default dark:border-slate-700 bg-white dark:bg-slate-900 px-1.5 text-right text-base text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-500" />
                 </span>
                 <Listbox value={c.sampleStatus ?? ''} onChange={(v) => onPatchCandidate(c.id, { sampleStatus: v })} ariaLabel="Sample status" className="w-36"
                   options={[
