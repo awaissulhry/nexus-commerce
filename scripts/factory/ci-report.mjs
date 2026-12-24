@@ -15,16 +15,20 @@
  *            once, m the same in all), and checks every part the check expects (the floor file's section --check, only
  *            the --groups selected): a result exists, it exited 0, nothing failed, and ran >= its floor. Prints one
  *            table (also to the job summary), the failing tests, and this run's counts as floors. Exit 1 on a problem.
- *   affected the quick check's unit parts may run only the tests a push can affect (`vitest --changed <base>`; record
+ *   died     a test tool that ends by itself (no memory left, killed) before it writes its report is not a red test. With
+ *            the tool's own output (record --log) the result says so, and how many tests were red until then; the summary
+ *            says it above its table. It stays red: nothing was measured.
+ *   affected the quick check's unit parts may run only the tests a push can affect (affected-tests.mjs; record
  *            --scope affected). A floor counts only in a full run: an affected part reports its count and fails only on a
- *            failed test. Instead the summary (--sources <n>: the changed factory source files) fails when n > 0 and the
- *            affected parts together ran no test at all: the import graph found nothing, so nothing was measured.
+ *            failed test. (A part of such a run that was full by itself, scope full, is held to its floor.) Instead the
+ *            summary (--sources <n>: the changed factory source files) fails when n > 0 and all vitest parts together ran
+ *            no test at all: no link was found, so nothing was measured.
  *
  * Node built-ins only: the summary job installs nothing.
  *
  * Run:
  *   node scripts/factory/ci-report.mjs record --part <name> --kind <kind> --input <report or log> --exit-file <file>
- *        --out <dir> [--shard <n>/<m>] [--scope full|affected]
+ *        --out <dir> [--shard <n>/<m>] [--scope full|affected] [--log <the tool's output>]
  *   node scripts/factory/ci-report.mjs summary --check endCheck|quickCheck --results <dir> [--groups all|fast,pg,…]
  *        [--floor .github/factory-test-floor.json] [--sources <n>] [--note <text>]
  */
@@ -131,6 +135,25 @@ function fromExit(text) {
   return { failures }
 }
 
+/** A program that a signal ended: 128 + its number (134 abort: V8's "out of memory"; 137 killed: the machine's memory; 139; 143). */
+const ENDED_BY = { 134: 'it stopped itself', 137: 'the machine killed it', 139: 'it crashed', 143: 'it was told to stop' }
+
+/**
+ * A vitest run that ended without one red test to name: did the tool die, and was a test red until then? Null: the tool did its work.
+ * `text` is its report (JSON), `log` what it printed; a red test stands there as "× name", also when no report was written.
+ */
+function deathOf(exit, text, log) {
+  if (exit === null || exit === 0) return null
+  const said = plain(log ?? '')
+  const memory = /JavaScript heap out of memory|ERR_WORKER_OUT_OF_MEMORY|Cannot allocate memory|ENOMEM/.test(said)
+  const worker = /Worker (?:exited unexpectedly|forks emitted error|terminated)|\[vitest-pool\]/.test(said)
+  if (text !== undefined && !worker && !memory) return null
+  const red = [...said.matchAll(/^\s+× (.+?)(?:\s+\d+ms)?$/gm)].map((match) => match[1].trim())
+  const how = [ENDED_BY[exit], memory ? 'no memory was left' : worker ? 'one of its workers ended' : null].filter(Boolean).join(', ')
+  const until = log === undefined ? 'its output was not kept, so nobody can say whether a test was red' : red.length > 0 ? `${red.length} test(s) were red until then` : 'no test was red'
+  return { note: `THE TOOL DIED (exit ${exit}${how ? `: ${how}` : ''}); ${until}`, red }
+}
+
 function record(options) {
   const { part, kind, input, out } = options
   if (!PART.test(part ?? '')) throw new Error(`--part must be lower-case letters, digits and dashes, not ${JSON.stringify(part)}`)
@@ -147,8 +170,10 @@ function record(options) {
   const exit = readExit(options['exit-file'])
   const text = readText(input)
   let read = { vitest: fromVitest, golden: fromGolden, browser: fromBrowser, guards: fromGuards, exit: fromExit }[kind](text)
-  // `vitest --changed` with no related test exits 0 without writing a report: that is 0 tests, not a lost report.
+  // An affected run that reaches no test of the part (or none of the shard) exits 0 without a report: that is 0 tests, not a lost report.
   if (kind === 'vitest' && scope === 'affected' && exit === 0 && text === undefined) read = { passed: 0, failed: 0, skipped: 0, todo: 0, files: 0, failedFiles: 0 }
+  const death = kind === 'vitest' && (read.failures ?? []).length === 0 ? deathOf(exit, text, readText(options.log)) : null
+  if (death) read = { ...read, note: death.note, failures: death.red }
   const counted = kind !== 'exit'
   const passed = read.passed ?? 0
   const failed = read.failed ?? 0
@@ -167,6 +192,7 @@ function record(options) {
     ...(read.files !== undefined ? { files: read.files, failedFiles: read.failedFiles } : {}),
     failures: failures.slice(0, MAX_FAILURES),
     moreFailures: Math.max(0, failures.length - MAX_FAILURES),
+    ...(death ? { died: true, redBeforeDeath: options.log === undefined ? null : death.red.length } : {}),
     note: read.note ?? (exit === null ? 'the command did not run to its end (no exit code)' : null),
   }
   mkdirSync(out, { recursive: true })
@@ -238,7 +264,7 @@ function summary(options) {
     const counted = results.some((result) => result.ran !== null)
     const sum = (field) => (counted ? results.reduce((total, result) => total + (result[field] ?? 0), 0) : null)
     const affected = results.some((result) => result.scope === 'affected')
-    const row = { name, ran: sum('ran'), passed: sum('passed'), failed: sum('failed'), skipped: sum('skipped'), todo: sum('todo'), floor: spec?.min ?? null, affected }
+    const row = { name, ran: sum('ran'), passed: sum('passed'), failed: sum('failed'), skipped: sum('skipped'), todo: sum('todo'), floor: spec?.min ?? null, affected, tests: results.some((result) => result.kind === 'vitest') }
     const exits = results.map((result) => result.exit)
     if (exits.includes(null)) why.push('a command did not run to its end')
     const bad = exits.filter((exit) => exit !== null && exit !== 0)
@@ -258,20 +284,29 @@ function summary(options) {
     if (!row.ok) problems.push(`${name}: ${row.why}`)
   }
   for (const line of unreadable) problems.push(`unreadable result ${line}`)
+  const dead = [...byPart.values()].flat().filter((result) => result.died)
   // The affected run's one count rule: changed factory sources, yet not one related unit test ran anywhere.
   const affectedRows = rows.filter((row) => row.affected)
   const sources = Number(options.sources ?? 0)
   let zero = null
   if (affectedRows.length > 0) {
-    const ran = affectedRows.reduce((total, row) => total + (row.ran ?? 0), 0)
-    zero = { ran, parts: affectedRows.length, sources }
-    if (sources > 0 && ran === 0) problems.push(`affected unit tests: ${sources} factory source file(s) changed, yet the ${affectedRows.length} affected part(s) ran no test at all (the import graph found nothing: could not measure)`)
+    // With the parts that ran in full: a central change reaches the web's tests by the hundred and the domain's perhaps not at all.
+    const testRows = rows.filter((row) => row.tests)
+    const ran = testRows.reduce((total, row) => total + (row.ran ?? 0), 0)
+    zero = { ran, parts: testRows.length, whole: testRows.filter((row) => !row.affected).map((row) => row.name), sources }
+    if (sources > 0 && ran === 0 && dead.length === 0) problems.push(`affected unit tests: ${sources} factory source file(s) changed, yet the ${testRows.length} part(s) ran no test at all (no link was found: could not measure)`)
   }
 
   const lines = []
   lines.push(`### Factory ${checkName === 'quickCheck' ? 'quick check' : 'end check'} — ${rows.filter((row) => row.ok).length} of ${rows.length} parts green (groups: ${groups.join(', ')})`)
   if (options.note) lines.push('', options.note)
-  if (zero) lines.push('', `Affected unit run: ${zero.ran} test(s) ran in ${zero.parts} part(s) for ${zero.sources} changed factory source file(s); floors apply to a full run only${zero.sources > 0 && zero.ran === 0 ? ' — **FAIL: no related test ran**' : ''}.`)
+  if (dead.length > 0) {
+    const names = dead.map((result) => `${result.part}${result.shard ? ` ${result.shard.n}/${result.shard.m}` : ''}`).join(', ')
+    const red = dead.reduce((total, result) => total + (result.redBeforeDeath ?? 0), 0) + rows.reduce((total, row) => total + (row.failed ?? 0), 0)
+    const unknown = dead.some((result) => result.redBeforeDeath === null)
+    lines.push('', `**The tool died in ${dead.length} job(s): ${names}. ${red > 0 ? `${red} test(s) were red.` : unknown ? 'Whether a test was red there, nobody can say.' : 'No test was red.'} The check stays red: what these jobs should have run is not measured.**`)
+  }
+  if (zero) lines.push('', `Affected unit run: ${zero.ran} test(s) ran in ${zero.parts} part(s) for ${zero.sources} changed factory source file(s); ${zero.whole.length > 0 ? `run in full, because the change is central: ${zero.whole.join(', ')}; ` : ''}floors apply to a full run only${zero.sources > 0 && zero.ran === 0 && dead.length === 0 ? ' — **FAIL: no related test ran**' : ''}.`)
   lines.push('')
   lines.push('| Part | Result | Ran | Passed | Failed | Skipped | Todo | Floor | Why |')
   lines.push('|---|---|---:|---:|---:|---:|---:|---:|---|')
