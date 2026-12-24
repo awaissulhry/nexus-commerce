@@ -126,6 +126,8 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
   )
 }
 const NONE: readonly CallForMe[] = []
+/** The windows that were on top once: one of them on top again comes back from under another. */
+const STOOD = new WeakSet<HTMLElement>()
 
 /** A screen as low as a small phone (the same height as in ./calls-over.css): a window has no room for its words under a whole card. */
 const LOW_SCREEN = '(max-height: 660px)'
@@ -163,13 +165,15 @@ function InWindow({ came, host, first, shows, children }: { readonly came: strin
   const card = useRef<HTMLDivElement>(null)
   // Where the inside of the window stands before this draw, and after it.
   const stood = placeOf(host)
-  // A window that opened under a call that was there before begins at its first word. It may also be the one that lay under a window that closed just
-  // now, and the finger that closed that one may press again: with a card in it, it takes no press for a moment.
+  // A window that opened under a call that was there before begins at its first word, and is ready at once: a person hurt waits for nothing. One that lay
+  // under another window comes back under the finger that closed that one, with a card in it that was not there: it takes no press for a moment.
   const opened = useRef<HTMLElement | null>(null)
   const isNew = opened.current !== host
+  const isBack = isNew && STOOD.has(host)
   useLayoutEffect(() => {
-    if (isNew ? shows : Math.abs(putBack(host, stood)) > 4) restInside()
+    if (isNew ? isBack && shows : Math.abs(putBack(host, stood)) > 4) restInside()
     opened.current = host
+    STOOD.add(host)
   })
   // A card came, went, or got small: the finger was on its way to what stood there before.
   const height = useRef(0)

@@ -1,4 +1,4 @@
-import { SAME_PLACE } from './same-place'
+import { FREE, SAME_PLACE } from './same-place'
 import { topWindow } from './calls-over'
 
 /**
@@ -9,7 +9,8 @@ import { topWindow } from './calls-over'
  *   ask    a window in which something was typed or picked, or that came filled in: the ground and Escape ask first (./LeaveAsk.tsx). Its × and
  *          its own buttons say what is meant
  *
- * And when a card moved what stands in the window all the same (./keep-place.ts), a press in that moment takes nothing.
+ * And when a card moved what stands in the window all the same (./keep-place.ts), a press in that moment takes nothing; but the red button for a person
+ * who is hurt and the number to call always do.
  *
  * One listener for the whole floor (LeaveAsk, in FloorApp), before the window's own.
  */
@@ -86,7 +87,7 @@ export function guardGround(ask: (close: () => void) => void, target: Window = w
       target.setTimeout(() => cross?.removeAttribute(SHOWN), SHOWN_MS)
       return
     }
-    if (Date.now() < insideUntil && windowOf(element) && (event as MouseEvent).detail > 0) return stop(event)
+    if (Date.now() < insideUntil && windowOf(element) && !element.closest(FREE) && (event as MouseEvent).detail > 0) return stop(event)
     if (element.closest(PICKS)) onWork(event)
   }
   const onKey = (event: KeyboardEvent) => {

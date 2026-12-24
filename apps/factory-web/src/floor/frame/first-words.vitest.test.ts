@@ -13,8 +13,8 @@ describe('what a window says first', () => {
     expect([readsFirst(inside(true)), readsFirst(inside(true, 40)), readsFirst(inside(false)), readsFirst(inside(true, 0, true))]).toEqual([true, false, false, false])
     expect(readFileSync(new URL('./keep-place.ts', import.meta.url), 'utf8')).toContain('canScroll: readsFirst(inside) ? 0 :')
   })
-  it('a window that opens under a call, or comes back under it, begins at its first word and takes no press for a moment; so does one whose inside moved', () => {
-    expect(here).toMatch(/const isNew = opened\.current !== host\s+useLayoutEffect\(\(\) => \{\s+if \(isNew \? shows : Math\.abs\(putBack\(host, stood\)\) > 4\) restInside\(\)\s+opened\.current = host/)
+  it('a window that opens under a call begins at its first word and is ready at once; one that comes back from under another, or whose inside moved, takes no press for a moment', () => {
+    expect(here).toMatch(/const isNew = opened\.current !== host\s+const isBack = isNew && STOOD\.has\(host\)\s+useLayoutEffect\(\(\) => \{\s+if \(isNew \? isBack && shows : Math\.abs\(putBack\(host, stood\)\) > 4\) restInside\(\)\s+opened\.current = host\s+STOOD\.add\(host\)/)
   })
   it('on a low screen a call is one line in every window until it is tapped, never the card of a person who is hurt', () => {
     expect(here).toContain('if (inWindow && (pin || (low && !shown.some((call) => call.hurt)))) {')

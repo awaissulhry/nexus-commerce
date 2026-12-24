@@ -18,7 +18,8 @@ export const SAME_PLACE = Object.freeze({ bounceMs: 700, nearPx: 48, /** A secon
 /** Where acts are done. */
 export const HOLDS = '.nds-floor-frame-actions, .fw-bk-dock, .fw-bk-undo, .fw-floor-dialog-actions, .fw-calls'
 const ACT = 'button, a[href], [role="button"], [role="switch"]'
-const FREE = 'a[href^="tel:"], [data-hurt-button]'
+/** Never held, here and in a window whose inside moved (./window-ground.ts): the number to call, and the red button for a person who is hurt. */
+export const FREE = 'a[href^="tel:"], [data-hurt-button]'
 
 export interface Press {
   /** Where the finger was. */
