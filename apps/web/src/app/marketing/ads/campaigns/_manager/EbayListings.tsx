@@ -133,26 +133,26 @@ function useColumns(shut: ReadonlySet<string>, phone: boolean, sort: { sort: str
       return attrs(h('span', 'am-tree', many ? null : thumb(l.imageUrl), words), { 'data-depth': many ? '1' : '0' })
     }
     return [
-      col('name', 'Product and its listings', 330, (r) => `${r.name}|${r.kind === 'listing-group' && closed.current.has(r.key) ? 1 : 0}`, name, { flex: true, sort: 'name' }),
+      col('name', 'Product and its listings', 300, (r) => `${r.name}|${r.kind === 'listing-group' && closed.current.has(r.key) ? 1 : 0}`, name, { flex: true, sort: 'name' }),
       col('match', 'Product', 108, (r) => (r.kind === 'listing' ? (r.listing.matched ? 1 : 0) : null), (r) => (r.kind !== 'listing' ? null : r.listing.matched ? tag('positive', 'Matched') : small('Match…', 'match', `Match ${r.name}`)), { hide: !unmatched }),
-      col('runs', 'Runs in', 200, (r) => (r.kind === 'listing' ? r.listing.runs.map((x) => x.name + x.hidden).join() : null), (r) => {
+      col('runs', 'Runs in', 180, (r) => (r.kind === 'listing' ? r.listing.runs.map((x) => x.name + x.hidden).join() : null), (r) => {
         if (r.kind === 'listing-group') return small('Which one wins?', 'wins', `Which listing of ${r.name} wins?`, true)
         if (r.kind !== 'listing') return null
         const runs = r.listing.runs; if (!runs.length) return small('Promote…', 'promote', `Promote ${r.name}`, true)
         const first = link(`/marketing/ads/ebay/campaigns/${runs[0]!.id}`, runs[0]!.name, 'am-name am-small'), more = runs.length > 1 ? attrs(h('span', 'am-small am-sub', `+${runs.length - 1}`), { title: runs.map((x) => x.name).join('\n') }) : null
         return h('span', 'am-lv', first, more, runs.some((x) => x.hidden) ? tag('warning', 'Hidden', 'eBay hides the ad: no stock') : null)
       }),
-      col('rate', 'Rate', 92, (r) => (r.kind === 'listing' ? generalRate(r.listing) : r.kind === 'listing-group' ? r.group.listings.map(generalRate).join() : null), (r) => {
+      col('rate', 'Rate', 84, (r) => (r.kind === 'listing' ? generalRate(r.listing) : r.kind === 'listing-group' ? r.group.listings.map(generalRate).join() : null), (r) => {
         if (r.kind === 'listing-group') { const xs = r.group.listings.map(generalRate).filter((x): x is number => x != null); return xs.length ? muted(Math.min(...xs) === Math.max(...xs) ? percent(xs[0], 1) : `${percent(Math.min(...xs), 1)} to ${percent(Math.max(...xs), 1)}`) : null }
         if (r.kind !== 'listing') return null
         const rate = generalRate(r.listing); if (rate == null) return muted(DASH, r.listing.runs.length ? 'It pays for clicks, or eBay sets the rate for the whole campaign' : 'No ad')
         const over = r.listing.losesOver != null && rate > r.listing.losesOver
         return button('am-edit', 'rate', `Rate of ${r.name}: ${percent(rate, 1)}. Change`, icon('pen', 'pen'), over ? twoLines(h('b', 'am-num am-over', percent(rate, 1)), 'loses money') : h('b', 'am-num', percent(rate, 1)))
       }, { right: true }),
-      col('be', 'Loses over', 104, (r) => (r.kind === 'listing' ? `${r.listing.losesOver}${r.listing.hasCost}` : null), (r) => { if (r.kind !== 'listing') return null; const l = r.listing; return !l.matched ? muted(DASH, 'Match the listing first') : l.losesOver == null ? small(l.hasCost ? 'Not known' : 'Add cost…', 'cost', `Cost of ${r.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOver, 0)}. Change its cost`, percent(l.losesOver, 0)) }, { right: true, hint: 'The ads may take this part of a sale before it loses money' }),
-      col('price', 'Price', 86, (r) => (r.kind === 'listing' ? r.listing.priceCents : null), (r) => (r.kind === 'listing' ? h('span', 'am-num', money(r.listing.priceCents, r.listing.currency)) : null), { right: true }),
+      col('be', 'Loses over', 100, (r) => (r.kind === 'listing' ? `${r.listing.losesOver}${r.listing.hasCost}` : null), (r) => { if (r.kind !== 'listing') return null; const l = r.listing; return !l.matched ? muted(DASH, 'Match the listing first') : l.losesOver == null ? small(l.hasCost ? 'Not known' : 'Add cost…', 'cost', `Cost of ${r.name}`) : button('am-link am-num', 'cost', `Loses money over ${percent(l.losesOver, 0)}. Change its cost`, percent(l.losesOver, 0)) }, { right: true, hint: 'The ads may take this part of a sale before it loses money' }),
+      col('price', 'Price', 80, (r) => (r.kind === 'listing' ? r.listing.priceCents : null), (r) => (r.kind === 'listing' ? h('span', 'am-num', money(r.listing.priceCents, r.listing.currency)) : null), { right: true }),
       col('stock', 'Stock', 78, (r) => (r.kind === 'listing' ? r.listing.stock : null), (r) => (r.kind !== 'listing' ? null : r.listing.stock == null ? muted(DASH) : r.listing.stock === 0 ? tag('warning', 'None') : h('span', 'am-num', count(r.listing.stock))), { right: true, hide: true }),
-      n('views', 'Views', 90, (l) => l.views, (v) => count(v), 'views'), n('clicks', 'Clicks', 78, (l) => l.clicks, (v) => count(v), 'clicks'), n('orders', 'Orders', 78, (l) => l.orders, (v) => count(v), 'orders'), n('spend', 'Ad fees', 100, (l) => l.feesCents, (v, c) => money(v, c), 'spendCents'), n('sales', 'Sales', 96, (l) => l.salesCents, (v, c) => money(v, c, true), 'salesCents'),
+      n('views', 'Views', 82, (l) => l.views, (v) => count(v), 'views'), n('clicks', 'Clicks', 72, (l) => l.clicks, (v) => count(v), 'clicks'), n('orders', 'Orders', 74, (l) => l.orders, (v) => count(v), 'orders'), n('spend', 'Ad fees', 100, (l) => l.feesCents, (v, c) => money(v, c), 'spendCents'), n('sales', 'Sales', 88, (l) => l.salesCents, (v, c) => money(v, c, true), 'salesCents'),
       col('acos', 'ACoS', 78, (r) => (r.kind === 'listing' ? r.listing.acos : r.kind === 'total' ? r.numbers.acos : null), (r) => { const v = r.kind === 'listing' ? (r.listing.salesCents ? (r.listing.feesCents / r.listing.salesCents) * 100 : null) : r.kind === 'total' ? r.numbers.acos : undefined; return v === undefined ? null : v == null ? muted('No sale') : h('span', 'am-num', percent(v)) }, { right: true, hide: true }),
       col('actions', '', 56, (r) => (r.kind === 'total' ? null : r.key), (r) => { if (r.kind === 'total' || r.kind === 'listing-more') return null; const el = stamp('more'); return attrs(el, { 'data-act': 'menu', 'aria-label': `More for ${r.name}`, 'aria-haspopup': 'menu' }) }, { pin: 'right' }),
     ]

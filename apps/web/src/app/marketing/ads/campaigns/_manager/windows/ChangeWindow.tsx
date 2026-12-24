@@ -122,7 +122,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged }: ChangeProps 
   const back = now.every((k) => ['budget', 'places'].includes(k)) && !eb ? 'A budget and a place can go back for 7 days.' : ''
   const put = <T,>(set: (x: T) => void, k: Kind) => (x: T) => { set(x); touch(k) }
   const labelOf = (k: Kind) => (k === 'onoff' && eb ? 'On, pause, end' : WHATS.find((w) => w.id === k)!.label)
-  const yes = danger ? (eb ? 'End for ever' : 'Archive for ever') : now.length > 1 ? `Save ${now.length} kinds of changes` : one ? 'Save' : `Save ${moved}`
+  const yes = danger ? (eb ? 'End for ever' : 'Archive for ever') : now.length > 1 ? `Save ${now.length} kinds of changes${one ? '' : ` for ${moved}`}` : one ? 'Save' : `Save ${moved}`
   const wait = eb ? 'eBay gets it at once.' : stops ? 'A stop goes at once.' : toShop ? `It waits ${WAIT_MINUTES} minutes before it goes, so you can stop it.` : 'It stays in Nexus.'
 
   return (

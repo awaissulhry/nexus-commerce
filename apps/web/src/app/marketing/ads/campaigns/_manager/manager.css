@@ -301,7 +301,8 @@
 
 .am-look-cell { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .am-look-cell .gads-status, .am-look-cell .mads-status { display: flex; flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 1px; line-height: 1.15; }
-.am-name.am-namebtn { color: var(--nds-text-link); }
+.am-look-cell .am-two .am-name { justify-content: flex-start; max-width: 100%; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); }
+.am-lv > .nds-tag { flex: none; }
 
 /* — windows — */
 .am-list-dots { display: flex; flex-direction: column; gap: var(--nds-space-6); padding-left: var(--nds-space-18); list-style: disc; font-size: var(--nds-font-size-base); }
