@@ -39,6 +39,7 @@
 .ads-b-said[data-bad='true'] b { color: var(--nds-text-strong); }
 /* — one line of news above a list — */
 .ads-b-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); font-size: var(--nds-font-size-sm-plus); }
+.ads-b-news { margin-bottom: var(--nds-space-14); }
 .ads-b-line[data-tone='success'] { border-color: var(--nds-success); }
 .ads-b-line[data-tone='warning'] { border-color: var(--nds-warning); }
 /* — one rule — */

@@ -49,6 +49,8 @@ export interface KeywordWindowProps {
   ask: AskLine | null; ruleOf: (id: string) => BidRuleRow | null; onAsks: (rule: string) => void
   /** Counts the saves: what is read here is read again. */
   version: number
+  /** What was just saved here, with the way back. */
+  news?: ReactNode
   onClose: () => void; returnFocusTo?: () => HTMLElement | null
 }
 
@@ -63,6 +65,7 @@ export function KeywordWindow(p: KeywordWindowProps) {
     <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={r.text} subtitle={`${matchWord(r.match)}, ${r.campaign.name}`} meta={<WhoSets inline row={r} />} nav={p.nav} activeTab={p.tab} onTabChange={(t) => p.onTab(t as KeywordTab)}
       tabs={[{ id: 'why', label: 'Why this bid' }, { id: 'history', label: 'History' }, { id: 'whatif', label: 'What if' }, { id: 'goal', label: 'Goal' }]}
       footer={p.tab === 'goal' && r.auto !== 'NONE' ? <><span className="ads-sub">{changes.length ? `${changes.length} not saved` : 'Empty = the goal of the campaign'}</span><span className="ads-grow" /><Button variant="primary" heldReason={held ?? (bad ? 'Look at the red words first' : changes.length ? null : 'Nothing changed')} onClick={() => p.tasks.ask({ kind: 'goal', row: r, values })}>Look and save…</Button></> : undefined}>
+      {p.news && <div className="ads-b-news">{p.news}</div>}
       <div className="ads-b-detail">
         <Facts {...p} row={r} />
         <section>

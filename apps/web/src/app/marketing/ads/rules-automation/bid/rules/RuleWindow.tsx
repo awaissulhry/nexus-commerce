@@ -4,7 +4,7 @@
  * One rule in one window: What it does · Waiting · Try it · History · Did it help? Nothing here writes: a new mode, a new
  * place, archive and take back go through `useRuleTasks`, a yes or no through the questions' own footer.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, ExternalLink, Pencil, RotateCw, ShieldAlert, ShieldCheck, Undo2 } from 'lucide-react'
 import { Banner, Card, KeyValue, MetricStrip, PerformanceGraph, SummaryTable, type Metric } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
@@ -41,6 +41,8 @@ export interface RuleWindowProps {
   w: Waiting; tasks: RuleTasks
   /** Why the mode, the place, archive · a yes or a take-back cannot be used, or null. */
   held: string | null; decideHeld: string | null
+  /** What was just saved here, with the way back. */
+  news?: ReactNode
   onChanged: () => void; onClose: () => void; returnFocusTo?: () => HTMLElement | null
   /** Said once after the maker saved it. */
   saved: SavedKind | null; onSavedSeen: () => void
@@ -69,6 +71,7 @@ export function RuleWindow(p: RuleWindowProps) {
       tabs={[{ id: 'what', label: 'What it does' }, { id: 'waiting', label: 'Waiting', count: (lines ? lines.length : r.waiting) || undefined }, { id: 'try', label: 'Try it' }, { id: 'history', label: 'History' }, { id: 'help', label: 'Did it help?' }]}
       footer={tab === 'waiting' && (lines?.length || a.decided) ? <AskFoot shown={lines ?? []} a={a} held={p.decideHeld} onClose={p.onClose} />
         : tab === 'what' && !r.archived ? <>{ebay ? <Button asChild><AdsLink href={EBAY_RULES}><ExternalLink size={13} aria-hidden /> All eBay rules</AdsLink></Button> : <Button variant="danger-outline" heldReason={p.held} onClick={() => p.tasks.askArchive([r])}><Archive size={13} aria-hidden /> Archive…</Button>}<span className="ads-grow" />{n > 0 && <span className="ads-sub">Not saved</span>}<Button variant="primary" heldReason={why} onClick={look}>Look and save…</Button></> : undefined}>
+      {p.news && <div className="ads-b-news">{p.news}</div>}
       {tab === 'what' && <What {...p} stored={stored.data?.rule ?? null} storedError={stored.error} again={() => void stored.again()} mode={mode ?? r.mode.set} onMode={setMode} acts={acts} own={own} ebay={ebay}
         where={was && options.data && stored.data ? <RuleWhere rule={r} draft={where ?? was} picked={pickedIn(stored.data.rule)} options={options.data} held={p.held ?? (r.archived ? 'Bring the rule back first' : null)} changeHref={makerHref('bid', { ruleId: r.id })} onDraft={setWhere} />
           : ebay ? null : <Card header="Where it may act" headingLevel={3}>{options.error ? <NotRead what="The lists of campaigns" onRetry={() => void options.again()}>The rule works as before. <Refs row={r} set="scope" /></NotRead> : <Skeleton height={60} />}</Card>}

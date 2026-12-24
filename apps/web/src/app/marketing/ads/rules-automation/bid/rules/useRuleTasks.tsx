@@ -19,7 +19,7 @@ import { archiveWords, brainAskWords, brainPickChange, changeFromTo, fieldWord, 
 import { brainStopView, startBody, startCodeWords, startConfirmWords, startingHeld, startNotice, stopBody, stopConfirmWords, stopNotice, type BrainStop, type BrainStopAction, type StopNotice } from './brainStop'
 import { isEbay } from './ebayRules'
 import { EndWindow, nameOf, type Ending } from './EndWindow'
-import { archiveRule, askBrainKill, askEnrollment, decideBrainRequest, fetchUndoPreview, restoreRule, saveEbayMode, saveMode, unarchiveRule, undoChange, saveScope, type BrainAsk, type Outcome, type ScopeValue } from './ruleApi'
+import { archiveRule, askBrainKill, backToMode, askEnrollment, decideBrainRequest, fetchUndoPreview, restoreRule, saveEbayMode, saveMode, unarchiveRule, undoChange, saveScope, withdrawApproval, type BrainAsk, type Outcome, type ScopeValue } from './ruleApi'
 import { modeConflicts, modeReviewChanges, type ModeDraft } from './ruleChanges'
 
 export interface Said { tone: 'success' | 'warning'; words: string; back?: () => Promise<{ tone: 'success' | 'warning'; words: string }> }
@@ -117,7 +117,7 @@ export function useRuleTasks({ market, byId, freshRules, after, onSaid, clearDra
       await finish(results, where ? `“${where.name}” is saved.` : ids.length === 1 ? `“${byId.get(ids[0]!)?.name ?? 'The rule'}” is on ${MODE_WORD[review.draft[ids[0]!]!]}.` : `${ids.length} rules have a new mode.`, async () => {
         const r: Record<string, ReviewResult> = {}
         if (where && placed?.ok) { const back = say(await saveScope(where.id, where.was), 'As before'); for (const l of where.lines) r[l.id] = back }
-        for (const id of ids) r[id] = say(await writeMode(id, was[id]!), `Back on ${MODE_WORD[was[id]!]}`)
+        for (const id of ids) r[id] = say(isEbay({ id }) ? await saveEbayMode(id, was[id]!) : await backToMode(id, was[id]!, review.draft[id]!), `Back on ${MODE_WORD[was[id]!]}`)
         return r
       })
     } else if (review.kind === 'back') {
@@ -130,10 +130,11 @@ export function useRuleTasks({ market, byId, freshRules, after, onSaid, clearDra
     } else {
       const { pick } = review, out = await askEnrollment(pick.id, pick.to === 'AUTO' ? 'live' : 'shadow')
       if (out.ok && !out.body.approve?.ok && out.body.needsCode) { setState({ phase: 'ready' }); setCode({ approvalId: out.body.approvalId, busy: false, error: null }); return }
-      await brainDone(pick, await answered(out))
+      await brainDone(pick, await answered(out), out.ok ? out.body.approvalId : null)
     }
   }
-  const brainDone = (pick: BrainPick, r: ReviewResult) => finish({ [pick.id]: r }, `The Brain is on ${MODE_WORD[pick.to]} in “${pick.name}”.`, r.ok ? async () => ({ [pick.id]: await answered(await askEnrollment(pick.id, pick.from === 'AUTO' ? 'live' : 'shadow')) }) : null)
+  // It runs 20 seconds after the press: until then the way back stops it, after that the step of before is asked again.
+  const brainDone = (pick: BrainPick, r: ReviewResult, asked: string | null) => finish({ [pick.id]: r }, `In 20 seconds the Brain is on ${MODE_WORD[pick.to]} in “${pick.name}”.`, r.ok ? async () => (asked && await withdrawApproval(asked) ? { [pick.id]: { ok: true, words: 'Taken back' } } : { [pick.id]: await answered(await askEnrollment(pick.id, pick.from === 'AUTO' ? 'live' : 'shadow')) }) : null)
 
   const undoNow = async () => {
     if (!back || undoing) return
@@ -223,7 +224,7 @@ export function useRuleTasks({ market, byId, freshRules, after, onSaid, clearDra
         setCode({ ...code, busy: true, error: null })
         const out = await decideBrainRequest(code.approvalId, 'approve', c)
         if (!out.ok) { setCode({ ...code, busy: false, error: out.words }); return }
-        setCode(null); await brainDone(review.pick, { ok: true, words: brainAskWords(out) })
+        setCode(null); await brainDone(review.pick, { ok: true, words: brainAskWords(out) }, code.approvalId)
       })()} onClose={() => void leaveCode(code.approvalId, () => setCode(null))} />}
   </>
 

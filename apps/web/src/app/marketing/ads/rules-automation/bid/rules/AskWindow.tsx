@@ -29,11 +29,11 @@ export function AskBody({ label, w, lines, a, nothing }: { label: string; w: Wai
   )
 }
 
-export function AskWindow({ rules, w, tab, onTab, held, onAuto, onChanged, onClose }: {
+export function AskWindow({ rules, w, tab, onTab, held, onAuto, news, onChanged, onClose }: {
   rules: readonly BidRuleRow[]; w: Waiting; tab: string; onTab: (t: string) => void; held: string | null
   /** "Always do this alone": the rule goes to Auto, with a look before it is saved. */
   onAuto: (r: BidRuleRow) => void
-  onChanged: () => void; onClose: () => void
+  news?: React.ReactNode; onChanged: () => void; onClose: () => void
 }) {
   const lines = useMemo(() => w.lines ?? [], [w.lines]), a = useAsks(w.lines, onChanged)
   // A rule keeps its tab after its last question is answered. Opened from a link, the window is there before the rules are read.
@@ -45,6 +45,7 @@ export function AskWindow({ rules, w, tab, onTab, held, onAuto, onChanged, onClo
     <DetailModal open onClose={onClose} title={n === 1 ? '1 bid change waits for you' : `${n} bid changes wait for you`} subtitle="Take a tick away where you do not agree, or write your own number. A no changes nothing at the shop." activeTab={at} onTabChange={(t) => { a.clear(); onTab(t) }}
       tabs={[{ id: 'all', label: 'All', count: w.lines ? lines.length : undefined }, ...groups.map((g) => ({ id: g.id, label: g.name, count: w.lines ? lines.filter((l) => l.group === g.id).length : g.waiting }))]}
       footer={lines.length || a.decided ? <AskFoot shown={shown} a={a} held={held} onClose={onClose} more={rule && <Button heldReason={auto} onClick={() => onAuto(rule)}><Zap size={13} aria-hidden /> Always do this alone…</Button>} /> : undefined}>
+      {news && <div className="ads-b-news">{news}</div>}
       <AskBody label="Bid changes that wait" w={w} lines={shown} a={a} nothing="Nothing waits here. New questions come with the next check of a rule." />
     </DetailModal>
   )

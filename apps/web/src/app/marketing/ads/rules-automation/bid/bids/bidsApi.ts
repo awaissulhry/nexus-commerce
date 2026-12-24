@@ -211,11 +211,12 @@ export async function sendEbayBids(list: ReadonlyArray<{ row: BidGridRow; bidCen
   return out
 }
 
-/** One goal setting through the brain's control route (approved in the same click). Never throws. */
-export async function saveGoalSetting(body: GoalBody): Promise<{ ok: boolean; words: string; warnings: string[] }> {
+/** One goal setting through the brain's control route (approved in the same click; it runs 20 seconds later: `approvalId` stops it until then). Never throws. */
+export async function saveGoalSetting(body: GoalBody): Promise<{ ok: boolean; words: string; warnings: string[]; approvalId?: string }> {
   try {
     const { response, body: answer } = await sendCommand(commandKeyFor(`brain-control:${body.ref}:${body.key}`), `${getBackendUrl()}/api/advertising/automation/brain/control`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    return goalResult(response.status, answer)
+    const approvalId = (answer as { approvalId?: unknown } | null)?.approvalId
+    return { ...goalResult(response.status, answer), ...(typeof approvalId === 'string' ? { approvalId } : {}) }
   } catch (e) {
     return { ok: false, words: e instanceof Error ? e.message : 'No answer from the server.', warnings: [] }
   }

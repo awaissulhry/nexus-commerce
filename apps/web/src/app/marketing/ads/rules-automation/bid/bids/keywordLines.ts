@@ -10,7 +10,8 @@ export const SETTER: Readonly<Record<OwnerKind, string>> = { ...OWNER_WORD, ENGI
 export const setterName = (row: Pick<BidGridRow, 'owner'>): string | null => {
   const o = row.owner
   if (o.kind === 'NONE' || o.kind === 'PERSON') return null
-  const name = o.kind === 'BRAIN' || o.kind === 'ENGINE' ? o.name?.trim() ?? '' : writerName(o)
+  if (o.kind === 'BRAIN') return /stopped/i.test(o.name ?? '') ? 'Stopped' : null
+  const name = o.kind === 'ENGINE' ? o.name?.trim() ?? '' : writerName(o)
   return name && name !== SETTER[o.kind] ? name : null
 }
 

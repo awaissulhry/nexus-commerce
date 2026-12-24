@@ -39,7 +39,9 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
       res = await fetch(api(path), init)
       j = await res.json().catch(() => null)
     }
-    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !('reversed' in (j as object)))) return { ok: false, words: refusalWords(res.status, j) }
+    // `ok: false` beside an answer per line means "not all of them": the lines say which, and why.
+    const perLine = !!j && typeof j === 'object' && ('reversed' in j || Array.isArray((j as { results?: unknown }).results))
+    if (!res.ok || (j && typeof j === 'object' && (j as { ok?: unknown }).ok === false && !perLine)) return { ok: false, words: refusalWords(res.status, j) }
     return { ok: true, body: j }
   } catch (e) {
     return { ok: false, words: `No answer: ${(e as Error).message}` }
@@ -133,6 +135,19 @@ export async function decideBrainRequest(approvalId: string, decision: 'approve'
   return { ok: true, ...(body?.executeAfter ? { executeAfter: body.executeAfter } : {}) }
 }
 
+/**
+ * Take back what the Brain was told a moment ago: an approved request runs only after its 20 seconds. True: it was stopped
+ * and nothing is left waiting. False: it ran already, so the value of before has to be set again.
+ */
+export async function withdrawApproval(approvalId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${getBackendUrl()}/api/agent/fleet/approvals/${encodeURIComponent(approvalId)}/undo`, { method: 'POST', headers: JSON_HEADERS, body: '{}', cache: 'no-store' })
+    const j = await res.json().catch(() => null) as { ok?: boolean } | null
+    if (!res.ok || j?.ok === false) return false
+    return (await decideBrainRequest(approvalId, 'reject')).ok
+  } catch { return false }
+}
+
 export interface UndoPreview { found: boolean; eligible: boolean; reason?: string; groupedWith?: number }
 export async function fetchUndoPreview(changeId: string): Promise<UndoPreview> {
   return readJson(await fetch(api(`/changes/${encodeURIComponent(changeId)}/undo-preview`), { cache: 'no-store' }))
@@ -210,12 +225,24 @@ export async function saveMode(id: string, next: BidMode): Promise<Outcome> {
 export const archiveRule = (id: string) => send(`/bid-rules/${encodeURIComponent(id)}/archive`, 'POST', {})
 export const unarchiveRule = (id: string) => send(`/bid-rules/${encodeURIComponent(id)}/unarchive`, 'POST', {})
 
+/**
+ * Back to the mode of before. The server opens Auto only to a rule that runs, so from Off the way leads over Ask me; when
+ * Auto stays closed, the rule asks you, and the answer says so.
+ */
+export async function backToMode(id: string, was: BidMode, now: BidMode): Promise<Outcome> {
+  if (was !== 'AUTO' || now !== 'OFF') return saveMode(id, was)
+  const on = await saveMode(id, 'ASK')
+  if (!on.ok) return on
+  const auto = await saveMode(id, 'AUTO')
+  return auto.ok ? auto : { ok: false, words: `It is on Ask me now, not on Auto: ${auto.words}` }
+}
+
 /** Restore = unarchive (back at Off) and, when it had another mode, that mode again. */
 export async function restoreRule(id: string, mode: BidMode): Promise<Outcome> {
   const out = await unarchiveRule(id)
   if (!out.ok || mode === 'OFF') return out
-  const level = await saveMode(id, mode)
-  return level.ok ? level : { ok: false, words: `Restored at Off: ${level.words}` }
+  const level = await backToMode(id, mode, 'OFF')
+  return level.ok || mode === 'AUTO' ? level : { ok: false, words: `It is back, on Off: ${level.words}` }
 }
 
 /** POST /changes/:id/undo — the server re-checks the window, whether it already went and whether it reached Amazon. */

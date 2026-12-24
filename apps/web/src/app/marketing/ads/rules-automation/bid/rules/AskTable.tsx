@@ -15,7 +15,7 @@ import { currencySymbol } from '../_shared/format'
 import { BRAIN_MEANS, bidOf, boxProblem, boxText, countAsks, isOwn, means, type AskCount, type AskLine } from './asks'
 import { askUndoSupported, decideAsks, decideEbay, takeBackEbay, undoAsks } from './ruleApi'
 
-export interface Decided { yes: boolean; results: Record<string, { ok: boolean; words: string }>; lines: AskLine[] }
+export interface Decided { yes: boolean; /** What went was taken back. */ back?: boolean; results: Record<string, { ok: boolean; words: string }>; lines: AskLine[] }
 export interface Asks {
   yes: ReadonlySet<string>; flip: (ids: readonly string[], on: boolean) => void
   text: Readonly<Record<string, string>>; write: (id: string, t: string) => void
@@ -61,7 +61,7 @@ export function useAsks(lines: readonly AskLine[] | null, after: () => void): As
       const ids = good.filter((l) => !l.ebay).map((l) => l.id), out = await decideAsks(ids.map((id) => ({ id, kind: 'restore' as const })))
       for (const id of ids) { const r = out.ok ? out.results.find((x) => x.id === id) : null; next[id] = r?.ok ? { ok: true, words: 'It waits again' } : { ok: false, words: out.ok ? r?.error ?? 'Not taken back' : out.words } }
     }
-    setDecided({ ...decided, results: next }); setUndoable(false); setBusy(null); tell(decided.yes)
+    setDecided({ ...decided, back: true, results: next }); setUndoable(false); setBusy(null); tell(decided.yes)
   }
   return { yes, flip, text, write, count: (shown) => countAsks(shown, yes, text), decided, busy, decide, back: undoable ? back : null, clear: () => { setDecided(null); setUndoable(false) } }
 }
@@ -85,7 +85,7 @@ export function AskTable({ label, lines, a }: { label: string; lines: readonly A
           l.now,
           l.own && !done ? <span key="x" className="ads-b-new"><Input size="sm" inputMode="decimal" prefix={currencySymbol(l.currency)} value={boxText(l, a.text)} aria-invalid={!!bad || undefined} title={bad ?? undefined} onChange={(e) => a.write(l.id, e.target.value)} aria-label={`New bid of ${l.name}, you may change it`} />{bad ? <em data-bad>{bad}</em> : isOwn(l, a.text) && <em>Nexus: {l.next}</em>}</span>
             : <b key="x">{isOwn(l, a.text) && done?.yes ? `${currencySymbol(l.currency)}${(bidOf(l, a.text)! / 100).toFixed(2)}` : l.next}</b>,
-          done ? r ? <Tag key="r" tone={r.ok ? (done.yes ? 'positive' : 'neutral') : 'danger'}>{r.words}</Tag> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{means(l, a.text)}</span>,
+          done ? r ? r.ok ? <Tag key="r" tone={done.yes ? 'positive' : 'neutral'}>{r.words}</Tag> : <span key="r" className="ads-b-bad ads-small">{r.words}</span> : <span key="r" className="ads-muted">Still waits</span> : <span key="e" className={l.held ? 'ads-muted' : undefined}>{means(l, a.text)}</span>,
         ] }
       })} />
   </>)
@@ -99,5 +99,6 @@ export function AskSaid({ shown, a }: { shown: readonly AskLine[]; a: Asks }) {
 /** After the yes or the no: what happened, in one sentence. */
 export function DecidedSaid({ d }: { d: Decided }) {
   const all = Object.entries(d.results), ok = all.filter(([, r]) => r.ok), brain = d.lines.filter((l) => l.brain && d.results[l.id]?.ok).length, bad = all.length - ok.length
+  if (d.back) return <span className="ads-b-said" data-bad={bad > 0}>{ok.length > 0 && <b>{ok.length === 1 ? 'Taken back. The question waits again.' : `${ok.length} taken back. The questions wait again.`}</b>}{bad > 0 && ` ${bad} not: the line says why.`}</span>
   return <span className="ads-b-said" data-bad={bad > 0}>{d.yes ? <><b>{ok.length - brain} on {ok.length - brain === 1 ? 'its' : 'their'} way.</b>{brain > 0 && ` ${brain} given to the Brain.`}</> : <><b>{ok.length} times no, saved.</b> Nothing goes to the shop.</>}{bad > 0 && ` ${bad} refused: the line says why.`}</span>
 }

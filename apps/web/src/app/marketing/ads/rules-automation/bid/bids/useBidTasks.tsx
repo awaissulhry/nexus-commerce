@@ -13,8 +13,10 @@ import { ArrowDown, ArrowUp, Equal, ShoppingCart } from 'lucide-react'
 import { Field } from '@/design-system/components'
 import { ReviewChangesModal, type ReviewChange, type ReviewConflict, type ReviewResult, type ReviewState } from '@/design-system/patterns'
 import { Input, SegmentedControl } from '@/design-system/primitives'
+import { limitWords } from '../../../_shared/limitWords'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { currencySymbol, money, moneyText, relWords } from '../_shared/format'
+import { plainText } from '../_shared/plain'
 import { currenciesOf, MIXED_LIMIT, MIXED_MONEY, tableOrder } from './adjustModel'
 import { BID_REASON, readCampaignLock, readOneBid, readWhy, saveGoalSetting, sendBids, sendEbayBids, setBidLock, setKeywordModes, undoChange } from './bidsApi'
 import { normalBid, isLowNow, type BidGridRow } from './bidsModel'
@@ -23,6 +25,7 @@ import { isEbayRow } from './ebayKeywords'
 import { GOAL_KEYS, GOAL_LABEL, goalBody, goalChanges, goalHeld, goalRaises, goalValueWords, type GoalValues, type InheritedGoal } from './goalModel'
 import type { HistoryLine } from './historyModel'
 import type { SuggestedCell } from './suggestedModel'
+import { withdrawApproval } from '../rules/ruleApi'
 import type { Said } from '../rules/useRuleTasks'
 
 export type Task =
@@ -85,7 +88,7 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
     const held = stopped.length ? await setKeywordModes(stopped.map((targetId) => ({ targetId, mode: 'MANUAL' }))) : {}
     for (const s of sent) {
       const low = isLowNow(of.get(s.targetId)!.row), no = held[s.targetId]?.ok === false ? `. The Brain may still change it: ${held[s.targetId]!.words}` : ''
-      results[s.targetId] = { ok: s.ok, words: s.ok ? `${low ? 'Saved, waits for the end of the stop' : s.queued ? 'On its way' : 'Saved in Nexus, nothing to send'}${no}` : s.words.startsWith('Not sent') ? s.words.replace(/ Choose "Send anyway".*$/, '') : `Refused: ${s.words}`, verb: 'sent' }
+      results[s.targetId] = { ok: s.ok, words: s.ok ? `${low ? 'Saved, waits for the end of the stop' : s.queued ? 'On its way' : 'Saved in Nexus, nothing to send'}${no}` : s.words.startsWith('Not sent') ? `Not sent. ${s.words.replace(/^.*?own limits: /, '').replace(/\. Choose "Send anyway".*$/, '').split('; ').map(limitWords).join('. ')}` : `Refused: ${s.words}`, verb: 'sent' }
     }
     if (ebay.length) for (const [id, r] of Object.entries(await sendEbayBids(ebay.map((l) => ({ row: l.row, bidCents: l.next! }))))) results[id] = { ...r, verb: 'sent' }
     const handles = sent.filter((s) => s.ok && s.actionLogId), good = ebay.filter((l) => results[l.row.targetId]?.ok && l.now !== null)
@@ -106,7 +109,7 @@ function ChangeBids({ rows: r0, how, ideaOf, onChanged, onClose }: { rows: BidGr
   const all = Object.values(done ?? {}), ok = all.filter((r) => r.ok).length, wait = done ? plan.send.filter((l) => done[l.row.targetId]?.ok && isLowNow(l.row)).length : 0, bad = all.length - ok
   return (
     <ReviewChangesModal open onClose={onClose} onDone={onClose} size="xl" state={state} title={one ? `Change the bid of “${one.text}”` : `Change ${rows.length} bids`} doneVerb="sent" labels={{ undo: 'Take back', note: 'Good to know', what: 'What' }}
-      doneLine={done ? { tone: bad ? 'warning' : 'success', line: backSaid ? (bad ? 'Not all of them are taken back: the lines say why.' : 'Taken back. The old bids are on their way.') : `${[ok - wait ? `${ok - wait} on ${ok - wait === 1 ? 'its' : 'their'} way` : '', wait ? `${wait} ${wait === 1 ? 'waits' : 'wait'} for the end of the stop` : '', bad ? `${bad} not sent` : ''].filter(Boolean).join(', ')}.${way ? ' You can take them back for 24 hours.' : ''}` } : undefined}
+      doneLine={done ? { tone: bad ? 'warning' : 'success', line: backSaid ? (bad ? 'Not all of them are taken back: the lines say why.' : wait === ok ? 'Taken back. The old bid comes back when the stop ends.' : ok === 1 ? 'Taken back. The old bid is on its way.' : 'Taken back. The old bids are on their way.') : `${[ok - wait ? `${ok - wait} on ${ok - wait === 1 ? 'its' : 'their'} way` : '', wait ? `${wait} ${wait === 1 ? 'waits' : 'wait'} for the end of the stop` : '', bad ? `${bad} not sent` : ''].filter(Boolean).join(', ')}.${way ? ' You can take them back for 24 hours.' : ''}` } : undefined}
       onUndo={done && way ? () => void back() : undefined} undoing={undoing} onRetry={() => void readAgain()}
       summary={done ? undefined : plan.held || !plan.send.length ? 'Nothing goes to the shop before you press Send.' : <>{goesSaid(plan.send)}{brain && ` ${brain}`}</>}
       lead={done ? undefined : <form className="ads-b-form" aria-label="How to change the bid" noValidate onSubmit={(e) => e.preventDefault()}>
@@ -153,7 +156,7 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
     if (t.kind === 'lock') return [{ id: t.row.campaign.id, where: t.row.campaign.name, what: 'All bids of the campaign', now: now.locked === undefined ? '…' : now.locked ? 'Locked' : 'Open', next: t.lock ? 'Locked' : 'Open', raise: !t.lock }]
     if (t.kind === 'back') return [{ id: t.row.targetId, where: t.row.campaign.name, what: t.row.text, now: moneyText(now.bid ?? normalBid(t.row), t.row.currency), next: moneyText(t.line.from, t.row.currency), note: `The change was ${relWords(t.line.at)}${isLowNow(t.row) ? '. The bid is held low now: this one waits for the end of the stop' : ''}` }]
     const inh = now.inherited ?? {}
-    return goalChanges(t.row.goal, t.values).map((c) => ({ id: c.key, where: t.row.text, what: GOAL_WORD[c.key], now: c.now === null ? 'From the campaign' : goalValueWords(c.key, c.now, t.row.currency), next: c.next === null ? 'From the campaign' : goalValueWords(c.key, c.next, t.row.currency), raise: goalRaises(c, inh), note: c.key !== 'maxBidCents' && c.now === null && inh[c.key] != null ? `Now ${goalValueWords(c.key, inh[c.key]!, t.row.currency)} counts, from the campaign or the product` : undefined }))
+    return goalChanges(t.row.goal, t.values).map((c) => ({ id: c.key, where: t.row.text, what: GOAL_WORD[c.key], now: c.now === null ? 'From the campaign' : goalSaid(c.key, c.now, t.row.currency), next: c.next === null ? 'From the campaign' : goalSaid(c.key, c.next, t.row.currency), raise: goalRaises(c, inh), note: c.key !== 'maxBidCents' && c.now === null && inh[c.key] != null ? `Now ${goalSaid(c.key, inh[c.key]!, t.row.currency)} counts, from the campaign or the product` : undefined }))
   }, [t, now])
   const problems = shut ? [shut] : t.kind === 'lock' && now.locked === t.lock ? [t.lock ? 'Its bids are locked already.' : 'Its bids are not locked.'] : t.kind === 'back' && t.line.from == null ? ['The bid before this change is not known.'] : t.kind === 'goal' && !lines.length ? ['Nothing changed.'] : []
 
@@ -176,18 +179,23 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
       const id = t.row.targetId, u = t.line.undo.kind === 'undo' ? await undoChange(t.line.undo.changeId) : { ok: false, reason: t.line.undo.reason }
       await end({ [id]: { ok: u.ok, words: u.ok ? 'Taken back' : u.reason ?? 'Not taken back', verb: 'taken back' } }, isLowNow(t.row) ? `The old bid of “${t.row.text}” is saved. It goes when the stop ends.` : `The old bid of “${t.row.text}” is on its way.`, null)
     } else {
-      const todo = goalChanges(t.row.goal, t.values), results: Results = {}, warnings: string[] = []
+      const todo = goalChanges(t.row.goal, t.values), results: Results = {}, warnings: string[] = [], asked = new Map<string, string>()
       for (const key of GOAL_KEYS) {
         const c = todo.find((x) => x.key === key), body = c && goalBody(t.row, c, market)
         if (!c) continue
         const out = body ? await saveGoalSetting(body) : { ok: false, words: 'The Brain that runs this keyword is not known', warnings: [] }
         results[key] = { ok: out.ok, words: out.words }; warnings.push(...out.warnings)
+        if (out.approvalId) asked.set(key, out.approvalId)
       }
       const good = todo.filter((c) => results[c.key]?.ok)
       if (warnings.length) setNote([...new Set(warnings)].join(' '))
-      await end(results, [`The goal of “${t.row.text}” is saved. The Brain follows it from its next look, in 15 minutes.`, ...new Set(warnings)].join(' '), async () => {
+      await end(results, [`The goal of “${t.row.text}” is saved in 20 seconds. The Brain follows it from its next look, in 15 minutes.`, ...new Set(warnings)].join(' '), async () => {
         const back: Results = {}
-        for (const c of good) { const body = goalBody(t.row, { key: c.key, next: c.now }, market), out = body ? await saveGoalSetting(body) : { ok: false, words: 'Not taken back' }; back[c.key] = { ok: out.ok, words: out.words } }
+        for (const c of good) {
+          // Not run yet: it is stopped. Else the value of before is set again.
+          const id = asked.get(c.key)
+          if (id && await withdrawApproval(id)) { back[c.key] = { ok: true, words: 'Taken back' }; continue }
+          const body = goalBody(t.row, { key: c.key, next: c.now }, market), out = body ? await saveGoalSetting(body) : { ok: false, words: 'Not taken back' }; back[c.key] = { ok: out.ok, words: out.words } }
         return back
       })
     }
@@ -197,9 +205,10 @@ function Look({ task: t, market, canGoal, onChanged, onClose, onSaid, clearMay }
   return (
     <ReviewChangesModal open onClose={onClose} onDone={onClose} changes={lines} state={state} problems={problems} onSave={() => void save()} onRetry={() => void read()} onUndo={way ? () => void undo() : undefined} undoing={undoing} labels={{ undo: 'Take back' }}
       title={t.kind === 'back' ? 'Take back 1 change' : t.kind === 'lock' ? (t.lock ? 'Lock all bids of this campaign?' : 'Open all bids of this campaign?') : t.kind === 'goal' ? `The goal of “${t.row.text}”` : undefined}
-      summary={state.phase === 'done' ? note : t.kind === 'back' ? (isLowNow(t.row) ? '1 bid is saved now and goes to Amazon when the stop ends.' : '1 bid goes to Amazon now.') : t.kind === 'lock' ? (t.lock ? 'No rule, plan or Brain changes them. “Min bid” hours and a stop still work, then your old bid comes back. You still can change them. Nothing goes to Amazon now.' : 'Rules, plans and the Brain may change them again. Nothing goes to Amazon now.') : t.kind === 'goal' ? 'Saved in Nexus. The Brain follows it from its next look, in 15 minutes, and never bids over the highest bid. Nothing goes to Amazon now.' : 'Saved in Nexus. Nothing goes to the shop now.'}
+      summary={state.phase === 'done' ? note : t.kind === 'back' ? (isLowNow(t.row) ? '1 bid is saved now and goes to Amazon when the stop ends.' : '1 bid goes to Amazon now.') : t.kind === 'lock' ? (t.lock ? 'No rule, plan or Brain changes them. “Min bid” hours and a stop still work, then your old bid comes back. You still can change them. Nothing goes to Amazon now.' : 'Rules, plans and the Brain may change them again. Nothing goes to Amazon now.') : t.kind === 'goal' ? 'Saved in Nexus 20 seconds after you press. The Brain follows it from its next look, in 15 minutes, and never bids over the highest bid. Nothing goes to Amazon now.' : 'Saved in Nexus. Nothing goes to the shop now.'}
       saveLabel={t.kind === 'back' ? 'Take back 1' : t.kind === 'lock' ? (t.lock ? 'Lock them' : 'Open them') : `Save ${n}`} doneVerb={t.kind === 'back' ? 'taken back' : 'saved'}
       ackLabel={t.kind === 'goal' ? 'I understand: the Brain may spend more on this keyword.' : t.kind === 'lock' ? 'I understand: Nexus may change these bids again.' : n === 1 ? 'I understand: Nexus may change this bid again.' : 'I understand: Nexus may change these bids again.'} />
   )
 }
+const goalSaid: typeof goalValueWords = (...a) => plainText(goalValueWords(...a))
 export const GOAL_WORD = { targetAcosPct: 'ACoS', maxBidCents: 'Highest bid', tosTargetPct: GOAL_LABEL.tosTargetPct } as const

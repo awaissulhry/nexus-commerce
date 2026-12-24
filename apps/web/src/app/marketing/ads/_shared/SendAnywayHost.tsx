@@ -11,6 +11,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
+import { limitWords } from './limitWords'
 import { setSendAnywayAsker, type SendAnywayAsk } from './sendAnyway'
 
 export function SendAnywayHost() {
@@ -48,7 +49,7 @@ export function SendAnywayHost() {
             {ask.changes === 1 ? 'This change goes' : `${ask.changes} changes go`} past limits you set yourself. They are
             your limits, so you can send {ask.changes === 1 ? 'it' : 'them'} anyway; Amazon&apos;s own limits still apply.
           </p>
-          <ul>{ask.limits.map((l) => <li key={l.reason}>{l.reason}</li>)}</ul>
+          <ul>{ask.limits.map((l) => <li key={l.reason}>{limitWords(l.reason)}</li>)}</ul>
         </>
       )}
     </Modal>

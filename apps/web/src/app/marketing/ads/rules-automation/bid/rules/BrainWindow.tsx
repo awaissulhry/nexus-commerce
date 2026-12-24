@@ -4,7 +4,7 @@
  * The Brain, opened from its row: its campaigns with Watch or Auto for each, what it did, its clashes by day, did it help, and
  * its stop. What each part of the Brain may do, its limits and its locks stand on AI Advertising.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { CircleStop, ExternalLink, Play } from 'lucide-react'
 import { Banner, Listbox, SummaryTable } from '@/design-system/components'
 import { DetailModal, type DetailNav } from '@/design-system/patterns'
@@ -22,11 +22,11 @@ import { RuleHistory } from './RuleParts'
 import { Help } from './RuleWindow'
 import type { RuleTasks } from './useRuleTasks'
 
-export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, onClose, returnFocusTo }: {
+export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, news, onClose, returnFocusTo }: {
   row: BidRuleRow; tab: BrainTab; onTab: (t: BrainTab) => void; nav: DetailNav; market: string
   /** The filter of the page, as the API takes it: the clashes are counted inside it. */
   lists: string
-  held: string | null; tasks: RuleTasks; onClose: () => void; returnFocusTo?: () => HTMLElement | null
+  held: string | null; tasks: RuleTasks; /** What was just saved here, with the way back. */ news?: ReactNode; onClose: () => void; returnFocusTo?: () => HTMLElement | null
 }) {
   const stop = tasks.stopView(row, held), { total, items } = worksOn(row, 'campaigns'), auto = row.mode.set === 'AUTO', acts = row.mode.acts !== row.mode.set, stopped = !!row.stop, notice = tasks.brainNotice
   const q = ['days=7', market !== 'all' ? `market=${market}` : '', lists].filter(Boolean).join('&'), diff = useRead<{ owned?: string[]; days?: BrainDiffDay[] }>(`automation/brain/bid-brain/diff?${q}`), owned = useMemo(() => new Set(diff.data?.owned ?? []), [diff.data])
@@ -38,6 +38,7 @@ export function BrainWindow({ row, tab, onTab, nav, market, lists, held, tasks, 
       tabs={[{ id: 'camps', label: 'Campaigns', count: total }, { id: 'did', label: 'What it did' }, { id: 'clash', label: 'Clashes' }, { id: 'help', label: 'Did it help?' }]}
       footer={tab === 'camps' ? <span className="ads-sub">Auto = the Brain is the only one that sets the bids of this campaign. Rules step back. Your own choice always wins over the Brain.</span> : undefined}>
       <div className="ads-col ads-gap">
+        {news}
         {notice && <Banner tone={notice.tone} title={notice.title} onDismiss={tasks.clearBrainNotice}>{notice.body}</Banner>}
         {stopped && <Banner tone="danger" title={`The Brain is stopped ${row.stop!.market ? `in ${marketName(row.stop!.market)}` : 'in every market'}`}>Since {whenSaid(row.stop!.at, { inside: true })}. All bids stay as they are. You can start it again at any time.</Banner>}
         {!stopped && holdsOf(row.mode).length > 0 && <Banner tone="info" title={holdsOf(row.mode)[0]!.label}>{holdsOf(row.mode).map((h) => <span key={h.label} className="ads-b-block">{reasonSaid(h)}</span>)}</Banner>}
