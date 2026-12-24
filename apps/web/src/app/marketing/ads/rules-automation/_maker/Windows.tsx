@@ -22,7 +22,7 @@ function Says({ kind, payload }: { kind: RuleKind; payload: unknown }) {
   return <em><CheckWords k={k} checks={p.checks} sign={sign} />{k.groups ? '' : <>: {a.words(`${a.unit === 'eur' ? sign : ''}${p.value}`)}</>}{d.parts.length > 1 && `, and ${plural(d.parts.length - 1, 'more part')}`}{k.days ? ` · ${windowDays(d)} days` : ''}</em>
 }
 
-export function TemplatesWindow({ kind, list, read, onRetry, onList, onUse, onClose }: { kind: RuleKind; list: Template[]; read: 'reading' | 'ready' | 'notRead'; onRetry: () => void; onList: (l: Template[]) => void; onUse: (t: Template) => void; onClose: () => void }) {
+export function TemplatesWindow({ kind, list, read, readOnly, onRetry, onList, onUse, onClose }: { kind: RuleKind; /** Using one is allowed, changing the list is not. */ readOnly?: boolean; list: Template[]; read: 'reading' | 'ready' | 'notRead'; onRetry: () => void; onList: (l: Template[]) => void; onUse: (t: Template) => void; onClose: () => void }) {
   const [edit, setEdit] = useState<string | null>(null), [name, setName] = useState(''), [gone, setGone] = useState<string | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState('')
   const twin = (id: string) => list.some((t) => t.id !== id && t.name.trim().toLowerCase() === name.trim().toLowerCase())
   // The server has no "rename": the template is saved with its new name first, and only then the old one goes.
@@ -52,7 +52,7 @@ export function TemplatesWindow({ kind, list, read, onRetry, onList, onUse, onCl
             <li key={t.id}>
               {edit === t.id ? <><span className="ads-grow"><Input size="sm" aria-label="New name" data-autofocus value={name} autoFocus onChange={(e) => setName(e.target.value)} /></span><Button size="sm" onClick={() => setEdit(null)}>Cancel</Button><Button size="sm" variant="primary" heldReason={!name.trim() ? 'Write a name first' : twin(t.id) ? 'You have this name already' : busy ? 'Saving' : null} onClick={() => void rename(t)}>Save name</Button></>
                 : gone === t.id ? <><span className="ads-grow"><b>Delete “{t.name}”?</b><em>Rules made from it stay as they are.</em></span><Button size="sm" onClick={() => setGone(null)}>Keep it</Button><Button size="sm" variant="danger" heldReason={busy ? 'Deleting' : null} onClick={() => void drop(t)}>Delete</Button></>
-                : <><span className="ads-grow"><b>{t.name}</b><Says kind={kind} payload={t.payload} /></span><Button size="sm" variant="primary" onClick={() => onUse(t)}>Use</Button><Button size="sm" onClick={() => { setName(t.name); setEdit(t.id); setGone(null) }}>Rename…</Button><ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Delete ${t.name}`} onClick={() => { setGone(t.id); setEdit(null) }} /></>}
+                : <><span className="ads-grow"><b>{t.name}</b><Says kind={kind} payload={t.payload} /></span><Button size="sm" variant="primary" onClick={() => onUse(t)}>Use</Button>{!readOnly && <><Button size="sm" onClick={() => { setName(t.name); setEdit(t.id); setGone(null) }}>Rename…</Button><ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Delete ${t.name}`} onClick={() => { setGone(t.id); setEdit(null) }} /></>}</>}
             </li>))}
           </ul>
         )}

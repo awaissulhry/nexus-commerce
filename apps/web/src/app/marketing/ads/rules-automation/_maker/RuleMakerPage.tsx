@@ -50,5 +50,6 @@ export function RuleMakerPage({ kind }: { kind: RuleKind }) {
     </AdsPage>
   )
   if ((id && (!stored.data || elsewhere)) || (!id && !where.ready)) return <AdsPage crumb={ruleId ? 'Change rule' : 'New rule'} title={ruleId ? 'Change rule' : k.title} subtitle={k.sub}><ReadingLines rows={7} label="the rule" /></AdsPage>
-  return ruleId ? <RuleMaker key={ruleId} kind={kind} stored={stored.data!} /> : <RuleMaker key={copy ?? 'new'} kind={kind} copy={copy ? stored.data! : undefined} market={market} />
+  // Its own key for each: "Copy this rule" keeps the address of the page, and must not keep the rule that was open.
+  return ruleId ? <RuleMaker key={`rule ${ruleId}`} kind={kind} stored={stored.data!} /> : <RuleMaker key={`new ${copy ?? ''}`} kind={kind} copy={copy ? stored.data! : undefined} market={market} />
 }

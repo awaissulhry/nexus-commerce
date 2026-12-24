@@ -76,9 +76,13 @@ const picksOf = (p: RuleMakerPlaces | null): { pool: PickCampaign[]; products: P
 })
 
 export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
-  const k = KINDS[kind], router = useRouter(), may = usePermission('ads.campaigns.manage'), readOnly = !may, where = useWhere(), markets = useAdsMarketplaceOptional()
-  const [d, setD] = useState<RuleDraft>(() => (stored ? draftOf(kind, stored) : copy ? copyOf(kind, copy) : newDraft(kind, market)))
-  const [base, setBase] = useState<RuleDraft>(d)
+  const k = KINDS[kind], router = useRouter(), where = useWhere(), markets = useAdsMarketplaceOptional()
+  // The rights of the three routes a save uses: the rule, its mode, a template.
+  const mayRule = usePermission('ads.automation.manage'), mayCampaigns = usePermission('ads.campaigns.manage'), readOnly = !mayRule, mayMode = mayRule && (kind === 'keyword-harvesting' || mayCampaigns)
+  const [raw, setD] = useState<RuleDraft>(() => (stored ? draftOf(kind, stored) : copy ? copyOf(kind, copy) : newDraft(kind, market)))
+  const [base, setBase] = useState<RuleDraft>(raw)
+  // Who may make a rule but not set a mode makes it off, and sees that before.
+  const d = useMemo(() => (mayMode || raw.was ? raw : { ...raw, mode: 'OFF' as const }), [raw, mayMode])
   const set = useCallback((patch: Partial<RuleDraft>) => setD((x) => ({ ...x, ...patch })), [])
   const num = useCallback((key: keyof RuleDraft['numbers'], v: string) => setD((x) => ({ ...x, numbers: { ...x.numbers, [key]: v } })), [])
   const neg = kind === 'negative-targeting', closed = d.closed, was = d.was
@@ -194,7 +198,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
     setBusy(false)
     if (bad) setNotice(bad); else { emitAdsChange('ads.rule.changed'); leave(madeId.current, 'made') }
   }
-  const dirty = !left.current && !busy && !readOnly && !sameDraft(live, topBidCents == null ? base : { ...base, numbers: { ...base.numbers, high: live.numbers.high } })
+  const dirty = !left.current && !busy && !readOnly && !sameDraft(live, { ...base, ...(mayMode || base.was ? {} : { mode: 'OFF' as const }), numbers: { ...base.numbers, ...(topBidCents == null ? {} : { high: live.numbers.high }) } })
 
   // ── words ──
   const sign = signOf(d.market), marketSaid = d.market ? MARKET_NAME[d.market] ?? d.market : '', bad = numberProblems(live), gone = missing(d), edit = !!was
@@ -264,7 +268,8 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
   )
   const run4 = (
     <Card step={neg && !closed ? 5 : 4} title="How it runs" sub="You can change this at any time, with one click in the list.">
-      <ModeCards mode={d.mode} onMode={(mode) => set({ mode })} auto={auto} fresh={!edit} readOnly={readOnly} />
+      <ModeCards mode={d.mode} onMode={(mode) => set({ mode })} auto={auto} fresh={!edit} readOnly={!mayMode} />
+      {!mayMode && !readOnly && <Line>You may not set how a rule runs. {edit ? 'It stays as it is.' : 'It is made off.'} Ask the owner of the business to turn it on.</Line>}
     </Card>
   )
 
@@ -274,7 +279,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
         save={edit || offNow ? 'Save changes' : 'Create rule'} held={hold} message={message} onSave={() => void save()}
         notice={notice && <SaidNotice notice={notice} onClose={() => setNotice(null)} action={notice.kind === 'off' ? <Button size="sm" onClick={() => void tryMode()}>Try “{d.mode === 'WATCH' ? 'Watch' : 'Ask me'}” again</Button> : notice.kind === 'noAnswer' || notice.kind === 'modeNoAnswer' ? <Button size="sm" asChild><AdsLink href={back}>Open my rules</AdsLink></Button> : notice.kind === 'refused' ? <Button size="sm" onClick={() => { placesRead.again(); setNotice(null) }}>Read the {k.groups ? 'ad groups' : 'campaigns'} again</Button> : undefined} />}
         actions={closed ? <Button size="sm" asChild><AdsLink href={makerHref(kind, { market: d.market })}>Make my own rule</AdsLink></Button>
-          : <>{edit && !readOnly && !d.onlyCampaignIds.length && <Button size="sm" asChild><AdsLink href={`${makerHref(kind)}?copy=${encodeURIComponent(was.id)}`}><Copy size={13} aria-hidden /> Copy this rule</AdsLink></Button>}{!readOnly && <Button size="sm" heldReason={wrong ? 'Repair the red numbers first' : null} onClick={() => setWin('save')}>Save as template</Button>}</>}
+          : <>{edit && !readOnly && !d.onlyCampaignIds.length && <Button size="sm" asChild><AdsLink href={`${makerHref(kind)}?copy=${encodeURIComponent(was.id)}`}><Copy size={13} aria-hidden /> Copy this rule</AdsLink></Button>}{!readOnly && <Button size="sm" heldReason={!mayCampaigns ? 'You may not save templates. Ask the owner of the business' : wrong ? 'Repair the red numbers first' : null} onClick={() => setWin('save')}>Save as template</Button>}</>}
         sections={[
           { id: 'who', label: k.groups ? 'Ad groups' : 'Campaigns', content: <>{where.only('ebay') && !edit && <EbayNote />}{who}</> },
           { id: 'rule', label: 'The rule', content: theRule }, { id: 'limits', label: 'Limits', content: limits },
@@ -283,7 +288,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
         ]}
         aside={<RuleLive d={live} sign={sign} run={run} why={why} market={marketSaid} onFix={onFix} save={edit || offNow ? 'Save' : 'Create'} until={until} protectedWords={places?.protectedWords ?? null}
           noTest={closed ? <><p className="ads-sub">This page cannot test an action it does not have. The rule itself keeps a list of all it did.</p><Button size="sm" asChild><AdsLink href={listHref(kind, { rule: was?.id, tab: 'history' })}>See what it did</AdsLink></Button></> : undefined} />} />
-      {win === 'templates' && <TemplatesWindow kind={kind} list={list} read={mine ? 'ready' : templates.state} onRetry={templates.again} onList={setMine} onClose={() => setWin(null)} onUse={(t) => { setD((x) => withTemplate(x, t.payload)); if (typeof (t.payload as { more?: { high?: unknown } } | null)?.more?.high === 'string') setHighTyped(true); setWin(null) }} />}
+      {win === 'templates' && <TemplatesWindow kind={kind} list={list} readOnly={!mayCampaigns} read={mine ? 'ready' : templates.state} onRetry={templates.again} onList={setMine} onClose={() => setWin(null)} onUse={(t) => { setD((x) => withTemplate(x, t.payload)); if (typeof (t.payload as { more?: { high?: unknown } } | null)?.more?.high === 'string') setHighTyped(true); setWin(null) }} />}
       {win === 'save' && <SaveTemplate d={d} list={list} onClose={() => setWin(null)} onSave={async (name) => { const made = await saveTemplate(kind, name, templateOf(live)); if (!made) return false; setMine([made, ...list]); setSavedAs(name); setWin(null); return true }} />}
     </>
   )
