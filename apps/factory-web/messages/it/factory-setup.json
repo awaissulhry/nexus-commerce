@@ -405,5 +405,10 @@
     "save": "Salva",
     "saved": "{name}: il reparto chiama il {number} quando qualcuno si fa molto male.",
     "ask": "Il numero è giusto? È sulla pagina rossa di ogni telefono e tablet di questa sede, anche senza rete."
+  },
+  "orderNow": {
+    "title": "Può arrivare un ordine",
+    "line": "C’è tutto quello che chiede il primo elenco.",
+    "press": "Nuovo ordine…"
   }
 }

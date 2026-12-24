@@ -657,7 +657,11 @@
     "fill": "Compilalo…",
     "fillAria": "Compila {name} da un prodotto simile",
     "noneOrders": "Nessun prodotto di un ordine aspetta.",
-    "noneOrdersLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato."
+    "noneOrdersLine": "Un nuovo prodotto chiesto da un cliente appare qui appena il suo ordine è confermato.",
+    "first": {
+      "title": "Ancora nessun prodotto",
+      "line": "Un prodotto è ciò che fai: le sue taglie, i suoi colori, il suo prezzo. A un ordine ne serve uno."
+    }
   },
   "completeness": {
     "colourways": "Manca: varianti",
@@ -826,7 +830,8 @@
     "stops": {
       "title_one": "{count} cosa ferma ancora questo prodotto",
       "title_other": "{count} cose fermano ancora questo prodotto",
-      "addPaper": "Aggiungi il documento…"
+      "addPaper": "Aggiungi il documento…",
+      "addCertificate": "Aggiungi il certificato…"
     },
     "fibres": {
       "missing": "L’etichetta non dice le fibre di: {parts}. La legge le chiede per le parti tessili.",

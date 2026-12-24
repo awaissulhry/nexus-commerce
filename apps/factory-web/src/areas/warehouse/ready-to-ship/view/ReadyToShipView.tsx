@@ -7,6 +7,7 @@ import { Banner, Menu, tabPanelProps, Tabs, type MenuItemDef } from '@nexus/ui/c
 import { Button, Checkbox, Input, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../lib/empty/EmptyStart'
 import { StateChip } from '../../../../lib/order-cells/view/StateChip'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
@@ -34,6 +35,8 @@ import '../ready-to-ship.css'
 export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'; readonly problem: string } | { readonly state: 'ready'; readonly value: T }
 
 export interface ReadyToShipViewModel {
+  /** What is being made now, for who may read it: a page with nothing to ship leads there. */
+  readonly workHref?: string | null
   /** By shipment: papers of the law that stop it (./use-lacks). */
   readonly lacks?: ReadonlyMap<string, number>
   /** What stands on top of the page: the packages customers ask for (areas/warehouse/packages, mounted by the page). */
@@ -211,7 +214,7 @@ function ToSend({ model, actions, filter }: { model: ReadyToShipViewModel; actio
           ))}
         </Group>
       ) : null}
-      {read && orders + started.length + packed.length === 0 ? filter.term ? <NoRowsWithFilters filter={filter} /> : <Quiet>{t('ready.empty')}</Quiet> : null}
+      {read && orders + started.length + packed.length === 0 ? filter.term ? <NoRowsWithFilters filter={filter} /> : <EmptyStart title={t('ready.empty')} line={t('ready.emptyLine')} press={model.workHref ? { words: t('ready.work'), href: model.workHref } : null} /> : null}
     </div>
   )
 }

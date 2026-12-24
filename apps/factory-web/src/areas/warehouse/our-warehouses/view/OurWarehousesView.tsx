@@ -6,9 +6,10 @@ import { CheckCircle2, Hourglass, PackageOpen, Truck, Warehouse, Globe2 } from '
 import { Banner } from '@nexus/ui/components'
 import { Button, Tag } from '@nexus/ui/primitives'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../lib/empty/EmptyStart'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
-import { PartReading, Quiet, Section } from '../../../../lib/record-sections/Kit'
+import { PartReading, Section } from '../../../../lib/record-sections/Kit'
 import { countryName } from '../../papers-needed/model'
 import { rowsOf, type WarehouseRow, type WarehouseSection } from '../model'
 import '../../ready-to-ship/ready-to-ship.css'
@@ -26,6 +27,8 @@ export type Part<T> = { readonly state: 'reading' } | { readonly state: 'failed'
 
 export interface OurWarehousesViewModel {
   readonly prefix: string
+  /** Where a warehouse of its own is added, for who keeps the company. */
+  readonly addHref?: string | null
   readonly sections: Part<readonly WarehouseSection[]>
   readonly acts: { readonly sendOn: boolean; readonly arrived: boolean }
   /** owb-ss-lm1a: the page's picture reader (the first order's picture); none: the placeholder. */
@@ -61,7 +64,7 @@ export function OurWarehousesView({ model, actions = {} }: { model: OurWarehouse
           {s(model.sections.problem)}
         </Banner>
       ) : null}
-      {model.sections.state === 'ready' && model.sections.value.length === 0 ? <Quiet>{t('none')}</Quiet> : null}
+      {model.sections.state === 'ready' && model.sections.value.length === 0 ? <EmptyStart title={t('none')} line={t('noneLine')} press={model.addHref ? { words: t('add'), href: model.addHref } : null} /> : null}
       {model.sections.state === 'ready'
         ? model.sections.value.map((section) => <WarehouseBlock key={section.siteId} section={section} model={model} actions={actions} />)
         : null}

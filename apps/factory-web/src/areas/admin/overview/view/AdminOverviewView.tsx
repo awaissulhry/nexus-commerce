@@ -135,7 +135,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
       )}
       {open && (
         <div className="fw-setup">
-          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} onGo={actions?.onGo} />
+          <ReadyCard lists={model.lists} plan={model.plan} orderHref={model.newOrder ? `${model.prefix}/sales/orders/new` : null} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} onGo={actions?.onGo} />
           {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
         </div>
       )}

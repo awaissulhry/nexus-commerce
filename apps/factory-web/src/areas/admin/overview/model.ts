@@ -200,6 +200,8 @@ export interface OverviewViewModel {
   findStart?: string | undefined
   /** "New brand…" is this person's to do. */
   newBrand: boolean
+  /** May write an order: offered once everything for the first one is there. */
+  newOrder: boolean
   /** What the last press did, or why it was refused. */
   notice?: SetupNotice | null
   /** What went wrong since: how many things, the first one in words, and the page with all of them. Absent: nothing, or not read. */

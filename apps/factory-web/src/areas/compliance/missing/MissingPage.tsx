@@ -1,7 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useToast } from '@nexus/ui/components'
+import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import type { PaperAct } from '@nexus/factory-domain/compliance/missing/rules'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
@@ -23,7 +25,8 @@ import { EVENTS, keyOf, languagesOf, NS, problemOf, type MissingAction, type Mis
 /**
  * `/w/<company>/compliance/status/missing`: the papers the goods of the orders still need, said before the day. "Make it" fills the
  * declaration (or the leaflet) in one press and opens it to print and sign; the signed paper is put on file here; who may add nothing asks
- * the person who may. No press opens a gate: the goods go when the paper itself is on file.
+ * the person who may. No press opens a gate: the goods go when the paper itself is on file. `?certificate=<product>` opens the window of its
+ * certificate at once, also for a product that no order asks for yet (the product's own page leads here).
  */
 export function MissingPage() {
   return (
@@ -34,6 +37,8 @@ export function MissingPage() {
 }
 
 const LIVE_WAIT_MS = 1500
+/** A product that no order asks for: its window needs only the product. */
+const UNASKED: Omit<Product, 'style'> = { revision: null, day: null, orders: [], ordersCount: 0, workOrdersCount: 0, papers: [] }
 /** The language a paper is made in when no country asks one yet: the maker's own. */
 const HOME_LANGUAGE = 'it'
 
@@ -106,6 +111,29 @@ function Container() {
     doneWithUndo({ message: t('said.asked', { who: answer.who }), undo: (key) => takeBackAsk(api, answer.taskId, key), undone: t('said.back'), refusal: (error) => t(problemOf(error)), onAnswer: () => void load() })
   }
 
+  // What the window fills in by itself; a read that fails leaves its field for the person.
+  const addCertificate = async (of: Pick<Product, 'style'>) => {
+    progress.current = freshProgress()
+    const [style, bodies, register] = await Promise.all([
+      getStyleFacts(api, of.style.id).catch(() => null),
+      listBodies(api, { status: 'ACTIVE' }).then((answer) => answer.bodies, () => []),
+      listCertificates(api).then((answer) => answer.certificates, () => []),
+    ])
+    setCertificate(openWindow({ ...UNASKED, ...of }, session.company?.id ?? null, { style, bodies, register }))
+  }
+  // The address names a product: its window opens once, and a reload does not open it again.
+  const router = useRouter()
+  const path = usePathname()
+  const named = useSearchParams().get('certificate')
+  const mayAdd = session.permissions.includes(CERTIFICATES_MANAGE)
+  const add = useRef(addCertificate)
+  add.current = addCertificate
+  useEffect(() => {
+    if (!named) return
+    router.replace(path, { scroll: false })
+    if (mayAdd) void getStyleFacts(api, named).then((style) => add.current({ style: { id: style.id, code: style.code, name: style.name, companyId: style.companyId } }), () => setProblem('problem.read'))
+  }, [api, mayAdd, named, path, router])
+
   const act = async (product: Product, paper: Paper, which: PaperAct) => {
     if (which === 'ADD_SIGNED') {
       setDialogProblem(null)
@@ -114,16 +142,9 @@ function Container() {
     }
     if (which === 'ADD') {
       setDialogProblem(null)
-      progress.current = freshProgress()
       setBusy(keyOf(product, paper))
-      // What the window fills in by itself; a read that fails leaves its field for the person.
-      const [style, bodies, register] = await Promise.all([
-        getStyleFacts(api, product.style.id).catch(() => null),
-        listBodies(api, { status: 'ACTIVE' }).then((answer) => answer.bodies, () => []),
-        listCertificates(api).then((answer) => answer.certificates, () => []),
-      ])
+      await addCertificate(product)
       setBusy(null)
-      setCertificate(openWindow(product, session.company?.id ?? null, { style, bodies, register }))
       return
     }
     setBusy(keyOf(product, paper))

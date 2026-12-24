@@ -405,5 +405,10 @@
     "save": "Save",
     "saved": "{name}: the floor calls {number} when someone is badly hurt.",
     "ask": "Is this number right? It is on the red page of every phone and tablet of this site, also with no network."
+  },
+  "orderNow": {
+    "title": "An order can come",
+    "line": "All that the first list asks is there.",
+    "press": "New order…"
   }
 }

@@ -275,6 +275,7 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
     top,
     inPackages,
     prefix,
+    workHref: session.permissions.includes('workorders.view') ? `${prefix}/production/now` : null,
     plan,
     send: rights.send,
     pack: mayPack,

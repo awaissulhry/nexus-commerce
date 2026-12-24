@@ -45,7 +45,7 @@ function Container(): ReactElement {
 
   // owb-ss-lm1a (look match): each card shows its first order's picture.
   const pictures = useMemo(() => pictureReader(api), [api])
-  const model: OurWarehousesViewModel = { prefix, sections, acts: actsOf(rights), pictures }
+  const model: OurWarehousesViewModel = { prefix, addHref: session.company && session.permissions.includes('companies.manage') ? `${prefix}/admin/companies?new=site&company=${encodeURIComponent(session.company.id)}` : null, sections, acts: actsOf(rights), pictures }
   return (
     <>
       <OurWarehousesView

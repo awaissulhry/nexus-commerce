@@ -12,6 +12,7 @@ import { Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { listKeys, type ListKey } from '../../../../../list-frame/model'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { EmptyStart } from '../../../../../lib/empty/EmptyStart'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import type { ProductRow, StyleRow } from '../../api'
 import { decimalText } from '../../model'
@@ -219,6 +220,8 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     drawn: true,
   })
 
+  // Nothing was ever made here, archived ones counted too: the page says what a product is, and brings the first one.
+  const noProduct = Object.values(model.tiles).every((count) => count === 0)
   // owr-s4-11 (look SP-2; prototype prodList): an empty list — whatever chip is pressed — says ONE line, "No product here." (the head
   // keeps New product…; the chips stay above it to pick another).
   const state = model.rows.problem === 'problem.read.forbidden' ? (
@@ -227,7 +230,11 @@ function StylesList({ model, actions }: { model: StylesListViewModel; actions?: 
     <EmptyState title={t('list.failed')} description={t(model.rows.problem)} action={<Button size="sm" onClick={() => actions?.onRetry?.()}>{t('common.retry')}</Button>} />
   ) : items && items.length === 0 ? (
     // N33: filters of the bar that are no chip leave with Clear.
-    model.filters.f ? <NoRowsWithFilters filter={bar} /> : model.filters.view === 'orders' ? <EmptyState title={t('list.noneOrders')} description={t('list.noneOrdersLine')} /> : <EmptyState title={t('list.none')} />
+    model.filters.f ? <NoRowsWithFilters filter={bar} /> : model.filters.view === 'orders' ? <EmptyState title={t('list.noneOrders')} description={t('list.noneOrdersLine')} /> : noProduct ? (
+      <EmptyStart title={t('list.first.title')} line={t('list.first.line')} press={mayCreate ? { words: t('list.new'), onPress: () => actions?.onNewStyle?.() } : null} />
+    ) : (
+      <EmptyState title={t('list.none')} />
+    )
   ) : undefined
 
   // owr-s4-11 (look SP-2; prototype prodList bulkBar): the ticked rows bring the design's two acts — "Export the list" (download) and,

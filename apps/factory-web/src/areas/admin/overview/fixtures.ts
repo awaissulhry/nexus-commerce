@@ -187,6 +187,7 @@ function model(facts: OverviewFacts, extra: Partial<OverviewViewModel> = {}, mor
     others: GROUPS.map((id) => ({ id, entries: find.filter((entry) => entry.listed && entry.place === id) })).filter((group) => group.entries.length > 0),
     find,
     newBrand: can('parties.manage'),
+    newOrder: can('orders.manage'),
     ...extra,
   }
 }
