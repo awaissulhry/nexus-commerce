@@ -31,7 +31,7 @@ import { namesFor } from './whose'
  */
 export interface DrawingPages {
   /** `locked`: no page can be taken out of it (a password, or damaged). `only`: for these products alone; null: for all. `cameFor`: the products it came for. */
-  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean; readonly only: readonly string[] | null; readonly cameFor: readonly string[] }[]
+  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean; readonly only: string[] | null; readonly cameFor: string[] }[]
   readonly seen: string
   readonly lines: {
     readonly salesOrderLineId: string
@@ -91,7 +91,7 @@ async function drawingPages(caller: CommandCaller, orderId: string): Promise<Dra
     const lines = read.lines.filter((line) => wanted.has(line.id))
     const whose = await namesFor(db, context, order, lines)
     return {
-      files: read.offered.map(({ file, only, cameFor }) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false, only, cameFor })),
+      files: read.offered.map(({ file, only, cameFor }) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false, only: only === null ? null : [...only], cameFor: [...cameFor] })),
       seen: seenState(read),
       lines: lines.map((line) => {
         const shown = read.shows.get(line.id)
