@@ -1,0 +1,34 @@
+{
+  "note": "Selectors with :has() in one of the three slow shapes (see the script header). This may only FALL. A file absent here is held at zero.",
+  "files": {
+    "apps/web/src/app/fleet/approvals/grid/approvalsGrid.css": {
+      "page": 1
+    },
+    "apps/web/src/app/fulfillment/_area/area-frame.css": {
+      "page": 1
+    },
+    "apps/web/src/app/marketing/ads/rules-automation/negative-targeting/negatives.module.css": {
+      "page": 1
+    },
+    "apps/web/src/app/products/[id]/edit/_studio/matrix/fba/plansDrawer.module.css": {
+      "page": 1
+    },
+    "apps/web/src/app/products/[id]/edit/_studio/shopify/information.module.css": {
+      "page": 1,
+      "anything": 1
+    },
+    "apps/web/src/app/settings/_shell/settings-shell.module.css": {
+      "page": 2
+    },
+    "packages/ui/src/grid/theme/grid.css": {
+      "grid": 9
+    },
+    "packages/ui/src/styles/components.css": {
+      "page": 1
+    },
+    "packages/ui/src/styles/patterns.css": {
+      "page": 1,
+      "anything": 3
+    }
+  }
+}
