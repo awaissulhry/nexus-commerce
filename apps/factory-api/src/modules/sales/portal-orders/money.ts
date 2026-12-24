@@ -9,8 +9,7 @@ import { neverBilledPartsOf, orderMoneyPartsOf, shareOf } from '@nexus/factory-d
 import { coverageOf, isInvoiceStep } from '@nexus/factory-domain/sales/orders/money-plan'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { orderTransferReference, PAID_WORDS } from '@nexus/factory-domain/payments/online/paid-notices'
-import { companyBankDetails } from '../deposits/deposits'
-import { depositCode } from '@nexus/factory-domain/sales/deposits/deposits'
+import { companyBankDetails, transferReferencesOf } from '../deposits/deposits'
 import { addsUpOf, MONEY_WORDS, noticeProblem, REST_STEP_ID, stepStateOf, type AddsUpKey, type NoticeRefusal, type PlanState, type PlanStepKind } from '@nexus/factory-domain/sales/portal-orders/money'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { appClock, commandOn } from '../../../platform/portal/tasks/clock'
@@ -243,11 +242,10 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
   const unpaid = new Set(money.plan.filter((step) => step.state !== 'PAID' && step.id !== REST_STEP_ID).map((step) => step.id))
   const open = new Set(notices.filter((row) => row.state === 'OPEN' || (row.state === 'RECORDED' && unpaid.has(row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))).map((row) => row.milestoneId ?? row.depositRequestId ?? REST_STEP_ID))
   const notify = !reader.session.preview && can(reader.actor, PORTAL_PAYMENTS_NOTIFY, { companyId: reader.session.company.id, partyId: reader.session.partyId }) && money.totals.stillToPay > 0
-  // What the transfer pays, so that the bank's line finds it: the open invoices by their number, the deposits asked for by their code.
-  const openPapers = [
-    ...money.invoices.flatMap((row) => (row.kind === 'INVOICE' && row.open > 0 && row.number !== '' ? [row.number] : [])),
-    ...money.plan.flatMap((step) => (step.state !== 'PAID' && step.source.depositRequestId !== null ? [depositCode(step.source.depositRequestId)] : [])),
-  ]
+  // What the transfer pays: the open invoices by their number, the deposits asked for by their one text (as on their page and in their mail).
+  const asked = money.plan.flatMap((step) => (step.state !== 'PAID' && step.source.depositRequestId !== null ? [step.source.depositRequestId] : []))
+  const texts = await reader.inTenant((client) => transferReferencesOf(client, asked))
+  const openPapers = [...money.invoices.flatMap((row) => (row.kind === 'INVOICE' && row.open > 0 && row.number !== '' ? [row.number] : [])), ...asked.flatMap((id) => texts.get(id) ?? [])]
   return {
     currency: money.currency,
     totals: { order: asMoney('price', money.totals.order), invoiced: asMoney('price', money.totals.invoiced), paid: asMoney('price', money.totals.paid), stillToPay: asMoney('price', money.totals.stillToPay), payments: money.payments /* owb-po-lms1: a count */ },
@@ -258,7 +256,7 @@ export async function orderMoney(app: FastifyInstance, request: FastifyRequest, 
     invoices: money.invoices.map((row) => ({ ...row, amount: asMoney('price', row.amount), open: asMoney('price', row.open), documentId: reader.seesPrices ? row.documentId : null /* N22 */ })),
     notices: notices.map(noticeView),
     may: { notify },
-    // Where to pay by bank transfer: the company's account (the partner role reads none) and the customer's own words for the transfer.
+    // Where to pay by bank transfer: the company's account (the partner role reads none) and the words for the transfer.
     pay: money.totals.stillToPay > 0 ? { bank: await reader.inTenant((client) => companyBankDetails(client, order.companyId)), reference: orderTransferReference(order, openPapers, partnerLocaleOf(reader.session.person.locale)) } : null,
   }
 }

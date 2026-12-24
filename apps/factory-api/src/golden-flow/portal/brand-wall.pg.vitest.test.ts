@@ -47,7 +47,7 @@ import { addBrandPerson, BRAND_ALPHA_TEAM, teamMarkers } from './testing/two-bra
  *       (partner routes with Beta's portal session, link routes with Beta's link session): each answers "not found" (or another
  *       refusal) or holds nothing of Brand Alpha. A route with a path parameter the sweep has no ids for fails the step: name its
  *       ids below.
- *   T02s every GET of the partner audience called as Brand Alpha with ITS OWN ids: no office series (SO- / RQ- / SH-), and none of
+ *   T02s every GET of the partner audience called as Brand Alpha with ITS OWN ids: no office series (SO- / RQ- / SH-; the bank text of an own deposit alone names one), and none of
  *       the office-only values planted on one of its orders (the line's floor note, the order's office note, the line's and the
  *       order's cost, the target margin) in any answer; no portal GET fails (a read of a column hidden from the partner role is a 500).
  *   T03 an office person limited to Brand Beta cannot open Brand Alpha's portal preview.
@@ -317,6 +317,28 @@ function urlsFor(path: string, ids: Record<string, string[]>, records: readonly 
 function withoutEcho(url: string, body: unknown): unknown {
   if (!new URL(url, 'http://wall.example').searchParams.has('q') || !body || typeof body !== 'object' || Array.isArray(body)) return body
   return Object.fromEntries(Object.entries(body as Json).filter(([name]) => !['q', 'query', 'words'].includes(name)))
+}
+
+/**
+ * The words a customer writes in the bank transfer of a deposit keep the factory's own number, and only they: "Acconto ordine SO-… D12345678", the same
+ * as in the mail and on the paper, so that the bank's line finds its deposit. On the two answers that say them, the field `reference` is read without
+ * such a text, and only when its number is of this customer's own order or quote (`own`). All the rest of the answer, and of the field, stays.
+ */
+const BANK_TEXT = /\b(?:Acconto|Deposit) (?:ordine|order|offerta|quotation) (\S+)(?: v\d+)? D\d{8}\b/g
+const SAYS_BANK_TEXT = [/^\/portal\/payments\/open-items$/, /^\/portal\/sales-orders\/[0-9a-f-]{36}\/money$/]
+function withoutBankText(url: string, body: unknown, own: ReadonlySet<string>): unknown {
+  if (!SAYS_BANK_TEXT.some((path) => path.test(new URL(url, 'http://wall.example').pathname))) return body
+  const read = (value: unknown, name?: string): unknown =>
+    typeof value === 'string'
+      ? name === 'reference'
+        ? value.replace(BANK_TEXT, (text, number: string) => (own.has(number) ? '' : text))
+        : value
+      : Array.isArray(value)
+        ? value.map((entry) => read(entry))
+        : value !== null && typeof value === 'object'
+          ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, read(entry, key)]))
+          : value
+  return read(body)
 }
 
 beforeAll(async () => {
@@ -687,6 +709,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     // Not vacuous: the S2 portal reads are in the sweep, the order record and its lines among them.
     expect(routes.map(([key]) => key)).toEqual(expect.arrayContaining(['GET /portal/order-requests', 'GET /portal/order-requests/:requestId', 'GET /portal/order-requests/:requestId/log', 'GET /portal/sales-orders/:orderId', 'GET /portal/sales-orders/:orderId/log', 'GET /portal/search', 'GET /portal/catalogue/:styleId/sheet.pdf']))
     const planted = await plantOfficeOnly()
+    const own = new Set((await admin<{ number: string }>(w, `SELECT number FROM "SalesOrder" WHERE "partyId" = $1::uuid UNION SELECT number FROM "Quote" WHERE "partyId" = $1::uuid`, [P1()])).map((row) => row.number))
     const problems: string[] = []
     try {
       // Not vacuous: the planted order is one the sweep calls, and its record answers Brand Alpha with the planted line in it.
@@ -699,7 +722,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
           const body = await asBrand(alpha, seen, 'GET', url, undefined, null)
           const status = seen.at(-1)!.status
           if (status >= 500) problems.push(`${url} (${status}): ${JSON.stringify(body).slice(0, 300)}`)
-          const text = JSON.stringify(withoutEcho(url, body)) ?? ''
+          const text = JSON.stringify(withoutBankText(url, withoutEcho(url, body), own)) ?? ''
           const found = OFFICE_SERIES.exec(text)
           if (found) problems.push(`${url} (${status}): …${text.slice(Math.max(0, found.index - 80), found.index + 40)}…`)
           for (const form of OFFICE_ONLY_FORMS) {

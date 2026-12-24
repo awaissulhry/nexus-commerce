@@ -6,7 +6,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
-import { PAID_WORDS, paidRefusal, portalDepositReference, type PaidRefusal } from '@nexus/factory-domain/payments/online/paid-notices'
+import { PAID_WORDS, paidRefusal, type PaidRefusal } from '@nexus/factory-domain/payments/online/paid-notices'
 import { PORTAL_PAYMENTS_VIEW } from '@nexus/factory-domain/payments/online/permissions'
 import { customerNumberOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { PORTAL_PAYMENTS_NOTIFY } from '@nexus/factory-domain/sales/portal-orders/permissions'
@@ -19,7 +19,7 @@ import { asPerson } from '../../../platform/portal/tasks/as-person'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { accountOf, keptPaperOf, type KeptPaper } from '../../invoicing/paper-kept'
 import { openInvoices } from '../../receivables/store'
-import { companyBankDetails } from '../../sales/deposits/deposits'
+import { companyBankDetails, transferReferencesOf } from '../../sales/deposits/deposits'
 import type { Reader } from './store'
 
 /**
@@ -51,7 +51,6 @@ export interface PayFacts {
 interface Asked {
   readonly companyId: string
   readonly partyId: string
-  readonly locale: Locale
   readonly invoiceIds: readonly string[]
   readonly deposits: readonly { readonly id: string; readonly orderId: string | null }[]
 }
@@ -67,7 +66,7 @@ function ownWords(order: { readonly customerSeq: number | null; readonly custome
 }
 
 export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<ReadonlyMap<string, PayFacts>> {
-  const { companyId, partyId, locale } = asked
+  const { companyId, partyId } = asked
   const invoices =
     asked.invoiceIds.length === 0
       ? []
@@ -107,13 +106,14 @@ export async function payFactsOf(db: Reader | CommandTx, asked: Asked): Promise<
     })
   }
   const account = asked.deposits.length === 0 ? null : await companyBankDetails(db as Reader, companyId)
+  const references = await transferReferencesOf(db, asked.deposits.map((row) => row.id))
   for (const row of asked.deposits) {
     const rows = known(row.orderId ? [row.orderId] : [])
     facts.set(row.id, {
       orderId: rows[0]?.id ?? null,
       orders: named(rows),
       bank: account,
-      reference: portalDepositReference(row.id, rows[0] ?? null, locale),
+      reference: references.get(row.id) ?? '',
       told: toldBy((one) => one.depositRequestId === row.id),
     })
   }
@@ -195,7 +195,7 @@ export async function tellPaid(app: FastifyInstance, request: FastifyRequest, bo
       const found = await openOf(db, scope, readsInvoices ? body.items : body.items.filter((item) => 'depositRequestId' in item), today)
       return {
         open: found,
-        facts: await payFactsOf(db, { ...scope, locale, invoiceIds: body.items.flatMap((item) => ('invoiceId' in item && found.has(item.invoiceId) ? [item.invoiceId] : [])), deposits: body.items.flatMap((item) => ('depositRequestId' in item && found.has(item.depositRequestId) ? [{ id: item.depositRequestId, orderId: found.get(item.depositRequestId)!.orderId }] : [])) }),
+        facts: await payFactsOf(db, { ...scope, invoiceIds: body.items.flatMap((item) => ('invoiceId' in item && found.has(item.invoiceId) ? [item.invoiceId] : [])), deposits: body.items.flatMap((item) => ('depositRequestId' in item && found.has(item.depositRequestId) ? [{ id: item.depositRequestId, orderId: found.get(item.depositRequestId)!.orderId }] : [])) }),
       }
     }))
     const issues = body.items.flatMap((item, index): { path: string; code: PaidRefusal; message: string }[] => {

@@ -110,7 +110,8 @@ export interface DepositDocument {
 /**
  * The reference (causale) the customer writes on the transfer. Q2 = A: it alone KEEPS the office's number,
  * the quote and version it pays for, or the order a request was made on, so the factory's bank can tell every payment apart. Then the code of
- * this one deposit: two deposits of one order have two. Every other word a customer reads names the order by its own number.
+ * this one deposit: two deposits of one order have two. Every other word a customer reads names the order by its own number. One deposit has ONE
+ * such text, in the language of its own paper: on its page, in its mails, on the paper and inside the portal, whoever reads it in whatever language.
  */
 export function depositReference(requestId: string, document: DepositDocument, language: DocumentLanguage): string {
   const words = language === 'it' ? { deposit: 'Acconto', order: 'ordine', quote: 'offerta' } : { deposit: 'Deposit', order: 'order', quote: 'quotation' }
