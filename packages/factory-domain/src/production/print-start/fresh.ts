@@ -18,6 +18,8 @@ export interface AskedFile {
   readonly goneAt: number | null
   /** A PDF or a picture: a printer can show it. */
   readonly prints: boolean
+  /** When they were asked it was the picture that a person chose for the order. Then it stands for the whole order, also when it is the design of one line; a page that was taken out of a drawing never does. */
+  readonly picture: boolean
 }
 /** A question to the customer about a design that stands (a withdrawn one never was), with what it showed. */
 export interface Question {
@@ -85,11 +87,14 @@ export interface LineStands {
 }
 
 const belongsTo = (line: PrintingLine, from: Keys): boolean => isSame(line.own, from)
-/** What the question showed of the whole order: not only the design of one line. */
-const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => !facts.lines.some((line) => belongsTo(line, file.from)))
+const isOfALine = (facts: DesignFacts, file: AskedFile): boolean => facts.lines.some((line) => belongsTo(line, file.from))
+/** What the question showed of the whole order: not only the design of one line, or the design of one line that is the order's picture. */
+const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => file.picture || !isOfALine(facts, file))
+/** A design that a person of the office put on the line itself: the picture of the order, when it is another line's design, says nothing about it. */
+const hasOwnDesign = ({ shows }: PrintingLine): boolean => shows !== null && shows.page === null && shows.at !== null
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
 const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
-  question.files.length > 0 && (question.line !== null ? question.line === line.id : wholeOf(facts, question).length > 0 || question.files.some((file) => belongsTo(line, file.from)))
+  question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => !isOfALine(facts, file) || belongsTo(line, file.from) || (file.picture && !hasOwnDesign(line))))
 
 /** The order's picture, where it is news after this question: not what was asked, and not the design of another line. */
 function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLine | null): DesignFacts['picture'] {

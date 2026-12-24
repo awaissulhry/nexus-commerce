@@ -59,8 +59,9 @@ export async function ordersWithPages(db: Reader, orderIds: readonly string[]): 
   return out
 }
 
-/** Whether a person can say anything about the pages now: a drawing with pages to give, or something from before that no open question and no "no" stands against. */
-export const pagesToSay = ({ stands }: DesignRead): boolean => stands.offered.length > 0 || [...stands.lines.values()].some(mayKeep)
+/** Whether a person can say anything about the pages now: a drawing with pages to give to a product without a design of its own, or something from before that no open question and no "no" stands against. */
+export const pagesToSay = ({ stands, shows }: DesignRead): boolean =>
+  [...stands.lines].some(([lineId, line]) => mayKeep(line) || (stands.offered.length > 0 && !(shows.get(lineId)?.page === null && line.state === 'FRESH')))
 /** What a line shows from before can stay by a person's word, but not against the customer's: while they are asked, or after their "no", there is nothing to keep. */
 export const mayKeep = (line: LineStands): boolean => line.state === 'OLD' && line.last !== 'WAITS' && line.last !== 'NO'
 

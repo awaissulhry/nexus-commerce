@@ -22,14 +22,14 @@ interface World {
   time: number
   names: number
   lines: Line[]
-  questions: (Omit<Question, 'files' | 'answer' | 'at'> & { answer: Question['answer']; at: number; files: { id: string; keys: Keys; from: Keys; goneAt: number | null; prints: true }[]; withdrawn: boolean })[]
-  picture: { id: string; keys: Keys; from: Keys; at: number } | null
+  questions: (Omit<Question, 'files' | 'answer' | 'at'> & { answer: Question['answer']; at: number; files: { id: string; keys: Keys; from: Keys; goneAt: number | null; prints: true; picture: boolean }[]; withdrawn: boolean })[]
+  picture: { id: string; keys: Keys; from: Keys; at: number; /** It is a page that was taken out of a drawing. */ page: boolean } | null
   printed: { at: number; files: Keys[] }[]
   history: Happened[]
 }
 /** What the books read: every event with its time, and what it was about. */
 type Happened = { readonly at: number } & (
-  | { readonly is: 'ASK'; readonly question: string; readonly line: number | null; readonly contents: readonly string[]; /** The lines whose designs these are copies of; null: the order's. */ readonly of: readonly (readonly number[] | null)[] }
+  | { readonly is: 'ASK'; readonly question: string; readonly line: number | null; readonly contents: readonly string[]; /** The lines whose designs these are copies of; null: the order's. */ readonly of: readonly (readonly number[] | null)[]; /** One of them, the design of a line, was the picture of the order. */ readonly pictured: boolean }
   | { readonly is: 'YES' | 'NO' | 'REMOVE'; readonly question: string }
   | { readonly is: 'ADD' }
   | { readonly is: 'PICTURE'; readonly content: string; readonly of: readonly number[] | null }
@@ -71,8 +71,9 @@ function play(before: World, event: Event): World | null {
   const last = standing.at(-1) ?? null
   const ask = (line: number | null, contents: readonly string[], answer: 'WAITS' | 'YES', from: readonly (string | null)[] = []) => {
     const id = name('q')
-    world.questions.push({ id, line: line === null ? null : world.lines[line]!.id, answer, askedAt: at, at, files: contents.map((content, index) => ({ id: name('f'), keys: [content], from: [from[index] ?? name('new')], goneAt: null, prints: true as const })), withdrawn: false })
-    world.history.push({ is: 'ASK', at, question: id, line, contents, of: contents.map((_, index) => (from[index] ? world.lines.flatMap((one, place) => (one.own.includes(from[index]!) ? [place] : [])) : null)) })
+    const pictured = contents.map((_, index) => from[index] !== undefined && from[index] !== null && world.picture?.id === from[index] && !world.picture.page)
+    world.questions.push({ id, line: line === null ? null : world.lines[line]!.id, answer, askedAt: at, at, files: contents.map((content, index) => ({ id: name('f'), keys: [content], from: [from[index] ?? name('new')], goneAt: null, prints: true as const, picture: pictured[index]! })), withdrawn: false })
+    world.history.push({ is: 'ASK', at, question: id, line, contents, of: contents.map((_, index) => (from[index] ? world.lines.flatMap((one, place) => (one.own.includes(from[index]!) ? [place] : [])) : null)), pictured: pictured.includes(true) })
     if (answer === 'YES') world.history.push({ is: 'YES', at, question: id })
     return world
   }
@@ -113,14 +114,14 @@ function play(before: World, event: Event): World | null {
       return world
     case 'PICTURE': {
       const content = name('picture')
-      world.picture = { id: name('p'), keys: [content], from: [name('new')], at }
+      world.picture = { id: name('p'), keys: [content], from: [name('new')], at, page: false }
       world.history.push({ is: 'PICTURE', at, content, of: null })
       return world
     }
     case 'PICTURE_OF_LINE': {
       if (!line!.shows) return null
       const from = line!.shows.fileId
-      world.picture = { id: from, keys: line!.shows.keys, from: [from], at }
+      world.picture = { id: from, keys: line!.shows.keys, from: [from], at, page: line!.shows.page !== null }
       world.history.push({ is: 'PICTURE', at, content: line!.shows.keys[0]!, of: [event.line] })
       return world
     }
@@ -193,13 +194,15 @@ function play(before: World, event: Event): World | null {
 
 /** The books: which lines must be asked about, from the history alone. A question that was withdrawn never was, and of the pictures of the order only the one it has counts. */
 function mustAsk(world: World): boolean[] {
-  interface Book { content: string | null; of: string | null; forProduct: boolean; changed: number; chosen: number; /** When it was added, or got another product. */ self: number; printed: number; paper: readonly string[]; /** The paper still shows the last word. */ onPaper: boolean; /** What it printed was made the picture of the order. */ pictured: boolean }
-  interface Asked { id: string; line: number | null; contents: readonly string[]; of: readonly (readonly number[] | null)[]; answer: 'WAITS' | 'YES' | 'NO'; /** The order got another picture since they were asked; `of`: it is the design of these lines alone. */ pictureSince: { readonly of: readonly number[] | null } | null; removed: boolean }
+  interface Book { content: string | null; of: string | null; forProduct: boolean; changed: number; chosen: number; /** When it was added, or got another product. */ self: number; printed: number; paper: readonly string[]; /** The paper still shows the last word. */ onPaper: boolean; /** What it printed was made the picture of the order. */ pictured: boolean; /** A person of the office put a design of its own on it. */ byHand: boolean }
+  interface Asked { id: string; line: number | null; contents: readonly string[]; of: readonly (readonly number[] | null)[]; pictured: boolean; answer: 'WAITS' | 'YES' | 'NO'; /** The order got another picture since they were asked; `of`: it is the design of these lines alone. */ pictureSince: { readonly of: readonly number[] | null } | null; removed: boolean }
   const withdrawn = new Set(world.questions.filter((question) => question.withdrawn).map((question) => question.id))
   const picture = world.history.findLast((event) => event.is === 'PICTURE')
   const lines: Book[] = []
   const questions: Asked[] = []
-  const about = (question: Asked, index: number) => (question.line !== null ? question.line === index : question.of.some((of) => of === null || of.includes(index)))
+  const about = (question: Asked, index: number) => (question.line !== null ? question.line === index : question.of.some((of) => of === null || of.includes(index)) ||
+    // The design of another line that is the picture of the order: it is all that a line without a design of its own has.
+    (question.pictured && !lines[index]!.byHand))
   const showsLast = (paper: readonly string[], last: Asked | undefined) => last !== undefined && last.answer !== 'NO' && !last.removed && last.contents.every((content) => paper.includes(content))
   /** Asked, or answered yes: what it shows is chosen by that, everything else is older than it. */
   const word = (question: Asked, at: number) =>
@@ -219,7 +222,7 @@ function mustAsk(world: World): boolean[] {
     const { at } = event
     const question = 'question' in event ? questions.find((one) => one.id === event.question) : undefined
     // What the order began with is no change; a line that comes after a question is not in it.
-    if (event.is === 'ADD') lines.push({ content: null, of: null, forProduct: true, changed: questions.some((one) => one.of.includes(null)) ? at : 0, chosen: 0, self: at, printed: 0, paper: [], onPaper: false, pictured: false })
+    if (event.is === 'ADD') lines.push({ content: null, of: null, forProduct: true, changed: questions.some((one) => one.of.includes(null) || (one.line === null && one.pictured)) ? at : 0, chosen: 0, self: at, printed: 0, paper: [], onPaper: false, pictured: false, byHand: false })
     else if (event.is === 'PICTURE') {
       questions.forEach((one) => { if (!one.contents.includes(event.content)) one.pictureSince = { of: event.of } })
       lines.forEach((line, index) => {
@@ -232,7 +235,7 @@ function mustAsk(world: World): boolean[] {
       // The paper shows a line only what the last word about it was about: of a page that was asked by itself since, the whole drawing says nothing.
       lines.forEach((line, index) => Object.assign(line, { printed: at, paper: event.contents, onPaper: showsLast(event.contents, questions.findLast((one) => about(one, index))) }))
     else if (event.is === 'ASK') {
-      questions.push({ id: event.question, line: event.line, contents: event.contents, of: event.of, answer: 'WAITS', pictureSince: null, removed: false })
+      questions.push({ id: event.question, line: event.line, contents: event.contents, of: event.of, pictured: event.pictured, answer: 'WAITS', pictureSince: null, removed: false })
       word(questions.at(-1)!, at)
     } else if (event.is === 'YES') {
       question!.answer = 'YES'
@@ -247,9 +250,14 @@ function mustAsk(world: World): boolean[] {
       const line = lines[event.line]!
       // A file of the customer that comes after somebody chose, or was asked: it took the place of what they meant.
       if (event.is === 'PUT' && event.nobody && (line.chosen > 0 || line.pictured || questions.some((one) => about(one, event.line)))) line.changed = at
-      if (event.is === 'PUT') Object.assign(line, { content: event.content, of: event.of, forProduct: true, chosen: event.nobody ? 0 : at })
+      if (event.is === 'PUT') Object.assign(line, { content: event.content, of: event.of, forProduct: true, chosen: event.nobody ? 0 : at, byHand: !event.nobody && event.of === null })
       else if (event.is === 'KEEP') Object.assign(line, { chosen: at, forProduct: true })
-      else if (event.is === 'NOTHING') Object.assign(line, { content: null, of: null })
+      else if (event.is === 'NOTHING') {
+        Object.assign(line, { content: null, of: null, byHand: false })
+        // Without a design of its own, the last word about it can be another one: does the paper show that one?
+        const last = questions.findLast((one) => about(one, event.line))
+        line.onPaper = last !== undefined && showsLast(line.paper, last) && line.printed > line.self && !(last.pictureSince !== null && (last.pictureSince.of?.includes(event.line) ?? true) && line.printed < picture!.at)
+      }
       else Object.assign(changed(line, at), { self: at, forProduct: false })
     }
   }
@@ -322,8 +330,18 @@ describe('the print is silent only about what was chosen or approved after the l
       })
     }
   })
+  it('the design of one line that is the picture of the order: its pages are offered, a line without a design is asked about, one with a design of its own is not', () => {
+    const asked = (picture: boolean): Question => ({ id: 'q', line: null, answer: 'YES', askedAt: 10, at: 11, files: [{ id: 'copy', keys: ['x'], from: ['copy', 'suit'], goneAt: null, prints: true, picture }] })
+    const line = (id: string, shows: ShownDesign | null) => ({ id, product: id, addedAt: 1, productAt: null, shows, chosenAt: shows?.at ?? null, own: shows ? [shows.fileId] : [] })
+    const design = (fileId: string, key: string, at: number | null): ShownDesign => ({ fileId, keys: [key], at, page: null, seen: [] })
+    const facts = (picture: boolean): DesignFacts => ({ questions: [asked(picture)], picture: null, printed: [], lines: [line('suit-line', design('suit', 'x', 2)), line('gloves', null), line('boots', design('boots', 'y', 3)), line('sent', design('sent', 'z', null))] })
+    const statesOf = (picture: boolean) => { const { lines, offered } = designStands(facts(picture)); return { states: [...lines.values()].map(({ state, than }) => than ?? state), offered } }
+    expect(statesOf(true)).toEqual({ states: ['FRESH', 'NONE', 'FRESH', 'NOBODY'], offered: ['copy'] })
+    // Only the design of that line: it says nothing about the others.
+    expect(statesOf(false)).toEqual({ states: ['FRESH', 'QUIET', 'FRESH', 'FRESH'], offered: [] })
+  })
   it('two people in the same moment: a choice that did not see the yes is not saved by its clock', () => {
-    const [drawing, next] = ['a', 'b'].map((id) => ({ id, keys: [id], from: [id], goneAt: null, prints: true }))
+    const [drawing, next] = ['a', 'b'].map((id) => ({ id, keys: [id], from: [id], goneAt: null, prints: true, picture: false }))
     const question = (id: string, file: typeof drawing, at: number): Question => ({ id, line: null, answer: 'YES', askedAt: at - 10, at, files: [file!] })
     const facts = (questions: readonly Question[], seen: readonly SaidOnIt[]): DesignFacts => ({
       questions,
