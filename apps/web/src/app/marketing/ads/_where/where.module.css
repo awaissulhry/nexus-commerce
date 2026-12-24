@@ -6,7 +6,9 @@
 
 .chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-3) 0; vertical-align: middle; }
 .chips b { color: var(--nds-text-strong); font-weight: var(--nds-font-weight-semibold); }
-.mark { display: inline-flex; align-items: center; gap: var(--nds-space-6); white-space: nowrap; }
+/* On the line of its words, so that an amount at the end of the row stands on the same line; the mark in the middle of it. */
+.mark { display: inline-flex; align-items: baseline; gap: var(--nds-space-6); white-space: nowrap; }
+.mark > * { align-self: center; }
 .own { display: inline-block; margin-right: var(--nds-space-6); vertical-align: -1px; }
 .quiet { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .foot { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); min-width: 0; }

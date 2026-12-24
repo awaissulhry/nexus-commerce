@@ -37,7 +37,6 @@ const SCOPE = ['marketing/ads', 'marketing/advertising', 'marketing/analytics', 
 
 /** Plain links that leave Nexus through a variable: file → the expression, and where it goes. */
 const EXTERNAL = {
-  'apps/web/src/app/marketing/ads/_shell/AdsSidebar.tsx': { 'it.external': 'a menu row to another site' },
   'apps/web/src/app/marketing/ads/google/GoogleDisapprovalsTab.tsx': { help: "Google's own help page" },
 }
 
