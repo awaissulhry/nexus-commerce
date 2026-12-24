@@ -1046,6 +1046,8 @@
       "catalogueHint": "Ordini che i clienti hanno inviato dal catalogo del loro portale, in attesa di Accetta o Rifiuta",
       "waiting": "In attesa nostra da oltre un giorno lavorativo",
       "waitingHint": "Di tutti, come li conta il riquadro di In arrivo (Aspetta me ora elenca solo le tue o di nessuno)",
+      "replies": "Clienti che aspettano una nostra risposta",
+      "repliesHint": "Conversazioni in cui il cliente ha scritto per ultimo: Risposte dei clienti in In arrivo",
       "open": "Apri",
       "lineLabel": "{what}: {count}. Apri in In arrivo"
     }
