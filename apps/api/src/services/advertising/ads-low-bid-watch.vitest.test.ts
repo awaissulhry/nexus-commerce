@@ -35,8 +35,12 @@ const RULE_ID = 'c0123456789abcdefghijklmn'
 const RULE = `automation:${RULE_ID}` as const
 const drain = () => inside(() => drainAdsSyncOnce(200))
 const goLow = async (actor: string = RANK) => { await inside(() => stops.suppressCampaignBids('c', { actor: actor as never, reason: 'night' })); await drain() }
-/** The watch when it may act (its default is to tell: `its own switch` below). */
-const watch = async (opts: object = {}) => { const r = await inside(() => runLowBidWatch({ mode: 'act', ...opts })); await drain(); return r }
+/** The job as it runs, with a watch that may act (its default is to tell: `its own switch` below): first the give-backs that are under way, then the look. */
+const watch = async (opts: object = {}) => {
+  const finished = await inside(() => finishGiveBacks())
+  const r = await inside(() => runLowBidWatch({ mode: 'act', ...opts })); await drain()
+  return { ...r, findings: [...finished.findings, ...r.findings] }
+}
 const rule = (over: object = {}) => inside(() => db().automationRule.create({ data: { id: RULE_ID, name: 'Test rule', domain: 'advertising', trigger: 'SCHEDULE', enabled: true, dryRun: false, autonomyLevel: 'AUTO', actions: [{ type: 'dayparting_apply', timezone: 'UTC', campaignIds: ['c'], windows: ALL_DAY('pause') }], ...over } as never }))
 const ALL_DAY = (adj: string) => [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, start: '00:00', end: '00:00', adj }))
 const LOW = { g: [2, 40], t1: [2, 35], t2: [2, 60] }
@@ -73,7 +77,7 @@ describe('a give-back that did not land', () => {
     await drain(); await hoursPass()
     const refused = await watch()
     expect(refused.findings).toMatchObject([{ outcome: 'asked-again', writes: 0, waits: expect.stringContaining('connection') }])
-    expect(notices).toMatchObject([{ type: 'ads_low_bids_stuck', body: expect.stringContaining('Test campaign') }])
+    expect(notices).toMatchObject([{ type: 'ads_low_bids_open', body: expect.stringContaining('Test campaign') }])
     world.gate = () => OPEN
     expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 3 }])
     expect(atAmazon()).toEqual(FULL)
@@ -361,19 +365,17 @@ describe('its own switch', () => {
   const twelve = async (over: () => Promise<unknown>) => { await moreKeywords(); await over(); await hoursPass() }
   const CASES: Array<[string, () => Promise<unknown>]> = [
     ['the owner is gone', () => goLow(RULE)],
-    ['a lift that did not land', async () => { await goLow(); await inside(() => stops.restoreCampaignBids('c', { actor: RANK })); world.gate = HALTED; await drain(); world.gate = () => OPEN }],
     ['bids above the stop', async () => { await rule(); await goLow(RULE); await inside(() => db().adTarget.updateMany({ where: { id: { in: ['t2', 't5'] } }, data: { bidCents: 60 } })) }],
     ['an ad group stopped on its own, with a new keyword', async () => { await inside(() => stops.suppressAdGroupBids('g', { actor: 'automation:budget-manager-cron' })); await drain(); await inside(() => db().adTarget.update({ where: { id: 't3' }, data: { bidCents: 50 } })) }],
     ['the mark is lost', async () => { await goLow(); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })) }],
     ['one bid refused for itself', async () => { await goLow(RULE); world.gate = (ask) => (ask.isSuppression || ask.intendedValueCents !== 60 ? OPEN : denied('owner_locked')) }],
   ]
-  it('tell and act count the same when only a refused bid is left', async () => {
+  it('a give-back that is under way is not the watch\'s: it finds nothing there, and the finishing counts what is left', async () => {
     await goLow(); await inside(() => stops.restoreCampaignBids('c', { actor: RANK }))
     world.gate = (ask) => (ask.isSuppression || ask.intendedValueCents !== 60 ? OPEN : denied('owner_locked'))
     await drain(); await hoursPass()
-    const left = [{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('owner_locked') }]
-    expect((await inside(() => runLowBidWatch({ mode: 'tell' }))).findings).toMatchObject(left)
-    expect((await watch()).findings).toMatchObject(left)
+    for (const mode of ['tell', 'act'] as const) expect((await inside(() => runLowBidWatch({ mode }))).findings).toEqual([])
+    expect((await inside(() => finishGiveBacks())).findings).toMatchObject([{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('owner_locked') }])
   })
 
   for (const [what, make] of CASES) {
@@ -395,9 +397,9 @@ describe('its own switch', () => {
 describe('the anomaly breaker', () => {
   it('a give-back of a long campaign is spread over runs, so an hour of them stays far below the limit that halts all ads automation', async () => {
     const limits = breakerLimits()
-    for (const by of ['automation:low-bid-watch', 'automation:budget-manager-cron', 'automation:retail-guard']) {
-      const bucket = engineForActor(by) ?? 'unknown'
-      expect(runLimit(bucket) * 2 * 4, by).toBeLessThan(limits[bucket]) // the watch and the finishing, four runs an hour
+    for (const by of ['automation:low-bid-watch', 'automation:low-bid-finish']) {
+      const bucket = engineForActor(by)!
+      expect(runLimit(bucket) * 4, by).toBeLessThan(limits[bucket]) // four runs an hour
     }
     const per = runLimit('low-bid-watch')
     await inside(() => db().adTarget.createMany({ data: Array.from({ length: per + 10 }, (_, k) => ({ id: `l${k}`, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `long ${k}`, externalTargetId: `X-l${k}`, bidCents: 2, suppressedFromBidCents: 50 })) as never }))
@@ -411,15 +413,19 @@ describe('the anomaly breaker', () => {
     expect([...world.amazon.values()].filter((b) => b === 2)).toEqual([])
   })
 
-  it('never brings the last hour above half of the limit, whoever wrote the rest', async () => {
-    const wrote = (n: number) => inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: n }, () => ({ userId: 'automation:low-bid-watch', actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 'x', payloadBefore: {}, payloadAfter: {} })) as never }))
+  it('never brings the last hour above half of its limit, whoever wrote the rest; and finishing is not held up by what another engine wrote', async () => {
+    const wrote = (userId: string, n: number) => inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: n }, () => ({ userId, actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 'x', payloadBefore: {}, payloadAfter: {} })) as never }))
+    const half = (key: 'low-bid-watch' | 'low-bid-finish') => Math.floor(breakerLimits()[key] / 2)
     await goLow(RULE); await hoursPass()
-    await wrote(Math.floor(breakerLimits()['low-bid-watch'] / 2) - 1)
+    await wrote('automation:low-bid-watch', half('low-bid-watch') - 1)
     expect((await watch()).findings).toMatchObject([{ outcome: 'given-back', writes: 1 }])
-    await inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: new Date(Date.now() - 3_600_000) } }))
-    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 2, writes: 0, waits: expect.stringContaining('next runs') }])
+    const liftedHourAgo = () => inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: new Date(Date.now() - 3_600_000) } }))
+    await liftedHourAgo(); await wrote('automation:low-bid-finish', half('low-bid-finish') - 1)
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 2, writes: 1 }])
+    await liftedHourAgo()
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('next runs') }])
     await inside(() => db().advertisingActionLog.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } }))
-    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 2 }])
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 1 }])
     expect(atAmazon()).toEqual(FULL)
   })
 })
