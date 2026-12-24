@@ -158,7 +158,8 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
     if (w === 'market') set({ market: '' })
     if (w === 'notRead') again()
     if (w === 'source') {
-      const left = d.parts.map((p) => ({ ...p, checks: p.checks.filter((c) => !heldMetrics.has(c.metric)) }))
+      const none = run.state === 'ready' ? run.answer.noSource : null
+      const left = d.parts.map((p) => ({ ...p, checks: p.checks.filter((c) => !heldMetrics.has(c.metric) && c.metric !== none) }))
       set({ parts: left.map((p) => (p.checks.length ? p : { ...p, checks: partsOf(k.starters[0])[0].checks })) })
     }
   }
@@ -171,7 +172,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
 
   // ── saving ──
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<SaveNotice | null>(null), madeId = useRef<string | null>(null), [offNow, setOffNow] = useState(false)
-  const hold = readOnly ? 'You may look at this rule, not change it. Ask the owner of the business' : holdOf(live, { out: k.groups ? 0 : out.length, noNumbers: noNumbers && !was, noSource })
+  const hold = readOnly ? 'You may look at this rule, not change it. Ask the owner of the business' : holdOf(live, { out: k.groups ? 0 : out.length, noNumbers, noSource })
   const back = listHref(kind), left = useRef(false)
   const leave = (id: string | null, done: 'made' | 'changed') => { left.current = true; router.push(listHref(kind, id ? { rule: id, saved: done } : {})) }
   const save = async () => {
