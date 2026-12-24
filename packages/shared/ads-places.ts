@@ -90,8 +90,8 @@ export interface AdsChange { now: number; before: number; pct: number | null }
 export interface AdsMoneyChange { currency: string; spendCents: number; previousSpendCents: number; spendChangePct: number | null }
 
 /**
- * The change against the same number of days right before. Only days that were read on BOTH sides are compared (this
- * Tuesday with the Tuesday it stands against), so a market that was not read before never looks like growth.
+ * The change against the same number of days right before. Each day stands against the day that many days earlier, and only
+ * pairs that were read on BOTH sides are compared, so a market that was not read before never looks like growth.
  */
 export interface AdsCompare {
   /** The pairs of days that are compared, counted as days × places, out of all pairs. */
