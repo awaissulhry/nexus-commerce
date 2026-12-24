@@ -113,6 +113,33 @@ async function getMarketplaceCurrencyMap(): Promise<Map<string, string>> {
   return map
 }
 
+const countKey = (row: { channel: string; marketplace: string; day: Date }) =>
+  `${row.channel}|${row.marketplace}|${row.day.toISOString().slice(0, 10)}`
+
+/**
+ * Orders per channel, market and day, each counted ONCE. `DailySalesAggregate.ordersCount` counts per SKU: its sum over the
+ * SKUs counted an order with three products three times, so "orders" was too high and the average order too low (2026-12-24).
+ * The same day rule and the same orders as the writer of that table (`sales-aggregate.service.ts`).
+ */
+async function distinctOrders(from: Date, to: Date, filters: InsightsFilters): Promise<Map<string, number>> {
+  const day = `date_trunc('day', COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome')::date`
+  const params: unknown[] = [from, to]
+  const oneOf = (values: readonly string[]) => values.map((value) => `$${params.push(value)}`).join(',')
+  const conditions = [`${day} >= $1::date`, `${day} < $2::date`, `o.status != 'CANCELLED'`]
+  if (filters.channels.length > 0) conditions.push(`o.channel::text IN (${oneOf(filters.channels)})`)
+  if (filters.markets.length > 0) conditions.push(`COALESCE(o.marketplace, 'GLOBAL') IN (${oneOf(filters.markets)})`)
+  if (filters.brands.length > 0) conditions.push(`oi.sku IN (SELECT sku FROM "Product" WHERE brand IN (${oneOf(filters.brands)}))`)
+  const rows = await prisma.$queryRawUnsafe<Array<{ channel: string; marketplace: string; day: Date; orders: number }>>(
+    `SELECT o.channel::text AS channel, COALESCE(o.marketplace, 'GLOBAL') AS marketplace, ${day} AS day,
+            COUNT(DISTINCT o.id)::int AS orders
+     FROM "Order" o JOIN "OrderItem" oi ON oi."orderId" = o.id
+     WHERE ${conditions.join(' AND ')}
+     GROUP BY 1, 2, 3`,
+    ...params,
+  )
+  return new Map(rows.map((row) => [countKey(row), Number(row.orders)]))
+}
+
 async function aggregateRange(
   from: Date,
   to: Date,
@@ -177,6 +204,7 @@ async function aggregateRange(
     ...params,
   )
 
+  const orderCounts = await distinctOrders(from, to, filters)
   const currencyMap = await getMarketplaceCurrencyMap()
 
   // I5 — refunds in window, per (channel, marketplace). Return.refundCents
@@ -214,7 +242,8 @@ async function aggregateRange(
   for (const r of rows) {
     const amount = Number(r.revenue ?? 0)
     const units = Number(r.units ?? 0)
-    const orders = Number(r.orders ?? 0)
+    // A day that only a channel's own report filled has no orders here: its own number stays.
+    const orders = orderCounts.get(countKey(r)) ?? Number(r.orders ?? 0)
     const key = dayKey(r.day)
     const slot = result.byDay.get(key) ?? { revenue: 0, orders: 0 }
     slot.revenue += amount

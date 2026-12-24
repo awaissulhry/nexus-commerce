@@ -44,6 +44,10 @@ interface SpendSummary {
     openValueCents: number
   }>
   currencyCode: string
+  /** At least one order was turned into euro with the stored rate. */
+  converted?: boolean
+  /** Orders in a currency without a stored rate: they are in no sum. */
+  notConverted?: Array<{ currencyCode: string; count: number; valueCents: number }>
 }
 
 export function SpendSummaryTile({ onPickSupplier }: { onPickSupplier?: (id: string) => void }) {
@@ -157,6 +161,13 @@ export function SpendSummaryTile({ onPickSupplier }: { onPickSupplier?: (id: str
           Collapse
         </button>
       </div>
+
+      {(data.converted || !!data.notConverted?.length) && (
+        <div className="px-4 py-1.5 text-sm text-slate-600 dark:text-slate-300" role="note">
+          {data.converted && 'Other currencies are turned into euro with the last stored rate. '}
+          {data.notConverted?.map((left) => `Not in these sums: ${left.count} order${left.count === 1 ? '' : 's'}, ${formatCurrency(left.valueCents, left.currencyCode)} (no ${left.currencyCode} rate is stored). `)}
+        </div>
+      )}
 
       {/* Headline tiles */}
       <div className="grid grid-cols-2 md:grid-cols-4 border-b border-default dark:border-slate-700">
