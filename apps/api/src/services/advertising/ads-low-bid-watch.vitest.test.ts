@@ -367,6 +367,15 @@ describe('its own switch', () => {
     ['the mark is lost', async () => { await goLow(); await inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })) }],
     ['one bid refused for itself', async () => { await goLow(RULE); world.gate = (ask) => (ask.isSuppression || ask.intendedValueCents !== 60 ? OPEN : denied('owner_locked')) }],
   ]
+  it('tell and act count the same when only a refused bid is left', async () => {
+    await goLow(); await inside(() => stops.restoreCampaignBids('c', { actor: RANK }))
+    world.gate = (ask) => (ask.isSuppression || ask.intendedValueCents !== 60 ? OPEN : denied('owner_locked'))
+    await drain(); await hoursPass()
+    const left = [{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('owner_locked') }]
+    expect((await inside(() => runLowBidWatch({ mode: 'tell' }))).findings).toMatchObject(left)
+    expect((await watch()).findings).toMatchObject(left)
+  })
+
   for (const [what, make] of CASES) {
     it(`tell says exactly what act then does — ${what}`, async () => {
       await twelve(make)

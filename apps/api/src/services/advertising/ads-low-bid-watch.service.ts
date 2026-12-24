@@ -168,7 +168,7 @@ class Run {
     }
     let writes = 0
     try { writes = await s.write(limit, out) } finally { spread.use(s.actor, writes); this.guard.settle(permit, writes, held) }
-    say(writes + (out.later ?? 0), writes, out.later ? `${out.later} more in the next runs` : refusedWords(out))
+    say(writes + (out.later ?? 0) || out.failed, writes, out.later ? `${out.later} more in the next runs` : refusedWords(out))
   }
 }
 
