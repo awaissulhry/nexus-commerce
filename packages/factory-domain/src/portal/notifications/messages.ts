@@ -192,10 +192,14 @@ const PRICES_TOLD_WORDS: Readonly<Record<PricesTold, { readonly en: string; read
   LATER: { en: '. Its price follows', it: '. Il prezzo segue' },
 })
 
-/** ": please pay it by 5 Nov": an invoice with something left to pay (`toPay`), and its first open day (`toPayBy`). Never an amount. */
+/**
+ * ": please pay it by 5 Nov": an invoice with something left to pay (`toPay`), and its first open day (`toPayBy`). Who reads the invoice but may not
+ * pay it (`pays` false) is asked for nothing: ": to be paid by 5 Nov". Never an amount.
+ */
 function toPayWords(params: Record<string, unknown>, locale: PortalLocale, timeZone: string): string {
   if (params.toPay !== true) return ''
   const by = typeof params.toPayBy === 'string' && !Number.isNaN(Date.parse(params.toPayBy)) ? shortDate(new Date(params.toPayBy), locale, timeZone) : null
+  if (params.pays === false) return locale === 'it' ? `: va pagata${by ? ` entro il ${by}` : ''}` : `: to be paid${by ? ` by ${by}` : ''}`
   return locale === 'it' ? `: da pagare${by ? ` entro il ${by}` : ''}` : `: please pay it${by ? ` by ${by}` : ''}`
 }
 

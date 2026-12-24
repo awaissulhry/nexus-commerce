@@ -85,6 +85,11 @@ export function officeColumns(ctx: UsersColumnsContext): ColDef<User>[] {
             <Pill tone={STATUS_TONE[user.status] ?? 'neutral'}>{t(`users.status.${user.status}`)}</Pill>
           </span>
           {inviteUntil(user) && <span className="nds-cell-sub">{inviteUntil(user)}</span>}
+          {(user.noMail || user.newsMissed) && (
+            <span>
+              <Tag tone="warning">{t('users.noMail.short')}</Tag>
+            </span>
+          )}
         </div>
       )),
     },

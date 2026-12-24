@@ -381,6 +381,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     used.add('today.kind.MACHINE_BROKEN')
     for (const kind of ['ACCIDENT_REPORTED', 'INAIL_DEADLINE', 'HURT_REPORT']) used.add(`today.kind.${kind}`)
     used.add('today.kind.LEFT_SIGN_IN_OPEN')
+    used.add('today.kind.OWNER_UNREACHED')
     used.add('today.kind.PAPER_MISSING')
     used.add('today.kind.SUPPLIER_INVOICE_YES')
     used.add('today.kind.CUSTOMER_LATE')

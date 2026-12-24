@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { isGrain } from '@nexus/factory-domain/auth/grains/grains'
+import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { ADMIN_PERMISSION, type HeldRole } from '@nexus/factory-domain/auth/roles/roles'
 import type { CommandTx } from '../../../core/command'
 
@@ -128,6 +129,16 @@ function heldAssignmentOf(row: Prisma.RoleAssignmentGetPayload<{ select: typeof 
     role: { requireMfa: row.role.requireMfa, permissions: row.role.permissions as Permission[], grains: row.role.grains.filter(isGrain) },
     scope: { allCompanies: row.allCompanies, companyIds: row.companyIds, siteIds: row.siteIds, partyIds: row.partyIds },
   }
+}
+
+/** The Owners who are here now (ACTIVE, the ready-made Owner role in force), read from the roles given; `companyId`: of that company, null: of any. */
+export async function activeOwners(client: FactoryClient | CommandTx, now: Date, companyId: string | null = null): Promise<string[]> {
+  const rows = await client.roleAssignment.findMany({
+    where: { AND: [liveAssignment(now), companyId ? { OR: [{ allCompanies: true }, { companyIds: { has: companyId } }] } : {}], role: { audience: 'OFFICE', system: true, key: OWNER_TEMPLATE }, user: { status: 'ACTIVE' } },
+    select: { userId: true },
+    orderBy: { id: 'asc' },
+  })
+  return [...new Set(rows.map((row) => row.userId))]
 }
 
 /** What an administrator count leaves out: a user, an assignment, or every assignment of a role. */

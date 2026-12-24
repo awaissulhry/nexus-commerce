@@ -11,7 +11,7 @@ import { UserSessions } from './sessions/UserSessions'
 import { changeUser, endAssignment, giveRole, listAssignments, listCompanies, listRoles, listUsers, signInLink, type Assignment, type Role, type StillShows, type User } from '../../shared/api'
 import { runBulk } from '../../shared/bulk'
 import { bulkNotice } from '../../shared/reach'
-import { failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice, type ScopeOption } from '../../shared/model'
+import { adminHref, failed, loaded, loading, problemKey, problemNotice, type Loaded, type Notice, type ScopeOption } from '../../shared/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
 import { dayEnd, dayStart, holdsOwner, isLastAdmin, ownerOnlyFor, personThreadMounted, userTabOf, type GiveRoleDraft, type UserDialog } from './model'
 import { UserRecordView } from './view/UserRecordView'
@@ -110,6 +110,7 @@ export function UserRecord({ userId }: { userId: string }) {
     <UserRecordView
       model={{
         prefix,
+        blockedHref: held.has('email.delivery.view') ? adminHref(prefix, '/connections?view=blocked') : null,
         tab,
         user,
         problem: user ? null : problem,

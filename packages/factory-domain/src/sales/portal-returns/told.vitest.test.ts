@@ -48,6 +48,9 @@ describe('what a customer hears of their return', () => {
     expect(paper('portal.credit_note.issued', { ofInvoice: null, forReturn: 3 })).toBe('Credit note FT-7 was issued: it is for your return 3')
     expect(paper('portal.credit_note.issued', {})).toBe('Credit note FT-7 was issued')
     expect(paper('portal.invoice.issued', { toPay: true, toPayBy: '2026-11-05T22:59:59.999Z' })).toBe('Invoice FT-7 was issued: please pay it by 5 Nov')
+    // Who may not pay it is asked for nothing.
+    expect(paper('portal.invoice.issued', { toPay: true, toPayBy: '2026-11-05T22:59:59.999Z', pays: false })).toBe('Invoice FT-7 was issued: to be paid by 5 Nov')
+    expect(paper('portal.invoice.issued', { toPay: true, toPayBy: null, pays: false })).toBe('Invoice FT-7 was issued: to be paid')
     expect(paper('portal.invoice.issued', { toPay: true, toPayBy: null }, 'it')).toBe('È stata emessa la fattura FT-7: da pagare')
     expect(paper('portal.invoice.issued', {}, 'it')).toBe('È stata emessa la fattura FT-7')
     expect(said('portal.return.called_off')).toBe('We cancelled your return 4')

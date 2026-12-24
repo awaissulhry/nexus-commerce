@@ -22,6 +22,7 @@ vi.setConfig({ testTimeout: 120_000 })
 // The IBAN registry's documented examples: valid check digits, no real accounts.
 const EXAMPLE_IBAN_IT = 'IT60X0542811101000000123456'
 const EXAMPLE_IBAN_DE = 'DE89370400440532013000'
+const SECOND_IBAN = 'GB82WEST12345698765432'
 
 type Json = Record<string, any>
 let h: Harness
@@ -170,6 +171,63 @@ describe('the factory’s own bank account changes', () => {
     }
   })
 
+  it('an Owner no mail reaches: the others read it on Today and at the name in Settings, until the news is read in the app', async () => {
+    const mine = async () => (await ownerHere.get('/home/today?limit=200&kind=OWNER_UNREACHED')).body.items.map((item: Json) => [item.record.id, item.state, item.severity])
+    const named = async () => (({ noMail, newsMissed }) => ({ noMail, newsMissed }))((await ownerHere.get('/auth/users')).body.users.find((user: Json) => user.id === ids.quiet))
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "tenantId" = $1`, [tenant.id])
+    expect([await mine(), await named()]).toEqual([[], { noMail: null, newsMissed: null }])
+
+    // The address is blocked: nothing was missed yet.
+    await admin(`INSERT INTO "Suppression" (id, "tenantId", address, reason, at) VALUES ($1, $2, $3, 'BOUNCE', now())`, [newId(), tenant.id, mailOf('quiet')])
+    expect(await mine()).toEqual([[ids.quiet, 'BLOCKED', 'MEDIUM']])
+    expect(await named()).toMatchObject({ noMail: { why: 'BLOCKED' }, newsMissed: null })
+
+    // The account changes: their mail does not go; half an hour later it is said, first.
+    const { mails, told } = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: SECOND_IBAN })
+    expect(told.quiet).toBeTruthy()
+    expect(mails.map((mail) => mail.to[0])).not.toContain(mailOf('quiet'))
+    expect((await mine())[0]![1], 'a mail may take some time').toBe('BLOCKED')
+    const later = async (who = ids.quiet) => {
+      await admin('SET session_replication_role = replica')
+      await admin(`UPDATE "Notification" SET "createdAt" = "createdAt" - interval '31 minutes' WHERE "userId" = $1 AND "readAt" IS NULL`, [who])
+      await admin('SET session_replication_role = DEFAULT')
+    }
+    await later()
+    expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
+    expect(await named()).toMatchObject({ noMail: { why: 'BLOCKED' }, newsMissed: { company: expect.any(String) } })
+    // Whoever got the mail stands nowhere; the block lifted, the missed news still does; read in the app, all is well.
+    await admin(`UPDATE "Suppression" SET "liftedAt" = now(), "liftedById" = $2, "liftReason" = 'Made-up: right again' WHERE address = $1`, [mailOf('quiet'), ids.owner])
+    expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "userId" = $1`, [ids.quiet])
+    expect([await mine(), await named()]).toEqual([[], { noMail: null, newsMissed: null }])
+
+    // It went, and came back later.
+    const again = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_IT })
+    expect(again.mails.map((mail) => mail.to[0])).toContain(mailOf('quiet'))
+    await admin(`UPDATE "EmailOutbound" SET status = 'BOUNCED', "bouncedAt" = now(), "bounceKind" = 'PERMANENT' WHERE id = (SELECT id FROM "EmailOutbound" WHERE "recordId" = $1 AND status = 'SENT' ORDER BY "queuedAt" DESC LIMIT 1)`, [ids.quiet])
+    expect(await mine()).toEqual([[ids.quiet, 'CAME_BACK', 'MEDIUM']])
+    await later()
+    expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "userId" = $1`, [ids.quiet])
+    expect(await mine()).toEqual([[ids.quiet, 'CAME_BACK', 'MEDIUM']])
+    // Refused by the other mail server: the mail stays "sent", and it did not arrive all the same.
+    const refused = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_DE })
+    expect(refused.mails.map((mail) => mail.to[0])).toContain(mailOf('quiet'))
+    expect(await mine(), 'a mail of today proves nothing yet').toEqual([[ids.quiet, 'CAME_BACK', 'MEDIUM']])
+    await admin(`UPDATE "EmailOutbound" SET "bounceKind" = 'UNDETERMINED' WHERE id = (SELECT id FROM "EmailOutbound" WHERE "recordId" = $1 AND status = 'SENT' ORDER BY "queuedAt" DESC LIMIT 1)`, [ids.quiet])
+    await later()
+    expect(await mine()).toEqual([[ids.quiet, 'NEWS', 'HIGH']])
+    // The one it is about is not sent to tell themselves.
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "userId" = $1`, [ids.quiet])
+    const own = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_IT })
+    expect(own.told.owner).toBeTruthy()
+    await admin(`UPDATE "EmailOutbound" SET "bounceKind" = 'TRANSIENT' WHERE id = (SELECT id FROM "EmailOutbound" WHERE "recordId" = $1 AND status = 'SENT' ORDER BY "queuedAt" DESC LIMIT 1)`, [ids.owner])
+    await later(ids.owner)
+    expect((await mine()).filter((row: unknown[]) => row[0] === ids.owner)).toEqual([[ids.owner, 'CAME_BACK', 'MEDIUM']])
+    // Finance looks after no sign-in.
+    expect((await finance.get('/home/today?limit=200&kind=OWNER_UNREACHED')).body.items ?? []).toEqual([])
+  })
+
   it('stands alone in the bell: a small change right after it never covers it', async () => {
     const rows = await admin<{ id: string; groupKey: string }>(`SELECT id, "groupKey" FROM "Notification" WHERE "userId" = $1 AND "messageKey" LIKE 'notifications.bank.%'`, [ids.owner])
     expect(rows.length).toBeGreaterThan(3)
@@ -180,7 +238,7 @@ describe('the factory’s own bank account changes', () => {
     await admin('SET session_replication_role = replica')
     await admin(`UPDATE "User" SET status = 'SUSPENDED' WHERE id = ANY($1::uuid[])`, [[ids.owner, ids.quiet]])
     await admin('SET session_replication_role = DEFAULT')
-    const { told, mails } = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_IT })
+    const { told, mails } = await save(finance, financeCode, { accountHolder: 'Made-up works', iban: EXAMPLE_IBAN_DE })
     expect(Object.keys(told).sort()).toEqual(['admin', 'finance'])
     // Nobody to call: the sentence names nobody.
     expect(told.finance).toMatchObject({ messageKey: 'notifications.bank.byYouAlone' })

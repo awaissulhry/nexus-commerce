@@ -1,10 +1,9 @@
-import { OWNER_TEMPLATE } from '@nexus/factory-domain/auth/roles/custom'
 import { BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
 import type { MessageKey } from '@nexus/factory-domain/notifications/rules'
 import { events as bankEvents } from '@nexus/factory-domain/payments-bank/events'
 import { events as salesEvents } from '@nexus/factory-domain/sales/events'
 import { events as templateEvents } from '@nexus/factory-domain/templates/events'
-import { activeAdmins, liveAssignment } from '../../auth/roles/access'
+import { activeAdmins, activeOwners } from '../../auth/roles/access'
 import type { Draft, FanOutRule, RuleContext } from '../fan-out'
 
 /**
@@ -51,20 +50,6 @@ interface Company {
   readonly timezone: string
 }
 
-/** The Owners of a company: people who are here now and hold the Owner's role over it, read from the roles given (never from a first page of all logins). */
-async function ownersOf(context: RuleContext, companyId: string): Promise<string[]> {
-  const rows = await context.tx.roleAssignment.findMany({
-    where: {
-      AND: [liveAssignment(context.now), { OR: [{ allCompanies: true }, { companyIds: { has: companyId } }] }],
-      role: { audience: 'OFFICE', system: true, key: OWNER_TEMPLATE },
-      user: { status: 'ACTIVE' },
-    },
-    select: { userId: true },
-    orderBy: { id: 'asc' },
-  })
-  return [...new Set(rows.map((row) => row.userId))]
-}
-
 /** Every Owner hears `key`; who did it hears `byYou` (whom to call only when there is another Owner). */
 async function toldOf(context: RuleContext, companyId: string, byId: string | null, words: { readonly key: MessageKey; readonly what: string; readonly byYou: 'byYou' | 'addedByYou' | 'onPapersByYou'; readonly whatByYou?: string }): Promise<Draft[]> {
   const company: Company | null = await context.tx.company.findUnique({ where: { id: companyId }, select: { id: true, legalName: true, tradeName: true, timezone: true } })
@@ -80,7 +65,7 @@ async function toldOf(context: RuleContext, companyId: string, byId: string | nu
     params: { actorId: byId, what, time: dayAndHour(at, company.timezone || BUSINESS_TIME_ZONE) },
     actorId: null, // told to everybody named here, who did it too
   })
-  const owners = await ownersOf(context, company.id)
+  const owners = await activeOwners(context.tx, context.now, company.id)
   const others = owners.filter((userId) => userId !== byId)
   const hear = owners.length > 0 ? others : [...(await activeAdmins(context.tx, context.now))].filter((userId) => userId !== byId)
   const mine: MessageKey = `notifications.bank.${words.byYou}${others.length > 0 ? '' : 'Alone'}`
