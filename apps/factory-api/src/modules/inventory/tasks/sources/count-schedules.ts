@@ -7,10 +7,11 @@ import type { Reader } from '../../issue/store'
 import { cancelInCommand, createTaskInCommand } from '../lifecycle'
 import { derivedKey, type TimedTaskSource } from '../source-kit'
 import { TASK_COLUMNS } from '../store'
+import { lastDayOf, sitesToday } from '../../../../core/today'
 
 /**
  * A due count makes a COUNT task (B-W2b-292; SCM-274; SCM-227's schedules are B-W2b-299's): every hour the scheduler gives each
- * active count schedule due today or earlier (Europe/Rome; CountSchedule.nextDueOn) one open COUNT task (source
+ * active count schedule due today or earlier at its site (CountSchedule.nextDueOn) one open COUNT task (source
  * CountSchedule), at its place when it names one, due at the start of its day; a schedule no longer due (counted and moved on,
  * or retired) has its open task cancelled. ONE system command per tenant and hour when something changes.
  */
@@ -21,19 +22,22 @@ const dayOf = (value: Date): string => value.toISOString().slice(0, 10)
 export const countSchedules: TimedTaskSource = Object.freeze({
   name: 'countSchedules',
   async tick(caller: CommandCaller, now: Date) {
-    const today = businessDate(now)
     const read = await caller.withClient(async (client) => {
       const db = client as unknown as Reader
-      const due = await db.countSchedule.findMany({ where: { active: true, nextDueOn: { lte: new Date(`${today}T00:00:00.000Z`) } }, select: { id: true, companyId: true, siteId: true, name: true, locationId: true, nextDueOn: true, active: true }, orderBy: [{ nextDueOn: 'asc' }, { id: 'asc' }] })
+      // Counted work: due by the day of the site it is done at.
+      const days = await sitesToday(client, now)
+      const due = await db.countSchedule.findMany({ where: { active: true, nextDueOn: { lte: new Date(`${lastDayOf(days)}T00:00:00.000Z`) } }, select: { id: true, companyId: true, siteId: true, name: true, locationId: true, nextDueOn: true, active: true }, orderBy: [{ nextDueOn: 'asc' }, { id: 'asc' }] })
       const open = await db.warehouseTask.findMany({ where: { kind: 'COUNT', status: { in: OPEN }, sourceType: 'CountSchedule' }, select: { id: true, sourceId: true } })
       const withTask = new Set(open.map((row) => row.sourceId))
-      const make = due.filter((schedule) => scheduleDue({ active: schedule.active, nextDueOn: dayOf(schedule.nextDueOn) }, today) && !withTask.has(schedule.id))
-      const dueIds = new Set(due.map((schedule) => schedule.id))
+      const dueNow = due.filter((schedule) => scheduleDue({ active: schedule.active, nextDueOn: dayOf(schedule.nextDueOn) }, days.of(schedule.siteId)))
+      const make = dueNow.filter((schedule) => !withTask.has(schedule.id))
+      const dueIds = new Set(dueNow.map((schedule) => schedule.id))
       const stale = open.filter((row) => row.sourceId !== null && !dueIds.has(row.sourceId))
       return { make, stale }
     })
     if (read.make.length === 0 && read.stale.length === 0) return { made: 0, cancelled: 0 }
-    const { result } = await command(caller, { name: 'inventory.warehouseTaskSource', idempotencyKey: derivedKey('task-source.countSchedules', createHash('sha256').update(JSON.stringify([today, read.make.map((row) => row.id), read.stale.map((row) => row.id)])).digest('hex').slice(0, 48)), input: { source: 'countSchedules', today, make: read.make.map((row) => row.id), stale: read.stale.map((row) => row.id) } }, async (tools) => {
+    const pass = businessDate(now) // only a part of the pass's own key
+    const { result } = await command(caller, { name: 'inventory.warehouseTaskSource', idempotencyKey: derivedKey('task-source.countSchedules', createHash('sha256').update(JSON.stringify([pass, read.make.map((row) => row.id), read.stale.map((row) => row.id)])).digest('hex').slice(0, 48)), input: { source: 'countSchedules', today: pass, make: read.make.map((row) => row.id), stale: read.stale.map((row) => row.id) } }, async (tools) => {
       let made = 0
       let cancelled = 0
       for (const schedule of read.make) {

@@ -1,5 +1,5 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { expectedBaseOf } from '@nexus/factory-domain/inventory/receipts/rules'
 import {
   checkShipNotice,
@@ -258,6 +258,3 @@ export function noticeView(notice: NoticeRow, lines: readonly NoticeLineRow[], h
   }
 }
 export type NoticeView = ReturnType<typeof noticeView>
-
-/** Today in the business calendar. */
-export const todayOf = (now: Date): BusinessDate => businessDate(now)

@@ -29,7 +29,7 @@ import { listPlaces, type PlaceView } from '../locations/depth/api'
 import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type WaitingAdjustment } from './depth/api'
 import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProblemOf, moveTargets, placesById, whyKeyOf, type MoveActions, type MoveDialogModel } from './depth/model'
 import { wallOf } from './daily/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/stock` (SCR-060): the site, the view, the tile and the search in the address (`?site=&view=
@@ -220,7 +220,7 @@ function StockContainer() {
       void load()
     },
     // B-W2b-327: the warehouse rules' approval banner and the posting day; above the value it waits for a yes.
-    { companyId: session.company?.id ?? null, approvers: session.permissions.includes('approvals.view'), today: wallOf(Date.now(), SERVER_DAY_ZONE).day, onWaiting: setWaiting },
+    { companyId: session.company?.id ?? null, approvers: session.permissions.includes('approvals.view'), today: wallOf(Date.now(), pageTimeZone()).day, onWaiting: setWaiting },
   )
   const hold = useHold(api, () => void load())
 

@@ -56,6 +56,7 @@ import { sendOverrides, type SendOverrides } from '@nexus/factory-domain/purchas
 import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { OfficeContext } from '../../core/context'
 import { passChecks } from '../../platform/overrides/overrides'
+import { companyDay, companyZone } from '../../core/zones'
 
 /**
  * Sending a purchase order (B-W1-30; SCM-054, SCM-055; A1 §2.5; PLAN §4.7 stage 08-buy; the design's Send dialog, SCR-037):
@@ -198,7 +199,8 @@ const sendable = (facts: OrderFacts, approved: boolean): OrderFacts => (approved
 export async function sendCheck(caller: CommandCaller, orderId: string) {
   const order = await officeOrder(caller, orderId)
   const now = serverClock.now()
-  const today = businessDate(now)
+  const zone = await caller.withClient((client) => companyZone(client, order.companyId))
+  const today = businessDate(now, zone)
   const companyLegal = legalProblems(await companyLegalOf(caller, order.companyId))
   return caller.withClient(async (client) => {
     const facts = sendable(await readFacts(client, order, today), await approvedWaiting(client, order))
@@ -210,7 +212,7 @@ export async function sendCheck(caller: CommandCaller, orderId: string) {
     const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
     const number = purchaseOrderDocumentNumber(order.number, order.revision)
     const words = await sendWordsOf(client, order, facts, language, {})
-    const mail = purchaseOrderMail({ language, number, recipientName: facts.contact?.name ?? null, linkUntil: businessDate(terms.expiresAt), message: words.message, resend: false })
+    const mail = purchaseOrderMail({ language, number, recipientName: facts.contact?.name ?? null, linkUntil: businessDate(terms.expiresAt, zone), message: words.message, resend: false })
     return {
       ready: gated.ready,
       checks: [...marked.checks],
@@ -248,7 +250,7 @@ export async function previewOrderPdf(caller: CommandCaller, orderId: string, la
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
   if (!seesCost(context)) throw new ForbiddenError('The order’s PDF prints its prices: it needs the cost grain.')
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, order.companyId, serverClock.now()))
   const company = await companyLegalOf(caller, order.companyId, { partyId: null })
   const problems = legalProblems(company)
   if (problems.length > 0) throw new DomainError('conflict', `The PDF cannot be made yet. ${problems.map((issue) => issue.message).join(' ')}`, [...problems])
@@ -341,7 +343,8 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const now = serverClock.now()
-  const today = businessDate(now)
+  const zone = await caller.withClient((client) => companyZone(client, order.companyId))
+  const today = businessDate(now, zone)
   const outside = body.outside === true
   // B-W2b-315 (SCM-022): held at Send without a valid document (409 in words), before anything is made.
   if (order.version === body.version) await caller.withClient((client) => assertCompliant(client, order, today))
@@ -395,7 +398,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       if (!outside && facts.contact?.email) {
         const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
         const confirmBy = confirmByOf(body, now, terms.expiresAt)
-        const mail = purchaseOrderMail({ language: frozen.language, number: documentNumber, recipientName: facts.contact.name, linkUntil: businessDate(terms.expiresAt), message: words.message, resend: false })
+        const mail = purchaseOrderMail({ language: frozen.language, number: documentNumber, recipientName: facts.contact.name, linkUntil: businessDate(terms.expiresAt, zone), message: words.message, resend: false })
         mailPlan = { to: facts.contact.email, link: mintConfirmLink(context.tenantId, order.partyId), terms, mail, confirmBy }
       }
       plan = { supplier, file, pdf, fileName, layout: composed.layout, language: frozen.language, documentNumber, mail: mailPlan, arrivalDay: words.arrivalDay, changes: words.changes?.words ?? null }
@@ -417,15 +420,16 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       }
       if (!plan) throw gate?.mode === 'ASK' ? new DomainError('conflict', PO_APPROVAL_WORDS.noLongerAsked, [{ path: 'refusal/NO_LONGER_ASKED', message: PO_APPROVAL_WORDS.noLongerAsked }]) : new InvalidStateError('The order cannot be sent as it is: reload it.')
       const current = (await readOrder(tx, order.id))!
+      const day = await companyDay(tx, current.companyId, tools.now)
       // The supplier's data as the document printed it (the parties module writes it outside the order's commands).
-      const facts = sendable(await readFacts(tx, current, businessDate(tools.now)), passed.approvedTaskId !== null)
-      const again = overridesOf(context, current, facts, checksOf(facts, businessDate(tools.now), await letterheadProblems(tx, tools.context, current.companyId)).checks, outside)
+      const facts = sendable(await readFacts(tx, current, day), passed.approvedTaskId !== null)
+      const again = overridesOf(context, current, facts, checksOf(facts, day, await letterheadProblems(tx, tools.context, current.companyId)).checks, outside)
       if (again.hard.length > 0) throw refusal(again.checks)
       // owr-ov-f1 (BLOCKS F6–F9): the stops this person passes with a reason (409 override/<CODE> without one; the audit keeps it).
       await passChecks(tools, again.warnings, body.override)
       // B-W2b-315 (SCM-022): the compliance gate again, in the command (a document expired, a yes withdrawn meanwhile).
-      await assertCompliant(tx, current, businessDate(tools.now))
-      if ((plan.mail !== null && facts.contact?.email !== plan.mail.to) || !sameJson(await supplierParty(tx, facts, businessDate(tools.now)), plan.supplier)) {
+      await assertCompliant(tx, current, day)
+      if ((plan.mail !== null && facts.contact?.email !== plan.mail.to) || !sameJson(await supplierParty(tx, facts, day), plan.supplier)) {
         throw new DomainError('conflict', "The supplier's details changed while the order was being sent: send it again.", [{ path: 'partyId', message: 'Changed since the document was made.' }])
       }
       const file = await recordGeneratedFile(tools, plan.file, { details: { documentType: 'PURCHASE_ORDER', number: plan.documentNumber, layout: plan.layout, language: plan.language } })
@@ -435,10 +439,10 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       // B-W2a-52 (SCM-087): the deadline for the supplier's answer, after the send time (the trigger checks it). owr-ov-f1: none
       // for an order marked sent outside the app (nothing asks the supplier here; the office records its confirmation).
       const mailPlan = plan.mail
-      const confirmBy = mailPlan === null ? null : (mailPlan.confirmBy ?? (await defaultConfirmByFor(tx, context.tenantId, current.companyId, tools.now, defaultConfirmBy(tools.now, businessDate(tools.now), plan.arrivalDay))))
+      const confirmBy = mailPlan === null ? null : (mailPlan.confirmBy ?? (await defaultConfirmByFor(tx, context.tenantId, current.companyId, tools.now, defaultConfirmBy(tools.now, day, plan.arrivalDay))))
       const late = mailPlan === null || confirmBy === null ? null : confirmByProblem(confirmBy, { now: tools.now, sentAt: tools.now, linkExpiresAt: mailPlan.terms.expiresAt })
       if (late) throw new ValidationError(late, [{ path: 'body/confirmBy', message: late }])
-      await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: 'SENT', sentAt: tools.now, sentById: context.actorId, confirmBy, orderDate: new Date(`${businessDate(tools.now)}T00:00:00.000Z`) }, select: { id: true } })
+      await tx.purchaseOrder.update({ where: { id: current.id }, data: { status: 'SENT', sentAt: tools.now, sentById: context.actorId, confirmBy, orderDate: new Date(`${day}T00:00:00.000Z`) }, select: { id: true } })
       // B-W2a-52 (SCM-058): the revision row of this send (the state as sent, what it replaces, both prices, the PDF).
       const revisionRow = await writeRevisionInCommand(tools, { orderId: current.id, documentFileId: file.id, changeNote, sentById: context.actorId })
       const revoked = await revokeConfirmLinks(tools, current, context.actorId)
@@ -547,7 +551,8 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const now = serverClock.now()
-  const today = businessDate(now)
+  const zone = await caller.withClient((client) => companyZone(client, order.companyId))
+  const today = businessDate(now, zone)
 
   let refused: DomainError | null = null
   let plan: { link: MintedLink; terms: ConfirmLinkTerms; mail: ReturnType<typeof purchaseOrderMail>; pdf: Buffer; to: string; fileId: string; fileName: string; language: 'it' | 'en' } | null = null
@@ -570,7 +575,7 @@ export async function sendNewLink(request: FastifyRequest, orderId: string, body
         if (!pdf) throw new InvalidStateError("The order's PDF is missing from the file store.")
         const language = supplierLanguageOf(contact.language, facts.party.language)
         const terms = confirmLinkTerms(today, latestNeedOf(facts), now)
-        const mail = purchaseOrderMail({ language, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: contact.name, linkUntil: businessDate(terms.expiresAt), message: body.message ?? null, resend: true })
+        const mail = purchaseOrderMail({ language, number: purchaseOrderDocumentNumber(order.number, order.revision), recipientName: contact.name, linkUntil: businessDate(terms.expiresAt, zone), message: body.message ?? null, resend: true })
         plan = { link: mintConfirmLink(context.tenantId, order.partyId), terms, mail, pdf, to: contact.email, fileId: file.id, fileName: file.originalName, language }
       }
     }

@@ -4,7 +4,7 @@ import { PORTAL_APPROVE, PORTAL_COMMENT, PORTAL_UPLOAD } from '@nexus/factory-do
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { BUSINESS_TIME_ZONE, businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import {
   DECLINE_REASON_WORDS,
@@ -37,6 +37,7 @@ import type { FilterChoice } from '../../../platform/list-filters/source'
 import { dayOf, quantityText, type Reader } from '../store'
 import { readWorkOrderFacts, sizesOf } from '../subcontracting/store'
 import { openingChipOf, portalJobKeeps, portalJobsAsks, portalJobsWhere } from './bar'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * Subcontractor jobs, read (B-W2b-176; SCM-154 job list and record; design portal.supplier.jobs, links.job,
@@ -191,6 +192,8 @@ export interface JobContext {
   readonly hides: ReadonlyMap<string, string>
   readonly ddts: ReadonlyMap<string, { readonly number: string; readonly date: string | null; readonly cancelled: boolean }>
   readonly companyName: string
+  /** The company's clock: the workshop's days are said on it. */
+  readonly timeZone: string
   /**
    * B-TH-036 (WALL-G18, W36): read for the workshop (its portal, its link, the link's mail) — a private-label style's name, which
    * may name the brand, is then said as the kind of garment (`workshopStyleName`); the office reads it whole.
@@ -241,7 +244,7 @@ export async function readJobContext(system: Reader, rows: JobRows, photoParty: 
   const lots = await system.lot.findMany({ where: { id: { in: unique(rows.kit.map((line) => line.lotId)) } }, select: { id: true, code: true } })
   const hides = await system.hide.findMany({ where: { id: { in: unique(rows.kit.map((line) => line.hideId)) } }, select: { id: true, code: true } })
   const ddts = await system.ddt.findMany({ where: { id: { in: unique(rows.kit.map((line) => line.ddtId)) } }, select: { id: true, number: true, documentDate: true, cancellations: { select: { id: true }, take: 1 } } })
-  const company = await system.company.findUnique({ where: { id: order.companyId }, select: { legalName: true, tradeName: true } })
+  const company = await system.company.findUnique({ where: { id: order.companyId }, select: { timezone: true, legalName: true, tradeName: true } })
   const entered = [
     ...(await system.subcontractProgressReport.findMany({ where: { subcontractOrderId: order.id, createdById: { not: null } }, select: { id: true } })),
     ...(await system.subcontractReturnNotice.findMany({ where: { subcontractOrderId: order.id, createdById: { not: null } }, select: { id: true } })),
@@ -265,6 +268,7 @@ export async function readJobContext(system: Reader, rows: JobRows, photoParty: 
     hides: new Map(hides.map((row) => [row.id, row.code])),
     ddts: new Map(ddts.map((row) => [row.id, { number: row.number, date: dayOf(row.documentDate), cancelled: row.cancellations.length > 0 }])),
     companyName: company ? (company.tradeName ?? company.legalName) : '',
+    timeZone: company?.timezone ?? BUSINESS_TIME_ZONE,
     forWorkshop,
     privateStyle: styleFacts?.brandPartyId ? { productType: styleFacts.productType } : null,
     byOffice: new Set(entered.map((row) => row.id)),
@@ -333,7 +337,7 @@ export function jobView(rows: JobRows, context: JobContext, locale: Locale) {
   const bundleOf = new Map(context.bundles.map((bundle) => [bundle.id, bundle]))
   const operationOf = new Map(context.operations.map((operation) => [operation.id, operation]))
   const lastFinishBy = [...rows.reports].reverse().find((report) => report.finishBy !== null)?.finishBy ?? null
-  const kitDays = unique(rows.kit.map((line) => (line.sentAt ? businessDate(line.sentAt) : null))).sort()
+  const kitDays = unique(rows.kit.map((line) => (line.sentAt ? businessDate(line.sentAt, context.timeZone) : null))).sort()
   return {
     id: order.id,
     number: order.number,
@@ -532,7 +536,8 @@ export interface PortalJobsQuery {
 export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQuery, now: Date) {
   const session = portalSessionOf(request)
   const locale = localeOf(session.person.locale)
-  const today = businessDate(now)
+  const zone = await portalTimeZone(request)
+  const today = businessDate(now, zone)
   // N33 F3: what the bar asks (400 / 403 before any read), asked of the database BEFORE the newest jobs are taken (a style as the
   // ids of its work orders, read in the system scope: ids only, narrowed to the workshop's own jobs by its scope below).
   const asks = portalJobsAsks(actorOf(requireContext(request)), query.f)
@@ -569,7 +574,7 @@ export async function listPortalJobs(request: FastifyRequest, query: PortalJobsQ
     const pieces = operations.reduce((sum, row) => sum + row.pieces, 0)
     const finished = Math.min(pieces, facts.operations.reduce((sum, row) => sum + row.finished, 0))
     const due = dayOf(order.proposedDateDecision === 'ACCEPTED' ? order.proposedDate : order.expectedBackDate)
-    const kitDays = unique(kit.map((line) => (line.sentAt ? businessDate(line.sentAt) : null))).sort()
+    const kitDays = unique(kit.map((line) => (line.sentAt ? businessDate(line.sentAt, zone) : null))).sort()
     return {
       id: order.id,
       number: order.number,

@@ -23,6 +23,8 @@ import { SUPPLIER_LINE_COLUMNS, SUPPLIER_ORDER_COLUMNS } from '../supplier-view'
 import { siteAddressOf } from '../views'
 import { readShipTo, shipToPrintOf, type ShipToFacts } from '../po-depth/store'
 import { portalOrderKeeps, portalOrdersAsks, portalOrdersWhere, UNSENT_STATUSES } from './bar'
+import { portalTimeZone } from '../../../platform/portal/clock'
+import { oneDay } from '../../../core/today'
 
 /**
  * The supplier's purchase orders in the portal (B-W2b-174; SCM-094 "PO list and detail"; design portal.supplier.orders: the
@@ -89,12 +91,13 @@ export interface PortalListQuery {
 /** GET /portal/purchase-orders: the chips with their counts, the orders of a chip, late ones marked (no price). */
 export async function listPortalOrders(request: FastifyRequest, query: PortalListQuery, now: Date) {
   const session = portalSessionOf(request)
-  const today = businessDate(now)
+  const zone = await portalTimeZone(request)
+  const today = businessDate(now, zone)
   // N33 F3: what the bar asks (400 / 403 before any read), narrowing the read before its cut.
   const asks = portalOrdersAsks(actorOf(requireContext(request)), query.f)
   const rows = await request.withClient((client) =>
     client.purchaseOrder.findMany({
-      where: { AND: [heldWhere(session), searchOf(query.q), portalOrdersWhere(asks, today)] },
+      where: { AND: [heldWhere(session), searchOf(query.q), portalOrdersWhere(asks, today, zone)] },
       orderBy: [{ sentAt: 'desc' }, { number: 'desc' }],
       take: LIST_MAX + 1,
       select: {
@@ -122,7 +125,7 @@ export async function listPortalOrders(request: FastifyRequest, query: PortalLis
     for (const row of revisions) if (!held.has(row.purchaseOrderId)) held.set(row.purchaseOrderId, row.after as unknown as RevisionState)
   }
   // Late and next expected: the open lines still waiting for goods (receipts are read in the system scope, quantities only).
-  const expected = await system(request, session).withClient((client) => expectedLinesOf(client as Prisma.TransactionClient, [{ partyId: session.partyId, companyId: session.company.id }], today))
+  const expected = await system(request, session).withClient((client) => expectedLinesOf(client as Prisma.TransactionClient, [{ partyId: session.partyId, companyId: session.company.id }], oneDay(today)))
   const nextOf = new Map<string, string>()
   const late = new Set<string>()
   for (const line of expected.lines) {
@@ -131,7 +134,7 @@ export async function listPortalOrders(request: FastifyRequest, query: PortalLis
     if (!next || line.expectedDate < next) nextOf.set(line.purchaseOrderId, line.expectedDate)
   }
   // N33 F3: the exact test of the bar, before the counts (an order we are changing by the revision the supplier holds).
-  const keeps = portalOrderKeeps(asks, today)
+  const keeps = portalOrderKeeps(asks, today, zone)
   const kept =
     asks.size === 0
       ? page

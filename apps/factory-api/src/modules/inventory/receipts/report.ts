@@ -24,6 +24,7 @@ import type { OfficeContext } from '../../../core/context'
 import { DISCREPANCY_COLUMNS, discrepancyViews, type DiscrepancyView } from './discrepancies'
 import { visibleReceipt } from './read'
 import { byId, ids, type Reader, type ReceiptRow } from './store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * The discrepancy report to the supplier (B-W2a-31; SCM-118; design warehouse.receipts pop rc-disc-send "the PDF preview
@@ -179,6 +180,8 @@ export function inlineDisposition(fileName: string): string {
 
 /** The discrepancies a report names (`ids`, else every OPEN one) and the receipt's facts it prints. */
 async function reportFacts(db: Reader, receipt: ReceiptRow, ids_: readonly string[] | null) {
+  const zone = await companyZone(db, receipt.companyId)
+  const today = businessDate(serverClock.now(), zone)
   const views = await discrepancyViews(db, receipt.id)
   const selection = reportSelection(views.map((view) => ({ id: view.id, seq: view.seq, status: view.status as DiscrepancyStatus })), ids_)
   const site = await db.site.findUniqueOrThrow({ where: { id: receipt.siteId }, select: { code: true, name: true } })
@@ -189,13 +192,13 @@ async function reportFacts(db: Reader, receipt: ReceiptRow, ids_: readonly strin
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   const address = addresses.find((row) => row.kinds.includes('REGISTERED')) ?? addresses.find((row) => row.isDefaultBillTo) ?? addresses[0] ?? null
-  const identity = identityAt((await db.partyTaxIdentity.findMany({ where: { partyId: party.id }, select: TAX_COLUMNS })).map(taxFieldsOf), businessDate(serverClock.now()))
+  const identity = identityAt((await db.partyTaxIdentity.findMany({ where: { partyId: party.id }, select: TAX_COLUMNS })).map(taxFieldsOf), today)
   const contacts = await db.partyContact.findMany({ where: { partyId: party.id, status: 'ACTIVE', email: { not: null } }, select: { id: true, name: true, email: true, roles: true, language: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }] })
   const order = receipt.purchaseOrderId ? await db.purchaseOrder.findUnique({ where: { id: receipt.purchaseOrderId }, select: { number: true } }) : null
   // The order line and the supplier's article code each discrepancy's line received against.
   const lineIds = ids(views.map((view) => view.receiptLine?.purchaseOrderLineId))
   const orderLines = byId(await db.purchaseOrderLine.findMany({ where: { id: { in: lineIds } }, select: { id: true, seq: true, supplierArticleCode: true } }))
-  return { views, selection, site, party, address, identity, contacts, order, orderLines }
+  return { today, zone, views, selection, site, party, address, identity, contacts, order, orderLines }
 }
 type Facts = Awaited<ReturnType<typeof reportFacts>>
 
@@ -221,12 +224,12 @@ function reportOf(receipt: ReceiptRow, facts: Facts, company: Awaited<ReturnType
     })
   return discrepancyReport({
     language,
-    date: businessDate(serverClock.now()),
+    date: facts.today,
     company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
     supplier: { name: facts.party.legalName, address: facts.address ? addressLine(facts.address, language) : null, vatNumber: facts.identity?.vatNumber ?? null },
     receipt: {
       number: receipt.number,
-      receivedOn: businessDate(receipt.receivedAt),
+      receivedOn: businessDate(receipt.receivedAt, facts.zone),
       site: `${facts.site.code} ${facts.site.name}`,
       supplierDdtNumber: receipt.supplierDdtNumber,
       supplierDdtDate: receipt.supplierDdtDate ? businessDate(receipt.supplierDdtDate, 'UTC') : null,

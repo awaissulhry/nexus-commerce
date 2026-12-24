@@ -14,8 +14,9 @@ import { printTransferDdt, transferDdtFactsOf, transferDdtProblems } from '../..
 import { wholeAnywhereContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
 import { leavingBackInCommand } from './back'
-import { balancesAt, dayOf, decOf, invalid, keyText, LINE_SELECT, mustManage, refuse, today, toDay, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
+import { balancesAt, dayOf, decOf, invalid, keyText, LINE_SELECT, mustManage, refuse, toDay, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
 import { heldAtPlaces, transferChanged, transferNumberOf, transferRecord } from './transfers'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Ship a transfer (B-W2b-326; SCM-219, SCM-220; design warehouse.transfers pop-up "Ship transfer": "posts moves to the
@@ -55,9 +56,10 @@ type Drafted = Awaited<ReturnType<typeof draftToSend>>
 async function draftToSend(caller: CommandCaller, context: OfficeContext, transferId: string, body: ShipBody, leavesNow: boolean) {
   const language: DocumentLanguage = body.language ?? 'it'
   const now = new Date()
-  const day = today(now)
   const checked = await caller.withClient(async (client) => {
     const row = await visibleTransfer(client, context, transferId)
+    // Its note is dated by the company that sends.
+    const day = await companyDay(client, row.companyId, now)
     mustManage(context, row, 'from')
     if (row.status === 'DRAFT' && row.preparedAt) refuse([problem('PAPER_MADE')])
     invalid(carrierProblems(body))
@@ -69,13 +71,13 @@ async function draftToSend(caller: CommandCaller, context: OfficeContext, transf
     const carrier = body.transportBy === 'CARRIER' && body.carrierName ? { name: body.carrierName.trim(), vatNumber: body.carrierVatNumber?.trim() || null } : null
     const draft = { reason: body.reason ?? 'TRANSFER', reasonText: body.reasonText?.trim() || null, transportBy: body.transportBy, carrier, appearance, packages: body.packages, grossWeightKg: quantityOut(typedQuantity(body.grossWeightKg)!), language, date: day, startAt: leavesNow ? now.toISOString() : null } as const
     const facts = await transferDdtFactsOf(client, transferId, language, draft)
-    return { row, lines, draft, facts, expectedOn }
+    return { row, lines, draft, facts, expectedOn, day }
   })
   // The DDT's layout, before a number is taken.
   const company = await companyLegalOf(caller, checked.row.companyId)
   const layout = transferDdtProblems(checked.facts, company)
   if (layout.length > 0) refuse(layout.map((issue): TransferProblem => problem('DDT_NOT_PRINTABLE', `${issue.message} (${issue.path})`)))
-  return { ...checked, day, language }
+  return { ...checked, language }
 }
 
 /** The lines as they stand, each with its place and the stock it takes, none on hold; else refused in words. */
@@ -207,7 +209,7 @@ export async function leaveInCommand(tools: CommandTools, row: TransferRowData, 
   // It may leave, be taken back and leave again: each leaving has its own keys.
   await goodsLeave(tools, row, lines, `inventory.transfers.leave:${row.id}:${row.version}`)
   // It was expected before it even left: it comes today at the earliest.
-  const day = today(tools.now)
+  const day = await companyDay(tools.tx, row.companyId, tools.now)
   const late = row.expectedOn !== null && dayOf(row.expectedOn)! < day
   await tools.tx.transferOrder.update({ where: { id: row.id }, data: { status: 'SHIPPED', ...(late ? { expectedOn: toDay(day) } : {}), shipOn: toDay(day), shippedAt: tools.now, shippedById: by.id }, select: { id: true } })
   tools.audit({ action: 'inventory.transfers.leave', recordType: 'TransferOrder', recordId: row.id, companyId: row.companyId, siteId: row.fromSiteId, before: { status: 'DRAFT' }, after: { status: 'SHIPPED', from: by.from, by: by.id, ...(by.deviceId ? { deviceId: by.deviceId } : {}), ddtNumber: row.ddtNumber, lines: linesSaid(lines) } })

@@ -11,6 +11,7 @@ import { recordProposal } from './proposal'
 import { confirmationFileOf } from './upload'
 import { closeConfirmTasks } from '../portal-orders/tasks'
 import { confirmScheduleAsAsked } from '../po-depth/hooks'
+import { senderTimeZone } from '../../../platform/links/clock'
 
 /**
  * The supplier's answer through its PO_CONFIRM link (B-W1-31; SCM-085, SCM-086; design links.po; PLAN §4.7 08-buy).
@@ -119,13 +120,14 @@ async function endState(request: FastifyRequest, outcome: AnswerOutcome, summary
 /** POST /link/purchase-order/confirm (links.confirm): confirm all as asked, or answer line by line. */
 export async function confirmByLink(request: FastifyRequest, body: ConfirmBody) {
   const link = confirmLinkOf(request)
+  const zone = await senderTimeZone(request)
   const { result } = await linkCommand(
     request,
     { name: 'purchasing.confirmByLink', idempotencyKey: idempotencyKeyFrom(request), input: body, record: { type: 'PurchaseOrder', id: link.record.id, expectedVersion: body.version } },
     async (tools) => {
       const facts = await answerFacts(tools.tx, link.record.id)
       assertAnswerable(facts.order.status)
-      const plan = planAnswer(facts.asked, body, businessDate(tools.now))
+      const plan = planAnswer(facts.asked, body, businessDate(tools.now, zone))
       const file = await confirmationFileOf(tools.tx, facts.order.id, body.confirmationFileId)
       // Every line one the supplier cannot deliver is its decline (the evidence says so).
       const use = await useLink(tools, request, { action: plan.outcome === 'DECLINED' ? 'decline' : 'confirm', typedName: body.typedName })

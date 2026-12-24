@@ -1,6 +1,6 @@
 import type { Prisma, Uom } from '@nexus/factory-db'
 import { actorOf } from '../../../core/context'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { addDays } from '@nexus/factory-domain/planning/buy'
@@ -10,6 +10,7 @@ import type { CommandCaller } from '../../../core/command'
 import { officeContextOf } from '../../inventory/ledger/access'
 import { expectedLinesOf } from '../orders'
 import { dayOf, dayValue } from '../store'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * The inbound board (B-W2b-182; SCM-110 "Inbound board"; design warehouse.receipts sec:rc-inbound "Expected arrivals by day
@@ -37,18 +38,19 @@ export interface InboundQuery {
 export async function inboundBoard(caller: CommandCaller, query: InboundQuery, now: Date) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const today = businessDate(now)
-  const from = query.from ?? today
-  const count = query.days ?? 7
-  const days = Array.from({ length: count }, (_, index) => addDays(from, index))
-  const until = addDays(from, count)
   return caller.withClient(async (client) => {
+    const own = await groupToday(client, now)
     const sites = await client.site.findMany({
       where: { AND: [scopeWhere(actor, INVENTORY_STOCK_VIEW, { company: 'companyId', site: 'id' }) as Prisma.SiteWhereInput, query.siteId ? { id: query.siteId } : {}] },
       orderBy: { code: 'asc' },
       select: { id: true, code: true, name: true, companyId: true },
     })
     const siteIds = sites.map((site) => site.id)
+    const companyOf = new Map(sites.map((site) => [site.id, site.companyId]))
+    const from = query.from ?? dayToSay(own, new Set(companyOf.values()).size === 1 ? sites[0]!.companyId : null)
+    const count = query.days ?? 7
+    const days = Array.from({ length: count }, (_, index) => addDays(from, index))
+    const until = addDays(from, count)
     if (siteIds.length === 0) return { asOf: toUtcIso(now), from, days, sites: [], cards: [], complete: true }
 
     // Ship notices on their way: expected inside the board, or late (expected before it and not received).
@@ -83,7 +85,7 @@ export async function inboundBoard(caller: CommandCaller, query: InboundQuery, n
     const announcedLines = new Set(notices.flatMap((notice) => notice.lines.map((line) => line.purchaseOrderLineId)))
 
     // Confirmed orders' lines still to come (W1's expected lines), at the board's sites.
-    const expected = await expectedLinesOf(client as unknown as Prisma.TransactionClient, [{ siteId: { in: siteIds } }, { status: { in: ['CONFIRMED', 'PARTLY_RECEIVED'] } }], today)
+    const expected = await expectedLinesOf(client as unknown as Prisma.TransactionClient, [{ siteId: { in: siteIds } }, { status: { in: ['CONFIRMED', 'PARTLY_RECEIVED'] } }], own)
     const orderLines = expected.lines.filter((line) => !announcedLines.has(line.lineId) && line.expectedDate < until)
 
     const orderIds = [...new Set([...notices.map((notice) => notice.purchaseOrderId), ...orderLines.map((line) => line.purchaseOrderId)])]
@@ -97,6 +99,7 @@ export async function inboundBoard(caller: CommandCaller, query: InboundQuery, n
 
     const cards = []
     for (const notice of notices.slice(0, CARDS_MAX)) {
+      const today = own.of(companyOf.get(notice.siteId))
       const expectedDay = dayOf(notice.expectedDate) ?? dayOf(notice.shipDate) ?? today
       const late = expectedDay < today
       const day = expectedDay < from ? from : expectedDay
@@ -164,7 +167,7 @@ export async function inboundBoard(caller: CommandCaller, query: InboundQuery, n
         id: `po:${key}`,
         kind: 'ORDER' as const,
         day,
-        late: lines.some((line) => line.expectedDate < today),
+        late: lines.some((line) => line.expectedDate < own.of(companyOf.get(order.siteId))),
         siteId: order.siteId,
         supplier: { id: order.partyId, name: parties.get(order.partyId) ?? '' },
         purchaseOrder: { id: order.id, number: order.number },

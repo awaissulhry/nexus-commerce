@@ -162,7 +162,7 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
     const items = await readItems(client, lots.map((lot) => lot.itemId))
     const colours = await readColours(client, lots.map((lot) => lot.itemColourId))
     const moves = await client.stockMove.findMany({ where: { reason: 'RECEIPT', reversalOfId: null, lotId: { in: lots.map((lot) => lot.id) } }, select: { lotId: true, baseQuantity: true } })
-    const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true, locale: true } })
+    const company = await client.company.findUnique({ where: { id: receipt.companyId }, select: { legalName: true, tradeName: true, locale: true, timezone: true } })
     // In the company's own language, as its papers.
     const language: LabelLanguage = company?.locale === 'en' ? 'en' : 'it'
     return lots.flatMap((lot): { code: string; id: string; label: LaidOutLabel }[] => {
@@ -187,7 +187,7 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
                 ['article', item.code],
                 ['supplierLot', lot.supplierLotRef],
                 ['quantity', withUnit(number(quantity, language), item.baseUom, language)],
-                ['received', businessDate(receipt.receivedAt ?? lot.receivedAt ?? new Date())],
+                ['received', businessDate(receipt.receivedAt ?? lot.receivedAt ?? new Date(), company?.timezone)],
               ] as const
             ).flatMap(([key, value]) => (value ? [{ key, label: LOT_WORDS[language][key], value: labelText(value) }] : [])),
           },

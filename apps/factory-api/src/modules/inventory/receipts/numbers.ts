@@ -20,7 +20,7 @@ import { allocateNumber, assertNumberUniqueInTenant } from '../../../platform/nu
 export interface ReceiptNumbering {
   readonly companyId: string
   readonly receiptId: string
-  /** The receipt's business date (Europe/Rome): the day the goods arrived. */
+  /** The receipt's date at its company: the day the goods arrived. */
   readonly date: BusinessDate
   /** The ids the receipt's lots will have, in the order to number them. */
   readonly lotIds: readonly string[]

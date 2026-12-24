@@ -4,7 +4,7 @@ import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { requirementSentence } from '@nexus/factory-domain/files/required/rules'
 import { NUMBER_FORMATS, type NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
@@ -51,6 +51,8 @@ import { dayOf, dayValue, type Reader } from '../store'
 import { checkOf, crViEvidenceOf, noticeView, openOf, orderLinesOf, readNotice, readNoticeLines, type NoticeHideRow, type NoticeLineRow, type NoticeRow, type OrderLineView } from './store'
 import type { FilterChoice } from '../../../platform/list-filters/source'
 import { portalNoticeKeeps, portalNoticesAsks, portalNoticesWhere } from './bar'
+import { portalDay } from '../../../platform/portal/clock'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The supplier's ship notices in the portal (B-W2b-182; SCM-106 "Create ship notice from PO", SCM-107 "Leather packing list
@@ -138,9 +140,6 @@ function mergedTerms(current: Required<{ [K in TermField]: NoticeTerms[K] }>, bo
   return merged as Required<{ [K in TermField]: NoticeTerms[K] }>
 }
 
-/** Today in the business calendar of the app's clock. */
-const todayAt = (now: Date) => businessDate(now)
-
 // ---- reads -----------------------------------------------------------------------------------------------------------------
 
 export interface ListQuery {
@@ -154,7 +153,7 @@ export interface ListQuery {
 /** GET /portal/ship-notices: every notice of the portal's company, newest first, its state in the design's words. */
 export async function listNotices(request: FastifyRequest, query: ListQuery, now: Date) {
   const session = portalSessionOf(request)
-  const today = todayAt(now)
+  const today = await portalDay(request, now)
   const text = query.q?.trim()
   // N33 F3: what the bar asks (400 / 403 before any read), narrowing the read before its cut.
   const asks = portalNoticesAsks(actorOf(requireContext(request)), query.f)
@@ -300,7 +299,7 @@ export async function shippableLines(request: FastifyRequest, query: { readonly 
 
 /** The notice's page: the notice with its checks, the order's lines it may still add, what the send would need. */
 async function pageOf(request: FastifyRequest, session: PortalSession, noticeId: string, now: Date) {
-  const today = todayAt(now)
+  const today = await portalDay(request, now)
   const { notice, lines, hides, orderNumber } = await request.withClient(async (client) => {
     const found = await heldNotice(client, session, noticeId)
     const order = await client.purchaseOrder.findUnique({ where: { id: found.purchaseOrderId }, select: { number: true } })
@@ -525,7 +524,7 @@ async function packingContext(request: FastifyRequest, session: PortalSession, n
   const { lines } = await request.withClient((client) => readNoticeLines(client, notice.id))
   const { order, crVi } = await system(request, session).withClient(async (client) => {
     const db = client
-    return { order: await orderLinesOf(db, notice.purchaseOrderId, notice.id), crVi: await crViEvidenceOf(db, notice.id, notice.partyId, todayAt(now)) }
+    return { order: await orderLinesOf(db, notice.purchaseOrderId, notice.id), crVi: await crViEvidenceOf(db, notice.id, notice.partyId, await companyDay(db, notice.companyId, now)) }
   })
   return { notice, lines, order, crVi, leather: leatherLinesOf(lines, order) }
 }
@@ -685,7 +684,7 @@ export async function sendNotice(app: FastifyInstance, request: FastifyRequest, 
     if (!orderRow || !isShippableOrder(orderRow.status)) throw new InvalidStateError(`Purchase order ${orderRow?.number ?? ''} no longer takes goods: ask the buyer.`)
     const ended = lines.filter((line) => order.find((entry) => entry.id === line.purchaseOrderLineId)?.ended)
     for (const line of ended) issues.push({ path: `body/lines/${line.seq}`, message: `Line ${line.seq}: the buyer ended this order line; take it off the notice.` })
-    const today = todayAt(tools.now)
+    const today = await companyDay(tools.tx, current.companyId, tools.now)
     const check = checkOf(order, lines, hides, await crViEvidenceOf(tools.tx, current.id, current.partyId, today))
     const needNote = differencesNeedNote(check, note)
     if (needNote) issues.push(needNote)

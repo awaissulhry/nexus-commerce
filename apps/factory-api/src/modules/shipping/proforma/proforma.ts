@@ -1,7 +1,7 @@
 import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { isDocumentLanguage, type DocumentLanguage } from '@nexus/factory-domain/documents/model'
@@ -10,6 +10,7 @@ import { PROFORMA_KIND, proformaDocument, proformaFingerprint, proformaSourcePro
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { companyDay } from '../../../core/zones'
 import { companyLegalOf, documentFileName } from '../../../platform/documents/documents'
 import { renderDocumentPdf } from '../../../platform/documents/pdf'
 import { putGeneratedFile, recordGeneratedFile } from '../../../platform/files/files'
@@ -119,7 +120,7 @@ export async function makeProforma(files: FilesRuntime, caller: CommandCaller, b
   const letterhead = legalProblems(company)
   if (letterhead.length > 0) throw refused(letterhead.length === 1 ? letterhead[0]!.message : "The company's letterhead is not complete: the proforma cannot be printed.")
   const language = body.language ?? facts.source.language
-  const date = businessDate(serverClock.now())
+  const date = await caller.withClient((db) => companyDay(db, facts.companyId, serverClock.now()))
 
   // The record's number: the one it has, else taken now (once per record and kind).
   let number = (await caller.withClient((db) => allocationOf(db, recordType, recordId)))?.formatted ?? null

@@ -17,6 +17,7 @@ import { receiptNumber } from '../receipts/numbers'
 import { byId, DDT_PHOTO_WHERE, ids, readColours } from '../receipts/store'
 import { askBuyerAfterFloor } from './buyer'
 import { lastHoldingPlace, lineLabel, placeOfScan, PLACE_COLUMNS, readUnplanned, readUnplannedLines, UNPLANNED_ITEM_COLUMNS, type UnplannedItemRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Goods without a purchase order on the goods-in tablet (B-W2b-300; SCM-122; design floor.receive › "Goods without a PO":
@@ -198,7 +199,7 @@ export async function receiveUnplannedInCommand(
 
   // 2. The receipt (OPEN, no order, in the holding place) and its lines: no move.
   const receiptId = newId()
-  const number = await receiptNumber(tools, { companyId: site.companyId, receiptId, date: businessDate(receivedAt) })
+  const number = await receiptNumber(tools, { companyId: site.companyId, receiptId, date: await companyDay(tools.tx, site.companyId, receivedAt) })
   await tx.goodsReceipt.create({
     data: {
       id: receiptId,

@@ -76,7 +76,7 @@ export async function spendLinesOf(db: Reader, place: Place, extra: Prisma.Purch
   const sums = shortIds.length === 0 ? [] : await db.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: shortIds }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const received = new Map(sums.map((row) => [row.purchaseOrderLineId!, new Dec(row._sum.baseQuantity?.toString() ?? '0').toFixed(4)]))
   const companies = new Map(
-    (await db.company.findMany({ where: { id: { in: unique([...orders.values()].map((order) => order.companyId)) } }, select: { id: true, code: true, legalName: true, tradeName: true, currency: true } })).map((row) => [row.id, { ...companyRef(row), currency: row.currency }]),
+    (await db.company.findMany({ where: { id: { in: unique([...orders.values()].map((order) => order.companyId)) } }, select: { id: true, timezone: true, code: true, legalName: true, tradeName: true, currency: true } })).map((row) => [row.id, { ...companyRef(row), currency: row.currency, timezone: row.timezone }]),
   )
   const items = new Map(
     (await db.item.findMany({ where: { id: { in: unique(page.map((row) => row.itemId)) } }, select: { id: true, code: true, name: true, kind: true } })).map((row) => [row.id, { id: row.id, code: row.code, name: row.name, kind: row.kind as string }]),
@@ -94,7 +94,7 @@ export async function spendLinesOf(db: Reader, place: Place, extra: Prisma.Purch
     if (!order || !item || !company || !placedAt) return []
     const own = lineSpendOf({ netAmount: row.netAmount, cancelled: false, closedShort: row.closedShortAt !== null, baseQuantity: row.baseQuantity.toFixed(4), receivedBase: received.get(row.id) ?? '0.0000' })
     const money = inCompanyCurrency(own, { currency: order.currency, companyCurrency: company.currency, netAmount: order.netAmount, companyNetAmount: order.companyNetAmount })
-    const placedOn = businessDate(placedAt)
+    const placedOn = businessDate(placedAt, company.timezone)
     const month = monthOf(placedOn)
     return [
       {

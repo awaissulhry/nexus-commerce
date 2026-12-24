@@ -10,6 +10,7 @@ import { doneInCommand } from '../tasks/lifecycle'
 import { TASK_COLUMNS } from '../tasks/store'
 import { classesOfSite } from './abc'
 import { auditedSchedule, dayColumn, lockSchedule, SCHEDULE_COLUMNS, scheduleChanged } from './store'
+import { siteZone } from '../../../core/zones'
 
 /**
  * A count closes, its schedules move on (B-W2b-299; SCM-227 "the next date is set when a count closes"): called by the counts'
@@ -37,7 +38,7 @@ export async function closeSchedulesInCommand(tools: CommandTools, count: CountR
   if (candidates.length === 0) return []
   const lines = (await tx.stockCountLine.findMany({ where: { countId: count.id }, select: { locationId: true, itemId: true, itemColourId: true, lotId: true, hideId: true } })).map(lineKey)
   const classes = candidates.some((schedule) => schedule.abcClass !== null) ? await classesOfSite(tx, count.siteId, tools.now) : []
-  const today = businessDate(tools.now)
+  const today = businessDate(tools.now, await siteZone(tx, count.siteId))
   const moved: string[] = []
   for (const schedule of candidates) {
     const places = schedule.locationId ? subtreeOf(tree, schedule.locationId) : null

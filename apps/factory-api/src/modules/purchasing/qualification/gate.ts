@@ -90,7 +90,7 @@ function requestView(request: OverrideRequest | undefined, gate: GateAnswer, nam
 async function complianceView(caller: CommandCaller, order: OrderRow) {
   const context = officeContextOf(caller)
   const actor = actorOf(context)
-  const { answer, requests, names } = await caller.withClient((client) => gateAnswerOf(client, order, todayOf(serverClock.now())))
+  const { answer, requests, names } = await caller.withClient(async (client) => gateAnswerOf(client, order, await todayOf(client, order, serverClock.now())))
   const newest = requests[0]
   const waiting = newest?.decision === null
   const place = { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId }
@@ -142,7 +142,7 @@ export async function askOverride(caller: CommandCaller, orderId: string, body: 
     const order = (await readOrder(tools.tx, seen.id))!
     if (order.version !== body.version) throw new DomainError('conflict', 'The order changed since you read it: reload it.', [{ path: 'body/version', message: `The order is at version ${order.version}.` }])
     if (!OVERRIDABLE.includes(order.status)) throw new DomainError('conflict', OVERRIDE_REFUSALS.notDraft, [{ path: 'status', message: OVERRIDE_REFUSALS.notDraft }])
-    const { answer, requests } = await gateAnswerOf(tools.tx, order, todayOf(tools.now))
+    const { answer, requests } = await gateAnswerOf(tools.tx, order, await todayOf(tools.tx, order, tools.now))
     if (answer.blocks.length === 0 || answer.overridden) throw new DomainError('conflict', OVERRIDE_REFUSALS.nothingHeld, [{ path: 'compliance', message: OVERRIDE_REFUSALS.nothingHeld }])
     const newest = requests[0]
     if (newest && newest.decision === null && newest.fingerprint === answer.fingerprint) throw new DomainError('conflict', OVERRIDE_REFUSALS.waiting, [{ path: 'compliance/override', message: OVERRIDE_REFUSALS.waiting }])
@@ -214,7 +214,7 @@ export async function listOverrides(caller: CommandCaller, query: { readonly com
       const order = await readOrder(client, orderId)
       if (!order || !OVERRIDABLE.includes(order.status)) continue
       if (!can(actor, PURCHASING_COMPLIANCE_OVERRIDE, { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId })) continue
-      const { answer, requests, names } = await gateAnswerOf(client, order, todayOf(serverClock.now()))
+      const { answer, requests, names } = await gateAnswerOf(client, order, await todayOf(client, order, serverClock.now()))
       const newest = requests[0]
       if (!newest || newest.decision !== null) continue
       const supplier = await client.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true } })
