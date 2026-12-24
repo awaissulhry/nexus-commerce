@@ -1,4 +1,5 @@
 import { cell, foldWord, type CellValue } from '../../imports/cells'
+import { namesOf } from '../../imports/headers'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { IMPORT_LIMITS } from '../../imports/job'
 import { COLOURWAY_CODE, COLOURWAY_CODE_RULE } from '../styles/colourways'
@@ -48,6 +49,12 @@ export const COMMERCE_IMPORT_LIMITS = Object.freeze({
 export const OPEN_LIFECYCLES = ['CONCEPT', 'DEVELOPMENT'] as const
 
 const code = (max: number) => cell.code({ max, upper: true })
+
+/** The columns that the shop's exports do not have: one of their names says that a person wrote the sheet. */
+const OWN_COLUMNS = ['style', 'colourCode', 'sizeScale', 'brand', 'familyName'] as const
+const ownNames = (): ReadonlySet<string> =>
+  // "Brand" alone is the shop's own label, and a column of both.
+  new Set(OWN_COLUMNS.flatMap((name) => namesOf(name, commerceStylesImporter.columns[name])).filter((name) => name !== 'brand'))
 
 export const commerceStylesImporter = defineImporter({
   key: COMMERCE_IMPORTER_KEY,
@@ -138,7 +145,7 @@ export const commerceStylesImporter = defineImporter({
   maxRows: COMMERCE_IMPORT_LIMITS.rows,
   // The families are judged and written whole.
   groupOf: (values) => styleCodeOf(values),
-  file: { sheet: 'Products', zip: true, maxColumns: COMMERCE_IMPORT_LIMITS.columns, shape: (sheet) => shapeShopFile(sheet, productTypeOf) },
+  file: { sheet: 'Products', zip: true, maxColumns: COMMERCE_IMPORT_LIMITS.columns, shape: (sheet) => shapeShopFile(sheet, productTypeOf, ownNames()) },
   validateRow: (values: RowValues): RowIssue[] => commerceRowProblems(values),
   plan: (values, existing) => planCommerceRow(values, existing),
 })

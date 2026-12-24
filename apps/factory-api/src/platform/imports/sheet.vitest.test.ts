@@ -180,6 +180,9 @@ describe('the file of another program: a ZIP of workbooks, its own sheet, many c
   it('is refused in words: no workbook in it, too much once unpacked, and a ZIP for an import that reads none', async () => {
     expect(await refusal(readSheet(zip([{ name: 'README.txt', body: Buffer.from('x') }]), ZIP))).toBe('There is no Excel workbook (.xlsx) in this ZIP.')
     expect(await refusal(readSheet(zip([{ name: 'a.xlsx', body: Buffer.from('x'), claimed: 200 * 1_048_576 }]), ZIP))).toContain('too large once unpacked')
+    // Its parts together, not each alone.
+    const rows = await part([['SKU'], ...Array.from({ length: 60 }, (_, index) => [`A${index}`])])
+    expect(await refusal(readSheet(zip(['a', 'b', 'c', 'd'].map((name) => ({ name: `${name}.xlsx`, body: rows }))), ZIP))).toContain('at most 100')
     expect(await refusal(readSheet(Buffer.from('no zip'), ZIP))).toContain('The ZIP cannot be opened')
     expect(sheetTypeProblem('application/zip', 'a.zip')).toContain('Expected a .csv file')
     expect(sheetTypeProblem('application/zip', 'a.zip', true)).toBeNull()

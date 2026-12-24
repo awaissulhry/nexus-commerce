@@ -257,7 +257,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
           : await readOnly(caller, async (tx) => ({
               records: keys.length === 0 ? [] : await adapter.load(tx, keys.map((key) => keyValues(importer, key)), scope),
               refusals: await checkRows(adapter, tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values })), scope, starter),
-            }), WHOLE_SHEET_MS)
+            }), importer.groupOf ? WHOLE_SHEET_MS : undefined)
       // owr-b-67 (A7): a row the check only WARNS about is planned as usual and keeps its warnings; any other issue refuses it.
       const refused = new Map<(typeof checkable)[number], RowIssue[]>()
       const warned = new Map<number, RowIssue[]>()

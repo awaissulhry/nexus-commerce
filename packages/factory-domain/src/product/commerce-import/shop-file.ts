@@ -77,7 +77,8 @@ export function styleCodeFrom(parent: string): string {
 
 const refuse = (message: string): ShapedSheet => ({ headers: [], rows: [], issues: [{ path: 'file', message }] })
 
-export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string | null): ShapedSheet {
+/** `ownNames`: the headers that only our own sheet has (its style code, colour code, size scale, private label …): a person wrote it. */
+export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string | null, ownNames: ReadonlySet<string>): ShapedSheet {
   const first = sheet.headers.map(headerOf)
   // The words, then the keys: the second row names the columns exactly, the first only for people.
   const at = first.indexOf('sku')
@@ -88,7 +89,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
   const nameOf = (value: RawCell | undefined): string => (isAction(value) ? '' : headerOf(value))
   const keys = sheet.headers.map((text, index) => (keyed ? (keyRows.map((row) => nameOf(row.cells[index])).find((key) => key !== '') ?? '') : nameOf(text)))
   if (keys.includes('field') && keys.includes('value') && keys.includes('entity')) return refuse(`This export is a list of values, not of products. ${RIGHT_FILE}`)
-  if (!keyed && !keys.some((key) => SHOP_MARKS.includes(key))) return sheet
+  if (!keyed && (!keys.some((key) => SHOP_MARKS.includes(key)) || keys.some((key) => ownNames.has(key)))) return sheet
 
   const columns = Object.fromEntries(Object.entries(NAMES).map(([part, names]) => [part, names.flatMap((name) => keys.flatMap((key, index) => (key === name ? [index] : [])))])) as Record<Said, number[]>
   if (columns.sku.length === 0) return sheet
@@ -106,7 +107,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
 
   const typeOf = (type: string, name: string): string => (type === '' ? null : kindOf(type)) ?? kindOf(name) ?? 'OTHER'
   const parts = Object.keys(COLUMN) as Part[]
-  const without = { parent: new Set<string>(), colour: new Set<string>(), size: new Set<string>() }
+  const without = { parent: new Set<string>(), colour: new Set<string>(), someColour: new Set<string>(), size: new Set<string>() }
   const rows = read.map((row) => {
     const own = row.parent === '' && children.has(row.sku)
     const key = row.parent !== '' ? row.parent : row.sku
@@ -117,7 +118,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
     const colour = own ? '' : row.colour || (of && row.parent !== '' ? of.colour : '') || NO_COLOUR
     // Some SKUs of the product have a size and this one has none: that is a question, not one size.
     const size = own ? '' : row.size || (siblings.some((one) => one.size !== '') ? '' : ONE_SIZE)
-    if (colour === NO_COLOUR) without.colour.add(key)
+    if (colour === NO_COLOUR) (siblings.some((one) => one.colour !== '') ? without.someColour : without.colour).add(key)
     if (size === ONE_SIZE && row.size === '') without.size.add(key)
     if (!own && row.parent === '') without.parent.add(key)
     const made: Record<Part, string> = {
@@ -140,6 +141,7 @@ export function shapeShopFile(sheet: FileSheet, kindOf: (text: string) => string
       ['PRODUCTS', new Set(read.map((row) => row.parent || row.sku))],
       ['NO_PARENT', without.parent],
       ['NO_COLOUR', without.colour],
+      ['SKU_NO_COLOUR', without.someColour],
       ['ONE_SIZE', without.size],
     ] as const
   ).flatMap(([code, products]) => (products.size > 0 ? [{ code, count: products.size }] : []))

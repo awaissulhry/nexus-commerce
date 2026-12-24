@@ -282,9 +282,14 @@ async function readParts(bytes: Buffer, options: SheetOptions) {
   let sheets: readonly string[] = []
   let sheet: string | null = null
   let last = 0
+  let unpacked = 0
   for (const part of parts) {
     const content = unzipEntry(bytes, part)
     if (!content) throw broken()
+    // Each part unpacks once more: all of them together have the room of one workbook, and the rows that of one sheet.
+    unpacked += (zipEntries(content) ?? []).reduce((sum, entry) => sum + entry.unpackedBytes, 0)
+    if (unpacked > IMPORT_LIMITS.maxUnpackedBytes) throw problem('The ZIP is too large once unpacked: export fewer products at a time.')
+    if (all.length > options.maxRows + parts.length) throw problem(`The ZIP has more than ${options.maxRows} rows of data; this import takes at most ${options.maxRows}. Export fewer products at a time.`)
     const read = await readWorkbook(content, options)
     const start = read.all.findIndex((row) => !isBlankRow(row))
     if (start === -1) continue

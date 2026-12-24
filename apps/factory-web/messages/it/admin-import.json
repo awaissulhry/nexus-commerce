@@ -509,6 +509,8 @@
       "NO_PARENT_other": "{count} prodotti stanno da soli nel negozio, senza prodotto padre. Ognuno diventa un prodotto a sé.",
       "NO_COLOUR_one": "1 prodotto non ha un colore nel negozio. Riceve un solo colore, “–”. Dagli un nome sul prodotto quando vuoi.",
       "NO_COLOUR_other": "{count} prodotti non hanno un colore nel negozio. Ricevono un solo colore, “–”. Dagli un nome sul prodotto quando vuoi.",
+      "SKU_NO_COLOUR_one": "In 1 prodotto alcuni SKU non hanno un colore nel negozio. Ricevono il colore “–”.",
+      "SKU_NO_COLOUR_other": "In {count} prodotti alcuni SKU non hanno un colore nel negozio. Ricevono il colore “–”.",
       "ONE_SIZE_one": "1 prodotto non ha una taglia nel negozio. Riceve “Taglia unica”.",
       "ONE_SIZE_other": "{count} prodotti non hanno una taglia nel negozio. Ricevono “Taglia unica”."
     }

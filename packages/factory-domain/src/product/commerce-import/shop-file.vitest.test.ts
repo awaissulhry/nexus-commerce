@@ -64,7 +64,7 @@ describe('the export to bring: Catalog import & export, "Edit and re-import"', (
     expect(plain).toMatchObject({ colour: NO_COLOUR, colourCode: NO_COLOUR_CODE, size: 'M' })
     expect(black).toMatchObject({ colour: 'Nero', size: 'L' })
     expect(red).toMatchObject({ colour: 'Red', size: ONE_SIZE })
-    expect(shape(file).notes).toEqual([{ code: 'PRODUCTS', count: 3 }, { code: 'NO_PARENT', count: 1 }, { code: 'NO_COLOUR', count: 2 }, { code: 'ONE_SIZE', count: 2 }])
+    expect(shape(file).notes).toEqual([{ code: 'PRODUCTS', count: 3 }, { code: 'NO_PARENT', count: 1 }, { code: 'NO_COLOUR', count: 1 }, { code: 'SKU_NO_COLOUR', count: 1 }, { code: 'ONE_SIZE', count: 2 }])
     expect(shape(export3({ sku: 'A', name: 'Seed' }, { sku: 'A-M', parent: 'A', size: 'M', color: 'Red' })).notes).toEqual([{ code: 'PRODUCTS', count: 1 }])
     expect(ONE_SIZE).toBe(ONE_SIZE_SCALE.size)
     // One SKU of a product that has sizes says none: that is a question.
@@ -108,6 +108,13 @@ describe('what cannot make a product is refused in words that name the right fil
 it('a sheet that a person wrote with our columns goes through as it is, its private label too', () => {
   const own = sheet(['SKU', 'Parent SKU', 'Name', 'Colour', 'Size', 'Private-label brand'], ['SEED-1-M', 'SEED-1', 'Seed', 'Red', 'M', 'Seed Brand One'])
   expect(shape(own)).toBe(own)
+  // Also when one of its headers is a word that the shop uses too: a header that only we have says who wrote it.
+  for (const word of ['Version', 'ASIN', 'Base price']) {
+    const mixed = sheet(['Style code', 'SKU', 'Name', 'Colour', 'Colour code', 'Size', 'Private-label brand', 'Size scale', word], ['AIR', 'AIR-BLK-M', 'Seed Air', 'Black', 'BLK', 'M', 'Seed Brand One', 'S-XXL', '2'], ['AIR', 'AIR-BLK-L', 'Seed Air', 'Black', 'BLK', 'L', 'Seed Brand One', 'S-XXL', '2'])
+    expect(shape(mixed), word).toBe(mixed)
+  }
+  const label = sheet(['SKU', 'Parent SKU', 'Name', 'Colour', 'Size', 'Private label', 'ASIN'], ['SEED-1-M', 'SEED-1', 'Seed', 'Red', 'M', 'Seed Brand One', 'B0'])
+  expect(shape(label)).toBe(label)
 })
 
 it('"2XL" and "XXL" are one size, and "Taglia 52" is 52; the size list’s own name is kept', () => {

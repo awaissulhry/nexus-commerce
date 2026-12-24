@@ -509,6 +509,8 @@
       "NO_PARENT_other": "{count} products stand alone in the shop, without a parent. Each becomes a product of its own.",
       "NO_COLOUR_one": "1 product has no colour in the shop. It gets one colour, “–”. Name it on the product when you want.",
       "NO_COLOUR_other": "{count} products have no colour in the shop. They get one colour, “–”. Name it on the product when you want.",
+      "SKU_NO_COLOUR_one": "In 1 product some SKUs have no colour in the shop. They get the colour “–”.",
+      "SKU_NO_COLOUR_other": "In {count} products some SKUs have no colour in the shop. They get the colour “–”.",
       "ONE_SIZE_one": "1 product has no size in the shop. It gets “One size”.",
       "ONE_SIZE_other": "{count} products have no size in the shop. They get “One size”."
     }
