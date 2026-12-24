@@ -166,7 +166,7 @@ export interface ReconcileResult {
   stale?: string[]
 }
 
-/** `planOnly`: read and say what would change, save nothing. `sendLabel: false`: never write the custom label to eBay. */
+/** `planOnly`: read and say what would change, save nothing. `sendLabel`: also write the item's custom label TO EBAY (only a push or a repair that asked). */
 export interface ReconcileOptions { planOnly?: boolean; sendLabel?: boolean }
 
 /** Item.SKU of a GetItem answer: the item's own custom label, never a variation's. */
@@ -201,7 +201,8 @@ export async function sendItemLabel(itemId: string, market: string, ctx: { oauth
 
 /**
  * Reconcile ONE listing's memberships against live eBay truth.
- * Reads eBay (GetItem); writes ONLY our DB. The pool is never touched.
+ * Reads eBay (GetItem); writes ONLY our DB (24 December 2026: the custom label goes to eBay only with `sendLabel`).
+ * The pool is never touched.
  */
 export async function reconcileMembershipsFromEbay(
   itemId: string,
@@ -316,6 +317,17 @@ export async function reconcileMembershipsFromEbay(
       skuless: plan.entries.filter((e) => !String(e.liveSku ?? '').trim()).length, entries: plan.entries, stale: stale.map((m) => m.sku) }
   }
 
+  // A size whose SKU changed at eBay keeps its row: its own stock settings (excluded, fixed number, buffer, pause) stay with
+  // it (24 December 2026: a new row had the defaults, and an excluded size followed the shared stock again).
+  const known = new Set(existing.map((m) => m.sku)), moved = new Set<string>()
+  for (const e of plan.entries) {
+    if (!String(e.liveSku ?? '').trim() || known.has(e.liveSku)) continue
+    const mine = stale.filter((m) => !moved.has(m.id) && (e.productId && m.productId ? m.productId === e.productId : specificsKey((m.variationSpecifics as Record<string, string>) ?? {}) === specificsKey(e.specifics)))
+    if (mine.length !== 1) continue
+    await prisma.sharedListingMembership.update({ where: { id: mine[0].id }, data: { sku: e.liveSku } })
+    moved.add(mine[0].id); known.add(e.liveSku)
+  }
+
   let rewritten = 0
   let skuless = 0
   for (const e of plan.entries) {
@@ -355,7 +367,7 @@ export async function reconcileMembershipsFromEbay(
   // file-SKU rows that could never sync).
   if (stale.length > 0) {
     await prisma.sharedListingMembership.deleteMany({
-      where: { marketplace: market, itemId, sku: { in: stale.map((m) => m.sku) } },
+      where: { marketplace: market, itemId, id: { in: stale.filter((m) => !moved.has(m.id)).map((m) => m.id) } },
     })
   }
 
@@ -366,7 +378,7 @@ export async function reconcileMembershipsFromEbay(
   // with that row's WANTED SKU, never put back to Product.sku (`ebayItemLabel`):
   // eBay holding the wanted or the confirmed SKU is kept (moving a live SKU is
   // step S10). The memberships keep `parentSku` (Nexus's family grouping key).
-  const customLabel = options.sendLabel === false ? undefined : await sendItemLabel(itemId, market, ctx, parentSku, itemSkuOf(res.raw))
+  const customLabel = !options.sendLabel ? undefined : await sendItemLabel(itemId, market, ctx, parentSku, itemSkuOf(res.raw))
 
   return {
     itemId,

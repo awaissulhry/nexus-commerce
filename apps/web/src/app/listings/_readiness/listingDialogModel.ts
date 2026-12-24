@@ -437,7 +437,7 @@ export function priceActions(listing: { followMasterPrice?: boolean | null } | n
 
 /** How the listing's price is decided, in words. */
 export function pricingWords(listing: { followMasterPrice?: boolean | null; pricingRule?: string | null }, ruleLabel: string): string {
-  return listing.followMasterPrice === false ? 'Pinned: its own price, not the master' : `Follows the master price (${ruleLabel})`
+  return listing.followMasterPrice === false ? 'Pinned: its own price, not the master' : `Follows the master price${ruleLabel === 'the master price' ? '' : ` (${ruleLabel})`}`
 }
 
 /* ── Refresh from Amazon ────────────────────────────────────────────────────────────────────────────────────────── */

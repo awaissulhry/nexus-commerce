@@ -21,6 +21,11 @@ const TABS_MOVES = [
   { source: '/products/:id/recover', destination: '/products/:id/edit/studio?tab=activity' },
   { source: '/catalog/:id/edit', destination: '/products/:id/edit/studio' },
   { source: '/catalog/:id/images', destination: '/products/:id/edit/studio?tab=images' },
+  // Print sheets, and One product in all markets (the JSON file is its "Download").
+  { source: '/products/datasheet', destination: '/products?print=1' },
+  { source: '/products/:id/datasheet/print', destination: '/products?print=sheet&ids=:id' },
+  { source: '/products/:id/datasheet/export.json', destination: '/listings?product=:id' },
+  { source: '/products/:id/datasheet', destination: '/listings?product=:id' },
   // An experiment, pages that only repeated others, and a list that always said "No eBay connection".
   { source: '/products/next-gen', destination: '/products' },
   { source: '/products/resolve', destination: '/listings?view=problems' },

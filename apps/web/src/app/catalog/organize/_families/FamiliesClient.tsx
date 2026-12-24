@@ -23,7 +23,6 @@ import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidatio
 import { useRouter } from '@/lib/workspaces/navigation'
 import { read, send } from '../../../products/_tabs/api'
 import { plural } from '../../../products/_tabs/places'
-import { setTabCounts } from '../../../products/_tabs/tabCounts'
 import { ProductsTabs, TabsBand } from '../../../products/_tabs/TabsBand'
 import { TabsPage, WithToasts } from '../../../products/_tabs/TabsPage'
 import { useSay } from '../../../products/_tabs/useUndoBar'
@@ -55,7 +54,6 @@ function Families() {
     if (answer.data) {
       const next = answer.data
       setPage(next); setProblem(null); setReadAt(Date.now())
-      setTabCounts({ found: next.found.length })
       // What another person moved meanwhile cannot wait here any more.
       const loose = new Set(next.loose.flatMap((l) => l.sizes.map((z) => z.id))), at = new Map(next.families.flatMap((f) => f.colours.flatMap((c) => c.sizes.map((z) => [z.id, f.id] as const))))
       setChanges((now) => now.filter((c) => (c.from === null ? loose.has(c.productId) : at.get(c.productId) === c.from)))

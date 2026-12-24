@@ -16,6 +16,7 @@ import { FactError, saveFact, undoFact, type FactUndo } from '../services/produc
 import { TEXT_KINDS, type TextKind } from '../services/products-tabs/places.js'
 import { tabCounts } from '../services/products-tabs/counts.js'
 import { copyDo, CopyError, copyPlan, copyUndo, proposeWords, type CopyUndo, type CopyWrite, type WordAsk } from '../services/products-tabs/copy-markets.js'
+import { REPAIR_KINDS, repairDo, RepairError, repairPlan, repairUndo, type RepairKind } from '../services/products-tabs/ebay-repairs.js'
 import { marketsOf } from '../services/products-tabs/markets.js'
 import { missingPage, sayNeverHere } from '../services/products-tabs/missing.js'
 import { findCategories, readReady, ReadyError, saveReady, undoReady, type ReadyUndo } from '../services/products-tabs/ready.js'
@@ -33,7 +34,7 @@ function answer(reply: FastifyReply, error: unknown) {
   if (error instanceof FactError) return reply.code(error.statusCode).send({ error: error.message, rows: error.rows })
   if (error instanceof TextsError) return reply.code(error.statusCode).send({ error: error.message, claims: error.claims })
   if (error instanceof FamilyMovesError) return reply.code(error.statusCode).send({ error: error.message, problems: error.problems })
-  if (error instanceof ProductRelationshipError || error instanceof WorkspaceScopeError || error instanceof ReadyError || error instanceof CopyError) return reply.code(error.statusCode).send({ error: error.message })
+  if (error instanceof ProductRelationshipError || error instanceof WorkspaceScopeError || error instanceof ReadyError || error instanceof CopyError || error instanceof RepairError) return reply.code(error.statusCode).send({ error: error.message })
   throw error
 }
 
@@ -159,4 +160,10 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
   fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/words', async (request, reply) => { try { return { words: await proposeWords(request.params.id, (Array.isArray(body(request).items) ? body(request).items : []) as WordAsk[]) } } catch (error) { return answer(reply, error) } })
   fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/do', async (request, reply) => { try { return await copyDo(request.params.id, ((Array.isArray(body(request).writes) ? body(request).writes : []) as CopyWrite[]).map((w) => ({ spot: text(w?.spot), fact: text(w?.fact), productIds: texts(w?.productIds), value: typeof w?.value === 'string' ? w.value : '', was: typeof w?.was === 'string' ? w.was : '' })), person(request)) } catch (error) { return answer(reply, error) } })
   fastify.post('/products-tabs/copy/undo', async (request, reply) => { try { await copyUndo(body(request).undo as CopyUndo, person(request)); return { ok: true } } catch (error) { return answer(reply, error) } })
+
+  // ── The eBay item: three repairs (the window of one listing). Looking reads eBay; sending is off behind a switch ──
+  const kindOf = (value: unknown): RepairKind => { const kind = REPAIR_KINDS.find((k) => k === value); if (!kind) throw new RepairError('Nexus does not know this repair.', 400); return kind }
+  fastify.post<{ Params: { id: string; kind: string } }>('/products-tabs/ebay-item/:id/:kind', async (request, reply) => { try { return await repairPlan(request.params.id, kindOf(request.params.kind)) } catch (error) { return answer(reply, error) } })
+  fastify.post<{ Params: { id: string; kind: string } }>('/products-tabs/ebay-item/:id/:kind/do', async (request, reply) => { try { return await repairDo(request.params.id, kindOf(request.params.kind), text(body(request).token), person(request)) } catch (error) { return answer(reply, error) } })
+  fastify.post<{ Params: { log: string } }>('/products-tabs/ebay-item-undo/:log', async (request, reply) => { try { await repairUndo(request.params.log, person(request)); return { ok: true } } catch (error) { return answer(reply, error) } })
 }

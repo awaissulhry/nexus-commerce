@@ -31,7 +31,7 @@ describe('money a person types', () => {
   })
   // A browser's number field gives "2590" for a typed "25,90" (Chromium, en-GB, en-US and it-IT).
   it.each([
-    'app/fulfillment/returns/ReturnsWorkspace.tsx',
+    'app/fulfillment/returns/_asks/Pay.tsx',
     'app/fulfillment/replenishment/_suppliers/ProjectWindow.tsx',
   ])('%s has no number field with cents', (file) => {
     expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).not.toMatch(/type="number"[^>]*0\.01/)

@@ -41,6 +41,7 @@ import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes
 import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
 import { messagesCommands } from '@/app/messages/_lib/messagesRoutes'
 import { ordersCommands } from '@/app/orders/_lib/ordersRoutes'
+import { returnsCommands } from '@/app/fulfillment/returns/_lib/returnsRoutes'
 import { todayCommands } from '@/app/_today/todayRoutes'
 import { insightsCommands } from '@/app/insights/_lib/insightsRoutes'
 import { calendarCommands } from '@/app/marketing/calendar/_lib/calendarRoutes'
@@ -112,6 +113,12 @@ export function pendingOrderCommand(o: PendingOrderHit): Command {
   }
 }
 
+/** From the product on screen to an address about it, in the same business (`/w/…` stays in front). */
+const goFromProduct = (to: (id: string) => string) => {
+  const [, business = '', id] = /^(\/w\/[^/]+)?\/products\/([^/]+)\/edit/.exec(window.location.pathname) ?? []
+  if (id) window.location.assign(`${business}${to(id)}`)
+}
+
 export const COMMANDS: Command[] = [
   // Navigation
   { id: 'goto-products', label: 'Go to Products', icon: Package, href: '/products', group: 'Navigation', chord: 'g p' },
@@ -119,6 +126,7 @@ export const COMMANDS: Command[] = [
   // Today, and Orders with its three pages (g o = Needs you), each from its route table.
   ...todayCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   ...ordersCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  ...returnsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   ...pricingCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-stock', label: 'Go to Stock', icon: Warehouse, href: '/fulfillment/stock', group: 'Navigation', chord: 'g s' },
   { id: 'goto-pos', label: 'Go to Purchase orders (every order and its next step)', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders', group: 'Navigation', chord: 'g u', keywords: 'po purchase order ordine acquisto supplier fornitore' },
@@ -164,8 +172,6 @@ export const COMMANDS: Command[] = [
   { id: 'goto-replen-supplier-spend', label: 'Suppliers — All suppliers, by spend', icon: Activity, href: '/fulfillment/replenishment/suppliers?view=all', group: 'Replenishment', keywords: 'supplier fornitore spend spesa commitment impegno PO ordine purchase order analytics' },
   { id: 'goto-replen-forecast-bias', label: 'Replenishment — Forecast bias (over/under)', icon: Activity, href: '/fulfillment/replenishment/health', group: 'Replenishment', keywords: 'bias overforecast underforecast accuracy MAPE percent error calibrated previsione errore segno' },
   { id: 'goto-replen-cannibalization', label: 'Replenishment — Cannibalization (new launch impact)', icon: ArrowRightLeft, href: '/fulfillment/replenishment/insights', group: 'Replenishment', keywords: 'cannibalization cannibalizzazione substitute substitute substitution sostituzione new launch lancio impact velocity drop' },
-  { id: 'goto-returns', label: 'Go to Returns (RMA + refund workflow)', icon: RefreshCw, href: '/fulfillment/returns', group: 'Navigation', chord: 'g t' },
-  { id: 'goto-returns-analytics', label: 'Go to Returns Analytics (rates, top SKUs, processing time)', icon: Activity, href: '/fulfillment/returns/analytics', group: 'Navigation', keywords: 'returns rate sku processing analytics' },
   // Channels (accounts, activity, field mapping) and Settings: one command per page, from their route tables. The old chords keep
   // their meaning: g i the problems, g a who changed what, g h the jobs.
   ...channelsCommands().map((c): Command => ({ ...c, group: 'Navigation', ...(c.href === '/channels' ? { chord: 'g i' } : c.id.endsWith('jobs') ? { chord: 'g h' } : {}) })),
@@ -308,7 +314,7 @@ export const PAGE_COMMANDS: Command[] = [
     icon: Plus,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:new')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
+    contextPath: /^\/fulfillment\/returns(\/|\?|$)/,
     keywords: 'create rma',
   },
   {
@@ -317,7 +323,7 @@ export const PAGE_COMMANDS: Command[] = [
     icon: FileText,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:export')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
+    contextPath: /^\/fulfillment\/returns\/all(\?|$)/,
     keywords: 'download csv export',
   },
   {
@@ -326,17 +332,17 @@ export const PAGE_COMMANDS: Command[] = [
     icon: Search,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:focus-search')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
+    contextPath: /^\/fulfillment\/returns(\/all)?(\?|$)/,
     keywords: 'find query rma',
   },
   {
     id: 'page-returns-show-pending',
-    label: 'Show pending returns (REQUESTED + IN_TRANSIT)',
+    label: 'Show the returns on the way',
     icon: ClipboardList,
     run: () => window.dispatchEvent(new CustomEvent('nexus:returns:filter-pending')),
     group: 'On this page',
-    contextPath: /^\/fulfillment\/returns(\?|$)/,
-    keywords: 'filter pending awaiting',
+    contextPath: /^\/fulfillment\/returns(\/|\?|$)/,
+    keywords: 'filter pending awaiting transit',
   },
   // W14.1 — jump-to-tab commands for /products/[id]/edit. Page listens
   // for `nexus:products-edit:goto-tab` events and routes to the tab.
@@ -464,32 +470,19 @@ export const PAGE_COMMANDS: Command[] = [
   // to-tab but carries a `route` detail. Page listener does the
   // router.push with its own productId so this stays generic.
   {
-    id: 'page-products-edit-open-datasheet',
-    label: 'Open product datasheet',
+    id: 'page-products-edit-open-markets',
+    label: 'Open this product in all markets',
     icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'datasheet' },
-        }),
-      ),
+    run: () => goFromProduct((id) => `/listings?product=${id}`),
     group: 'On this page',
     contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
-    keywords: 'datasheet attributes mapping channels markets',
+    keywords: 'datasheet papers certificates ready markets',
   },
   {
-    // ATM.1 — separate entry for the printable. The label-as-action
-    // still ends in "printable", so the operator's muscle-memory ⌘K
-    // → "print" search still lands here.
-    id: 'page-products-edit-open-datasheet-print',
-    label: 'Open printable datasheet',
+    id: 'page-products-edit-print-sheet',
+    label: 'Print the product sheet',
     icon: FileText,
-    run: () =>
-      window.dispatchEvent(
-        new CustomEvent('nexus:products-edit:goto-route', {
-          detail: { route: 'datasheet-print' },
-        }),
-      ),
+    run: () => goFromProduct((id) => `/products?print=sheet&ids=${id}`),
     group: 'On this page',
     contextPath: /^\/products\/[^/]+\/edit(\?|$)/,
     keywords: 'print pdf spec sheet scheda tecnica datasheet',

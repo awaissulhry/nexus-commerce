@@ -60,6 +60,12 @@ export function buildRelabelXml(itemId: string, entries: RelabelPlanEntry[]): st
 </ReviseFixedPriceItemRequest>`
 }
 
+/** The SKUs that two sizes of one item would have after these changes. */
+export function doubledSkus(now: readonly string[], entries: ReadonlyArray<Pick<RelabelPlanEntry, 'fromSku' | 'toSku'>>): string[] {
+  const to = new Map(entries.map((e) => [e.fromSku, e.toSku])), after = now.map((sku) => to.get(sku) ?? sku)
+  return [...new Set(after.filter((sku, i) => after.indexOf(sku) !== i))]
+}
+
 export interface RelabelResult {
   itemId: string
   marketplace: string
@@ -120,6 +126,9 @@ export async function relabelListingToPoolSkus(
     })
   }
 
+  const twice = doubledSkus(memberships.map((m) => m.sku), entries)
+  if (twice.length) throw new Error(`Two sizes of item ${itemId} would get the same SKU (${twice.slice(0, 3).join(', ')}). Nothing was sent.`)
+
   let ebayAck = 'NOOP'
   let membershipsRewritten = 0
   if (entries.length > 0) {
@@ -136,30 +145,14 @@ export async function relabelListingToPoolSkus(
     }))
     // eBay acked — rewrite our memberships to the new SKUs (per-listing price,
     // snapshot, qty state all preserved; only the natural key's sku changes).
-    for (const e of entries) {
-      const old = memberships.find((m) => m.sku === e.fromSku)!
-      await prisma.$transaction([
-        prisma.sharedListingMembership.delete({
-          where: { marketplace_itemId_sku: workspaceKey({ marketplace: market, itemId, sku: e.fromSku }) },
-        }),
-        prisma.sharedListingMembership.create({
-          data: {
-            marketplace: market,
-            itemId,
-            sku: e.toSku,
-            parentSku: old.parentSku,
-            productId: old.productId,
-            variationSpecifics: old.variationSpecifics as object,
-            price: old.price,
-            status: old.status,
-            lastQtyPushed: old.lastQtyPushed,
-            lastPushedAt: old.lastPushedAt,
-            flatFileSnapshot: (old.flatFileSnapshot as object | null) ?? undefined,
-          },
-        }),
-      ])
-      membershipsRewritten++
-    }
+    // The row STAYS and only its SKU changes (24 December 2026): a new row lost the size's own stock settings, and an
+    // excluded or paused size followed the shared stock again. Two steps, so that two sizes can swap their SKUs.
+    const moved = entries.map((e) => ({ id: memberships.find((m) => m.sku === e.fromSku)!.id, sku: e.toSku }))
+    await prisma.$transaction([
+      ...moved.map((m) => prisma.sharedListingMembership.update({ where: { id: m.id }, data: { sku: `~${m.id}` } })),
+      ...moved.map((m) => prisma.sharedListingMembership.update({ where: { id: m.id }, data: { sku: m.sku } })),
+    ])
+    membershipsRewritten = moved.length
   }
 
   return {

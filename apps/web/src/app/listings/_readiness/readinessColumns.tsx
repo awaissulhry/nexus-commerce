@@ -470,7 +470,8 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
     {
       colId: 'nextStep',
       headerName: 'Next step',
-      width: 178,
+      // One store has few markets: the room goes to the words of the step.
+      width: scope === 'all' ? 178 : 240,
       minWidth: 160,
       ...sorting('nextStep'),
       cellClass: 'nds-ag-cell',

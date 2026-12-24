@@ -382,7 +382,7 @@ describe('the API’s command receipts', () => {
       // ISR v2 R (RE-8) — the slow-movers actions on Replenishment › Insights (_insights/SlowMoversSection.tsx).
       '/api/fulfillment/replenishment/slow-movers/:id/flag-write-off',
       '/api/fulfillment/replenishment/slow-movers/:id/suggest-markdown',
-      // Stock breach #2 — a return's Restock (ReturnsWorkspace.tsx `action('restock')`).
+      // Stock breach #2 — a return's Restock (Scan in puts the goods into stock through the same service).
       '/api/fulfillment/returns/:id/restock',
       // Outbound v2 Warehouse routing — Save of a NEW rule (fulfillment/outbound/routing/_routing/RoutingClient.tsx `save`,
       // one key per editor session, kept while the outcome is unknown).
@@ -448,6 +448,9 @@ describe('the API’s command receipts', () => {
       // S10 — "Delete the old SKU again" in Publish history after a SKU move.
       '/api/products/:id/studio-publication/:reviewId/delete-old-sku',
       '/api/products/bulk-save',
+      // Returns — every press that pays, answers, checks, swaps or makes a return (fulfillment/returns/_asks, _scan).
+      '/api/returns/desk/:id/approve', '/api/returns/desk/:id/check', '/api/returns/desk/:id/compare/again', '/api/returns/desk/:id/decline', '/api/returns/desk/:id/paid', '/api/returns/desk/:id/pay', '/api/returns/desk/:id/swap',
+      '/api/returns/desk/bulk/approve', '/api/returns/desk/bulk/decline', '/api/returns/desk/bulk/here', '/api/returns/desk/bulk/pay', '/api/returns/desk/from-order', '/api/returns/desk/parcel',
       // Reviews › Requests (PR C) — a test e-mail, a bulk change of the picked requests, Run now and a bulk change of the
       // picked rules, through reviewsSend with `idempotent`, which keys them with sendCommand.
       '/api/review-emails/test',

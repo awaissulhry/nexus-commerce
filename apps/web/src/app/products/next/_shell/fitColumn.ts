@@ -17,6 +17,22 @@ export function fittedWidth({ room, others, now, min, max, mine }: { room: numbe
   return next
 }
 
+/** The width of a sorted column whose header word is cut by its arrow, or null when the word is whole. PURE. */
+export function wholeHeaderWidth({ width, needs, has }: { width: number; needs: number; has: number }): number | null {
+  return needs - has > 1 ? Math.ceil(width + needs - has + 1) : null
+}
+
+/** After a sort: the sorted columns get the room their word needs ("Price", never "P."); the fitted column gives it. */
+function wholeSortedHeaders(api: GridApi<any>, host: HTMLElement | null): void {
+  if (!host || api.isDestroyed()) return
+  const wider = api.getAllDisplayedColumns().filter((c) => c.getSort()).flatMap((c) => {
+    const word = host.querySelector<HTMLElement>(`.ag-header-cell[col-id="${CSS.escape(c.getColId())}"] .ag-header-cell-text`)
+    const next = word && wholeHeaderWidth({ width: c.getActualWidth(), needs: word.scrollWidth, has: word.clientWidth })
+    return next ? [{ key: c, newWidth: next }] : []
+  })
+  if (wider.length) api.setColumnWidths(wider)
+}
+
 /** Applies it: `host` holds the grid; `mine` says whether the person sized the column this visit. */
 function fitColumn(api: GridApi<never> | GridApi<any>, host: HTMLElement | null, colId: string, options: { min: number; mine: boolean }): void {
   if (!host || api.isDestroyed()) return
@@ -50,11 +66,18 @@ export interface ColumnFit {
 export function useColumnFit(apiRef: RefObject<GridApi<any> | null>, hostRef: RefObject<HTMLElement | null>, colId: string, min: number): ColumnFit {
   const mine = useRef(false)
   const frame = useRef(0)
+  const heard = useRef<GridApi<any> | null>(null)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   return useMemo(() => {
     const fit = () => {
       cancelAnimationFrame(frame.current)
-      frame.current = requestAnimationFrame(() => { if (apiRef.current) fitColumn(apiRef.current, hostRef.current, colId, { min, mine: mine.current }) })
+      frame.current = requestAnimationFrame(() => {
+        const api = apiRef.current
+        if (!api) return
+        // The arrow is drawn a moment after the sort: measured then.
+        if (heard.current !== api) { heard.current = api; api.addEventListener('sortChanged', () => requestAnimationFrame(() => requestAnimationFrame(() => wholeSortedHeaders(api, hostRef.current)))) }
+        fitColumn(api, hostRef.current, colId, { min, mine: mine.current })
+      })
     }
     return {
       fit,

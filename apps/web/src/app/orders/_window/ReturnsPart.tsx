@@ -1,19 +1,20 @@
 'use client'
 
-/** The tab Returns: what comes back of this order, and the money. Checking the goods and the return label stand on the Returns page. */
-import { ExternalLink, RotateCcw } from 'lucide-react'
+/** The tab Returns: what comes back of this order, and the money. A row opens the one return window, the same as on the Returns page. */
+import { useState } from 'react'
+import { RotateCcw } from 'lucide-react'
 import type { OrderWindowData } from '@nexus/shared/orders'
 import { Card, EmptyState, useNarrow } from '@/design-system/components'
 import { Button, Tag } from '@/design-system/primitives'
-import Link from '@/lib/workspaces/Link'
-import { returnsSearchHref } from '../../fulfillment/_area/links'
 import { centsWords } from '../../fulfillment/_lib/money'
+import { ReturnHere } from '../../fulfillment/returns/_asks/OneAsk'
 import { dateWords } from '../../messages/_lib/timeWords'
 import type { OrderActs } from './useOrderActs'
 import s from './orderWindow.module.css'
 
 export function ReturnsPart({ order, acts }: { order: OrderWindowData; acts: OrderActs }) {
   const narrow = useNarrow()
+  const [open, setOpen] = useState<string | null>(null)
   const { row, returns, actions } = order
   const size = narrow ? 'md' as const : 'sm' as const
   const make = <Button size={size} touch={narrow} variant={returns.length ? 'secondary' : 'primary'} heldReason={actions.return.held} onClick={() => acts.run('return', row)}><RotateCcw size={13} aria-hidden />Write down a return</Button>
@@ -28,13 +29,14 @@ export function ReturnsPart({ order, acts }: { order: OrderWindowData; acts: Ord
               <span className={s.sub}>{[dateWords(back.at), back.reason, back.items.map((item) => `${item.quantity} × ${item.sku}`).join(', '), back.paidBackCents !== null && `${centsWords(back.paidBackCents, back.currency)} paid back`].filter(Boolean).join(' · ')}</span>
             </span>
             <span className={s.row}>
-              <Button size={size} touch={narrow} asChild><Link href={returnsSearchHref(back.number ?? row.number)}><ExternalLink size={13} aria-hidden />Check the goods</Link></Button>
+              <Button size={size} touch={narrow} onClick={() => setOpen(back.id)}>Open the return</Button>
               {back.paidBackCents === null && <Button size={size} touch={narrow} variant="primary" heldReason={actions.refund.held} onClick={() => acts.run('refund', row, back.id)}>Pay back</Button>}
             </span>
           </div>
         ))}
       </Card>
       <div className={s.row}>{make}</div>
+      {open && <ReturnHere returnId={open} onClose={() => setOpen(null)} />}
     </div>
   )
 }

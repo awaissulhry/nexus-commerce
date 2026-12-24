@@ -1,0 +1,87 @@
+'use client'
+
+/** Several returns, one question: every line in sight, each with its own answer. What one of them refuses stops nobody else. */
+import { useMemo, useState } from 'react'
+import { CheckCircle2, CircleAlert } from 'lucide-react'
+import { gradeName, type Money, type ReturnRow } from '@nexus/shared/returns'
+import { Banner, Field, Thumbnail } from '@/design-system/components'
+import { Button, Checkbox, Input } from '@/design-system/primitives'
+import { useCommandKey } from '@/lib/command-key'
+import { DESK, deskOf, press, read } from '../_lib/api'
+import { useTold } from '../_lib/useTold'
+import { buyerOf, cash, pieceName, plural } from '../_lib/words'
+import { FootWords, partStyles as s, Reading, SizeTile } from '../_parts/parts'
+import { changedReturn } from '../_window/useReturn'
+import { AskWindow, usePress, useQuestion, WAIT } from './ask'
+
+export type ManyAct = 'approve' | 'decline' | 'here' | 'pay'
+interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; amount: Money | null }>; max: number }
+interface Result { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null }
+const SAY: Record<ManyAct, { title: (n: number, sum: string) => string; sub: string; yes: (n: number, sum: string) => string; foot: string; warn?: boolean }> = {
+  approve: { title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Each one hears it on their own channel, in their own language', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
+  decline: { title: (n) => `Say no to ${plural(n, 'buyer')}?`, sub: 'Each one gets the same reason', yes: (n) => `Say no to ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
+  here: { title: (n) => `${plural(n, 'parcel')} ${n === 1 ? 'is' : 'are'} here?`, sub: 'They wait for their check then', yes: (n) => `Yes, ${n} ${n === 1 ? 'is' : 'are'} here`, foot: 'No stock moves and no money leaves' },
+  pay: { title: (n, sum) => `Pay ${plural(n, 'buyer')} back: ${sum}?`, sub: 'Each one gets their own money, on their own channel', yes: (_n, sum) => `Pay ${sum} back`, foot: 'Money that left cannot be taken back.', warn: true },
+}
+const sums = (amounts: ReadonlyArray<Money | null>): string => {
+  const by = new Map<string, number>()
+  for (const m of amounts) if (m) by.set(m.currency, (by.get(m.currency) ?? 0) + m.cents)
+  return [...by].map(([currency, cents]) => cash({ cents, currency })).join(' + ') || 'nothing'
+}
+
+export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: readonly ReturnRow[]; onClose: () => void; onDone: () => void }) {
+  const told = useTold()
+  const key = useCommandKey()
+  const { busy, run } = usePress()
+  const ids = rows.map((row) => row.id).join()
+  const { data, error, reading, again } = useQuestion<Lines>(ids, () => read<Lines>(`${DESK}/bulk?act=${act}&ids=${encodeURIComponent(ids)}`))
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
+  const [reason, setReason] = useState('')
+  const [problem, setProblem] = useState<string | null>(null)
+  const [results, setResults] = useState<Result[] | null>(null)
+  const line = useMemo(() => new Map(data?.lines.map((one) => [one.id, one])), [data])
+  const picked = rows.filter((row) => !off.has(row.id) && line.get(row.id) && !line.get(row.id)!.held)
+  const sum = sums(picked.map((row) => line.get(row.id)?.amount ?? null))
+  const say = SAY[act]
+  const go = () => run(async () => {
+    setProblem(null)
+    const answer = await press<{ ok: number; results: Result[] }>(`${DESK}/bulk/${act}`, { items: picked.map((row) => ({ id: row.id, ...(act === 'pay' ? { expect: line.get(row.id)?.amount?.cents } : {}) })), ...(act === 'decline' ? { reason: reason.trim() } : {}) }, key)
+    changedReturn(null)
+    if (!answer.data) { setProblem(answer.status === 0 && act === 'pay' ? `${answer.error} Some may be paid: look at the list before you press again.` : answer.error); return }
+    const done = answer.data.results.filter((one) => one.ok)
+    const undo = act === 'approve' || act === 'decline' ? async () => {
+      const wrong = (await Promise.all(done.map((one) => press(deskOf(one.id, '/decision/undo'), { stepId: one.stepId ?? null })))).filter((one) => one.error)
+      return wrong.length ? `${wrong.length} of ${done.length}: ${wrong[0].error}` : null
+    } : undefined
+    if (done.length) told.done(act === 'pay' ? `${plural(done.length, 'payment')} said yes.` : act === 'here' ? `${plural(done.length, 'parcel')} noted as here.` : `${done.length} ${act === 'approve' ? 'approved' : 'declined'}.`, undo)
+    if (done.length === answer.data.results.length) { onDone(); return }
+    setResults(answer.data.results)
+  })
+  if (!data) return <AskWindow title={say.title(rows.length, '…')} about={say.sub} busy={false} onClose={onClose}><Reading error={error} again={again} /></AskWindow>
+  const byId = new Map(results?.map((one) => [one.id, one]))
+  return (
+    <AskWindow
+      title={results ? 'What happened' : say.title(picked.length, sum)} about={say.sub} busy={busy} onClose={results ? onDone : onClose} no={results ? 'Close' : 'Not now'} foot={results ? <FootWords>{byId.size - [...byId.values()].filter((one) => one.ok).length} did not go through</FootWords> : <FootWords warn={say.warn}>{say.foot}</FootWords>}
+      main={results ? null : <Button variant={act === 'decline' ? 'danger' : 'primary'} heldReason={busy ? WAIT : reading ? 'Reading…' : !picked.length ? 'None of them can do this now.' : act === 'decline' && !reason.trim() ? 'Write why first: the buyers read it.' : picked.length > data.max ? `${data.max} at once at most.` : null} onClick={() => void go()}>{busy ? 'Doing it…' : say.yes(picked.length, sum)}</Button>}
+    >
+      <div className={s.ask}>
+        {problem && <Banner tone="danger" title="It did not go through">{problem}</Banner>}
+        {act === 'decline' && !results && <Field label="Why, in your words"><Input value={reason} data-autofocus maxLength={500} onChange={(e) => setReason(e.target.value)} /></Field>}
+        <div className={s.box}>
+          {rows.map((row) => {
+            const one = line.get(row.id), piece = row.pieces[0], result = byId.get(row.id)
+            const held = one?.held ?? (one ? null : 'This return is not here any more.')
+            return (
+              <div key={row.id} className={s.line}>
+                {results ? result?.ok ? <CheckCircle2 size={18} role="img" aria-label="Done" /> : <CircleAlert size={18} role="img" aria-label="Not done" /> : <Checkbox checked={!held && !off.has(row.id)} disabled={!!held} onChange={() => setOff((was) => { const next = new Set(was); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next })} aria-label={buyerOf(row)} />}
+                <Thumbnail src={piece?.image ?? null} alt="" /><SizeTile size={piece?.size ?? null} />
+                <span className={s.grow}><span className={s.name}>{buyerOf(row)}</span><span className={s.sub}>{result ? result.words : results ? 'Not picked' : held ?? [row.channelName, piece && pieceName(piece), piece?.grade && gradeName(piece.grade)?.toLowerCase()].filter(Boolean).join(' · ')}</span></span>
+                <span className={s.money}>{cash(act === 'pay' ? one?.amount ?? row.toPay : row.paid)}</span>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </AskWindow>
+  )
+}

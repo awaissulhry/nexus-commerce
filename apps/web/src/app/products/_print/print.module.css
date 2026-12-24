@@ -16,7 +16,7 @@
 .pages { display: flex; flex: 1; justify-content: center; gap: var(--nds-space-20); min-block-size: 0; padding: var(--nds-space-2) var(--nds-space-16) var(--nds-space-16); overflow: auto; transition: opacity 0.15s; }
 .view[aria-busy='true'] .pages { opacity: 0.6; }
 /* Two pages side by side fill the height; a low window scrolls. */
-.paper { flex: none; display: block; block-size: max(420px, 100cqb - 66px); aspect-ratio: 1 / 1.4142; border-radius: 2px; background: white; box-shadow: var(--nds-shadow-card); }
+.paper { flex: none; display: block; block-size: max(420px, 100cqb - 66px); aspect-ratio: 1 / 1.4142; border-radius: var(--nds-radius-xs); background: white; box-shadow: var(--nds-shadow-card); }
 svg.paper { inline-size: auto; }
 @media (max-width: 760px) {
   .wrap { display: block; block-size: auto; }

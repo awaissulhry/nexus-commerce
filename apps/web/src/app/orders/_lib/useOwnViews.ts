@@ -16,7 +16,7 @@ export interface OwnViews {
   remove: (view: OwnView) => Promise<string | null>
   saveColumns: (columns: string[]) => Promise<string | null>
 }
-export function useOwnViews(path: '/orders/views' | '/buyers/views', on: boolean, reader: ViewReader): OwnViews {
+export function useOwnViews(path: '/orders/views' | '/buyers/views' | '/returns/views', on: boolean, reader: ViewReader): OwnViews {
   const [rows, setRows] = useState<Row[]>([])
   const read = useCallback(async () => { const answer = await get<{ items: Row[] }>(path); if (answer.data) setRows(answer.data.items) }, [path])
   useEffect(() => { if (on) void read() }, [on, read])

@@ -1,0 +1,36 @@
+/* The lists of Returns: what stands above the sheet keeps the band's 16 px inner edge; the sheet runs edge to edge and only its rows scroll. */
+.page { display: flex; flex: 1 1 auto; flex-direction: column; gap: var(--nds-space-10); height: 100%; min-height: 0; min-width: 0; font-size: var(--nds-font-size-base); }
+.page .card { display: flex; flex: 1 1 0; flex-direction: column; height: auto; min-height: 0; }
+.above { display: flex; flex: none; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
+.chips, .views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.push { margin-inline-start: auto; }
+.live { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+
+.top { display: grid; grid-template-columns: minmax(330px, 0.42fr) minmax(0, 1fr); gap: var(--nds-space-16); align-items: stretch; }
+.risk { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-6) var(--nds-space-10) var(--nds-space-6) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.risk[data-tone='danger'] { border-color: var(--nds-danger); }
+.risk > svg { flex: none; color: var(--nds-text-2); }
+.risk[data-tone='danger'] > svg { color: var(--nds-danger-text); }
+.riskWords { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.3; }
+.riskWords b { color: var(--nds-text); font-size: var(--nds-font-size-md); font-variant-numeric: tabular-nums; }
+.riskWords small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.split { inline-size: 1px; block-size: 18px; margin-inline: var(--nds-space-4); background: var(--nds-border); }
+
+.state { display: flex; flex: 1; align-items: center; justify-content: center; padding: var(--nds-space-24) var(--nds-space-16); }
+
+.cards { padding: 0 var(--nds-space-16) var(--nds-space-16); }
+.cards :global(.nds-cardlist-title) a { color: var(--nds-text); text-decoration: none; }
+.cards :global(.nds-cardlist-search) * { min-inline-size: 0; max-inline-size: 100%; }
+.cardBtns { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--nds-space-8); inline-size: 100%; }
+.cardBtns > * { justify-content: center; }
+.cardBtns > :only-child { grid-column: 1 / -1; }
+.wrap { white-space: normal; }
+.tags { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; }
+
+@media (max-width: 760px) {
+  .page { height: auto; }
+  .top { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-10); }
+  .chips, .views { flex-wrap: nowrap; margin-inline: calc(var(--nds-space-16) * -1); padding-inline: var(--nds-space-16); overflow-x: auto; scrollbar-width: none; }
+  .chips > *, .views > * { flex: none; }
+}
+.phoneAdd { display: grid; padding-block-start: var(--nds-space-12); }

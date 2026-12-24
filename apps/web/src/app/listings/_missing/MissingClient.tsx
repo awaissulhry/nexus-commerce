@@ -18,6 +18,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { dateWords } from '../../channels/_lib/words'
 import { read, send } from '../../products/_tabs/api'
 import { downloadCsv } from '../../products/_tabs/csv'
 import { Jobs, type Job as JobCard } from '../../products/_tabs/Jobs'
@@ -98,8 +99,8 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
     { ...still, colId: 'sold', headerName: 'Sells on your other places', flex: 1, minWidth: 230, cellRenderer: cell(({ row }) => <span className={l.sells}><span className={l.barLine}><b>{row.sold ? plural(row.sold, 'piece') : '—'}</b>{row.sold > 0 && <span className={l.track}><i style={{ inlineSize: `${Math.max(3, (row.sold / most) * 100)}%` }} /></span>}</span><small className={`${s.cut} ${s.quiet}`} title={row.soldAt ?? undefined}>{row.sold ? `30 days · ${row.soldAt}` : row.note}</small></span>) },
     { ...still, colId: 'price', headerName: 'Price there', width: 118, cellRenderer: cell(({ row }) => <IdentityCell noImage title={row.priceCents === null ? <span className={s.quiet}>Not known</span> : <b className={s.strong}>{money(row.priceCents)}</b>} sub={<span className={row.keepCents !== null && row.keepCents < 0 ? s.bad : undefined}>{page?.hidden ? 'Hidden for you' : row.keepCents === null ? 'cost not known' : `you keep ${money(row.keepCents)}`}</span>} />) },
     { ...still, colId: 'here', headerName: 'Here', width: 74, cellRenderer: cell(({ row }) => <b className={row.here ? s.strong : s.bad} title={row.amazon ? `${row.amazon} more at Amazon: they stay there` : undefined}>{row.here}</b>) },
-    { ...still, colId: 'miss', headerName: 'What is missing', flex: 1.1, minWidth: 250, cellRenderer: cell(({ row }) => <Miss row={row} />) },
-    { ...still, colId: 'also', headerName: `Also not on ${channel}`, width: 128, hide: !page?.rows.some((r) => r.also.length), cellRenderer: cell(({ row }) => <span className={s.quiet}>{row.also.join(', ')}</span>) },
+    { ...still, colId: 'miss', headerName: 'What is missing', flex: 1.6, minWidth: 262, cellRenderer: cell(({ row }) => <Miss row={row} />) },
+    { ...still, colId: 'also', headerName: `Also not on ${channel}`, width: 128, hide: !page?.rows.some((r) => r.also.length), cellRenderer: cell(({ row }) => <span className={s.quiet}>{row.also.join(', ') || '—'}</span>) },
     actionsColumn<GapRow>({
       primary: (g: GapRow) => (g.miss.length ? [{ id: 'fix', label: 'Make ready', ariaLabel: () => `Make ${g.name} ready`, heldReason: noStock(g), onClick: () => setReady(g) }] : [{ id: 'pub', label: 'Publish…', ariaLabel: () => `Publish ${g.name}`, tone: 'primary' as const, onClick: () => publish([g]) }]),
       items: (g: GapRow) => [{ id: 'look', label: 'What the place asks…', onSelect: () => setReady(g) }, { id: 'all', label: 'All markets of this product', onSelect: () => setMarkets(g.id) }, { id: 'studio', label: 'Open in the studio', onSelect: () => router.push(studio(g.id)) }, { id: 'no', label: 'Never on this place', disabled: !!held, onSelect: () => void neverHere([g]) }],
@@ -145,7 +146,7 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
             {where}{!never && <Jobs label="The fastest jobs" jobs={cards} at={job} onAt={(id) => setJob(id as Job | null)} />}
           </div>
           {never && page ? (
-            <ul className={l.never}>{page.never.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.sku}{x.by ? ` · ${x.by} said no` : ''}, {new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' })}</small></span><Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={held} onClick={() => void bringBack(x.id)}>Bring it back</Button></li>)}</ul>
+            <ul className={l.never}>{page.never.map((x) => <li key={x.id}><span><b>{x.name}</b><small>{x.sku}{x.by ? ` · ${x.by} said no` : ''}, {dateWords(new Date(x.at))}</small></span><Button size={narrow ? 'md' : 'sm'} touch={narrow} heldReason={held} onClick={() => void bringBack(x.id)}>Bring it back</Button></li>)}</ul>
           ) : narrow ? (
             <div className={s.cards}>{!rows.length ? <>{search}{empty}</> : <GridCardList<GapRow>
               label={`Not on ${name} yet`} rows={rows} rowId={(r) => r.id} touch search={search} photo={(r) => ({ src: r.photo })}

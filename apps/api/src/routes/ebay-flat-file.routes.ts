@@ -61,8 +61,7 @@ import { stampPendingSync } from '../services/flat-file/pending-sync-stamp.js';
 import { pushSharedListings, POOL_DEFAULT_QTY_SENTINEL, type SharedListingResult } from '../services/ebay-shared-listing-push.service.js';
 import { callTradingApi, siteIdForMarket } from '../services/ebay-trading-api.service.js';
 import { reconcileMembershipsFromEbay, parseLiveVariations } from '../services/ebay-membership-reconcile.service.js';
-import { adoptSkulessVariations } from '../services/ebay-variation-relabel.service.js';
-import { relabelListingToPoolSkus } from '../services/ebay-variation-relabel.service.js';
+import { itemParentSku, sendItemSkus } from '../services/ebay-item-skus.service.js';
 import { addVariationsToListing } from '../services/ebay-variation-add.service.js';
 import { applyVariationOrderForFamily } from '../services/ebay-variation-order-apply.service.js';
 import { MARKETS, type Market, toMarketplaceId, toChannelMarket, buildFlatRow, packSharedFields, applyEbayFlatFileSnapshot, buildBestOfferTerms, resolveQuantityLimitPerBuyer, resolvePerMarketContent } from '../services/ebay-variation-push.service.js';
@@ -2269,7 +2268,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
               // properly by reconciling memberships from eBay truth first.
               if (memberSkus.size === 0) {
                 try {
-                  const rec = await reconcileMembershipsFromEbay(famItemIdForAdd, mp, { oauthToken: token, connectionId: connection.id })
+                  const rec = await reconcileMembershipsFromEbay(famItemIdForAdd, mp, { oauthToken: token, connectionId: connection.id }, undefined, { sendLabel: true })
                   request.log.info({ itemId: famItemIdForAdd, rewritten: rec.rewritten }, 'ebay/push: first-adopt reconcile')
                   const again = await prisma.sharedListingMembership.findMany({
                     where: { marketplace: mp, itemId: famItemIdForAdd },
@@ -3205,32 +3204,11 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
         return reply.code(503).send({ error: `Failed to get eBay token: ${err instanceof Error ? err.message : String(err)}` })
       }
       try {
-        // Incident #42 — the listing's OWN parent SKU (its CL product) beats
-        // pool-derived resolution: an ALT shell's memberships must group
-        // under the SHELL, not the pool family's primary parent.
-        let preferredParentSku: string | undefined
-        try {
-          const ownerCl = await prisma.channelListing.findFirst({
-            where: { channel: 'EBAY', externalListingId: itemId, product: { deletedAt: null, parentId: null } },
-            select: { product: { select: { sku: true } } },
-          })
-          if (ownerCl?.product?.sku && !/^\d+$/.test(ownerCl.product.sku)) preferredParentSku = ownerCl.product.sku
-        } catch { /* preferred parent is best-effort */ }
-
-        let result = await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, preferredParentSku)
-        // Incident #42 — SKU-less variations (the Saponette case) can't become
-        // memberships until pool SKUs exist on eBay. Adopt them (write pool
-        // SKUs onto the live variations by specifics match), then reconcile
-        // again so the final state is ordinary: one operation for the operator.
-        let skulessAdoption: Awaited<ReturnType<typeof adoptSkulessVariations>> | undefined
-        if (result.skuless > 0) {
-          skulessAdoption = await adoptSkulessVariations(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, preferredParentSku)
-          if (skulessAdoption.adopted > 0) {
-            result = await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, preferredParentSku)
-          }
-        }
+        // Incident #42 — the listing's OWN parent SKU (its CL product) beats pool-derived resolution. 24 December 2026: this
+        // verb only READS eBay. The sizes without a SKU and the item's custom label are written by "relabel-item", which asks.
+        const result = await reconcileMembershipsFromEbay(itemId, marketplace, { oauthToken: token, connectionId: connection.id }, await itemParentSku(itemId))
         await clearFileExclusionForItem(itemId, marketplace, request.log)
-        return reply.send({ ...result, ...(skulessAdoption ? { skulessAdoption } : {}) })
+        return reply.send(result)
       } catch (err: unknown) {
         request.log.error(err, 'reconcile-item failed')
         return reply.code(502).send({ error: err instanceof Error ? err.message : 'Reconcile failed' })
@@ -3368,7 +3346,7 @@ export default async function ebayFlatFileRoutes(fastify: FastifyInstance) {
         return reply.code(503).send({ error: `Failed to get eBay token: ${err instanceof Error ? err.message : String(err)}` })
       }
       try {
-        const result = await relabelListingToPoolSkus(itemId, marketplace, { oauthToken: token, connectionId: connection.id })
+        const result = await sendItemSkus(itemId, marketplace, { oauthToken: token, connectionId: connection.id })
         await clearFileExclusionForItem(itemId, marketplace, request.log)
         return reply.send(result)
       } catch (err: unknown) {

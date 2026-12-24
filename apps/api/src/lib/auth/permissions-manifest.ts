@@ -788,6 +788,8 @@ export const ENTRIES: Entry[] = [
   P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
   // Drawing the pages of a price list, and the same pages as a PDF: a read with a long question.
   P(F.productsView, (m, p) => m === 'POST' && (p === '/api/products-tabs/sheets' || p === '/api/products-tabs/sheets/pdf' || /^\/api\/products-tabs\/copy\/[^/]+\/plan$/.test(p))),
+  // The eBay item: a look asks eBay, a repair changes what stands there. Both belong to the people who may publish.
+  P(F.productsPublish, (m, p) => m === 'POST' && /^\/api\/products-tabs\/ebay-item(?:-undo)?\//.test(p)),
   RW(F.productsView, F.productsEdit, pfx('/api/products-tabs')),
   RW(F.productsView, F.productsEdit, pfx('/api/products')),
 

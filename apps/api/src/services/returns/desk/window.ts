@@ -30,7 +30,7 @@ const JUDGED = ['graded', 'in_stock', 'written_off']
 export function nextOf({ row, facts }: Pick<Desk, 'row' | 'facts'>): ReturnWindow['next'] {
   const name = row.buyer?.split(' ')[0] ?? 'The buyer'
   const clock = row.clock
-  const by = clock ? ` by ${clock.words.replace('Today', 'today')}` : ''
+  const by = clock ? ` by ${clock.words.replace(/^(Today|Tomorrow|Yesterday)/, (w) => w.toLowerCase())}` : ''
   const left = clock && !clock.closed && !/late$/.test(clock.left) ? `, ${clock.left}` : clock && /late$/.test(clock.left) ? `: ${clock.left}` : ''
   const then = clock ? ` ${clock.then}.` : ''
   const tone = (clock?.tone === 'danger' ? 'danger' : 'warning') as Tone

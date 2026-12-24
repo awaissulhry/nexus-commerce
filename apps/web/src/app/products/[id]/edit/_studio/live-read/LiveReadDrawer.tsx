@@ -8,7 +8,7 @@
  * sheet like typed ones (the same checks, the same question before a shared text changes, one step of Undo). The route and the shape are the publish review's own
  * (`GET /api/products/:id/live-read`, `@nexus/shared/live-read`), so the sheet and the review can never disagree.
  */
-import { when } from '@/design-system/grid/renderers/format'
+import { clock, dateWords } from '../../../../../channels/_lib/words'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { LiveRead } from '@nexus/shared/live-read'
 import { Banner, Drawer } from '@/design-system/components'
@@ -73,7 +73,8 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
   const take = () => {
     if (!takeOver) return
     const refused = takeOver(chosen.flatMap(([, cells]) => cells)), names = [...new Set(refused.map(colId => labels?.[colId] ?? colId))]
-    setTook({ words: `${count} ${count === 1 ? 'value' : 'values'} went into the sheet. Nothing was sent.`, refused: names }); setPicked(new Set())
+    const done = chosen.filter(([, cells]) => cells.some(cell => !refused.includes(cell.colId))).length
+    setTook({ words: done ? `${done} ${done === 1 ? 'value' : 'values'} went into the sheet, for this listing only. Nothing was sent.` : 'Nothing went into the sheet.', refused: names }); setPicked(new Set())
   }
 
   const variantColumns: Array<Column<LiveVariantRow>> = [
@@ -100,7 +101,7 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
   return (
     <Drawer open={open} onClose={onClose} side="right" width={760} resizable
       title={`Live on ${target.channelLabel}`}
-      subtitle={ready ? `Read ${when(ready.readAt)} · nothing was sent` : 'Nothing is sent'}
+      subtitle={ready ? `Read ${dateWords(new Date(ready.readAt))}, ${clock(new Date(ready.readAt))} · nothing was sent` : 'Nothing is sent'}
       footer={<>
         <Button variant="secondary" size="sm" onClick={() => void read()} disabled={load.status === 'loading'}>Read again</Button>
         {takes.size > 0 && <Button variant="primary" size="sm" heldReason={held ?? (count ? null : 'Tick what is right on the channel.')} onClick={take}>{count ? `Take ${count} over` : 'Take over'}</Button>}
@@ -113,7 +114,7 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
             <ul className={styles.errors}>{errorGroups(ready.errors).map((g, i) => <li key={i}>{g.label}: {g.reason}{g.names.length > 0 && <span className={styles.names}>{g.names.join(', ')}</span>}</li>)}</ul>
           </Banner>}
           {took && <Banner tone={took.refused.length ? 'warning' : 'success'} title={took.words} action={onUndo && <Button size="sm" onClick={() => { onUndo(); setTook(null) }}>Undo</Button>}>
-            {took.refused.length ? `Locked in the sheet, so not taken: ${took.refused.join(', ')}.` : 'Look at them in the sheet. “Publish” sends them when you say so.'}
+            {took.refused.length ? `Not taken, because the sheet locks it or it would change every channel: ${took.refused.join(', ')}.` : 'Look at them in the sheet. “Publish” sends them when you say so.'}
           </Banner>}
           <p className={styles.meta}>{comparisonSummary(variants, content)}{takes.size > 0 && ' Tick what is right on the channel, and it goes into Nexus.'}</p>
           {ready.variations && <section className={styles.section} aria-labelledby="live-read-variations">

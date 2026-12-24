@@ -1,3 +1,4 @@
+import { clock as shopClock, dayWords } from '../../../channels/_lib/words'
 /** Families: the wire of `/api/catalog/families`, and the changes a person collects before "Do it". Pure. */
 export interface FamilySize { id: string; sku: string; size: string; ownPage: string | null; places: string[]; here: number; amazon: number; held?: string }
 export interface FamilyColour { key: string; name: string | null; photo: string | null; sizes: FamilySize[] }
@@ -48,15 +49,10 @@ export function leftWords(until: string, now: number): string {
   const minutes = Math.floor((Date.parse(until) - now) / 60_000)
   return minutes >= 60 ? `${Math.floor(minutes / 60)} h left` : `${Math.max(1, minutes)} min left`
 }
-/** The business's own clock, as the "Updated 09:11" of the band. */
-const ZONE = 'Europe/Rome'
-const part = (at: Date, options: Intl.DateTimeFormatOptions) => at.toLocaleString('en-GB', { timeZone: ZONE, ...options })
-export const clock = (at: number | string) => part(new Date(at), { hour: '2-digit', minute: '2-digit' })
+/** The shop's clock, the one all pages use (`channels/_lib/words.ts`), never the browser's. */
+export const clock = (at: number | string) => shopClock(new Date(at))
 /** "Today 08:40", "Yesterday 16:12", "Mon 4 Jan 11:20". */
 export function whenWords(at: string, now: number, withTime = true): string {
-  const d = new Date(at), day = (t: Date) => part(t, { year: 'numeric', month: '2-digit', day: '2-digit' }), time = withTime ? ` ${clock(at)}` : ''
-  if (day(d) === day(new Date(now))) return `Today ${clock(at)}`
-  if (day(d) === day(new Date(now - 86_400_000))) return `Yesterday${time}`
-  const same = part(d, { year: 'numeric' }) === part(new Date(now), { year: 'numeric' })
-  return `${part(d, { weekday: 'short', day: 'numeric', month: 'short', ...(same ? {} : { year: 'numeric' }) }).replace(',', '')}${time}`
+  const day = dayWords(new Date(at), new Date(now))
+  return withTime || day === 'Today' ? `${day} ${clock(at)}` : day
 }

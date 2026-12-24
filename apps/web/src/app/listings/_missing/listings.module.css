@@ -88,8 +88,8 @@
   .check > span:nth-child(3) { grid-column: 2; }
   .check > :nth-child(4) { grid-column: 3; grid-row: 1 / span 2; }
   .check[data-open] > div { grid-column: 1 / -1; }
-  .paper { grid-template-columns: minmax(0, 1fr) auto; }
-  .paper > :last-child { display: none; }
+  .paper.paper { grid-template-columns: minmax(0, 1fr) auto; }
+  .paper.paper > :last-child { display: none; }
   .form { grid-template-columns: minmax(0, 1fr); }
 }
 .mCard { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); }
@@ -121,3 +121,19 @@
 .label { display: block; margin-block-end: var(--nds-space-6); color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
 /* A long name on a phone leaves the closing cross its 44 px at the top right. */
 @media (max-width: 760px) { .windowTitle { display: block; max-inline-size: calc(100vw - 88px); } }
+/* The eBay item: three repairs, each verb with one line beside it. */
+.repairs { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.repairs h3 { margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.repairs > div { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; gap: var(--nds-space-12); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+.repairs > div > :global(.nds-btn) { inline-size: 100%; }
+.repairBody { display: flex; flex-direction: column; gap: var(--nds-space-12); color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
+.repairBody p { margin: 0; }
+.repairRows { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.repairRows li { display: grid; grid-template-columns: minmax(110px, 0.8fr) minmax(0, 1fr) 14px minmax(0, 1fr); align-items: center; gap: var(--nds-space-4) var(--nds-space-10); min-block-size: 40px; padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow-wrap: anywhere; }
+.repairRows b, .repairRows strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.repairRows small { grid-column: 1 / -1; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+@media (max-width: 760px) {
+  .repairs > div { grid-template-columns: minmax(0, 1fr); gap: var(--nds-space-4); }
+  .repairRows li { grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
+  .repairRows b { grid-column: 1 / -1; }
+}

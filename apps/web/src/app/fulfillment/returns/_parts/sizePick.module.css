@@ -1,0 +1,15 @@
+/* The sizes to pick from, layout only. A product with very many sizes scrolls sideways; the words at the left stay. */
+.scroll { overflow-x: auto; scrollbar-width: thin; }
+.root { display: grid; grid-template-columns: 72px repeat(var(--sizes), minmax(44px, 1fr)); align-items: stretch; font-size: var(--nds-font-size-base); }
+.label { position: sticky; inset-inline-start: 0; z-index: 1; display: inline-flex; align-items: center; gap: var(--nds-space-4); background: var(--nds-surface); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+.root .head { justify-content: center; inline-size: 100%; min-block-size: 30px; padding: 0; border: 0; border-radius: var(--nds-radius-md) var(--nds-radius-md) 0 0; background: transparent; box-shadow: none; color: var(--nds-text); font-weight: var(--nds-font-weight-bold); }
+.root .head:hover:not([aria-disabled='true']):not([data-state='to']) { background: var(--nds-surface-hover); }
+.root .head:focus-visible { outline: 2px solid var(--nds-text); outline-offset: -2px; }
+.root .head[data-state='to'] { background: var(--nds-primary); color: var(--nds-text-inverse); }
+.root .head[data-state='from'] { background: var(--nds-surface-sunken); text-decoration: line-through; }
+.cell { display: grid; place-items: center; min-block-size: 26px; color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
+.cell[data-strong] { color: var(--nds-text); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); }
+.cell[data-zero] { color: var(--nds-danger-text); }
+.cell[data-state='to'] { background: var(--nds-primary-soft); color: var(--nds-text); }
+.cell[data-state='from'] { background: var(--nds-surface-sunken); }
+@media (max-width: 760px) { .root .head { min-block-size: 44px; } }

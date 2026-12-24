@@ -1,7 +1,10 @@
 /** What may go from one place to another, and what never does. Every name is invented. */
 import { describe, expect, it, vi } from 'vitest'
+const ai = vi.hoisted(() => ({ prompt: '', answer: {} as Record<string, unknown> }))
 vi.mock('../../db.js', () => ({ default: {} }))
-import { allowedWord, canCopy, sameColumn, shown } from './copy-markets.js'
+vi.mock('./places.js', () => ({ readSpots: async () => [{ key: 'AMAZON:DE', channel: 'AMAZON', market: 'DE', languages: ['de'] }] }))
+vi.mock('../content/content-ai.js', async (original) => ({ ...(await original<object>()), ask: async (_f: string, _e: unknown, prompt: string, _n: number, read: (a: Record<string, unknown>) => unknown) => { ai.prompt = prompt; return read(ai.answer) } }))
+import { allowedWord, canCopy, proposeWords, sameColumn, shown } from './copy-markets.js'
 
 const column = (key: string, label = key, channelLabel: string | null = null) => ({ key, label, channelLabel })
 describe('Copy to other markets', () => {
@@ -18,5 +21,12 @@ describe('Copy to other markets', () => {
     const options = ['polyester', 'cotton', 'wool']
     expect([allowedWord('Polyester', options, undefined), allowedWord('Poliestere', options, undefined), allowedWord('Baumwolle', options, { cotton: 'Baumwolle' })]).toEqual(['polyester', null, 'cotton'])
     expect([shown(['a', 'b']), shown(null), shown({ a: 1 }), shown(2)]).toEqual(['a, b', '', '', '2'])
+  })
+  it('🔴 the AI sees every line; a word that is not in the list, or is too long, is not taken', async () => {
+    ai.answer = { answers: { 1: 'Baumwolle', 2: 'Reißverschluss', 3: 'Seide', 4: 'viel zu lang', 5: null } }
+    const line = (key: string, value: string, more = {}) => ({ key, label: 'Stoff', value, spot: 'AMAZON:DE', options: null, max: null, ...more }), list = [{ value: 'cotton', label: 'Baumwolle' }]
+    const words = await proposeWords('p', [line('a', 'Cotone', { options: list }), line('b', 'Cerniera lampo'), line('c', 'Seta', { options: list }), line('d', 'x', { max: 5 }), line('e', 'y')])
+    expect(words).toEqual({ a: 'cotton', b: 'Reißverschluss' })
+    expect(['Cotone', 'Cerniera lampo', 'the same in German', 'at most 5 letters'].filter((w) => !ai.prompt.includes(w))).toEqual([])
   })
 })

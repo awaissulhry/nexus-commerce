@@ -43,6 +43,7 @@ import { usePermission } from '@/lib/auth/AuthProvider'
 import { EDIT_PERMISSION_REASON, PRICE_PERMISSION_REASON } from './listingsBulk'
 import { channelLabel } from './marketChips'
 import { absoluteTime } from './relativeTime'
+import { EbayRepairs } from '../_missing/EbayRepairs'
 import styles from './ListingDialog.module.css'
 
 const count = (n: number) => n.toLocaleString('en')
@@ -204,6 +205,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
       <KeyValue items={status} columns={2} labelCase="sentence" />
       <p className={styles.note}>What Nexus last sent to {word} or read from it, not a fresh read from {word} (as of <AsOf at={channel.readAt} />).</p>
 
+      {destination.channel.toUpperCase() === 'EBAY' && listings.length > 0 && <EbayRepairs listingId={(focused?.live.externalId ? focused : listings.find((l) => l.live.externalId))?.live.listingId ?? null} onChanged={onChanged} />}
       {amazon && listings.length > 0 && (
         <section className={styles.section} aria-label="Refresh from Amazon">
           <ListingPicker listings={listings} focus={focus} onFocus={onFocus} />

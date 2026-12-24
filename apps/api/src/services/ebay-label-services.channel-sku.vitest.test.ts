@@ -62,7 +62,7 @@ describe('membership reconcile — the item\'s custom label', () => {
     await row(f.parent, ids.acc, { externalListingId: '801' })
     await member('801', 'REC-P-S', f.S, 'REC-P', 'S')
     state.trading.mockImplementation(async (call: string) => call === 'GetItem' ? { ack: 'Success', raw: item('OLD', variation('REC-P-S', 'S')) } : ACK)
-    expect(await reconcileMembershipsFromEbay('801', 'IT', ctx())).toMatchObject({ customLabel: 'set' })
+    expect(await reconcileMembershipsFromEbay('801', 'IT', ctx(), undefined, { sendLabel: true })).toMatchObject({ customLabel: 'set' })
     expect(revises()).toEqual([expect.stringContaining('<SKU>REC-P</SKU>')])
   }))
 
@@ -73,15 +73,48 @@ describe('membership reconcile — the item\'s custom label', () => {
     await row(f.parent, ids.acc2, { externalListingId: '802', channelSku: 'OTHER-ACCOUNT' })
     await member('802', 'REC-O-S', f.S, 'REC-O', 'S')
     state.trading.mockImplementation(async (call: string) => call === 'GetItem' ? { ack: 'Success', raw: item('', variation('REC-O-S', 'S')) } : ACK)
-    expect(await reconcileMembershipsFromEbay('802', 'IT', ctx())).toMatchObject({ customLabel: 'set' })
+    expect(await reconcileMembershipsFromEbay('802', 'IT', ctx(), undefined, { sendLabel: true })).toMatchObject({ customLabel: 'set' })
     expect(revises()).toEqual([expect.stringContaining('<SKU>REC-O-EB</SKU>')])
     expect(await live(root)).toBe('REC-O-EB')
     // The memberships keep Nexus's family grouping key.
     expect(await prisma.sharedListingMembership.findFirst({ where: { itemId: '802' }, select: { parentSku: true } })).toEqual({ parentSku: 'REC-O' })
     // eBay holding it now: kept, nothing sent.
     state.trading.mockReset().mockImplementation(async (call: string) => call === 'GetItem' ? { ack: 'Success', raw: item('REC-O-EB', variation('REC-O-S', 'S')) } : ACK)
-    expect(await reconcileMembershipsFromEbay('802', 'IT', ctx())).toMatchObject({ customLabel: 'kept' })
+    expect(await reconcileMembershipsFromEbay('802', 'IT', ctx(), undefined, { sendLabel: true })).toMatchObject({ customLabel: 'kept' })
     expect(revises()).toEqual([])
+  }))
+})
+
+describe('a size keeps its own stock settings when its SKU changes (24 December 2026)', () => {
+  const OWN = { followPool: false, pinnedQuantity: 2, stockBuffer: 4, pausedUntil: new Date('2027-01-01T00:00:00Z') }
+  const stock = (itemId: string) => prisma.sharedListingMembership.findMany({ where: { itemId }, select: { sku: true, followPool: true, pinnedQuantity: true, stockBuffer: true, pausedUntil: true, channelConnectionId: true }, orderBy: { sku: 'asc' } })
+
+  it('🔴 reading the true SKUs again keeps them, and sends nothing to eBay', () => scoped(async () => {
+    const f = await family('KEEP', ['S', 'M'])
+    await row(f.parent, ids.acc, { externalListingId: '811' })
+    const s = await member('811', 'OLD-S', f.S, 'KEEP', 'keep-s'), gone = await member('811', 'OLD-X', null, 'KEEP', 'keep-x')
+    await prisma.sharedListingMembership.update({ where: { id: s.id }, data: { ...OWN, channelConnectionId: ids.acc } })
+    state.trading.mockImplementation(async (call: string) => call === 'GetItem' ? { ack: 'Success', raw: item('WRONG', variation('NEW-S', 'keep-s')) } : ACK)
+    const plan = await reconcileMembershipsFromEbay('811', 'IT', ctx(), undefined, { planOnly: true })
+    expect([plan.entries?.map((e) => e.liveSku), plan.stale?.sort(), (await stock('811')).map((r) => r.sku)]).toEqual([['NEW-S'], ['OLD-S', 'OLD-X'], ['OLD-S', 'OLD-X']])
+    await reconcileMembershipsFromEbay('811', 'IT', ctx())
+    expect(await stock('811')).toEqual([{ sku: 'NEW-S', ...OWN, channelConnectionId: ids.acc }])
+    expect(await prisma.sharedListingMembership.findUnique({ where: { id: gone.id } })).toBeNull()
+    expect(revises()).toEqual([])
+  }))
+
+  it('🔴 changing the SKUs there keeps them; two sizes can swap; the same SKU twice is never sent', () => scoped(async () => {
+    const f = await family('SWAP', ['S', 'M'])
+    await row(f.parent, ids.acc, { externalListingId: '812' })
+    const s = await member('812', 'SWAP-M', f.S, 'SWAP', 'swap-s'); await member('812', 'SWAP-S', f.M, 'SWAP', 'swap-m')
+    await prisma.sharedListingMembership.update({ where: { id: s.id }, data: OWN })
+    state.trading.mockResolvedValue(ACK)
+    await relabelListingToPoolSkus('812', 'IT', ctx())
+    expect((await stock('812')).map(({ sku, followPool, pinnedQuantity }) => [sku, followPool, pinnedQuantity])).toEqual([['SWAP-M', true, null], ['SWAP-S', false, 2]])
+    state.trading.mockClear()
+    await member('813', 'OTHER-1', f.S, 'SWAP', 'a'); await member('813', 'OTHER-2', f.S, 'SWAP', 'b')
+    await expect(relabelListingToPoolSkus('813', 'IT', ctx())).rejects.toThrow('the same SKU (SWAP-S)')
+    expect(state.trading).not.toHaveBeenCalled()
   }))
 })
 

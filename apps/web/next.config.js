@@ -18,6 +18,8 @@ const { channelsRedirects } = require('./src/app/channels/_lib/channelsMoves.cjs
 const { pricingRedirects } = require('./src/app/pricing/_lib/pricingMoves.cjs');
 // Orders, Buyers and Today 2026-12-24 — the older list, the page of one order, Customers and the old start page.
 const { ordersRedirects } = require('./src/app/orders/_lib/ordersMoves.cjs');
+// Returns rebuild (2026-12-24) — the four old pages of Returns lead to its six tabs.
+const { returnsRedirects } = require('./src/app/fulfillment/returns/_lib/returnsMoves.cjs');
 // Products and Listings 2026-12-24 — Drafts, the AI list, Gap analysis and other old pages lead to their tabs or to the studio.
 const { tabsRedirects } = require('./src/app/products/_tabs/tabsMoves.cjs');
 const path = require('node:path');
@@ -400,6 +402,9 @@ const nextConfig = {
 
       // ── Orders and Today (2026-12-24) — Needs you, All orders, Buyers; `/` is Today; see ordersMoves.cjs ──
       ...ordersRedirects(),
+
+      // ── Returns (2026-12-24) — To do, Scan in, All returns, Claims, Why they come back, Rules; see returnsMoves.cjs ──
+      ...returnsRedirects(),
 
       // ── Products and Listings (2026-12-24) — Not finished, AI texts, Not listed yet; see tabsMoves.cjs ──
       ...tabsRedirects(),

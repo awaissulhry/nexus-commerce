@@ -147,7 +147,7 @@ export function UnfinishedClient() {
     { id: 'text', n: n(noText), what: 'Only the text', small: 'AI writes, you read', button: <><Sparkles size={13} aria-hidden /> Write {noText.length || ''}</>, onDo: () => router.push(textsFor(noText.map((r) => r.id))) },
     { id: 'code', n: n(noCode), what: 'Only bar codes', small: `for ${plural(noCode.reduce((k, r) => k + r.noCode.length, 0), 'size')}`, button: 'Type them' },
     { id: 'photo', n: n(noPhoto), what: 'Only a photo', small: found.length ? `${found.length} ${found.length === 1 ? 'is' : 'are'} in your library` : 'none is in your library', button: <><ImagePlus size={13} aria-hidden /> Add</> },
-    { id: 'more', n: n(more), what: 'More than one', small: more.length ? `${Math.min(...more.map((r) => r.miss.length))} to ${Math.max(...more.map((r) => r.miss.length))} facts` : 'facts', button: 'Show' },
+    { id: 'more', n: n(more), what: more.some((r) => r.miss.length === 1) ? 'More to do' : 'More than one', small: more.length ? `${Math.min(...more.map((r) => r.miss.length))} to ${Math.max(...more.map((r) => r.miss.length))} facts` : 'facts', button: 'Show' },
   ]
   const search = <Input size={narrow ? 'md' : 'sm'} touch={narrow} type="search" leadingIcon={<Search size={13} aria-hidden />} placeholder="Name or SKU" aria-label="Search the products that are not finished" value={q} onChange={(e) => setQ(e.target.value)} />
   const count = (c: Chip) => all.filter((r) => inChip(r, c)).length, started = (page?.started.length ?? 0) + count('started')

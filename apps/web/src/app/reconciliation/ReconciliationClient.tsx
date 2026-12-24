@@ -3,7 +3,7 @@
 import { useState, useCallback, useTransition, useEffect, useRef } from 'react'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
-import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 import { Listbox } from '@/design-system/components/Listbox'
 import { Modal } from '@/design-system/components'
@@ -21,7 +21,6 @@ import {
   ChevronRight,
   Zap,
   Download,
-  ExternalLink,
 } from 'lucide-react'
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -156,7 +155,6 @@ export default function ReconciliationClient({
   const [actionMsg, setActionMsg] = useState<Record<string, string>>({})
   const [linkTarget, setLinkTarget] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<'reconciliation' | 'pull' | 'propagate'>('reconciliation')
-  const router = useRouter()
   const [linkProductId, setLinkProductId] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkMsg, setBulkMsg] = useState<string | null>(null)
@@ -667,10 +665,10 @@ export default function ReconciliationClient({
       </Modal>
 
       {/* ── Pull from Amazon tab ── */}
-      {activeTab === 'pull' && <PullTab backend={backend} router={router} />}
+      {activeTab === 'pull' && <PullTab backend={backend} />}
 
       {/* ── Propagate tab ── */}
-      {activeTab === 'propagate' && <PropagateTab backend={backend} router={router} />}
+      {activeTab === 'propagate' && <PropagateTab backend={backend} />}
 
       </div>
     </div>
@@ -735,7 +733,16 @@ interface AllMarketsPullJob {
   perMarket: Record<string, SinglePullJob | null>; fatalError?: string
 }
 
-function PullTab({ backend, router }: { backend: string; router: ReturnType<typeof useRouter> }) {
+/** Where the work goes on (24 December 2026; before, the rows opened in the old Amazon file page). */
+function GoOn() {
+  return (
+    <p className="mt-3 text-sm text-gray-600">
+      Go on in the product sheet: <Link href="/products" className="text-blue-600 hover:underline">open Products</Link>, open one, then “Read live” compares it with Amazon and “Copy to other markets…” carries it over.
+    </p>
+  )
+}
+
+function PullTab({ backend }: { backend: string }) {
   const productTypes = useProductTypes(backend)
   const [mode, setMode] = useState<'single' | 'all'>('all')
   const [market, setMarket] = useState('IT')
@@ -802,11 +809,6 @@ function PullTab({ backend, router }: { backend: string; router: ReturnType<type
     }
   }
 
-  function openFlatFile(mp: string, pt: string, rows: any[]) {
-    try { localStorage.setItem(`ff-rows-${mp.toUpperCase()}-${pt.toUpperCase()}`, JSON.stringify(rows)) } catch {}
-    router.push(`/products/amazon-flat-file?marketplace=${mp}&productType=${pt}`)
-  }
-
   const isRunning = (singleJob?.status === 'running') || (allJob?.status === 'running')
 
   return (
@@ -815,7 +817,7 @@ function PullTab({ backend, router }: { backend: string; router: ReturnType<type
         <div className="flex items-center gap-2 mb-5">
           <Download className="w-4 h-4 text-blue-600" />
           <h2 className="text-base font-semibold text-gray-900">Pull from Amazon</h2>
-          <span className="text-sm text-gray-400">Fetches all listing attributes per SKU and pre-fills the flat file editor</span>
+          <span className="text-sm text-gray-400">Reads what Amazon holds for each SKU</span>
         </div>
 
         {/* Mode toggle */}
@@ -874,12 +876,7 @@ function PullTab({ backend, router }: { backend: string; router: ReturnType<type
                 <span className="flex items-center gap-1 text-green-700"><CheckCircle2 className="w-4 h-4" />{singleJob.pulled} pulled</span>
                 {singleJob.skipped > 0 && <span className="text-gray-400">{singleJob.skipped} not on {singleJob.marketplace}</span>}
                 {singleJob.failed > 0 && <span className="text-amber-600">{singleJob.failed} failed</span>}
-                {singleJob.rows.length > 0 && (
-                  <button type="button" onClick={() => openFlatFile(singleJob.marketplace, singleJob.productType, singleJob.rows)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white text-sm rounded-lg">
-                    <ExternalLink className="w-4 h-4" />Open {singleJob.marketplace} flat file →
-                  </button>
-                )}
+                {singleJob.rows.length > 0 && <GoOn />}
               </div>
             )}
             {singleJob.status === 'failed' && <p className="text-sm text-red-600">⚠ {singleJob.fatalError ?? 'Job failed'}</p>}
@@ -914,12 +911,6 @@ function PullTab({ backend, router }: { backend: string; router: ReturnType<type
                         <span className="text-green-700 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" />{mJob.pulled} pulled</span>
                         {mJob.skipped > 0 && <span className="text-gray-400">{mJob.skipped} skipped</span>}
                         {mJob.failed > 0 && <span className="text-amber-600">{mJob.failed} failed</span>}
-                        {mJob.rows.length > 0 && (
-                          <button type="button" onClick={() => openFlatFile(mp, allJob.productType, mJob.rows)}
-                            className="flex items-center gap-1 px-2 py-0.5 bg-green-600 hover:bg-green-700 text-white text-xs rounded">
-                            <ExternalLink className="w-3 h-3" />Open →
-                          </button>
-                        )}
                       </>}
                       {mJob.status === 'failed' && <span className="text-red-600">{mJob.fatalError ?? 'Failed'}</span>}
                     </div>
@@ -931,6 +922,7 @@ function PullTab({ backend, router }: { backend: string; router: ReturnType<type
           </div>
         )}
 
+        {allJob?.status === 'done' && <GoOn />}
         <p className="mt-5 text-xs text-gray-400">
           Rate-limited automatically by the SP client. ~2–5 min per market for a ~280-SKU catalog.
         </p>
@@ -953,7 +945,7 @@ interface PropagateJob {
   fatalError?: string
 }
 
-function PropagateTab({ backend, router }: { backend: string; router: ReturnType<typeof useRouter> }) {
+function PropagateTab({ backend }: { backend: string }) {
   const productTypes = useProductTypes(backend)
   const [sourceMarket, setSourceMarket] = useState('IT')
   const [targetMarkets, setTargetMarkets] = useState<Set<string>>(new Set(['DE', 'FR', 'ES', 'UK']))
@@ -1009,11 +1001,6 @@ function PropagateTab({ backend, router }: { backend: string; router: ReturnType
     } finally {
       setStarting(false)
     }
-  }
-
-  function openFlatFile(mp: string, rows: any[]) {
-    try { localStorage.setItem(`ff-rows-${mp.toUpperCase()}-${productType.toUpperCase()}`, JSON.stringify(rows)) } catch {}
-    router.push(`/products/amazon-flat-file?marketplace=${mp}&productType=${productType}`)
   }
 
   const PHASE_LABEL: Record<string, string> = {
@@ -1107,12 +1094,6 @@ function PropagateTab({ backend, router }: { backend: string; router: ReturnType
                   )}
                   {state.status === 'done' && <>
                     <span className="text-green-700 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" />{state.translated} rows done</span>
-                    {state.rows.length > 0 && (
-                      <button type="button" onClick={() => openFlatFile(mp, state.rows)}
-                        className="flex items-center gap-1 px-2 py-0.5 bg-green-600 hover:bg-green-700 text-white text-xs rounded">
-                        <ExternalLink className="w-3 h-3" />Open →
-                      </button>
-                    )}
                   </>}
                   {state.status === 'failed' && <span className="text-red-600">{state.errors[0] ?? 'Failed'}</span>}
                 </div>
@@ -1121,6 +1102,7 @@ function PropagateTab({ backend, router }: { backend: string; router: ReturnType
           </div>
         )}
 
+        {job?.status === 'done' && <GoOn />}
         <p className="mt-5 text-xs text-gray-400">
           Requires the source market to have been pulled from Amazon first. Text + enum translation uses AI — one call per target market.
         </p>

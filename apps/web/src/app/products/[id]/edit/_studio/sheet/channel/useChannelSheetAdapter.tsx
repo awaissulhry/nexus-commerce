@@ -437,7 +437,11 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     takeOverRef.current = (rowId, cells) => {
         const node = getGridApi()?.getRowNode(rowId), row = rowsRef.current.find(r => r.rowId === rowId);
         if (!node || !row) return cells.map(cell => cell.colId);
-        const open = cells.filter(cell => refusalReason.current(cell.colId, row) === null);
+        // What a channel shows belongs to THIS listing: a text that follows the shared one becomes the listing's own (Undo makes
+        // it follow again), and a field that would change every channel is not taken here.
+        const data = (node.data ?? row) as ChannelSheetRow;
+        const open = cells.filter(cell => refusalReason.current(cell.colId, row) === null && (data.values[cell.colId]?.contentAcknowledgement ? !!data.values[cell.colId]?.contentAcknowledgement?.pin.address : !data.values[cell.colId]?.affectsAllChannels));
+        acknowledgePendingEdits(open.filter(cell => data.values[cell.colId]?.contentAcknowledgement && data.values[cell.colId]?.contentAddress === null).map(cell => ({ row: data, colId: cell.colId })), 'pin');
         undo.operation(() => { for (const cell of open) node.setDataValue(cell.colId, cell.value, 'takeOver'); });
         return cells.filter(cell => !open.includes(cell)).map(cell => cell.colId);
     };

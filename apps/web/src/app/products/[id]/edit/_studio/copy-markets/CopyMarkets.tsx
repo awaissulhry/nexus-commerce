@@ -70,7 +70,7 @@ export function CopyMarkets({ target, held, onClose, onSaved }: { target: CopyTa
         <div className={s.look} aria-busy={!!wait}>
           {!plan || wait ? <><p className={s.quiet} role="status">{busy}</p>{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={40} />)}</> : !items.length ? <EmptyState title={to?.length ? 'Nothing to copy' : 'Tick a place'} description={to?.length ? 'Tick a fact on the left.' : undefined} /> : (
             <>
-              {asks.length > 0 && <div className={s.ask}><Sparkles size={15} aria-hidden /><span>{plural(asks.length, 'value')} {asks.length === 1 ? 'needs' : 'need'} another word there.</span><Button size={size} touch={narrow} heldReason={busy ?? plan.aiProblem} onClick={() => void propose()}>Let the AI propose</Button></div>}
+              {asks.length > 0 && <div className={s.ask}><Sparkles size={15} aria-hidden /><span className={s.askWords}>{plural(asks.length, 'value')} {asks.length === 1 ? 'needs' : 'need'} another word there.</span><Button size={size} touch={narrow} heldReason={busy ?? plan.aiProblem} onClick={() => void propose()}>Let the AI propose</Button></div>}
               {plan.places.filter((p) => to?.includes(p.spot)).map((p) => { const mine = items.filter((i) => i.spot === p.spot), open = mine.filter(canTake), rest = mine.filter((i) => !canTake(i)); return (
                 <section key={p.spot} aria-label={p.name}>
                   <h3>{p.name}{!p.listed && <Pill size="sm" tone="neutral">a draft is made</Pill>}</h3>
@@ -82,7 +82,7 @@ export function CopyMarkets({ target, held, onClose, onSaved }: { target: CopyTa
                       <span className={s.new}>
                         {i.options && !i.open ? <Select size={size} touch={narrow} aria-label={`${i.label} on ${p.name}`} value={v} onChange={(e) => put(i, e.target.value)}><option value="">Pick a word…</option>{i.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>
                           : i.state === 'LANGUAGE' ? <Input size={size} touch={narrow} aria-label={`${i.label} on ${p.name}`} placeholder={`in ${p.languageName}`} value={v} onChange={(e) => put(i, e.target.value)} /> : <span className={s.value} title={v}>{v}</span>}
-                        <small>{ai.has(i.key) ? 'Proposed by AI. Look, then tick' : i.note ?? (stop && v ? stop : null)}{(i.state === 'WORD' || i.state === 'LANGUAGE') && `: “${i.from.length > 60 ? `${i.from.slice(0, 59)}…` : i.from}”`}</small>
+                        <small>{ai.has(i.key) ? 'Proposed by AI. Look, then tick' : i.note ?? (stop && v ? stop : null)}{i.state === 'LANGUAGE' && !ai.has(i.key) && `: “${i.from.length > 60 ? `${i.from.slice(0, 59)}…` : i.from}”`}</small>
                       </span>
                     </div>
                   ) })}

@@ -115,7 +115,7 @@ export async function proposeWords(productId: string, list: readonly WordAsk[]):
   const spots = await readSpots(), asks = list.slice(0, 60).filter((x) => x.value && x.value.length <= 300)
   if (!asks.length) return {}
   const lines = asks.map((x, i) => { const to = spots.find((s) => s.key === x.spot); return `${i + 1}. ${x.label}: "${x.value}" → ${x.options ? `one word of this list, exactly as written: ${JSON.stringify(x.options.slice(0, 150).map((o) => o.label))}` : `the same in ${languageName(to?.languages[0] ?? 'en')}${x.max ? `, at most ${x.max} letters` : ''}`}` })
-  const prompt = `You carry product facts of a shop from one marketplace to another. For each line give the value for the other marketplace.\nRules: never add a fact. Pick from a list only when a word truly means the same; else answer null. Keep numbers, units and brand names.\n${DATA}\n${block('lines', lines.join('\n'))}\nAnswer as JSON: {"answers":{"1":"value or null"}}`
+  const prompt = `You carry product facts of a shop from one marketplace to another. For each line give the value for the other marketplace.\nRules: never add a fact. Pick from a list only when a word truly means the same; else answer null. Keep numbers, units and brand names.\n${DATA}\n${block({ lines })}\nAnswer as JSON: {"answers":{"1":"value or null"}}`
   return ask('listing-content', { type: 'Product', id: productId }, prompt, 2_000, (answer) => {
     const got = answer.answers && typeof answer.answers === 'object' ? (answer.answers as Record<string, unknown>) : null
     if (!got) return null

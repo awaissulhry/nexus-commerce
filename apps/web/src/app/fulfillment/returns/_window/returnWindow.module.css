@@ -1,0 +1,57 @@
+/* The one return window: layout only. Its frame (head, next step, tabs, J and K) is the design system's DetailModal. */
+.lead { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
+.due { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.heroBtns { display: flex; gap: var(--nds-space-8); }
+.title { display: block; overflow-wrap: anywhere; white-space: normal; }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: var(--nds-space-14); align-items: start; }
+.col { display: flex; flex-direction: column; gap: var(--nds-space-14); min-width: 0; }
+.track { padding: var(--nds-space-14) var(--nds-space-16) var(--nds-space-8); }
+.item { display: flex; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-10) var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); }
+.grow { flex: 1; min-width: 0; }
+.name { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); line-height: 1.4; }
+.sub { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-normal); line-height: 1.4; }
+.right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.photoRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); }
+.photoRow > .sub:first-child { flex: none; inline-size: 60px; }
+.sum { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--nds-space-5) 0; margin: 0; font-size: var(--nds-font-size-base); }
+.sum dt { color: var(--nds-text-2); }
+.sum dd { margin: 0; padding-inline-start: var(--nds-space-12); color: var(--nds-text); text-align: right; font-variant-numeric: tabular-nums; }
+.sum .now { margin-block-start: var(--nds-space-4); padding-block-start: var(--nds-space-8); border-top: 1px solid var(--nds-border); color: var(--nds-text); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); }
+.note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.quote { margin: 0; color: var(--nds-text); line-height: 1.45; overflow-wrap: anywhere; }
+.btns { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); margin-block-start: var(--nds-space-10); }
+.btns:empty { display: none; }
+.foot { margin-block-start: var(--nds-space-10); }
+.notes { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.notes li { display: flex; align-items: flex-start; gap: var(--nds-space-8); }
+.noteWords { flex: 1; min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; overflow-wrap: anywhere; }
+.noteWords b { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.noteRow { display: flex; align-items: flex-end; gap: var(--nds-space-8); margin-block-start: var(--nds-space-8); }
+.noteRow > :first-child { flex: 1; min-width: 0; }
+.paper { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-12); padding: var(--nds-space-8) var(--nds-space-16); }
+.paper + .paper { border-top: 1px solid var(--nds-border-subtle); }
+.barcode { display: block; inline-size: 200px; max-inline-size: 100%; margin-block-start: var(--nds-space-6); }
+.pieceHead { display: inline-flex; align-items: center; gap: var(--nds-space-12); }
+.h4 { display: flex; align-items: baseline; gap: var(--nds-space-8); margin: var(--nds-space-14) 0 var(--nds-space-8); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.photoGrid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-10); }
+.onePhoto { display: flex; flex-direction: column; align-items: center; gap: var(--nds-space-4); }
+
+/* The number beside a tab name has room. */
+:global(.nds-modal.detail):has(.title) :global(.nds-tab-count) { margin-inline-start: var(--nds-space-6); }
+
+@media (max-width: 760px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .heroBtns { flex-direction: column; inline-size: 100%; }
+  .heroBtns > * { justify-content: center; }
+  .acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acts > * { min-width: 0; justify-content: center; }
+  .acts > span > * { inline-size: 100%; justify-content: center; }
+  .item, .photoRow, .track, .paper { padding-inline: var(--nds-space-12); }
+  .item { flex-wrap: wrap; gap: var(--nds-space-8); }
+  .item > .grow { flex: 1 1 130px; }
+  .photoRow > .sub:first-child { inline-size: 100%; }
+  /* The cross stands at the far right of the title's line, after "18 of 26". */
+  :global(.nds-modal.detail .nds-modal-h:has(.nds-detail-nav)):has(.title) :global(.nds-modal-x) { order: 1; margin-inline-start: auto; }
+}

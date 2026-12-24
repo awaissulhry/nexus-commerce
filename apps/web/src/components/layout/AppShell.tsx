@@ -104,6 +104,7 @@ export default function AppShell({
   // Settings, Reviews, Bulk operations, Outbound and Orders own their edge-to-edge subheader and padding (Reviews: the
   // pinned sub-sidebar column; Bulk operations, Outbound and Orders: the band with its toggle before the page title).
   // Today (`/`) and Orders (Needs you, All orders, Buyers): the low band (_today/today-frame.css, orders/_shell/orders-frame.css).
+  // Returns (To do, Scan in, All returns, Claims, Why they come back, Rules): the same low band (fulfillment/returns/_shell/returns-frame.css).
   // Messages: the low band, and Chats fills the screen under it (messages/_shell/messages-frame.css).
   // Insights (Overview, Sales, Profit, Tax): the same low band (insights/_shell/insights-frame.css).
   // Content (Library, A+ content, Brand Story, Brand kit): the same low band (marketing/content/_shell/content-frame.css).
@@ -113,7 +114,7 @@ export default function AppShell({
   const isrArea = ISR_AREAS.some((root) => hrefMatchesPath(root, pathname))
   const subheaderShell =
     pathname === '/' || hrefMatchesPath('/settings', pathname) || hrefMatchesPath('/marketing/reviews', pathname) || hrefMatchesPath('/bulk-operations', pathname) ||
-    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
+    hrefMatchesPath('/fulfillment/outbound', pathname) || hrefMatchesPath('/fulfillment/returns', pathname) || hrefMatchesPath('/orders', pathname) || hrefMatchesPath('/messages', pathname) || hrefMatchesPath('/marketing/content', pathname) || hrefMatchesPath('/insights', pathname) || hrefMatchesPath('/pricing', pathname) || hrefMatchesPath('/marketing/calendar', pathname) || (hrefMatchesPath('/channels', pathname) && !hrefMatchesPath('/channels/listing-presets', pathname)) || isrArea
 
   if (noChrome) {
     // Full-bleed: no bar, no rail, no banners, no command palette. Byte-identical to the

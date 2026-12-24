@@ -1,0 +1,9 @@
+/* A white box with a title line, layout only. */
+.box { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-2xl); background: var(--nds-surface); overflow: hidden; }
+.head { display: flex; align-items: center; gap: var(--nds-space-8); min-block-size: 44px; padding: var(--nds-space-6) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
+.title { flex: none; margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.sub { min-width: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+.action { display: inline-flex; align-items: center; gap: var(--nds-space-6); margin-inline-start: auto; }
+.body { flex: 1; padding: var(--nds-space-12) var(--nds-space-14); }
+.flush { flex: 1; min-width: 0; }
+@media (max-width: 760px) { .head { flex-wrap: wrap; } .title { flex: 0 1 auto; } }

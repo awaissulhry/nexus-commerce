@@ -21,7 +21,9 @@ import { get } from '../../messages/_lib/api'
 import * as act from './acts'
 import type { OrderHint, OrderTab } from './orderTabs'
 import { HoldWindow } from './HoldWindow'
-import { MakeReturn, PayBack } from './ReturnWindows'
+import { NewReturn } from '../../fulfillment/returns/_asks/NewReturn'
+import { PayOneReturn } from '../../fulfillment/returns/_asks/OneAsk'
+import { stationAddress } from '../../fulfillment/returns/_lib/returnsRoutes'
 import { SizeWindow } from './SizeWindow'
 import { TagWindow } from './TagWindow'
 import { TaxWindow } from './TaxWindow'
@@ -31,7 +33,7 @@ import s from './windows.module.css'
 export type ActOrder = Pick<OrderRow, 'id' | 'number' | 'channel' | 'channelName' | 'market' | 'buyer' | 'shipBy'> & Partial<Pick<OrderRow, 'tags'>>
 type Ask =
   | { kind: 'cancel'; buyerAsked: boolean } | { kind: 'answer' } | { kind: 'hold'; noParcel: boolean } | { kind: 'tag' }
-  | { kind: 'address'; shipTo: ShipTo | null } | { kind: 'tax' | 'size' | 'block' | 'return'; data: OrderWindowData; size?: string | null } | { kind: 'payback'; data: OrderWindowData; returnId: string }
+  | { kind: 'address'; shipTo: ShipTo | null } | { kind: 'tax' | 'size' | 'block'; data: OrderWindowData; size?: string | null } | { kind: 'return' } | { kind: 'payback'; returnId: string }
   | { kind: 'mcf' } | { kind: 'part' } | { kind: 'anyway' }
 /** Presses the window has beside the ones of the reasons. */
 export type ActId = VerbId | 'hold' | 'return' | 'refund' | 'tag' | 'size_any'
@@ -146,13 +148,13 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
       case 'link_product': router.push(`/products?search=${encodeURIComponent(about ?? '')}`); return
       case 'open_product': router.push(about ? `/products/${encodeURIComponent(about)}` : '/products'); return
       case 'tag': setAsk({ order, ask: { kind: 'tag' } }); return
-      case 'return': void with_((data) => ({ kind: 'return', data })); return
+      case 'return': setAsk({ order, ask: { kind: 'return' } }); return
       case 'refund': void (async () => {
         const data = await reading(order)
         if (!data) return
         // Money goes back for goods that come back: with no return yet, the return is the first step.
         const back = about ? data.returns.find((r) => r.id === about) : data.returns.find((r) => r.paidBackCents === null)
-        setAsk({ order, ask: back ? { kind: 'payback', data, returnId: back.id } : { kind: 'return', data } })
+        setAsk({ order, ask: back ? { kind: 'payback', returnId: back.id } : { kind: 'return' } })
       })()
     }
   }, [busy, open, reading, step, decide, fail, toast, router])
@@ -213,8 +215,9 @@ export function useOrderActs(open: (order: ActOrder, tab: OrderTab, hint?: Order
           <div role="radiogroup" aria-label="How fast" className={s.choices}>{SPEEDS.map((one) => <RadioCard key={one.id} name="mcf-speed" checked={speed === one.id} selected={speed === one.id} onChange={() => setSpeed(one.id)} title={one.title} description={one.what} />)}</div>
         </AskOnce>
       ); break
-      case 'return': windows = <MakeReturn order={now.data} onClose={close} onMade={() => { setAsk(null); offer('The return is written down. Pay the money back when it is here.'); changedOrder(order.id); open(order, 'returns') }} />; break
-      case 'payback': { const back = now.data.returns.find((r) => r.id === now.returnId); windows = back ? <PayBack order={now.data} back={back} onClose={close} onDone={() => changedOrder(order.id)} /> : null }
+      // The questions of Returns: a return is written down and paid in the same way everywhere.
+      case 'return': windows = <NewReturn orderId={order.id} onClose={close} onMade={(id, here) => { setAsk(null); changedOrder(order.id); if (here) router.push(stationAddress(id)); else open(order, 'returns') }} />; break
+      case 'payback': windows = <PayOneReturn returnId={now.returnId} onClose={() => { changedOrder(order.id); close() }} />
     }
   }
   return { run, press, busy, offer, fail, windows }

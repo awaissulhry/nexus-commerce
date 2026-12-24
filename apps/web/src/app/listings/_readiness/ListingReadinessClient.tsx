@@ -1143,7 +1143,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   )
 
   const searchBox = (
-    <GridSearchSlot compact>
+    <GridSearchSlot compact={!phone}>
       <Input
         ref={searchRef}
         type="search"

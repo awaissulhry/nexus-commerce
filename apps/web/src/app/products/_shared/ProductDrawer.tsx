@@ -699,16 +699,14 @@ export default function ProductDrawer({
               Updated {new Date(data.updatedAt).toLocaleString()}
             </span>
             <div className="flex items-center gap-3 flex-shrink-0">
-              {/* F.6 — datasheet deep-link. Opens in a new tab so the
-                  drawer + grid context isn't lost when the operator
-                  prints / saves-as-PDF. */}
+              {/* One product in all markets, with its papers and its print sheet. A new tab keeps this drawer and the list. */}
               <Link
-                href={`/products/${data.id}/datasheet`}
+                href={`/listings?product=${data.id}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:underline"
               >
-                Datasheet
+                All markets
               </Link>
               <Link
                 href={`/products/${data.id}/edit`}
