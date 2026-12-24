@@ -572,7 +572,7 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
     for (const type of ['sales_order.promise_changed', 'notification.created', 'thread.message_posted']) expect(incomingWants({ type }), type).toBe(false)
     // A message, only where a customer can wait for us: the factory writes all day.
     const wants = (recordType: string) => incomingWants({ type: 'thread.message_posted', fields: { recordType } })
-    expect([['SalesOrder', 'Quote', 'Party', 'ChatGroup'].map(wants), ['WorkOrder', 'FloorRoom', 'TeamRoom', 'PurchaseOrder'].map(wants)]).toEqual([[true, true, true, true], [false, false, false, false]])
+    expect([['SalesOrder', 'Quote', 'Party', 'ChatGroup', 'PortalOrderRequest'].map(wants), ['WorkOrder', 'FloorRoom', 'TeamRoom', 'PurchaseOrder'].map(wants)]).toEqual([[true, true, true, true, true], [false, false, false, false]])
   })
 
   it('a catalogue order to decide opens Sales › Incoming with the order beside the list (it opened only its record panels before)', () => {

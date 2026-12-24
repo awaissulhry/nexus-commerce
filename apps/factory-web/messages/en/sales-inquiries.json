@@ -956,6 +956,7 @@
   },
   "recordType": {
     "SalesOrder": "Order",
+    "PortalOrderRequest": "Portal order",
     "Quote": "Quote",
     "Invoice": "Invoice",
     "PaymentReminder": "Payment reminder",

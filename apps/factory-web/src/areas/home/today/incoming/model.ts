@@ -22,7 +22,7 @@ export const INCOMING_PAGE = '/sales/incoming'
 export const INCOMING_LIVE_PREFIXES: readonly string[] = Object.freeze(['inquiry.', 'portal_order_request.', 'order_change_request.'])
 
 /** A message counts only on a record whose conversation may wait for us there: never the floor's, nor an order of ours to a supplier. */
-const REPLY_TYPES: ReadonlySet<string> = new Set([...typesOfSide('CUSTOMER'), 'ChatGroup'])
+const REPLY_TYPES: ReadonlySet<string> = new Set([...typesOfSide('CUSTOMER'), 'ChatGroup', 'PortalOrderRequest'])
 
 export const incomingWants = (change: { readonly type: string; readonly fields?: Readonly<Record<string, unknown>> }): boolean =>
   change.type === 'thread.message_posted' ? REPLY_TYPES.has(String(change.fields?.recordType)) : INCOMING_LIVE_PREFIXES.some((prefix) => change.type.startsWith(prefix))

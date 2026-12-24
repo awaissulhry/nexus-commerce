@@ -168,6 +168,37 @@ describe('B-TH-047 conversations waiting on us across records', () => {
     expect((await ok('ada', 'GET', `/sales/incoming?partyId=${P1}`)).counts.CUSTOMER_REPLIES).toBe(2)
   })
 
+  it('a sent order waits here once Incoming holds it no more: answered with a quote, refused, made an order or taken back; until we answer or press Done', async () => {
+    const sentOrder = newId()
+    const state = (status: string, more = '') => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "PortalOrderRequest" SET status = '${status}'${more} WHERE id = '${sentOrder}'; END $$`)
+    const counted = async (session: string) => (await ok(session, 'GET', '/sales/incoming?tile=ALL')).counts as Json
+    const here = async (session = 'ada') => (await listed(session, 'side=CUSTOMER')).includes(sentOrder)
+    const before = await counted('ada')
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", number, status, "sentAt") VALUES ('${sentOrder}', '${T}', '${companyA}', '${P3}', 'SEED-RQ-9001', 'SENT', now()); END $$`)
+    await message({ type: 'PortalOrderRequest', id: sentOrder }, 'INBOUND', 3, 'Made-up: can you give us two more days?')
+    // SENT, it is Incoming's own row: here it would count twice. A draft is nobody's.
+    expect([await here(), (await counted('ada')).CUSTOMER_REPLIES]).toEqual([false, before.CUSTOMER_REPLIES])
+    await state('DRAFT')
+    expect(await here()).toBe(false)
+    // Answered (a quote, also one that is over; an order; a no) or taken back: their last word waits here.
+    for (const status of ['ACCEPTED', 'REFUSED', 'WITHDRAWN']) {
+      await state(status)
+      expect([await here(), (await counted('ada')).CUSTOMER_REPLIES], status).toEqual([true, before.CUSTOMER_REPLIES + 1])
+      // Who may not read that customer's orders is not told; nor is it a supplier's.
+      expect([await here('lina'), (await listed('bob', 'side=SUPPLIER')).includes(sentOrder)], status).toEqual([false, false])
+    }
+    // A draft that was deleted and never sent.
+    await state('WITHDRAWN', ', "sentAt" = NULL')
+    expect(await here()).toBe(false)
+    await state('ACCEPTED', ', "sentAt" = now()')
+    await admin(`UPDATE "Thread" SET "doneAt" = now(), "doneById" = $2 WHERE "recordId" = $1`, [sentOrder, PEOPLE.ada])
+    expect(await here()).toBe(false)
+    await admin(`UPDATE "Thread" SET "doneAt" = NULL, "doneById" = NULL WHERE "recordId" = $1`, [sentOrder])
+    expect(await here()).toBe(true)
+    await message({ type: 'PortalOrderRequest', id: sentOrder }, 'OUTBOUND', 1, 'Made-up: of course.')
+    expect([await here(), (await counted('ada')).CUSTOMER_REPLIES]).toEqual([false, before.CUSTOMER_REPLIES])
+  })
+
   it('Supplier replies: the buyer’s purchase order and the supplier’s own thread; Purchasing › Orders lists and counts them', async () => {
     expect(await listed('bob', 'side=SUPPLIER')).toEqual([P2, purchaseOrderId])
     // The buyer opens no customer record: nothing of the customer side.
