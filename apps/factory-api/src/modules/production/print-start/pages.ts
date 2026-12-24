@@ -223,14 +223,15 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems)
   /** What does not fit what stands now: asked before anything is cut, and again inside the command. What a person said is about what they saw, and about nothing newer. */
   const check = (state: DesignRead): void => {
-    if (seenState(state) !== said.seen || pages.some((page) => !offerOf(state, page))) throw refusal('DRAWING_MOVED', MOVED)
-    // An older drawing is a person's own word, never a slip: said for each product.
-    const older = pages.filter((page) => offerOf(state, page)!.olderFor.includes(page.salesOrderLineId) && said.older?.includes(page.salesOrderLineId) !== true)
-    if (older.length > 0) throw refusal('OLDER_PAGE', olderWords(older.map((page) => lineOf(page.salesOrderLineId)!)))
+    if (seenState(state) !== said.seen) throw refusal('DRAWING_MOVED', MOVED)
     const byHand = (id: string) => state.shows.has(id) && state.shows.get(id)!.page === null
     const which = (id: string) => state.stands.lines.get(id)!.which
     // A page takes the place of a design that something could have changed since, or of one with several pages; that one stays under it, and nobody takes it off here.
     if (none.some((id) => byHand(id) || isOfOwnDesign(state.facts, id)) || pages.some((page) => byHand(page.salesOrderLineId) && !which(page.salesOrderLineId) && !mayKeep(state.stands.lines.get(page.salesOrderLineId)!))) throw refusal('OWN_DESIGN', OWN)
+    if (pages.some((page) => !offerOf(state, page))) throw refusal('DRAWING_MOVED', MOVED)
+    // An older drawing is a person's own word, never a slip: said for each product.
+    const older = pages.filter((page) => offerOf(state, page)!.olderFor.includes(page.salesOrderLineId) && said.older?.includes(page.salesOrderLineId) !== true)
+    if (older.length > 0) throw refusal('OLDER_PAGE', olderWords(older.map((page) => lineOf(page.salesOrderLineId)!)))
     if (keep.some((id) => !state.shows.has(id) || (state.stands.lines.get(id)!.state === 'OLD' && !mayKeep(state.stands.lines.get(id)!)))) throw refusal('NO_PAGE_TO_KEEP', NO_PAGE_TO_KEEP)
   }
   check(read)
