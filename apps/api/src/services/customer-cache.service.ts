@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * O.21a — Customer aggregate-cache + auto-link service.
@@ -34,14 +35,11 @@ import { convertCentsToEur } from './fx-rate.service.js'
 
 const LTV_EXCLUDE_STATUSES = ['CANCELLED', 'REFUNDED'] as const
 
-function customerIdFromEmail(email: string): string {
-  // Match the deterministic format the O.20 migration backfill used:
-  //   'cust_' + first 24 chars of md5(lower(email))
-  // Re-hashing here keeps new orders consistent with backfilled rows.
-  const crypto = require('crypto') as typeof import('crypto')
-  const hash = crypto.createHash('md5').update(email.toLowerCase()).digest('hex')
-  return `cust_${hash.slice(0, 24)}`
-}
+/**
+ * The id of a NEW customer. The e-mail finds a customer (`workspace_email`), never the id: the O.20 backfill made ids from
+ * the e-mail alone, and two businesses with the same buyer would then ask for the same primary key.
+ */
+const newCustomerId = (): string => `cust_${randomUUID().replaceAll('-', '').slice(0, 24)}`
 
 /**
  * Find-or-create the Customer for an order's customerEmail, then
@@ -74,7 +72,6 @@ export async function ensureCustomerForOrder(orderId: string): Promise<string | 
   if (!order.customerEmail || order.customerEmail.trim() === '') return null
 
   const email = order.customerEmail.toLowerCase()
-  const id = order.customerId ?? customerIdFromEmail(email)
 
   // Find-or-create via upsert. createOnly fields stay sticky on
   // re-link of an existing row (e.g. operator-edited name wins
@@ -82,7 +79,7 @@ export async function ensureCustomerForOrder(orderId: string): Promise<string | 
   const customer = await prisma.customer.upsert({
     where: { workspace_email: workspaceKey({ email: email }) },
     create: {
-      id,
+      id: newCustomerId(),
       email,
       name: order.customerName || null,
     },
@@ -234,4 +231,39 @@ export async function linkAndRefreshCustomerForOrder(orderId: string): Promise<v
       error: err instanceof Error ? err.message : String(err),
     })
   }
+}
+
+/** How many orders one catch-up links at most; the nightly job takes the next ones the night after. */
+export const CUSTOMER_CATCH_UP_LIMIT = 2_000
+
+/**
+ * Links orders that have a buyer's e-mail but no customer, newest first, and counts each touched customer once.
+ *
+ * Until 2026-12-24 `ensureCustomerForOrder` failed in production on every order (`require` in an ES module) and the
+ * importers only log a failure here, so the orders since then have no customer. No risk score: these orders were shipped
+ * long ago, and scoring them would fill the "check this buyer" list with old sales.
+ */
+export async function linkOrdersWithoutCustomer(limit = CUSTOMER_CATCH_UP_LIMIT): Promise<{ linked: number; failed: number }> {
+  const orders = await prisma.order.findMany({
+    where: { customerId: null, customerEmail: { not: '' }, deletedAt: null },
+    orderBy: { createdAt: 'desc' },
+    take: limit,
+    select: { id: true },
+  })
+  const customers = new Set<string>()
+  let linked = 0
+  let failed = 0
+  for (const { id } of orders) {
+    try {
+      const customerId = await ensureCustomerForOrder(id)
+      if (!customerId) continue
+      customers.add(customerId)
+      linked += 1
+    } catch (err) {
+      failed += 1
+      logger.warn('linkOrdersWithoutCustomer: one order failed', { orderId: id, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  for (const customerId of customers) await refreshCustomerCache(customerId)
+  return { linked, failed }
 }
