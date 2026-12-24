@@ -13,7 +13,10 @@ import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { money, quantity, unitTotals } from '../../../_shared/stock/model'
 import { useUnitWord } from '../../../_shared/stock/parts'
-import type { WriteOffActions, WriteOffDialogModel } from './dialog-model'
+import { useSay as useStockSay } from '../../stock-now/now/say'
+import { WhichGarments } from '../../stock-now/now/view/WhichGarments'
+import { pickedPieces } from '../../stock-now/now/which'
+import { writeOffWaits, type WriteOffActions, type WriteOffDialogModel } from './dialog-model'
 import { DAILY_NAMESPACE, NCR_SEVERITIES, reasonLabel, valueLeaving, writeOffHeld } from './model'
 import { DailyMessages, useSay } from './parts'
 
@@ -47,7 +50,9 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
   latest.current = actions
   const set = (patch: Partial<typeof draft>) => latest.current?.onChange?.({ ...draft, ...patch })
   const heldPhrase = model.reasons.value === null ? { key: model.reasons.problem ? 'wo.reasonsFailed' : 'wo.reasonsLoading' } : writeOffHeld(target, draft, reasons, model.posting)
-  const held = heldPhrase ? say(heldPhrase) : null
+  const stock = useStockSay()
+  const waiting = writeOffWaits(model)
+  const held = waiting ? stock.t(waiting.key, waiting.params) : heldPhrase ? say(heldPhrase) : null
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -174,6 +179,8 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
               ))}
             </ul>
           </Field>
+        ) : model.waits?.asks ? (
+          <WhichGarments waits={model.waits} picks={draft.which} say={stock} onPicks={(which) => set({ which, quantity: String(pickedPieces(which, model.waits!) || '') })} />
         ) : (
           <Field label={t('wo.quantity', { unit })} required>
             <Input inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} suffix={unit} autoFocus />

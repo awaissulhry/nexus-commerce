@@ -10,6 +10,7 @@ import { numberOf, typed } from '../deliveries/model'
 import { asDecimal, compareDecimals, subtractDecimals, sumDecimals } from '../deliveries/numbers'
 import type { Act, CountBody, CountRow, CountScope, CountWindow, Cover, GiveBody, ItemRef, LyingPart, MoveBody, NowRow, OrderNeed, StockItem, StockPlace } from './api'
 import type { Say } from './say'
+import { NOBODY_ASKS, pickedPieces, whichBody, whichHeld, type Waits, type WhichPicks } from './which'
 
 /** The rules of Stock › Now and Stock › History without a screen: what is shown, what a window sends, why it waits, what a refusal says. */
 
@@ -213,14 +214,19 @@ export interface MoveDraft {
   readonly toText: string
   readonly amount: string
   readonly hideIds: readonly string[]
+  /** Which of the garments that wait there (./which). */
+  readonly which: WhichPicks
 }
 /** What of a source the move is about: all of it, or one lot of it. */
 export function movable(source: Source, lotId: string | null): string {
   return lotId === null ? source.quantity : (source.lots.find((lot) => lot.id === lotId)?.quantity ?? '0')
 }
+/** "What is on hold", as the place that a move starts from: who looks at the list of it came for that, also when more of it lies on a shelf. */
+export const FROM_HOLD = 'hold'
+/** `wanted`: a source by its key, a place, or FROM_HOLD; else where most of the usable stock lies. */
 export function moveDraft(sources: readonly Source[], comma: boolean, wanted?: string): MoveDraft {
-  const source = sources.find((entry) => entry.key === wanted) ?? sources[0]
-  return { source: source?.key ?? '', lotId: null, to: null, toText: '', amount: source ? typed(source.quantity, comma) : '', hideIds: source?.hides.map((hide) => hide.id) ?? [] }
+  const source = sources.find((entry) => entry.key === wanted) ?? sources.find((entry) => entry.placeId === wanted || (wanted === FROM_HOLD && entry.onHold)) ?? sources[0]
+  return { source: source?.key ?? '', lotId: null, to: null, toText: '', amount: source ? typed(source.quantity, comma) : '', hideIds: source?.hides.map((hide) => hide.id) ?? [], which: {} }
 }
 /** The places it can go to: never where it lies, never a blocked one; what is on hold with a lot of its own stays on hold. */
 export function placesFor(places: readonly StockPlace[], source: Source | undefined, isFinished: boolean): StockPlace[] {
@@ -241,16 +247,21 @@ export const findPlaces = (places: readonly StockPlace[], text: string): StockPl
   const wanted = plain(text)
   return places.filter((place) => [place.code, place.name, place.label ?? ''].some((entry) => plain(entry).includes(wanted)))
 }
-export function moveHeld(source: Source | undefined, draft: MoveDraft): Phrase | null {
+/** Garments may wait there one by one: the window reads which. Not in rolls, lots or hides, not among the good ones. */
+export function mayAskWhich(item: Pick<StockItem, 'item'>, source: Source | undefined, places: readonly StockPlace[]): source is Source {
+  return source !== undefined && item.item.kind === 'FINISHED' && source.lots.length === 0 && source.hides.length === 0 && !places.some((place) => place.id === source.placeId && place.forFinished)
+}
+export function moveHeld(source: Source | undefined, draft: MoveDraft, waits: Waits = NOBODY_ASKS): Phrase | null {
   if (!source) return { key: 'move.held.nothing' }
   if (source.inRolls) return { key: 'move.held.rolls' }
   if (!draft.to) return { key: 'move.held.to' }
   if (source.hides.length > 0) return draft.hideIds.length === 0 ? { key: 'move.held.hides' } : null
+  if (waits.asks) return whichHeld(waits, draft.which)
   const amount = numberOf(draft.amount)
   if (amount === null || zero(amount)) return { key: 'move.held.amount' }
   return compareDecimals(amount, movable(source, draft.lotId)) > 0 ? { key: 'move.held.there' } : null
 }
-export function moveBody(item: StockItem, source: Source, draft: MoveDraft): MoveBody {
+export function moveBody(item: StockItem, source: Source, draft: MoveDraft, waits: Waits = NOBODY_ASKS): MoveBody {
   const all = source.hides.length > 0 ? draft.hideIds.length === source.hides.length : compareDecimals(numberOf(draft.amount) ?? '0', movable(source, draft.lotId)) === 0
   return {
     siteId: item.site.id,
@@ -260,7 +271,7 @@ export function moveBody(item: StockItem, source: Source, draft: MoveDraft): Mov
     toLocationId: draft.to!.id,
     ...(source.onHold ? { onHold: true } : {}),
     ...(draft.lotId ? { lotId: draft.lotId } : {}),
-    ...(all ? {} : source.hides.length > 0 ? { hideIds: draft.hideIds } : { quantity: numberOf(draft.amount)! }),
+    ...(waits.asks ? (draft.which === 'ALL' ? {} : { quantity: String(pickedPieces(draft.which, waits)), which: whichBody(draft.which)! }) : all ? {} : source.hides.length > 0 ? { hideIds: draft.hideIds } : { quantity: numberOf(draft.amount)! }),
   }
 }
 
@@ -357,7 +368,7 @@ export function refusalOf(error: unknown): { readonly codes: readonly string[]; 
   return codes.length > 0 ? { codes, facts } : null
 }
 const GIVE_KNOWN = ['NOT_ENOUGH', 'MORE_THAN_NEEDED', 'ON_HOLD', 'NOT_HERE', 'NO_WORK', 'SHADE_LOT', 'OUT_OF_SHADE', 'RESERVED_FOR_OTHER', 'LOCATION_BLOCKED', 'NOT_OPEN'] as const
-const MOVE_KNOWN = ['NOTHING_THERE', 'NOT_ENOUGH', 'SAME_PLACE', 'HOLD_ONLY', 'IN_ROLLS', 'HOLD_PLACE', 'GOOD_GARMENTS', 'LOCATION_BLOCKED'] as const
+const MOVE_KNOWN = ['NOTHING_THERE', 'NOT_ENOUGH', 'SAME_PLACE', 'HOLD_ONLY', 'IN_ROLLS', 'HOLD_PLACE', 'GOOD_GARMENTS', 'WHICH_ONE', 'LOCATION_BLOCKED'] as const
 const COUNT_KNOWN = ['CHANGED', 'TOO_MANY', 'NOTHING', 'BEING_COUNTED', 'LOCATION_BLOCKED'] as const
 const BACK_KNOWN = ['IS_BACK', 'TAKEN_BACK', 'ITS_PAGE', 'CUT', 'PART_BACK', 'SIGNED', 'WAITS', 'QUALITY', 'MAY_NOT', 'BEING_COUNTED', 'CHANGED', 'LOCATION_BLOCKED'] as const
 export type ActWindow = 'give' | 'move' | 'count' | 'back'

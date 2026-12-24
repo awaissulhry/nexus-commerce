@@ -15,6 +15,7 @@ import { callerFor } from '../../../core/command'
 import { finishedOf } from '../../production/completion/finished'
 import { holdOnPacking } from '../../quality/holds/checks'
 import { cellCounts } from '../../shipping/cells'
+import { cardNumbers } from '../../shipping/shipments/held-back'
 import { decideReturn, previewDecisions, type DecisionLine } from './decide'
 import { gradeReturn, receiveReturn } from './dock'
 import { createReturn } from './rma'
@@ -88,10 +89,10 @@ const books = async () => (await admin<{ all: number; held: number }>(`SELECT co
 const ready = () => officeCaller().withClient(async (client) => shippable((await cellCounts(client as never, [cellId()])).get(cellId())!))
 const canReport = async () => (await finishedOf(officeCaller(), workOrderId)).finished.cells.find((cell) => cell.cellId === cellId())!.canReport
 /** A move of this jacket as the stock's page posts it. */
-const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA, reversalOfId: string | null = null) =>
+const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA, reversalOfId: string | null = null, of: string | null = null) =>
   force(
-    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'reversalOfId', $9::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
-    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId, reversalOfId],
+    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'reversalOfId', $9::text, 'garmentSerial', NULL, 'ofMoveId', $10::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
+    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId, reversalOfId, of],
   )
 /** Quality says that so many are good: from the hold place to the finished goods. */
 const good = (quantity = 1) => move('TRANSFER', holdId, schedule.finishedLocationId, quantity)
@@ -204,6 +205,30 @@ describe('a released garment', () => {
     expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, true, true])
   })
 
+  it('two numbers wait and Quality names the good one: that one is packed at once, the other one waits on; also over the shelf of the second quality', async () => {
+    const cameWith = async (lineId: string) => (await admin<{ id: string; garmentSerial: string }>(`SELECT id, "garmentSerial" FROM "StockMove" WHERE "idempotencyKey" = $1`, [`return-line:${lineId}:1`]))[0]!
+    const [one, two] = [await arrived(1), await arrived(1)]
+    await take(one, ours(one.lineIds[0]!, 'SEED-SN-0002'))
+    await take(two, ours(two.lineIds[0]!, 'SEED-SN-0003'))
+    const [first, second] = [await cameWith(one.lineIds[0]!), await cameWith(two.lineIds[0]!)]
+    expect([first.garmentSerial, second.garmentSerial]).toEqual(['SEED-SN-0002', 'SEED-SN-0003'])
+    await move('TRANSFER', holdId, schedule.finishedLocationId, 1, siteA, null, second.id)
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, false, true])
+    // Two of second quality; the later one was called good all the same: only that one is free.
+    const [shelf] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind::text IN ('WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE') AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [siteA])
+    await move('TRANSFER', holdId, shelf!.id, 1, siteA, null, first.id)
+    const three = await arrived(1)
+    await take(three, ours(three.lineIds[0]!, 'SEED-SN-0003'))
+    const third = await cameWith(three.lineIds[0]!)
+    await move('TRANSFER', holdId, shelf!.id, 1, siteA, null, third.id)
+    expect(await mayPack('SEED-SN-0002', 'SEED-SN-0003')).toEqual([false, false])
+    await move('TRANSFER', shelf!.id, schedule.finishedLocationId, 1, siteA, null, third.id)
+    expect(await mayPack('SEED-SN-0002', 'SEED-SN-0003')).toEqual([false, true])
+    await move('TRANSFER', shelf!.id, schedule.finishedLocationId, 1, siteA, null, first.id)
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([2, true, true])
+    await move('SCRAP', schedule.finishedLocationId, null)
+  })
+
   it('that a count took off here while others lie at another site: the person says if it is one of those', async () => {
     const far = { id: newId() }
     await force(`INSERT INTO "Site" SELECT (jsonb_populate_record(NULL::"Site", to_jsonb(s) || jsonb_build_object('id', $1::text, 'code', 'FAR'))).* FROM "Site" s WHERE s.id = $2`, [far.id, siteA])
@@ -274,5 +299,68 @@ describe('only a code stands there', () => {
     const one = await arrived(1)
     expect((await take(one, ours(one.lineIds[0]!, SKU, { counted: true }))).moves).toEqual([{ reason: 'TRANSFER', from: schedule.finishedLocationId, to: holdId, order: null, quantity: 1 }])
     expect(await books()).toEqual({ all: before.all + 2, held: before.held + 3 })
+  })
+})
+
+describe("the card of a basket, which says a size and no number", () => {
+  const card = async () => {
+    const { leftOut, unknown } = await officeCaller().withClient((client) => cardNumbers(client as never, cellId()))
+    return [[...leftOut].sort(), unknown]
+  }
+  const brought = async (lineId: string) => (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "idempotencyKey" = $1`, [`return-line:${lineId}:1`]))[0]!.id
+  const last = async () => (await admin<{ id: string }>(`SELECT id FROM "StockMove" WHERE "idempotencyKey" LIKE 'test.move:%' ORDER BY "createdAt" DESC LIMIT 1`))[0]!.id
+
+  it('leaves out each number that waits or was scrapped, one for one, and stops only for a garment whose number nobody knows', async () => {
+    // From here on: none of what the tests before moved.
+    await force(`DELETE FROM "StockMove" WHERE "itemId" = (SELECT id FROM "Item" WHERE code = $1 AND "tenantId" = $2)`, [SKU, T])
+    await force(`UPDATE "ReturnLine" SET disposition = 'RETURN_UNCHANGED', "garmentSerial" = NULL WHERE disposition = 'OURS' AND "tenantId" = $1`, [T])
+    for (const serial of ['SEED-SN-0002', 'SEED-SN-0003']) await serialIs(serial, 'RELEASED')
+    expect([await card(), await ready()]).toEqual([[[], null], 2])
+    const [two, three] = [await arrived(1), await arrived(1)]
+    await take(two, ours(two.lineIds[0]!, 'SEED-SN-0002'))
+    await move('SCRAP', holdId, null, 1, siteA, null, await brought(two.lineIds[0]!))
+    // The only one was scrapped: nothing waits, and the card works for the others.
+    expect([await card(), await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([[['SEED-SN-0002'], null], 1, false, true])
+    const scrap = await last()
+    // One scrapped, another one waits: both stay out.
+    await take(three, ours(three.lineIds[0]!, 'SEED-SN-0003'))
+    expect([await card(), await ready()]).toEqual([[['SEED-SN-0002', 'SEED-SN-0003'], null], 0])
+    // The scrap was a mistake: it waits again.
+    await move('SCRAP', null, holdId, 1, siteA, scrap)
+    expect([await card(), ...(await mayPack('SEED-SN-0002'))]).toEqual([[['SEED-SN-0002', 'SEED-SN-0003'], null], false])
+    // Both are good.
+    await good(2)
+    expect([await card(), await ready()]).toEqual([[[], null], 2])
+    // It comes once more, and that arrival is taken back: the one of before is still the last one, also when a hand puts it back.
+    const once = await arrived(1)
+    await take(once, ours(once.lineIds[0]!, 'SEED-SN-0002'))
+    expect([await card(), await ready()]).toEqual([[['SEED-SN-0002'], null], 1])
+    await move('TRANSFER', holdId, schedule.finishedLocationId, 1, siteA, await brought(once.lineIds[0]!))
+    expect([await card(), await ready()]).toEqual([[[], null], 2])
+    await move('TRANSFER', schedule.finishedLocationId, holdId)
+    expect([await card(), await ready()]).toEqual([[['SEED-SN-0002', 'SEED-SN-0003'], 'WAITS'], 1])
+    await good()
+    expect([await card(), await ready()]).toEqual([[[], null], 2])
+    // A parcel from before the numbers were kept: the card stops while its garment waits, and also when it was scrapped without its number.
+    await force(`INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'idempotencyKey', $2::text, 'reason', 'ADJUSTMENT', 'returnLineId', NULL, 'returnPartyId', NULL, 'garmentSerial', NULL, 'createdAt', clock_timestamp()))).* FROM "StockMove" m WHERE m."idempotencyKey" = $3`, [newId(), `shipping.carrierReturnHeld:${newId()}:1`, `return-line:${two.lineIds[0]!}:1`])
+    expect(await card()).toEqual([[], 'WAITS'])
+    await move('SCRAP', holdId, null)
+    expect(await card()).toEqual([[], 'SCRAPPED'])
+    await move('SCRAP', null, holdId, 1, siteA, await last())
+    await good()
+    expect(await card()).toEqual([[], null])
+  })
+
+  it('a good one put back into quarantine by hand is not ready to ship; scrapped there, it never is again', async () => {
+    const before = await ready()
+    await move('TRANSFER', schedule.finishedLocationId, holdId)
+    expect([await ready(), (await card())[1]]).toEqual([before - 1, 'WAITS'])
+    await good()
+    expect([await ready(), (await card())[1]]).toEqual([before, null])
+    await move('TRANSFER', schedule.finishedLocationId, holdId)
+    await move('SCRAP', holdId, null)
+    expect([await ready(), (await card())[1]]).toEqual([before - 1, null])
+    // Which one of the two it was, nobody said: the card takes neither, and each garment in the hand is packed by its own number.
+    expect([(await card())[0], await mayPack('SEED-SN-0002', 'SEED-SN-0003')]).toEqual([['SEED-SN-0002', 'SEED-SN-0003'], [true, true]])
   })
 })

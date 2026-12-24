@@ -1,9 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { waitsSince, type HoldMove } from '@nexus/factory-domain/shipping/shipments/on-hold-numbers'
-import { freedFromHold, shareFreed } from '@nexus/factory-domain/shipping/shipments/stock'
-import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
+import { traceHold, type HoldTrace, type TraceMove } from '@nexus/factory-domain/shipping/shipments/hold-trace'
 import type { CommandTx } from '../../../core/command'
-import { areasOf, placesWithArea } from '../../inventory/locations-depth/areas'
+import { placesWithArea } from '../../inventory/locations-depth/areas'
 import { itemsOf, shippedCells } from './stock'
 
 /**
@@ -12,14 +10,67 @@ import { itemsOf, shippedCells } from './stock'
  *   a parcel that the carrier brought back opened or damaged   (./carrier-return.ts: ADJUSTMENT moves in, CARRIER_HOLD_KEY)
  *   "It is ours" on a return, by the garment's number          (sales/returns/decide.ts: the move of its row)
  *
- * No shipment holds them, so they would count as ready to ship at once. They do not, until Quality moved as many of the same garment among the
- * finished goods. What Quality scraps never counts again. The ledger is the only memory.
+ * No shipment holds them, so they would count as ready to ship at once. They do not, until Quality moved them among the finished goods. What Quality
+ * scraps never counts again. The ledger is the only memory: each garment is followed from the move that brought it (factory-domain
+ * shipping/shipments/hold-trace), and a move away may name it (StockMove.ofMoveId, garmentSerial).
  */
 export const CARRIER_HOLD_KEY = 'shipping.carrierReturnHeld'
 /** The move of a row of a return (sales/returns/store.ts moveKeyPrefix). */
 const ROW_KEY = 'return-line'
+const about = (key: string): { readonly kind: string; readonly id: string } => ({ kind: key.split(':')[0]!, id: key.split(':')[1] ?? '' })
 
 type Reader = FactoryClient | CommandTx
+
+const MOVE = { id: true, siteId: true, itemId: true, reason: true, workOrderId: true, fromLocationId: true, toLocationId: true, baseQuantity: true, createdAt: true, idempotencyKey: true, reversalOfId: true, garmentSerial: true, ofMoveId: true, returnLineId: true } as const satisfies Prisma.StockMoveSelect
+type Move = Prisma.StockMoveGetPayload<{ select: typeof MOVE }>
+
+/** One kind of garment at one site: its moves onto, off and between the places that are not of the finished goods, and what they say. */
+export interface HoldBook {
+  readonly trace: HoldTrace
+  readonly moves: ReadonlyMap<string, Move>
+  /** The number of the garment that a move is about, as far as somebody said it. */
+  readonly numberOf: (move: Pick<Move, 'garmentSerial' | 'idempotencyKey'>) => string | null
+}
+
+export async function holdBookOf(db: Reader, siteId: string, itemId: string): Promise<HoldBook> {
+  const places = await placesWithArea(db, { siteId })
+  const areas = new Map(places.map((place) => [place.id, place.area.hold ? ('hold' as const) : place.area.finished ? ('finished' as const) : ('shelf' as const)]))
+  const finished = places.flatMap((place) => (place.area.finished ? [place.id] : []))
+  const moves = await db.stockMove.findMany({
+    where: { itemId, siteId, OR: [{ toLocationId: { not: null, notIn: finished } }, { fromLocationId: { not: null, notIn: finished } }] },
+    select: MOVE,
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  })
+  // The number stands on the move; on a row of a return from before that, on the row.
+  const rowIds = [...new Set(moves.flatMap((move) => (move.garmentSerial === null && about(move.idempotencyKey).kind === ROW_KEY ? [about(move.idempotencyKey).id] : [])))]
+  const rows = new Map(rowIds.length > 0 ? (await db.returnLine.findMany({ where: { id: { in: rowIds }, disposition: 'OURS', garmentSerial: { not: null } }, select: { id: true, garmentSerial: true } })).map((line) => [line.id, line.garmentSerial!]) : [])
+  const numberOf: HoldBook['numberOf'] = (move) => move.garmentSerial ?? (about(move.idempotencyKey).kind === ROW_KEY ? (rows.get(about(move.idempotencyKey).id) ?? null) : null)
+  // One number that was shipped since, or came back once more after this time, does not lie there any more: nobody is asked about it.
+  const undone = new Set(moves.flatMap((move) => move.reversalOfId ?? []))
+  const brought = moves.flatMap((move) => {
+    const number = move.ofMoveId === null && move.reversalOfId === null && move.toLocationId !== null && !undone.has(move.id) ? numberOf(move) : null
+    return number === null ? [] : [{ id: move.id, number }]
+  })
+  const lastOf = new Map(brought.map((move) => [move.number, move.id]))
+  const shipped = new Set(brought.length > 0 ? (await db.garmentSerial.findMany({ where: { serial: { in: [...lastOf.keys()] }, status: 'SHIPPED' }, select: { serial: true } })).map((garment) => garment.serial) : [])
+  const gone = new Set(brought.flatMap((move) => (shipped.has(move.number) || lastOf.get(move.number) !== move.id ? [move.id] : [])))
+  const trace = traceHold(
+    moves.map((move): TraceMove => ({ id: move.id, pieces: Number(move.baseQuantity), from: move.fromLocationId, to: move.toLocationId, of: move.ofMoveId, named: numberOf(move) !== null, reversalOfId: move.reversalOfId })),
+    (place) => areas.get(place) ?? 'shelf',
+    gone,
+  )
+  return { trace, moves: new Map(moves.map((move) => [move.id, move])), numberOf }
+}
+
+/** Each kind is read once for one question. */
+const books = (db: Reader): ((siteId: string, itemId: string) => Promise<HoldBook>) => {
+  const read = new Map<string, HoldBook>()
+  return async (siteId, itemId) => {
+    const kind = `${siteId}|${itemId}`
+    if (!read.has(kind)) read.set(kind, await holdBookOf(db, siteId, itemId))
+    return read.get(kind)!
+  }
+}
 
 export interface HeldMove {
   /** The shipment that came back, or the row of the return. */
@@ -31,11 +82,11 @@ export interface HeldMove {
   /** Of the move's garments: those that still wait, and those that Quality moved among the good ones. */
   readonly held: number
   readonly freed: number
+  /** Of the held ones, those that were scrapped: they never come back, and nobody waits for them. */
+  readonly scrapped: number
 }
 
-const MOVE = { id: true, siteId: true, itemId: true, workOrderId: true, fromLocationId: true, baseQuantity: true, createdAt: true, idempotencyKey: true } as const satisfies Prisma.StockMoveSelect
-
-/** Every such move onto a hold place of these garments, the oldest first, with what of it still waits. */
+/** Every such move onto a hold place of these garments, the oldest first, with what of it still waits (a count: in doubt, the first that came is free). */
 export async function heldMovesOf(db: Reader, itemIds: readonly string[]): Promise<HeldMove[]> {
   const items = [...new Set(itemIds)]
   if (items.length === 0) return []
@@ -51,109 +102,134 @@ export async function heldMovesOf(db: Reader, itemIds: readonly string[]): Promi
     select: MOVE,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
-  if (found.length === 0) return []
-  const about = (key: string): { readonly kind: string; readonly id: string } => ({ kind: key.split(':')[0]!, id: key.split(':')[1]! })
-  const rowIds = [...new Set(found.flatMap((move) => (about(move.idempotencyKey).kind === ROW_KEY ? [about(move.idempotencyKey).id] : [])))]
-  const numbered = new Set(rowIds.length > 0 ? (await db.returnLine.findMany({ where: { id: { in: rowIds }, disposition: 'OURS', garmentSerial: { not: null } }, select: { id: true } })).map((line) => line.id) : [])
-  const came = found.filter((move) => about(move.idempotencyKey).kind !== ROW_KEY || numbered.has(about(move.idempotencyKey).id))
-  if (came.length === 0) return []
-  const own = new Set(came.map((move) => move.id))
-  const moved = (
-    await db.stockMove.findMany({
-      where: { itemId: { in: [...new Set(came.map((move) => move.itemId))] }, reason: 'TRANSFER', createdAt: { gte: came[0]!.createdAt } },
-      select: { ...MOVE, toLocationId: true },
-    })
-  ).filter((move) => !own.has(move.id))
-  const areas = await areasOf(db, moved.flatMap((move) => [move.fromLocationId, move.toLocationId]))
-  const kindOf = (id: string | null): 'hold' | 'finished' | 'shelf' => (id && areas.get(id)?.hold ? 'hold' : id && areas.get(id)?.finished ? 'finished' : 'shelf')
-  const result: HeldMove[] = []
-  for (const stock of new Set(came.map((move) => `${move.siteId}|${move.itemId}`))) {
-    const parts = came.filter((move) => `${move.siteId}|${move.itemId}` === stock)
-    const net = (from: string, to: string): number =>
-      moved
-        .filter((move) => `${move.siteId}|${move.itemId}` === stock && move.createdAt >= parts[0]!.createdAt)
-        .reduce((sum, move) => {
-          const way = `${kindOf(move.fromLocationId)}>${kindOf(move.toLocationId)}`
-          const quantity = new Dec(move.baseQuantity.toString())
-          return way === `${from}>${to}` ? sum.plus(quantity) : way === `${to}>${from}` ? sum.minus(quantity) : sum
-        }, ZERO)
-        .toNumber()
-    const freed = freedFromHold({ holdToFinished: net('hold', 'finished'), holdToShelf: net('hold', 'shelf'), shelfToFinished: net('shelf', 'finished') })
-    shareFreed(parts.map((move) => ({ key: move.id, garments: Number(move.baseQuantity) })), freed).forEach((part, index) => {
-      const { itemId, workOrderId, idempotencyKey } = parts[index]!
-      const { kind, id } = about(idempotencyKey)
-      result.push({ shipmentId: kind === ROW_KEY ? null : id, returnLineId: kind === ROW_KEY ? id : null, workOrderId, itemId, held: part.held, freed: part.freed })
-    })
+  const bookOf = books(db)
+  const held: HeldMove[] = []
+  for (const move of found) {
+    const { kind, id } = about(move.idempotencyKey)
+    const book = await bookOf(move.siteId, move.itemId)
+    // A row of a return holds a garment of a work order only when its number was said.
+    if (kind === ROW_KEY && book.numberOf(move) === null) continue
+    const freed = book.trace.good(move.id)
+    held.push({ shipmentId: kind === ROW_KEY ? null : id, returnLineId: kind === ROW_KEY ? id : null, workOrderId: move.workOrderId, itemId: move.itemId, held: Number(move.baseQuantity) - freed, freed, scrapped: book.trace.scrapped(move.id) })
   }
-  return result
+  return held
 }
 
-interface HeldNumber {
+export interface HeldNumber {
   readonly serial: string
   readonly cellId: string
-  readonly returnLineId: string
-  readonly siteId: string
-  readonly itemId: string
-  /** When it came onto the hold place. */
-  readonly at: Date
+  /** The row of the return that brought it; null: a parcel that came back, or a hand. */
+  readonly returnLineId: string | null
 }
 
-/** These numbers, as far as they were taken back as ours. */
-async function numbersTaken(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
-  const lines = await db.returnLine.findMany({ where: { disposition: 'OURS', serialOfOurs: { is: where } }, select: { id: true, serialOfOurs: { select: { serial: true, workOrderSizeId: true } } } })
-  if (lines.length === 0) return []
-  const moves = await db.stockMove.findMany({ where: { idempotencyKey: { in: lines.map((line) => `${ROW_KEY}:${line.id}:1`) } }, select: { idempotencyKey: true, siteId: true, itemId: true, createdAt: true } })
-  const moveOf = new Map(moves.map((move) => [move.idempotencyKey.split(':')[1]!, move]))
-  return lines.flatMap((line) => {
-    const move = moveOf.get(line.id)
-    return move && line.serialOfOurs ? [{ serial: line.serialOfOurs.serial, cellId: line.serialOfOurs.workOrderSizeId, returnLineId: line.id, siteId: move.siteId, itemId: move.itemId, at: move.createdAt }] : []
-  })
+const NUMBER = { serial: true, workOrderSizeId: true } as const satisfies Prisma.GarmentSerialSelect
+
+/** The moves that brought these numbers onto a hold place. A row of a return whose move was taken back never brought it. */
+async function movesOfNumbers(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<(HeldNumber & { readonly moveId: string; readonly siteId: string; readonly itemId: string; readonly at: Date })[]> {
+  const rows = await db.returnLine.findMany({ where: { disposition: 'OURS', serialOfOurs: { is: where } }, select: { id: true, serialOfOurs: { select: NUMBER } } })
+  const ofRows = rows.length > 0 ? await db.stockMove.findMany({ where: { idempotencyKey: { in: rows.map((row) => `${ROW_KEY}:${row.id}:1`) }, reversals: { none: {} } }, select: { id: true, siteId: true, itemId: true, idempotencyKey: true, createdAt: true } }) : []
+  const rowOf = new Map(rows.map((row) => [row.id, row]))
+  const said = await db.stockMove.findMany({ where: { garment: { is: where }, ofMoveId: null, reversalOfId: null, toLocationId: { not: null }, NOT: { idempotencyKey: { startsWith: `${ROW_KEY}:` } } }, select: { id: true, siteId: true, itemId: true, createdAt: true, garment: { select: NUMBER } } })
+  return [
+    ...ofRows.map((move) => {
+      const row = rowOf.get(about(move.idempotencyKey).id)!
+      return { moveId: move.id, siteId: move.siteId, itemId: move.itemId, serial: row.serialOfOurs!.serial, cellId: row.serialOfOurs!.workOrderSizeId, returnLineId: row.id, at: move.createdAt }
+    }),
+    ...said.map((move) => ({ moveId: move.id, siteId: move.siteId, itemId: move.itemId, serial: move.garment!.serial, cellId: move.garment!.workOrderSizeId, returnLineId: null, at: move.createdAt })),
+  ].sort((a, b) => a.at.getTime() - b.at.getTime())
 }
 
-/** The rows of returns whose garment still counts as held: a count (the first that came is free first), it does not say which number it is. */
-export async function heldRows(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
-  const taken = await numbersTaken(db, where)
-  if (taken.length === 0) return []
-  const held = new Set((await heldMovesOf(db, taken.map((entry) => entry.itemId))).flatMap((move) => (move.returnLineId && move.held > 0 ? [move.returnLineId] : [])))
-  return taken.filter((entry) => held.has(entry.returnLineId))
+/** How each number came the last time, with the book that it stands in. */
+async function lastTimes(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<(HeldNumber & { readonly moveId: string; readonly trace: HoldTrace })[]> {
+  const bookOf = books(db)
+  const last = new Map((await movesOfNumbers(db, where)).map((entry) => [entry.serial, entry]))
+  const times: (HeldNumber & { readonly moveId: string; readonly trace: HoldTrace })[] = []
+  for (const { serial, cellId, returnLineId, moveId, siteId, itemId } of last.values()) times.push({ serial, cellId, returnLineId, moveId, trace: (await bookOf(siteId, itemId)).trace })
+  return times
 }
 
-/** Of these numbers, those that nobody packs or takes back again now (factory-domain shipping/shipments/on-hold-numbers says which). */
+/** The rows of returns whose garment still counts as held (a count), and if it was scrapped. A number that came more than once counts as it came the last time. */
+export async function heldRows(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<(HeldNumber & { readonly scrapped: boolean })[]> {
+  return (await lastTimes(db, where)).flatMap(({ trace, moveId, ...entry }) => (entry.returnLineId && trace.good(moveId) === 0 ? [{ ...entry, scrapped: trace.scrapped(moveId) > 0 }] : []))
+}
+
+/** Of these numbers, those that nobody packs or takes back again now: they wait for Quality, or nobody knows yet that they do not. */
 export async function waitingNumbers(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<HeldNumber[]> {
-  const taken = await numbersTaken(db, where)
-  const kinds = new Map<string, (came: Date) => boolean>()
-  const waits: HeldNumber[] = []
-  for (const entry of taken) {
-    const kind = `${entry.siteId}|${entry.itemId}`
-    if (!kinds.has(kind)) kinds.set(kind, waitsSince(await holdMovesOf(db, entry.siteId, entry.itemId)))
-    if (kinds.get(kind)!(entry.at)) waits.push(entry)
+  return (await lastTimes(db, where)).flatMap(({ trace, moveId, ...entry }) => (trace.waits(moveId) ? [entry] : []))
+}
+
+/** Of these numbers, those that were written off: it is known of each. */
+export async function scrappedNumbers(db: Reader, where: Prisma.GarmentSerialWhereInput): Promise<string[]> {
+  return (await lastTimes(db, where)).flatMap(({ trace, moveId, serial }) => (trace.surelyScrapped(moveId) ? [serial] : []))
+}
+
+export interface CardNumbers {
+  /** Numbers that the card never takes: they wait, were scrapped, or are one of several of which nobody said which. */
+  readonly leftOut: ReadonlySet<string>
+  /** A garment of this size whose number nobody knows waits for Quality, or was scrapped: then each garment in the hand says its own number. */
+  readonly unknown: 'WAITS' | 'SCRAPPED' | null
+}
+
+/** What the card of a basket may take by itself: it says a size, and the app picks the numbers. */
+export async function cardNumbers(db: Reader, cellId: string): Promise<CardNumbers> {
+  const leftOut = new Set((await lastTimes(db, { workOrderSizeId: cellId })).flatMap(({ trace, moveId, serial }) => (trace.surelyGood(moveId) ? [] : [serial])))
+  const cell = await db.workOrderSize.findUnique({ where: { id: cellId }, select: { id: true, size: true, colourwayId: true, workOrderId: true, workOrder: { select: { styleId: true } } } })
+  const itemId = cell ? (await itemsOf(db, [{ cellId, styleId: cell.workOrder.styleId, colourwayId: cell.colourwayId, size: cell.size }])).get(cellId) : undefined
+  if (!cell || !itemId) return { leftOut, unknown: null }
+  // A parcel that came back, a good one that a hand put back, one that a count found there. (The number of what a customer sent back is still "shipped",
+  // and that of what the work sent there is not released: no card takes them.)
+  const nameless = { itemId, garmentSerial: null, reversalOfId: null, reason: { in: ['ADJUSTMENT', 'COUNT', 'TRANSFER'] } } as const satisfies Prisma.StockMoveWhereInput
+  const sites = await db.stockMove.findMany({ where: nameless, distinct: ['siteId'], select: { siteId: true } })
+  let unknown: CardNumbers['unknown'] = null
+  for (const { siteId } of sites) {
+    const { trace, moves, numberOf } = await holdBookOf(db, siteId, itemId)
+    for (const move of moves.values()) {
+      const { kind } = about(move.idempotencyKey)
+      if (numberOf(move) !== null || !(nameless.reason.in as readonly string[]).includes(move.reason) || (move.workOrderId !== null && move.workOrderId !== cell.workOrderId)) continue
+      if (trace.waits(move.id)) return { leftOut, unknown: 'WAITS' }
+      // From before the numbers were kept: which one of the parcel was scrapped, nobody said.
+      if (kind === CARRIER_HOLD_KEY && trace.scrapped(move.id) > 0) unknown = 'SCRAPPED'
+    }
   }
-  return waits
+  return { leftOut, unknown }
 }
 
-/** The garment's moves at the site that say something about its stays on the hold places: onto and off them, and off a shelf that is not of the finished goods. */
-async function holdMovesOf(db: Reader, siteId: string, itemId: string): Promise<HoldMove[]> {
-  const places = await placesWithArea(db, { siteId })
-  const areaOf = new Map(places.map((place) => [place.id, place.area.hold ? ('hold' as const) : place.area.finished ? ('finished' as const) : ('shelf' as const)]))
-  const known = (id: string | null) => (id === null ? null : (areaOf.get(id) ?? 'shelf'))
-  const hold = places.flatMap((place) => (place.area.hold ? [place.id] : []))
-  const finished = places.flatMap((place) => (place.area.finished ? [place.id] : []))
-  const moves = await db.stockMove.findMany({
-    where: { itemId, siteId, OR: [{ toLocationId: { in: hold } }, { fromLocationId: { in: hold } }, { fromLocationId: { not: null, notIn: finished } }] },
-    select: { id: true, fromLocationId: true, toLocationId: true, baseQuantity: true, createdAt: true, idempotencyKey: true, reversalOfId: true },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+/** One of those that may lie at a place: how the person who looks at the garment knows it. */
+export interface WaitingGarment {
+  readonly moveId: string
+  readonly atMost: number
+  readonly number: string | null
+  readonly since: Date
+  readonly returnLineId: string | null
+  readonly shipmentId: string | null
+}
+
+/** What waits at this place, the oldest first. `asks`: several lie there, it matters which one leaves, and more than one could be meant. */
+export async function waitingAt(db: Reader, at: { readonly siteId: string; readonly itemId: string; readonly locationId: string }): Promise<{ readonly pieces: number; readonly asks: boolean; readonly garments: WaitingGarment[] }> {
+  const book = await holdBookOf(db, at.siteId, at.itemId)
+  const lying = book.trace.lying(at.locationId)
+  const garments = lying.origins.map((origin): WaitingGarment => {
+    const move = book.moves.get(origin.id)!
+    const { kind, id } = about(move.idempotencyKey)
+    return { moveId: origin.id, atMost: origin.atMost, number: book.numberOf(move), since: move.createdAt, returnLineId: move.returnLineId ?? (kind === ROW_KEY ? id : null), shipmentId: kind === CARRIER_HOLD_KEY ? id : null }
   })
-  return moves.map((move) => ({ id: move.id, at: move.createdAt, pieces: Number(move.baseQuantity), from: known(move.fromLocationId), to: known(move.toLocationId), ofReturn: move.idempotencyKey.startsWith(`${ROW_KEY}:`), reversalOfId: move.reversalOfId }))
+  return { pieces: lying.pieces, asks: lying.pieces > 1 && garments.length > 1 && garments.some((garment) => garment.number !== null || garment.shipmentId !== null), garments }
 }
 
-/** Per cell: its released garments that wait on a hold place for Quality (only cells that have some). */
-export async function heldBackOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, number>> {
+/** Of a cell's released garments: those that no shipment gets (`garments`), and how many of them were scrapped; the others wait for Quality. */
+export interface HeldBack {
+  readonly garments: number
+  readonly scrapped: number
+}
+
+/** Per cell (only cells that have some). */
+export async function heldBackOf(db: Reader, cellIds: readonly string[]): Promise<Map<string, HeldBack>> {
   const asked = new Set(cellIds)
-  const held = new Map<string, number>()
+  const held = new Map<string, HeldBack>()
   if (asked.size === 0) return held
-  const add = (cellId: string, garments: number) => held.set(cellId, (held.get(cellId) ?? 0) + garments)
+  const add = (cellId: string, garments: number, scrapped: number) => held.set(cellId, { garments: (held.get(cellId)?.garments ?? 0) + garments, scrapped: (held.get(cellId)?.scrapped ?? 0) + scrapped })
   // One that was never released does not count for its cell anyway.
-  for (const garment of await heldRows(db, { workOrderSizeId: { in: [...asked] }, status: 'RELEASED' })) add(garment.cellId, 1)
+  for (const garment of await heldRows(db, { workOrderSizeId: { in: [...asked] }, status: 'RELEASED' })) add(garment.cellId, 1, garment.scrapped ? 1 : 0)
   // Almost every cell ends here: no parcel of it was received back.
   const back = await db.shipmentLine.findMany({
     where: { workOrderSizeId: { in: [...asked] }, shipment: { status: 'RETURNED', carrierReturnReceivedAt: { not: null } } },
@@ -166,13 +242,20 @@ export async function heldBackOf(db: Reader, cellIds: readonly string[]): Promis
     const moves = (await heldMovesOf(db, [...items.values()])).filter((move) => move.shipmentId === shipmentId)
     // One work order may have two cells of one size and colour: their garments are the same, the first cell takes what waits first.
     const waits = new Map<string, number>()
-    for (const move of moves) waits.set(`${move.workOrderId}|${move.itemId}`, (waits.get(`${move.workOrderId}|${move.itemId}`) ?? 0) + move.held)
+    const scrap = new Map<string, number>()
+    for (const move of moves) {
+      const key = `${move.workOrderId}|${move.itemId}`
+      waits.set(key, (waits.get(key) ?? 0) + move.held)
+      scrap.set(key, (scrap.get(key) ?? 0) + move.scrapped)
+    }
     for (const cell of cells) {
       const key = `${cell.workOrderId}|${items.get(cell.cellId) ?? ''}`
       const garments = Math.min(cell.garments, waits.get(key) ?? 0)
       if (garments === 0) continue
+      const scrapped = Math.min(garments, scrap.get(key)!)
       waits.set(key, waits.get(key)! - garments)
-      if (asked.has(cell.cellId)) add(cell.cellId, garments)
+      scrap.set(key, scrap.get(key)! - scrapped)
+      if (asked.has(cell.cellId)) add(cell.cellId, garments, scrapped)
     }
   }
   return held
