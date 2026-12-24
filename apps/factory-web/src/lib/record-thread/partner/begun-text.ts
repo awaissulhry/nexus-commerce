@@ -14,8 +14,13 @@ export interface BegunText {
   readonly typed?: boolean
 }
 
-/** The box's words with the begun ones. */
-export const withBegun = (now: string, begun: Pick<BegunText, 'text' | 'typed'>): string => (now.trim() === '' ? begun.text : begun.typed && !now.includes(begun.text.trim()) ? `${now.trimEnd()}\n${begun.text}` : now)
+/** The box's words with the begun ones: typed words stand on their own lines at its end, and only their very lines there mean that they came already. */
+export function withBegun(now: string, begun: Pick<BegunText, 'text' | 'typed'>): string {
+  const box = now.trimEnd()
+  if (box.trim() === '') return begun.text
+  const text = begun.text.trim()
+  return !begun.typed || box === text || box.endsWith(`\n${text}`) ? now : `${box}\n${begun.text}`
+}
 
 let pending: BegunText | null = null
 const listeners = new Set<() => void>()
