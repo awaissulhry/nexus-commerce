@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { XCircle } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { newIdempotencyKey } from '../../../../lib/api/client'
@@ -20,6 +20,8 @@ export interface RefuseOrderInput {
   readonly held: string | null
   /** Who answered it, and how; null: it still waits. */
   readonly answered: AnsweredBy | null
+  /** The reason it was refused with. */
+  readonly refusedWith: string | null
   /** The page's own write, after the ones still on their way. */
   readonly send: (reason: string, key: string) => Promise<unknown>
   /** Reads the page again. */
@@ -43,6 +45,15 @@ export function useRefuseOrder(input: RefuseOrderInput | null): { readonly butto
   if (input?.customer) named.current = input.customer
   const ended = useEndUndo(() => latest.current?.onDone())
   const key = useRef<{ readonly reason: string; readonly key: string } | null>(null)
+  // Sent, and only the answer was lost: these words stand there as the no. It is this press, said as every no is said.
+  const sent = input?.answered?.how === 'REFUSED' && key.current !== null && input.refusedWith === key.current.reason
+  useEffect(() => {
+    if (!open || busy || !sent || !input) return
+    setOpen(false)
+    setReason('')
+    setNotice(null)
+    ended({ kind: 'REFUSE', id: input.requestId, number: input.number })
+  }, [open, busy, sent, input, ended])
   if (!input) return { button: null, window: null }
   const { requestId, number, offered, held, answered, send, onDone } = input
   const close = () => {

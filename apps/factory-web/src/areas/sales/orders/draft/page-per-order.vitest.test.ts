@@ -52,6 +52,8 @@ const h = vi.hoisted(() => {
     model: null as unknown,
     actions: null as unknown,
     refuse: null as unknown,
+    said: [] as unknown[],
+    refused: 0,
     live: null as null | ((change: { type: string; fields: Record<string, unknown> }) => void),
     orders: new Map<string, unknown>(),
     office: new Map<string, unknown>(),
@@ -80,7 +82,8 @@ vi.mock('./api', async (original) => ({
   createOfficeDraft: () => answer('make', () => h.orders.get('made')),
 }))
 vi.mock('../record/band/api', async (original) => ({ ...(await original<object>()), readRequestBand: async () => null }))
-vi.mock('../../inquiries/api', async (original) => ({ ...(await original<object>()), findCustomerStyles: async () => [], listRequestCustomers: async () => ({ customers: [] }) }))
+vi.mock('../record/take-back/use-end-undo', () => ({ useEndUndo: () => (ended: unknown) => void h.said.push(ended) }))
+vi.mock('../../inquiries/api', async (original) => ({ ...(await original<object>()), refuseCatalogueOrder: async () => { h.refused += 1; throw new Error('Made-up: the line went') }, findCustomerStyles: async () => [], listRequestCustomers: async () => ({ customers: [] }) }))
 vi.mock('../../customers/record/drafts/api', async (original) => ({ ...(await original<object>()), listCustomerDrafts: async () => [] }))
 vi.mock('../../customers/new-brand/use-new-customer', () => ({ useNewCustomer: () => ({ open: null, window: null }) }))
 vi.mock('./use-request-design', () => ({ useRequestDesign: () => ({ model: null, reread: () => undefined, look: { open: false, fileId: null, others: [] }, override: { warnings: null } }) }))
@@ -137,7 +140,7 @@ const letGo = async (what: string) => {
 
 beforeEach(async () => {
   sample ??= await base()
-  Object.assign(h, { address: '', replaced: [], model: null, actions: null, refuse: null, live: null })
+  Object.assign(h, { address: '', replaced: [], model: null, actions: null, refuse: null, said: [], refused: 0, live: null })
   for (const kept of [h.orders, h.office, h.slow, h.late]) kept.clear()
   for (const id of ['7', '8']) {
     h.orders.set(id, orderOf(id, { status: 'DRAFT' }))
@@ -237,6 +240,33 @@ describe('a colleague answers while the reason of a no is being typed', () => {
     h.refuse = null
     await settle(hears)
     expect(refuse()).toMatchObject({ reason: 'Made-up: no leather before March.', customer: 'Seed Racing 7', answered: { how: 'CONFIRMED', who: null } })
+  })
+
+  it('my own no whose answer was lost: it is said as every no, with its Undo, never as a colleague’s; the same words of a colleague who was not asked for are theirs', async () => {
+    await open('draft=7')
+    await pressRefuse()
+    await settle(() => refuse().onReason('Made-up: no leather before March.'))
+    const refusedAs = (reason: string) => {
+      h.orders.set('7', orderOf('7', { status: 'REFUSED', number: 'RQ-DEMO-7', version: 4, refuseReason: reason }))
+      h.office.set('7', officeOf('7', { status: 'REFUSED', decidedBy: 'Sam Sales', decidedAt: '2026-12-24T09:12:00.000Z' }))
+      return settle(() => h.live!({ type: 'portal_order_request.refused', fields: { requestId: '7' } }))
+    }
+    await settle(() => refuse().onSubmit())
+    expect([h.refused, h.said]).toEqual([1, []])
+    h.refuse = null
+    await refusedAs('Made-up: no leather before March.')
+    expect(h.said).toEqual([{ kind: 'REFUSE', id: '7', number: 'RQ-DEMO-7' }])
+    expect(model().refuse).toBeNull()
+    // Never sent from here: those words are somebody else's, and the window says so.
+    h.orders.set('8', orderOf('8', { status: 'SENT', number: 'RQ-DEMO-8' }))
+    await open('draft=8')
+    await pressRefuse()
+    await settle(() => refuse().onReason('Made-up: the same words'))
+    h.orders.set('8', orderOf('8', { status: 'REFUSED', number: 'RQ-DEMO-8', version: 4, refuseReason: 'Made-up: the same words' }))
+    h.office.set('8', officeOf('8', { status: 'REFUSED', decidedBy: 'Olivia Owner', decidedAt: '2026-12-24T09:12:00.000Z' }))
+    await settle(() => h.live!({ type: 'portal_order_request.refused', fields: { requestId: '8' } }))
+    expect(refuse().answered).toMatchObject({ how: 'REFUSED', who: 'Olivia Owner' })
+    expect(h.said).toHaveLength(1)
   })
 
   it('a no that was taken back waits again: an older answer is not said of it', async () => {

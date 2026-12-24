@@ -334,20 +334,44 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(await bells()).toEqual(bell(false))
 
     await admin(series, [T.a, companyA, 'ACTIVE']) // the seed's (packages/factory-db/seed/numbering.ts)
-    // Nothing holds it back now, and still it is not there: said a minute after the yes, not while the order may be on its way.
-    expect(await yesRows()).toEqual({ roles: [], rows: [] })
-    expect((await yesRows(2)).rows.map((row) => row.state)).toEqual(['NOT_MADE'])
+    // Nothing holds it back now, and still it is not there.
+    expect((await yesRows()).rows.map((row) => row.state)).toEqual(['NOT_MADE'])
     // Its customer's own number is asked for, and nobody gave one; the day after it is urgent.
     const terms = newId()
     await past(`INSERT INTO "PartyCompanyTerms" (id, "tenantId", "partyId", "companyId", "poNumberRequired") VALUES ('${terms}', '${T.a}', '${P1}', '${companyA}', true); UPDATE "Quote" SET "customerRef" = NULL WHERE id = '${waiting.quoteId}'`)
     expect((await yesRows()).rows).toMatchObject([{ state: 'PO_NUMBER_REQUIRED', severity: 'MEDIUM' }])
     expect((await yesRows(26 * 60)).rows).toMatchObject([{ state: 'PO_NUMBER_REQUIRED', severity: 'HIGH' }])
-    // A second one of the same customer: one row, with how many; it opens the customer's list of them.
+    // The customer changes their mind on the phone: a yes is never taken out of a quote, so somebody says with a note that no order comes of it.
+    // The row goes for everybody and the bell with it; the note stands in the quote's history; the order can still be made. Another reason: it is back.
+    const row = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${waiting.quoteId}`)}`
+    const onToday = async (): Promise<Json[]> => ((await as(sales, 'GET', '/home/today?category=APPROVAL&limit=200')).items as Json[]).filter((item) => item.kind === 'QUOTE_ORDER_WAITS')
+    const read = await as(sales, 'GET', row)
+    expect(read).toMatchObject({ version: 0, verbs: ['RESOLVE'], resolved: null })
+    expect((await onToday()).map((item) => [item.record.id, item.actions.verbs])).toEqual([[waiting.quoteId, ['RESOLVE']]])
+    const away = (note: string, status: number, verb = 'resolve') => as(sales, 'POST', `${row}/${verb}`, { condition: read.condition, version: read.version, ...(verb === 'resolve' ? { note } : {}) }, status, { 'idempotency-key': key('away') })
+    await away('Made-up', 409, 'acknowledge')
+    await away(' ', 400)
+    await away('Made-up: they rang, they want it no more', 200)
+    expect(await onToday()).toEqual([])
+    expect(await as(owner, 'GET', row)).toMatchObject({ verbs: [], resolved: { by: expect.any(String), note: 'Made-up: they rang, they want it no more' } })
+    expect((await one(`SELECT reason FROM "AuditLog" WHERE action = 'insights.resolveRow' AND "recordType" = 'Quote' AND "recordId" = $1`, [waiting.quoteId])).reason).toBe('Made-up: they rang, they want it no more')
+    await tell('attention.resolved', (await one('SELECT id FROM "AttentionAction" WHERE "recordId" = $1', [waiting.quoteId])).id)
+    expect(await bells()).toEqual(bell(true))
+    await past(`UPDATE "PartyCompanyTerms" SET "poNumberRequired" = false WHERE id = '${terms}'`)
+    expect((await onToday()).map((item) => [item.record.id, item.state])).toEqual([[waiting.quoteId, 'NOT_MADE']])
+    // A second one of the same customer: one row, with how many; it opens the customer's list of them. Each can be put away by itself.
     const second = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, promiseDate: PROMISE }, 201)).quote
     await past(`UPDATE "Quote" SET status = 'ACCEPTED' WHERE id = '${second.id}'`)
-    expect(await yesRows(2)).toEqual({ roles: ['owner', 'sales'], rows: [{ state: 'SEVERAL', record: { type: 'Party', id: P1, label: customer }, severity: 'MEDIUM', params: { customer, count: 2 } }] })
+    expect((await yesRows()).rows.map((entry) => entry.record.id).sort()).toEqual([waiting.quoteId, second.id].sort())
+    const [several, ...more] = await onToday()
+    expect(more).toEqual([])
+    expect(several).toMatchObject({ state: 'SEVERAL', record: { type: 'Party', id: P1, label: customer }, words: { sentence: { key: 'QUOTE_ORDER_WAITS.SEVERAL', params: { customer, count: 2 } } }, actions: { verbs: [] } })
+    const other = `/home/today/rows/${encodeURIComponent(`QUOTE_ORDER_WAITS:${second.id}`)}`
+    const its = await as(owner, 'GET', other)
+    await as(owner, 'POST', `${other}/resolve`, { condition: its.condition, version: its.version, note: 'Made-up: one of the two' }, 200, { 'idempotency-key': key('away') })
+    expect((await onToday()).map((item) => item.record.id)).toEqual([waiting.quoteId])
     await past(`UPDATE "Quote" SET status = 'CANCELLED' WHERE id = '${second.id}'; DELETE FROM "PartyCompanyTerms" WHERE id = '${terms}'; UPDATE "Quote" SET "customerRef" = 'RFQ-0077' WHERE id = '${waiting.quoteId}'`)
-    expect((await yesRows(2)).rows.map((row) => row.state)).toEqual(['NOT_MADE'])
+    expect((await yesRows()).rows.map((entry) => entry.state)).toEqual(['NOT_MADE'])
 
     const made = await ok('a.sales', 'POST', '/sales/orders', { quoteVersionId: waiting.versionId }, 201)
     expect(made).toMatchObject({ created: true, order: { number: `SO-${YEAR}-0001`, status: 'CONFIRMED', chain: { quote: { id: waiting.quoteId, versionId: waiting.versionId } } } })

@@ -984,6 +984,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
           held,
           // Who and when come with that read; until then (or when it does not come) the page's own read says what happened.
           answered: answeredOf({ status: record.request.status, quote: record.request.quote, salesOrder: record.request.salesOrder, ...(own?.request.status === record.request.status ? { decidedBy: own.request.decidedBy, decidedAt: own.request.decidedAt } : {}) }),
+          refusedWith: record.request.refuseReason ?? null,
           send: (reason, key) => enqueue(() => refuseCatalogueOrder(api, record.request.id, { version: recordRef.current!.request.version, reason }, key)),
           onDone: () => void read(),
         }

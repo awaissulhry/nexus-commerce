@@ -360,15 +360,18 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
           {/* B-TH-257 (O-SAL-QUO-REC.band-F03): the customer accepted, no order exists yet — why, and the door when nothing else holds it. */}
           {orderWaits?.reason && (
             <Banner
-              tone="warning"
-              title={t(`record.orderWaits.${orderWaits.reason}`)}
+              tone={model.noOrder?.said ? 'info' : 'warning'}
+              title={model.noOrder?.said ?? t(`record.orderWaits.${orderWaits.reason}`)}
               action={
-                // owr-s2-ov3 (BLOCKS A16, A17): on hold or without its PO number the office makes it too — the press asks why ("Do it anyway…").
-                orderWaits.reason !== 'NO_SALES_ORDER_SERIES' ? (
-                  <Button size="sm" variant="primary" heldReason={makeHeld} onClick={() => actions?.onMakeOrder?.()}>
-                    {t('record.makeOrder')}
-                  </Button>
-                ) : undefined
+                <span className="fw-q-waits">
+                  {model.noOrder?.button}
+                  {/* owr-s2-ov3 (BLOCKS A16, A17): on hold or without its PO number the office makes it too — the press asks why ("Do it anyway…"). */}
+                  {orderWaits.reason !== 'NO_SALES_ORDER_SERIES' ? (
+                    <Button size="sm" variant={model.noOrder?.said ? 'secondary' : 'primary'} heldReason={makeHeld} onClick={() => actions?.onMakeOrder?.()}>
+                      {t('record.makeOrder')}
+                    </Button>
+                  ) : null}
+                </span>
               }
             />
           )}

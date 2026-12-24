@@ -288,6 +288,14 @@
     },
     "makeOrder": "Crea l'ordine ora",
     "theirNumber": "Il loro numero d’ordine",
+    "noOrder": {
+      "press": "Non ci sarà un ordine",
+      "lead": "Esce da Oggi, per tutti. Il cliente non riceve nulla da noi. Il suo sì resta qui e l’ordine si può ancora fare qui, più tardi.",
+      "why": "Che cosa è successo",
+      "whyHint": "Resta nella cronologia dell’offerta, con il tuo nome.",
+      "held": "Scrivi prima che cosa è successo.",
+      "said": "Non ci sarà un ordine: «{note}» ({who}, {at}). Si può ancora fare qui."
+    },
     "requestWithdrawn": "Il cliente ha ritirato la richiesta",
     "requestWithdrawnOn": "Il cliente ha ritirato la richiesta il {date}",
     "withdrawnFlag": "Ritirata"

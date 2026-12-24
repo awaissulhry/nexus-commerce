@@ -28,8 +28,8 @@ import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, own
  *                                about, so an answer makes one or the other, never both
  *   payment_notice.sent          "I paid", while it waits for our answer
  *   quote.accepted               yes to our quote, when its order cannot be made at once (sales/quotes/order-wait.ts), to who may make it and reads
- *                                the quote. An order that follows the yes by itself tells nothing here. The notice is settled when the order is made
- *                                or the yes is no more
+ *                                the quote. An order that follows the yes by itself tells nothing here. The notice is settled when the order is made,
+ *                                or when somebody says that no order comes of it
  *   partner_task.closed          what an office person asked of the customer by hand (the task source `Ask`), marked done by the customer
  *   customer_file_ask.asked      the customer asks us for a file, or asks again, while it waits
  *   customer_file_ask.withdrawn  next round PR-11b (the Owner's answer D3 = A, 2026-12-18): the customer cancelled that ask — the ask's
@@ -167,13 +167,16 @@ export const CUSTOMER_ANSWER_RULES: readonly FanOutRule[] = Object.freeze([
   },
   {
     name: 'orders.yesWaitsNoMore',
-    events: ['sales_order.created', 'quote.cancelled'],
+    // The order is made, the quote is cancelled, or somebody put the row on Today away: no order comes of this yes.
+    events: ['sales_order.created', 'quote.cancelled', 'attention.resolved'],
     async drafts(): Promise<Draft[]> {
       return []
     },
     async settles(context: RuleContext, raw: unknown): Promise<string[]> {
-      const { quoteId } = raw as { readonly quoteId: string | null }
-      if (!quoteId || (await context.tx.quote.findFirst({ where: { id: quoteId, ...ACCEPTED_WITHOUT_ORDER }, select: { id: true } }))) return []
+      const event = raw as { readonly quoteId?: string | null; readonly kind?: string; readonly recordId?: string }
+      const away = event.kind === 'QUOTE_ORDER_WAITS'
+      const quoteId = away ? event.recordId : event.quoteId
+      if (!quoteId || (!away && (await context.tx.quote.findFirst({ where: { id: quoteId, ...ACCEPTED_WITHOUT_ORDER }, select: { id: true } })))) return []
       return (await openNoticesOn(context.tx, { eventTypes: ['quote.accepted'], messageKeys: [YES_WAITS_OFFICE_KEY], recordType: 'Quote', recordIds: [quoteId] })).map((row) => row.id)
     },
   },

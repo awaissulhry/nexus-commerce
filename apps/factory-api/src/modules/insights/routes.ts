@@ -1,12 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import { defineRoutes } from '../../core/manifest'
 import { idempotencyKeyFrom } from '../../core/command'
-import { actOnRow, assignees, handledToday, snoozeRow } from './actions'
+import { actOnRow, assignees, handledToday, oneRow, snoozeRow } from './actions'
 import { comingUp } from './coming-up'
 import {
   acknowledgeContract,
   assignContract,
   assigneesContract,
+  rowContract,
   comingUpContract,
   flowContract,
   handledContract,
@@ -81,6 +82,8 @@ export default defineRoutes('insights', manifest, async (app) => {
   app.get('/home/waiting-on-others', { schema: waitingContract }, async (request) => waitingOnOthers(request, request.query))
 
   app.get('/home/today/handled', { schema: handledContract }, async (request) => handledToday(request))
+
+  app.get('/home/today/rows/:key', { schema: rowContract }, async (request) => oneRow(request, request.params.key))
 
   app.get('/home/today/rows/:key/assignees', { schema: assigneesContract }, async (request) => assignees(request, request.params.key))
 
