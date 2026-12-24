@@ -46,11 +46,23 @@ Never `dc down -v`: it deletes the database and every file.
 
 ## Update to a new build
 1. Take the tag `sha-<commit>` from the "Factory images" run of that commit on GitHub.
-2. Put it in `FACTORY_IMAGE_TAG` of the settings file.
-3. `dc pull`, then `dc up -d`.
+2. On this machine, in a terminal:
 
-`migrate` runs the new migrations first, then the programs start again on the new images. Going back to the old tag
-works only when the new build added no migration: a migration does not undo itself.
+       bash update.sh sha-0123456789
+
+`update.sh` (beside this file) finds the running factory by itself. It downloads the new build, copies the live database
+into a folder that only you can read, and REHEARSES the new migrations on that copy in a throwaway PostgreSQL: it counts
+the rows before and after and measures the time. Until then the live factory is only read. Then it asks you to type YES,
+stops the programs, makes the last copy, starts the new build and waits until the API and the web are healthy. Its top
+says every step.
+
+Going back, to the old build AND the data from before the update (what people did since then is lost):
+
+    bash update.sh back FOLDER        # the folder that the update named
+
+By hand, without the rehearsal: put the tag in `FACTORY_IMAGE_TAG` of the settings file, then `dc pull`, then `dc up -d`.
+`migrate` runs the new migrations first, then the programs start again on the new images. The old tag alone brings you
+back only when the new build added no migration: a migration does not undo itself.
 
 ## After the machine restarts
 Docker starts the database, Redis and the programs again by itself (`restart: unless-stopped`), once Docker runs.

@@ -192,7 +192,7 @@ describe('give: a scan gives', () => {
 
 describe('the page Give', () => {
   const lines = linesInOrder(giveLines(WALK, none))
-  const model = (extra: Partial<GiveViewModel> = {}): GiveViewModel => ({ frame: phoneFrame(), state: 'ready', head: { name: 'B-0042', product: 'Demo jacket', pieces: 12, to: CUTTING }, notOpen: false, lines, progress: doneOf(lines), said: null, scanHeld: false, open: null, other: null, told: {}, online: true, last: null, ...extra })
+  const model = (extra: Partial<GiveViewModel> = {}): GiveViewModel => ({ frame: phoneFrame(), state: 'ready', head: { name: 'B-0042', product: 'Demo jacket', pieces: 12, to: CUTTING }, notOpen: false, lines, progress: doneOf(lines), said: null, scanHeld: null, open: null, other: null, told: {}, online: true, last: null, ...extra })
   const page = (extra: Partial<GiveViewModel> = {}, locale: 'en' | 'it' | 'ur' = 'en') => text(draw(locale, createElement(GiveView, { model: model({ frame: phoneFrame({ locale }), ...extra }), onAction: nothing })))
 
   it('a substitute is said before it is given', () => {

@@ -887,7 +887,19 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const no = await refused('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL }, 409)
     expect((no.issues as Json[]).map((issue) => issue.path)).toContain('problem/DESIGN_NO')
     expect(await workOrdersOf(order)).toEqual([])
-    // Asked again, and a new yes: nothing is asked any more.
+    // A later yes to the design of ONE line is that line's: the others still have no yes.
+    const lines = await admin<{ id: string }>(`SELECT id::text AS id FROM "SalesOrderLine" WHERE "orderId" = $1 AND kind <> 'FEE' ORDER BY seq`, [order])
+    expect(lines.length).toBeGreaterThan(1)
+    for (const [index, line] of lines.entries()) {
+      expect(codesOf(await printOf(order)), `${index} of ${lines.length} lines have a yes of their own`).toContain('DESIGN_NO')
+      await designAsk({ type: 'SalesOrderLine', id: line.id, order, companyId }, 'APPROVED', ['c'])
+    }
+    expect(codesOf(await printOf(order))).not.toContain('DESIGN_NO')
+    // One line's no is no word about the others, and is asked while it is that line's last.
+    await designAsk({ type: 'SalesOrderLine', id: lines[0]!.id, order, companyId }, 'REFUSED', ['d'])
+    await designAsk({ type: 'SalesOrderLine', id: lines[1]!.id, order, companyId }, 'APPROVED', ['c'])
+    expect(codesOf(await printOf(order))).toContain('DESIGN_NO')
+    // Asked again about the whole order, and a new yes: nothing is asked any more.
     await designAsk({ id: order, order, companyId }, 'APPROVED', ['b'])
     expect(codesOf(await printOf(order))).not.toContain('DESIGN_NO')
     // Out of the way: later cases count what every open order needs.

@@ -1,6 +1,7 @@
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import { isApiError, issuePath } from '../../../lib/api/errors'
+import { canonicalVatNumber } from '@nexus/factory-domain/parties/tax'
 import { crossesItaly, isAbroadCompany } from '@nexus/factory-domain/tax/abroad'
 import { whenRead } from '../../../lib/when-read'
 import type { Address, Company, CompanyWithSites, Site, SiteKind } from '../shared/api'
@@ -286,13 +287,16 @@ export function changedFields(before: CompanyDraft, after: CompanyDraft, fields:
 /** Whether the draft's registered office is outside Italy: then the form asks none of the Italian things (factory-domain tax/abroad). */
 export const draftAbroad = (draft: Pick<CompanyDraft, 'addressCountry'>): boolean => isAbroadCompany({ country: draft.addressCountry, address: null })
 
+/** The VAT number as it is kept: an Italian one stands on every paper without its "IT", and is taken so. */
+const vatOf = (draft: Pick<CompanyDraft, 'addressCountry' | 'vatNumber'>): string => (draftAbroad(draft) ? draft.vatNumber : (canonicalVatNumber(draft.vatNumber, 'IT', 'IT_B2B') ?? ''))
+
 /** What is wrong with the draft, per field (a message key); the API checks again. */
 export function companyProblems(draft: CompanyDraft): Partial<Record<keyof CompanyDraft, string>> {
   const out: Partial<Record<keyof CompanyDraft, string>> = {}
   if (draft.legalName.trim() === '') out.legalName = 'form.required'
   const abroad = draftAbroad(draft)
   if (abroad && draft.homeTaxRatePct.trim() !== '' && !/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/.test(draft.homeTaxRatePct.trim())) out.homeTaxRatePct = 'form.percent'
-  if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(draft.vatNumber.replace(/\s+/g, ''))) out.vatNumber = 'form.vat'
+  if (!abroad && draft.vatNumber.trim() !== '' && !/^[A-Z]{2}[0-9A-Z]{2,13}$/i.test(vatOf(draft))) out.vatNumber = 'form.vat'
   if (draft.shareCapital.trim() !== '' && !/^\d{1,16}(\.\d{1,2})?$/.test(draft.shareCapital.trim())) out.shareCapital = 'form.amount'
   if (draft.sdiReceiverCode.trim() !== '' && !/^[A-Z0-9]{7}$/i.test(draft.sdiReceiverCode.trim())) out.sdiReceiverCode = 'form.sdi'
   if (draft.pec.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.pec.trim())) out.pec = 'form.email'
@@ -313,7 +317,7 @@ export function companyPatch(before: CompanyDraft, after: CompanyDraft, fields: 
   const text = (value: string) => (value.trim() === '' ? null : value.trim())
   const plain = ['tradeName', 'vatNumber', 'fiscalCode', 'regimeFiscale', 'reaOffice', 'reaNumber', 'shareCapital', 'pec', 'sdiReceiverCode', 'documentFooter', 'homeTaxRatePct'] as const
   if (changed.has('legalName')) body.legalName = after.legalName.trim()
-  for (const field of plain) if (changed.has(field)) body[field] = text(after[field])
+  for (const field of plain) if (changed.has(field)) body[field] = text(field === 'vatNumber' ? vatOf(after) : after[field])
   if (changed.has('soleShareholder')) body.soleShareholder = after.soleShareholder
   if (changed.has('inLiquidation')) body.inLiquidation = after.inLiquidation
   if (['line1', 'line2', 'postalCode', 'city', 'province', 'addressCountry'].some((field) => changed.has(field as keyof CompanyDraft))) {

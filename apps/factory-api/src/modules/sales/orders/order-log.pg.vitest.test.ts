@@ -54,6 +54,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   reader: office(READ),
   priced: office([...READ, 'money.price' as Permission]),
   manager: office(MANAGE),
+  // Hears that an order waits for money (it may have to wait with its work), and reads no price.
+  starter: office([...READ, 'production.print.start' as Permission]),
   onlyR1: office(MANAGE, [R1]),
   works: office(['workorders.view']),
   products: office(['product.styles.view']),
@@ -261,6 +263,11 @@ describe('the history follows who hears that an order waits for money (office)',
     expect(without.said).not.toContain('1234 euro')
     expect((await get('reader', `/sales/orders/${seeded.order}/log?limit=2`)).json().rows).toHaveLength(2)
     expect((await seen('manager')).ids).toEqual([...ids].reverse())
+    // Who starts the work hears of it by its rows, without what was typed: a sum may stand in it.
+    const starter = await seen('starter')
+    expect(starter.ids).toEqual([...ids].reverse())
+    expect(starter.said).not.toContain('1234 euro')
+    expect((await seen('manager')).said).toContain('1234 euro')
   })
 
   it('what was typed about a price or a credit that was passed: the row for everybody, its words only for who reads prices or has the order in hand', async () => {

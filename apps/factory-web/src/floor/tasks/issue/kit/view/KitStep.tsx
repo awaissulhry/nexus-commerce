@@ -9,6 +9,7 @@ import type { useDsWords } from '../../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../../lib/i18n/messages'
 import { HeldLine, ListFooter, TaskLine, Ticks } from '../../../shared/view/TaskParts'
 import { KIT_TONE, kitHeldNow, kitState, type KitLast, type KitView } from '../model'
+import { type NoticeHeld } from '../../../../model'
 
 /**
  * B-W2b-310 — Kit staging on Pick & issue (design floor.pick sec:kit "Kit location per work order and a 'kit complete' check
@@ -43,7 +44,7 @@ export function kitStep({
 }: {
   model: KitStepModel
   online: boolean
-  held: boolean
+  held: NoticeHeld
   t: Translate
   shared: Translate
   floor: Translate
@@ -96,10 +97,10 @@ export function kitStep({
       ) : null}
       <ScanInput
         label={t('kit.scan.label')}
-        hint={held ? floor('tile.held.notice') : (heldWords(stage) ?? (kit.location ? t('kit.scan.move', { place: kit.location.code }) : t('kit.scan.hint')))}
+        hint={held ? floor(held) : (heldWords(stage) ?? (kit.location ? t('kit.scan.move', { place: kit.location.code }) : t('kit.scan.hint')))}
         scannedLabel={(code) => floor('scan.read', { code })}
         keyboardLabel={floor('scan.type')}
-        disabled={held || stage.held !== null}
+        disabled={held !== null || stage.held !== null}
         camera={camProps}
         onScan={(code) => send({ type: 'kitScan', code })}
       />

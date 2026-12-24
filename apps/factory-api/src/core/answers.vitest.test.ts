@@ -22,6 +22,27 @@ const API = fileURLToPath(new URL('..', import.meta.url))
 const WEB = fileURLToPath(new URL('../../../factory-web/src', import.meta.url))
 const KNOWN = fileURLToPath(new URL('./answers-known.json', import.meta.url))
 const MINUTES = 60_000
+/**
+ * Files that ask the API and need a browser to load (hooks and made-up data beside a drawn part): nothing of them is looked at. A file with the web's
+ * calls (`api.ts`) never belongs here: load what needs the browser when it is needed (`await import(…)`), as lib/garment-labels-pdf does.
+ */
+const NEEDS_A_BROWSER = [
+  'areas/_shared/record-frame/fixtures.ts',
+  'areas/plant/_shared/hooks.ts',
+  'areas/plant/machines/depth/fixtures.ts',
+  'areas/sales/customers/record/before-order.ts',
+  'areas/sales/customers/record/use-customer-work.ts',
+  'areas/sales/orders/draft/fixtures.ts',
+  'areas/sales/orders/record/lines/office-model.ts',
+  'areas/sales/orders/record/lines/use-lines-reads.ts',
+  'areas/sales/orders/record/page/use-order-page.ts',
+  'lib/files-cell/use-cell-files.ts',
+  'lib/order-message/use-order-message.ts',
+  'lib/pdf/file-picture.ts',
+  'portal/customer/orders/lines/design-data.ts',
+  'portal/customer/orders/request/fixtures.ts',
+  'portal/customer/orders/use-order-page.ts',
+]
 
 describe('the reader of the web and the answer of the API', () => {
   const answer = z.object({ size: z.string().nullable(), toMeasure: z.boolean(), state: z.enum(['OPEN', 'DONE']), price: z.string().optional(), rows: z.array(z.object({ id: z.uuid() })) })
@@ -51,7 +72,9 @@ describe('the reader of the web and the answer of the API', () => {
 describe('every read of the web', () => {
   it('can read what its route answers', { timeout: 10 * MINUTES }, async () => {
     const routes = await answeringRoutes(API)
-    const { reads, notReached } = await webReads(WEB)
+    const { reads, notReached, notLoaded } = await webReads(WEB)
+    expect(notLoaded.filter((file) => !NEEDS_A_BROWSER.includes(file)), 'this file does not load without a browser any more, so nothing it asks is looked at').toEqual([])
+    expect(NEEDS_A_BROWSER.filter((file) => !notLoaded.includes(file)), 'it loads now: take it off NEEDS_A_BROWSER').toEqual([])
     const found = new Set<string>()
     let met = 0
     for (const read of reads) {

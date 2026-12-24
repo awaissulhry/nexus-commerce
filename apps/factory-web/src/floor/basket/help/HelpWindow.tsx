@@ -121,6 +121,13 @@ export function HelpWindow({ group, open, onClose, read, onChanged, to }: HelpWi
     if (types && step.kind === 'loading') setStep({ kind: 'tiles' })
   }, [types, step.kind])
 
+  // Opened with no network on a phone that keeps no pictures yet: they come by themselves when the network does, under the call for a person hurt.
+  useEffect(() => {
+    if (!open || !online || types || step.kind !== 'problem' || savedId) return
+    setStep({ kind: 'loading' })
+    void loadTypes()
+  }, [online]) // only when the network comes back
+
   // A saved call's ticks (saved on this phone → recorded by the office).
   useEffect(() => {
     if (!savedId) return

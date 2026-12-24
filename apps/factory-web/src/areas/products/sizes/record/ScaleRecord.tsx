@@ -8,6 +8,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
+import { newerThanShown } from '../../_shared/someone-else'
 import { failed, libraryCan, readProblem, ready, reading, writeProblem, type Notice, type WriteProblem } from '../../library/model'
 import { addSizes, archiveScale, getScale, reactivateScale, reorderSizes, stylesOn, updateScale, updateSize, type ScaleView } from '../api'
 import { tabOf } from '../model'
@@ -50,6 +51,8 @@ function Container({ scaleId }: { scaleId: string }) {
   const [dialog, setDialog] = useState<ScaleRecordViewModel['dialog']>(null)
   const writing = useRef(false)
   const current = scale.status === 'ready' ? scale.value : null
+  const latest = useRef(current)
+  latest.current = current
   // B-W2b-240: the scale's grade rules, read while their tab is open.
   const [gradeRules, setGradeRules] = useState<ScaleRulesModel>({ rules: null, problem: null })
   const loadRules = useCallback(() => {
@@ -88,7 +91,11 @@ function Container({ scaleId }: { scaleId: string }) {
   useLiveChanges({
     onChange: (change) => {
       if (writing.current) return
-      if (change.type.startsWith('size_scale.') && change.fields.sizeScaleId === scaleId) setChanged({ at: new Date().toISOString() })
+      if (change.type.startsWith('size_scale.') && change.fields.sizeScaleId === scaleId) {
+        // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
+        const at = new Date().toISOString()
+        getScale(api, scaleId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+      }
     },
   })
 

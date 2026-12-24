@@ -48,6 +48,7 @@ import {
 } from '../model'
 import { DdtPhoto } from './DdtPhoto'
 import '../receive.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-092 — Receive goods on the floor (design floor.receive; SCM-113, SCM-116, SCM-117, SCM-233, SCM-247, SCM-259; A2
@@ -85,7 +86,7 @@ export interface ReceiveViewModel {
   frame: FrameModel
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   stage: ReceiveStage
   /** scan: what the site expects; null while it is read. */
   expected?: readonly ExpectedOrder[] | null
@@ -249,7 +250,7 @@ export function ReceiveView({ model, onAction, onFrame, camera }: ReceiveViewPro
     <ScanInput
       label={label}
       keepFocus={extra.keepFocus ?? true}
-      hint={model.held ? floor('tile.held.notice') : hint}
+      hint={model.held ? floor(model.held) : hint}
       scannedLabel={(code) => floor('scan.read', { code })}
       keyboardLabel={floor('scan.type')}
       disabled={Boolean(model.held) || Boolean(extra.disabled)}

@@ -4,6 +4,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { StoreError } from '../../../../record-panels/store'
 import type { MtmCan, Phrase } from '../model'
 import type { PhotosView, PhotoTarget, PhotoView } from './api'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * Made-to-measure office photos (B-W2b-371, XF2:01; design rider.photos "Upload · Open in Lightbox · Delete (reason, logged)"), pure:
@@ -38,7 +39,7 @@ export function fileProblem(file: Pick<File, 'type' | 'size'> | null): Phrase | 
 /** The delete date as the row says it: a day, within the hour (today or past), or 90 days after the garment ships. */
 export function deleteLine(photo: Pick<PhotoView, 'deleteAfter' | 'status'>, today: string): Phrase {
   if (!photo.deleteAfter) return phrase('photo.delete.afterShipping')
-  const day = businessDate(new Date(photo.deleteAfter))
+  const day = businessDate(new Date(photo.deleteAfter), pageTimeZone())
   return day <= today ? phrase('photo.delete.withinHour') : phrase('photo.delete.on', { date: day })
 }
 
@@ -58,7 +59,7 @@ const PROBLEM_KEY: Readonly<Record<PhotoProblem, string>> = Object.freeze({
 export function dateHeld(draft: { readonly day: string; readonly reason: string }, photo: Pick<PhotoView, 'deleteAfter' | 'status'>, today: string, may: boolean, offline: boolean): Phrase | null {
   if (!may) return phrase('photo.held.rightDate')
   if (offline) return phrase('photo.held.offline')
-  const problems = deleteDayProblems({ day: draft.day, today, reason: draft.reason, current: photo.deleteAfter ? businessDate(new Date(photo.deleteAfter)) : null, deleted: photo.status === 'DELETED' })
+  const problems = deleteDayProblems({ day: draft.day, today, reason: draft.reason, current: photo.deleteAfter ? businessDate(new Date(photo.deleteAfter), pageTimeZone()) : null, deleted: photo.status === 'DELETED' })
   return problems.length > 0 ? phrase(PROBLEM_KEY[problems[0]!]) : null
 }
 

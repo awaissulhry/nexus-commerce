@@ -6,6 +6,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { useLiveChanges } from '../../../../record-panels/live'
+import { newerThanShown } from '../../_shared/someone-else'
 import { libraryCan, readProblem, writeProblem, type Notice, type WriteProblem } from '../../library/model'
 import { archiveOperation, getOperation, reactivateOperation, updateOperation, useLibraryMinutes, type OperationInput, type OperationView } from '../api'
 import { tabOf } from '../model'
@@ -47,6 +48,8 @@ function Container({ operationId }: { operationId: string }) {
   const [dialog, setDialog] = useState<OperationRecordViewModel['dialog']>(null)
   const writing = useRef(false)
   const current = operation.status === 'ready' ? operation.value : null
+  const latest = useRef(current)
+  latest.current = current
 
   const load = useCallback(async () => {
     try {
@@ -66,8 +69,11 @@ function Container({ operationId }: { operationId: string }) {
   useLiveChanges({
     onChange: (change) => {
       if (writing.current) return
-      if (change.type.startsWith('operation.') && change.fields.operationId === operationId) setChanged({ at: new Date().toISOString() })
-      else if (change.type === 'style.routing_changed' && current?.whereUsed.some((use) => use.style.id === change.fields.styleId)) setChanged({ at: new Date().toISOString() })
+      if (change.type.startsWith('operation.') && change.fields.operationId === operationId) {
+        // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
+        const at = new Date().toISOString()
+        getOperation(api, operationId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+      } else if (change.type === 'style.routing_changed' && current?.whereUsed.some((use) => use.style.id === change.fields.styleId)) setChanged({ at: new Date().toISOString() })
     },
   })
 

@@ -94,7 +94,7 @@ export type InlineStep =
     }
   | { readonly kind: 'fpSign'; readonly record: CheckRecord; readonly outcome: 'APPROVED' | 'REJECTED'; readonly busy?: boolean; readonly pin?: PinProblem }
   | { readonly kind: 'fpDone'; readonly record: CheckRecord }
-  | { readonly kind: 'cutting'; /** The bundle scanned; null: the work order's own sheet. */ readonly card: BundleCard | null; readonly order?: ScannedOrder; readonly draft: CuttingDraft; readonly defects: DefectList; readonly busy?: boolean }
+  | { readonly kind: 'cutting'; /** The bundle scanned; null: the work order's own sheet. */ readonly card: BundleCard | null; readonly order?: ScannedOrder; readonly draft: CuttingDraft; readonly defects: DefectList; /** Pressed with nothing said of what is wrong: the page asks (a new one at each press). */ readonly asksWhat?: object | null; readonly busy?: boolean }
   | { readonly kind: 'roving'; readonly board: RovingBoard | null; readonly asOf: string | null }
   | { readonly kind: 'rovingTile'; readonly tile: RovingTile; readonly draft: RovingDraft; readonly defects: DefectList; readonly busy?: boolean }
   | { readonly kind: 'eol'; readonly card: BundleCard; readonly asOf: string | null; readonly busy?: boolean }
@@ -482,6 +482,11 @@ export function InlineView({ model, onAction, onFrame, camera }: InlineViewProps
             </div>
             <div className="fw-floor-stack">
               <QuantityPad label={t('cutting.rejected')} value={draft.rejected} onChange={(value) => send({ type: 'cuttingRejected', value })} min={0} max={draft.pieces} quickValues={[0]} showPad={false} {...padWords(t)} />
+              {rejected > 0 && step.asksWhat ? (
+                <TaskLine tone="warning" icon={<CircleAlert />} alert answers={step.asksWhat}>
+                  {t('cutting.sayWhat')}
+                </TaskLine>
+              ) : null}
               {rejected > 0 ? defectGrid(step.defects, draft.defectId, (id) => send({ type: 'cuttingDefect', id }), t('cutting.defect')) : null}
               {rejected > 0 ? (
                 <TaskLine tone="info" icon={<Scissors />}>

@@ -113,11 +113,12 @@ export function marksOf(passes: readonly Pass[]): ReadonlyMap<string, readonly M
   return out
 }
 
-/** Where a design is, in one line: sent, approved, a change asked, not sent; and when. */
-export function designLineOf(pass: Pass): { readonly key: 'sent' | 'approved' | 'approvedWithChanges' | 'change' | 'no'; readonly at: string; readonly by: string | null } {
+/** Where a design is, in one line: sent, approved, a change asked, the answer taken back, not sent; and when. */
+export function designLineOf(pass: Pass): { readonly key: 'sent' | 'approved' | 'approvedWithChanges' | 'change' | 'no' | 'back'; readonly at: string; readonly by: string | null } {
   const { approval } = pass
   const sentAt = pass.moved?.at ?? pass.at
   if (pass.state === 'DECLINED') return { key: 'no', at: sentAt, by: pass.moved?.by ?? null }
+  if (approval?.status === 'BACK') return { key: 'back', at: approval.at ?? sentAt, by: null }
   if (approval?.status === 'APPROVED') return { key: 'approved', at: approval.at ?? sentAt, by: approval.by }
   if (approval?.status === 'APPROVED_WITH_CHANGES') return { key: 'approvedWithChanges', at: approval.at ?? sentAt, by: approval.by }
   if (approval?.status === 'REFUSED') return { key: 'change', at: approval.at ?? sentAt, by: approval.by }

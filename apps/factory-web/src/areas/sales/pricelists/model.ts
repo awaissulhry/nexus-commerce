@@ -197,8 +197,9 @@ export interface NewListDraft {
 /** "Every company" in the New price list's company choice (sent as null). */
 export const EVERY_COMPANY = 'every-company'
 
-export function emptyNewList(companyId: string): NewListDraft {
-  return { companyId, code: '', name: '', kind: 'CUSTOMER', currency: 'EUR', baseListId: '', validFrom: '', validTo: '', note: '' }
+/** `kind`: what the door asks for ("Get the factory ready": the list for everybody). */
+export function emptyNewList(companyId: string, kind: string | null = null): NewListDraft {
+  return { companyId, code: '', name: '', kind: kind === 'BASE' ? 'BASE' : 'CUSTOMER', currency: 'EUR', baseListId: '', validFrom: '', validTo: '', note: '' }
 }
 
 const CODE = /^[A-Z0-9][A-Z0-9._-]*$/

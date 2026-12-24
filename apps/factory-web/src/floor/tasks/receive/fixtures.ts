@@ -669,7 +669,7 @@ export const designScreen = defineDesignScreen<ReceiveViewModel>({
         online: true,
         stage: 'scan',
         expected,
-        held: true,
+        held: 'tile.held.notice',
       },
     },
     {

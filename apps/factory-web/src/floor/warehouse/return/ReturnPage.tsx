@@ -18,6 +18,7 @@ import { WAREHOUSE_NS } from '../view/parts'
 import { goodsAreHere, goodsAreNotHere, readReturns, type Here, type HereBody, type ReturnList } from './api'
 import { hereBody, setCount, waitedFor, type Counts } from './model'
 import { ReturnView, type ReturnAction, type ReturnViewModel } from './ReturnView'
+import { heldByNotice } from '../../model'
 
 /**
  * `/floor/return`: what customers send back. The parcel says "Return #4": scanned, typed or tapped in the list it opens, and "The goods are here"
@@ -173,7 +174,7 @@ function OneReturn() {
     <ReturnView
       model={{
         frame: { ...frame, title: t('returns.title') }, state: can ? state : 'noRight', list: id ? null : list, code, dock: id ? dock : null, counts, boxes, damaged, online, waits, busy: press.busy ? 'here' : undoing ? 'undo' : null, problem, done,
-        undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, scanHeld: me.notice.blocksScans,
+        undoOpen: done !== null && now < Date.parse(done.undoUntil) - 5_000, told, scanHeld: heldByNotice(me.notice),
       }}
       camera={id ? undefined : zxingCamera}
       onAction={onAction}

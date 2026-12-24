@@ -183,6 +183,11 @@ describe('DD-5 gh-s1-desk (E4): a change asked stays on the desk until a newer a
     expect(so2.map((row) => row.approvalId)).toEqual([refused]) // the older OPEN artwork is history under the newer answer
     expect(so2[0]).toMatchObject({ kind: 'ARTWORK', state: 'REFUSED' })
     expect(answer.approvals.map((row) => row.approvalId)).toContain(proof) // another record's newest stays its own card
+    // The office takes that no back: a change that nobody asks for is no card.
+    const back = (set: string) => w.planted([{ sql: `UPDATE "ApprovalRequest" SET ${set} WHERE id = $1`, values: [refused] }])
+    await back(`"reversedAt" = now(), "reversedById" = '${newId()}', "reverseReason" = 'Made-up: it was about another picture'`)
+    expect((await desk('sales')).approvals.filter((row) => row.orderId === w.ids.so2)).toEqual([])
+    await back('"reversedAt" = NULL, "reversedById" = NULL, "reverseReason" = NULL')
     await w.planted([design(again, 'OPEN', '2 seconds')])
     answer = await desk('sales')
     expect(answer.approvals.filter((row) => row.orderId === w.ids.so2).map((row) => ({ id: row.approvalId, state: row.state }))).toEqual([{ id: again, state: 'OPEN' }])

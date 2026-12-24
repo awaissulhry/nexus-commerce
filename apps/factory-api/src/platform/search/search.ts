@@ -122,8 +122,9 @@ function visibleSql(actor: Actor, values: Values): string | null {
 /** The match of the query's words and its number, and the expressions the order reads. */
 function matchSql(query: SearchQuery, values: Values) {
   const text = 'e."searchText"'
-  const threshold = values.add(SEARCH_LIMITS.wordSimilarity)
   const words = query.words.map((word) => ({ word, at: values.add(word), fuzzy: word.length >= SEARCH_LIMITS.fuzzyWordLength }))
+  // Bound only when a word is long enough to use it: the database refuses a value no part of the question names (a search for "12").
+  const threshold = words.some(({ fuzzy }) => fuzzy) ? values.add(SEARCH_LIMITS.wordSimilarity) : null
   const inside = words.map(({ at }) => `strpos(${text}, ${at}) > 0`)
   const each = words.map(({ at, fuzzy }, index) => (fuzzy ? `(${inside[index]} OR word_similarity(${at}, ${text}) >= ${threshold}::real)` : inside[index]!))
   const score = words.map(({ at, fuzzy }, index) => (fuzzy ? `word_similarity(${at}, ${text})` : `CASE WHEN ${inside[index]} THEN 1 ELSE 0 END`))

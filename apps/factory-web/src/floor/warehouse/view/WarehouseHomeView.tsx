@@ -14,6 +14,7 @@ import type { WarehouseTask } from '../../tasks/mywork/warehouse/model'
 import type { MaterialCall, WarehouseHome } from '../api'
 import { callsInOrder, todoOf, TODO_OPEN, type Todo } from '../model'
 import { amount, TodoRow, WAREHOUSE_NS } from './parts'
+import { type NoticeHeld } from '../../model'
 
 /**
  * The warehouse on a phone: first who waits for material (a worker's call, only read, with the way to give it), then the big Scan, then ONE
@@ -27,7 +28,7 @@ export interface WarehouseHomeModel {
   readonly home: WarehouseHome | null
   /** The whole list is open. */
   readonly all: boolean
-  readonly scanHeld?: boolean
+  readonly scanHeld?: NoticeHeld
   /** "At the warehouse today?", once: they stood there last time. */
   readonly asks?: boolean
   /** The answer could not be told to the office. */
@@ -91,7 +92,7 @@ export function WarehouseHomeView({ model, onAction, onFrame }: { readonly model
             </ul>
           </HomeSection>
         ) : null}
-        <FloorButton size="lg" variant="primary" block className="fw-scanbtn fw-wh-scan" icon={<ScanLine />} heldReason={model.scanHeld ? tf('tile.held.notice') : null} onClick={() => onAction({ type: 'scan' })}>
+        <FloorButton size="lg" variant="primary" block className="fw-scanbtn fw-wh-scan" icon={<ScanLine />} heldReason={model.scanHeld ? tf(model.scanHeld) : null} onClick={() => onAction({ type: 'scan' })}>
           {fw('scanPress')}
         </FloorButton>
         {home && home.unread.length > 0 ? (

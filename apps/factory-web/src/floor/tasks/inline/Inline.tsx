@@ -23,6 +23,7 @@ import {
   colourHeld,
   concessionWarningsOf,
   criticalFailed,
+  cuttingAsks,
   cuttingDecision,
   cuttingDraftOf,
   eolFailDecision,
@@ -403,6 +404,10 @@ export function FloorInline() {
       const now = shown.current
       if (now.kind !== 'cutting' || !online) return
       setNotice(null)
+      if (cuttingAsks(now.draft, now.defects)) {
+        feedback('warning')
+        return setStep({ ...now, asksWhat: {} })
+      }
       setStep({ ...now, busy: true })
       const decision = cuttingDecision(now.draft)
       const saved = await openCheck(api, { kind: 'CUTTING', ...(now.card ? { bundleCode: now.card.bundle.code } : { workOrderId: now.order!.id }), decision }, newIdempotencyKey())
@@ -629,7 +634,7 @@ export function FloorInline() {
       case 'cuttingRejected':
         return now.kind === 'cutting' ? setStep({ ...now, draft: { ...now.draft, rejected: Math.min(Math.max(0, action.value ?? 0), now.draft.pieces) } }) : undefined
       case 'cuttingDefect':
-        return now.kind === 'cutting' ? setStep({ ...now, draft: { ...now.draft, defectId: action.id } }) : undefined
+        return now.kind === 'cutting' ? setStep({ ...now, asksWhat: null, draft: { ...now.draft, defectId: action.id } }) : undefined
       case 'cuttingSave':
         return void saveCutting()
       case 'tile': {

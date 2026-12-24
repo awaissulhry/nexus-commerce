@@ -67,6 +67,15 @@ describe('the print window names what is missing', () => {
     // A print that is stopped asks no yes: it would change nothing.
     expect(text).not.toContain('Go on')
   })
+  it('a product without steps is a product that is not finished, one tick; "A work place is missing" is asked only when one is', () => {
+    const preview = modelOf('ready').preview!
+    const place = { code: 'NO_WORK_CENTRE', class: 'WARN' as const, workOrderNumber: null, words: 'Made-up' }
+    const steps = { ...place, code: 'NO_STEPS' }
+    const asks = (problems: readonly object[], overrideCodes: readonly string[]) => startAsksOf({ ...preview, problems: problems as typeof preview.problems, overrideCodes }).map((ask) => [ask.key, ask.codes])
+    expect(asks([steps], ['NO_WORK_CENTRE', 'NO_STEPS'])).toEqual([['PRODUCT', ['NO_WORK_CENTRE', 'NO_STEPS']]])
+    expect(asks([{ ...place, params: { noSteps: 1 } }], ['NO_WORK_CENTRE'])).toEqual([['PRODUCT', ['NO_WORK_CENTRE']]])
+    expect(asks([place, steps], ['NO_WORK_CENTRE', 'NO_STEPS'])).toEqual([['PRODUCT', ['NO_STEPS']], ['FLOOR', ['NO_WORK_CENTRE']]])
+  })
   it('what no order counts is named, so that nobody reads it as "there is enough"', () => {
     const named = { orderId: 'so-1', planned: true, missing: [], notCounted: [{ id: 'a', name: 'Sewing thread' }, { id: 'b', name: 'Reflective tape' }], leathers: [] }
     expect(textOf(body('ready', 'en', { materials: named }))).toContain('Not counted for orders: Sewing thread, Reflective tape.')
