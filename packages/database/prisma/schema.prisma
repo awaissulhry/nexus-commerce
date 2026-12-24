@@ -3266,6 +3266,11 @@ model Campaign {
   // were in exactly that state when this was found. null means "suppressed before this
   // column existed, owner unknown", which every engine must read as NOT MINE.
   bidsSuppressedBy              String?
+  /// The stop is being lifted: since when, and by whom. Its mark (the three columns above) and the remembered bids stay
+  /// until Amazon has taken every bid back, so a give-back that is refused or fails is asked again. A new stop clears both.
+  /// Null with a mark: the stop is in force. Null without one: no stop.
+  bidsGiveBackAt                DateTime?
+  bidsGiveBackBy                String?
   /// ONE BRAIN AB-2 — the stop recipe's memory on a campaign the bid brain owns, beside the keywords'
   /// `suppressedFromBidCents`: the placement % live (Campaign.dynamicBidding.placementBidding) when a stop or a Min-bid
   /// hour set every lane to 0 %, and what the lanes come back to when it ends (the hourly plan's own lanes over it).
@@ -3451,6 +3456,9 @@ model AdGroup {
   bidsSuppressedAt         DateTime?
   bidsSuppressedFloorCents Int?
   bidsSuppressedBy         String?
+  /// The ad group's own stop is being lifted: the twin of Campaign.bidsGiveBackAt / bidsGiveBackBy.
+  bidsGiveBackAt           DateTime?
+  bidsGiveBackBy           String?
   status                   CampaignStatus @default(ENABLED)
   targetingType            String         @default("MANUAL") // AUTO | MANUAL
   impressions              Int            @default(0)
