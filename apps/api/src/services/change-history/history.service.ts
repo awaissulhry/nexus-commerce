@@ -13,6 +13,7 @@ import { channelName } from '../channel-desk/cause.js'
 import { plainName } from '../channel-desk/activity.js'
 import { namesOf, whoOf, type Who } from '../channel-desk/people.js'
 import { CHANGE, readChanges } from '../pricing/prices/price-change.js'
+import { money } from '../pricing/money-words.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { actionWords, changesOf, HISTORY_KINDS, kindOfThing, NOT_LISTED, thingsOf, type HistoryChange, type HistoryKind } from './history-words.js'
 import { undoStates, type UndoState } from './undo-state.js'
@@ -184,8 +185,10 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
       const one = <T>(values: readonly T[]) => (new Set(values).size === 1 ? values[0] : null)
       const where = [...new Set(prices.lines.map((l) => l.where))], next = one(prices.lines.map((l) => l.nextCents)), before = one(prices.lines.map((l) => l.priceCents)), currency = one(prices.lines.map((l) => l.currency))
       const amount = (cents: number | null) => (cents === null || currency === null ? null : (cents / 100).toFixed(2))
+      const old = prices.lines.map((l) => l.priceCents).filter((c): c is number => c !== null)
+      const from = amount(before) ?? (old.length && currency ? `${money(Math.min(...old), currency)}–${money(Math.max(...old), currency)}` : null)
       return [{ ...base, title: `${prices.lines.length} prices at once`, detail: where.length <= 2 ? where.join(', ') : `${where.length} markets`, photo: null, productId: null, href: null,
-        changes: [amount(next) === null ? { label: prices.lines.every((l) => l.nextCents === null) ? 'Back to the master price' : 'Prices', from: null, to: null, currency: null } : { label: 'Price', from: amount(before), to: amount(next), currency }], who: w }]
+        changes: [amount(next) === null ? { label: prices.lines.every((l) => l.nextCents === null) ? 'Back to the master price' : 'Prices', from: null, to: null, currency: null } : { label: 'Price', from, to: amount(next), currency }], who: w }]
     }
     if (a.entityType === 'Order') { const o = order.get(a.entityId); return [{ ...base, hidden, title: `Order ${o?.channelOrderId ?? a.entityId}`, detail: o ? placeName(String(o.channel), o.marketplace) : '', photo: null, productId: null, href: o ? `/orders?order=${o.id}` : null, changes: lines, who: w }] }
     const paper = papers.get(a.entityId)

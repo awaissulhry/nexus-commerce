@@ -43,3 +43,33 @@ describe('EAN-13', () => {
     expect([eanOf('4006381333931'), eanOf('4006381333932'), eanOf('036000291452'), eanOf('abc'), eanOf(null)]).toEqual(['4006381333931', null, '0036000291452', null, null])
   })
 })
+describe('a price list fills its pages', () => {
+  const cards = (pages: ReturnType<typeof draw>) => pages.slice(1).map((p) => p.marks.flatMap((m) => (m.k === 'box' && m.line ? [m] : [])))
+  /** Which cards stand on a page, read back from their SKUs from top to bottom, left to right. */
+  const order = (pages: ReturnType<typeof draw>) => pages.slice(1).flatMap((p) => p.marks.flatMap((m) => (m.k === 'text' && m.t.includes('T-') ? [m] : [])).map((m) => m.t.split('T-')[1]))
+  it('🔴 1, 3, 12, 18 and 40 sizes: a card is never cut, never over another one, never out of order; A5 is the same', () => {
+    const shapes: Array<[number, number]> = [[1, 1], [1, 3], [2, 6], [3, 6], [1, 40], [2, 6], [1, 3], [3, 6], [2, 6], [4, 10], [1, 1]], many = shapes.map(([c, n], i) => product(`${i}`, c, n))
+    for (const more of [{}, { paper: 'LETTER' as const }, { paper: 'A5' as const }, { codes: false }, { photo: false, price: false }]) {
+      const pages = draw(many, more), boxes = cards(pages)
+      expect(boxes.flat()).toHaveLength(many.length); expect(order(pages)).toEqual(many.map((p) => p.id))
+      if (!('codes' in more)) expect(pages.flatMap((p) => p.marks.filter((m) => m.k === 'bars'))).toHaveLength(shapes.reduce((n, [c, z]) => n + c * z, 0))
+      for (const [n, page] of boxes.entries()) {
+        for (const [i, a] of page.entries()) for (const b of page.slice(i + 1)) expect(a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01).toBe(true)
+        // What a card holds stays inside of it.
+        for (const m of pages[n + 1].marks) if (m.k === 'bars') expect(page.some((c) => m.x >= c.x && m.y >= c.y && m.x + m.w <= c.x + c.w && m.y + m.h <= c.y + c.h)).toBe(true)
+      }
+    }
+  })
+  it('🔴 small families stand four on a page, in straight rows of one height', () => {
+    const boxes = cards(draw(Array.from({ length: 8 }, (_, i) => product(`${i}`, 2, 6))))
+    expect(boxes.map((b) => b.length)).toEqual([4, 4]); expect(new Set(boxes.flat().map((b) => Math.round(b.h))).size).toBe(1); expect(new Set(boxes[0].map((b) => Math.round(b.y))).size).toBe(2)
+  })
+  it('three families of 18 sizes fill a page: the third one lies below over the whole width', () => {
+    const [first] = cards(draw(Array.from({ length: 6 }, (_, i) => product(`${i}`, 3, 6))))
+    expect(first).toHaveLength(3); expect(first[2].w).toBeGreaterThan(first[0].w * 2)
+  })
+  it('only a family higher than a whole page goes on in a second card, with its name again', () => {
+    const pages = draw([product('big', 8, 13)]); expect(cards(pages).flat().length).toBeGreaterThan(1)
+    expect(pages.slice(1).every((p) => p.marks.some((m) => m.k === 'text' && m.t.includes('T-big')))).toBe(true)
+  })
+})

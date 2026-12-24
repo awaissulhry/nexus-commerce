@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { at, command } from './api'
+import { at, command, undoLeft } from './api'
 
 const APP = join(__dirname, '..', '..')
 const KEYED = /\bsend(?:<[^(]*>)?\('POST', (?:at\([`'](?:\/prices[`']|\/prices\/send-again|\/changes\/|\/sales[`']|\/sales\/[^`']*\/(?:end|undo-end|put-back)|\/sales\/leftovers|\/planned|\/auto\/rules[`']|\/auto\/suggestions\/use)|'\/calendar\/entries'|EVENTS)[^\n]*/g
@@ -22,4 +22,11 @@ it('🔴 a lost answer: the same key goes again; the next press has its own', as
   expect((await command('POST', at('/planned/end'), { ids: ['a'] })).data).toEqual({ ok: 2 })
   expect(keys[0]).toBeTruthy()
   expect([keys[1] === keys[0], keys[2] === keys[0]]).toEqual([true, false])
+})
+it('🔴 an Undo that could not take back every price says which one stays and why', () => {
+  const left = (sku: string) => ({ listingId: sku, sku, where: 'Amazon Italy', words: 'It is €99.00 now: somebody changed it after you.' })
+  expect(undoLeft({ back: 3, left: [] })).toBeNull()
+  expect(undoLeft({ back: 0, left: [left('A')] })).toBe('It is €99.00 now: somebody changed it after you.')
+  expect(undoLeft({ back: 2, left: [left('A')] })).toBe('1 of 3 stays as it is. A on Amazon Italy: It is €99.00 now: somebody changed it after you.')
+  expect(undoLeft({ back: 1, left: [left('A'), left('B')] })).toBe('2 of 3 stay as they are. A on Amazon Italy: It is €99.00 now: somebody changed it after you. And 1 more.')
 })

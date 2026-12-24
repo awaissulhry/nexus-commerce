@@ -12,8 +12,8 @@
  *            page). Off / no account / not read are said in their own words (S09s).
  *   Tiles    Available at Amazon · Reserved by Amazon · On the way to Amazon · Ours, own warehouses (apart, never added)
  *   Markets  one bar per FBA location (market), and the card "Amazon FBA in three places" (links out)
- *   Sheet    Product · one column per market · All FBA · Ours (apart) · What to send; search SKU / ASIN, Market and "Has
- *            stock on the way" and Brand in the address (SK-4a: the read carries the brand); Views · Columns · Export CSV; the
+ *   Sheet    Product · one column per market · All FBA · Ours (apart) · What to send; search SKU / ASIN, Market, "Has stock
+ *            on the way", "None left at Amazon" and Brand in the address (SK-4a: the read carries the brand); Views · Columns · Export CSV; the
  *            one grid footer
  *   Pan-EU   per centre, aged, unfulfillable read GET /stock/fba-pan-eu; the reader is a stub today, so they say "Not
  *            connected yet" and show nothing rather than a wrong number (no sample numbers). FBA vs Nexus: Coming later.
@@ -299,6 +299,7 @@ export function AmazonFbaScreen() {
     { key: 'market', label: 'Market', kind: 'multiselect', options: marketOptions, value: state.market, onChange: (v) => setState((q) => ({ ...q, market: v.map(marketCode), page: 1 })), heldReason: markets.length ? null : 'Reading the markets…' },
     { key: 'brand', label: 'Brand', kind: 'multiselect', options: brandOptions, value: state.brand, onChange: (brand) => setState((q) => ({ ...q, brand, page: 1 })), heldReason: allRows ? null : 'Reading the products…' },
     { key: 'onTheWay', label: 'Has stock on the way', kind: 'toggle', value: state.onTheWay, onChange: (v) => setState((q) => ({ ...q, onTheWay: v, page: 1 })) },
+    { key: 'none', label: 'None left at Amazon', kind: 'toggle', value: state.none, onChange: (v) => setState((q) => ({ ...q, none: v, page: 1 })) },
   ]
   const exportRows = () => downloadCsv(csvFileName('stock-amazon-fba', { filtered: filtersOn > 0 }), toCsv(filtered ?? [], fbaCsvColumns(markets)))
   const countWords = total == null ? undefined : <><b>{n(total)}</b> {total === 1 ? 'SKU' : 'SKUs'} at Amazon{filtersOn ? ' match' : ''}</>

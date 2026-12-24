@@ -22,11 +22,17 @@ export async function command<T>(method: 'POST' | 'PATCH' | 'DELETE', path: stri
 }
 
 export const savePrices = (lines: PriceLineAsk[], yes: readonly Yes[]) => command<PriceSaved>('POST', at('/prices'), { lines, yes })
-/** `Undo`: a problem in words, or null. */
+/** `Undo`: a problem in words, or null. Prices that stay as they are (somebody changed them since) are always said. */
 export async function undoChange(changeId: string, listingIds?: readonly string[]): Promise<string | null> {
   const answer = await command<UndoAnswer>('POST', at(`/changes/${changeId}/undo`), listingIds ? { listingIds } : {})
   if (answer.data === null) return answer.error
-  return answer.data.back === 0 && answer.data.left.length ? answer.data.left[0].words : null
+  return undoLeft(answer.data)
+}
+/** What an Undo left as it is, in words; null when every price is back. */
+export function undoLeft({ back, left }: Pick<UndoAnswer, 'back' | 'left'>): string | null {
+  if (!left.length) return null
+  const first = `${left[0].sku} on ${left[0].where}: ${left[0].words}`
+  return back === 0 && left.length === 1 ? left[0].words : `${left.length} of ${back + left.length} ${left.length === 1 ? 'stays as it is' : 'stay as they are'}. ${first}${left.length > 1 ? ` And ${left.length - 1} more.` : ''}`
 }
 /** A fact of the product itself (floor, ceiling), in the money of the master price. */
 export const saveLimits = (changes: Array<{ id: string; field: 'minPrice' | 'maxPrice' | 'basePrice'; value: number | null }>): Promise<Answer<{ errors?: Array<{ error?: string; message?: string }>; updated?: number }>> => send('PATCH', '/products/bulk', { changes })

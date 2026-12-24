@@ -19,7 +19,6 @@
 .money b { font-size: var(--nds-font-size-lg); }
 .amount { flex: none; inline-size: 118px; }
 .amount > * { inline-size: 100%; min-inline-size: 0; }
-.amount input { min-inline-size: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .total { background: var(--nds-surface-sunken); }
 
 .photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }

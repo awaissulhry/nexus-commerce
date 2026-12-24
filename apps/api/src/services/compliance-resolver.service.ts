@@ -257,9 +257,9 @@ export function buildAmazonComplianceColumns(payload: CompliancePayload): Record
  * Verified against the live cached schema enum (fr_BE and nl_BE both exist;
  * FR chosen for BE since we host French pages).
  *
- * IT → EN/en_GB is a DOCUMENTED GAP: no Italian manual pages exist yet, so the
- * Italian marketplace gets the English manual and the P6f language-match check
- * surfaces a warning (never an error) until the operator adds an IT document.
+ * IT → EN/en_GB is the FALLBACK: without an Italian manual the Italian marketplace
+ * gets the English one and the P6f language-match check surfaces a warning (never an
+ * error). With an IT document `buildAmazonComplianceMediaColumns` sends that one.
  * UK is not GPSR-mandatory — the EN manual is emitted there as harmless extra.
  */
 export const COMPLIANCE_MEDIA_BY_MARKETPLACE: Record<string, { doc: string; contentLanguage: string }> = {
@@ -287,7 +287,9 @@ export function buildAmazonComplianceMediaColumns(
   payload: Pick<CompliancePayload, 'userManualUrls'>,
   marketplace: string,
 ): Record<string, string> {
-  const pick = COMPLIANCE_MEDIA_BY_MARKETPLACE[String(marketplace || '').toUpperCase()]
+  const market = String(marketplace || '').toUpperCase()
+  // Italy: its own manual as soon as there is one (Listings › one product › Papers takes it since 2026-12-24).
+  const pick = market === 'IT' && payload.userManualUrls?.IT ? { doc: 'IT', contentLanguage: languageTag('it', 'IT') } : COMPLIANCE_MEDIA_BY_MARKETPLACE[market]
   const url = pick ? payload.userManualUrls?.[pick.doc] : undefined
   if (!pick || !url || !/^https:\/\//i.test(url)) return {}
   return {

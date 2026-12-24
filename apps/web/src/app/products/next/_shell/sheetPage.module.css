@@ -61,6 +61,11 @@
 .wideOnly, .tightOnly { display: inline-flex; flex: none; }
 @media (min-width: 1600px) { .tightOnly { display: none; } }
 @media (max-width: 1599px) { .wideOnly { display: none; } }
+/* On a small laptop a button beside its own mark gives its words up (its name stays), so the bar keeps its one line. */
+@media (max-width: 1439px) { .roomyWords { display: none; } }
+/* The filter bar is open: on a low screen the page scrolls rather than leave no room for the products. */
+.withFilters { --nds-grid-sheet-min: 560px; }
+@media (max-width: 1279px) { .withFilters { --nds-grid-sheet-min: 640px; } }
 .filter[data-on] { gap: 1px; }
 .grow { flex: 1; }
 

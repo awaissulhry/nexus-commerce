@@ -34,6 +34,17 @@ export function liveReadUrl(target: LiveReadTarget): string {
   return `${getBackendUrl()}/api/products/${encodeURIComponent(target.productId)}/live-read?${params}`
 }
 
+/** One side of the comparison. A long text scrolls in its cell; its code comes on a press, for both sides at once. */
+function Side({ row, side, code, onCode }: { row: LiveContentRow; side: 'live' | 'nexus'; code: boolean; onCode?: () => void }) {
+  if (!row.code) return <span className={styles.wrap}>{row[side] ?? '—'}</span>
+  const value = code ? row.code[side] : row[side], name = `${row.label}, ${side === 'live' ? 'on the channel' : 'in Nexus'}${code ? ', the code' : ''}`
+  return <span className={styles.cell}>
+    <span className={styles.text} data-code={code || undefined} role="region" aria-label={name} tabIndex={0}>{value ?? '—'}</span>
+    {side === 'live' && row.note && <span className={styles.was}>{row.note}</span>}
+    {onCode && <Button variant="quiet" inline size="sm" className={styles.codeButton} aria-pressed={code} onClick={onCode}>{code ? 'Show the words' : 'Show the code'}</Button>}
+  </span>
+}
+
 export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent, labels, takeOver, held = null, onUndo }: {
   open: boolean
   onClose: () => void
@@ -77,6 +88,10 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
     setTook({ words: done ? `${done} ${done === 1 ? 'value' : 'values'} went into the sheet, for this listing only. Nothing was sent.` : 'Nothing went into the sheet.', refused: names }); setPicked(new Set())
   }
 
+  /** The descriptions that show their HTML; else the words a buyer reads. */
+  const [code, setCode] = useState<ReadonlySet<string>>(() => new Set())
+  const flipCode = (field: string) => setCode(now => { const next = new Set(now); if (!next.delete(field)) next.add(field); return next })
+
   const variantColumns: Array<Column<LiveVariantRow>> = [
     { key: 'sku', label: 'SKU', render: row => row.sku },
     { key: 'state', label: 'On the channel', render: row => <Pill tone={VARIANT_STATE[row.state].tone}>{VARIANT_STATE[row.state].label}</Pill> },
@@ -92,10 +107,10 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
     { key: 'stock', label: 'Available', render: row => row.stock, numeric: true },
   ]
   const contentColumns: Array<Column<LiveContentRow>> = [
-    { key: 'field', label: 'Field', render: row => row.label },
-    { key: 'live', label: 'Live', width: 260, render: row => <span className={styles.wrap}>{row.live}</span> },
-    { key: 'nexus', label: 'Nexus', width: 200, render: row => <span className={styles.wrap}>{row.nexus ?? '—'}</span> },
-    { key: 'state', label: 'Compared', render: row => <Pill tone={CONTENT_STATE[row.state].tone}>{CONTENT_STATE[row.state].label}</Pill> },
+    { key: 'field', label: 'Field', width: 112, render: row => row.label },
+    { key: 'live', label: 'Live', width: 224, render: row => <Side row={row} side="live" code={code.has(row.field)} onCode={() => flipCode(row.field)} /> },
+    { key: 'nexus', label: 'Nexus', width: 224, render: row => <Side row={row} side="nexus" code={code.has(row.field)} /> },
+    { key: 'state', label: 'Compared', width: 118, render: row => <Pill tone={CONTENT_STATE[row.state].tone}>{CONTENT_STATE[row.state].label}</Pill> },
   ]
 
   return (

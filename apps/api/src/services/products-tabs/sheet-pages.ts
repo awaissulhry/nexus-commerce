@@ -4,6 +4,7 @@
  * is comes from outside (the font).
  */
 import { eanBits, eanOf } from './ean13.js'
+import { packCards } from './sheet-pack.js'
 import type { Both, SheetLang, SheetProduct, SheetSize } from './sheet-data.js'
 
 export type Mark =
@@ -89,17 +90,20 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
   const colourName = (c: { name: Both | null }, lang: SheetLang) => c.name?.[lang] ?? ''
 
   // ── the price list ─────────────────────────────────────────────────────────────────────────────
-  type Line = { h: number; draw: (m: Mark[], x: number, y: number, w: number) => void }
-  function card(p: SheetProduct, lang: SheetLang, w: number): { top: Line[]; lines: Line[]; again: Line } {
-    const t = T[lang], inW = w - 2.8 * u, pic = ask.photo ? 12 * u : 0, gap = pic ? 1.6 * u : 0, tw = inW - pic - gap
+  type Line = { h: number; /** Never the last one on a page: a colour stands with its first sizes. */ keep?: true; draw: (m: Mark[], x: number, y: number, w: number) => void }
+  const PAD = 1.4 * u, HALF = (IN - 2.2 * u) / 2
+  /** `wide`: over the whole page, six sizes in a row and the price beside the name. */
+  function card(p: SheetProduct, lang: SheetLang, wide: boolean): { top: Line[]; lines: Line[]; again: Line } {
+    const t = T[lang], inW = (wide ? IN : HALF) - 2 * PAD, per = wide ? 6 : 3, side = wide && ask.price ? HALF - 2 * PAD : 0, pic = ask.photo ? 12 * u : 0, gap = pic ? 1.6 * u : 0, tw = inW - pic - gap - (side ? side + 2 * u : 0)
     const name = wrap(p.name[lang], tw, 2.35 * u, true, 2), subs = [short([p.kind?.[lang], p.sku].filter(Boolean).join(' · '), tw, 1.7 * u), ...(ask.papers && p.ce ? [short(p.ce, tw, 1.7 * u)] : []), ...(p.colours.some((c) => c.name) ? wrap(p.colours.map((c) => colourName(c, lang)).filter(Boolean).join(', '), tw, 1.7 * u, false, 2) : [])], textH = name.length * 2.8 * u + subs.length * 2.3 * u, topH = Math.max(pic, textH)
     const top: Line[] = [{ h: topH + 1.1 * u, draw: (m, x, y) => { if (pic) photo(m, x, y, pic, p.photo, 1 * u); let at = y + (topH - textH) / 2; const tx = x + pic + gap; for (const l of name) { say(m, tx, at + 2.2 * u, l, 2.35 * u, INK, { b: true }); at += 2.8 * u } for (const l of subs) { say(m, tx, at + 1.7 * u, l, 1.7 * u, SOFT); at += 2.3 * u } } }]
-    if (ask.price) { const v = price(p, lang); top.push({ h: 7.4 * u, draw: (m, x, y, iw) => { m.push({ k: 'box', x, y, w: iw, h: 6.3 * u, r: 0.8 * u, fill: WASH }); say(m, x + 1.3 * u, y + 3.3 * u, v.big, 2.7 * u, INK, { b: true }); say(m, x + 1.3 * u, y + 5.4 * u, short(v.bigWords, iw * 0.52, 1.6 * u), 1.6 * u, SOFT); if (v.small) { say(m, x + iw - 1.3 * u, y + 3.3 * u, v.small, 2 * u, INK, { b: true, a: 'end' }); say(m, x + iw - 1.3 * u, y + 5.4 * u, short(v.smallWords, iw * 0.44, 1.6 * u), 1.6 * u, SOFT, { a: 'end' }) } } }) }
+    if (ask.price) { const v = price(p, lang), draw: Line['draw'] = (m, x, y, iw) => { m.push({ k: 'box', x, y, w: iw, h: 6.3 * u, r: 0.8 * u, fill: WASH }); say(m, x + 1.3 * u, y + 3.3 * u, v.big, 2.7 * u, INK, { b: true }); say(m, x + 1.3 * u, y + 5.4 * u, short(v.bigWords, iw * 0.52, 1.6 * u), 1.6 * u, SOFT); if (v.small) { say(m, x + iw - 1.3 * u, y + 3.3 * u, v.small, 2 * u, INK, { b: true, a: 'end' }); say(m, x + iw - 1.3 * u, y + 5.4 * u, short(v.smallWords, iw * 0.44, 1.6 * u), 1.6 * u, SOFT, { a: 'end' }) } }
+      if (side) { const [head] = top; top[0] = { h: head.h, draw: (m, x, y, iw) => { head.draw(m, x, y, iw); draw(m, x + iw - side, y + (topH - 6.3 * u) / 2, side) } } } else top.push({ h: 7.4 * u, draw }) }
     const lines: Line[] = []
     for (const c of p.colours) {
       if (ask.codes) {
-        if (c.name) lines.push({ h: 2.3 * u, draw: (m, x, y) => say(m, x, y + 1.6 * u, colourName(c, lang), 1.6 * u, INK, { b: true }) })
-        for (let i = 0; i < c.sizes.length; i += 3) { const row = c.sizes.slice(i, i + 3); lines.push({ h: 6.6 * u, draw: (m, x, y, iw) => { const cw = (iw - 2 * QUIET * u) / 3; row.forEach((z, k) => { const cx = x + k * (cw + QUIET * u); say(m, cx, y + 1.6 * u, short(z.size || t.one, cw, 1.6 * u, true), 1.6 * u, INK, { b: true }); if (ask.who === 'INSIDE') say(m, cx + cw, y + 1.6 * u, String(z.here), 1.6 * u, SOFT, { a: 'end' }); code(m, cx, y + 2.1 * u, cw, 2.4 * u, z, 1.3 * u, lang, false) }) } }) }
+        if (c.name) lines.push({ h: 2.3 * u, keep: true, draw: (m, x, y) => say(m, x, y + 1.6 * u, colourName(c, lang), 1.6 * u, INK, { b: true }) })
+        for (let i = 0; i < c.sizes.length; i += per) { const row = c.sizes.slice(i, i + per); lines.push({ h: 6.6 * u, draw: (m, x, y, iw) => { const cw = (iw - (per - 1) * QUIET * u) / per; row.forEach((z, k) => { const cx = x + k * (cw + QUIET * u); say(m, cx, y + 1.6 * u, short(z.size || t.one, cw, 1.6 * u, true), 1.6 * u, INK, { b: true }); if (ask.who === 'INSIDE') say(m, cx + cw, y + 1.6 * u, String(z.here), 1.6 * u, SOFT, { a: 'end' }); code(m, cx, y + 2.1 * u, cw, 2.4 * u, z, 1.3 * u, lang, false) }) } }) }
       } else for (const l of wrap(`${colourName(c, lang) ? `${colourName(c, lang)}: ` : ''}${c.sizes.map((z) => z.size || t.one).join(' · ')}`, inW, 1.7 * u)) lines.push({ h: 2.4 * u, draw: (m, x, y) => say(m, x, y + 1.7 * u, l, 1.7 * u, SOFT) })
     }
     return { top, lines, again: { h: 3 * u, draw: (m, x, y, iw) => say(m, x, y + 1.9 * u, short(`${p.name[lang]} · ${p.sku}`, iw, 1.8 * u, true), 1.8 * u, INK, { b: true }) } }
@@ -114,19 +118,17 @@ export function sheetPages(products: readonly SheetProduct[], ask: SheetAsk, hou
     // Only what somebody typed: Nexus does not know the smallest order or the days of delivery.
     const facts = [ask.until ? [dayIn(ask.until, lang), t.until] : null, ask.minOrder.trim() ? [ask.minOrder.trim(), t.min] : null, ask.delivery.trim() ? [ask.delivery.trim(), t.way] : null].filter((f): f is string[] => !!f)
     if (facts.length) { y += 6 * u; m.push({ k: 'box', x: X, y, w: IN, h: 10.6 * u, r: 1.4 * u, fill: WASH }); const cw = (IN - 4.8 * u) / 3; facts.forEach(([a, b], i) => { say(m, X + 2.4 * u + i * cw, y + 4.6 * u, short(a, cw - 2 * u, 2.4 * u, true), 2.4 * u, INK, { b: true }); say(m, X + 2.4 * u + i * cw, y + 7.8 * u, b, 1.9 * u, SOFT) }) }
-    // Cards two by two. A row is as high as its higher card; a card longer than a page goes on in the next one.
-    const w = (IN - 2.2 * u) / 2, pad = 1.4 * u, full = FOOT - 2.4 * u - (TOP + 2.4 * u), half = (full - 2.2 * u) / 2, parts: Line[][] = []
+    // The cards. Only one that is higher than a whole page (about 80 sizes) goes on in a second card, with its name again.
+    const full = FOOT - 2.4 * u - (TOP + 2.4 * u), high = (ls: Line[]) => ls.reduce((n, l) => n + l.h, 0) + 2 * PAD, cards: Array<{ narrow: Line[]; wide: Line[]; h: number; wideH: number }> = []
     for (const p of products) {
-      const c = card(p, lang, w); let now: Line[] = [...c.top], h = now.reduce((n, l) => n + l.h, 0)
-      for (const l of c.lines) { if (h + l.h > full - 2 * pad) { parts.push(now); now = [c.again]; h = c.again.h } now.push(l); h += l.h }
-      parts.push(now)
+      const a = card(p, lang, false), b = card(p, lang, true), narrow = [...a.top, ...a.lines], parts: Line[][] = [[...b.top]]
+      b.lines.forEach((l, i) => { const now = parts[parts.length - 1]; if (high(now) + l.h + (l.keep ? b.lines[i + 1]?.h ?? 0 : 0) > full) parts.push([b.again, l]); else now.push(l) })
+      if (parts.length === 1) cards.push({ narrow, wide: parts[0], h: high(narrow), wideH: high(parts[0]) })
+      else for (const part of parts) cards.push({ narrow: part, wide: part, h: Infinity, wideH: high(part) })
     }
-    let marks: Mark[] | null = null, at = 0
-    for (let i = 0; i < parts.length; i += 2) {
-      const pair = parts.slice(i, i + 2), need = Math.max(...pair.map((ls) => ls.reduce((n, l) => n + l.h, 0) + 2 * pad)), h = ask.codes && need <= half ? half : need
-      if (!marks || at + h > FOOT - 2.4 * u + 0.5) { marks = page(lang, `${t.page} ${pages.length - from + 1}`); at = TOP + 2.4 * u }
-      pair.forEach((ls, k) => { const x = X + k * (w + 2.2 * u); marks!.push({ k: 'box', x, y: at, w, h, r: 1.2 * u, line: RULE, lw: 0.8 }); let ly = at + pad; for (const l of ls) { l.draw(marks!, x + pad, ly, w - 2 * pad); ly += l.h } })
-      at += h + 2.2 * u
+    for (const placed of packCards(cards.map((c) => ({ h: c.h, wide: c.wideH })), full, 2.2 * u)) {
+      const marks = page(lang, `${t.page} ${pages.length - from + 1}`)
+      for (const c of placed) { const x = X + (c.col === 1 ? HALF + 2.2 * u : 0), w = c.col === 2 ? IN : HALF, top = TOP + 2.4 * u + c.y; marks.push({ k: 'box', x, y: top, w, h: c.h, r: 1.2 * u, line: RULE, lw: 0.8 }); let ly = top + PAD; for (const l of c.col === 2 ? cards[c.i].wide : cards[c.i].narrow) { l.draw(marks, x + PAD, ly, w - 2 * PAD); ly += l.h } }
     }
     foot(from)
   }

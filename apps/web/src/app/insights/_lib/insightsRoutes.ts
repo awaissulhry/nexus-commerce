@@ -55,7 +55,7 @@ export const INSIGHTS_AREA: AreaDef<InsightsPageId, 'pages'> = {
       { label: 'Ads', href: '/marketing/ads', icon: Megaphone, description: 'What the ads bring' },
       { label: 'Stock value', href: '/fulfillment/stock/valuation', icon: Warehouse, description: 'Value, turnover, days on hand' },
       { label: 'What to reorder', href: '/fulfillment/replenishment/insights', icon: ShoppingBag, description: 'ABC classes, order sizes' },
-      { label: 'Returns in numbers', href: '/fulfillment/returns/analytics', icon: Undo2, description: 'Rate, reasons, products' },
+      { label: 'Returns in numbers', href: '/fulfillment/returns/why', icon: Undo2, description: 'Rate, reasons, products' },
       { label: 'Health of the products', href: '/analytics/products', icon: PackageSearch, description: 'Quality, Buy Box, stock' },
     ],
   }],

@@ -16,13 +16,18 @@
  */
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import { installAuthFetch } from './install-fetch'
 import { setCsrfToken } from './csrf-store'
 import { setBrowserUserId } from '../workspaces/browser-identity'
 import { isPublicPath } from './public-paths'
+import { ANSWERS_AGAIN, nexusAnswers, useNexusAnswers, watchConnection } from './nexus-answers'
 import { readSession, rendersBeforeSession } from './session-read'
+
+/** Read only when the first answer does not come: this provider stands around every page. */
+const NoAnswer = dynamic(() => import('@/app/_outside/NoAnswer'), { ssr: false })
 
 export interface AuthUser {
   id: string
@@ -91,26 +96,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function load(): Promise<void> {
     installAuthFetch() // already installed by the first render; kept so `refresh` can never run without it
-    const base = getBackendUrl()
-    try {
-      // CSRF and the session together (P2, I4-2): the token is needed by the first write, not by the session read.
-      const { csrfToken, me } = await readSession(base)
-      if (csrfToken) setCsrfToken(csrfToken)
-      if (me) {
-        const data = me as { user?: AuthUser | null; isOwner?: boolean; permissions?: string[] }
-        setUser(data.user ?? null)
-        setBrowserUserId(data.user?.id ?? null)
-        setIsOwner(!!data.isOwner)
-        setPermissions(new Set<string>(data.permissions ?? []))
-        setStatus('authed')
-      } else {
-        setBrowserUserId(null)
-        setUser(null)
-        setIsOwner(false)
-        setPermissions(new Set())
-        setStatus('anon')
-      }
-    } catch {
+    // CSRF and the session together (P2, I4-2): the token is needed by the first write, not by the session read.
+    const { csrfToken, state, me } = await readSession(getBackendUrl())
+    if (csrfToken) setCsrfToken(csrfToken)
+    // No answer is not "signed out": who the person is stays as it was (at the first load: not known, and nothing is shown),
+    // and the connection asks again by itself.
+    if (state === 'none') { nexusAnswers.lose(); return }
+    if (me) {
+      const data = me as { user?: AuthUser | null; isOwner?: boolean; permissions?: string[] }
+      setUser(data.user ?? null)
+      setBrowserUserId(data.user?.id ?? null)
+      setIsOwner(!!data.isOwner)
+      setPermissions(new Set<string>(data.permissions ?? []))
+      setStatus('authed')
+    } else {
       setBrowserUserId(null)
       setUser(null)
       setIsOwner(false)
@@ -125,6 +124,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void load()
   }, [])
 
+  // Nexus answers again: first who the person is now (a sign-in can have ended meanwhile), then every open page reads again, as
+  // when the person comes back to the tab.
+  useEffect(() => {
+    watchConnection()
+    const again = () => void load().then(() => document.dispatchEvent(new Event('visibilitychange')))
+    window.addEventListener(ANSWERS_AGAIN, again)
+    return () => window.removeEventListener(ANSWERS_AGAIN, again)
+  }, [])
+
   // Enforce-only: bounce anonymous users off protected routes to login.
   useEffect(() => {
     if (!ENFORCE) return
@@ -133,13 +141,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [status, pathname, router])
 
+  const { lost } = useNexusAnswers()
   const has = (permission: string): boolean => isOwner || permissions.has(permission)
 
   // No flash of forbidden content: while resolving on a protected route in
   // enforce mode, render nothing (a splash) instead of the app chrome — except on a route that draws its frame and
   // starts its reads meanwhile (`rendersBeforeSession`); the API refuses those reads without a session either way.
   if (ENFORCE && status === 'loading' && !isPublicPath(pathname) && !rendersBeforeSession(pathname)) {
-    return <div aria-busy="true" style={{ minHeight: '100vh' }} />
+    return lost ? <NoAnswer /> : <div aria-busy="true" style={{ minHeight: '100vh' }} />
   }
 
   return (

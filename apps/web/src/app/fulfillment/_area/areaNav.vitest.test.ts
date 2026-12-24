@@ -143,7 +143,7 @@ describe('outbound navigation — crumbs and titles', () => {
   it('the pack station ends on Pack (a link) and its parcel', () => {
     const crumbs = model.outboundCrumbTrail(`${O}/pack/s1`)
     expect(crumbs.map(c => [c.label, c.href, c.current])).toEqual([
-      ['Fulfillment', '/fulfillment', false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
+      ['Fulfillment', undefined, false], ['Outbound', O, false], ['Pack', `${O}/pack`, false], ['Parcel', `${O}/pack/s1`, true],
     ])
   })
 

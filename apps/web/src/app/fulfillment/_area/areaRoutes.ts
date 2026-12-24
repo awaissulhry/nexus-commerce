@@ -122,7 +122,8 @@ export interface AreaLocation<R extends AreaRoute = AreaRoute> {
 
 export interface AreaCrumb {
   label: string
-  href: string
+  /** Absent: words, no link. */
+  href?: string
   /** This crumb is the page shown (aria-current). */
   current: boolean
 }
@@ -254,7 +255,8 @@ function buildTable<Id extends string, Group extends string, Count extends strin
       const path = areaPath(address)
       const at = location(address)
       const trail: AreaCrumb[] = [
-        { label: 'Fulfillment', href: '/fulfillment', current: false },
+        // Words, no link: "Fulfillment" is no page of its own any more (its tiles only repeated the menu; `/fulfillment` leads to Today).
+        { label: 'Fulfillment', current: false },
         { label: def.title, href: def.root, current: path === def.root },
       ]
       if (!at || isHome(at.route) || !at.route.live) return trail

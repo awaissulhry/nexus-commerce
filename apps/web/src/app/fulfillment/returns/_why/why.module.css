@@ -36,7 +36,7 @@
 .cell[data-tone='none'], .key[data-tone='none'] { background: transparent; color: var(--nds-text-2); box-shadow: inset 0 0 0 1px var(--nds-border-subtle); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-12); min-block-size: 44px; padding: var(--nds-space-6) var(--nds-space-14); border-top: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
 .foot b { color: var(--nds-text); }
-.foot > button:last-child { margin-inline-start: auto; }
+.foot:not([data-legend]) > span:first-child { flex: 1 1 200px; }
 .leg { display: inline-flex; align-items: center; gap: var(--nds-space-5); }
 .key { display: inline-block; inline-size: 12px; block-size: 12px; border-radius: var(--nds-radius-xs); }
 .line { display: grid; align-items: center; gap: var(--nds-space-10); min-block-size: 50px; padding: var(--nds-space-6) var(--nds-space-14); }

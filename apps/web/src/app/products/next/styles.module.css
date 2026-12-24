@@ -19,6 +19,8 @@
 .tall { --product-name-lines: 2; }
 /* The name of the own view on its button. */
 .viewName { max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1599px) { .viewName { max-width: 96px; } }
+@media (min-width: 1280px) and (max-width: 1439px) { .viewName { max-width: 56px; } }
 .bandMeta { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); white-space: nowrap; }
 .bandSku { font-family: var(--nds-font-mono, ui-monospace, monospace); }
 /* Ticked rows: the same bar, on the colour of a ticked row, so it cannot be missed. */

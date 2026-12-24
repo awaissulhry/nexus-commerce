@@ -1,10 +1,11 @@
 /**
  * ISR v2 ST-15 — every route the Push health and Drift tabs call (route strings live only in `*Api.ts`).
  *
- * The routes are the old pages' (control tower, channel drift, pool drift): none is keyed by the API (no COMMAND_SCOPES
- * entry), so the writes go out as the old pages sent them. Reads that `usePolledList` takes are `/api/…` paths.
+ * The routes are the old pages' (control tower, channel drift, pool drift). Push now is keyed (`listings-bulk`: one press, one
+ * job); the others are not, so those writes go out as the old pages sent them. Reads that `usePolledList` takes are `/api/…` paths.
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { CommandKey, sendCommand } from '@/lib/command-key'
 import type { ControlTowerPage, DeltaAnswer } from './syncPushModel'
 import type { DriftStatus } from './syncParams'
 import type { PushNowJob, PushNowPlan } from './pushNowModel'
@@ -81,8 +82,11 @@ const answerOf = <T,>(a: WriteAnswer): T => {
 const PUSH_NOW = '/api/listings/bulk-action'
 /** Push now, asked first: which listing sends which stock number, and why the others do not. Changes nothing (1 000 at most). */
 export const readPushNow = async (listingIds: readonly string[]) => answerOf<PushNowPlan>(await send('POST', PUSH_NOW, { action: 'resync', listingIds, dryRun: true }))
-/** Push now: queues the stock number of each listing that may send, in the background. Answers the job's id. */
-export const postPushNow = async (listingIds: readonly string[]) => answerOf<{ jobId: string }>(await send('POST', PUSH_NOW, { action: 'resync', listingIds })).jobId
+/** Push now: queues the stock number of each listing that may send, in the background. Answers the job's id. One press, one job. */
+export async function postPushNow(listingIds: readonly string[]): Promise<string> {
+  const { response, body } = await sendCommand<Record<string, unknown>>(new CommandKey(), `${API}${PUSH_NOW}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resync', listingIds }) })
+  return answerOf<{ jobId: string }>({ status: response.status, body }).jobId
+}
 /** How far a push is: the queued ones counted, each other one named with its reason. */
 export async function readPushNowJob(jobId: string): Promise<PushNowJob> {
   const res = await fetch(`${API}${PUSH_NOW}/${encodeURIComponent(jobId)}`, { credentials: 'include', cache: 'no-store' })

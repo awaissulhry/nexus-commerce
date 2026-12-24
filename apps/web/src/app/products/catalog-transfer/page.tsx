@@ -12,6 +12,8 @@ import { WorkbookTemplate, type WorkbookSetup } from './WorkbookTemplate'
 import { defaultSourceMapping, type SourceInspection, type SourceMapping, type TransferJob, type TransferOptions } from './sourceMapping'
 import { transferApi } from './transferApi'
 import { useAmazonFile } from '../_transfer/useAmazonFile'
+import { EbayImportDialog } from './_ebay/EbayImportDialog'
+import { importDoneWords } from './_ebay/ebayImport'
 import { destinationMarkets } from './workbookSelection'
 import { appendConfirmations, NO_CONFIRMATIONS, type Confirmations } from './reviewConfirmations'
 import { readsFileMarket, uploadMarket } from './reviewText'
@@ -29,6 +31,8 @@ export default function CatalogTransferPage() {
   const [options, setOptions] = useState<TransferOptions | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const [tab, setTab] = useState('template'), [market, setMarket] = useState('IT'), [familyId, setFamilyId] = useState(''), [mode, setMode] = useState<TransferMode>('update')
   const [loadAttempt, setLoadAttempt] = useState(0), [downloaded, setDownloaded] = useState('')
+  /** "Import from eBay": Nexus reads the store, shows what it would do, and a person ticks. */
+  const [fromEbay, setFromEbay] = useState(false), [ebayDone, setEbayDone] = useState<{ words: string; failed: boolean } | null>(null)
   const [workbookSetup, setWorkbookSetup] = useState<WorkbookSetup>({ destinations: [], extras: [], regionalLanguages: '' })
   const [format, setFormat] = useState('catalog'), [file, setFile] = useState<File | null>(null), [url, setUrl] = useState('')
   const [source, setSource] = useState<SourceInspection | null>(null), [mapping, setMapping] = useState<SourceMapping | null>(null), [jobId, setJobId] = useState('')
@@ -97,7 +101,7 @@ export default function CatalogTransferPage() {
             <li>Use listing sheets for destination-specific values. Keep the same SKU across sheets.</li>
             <li>Leave unknown facts blank. Review formula results and paste them as values before uploading.</li>
           </ol><p>The file contains field instructions and valid values for AI-assisted filling. Creating a file does not translate content or verify product facts.</p></Disclosure>
-        </div></Card> : tab === 'import' ? <Card header={<h2>{source ? 'Map incoming columns' : 'Upload your completed file'}</h2>} description="Review exactly what will change before saving. Importing prepares your catalog; publication is a separate step."><div className={styles.stack}>
+        </div></Card> : tab === 'import' ? <><Card header={<h2>{source ? 'Map incoming columns' : 'Upload your completed file'}</h2>} description="Review exactly what will change before saving. Importing prepares your catalog; publication is a separate step."><div className={styles.stack}>
           <Field label="What should this file do?" hint="This applies to both products and listing destinations. You will review new records and changes before saving."><Listbox options={[{ value: 'update', label: 'Update existing products and listings only' }, { value: 'create', label: 'Create new products and listings only' }, { value: 'upsert', label: 'Create new records and update existing ones' }]} value={mode} onChange={v => setMode(v as TransferMode)} disabled={busy} width="100%" /></Field>
           {!source ? <>
             <Field label="File type" hint="Nexus also detects the file itself. If the file is another type, the review says so and reads it as what it is."><Listbox value={format} options={[{ value: 'catalog', label: 'Nexus workbook — columns map automatically' }, { value: 'amazon', label: 'Amazon template — columns map automatically' }, { value: 'source', label: 'Supplier or other file — choose column mappings' }]} onChange={v => { setFormat(v); setFile(null); setUrl(''); if (!market && v !== 'amazon') setMarket(options.markets.some(m => m.code === 'IT') ? 'IT' : options.markets[0]?.code ?? '') }} disabled={busy} width="100%" /></Field>
@@ -116,7 +120,13 @@ export default function CatalogTransferPage() {
             <div className={styles.actions}><Button disabled={busy} onClick={() => { setSource(null); setMapping(null) }}>Choose another source</Button><Button variant="primary" disabled={busy || !mapping.skuColumn || !mapping.bindings.length || mapping.bindings.some(b => !b.field)} onClick={preview}>{busy ? 'Preparing review…' : 'Preview mapped import'}</Button></div>
           </>}
           <p className={styles.secondary}>Omitted columns preserve data. Nexus workbook blanks follow the selected policy per language; explicit SET, CLEAR or INHERIT actions take precedence. Inventory and marketplace publication have separate workflows. Prices from an Amazon template or our eBay workbook are recorded in Nexus without being sent; prices in a Nexus workbook use the pricing workspace.</p>
-        </div></Card> : <Card header={<h2>Choose what your export contains</h2>}><div className={styles.stack}>
+        </div></Card>
+          {!source && <Card header={<h2>Or from your eBay store</h2>} description="Nexus reads the items of your store, makes the products it does not have, and fills empty facts. It shows everything first; what Nexus has stays, unless you tick it."><div className={styles.stack}>
+            {ebayDone && <Banner tone={ebayDone.failed ? 'warning' : 'success'} title={ebayDone.words} />}
+            <div><Button disabled={busy} onClick={() => { setEbayDone(null); setFromEbay(true) }}>Import from eBay…</Button></div>
+          </div></Card>}
+          {fromEbay && <EbayImportDialog onClose={() => setFromEbay(false)} onDone={(result) => { setFromEbay(false); setEbayDone({ words: importDoneWords(result), failed: result.products.some((p) => p.action === 'error') }) }} />}
+        </> : <Card header={<h2>Choose what your export contains</h2>}><div className={styles.stack}>
           <Field label="Export purpose"><Listbox options={[{ value: 'editing', label: 'Edit and re-import — exact accounts and overrides' }, { value: 'effective', label: 'Review effective listings — table data only' }, { value: 'amazon', label: 'Amazon’s own file (.xlsm) — to upload in Seller Central' }]} value={purpose} onChange={setPurpose} disabled={busy} width="100%" /></Field>
           {purpose === 'amazon' ? amazon.element : (
           <Field label="Listing marketplaces" hint="Shared translations are included in every editing export. Each listing keeps its own account, marketplace, category and version."><Listbox options={[{ value: 'all', label: 'All marketplaces for the selected products' }, { value: 'current', label: `Only ${market}` }]} value={exportMarkets} onChange={setExportMarkets} disabled={busy} width="100%" /></Field>)}

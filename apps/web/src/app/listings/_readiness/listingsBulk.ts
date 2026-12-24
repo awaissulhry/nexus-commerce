@@ -261,22 +261,6 @@ export function priceText(value: number, currency: string | null): string {
 const reachLine = (reach: ListingReach, place: string) =>
   `${plural(reach.listingIds.length, 'listing')} of ${plural(reach.products, 'product')} on ${place}.`
 
-/** The confirm before Set price: what it reaches, what it sends, and that there is no undo. */
-export function setPriceConfirm(reach: ListingReach, place: string, price: number, currency: string | null) {
-  const money = priceText(price, currency)
-  return {
-    level: 'confirm' as const,
-    title: `Set ${money} on ${plural(reach.listingIds.length, 'listing')}?`,
-    confirmLabel: `Set ${money}`,
-    consequences: [
-      reachLine(reach, place),
-      `Each listing keeps ${money} as its own price and stops following the master price.`,
-      'Nexus sends each price to its channel after a 30-second hold. A price outside a product’s floor or ceiling is refused for that listing.',
-      'There is no undo: the listings’ earlier prices are not kept. Follow master puts them back on the master price.',
-    ],
-  }
-}
-
 /** The confirm before Follow master: it clears each listing's own price, so it says there is no undo. */
 export function followMasterConfirm(reach: ListingReach, place: string) {
   return {
@@ -303,7 +287,7 @@ export interface BulkJob {
   failed: number
   /** Failures and notes, each by listing ("Not sent: …", "Quantity not changed: …" are notes). */
   errors?: Array<{ listingId?: string; reason?: string }>
-  /** The listings a follow / unfollow master changed: what its Undo puts back. */
+  /** The listings the action changed: what its Undo puts back. */
   changed?: string[]
 }
 
@@ -332,20 +316,32 @@ export function jobOutcome(action: BulkPriceAction, job: BulkJob): { tone: 'succ
   const entries = (job.errors ?? []).filter((e) => typeof e?.reason === 'string')
   const notes = entries.filter((e) => NOTE.test(e.reason ?? ''))
   const failures = entries.filter((e) => !NOTE.test(e.reason ?? ''))
+  const tone = job.failed > 0 && job.succeeded === 0 ? 'danger' : job.failed > 0 || notes.length > 0 ? 'warning' : 'success'
+  if (action === 'set-price') {
+    const set = job.changed?.length ?? job.succeeded
+    return { tone, text: [
+      set ? `Price set on ${plural(set, 'listing')}. The channels get it in about 30 seconds.` : 'No price was changed.',
+      ...(notes.length ? [`${notes.length.toLocaleString('en')} ${notes.length === 1 ? 'is' : 'are'} saved and not sent: ${notes.length === 1 ? 'this listing is paused or a draft' : 'these listings are paused or drafts'}.`] : []),
+      ...(job.failed ? [`${job.failed.toLocaleString('en')} ${job.failed === 1 ? 'keeps its price' : 'keep their price'}${failures[0]?.reason ? `: ${failures[0].reason.replace(/\.$/, '')}` : ''}.`] : []),
+    ].join(' ') }
+  }
   const parts = [`${PAST[action]} ${plural(job.succeeded, 'listing')}`]
   if (job.failed > 0) parts.push(`${job.failed.toLocaleString('en')} failed${failures[0]?.reason ? `: ${failures[0].reason}` : ''}`)
   if (notes.length > 0) parts.push(`${plural(notes.length, 'note')}: ${notes[0].reason}`)
   const sent = action !== 'unfollow-master' && job.succeeded > 0 ? ' Nexus sends the prices after a 30-second hold.' : ''
-  const tone = job.failed > 0 && job.succeeded === 0 ? 'danger' : job.failed > 0 || notes.length > 0 ? 'warning' : 'success'
   return { tone, text: `${parts.join(' · ')}.${sent}` }
 }
 
-/** The Undo of a bulk change: null when every listing is back, else what the person must know. */
-export function undoProblem(job: BulkJob | null): string | null {
+/**
+ * The Undo of a bulk change: null when every listing is back, a sentence when it is not known, `said` when it ended and some
+ * stay as they are (a job goes back only once: nothing to try again).
+ */
+export function undoProblem(job: BulkJob | null): string | null | { said: string } {
   if (!job || !jobFinished(job)) return 'No answer yet. Look at the listings in a minute.'
   if (job.failed === 0) return null
-  const why = job.errors?.find((e) => e.reason && !NOTE.test(e.reason))?.reason
-  return `${job.failed} of ${plural(job.total, 'listing')} ${job.failed === 1 ? 'is' : 'are'} not back${why ? `: ${why}` : ''}.`
+  const why = (job.errors ?? []).flatMap((e) => (e.reason && !NOTE.test(e.reason) ? [e.reason.replace(/\.$/, '')] : []))
+  const more = why.length > 2 ? ` And ${why.length - 2} more.` : ''
+  return { said: `${job.succeeded ? `${job.succeeded} of ${job.total} ${job.succeeded === 1 ? 'is' : 'are'} back` : 'Nothing went back'}. ${job.failed} ${job.failed === 1 ? 'stays as it is' : 'stay as they are'}${why.length ? `: ${why.slice(0, 2).join('. ')}` : ''}.${more}` }
 }
 
 /** The bar stopped watching a job that is still running. */

@@ -6,6 +6,7 @@
  * A value that could not be read says so; it is never shown as a blank that looks like "no change".
  */
 import type { LiveRead, LiveReadError, LiveValue } from '@nexus/shared/live-read'
+import { buyerWords, isCode, isWholePage, plainWords } from './buyerWords'
 
 export function formatLiveValue(value: LiveValue): string {
   if (value.state === 'absent') return 'Not on the channel'
@@ -81,7 +82,11 @@ export interface LiveContentRow {
   nexus: string | null
   /** same / differs: compared with the sheet · not-compared: the sheet holds no field under this key · absent / unread: see `live`. */
   state: 'same' | 'differs' | 'not-compared' | 'absent' | 'unread'
+  /** The HTML of both sides, when one of them is HTML: `live` and `nexus` are then the words a buyer reads. */
+  code?: { live: string | null; nexus: string | null }
+  note?: string
 }
+export const IN_A_THEME = 'On eBay this text stands in your page theme. It cannot be taken over from there.'
 
 /** A field id as the publish review writes it: `aspect:<key>`, Amazon `<root>:["<marketplaceId>","<language>"]`, or a plain key. */
 function parseField(field: string): { root: string; language: string | null; aspect: boolean } {
@@ -149,7 +154,12 @@ function sameValue(field: string, live: unknown, mine: unknown, etsy: boolean): 
   if (etsy && field === 'description') return plainText(live) === plainText(mine)
   // Amazon's search keywords are one line of words; the sheet keeps them as a list.
   if (parseField(field).root === 'generic_keyword') return words(live) === words(mine)
-  return text(live).trim() === text(mine).trim()
+  const a = text(live), b = text(mine)
+  if (a.trim() === b.trim()) return true
+  if (!isCode(a) && !isCode(b)) return false
+  // HTML: the words count, not their code. Inside a page theme our own text stands as one piece.
+  const theirs = plainWords(a), ours = plainWords(b)
+  return theirs === ours || (isWholePage(a) && !!ours && ` ${theirs} `.includes(` ${ours} `))
 }
 
 /** How a value is shown: a list of picture links as a count, since the drawer has no room for URLs (the comparison still uses every link). */
@@ -165,8 +175,11 @@ export function contentRows(live: LiveRead, nexus: Record<string, unknown>, labe
     const mine = sheetValue(field, nexus, etsy)
     const state: LiveContentRow['state'] = value.state === 'unread' ? 'unread' : value.state === 'absent' ? 'absent'
       : mine === undefined || (etsy && ETSY_NOT_COMPARED.has(field)) ? 'not-compared' : sameValue(field, value.value, mine, etsy) ? 'same' : 'differs'
-    return { field, label: fieldLabel(field, nexus, labels), live: value.state === 'value' ? shown(field, value.value) : value.state === 'unread' && said.has(value.reason) ? 'Not read' : formatLiveValue(value),
-      nexus: mine === undefined ? null : shown(field, mine), state }
+    const theirs = value.state === 'value' ? shown(field, value.value) : value.state === 'unread' && said.has(value.reason) ? 'Not read' : formatLiveValue(value), ours = mine === undefined ? null : shown(field, mine)
+    const row: LiveContentRow = { field, label: fieldLabel(field, nexus, labels), live: theirs, nexus: ours, state }
+    if (!isCode(theirs) && !isCode(ours)) return row
+    return { ...row, live: isCode(theirs) ? buyerWords(theirs) : theirs, nexus: ours !== null && isCode(ours) ? buyerWords(ours) : ours, code: { live: value.state === 'value' ? theirs : null, nexus: ours },
+      ...(value.state === 'value' && isWholePage(theirs) ? { note: IN_A_THEME } : {}) }
   })
 }
 
@@ -198,6 +211,8 @@ export function takeCells(live: LiveRead, field: string, nexus: Record<string, u
   if (value?.state !== 'value' || field === 'pictures' || (etsy && ETSY_NOT_COMPARED.has(field))) return []
   const plain = plainValue(value.value), root = parseField(field).root, key = sheetKey(field, nexus, etsy)
   if (plain === undefined || key === 'imageUrls') return []
+  // A whole page is the theme around the text: in the sheet it would get the theme a second time at the next Publish.
+  if (typeof plain === 'string' && isWholePage(plain)) return []
   if (key === undefined) {
     if (root !== 'bullet_point') return []
     const slots = Object.keys(nexus).filter(k => BULLET.test(k)).sort((a, b) => Number(BULLET.exec(a)![1]) - Number(BULLET.exec(b)![1])), list = Array.isArray(plain) ? plain : [String(plain)]

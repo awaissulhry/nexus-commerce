@@ -129,3 +129,5 @@
   .hit { grid-template-columns: 48px minmax(0, 1fr); }
   .hit > :last-child { grid-column: 1 / -1; justify-content: center; }
 }
+/* The camera takes no room while it is closed and has nothing to say. */
+.page > .camera { display: contents; }

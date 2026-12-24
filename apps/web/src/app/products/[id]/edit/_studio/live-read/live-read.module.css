@@ -10,3 +10,8 @@
 .names { display: block; color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 /* Grid cells are one line by default; a long channel value wraps inside its column instead of widening the grid. */
 .wrap { white-space: normal; overflow-wrap: anywhere; }
+/* A description: its lines as a buyer reads them. It scrolls in its own cell, so the other fields stay in sight. */
+.text { display: block; max-block-size: 260px; overflow-y: auto; white-space: pre-line; overflow-wrap: anywhere; line-height: 1.45; }
+.text[data-code] { white-space: pre-wrap; font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.text:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: 2px; border-radius: var(--nds-radius-xs); }
+.codeButton.codeButton { align-self: flex-start; color: var(--nds-primary); }

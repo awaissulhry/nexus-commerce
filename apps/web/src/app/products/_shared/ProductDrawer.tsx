@@ -61,6 +61,7 @@ import { Listbox } from '@/design-system/components/Listbox'
 import { useSearchParams } from 'next/navigation'
 import { useRouter, usePathname } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
+import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { sharedContentAddress } from '@nexus/shared/content-language'
 import { cn } from '@/lib/utils'
@@ -1461,7 +1462,7 @@ function ListingsTab({
     setSnapping(listingId)
     setSnapError(null)
     try {
-      const res = await fetch(`${getBackendUrl()}/api/listings/bulk-action`, {
+      const { response: res, body } = await sendCommand<{ error?: string }>(commandKeyFor(`follow-master:${listingId}`), `${getBackendUrl()}/api/listings/bulk-action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1469,10 +1470,7 @@ function ListingsTab({
           listingIds: [listingId],
         }),
       })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
+      if (!res.ok) throw new Error(body?.error ?? `HTTP ${res.status}`)
       emitInvalidation({
         type: 'listing.updated',
         id: listingId,

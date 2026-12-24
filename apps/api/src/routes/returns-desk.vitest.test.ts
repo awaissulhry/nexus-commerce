@@ -445,6 +445,23 @@ describe('claims, rules, reasons, several at once', () => {
     await post('/bulk/pay', { items: [...items, { id: c.id, expect: 10000 }] }, 'bulk-key')
     expect(ebay.sent).toHaveLength(2)
   })
+  it('🔴 a yes to many counts only where Nexus tells the channel: the others stay in Answer with their clock', async () => {
+    const asks = { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null }
+    const amazon = await jacketReturn('AMAZON', { ...asks, channelReturnId: 'bulk-a' }, { fulfillmentMethod: 'MFN' }), ebayOne = await jacketReturn('EBAY', { ...asks, channelReturnId: 'bulk-e' })
+    const items = [{ id: amazon.id }, { id: ebayOne.id }]
+    const lines = async () => (await get<{ lines: Array<{ held: string | null }> }>(`/bulk?act=approve&ids=${amazon.id},${ebayOne.id}`)).lines.map((l) => l.held)
+    expect(await lines()).toEqual([expect.stringContaining('Seller Central'), expect.stringContaining('may not talk to eBay')])
+    expect((await post('/bulk/approve', { items })).body).toMatchObject({ ok: 0, results: [{ ok: false, code: 'HELD' }, { ok: false, code: 'HELD' }] })
+    expect((await shop.row(amazon.id)).status).toBe('REQUESTED')
+    process.env.NEXUS_ENABLE_EBAY_RETURN_ACTIONS = 'true'
+    try {
+      expect(await lines()).toEqual([expect.stringContaining('Seller Central'), null])
+      const byHand = await jacketReturn('EBAY', asks)
+      expect((await get<{ lines: Array<{ held: string | null; says: string | null }> }>(`/bulk?act=approve&ids=${byHand.id}`)).lines).toMatchObject([{ held: null, says: expect.stringContaining('Only noted here') }])
+      expect((await post('/bulk/approve', { items })).body).toMatchObject({ ok: 1, results: [{ ok: false }, { ok: true, words: 'Agreed.' }] })
+      expect([(await shop.row(amazon.id)).status, (await shop.row(ebayOne.id)).status]).toEqual(['REQUESTED', 'AUTHORIZED'])
+    } finally { delete process.env.NEXUS_ENABLE_EBAY_RETURN_ACTIONS }
+  })
   it('closed without money leaves To do, and can be opened again; notes and history have names', async () => {
     const { id } = await jacketReturn('SHOPIFY', { status: 'AUTHORIZED', receivedAt: null })
     expect(await post(`/${id}/close`, {}, null)).toMatchObject({ status: 400 })

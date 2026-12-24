@@ -13,7 +13,7 @@
  *                                                today, so these stay "Not connected yet" — never sample numbers)
  *   GET /api/stock/sync-status                   the 15-min FBA read: configured, switched on, the last change it read
  *
- *   parseFbaParams / serializeFbaParams   ?view=sku|centres|aged|unfulfillable|recon ?q= ?market= ?onTheWay=1 ?page=
+ *   parseFbaParams / serializeFbaParams   ?view=sku|centres|aged|unfulfillable|recon ?q= ?market= ?onTheWay=1 ?none=1 ?page=
  *                                         ?pageSize= (defaults left out; the product window's keys kept)
  */
 import { marketplaceCode } from '@/lib/marketplace-code'
@@ -34,11 +34,13 @@ export interface FbaParams {
   /** Brands picked (NO_BRAND = products with none); [] = every brand. */
   brand: string[]
   onTheWay: boolean
+  /** Only what Amazon has none left of: in the picked markets, else in all of them together. */
+  none: boolean
   page: number
   pageSize: number
 }
 
-export const DEFAULT_FBA_PARAMS: FbaParams = { view: 'sku', q: '', market: [], brand: [], onTheWay: false, page: 1, pageSize: DEFAULT_FBA_PAGE_SIZE }
+export const DEFAULT_FBA_PARAMS: FbaParams = { view: 'sku', q: '', market: [], brand: [], onTheWay: false, none: false, page: 1, pageSize: DEFAULT_FBA_PAGE_SIZE }
 
 type SearchInput = string | URLSearchParams
 const toParams = (s: SearchInput) => (typeof s === 'string' ? new URLSearchParams(s.replace(/^\?/, '')) : new URLSearchParams(s))
@@ -58,12 +60,13 @@ export function parseFbaParams(search: SearchInput): FbaParams {
     market: [...new Set(list(p.get('market')).map((m) => m.toUpperCase()))],
     brand: [...new Set(list(p.get('brand')))],
     onTheWay: p.get('onTheWay') === '1',
+    none: p.get('none') === '1',
     page: positive(p.get('page'), 1),
     pageSize: (FBA_PAGE_SIZES as readonly number[]).includes(pageSize) ? pageSize : DEFAULT_FBA_PAGE_SIZE,
   }
 }
 
-const OWN_KEYS = ['view', 'q', 'market', 'brand', 'onTheWay', 'page', 'pageSize'] as const
+const OWN_KEYS = ['view', 'q', 'market', 'brand', 'onTheWay', 'none', 'page', 'pageSize'] as const
 
 export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string {
   const p = toParams(keep)
@@ -73,17 +76,18 @@ export function serializeFbaParams(s: FbaParams, keep: SearchInput = ''): string
   if (s.market.length) p.set('market', s.market.join(','))
   if (s.brand.length) p.set('brand', s.brand.join(','))
   if (s.onTheWay) p.set('onTheWay', '1')
+  if (s.none) p.set('none', '1')
   if (s.page > 1) p.set('page', String(s.page))
   if (s.pageSize !== DEFAULT_FBA_PAGE_SIZE) p.set('pageSize', String(s.pageSize))
   return p.toString()
 }
 
 export function fbaFiltersOn(s: FbaParams): number {
-  return [s.q, s.market.length, s.brand.length, s.onTheWay].filter(Boolean).length
+  return [s.q, s.market.length, s.brand.length, s.onTheWay, s.none].filter(Boolean).length
 }
 
 export function clearedFba(s: FbaParams): FbaParams {
-  return { ...s, q: '', market: [], brand: [], onTheWay: false, page: 1 }
+  return { ...s, q: '', market: [], brand: [], onTheWay: false, none: false, page: 1 }
 }
 
 /* ── The reads ───────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -297,13 +301,14 @@ export function fbaBrandOptions(rows: readonly FbaRow[]): Array<{ value: string;
 }
 
 /** The rows the search and chips keep. Market: a level at one of the markets. Brand: one of the picked. On the way: something on the way. */
-export function filterFbaRows(rows: readonly FbaRow[], s: Pick<FbaParams, 'q' | 'market' | 'onTheWay'> & { brand?: readonly string[] }): FbaRow[] {
+export function filterFbaRows(rows: readonly FbaRow[], s: Pick<FbaParams, 'q' | 'market' | 'onTheWay'> & { brand?: readonly string[]; none?: boolean }): FbaRow[] {
   const q = s.q.toLowerCase()
   return rows.filter((r) => {
     if (q && !r.sku.toLowerCase().includes(q) && !(r.asin ?? '').toLowerCase().includes(q) && !r.title.toLowerCase().includes(q)) return false
     if (s.market.length && !s.market.some((m) => r.cells[m])) return false
     if (s.brand?.length && !s.brand.includes(brandKey(r))) return false
     if (s.onTheWay && r.onTheWay <= 0) return false
+    if (s.none && (s.market.length ? s.market.reduce((sum, code) => sum + (r.cells[code]?.available ?? 0), 0) : r.allFba) > 0) return false
     return true
   })
 }

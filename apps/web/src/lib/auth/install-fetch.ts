@@ -10,6 +10,7 @@
  *   • add the x-nexus-csrf header on mutating methods (double-submit).
  * Non-API requests pass through untouched. Idempotent + client-only.
  * EventSource and XMLHttpRequest get the same rule below (streams; uploads).
+ * Each answer of the API, or its silence, is told to `nexus-answers.ts`: the page says it when Nexus does not answer.
  *
  * Under Option A (custom same-site domain) the credentials part becomes
  * unnecessary, but keeping it is harmless.
@@ -17,6 +18,8 @@
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { getCsrfToken } from './csrf-store'
+import { nexusAnswers } from './nexus-answers'
+import { answerKind } from './session-read'
 import { browserWorkspaceId, WORKSPACES_ENABLED } from '../workspaces/paths'
 
 let installed = false
@@ -40,8 +43,10 @@ export function installAuthFetch(): void {
 
   const original = window.fetch.bind(window)
   let apiOrigin: string
+  let apiCalls: string
   try {
     apiOrigin = new URL(getBackendUrl()).origin
+    apiCalls = `${new URL(getBackendUrl()).href.replace(/\/$/, '')}/api/`
   } catch {
     return // can't determine API origin — leave fetch untouched
   }
@@ -58,7 +63,10 @@ export function installAuthFetch(): void {
         const method = opts.method ?? (input instanceof Request ? input.method : 'GET')
         for (const [name, value] of apiHeaders(method)) if (!headers.has(name)) headers.set(name, value)
         opts.headers = headers
-        return original(input, opts)
+        const answer = original(input, opts)
+        // Only the API's own calls: with business profiles on, the pages of the web itself have the same origin.
+        if (resolved.href.startsWith(apiCalls)) answer.then((response) => nexusAnswers.note(answerKind(response)), (error: unknown) => { if ((error as { name?: string } | null)?.name !== 'AbortError') nexusAnswers.note('doubt') })
+        return answer
       }
     } catch {
       /* fall through to the untouched call */

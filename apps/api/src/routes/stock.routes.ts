@@ -2511,7 +2511,7 @@ const stockRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── POST /api/stock/pause ───────────────────────────────────────
-  // The FBA page's "Pause Listings" (/products/fba): every own WAREHOUSE level of the chosen products (and their whole
+  // Stock › "Pause selling": every own WAREHOUSE level of the chosen products (and their whole
   // family) drops to its reserved count, one audited movement each, cascaded to the listings that follow stock
   // (pauseOwnStock). Amazon FBA and Shopify locations are never written. Body: { productIds: string[] }. The answer
   // says exactly what ran (paused / skipped / failed levels); only a malformed or too-large request is a 400.

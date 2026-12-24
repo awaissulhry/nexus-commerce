@@ -156,7 +156,7 @@ describe('Change history and Undo', () => {
     await scoped(() => savePrices([{ listingId: later, priceCents: 9900 }], { by: 'person-2' }))
 
     const row = (await only('prices')).find((r: any) => r.title === '3 prices at once')
-    expect(row).toMatchObject({ kind: 'prices', detail: 'eBay Italy', who: { name: 'Anna' }, changes: [{ label: 'Price', from: null, to: '95.00', currency: 'EUR' }], undo: { can: true, asks: true } })
+    expect(row).toMatchObject({ kind: 'prices', detail: 'eBay Italy', who: { name: 'Anna' }, changes: [{ label: 'Price', from: '€90.00–€100.00', to: '95.00', currency: 'EUR' }], undo: { can: true, asks: true } })
     expect((await only('prices')).filter((r: any) => / at once$/.test(r.title))).toHaveLength(1)
     const all = (await call('GET', '/change-history')).body
     expect(all.counts.all).toBe(all.rows.length)

@@ -210,7 +210,8 @@ export function ScanStation() {
             {today.data ? <StageBar label="Today" title="Today" size="sm" percent={false} summary={<><b>{today.data.checked}</b> of {today.data.checked + today.data.waiting} checked{today.data.secondsEach !== null && <> · about <b>{today.data.secondsEach} s</b> each</>}</>} segments={[{ id: 'd', label: 'Checked', value: today.data.checked, tone: 'good' }, { id: 'w', label: 'Here, not checked', value: today.data.waiting, tone: 'warn' }]} /> : <Skeleton height={40} radius={10} />}
           </div>
         </div>
-        {cam && <CameraScan open onOpenChange={setCam} trigger="none" stayOpen scanner={camera} hint={null} onScan={scan} />}
+        {/* Always there: when the camera cannot start, the part closes itself and says why. */}
+        <CameraScan open={cam} onOpenChange={(open) => { setCam(open); if (!open) focus() }} trigger="none" stayOpen scanner={camera} hint={null} className={s.camera} onScan={scan} />
         {problem && <div role="alert"><Banner tone="danger" title={problem.title} action={<Button size="sm" onClick={() => { setProblem(null); focus() }}>OK</Button>}>{problem.words}</Banner></div>}
         {today.error && !today.data && !table && <Banner tone="danger" title="The station could not be read" action={<Button size="sm" onClick={today.again}>Try again</Button>}>{today.error}</Banner>}
         {!has('returns.process') && <Banner tone="info" title="You can look, not check">Ask an owner for the right to work on returns.</Banner>}

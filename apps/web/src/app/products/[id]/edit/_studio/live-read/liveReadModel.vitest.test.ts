@@ -67,7 +67,7 @@ describe('contentRows', () => {
     } }), { title: 'Giacca Racing', description: '<p>Vecchia</p>' })
     expect(rows).toEqual([
       { field: 'aspect:Marca', label: 'Marca', live: 'Xavia', nexus: null, state: 'not-compared' },
-      { field: 'description', label: 'Description', live: '<p>Nuova</p>', nexus: '<p>Vecchia</p>', state: 'differs' },
+      { field: 'description', label: 'Description', live: 'Nuova', nexus: 'Vecchia', state: 'differs', code: { live: '<p>Nuova</p>', nexus: '<p>Vecchia</p>' } },
       { field: 'item_name:["MKT-IT","it_IT"]', label: 'Item name', live: 'Could not read: throttled', nexus: null, state: 'unread' },
       { field: 'pictures', label: 'Pictures', live: 'Not on the channel', nexus: null, state: 'absent' },
       { field: 'title', label: 'Title', live: 'Giacca Racing', nexus: 'Giacca Racing', state: 'same' },

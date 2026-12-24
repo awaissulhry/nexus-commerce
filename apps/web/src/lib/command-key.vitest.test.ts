@@ -406,6 +406,8 @@ describe('the API’s command receipts', () => {
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
+      // Listings, many at once: Set price, Follow master, Stop following master and Undo (listingCommand), Push now, the drawer's Snap to master.
+      '/api/listings/bulk-action',
       // Messages — Send and "Send again" in a chat (messages/_lib/useChatBox.ts, messages/_chats/Conversation.tsx: one key per
       // chat, one per message); an automatic draft sent from the Automatic page comes with that page.
       '/api/messages/automation/runs/:id/send',

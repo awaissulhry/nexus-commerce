@@ -6,10 +6,13 @@
  *
  * It stands outside the page's own scroll. On the pages that bring their own rail (`overShell`) the page measures its
  * height from `--nds-chrome-top`; the bar adds its own height there while it shows, so no page loses its last rows.
+ *
+ * While Nexus itself does not answer, the calm line about that stands in its place (`NoAnswerBar`).
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { LogIn, TriangleAlert } from 'lucide-react'
+import { NoAnswerBar, useNoAnswerShown } from '@/components/no-answer/NoAnswerBar'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -55,7 +58,8 @@ function useSignInState(): SignInState | null {
 
 export function SignInBar({ overShell = false }: { overShell?: boolean }) {
   const words = signInWords(useSignInState(), new Date())
-  const shown = words !== null
+  const silent = useNoAnswerShown()
+  const shown = words !== null || silent
   // A message of the browser too, once for each ending, when somebody chose it (Settings › My account). It comes also in quiet hours.
   const title = words?.title ?? null, effect = words?.effect ?? ''
   useEffect(() => {
@@ -73,8 +77,9 @@ export function SignInBar({ overShell = false }: { overShell?: boolean }) {
     const watch = new ResizeObserver(measure)
     watch.observe(bar)
     return () => { watch.disconnect(); host.style.removeProperty('--nds-chrome-top') }
-  }, [overShell, shown])
+  }, [overShell, shown, silent])
 
+  if (silent) return <NoAnswerBar ref={ref} />
   if (!words) return null
   return (
     <div ref={ref} className={s.bar} role="alert" data-print-hide>

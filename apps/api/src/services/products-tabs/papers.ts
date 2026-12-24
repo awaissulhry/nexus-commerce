@@ -13,6 +13,7 @@ import { languageName } from '../content/content-ai.js'
 import { sendEmail } from '../email/transport.js'
 import { fileStoreProblem, getFile, putFile, removeFiles } from '../messages/file-store.js'
 import type { Actor } from '../pim/family-moves.service.js'
+import { buyerFileProblem, buyerLinks, buyerPapers, type BuyerPaper } from './buyer-paper.js'
 import { saveEdits } from './save-edits.js'
 import { nothingRead, readPaper, type PaperFacts } from './paper-read.js'
 import { daysTo, fullDay, isProtective, isTestPaper, KIND_NAME, newest, openRows, paperRows, WARN_DAYS, type PaperRow } from './papers-need.js'
@@ -35,6 +36,8 @@ export interface PapersPage {
   warn: { days: number; mail: boolean; people: Array<{ id: string; name: string; on: boolean }> }
   /** Why no file can be kept on this server; null = files are kept. */
   noFiles: string | null
+  /** The paper for the buyer: one link for each language, for the whole business; and why no file can be taken for it. */
+  buyer: { papers: BuyerPaper[]; noFiles: string | null }
 }
 const iso = (d: Date | null) => d?.toISOString().slice(0, 10) ?? null
 const idsOf = (u: Unit) => [...new Set([u.id, ...u.sizes.map((s) => s.id)])]
@@ -64,7 +67,7 @@ export async function needOf(unit: Unit) {
   const at = new Set([...unit.listings, ...unit.sizes.flatMap((s) => s.listings)].filter((l) => l.live).map((l) => `${l.channel}:${l.market}`)), seen = new Map<string, { code: string; name: string; market: string }>()
   for (const spot of spots) if (at.has(spot.key) && !['SHOPIFY', 'ETSY'].includes(spot.channel)) { const code = spot.languages[0]; if (code && !seen.has(code)) seen.set(code, { code, name: languageName(code), market: spot.market }) }
   const colours = coloursOf(unit).map((c) => c.name).filter((n): n is string => !!n), warnDays = brand?.paperWarnDays ?? WARN_DAYS
-  const input = { product, type: unit.type, certificates, colours, warnDays, now: new Date(), leather: hasLeather(product.categoryAttributes), buyerLanguages: [...seen.values()], manuals: Object.entries((brand?.userManualUrls ?? {}) as Record<string, unknown>).filter(([, v]) => !!v).map(([k]) => k), person: { name: brand?.companyName?.trim() || null, town: townOf(brand?.addressLines ?? []) }, toUk: spots.some((s) => s.market === 'UK' || s.market === 'GB') }
+  const input = { product, type: unit.type, certificates, colours, warnDays, now: new Date(), leather: hasLeather(product.categoryAttributes), buyerLanguages: [...seen.values()], manuals: Object.keys(buyerLinks(brand?.userManualUrls)), person: { name: brand?.companyName?.trim() || null, town: townOf(brand?.addressLines ?? []) }, toUk: spots.some((s) => s.market === 'UK' || s.market === 'GB') }
   return { root, product, certificates, brand, colours, input }
 }
 
@@ -88,7 +91,7 @@ export async function papersPage(id: string): Promise<PapersPage> {
   return {
     id: unit.id, name: unit.name.trim(), rows, open: openRows(rows), papers: need.certificates.map((c) => view(c, sameKey(c))), colours: need.colours, sizes: [...new Set(unit.sizes.map((s) => sizeWord(s.size)))], hsCode: need.product.hsCode,
     others: units.filter((u) => u.id !== unit.id && u.name.trim()).map((u) => ({ id: u.id, name: u.name.trim(), sku: u.sku, same: !!unit.type && u.type === unit.type && firstWord(u.name) === firstWord(unit.name), hasPaper: (byUnit.get(u.id) ?? []).some(isTestPaper) })).sort((a, b) => Number(b.same) - Number(a.same) || Number(a.hasPaper) - Number(b.hasPaper) || a.name.localeCompare(b.name)),
-    all: { ending, endingBefore: fullDay(before), without }, warn: { days: need.input.warnDays, mail: need.brand?.paperWarnMail ?? true, people: people.map((p) => ({ id: p.id, name: p.name, on: chosen.size ? chosen.has(p.id) : p.owner })) }, noFiles: fileStoreProblem(),
+    all: { ending, endingBefore: fullDay(before), without }, warn: { days: need.input.warnDays, mail: need.brand?.paperWarnMail ?? true, people: people.map((p) => ({ id: p.id, name: p.name, on: chosen.size ? chosen.has(p.id) : p.owner })) }, noFiles: fileStoreProblem(), buyer: { papers: buyerPapers(need.brand?.userManualUrls, need.input.buyerLanguages), noFiles: buyerFileProblem() },
   }
 }
 async function team(): Promise<Array<{ id: string; name: string; email: string; owner: boolean }>> {

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { ANSWERS_AGAIN } from '@/lib/auth/nexus-answers'
 import { getBackendUrl } from '@/lib/backend-url'
 import { usePathname } from 'next/navigation'
 import { WORKSPACES_ENABLED, workspaceFromPath } from '@/lib/workspaces/paths'
@@ -56,6 +57,14 @@ export function ProfileScopeProvider({ children }: { children: ReactNode }) {
     finally { if (requestId === generation.current) setLoaded(true) }
   }, [status, user?.id, id])
   useEffect(() => { void refresh(); return () => { generation.current++ } }, [refresh])
+  // The businesses could not be read while Nexus did not answer: read them when it does.
+  const failed = error !== null
+  useEffect(() => {
+    if (!failed) return
+    const again = () => void refresh()
+    window.addEventListener(ANSWERS_AGAIN, again)
+    return () => window.removeEventListener(ANSWERS_AGAIN, again)
+  }, [failed, refresh])
   const activeProfile = selectedProfile?.id === id ? selectedProfile : profiles.find(profile => profile.id === id) ?? null
   const value = useMemo(() => ({ profiles, activeProfile, loaded, error, hasMore, refresh, has }), [profiles, activeProfile, loaded, error, hasMore, refresh, has])
   return <Context.Provider value={value}>{children}</Context.Provider>

@@ -119,6 +119,9 @@
 .note { margin: 0; padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-lg); background: var(--nds-warning-soft); color: var(--nds-warning-text); }
 .other { inline-size: 210px; }
 .label { display: block; margin-block-end: var(--nds-space-6); color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+/* The paper for the buyer: a line for each language, then the form. */
+.buyerDo { display: flex; align-items: center; gap: var(--nds-space-8); }
+.buyerForm { padding: var(--nds-space-14) var(--nds-space-16); }
 /* A long name on a phone leaves the closing cross its 44 px at the top right. */
 @media (max-width: 760px) { .windowTitle { display: block; max-inline-size: calc(100vw - 88px); } }
 /* The eBay item: three repairs, each verb with one line beside it. */

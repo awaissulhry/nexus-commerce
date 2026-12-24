@@ -14,6 +14,7 @@ import { failureWords, saveFile, UNREACHABLE } from '../../insights/_lib/api'
 import { read, send } from '../../products/_tabs/api'
 import { plural } from '../../products/_tabs/places'
 import { useSay } from '../../products/_tabs/useUndoBar'
+import { BuyerPaper } from './BuyerPaper'
 import { askOf, emptyForm, formOf, heldWords, kindName, kindOf, KINDS, LEVELS, RULES, someNames, withFacts, type Form, type PaperFacts, type PaperFile, type PapersPage, type PaperUndo } from './papersModel'
 import s from './listings.module.css'
 
@@ -28,6 +29,8 @@ export function Papers({ id, held, onGo, onChanged }: { id: string; held: string
   const [page, setPage] = useState<PapersPage | null>(null), [problem, setProblem] = useState<string | null>(null), [at, setAt] = useState<string | null>(null), [form, setForm] = useState<Form | null>(null), [had, setHad] = useState<Form | null>(null)
   const [facts, setFacts] = useState<PaperFacts | null>(null), [note, setNote] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [more, setMore] = useState<string[]>([]), [show, setShow] = useState<'ending' | 'without' | 'warn' | 'history' | null>(null), [hs, setHs] = useState('')
   const [warn, setWarn] = useState<{ days: string; mail: boolean; people: string[] } | null>(null)
+  /** The file of "Add a paper", kept until the kind is known: a paper for the buyer goes to another place. */
+  const [taken, setTaken] = useState<File | null>(null)
   const last = useRef<string | null>(null), side = useRef<HTMLDivElement>(null)
 
   const fill = useCallback((next: Form | null, was: Form | null) => { setForm(next); setHad(was); setFacts(null); setNote(null); setMore([]) }, [])
@@ -52,7 +55,7 @@ export function Papers({ id, held, onGo, onChanged }: { id: string; held: string
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => f && { ...f, [key]: value })
   const openFile = async (href: string, name: string) => { const no = await saveFile(href, name); if (no) say.failed(no) }
   const upload = async (file: File) => {
-    setBusy('Nexus reads the PDF…'); setNote(null)
+    setTaken(file); setBusy('Nexus reads the PDF…'); setNote(null)
     try {
       const data = new FormData(); data.append('file', file)
       const res = await fetch(`${getBackendUrl()}/api/products-tabs/papers/file`, { method: 'POST', body: data }), answer = (await res.json().catch(() => null)) as { file: PaperFile; read: PaperFacts | null; noFiles: string | null } | null
@@ -85,7 +88,7 @@ export function Papers({ id, held, onGo, onChanged }: { id: string; held: string
   return (
     <div className={s.papers}>
       <div className={s.col}>
-        <Card header="Papers of this product" description="Only what a country really asks" headingLevel={3} padded={false} headerAction={<Button size={size} touch={narrow} heldReason={held ?? busy} onClick={() => { setAt(null); last.current = null; fill(emptyForm('CE', null), null); pickPdf((f) => void upload(f)) }}><Upload size={13} aria-hidden /> Add a paper</Button>}>
+        <Card header="Papers of this product" description="Only what a country really asks" headingLevel={3} padded={false} headerAction={<Button size={size} touch={narrow} heldReason={held ?? busy} onClick={() => { setAt(null); setTaken(null); last.current = null; fill(emptyForm('CE', null), null); pickPdf((f) => void upload(f)) }}><Upload size={13} aria-hidden /> Add a paper</Button>}>
           {page.rows.map((x) => (
             <Button variant="quiet" block key={x.id} className={s.paper} aria-current={x.id === at ? 'true' : undefined} onClick={() => pickRow(x.id)}>
               <span><b>{x.kind}</b><small>{x.what}</small></span>
@@ -113,7 +116,9 @@ export function Papers({ id, held, onGo, onChanged }: { id: string; held: string
         </Card>
       </div>
       <div ref={side}>
-        {form ? (
+        {form?.kind === 'MANUAL' ? (
+          <BuyerPaper key="new" buyer={page.buyer} held={held} narrow={narrow} say={say} start={taken} onKind={(k) => set('kind', k)} onChanged={() => { last.current = 'MANUAL'; void load(); onChanged() }} />
+        ) : form ? (
           <Card header={form.certId ? kindName(form.kind) : `New ${kindName(form.kind)}`} description={form.replaces && old ? `It takes the place of the one that ${old.until ? `ends on ${day(old.until)}` : 'is there now'}` : form.certId ? (old?.by ? `Put in by ${old.by}` : 'Repair a word, or put in the file') : 'Take the PDF: Nexus reads it'} headingLevel={3}>
             <div className={s.form}>
               <div className={s.span}>{file
@@ -148,7 +153,7 @@ export function Papers({ id, held, onGo, onChanged }: { id: string; held: string
         ) : row?.id === 'PERSON' ? (
           <Card header="Responsible person in the EU" description={row.what} headingLevel={3}><p className={s.quiet}>A company in the EU stands for each product. For your own brand it is you: the name and the address of your company. <Button asChild variant="link" inline><Link href="/settings/company">Open Settings, Company</Link></Button></p></Card>
         ) : row?.id === 'MANUAL' ? (
-          <Card header="Paper for the buyer" description="How to wear it and wash it, and what it protects" headingLevel={3}><p className={s.quiet}>{row.tone === 'danger' ? `${row.word}. ` : ''}Protective clothing goes out with this paper in the language of the buyer. It is one file for each language, for your whole business. Nexus has no page to put these files in yet.</p></Card>
+          <BuyerPaper key="row" buyer={page.buyer} held={held} narrow={narrow} say={say} start={null} onChanged={() => { void load(); onChanged() }} />
         ) : null}
       </div>
     </div>

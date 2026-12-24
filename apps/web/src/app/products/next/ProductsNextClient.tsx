@@ -25,7 +25,7 @@ import type { ProductRow, Tag as ProductTag } from '@/app/products/_types'
 
 import { Button, FilterChip, Input } from '@/design-system/primitives'
 import { Banner, EmptyState, Menu, ToastProvider, useNarrow, useToast } from '@/design-system/components'
-import { DetailHeader, GridToolbar, PreferencesModal, type FilterDimension, type PreferencesValue } from '@/design-system/patterns'
+import { DetailHeader, GridToolbar, PreferencesModal, type PreferencesValue } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
 import {
   VARIATION_MAPPING_LABELS,
@@ -93,7 +93,9 @@ import { SheetPage } from './_shell/SheetPage'
 import { ProductsTabs } from '../_tabs/TabsBand'
 import tabsBand from '../_tabs/band.module.css'
 import { UnfinishedClient } from '../_unfinished/UnfinishedClient'
-import { DensityControl, FilterChipRow, NumberChips, type NumberChip } from './_shell/SheetControls'
+import { DensityControl, NumberChips, type NumberChip } from './_shell/SheetControls'
+import { FiltersButton, FiltersRow, useFilterBar } from '@/app/_shared/filter-bar'
+import { PRODUCT_FILTER_GROUPS, type ProductFilter } from './_shell/filterGroups'
 import { openPrintSheets } from '../_print/printSheets'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { GridViewsMenu } from './GridViewsMenu'
@@ -175,8 +177,9 @@ const KEY_HINTS = [
   { keyLabel: 'Enter', label: 'Open or change the cell' },
   { keyLabel: 'Space', label: 'Tick the row' },
   { keyLabel: 'Shift + click', label: 'Tick a range' },
+  { keyLabel: 'F', label: 'Open or close the filters' },
   { keyLabel: 'r', label: 'Refresh' },
-  { keyLabel: 'Esc', label: 'Clear the ticks' },
+  { keyLabel: 'Esc', label: 'Close the filters, clear the ticks' },
 ]
 
 // ─────────────────────────────────────────────────────────────────
@@ -203,6 +206,8 @@ interface PageViewState {
   /** Rows per page, from the footer. Absent on views saved before it existed. */
   pageSize?: number
   columnLayout?: SheetLayoutPayload
+  /** The filter bar is open. Only in what this browser remembers of the last visit, never in a named view: a view must not open or close it. */
+  filtersOpen?: boolean
 }
 
 const WORKING_LAYOUT_SURFACE = 'products-next:layout'
@@ -257,6 +262,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   // ── State ─────────────────────────────────────────────────────
   const [filters, setFilters] = useState<ProductFilters>(EMPTY_FILTERS)
   const [density, setDensity] = useState<DensityMode>(DEFAULT_DENSITY)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [activeTile, setActiveTile] = useState<KpiTileKey>(null)
   const phone = useNarrow()
   const { status: authStatus, has } = useAuth()
@@ -455,17 +461,19 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const gridViews = useGridState<PageViewState>({
     surface: 'products-next',
     baseUrl: backendUrl,
-    getPageState: pageSnapshot,
+    getPageState: () => ({ ...pageSnapshot(), filtersOpen }),
     applyPageState: (pg) => restorePageState(!layoutLanded.current && initialPayloadRef.current ? initialPayloadRef.current.page : pg),
   })
   useEffect(() => {
     if (layoutBootstrapped || !workingState.loaded || (!gridViews.loaded && !gridViews.loadError)) return
     const named = gridViews.defaultView
     const last = gridViews.lastUsed
+    const { filtersOpen: barWasOpen, ...lastPage } = last?.page ?? {} as PageViewState
+    if (barWasOpen) setFiltersOpen(true)
     const payload = openingLayout<GridViewPayload<PageViewState>>({
       saved: workingState.record,
       defaultView: named && isGridStatePayload<PageViewState>(named.payload) ? named.payload : null,
-      last: last && { savedAt: last.savedAt, payload: { v: 1, gridState: last.gridState, page: last.page } },
+      last: last && { savedAt: last.savedAt, payload: { v: 1, gridState: last.gridState, page: lastPage } },
     })
     initialPayloadRef.current = payload
     if (payload) {
@@ -480,7 +488,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   // What AG's state cannot hold — density, page size, the accordion, a tile, the padlocks — is the
   // page's; the state hook is told when it moves so the last-used state carries it too.
   const gridViewsMarkDirty = gridViews.markDirty
-  useEffect(() => { gridViewsMarkDirty() }, [gridViewsMarkDirty, filters, activeTile, density, lockedColumns, pageSize])
+  useEffect(() => { gridViewsMarkDirty() }, [gridViewsMarkDirty, filters, activeTile, density, lockedColumns, pageSize, filtersOpen])
 
   // ── Data the page fetches itself ───────────────────────────────
   // The grid asks the server for blocks (see the datasource below). The page's own fetches are
@@ -1150,8 +1158,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   // Each one counts what the OTHER filters select, so a pressed number never changes the ones beside it.
   const numberChips = useMemo<NumberChip[]>(() => {
     const missing = stats?.missing
-    const chips: Array<Omit<NumberChip, 'pressed' | 'onPress' | 'id'> & { tile: KpiTileKey }> = [
-      { tile: null, label: 'Total', value: stats?.total ?? null, hint: 'Every product the filters below select' },
+    const chips: Array<Omit<NumberChip, 'pressed' | 'onPress' | 'id'> & { tile: NonNullable<KpiTileKey> }> = [
       { tile: 'active', label: 'Active', value: stats?.active ?? null, tone: 'success', hint: 'Catalog status Active. Nexus only: no channel changes with it' },
       { tile: 'out-of-stock', label: 'Out of stock', value: stats?.outOfStock ?? null, tone: 'danger', hint: 'No free unit anywhere, all variations together' },
       { tile: 'attention', label: 'No photos', value: missing?.photos ?? null, tone: 'warning', hint: 'Needs attention: the product itself has no photo' },
@@ -1160,7 +1167,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       ...(!familyId && (missing?.brand || activeTile === 'no-brand') ? [{ tile: 'no-brand' as const, label: 'No brand', value: missing?.brand ?? null, tone: 'warning' as const, hint: 'Needs attention: no brand' }] : []),
     ]
     return chips.map(({ tile, ...chip }) => ({
-      ...chip, id: tile ?? 'total', pressed: activeTile === tile,
+      ...chip, id: tile, pressed: activeTile === tile,
       onPress: () => setActiveTile((prev) => (prev === tile ? null : tile)),
     }))
   }, [stats, activeTile, familyId])
@@ -1298,43 +1305,39 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   }, [gridApi, columns, filterModel, activeFilterCount, activeTile, searchDraft, familyId, toast])
   exportRef.current = runExport
 
-  const filterDimensions = useMemo<FilterDimension[]>(() => {
-    const dims: FilterDimension[] = [
-      { key: 'channels', label: 'Channel', kind: 'multiselect', value: setValuesOf('channels'), onChange: setSetFilter('channels'), options: CHANNEL_OPTS },
-      // Build shape v2 (P11): the product's status in Nexus only — a listing's selling state is set in the Publish window.
-      { key: 'status', label: 'Status', kind: 'multiselect', value: setValuesOf('status'), onChange: setSetFilter('status'), options: STATUS_OPTS },
-      { key: 'stock', label: 'Stock', kind: 'multiselect', value: filters.stock, onChange: (v) => setF('stock', v), options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }] },
-      { key: 'fulfillment', label: 'Fulfilment', kind: 'multiselect', value: filters.fulfillment, onChange: (v) => setF('fulfillment', v), options: [{ value: 'FBA', label: 'FBA' }, { value: 'FBM', label: 'FBM' }] },
-    ]
-    // While the lists are read the chips are there already, so none pushes the others aside a moment later.
+  /** Every filter of the page, each with its group (`_shell/filterGroups.ts`): a new filter is one more entry here. */
+  const barFilters = useMemo<ProductFilter[]>(() => {
+    // While the lists are read the fields are there already, so none pushes the others aside a moment later. A filter that is on
+    // always has its field, also when its list is empty: it must be seen, and it must come off.
     const loadingLists = facets === null
-    if (loadingLists || facetOptions.types.length)
-      dims.push({ key: 'productTypes', label: 'Type', kind: 'multiselect', value: setValuesOf('productType'), onChange: setSetFilter('productType'), options: facetOptions.types.map((t) => ({ value: t, label: t })), searchable: true })
-    if (loadingLists || facetOptions.brands.length)
-      dims.push({ key: 'brands', label: 'Brand', kind: 'multiselect', value: setValuesOf('brand'), onChange: setSetFilter('brand'), options: facetOptions.brands.map((b) => ({ value: b, label: b })), searchable: true })
-    // Sourced from every tag that EXISTS, not from the tags found on loaded rows.
-    if (loadingLists || allTags.length)
-      dims.push({ key: 'tags', label: 'Tags', kind: 'multiselect', value: setValuesOf('tags'), onChange: setSetFilter('tags'), options: allTags.map((t) => ({ value: t.name, label: t.name })), searchable: true })
-    if (loadingLists || facetOptions.families.length)
-      dims.push({ key: 'families', label: 'Family', kind: 'multiselect', value: filters.families, onChange: (v) => setF('families', v), options: facetOptions.families.map(([code, label]) => ({ value: code, label })), searchable: true })
-    if (loadingLists || facetOptions.stages.length)
-      dims.push({ key: 'workflowStages', label: 'Stage', kind: 'multiselect', value: filters.workflowStages, onChange: (v) => setF('workflowStages', v), options: facetOptions.stages.map(([code, label]) => ({ value: code, label })), searchable: true })
-    dims.push({ key: 'missingChannels', label: 'Missing on', kind: 'multiselect', value: filters.missingChannels, onChange: (v) => setF('missingChannels', v), options: CHANNEL_OPTS })
-    /* VT.4 — VX §11.4. No `count` on the options: the facet numbers come from the `ReadinessIndex`
-       variation rows (VT.1b), and an option labelled with a count nobody measured is worse than one
-       with none. */
-    dims.push({
-      key: 'variationMapping',
-      label: VARIATION_MAPPING_TITLE,
-      kind: 'multiselect',
-      value: variationMapping,
-      onChange: setVariationMappingFilter,
-      options: VARIATION_MAPPING_VALUES.map((value) => ({ value, label: VARIATION_MAPPING_LABELS[value] })),
-    })
-    dims.push({ key: 'price', label: 'Price', kind: 'range', unit: '€', ...priceRange })
-    dims.push({ key: 'stockUnits', label: 'Units', kind: 'range', ...unitsRange })
-    return dims
-  }, [filters, facets, facetOptions, setF, allTags, setValuesOf, setSetFilter, priceRange.min, priceRange.max, unitsRange.min, unitsRange.max, variationMapping, setVariationMappingFilter])
+    const column = (colId: string) => ({ value: setValuesOf(colId), onChange: setSetFilter(colId) })
+    const page = (key: 'stock' | 'fulfillment' | 'families' | 'workflowStages' | 'missingChannels') => ({ value: filters[key], onChange: (value: string[]) => setF(key, value) })
+    const offered = (list: readonly unknown[], value: readonly string[]) => loadingLists || list.length > 0 || value.length > 0
+    const words = (list: readonly string[]) => list.map((value) => ({ value, label: value }))
+    const all: Array<ProductFilter | false> = [
+      { group: 'sells', key: 'channels', label: 'Channel', kind: 'multiselect', options: CHANNEL_OPTS, ...column('channels') },
+      { group: 'sells', key: 'missingChannels', label: 'Missing on', kind: 'multiselect', options: CHANNEL_OPTS, ...page('missingChannels') },
+      { group: 'sells', key: 'fulfillment', label: 'Fulfilment', kind: 'multiselect', options: words(['FBA', 'FBM']), ...page('fulfillment') },
+      // Only the column's own menu sets it; here it is seen and taken off.
+      setValuesOf('source').length > 0 && { group: 'sells', key: 'source', label: 'Source', kind: 'multiselect', options: SOURCE_OPTS, ...column('source') },
+      // Build shape v2 (P11): the product's status in Nexus only — a listing's selling state is set in the Publish window.
+      { group: 'product', key: 'status', label: 'Status', kind: 'multiselect', options: STATUS_OPTS, ...column('status') },
+      offered(facetOptions.types, setValuesOf('productType')) && { group: 'product', key: 'productTypes', label: 'Type', kind: 'multiselect', options: words(facetOptions.types), searchable: true, ...column('productType') },
+      offered(facetOptions.brands, setValuesOf('brand')) && { group: 'product', key: 'brands', label: 'Brand', kind: 'multiselect', options: words(facetOptions.brands), searchable: true, ...column('brand') },
+      offered(facetOptions.families, filters.families) && { group: 'product', key: 'families', label: 'Family', kind: 'multiselect', options: facetOptions.families.map(([value, label]) => ({ value, label })), searchable: true, ...page('families') },
+      // Sourced from every tag that EXISTS, not from the tags found on loaded rows.
+      offered(allTags, setValuesOf('tags')) && { group: 'product', key: 'tags', label: 'Tags', kind: 'multiselect', options: words(allTags.map((tag) => tag.name)), searchable: true, ...column('tags') },
+      offered(facetOptions.stages, filters.workflowStages) && { group: 'product', key: 'workflowStages', label: 'Stage', kind: 'multiselect', options: facetOptions.stages.map(([value, label]) => ({ value, label })), searchable: true, ...page('workflowStages') },
+      /* VT.4 — VX §11.4. No `count` on the options: the facet numbers come from the `ReadinessIndex` variation rows (VT.1b), and an
+         option labelled with a count nobody measured is worse than one with none. A word of the link that is no value stands here too. */
+      { group: 'product', key: 'variationMapping', label: VARIATION_MAPPING_TITLE, kind: 'multiselect', value: variationMappingRequest, onChange: setVariationMappingFilter,
+        options: VARIATION_MAPPING_VALUES.map((value) => ({ value, label: VARIATION_MAPPING_LABELS[value] })) },
+      { group: 'stock', key: 'stock', label: 'Stock', kind: 'multiselect', options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }], ...page('stock') },
+      { group: 'stock', key: 'stockUnits', label: 'Units', kind: 'range', ...unitsRange },
+      { group: 'stock', key: 'price', label: 'Price', kind: 'range', unit: '€', ...priceRange },
+    ]
+    return all.filter((filter): filter is ProductFilter => filter !== false)
+  }, [filters, facets, facetOptions, setF, allTags, setValuesOf, setSetFilter, priceRange.min, priceRange.max, unitsRange.min, unitsRange.max, variationMappingRequest, setVariationMappingFilter])
 
   const selectedCount = selection.ids.length
   const clearFilters = useCallback(() => {
@@ -1345,6 +1348,10 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     const keep = gridApi?.getFilterModel()?.[AG_AUTO_COL]
     gridApi?.setFilterModel(keep ? { [AG_AUTO_COL]: keep } : null)
   }, [gridApi, setVariationMappingFilter])
+  const bar = useFilterBar({
+    groups: PRODUCT_FILTER_GROUPS, filters: barFilters, open: filtersOpen, onOpenChange: setFiltersOpen, onClear: clearFilters, host: hostRef,
+    saveView: { onSave: (name) => saveLayout(currentPreferences(), { name }), heldReason: editHeld },
+  })
   /** "Show all products" of an empty result: the number, the filters and the search. */
   const showAll = useCallback(() => {
     clearFilters()
@@ -1447,11 +1454,13 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
 
   // ── Keys ──────────────────────────────────────────────────────
   const searchRef = useRef<HTMLInputElement>(null)
+  const escapeBar = bar.escape
   const shortcuts = useMemo<GridShortcut[]>(() => [
     { key: '/', label: 'Search', run: (e) => { e.preventDefault(); searchRef.current?.focus() } },
     { key: 'r', label: 'Refresh', run: () => refetch() },
-    { key: 'Escape', label: 'Clear the ticks', run: clearSelection },
-  ], [refetch, clearSelection])
+    // One step at a time: an open list, then the filter bar, then the ticks. In the grid the key is the ticks' own.
+    { key: 'Escape', label: 'Close the filters, clear the ticks', run: (e) => { if (!escapeBar(e.target)) clearSelection() } },
+  ], [refetch, clearSelection, escapeBar])
   useGridShortcuts(hostRef, shortcuts, { fromPage: true })
 
   // A phone turns: the same rows become cards, or rows again.
@@ -1553,15 +1562,22 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       onUpdateCurrent={(view) => saveLayout(currentPreferences(), { name: view.name, view })}
     />
   )
+  /** The way to the deleted products: a small bin with their number. */
+  const bin = !familyId && (
+    <Button size="sm" aria-label={deletedCount === null ? 'Deleted' : `Deleted: ${deletedCount}`} title="Deleted products. Bring them back, or delete them for good" onClick={onShowDeleted}>
+      <Trash2 size={13} aria-hidden /> {deletedCount !== null && <b className={styles.deletedCount}>{deletedCount}</b>}
+    </Button>
+  )
   const viewTools = (
     <>
       {/* A phone draws cards: there are no columns to arrange and no row heights to choose. */}
       {!phone && <DensityControl value={density} onChange={setDensity} />}
-      {!phone && <Button size="sm" onClick={openCustomize} disabled={!gridApi || !layoutBootstrapped}><SlidersHorizontal size={13} /> Customise</Button>}
+      {!phone && <Button size="sm" aria-label="Customise" title="Customise columns" onClick={openCustomize} disabled={!gridApi || !layoutBootstrapped}><SlidersHorizontal size={13} aria-hidden /> <span className={sheetStyles.roomyWords}>Customise</span></Button>}
       {!phone && viewsMenu}
-      {!phone && <Button size="sm" onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
-        <Download size={13} /> {exporting ? 'Exporting…' : 'Export'}
+      {!phone && <Button size="sm" aria-label={exporting ? 'Exporting…' : 'Export'} onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Export: download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
+        <Download size={13} aria-hidden /> <span className={sheetStyles.roomyWords}>{exporting ? 'Exporting…' : 'Export'}</span>
       </Button>}
+      {!phone && bin}
     </>
   )
   /* What the products are grouped by, on screen with its way back: the only other way out was a column's menu. */
@@ -1581,7 +1597,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
             {phone && <Button variant="link" touch onClick={clearSelection}>Clear</Button>}
           </>
         )}
-        right={!phone && <Button variant="link" size="sm" onClick={clearSelection}>Clear</Button>}
+        right={!phone && <><Button variant="link" size="sm" onClick={clearSelection}>Clear</Button><FiltersButton bar={bar} /></>}
       >
         <GridSelectionActions>
           <Button size="sm" variant="primary" heldReason={editHeld ?? working} onClick={() => { if (reviewed('edit')) setBulkEditOpen(true) }}><SlidersHorizontal size={13} /> <SelectionLabel>Bulk edit</SelectionLabel></Button>
@@ -1635,31 +1651,25 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     <SheetPage band={familyId ? band : <div className={tabsBand.band}>{band}</div>} notices={notices}>
       <div ref={hostRef} className={styles.host}>
         <GridSheet
-          className={density === 'spacious' ? `${sheetStyles.sheet} ${styles.tall}` : sheetStyles.sheet}
+          className={[sheetStyles.sheet, density === 'spacious' ? styles.tall : '', bar.open ? sheetStyles.withFilters : ''].filter(Boolean).join(' ')}
           density={density}
           toolbar={(
             <>
               {selectedCount > 0 ? selectionBar : (
                 <GridToolbar right={viewTools}>
                   {searchBox}
+                  {!phone && <FiltersButton bar={bar} />}
                   <NumberChips chips={numberChips} label="Numbers that filter" />
                 </GridToolbar>
               )}
-              <FilterChipRow
-                dimensions={filterDimensions}
-                activeCount={activeFilterCount}
-                onClear={clearFilters}
+              <FiltersRow
+                bar={bar}
                 lead={groupNames.length > 0 && (
                   <FilterChip size="md" pressed onClick={() => gridApi?.setRowGroupColumns([])} title="Show the products without groups again">
                     Grouped by {groupNames.join(', ')} <X size={12} aria-hidden />
                   </FilterChip>
                 )}
-                end={<>{phone && viewsMenu}{!familyId && (
-                  <FilterChip size="md" pressed={false} onClick={onShowDeleted} title="Deleted products. Bring them back, or delete them for good"
-                    count={deletedCount === null ? undefined : <b className={styles.deletedCount}>{deletedCount}</b>}>
-                    <Trash2 size={12} aria-hidden /> Deleted
-                  </FilterChip>
-                )}</>}
+                phoneEnd={<>{viewsMenu}{bin}</>}
               />
             </>
           )}

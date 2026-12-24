@@ -6,10 +6,11 @@
  * business chose; a file of another business is refused; a sheet for shops never holds our cost, "Inside" never leaves the team,
  * and no mail goes out while sending is off. PGlite behind the real routes. Every name and number is invented.
  */
+import multipart from '@fastify/multipart'
 import Fastify from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const fixture = vi.hoisted(() => ({ database: null as any, mails: [] as Array<{ to: unknown; subject: string }>, money: true }))
+const fixture = vi.hoisted(() => ({ database: null as any, mails: [] as Array<{ to: unknown; subject: string }>, money: true, dead: [] as string[], put: [] as string[], gone: [] as string[] }))
 vi.mock('@nexus/database', async () => {
   const { formulaDatabase } = await import('../../test-support/formula-database.js')
   fixture.database = await formulaDatabase()
@@ -18,6 +19,8 @@ vi.mock('@nexus/database', async () => {
 vi.mock('../../lib/queue.js', () => ({ addJobSafely: vi.fn(), outboundSyncQueue: null, readCacheQueue: null, searchIndexQueue: null, redis: null }))
 vi.mock('../../lib/auth/sees-money.js', () => ({ seesMoney: () => fixture.money, moneyOnly: async () => undefined }))
 vi.mock('../email/transport.js', async (original) => ({ ...(await original<object>()), sendEmail: async (m: { to: unknown; subject: string }) => { fixture.mails.push(m); return { ok: true, provider: 'mock', dryRun: true } } }))
+vi.mock('../net/safe-fetch.js', async (original) => ({ ...(await original<object>()), safeFetch: async (url: string) => { if (fixture.dead.some((d) => url.includes(d))) throw new Error('404'); return { buffer: Buffer.from('x'), contentType: null, url: new URL(url) } } }))
+vi.mock('../cloudinary.service.js', () => ({ isCloudinaryConfigured: () => process.env.CLOUDINARY_API_KEY === 'test', uploadBufferToCloudinary: async (_b: Buffer, o: { folder: string; publicId: string }) => { fixture.put.push(o.folder); return { url: `https://pictures.example.test/${fixture.put.length}`, publicId: o.publicId } }, deleteFromCloudinary: async (id: string) => { fixture.gone.push(id); return true } }))
 import prisma from '../../db.js'
 import productsPapersRoutes from '../../routes/products-papers.routes.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
@@ -33,9 +36,9 @@ const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString(
 const row = (p: PapersPage, id: string) => p.rows.find((r) => r.id === id)
 let me = 0
 
-beforeAll(async () => { await app.register(productsPapersRoutes, { prefix: '/api' }); await app.ready() })
+beforeAll(async () => { await app.register(multipart); await app.register(productsPapersRoutes, { prefix: '/api' }); await app.ready() })
 beforeEach(async () => {
-  vi.setSystemTime(new Date(Date.now() + 60_000)); fixture.mails = []; fixture.money = true; vi.unstubAllEnvs()
+  vi.setSystemTime(new Date(Date.now() + 60_000)); fixture.mails = []; fixture.money = true; fixture.dead = []; fixture.put = []; fixture.gone = []; vi.unstubAllEnvs()
   for (const table of ['notification', 'productCertificate', 'readinessIndex', 'channelListing', 'productTranslation', 'brandSettings'] as const) await (prisma as any)[table].deleteMany()
   await prisma.product.deleteMany({ where: { parentId: { not: null } } }); await prisma.product.deleteMany(); await prisma.marketplace.deleteMany(); await prisma.channelConnection.deleteMany()
   await make('fern', { name: 'Giacca Fern', isParent: true, ppeCategory: 'CAT_II', costPrice: 31.11, categoryAttributes: { material: ['Eco-pelle'] } })
@@ -118,5 +121,38 @@ describe('print sheets', () => {
     vi.stubEnv('NEXUS_ENABLE_SHEET_MAIL', '1'); vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true')
     expect((await call('POST', '/sheets/mail', { ...ASK, who: 'INSIDE', to: 'shop@example.com' })).status).toBe(403)
     expect(fixture.mails).toEqual([])
+  })
+})
+
+describe('the paper for the buyer', () => {
+  const buyer = async () => (await page()).buyer.papers.filter((x) => x.url).map((x) => [x.code, x.url])
+  const links = async () => (await prisma.brandSettings.findFirst({ select: { userManualUrls: true } }))?.userManualUrls
+  const send = (path: string, bytes: Buffer) => app.inject({ method: 'POST', url: `/api/products-tabs${path}`, headers: { 'content-type': 'multipart/form-data; boundary=x' }, payload: Buffer.concat([Buffer.from('--x\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\nContent-Type: application/pdf\r\n\r\n'), bytes, Buffer.from('\r\n--x--\r\n')]) })
+
+  it('🔴 a link per language takes the red mark away; Undo gives back what was; a newer link is not written over', async () => {
+    await prisma.brandSettings.updateMany({ data: { userManualUrls: { de: 'https://old.example.test/de.pdf' } } as never })
+    expect(await buyer()).toEqual([['DE', 'https://old.example.test/de.pdf']])
+    const saved = await call('POST', '/papers/buyer', { language: 'IT', url: 'https://files.example.test/it.pdf', was: null })
+    expect(saved).toMatchObject({ status: 200, body: { undo: { language: 'IT', url: null } } })
+    expect(await links()).toEqual({ DE: 'https://old.example.test/de.pdf', IT: 'https://files.example.test/it.pdf' })
+    expect((await call('POST', '/papers/buyer', { language: 'IT', url: 'https://files.example.test/other.pdf', was: null })).status).toBe(409)
+    expect((await call('POST', '/papers/buyer/undo', { undo: saved.body.undo, was: 'https://files.example.test/it.pdf' })).status).toBe(200)
+    expect(await links()).toEqual({ DE: 'https://old.example.test/de.pdf' })
+  })
+  it('🔴 a link that does not open, or no https, is never saved: Amazon could not open it either', async () => {
+    fixture.dead = ['dead.example.test']
+    expect(await call('POST', '/papers/buyer', { language: 'IT', url: 'https://dead.example.test/it.pdf' })).toMatchObject({ status: 409, body: { error: expect.stringContaining('could not open') } })
+    expect((await call('POST', '/papers/buyer', { language: 'IT', url: 'http://files.example.test/it.pdf' })).status).toBe(400)
+    expect(await buyer()).toEqual([])
+  })
+  it('a file: without a picture store it says so; a PDF the store does not give to buyers is refused and removed', async () => {
+    const pdf = Buffer.from('%PDF-1.4 test')
+    expect((await page()).buyer.noFiles).toContain('Put in a link'); expect((await send('/papers/buyer/file', pdf)).statusCode).toBe(409)
+    vi.stubEnv('CLOUDINARY_API_KEY', 'test')
+    expect((await send('/papers/buyer/file', Buffer.from('no file at all'))).statusCode).toBe(415)
+    expect((await send('/papers/buyer/file', pdf)).json()).toEqual({ url: 'https://pictures.example.test/1' })
+    fixture.dead = ['pictures.example.test']
+    const no = await send('/papers/buyer/file', pdf)
+    expect([no.statusCode, no.json().error]).toEqual([409, expect.stringContaining('JPG')]); expect(fixture.gone).toHaveLength(1)
   })
 })

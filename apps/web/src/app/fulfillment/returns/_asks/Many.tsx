@@ -15,11 +15,11 @@ import { changedReturn } from '../_window/useReturn'
 import { AskWindow, usePress, useQuestion, WAIT } from './ask'
 
 export type ManyAct = 'approve' | 'decline' | 'here' | 'pay'
-interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; amount: Money | null }>; max: number }
+interface Lines { can: number; lines: Array<{ id: string; buyer: string | null; held: string | null; says?: string | null; amount: Money | null }>; max: number }
 interface Result { id: string; ok: boolean; words: string; undoUntil?: string | null; stepId?: string | null }
 const SAY: Record<ManyAct, { title: (n: number, sum: string) => string; sub: string; yes: (n: number, sum: string) => string; foot: string; warn?: boolean }> = {
-  approve: { title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Each one hears it on their own channel, in their own language', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
-  decline: { title: (n) => `Say no to ${plural(n, 'buyer')}?`, sub: 'Each one gets the same reason', yes: (n) => `Say no to ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
+  approve: { title: (n) => `Say yes to ${plural(n, 'buyer')}?`, sub: 'Only where Nexus tells the channel itself. The others are answered one by one', yes: (n) => `Approve ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
+  decline: { title: (n) => `Say no to ${plural(n, 'buyer')}?`, sub: 'Each one gets the same reason. Only where Nexus tells the channel itself', yes: (n) => `Say no to ${n}`, foot: 'Goes out after 10 seconds, with Undo' },
   here: { title: (n) => `${plural(n, 'parcel')} ${n === 1 ? 'is' : 'are'} here?`, sub: 'They wait for their check then', yes: (n) => `Yes, ${n} ${n === 1 ? 'is' : 'are'} here`, foot: 'No stock moves and no money leaves' },
   pay: { title: (n, sum) => `Pay ${plural(n, 'buyer')} back: ${sum}?`, sub: 'Each one gets their own money, on their own channel', yes: (_n, sum) => `Pay ${sum} back`, foot: 'Money that left cannot be taken back.', warn: true },
 }
@@ -75,7 +75,7 @@ export function Many({ act, rows, onClose, onDone }: { act: ManyAct; rows: reado
               <div key={row.id} className={s.line}>
                 {results ? result?.ok ? <CheckCircle2 size={18} role="img" aria-label="Done" /> : <CircleAlert size={18} role="img" aria-label="Not done" /> : <Checkbox checked={!held && !off.has(row.id)} disabled={!!held} onChange={() => setOff((was) => { const next = new Set(was); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next })} aria-label={buyerOf(row)} />}
                 <Thumbnail src={piece?.image ?? null} alt="" /><SizeTile size={piece?.size ?? null} />
-                <span className={s.grow}><span className={s.name}>{buyerOf(row)}</span><span className={s.sub}>{result ? result.words : results ? 'Not picked' : held ?? [row.channelName, piece && pieceName(piece), piece?.grade && gradeName(piece.grade)?.toLowerCase()].filter(Boolean).join(' · ')}</span></span>
+                <span className={s.grow}><span className={s.name}>{buyerOf(row)}</span><span className={s.sub}>{result ? result.words : results ? 'Not picked' : held ?? one?.says ?? [row.channelName, piece && pieceName(piece), piece?.grade && gradeName(piece.grade)?.toLowerCase()].filter(Boolean).join(' · ')}</span></span>
                 <span className={s.money}>{cash(act === 'pay' ? one?.amount ?? row.toPay : row.paid)}</span>
               </div>
             )

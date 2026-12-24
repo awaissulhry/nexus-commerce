@@ -44,7 +44,11 @@ function picked(filter: FilterDimension): { value: string; full: string } | null
     case 'listbox':
       return filter.value ? same(optionWords(filter, filter.value)) : null
     case 'range': {
-      const bound = (text: string) => (filter.format ? filter.format(text) : filter.unit === '€' ? `€${text}` : `${text}${filter.unit ?? ''}`)
+      const bound = (text: string) => {
+        if (filter.format) return filter.format(text)
+        const number = /^\d{4,}$/.test(text) ? Number(text).toLocaleString('en-GB') : text
+        return filter.unit === '€' ? `€${number}` : `${number}${filter.unit ?? ''}`
+      }
       if (filter.min && filter.max) return same(`${bound(filter.min)} to ${bound(filter.max)}`)
       return filter.min ? same(`from ${bound(filter.min)}`) : filter.max ? same(`up to ${bound(filter.max)}`) : null
     }

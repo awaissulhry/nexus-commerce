@@ -6,17 +6,20 @@ export interface PapersPage {
   id: string; name: string; rows: PaperRow[]; open: number; papers: PaperView[]; colours: string[]; sizes: string[]; hsCode: string | null; others: Array<{ id: string; name: string; sku: string; same: boolean; hasPaper: boolean }>
   all: { ending: Array<{ id: string; name: string; until: string; days: number }>; endingBefore: string; without: Array<{ id: string; name: string; unfinished: boolean }> }
   warn: { days: number; mail: boolean; people: Array<{ id: string; name: string; on: boolean }> }; noFiles: string | null
+  buyer: BuyerPapers
 }
+/** "Paper for the buyer": one link for each language, for the whole business. */
+export interface BuyerPapers { papers: Array<{ code: string; name: string; url: string | null; needed: boolean }>; noFiles: string | null }
 export interface PaperFile { key: string | null; name: string; bytes: number; pages: number }
 export interface PaperFacts { kind: string | null; number: string | null; rule: string | null; level: string | null; givenBy: string | null; from: string | null; until: string | null }
 export interface PaperUndo { made: string[]; replaced: string[]; deleted: string[]; before: unknown[] }
 
-export const KINDS = [['CE', 'CE test paper'], ['EU_DECLARATION', 'EU declaration'], ['EN_1621', 'Protectors'], ['REACH', 'Leather test (REACH)'], ['OTHER', 'Other paper']] as const
+export const KINDS = [['CE', 'CE test paper'], ['EU_DECLARATION', 'EU declaration'], ['EN_1621', 'Protectors'], ['REACH', 'Leather test (REACH)'], ['MANUAL', 'Paper for the buyer'], ['OTHER', 'Other paper']] as const
 /** The kinds of old rows ("EN_17092") are CE test papers too. */
 export const kindOf = (certType: string) => (/^EN_(?:13595|17092|13594|13634)$/.test(certType) ? 'CE' : KINDS.some(([k]) => k === certType) ? certType : 'OTHER')
 export const kindName = (kind: string) => KINDS.find(([k]) => k === kind)?.[1] ?? 'Other paper'
 /** What the paper can say about its class; a protector has a level. */
-export const LEVELS: Record<string, readonly string[]> = { CE: ['AAA', 'AA', 'A', 'B', 'C', 'level 1', 'level 2'], EN_1621: ['level 1', 'level 2'], EU_DECLARATION: [], REACH: [], OTHER: [] }
+export const LEVELS: Record<string, readonly string[]> = { CE: ['AAA', 'AA', 'A', 'B', 'C', 'level 1', 'level 2'], EN_1621: ['level 1', 'level 2'], EU_DECLARATION: [], REACH: [], MANUAL: [], OTHER: [] }
 /** The rules most papers follow, to pick from while typing. */
 export const RULES: Record<string, readonly string[]> = { CE: ['EN 17092-2:2020', 'EN 17092-3:2020', 'EN 17092-4:2020', 'EN 13594:2015', 'EN 13634:2017'], EN_1621: ['EN 1621-1:2012', 'EN 1621-2:2014', 'EN 1621-3:2018'], EU_DECLARATION: ['EU 2016/425'], REACH: ['EC 1907/2006'], OTHER: [] }
 

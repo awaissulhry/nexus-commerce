@@ -5,8 +5,8 @@
  */
 import { durationWords, runType, type StatusWords } from '../history/historyModel'
 
-export type AutomationTab = 'rules' | 'runs' | 'approvals'
-export const tabOf = (param: string | null): AutomationTab => (param === 'runs' || param === 'approvals' ? param : 'rules')
+export type AutomationTab = 'rules' | 'listings' | 'runs' | 'approvals'
+export const tabOf = (param: string | null): AutomationTab => (param === 'runs' || param === 'approvals' || param === 'listings' ? param : 'rules')
 
 export const PRICE_RIGHT = 'products.price.edit'
 export const PRICE_RULE_HELD = "You need 'Price edit' to turn on a price rule."

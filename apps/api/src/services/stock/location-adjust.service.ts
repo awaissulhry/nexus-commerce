@@ -187,7 +187,7 @@ async function familyOf(roots: string[]): Promise<string[]> {
 }
 
 /**
- * The FBA page's "Pause Listings" (`POST /api/stock/pause`, /products/fba): a real, recorded stock change. Every own
+ * Stock › "Pause selling" (`POST /api/stock/pause`): a real, recorded stock change. Every own
  * WAREHOUSE level of the chosen products — and of their whole family (variations at any depth, which are child
  * products) — is set to its reserved count, so nothing is left to sell: one audited MANUAL_ADJUSTMENT movement per level
  * (PAUSE_NOTE), and the movement's cascade sends 0 to every listing that follows stock. Units reserved for open orders

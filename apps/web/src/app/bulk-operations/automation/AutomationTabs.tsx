@@ -3,7 +3,8 @@
 /**
  * Bulk operations › Automation (`/bulk-operations/automation`, AUTO-1; boards Automation-rules, Automation-approvals).
  * The area's frame (crumbs "Products › Bulk operations › Automation", the title, the subtitle with the rule counts and
- * "New rule"), then DS Tabs Rules · Runs · Waiting for approval. The address keeps the tab (`?tab=runs|approvals`) and a
+ * "New rule"), then DS Tabs Rules · Listing rules (the rules of the old
+ * page Products › Automation, 24 December 2026) · Runs · Waiting for approval. The address keeps the tab (`?tab=listings|runs|approvals`) and a
  * Runs filter on one rule (`?rule=<id>`).
  *
  * New rule and Edit open the rule editor (AUTO-2): `/bulk-operations/automation/new` and `/bulk-operations/automation/<id>`.
@@ -20,6 +21,8 @@ import { BulkOperationsFrame } from '../_shell/BulkOperationsFrame'
 import RulesPanel from './RulesPanel'
 import RunsPanel from './RunsPanel'
 import ApprovalsPanel from './ApprovalsPanel'
+import ListingRulesPanel from './ListingRulesPanel'
+import { useListingRules } from './listingRules'
 import { useApprovals, useRules } from './automationApi'
 import { NEW_RULE_HREF } from './editorHref'
 import { PRICE_RIGHT, automationSubtitle, tabOf, type AutomationTab } from './automationModel'
@@ -47,6 +50,7 @@ function AutomationPage() {
   const [ruleId, setRuleId] = useState<string | null>(() => params.get('rule'))
   const rules = useRules()
   const approvals = useApprovals()
+  const listing = useListingRules()
 
   const address = useCallback((patch: Record<string, string | null>) => {
     const q = new URLSearchParams(params.toString())
@@ -86,6 +90,7 @@ function AutomationPage() {
           idBase={TAB_BASE}
           tabs={[
             { id: 'rules', label: 'Rules', count: rules.rows ? rules.rows.length : null },
+            { id: 'listings', label: 'Listing rules', count: listing.rows ? listing.rows.length : null },
             { id: 'runs', label: 'Runs' },
             { id: 'approvals', label: 'Waiting for approval', count: waiting },
           ]}
@@ -94,6 +99,7 @@ function AutomationPage() {
         />
         <div {...tabPanelProps(TAB_BASE, tab)} className={s.page}>
           {tab === 'rules' && <RulesPanel rules={rules} canPrice={canPrice} onShowRuns={showRuns} />}
+          {tab === 'listings' && <ListingRulesPanel rules={listing} canPrice={canPrice} />}
           {tab === 'runs' && <RunsPanel ruleId={ruleId} ruleName={ruleName} onClearRule={() => showRuns(null)} onOpenApprovals={() => choose('approvals')} />}
           {tab === 'approvals' && <ApprovalsPanel approvals={approvals} canPrice={canPrice} />}
         </div>

@@ -6,8 +6,9 @@
  *
  *   Publish…               the Publish window (its own review and gates) on the selected products, starting on the
  *                          destinations in scope
- *   Set price…             `POST /api/listings/bulk-action` `set-price` — a store or market page, one currency, a DS
- *                          confirm that says there is no undo; each price waits 30 s in the price queue
+ *   Set price…             `SetPriceWindow.tsx`: says what the typed price does while it is typed, then `POST
+ *                          /api/listings/bulk-action` `set-price` — a store or market page, one currency; each price waits
+ *                          30 s in the price queue, and Undo gives every listing back what it had
  *   Follow master          `follow-master` — its confirm says there is no undo (it clears each listing's own price)
  *   ⋯ Stop following master  `unfollow-master`, with the 30-second Undo the legacy page has (`../bulk-undo.ts`)
  *   ⋯ Translate selected…  the Translate window on these products, in the Language filter's language (Nexus only)
@@ -23,8 +24,8 @@ import type { ReadinessDestination } from '@nexus/shared/listing-readiness'
 
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
-import { Button, Input } from '@/design-system/primitives'
-import { Field, Menu, Modal, useActionConfirm, useToast, type MenuItemDef } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
+import { Menu, useActionConfirm, useToast, type MenuItemDef } from '@/design-system/components'
 import { GridSelectionActions, SelectionLabel, SelectionNote } from '@/design-system/grid'
 import { languageLabel } from '@/app/products/[id]/edit/_studio/scopes'
 import { TranslateDialog } from '@/app/products/next/TranslateDialog'
@@ -32,8 +33,9 @@ import { UndoMessage } from '@/app/products/next/UndoMessage'
 import { ProductsPublishDialog } from '@/app/products/_publication/dialog/ProductsPublishDialog'
 
 import { bulkUndoBody, bulkUndoTargets } from '../bulk-undo'
-import { listingCall } from './listingCall'
-import { errorText, parsePinPrice, refusalText } from './listingDialogModel'
+import { listingCall, listingCommand } from './listingCall'
+import { errorText, refusalText } from './listingDialogModel'
+import { SetPriceWindow } from './SetPriceWindow'
 import {
   BULK_REACH_MAX,
   PUBLISH_PERMISSION_REASON,
@@ -52,7 +54,6 @@ import {
   reachCurrency,
   reachWords,
   selectionKey,
-  setPriceConfirm,
   setPriceHeld,
   translateSelectedScope,
   undoProblem,
@@ -62,7 +63,6 @@ import {
   type ListingReach,
   type ReachState,
 } from './listingsBulk'
-import { plural } from './marketChips'
 import type { ReadinessLock } from './readinessScope'
 import styles from './readiness.module.css'
 
@@ -164,12 +164,12 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
     return last
   }, [])
 
-  /** The Undo of a Stop following master: only what that job changed, each flag back to what it was. */
-  const undo = useCallback(async (jobId: string, ids: string[]): Promise<string | null> => {
-    const answer = await listingCall<{ jobId?: string }>('listings/bulk-action', { body: bulkUndoBody(jobId, ids) }).catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } }))
+  /** The Undo of a job: only what that job changed, each price or follow flag back to what it was. */
+  const undo = useCallback(async (action: BulkPriceAction, jobId: string, ids: string[]): Promise<ReturnType<typeof undoProblem>> => {
+    const answer = await listingCommand<{ jobId?: string }>('listings/bulk-action', bulkUndoBody(jobId, ids)).catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } }))
     if (!answer.ok) return refusal(answer)
     const backId = (answer.json as { jobId?: unknown }).jobId
-    const back = typeof backId === 'string' ? await watch('unfollow-master', backId, false) : null
+    const back = typeof backId === 'string' ? await watch(action, backId, false) : null
     emitInvalidation({ type: 'listing.updated', meta: { action: 'undo', count: ids.length, listingIds: ids, source: 'listings-bulk-undo' } })
     emitInvalidation({ type: 'bulk-job.completed', meta: { action: 'undo', listingIds: ids } })
     return undoProblem(back)
@@ -186,11 +186,10 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
       const held = action === 'set-price' ? setPriceHeld({ ...input, lock }) : followHeld(input)
       if (held || fresh.kind !== 'counted') { toast(held ?? 'The listings could not be counted.', 'warning', { duration: 10_000 }); return }
       const place = placeWords(here)
-      if (action === 'set-price' && payload && !(await confirm.ask(setPriceConfirm(fresh.reach, place, payload.price, reachCurrency(fresh))))) return
       if (action === 'follow-master' && !(await confirm.ask(followMasterConfirm(fresh.reach, place)))) return
       const listingIds = fresh.reach.listingIds
       setBusy({ action, job: null })
-      const sent = await listingCall<{ jobId?: string }>('listings/bulk-action', { body: { action, listingIds, ...(payload ? { payload } : {}) } })
+      const sent = await listingCommand<{ jobId?: string }>('listings/bulk-action', { action, listingIds, ...(payload ? { payload } : {}) })
         .catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } as unknown as { jobId?: string } }))
       if (!sent.ok || !sent.json.jobId) { toast(refusal(sent), 'danger', { duration: 10_000 }); return }
       const jobId = sent.json.jobId
@@ -204,7 +203,7 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
       const undoIds = bulkUndoTargets(action, job)
       if (undoIds) {
         toast(
-          <span className={styles.toastLine}><UndoMessage words={outcome.text} done={`${undoIds.length === 1 ? 'It is' : 'They are'} back as before.`} onUndo={() => undo(jobId, undoIds)} /></span>,
+          <span className={styles.toastLine}><UndoMessage words={outcome.text} done={action === 'set-price' ? `The old ${undoIds.length === 1 ? 'price is' : 'prices are'} back.` : `${undoIds.length === 1 ? 'It is' : 'They are'} back as before.`} onUndo={() => undo(action, jobId, undoIds)} /></span>,
           outcome.tone,
           { duration: UNDO_MS },
         )
@@ -218,16 +217,7 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
     }
   }, [canEditPrice, lock, confirm, toast, watch, undo, clear])
 
-  // ── Set price… (the price first, then the confirm) ──
-  const [pricing, setPricing] = useState<{ text: string; error: string | null } | null>(null)
-  const submitPrice = useCallback(() => {
-    if (!pricing) return
-    const parsed = parsePinPrice(pricing.text)
-    if (!parsed.ok) { setPricing({ ...pricing, error: parsed.reason }); return }
-    setPricing(null)
-    void run('set-price', { price: parsed.value })
-  }, [pricing, run])
-
+  const [pricing, setPricing] = useState(false)
   // ── The windows ──
   const [publishing, setPublishing] = useState<{ ids: string[]; families: number; keys: readonly string[] } | null>(null)
   const publish = useCallback((productIds: string[], families: number, keys: readonly string[]) => setPublishing({ ids: productIds, families, keys }), [])
@@ -273,7 +263,7 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
         onClick={() => publish(selection.productIds, selection.families, publishKeys(scope))}>
         <Send size={13} /> <SelectionLabel>Publish…</SelectionLabel>
       </Button>
-      <Button size="sm" heldReason={priceHeld} title="Set price…" onClick={() => setPricing({ text: '', error: null })}>
+      <Button size="sm" heldReason={priceHeld} title="Set price…" onClick={() => setPricing(true)}>
         <Tag size={13} /> <SelectionLabel>Set price…</SelectionLabel>
       </Button>
       <Button size="sm" heldReason={followReason} title="Follow master" onClick={() => void run('follow-master')}>
@@ -293,25 +283,15 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
   const dialogs = (
     <>
       {confirm.element}
-      {pricing && (
-        <Modal
-          open
-          onClose={() => setPricing(null)}
-          size="sm"
-          title="Set a price"
-          subtitle={state?.kind === 'counted' ? `${plural(state.reach.listingIds.length, 'listing')} on ${place}` : place}
-          footer={<>
-            <Button onClick={() => setPricing(null)}>Cancel</Button>
-            <Button variant="primary" heldReason={priceHeld} onClick={submitPrice}>Review…</Button>
-          </>}
-        >
-          <Field label={`Price${currency ? ` (${currency})` : ''}`} error={pricing.error ?? undefined}
-            hint="Each listing stops following the master price and keeps this one. You review it next; there is no undo.">
-            <Input inputMode="decimal" autoFocus value={pricing.text}
-              onChange={(e) => setPricing({ text: e.target.value, error: null })}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitPrice() } }} />
-          </Field>
-        </Modal>
+      {pricing && state?.kind === 'counted' && (
+        <SetPriceWindow
+          listingIds={state.reach.listingIds}
+          place={place}
+          currency={currency}
+          held={priceHeld}
+          onClose={() => setPricing(false)}
+          onSet={(price) => { setPricing(false); void run('set-price', { price }) }}
+        />
       )}
       {publishing && (
         <ProductsPublishDialog

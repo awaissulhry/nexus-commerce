@@ -129,7 +129,7 @@ function AmountLine({ piece, currency, text, onText }: { piece: PayPiece; curren
     <div className={s.line}>
       <Thumbnail src={piece.image} alt="" size="lg" /><SizeTile size={piece.size} />
       <span className={s.grow}><span className={s.name} title={piece.name}>{piece.name.split(',')[0]}{piece.quantity > 1 ? ` × ${piece.quantity}` : ''}</span><span className={s.sub} role={wrong ? 'alert' : undefined}>{wrong ?? [piece.grade ? `checked: ${gradeName(piece.grade)?.toLowerCase()}` : 'not checked', piece.paid ? `paid ${centsWords(piece.paid.cents, currency)}` : 'price not known'].join(' · ')}</span></span>
-      <span className={s.amount}><Input size="sm" value={text ?? (piece.to.cents / 100).toFixed(2)} inputMode="decimal" prefix={moneySign(currency)} aria-label={`Amount for ${piece.name}`} aria-invalid={wrong ? true : undefined} onChange={(e) => onText(e.target.value)} /></span>
+      <span className={s.amount}><Input size="sm" value={text ?? (piece.to.cents / 100).toFixed(2)} inputMode="decimal" style={{ minInlineSize: 0, textAlign: 'right' }} prefix={moneySign(currency)} aria-label={`Amount for ${piece.name}`} aria-invalid={wrong ? true : undefined} onChange={(e) => onText(e.target.value)} /></span>
     </div>
   )
 }

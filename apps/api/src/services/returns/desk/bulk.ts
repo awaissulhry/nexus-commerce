@@ -21,12 +21,18 @@ import { swapMoves } from './swap.js'
 export const BULK_MAX = 50
 export type BulkAct = 'approve' | 'decline' | 'here' | 'pay'
 export const BULK_ACTS: readonly BulkAct[] = ['approve', 'decline', 'here', 'pay']
-export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; amount: Money | null }
+export interface BulkLine { id: string; number: string; buyer: string | null; channelName: string; image: string | null; name: string; size: string | null; held: string | null; /** What a person must know of a line that can go. */ says: string | null; amount: Money | null }
 
 const hereHeld = (d: Desk): string | null => (d.row.ships === 'AMAZON' ? 'Amazon does this return.' : d.facts.closed ? 'This return is closed.' : ['arrived', 'graded', 'in_stock', 'written_off'].includes(d.facts.goods) && d.ret.arrivalFrom !== 'CARRIER' && d.ret.arrivalFrom !== 'CHANNEL' ? 'It is here already.' : null)
 function payLine(d: Desk): { held: string | null; amount: Money | null } {
   const held = payHeld(d) ?? (canOf(d.row.channel).pay !== true ? `Pay it in ${canOf(d.row.channel).page}.` : d.facts.pieces.some((p) => p.odd) ? 'Something was wrong in the box. Look at it alone.' : d.facts.money === 'failed' ? 'The first try failed. Look at it alone.' : d.step !== 'pay' ? 'It is not checked yet.' : null)
   return { held: held ?? (d.facts.toPay ? null : 'Nexus does not know the price.'), amount: d.facts.toPay }
+}
+
+/** A yes or a no to many counts only where Nexus tells the channel itself: else ten returns would say "approved" here while no buyer heard it, and the clock of the channel runs on. */
+function sayLine(act: 'approve' | 'decline', d: Desk): { held: string | null; says: string | null } {
+  const tell = canTell({ channel: d.row.channel, channelReturnId: d.ret.channelReturnId, orderKnown: !!d.row.order }, act === 'approve' ? 'YES' : 'NO')
+  return { held: (act === 'approve' ? approveHeld(d) : declineHeld(d)) ?? (typeof tell === 'string' ? tell : null), says: tell === null ? `Only noted here: ${d.row.channelName} does not know this return` : null }
 }
 
 /** The question: every ticked return, what it gets, and why some cannot. */
@@ -38,8 +44,9 @@ export async function bulkQuestion(act: BulkAct, ids: readonly string[], viewer:
     const d = byId.get(id)
     if (!d) return []
     const pay = act === 'pay' ? payLine(d) : null
+    const say = act === 'approve' || act === 'decline' ? sayLine(act, d) : null
     const p = d.row.pieces[0]
-    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : act === 'approve' ? approveHeld(d) : act === 'decline' ? declineHeld(d) : hereHeld(d)), amount: pay ? pay.amount : d.row.paid }]
+    return [{ id, number: d.row.number, buyer: d.row.buyer, channelName: d.row.channelName, image: p?.image ?? null, name: p?.name ?? '', size: p?.size ?? null, held: right ?? (pay ? pay.held : say ? say.held : hereHeld(d)), says: say?.says ?? null, amount: pay ? pay.amount : d.row.paid }]
   })
   const totals = new Map<string, number>()
   for (const l of lines) if (!l.held && l.amount) totals.set(l.amount.currency, (totals.get(l.amount.currency) ?? 0) + l.amount.cents)
@@ -71,6 +78,11 @@ export async function runBulk(act: BulkAct, items: ReadonlyArray<{ id: string; e
         const paid = answer.ok && out.channelOutcome === 'OK'
         results.push({ id: item.id, ok: paid, words: paid ? 'Paid back.' : out.channelOutcome === 'DRY_RUN' ? 'Test only: no money left.' : out.error ?? 'No money was sent.', ...(out.code ? { code: out.code } : {}) })
         continue
+      }
+      if (act !== 'here') {
+        const { desks } = await readDesk({ id: item.id })
+        const held = desks[0] ? sayLine(act, desks[0]).held : null
+        if (held) { results.push({ id: item.id, ok: false, words: held, code: 'HELD' }); continue }
       }
       const answer = act === 'approve' ? await approve(item.id, {}, who) : act === 'decline' ? await decline(item.id, { reason: body.reason }, who) : await markHere(item.id, who, log)
       results.push(answer.ok === false ? { id: item.id, ok: false, words: answer.error, code: answer.code } : { id: item.id, ok: true, words: act === 'approve' ? 'Agreed.' : act === 'decline' ? 'Not taken back.' : 'It is here.', undoUntil: (answer.body.undoUntil as string | undefined) ?? null, stepId: (answer.body.stepId as string | undefined) ?? null })
