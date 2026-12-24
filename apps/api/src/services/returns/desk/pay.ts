@@ -113,7 +113,7 @@ export async function payQuestionOf(desk: Desk, viewer: Viewer, body: Partial<Pa
   const c = chosenOf(desk, body)
   const amount = amountFor(desk, c)
   const where = can.pay === true ? 'HERE' as const : 'THERE' as const
-  const test = where === 'HERE' ? refundDryRunMessage(row.channel) : null
+  const test = where === 'HERE' && refundDryRunMessage(row.channel) ? `Refunds on ${row.channelName} are switched off here.` : null
   const invoice = row.order ? await prisma.fiscalInvoice.count({ where: { orderId: row.order.id } }) > 0 : false
   // "to be paid" is an open job: the amount that waits stands, until a person changes it.
   const now = facts.money === 'to_be_paid' && body.offPercent === undefined && !body.pieces ? facts.toPay?.cents ?? 0 : amount.cents ?? 0
@@ -131,7 +131,7 @@ export async function payQuestionOf(desk: Desk, viewer: Viewer, body: Partial<Pa
     wayBack: { cents: desk.start.wayBackCents, by: c.wayBack, words: OUR_FAULT.includes(desk.reason) ? 'The goods were not right: we pay.' : ret.labelPaidBy ? (ret.labelPaidBy === 'US' ? 'We said that we pay.' : 'We said that the buyer pays.') : `Your rule says: ${desk.start.wayBack === 'US' ? 'we pay' : 'the buyer pays'}.` },
     feeCents: amount.feeCents, now, paid: desk.left?.paidCents || null, already, left: desk.left ? Math.max(0, desk.left.leftCents + waitingCents(desk) - now) : null,
     hows: (['CARD', 'STORE_CREDIT', 'BANK'] as PayHow[]).filter((h) => where === 'HERE' && (h !== 'STORE_CREDIT' || row.channel === 'SHOPIFY')).map((id) => ({ id, name: HOWS[id], held: null })),
-    happens: happensOf(desk, where, c.how, test, invoice), test,
+    happens: happensOf(desk, where, c.how, test, invoice), test: test && `Test only: no money leaves. ${test}`,
     there: where === 'THERE' ? { page: payPage(desk), copy: factsToCopy(desk, { ...amount, cents: now }, c.offPercent, language), language: languageName(language), photos, photoNeeded: row.channel === 'AMAZON' && row.paid && now < row.paid.cents ? (photos.length ? 'Amazon asks for a photo with a lower amount.' : 'Amazon asks for a photo with a lower amount. There is none yet.') : null } : null,
   }
 }

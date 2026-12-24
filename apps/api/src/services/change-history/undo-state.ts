@@ -7,6 +7,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { listEditsOf } from '../channel-desk/values.js'
 import { namesOf } from '../channel-desk/people.js'
+import { CHANGE, readChanges } from '../pricing/prices/price-change.js'
 import { KNOWN_KEYS, PERSONAL_KEYS } from '../settings/settings-revert.service.js'
 
 export interface UndoState {
@@ -62,18 +63,20 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
   const keys = [...prices.map((p) => `price:${p.id}`), ...moves.map((m) => `stock:${m.id}`), ...audits.map((a) => `audit:${a.id}`)]
   const products = [...new Set(prices.map((p) => p.productId))]
   const cells = audits.filter((a) => cellOf(a))
-  const [done, latest, listings, facts, deleted] = await Promise.all([
+  const [done, latest, listings, facts, deleted, many] = await Promise.all([
     prisma.auditLog.findMany({ where: { entityType: 'Undo', entityId: { in: keys } }, select: { entityId: true, userId: true, createdAt: true } }),
     products.length ? prisma.priceChangeEvent.groupBy({ by: ['productId', 'channel', 'marketplace'], where: { productId: { in: products } }, _max: { changedAt: true } }) : [],
     products.length ? prisma.channelListing.findMany({ where: { productId: { in: products } }, select: { productId: true, channel: true, marketplace: true, price: true } }) : [],
     cellFacts(cells.map((a) => a.id)),
     prisma.product.findMany({ where: { id: { in: audits.filter((a) => a.entityType === 'Product' && a.action === 'soft-delete').map((a) => a.entityId) }, deletedAt: { not: null } }, select: { id: true } }),
+    readChanges(audits.filter((a) => a.entityType === CHANGE).map((a) => a.entityId)),
   ])
-  const names = await namesOf(done.map((d) => d.userId))
+  const names = await namesOf([...done.map((d) => d.userId), ...[...many.values()].map((c) => c.back?.by)])
   const by = new Map(done.map((d) => [d.entityId, d]))
+  const undoneBy = (userId: string | null, at: Date): UndoState => ({ can: false, done: true, words: `Undone by ${userId === viewer.userId ? 'you' : names.get(userId ?? '') ?? 'somebody'}, ${at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}` })
   const put = (id: string, state: UndoState) => {
     const back = by.get(id)
-    out.set(id, back ? { can: false, done: true, words: `Undone by ${back.userId === viewer.userId ? 'you' : names.get(back.userId ?? '') ?? 'somebody'}, ${back.createdAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}` } : state)
+    out.set(id, back ? undoneBy(back.userId, back.createdAt) : state)
   }
 
   for (const p of prices) {
@@ -99,6 +102,10 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
         : PERSONAL_KEYS.includes(key) && a.userId !== viewer.userId ? no('Only this person can take it back') : !viewer.can(F.settingsWorkspaceEdit) ? no(NO_RIGHT) : { can: true, words: null }
     } else if (a.entityType === 'Product' && a.action === 'soft-delete') {
       state = !gone.has(a.entityId) ? no('It is back, or gone for good') : !viewer.can(F.productsEdit) ? no(NO_RIGHT) : { can: true, words: null, label: 'Restore' }
+    } else if (a.entityType === CHANGE) {
+      // Listings and Pricing take a change back by themselves too: then its own record says so.
+      const c = many.get(a.entityId)
+      state = !c ? no('The prices before were not kept') : c.back && c.lines.every((l) => c.undone.has(l.listingId)) ? undoneBy(c.back.by, c.back.at) : !viewer.can(F.pricingEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true }
     } else if (a.entityType === 'Product' && a.action === 'hard-delete') state = no('Deleted for good')
     else if (cell) state = fact?.newer ? no('A newer value is set') : !fact?.known ? no('The value before was not kept') : !viewer.can(F.productsEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true }
     else if (listEditsOf(a)) state = !viewer.can(F.pimManage) ? no(NO_RIGHT) : { can: true, words: null }

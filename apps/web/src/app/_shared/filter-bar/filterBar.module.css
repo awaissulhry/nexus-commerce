@@ -1,0 +1,80 @@
+/* The collapsible filter bar (README in index.ts). Layout only: the fields and the chips are the design system's own. */
+
+/* ── The button beside the search ────────────────────────────────────────────── */
+.count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding-inline: 5px;
+  border-radius: var(--nds-radius-full);
+  background: var(--nds-primary);
+  color: var(--nds-text-inverse);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-bold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Closed: one slim line with the filters that are on ──────────────────────── */
+.line {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-6);
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: var(--nds-space-4) var(--nds-space-6);
+  border-bottom: 1px solid var(--nds-border-subtle);
+}
+.chip { position: relative; display: inline-flex; max-width: 100%; min-width: 0; }
+.chipValue { overflow: hidden; max-width: 260px; font-weight: var(--nds-font-weight-bold); text-overflow: ellipsis; }
+/* The cross stands over the end of its chip or field: this keeps the words out from under it. */
+.room { flex: none; width: 14px; }
+.cross { position: absolute; inset-block: 0; inset-inline-end: 2px; display: inline-flex; align-items: center; }
+
+/* ── Open: every filter, in its group ────────────────────────────────────────── */
+.panel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--nds-space-10);
+  box-sizing: border-box;
+  /* Never more than half of the sheet: the products stay in sight, and many filters scroll in here. */
+  max-height: 50%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-12);
+  border-bottom: 1px solid var(--nds-border-subtle);
+  background: var(--nds-surface-sunken);
+}
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6) var(--nds-space-12); min-height: var(--nds-control-h-sm); }
+.find { flex: 0 1 230px; min-width: 160px; }
+.note { color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
+.grow { flex: 1; }
+/* At most one column per group, so a group keeps its width while "Find a filter" hides another. */
+.groups {
+  --gap: var(--nds-space-24);
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(350px, (100% - (var(--groups) - 1) * var(--gap)) / var(--groups))), 1fr));
+  gap: var(--nds-space-12) var(--gap);
+  align-items: start;
+}
+.group { min-width: 0; }
+.groupName { display: block; margin-bottom: var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: var(--nds-space-6) var(--nds-space-8); }
+.field { position: relative; display: grid; min-width: 0; }
+.fieldName { flex: none; color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
+.fieldValue { flex: 1 1 auto; overflow: hidden; min-width: 0; line-height: 1.4; text-align: end; text-overflow: ellipsis; }
+
+/* ── What opens under a filter ───────────────────────────────────────────────── */
+.boxes { display: flex; gap: var(--nds-space-8); }
+.boxes > * { flex: 1 1 0; min-width: 0; }
+.form { width: 236px; }
+.formEnd { display: flex; justify-content: flex-end; gap: var(--nds-space-6); }
+
+/* ── The phone's sheet ───────────────────────────────────────────────────────── */
+.sheetGroup + .sheetGroup { margin-top: var(--nds-space-24); }
+.sheetName { margin: 0 0 var(--nds-space-10); color: var(--nds-text); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); }

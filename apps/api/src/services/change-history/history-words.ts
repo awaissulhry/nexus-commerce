@@ -7,13 +7,13 @@ export type HistoryKind = (typeof HISTORY_KINDS)[number]
 const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   texts: ['Product', 'ProductImage', 'DigitalAsset', 'BrandStory', 'APlusContent', 'AplusDocument', 'Terminology', 'ProductTranslation', 'MediaPlan', 'BrandKit', 'BrandVoice'],
   listings: ['ChannelListing', 'ProductListingAlias', 'ListingWizard', 'LISTING', 'AmazonCockpit', 'CatalogLink', 'PublishAction', 'ChannelListingClaim'],
-  prices: ['RepricingRule', 'PriceSale', 'RepricerRun', 'RetailEvent', 'PricingRule'],
+  prices: ['PriceChange', 'RepricingRule', 'PriceSale', 'RepricerRun', 'RetailEvent', 'PricingRule'],
   stock: ['Lot', 'StockPoolGrant', 'ReplenishmentRule', 'FbaAutomationProposal', 'ProductPackage', 'ProductCaseSize'],
   orders: ['Order', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
   settings: ['Settings', 'BrandSettings', 'User', 'Role', 'Invitation', 'Workspace', 'WorkspaceMembership', 'MessageSettings', 'MessageRule', 'MessageTemplate', 'MessageSource', 'AutomationSwitch', 'AutomationRule', 'NotificationWebhook', 'CustomAttribute', 'Carrier', 'ScheduledExport', 'AgentTool', 'AssortmentShare'],
   channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet', 'FieldValueMap', 'SizeScaleMap'],
 }
-/** Never in the list: sign-ins stand in My account, the bookkeeping of an Undo stands on the change it took back, and a price change stands there with its old and new price from the price log. */
+/** Never in the list: sign-ins stand in My account, the bookkeeping of an Undo stands on the change it took back, and a price change stands there with its old and new price from the price log (many prices at once have one row more: `history.service.ts`). */
 export const NOT_LISTED = ['Auth', 'PasswordReset', 'Undo', 'PriceChange']
 export const thingsOf = (kind: HistoryKind): readonly string[] => THINGS[kind] ?? []
 export const ALL_NAMED = Object.values(THINGS).flat()

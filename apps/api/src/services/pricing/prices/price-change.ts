@@ -7,6 +7,9 @@
  * number that looks like a lost comma, and what the person saw. The floor a person gave (typed, or as the smallest margin
  * of the product) is a wall. The one Nexus works out by itself (all costs and 15 %) only asks: old goods must go out too. The door checks its own again (0, the typed floor and
  * ceiling, the money of the market, a paused listing).
+ *
+ * "Set price" for many listings (Listings, `listings/listing-bulk-price.service.ts`) comes here too, in parts that share one
+ * `changeId`, so it has the same walls, the same record and the same Undo.
  */
 import { money } from '../money-words.js'
 import { randomUUID } from 'node:crypto'
@@ -14,7 +17,7 @@ import { FLOOR_MARGIN, keepOf } from '@nexus/shared/price-keep'
 import prisma from '../../../db.js'
 import { auditLogService } from '../../audit-log.service.js'
 import type { PriceChangeSourceLiteral } from '../../price-history.service.js'
-import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget, type PriceWriteUnguardedReason } from '../../pim/channel-price-write.service.js'
+import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget } from '../../pim/channel-price-write.service.js'
 import { forgetPrices, readPriceTable, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
 import { dayWords } from '../days-words.js'
 
@@ -26,6 +29,8 @@ export interface PriceAsk {
   seenCents?: number | null
   /** The money the number is in, when one number goes to many markets. */
   currency?: string
+  /** "Set price" of Listings: a listing that follows the master stops following, also when the master makes the very same price. */
+  own?: true
 }
 export type No = 'GONE' | 'ZERO' | 'CURRENCY' | 'FLOOR' | 'CEILING' | 'SALE' | 'CHANGED' | 'NO_MASTER' | 'DOOR'
 export interface PriceCheck {
@@ -47,6 +52,8 @@ export interface PriceCheck {
   same?: true
   no?: No
   words?: string
+  /** The refusal without what the price leaves: for a person without the right to see money, and for a log that many read. */
+  plain?: string
   /** A price that would do. */
   useCents?: number
   /** Allowed, but only after a yes: under the worked-out floor. The question in one sentence. */
@@ -61,6 +68,15 @@ function placesOf(table: PriceTable): Map<string, Place> {
   return new Map(table.rows.flatMap((row) => row.sizes.flatMap((size) => Object.entries(size.cells).map(([key, cell]) => [cell.listingId, { size, cell, column: column.get(key.split('#')[0])!, name: row.name }] as const))))
 }
 const placeName = (c: PriceColumn) => [c.channelName, c.market === 'GLOBAL' ? '' : c.name, c.account ? `(${c.account})` : ''].filter(Boolean).join(' ')
+
+const shopSaleRuns = ({ cell, column }: Place) => !!cell.sale?.saleId && column.channel === 'SHOPIFY'
+/** Shopify holds the sale price itself while a sale runs; everywhere the normal price stays above the sale. Null = no sale stands in the way. */
+function saleInTheWay(place: Place, nextCents: number): string | null {
+  const { cell, column } = place
+  if (shopSaleRuns(place)) return `A sale runs here${cell.sale!.until ? ` until ${dayWords(cell.sale!.until)}` : ''}. End the sale first.`
+  const sale = cell.sale ?? cell.next
+  return sale && sale.priceCents >= nextCents ? `A sale at ${money(sale.priceCents, column.currency)} ${cell.sale ? 'runs' : 'is planned'} here. The normal price must stay above it.` : null
+}
 
 function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): PriceCheck {
   if (!place) return { listingId: ask.listingId, sku: '', size: null, where: '', currency: '', nowCents: null, nextCents: null, keepNow: null, keepNext: null, marginNow: null, marginNext: null, floorCents: null, ceilingCents: null, ok: false, no: 'GONE', words: 'This price is not there any more. Read the page again.' }
@@ -77,7 +93,7 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
     keepNow: before?.keepCents ?? null, keepNext: after?.keepCents ?? null, marginNow: before?.margin ?? null, marginNext: after?.margin ?? null,
     floorCents: cell.floorCents, ceilingCents: cell.ceilingCents, ok: true,
   }
-  const no = (why: No, words: string, useCents?: number): PriceCheck => ({ ...line, ok: false, no: why, words, ...(useCents !== undefined ? { useCents } : {}) })
+  const no = (why: No, words: string, useCents?: number, plain?: string): PriceCheck => ({ ...line, ok: false, no: why, words, ...(useCents !== undefined ? { useCents } : {}), ...(plain ? { plain } : {}) })
   if (ask.seenCents !== undefined && ask.seenCents !== cell.normalCents) return no('CHANGED', `Somebody changed it to ${cell.normalCents === null ? 'no price' : say(cell.normalCents)} a moment ago.`)
   if (ask.currency && ask.currency.toUpperCase() !== currency) return no('CURRENCY', `${placeName(column)} sells in ${currency}, not in ${ask.currency.toUpperCase()}.`)
   if (toMaster) {
@@ -85,14 +101,13 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
     if (currency !== table.master) return no('CURRENCY', `${placeName(column)} sells in ${currency} and the master price is in ${table.master}. It needs a price of its own.`)
     if (nextCents === null) return no('NO_MASTER', 'This product has no master price.')
   } else if (!Number.isInteger(nextCents) || nextCents! <= 0) return no('ZERO', 'A price must be above 0.')
-  if (cell.sale && cell.sale.saleId && column.channel === 'SHOPIFY') return no('SALE', `A sale runs here${cell.sale.until ? ` until ${dayWords(cell.sale.until)}` : ''}. End the sale first.`)
-  if (nextCents === cell.normalCents && !toMaster) return { ...line, same: true }
-  const sale = cell.sale ?? cell.next
-  if (sale && sale.priceCents >= nextCents!) return no('SALE', `A sale at ${say(sale.priceCents)} ${cell.sale ? 'runs' : 'is planned'} here. The normal price must stay above it.`)
+  if (nextCents === cell.normalCents && !toMaster && !shopSaleRuns(place) && !(ask.own && cell.follows)) return { ...line, same: true }
+  const inTheWay = saleInTheWay(place, nextCents!)
+  if (inTheWay) return no('SALE', inTheWay)
   if (cell.floorCents !== null && nextCents! < cell.floorCents) {
     const left = !after ? '' : after.keepCents < 0 ? `You lose ${say(-after.keepCents)} for each piece. ` : `${say(nextCents!)} leaves ${after.margin} % (${say(after.keepCents)}). `
-    if (cell.floorHow === 'TYPED') return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents)
-    if (cell.floorHow === 'MARGIN') return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(cell.floorCents)}.`, cell.floorCents)
+    if (cell.floorHow === 'TYPED') return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents, `${say(nextCents!)} is under the floor of this product, ${say(cell.floorCents)}.`)
+    if (cell.floorHow === 'MARGIN') return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(cell.floorCents)}.`, cell.floorCents, 'It is under the lowest price of this product.')
     line.useCents = cell.floorCents
     line.ask = lowWords(after!, currency)
   }
@@ -137,11 +152,26 @@ export interface PriceAnswer {
 const nothing = (over: Partial<PriceAnswer>): PriceAnswer => ({ saved: 0, same: 0, refused: [], low: [], changeId: null, leavesAt: null, held: [], ...over })
 
 interface Before { listingId: string; sku: string; where: string; currency: string; follow: boolean; priceCents: number | null }
-interface ChangeRecord { lines: Array<Before & { nextCents: number | null }>; what: string }
+/** One price of a change: what the listing had, and what it got (null = back to the master). */
+export type ChangeLine = Before & { nextCents: number | null }
+interface ChangeRecord { lines: ChangeLine[] }
 export const CHANGE = 'PriceChange'
+/** The record of a change: what Undo and Settings › Change history read. A run of the Matrix writes it too. */
+export const keepChange = (changeId: string, lines: readonly ChangeLine[], by: string | null, meta: { what: string } & Record<string, unknown>) =>
+  auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'set-prices', before: { lines }, after: { count: lines.length }, metadata: meta })
+/** These lines of a change were put back. */
+export const keepUndo = (changeId: string, listingIds: readonly string[], by: string | null) =>
+  auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'undo-prices', before: null, after: { count: listingIds.length, listingIds } })
 
-export interface SaveOptions { by: string | null; yes?: readonly Yes[]; what?: string; source?: PriceChangeSourceLiteral; now?: Date; ruleId?: string }
-export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): Promise<PriceAnswer> {
+export interface SaveOptions {
+  by: string | null; yes?: readonly Yes[]; what?: string; source?: PriceChangeSourceLiteral; now?: Date; ruleId?: string
+  /** A change that is saved in parts (a job over many listings): every part names the same change, and one Undo takes all of them back. */
+  changeId?: string
+}
+export const savePrices = async (asks: readonly PriceAsk[], opts: SaveOptions): Promise<PriceAnswer> => (await changePrices(asks, opts)).answer
+/** The same, with the listings whose price it changed. */
+export async function changePrices(asks: readonly PriceAsk[], opts: SaveOptions): Promise<{ answer: PriceAnswer; changed: string[] }> {
+  const none = (over: Partial<PriceAnswer>) => ({ answer: nothing(over), changed: [] })
   const now = opts.now ?? new Date()
   // The last word on one price counts.
   const wanted = [...new Map(asks.map((a) => [a.listingId, a])).values()]
@@ -156,14 +186,14 @@ export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): 
   const low = under.map(({ line }) => line)
   const go = under.length ? all.filter(({ line }) => !line.ask) : all
   // One price, or nothing but such prices: the question itself. Among others they are left out and named.
-  if (low.length && !go.length) return nothing({ same, refused, low, question: { kind: 'LOW', words: low.length === 1 ? low[0].ask! : `${low.length} prices leave less than ${FLOOR_MARGIN} %. Send them?` } })
-  if (!go.length) return nothing({ same, refused })
+  if (low.length && !go.length) return none({ same, refused, low, question: { kind: 'LOW', words: low.length === 1 ? low[0].ask! : `${low.length} prices leave less than ${FLOOR_MARGIN} %. Send them?` } })
+  if (!go.length) return none({ same, refused })
   if (!said.has('COMMA')) {
     // 4990 for 49.90: a number three times as high, or a third, is asked about once.
     const odd = go.find(({ line }) => line.nowCents && line.nextCents && (line.nextCents >= line.nowCents * 3 || line.nextCents * 3 <= line.nowCents))
-    if (odd) return nothing({ same, refused, low, question: { kind: 'COMMA', words: `${money(odd.line.nowCents!, odd.line.currency)} → ${money(odd.line.nextCents!, odd.line.currency)} for ${odd.line.sku}. Is the comma in the right place?` } })
+    if (odd) return none({ same, refused, low, question: { kind: 'COMMA', words: `${money(odd.line.nowCents!, odd.line.currency)} → ${money(odd.line.nextCents!, odd.line.currency)} for ${odd.line.sku}. Is the comma in the right place?` } })
   }
-  if (go.length > MANY && !said.has('MANY')) return nothing({ same, refused, low, question: { kind: 'MANY', words: `This changes ${go.length} prices.` } })
+  if (go.length > MANY && !said.has('MANY')) return none({ same, refused, low, question: { kind: 'MANY', words: `This changes ${go.length} prices.` } })
   const written = await writeChannelPrices({
     targets: go.map(({ ask, line }): PriceWriteTarget => {
       const { cell } = places.get(ask.listingId)!
@@ -174,17 +204,17 @@ export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): 
   })
   const { applied, held } = settle(written.results, go.map(({ line }) => line), refused)
   forgetPrices()
-  if (!applied.size) return nothing({ same, refused, low })
-  const record: ChangeRecord = {
-    what: opts.what ?? 'Pricing',
-    lines: go.filter(({ line }) => applied.has(line.listingId)).map(({ ask, line }) => {
-      const { cell } = places.get(ask.listingId)!
-      return { listingId: line.listingId, sku: line.sku, where: line.where, currency: line.currency, follow: cell.follows, priceCents: cell.normalCents, nextCents: ask.priceCents === null ? null : line.nextCents }
-    }),
-  }
-  const changeId = randomUUID()
-  await auditLogService.write({ userId: opts.by, entityType: CHANGE, entityId: changeId, action: 'set-prices', before: { lines: record.lines }, after: { count: record.lines.length }, metadata: { what: record.what, ...(said.size ? { saidYesTo: [...said], under: go.filter(({ line }) => line.ask && applied.has(line.listingId)).map(({ line }) => ({ sku: line.sku, where: line.where, words: line.ask })) } : {}), ...(opts.ruleId ? { ruleId: opts.ruleId } : {}) } } as never)
-  return { saved: applied.size, same, refused, low, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }
+  if (!applied.size) return none({ same, refused, low })
+  const record = go.filter(({ line }) => applied.has(line.listingId)).map(({ ask, line }): ChangeLine => {
+    const { cell } = places.get(ask.listingId)!
+    return { listingId: line.listingId, sku: line.sku, where: line.where, currency: line.currency, follow: cell.follows, priceCents: cell.normalCents, nextCents: ask.priceCents === null ? null : line.nextCents }
+  })
+  const changeId = opts.changeId ?? randomUUID()
+  await keepChange(changeId, record, opts.by, {
+    what: opts.what ?? 'Pricing', ...(opts.ruleId ? { ruleId: opts.ruleId } : {}),
+    ...(said.size ? { saidYesTo: [...said], under: go.filter(({ line }) => line.ask && applied.has(line.listingId)).map(({ line }) => ({ sku: line.sku, where: line.where, words: line.ask })) } : {}),
+  })
+  return { answer: { saved: applied.size, same, refused, low, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }, changed: record.map((l) => l.listingId) }
 }
 
 /** The door's answers beside our lines: what it refused joins the refused ones, in its words. */
@@ -200,46 +230,99 @@ function settle(results: readonly PriceWriteOutcome[], lines: readonly PriceChec
 }
 
 export interface UndoAnswer { back: number; left: Array<{ listingId: string; sku: string; where: string; words: string }>; already?: true; leavesAt: string | null }
+export interface UndoPlan extends PriceChangeRecord {
+  goes: Array<ChangeLine & { cell: PriceCell; /** The price first and the follow after it: the master does not make this price. */ kept: boolean }>
+  left: UndoAnswer['left']
+}
+
+export interface PriceChangeRecord { what: string; lines: ChangeLine[]; undone: Set<string>; /** The last time that somebody took lines of it back. */ back: { by: string | null; at: Date } | null }
+/** The lines of a change (a job writes it in parts), and what was taken back already: one line can go back alone. */
+export async function readChanges(changeIds: readonly string[]): Promise<Map<string, PriceChangeRecord>> {
+  if (!changeIds.length) return new Map()
+  const rows = await prisma.auditLog.findMany({ where: { entityType: CHANGE, entityId: { in: [...new Set(changeIds)] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { entityId: true, action: true, before: true, after: true, metadata: true, userId: true, createdAt: true } })
+  const changes = new Map<string, PriceChangeRecord>()
+  for (const r of rows) if (r.action === 'set-prices') {
+    const lines = ((r.before ?? {}) as unknown as ChangeRecord).lines ?? []
+    const known = changes.get(r.entityId)
+    if (known) known.lines.push(...lines)
+    else changes.set(r.entityId, { what: (r.metadata as { what?: string } | null)?.what ?? 'Pricing', lines: [...lines], undone: new Set(), back: null })
+  }
+  for (const r of rows) if (r.action === 'undo-prices') {
+    const change = changes.get(r.entityId)
+    for (const id of (r.after as { listingIds?: string[] } | null)?.listingIds ?? []) change?.undone.add(id)
+    if (change) change.back = { by: r.userId, at: r.createdAt }
+  }
+  return changes
+}
+/** The change that gave a listing this price at this moment (the price log names the moment, not the change). */
+export async function changeBehind(listingId: string, nextCents: number, at: Date): Promise<{ changeId: string; follow: boolean } | null> {
+  const [row] = await prisma.$queryRaw<Array<{ changeId: string; lines: ChangeLine[] }>>`
+    SELECT a."entityId" AS "changeId", a.before->'lines' AS lines FROM "AuditLog" a
+     WHERE a."entityType" = ${CHANGE} AND a.action = 'set-prices' AND a."createdAt" BETWEEN ${new Date(at.getTime() - 1000)} AND ${new Date(at.getTime() + 300_000)}
+       AND a.before->'lines' @> ${JSON.stringify([{ listingId, nextCents }])}::jsonb
+     ORDER BY a."createdAt" LIMIT 1`
+  return row ? { changeId: row.changeId, follow: row.lines.find((l) => l.listingId === listingId)!.follow } : null
+}
+
+/** What an Undo would do now, and what stays with the reason. Nothing is written. */
+export async function planUndo(changeId: string, now = new Date(), only?: readonly string[]): Promise<UndoPlan | null> {
+  const change = (await readChanges([changeId])).get(changeId)
+  if (!change) return null
+  const wanted = only?.length ? new Set(only) : null
+  const lines = change.lines.filter((l) => !change.undone.has(l.listingId) && (!wanted || wanted.has(l.listingId)))
+  const plan: UndoPlan = { ...change, goes: [], left: [] }
+  if (!lines.length) return plan
+  const [table, rules] = await Promise.all([
+    readPriceTable(now, { only: lines.map((l) => l.listingId) }),
+    prisma.channelListing.findMany({ where: { id: { in: lines.filter((l) => l.follow).map((l) => l.listingId) }, pricingRule: 'MATCH_AMAZON' }, select: { id: true } }),
+  ])
+  const places = placesOf(table)
+  const byAmazon = new Set(rules.map((r) => r.id))
+  for (const l of lines) {
+    const place = places.get(l.listingId)
+    const skip = (words: string) => { plan.left.push({ listingId: l.listingId, sku: l.sku, where: l.where, words }) }
+    if (!place) { skip('This price is not there any more.'); continue }
+    const { cell, size } = place
+    const still = l.nextCents === null ? cell.follows : !cell.follows && cell.normalCents === l.nextCents
+    if (!still) { skip(`It is ${cell.normalCents === null ? 'without a price' : money(cell.normalCents, l.currency)} now: somebody changed it after you.`); continue }
+    // An own price of nothing cannot be sent, and the master price would be a new one.
+    if (!l.follow && l.priceCents === null) { skip('It had no price before this change.'); continue }
+    // A listing that followed the master goes back to it. Where the master makes no price (other money, "Match Amazon", a
+    // product without a master price) it held one while it followed: that price first, then the follow.
+    const kept = l.follow && l.priceCents !== null && (l.currency !== table.master || byAmazon.has(l.listingId) || size.masterCents === null)
+    const next = l.follow && !kept ? cell.masterCents ?? null : l.priceCents
+    const sale = next === null ? null : saleInTheWay(place, next)
+    if (sale) { skip(sale); continue }
+    plan.goes.push({ ...l, cell, kept })
+  }
+  return plan
+}
+
 /**
  * Put the prices of one change back. A price that somebody changed after it stays, and is named. Within the 30 seconds
  * the channel never saw the new price; after them it gets the old one again.
  */
 export async function undoPrices(changeId: string, by: string | null, now = new Date(), only?: readonly string[]): Promise<UndoAnswer | null> {
-  const rows = await prisma.auditLog.findMany({ where: { entityType: CHANGE, entityId: changeId }, select: { action: true, before: true, after: true } })
-  const made = rows.find((r) => r.action === 'set-prices')
-  if (!made) return null
-  // One line of a change can be taken back alone ("Undo" beside one suggestion of "Use all"): the log names which.
-  const undone = new Set(rows.filter((r) => r.action === 'undo-prices').flatMap((r) => (r.after as { listingIds?: string[] } | null)?.listingIds ?? []))
-  const wanted = only?.length ? new Set(only) : null
-  const lines = ((made.before ?? {}) as unknown as ChangeRecord).lines.filter((l) => !undone.has(l.listingId) && (!wanted || wanted.has(l.listingId)))
-  if (!lines.length) return { back: 0, left: [], already: true, leavesAt: null }
-  const table = await readPriceTable(now, { only: lines.map((l) => l.listingId) })
-  const places = placesOf(table)
-  const left: UndoAnswer['left'] = []
-  const skip = (l: Before, words: string) => { left.push({ listingId: l.listingId, sku: l.sku, where: l.where, words }) }
-  const back = lines.filter((l) => {
-    const cell = places.get(l.listingId)?.cell
-    if (!cell) { skip(l, 'This price is not there any more.'); return false }
-    const still = l.nextCents === null ? cell.follows : !cell.follows && cell.normalCents === l.nextCents
-    if (!still) skip(l, `It is ${cell.normalCents === null ? 'without a price' : money(cell.normalCents, l.currency)} now: somebody changed it after you.`)
-    return still
-  })
+  const plan = await planUndo(changeId, now, only)
+  if (!plan) return null
+  const { goes: back, left } = plan
+  if (!back.length && !left.length) return { back: 0, left: [], already: true, leavesAt: null }
+  const skip = (l: ChangeLine, words: string) => { left.push({ listingId: l.listingId, sku: l.sku, where: l.where, words }) }
   const write = (targets: PriceWriteTarget[]) => writeChannelPrices({ targets, actor: by ?? 'pricing', source: 'MANUAL_OVERRIDE', reason: 'Undo' })
-  const why: { unguardedReason: PriceWriteUnguardedReason } = { unguardedReason: 'price-undo' }
-  // A listing that followed the master goes back to it. One with other money (€ → £) held a price while it followed: that
-  // price first, then the follow.
-  const kept = back.filter((l) => l.follow && l.currency !== table.master && l.priceCents !== null)
-  const results = [
-    ...(await write(back.map((l) => (l.follow && !kept.includes(l) ? { listingId: l.listingId, price: null, ...why } : { listingId: l.listingId, price: l.priceCents === null ? null : l.priceCents / 100, ...why })))).results,
-  ]
-  if (kept.length) await write(kept.map((l) => ({ listingId: l.listingId, follow: true, ...why })))
-  for (const r of results) if (r.outcome === 'refused' || r.outcome === 'conflict') skip(back.find((l) => l.listingId === r.listingId)!, r.reason ?? 'It was not put back.')
+  // The version we looked at: somebody who is faster than the write wins, and is named.
+  const { results } = await write(back.map((l): PriceWriteTarget => ({
+    listingId: l.listingId, price: l.follow && !l.kept ? null : l.priceCents! / 100,
+    expectedVersion: l.cell.v, expectedPrice: l.cell.follows || l.cell.normalCents === null ? null : l.cell.normalCents / 100,
+  })))
+  const failed = new Set<string>()
+  for (const r of results) if (r.outcome === 'refused' || r.outcome === 'conflict') { failed.add(r.listingId); skip(back.find((l) => l.listingId === r.listingId)!, r.reason ?? 'It was not put back.') }
+  const kept = back.filter((l) => l.kept && !failed.has(l.listingId))
+  if (kept.length) await write(kept.map((l) => ({ listingId: l.listingId, follow: true, unguardedReason: 'price-undo' })))
   forgetPrices()
-  const failed = new Set(results.filter((r) => r.outcome === 'refused' || r.outcome === 'conflict').map((r) => r.listingId))
   const done = back.map((l) => l.listingId).filter((id) => !failed.has(id))
   const count = done.length
   if (count) {
-    await auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'undo-prices', before: null, after: { count, listingIds: done } } as never)
+    await keepUndo(changeId, done, by)
     // A suggestion that was used and taken back: its rule does not ask the same again for a while.
     await prisma.repricingDecision.updateMany({ where: { changeId, state: 'USED', channelListingId: { in: done } }, data: { applied: false } })
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FindAnswer, GradeEffect, ReturnPiece, ReturnRow, StationView } from '@nexus/shared/returns'
-import { BURST_MS, checkBody, doneWords, enterMayDo, goodsLine, joinUnit, missing, NO_RUN, NOTHING_GIVEN, oneGrade, paysNow, pieceOf, placesFor, readKey, readScan, splitUnit, unitsOf, type Given, type KeyRun } from './stationModel'
+import { BURST_MS, checkBody, doneWords, enterMayDo, goodsLine, joinUnit, missing, NO_RUN, NOTHING_GIVEN, oneGrade, paysNow, pieceOf, placesFor, readKey, readNext, readScan, splitUnit, unitsOf, type Given, type KeyRun } from './stationModel'
 
 const eur = (cents: number) => ({ cents, currency: 'EUR' })
 const piece = (id: string, over: Partial<ReturnPiece> = {}): ReturnPiece => ({ id, productId: `p-${id}`, name: 'Test Jacket', size: 'M', colour: 'Black', sku: `TEST-${id}`, ean: '4000000000017', image: null, quantity: 1, paid: eur(10_000), grade: null, place: null, odd: null, note: null, photos: [], ...over })
@@ -14,7 +14,7 @@ describe('the keys: a grade, or the start of a number', () => {
   const keys = (list: Array<[string, number]>) => {
     let run: KeyRun = NO_RUN
     const out: string[] = []
-    for (const [key, at] of list) { const means = readKey(key, at, run); run = means.run; if (means.do === 'grade') out.push(`grade ${means.grade}`); if (means.do === 'type') out.push(`type ${means.text}`) }
+    for (const [key, at] of list) { const means = readKey(key, at, run); run = means.run; if (means.do === 'grade') out.push(`grade ${means.grade}`); if (means.do === 'type') out.push(`type ${means.text}`); if (run.asks) out.push(`then ${readNext(at + 200, run)}, fast ${readNext(at + 5, run)}`) }
     return out
   }
   it('1 to 5 are the grades, one after the other when a person thinks again', () => {
@@ -26,8 +26,15 @@ describe('the keys: a grade, or the start of a number', () => {
     // The first key looks like a grade; the second comes too fast for a person: both go into the field, the rest types itself.
     expect(keys([['4', 1_000], ['0', 1_000 + BURST_MS - 40]])).toEqual(['grade DAMAGED', 'type 40'])
   })
+  it('🔴 a scan right after a grade keeps the grade out of the number', () => {
+    expect(keys([['2', 1_000], ['2', 1_400], ['0', 1_405]])).toEqual(['grade LIKE_NEW', 'grade LIKE_NEW', 'type 20'])
+  })
+  it('🔴 a scan of the next parcel right after a grade is that parcel’s number, whole', () => {
+    // "2", then a scanner with "RMA…": the key after R is fast, so the 2 stays a grade.
+    expect(keys([['2', 1_000], ['R', 1_300]])).toEqual(['grade LIKE_NEW', 'then 2, fast null'])
+  })
   it('a number typed by hand is taken back out of the grades', () => {
-    expect(keys([['1', 1_000], ['4', 1_300], ['3', 1_600], ['7', 1_900]])).toEqual(['grade NEW', 'grade DAMAGED', 'grade GOOD', 'type 1437'])
+    expect(keys([['1', 1_000], ['4', 1_300], ['3', 1_600], ['7', 1_900]])).toEqual(['grade NEW', 'grade DAMAGED', 'grade GOOD', 'then 143, fast null'])
     expect(keys([['3', 1_000], ['-', 4_000]])).toEqual(['grade GOOD'])
   })
 })

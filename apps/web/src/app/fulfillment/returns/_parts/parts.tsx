@@ -2,7 +2,7 @@
 
 /** Small parts that the pages, the window and the questions of Returns share. Commerce's own: nothing here stands in the design system. */
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, Banknote, Boxes, CalendarClock, Check, CreditCard, ExternalLink, FileText, Mail, PackageMinus, PackagePlus, Printer, Scale, ShieldCheck, Truck, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Boxes, CalendarClock, Check, Coins, CreditCard, ExternalLink, FileText, Mail, PackageMinus, PackagePlus, Printer, Scale, ShieldCheck, Truck, type LucideIcon } from 'lucide-react'
 import type { Happens as HappensLine, ReturnPiece, ReturnRow } from '@nexus/shared/returns'
 import { gradeName } from '@nexus/shared/returns'
 import { Banner, Thumbnail } from '@/design-system/components'
@@ -12,7 +12,7 @@ import { cash, pieceTitle, sizeWords } from '../_lib/words'
 import s from './parts.module.css'
 
 const SIGN: Record<HappensLine['icon'], LucideIcon> = {
-  stock: PackagePlus, no_stock: PackageMinus, shelf: Boxes, money: Banknote, card: CreditCard, mail: Mail, paper: FileText, safe: ShieldCheck, truck: Truck, label: Printer, clock: CalendarClock, claim: Scale, open: ExternalLink,
+  stock: PackagePlus, no_stock: PackageMinus, shelf: Boxes, money: Coins, card: CreditCard, mail: Mail, paper: FileText, safe: ShieldCheck, truck: Truck, label: Printer, clock: CalendarClock, claim: Scale, open: ExternalLink,
 }
 export const HappensSign = ({ icon, size = 14 }: { icon: HappensLine['icon']; size?: number }) => { const Icon = SIGN[icon] ?? Check; return <Icon size={size} aria-hidden /> }
 /** "What happens": what a press will do, before it does it. */

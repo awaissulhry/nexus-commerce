@@ -43,8 +43,8 @@ export function GradeSide(props: GradeSideProps) {
               </div>
             </div>
             <div className={s.checks} role="group" aria-label="What is there">{CHECKS.map((one) => <Checkbox key={one.id} checked={given.checks.includes(one.id)} onChange={() => tick(one.id)} label={one.name} />)}</div>
-            {place === 'SCRAP' && <Input size={touch ? 'md' : 'sm'} value={given.why} maxLength={300} onChange={(e) => onChange({ why: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder="Why is it thrown away? Needed" aria-label="Why is it thrown away?" />}
-            <Input size={touch ? 'md' : 'sm'} value={given.note} maxLength={1000} onChange={(e) => onChange({ note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder="Note, if you want" aria-label="Note" />
+            {place === 'SCRAP' && <div className={s.wide}><Input size={touch ? 'md' : 'sm'} value={given.why} maxLength={300} onChange={(e) => onChange({ why: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder="Why is it thrown away? Needed" aria-label="Why is it thrown away?" /></div>}
+            <div className={s.wide}><Input size={touch ? 'md' : 'sm'} value={given.note} maxLength={1000} onChange={(e) => onChange({ note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder="Note, if you want" aria-label="Note" /></div>
           </>
         )}
       </div>
@@ -97,7 +97,7 @@ function InTheBox({ given, photos, touch, onChange, onOdd, onFocus, taker, piece
         )}
         {!wrong && <Banner tone="info" title={odd === 'PART_MISSING' ? `Something of the ${pieceName(piece)} is not in the parcel` : 'Something is in the parcel that we did not send'}>It is set aside. Take photos and write what you see.</Banner>}
         <div className={s.shots}><span className={s.lbl}>{photos.length === 1 ? '1 photo' : `${photos.length} photos`} <span className={s.sub}>· the box, the label, the item, the inside</span></span><Photos urls={photos} label="Photo of what was in the box" add={taker} /></div>
-        <div className={s.push}><Input size={touch ? 'md' : 'sm'} value={given.note} maxLength={1000} onChange={(e) => onChange({ note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder={odd === 'PART_MISSING' ? 'What is missing?' : 'What do you see? How heavy is the box?'} aria-label="What do you see?" /></div>
+        <div className={`${s.push} ${s.wide}`}><Input size={touch ? 'md' : 'sm'} value={given.note} maxLength={1000} onChange={(e) => onChange({ note: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') onFocus() }} placeholder={odd === 'PART_MISSING' ? 'What is missing?' : 'What do you see? How heavy is the box?'} aria-label="What do you see?" /></div>
       </div>
     </>
   )

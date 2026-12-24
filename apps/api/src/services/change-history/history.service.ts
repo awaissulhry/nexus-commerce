@@ -12,6 +12,7 @@ import prisma from '../../db.js'
 import { channelName } from '../channel-desk/cause.js'
 import { plainName } from '../channel-desk/activity.js'
 import { namesOf, whoOf, type Who } from '../channel-desk/people.js'
+import { CHANGE, readChanges } from '../pricing/prices/price-change.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { actionWords, changesOf, HISTORY_KINDS, kindOfThing, NOT_LISTED, thingsOf, type HistoryChange, type HistoryKind } from './history-words.js'
 import { undoStates, type UndoState } from './undo-state.js'
@@ -58,6 +59,11 @@ const CONN_TYPES = ['grant', 'reconsent', 'adopt', 'revoke', 'disconnect', 'stat
 /** Steps of the stock that change no number a person sees. */
 const QUIET_REASONS = ['RESERVATION_CREATED', 'RESERVATION_RELEASED', 'RESERVATION_CONSUMED', 'STOCKLEVEL_BACKFILL', 'PARENT_PRODUCT_CLEANUP']
 
+/** Many prices that one press changed: one row beside the rows of the single prices, so one Undo takes all of them back. A job writes a change in parts; the first part stands for it. */
+const MANY_PRICES = text`(a."entityType" = 'PriceChange' AND a.action = 'set-prices'
+  AND NOT EXISTS (SELECT 1 FROM "AuditLog" b WHERE b."entityType" = 'PriceChange' AND b."entityId" = a."entityId" AND b.action = 'set-prices' AND (b."createdAt", b.id) < (a."createdAt", a.id))
+  AND (SELECT SUM(jsonb_array_length(b.before->'lines')) FROM "AuditLog" b WHERE b."entityType" = 'PriceChange' AND b."entityId" = a."entityId" AND b.action = 'set-prices') > 1)`
+
 function union(q: HistoryQuery): Prisma.Sql {
   const words = q.q?.trim() ? like(q.q.trim()) : null
   const and = (parts: Array<Prisma.Sql | null>) => Prisma.join([text`true`, ...parts.filter((p): p is Prisma.Sql => p !== null)], ' AND ')
@@ -77,7 +83,7 @@ function union(q: HistoryQuery): Prisma.Sql {
     q.product ? text`false` : null, words ? text`(c."channelKey" ILIKE ${words} OR c.type ILIKE ${words})` : null])}`
   const audit = text`SELECT 'audit' AS source, a.id, a."createdAt" AS at, CASE ${caseOf} WHEN a."entityType" = UPPER(a."entityType") OR a."entityType" = 'campaign' THEN 'ads' ELSE 'other' END AS kind
     FROM "AuditLog" a WHERE ${and([
-      ...time(text`a."createdAt"`), text`a."entityType" <> ALL(${NOT_LISTED}::text[])`, text`COALESCE(a.after->>'field', '') NOT IN ('basePrice', 'price')`, q.person ? text`a."userId" = ${q.person}` : null,
+      ...time(text`a."createdAt"`), text`(a."entityType" <> ALL(${NOT_LISTED}::text[]) OR ${MANY_PRICES})`, text`COALESCE(a.after->>'field', '') NOT IN ('basePrice', 'price')`, q.person ? text`a."userId" = ${q.person}` : null,
       q.product ? text`(a."entityId" = ${q.product} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l."productId" = ${q.product}))` : null,
       q.channel ? text`(a.metadata->>'channel' = ${q.channel} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l.channel = ${q.channel}) OR a."entityId" IN (SELECT o.id FROM "Order" o WHERE o.channel::text = ${q.channel}))` : null,
       words ? text`(a."entityId" ILIKE ${words} OR a."entityType" ILIKE ${words} OR a."entityId" ${found!} OR a."entityId" IN (SELECT l.id FROM "ChannelListing" l WHERE l."productId" ${found!}) OR a."entityId" IN (SELECT o.id FROM "Order" o WHERE o."channelOrderId" ILIKE ${words}) OR a.after::text ILIKE ${words})` : null])}`
@@ -120,11 +126,11 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
     ids('audit').length ? prisma.auditLog.findMany({ where: { id: { in: ids('audit') } } }) : [],
   ])
   const thing = (type: string) => audits.filter((a) => a.entityType === type).map((a) => a.entityId)
-  const [listings, orders, rules, claude, papers] = await Promise.all([
+  const [listings, orders, rules, claude, papers, many] = await Promise.all([
     prisma.channelListing.findMany({ where: { id: { in: thing('ChannelListing') } }, select: { id: true, productId: true, channel: true, marketplace: true } }),
     prisma.order.findMany({ where: { id: { in: [...thing('Order'), ...moves.map((m) => m.orderId).filter((id): id is string => !!id)] } }, select: { id: true, channel: true, marketplace: true, channelOrderId: true } }),
     prisma.repricingRule.findMany({ where: { id: { in: prices.map((p) => p.ruleId).filter((id): id is string => !!id) } }, select: { id: true, name: true } }),
-    claudeTimes(raw), papersOf(thing),
+    claudeTimes(raw), papersOf(thing), readChanges(thing(CHANGE)),
   ])
   const byId = <T extends { id: string }>(rows: readonly T[]) => new Map(rows.map((r) => [r.id, r]))
   const listing = byId(listings), order = byId(orders), rule = byId(rules)
@@ -173,6 +179,14 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
     const w = who(a.userId, r.at, meta.source === 'claude' ? { source: 'claude' } : {})
     const productId = productOfAudit(a)
     if (productId) { const l = listing.get(a.entityId); return [{ ...base, hidden, ...productBits(productId, meta.channel ? placeName(meta.channel, meta.marketplace) : l ? placeName(l.channel, l.marketplace) : null), changes: lines, who: w }] }
+    const prices = a.entityType === CHANGE ? many.get(a.entityId) : undefined
+    if (prices) {
+      const one = <T>(values: readonly T[]) => (new Set(values).size === 1 ? values[0] : null)
+      const where = [...new Set(prices.lines.map((l) => l.where))], next = one(prices.lines.map((l) => l.nextCents)), before = one(prices.lines.map((l) => l.priceCents)), currency = one(prices.lines.map((l) => l.currency))
+      const amount = (cents: number | null) => (cents === null || currency === null ? null : (cents / 100).toFixed(2))
+      return [{ ...base, title: `${prices.lines.length} prices at once`, detail: where.length <= 2 ? where.join(', ') : `${where.length} markets`, photo: null, productId: null, href: null,
+        changes: [amount(next) === null ? { label: prices.lines.every((l) => l.nextCents === null) ? 'Back to the master price' : 'Prices', from: null, to: null, currency: null } : { label: 'Price', from: amount(before), to: amount(next), currency }], who: w }]
+    }
     if (a.entityType === 'Order') { const o = order.get(a.entityId); return [{ ...base, hidden, title: `Order ${o?.channelOrderId ?? a.entityId}`, detail: o ? placeName(String(o.channel), o.marketplace) : '', photo: null, productId: null, href: o ? `/orders?order=${o.id}` : null, changes: lines, who: w }] }
     const paper = papers.get(a.entityId)
     if (paper) return [{ ...base, hidden, title: paper.title, detail: plainName(a.entityType), photo: null, productId: null, href: paper.href, changes: lines, who: w }]

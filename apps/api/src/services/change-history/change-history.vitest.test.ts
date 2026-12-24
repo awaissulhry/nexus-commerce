@@ -141,6 +141,54 @@ describe('Change history and Undo', () => {
     expect((await call('POST', `/change-history/${row.id}/undo`, { yes: true })).status).toBe(409)
   })
 
+  it('🔴 many prices at once stand as one row with one Undo: each listing gets back what it had, and what changed since stays and is named', async () => {
+    const { savePrices } = await import('../pricing/prices/price-change.js')
+    const { id: channelConnectionId } = await scoped(() => prisma.channelConnection.findFirstOrThrow({ select: { id: true } }))
+    const make = async (sku: string, over: Record<string, unknown>) => {
+      const p = await prisma.product.create({ data: { sku, name: `Many ${sku}`, basePrice: 100, totalStock: 1 } })
+      return (await prisma.channelListing.create({ data: { productId: p.id, channel: 'EBAY', marketplace: 'IT', region: 'IT', channelMarket: 'EBAY_IT', listingStatus: 'ACTIVE', isPublished: true, externalListingId: `E-${sku}`, channelConnectionId, price: 100, ...over } as never })).id
+    }
+    const at = (id: string) => scoped(async () => { const l = await prisma.channelListing.findUniqueOrThrow({ where: { id } }); return [Number(l.price), l.followMasterPrice] })
+    const [follower, own, later] = await scoped(async () => [await make('CH-F', {}), await make('CH-O', { price: 90, priceOverride: 90, followMasterPrice: false }), await make('CH-L', {})])
+    const change = (await scoped(() => savePrices([follower, own, later].map((listingId) => ({ listingId, priceCents: 9500 })), { by: 'person-2', what: 'Set price on Listings', changeId: 'many-1' })))
+    expect(change.saved).toBe(3)
+    // A change of one price needs no row of its own: the price log holds it.
+    await scoped(() => savePrices([{ listingId: later, priceCents: 9900 }], { by: 'person-2' }))
+
+    const row = (await only('prices')).find((r: any) => r.title === '3 prices at once')
+    expect(row).toMatchObject({ kind: 'prices', detail: 'eBay Italy', who: { name: 'Anna' }, changes: [{ label: 'Price', from: null, to: '95.00', currency: 'EUR' }], undo: { can: true, asks: true } })
+    expect((await only('prices')).filter((r: any) => / at once$/.test(r.title))).toHaveLength(1)
+    const all = (await call('GET', '/change-history')).body
+    expect(all.counts.all).toBe(all.rows.length)
+
+    state.rights.delete('pricing.edit')
+    expect((await call('POST', `/change-history/${row.id}/undo`, { yes: true })).status).toBe(403)
+    state.rights.add('pricing.edit')
+    const { question } = (await call('GET', `/change-history/${row.id}/undo`)).body
+    expect(question).toMatchObject({ title: 'Put 2 prices back?', yes: 'Put 2 prices back', changed: true })
+    expect(question.notes[0]).toBe('1 price stays as it is. CH-L on eBay Italy: It is €99.00 now: somebody changed it after you.')
+    expect((await call('POST', `/change-history/${row.id}/undo`, {})).status).toBe(409)
+    const back = await call('POST', `/change-history/${row.id}/undo`, { yes: true })
+    expect([back.status, back.body.words]).toEqual([200, '2 prices go back now. 1 price stays as it is. CH-L on eBay Italy: It is €99.00 now: somebody changed it after you.'])
+    expect([await at(follower), await at(own), await at(later)]).toEqual([[100, true], [90, false], [99, false]])
+    expect((await only('prices')).find((r: any) => r.id === row.id).undo).toMatchObject({ can: false, done: true, words: expect.stringMatching(/^Undone by you, /) })
+    expect((await call('POST', `/change-history/${row.id}/undo`, { yes: true })).status).toBe(409)
+  })
+
+  it('🔴 a change that was taken back on its own page says so here; and the Undo of one price of it gives the master price back, not an own price', async () => {
+    const { savePrices, undoPrices } = await import('../pricing/prices/price-change.js')
+    const ids = await scoped(async () => (await prisma.channelListing.findMany({ where: { product: { sku: { in: ['CH-F', 'CH-O'] } } }, orderBy: { externalListingId: 'asc' }, select: { id: true } })).map((l) => l.id))
+    await scoped(() => savePrices(ids.map((listingId) => ({ listingId, priceCents: 9700 })), { by: 'person-2', changeId: 'many-2' }))
+    await scoped(() => undoPrices('many-2', 'person-2'))
+    expect((await only('prices')).find((r: any) => r.title === '2 prices at once').undo).toMatchObject({ can: false, done: true, words: expect.stringMatching(/^Undone by Anna, /) })
+
+    await scoped(() => savePrices([{ listingId: ids[0], priceCents: 9800 }], { by: 'person-2' }))
+    const one = (await only('prices')).find((r: any) => r.changes[0].to === '98.00')
+    expect((await call('GET', `/change-history/${one.id}/undo`)).body.question.notes).toContain('It follows the master price again.')
+    expect((await call('POST', `/change-history/${one.id}/undo`, { yes: true })).status).toBe(200)
+    expect(await scoped(async () => { const l = await prisma.channelListing.findUniqueOrThrow({ where: { id: ids[0] } }); return [Number(l.price), l.followMasterPrice] })).toEqual([100, true])
+  })
+
   it('stock: a step of a person goes back alone, also when the stock moved since; an order does not; never without the right', async () => {
     const { applyStockMovement } = await import('../stock-movement.service.js')
     await scoped(async () => {

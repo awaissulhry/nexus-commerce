@@ -29,7 +29,7 @@ import { changedReturn } from '../_window/useReturn'
 import { printClaim } from './claimPaper'
 import s from './claims.module.css'
 
-const KEYS = ['state', 'id'] as const
+const KEYS = ['state', 'id', 'for'] as const
 const path = (id: string, what = '') => `${DESK}/claims/${encodeURIComponent(id)}${what}`
 const productWords = (row: ClaimRow) => (row.product ? [row.product.name.split(',')[0], row.product.size].filter(Boolean).join(' ') : 'No product')
 
@@ -44,7 +44,8 @@ export function Claims() {
   const view = read.data
   const rows = useMemo(() => (view && view.state === state ? view.rows : read.old ? view?.rows ?? [] : view?.rows ?? []), [view, state, read.old])
   // A link names one claim: it opens also when it stands in another list. On a phone nothing opens by itself.
-  const id = at.id || (narrow ? null : rows[0]?.id ?? null)
+  const wanted = at.for ? rows.find((row) => row.returnId === at.for) ?? null : null
+  const id = at.id || wanted?.id || (narrow ? null : rows[0]?.id ?? null)
   const detail = useAnswer<ClaimDetail>(authed && id ? path(id) : null, tick)
   const open = useRef<HTMLDivElement>(null)
   const pick = (next: string) => { go({ id: next }); if (narrow) window.setTimeout(() => open.current?.scrollIntoView({ behavior: 'smooth' }), 60) }
@@ -69,6 +70,7 @@ export function Claims() {
           {view && <span className={s.sums}><span data-tone={view.sums.endsIn7Days > 0 ? 'danger' : undefined}><b>{eur(view.sums.endsIn7Days)}</b> ends in 7 days</span><span><b>{eur(view.sums.toAsk)}</b> to ask for</span><span><b>{eur(view.sums.sent)}</b> sent</span><span><b>{eur(view.sums.came90Days)}</b> came in 90 days</span></span>}
         </div>
         {read.error && view && <Banner tone="warning" title={`Could not refresh. Last read ${read.at ? clock(new Date(read.at)) : 'at the start'}`} action={<Button size="sm" onClick={read.again}>Try again</Button>}>{read.error}</Banner>}
+        {view && at.for && !at.id && !wanted && <Banner tone="info" title="No claim is ready for this return" action={<Button size="sm" onClick={() => openReturn(at.for)}>Open the return</Button>}>Nexus looks every night. In the return you can press “Make a claim” now.</Banner>}
         {!view && read.error ? <EmptyState title={read.noRight ? 'You cannot see claims' : 'The claims could not be read'} description={read.noRight ? 'Ask an owner for the right to see returns.' : read.error} action={read.noRight ? undefined : <Button variant="primary" onClick={read.again}><RotateCw size={14} aria-hidden />Try again</Button>} />
           : view && rows.length === 0 && !at.id ? (
             <div className={s.empty}><EmptyState title={state === 'send' ? 'No claim waits' : 'Nothing here'} description={state === 'send' ? 'Nexus looks every night in your returns, your money lists and the tracking. Something was lost and is not here? Open the return and press “Make a claim”.' : undefined} action={state === 'send' ? lookButton : <Button onClick={() => go({ state: null, id: null })}>See what can be sent</Button>} /></div>

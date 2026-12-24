@@ -171,8 +171,8 @@ export function assertPriceEditAllowed(can: (permission: string) => boolean): vo
   if (!can(PRICE_EDIT_PERMISSION)) throw new ListingPricingError(403, PRICE_EDIT_REFUSAL, { code: 'PRICE_PERMISSION' })
 }
 
-/** The listings bulk bar's pricing actions, one listing at a time. */
-export type ListingBulkPricingAction = 'set-price' | 'set-pricing-rule' | 'follow-master' | 'unfollow-master'
+/** The listings bulk bar's pricing actions, one listing at a time. "Set price" is `listing-bulk-price.service.ts`. */
+export type ListingBulkPricingAction = 'set-pricing-rule' | 'follow-master' | 'unfollow-master'
 
 // The quantity's flag is not among them: it goes through the matrix's Mode write (`setListingQuantityFollow`).
 const FOLLOW_FLAGS = ['followMasterTitle', 'followMasterDescription', 'followMasterImages', 'followMasterBulletPoints'] as const
@@ -222,12 +222,11 @@ export async function applyListingBulkPricing(input: {
   action: ListingBulkPricingAction
   listingId: string
   actor: string
-  payload?: { price?: unknown; pricingRule?: unknown; priceAdjustmentPercent?: unknown }
+  payload?: { pricingRule?: unknown; priceAdjustmentPercent?: unknown }
 }): Promise<{ outcome: PriceWriteOutcome['outcome']; notSent?: string; quantitySkipped?: string; changed?: BulkFollowFlagsBefore }> {
   const { action, listingId } = input
   const edit: ListingPricingEdit =
-    action === 'set-price' ? { priceOverride: Number(input.payload?.price) }
-      : action === 'set-pricing-rule' ? {
+    action === 'set-pricing-rule' ? {
           pricingRule: normalisePricingRule(input.payload?.pricingRule) ?? String(input.payload?.pricingRule ?? ''),
           // The percent rides along only with the percent rule, as before.
           ...(normalisePricingRule(input.payload?.pricingRule) === 'PERCENT_OF_MASTER' && input.payload?.priceAdjustmentPercent != null && input.payload.priceAdjustmentPercent !== ''

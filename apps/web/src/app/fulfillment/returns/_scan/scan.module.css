@@ -47,6 +47,7 @@
 .said b { color: var(--nds-text); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); color: var(--nds-text-2); }
 .push { margin-block-start: auto; }
+.wide > * { inline-size: 100%; max-inline-size: none; }
 .odd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--nds-space-6); }
 .odd > * { justify-content: center; }
 .grades { display: flex; flex-direction: column; gap: var(--nds-space-8); }

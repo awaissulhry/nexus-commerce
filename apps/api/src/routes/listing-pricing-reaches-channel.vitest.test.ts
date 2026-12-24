@@ -266,7 +266,7 @@ describe('POST /api/listings/bulk-action', () => {
 
   it('🔴 bulk Set price above a EUR ceiling fails that listing by name; 0 is a 400 before any job', async () => {
     const l = await scoped(() => seed('bulk-pin-ceiling', { product: { maxPrice: 20 } }))
-    expect(await run('set-price', [l.id], { price: 25 })).toMatchObject({ status: 'FAILED', lastError: expect.stringContaining('above its pricing ceiling of 20.00') })
+    expect(await run('set-price', [l.id], { price: 25 })).toMatchObject({ status: 'FAILED', lastError: 'BULK-PIN-CEILING: It is over the ceiling of this product, €20.00.' })
     expect(await queued(l.id)).toEqual([])
     const zero = await scoped(async () => app.inject({ method: 'POST', url: '/api/listings/bulk-action', payload: { action: 'set-price', listingIds: [l.id], payload: { price: 0 } } }))
     expect([zero.statusCode, zero.json().error]).toEqual([400, 'The price must be above 0.'])

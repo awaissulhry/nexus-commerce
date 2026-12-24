@@ -62,6 +62,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/pricing/sales/:id/put-back': 'pricing-sale-back',
   '/api/pricing/auto/rules': 'pricing-rule',
   '/api/pricing/auto/suggestions/use': 'pricing-use',
+  // Listings, many at once: one press of Set price, Follow master, Stop following master, Push now or Undo, one job.
+  '/api/listings/bulk-action': 'listings-bulk',
   '/api/pim/attach-to-parent': 'pim-attach',
   '/api/pim/promote-to-parent': 'pim-promote',
   '/api/listing-wizard/:id/submit': 'wizard-submit',

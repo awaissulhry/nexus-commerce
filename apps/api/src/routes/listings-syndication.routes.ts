@@ -34,6 +34,7 @@ import { DraftListingError, ensureDraftListingsInTransaction } from '../services
 import { isStillDraftListing } from '@nexus/shared/push-lock'
 import { isManagedShopifyAttribute } from '../services/shopify/linked-state-guard.js'
 import { applyListingBulkPricing, assertPriceEditAllowed, bulkFollowChangesOf, ListingPricingError, parseListingPricingEdit, patchListing, PRICE_ABOVE_ZERO, restoreBulkFollowFlags, type BulkFollowChange, type BulkFollowFlagsBefore, type ListingPricingEdit } from '../services/listings/listing-pricing-edit.service.js'
+import { bulkPriceChangesOf, PRICE_PART, setPricePart, undoPricePart, type BulkPriceLine } from '../services/listings/listing-bulk-price.service.js'
 import { inDatabaseTransaction } from '../lib/database-context.js'
 import { setListingQuantityFollow, writeListingCellThroughMatrix, type ListingMatrixCell } from '../services/listings/listing-matrix-cell.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
@@ -2391,15 +2392,16 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
   //                          counted now; never the price (services/sync-logs/listing-send-again.service.ts, stockOnly).
   //                          A listing that may not send is a failed item of the job, with its reason. `dryRun: true`
   //                          answers 200 with that same split ({ lines, totals, missing }) and changes nothing.
-  //   - "set-price"        → pins each listing at payload.price through the channel price door (queued, 30 s hold)
+  //   - "set-price"        → gives each listing payload.price as its own price, as Pricing does: the same walls, the same
+  //                          record of the price before (services/listings/listing-bulk-price.service.ts); queued, 30 s hold
   //   - "follow-master"    → followMaster* = true; the price is recomputed by its rule and sent through the door
   //   - "unfollow-master"  → followMaster* = false (freeze current values; nothing is sent)
   //   - "set-pricing-rule" → pricingRule (+ priceAdjustmentPercent) through the door: a following listing's price
   //                          is recomputed and sent. A refusal (floor/ceiling, currency) fails that listing by name.
-  //   - "undo"             → payload.jobId: a finished "unfollow-master" job put back. Only the listings that job
-  //                          changed (its answer's `changed`; listingIds, when sent, narrow them), each follow flag
-  //                          back to what it was. A listing that failed, or was already unfollowed, is not touched.
-  //                          A job is undone once.
+  //   - "undo"             → payload.jobId: a finished "unfollow-master" or "set-price" job put back. Only the listings
+  //                          that job changed (its answer's `changed`; listingIds, when sent, narrow them): each follow
+  //                          flag, or the price, back to what it was. A listing that failed, or was already so, is not
+  //                          touched; a price that somebody changed since stays and fails by name. A job is undone once.
   // Returns 202 with jobId — poll GET /api/listings/bulk-action/:jobId
   // ─────────────────────────────────────────────────────────────────
   fastify.post('/listings/bulk-action', {
@@ -2463,7 +2465,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       // 2026-10-13 — the Undo of a bulk unfollow master ran follow-master on EVERY selected listing: one that had
       // failed, and one already unfollowed before, were handed back to the master too (its own price and quantity
       // wiped, the master's sent). It now puts back only what the job recorded as changed, flag by flag.
-      let undo: { jobId: string; before: Map<string, BulkFollowFlagsBefore> } | null = null
+      let undo: { jobId: string; prices: boolean; before: Map<string, BulkFollowFlagsBefore> } | null = null
       if (action === 'undo') {
         const undoJobId = typeof body.payload?.jobId === 'string' ? body.payload.jobId : ''
         const original = undoJobId
@@ -2471,17 +2473,20 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           : null
         if (!original || original.actionType !== LISTING_BULK_ACTION_TYPE) return reply.code(404).send({ error: 'Job not found' })
         // Follow master cleared each listing's own price and queued the master's: an unfollow cannot bring it back.
-        if ((original.actionPayload as unknown as ListingBulkActionPayload | null)?.action !== 'unfollow-master') {
-          return reply.code(409).send({ error: 'Only a bulk Unfollow master can be undone.' })
+        const undone = (original.actionPayload as unknown as ListingBulkActionPayload | null)?.action
+        if (undone !== 'unfollow-master' && undone !== 'set-price') {
+          return reply.code(409).send({ error: 'Only a bulk Set price or Stop following master can be undone.' })
         }
         if (!['COMPLETED', 'FAILED', 'PARTIALLY_COMPLETED'].includes(original.status)) {
           return reply.code(409).send({ error: 'This bulk action is still running. Undo it once it has finished.' })
         }
         if (original.rollbackJobId) return reply.code(409).send({ error: BULK_ALREADY_UNDONE })
         const wanted = ids.length ? new Set(ids) : null
-        const before = new Map(bulkFollowChangesOf(original.rollbackData).filter((c) => !wanted || wanted.has(c.listingId)).map((c) => [c.listingId, c.before]))
+        // The prices of before stand in the record of the change (Pricing's); the job names the listings.
+        const changes: BulkFollowChange[] = undone === 'set-price' ? bulkPriceChangesOf(original.rollbackData).map((listingId) => ({ listingId, before: {} })) : bulkFollowChangesOf(original.rollbackData)
+        const before = new Map(changes.filter((c) => !wanted || wanted.has(c.listingId)).map((c) => [c.listingId, c.before]))
         if (before.size === 0) return reply.code(409).send({ error: 'Nothing to undo: the action changed no listing.' })
-        undo = { jobId: undoJobId, before }
+        undo = { jobId: undoJobId, prices: undone === 'set-price', before }
         ids = [...before.keys()]
       }
       const undoOf = undo
@@ -2571,6 +2576,10 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
 
         // "Push now" goes in parts of 100: what each listing did, asked for when the loop reaches its part.
         const pushed = new Map<string, SendAgainPart>()
+        // Prices too: set, or taken back, as Pricing does it (`listing-bulk-price.service.ts`).
+        const pricesOnly = action === 'set-price' || undoOf?.prices === true
+        const priced = new Map<string, BulkPriceLine>()
+        const priceChanges: string[] = []
         for (const [index, id] of ids.entries()) {
           try {
             if (action === 'resync') {
@@ -2580,6 +2589,16 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
               }
               const stock = pushed.get(id)
               if (!stock?.sends) throw new Error(stock?.reason ?? LISTING_GONE)
+            } else if (pricesOnly) {
+              if (index % PRICE_PART === 0) {
+                const part = { listingIds: ids.slice(index, index + PRICE_PART), actor: job.createdBy }
+                const lines = undoOf ? await undoPricePart({ ...part, jobId: undoOf.jobId }) : await setPricePart({ ...part, jobId, price: Number(body.payload?.price) })
+                for (const [listingId, line] of lines) priced.set(listingId, line)
+                if (!undoOf) priceChanges.push(...part.listingIds.filter((listingId) => lines.get(listingId)?.changed))
+              }
+              const line = priced.get(id)
+              if (!line || line.failed) throw new Error(line?.failed ?? 'Nexus stopped in the middle. Look at the price of this listing.')
+              if (line.note) quantityNotes.push({ listingId: id, reason: `Not sent: ${line.note}` })
             } else if (action === 'undo') {
               const before = undoOf?.before.get(id) ?? {}
               const restored = await restoreBulkFollowFlags({ listingId: id, before, actor: job.createdBy ?? 'listings-bulk-action' })
@@ -2587,11 +2606,11 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
               if (restored.quantitySkipped) quantityNotes.push({ listingId: id, reason: `Quantity not changed: ${restored.quantitySkipped}` })
               if (restored.restored.includes('followMasterQuantity')) journalFollowQuantity(id, before.followMasterQuantity !== true, before.followMasterQuantity === true)
             } else {
-              // 2026-10-01 — set-price, set-pricing-rule, follow-master and unfollow-master go through the ONE
-              // channel price door: a pinned price or a recomputed follower price is queued (30 s hold), and a refusal
-              // (outside the product's floor/ceiling, …) fails this listing by name with nothing written.
+              // 2026-10-01 — set-pricing-rule, follow-master and unfollow-master go through the ONE channel price door: a
+              // recomputed follower price is queued (30 s hold), and a refusal (outside the product's floor/ceiling, …)
+              // fails this listing by name with nothing written.
               const priced = await applyListingBulkPricing({
-                action: action as 'set-price' | 'set-pricing-rule' | 'follow-master' | 'unfollow-master',
+                action: action as 'set-pricing-rule' | 'follow-master' | 'unfollow-master',
                 listingId: id,
                 actor: job.createdBy ?? 'listings-bulk-action',
                 payload: body.payload,
@@ -2629,7 +2648,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
                 progressPercent: Math.floor((processedTotal / ids.length) * 100),
                 errorLog: [...errors, ...quantityNotes] as any,
                 lastError: errors.length > 0 ? errors[errors.length - 1].reason : quantityNotes.length > 0 ? quantityNotes[quantityNotes.length - 1].reason : null,
-                ...(followChanges ? { rollbackData: { followFlagsBefore: followChanges } as any } : {}),
+                ...(followChanges ? { rollbackData: { followFlagsBefore: followChanges } as any } : priceChanges.length ? { rollbackData: { prices: priceChanges } as any } : {}),
               },
             })
             .catch((e) => {
@@ -2670,7 +2689,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
             status: finalStatus,
             completedAt: new Date(),
             progressPercent: 100,
-            ...(followChanges ? { rollbackData: { followFlagsBefore: followChanges } as any } : {}),
+            ...(followChanges ? { rollbackData: { followFlagsBefore: followChanges } as any } : priceChanges.length ? { rollbackData: { prices: priceChanges } as any } : {}),
           },
         })
         publishListingEvent({
@@ -2728,8 +2747,8 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
       succeeded: job.processedItems,
       failed: job.failedItems,
       errors: errorLog,
-      // The listings a follow / unfollow master changed: what an Undo (action "undo") puts back.
-      changed: bulkFollowChangesOf(job.rollbackData).map((c) => c.listingId),
+      // The listings a set price or a follow / unfollow master changed: what an Undo (action "undo") puts back.
+      changed: [...bulkPriceChangesOf(job.rollbackData), ...bulkFollowChangesOf(job.rollbackData).map((c) => c.listingId)],
       status: job.status,
       createdAt: job.createdAt.getTime(),
       updatedAt: job.updatedAt.getTime(),

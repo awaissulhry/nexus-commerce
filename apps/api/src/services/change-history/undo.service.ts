@@ -12,7 +12,7 @@ import { placeName } from '@nexus/shared/listing-readiness'
 import { listEditsOf, listChangedSince, saveSizes, saveValues } from '../channel-desk/values.js'
 import { channelName } from '../channel-desk/cause.js'
 import { namesOf } from '../channel-desk/people.js'
-import { savePrices, type Yes } from '../pricing/prices/price-change.js'
+import { CHANGE, changeBehind, planUndo, savePrices, undoPrices, type UndoAnswer, type Yes } from '../pricing/prices/price-change.js'
 import type { ProductBulkContext } from '../products/bulk-edit.service.js'
 import { applyProductBulkSave } from '../products/bulk-save.service.js'
 import { restoreProducts } from '../products/deleted-products.service.js'
@@ -65,6 +65,15 @@ async function lineOf(productId: string, place: string | null, change: { label: 
   return { name: face.title ?? product?.sku ?? '', detail: [product?.sku, face.variant, place].filter(Boolean).join(' · '), photo: face.thumbnailUrl, currency: null, ...change }
 }
 
+const prices = (n: number) => `${n} ${n === 1 ? 'price' : 'prices'}`
+/** "1 price stays as it is. RV-1 on eBay Italy: It is €99.00 now: somebody changed it after you." */
+const leftWords = (left: UndoAnswer['left']) => [`${prices(left.length)} ${left.length === 1 ? 'stays as it is' : 'stay as they are'}.`, ...left.slice(0, 3).map((l) => `${l.sku} on ${l.where}: ${l.words}`), ...(left.length > 3 ? [`And ${left.length - 3} more.`] : [])].join(' ')
+/** The one listing that still holds the price of this row of the price log; a product can have more than one listing in a market. */
+async function listingOf(p: { productId: string; channel: string; marketplace: string; newPrice: { toNumber(): number } | null }) {
+  const listings = (await prisma.channelListing.findMany({ where: { productId: p.productId, channel: p.channel, marketplace: p.marketplace }, select: { id: true, price: true } })).filter((l) => l.price?.toNumber() === p.newPrice!.toNumber())
+  return listings.length === 1 ? listings[0].id : null
+}
+
 export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook> {
   const found = await read(id)
   if (!found) return GONE
@@ -72,10 +81,12 @@ export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook
   if (!state.can) return refusal(state.words, viewer)
   if (found.source === 'price') {
     const p = found.row, from = p.newPrice!.toFixed(2), to = p.oldPrice!.toFixed(2)
+    const listingId = await listingOf(p)
+    const change = listingId ? await changeBehind(listingId, Math.round(p.newPrice!.toNumber() * 100), p.changedAt) : null
     return { ok: true, asks: true, question: {
       title: 'Put the old price back?', sub: `Buyers on ${placeName(p.channel, p.marketplace)} see it in a few minutes.`, changed: false, yes: `Put ${money(to, p.currency)} back`,
       line: await lineOf(p.productId, placeName(p.channel, p.marketplace), { label: 'Price', from, to, currency: p.currency }),
-      notes: [`${p.ruleId ? 'A rule' : await nameOfPerson(p.actor, viewer)} changed it: ${when(p.changedAt)}. Nobody changed it again after that.`, 'The channel can still say no. You see the answer in Activity.'],
+      notes: [`${p.ruleId ? 'A rule' : await nameOfPerson(p.actor, viewer)} changed it: ${when(p.changedAt)}. Nobody changed it again after that.`, ...(change?.follow ? ['It follows the master price again.'] : []), 'The channel can still say no. You see the answer in Activity.'],
     } }
   }
   if (found.source === 'stock') {
@@ -92,6 +103,15 @@ export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook
     } }
   }
   const a = found.row
+  if (a.entityType === CHANGE) {
+    const plan = await planUndo(a.entityId)
+    if (!plan?.goes.length) return refuse(409, plan?.left.length ? leftWords(plan.left) : 'These prices are back already.')
+    const n = plan.goes.length, follow = plan.goes.filter((l) => l.follow).length
+    return { ok: true, asks: true, question: {
+      title: `Put ${prices(n)} back?`, sub: `Buyers see ${n === 1 ? 'it' : 'them'} in a few minutes.`, line: null, changed: plan.left.length > 0, yes: `Put ${prices(n)} back`,
+      notes: [...(plan.left.length ? [leftWords(plan.left)] : []), `${await nameOfPerson(a.userId, viewer)} changed them: ${when(a.createdAt)}.${follow ? ` ${follow === n ? (n === 1 ? 'It follows' : 'All of them follow') : `${follow} of them ${follow === 1 ? 'follows' : 'follow'}`} the master price again.` : ''}`, 'The channel can still say no. You see the answer in Activity.'],
+    } }
+  }
   const cell = cellOf(a)
   if (cell) {
     const fact = (await cellFacts([a.id])).get(a.id)!
@@ -126,10 +146,17 @@ export async function runUndo(id: string, viewer: UndoViewer & { bulk: ProductBu
   }
   if (found.source === 'price') {
     const p = found.row
-    const listings = (await prisma.channelListing.findMany({ where: { productId: p.productId, channel: p.channel, marketplace: p.marketplace }, select: { id: true, price: true } })).filter((l) => l.price?.equals(p.newPrice!))
-    if (listings.length !== 1) return refuse(409, 'This product has more than one listing here with this price. Change it in Pricing.')
+    const listingId = await listingOf(p)
+    if (!listingId) return refuse(409, 'This product has more than one listing here with this price. Change it in Pricing.')
+    // Pricing kept what the listing had: its own price, or the master price and the follow. That goes back as it was.
+    const change = await changeBehind(listingId, Math.round(p.newPrice!.toNumber() * 100), p.changedAt)
+    if (change) {
+      const undone = await undoPrices(change.changeId, actor, new Date(), [listingId])
+      if (undone?.back !== 1) return refuse(409, undone?.left[0]?.words ?? 'It is back already.')
+      return done(`${money(p.oldPrice!.toFixed(2), p.currency)} goes to ${placeName(p.channel, p.marketplace)} now.`)
+    }
     // The two questions about a small margin and a far number were answered: the price stood there before.
-    const answer = await savePrices([{ listingId: listings[0].id, priceCents: Math.round(p.oldPrice!.toNumber() * 100), seenCents: Math.round(p.newPrice!.toNumber() * 100) }], { by: actor, what: 'Undo', yes: ['LOW', 'COMMA'] satisfies Yes[] })
+    const answer = await savePrices([{ listingId, priceCents: Math.round(p.oldPrice!.toNumber() * 100), seenCents: Math.round(p.newPrice!.toNumber() * 100) }], { by: actor, what: 'Undo', yes: ['LOW', 'COMMA'] satisfies Yes[] })
     if (answer.saved !== 1) return refuse(409, answer.refused[0]?.words ?? 'The price was not put back.')
     return done(answer.held.length ? `${money(p.oldPrice!.toFixed(2), p.currency)} is saved. ${answer.held[0].words}` : `${money(p.oldPrice!.toFixed(2), p.currency)} goes to ${placeName(p.channel, p.marketplace)} now.`)
   }
@@ -141,6 +168,11 @@ export async function runUndo(id: string, viewer: UndoViewer & { bulk: ProductBu
     return done(`The stock is ${(newest?.balanceAfter ?? 0) - m.change} now.`)
   }
   const a = found.row
+  if (a.entityType === CHANGE) {
+    const answer = await undoPrices(a.entityId, actor)
+    if (!answer?.back) return refuse(409, answer?.left.length ? leftWords(answer.left) : 'These prices are back already.')
+    return done(`${prices(answer.back)} ${answer.back === 1 ? 'goes' : 'go'} back now.${answer.left.length ? ` ${leftWords(answer.left)}` : ''}`)
+  }
   const cell = cellOf(a)
   if (cell) {
     const fact = (await cellFacts([a.id])).get(a.id)!

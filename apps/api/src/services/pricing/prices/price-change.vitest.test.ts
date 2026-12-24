@@ -21,6 +21,7 @@ import { checkPrices, savePrices, sendAgain, undoPrices } from './price-change.j
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 let account = ''
 beforeAll(() => scoped(async () => {
+  await state.db.db.exec('ALTER TABLE "ChannelListing" ADD COLUMN IF NOT EXISTS "salePriceStart" DATE; ALTER TABLE "ChannelListing" ADD COLUMN IF NOT EXISTS "salePriceEnd" DATE;')
   for (const [code, currency, vatRate] of [['IT', 'EUR', 22], ['DE', 'EUR', 19], ['UK', 'GBP', 20]] as const) await prisma.marketplace.create({ data: { channel: 'AMAZON', code, name: code, currency, vatRate, region: 'EU', language: 'en', languages: ['en'] } })
   await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
   account = (await prisma.channelConnection.create({ data: { channelType: 'AMAZON', accountLabel: 'a', isActive: true, isPrimary: true } })).id
@@ -92,6 +93,39 @@ describe('save and Undo', () => {
     await savePrices([{ listingId: b, priceCents: 9900 }], { by: 'user-2' })
     expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 1, left: [{ listingId: b, words: 'It is €99.00 now: somebody changed it after you.' }] })
     expect([await now(a), await now(b)]).toEqual([{ price: 100, follow: true }, { price: 99, follow: false }])
+  }))
+  it('🔴 "Match Amazon" gets the price back that it held, and follows again: the new one never leaves', () => scoped(async () => {
+    await product('pc-match')
+    const id = await listing('pc-match', 'IT', { price: 88, pricingRule: 'MATCH_AMAZON' })
+    const saved = await savePrices([{ listingId: id, priceCents: 9100 }], who)
+    expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 1, left: [] })
+    expect(await now(id)).toEqual({ price: 88, follow: true })
+    expect(await waiting(id)).toEqual([88])
+  }))
+  it('🔴 a sale that began since stands in the way of an old price under it, and is named', () => scoped(async () => {
+    await product('pc-sale-since')
+    const id = await listing('pc-sale-since', 'IT', own(90))
+    const saved = await savePrices([{ listingId: id, priceCents: 12000 }], who)
+    const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+    await prisma.channelListing.update({ where: { id }, data: { salePrice: 95 } })
+    await prisma.$executeRaw`UPDATE "ChannelListing" SET "salePriceStart" = ${day(-2)}::date, "salePriceEnd" = ${day(5)}::date WHERE id = ${id}`
+    expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 0, left: [{ listingId: id, words: 'A sale at €95.00 runs here. The normal price must stay above it.' }] })
+    expect((await now(id)).price).toBe(120)
+  }))
+  it('🔴 a listing without a price before is not given the master price by an Undo', () => scoped(async () => {
+    await product('pc-empty')
+    const id = await listing('pc-empty', 'IT', { price: null, followMasterPrice: false })
+    const saved = await savePrices([{ listingId: id, priceCents: 9100 }], who)
+    expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 0, left: [{ words: 'It had no price before this change.' }] })
+    expect(await now(id)).toEqual({ price: 91, follow: false })
+  }))
+  it('a change in parts is one change: one Undo takes all of it back', () => scoped(async () => {
+    const ids: string[] = []
+    for (const n of [1, 2, 3]) { await product(`pc-part${n}`); ids.push(await listing(`pc-part${n}`, 'IT')) }
+    for (const part of [ids.slice(0, 2), ids.slice(2)]) await savePrices(part.map((listingId) => ({ listingId, priceCents: 9700 })), { ...who, changeId: 'job-1' })
+    expect(await undoPrices('job-1', 'user-1', new Date(), [ids[0]])).toMatchObject({ back: 1, left: [] })
+    expect(await undoPrices('job-1', 'user-1')).toMatchObject({ back: 2, left: [] })
+    expect(await Promise.all(ids.map(now))).toEqual(ids.map(() => ({ price: 100, follow: true })))
   }))
   it('🔴 somebody was faster: nothing is written over', () => scoped(async () => {
     await product('pc-race')

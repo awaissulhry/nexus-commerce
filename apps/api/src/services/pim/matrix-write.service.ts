@@ -87,6 +87,7 @@ import type { ListingCoordinate } from '../../lib/listing-coordinate.js'
 import { businessSettingOfCell, PRICE_PERMISSION_REASON, sharedStockReason } from './matrix-cells.js'
 import { boundsApply, masterPriceBoundsReason, priceBoundsOf } from '../price-bounds.service.js'
 import { masterCurrency } from '../fx-rate.service.js'
+import { keepChange, keepUndo, type ChangeLine } from '../pricing/prices/price-change.js'
 import { loadSharedInventoryTargets, type SharedInventoryOptions } from './shared-inventory-targets.js'
 import { announceListingValues } from '../listing-values-events.js'
 import { SELLING_PAUSED_SENTENCE } from '@nexus/shared/push-lock'
@@ -646,6 +647,7 @@ async function applySyncState(read: MatrixRead, change: VerbChange, verb: Matrix
 /* ── verbs ──────────────────────────────────────────────────────────────────────────────────── */
 
 const STATE_VERBS = new Set<MatrixVerbId>(['pause-sync', 'resume-sync', 'push-now', 'retry-sync'])
+const PRICE_VERBS = new Set<MatrixVerbId>(['set-price', 'adjust-prices', 'copy-prices'])
 
 /** Params that make the shared preview reproduce ONE carried change — the server's re-verification of a client-carried preview. */
 export function paramsForChange(verb: MatrixVerbId, change: VerbChange): MatrixVerbParams | null {
@@ -834,6 +836,16 @@ export async function runMatrixVerb(ctx: DoorContext, req: MatrixVerbRequest & {
     },
     select: { id: true, createdAt: true },
   })
+  const prices = PRICE_VERBS.has(verb) ? carried.flatMap((ch, i): ChangeLine[] => {
+    const was = before.find((b) => b.rowId === ch.rowId && b.coordinateKey === ch.coordinateKey)?.cells
+    const coordinate = read.coordinates.find((c) => c.key === ch.coordinateKey)
+    // A price that a formula makes has no "before" to put back.
+    if (results[i]?.outcome !== 'applied' || typeof ch.to !== 'number' || !was?.listingId || !was.price || !coordinate || was.price.source === 'formula') return []
+    const inCents = (value: number | null) => (value === null ? null : Math.round(value * 100))
+    return [{ listingId: was.listingId, sku: ch.sku, where: coordinate.label.replace(' · ', ' '), currency: was.price.currency, follow: was.price.source === 'master', priceCents: inCents(was.price.value), nextCents: inCents(roundCents(ch.to)) }]
+  }) : []
+  // Beside the operation (the window's own Undo): the record that Change history reads, so the prices can go back when the window is closed.
+  if (prices.length) await keepChange(op.id, prices, ctx.actor, { what: 'Matrix' })
   return { operation: { id: op.id, verb, appliedAt: op.createdAt.toISOString(), applied, refused, before }, results }
 }
 
@@ -1018,6 +1030,10 @@ export async function revertMatrixOperation(ctx: DoorContext, operationId: strin
     throw err
   }
   await refreshCache(read, results)
+  if (stored.verb && PRICE_VERBS.has(stored.verb)) {
+    const back = results.filter((r) => r.cell === 'price' && (r.outcome === 'applied' || r.outcome === 'noop')).flatMap((r) => stored.before?.find((b) => b.rowId === r.rowId && b.coordinateKey === r.coordinateKey)?.cells.listingId ?? [])
+    if (back.length) await keepUndo(op.id, back, ctx.actor)
+  }
   const refused = results.filter((r) => r.outcome === 'refused' || r.outcome === 'conflict').length
   await prisma.bulkOperation.update({
     where: { id: op.id },

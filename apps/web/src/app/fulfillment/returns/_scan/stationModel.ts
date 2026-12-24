@@ -10,28 +10,31 @@ import { GRADES, placeOf, type CheckId, type CheckRequest, type FindAnswer, type
 export const BURST_MS = 60
 /** So long after a key a person can still be typing the same number. */
 const TYPING_MS = 1_200
-export interface KeyRun { /** The digits that were taken as grades and may have been the start of a number. */ text: string; at: number }
-export const NO_RUN: KeyRun = { text: '', at: 0 }
+export interface KeyRun { /** The digits that were taken as grades and may have been the start of a number. */ text: string; at: number; /** A letter came after them: the next key says who types. */ asks: boolean }
+export const NO_RUN: KeyRun = { text: '', at: 0, asks: false }
 export type KeyMeans =
   /** Leave the key alone. */
   | { do: 'pass'; run: KeyRun }
   /** A grade, unless the next key comes as fast as a scanner's. */
   | { do: 'grade'; grade: GradeId; run: KeyRun }
-  /** It was the start of a number: these letters go into the scan field, and the grade goes back. */
+  /** A scanner: its first digit looked like a grade. Both letters go into the scan field. */
   | { do: 'type'; text: string; run: KeyRun }
 
 /**
  * 1 to 5 pick the grade while the scan field is empty. A scanner types too, and its number can start with 4: when the next key comes as
- * fast as a scanner's, or it is a letter that is no grade, the digits were a number and go into the field.
+ * fast as a scanner's, that digit was a number. A person who types a number by hand is slower: `readNext` sees it one key later.
  */
 export function readKey(key: string, at: number, run: KeyRun): KeyMeans {
   const gap = at - run.at
   const grade = GRADES.find((g) => String(g.key) === key)
-  if (run.text && gap < BURST_MS && key.length === 1) return { do: 'type', text: run.text + key, run: NO_RUN }
-  if (grade) return { do: 'grade', grade: grade.id, run: { text: gap < TYPING_MS ? run.text + key : key, at } }
-  if (key.length === 1 && run.text && gap < TYPING_MS) return { do: 'type', text: run.text + key, run: NO_RUN }
-  return { do: 'pass', run: key.length === 1 ? NO_RUN : run }
+  // Only the key right before it belongs to the scanner: a grade that a person pressed a second ago stays a grade.
+  if (run.text && gap < BURST_MS && key.length === 1) return { do: 'type', text: run.text.slice(-1) + key, run: NO_RUN }
+  if (grade) return { do: 'grade', grade: grade.id, run: { text: gap < TYPING_MS ? run.text + key : key, at, asks: false } }
+  if (key.length !== 1) return { do: 'pass', run }
+  return { do: 'pass', run: run.text && gap < TYPING_MS ? { ...run, at, asks: true } : NO_RUN }
 }
+/** The key after such a letter, with that letter in the field: slow = a person types a number, and the digits before it (taken as grades) belong in front. */
+export const readNext = (at: number, run: KeyRun): string | null => (run.asks && at - run.at >= BURST_MS && at - run.at < TYPING_MS ? run.text : null)
 
 // ── What a scan means ───────────────────────────────────────────────
 

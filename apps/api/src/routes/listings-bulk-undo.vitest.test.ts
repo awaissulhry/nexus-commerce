@@ -198,13 +198,70 @@ describe('POST /api/listings/bulk-action — the Undo of "unfollow-master"', () 
     const follow = await run({ action: 'follow-master', listingIds: [already.id] })
     const notUnfollow = await post({ action: 'undo', payload: { jobId: follow.job.id } })
     expect(notUnfollow.statusCode).toBe(409)
-    expect(notUnfollow.json().error).toBe('Only a bulk Unfollow master can be undone.')
+    expect(notUnfollow.json().error).toBe('Only a bulk Set price or Stop following master can be undone.')
 
     const unknown = await post({ action: 'undo', payload: { jobId: 'no-such-job' } })
     expect(unknown.statusCode).toBe(404)
     // A refused Undo creates no job.
     expect(await undoJobs()).toBe(undoJobsBefore)
   })
+})
+
+describe('POST /api/listings/bulk-action — the Undo of "set-price"', () => {
+  const price = async (id: string) => { const l = await listing(id); return { price: Number(l.price), own: l.priceOverride === null ? null : Number(l.priceOverride), follow: l.followMasterPrice } }
+  const waiting = async (id: string) => (await queued(id)).filter((row) => row.syncType === 'PRICE_UPDATE').map((row) => (row.payload as { price?: number }).price)
+
+  it('🔴 every listing gets back what it had: the master price and the follow, or its own price; the quantity is never touched', async () => {
+    const [follower, own, same, wall] = await scoped(async () => [
+      await seed('price-follower'), await seed('price-own', { price: { own: 15 } }), await seed('price-same', { price: { own: 20 } }), await seed('price-wall'),
+    ])
+    await scoped(() => prisma.product.update({ where: { id: 'price-wall' }, data: { maxPrice: 12 } }))
+    const set = await run({ action: 'set-price', listingIds: [follower.id, own.id, same.id, wall.id], payload: { price: 20 } })
+    expect(set.job).toMatchObject({ status: 'PARTIALLY_COMPLETED', processedItems: 3, failedItems: 1 })
+    expect(set.answer.changed).toEqual([follower.id, own.id])
+    expect(set.answer.errors).toEqual([{ listingId: wall.id, reason: 'TEST-PRICE-WALL: It is over the ceiling of this product, €12.00.' }])
+    expect([await price(follower.id), await price(own.id)]).toEqual([{ price: 20, own: 20, follow: false }, { price: 20, own: 20, follow: false }])
+
+    const quantities = async () => [(await listing(follower.id)).quantity, (await listing(own.id)).quantity, (await flags(follower.id)).followMasterQuantity]
+    const before = await quantities()
+    const undo = await run({ action: 'undo', payload: { jobId: set.job.id } })
+    expect(undo.job).toMatchObject({ status: 'COMPLETED', processedItems: 2, failedItems: 0 })
+    expect([await price(follower.id), await price(own.id)]).toEqual([{ price: 10, own: null, follow: true }, { price: 15, own: 15, follow: false }])
+    // Inside the 30 seconds the channel never sees 20: the row that waits carries the old price.
+    expect([await waiting(follower.id), await waiting(own.id)]).toEqual([[10], [15]])
+    expect(await quantities()).toEqual(before)
+    const again = await post({ action: 'undo', payload: { jobId: set.job.id } })
+    expect([again.statusCode, again.json().error]).toEqual([409, 'This bulk action was already undone.'])
+  })
+
+  it('🔴 a price that somebody changed since stays, and is named with the reason', async () => {
+    const [a, b] = await scoped(async () => [await seed('price-later-a'), await seed('price-later-b')])
+    const set = await run({ action: 'set-price', listingIds: [a.id, b.id], payload: { price: 20 } })
+    await run({ action: 'set-price', listingIds: [b.id], payload: { price: 22 } })
+    const undo = await run({ action: 'undo', payload: { jobId: set.job.id } })
+    expect(undo.job).toMatchObject({ status: 'PARTIALLY_COMPLETED', processedItems: 1, failedItems: 1 })
+    expect(undo.answer.errors).toEqual([{ listingId: b.id, reason: 'TEST-PRICE-LATER-B on eBay Germany: It is €22.00 now: somebody changed it after you.' }])
+    expect([(await price(a.id)).price, (await price(b.id)).price]).toEqual([10, 22])
+  })
+
+  it('🔴 a listing that follows the master at the very same price stops following, as the page says, and follows again after the Undo', async () => {
+    const l = await scoped(() => seed('price-equal'))
+    const set = await run({ action: 'set-price', listingIds: [l.id], payload: { price: 10 } })
+    expect(await price(l.id)).toEqual({ price: 10, own: 10, follow: false })
+    await run({ action: 'undo', payload: { jobId: set.job.id } })
+    expect(await price(l.id)).toEqual({ price: 10, own: null, follow: true })
+  })
+
+  it('more than one part is one change, also in the record of Pricing', async () => {
+    const all = await scoped(async () => { const out = []; for (let i = 0; i < 53; i++) out.push(await seed(`price-part-${i}`)); return out.map((l) => l.id) })
+    const set = await run({ action: 'set-price', listingIds: all, payload: { price: 20 } })
+    expect(set.answer.changed).toEqual(all)
+    const { undoPrices } = await import('../services/pricing/prices/price-change.js')
+    expect(await scoped(() => undoPrices(set.job.id, 'person-1'))).toMatchObject({ back: 53, left: [] })
+    // Taken back somewhere else already: the button on the page still ends well and changes nothing.
+    expect((await run({ action: 'undo', payload: { jobId: set.job.id } })).job).toMatchObject({ status: 'COMPLETED', processedItems: 53 })
+    expect((await price(all[52])).follow).toBe(true)
+  }, 120_000)
 })
 
 describe('restoreBulkFollowFlags — one listing', () => {

@@ -182,7 +182,7 @@ function Way({ data, acts }: { data: ReturnWindow; acts: ReturnActs }) {
         <dt>Costs us</dt><dd>{label?.paidBy === 'BUYER' ? `nothing, ${buyerOf(row) === 'the buyer' ? 'the buyer' : firstName(row)} pays` : label ? eur(label.costEur) : '–'}</dd>
         {label?.test && <><dt>Kind</dt><dd>Test label: no parcel can go with it</dd></>}
       </dl>
-      {data.cost && <p className={`${s.note} ${s.foot}`}>This return costs us {eur(data.cost.total)}{data.cost.sure ? '' : ', at least'}: {data.cost.words}.</p>}
+      {data.cost && <p className={`${s.note} ${s.foot}`}>{data.cost.total === null ? 'What this return costs is not known yet' : `This return costs us ${eur(data.cost.total)}${data.cost.sure ? '' : ', at least'}`}: {data.cost.words}.</p>}
       <div className={s.btns}>
         <Button size="sm" touch={narrow} onClick={() => printPapers([row])}><Printer size={13} aria-hidden />Print return paper</Button>
         <Button size="sm" touch={narrow} heldReason={label?.tracking ? null : 'There is no tracking number yet.'} onClick={() => void copyWords(label!.tracking!).then((ok) => (ok ? told.done('Tracking number copied.') : told.fail(`Copy it by hand: ${label!.tracking}`)))}><Copy size={13} aria-hidden />Copy tracking</Button>

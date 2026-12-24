@@ -22,7 +22,8 @@ vi.mock('../product-event.service.js', () => ({ productEventService: { emit: vi.
 import prisma from '../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { masterPriceService } from '../master-price.service.js'
-import { applyListingBulkPricing, patchListing } from '../listings/listing-pricing-edit.service.js'
+import { patchListing } from '../listings/listing-pricing-edit.service.js'
+import { setPricePart } from '../listings/listing-bulk-price.service.js'
 import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
 import { getMatrixRead } from '../pim/matrix.service.js'
 import { writeMatrixCells } from '../pim/matrix-write.service.js'
@@ -66,8 +67,9 @@ describe('45 on a product that costs 40', () => {
   it('the listing editor and "Set price…" for many', () => scoped(async () => {
     await patchListing({ id: listing['edit-open'], pricing: { priceOverride: 45 }, actor: 'user-1', columns: {} })
     await expect(patchListing({ id: listing['edit-wall'], pricing: { priceOverride: 45 }, actor: 'user-1', columns: {} })).rejects.toThrow(WALL)
-    await applyListingBulkPricing({ action: 'set-price', listingId: listing['bulk-open'], payload: { price: 45 }, actor: 'user-1' })
-    await expect(applyListingBulkPricing({ action: 'set-price', listingId: listing['bulk-wall'], payload: { price: 45 }, actor: 'user-1' })).rejects.toThrow(WALL)
+    const many = await setPricePart({ jobId: 'job-floor', listingIds: [listing['bulk-open'], listing['bulk-wall']], price: 45, actor: 'user-1' })
+    // The log of a job is read by many people: it names the floor, never what the price leaves.
+    expect([...many.values()]).toEqual([{ changed: true }, { failed: 'BULK-WALL: €45.00 is under the floor of this product, €50.00.' }])
     expect([await price('edit-open'), await price('edit-wall'), await price('bulk-open'), await price('bulk-wall')]).toEqual([45, 100, 45, 100])
   }))
   it('the product sheet and Bulk operations: the master price', () => scoped(async () => {

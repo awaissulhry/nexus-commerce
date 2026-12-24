@@ -44,7 +44,7 @@ export function useReturnActs({ onMade }: { onMade: (returnId: string) => void }
       const verb = row.verb
       if (!verb || verb.held) return
       if (verb.id === 'check') station(row)
-      else if (verb.id === 'claim') router.push(returnsHref('claims', verb.about ? { id: verb.about } : {}))
+      else if (verb.id === 'claim') router.push(returnsHref('claims', { for: row.id }))
       else if (verb.id === 'pay_there' || verb.id === 'pay_other') setOpen({ kind: 'pay', row })
       else if (verb.id === 'answer_there') setOpen({ kind: 'answer', row })
       else setOpen({ kind: verb.id, row, about: verb.about })

@@ -52,7 +52,7 @@ export function OrderChoices({ returnId, onPicked, touch }: { returnId: string; 
     <div className={s.ask}>
       {problem && <Banner tone="danger" title="The order was not noted">{problem}</Banner>}
       <Input type="search" value={typed} leadingIcon={<Search size={14} aria-hidden />} placeholder="Name, city, order or tracking" aria-label="Search an order" onChange={(e) => setTyped(e.target.value)} />
-      {!data ? <Reading error={error} again={again} /> : data.orders.length === 0 ? <EmptyState title="No order fits" description={asked ? `Nothing with “${asked}” in the last 180 days.` : 'Type a name, a city or a number.'} /> : (
+      {!data ? <Reading error={error} again={again} /> : data.orders.length === 0 ? <EmptyState title={asked ? 'No order fits' : 'Which order is it?'} description={asked ? `Nothing with “${asked}” in the last 180 days.` : 'Type a name, a city or a number.'} /> : (
         <div className={s.box}>
           {data.orders.map((order) => (
             <div key={order.id} className={s.line}>
