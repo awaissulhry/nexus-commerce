@@ -524,7 +524,9 @@ describe('the W2b-3 golden flow: a customer, a tannery and a workshop online, an
     const po = own!.ref?.trim() || null
     const deposit = (items.deposits as Json[]).find((entry) => entry.orderNumber === (po ?? `#${own!.seq}`))!
     expect(deposit).toMatchObject({ canPay: true, label: { it: `Acconto per l'ordine ${po ?? `#${own!.seq}`}`, en: `Deposit for order ${po ?? `#${own!.seq}`}` } })
-    expect(JSON.stringify(items)).not.toContain(G.order.number)
+    // One text for one bank transfer, here as in the mail and on the paper: it alone keeps the office's number, with the deposit's own code.
+    expect(deposit.reference).toMatch(new RegExp(`^(Acconto ordine|Deposit order) ${G.order.number} D\\d{8}$`))
+    expect(JSON.stringify({ ...items, deposits: (items.deposits as Json[]).map((entry) => ({ ...entry, reference: null })) })).not.toContain(G.order.number)
     await as(R.buyer, 'POST', '/portal/payments/intents', { depositRequestId: deposit.depositRequestId, method: 'CARD' }, 403)
     const started = await as(R.finance, 'POST', '/portal/payments/intents', { depositRequestId: deposit.depositRequestId, method: 'CARD' }, 201)
     expect(started).toMatchObject({ intent: { status: 'WAITING', target: 'DEPOSIT_REQUEST' }, provider: { name: 'PAYMENT_FAKE', mode: 'FAKE' } })
