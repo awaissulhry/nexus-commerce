@@ -16,10 +16,10 @@ export function NextLine({ done, next, listHref, whole = false, onGo, onClose }:
   return (
     <div className="fw-ready-next" role="status">
       <Check size={18} aria-hidden />
-      <span className="fw-ready-next-text">{t(next.kind === 'all' ? 'next.all' : next.kind === 'more' ? 'next.more' : 'next.done', { point: t(`point.${done}`) })}</span>
+      <span className="fw-ready-next-text">{t(next.kind === 'more' ? `next.more.${next.press ?? 'look'}` : `next.${next.kind === 'all' ? 'all' : 'done'}`, { point: t(`point.${done}`) })}</span>
       <Button size="sm" variant="primary" asChild>
         <Door href={'href' in next ? next.href : listHref} onClick={() => onGo?.(next)}>
-          {'href' in next ? t('next.to', { point: t(`point.${next.id}`) }) : t('title')} <ChevronRight size={15} aria-hidden />
+          {next.kind === 'more' && next.press ? t(`act.${next.press}`) : 'href' in next ? t('next.to', { point: t(`point.${next.id}`) }) : t('title')} <ChevronRight size={15} aria-hidden />
         </Door>
       </Button>
       <Button size="sm" variant="quiet" aria-label={t('next.close')} onClick={onClose}>

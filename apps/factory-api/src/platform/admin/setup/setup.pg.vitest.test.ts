@@ -45,6 +45,9 @@ const grant = (permissions: Permission[], companies: Grant['companies'] = 'all')
 const office = (permissions: Permission[], companies: Grant['companies'] = 'all'): SessionContext => ({ audience: 'office', tenantId: tenant, actorId: user, grants: [grant(permissions, companies)] })
 const SESSIONS: Record<string, SessionContext> = {
   owner: office([...NUMBERS, ...SIZES, ...DEPARTMENTS, ...FLOOR, ...MACHINES, ...PLACES, ...MORNING, ...CALLS, ...BOXES, ...PRICES, ...TEAMS, 'parties.view', 'parties.manage', 'companies.view', 'companies.manage', 'sites.view', 'sites.manage', 'workers.view']),
+  certifier: office([...SIZES, 'compliance.certificates.view', 'compliance.certificates.manage']),
+  seller: office(['orders.view', 'orders.manage']),
+  otherSeller: { audience: 'office', tenantId: tenant, actorId: user, grants: [{ permissions: ['orders.view', 'orders.manage'], companies: 'all', sites: 'all', parties: [newId()] }] },
   finance: office(NUMBERS),
   manager: office([...DEPARTMENTS, ...FLOOR]),
   oneCompany: office([...SIZES, ...DEPARTMENTS, ...MACHINES], [company]),
@@ -126,7 +129,7 @@ describe('GET /admin/setup', () => {
 
     // What nobody can fill in: a first product, its price, a team, the ground for names on the floor, the languages of its people.
     const plant = { siteId: oldSite, companyId: company, name: 'Seed old plant' }
-    expect(all.products).toEqual({ may: true, count: 0 })
+    expect(all.products).toEqual({ may: true, count: 0, ready: false, stopped: null })
     expect(all.cartons.companies).toEqual([{ companyId: company, name: 'Seed Setup Ltd', boxes: 0, missing: [expect.objectContaining({ lengthCm: 45, widthCm: 35, heightCm: 12, maxWeightKg: 5 }), expect.any(Object), expect.any(Object)], may: true }])
     // Packages are off in a new company: a choice, switched with one press of its own (the route of Carriers & shipping), never by "Fill in".
     const packages = { companyId: company, name: 'Seed Setup Ltd', may: true }
@@ -137,15 +140,15 @@ describe('GET /admin/setup', () => {
     }
     expect(all.prices).toEqual({ may: true, ready: false, draft: false, lone: null })
     expect(all.customers).toEqual({ may: true, count: 0 })
-    expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, may: true }] })
+    expect(all.teams).toEqual({ sites: [{ ...plant, teams: 0, people: 0, may: true }] })
     // The company stands in Great Britain: the Italian article does not ask its three papers there.
     expect(all.floorNames).toEqual({ sites: [{ ...plant, state: 'NO_BASIS', inItaly: false, may: true }] })
     expect(all.languages).toEqual({ sites: [{ ...plant, locales: ['it', 'en'], waiting: [], may: true }] })
 
     expect(await setup('finance')).toMatchObject({ numbers: { companies: [{ may: true }] }, sizes: null, departments: null, baskets: null, machines: null })
     expect(await setup('reader')).toMatchObject({ numbers: null, departments: { may: false }, baskets: null })
-    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, shiftEnds: null, machines: null, cartons: null, packages: null, products: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
-    expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null })
+    expect(await setup('nobody')).toEqual({ numbers: null, sizes: null, departments: null, baskets: null, places: null, morningRun: null, helpCalls: null, emergency: null, shiftEnds: null, machines: null, cartons: null, packages: null, products: null, firstBasket: null, prices: null, customers: null, teams: null, floorNames: null, languages: null })
+    expect(await setup('stranger')).toMatchObject({ customers: { may: false, count: 0 }, products: null, teams: null, firstBasket: null })
     expect((await setup('oneCustomer')).places).toEqual({ sites: [] })
     // The number to call when someone is badly hurt: the one of the country, and nobody said yet that it is right.
     expect(all.emergency).toBeNull()
@@ -378,13 +381,75 @@ describe('POST /admin/setup/fill', () => {
   })
 })
 
+describe('the first basket', () => {
+  it('a product is ready when the law lets it be printed: it protects nobody, or a certificate of today covers it; the newest one that waits is named', async () => {
+    const at = async (session = 'owner') => (await setup(session)).products
+    const style = async (code: string, category: string, said: boolean) => {
+      const id = newId()
+      await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory", "protectionSaid") VALUES ($1, $2, $3, $4, 'JACKET', (SELECT id FROM "SizeScale" WHERE status = 'ACTIVE' LIMIT 1), $5, $6)`, [id, tenant, code, `Seed ${code}`, category, said])
+      return id
+    }
+    const jacket = await style('SEED-J', 'CATEGORY_II', true)
+    expect(await at()).toEqual({ may: true, count: 1, ready: false, stopped: { id: jacket, name: 'Seed SEED-J', waits: 'CERTIFICATE', may: false } })
+    expect((await at('certifier')).stopped).toMatchObject({ waits: 'CERTIFICATE', may: true })
+    const unsaid = await style('SEED-K', 'CATEGORY_II', false)
+    expect((await at()).stopped).toEqual({ id: unsaid, name: 'Seed SEED-K', waits: 'PROTECTION', may: true })
+
+    const certificate = newId()
+    await replica(
+      `INSERT INTO "Certificate" (id, "tenantId", number, standard, "notifiedBodyName", "notifiedBodyNumber", "validFrom", "validTo", status) VALUES ($1, $2, 'SEED-CERT', 'EN 17092-3:2020', 'Seed body', '0000', CURRENT_DATE - 400, CURRENT_DATE - 1, 'VALID')`,
+      [certificate, tenant],
+    )
+    await replica(`INSERT INTO "CertificateCoverage" (id, "tenantId", "certificateId", "styleId", sizes) VALUES ($1, $2, $3, $4, '{}')`, [newId(), tenant, certificate, jacket])
+    // Yesterday was its last day.
+    expect((await at()).ready).toBe(false)
+    await replica(`UPDATE "Certificate" SET "validTo" = CURRENT_DATE + 300 WHERE id = $1`, [certificate])
+    expect(await at()).toEqual({ may: true, count: 2, ready: true, stopped: null })
+    for (const id of [jacket, unsaid]) await replica(`UPDATE "Style" SET status = 'ARCHIVED' WHERE id = $1`, [id])
+  })
+
+  it('names the order that is nearest to its print, and is over once a basket was printed; only for who sees the orders', async () => {
+    expect((await setup('manager')).firstBasket).toBeNull()
+    const at = async () => (await setup('seller')).firstBasket
+    expect(await at()).toEqual({ printed: false, may: true, order: null })
+    const party = newId()
+    await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'SEEDC', 'ORGANISATION', 'Seed Customer', '{CUSTOMER}')`, [party, tenant])
+    const [draft, sent, order] = [newId(), newId(), newId()]
+    const request = (id: string, status: string) => replica(`INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", status) VALUES ($1, $2, $3, $4, $5::"PortalOrderRequestStatus")`, [id, tenant, company, party, status])
+    await request(draft, 'DRAFT')
+    expect((await at()).order).toEqual({ kind: 'REQUEST', id: draft, state: 'DRAFT' })
+    await request(sent, 'SENT')
+    expect((await at()).order).toEqual({ kind: 'REQUEST', id: sent, state: 'SENT' })
+    await replica(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "billTo", "shipTo", status) VALUES ($1, $2, $3, $4, 'SEED-SO-1', CURRENT_DATE, '{}', '{}', 'PENDING_APPROVAL')`, [order, tenant, company, party])
+    expect((await at()).order).toEqual({ kind: 'ORDER', id: order, state: 'WAITS' })
+    await replica(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
+    expect((await at()).order).toEqual({ kind: 'ORDER', id: order, state: 'CONFIRMED' })
+    // Another customer's person sees nothing of it.
+    expect((await setup('otherSeller')).firstBasket).toEqual({ printed: false, may: true, order: null })
+    const print = newId()
+    await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', '[]', '[]')`, [print, tenant, company, party, order])
+    expect(await at()).toEqual({ printed: true, may: true, order: null })
+    // Taken back: it was no print.
+    await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards, "takesBackId") VALUES ($1, $2, $3, $4, $5, 'TAKEN_BACK', '[]', '[]', $6)`, [newId(), tenant, company, party, order, print])
+    expect((await at()).printed).toBe(false)
+    await replica(`UPDATE "SalesOrder" SET status = 'SHIPPED' WHERE id = $1`, [order])
+    expect((await at()).printed).toBe(true)
+  })
+})
+
 describe('what only a person can make', () => {
   it('sees the team, the ground for names, the product and its price once they are there, never an amount', async () => {
     const at = async (part: string) => (await setup('owner'))[part].sites.find((row: Json) => row.siteId === oldSite)
     await admin(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name, "takesOrders") VALUES ($1, $2, $3, $4, 'OFF', 'Seed office', false)`, [newId(), tenant, company, oldSite])
     expect((await at('teams')).teams).toBe(0)
     await admin(`INSERT INTO "Team" (id, "tenantId", "companyId", "siteId", code, name) VALUES ($1, $2, $3, $4, 'L1', 'Seed line')`, [newId(), tenant, company, oldSite])
-    expect((await at('teams')).teams).toBe(1)
+    expect(await at('teams')).toMatchObject({ teams: 1, people: 0 })
+    const [team] = await admin<{ id: string }>(`SELECT id FROM "Team" WHERE code = 'L1'`)
+    const member = (until: string | null) => replica(`INSERT INTO "TeamMember" (id, "tenantId", "siteId", "teamId", "employeeId", since, until) VALUES ($1, $2, $3, $4, $5, '2026-01-01', $6)`, [newId(), tenant, oldSite, team!.id, newId(), until])
+    await member('2026-02-01')
+    expect((await at('teams')).people).toBe(0)
+    await member(null)
+    expect((await at('teams')).people).toBe(1)
 
     // A site that names its stations only needs no ground for names.
     await admin(`UPDATE "ProductionSettings" SET "scanSubject" = 'STATION' WHERE id = $1`, [oldSite])
@@ -392,7 +457,7 @@ describe('what only a person can make', () => {
 
     const [style, list, version] = [newId(), newId(), newId()]
     await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory", "protectionSaid") VALUES ($1, $2, 'SEED-1', 'Seed jacket', 'JACKET', (SELECT id FROM "SizeScale" WHERE status = 'ACTIVE' LIMIT 1), 'NOT_PPE', true)`, [style, tenant])
-    expect((await setup('owner')).products).toEqual({ may: true, count: 1 })
+    expect((await setup('owner')).products).toEqual({ may: true, count: 1, ready: true, stopped: null })
     await admin(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind, currency) VALUES ($1, $2, 'SEED', 'Seed list', 'BASE', 'EUR')`, [list, tenant])
     await admin(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision) VALUES ($1, $2, $3, 1)`, [version, tenant, list])
     // A list without a price in it is no price.

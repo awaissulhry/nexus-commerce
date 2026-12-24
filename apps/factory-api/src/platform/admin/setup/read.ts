@@ -3,11 +3,13 @@ import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
+import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
 import { siteCountry } from '@nexus/factory-domain/documents/legal'
 import { INVENTORY_LOCATIONS_MANAGE, INVENTORY_LOCATIONS_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { isFiscalKind } from '@nexus/factory-domain/numbering/kinds'
 import { NUMBERING_MANAGE, NUMBERING_VIEW } from '@nexus/factory-domain/numbering/permissions'
 import { missingStartKinds, START_KINDS, usualPattern } from '@nexus/factory-domain/numbering/start'
+import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import { PARTIES_MANAGE, PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
 import { PEOPLE_STRUCTURE_MANAGE, PEOPLE_STRUCTURE_VIEW } from '@nexus/factory-domain/people/structure/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -39,7 +41,9 @@ import { mayWrite } from '../../../modules/product/materials/store'
 import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { SCALE_SCOPE } from '../../../modules/product/styles/store'
 import { styleWall } from '../../../modules/product/styles/styles'
+import { seenOrdersOf, seenRequestsOf } from '../../../modules/sales/orders/access'
 import { dayValue, priceListWall } from '../../../modules/sales/pricelists/store'
+import { STANDING_PRINT } from '../../../modules/production/print-start/standing'
 import { missingCentres } from '../../../modules/production/departments/make'
 import { missingStations } from '../../../modules/production/departments/stations'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
@@ -64,11 +68,12 @@ import type { SetupView } from './contract'
  *   machines     the machine types (plant.view); the ready set is missing only when there is none at all
  *   cartons      the active companies, their cartons and boxes in use and the usual ones to make while there is none (shipping.settings.view)
  *   packages     the active companies and whether their customers can ask for a package in the portal (shipping.settings.view); off is a choice
- *   products     the products that are not archived (product.styles.view)
+ *   products     the products that are not archived, and whether the law lets one of them be printed (product.styles.view)
+ *   firstBasket  was a basket ever printed; until then the order that is nearest to its print (orders.view)
  *   prices       is there a price in force that a customer gets: of the list for everybody, of a list some customer has, or an agreed one
  *                (pricelists.view); never an amount. `lone`: a list in force that nobody has, so it prices no order
  *   customers    the customers and brands that are not archived (parties.view)
- *   teams        the active plants and their teams that take orders (people.structure.view)
+ *   teams        the active plants, their teams that take orders and who is in them now, as a number (people.structure.view)
  *   floorNames   the active sites with a floor and what their records name: with the worker's name the legal basis must be on record
  *                (production.settings.view)
  *   languages    the active sites with a floor, their languages, and those a worker reads that are not on yet (sites.view and workers.view)
@@ -116,6 +121,33 @@ export async function missingMachines(db: Pick<CommandTx, 'machineClass' | 'mach
 /** May the person make places at the site: the right there, over every customer (the warehouse holds everybody's goods). */
 export const mayKeepPlaces = (actor: Actor, site: { readonly id: string; readonly companyId: string }): boolean =>
   can(actor, INVENTORY_LOCATIONS_MANAGE, { companyId: site.companyId, siteId: site.id }) && reachesWholeWarehouse(actor, INVENTORY_LOCATIONS_MANAGE, { companyId: site.companyId, siteId: site.id })
+
+const todayValue = (): Date => dayValue(businessDate(serverClock.now(), BUSINESS_TIME_ZONE))
+
+/** The first print of such a product is not stopped by the law: it was said that it protects nobody, or a certificate that holds today covers it. */
+const printable = (today: Date): Prisma.StyleWhereInput => ({
+  protectionSaid: true,
+  OR: [{ ppeCategory: 'NOT_PPE' }, { coverage: { some: { status: 'ACTIVE', certificate: { status: 'VALID', validFrom: { lte: today }, validTo: { gte: today } } } } }],
+})
+
+/** The first basket of the orders this person sees: printed, or the order that is nearest to it (the newest of its state). */
+async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder' | 'portalOrderRequest'>, actor: Actor): Promise<NonNullable<SetupView['firstBasket']>> {
+  const may = holds(actor, ORDERS_MANAGE)
+  const seen = seenOrdersOf(actor, null)
+  if (await client.orderPrint.findFirst({ where: { ...STANDING_PRINT, salesOrder: seen }, select: { id: true } })) return { printed: true, may, order: null }
+  const newest = [{ createdAt: 'desc' as const }, { id: 'desc' as const }]
+  const orderAt = (status: Prisma.SalesOrderWhereInput['status']) => client.salesOrder.findFirst({ where: { AND: [seen, { status }] }, orderBy: newest, select: { id: true } })
+  const confirmed = await orderAt('CONFIRMED')
+  if (confirmed) return { printed: false, may, order: { kind: 'ORDER', id: confirmed.id, state: 'CONFIRMED' } }
+  // Orders that were made and shipped with no print here (brought in from before): the first basket was long ago.
+  if (await orderAt({ notIn: ['CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED'] })) return { printed: true, may, order: null }
+  const waits = await orderAt('PENDING_APPROVAL')
+  if (waits) return { printed: false, may, order: { kind: 'ORDER', id: waits.id, state: 'WAITS' } }
+  const requestAt = (status: 'SENT' | 'DRAFT') => client.portalOrderRequest.findFirst({ where: { AND: [seenRequestsOf(actor, null), { status }] }, orderBy: newest, select: { id: true } })
+  const sent = await requestAt('SENT')
+  const open = sent ?? (await requestAt('DRAFT'))
+  return { printed: false, may, order: open && { kind: 'REQUEST', id: open.id, state: sent ? 'SENT' : 'DRAFT' } }
+}
 
 export async function readSetup(caller: CommandCaller): Promise<SetupView> {
   const context = officeContextOf(caller)
@@ -290,14 +322,26 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
 
     let products: SetupView['products'] = null
     if (holds(actor, PRODUCT_STYLES_VIEW)) {
-      products = { may: holds(actor, PRODUCT_STYLES_MANAGE), count: await client.style.count({ where: { AND: [styleWall(actor), { status: { not: 'ARCHIVED' } }] } }) }
+      const mine: Prisma.StyleWhereInput = { AND: [styleWall(actor), { status: { not: 'ARCHIVED' } }] }
+      const count = await client.style.count({ where: mine })
+      const free = count > 0 && (await client.style.findFirst({ where: { AND: [mine, printable(todayValue())] }, select: { id: true } })) !== null
+      const stopped = count === 0 || free ? null : await client.style.findFirst({ where: mine, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, name: true, protectionSaid: true } })
+      products = {
+        may: holds(actor, PRODUCT_STYLES_MANAGE),
+        count,
+        ready: free,
+        stopped: stopped && { id: stopped.id, name: stopped.name, waits: stopped.protectionSaid ? 'CERTIFICATE' : 'PROTECTION', may: holds(actor, stopped.protectionSaid ? CERTIFICATES_MANAGE : PRODUCT_STYLES_MANAGE) },
+      }
     }
+
+    let firstBasket: SetupView['firstBasket'] = null
+    if (holds(actor, ORDERS_VIEW)) firstBasket = await firstBasketOf(client, actor)
 
     let prices: SetupView['prices'] = null
     if (holds(actor, PRICE_LISTS_VIEW)) {
       const mine = priceListWall(actor)
       // The day on which an order looks for its price today (sales/pricelists): one day for every company, so the point says what an order finds.
-      const today = dayValue(businessDate(serverClock.now(), BUSINESS_TIME_ZONE))
+      const today = todayValue()
       const inUse = (version: Prisma.PriceListVersionWhereInput): Prisma.PriceListWhereInput => ({ status: 'ACTIVE', versions: { some: { AND: [version, { entries: { some: {} } }] } } })
       // In the money of a company that may use it: an order reads no other.
       const companies = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, currency: true } })
@@ -323,7 +367,14 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       const sites = await sitesOf(PEOPLE_STRUCTURE_VIEW, ['PLANT'])
       const rows = await client.team.groupBy({ by: ['siteId'], where: { siteId: { in: sites.map((site) => site.id) }, status: 'ACTIVE', takesOrders: true }, _count: { _all: true } })
       const at = new Map(rows.map((row) => [row.siteId, row._count._all]))
-      teams = { sites: sites.map((site) => ({ siteId: site.id, companyId: site.companyId, name: site.name, teams: at.get(site.id) ?? 0, may: mayAt(PEOPLE_STRUCTURE_MANAGE, site) })) }
+      const today = todayValue()
+      const inside = await client.teamMember.groupBy({
+        by: ['siteId'],
+        where: { siteId: { in: sites.map((site) => site.id) }, team: { status: 'ACTIVE', takesOrders: true }, OR: [{ until: null }, { until: { gte: today } }] },
+        _count: { _all: true },
+      })
+      const people = new Map(inside.map((row) => [row.siteId, row._count._all]))
+      teams = { sites: sites.map((site) => ({ siteId: site.id, companyId: site.companyId, name: site.name, teams: at.get(site.id) ?? 0, people: people.get(site.id) ?? 0, may: mayAt(PEOPLE_STRUCTURE_MANAGE, site) })) }
     }
 
     let floorNames: SetupView['floorNames'] = null
@@ -360,6 +411,6 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
       }
     }
 
-    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, shiftEnds, machines, cartons, packages, products, prices, customers, teams, floorNames, languages }
+    return { numbers, sizes, departments, baskets, places, morningRun, helpCalls, emergency, shiftEnds, machines, cartons, packages, products, firstBasket, prices, customers, teams, floorNames, languages }
   })
 }

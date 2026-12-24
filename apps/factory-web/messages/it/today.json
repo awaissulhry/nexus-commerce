@@ -190,25 +190,17 @@
     "first": {
       "ready": {
         "title": "Prepara la fabbrica",
-        "sub_one": "{count} cosa da fare prima del primo ordine. L’app ti porta da una all’altra",
-        "sub_other": "{count} cose da fare prima del primo ordine. L’app ti porta da una all’altra",
+        "sub_one": "Ancora {count} cosa utile a una fabbrica. Può aspettare",
+        "sub_other": "Ancora {count} cose utili a una fabbrica. Ognuna può aspettare",
         "press": "Continua"
-      },
-      "order": {
-        "title": "Prendi il primo ordine",
-        "sub": "È tutto pronto: il cliente, il prodotto, quanti",
-        "press": "Nuovo ordine…"
-      },
-      "orderDraft": {
-        "title": "Continua con il primo ordine",
-        "sub": "C’è una bozza. Aggiungi che cosa si ordina, poi confermalo",
-        "press": "Apri la bozza"
       },
       "floor": {
         "title": "Prepara il reparto",
         "sub_one": "{count} cosa da fare. Fino ad allora nessuno può scansionare un cesto",
         "sub_other": "{count} cose da fare. Fino ad allora nessuno può scansionare un cesto",
-        "press": "Continua"
+        "press": "Continua",
+        "papers_one": "{count} cosa da fare. I cesti si possono spostare, ma taglio, pacchi ed etichette aspettano i due documenti",
+        "papers_other": "{count} cose da fare. I cesti si possono spostare, ma taglio, pacchi ed etichette aspettano i due documenti"
       }
     }
   }

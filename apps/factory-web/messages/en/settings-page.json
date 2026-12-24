@@ -8,7 +8,8 @@
     "notYet": "The factory is not ready yet.",
     "count": "{done} of {total} points are done.",
     "show": "Show the points",
-    "hide": "Hide the points"
+    "hide": "Hide the points",
+    "then": "Then: what else a factory needs."
   },
   "state": {
     "ok": "fine",

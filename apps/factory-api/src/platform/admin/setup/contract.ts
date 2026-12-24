@@ -122,8 +122,19 @@ const countedPart = output({
   count: number(),
 })
 
-/** The products (styles) that are not archived; the first one is what the first order needs. */
-export const productsPart = countedPart
+/**
+ * The products (styles) that are not archived. `ready`: the law stops the first print of at least one of them no more (it is said that it does not
+ * protect its rider, or a valid certificate covers it); `stopped`: else the newest one, and what its print waits for.
+ */
+export const productsPart = output({ ...countedPart.shape, ready: z.boolean(), stopped: output({ id: id(), name: z.string(), waits: z.enum(['PROTECTION', 'CERTIFICATE']), /** The person may answer it. */ may: z.boolean() }).nullable() })
+
+/** Was the first basket ever printed; else the order that is nearest to it: a draft, one sent for the office to confirm, one that waits for a yes, or one to print. */
+export const firstBasketPart = output({
+  printed: z.boolean(),
+  /** The person may write orders. */
+  may: z.boolean(),
+  order: output({ kind: z.enum(['ORDER', 'REQUEST']), id: id(), state: z.enum(['DRAFT', 'SENT', 'WAITS', 'CONFIRMED']) }).nullable(),
+})
 
 /** The customers and brands that are not archived: without one nobody can order. */
 export const customersPart = countedPart
@@ -132,8 +143,8 @@ export const customersPart = countedPart
 export const pricesPart = output({ may: z.boolean(), ready: z.boolean(), draft: z.boolean(), /** In force, and no customer has it. */ lone: output({ id: id(), name: z.string() }).nullable() })
 
 export const teamsPart = output({
-  /** The active plants, and how many teams that take orders each has. */
-  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), teams: number(), may: z.boolean() })),
+  /** The active plants, how many teams that take orders each has, and how many people are in them now. */
+  sites: z.array(output({ siteId: id(), companyId: id(), name: z.string(), teams: number(), people: number(), may: z.boolean() })),
 })
 
 export const floorNamesPart = output({
@@ -164,6 +175,7 @@ export const setupView = output({
   cartons: cartonsPart.nullable(),
   packages: packagesPart.nullable(),
   products: productsPart.nullable(),
+  firstBasket: firstBasketPart.nullable(),
   prices: notMoney(pricesPart.nullable()),
   customers: customersPart.nullable(),
   teams: teamsPart.nullable(),

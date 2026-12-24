@@ -13,9 +13,10 @@ import { FindSetting } from '../../settings/view/FindSetting'
 import { NewBrandButton, OtherSettings, SettingsCard, type CardsActions } from '../../settings/view/SettingsCards'
 import type { EmergencySite } from '../../shared/emergency/emergency'
 import { madeCallsWords, type DepartmentTick } from '../fill'
-import { doneCount, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
+import { doneCount, roadOpen, type OverviewViewModel, type PackagesOf, type Point, type SetupNotice } from '../model'
 import { DepartmentsCard } from './DepartmentsCard'
 import { ReadyCard } from './ReadyCard'
+import { RoadCard } from './RoadCard'
 import '../setup.css'
 import '../../settings/settings.css'
 
@@ -26,6 +27,8 @@ export interface OverviewActions {
   onFill?: () => void
   /** "Is this number right?": yes (as it stands), or another one (its window). */
   onNumberRight?: (site: EmergencySite) => void
+  /** A point put on Later, or back; absent: the person keeps no such choice. */
+  onLater?: (point: Point, on: boolean) => void
   onNumberChange?: (site: EmergencySite) => void
   /** The customers of a company can ask for a package: on, and back. */
   onPackages?: (company: PackagesOf, on: boolean) => void
@@ -75,7 +78,7 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
         actions={
           <>
             <FindSetting entries={model.find} prefix={model.prefix} onOpen={actions?.onOpen} startWith={model.findStart} />
-            {model.newBrand && <NewBrandButton href={`${model.prefix}/sales/customers?new=1`} onOpen={actions?.onNewBrand} />}
+            {model.newBrand && <NewBrandButton href={`${model.prefix}/sales/customers?new=1`} quiet={model.points && roadOpen(model.lists)} onOpen={actions?.onNewBrand} />}
           </>
         }
       />
@@ -108,11 +111,13 @@ function Overview({ model, actions }: { model: OverviewViewModel; actions?: Over
 function Points({ model, actions }: { model: OverviewViewModel; actions?: OverviewActions }) {
   const t = useT('settings-page')
   const { done, total } = doneCount(model.lists)
-  const allDone = done === total
+  // The short road stands first and alone: what comes after the first basket waits behind one line.
+  const road = roadOpen(model.lists)
+  const allDone = done === total && !road
   const reading = [...model.lists.order, ...model.lists.floor].some((point) => point.state === 'checking')
   const [own, setOwn] = useState<boolean | null>(null)
   // Folded while the points are read (no list that opens and shuts by itself), open while something is missing.
-  const open = model.showPoints ?? own ?? (!allDone && !reading)
+  const open = model.showPoints ?? own ?? (!allDone && !reading && !road)
   const show = (next: boolean) => {
     setOwn(next)
     actions?.onPoints?.(next)
@@ -120,12 +125,13 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
   const Icon = allDone ? Check : reading ? CircleDashed : Flag
   return (
     <div id="points" className="fw-adm">
+      {road && !reading && <RoadCard road={model.lists.road} {...(actions?.onFill ? { onFill: actions.onFill } : {})} {...(actions?.onGo ? { onGo: actions.onGo } : {})} />}
       {(allDone || !open) && (
         <Card padded>
           <div className={`fw-set-line${allDone ? ' is-done' : ''}`}>
             <Icon size={18} aria-hidden />
             <span className="fw-set-line-text">
-              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : 'ready.notYet')}</strong> {reading ? null : t('ready.count', { done, total })}
+              <strong>{t(allDone ? 'ready.title' : reading ? 'checking' : road ? 'ready.then' : 'ready.notYet')}</strong> {reading ? null : t('ready.count', { done, total })}
             </span>
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => show(!open)}>
               {t(open ? 'ready.hide' : 'ready.show')}
@@ -135,7 +141,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
       )}
       {open && (
         <div className="fw-setup">
-          <ReadyCard lists={model.lists} plan={model.plan} orderHref={model.newOrder ? `${model.prefix}/sales/orders/new` : null} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} onGo={actions?.onGo} />
+          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onLater={actions?.onLater} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} onGo={actions?.onGo} />
           {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
         </div>
       )}

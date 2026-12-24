@@ -33,6 +33,10 @@ describe('a new site stands where its company does', () => {
     expect(model.blankSite({ ...FAR, address: { ...FAR.address!, country: 'AE' } })).toMatchObject({ country: 'AE', timezone: 'Asia/Dubai' })
   })
 
+  it('has a short code ready that no site has', () => {
+    expect([model.readySiteCode([]), model.readySiteCode(['S1', 's2', 'DN1'])]).toEqual(['S1', 'S3'])
+  })
+
   it('takes another country, and the clock follows; a country with several clocks asks for one', () => {
     const draft = { ...model.blankSite(FAR), ...typed }
     const inItaly = model.siteInCountry(draft, 'IT', FAR)

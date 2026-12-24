@@ -11,7 +11,7 @@ import { forgetPoint, keepPoint, keptPoint, nextAfter } from './walk'
 /** From a point that is done to the next one, without the way back to the list. Every name is made up. */
 const point = (id: PointId, state: PointState, href?: string): Point => ({ id, state, detail: { key: 'detail.checking' }, ...(href ? { action: { label: 'open', href } } : {}) })
 const at = (id: PointId, href = '/here') => ({ id, href })
-const lists = (order: Point[], floor: Point[] = []): ReadyLists => ({ order, floor, later: [point('einvoice', 'waiting')] })
+const lists = (order: Point[], floor: Point[] = [], road: Point[] = []): ReadyLists => ({ road, order, floor, aside: [point('mail', 'open', '/m')], later: [point('einvoice', 'waiting')] })
 
 describe('the next point', () => {
   it('is said only when this one is done: the first after it that is not, then from the start; what waits for another point is passed over', () => {
@@ -31,9 +31,21 @@ describe('the next point', () => {
 
   it('a second thing to look at of the same point leads there; the same page, or a point that is only begun, says nothing', () => {
     const sizes = (href: string): Point => ({ ...point('sizes', 'open'), action: { label: 'look', href } })
-    expect(nextAfter(lists([sizes('/sizes/2'), point('product', 'open', '/p')]), at('sizes', '/sizes/1'))).toEqual({ kind: 'more', id: 'sizes', href: '/sizes/2' })
+    expect(nextAfter(lists([sizes('/sizes/2'), point('product', 'open', '/p')]), at('sizes', '/sizes/1'))).toEqual({ kind: 'more', id: 'sizes', href: '/sizes/2', press: 'look' })
     expect(nextAfter(lists([sizes('/sizes/1')]), at('sizes', '/sizes/1'))).toBeNull()
     expect(nextAfter(lists([point('price', 'waiting', '/price-lists')]), at('price', '/price-lists?new=1'))).toBeNull()
+  })
+
+  it('goes the short road first, and asks for the certificate of the product that was just made', () => {
+    const road = (product: Point) => [point('site', 'done'), point('fill', 'done'), product, point('firstOrder', 'open', '/o'), point('print', 'blocked')]
+    const others = [point('company', 'open', '/c')]
+    expect(nextAfter(lists(others, [], road(point('product', 'done'))), at('product'))).toEqual({ kind: 'point', id: 'firstOrder', href: '/o' })
+    // Done beside the road: the road goes on.
+    expect(nextAfter(lists([point('price', 'done'), ...others], [], road(point('product', 'done'))), at('price'))).toEqual({ kind: 'point', id: 'firstOrder', href: '/o' })
+    const jacket: Point = { ...point('product', 'open'), action: { label: 'certificate', href: '/cert' } }
+    expect(nextAfter(lists(others, [], road(jacket)), at('product'))).toEqual({ kind: 'more', id: 'product', href: '/cert', press: 'certificate' })
+    // Printed: what else a factory needs is next.
+    expect(nextAfter(lists(others, [], road(point('product', 'done')).map((each) => ({ ...each, state: 'done' as const }))), at('print'))).toEqual({ kind: 'point', id: 'company', href: '/c' })
   })
 
   it('is kept for this company in this tab, and forgotten; a memory that is not there breaks nothing', () => {
@@ -58,5 +70,7 @@ describe('the next point', () => {
     // On the phone it stands over the bottom bar.
     expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ready-next \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom\)/)
     expect(draw('en', { kind: 'all' })).toContain('Every point is done')
+    const more = draw('en', { kind: 'more', id: 'product', href: '/cert', press: 'certificate' })
+    for (const words of ['A first product: it is made. Before its first print the law wants its certificate', 'Add the certificate…']) expect(more).toContain(words)
   })
 })

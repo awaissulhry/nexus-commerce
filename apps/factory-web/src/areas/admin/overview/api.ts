@@ -47,10 +47,17 @@ const setupSchema = z.object({
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
   cartons: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), boxes: z.number(), missing: z.array(z.object({ name: z.string(), lengthCm: z.number(), widthCm: z.number(), heightCm: z.number(), maxWeightKg: z.number() })), may: z.boolean() })) }).nullable(),
   packages: z.object({ companies: z.array(z.object({ companyId: z.string(), name: z.string(), on: z.boolean(), may: z.boolean() })) }).nullable(),
-  products: z.object({ may: z.boolean(), count: z.number() }).nullable(),
+  // `ready`: the law stops the first print of one of them no more (an older server does not say it).
+  products: z
+    .object({ may: z.boolean(), count: z.number(), ready: z.boolean().default(true), stopped: z.object({ id: z.string(), name: z.string(), waits: z.enum(['PROTECTION', 'CERTIFICATE']), may: z.boolean() }).nullable().default(null) })
+    .nullable(),
+  firstBasket: z
+    .object({ printed: z.boolean(), may: z.boolean(), order: z.object({ kind: z.enum(['ORDER', 'REQUEST']), id: z.string(), state: z.enum(['DRAFT', 'SENT', 'WAITS', 'CONFIRMED']) }).nullable() })
+    .nullable()
+    .default(null),
   prices: z.object({ may: z.boolean(), ready: z.boolean(), draft: z.boolean(), lone: z.object({ id: z.string(), name: z.string() }).nullable().optional() }).nullable(),
   customers: z.object({ may: z.boolean(), count: z.number() }).nullable(),
-  teams: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), teams: z.number(), may: z.boolean() })) }).nullable(),
+  teams: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), teams: z.number(), /** An older server does not say it. */ people: z.number().optional(), may: z.boolean() })) }).nullable(),
   floorNames: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), state: z.enum(['NAMES', 'STATION', 'NO_BASIS']), inItaly: z.boolean(), may: z.boolean() })) }).nullable(),
   languages: z
     .object({

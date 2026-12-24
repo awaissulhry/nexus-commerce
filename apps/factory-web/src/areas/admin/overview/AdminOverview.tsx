@@ -28,7 +28,8 @@ import { putEmergency, type EmergencySite } from '../shared/emergency/emergency'
 import { EmergencyWindow } from '../shared/emergency/view/EmergencyWindow'
 import { fillIn, switchPackages, type FillBody } from './api'
 import { departmentTicks, fillPlanOf, firstTicks, readyOffers, type DepartmentTick } from './fill'
-import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type OverviewViewModel, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
+import { POINT_READ, READ_RIGHTS, readyLists, type OverviewFacts, type OverviewViewModel, type Point, type PackagesOf, type Read, type ReadName, type SetupNotice } from './model'
+import { putLater } from './later/api'
 import { keepPoint, walkMemory } from './next/walk'
 import { overviewReads } from './reads'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
@@ -46,10 +47,10 @@ readsLists('admin-security')
 const STARTED_HERE: ReadonlySet<string> = new Set(['newCompany', 'newBrand', 'giveLogin', 'addWorker', 'newPin', 'inviteOffice', 'addTablet', 'addPrinter'])
 const CHECKING: Read<never> = { state: 'checking' }
 /** What this page keeps of its reads: the points' facts and the cards' (the same reads, once). */
-type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>>; readonly phones: OverviewFacts['phones']; readonly printing: OverviewFacts['printing']; readonly workers: OverviewFacts['workers'] }
+type Facts = CardFacts & { readonly identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string }>>; readonly privacy: Read<Awaited<ReturnType<typeof privacyOverview>>>; readonly companies: Read<Awaited<ReturnType<typeof listCompanies>>>; readonly phones: OverviewFacts['phones']; readonly printing: OverviewFacts['printing']; readonly workers: OverviewFacts['workers']; readonly later: OverviewFacts['later'] }
 type FactName = ReadName | 'more'
 const RIGHTS: Readonly<Record<FactName, string | null>> = { ...READ_RIGHTS, more: null }
-const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, printing: CHECKING, privacy: CHECKING, accounts: CHECKING, workers: CHECKING, phones: CHECKING, more: CHECKING }
+const NOTHING_READ: Facts = { companies: CHECKING, setup: CHECKING, identities: CHECKING, devices: CHECKING, printers: CHECKING, printing: CHECKING, privacy: CHECKING, accounts: CHECKING, later: CHECKING, workers: CHECKING, phones: CHECKING, more: CHECKING }
 /** What went wrong and stands on a card already is not said a second time. */
 const ON_A_CARD: Readonly<Partial<Record<AttentionItem['kind'], CardId>>> = { integrationFailing: 'connections', mailDomain: 'connections', tabletUnseen: 'floor' }
 
@@ -193,13 +194,18 @@ export function AdminOverview() {
   useEffect(() => {
     if (asksFill) setFilling(true)
   }, [asksFill])
+  /** The window closes, and the address no longer asks for it: a reload would open it again. */
+  const closeFill = () => {
+    setFilling(false)
+    if (params?.get('show') === 'fill') router.replace(`${prefix}/admin`)
+  }
   const fill = async (body: FillBody) => {
     if (busy) return
     setBusy(true)
     setFillProblem(null)
     try {
       const answer = await fillIn(api, body, newIdempotencyKey())
-      setFilling(false)
+      closeFill()
       setTicks(null)
       setNotice({ kind: 'made', answer })
       resetDepartments()
@@ -244,6 +250,21 @@ export function AdminOverview() {
     } finally {
       await readOne('setup', true)
       setBusy(false)
+    }
+  }
+
+  /** "Later" and back: seen at once, kept on the server for this person alone. */
+  const later = async (point: Point, on: boolean) => {
+    if (facts.later.state !== 'ok') return
+    const { ids, may } = facts.later.value
+    const next = { ids: [...ids.filter((id) => id !== point.id), ...(on ? [point.id] : [])], may }
+    setFacts((known) => ({ ...known, later: { state: 'ok', value: next } }))
+    try {
+      await putLater(api, point.id, on)
+    } catch (error) {
+      setNotice({ kind: 'problem', key: problemKey(error) })
+    } finally {
+      await readOne('later', true)
     }
   }
 
@@ -301,7 +322,6 @@ export function AdminOverview() {
         rules,
         find,
         newBrand: held.has('parties.manage'),
-        newOrder: held.has('orders.manage'),
         notice,
         attention:
           wrong.length > 0
@@ -323,6 +343,7 @@ export function AdminOverview() {
         },
         onPackages: (company, on) => void packages(company, on),
         onGo: (point) => point.action && keepPoint(walkMemory(), prefix, { id: point.id, href: point.action.href }),
+        ...(facts.later.state === 'ok' && facts.later.value.may ? { onLater: (point: Point, on: boolean) => void later(point, on) } : {}),
         onTick: tick,
         onSay: (entry) => openDialog({ kind: 'work', tick: entry }),
         onAnother: () => openDialog({ kind: 'new' }),
@@ -356,7 +377,7 @@ export function AdminOverview() {
         />
       )}
       {bank && <BankWindow company={bank} undo onClose={() => setBank(null)} onSaved={() => void readOne('more', true)} />}
-      {filling && plan && <FillWindow plan={plan} busy={busy} problem={fillProblem} onClose={() => setFilling(false)} onFill={(body) => void fill(body)} />}
+      {filling && plan && <FillWindow plan={plan} busy={busy} problem={fillProblem} onClose={closeFill} onFill={(body) => void fill(body)} />}
       {numberOf && <EmergencyWindow site={numberOf} busy={busy} problem={numberProblem} onClose={() => setNumberOf(null)} onSave={(number) => void sayNumber(numberOf, number, true)} />}
       {dialog && (
         <DepartmentWindow
