@@ -163,10 +163,13 @@ function personPlanSave(request: { authUser?: { id?: string }; headers: unknown 
   return { ...body, userId: personActor(request) }
 }
 
-/** 6a — a plan save that failed: a save refused for leaving no Sponsored Products campaign is the person's 400, else 500. */
+/**
+ * 6a — a plan save that failed: a save refused for leaving no Sponsored Products campaign is the person's 400, a new plan
+ * whose name is used their 409 (as a rename to a used name), else 500.
+ */
 async function planSaveFailure(reply: { status: (code: number) => unknown }, e: unknown): Promise<{ error: string }> {
-  const { isNoSponsoredProducts } = await import('../services/advertising/ads-create.service.js')
-  reply.status(isNoSponsoredProducts(e) ? 400 : 500)
+  const { isNoSponsoredProducts, isPlanNameUsed } = await import('../services/advertising/ads-create.service.js')
+  reply.status(isNoSponsoredProducts(e) ? 400 : isPlanNameUsed(e) ? 409 : 500)
   return { error: (e as Error)?.message }
 }
 

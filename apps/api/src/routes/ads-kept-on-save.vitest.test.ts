@@ -1,0 +1,90 @@
+/**
+ * What a person set stays when the ads pages save something beside it (2026-12-24). Three saves used to lose a setting
+ * without a word:
+ *   · a new hourly plan with a used name took over the plan that had it: its hours, baseline, campaigns and on/off;
+ *   · a new lowest budget from the Allocation Map deleted the campaign's highest;
+ *   · next month's budget started the month without Auto Pacing and without Stop Over Spend.
+ *
+ * On a real PostgreSQL (PGlite) with the real advertising routes; nothing here reaches a channel. Every id is made up.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect.get(database.client, p) }) }))
+vi.mock('../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() },
+    getQueueStats: vi.fn(async () => ({})), initializeQueue: vi.fn(async () => true), closeQueue: vi.fn(async () => {}),
+    getRedisRuntimeStatus: () => ({ configured: true, status: 'ready' }),
+    resolveRedisTarget: vi.fn(), resetEnqueueCircuitForTests: vi.fn(),
+    redis: { connection: null },
+  }
+})
+vi.mock('../services/advertising/ads-cache.js', () => ({
+  cached: async (_key: string, _ttl: number, work: () => Promise<unknown>) => work(),
+  peekCached: async () => undefined,
+  putCached: () => undefined,
+  flushAdsCache: async () => undefined,
+}))
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+const db = () => database.client as any
+let app: FastifyInstance
+const send = async (method: 'POST' | 'PATCH', url: string, payload: object) => {
+  const res = await app.inject({ method, url: `/api/advertising${url}`, payload })
+  return { status: res.statusCode, body: res.json() as Record<string, any> }
+}
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  const { default: advertisingRoutes } = await import('./advertising.routes.js')
+  app = Fastify()
+  app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+  await app.register(advertisingRoutes, { prefix: '/api' })
+  await app.ready()
+  await inside(async () => {
+    for (const id of ['keep-a', 'keep-b', 'keep-c']) {
+      await db().campaign.create({ data: { id, name: `KEEP ${id}`, type: 'SP', adProduct: 'SPONSORED_PRODUCTS', dailyBudget: '10.00', startDate: new Date('2026-01-01T00:00:00Z'), marketplace: 'IT', externalCampaignId: `TEST-${id}`, status: 'ENABLED' } })
+    }
+    await db().rankTarget.create({ data: { key: 'own-top', name: 'Own top', biasPct: 50 } })
+    await db().rankTarget.create({ data: { key: 'rest-of-search', name: 'Rest of search', biasPct: 0 } })
+  })
+}, 180_000)
+afterAll(async () => {
+  await app?.close()
+  await database?.close()
+}, 30_000)
+
+describe('a new hourly plan with a used name', () => {
+  const WEEK = [{ days: [1, 2, 3, 4, 5], startHour: 18, endHour: 22, targetKey: 'own-top' }]
+  const NIGHT = [{ days: [0], startHour: 1, endHour: 5, targetKey: 'own-top' }]
+  const stored = (id: string) => inside(async () => ({
+    plan: await db().rankScheduleGroup.findUnique({ where: { id }, select: { name: true, windows: true, defaultTargetKey: true, enabled: true } }),
+    members: (await db().adSchedule.findMany({ where: { groupId: id }, orderBy: { campaignId: 'asc' }, select: { campaignId: true } })).map((m: { campaignId: string }) => m.campaignId),
+  }))
+
+  it('is refused with the reason, and the plan that has the name keeps everything', async () => {
+    const first = await send('POST', '/rank-schedule-groups', { name: 'Evenings', campaignIds: ['keep-a', 'keep-b'], windows: WEEK, defaultTargetKey: 'rest-of-search', enabled: true })
+    expect(first.status).toBe(200)
+    const before = await stored(first.body.id)
+
+    const second = await send('POST', '/rank-schedule-groups', { name: ' Evenings ', campaignIds: ['keep-c'], windows: NIGHT, defaultTargetKey: 'own-top', enabled: false })
+    expect(second.status).toBe(409)
+    expect(second.body.error).toContain('The name "Evenings" is already used by another hourly plan.')
+    expect(await stored(first.body.id)).toEqual(before)
+    expect(await inside(() => db().rankScheduleGroup.count({ where: { name: 'Evenings' } }))).toBe(1)
+    expect(await inside(() => db().adSchedule.count({ where: { campaignId: 'keep-c' } }))).toBe(0)
+
+    // The plan itself, by its id, is saved as before; so is a new plan with a name of its own.
+    const same = await send('PATCH', `/rank-schedule-groups/${first.body.id}`, { name: 'Evenings', campaignIds: ['keep-a'], windows: NIGHT, defaultTargetKey: 'own-top' })
+    expect(same).toMatchObject({ status: 200, body: { id: first.body.id, members: 1, enabled: true } })
+    expect((await send('POST', '/rank-schedule-groups', { name: 'Nights', campaignIds: ['keep-c'], windows: NIGHT, defaultTargetKey: 'own-top' })).status).toBe(200)
+  })
+})
