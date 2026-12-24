@@ -1,0 +1,2 @@
+/* Why a row could not be confirmed, linked or saved: under its buttons, which stay so the person can try again. */
+.reason { margin: var(--nds-space-4) 0 0; color: var(--nds-danger-text); font-size: var(--nds-font-size-xs); line-height: 1.35; }

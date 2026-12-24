@@ -18,6 +18,7 @@ import Link from '@/lib/workspaces/Link'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { filterNavByPermission } from '@/lib/auth/nav-permissions'
 import { useProfileScope } from './ProfileScope'
+import { railPerson } from './railPerson'
 import { ChevronDown, Pin, PinOff } from 'lucide-react'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -244,9 +245,12 @@ export function AppNavRail() {
   const channelConnected =
     channelKey === 'AMAZON' ? conn.amazon : channelKey === 'EBAY' ? conn.ebay : false
 
-  const header = (
-    <>
-      {!compact && <div className="h10-railctl">
+  const { status, user } = useAuth()
+  const person = railPerson(user)
+
+  // The business is chosen in the top bar (ProfileSwitcher); the rail's own controls are only the pin.
+  const header = compact ? null : (
+      <div className="h10-railctl">
         {/* TB.3/TB.4 — the search trigger and the theme cycler now live in the top bar, which
             reaches every route the rail does and several it does not. The rail keeps the pin,
             which is about the rail itself and belongs nowhere else. */}
@@ -260,15 +264,7 @@ export function AppNavRail() {
         >
           {pinned ? <PinOff size={16} /> : <Pin size={16} />}
         </button>
-      </div>}
-      <button type="button" className="h10-ws">
-        <span className="h10-ws-txt">
-          <span className="nm">Xavia Racing</span>
-          <span className="sub">Workspace</span>
-        </span>
-        <ChevronDown size={14} className="h10-ws-chev" aria-hidden="true" />
-      </button>
-    </>
+      </div>
   )
 
   const footer = (
@@ -303,13 +299,15 @@ export function AppNavRail() {
           </ul>
         )}
       </div>
-      <button type="button" className="h10-user">
-        <span className="h10-user-av">A</span>
-        <span className="h10-user-txt">
-          <span className="nm">Awa</span>
-          <span className="sub">Xavia Racing</span>
-        </span>
-      </button>
+      {person && (
+        <Link href="/settings/profile" className="h10-user" title="Open your account">
+          <span className="h10-user-av" aria-hidden="true">{person.letter}</span>
+          <span className="h10-user-txt">
+            <span className="nm">{person.name}</span>
+            <span className="sub">{person.detail}</span>
+          </span>
+        </Link>
+      )}
     </>
   )
 
@@ -318,7 +316,6 @@ export function AppNavRail() {
   // a signed-in user sees only permitted links, and while the session is still
   // being read (the product studio draws meanwhile — `rendersBeforeSession`)
   // only the links that need no permission show.
-  const { status } = useAuth()
   // TB.6 — the predicate comes from ProfileScope, not straight from AuthProvider. With no profile
   // selected it IS AuthProvider's union, so this is a no-op by default; with one selected the rail
   // shows that profile's surface. Narrowing a view can only hide things the user may still do —

@@ -6,6 +6,10 @@ import '@/design-system/styles/components.css'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import { Listbox } from '@/design-system/components/Listbox'
+import { Modal } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
+import { bulkWords, channelWord, reasonWords, type BulkAnswer } from './reconWords'
+import styles from './reconciliation.module.css'
 import {
   CheckCircle2,
   XCircle,
@@ -62,6 +66,8 @@ interface ReconPage {
   page: number
   pageSize: number
   totalPages: number
+  /** The waiting rows the SKU itself matched, on every page: what "Confirm all high-confidence" confirms. */
+  highConfidence?: number
 }
 
 interface Props {
@@ -124,6 +130,12 @@ function statusBadge(status: string) {
   )
 }
 
+/** What a bulk confirm answered, in words; a page that cannot be read is no "done". */
+async function bulkAnswerWords(res: Response | null): Promise<string> {
+  const body = await res?.json().catch(() => null)
+  return res?.ok && body ? bulkWords(body as BulkAnswer) : reasonWords(body?.error)
+}
+
 // ── Main component ────────────────────────────────────────────────────────
 
 export default function ReconciliationClient({
@@ -148,6 +160,8 @@ export default function ReconciliationClient({
   const [linkProductId, setLinkProductId] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkMsg, setBulkMsg] = useState<string | null>(null)
+  const [rowError, setRowError] = useState<Record<string, string>>({})
+  const [asking, setAsking] = useState(false)
 
   const refreshStats = useCallback(async (ch: string, mp: string) => {
     const url = `${backend}/api/reconciliation/stats?channel=${ch}&marketplace=${mp}`
@@ -217,10 +231,7 @@ export default function ReconciliationClient({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ids, reviewedBy: 'operator' }),
     }).catch(() => null)
-    if (res?.ok) {
-      const d = await res.json()
-      setBulkMsg(`✓ Confirmed ${d.succeeded}${d.failed > 0 ? ` · ${d.failed} failed` : ''}`)
-    } else setBulkMsg('Confirm failed')
+    setBulkMsg(await bulkAnswerWords(res))
     refresh(page, statusFilter, channel, marketplace)
   }
 
@@ -240,21 +251,27 @@ export default function ReconciliationClient({
   }
 
   const handleConfirmAllHigh = async () => {
+    setAsking(false)
     setBulkMsg('Confirming all high-confidence (≥95%) rows…')
     const res = await fetch(`${backend}/api/reconciliation/bulk/confirm-all-high`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ channel, marketplace: marketplace === 'ALL' ? undefined : marketplace, reviewedBy: 'operator' }),
     }).catch(() => null)
-    if (res?.ok) {
-      const d = await res.json()
-      setBulkMsg(`✓ Confirmed ${d.succeeded} high-confidence rows${d.failed > 0 ? ` · ${d.failed} failed` : ''}`)
-    } else setBulkMsg('Confirm-all failed')
+    setBulkMsg(await bulkAnswerWords(res))
     refresh(1, statusFilter, channel, marketplace)
     setPage(1)
   }
 
   // ── Single-row actions ────────────────────────────────────────────────
+
+  /** What became of one row's button. A refusal keeps the buttons and says the reason under them. */
+  const settle = async (id: string, res: Response | null, done: string) => {
+    const reason = res?.ok ? null : reasonWords((await res?.json().catch(() => null))?.error)
+    setActionMsg(({ [id]: _saving, ...rest }) => (reason === null ? { ...rest, [id]: done } : rest))
+    setRowError(({ [id]: _old, ...rest }) => (reason === null ? rest : { ...rest, [id]: reason }))
+    return reason === null
+  }
 
   const handleConfirm = async (id: string) => {
     setActionMsg(prev => ({ ...prev, [id]: 'Confirming…' }))
@@ -262,8 +279,7 @@ export default function ReconciliationClient({
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reviewedBy: 'operator' }),
     }).catch(() => null)
-    setActionMsg(prev => ({ ...prev, [id]: res?.ok ? '✓ Confirmed' : 'Error' }))
-    if (res?.ok) refresh(page, statusFilter, channel, marketplace)
+    if (await settle(id, res, '✓ Confirmed')) refresh(page, statusFilter, channel, marketplace)
   }
 
   const handleSetStatus = async (id: string, status: string) => {
@@ -272,8 +288,7 @@ export default function ReconciliationClient({
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status, reviewedBy: 'operator' }),
     }).catch(() => null)
-    setActionMsg(prev => ({ ...prev, [id]: res?.ok ? `✓ ${status}` : 'Error' }))
-    if (res?.ok) refresh(page, statusFilter, channel, marketplace)
+    if (await settle(id, res, `✓ ${status}`)) refresh(page, statusFilter, channel, marketplace)
   }
 
   const handleLink = async (id: string) => {
@@ -283,8 +298,7 @@ export default function ReconciliationClient({
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ productId: linkProductId.trim(), reviewedBy: 'operator' }),
     }).catch(() => null)
-    setActionMsg(prev => ({ ...prev, [id]: res?.ok ? '✓ Linked' : 'Error' }))
-    if (res?.ok) { setLinkTarget(null); setLinkProductId(''); refresh(page, statusFilter, channel, marketplace) }
+    if (await settle(id, res, '✓ Linked')) { setLinkTarget(null); setLinkProductId(''); refresh(page, statusFilter, channel, marketplace) }
   }
 
   const handleChannelChange = (ch: string) => {
@@ -314,7 +328,7 @@ export default function ReconciliationClient({
   const ignored = stats?.byStatus?.IGNORE ?? 0
   const total = stats?.total ?? 0
 
-  const highConfPending = rows.filter(r => r.reconciliationStatus === 'PENDING' && (r.matchConfidence ?? 0) >= 0.95 && r.matchedProductId && r.externalListingId).length
+  const highConfidence = itemPage?.highConfidence ?? 0
   const allSelected = selected.size === rows.length && rows.length > 0
 
   const TABS = [
@@ -435,15 +449,15 @@ export default function ReconciliationClient({
         )}
 
         {/* Bulk action bar — appears when rows are selected or in PENDING view */}
-        {statusFilter === 'PENDING' && pending > 0 && (
+        {statusFilter === 'PENDING' && (pending > 0 || bulkMsg) && (
           <div className="bg-white border rounded-lg px-4 py-3 mb-4 flex items-center gap-3 flex-wrap">
             <span className="text-sm text-gray-600 font-medium">Bulk actions:</span>
 
-            {highConfPending > 0 && (
-              <button onClick={handleConfirmAllHigh}
+            {highConfidence > 0 && (
+              <button onClick={() => setAsking(true)}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded text-sm font-medium hover:bg-green-700">
                 <CheckCircle2 className="w-4 h-4" />
-                Confirm all high-confidence ({highConfPending} this page)
+                Confirm all high-confidence ({highConfidence})
               </button>
             )}
 
@@ -605,6 +619,7 @@ export default function ReconciliationClient({
                           )}
                         </div>
                       )}
+                      {rowError[row.id] && <p className={styles.reason} role="alert">{rowError[row.id]}</p>}
                     </td>
                   </tr>
                 ))}
@@ -644,6 +659,12 @@ export default function ReconciliationClient({
         )}
 
       </>)}
+
+      {/* The only step here that touches many listings at once, and it has no Undo: it says its number and what follows. */}
+      <Modal open={asking} onClose={() => setAsking(false)} size="sm" title={`Confirm ${highConfidence} ${highConfidence === 1 ? 'listing' : 'listings'}?`}
+        footer={<><Button onClick={() => setAsking(false)}>Cancel</Button><Button variant="primary" onClick={() => void handleConfirmAllHigh()}>Confirm {highConfidence}</Button></>}>
+        Nexus then counts them as live on {channelWord(channel)}{marketplace === 'ALL' ? ', in every market' : ` ${marketplace}`}. A price change that waited for a listing to go live is sent.
+      </Modal>
 
       {/* ── Pull from Amazon tab ── */}
       {activeTab === 'pull' && <PullTab backend={backend} router={router} />}
