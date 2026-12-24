@@ -4926,9 +4926,9 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (blocking > 0) return reply.code(409).send({ error: `Cannot launch: ${blocking} required certification(s) not yet approved` })
 
       const sku = (body.sku?.trim() || project.code).toUpperCase()
-      const basePrice = body.basePrice != null && Number.isFinite(Number(body.basePrice))
-        ? Number(body.basePrice)
-        : project.targetCostCents != null ? project.targetCostCents / 100 : 0
+      // The target cost is what the factory may ask, never what a buyer pays. Without a selling price the product starts
+      // without one (0), as a new product does, and the answer says so.
+      const basePrice = Number(body.basePrice) > 0 ? Number(body.basePrice) : 0
 
       // S9 — a new product may not take a SKU another product's listing holds or sends as its channel SKU.
       const heldSku = await channelSkuCreateRefusal([sku])
@@ -4943,18 +4943,22 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         throw err
       }
 
-      // Carry the factory naming into the selected supplier's catalog.
+      // Carry the factory naming into the selected supplier's catalog, and make it the supplier Replenishment orders from.
       const selected = project.candidates[0]
       if (selected) {
-        await prisma.supplierProduct.upsert({
-          where: { supplierId_productId: workspaceKey({ supplierId: selected.supplierId, productId: product.id }) },
-          update: { costCents: selected.quotedCostCents ?? undefined, factoryName: project.name },
-          create: { supplierId: selected.supplierId, productId: product.id, costCents: selected.quotedCostCents ?? null, factoryName: project.name, isPrimary: true },
+        const productId = product.id
+        await prisma.$transaction(async (tx) => {
+          await tx.supplierProduct.upsert({
+            where: { supplierId_productId: workspaceKey({ supplierId: selected.supplierId, productId }) },
+            update: { costCents: selected.quotedCostCents ?? undefined, factoryName: project.name },
+            create: { supplierId: selected.supplierId, productId, costCents: selected.quotedCostCents ?? null, factoryName: project.name, isPrimary: true },
+          })
+          await wirePrimarySupplier(tx, productId, selected.supplierId)
         })
       }
 
       await prisma.developmentProject.update({ where: { id }, data: { linkedProductId: product.id, status: 'LAUNCHED' } })
-      return reply.send({ product, linkedProductId: product.id })
+      return reply.send({ product, linkedProductId: product.id, needsPrice: basePrice === 0 })
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }

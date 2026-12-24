@@ -111,7 +111,7 @@ export default function ProjectDetailClient() {
     const res = await fetch(`${API}/api/fulfillment/development/projects/${id}/launch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     const d = await res.json().catch(() => ({}))
     if (!res.ok) { toast.error(d.error ?? 'Launch failed'); return }
-    toast.success('Launched — product created')
+    toast.success(d.needsPrice ? 'Launched. The product has no selling price yet: set it in the studio.' : 'Launched — product created')
     void load()
     if (d.linkedProductId) window.open(`/products/${d.linkedProductId}/edit`, '_blank')
   }
