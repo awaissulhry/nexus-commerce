@@ -18,7 +18,7 @@ import { followInCommand, type FollowedRecord } from '../followers'
 import { orderWallHolds } from '../order-wall'
 import { openPartnerRecord } from '../partner/service'
 import { writeQuietLine } from '../quiet-lines'
-import { livePartyOf, mayOnThread, type WallScope } from '../records'
+import { livePartyOf, mayOnThread, orderMadeOf, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { officeGroupOf, pickListIds, portalGroupOf, portalWriterOf, type OpenedGroup } from './groups'
 import { officeChatPeople, portalChatPeople, type ChatKeyRef, type ChatPeopleAnswer } from './people'
@@ -231,14 +231,18 @@ async function checkedPerson(db: Reader, act: Act, chat: OpenedChat, userId: str
   return person
 }
 
+/** Whose people are changed: a sent order that is an order now has its people on the order (a page read before says the old one). */
+const peoplePlaceOf = async (client: Reader, key: ChatKeyRef): Promise<ChatKeyRef> => (await orderMadeOf(client, key)) ?? key
+
 function officeOf(caller: CommandCaller): OfficeContext {
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
   return context
 }
 
-async function officeAct(caller: CommandCaller, act: Act, key: ChatKeyRef, userId: string, idempotencyKey?: string): Promise<ChatPeopleAnswer> {
+async function officeAct(caller: CommandCaller, act: Act, asked: ChatKeyRef, userId: string, idempotencyKey?: string): Promise<ChatPeopleAnswer> {
   const context = officeOf(caller)
+  const key = await caller.withClient((client) => peoplePlaceOf(client, asked))
   const actor = actorOf(context)
   const { chat, person } = await caller.withClient(async (client) => {
     const opened = await officeChatOf(client, context, key)
@@ -249,9 +253,10 @@ async function officeAct(caller: CommandCaller, act: Act, key: ChatKeyRef, userI
   return officeChatPeople(caller, key)
 }
 
-async function portalAct(request: FastifyRequest, act: Act, key: ChatKeyRef, userId: string, idempotencyKey?: string): Promise<ChatPeopleAnswer> {
+async function portalAct(request: FastifyRequest, act: Act, asked: ChatKeyRef, userId: string, idempotencyKey?: string): Promise<ChatPeopleAnswer> {
   const { caller, reader } = portalWriterOf(request)
   const door: RefusedDoor = { door: 'PORTAL', locale: caller.session.person.locale }
+  const key = await request.withClient((client) => peoplePlaceOf(client, asked))
   const chat = await request.withClient(async (client) => {
     const opened = await portalChatOf(client, request, key)
     assertMayWrite(opened, caller.actor, caller.context.actorId, door)

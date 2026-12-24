@@ -837,7 +837,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
                 // owb-po5.4 → owr-s1-4 (4.4): the ONE chat panel, a column beside the page — the list, one chat (the same PortalThread as
                 // everywhere, in the panel's place: its head ONE row), back.
                 <PortalChatPanel core={chatCore} api={chats.api} panelId={chats.panelId} pictures={pictures} openHrefOf={chatOpenHref} onNavigate={(href) => leaveTo(href)} peopleHost={peopleHost}>
-                  {chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}
+                  {chat.open && chat.record ? <PortalThread key={`${chat.record.type}:${chat.record.id}`} type={chat.record.type} id={chat.record.id} /> : null}
                 </PortalChatPanel>
               }
             >

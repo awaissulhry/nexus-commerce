@@ -194,7 +194,7 @@ describe('B-TH-273 — no Ask modal: "Ask a question" focuses the docked box, el
     expect(shell).not.toMatch(/<Modal\b/)
     // owb-po5.4 (plan po5 4, on purpose): the top bar's Chat panel (a side panel, never a modal) draws ONE conversation, only open at a chat.
     expect(shell.match(/<PortalThread\b/g)?.length).toBe(1)
-    expect(shell).toContain('{chat.open && chat.record ? <PortalThread type={chat.record.type} id={chat.record.id} /> : null}')
+    expect(shell).toContain('{chat.open && chat.record ? <PortalThread key={`${chat.record.type}:${chat.record.id}`} type={chat.record.type} id={chat.record.id} /> : null}')
   })
 
   // pp-fx4 (walk W-03): `?tab=messages` arrives before the conversation has loaded — the box is not drawn yet. The asked focus waits for

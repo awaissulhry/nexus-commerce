@@ -56,7 +56,7 @@ describe('the top bar', () => {
 describe('the band\'s Chat and C2', () => {
   it('the band\'s Chat and an old ?tab=messages open the panel at band.chat (S2\'s pins stay true)', () => {
     expect(shell).toContain('setChat(chatOpensAt(chatHere))')
-    expect(shell).toContain('<PortalThread type={chat.record.type} id={chat.record.id} />')
+    expect(shell).toContain('<PortalThread key={`${chat.record.type}:${chat.record.id}`} type={chat.record.type} id={chat.record.id} />')
   })
   it('C2: the open panel follows the page — another order on screen shows ITS chat; a closed panel stays closed; the account is no order', () => {
     const a = { type: 'SalesOrder', id: 'a', label: 'Your order 14' }

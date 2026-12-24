@@ -70,7 +70,8 @@ import { LINE_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords }
 import type { FaceBook } from '../chat/faces' // owr-s1-c2
 import { deletionsOf, maskedMessage, notHiddenFor } from '../chat/deleted' // R18: deleted for everyone / for me
 // ---- end owr-s1-2
-import { portalReadsThread } from '../records' // session 6 (N22): a quote's or an invoice's conversation with the price right
+import { talkForPortal, type NowOrder } from '../talk-before'
+import { orderMadeOf, portalReadsThread } from '../records' // session 6 (N22): a quote's or an invoice's conversation with the price right
 import { readableLinesOutside } from '../file-sight' // session 6 (N22)
 // ---- owr-s1-3 (S1 the chat, server B): @ mentions in a portal post (s3.2) and voice messages from the composer (s3.3).
 import { PORTAL_VOICE_PER_RECORD } from '@nexus/factory-domain/threads/partner/uploads'
@@ -320,15 +321,15 @@ const threadOf = (client: FactoryClient | CommandTx, ref: RecordRef): Promise<Th
   client.thread.findFirst({ where: { recordType: ref.type, recordId: ref.id }, select: THREAD_PARTNER })
 
 /** The composer's state for the person on this record. */
-async function composerFor(client: FactoryClient, caller: PartnerCaller, scope: ScopedRecord, thread: ThreadRow | null) {
-  const state = composerOf({ threadStatus: thread?.status ?? null, mayComment: can(caller.actor, PORTAL_COMMENT, scope), preview: caller.session.preview })
+async function composerFor(client: FactoryClient, caller: PartnerCaller, scope: ScopedRecord, thread: ThreadRow | null, /** A sent order that is an order now: written there. */ now?: NowOrder) {
+  const state = composerOf({ threadStatus: now ? 'CLOSED' : (thread?.status ?? null), mayComment: can(caller.actor, PORTAL_COMMENT, scope), preview: caller.session.preview })
   const replyByEmail = thread !== null && (await client.message.findFirst({ where: { threadId: thread.id, direction: 'OUTBOUND', channel: 'EMAIL' }, select: { id: true } })) !== null
   const locale = caller.session.person.locale
   const company = caller.session.company.name
   return {
     canPost: state.canPost,
     reason: state.reason,
-    words: state.reason ? partnerThreadWords(state.reason, locale, company) : null,
+    words: now && state.reason === 'CLOSED' ? partnerThreadWords('IS_ORDER', locale, company) : state.reason ? partnerThreadWords(state.reason, locale, company) : null,
     replyByEmail,
     hint: replyByEmail ? partnerThreadWords('REPLY_BY_EMAIL', locale, company) : null,
     uploads: uploadsFor(caller, scope, state), // B-TH-085
@@ -364,14 +365,17 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     // owb- po2.3: quiet lines of one side and key inside 10 minutes are ONE line (grouped at read time).
     const grouped = groupQuietLines(rows.slice(0, page.limit))
     const shown = rows.slice(0, page.limit).filter((row) => !grouped.dropped.has(row.id))
+    const partner = partnerReaderOf(request, caller)
+    const talk = cursor === null ? await talkForPortal(client, caller.context.actorId, ref, async (other) => (await openRecord(client, caller, other, partner)).record) : {}
     return {
       grouped,
       record,
       thread,
+      talk,
       rows,
       shown,
       attachments: await visibleAttachments(client, caller, shown.flatMap((row) => row.attachmentFileIds)),
-      composer: await composerFor(client, caller, scope, thread),
+      composer: await composerFor(client, caller, scope, thread, talk.now),
       // B-TH-050: the shared messages these answer or correct, and their corrections (the partner's own scope: shared only).
       // tw-s S.1: their files through the partner's own file rules (no author id, no audience: shared only).
       links: thread ? await messageLinksOf(client, thread.id, shown, { sharedOnly: true, workerShown: false, visibleFiles: (fileIds) => visibleAttachments(client, caller, fileIds) }) : NO_LINKS,
@@ -446,6 +450,7 @@ export async function readPartnerThread(request: FastifyRequest, ref: RecordRef,
     composer: read.composer,
     reading: read.reading,
     ...(designers.length > 0 ? { designers } : {}),
+    ...read.talk,
   }
 }
 
@@ -628,8 +633,12 @@ export interface PartnerPostOptions {
 /** The same post, not posted yet: checked now, in the person's scope, then `write` keeps it until its time (../chat/waiting.ts). */
 export const partnerPostWaits = <T>(request: FastifyRequest, ref: RecordRef, input: PartnerPostInput, write: NonNullable<PartnerPostOptions['wait']> & ((...ready: Parameters<NonNullable<PartnerPostOptions['wait']>>) => Promise<T>)): Promise<T> => postPartnerMessage(request, ref, input, undefined, { wait: write }) as unknown as Promise<T>
 
-export async function postPartnerMessage(request: FastifyRequest, ref: RecordRef, input: PartnerPostInput, idempotencyKey?: string, options: PartnerPostOptions = {}) {
+export async function postPartnerMessage(request: FastifyRequest, asked: RecordRef, given: PartnerPostInput, idempotencyKey?: string, options: PartnerPostOptions = {}) {
   const caller = partnerCallerOf(request)
+  // A sent order that became an order meanwhile: what is written about it goes into the order's conversation (../records.ts writePlaceOf).
+  const order = await request.withClient((client) => orderMadeOf(client, asked))
+  const ref: RecordRef = order ?? asked
+  const input: PartnerPostInput = order ? { ...given, replyToMessageId: undefined } : given
   const draft = { bodyText: cleanBody(input.body), attachments: uniqueIds(input.attachments) }
   const problems = postProblems(draft)
   if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)

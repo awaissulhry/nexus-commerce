@@ -91,6 +91,17 @@ const pairWhere = (pair: { orderIds: string[]; requestIds: string[] }) => [
   ...(pair.requestIds.length > 0 ? [{ recordType: 'PortalOrderRequest', recordId: { in: pair.requestIds } }] : []),
 ]
 
+/**
+ * Whose rows a chat's people are: the pair's; and of the talk before an order (../talk-before.ts), which is there to read, only its own. Who was put on
+ * the order later does not read that talk, and nobody is added to it or taken out of it: that is done on the order.
+ */
+const isTalkBefore = (type: ChatRecordType, pair: { readonly orderIds: readonly string[] }): boolean => type === 'PortalOrderRequest' && pair.orderIds.length > 0
+async function rowsOfChat(client: Reader, type: ChatRecordType, id: string): Promise<{ readonly pair: { orderIds: string[]; requestIds: string[] }; readonly toRead: boolean }> {
+  const pair = await orderPairOf(client, type, id)
+  const toRead = isTalkBefore(type, pair)
+  return { pair: toRead ? { ...pair, orderIds: [] } : pair, toRead }
+}
+
 /** The office follow rows of an order's pair: office people only (a row naming a party is a portal member's). */
 async function officeFollowersOf(client: Reader, pair: { orderIds: string[]; requestIds: string[] }): Promise<string[]> {
   const where = pairWhere(pair)
@@ -112,7 +123,7 @@ export async function chatPeopleIdsOf(client: Reader, type: ChatRecordType, id: 
     const portal = await client.user.findMany({ where: { partyId: id, audience: 'PARTNER', status: 'ACTIVE' }, select: { id: true } })
     return unique([...portal.map((row) => row.id), ...(await factoryPeopleOf(client, id)).map((person) => person.userId)])
   }
-  const pair = await orderPairOf(client, type, id)
+  const { pair } = await rowsOfChat(client, type, id)
   return unique([...(await officeFollowersOf(client, pair)), ...(await orderPortalPeopleOf(client, pair))])
 }
 
@@ -201,11 +212,11 @@ export async function officeChatPeople(caller: CommandCaller, key: ChatKeyRef): 
     if (kind === 'ORDER') {
       if (!(await orderWallHolds(client, office, { type, id: key.id }, scope))) throw notFound()
       if (type === 'PortalOrderRequest' && (await client.portalOrderRequest.findUnique({ where: { id: key.id }, select: { status: true } }))?.status === 'DRAFT') throw notFound() // a draft has no office chat
-      const pair = await orderPairOf(client, type, key.id)
+      const { pair, toRead } = await rowsOfChat(client, type, key.id)
       // The designer's wall: a designer without a contact to write reads who of the office is here; the customer's people are the customer.
       const step = designerStepOf(actor, type, scope)
       const ids = [...(await officeFollowersOf(client, pair)), ...(step === null || step === 'WRITE' ? await orderPortalPeopleOf(client, pair) : [])]
-      return withContacts(client, asCustomer(answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: officeMayAdd(actor, office.actorId, kind, scope, null) }), step), scope, now)
+      return withContacts(client, asCustomer(answerOf(kind, ids, await facesOf(client, reader, ids, now), { makerId: null, addPeople: !toRead && officeMayAdd(actor, office.actorId, kind, scope, null) }), step), scope, now)
     }
     if (kind === 'GROUP') {
       const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
@@ -248,17 +259,17 @@ export async function portalChatPeople(request: FastifyRequest, key: ChatKeyRef)
     const scope: ScopedRecord = { companyId: record?.companyId ?? null, partyId }
     if (!record || !can(caller.actor, THREADS_READ, scope)) return null
     if (kind === 'ORDER') {
-      const pair = await orderPairOf(client, type, key.id)
-      return { scope, pair, portalIds: await orderPortalPeopleOf(client, pair), group: null }
+      const { pair, toRead } = await rowsOfChat(client, type, key.id)
+      return { scope, pair, toRead, portalIds: await orderPortalPeopleOf(client, pair), group: null }
     }
     if (kind === 'GROUP') {
       const group = await client.chatGroup.findUnique({ where: { id: key.id }, select: { createdById: true, deletedAt: true } })
       if (!group) return null
       const portalIds = unique((await client.chatGroupMember.findMany({ where: { groupId: key.id, endedAt: null }, orderBy: [{ addedAt: 'asc' }, { id: 'asc' }], select: { userId: true } })).map((row) => row.userId))
-      return { scope, pair: null, portalIds, group }
+      return { scope, pair: null, toRead: false, portalIds, group }
     }
     const portalIds = (await client.user.findMany({ where: { partyId, audience: 'PARTNER', status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], select: { id: true } })).map((row) => row.id)
-    return { scope, pair: null, portalIds, group: null }
+    return { scope, pair: null, toRead: false, portalIds, group: null }
   })
   if (!opened) throw notFound()
   const facing: FaceReader = { door: 'PORTAL', userId: caller.context.actorId, partyId, companyName: caller.session.company.name }
@@ -266,7 +277,7 @@ export async function portalChatPeople(request: FastifyRequest, key: ChatKeyRef)
   return reader.inTenant(async (db) => {
     if (kind === 'ORDER') {
       const ids = [...(opened.pair ? await officeFollowersOf(db, opened.pair) : []), ...opened.portalIds]
-      return answerOf(kind, ids, await facesOf(db, facing, ids, now), { makerId: null, addPeople: can(caller.actor, PORTAL_ORDER_PEOPLE_MANAGE, opened.scope) })
+      return answerOf(kind, ids, await facesOf(db, facing, ids, now), { makerId: null, addPeople: !opened.toRead && can(caller.actor, PORTAL_ORDER_PEOPLE_MANAGE, opened.scope) })
     }
     if (kind === 'GROUP') {
       const group = opened.group!

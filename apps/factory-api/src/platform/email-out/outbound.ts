@@ -61,6 +61,7 @@ import type { EmailView } from './contract'
 import { processEmail, type EmailRuntime } from './service'
 // B-W2b-371: a record type's thread gate (a rider's profile: sales.measurements.view).
 import { designerStepOf } from '../threads/records'
+import { answersTalkBefore } from '../threads/talk-before'
 import { mayOnConversation } from '../threads/order-wall'
 import { onlyOffice } from '../threads/designer-wall' // the designer's wall
 // B-TH-048: undo send (a thread mail waits 10 s and may be taken back meanwhile).
@@ -513,6 +514,7 @@ export async function sendFromThread(caller: CommandCaller, record: RecordRef, b
     // B-TH-048: the composer's Send waits 10 s, so its sender can take it back (POST …/emails/:emailId/undo).
     const sent = await sendEmail(tools, { ...body, record, sender: { userId: context.actorId, name: user.displayName, email: user.email }, undoWindow: true, workingIn: context.companyId ?? null })
     await clearDraftInCommand(tools, context.actorId, record) // B-TH-092
+    await answersTalkBefore(tools, context, { type: sent.thread.recordType, id: sent.thread.recordId })
     // The thread as it is now (made by this command or a racing one): its scope decides.
     if (!can(actor, EMAIL_SEND, scopeOfThread(sent.thread))) throw new ForbiddenError()
     // The company the mail goes from, however it was chosen: the page's, a named sender's, or the mail's it answers.

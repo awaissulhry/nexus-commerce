@@ -81,6 +81,9 @@ export function emitSorted(tools: Pick<CommandTools, 'emit'>, mail: Pick<MailRow
   tools.emit(eventFor(sorted, { subject: mail.id, companyId: mail.companyId, payload: { inboundEmailId: mail.id, status, threadId, messageId } }))
 }
 
+/** A mail that answers the talk about a sent order which became an order since: it goes into the order's conversation. */
+export const openPlaceOf = async (tools: CommandTools, thread: ThreadRow): Promise<ThreadRow> => (thread.recordType === 'PortalOrderRequest' ? (await ensureThread(tools, { type: thread.recordType, id: thread.recordId }, null)).thread : thread)
+
 async function apply(tools: CommandTools, mail: MailRow, outcome: SortOutcome, suggestion: Suggestion, senderPartyId: string | null, record: { readonly type: string; readonly id: string } | null = null): Promise<{ threadId: string | null; messageId: string | null }> {
   const { tx, now } = tools
   const attachments = attachmentsOf(mail)
@@ -93,7 +96,7 @@ async function apply(tools: CommandTools, mail: MailRow, outcome: SortOutcome, s
   if (outcome.status === 'MATCHED') {
     const thread =
       outcome.threadId !== null
-        ? await tx.thread.findUniqueOrThrow({ where: { id: outcome.threadId }, select: THREAD_OFFICE })
+        ? await openPlaceOf(tools, await tx.thread.findUniqueOrThrow({ where: { id: outcome.threadId }, select: THREAD_OFFICE }))
         : (await ensureThread(tools, record ?? { type: PARTY_RECORD, id: senderPartyId! }, null)).thread
     const { messageId, fileIds } = await joinThread(tools, thread, mail, parts, suggestion.senderPartyId === thread.partyId ? suggestion.senderContactId : null)
     await tx.inboundEmail.update({

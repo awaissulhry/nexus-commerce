@@ -416,7 +416,7 @@ async function officeReadableCandidates(client: Reader, context: OfficeContext, 
   const thread = { company: 't."companyId"', site: 't."siteId"', party: 't."partyId"' }
   const order = { company: 't."companyId"', party: 't."partyId"' }
   // The order wall (order-wall.ts): over the order's company and customer (both named), orders.view — or orders.view.own on its own.
-  const mine = [...(own?.salesOrderIds ?? []), ...(own?.requestIds ?? [])]
+  const mine = [...(own?.salesOrderIds ?? []), ...(own?.followedRequestIds ?? [])]
   const ownSql = own === null ? 'FALSE' : `(${canSql(actor, ORDERS_VIEW_OWN, order, values)} AND t."recordId"::text = ANY(${values.ids(mine)}))`
   const orderWall = `(t."companyId" IS NOT NULL AND t."partyId" IS NOT NULL AND (${canSql(actor, ORDERS_VIEW, order, values)} OR ${ownSql}))`
   const gate = (type: string) => (Object.hasOwn(THREAD_GATES, type) ? ` AND ${canSql(actor, THREAD_GATES[type]!, thread, values)}` : '')

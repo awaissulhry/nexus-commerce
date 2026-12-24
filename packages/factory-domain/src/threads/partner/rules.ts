@@ -65,6 +65,11 @@ export const PARTNER_THREAD_WORDS = Object.freeze({
     it: '{company} ha chiuso questa conversazione: non si possono aggiungere messaggi.',
     en: '{company} closed this conversation: no new message can be added.',
   },
+  // The conversation about a sent order that became an order: it stays to read.
+  IS_ORDER: {
+    it: 'Ora è un ordine: potete scrivere nella chat dell’ordine.',
+    en: 'This is an order now: you can write in the order’s chat.',
+  },
   REPLY_BY_EMAIL: {
     it: 'Potete anche rispondere alle nostre e-mail: la risposta arriva qui.',
     en: 'You can also answer our e-mails: your reply lands here.',
@@ -74,7 +79,7 @@ export const PARTNER_THREAD_WORDS = Object.freeze({
   // database words it so: "in the same words as one that is not there").
   REPLY_REFUSED: { it: 'A quel messaggio non si può rispondere qui.', en: 'That message cannot be answered here.' },
   // ---- end pt-s S.2
-} satisfies Record<ComposerReason | 'REPLY_BY_EMAIL' | 'REPLY_REFUSED', Record<PartnerThreadLocale, string>>)
+} satisfies Record<ComposerReason | 'IS_ORDER' | 'REPLY_BY_EMAIL' | 'REPLY_REFUSED', Record<PartnerThreadLocale, string>>)
 
 export type PartnerThreadWord = keyof typeof PARTNER_THREAD_WORDS
 
