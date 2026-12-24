@@ -899,7 +899,7 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
     routeSummary,
     ...(readsOrders ? { orders } : {}),
     ...(grains.price ? { agreed } : {}),
-    ...(price.answer && everyone ? { everyone: { price: everyone.price, currency: price.answer.currency, listHref: everyone.list ? `${prefix}/sales/price-lists/${encodeURIComponent(everyone.list.id)}?tab=prices` : null, priced: everyone.no === 'PRICED', notAll: price.answer.notReached > 0 } } : {}),
+    ...(price.answer && everyone ? { everyone: { price: everyone.price ?? null, currency: price.answer.currency, listHref: everyone.list ? `${prefix}/sales/price-lists/${encodeURIComponent(everyone.list.id)}?tab=prices` : null, priced: everyone.no === 'PRICED', notAll: price.answer.notReached > 0 } } : {}),
     ordersOpen: readsOrders,
     orderPictures, // owr-s5-f5a (rows 7 + 9)
     // owb-pd5
