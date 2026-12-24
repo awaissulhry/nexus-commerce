@@ -730,6 +730,8 @@
     "calledTwice": "Chiamata due volte, poi ritirata",
     "calledOff": "Un’altra persona l’ha chiusa come errore",
     "calledOffHere": "Chiusa come errore",
+    "ask_one": "Chiedi a {people}: era sul posto.",
+    "ask_other": "Chiedi a {people}: erano sul posto.",
     "came": "Sono venuti: {people}",
     "cameAt": "{name} {at}",
     "cameThere": "{name} {at} (lì alle {there})",

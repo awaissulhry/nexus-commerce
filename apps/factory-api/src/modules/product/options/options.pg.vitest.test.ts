@@ -222,7 +222,7 @@ describe('the option library (PRD-206, PRD-207, PRD-208, PRD-211)', () => {
     const thread = S.itemIds.thread
     const added = (await ok('maker', 'POST', `${valueUrl(hood.id, yes.id)}/effects`, { version: yes.version, kind: 'BOM_ADD', itemId: thread, qty: '2.5', uom: 'M', section: 'THREAD' }, 201)).group
     const effect = added.effects[0]
-    expect(effect).toMatchObject({ kind: 'BOM_ADD', item: { code: 'SEED-THR-530' }, qty: '2.5', uom: 'M', section: 'THREAD', words: { en: 'Adds SEED-THR-530 2.5 M · THREAD' } })
+    expect(effect).toMatchObject({ kind: 'BOM_ADD', item: { code: 'SEED-THR-530' }, qty: '2.5', uom: 'M', section: 'THREAD', words: { en: 'Adds SEED-THR-530 2.5 m · THREAD' } })
     expect(added.values[0].version).toBe(yes.version + 1)
     // Each kind its columns; a price is not an effect of this route.
     expect((await refused('maker', 'POST', `${valueUrl(hood.id, yes.id)}/effects`, { version: yes.version + 1, kind: 'BOM_ADD', itemId: thread, uom: 'M' }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/qty' })])

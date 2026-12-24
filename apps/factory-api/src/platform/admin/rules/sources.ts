@@ -54,6 +54,7 @@ import { floorsInForce } from '../../../modules/sales/price-waterfall/floors'
 import { getSalesSettings, saveReminderSwitches, saveSalesSettings } from '../../../modules/sales/quotes/settings'
 import { getPolicy, savePolicy } from '../../../modules/sales/returns/policy'
 import { getSettings as shippingSettings } from '../../../modules/shipping/settings/settings'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Where each rule of the list is read: its own part's read, the one its page uses. So the list says what the work does, a person finds a
@@ -331,7 +332,7 @@ const bundles: SiteRead = async (caller, siteId, companyId) => {
 const cutting: SiteRead = async (caller, siteId) => {
   const { rules, canManage, version } = await getCuttingRules(caller, siteId)
   const usual = DEFAULT_CUTTING_RULES
-  const rest = (value: typeof usual.minimumRemnant) => `${Number(value.area)} ${value.uom}`
+  const rest = (value: typeof usual.minimumRemnant) => withUnit(Number(value.area), value.uom, 'en')
   return [
     ...rows('ProductionSettings', canManage, {
       oneShade: [rules.shadeRule, usual.shadeRule, 'shadeRule'],

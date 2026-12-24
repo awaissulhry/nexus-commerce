@@ -60,6 +60,7 @@ import {
 } from './store'
 // B-PR-06 (the brand wall): an NCR names the customers of what it is about.
 import { reachesNcr } from '../wall'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Nonconformances: raise, change, move on the board, close, cancel, link (B-W2a-47; QHS-080 from anywhere, QHS-081
@@ -583,7 +584,7 @@ export async function editNcr(caller: CommandCaller, ncrId: string, body: EditBo
     const problems = ncrDraftProblems({ title: body.title, description: body.description, quantityAffected: body.quantityAffected, quantitySuspect: body.quantitySuspect, zone: body.zone, size: body.size, serial: body.serial, foundOn: body.foundOn ? new Date(body.foundOn) : undefined }, false, now)
     if (body.quantityAffected !== undefined) {
       const decided = (await readDecisions(tx, [ncrId])).reduce((sum, decision) => sum.plus(decision.quantity.toString()), ZERO)
-      if (new Dec(body.quantityAffected).lt(decided)) problems.push({ path: 'quantityAffected', message: `${decided.toFixed(4)} ${current.uom} are decided already: change or remove a decision first.` })
+      if (new Dec(body.quantityAffected).lt(decided)) problems.push({ path: 'quantityAffected', message: `${withUnit(decided.toFixed(4), current.uom, 'en')} are decided already: change or remove a decision first.` })
     }
     if (body.uom !== undefined && body.uom !== current.uom && (await readDecisions(tx, [ncrId])).length > 0) problems.push({ path: 'uom', message: 'Decisions are made in the unit: remove them before changing it.' })
     if (body.severity !== undefined && body.severity !== 'MINOR' && current.severity === 'MINOR') {

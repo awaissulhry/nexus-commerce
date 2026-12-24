@@ -13,6 +13,7 @@ import type { PersonCard } from '../../api'
 import { categoryMark, itemName } from '../../model'
 import '../../ppe.css'
 import { NoPpeAccess, PPE_NAMESPACES, useDay, useWhen, useWords } from '../../view/parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-211-card — the PPE card window's view model: one card per person asked (Gaps › card, Print PPE cards). */
 export interface CardTabModel {
@@ -38,8 +39,8 @@ export function CardTabView({ model }: { model: CardTabModel }) {
 }
 
 function Cards({ model }: { model: CardTabModel }) {
+  const printed = usePrintedWhen()
   const t = useWords()
-  const when = useWhen()
   const officeHref = useOfficeHref()
   if (!model.canView) return <NoPpeAccess />
   // gh-b-23 (VS12): no person named ("No person was chosen." under a held Print and "Printed … by …").
@@ -66,7 +67,7 @@ function Cards({ model }: { model: CardTabModel }) {
           <Card key={entry.id} card={entry.value} />
         ),
       )}
-      <p className="fw-ppe-muted" suppressHydrationWarning>{t('card.printed', { at: when(model.at), person: model.person })}</p>
+      <p className="fw-ppe-muted" suppressHydrationWarning>{t('card.printed', { at: printed(model.at), person: model.person })}</p>
     </article>
   )
 }

@@ -7,11 +7,11 @@ import { LabelPreview } from '@nexus/ui/components/LabelPreview/index'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { Loaded } from '../../../_shared/parts'
 import type { TagJob } from '../api'
 import { printStateOf, tagLayout } from '../model'
 import { TagQr, useDepthWords, useSay } from '../parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /**
  * Machine › Tag (design plant.machines rec:Machine/tag; QHS-164): the tag on the machine to scale — its QR (the asset number),
@@ -37,7 +37,7 @@ export function TagTab({
   const t = useDepthWords()
   const say = useSay()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const place = { locale, timeZone: pageTimeZone() }
   const last = job.status === 'ready' ? job.value : null
   const printHeld = machine.retired ? t('tags.held.retired') : canPrint ? null : t('tags.held.noRight')
   return (

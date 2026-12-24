@@ -35,7 +35,7 @@ export const designScreen = defineDesignScreen<PickViewModel>({
     { id: 'kit-refused-label', label: 'Refused: no place carries the label', model: base(kit(), { problem: { problem: { kind: 'refused', code: 'NOT_A_PLACE', message: '', fix: null }, code: 'BIN-XYZ' } }) },
     { id: 'kit-refused-short', label: 'Refused by the office: lines short', model: base(kit(), { problem: { problem: { kind: 'refused', code: 'LINES_SHORT', message: '', fix: null }, code: 'WO-DEMO-0042' } }), note: 'Another tablet gave a line back meanwhile: the office\'s check keeps the last word.' },
     { id: 'kit-offline', label: 'Offline: the kit waits for the network', model: base(kit(WALK, PICKED, { asOf: AS_OF }), { frame: frame({ online: false }), online: false, list: PICKED }) },
-    { id: 'kit-notice', label: 'Scans held by the worker notice', model: base(kit(), { held: true }) },
+    { id: 'kit-notice', label: 'Scans held by the worker notice', model: base(kit(), { held: 'tile.held.notice' }) },
     { id: 'list-kit-button', label: 'The pick list with its Kit button', model: { frame: frame(), online: true, stage: 'list', list: LIST, walk: { walk: WALK, taken: new Set() } }, note: 'Kit sits between Return unused and Done on the pick list.' },
   ],
 })

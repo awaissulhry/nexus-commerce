@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { boardColumns } from '@nexus/factory-domain/production/baskets/board'
 import { finalWaitOf } from '@nexus/factory-domain/quality/release/final-waits'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -11,14 +11,14 @@ import { serverClock } from '../../../core/time'
 import { workerGatesFor } from '../../people/privacy/worker-gate'
 import { systemView } from '../scans/access'
 import { NOT_A_REPAIR } from '../work-orders/repair-basket'
-import { idsNotLeft, notLeft } from './left'
+import { notLeft, stillHere } from './left'
 import { shownPictures } from './pictures'
 import type { BasketPictureView } from './pictures-contract'
 import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { workOrderWhere } from '../work-orders/scope'
 import { handsNow } from '../now/hands'
-import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
+import { boardAsks, boardWhereAt, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
 import { leadsOf } from './need-to-know'
 import { orderTeamsOf } from './store'
@@ -145,7 +145,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
   const keeps = keepsBasket(asks)
   const leads = context.audience === 'floor' ? await leadsOf(caller, context) : null
   return systemView(caller).withClient(async (db) => {
-    const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhere(asks, businessDate(now))]
+    const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhereAt(asks, now, asks.size === 0 ? [] : await db.site.findMany({ where: context.audience === 'floor' ? { id: context.siteId } : {}, select: { id: true, timezone: true } }))]
     // The order's own pieces: a garment of it that came back to be mended is none of them (its team leader has it on the phone all the same).
     if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId), NOT_A_REPAIR)
     const scope = query.scope ?? (context.audience === 'floor' ? 'team' : 'floor')
@@ -164,7 +164,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
     }
     // owr-s5-2 step 5b: read in the system view, so a molded part's profile mark counts.
     // owr-s5-f3 (row 19): an order's own read also shows the baskets of its finished work (at Ready to ship); a board never.
-    const { facts: found, departments, more } = await basketFacts(db, { AND: filters }, now, { profiles: true }, Boolean(query.salesOrderId))
+    const { facts: found, departments, more } = await basketFacts(db, query.salesOrderId ? { AND: filters } : await stillHere(db, { AND: filters }), now, { profiles: true }, Boolean(query.salesOrderId))
     // What left the house stands on no board; an order's own read shows its finished baskets.
     const reached = query.salesOrderId ? found : await notLeft(db, found, now)
     // owr-s5-43 step 2 (look F2 (1); NEED TO KNOW; P/floor.js:30 myScope): the leader's "My team" (and a team's board in the office) holds
@@ -252,7 +252,7 @@ export async function basketsOnBoard(caller: CommandCaller): Promise<{ count: nu
   const right = boardRight(context)
   const now = serverClock.now()
   return systemView(caller).withClient(async (db) => {
-    const places = await basketPlacesOf(db, await idsNotLeft(db, await liveBasketIds(db, readerScope(context, right, actorOf(context)))))
+    const places = await basketPlacesOf(db, await liveBasketIds(db, await stillHere(db, readerScope(context, right, actorOf(context)))))
     return { count: [...places.values()].filter((place) => place.operationId !== null).length, asOf: toUtcIso(now) }
   })
 }

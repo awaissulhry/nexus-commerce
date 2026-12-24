@@ -2,7 +2,7 @@ import { defineRoutes } from '../../../core/manifest'
 import { budgetKeyOf } from '../../../core/rate-limit'
 import { doorLimits } from '../sessions/door'
 import { AUTH_RATE_LIMITS, officeAuthOf, type AuthRateLimit } from '../sessions/office-auth'
-import { changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, setStartPage, startTotpReplace, startTotpSetup } from './account'
+import { cancelTotpSetup, changePassword, confirmTotp, confirmTotpReplace, disableTotp, me, renewRecoveryCodes, setLocale, setStartPage, startTotpReplace, startTotpSetup } from './account'
 import {
   localeContract,
   meContract,
@@ -14,6 +14,7 @@ import {
   startPageContract,
   stepUpContract,
   recoveryCodesContract,
+  totpCancelContract,
   totpConfirmContract,
   totpDisableContract,
   totpSetupContract,
@@ -32,7 +33,7 @@ import { proveStepUp } from './step-up-policy'
  *                                           two-factor state and permissions
  * POST /auth/office/step-up                 a fresh TOTP code opens risky actions for 5 minutes (each try recorded, each
  *                                           code once, repeated wrong codes lock step-up: step-up-policy.ts)
- * POST /auth/office/totp/setup|confirm|disable  two-factor on this account (recovery codes shown once at confirm)
+ * POST /auth/office/totp/setup|cancel|confirm|disable  two-factor on this account (recovery codes shown once at confirm)
  * POST /auth/office/password                the signed-in person's new password (the current one first); other sessions end
  * POST /auth/office/locale                  the signed-in person's interface language
  * POST /auth/office/start-page              the page they begin with (null: Today)
@@ -58,6 +59,7 @@ export default defineRoutes('auth-office', manifest, async (app) => {
   app.get('/auth/office/me', { schema: meContract }, (request) => me(officeAuthOf(app), request))
   app.post('/auth/office/step-up', { schema: stepUpContract, config: own(limits.codes) }, (request) => proveStepUp(officeAuthOf(app), request, request.body.code))
   app.post('/auth/office/totp/setup', { schema: totpSetupContract }, (request) => startTotpSetup(officeAuthOf(app), request))
+  app.post('/auth/office/totp/cancel', { schema: totpCancelContract }, (request) => cancelTotpSetup(officeAuthOf(app), request))
   app.post('/auth/office/totp/confirm', { schema: totpConfirmContract, config: own(limits.codes) }, (request) =>
     confirmTotp(officeAuthOf(app), request, request.body.code),
   )

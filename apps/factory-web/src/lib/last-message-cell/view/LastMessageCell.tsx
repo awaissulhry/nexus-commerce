@@ -5,6 +5,7 @@ import { formatTime, formatDate } from '../../i18n/format'
 import { useLocale, useT } from '../../i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { cellOf, type Unread } from '../model'
+import { pageDayOf } from '../../i18n/clock'
 import '../last-message-cell.css'
 
 export const LAST_MESSAGE_NS = 'last-message'
@@ -37,7 +38,7 @@ function Cell({ unread, href, record, onOpen }: { unread: Unread | undefined; hr
   if (cell.kind === 'empty') return <span className="fw-lmc-empty" aria-label={t('cell.none')} />
   const words = t(cell.key, { count: cell.count })
   // Today: the time; another day: the date (in the reader's own day).
-  const when = cell.lastAt ? (new Date(cell.lastAt).toDateString() === new Date().toDateString() ? formatTime(cell.lastAt, { locale }) : formatDate(cell.lastAt, { locale })) : null
+  const when = cell.lastAt ? (pageDayOf(cell.lastAt) === pageDayOf(new Date()) ? formatTime(cell.lastAt, { locale }) : formatDate(cell.lastAt, { locale })) : null
   const label = t('cell.label', { count: cell.count, record })
   const body = (
     <>

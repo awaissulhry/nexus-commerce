@@ -4,13 +4,14 @@ import { Banner, EmptyState, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import type { Adherence, Cover, Utilisation } from '../../api'
 import { cellWords, laneLabel, pctText, quantityText, signedDays, weekLabel, type ReportsCan } from '../../model'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../reports.css'
 
 /** The cover rows printed (the soonest to run out first). */
@@ -55,6 +56,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const stock = useT('stock')
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = (date: string | null) => (date ? formatDate(`${date}T12:00:00Z`, { locale }) : '—')
   const { adherence, utilisation, cover } = model
   const ready = !!adherence && !!utilisation && !!cover
@@ -73,7 +75,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={filters}
       printHeld={ready ? null : t('print.held')}

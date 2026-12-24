@@ -6,7 +6,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
-import { readProblem, stockCan, TIME_ZONE } from '../../../_shared/stock/model'
+import { readProblem, stockCan } from '../../../_shared/stock/model'
 import { readTrace, type Trace } from '../../stock/daily/api'
 import { dailyCan } from '../shared/daily'
 import { LOADING, ready, type Loaded } from '../shared/model'
@@ -14,6 +14,7 @@ import { LotsMessages } from '../shared/parts'
 import { traceAddressOf } from './model'
 import { useTraceFind } from './useTraceFind'
 import { TracePageView } from './view/TracePageView'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/lots/trace?kind=&id=&direction=` (SCR-201-trace): reads the trace of the record the address
@@ -67,7 +68,7 @@ function TraceContainer() {
 
   return (
     <TracePageView
-      model={{ prefix, can, start, trace, holdReasons, asOf: trace.status === 'ready' ? trace.value.asOf : null, timeZone: TIME_ZONE, find: find.model }}
+      model={{ prefix, can, start, trace, holdReasons, asOf: trace.status === 'ready' ? trace.value.asOf : null, timeZone: pageTimeZone(), find: find.model }}
       actions={{
         onRetry: () => void load(),
         onDirection: (direction) => {

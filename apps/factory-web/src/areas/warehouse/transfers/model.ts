@@ -20,6 +20,7 @@ import {
 import { TRANSFER_FILTERS, withTransferStatus } from '@nexus/factory-domain/views/filters/lists/shipping'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters/model'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Warehouse › In the warehouse › Transfers (SCR-360 the list, SCR-361 a transfer; design warehouse.transfers, SCR-133;
@@ -370,13 +371,15 @@ export function refusalCode(error: unknown): string | null {
   for (const issue of error.issues) {
     const path = issuePath(issue)
     if (path.startsWith('refusal/')) return path.slice('refusal/'.length)
+    // The ledger's own no: a protective garment from another place among the good garments.
+    if (path === 'warehouse/GOOD_GARMENTS') return 'GOOD_GARMENTS'
   }
   return null
 }
 
 export const KNOWN_REFUSALS: readonly string[] = TRANSFER_REFUSALS
 
-export const refusalPhrase = (code: string | null | undefined): Phrase => (code && KNOWN_REFUSALS.includes(code) ? { key: `refusal.${code}` } : { key: 'problem.refused' })
+export const refusalPhrase = (code: string | null | undefined): Phrase => (code === 'GOOD_GARMENTS' ? { key: 'problem.goodGarments' } : code && KNOWN_REFUSALS.includes(code) ? { key: `refusal.${code}` } : { key: 'problem.refused' })
 
 export function readProblem(error: unknown): string {
   if (!isApiError(error)) return 'problem.unavailable'
@@ -424,7 +427,7 @@ export function fieldOfPath(path: string): string {
 }
 
 /** Today in Europe/Rome (YYYY-MM-DD). */
-export const todayOf = (instant: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant))
+export const todayOf = (instant: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(instant))
 
 /** A quantity as a person reads it, in the page's language. */
 export function quantityWords(text: string | null | undefined, locale: string): string {

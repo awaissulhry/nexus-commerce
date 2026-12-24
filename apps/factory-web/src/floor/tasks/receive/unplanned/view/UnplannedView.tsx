@@ -17,6 +17,7 @@ import { unitWord } from '../../view/ReceiveView'
 import type { Material, UnplannedReceipt, UnplannedStart } from '../api'
 import { lineProblem, sendHeld, suppliersMatching, type Draft, type UnplannedStage } from '../model'
 import '../../receive.css'
+import { type NoticeHeld } from '../../../../model'
 
 /**
  * SCR-378 — Goods without a PO on the goods-in tablet (B-W2b-300; design floor.receive sec:unplanned, SCM-122: "Received to a
@@ -33,7 +34,7 @@ export type UnplannedViewStage = UnplannedStage | 'loading' | 'noPermission'
 export interface UnplannedViewModel {
   frame: FrameModel
   online: boolean
-  held?: boolean
+  held?: NoticeHeld
   stage: UnplannedViewStage
   start: UnplannedStart | null
   /** What is typed in the supplier search. */
@@ -109,7 +110,7 @@ export function UnplannedView({ model, onAction, onFrame, camera }: UnplannedVie
   const holding = model.draft.placeCode ? null : (model.start?.holding ?? null)
   const camProps = camera ? { scanner: camera, startLabel: floor('scan.camera.start'), stopLabel: floor('scan.camera.stop'), errorLabel: floor('scan.camera.error') } : undefined
   const scanField = (label: string, hint: string, onScan: (code: string) => void, keepFocus = true) => (
-    <ScanInput label={label} keepFocus={keepFocus} hint={model.held ? floor('tile.held.notice') : hint} scannedLabel={(code) => floor('scan.read', { code })} keyboardLabel={floor('scan.type')} disabled={Boolean(model.held)} camera={camProps} onScan={onScan} />
+    <ScanInput label={label} keepFocus={keepFocus} hint={model.held ? floor(model.held) : hint} scannedLabel={(code) => floor('scan.read', { code })} keyboardLabel={floor('scan.type')} disabled={Boolean(model.held)} camera={camProps} onScan={onScan} />
   )
   const held = sendHeld(draft, { online: model.online, holding: model.start?.holding ?? null, busy: model.busy === 'post' })
   const heldWords = held ? t(`unplanned.held.${held}`) : null

@@ -951,7 +951,7 @@ export const customersWorkContract = defineContract({
           /** Waiting for a yes (door status=PENDING_APPROVAL). */
           waitsForYes: z.number().int(),
           /** The deposit still open, in every state (door deposit=OPEN). */
-          depositOpen: z.number().int(),
+          depositOpen: z.number().int().nullable(),
           /** The customer requests still OPEN, and the oldest one (the review window's door). */
           requests: output({ open: z.number().int(), firstId: id().nullable() }),
           /** Conversations whose customer wrote last; null: withheld (no threads.read). */

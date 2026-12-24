@@ -107,6 +107,7 @@
       "confirm": "Replace"
     },
     "binding": {
+      "noStation": "It has no station yet: until then it works for the warehouse. To give it one, the office opens Admin › Devices & printers › {device} › Station & mode.",
       "title": "This tablet is now",
       "device": "Device",
       "site": "Site",

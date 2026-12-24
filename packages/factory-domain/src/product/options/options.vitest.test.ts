@@ -216,7 +216,7 @@ describe('effects (PRD-208, PRD-081)', () => {
     expect(effectProblems({ ...effect(1, V.full, { kind: 'CERTIFICATE' }) }).map((issue) => issue.path)).toEqual(['note'])
     expect(effectProblems({ ...EFFECTS[5]! }, ['50', '52']).map((issue) => issue.path)).toEqual([])
     expect(effectProblems({ ...EFFECTS[5]! }, ['52', '54'])[0]).toMatchObject({ path: 'sizeQuantities/50', message: expect.stringContaining('not in the style') })
-    expect(effectWords(EFFECTS[5]!, { item: 'THR-1' }).en).toBe('Adds THR-1 5 M (for 1 sizes) · THREAD')
+    expect(effectWords(EFFECTS[5]!, { item: 'THR-1' }).en).toBe('Adds THR-1 5 m (for 1 sizes) · THREAD')
     // A price effect says no amount in words (money only in its marked field).
     expect(effectWords(EFFECTS[2]!, {}).en).toBe('Moves the price')
   })

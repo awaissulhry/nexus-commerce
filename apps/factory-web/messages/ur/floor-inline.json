@@ -112,6 +112,7 @@
     "detail": "جانچ"
   },
   "cutting": {
+    "sayWhat": "پہلے بتائیں کیا خرابی ہے۔",
     "fail_one": "فیل · {count} دوبارہ کٹنگ",
     "fail_other": "فیل · {count} دوبارہ کٹنگ",
     "pass": "پاس",

@@ -4,9 +4,7 @@ import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import type { DocumentParty, DocumentReference, PostalAddress } from '@nexus/factory-domain/documents/model'
-import { depositReference } from '@nexus/factory-domain/sales/deposits/deposits'
 import { PAPER_AFTER_YES_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
-import { quoteDocumentNumber } from '@nexus/factory-domain/sales/quotes/document'
 import { priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { incotermWords } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { customsDescription, prepaymentLineText, prepaymentNames, purposeOf, treatmentOfStored, type ProformaLineInput, type ProformaRecordType, type ProformaSource } from '@nexus/factory-domain/shipping/proforma/rules'
@@ -15,7 +13,7 @@ import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { sellerAbroadOf } from '../../invoicing/abroad'
 import { noDepositInvoiceNow } from '../../invoicing/order-vat/facts'
-import { companyBankDetails } from '../../sales/deposits/deposits'
+import { companyBankDetails, transferReferenceOf } from '../../sales/deposits/deposits'
 import { priceYesOpen } from '../../sales/orders-depth/approval'
 // B-OP-042 (order page N6, lines-derived): the orders a shipment carries, as its papers name them.
 import { orderPlaceOf, orderReferencesOf, paperOrdersOf, paymentTermsOf } from '../shipments/orders-of'
@@ -325,7 +323,7 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
       ...(vatLater ? { vatLater: true } : {}),
       paymentTerms: order?.paymentTerms ?? null,
       facts: { dueDate: dayOf(request.dueDate), ...(noDepositInvoice ? { noDepositInvoice } : {}) },
-      payment: bank ? { method: 'MP05', bank, reference: depositReference(request.id, { quote: version ? quoteDocumentNumber(version.quote.number, version.revision) : null, order: order?.number ?? null }, language) } : null,
+      payment: bank ? { method: 'MP05', bank, reference: await transferReferenceOf(db, request.id) } : null,
     },
   }
 }

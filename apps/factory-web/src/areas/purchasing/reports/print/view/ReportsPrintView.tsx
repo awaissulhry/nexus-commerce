@@ -4,7 +4,7 @@ import { Banner, SummaryTable } from '@nexus/ui/components'
 import { PrintSection, PrintView } from '@nexus/ui/patterns/print-view/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
@@ -12,6 +12,7 @@ import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
 import { money } from '../../../../_shared/stock/model'
 import type { LateRow, Spend } from '../../api'
 import { amountText, blockedOf, groupLabel, monthOf, monthText, pivotMonths, shareText, type ReportsCan } from '../../model'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../reports.css'
 
 /** SCR-372 — Purchasing reports on paper or as a PDF (design tab:print): one view model, nothing fetched. */
@@ -52,6 +53,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
   const wr = useT('warehouse-reports')
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = (date: string | null) => (date ? formatDate(`${date}T12:00:00Z`, { locale }) : '—')
   const { spend, late } = model
   const ready = !!spend && (late !== null || !model.can.orders)
@@ -80,7 +82,7 @@ function Print({ model }: { model: ReportsPrintModel }) {
     <PrintView
       title={t('print.title')}
       meta={[model.company]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={filters}
       printHeld={ready ? null : t('print.held')}

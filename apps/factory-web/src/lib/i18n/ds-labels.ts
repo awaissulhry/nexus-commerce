@@ -58,10 +58,11 @@ import type { ListboxLabels, MultiSelectLabels, OrderedListLabels } from '@nexus
 import type { AppRailLabels, LightboxLabels, ReplyComposerLabels, WorkspaceSubheaderLabels } from '@nexus/ui/patterns'
 import type { ChangeValueLabels } from '@nexus/ui/grid'
 import type { TagInputLabels } from '@nexus/ui/primitives'
-import { formatDateTime, formatNumber, DEFAULT_TIME_ZONE } from './format'
+import { formatDateTime, formatNumber } from './format'
 import { INTL_LOCALE, type Locale } from './locales'
 import type { Translate } from './messages'
 import { useLocale, useT } from './provider'
+import { pageTimeZone } from './clock'
 
 /**
  * The design system's own words in the person's language (B-W2b-04): every DS part that speaks takes a `labels` prop,
@@ -214,7 +215,7 @@ const MEDIA_TYPES: Readonly<Record<string, string>> = { IMAGE: 'IMAGE', VIDEO: '
 
 /** Every DS part's labels from the `ds-words` catalogue's translator (`t` = `useT('ds-words')`). */
 /** `agoIntl` (owr-a-gh-floor-words-2): the Intl tag the "ago" ladder speaks, when it is not the page language's (the floor's Urdu). */
-export function dsLabels(t: Translate, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE, agoIntl: string = INTL_LOCALE[locale]): DsLabels {
+export function dsLabels(t: Translate, locale: Locale, timeZone: string = pageTimeZone(), agoIntl: string = INTL_LOCALE[locale]): DsLabels {
   const num = (n: number) => formatNumber(n, locale)
   const asOf: AsOfLabels = {
     notChecked: t('asOf.notChecked'),

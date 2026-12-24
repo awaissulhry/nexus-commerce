@@ -7,12 +7,13 @@ import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { Modal } from '../../../../lib/i18n/ds-parts'
-import { DEFAULT_TIME_ZONE, formatDateTime } from '../../../../lib/i18n/format'
+import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { LABOUR_NAMESPACE } from '../model'
 import { putAway, readRefusedScan, stateOf, type RefusedScan } from './api'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 type Read = { readonly status: 'loading' } | { readonly status: 'failed'; readonly gone: boolean } | { readonly status: 'ready'; readonly scan: RefusedScan }
 const LOADING: Read = { status: 'loading' }
@@ -94,7 +95,7 @@ export function RefusedScanView({ read, busy, failed, onAway, onClose, onRetry }
             items={[
               { label: t('refused.scanned'), value: read.scan.scanned ?? '—' },
               { label: t('refused.tablet'), value: read.scan.device.name },
-              { label: t('refused.when'), value: formatDateTime(read.scan.serverTime, { locale, timeZone: DEFAULT_TIME_ZONE }) },
+              { label: t('refused.when'), value: formatDateTime(read.scan.serverTime, { locale, timeZone: pageTimeZone() }) },
               { label: t('refused.pieces'), value: t('refused.counts', { good: read.scan.goodQuantity, rework: read.scan.reworkQuantity, scrap: read.scan.scrapQuantity }) },
               ...(read.scan.worker ? [{ label: t('refused.who'), value: read.scan.worker.name }] : []),
             ]}

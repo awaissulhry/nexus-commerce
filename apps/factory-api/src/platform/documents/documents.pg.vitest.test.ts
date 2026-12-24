@@ -305,6 +305,20 @@ describe('storeDocumentPdf (GAP-008)', () => {
     expect(pdfText(await downloaded((await storeDocumentPdf(files, office(), { companyId: company, recordType: 'Ddt', recordId: newId(), document: ddt({ number: '2026/000161' }) })).file.id))).not.toMatch(/liquidazione|socio unico/)
   })
 
+  it('writes the hour of a transport on the clock of the company that sends the goods', async () => {
+    const lahore = newId()
+    await admin(
+      `INSERT INTO "Company" (id, "tenantId", code, "legalName", address, "vatNumber", "fiscalCode", "reaOffice", "reaNumber", "shareCapital", timezone)
+       SELECT $1, "tenantId", 'LH', 'Conceria Fittizia Lahore S.r.l.', address, "vatNumber", "fiscalCode", "reaOffice", "reaNumber", "shareCapital", 'Asia/Karachi' FROM "Company" WHERE id = $2`,
+      [lahore, company],
+    )
+    const { file } = await storeDocumentPdf(files, office(), { companyId: lahore, recordType: 'Ddt', recordId: newId(), document: ddt({ number: '2026/000170' }) })
+    const text = pdfText(await downloaded(file.id))
+    // The same moment as 14:30 on the note of the company in Italy.
+    expect(text).toContain('28/10/2026 18:30')
+    expect(text).not.toContain('14:30')
+  })
+
   it('c.c. art. 2250: refuses a document of a company without its legal data, before anything is stored', async () => {
     const before = (await admin('SELECT count(*)::int AS n FROM "IntegrationCall"'))[0]!.n
     const refusal = await storeDocumentPdf(files, office(), { companyId: bareCompany, recordType: 'Ddt', recordId: newId(), document: ddt() }).catch((error: unknown) => error)

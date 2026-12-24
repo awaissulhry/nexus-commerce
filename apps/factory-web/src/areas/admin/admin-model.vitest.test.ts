@@ -90,6 +90,12 @@ describe('SCR-008 Companies & sites', () => {
       address: { line1: 'Via Esempio 1', line2: null, postalCode: '00000', city: 'Altrove', province: 'MI', country: 'IT' },
     })
     expect(companyProblems({ ...before, sdiReceiverCode: 'AB12', shareCapital: '10,000', pec: 'not-an-address' })).toEqual({ sdiReceiverCode: 'form.sdi', shareCapital: 'form.amount', pec: 'form.email' })
+    // An Italian VAT number as it stands on every paper, without its country: taken, and kept with it. Abroad it stays as typed.
+    const vat = { ...before, vatNumber: '123 4567 0009' }
+    expect(companyProblems(vat)).toEqual({})
+    expect(companyPatch(before, vat, ['vatNumber'], 7)).toEqual({ version: 7, vatNumber: 'IT12345670009' })
+    expect(companyPatch(before, { ...before, vatNumber: ' ' }, ['vatNumber'], 7)).toEqual({ version: 7, vatNumber: null })
+    expect(companyPatch(before, { ...before, addressCountry: 'PK', vatNumber: '1234567-8' }, ['vatNumber'], 7)).toEqual({ version: 7, vatNumber: '1234567-8' })
     // A country that was emptied is no reason to say Italy: the one it had stays.
     expect(companyPatch({ ...before, addressCountry: 'PK' }, { ...before, addressCountry: ' ' }, ['addressCountry'], 7).address).toMatchObject({ country: 'PK' })
     expect(companyPatch(before, { ...before, fiscalYearStartMonth: '4' }, ['fiscalYearStartMonth'], 7)).toEqual({ version: 7, fiscalYearStartMonth: 4 })

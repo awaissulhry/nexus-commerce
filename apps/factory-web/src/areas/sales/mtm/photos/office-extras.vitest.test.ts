@@ -1,6 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { setPageTimeZone } from '../../../../lib/i18n/clock'
 import { ApiError } from '../../../../lib/api/errors'
 import type { DesignScreen } from '../../../../lib/design/design-screen'
 import { LOCALES } from '../../../../lib/i18n/locales'
@@ -54,6 +55,14 @@ describe('photos: held with why, the delete date in words, refusals in our words
     expect(deleteLine({ deleteAfter: null, status: 'AVAILABLE' }, '2026-11-13').key).toBe('photo.delete.afterShipping')
     expect(deleteLine({ deleteAfter: '2026-11-13T08:00:00.000Z', status: 'AVAILABLE' }, '2026-11-13').key).toBe('photo.delete.withinHour')
     expect(deleteLine({ deleteAfter: '2026-12-31T23:00:00.000Z', status: 'AVAILABLE' }, '2026-11-13')).toEqual({ key: 'photo.delete.on', params: { date: '2027-01-01' } })
+    // The day somebody typed in Lahore and in New York comes back: it is kept as the first moment of it on the company's clock.
+    vi.stubGlobal('window', {})
+    for (const [zone, kept] of [['Asia/Karachi', '2026-12-31T19:00:00.000Z'], ['America/New_York', '2027-01-01T05:00:00.000Z']] as const) {
+      setPageTimeZone(zone)
+      expect(deleteLine({ deleteAfter: kept, status: 'AVAILABLE' }, '2026-11-13'), zone).toEqual({ key: 'photo.delete.on', params: { date: '2027-01-01' } })
+    }
+    setPageTimeZone(null)
+    vi.unstubAllGlobals()
   })
 
   it('a date move needs the right, a day from today on, why; a deleted photo keeps its date', () => {

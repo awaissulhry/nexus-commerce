@@ -127,7 +127,7 @@ export const designScreen = defineDesignScreen<MoveViewModel>({
     { id: 'error', label: 'The office not answering', model: base({ problem: { problem: { kind: 'unavailable' }, code: 'LOT-DEMO-0031' } }) },
     { id: 'tasks-error', label: 'The tasks could not be read', model: base({ tasks: null, tasksProblem: 'error' }) },
     { id: 'loading', label: 'Reading the tasks', model: base({ tasks: null }) },
-    { id: 'notice-held', label: 'Scans held by the worker notice', model: base({ held: true }) },
+    { id: 'notice-held', label: 'Scans held by the worker notice', model: base({ held: 'tile.held.notice' }) },
     { id: 'no-permission', label: 'No permission', model: base({ step: { kind: 'noPermission' } }), note: 'A person without inventory.transfer (the tile is not shown to them either): fail closed.' },
   ],
 })

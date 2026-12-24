@@ -80,7 +80,7 @@ describe('inviting a partner to one record (B-W2b-200)', () => {
   })
 
   it('writes the invitation and the new-message mail in the reader\'s language, without money and with the link only in the invitation', () => {
-    const facts = { companyName: 'Studio Alpha', inviterName: 'Anna Esempio', label: recordLabelOf('SalesOrder', 'SO-2026-0042', 'it'), permissions: ['VIEW', 'COMMENT', 'UPLOAD'] as const, expiresAt: new Date('2026-11-30T22:59:00Z'), note: 'Guardate i campioni.' }
+    const facts = { timeZone: 'Europe/Rome', companyName: 'Studio Alpha', inviterName: 'Anna Esempio', label: recordLabelOf('SalesOrder', 'SO-2026-0042', 'it'), permissions: ['VIEW', 'COMMENT', 'UPLOAD'] as const, expiresAt: new Date('2026-11-30T22:59:00Z'), note: 'Guardate i campioni.' }
     const it_ = inviteMail('it', { ...facts, permissions: [...facts.permissions] }, 'https://factory.example/l#token=t')
     expect(it_.subject).toBe('Studio Alpha vi invita: Ordine SO-2026-0042')
     expect(it_.body).toContain('Anna Esempio (Studio Alpha) vi ha aggiunto a Ordine SO-2026-0042.')

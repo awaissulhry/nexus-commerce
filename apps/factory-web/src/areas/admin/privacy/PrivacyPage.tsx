@@ -87,8 +87,8 @@ import { DepthDutiesView, depthDutyStates, useDepthDuties } from './requests/Dep
 import { isDepthEvent } from './requests/model'
 import { NewRequestButton } from './requests/view/NewRequestButton'
 import { RetentionRules } from './retention/RetentionRules'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
-const TIME_ZONE = 'Europe/Rome'
 
 /** The person closed the code dialog: the change was not made. */
 class StepUpClosed extends Error {}
@@ -115,7 +115,7 @@ export function PrivacyPage() {
   const asked = params?.get('company') ?? null
   const openId = params?.get('open') ?? null
   const asksToWrite = writeOf(params?.get('write'))
-  const today = useMemo(() => todayIn(TIME_ZONE), [])
+  const today = useMemo(() => todayIn(SERVER_DAY_ZONE), [])
   // Opened by a link to one of the lists (not to a notice's own window): the page shows that list.
   const [toLists] = useState(() => params?.get('view') != null && openId === null && asksToWrite === null)
 
@@ -588,7 +588,7 @@ export function PrivacyPage() {
     notice,
     origin,
     today,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     moreDuties: depthDutyStates(depthDuties),
     toLists,
   }

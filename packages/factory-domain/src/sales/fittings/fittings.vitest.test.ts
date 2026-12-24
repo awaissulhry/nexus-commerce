@@ -62,9 +62,9 @@ describe('appointments (SAL-054)', () => {
   })
 
   it('writes the rider’s mails in the business time zone, never the reason of a cancellation', () => {
-    const facts = { kind: 'FITTING' as const, riderName: 'Made-up rider', startsAt: new Date('2026-12-02T09:00:00.000Z'), endsAt: new Date('2026-12-02T10:00:00.000Z'), place: 'Made-up showroom', withWho: 'Made-up fitter', garment: 'Jacket' }
-    expect(whenWords(facts.startsAt, facts.endsAt, 'en')).toBe('Wednesday 2 December 2026, 10:00–11:00')
-    expect(whenWords(facts.startsAt, facts.endsAt, 'it')).toBe('mercoledì 2 dicembre 2026, 10:00–11:00')
+    const facts = { kind: 'FITTING' as const, timeZone: 'Europe/Rome', riderName: 'Made-up rider', startsAt: new Date('2026-12-02T09:00:00.000Z'), endsAt: new Date('2026-12-02T10:00:00.000Z'), place: 'Made-up showroom', withWho: 'Made-up fitter', garment: 'Jacket' }
+    expect(whenWords(facts.startsAt, facts.endsAt, 'en', facts.timeZone)).toBe('Wednesday 2 December 2026, 10:00–11:00')
+    expect(whenWords(facts.startsAt, facts.endsAt, 'it', facts.timeZone)).toBe('mercoledì 2 dicembre 2026, 10:00–11:00')
     const invite = appointmentMail('INVITE', 'en', facts)
     expect(invite.subject).toBe('Appointment: fitting Wednesday 2 December 2026, 10:00–11:00')
     expect(invite.body).toContain('Where: Made-up showroom\nWith: Made-up fitter')

@@ -1,8 +1,9 @@
 import type { DesignerShareWhat } from '@nexus/factory-domain/brand-privacy/rules'
 import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { actionFaceOf, ORDER_LOG_ACTIONS, type OrderLogAction } from '@nexus/factory-domain/sales/order-log/faces'
-import { DEFAULT_TIME_ZONE, formatTime } from '../i18n/format'
+import { formatTime } from '../i18n/format'
 import { INTL_LOCALE, type Locale } from '../i18n/locales'
+import { pageTimeZone } from '../i18n/clock'
 
 /**
  * owb-b4 w4.4 (design § 8 "Who changed what: one history, three faces", § 5zk C, § 5zl "one icon for each kind of change"; owb-b23
@@ -170,7 +171,7 @@ export function withPage(state: ChangeLogState, page: LogPage, first: boolean): 
  * The prototype's short time of a change ("26/11 07:40", fmtT): day/month and the 24-hour time, in the site's zone — Today's "Last
  * changes" (the office) and the portal List's "Last news". Pure (lib/i18n's formatters).
  */
-export function shortWhenOf(at: string, locale: Locale, timeZone: string = DEFAULT_TIME_ZONE): string {
+export function shortWhenOf(at: string, locale: Locale, timeZone: string = pageTimeZone()): string {
   const day = new Intl.DateTimeFormat(INTL_LOCALE[locale], { timeZone, day: '2-digit', month: '2-digit' }).format(new Date(at))
   return `${day} ${formatTime(at, { locale, timeZone })}`
 }

@@ -102,7 +102,7 @@ export const passAndReleaseAnswer = output({
   release: output({ id: id(), number: z.string().nullable(), releasedAt: instant() }).nullable(),
   waits: z.array(waitOut),
   /** The garment labels this press printed; `problem`: made, but not on the printer (reprint them). */
-  labels: output({ printed: z.number().int(), problem: z.string().nullable() }),
+  labels: output({ printed: z.number().int(), problem: z.string().nullable(), /** The prints to fetch as one PDF; none: a printer has them. */ pdf: z.array(id()) }),
   replayed: z.boolean(),
 })
 export type PassAndReleaseAnswer = z.infer<typeof passAndReleaseAnswer>

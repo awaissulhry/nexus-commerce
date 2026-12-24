@@ -389,7 +389,7 @@ export async function printChecksInCommand(
   }
   // A version that its certificate does not cover yet: asked before its work starts, of one piece too.
   const numbers = can(actorOf(context), CERTIFICATES_VIEW, { companyId: current.companyId, partyId: current.partyId })
-  refusals.push(...(await certificateProblems(tx, { sizeIds, revisions: new Map(drafts.map((draft) => [draft.id, draft.revisionId])), numbers }, todayOfCommand(tools))))
+  refusals.push(...(await certificateProblems(tx, { sizeIds, numbers }, todayOfCommand(tools))))
   // Whose measures: every line this print PRINTS a page of, whatever became of its work order before (prepared, or released by hand).
   refusals.push(...(await measuresToCome(tx, onePiece ? null : current.id, lines)))
   // What a made-to-measure piece says of itself before the leather is cut: only of the lines this press starts.

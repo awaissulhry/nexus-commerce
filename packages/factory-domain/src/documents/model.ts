@@ -1,4 +1,4 @@
-import type { BusinessDate } from '../core/time'
+import { BUSINESS_TIME_ZONE, type BusinessDate } from '../core/time'
 import type { CurrencyCode, DecimalString, MinorUnits } from '../core/money'
 // B-W2b-374: a line's options as printed.
 import type { PrintedOption } from './options-block'
@@ -118,7 +118,20 @@ export interface CompanyLegal {
   /** B-W2b-161: the company's logo from its branding, printed above its name; absent: the name alone (as before). Never
    *  enumerable (attachDocumentLogo): the legal data stays plain data. */
   readonly logo?: DocumentLogo | null
+  /** The company's clock (IANA), the one of every time on its papers and in its mails; read it with `clockOf`. Never enumerable (attachClock). */
+  readonly clock?: string
 }
+
+/**
+ * Puts the company's clock beside its legal data without making it data: no fingerprint, no receipt and no kept copy changes by it, and a paper
+ * of a company in Italy is the same paper as before. Returns the target.
+ */
+export function attachClock<T extends object>(target: T, timeZone: string | null | undefined): T {
+  if (timeZone) Object.defineProperty(target, 'clock', { value: timeZone, enumerable: false, configurable: true, writable: false })
+  return target
+}
+/** The clock a company's papers and mails are written on; without one (made-up data, a kept copy) Italy's. */
+export const clockOf = (company: object): string => (company as { readonly clock?: string }).clock ?? BUSINESS_TIME_ZONE
 
 /**
  * B-W2b-161 (PLT-228): a company's logo on its documents, a PNG or JPEG of its branding. The API's documents module puts it

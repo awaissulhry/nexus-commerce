@@ -4,12 +4,14 @@ import type { ReactNode } from 'react'
 import { Printer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
-import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
+import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { Employee } from '../../../_shared/api'
 import { EMPLOYEE_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
-import { EMPLOYEE_BAR, filteredBy, hoursText, TIME_ZONE, type EmployeesAddress } from '../../../_shared/model'
+import { EMPLOYEE_BAR, filteredBy, hoursText, type EmployeesAddress } from '../../../_shared/model'
 import { PeopleMessages, useWords } from '../../../_shared/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 
 /** SCR-084-print — the staff list on paper: one view model, nothing fetched. */
 export interface StaffPrintModel {
@@ -51,7 +53,8 @@ export function floorName(name: string): ReactNode {
 function StaffList({ model }: { model: StaffPrintModel }) {
   const t = useWords()
   const locale = useLocale()
-  const place = { locale, timeZone: TIME_ZONE }
+  const printed = usePrintedWhen()
+  const place = { locale, timeZone: pageTimeZone() }
   const rows = model.rows.value
   const day = (value: string | null) => (value ? formatDate(`${value}T12:00:00Z`, place) : '—')
   const bar = EMPLOYEE_BAR.term(model.address) // N33
@@ -70,7 +73,7 @@ function StaffList({ model }: { model: StaffPrintModel }) {
     <article className="fw-pp-print">
       <header className="fw-pp-print-head">
         <h1 className="fw-pp-print-title">{t('staff.title', { count: rows?.length ?? 0 })}</h1>
-        <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: formatDateTime(model.at, place), person: model.person })}</p>
+        <p className="fw-pp-hint" suppressHydrationWarning>{t('print.meta', { at: printed(model.at), person: model.person })}</p>
         <Button className="fw-pp-print-button" variant="secondary" onClick={() => window.print()} heldReason={rows && rows.length > 0 ? null : t('print.held')}>
           <Printer size={14} aria-hidden /> {t('print.button')}
         </Button>

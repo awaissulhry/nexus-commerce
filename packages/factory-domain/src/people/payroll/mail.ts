@@ -17,6 +17,8 @@ export interface PayrollLinkMail {
   readonly number: string
   readonly revision: number
   readonly expiresAt: Date
+  /** The clock of the company that sends it. */
+  readonly timeZone: string
   readonly uses: number
   readonly message: string | null
   /** The layout is not confirmed yet: the consultant is asked to check it. */
@@ -64,7 +66,7 @@ export function payrollLinkMail(mail: PayrollLinkMail, url: string): { readonly 
       `${words.left(mail.companyName, month)}\n${url}`,
       ...(mail.revision > 1 ? [words.replaced(mail.revision)] : []),
       ...(mail.notConfirmed ? [words.check] : []),
-      words.terms(formatExpiry(mail.expiresAt, mail.locale), mail.uses),
+      words.terms(formatExpiry(mail.expiresAt, mail.locale, mail.timeZone), mail.uses),
       ...(mail.password ? [words.password] : []),
       words.receipt,
       words.private,

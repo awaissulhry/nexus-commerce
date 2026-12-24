@@ -1,5 +1,6 @@
 import { minorPlaces, toMinorUnits } from '../core/money'
 import { Dec, type Decimal } from '../tax/decimal'
+import { unitShort, withUnit } from '../product/units/words'
 
 /**
  * The three-way match (B-W2a-62; FIN-137; SCM-130, SCM-131, SCM-133; design finance.payables, record tab Match
@@ -224,7 +225,7 @@ export function sameFacts(
   )
 }
 
-/** The result in words, as the Match tab shows it ("Matched · Price differs +0.20/FT2 · Quantity differs −12 FT2"). */
+/** The result in words, as the Match tab shows it ("Matched · Price differs +0.20/ft² · Quantity differs −12 ft²"). */
 export function matchWords(row: Pick<LineMatch, 'invoicedQuantity' | 'receivedQuantity' | 'orderedUnitPrice' | 'invoicedUnitPrice' | 'withinTolerance' | 'verdict' | 'quantity' | 'price' | 'unitDiffers'>, unit: string, options: { readonly prices: boolean }): { en: string; it: string } {
   const en: string[] = []
   const it: string[] = []
@@ -232,19 +233,19 @@ export function matchWords(row: Pick<LineMatch, 'invoicedQuantity' | 'receivedQu
   const priceDiff = dec(row.invoicedUnitPrice).minus(dec(row.orderedUnitPrice))
   const signed = (value: Decimal, places: number) => `${value.isNegative() ? '−' : '+'}${value.abs().toDecimalPlaces(places, Dec.ROUND_HALF_UP).toFixed(places)}`
   if (row.verdict === 'WAITING') {
-    en.push(`Waiting for goods: ${row.receivedQuantity} ${unit} received and not billed yet`)
-    it.push(`In attesa della merce: ${row.receivedQuantity} ${unit} ricevuti e non ancora fatturati`)
+    en.push(`Waiting for goods: ${withUnit(row.receivedQuantity, unit, 'en')} received and not billed yet`)
+    it.push(`In attesa della merce: ${withUnit(row.receivedQuantity, unit, 'it')} ricevuti e non ancora fatturati`)
   } else if (row.quantity !== 'SAME') {
-    en.push(`Quantity differs ${signed(quantityDiff, 4)} ${unit}`)
-    it.push(`Quantità diversa ${signed(quantityDiff, 4)} ${unit}`)
+    en.push(`Quantity differs ${signed(quantityDiff, 4)} ${unitShort(unit, 'en')}`)
+    it.push(`Quantità diversa ${signed(quantityDiff, 4)} ${unitShort(unit, 'it')}`)
   }
   if (row.price !== 'SAME') {
-    en.push(options.prices ? `Price differs ${signed(priceDiff, 6)}/${unit}` : row.price === 'HIGHER' ? 'Price above the order’s' : 'Price below the order’s')
-    it.push(options.prices ? `Prezzo diverso ${signed(priceDiff, 6)}/${unit}` : row.price === 'HIGHER' ? "Prezzo sopra quello d'ordine" : "Prezzo sotto quello d'ordine")
+    en.push(options.prices ? `Price differs ${signed(priceDiff, 6)}/${unitShort(unit, 'en', '1')}` : row.price === 'HIGHER' ? 'Price above the order’s' : 'Price below the order’s')
+    it.push(options.prices ? `Prezzo diverso ${signed(priceDiff, 6)}/${unitShort(unit, 'it', '1')}` : row.price === 'HIGHER' ? "Prezzo sopra quello d'ordine" : "Prezzo sotto quello d'ordine")
   }
   if (row.unitDiffers) {
-    en.push(`the invoice's unit is read as ${unit}`)
-    it.push(`l'unità della fattura è letta come ${unit}`)
+    en.push(`the invoice's unit is read as ${unitShort(unit, 'en')}`)
+    it.push(`l'unità della fattura è letta come ${unitShort(unit, 'it')}`)
   }
   if (en.length === 0) return { en: 'Matched', it: 'Corrisponde' }
   const head = row.withinTolerance ? { en: 'Within the tolerance', it: 'Entro la tolleranza' } : null

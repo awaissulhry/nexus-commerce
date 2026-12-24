@@ -80,6 +80,8 @@ export interface OverviewFacts {
   identities: Read<ReadonlyArray<{ domain: string; ready: boolean; status: string; /** The factory's own mailbox, and its address. */ ownMailbox?: boolean; fromAddress?: string }>>
   devices: Read<ReadonlyArray<{ status: string }>>
   printers: Read<ReadonlyArray<{ status: string }>>
+  /** False: no printer can be added on this server, labels are PDFs. */
+  printing: Read<boolean>
   privacy: Read<ReadonlyArray<{ company: { id: string; name: string }; duties: ReadonlyArray<{ key: string; done: boolean }> }>>
   accounts: Read<ReadonlyArray<{ provider: string; companyId: string | null; mode: string; status: string }>>
   workers: Read<ReadonlyArray<{ status: string }>>
@@ -94,6 +96,7 @@ export const READ_RIGHTS: Readonly<Record<ReadName, string | null>> = {
   identities: 'email.send',
   devices: 'devices.view',
   printers: 'print.view',
+  printing: 'print.view',
   privacy: 'privacy.view',
   accounts: 'integrations.view',
   workers: 'workers.view',
@@ -160,11 +163,15 @@ export interface Point {
   readonly href?: string
   /** The point is a question, answered here: is this the number of the site? Answered: it may still be changed. */
   readonly emergency?: EmergencySite
+  /** Nobody in the office can do it: who looks after the server does it when the app goes live. It is said, and not counted. */
+  readonly later?: true
 }
 
 export interface ReadyLists {
   readonly order: readonly Point[]
   readonly floor: readonly Point[]
+  /** What is done at going live, by somebody else. */
+  readonly later: readonly Point[]
 }
 
 export interface OverviewViewModel {
@@ -207,7 +214,7 @@ export type SetupNotice =
   | { readonly kind: 'said'; readonly tone: 'success' | 'danger'; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }
   | { readonly kind: 'problem'; readonly key: string }
 
-type Body = Pick<Point, 'state' | 'detail' | 'action'>
+type Body = Pick<Point, 'state' | 'detail' | 'action' | 'later'>
 
 /** A point whose read is not ready: checking, failed, or not the person's. */
 function pending(read: Read<unknown>): Body {
@@ -295,11 +302,12 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     const door = admin('/connections')
     const sdiOf = (companyId: string) => accounts.value.filter((account) => account.provider === 'SDI' && account.companyId === companyId && account.status !== 'DISABLED')
     const none = inItaly.find((entry) => sdiOf(entry.id).length === 0)
-    const paused = inItaly.find((entry) => sdiOf(entry.id).every((account) => account.status === 'PAUSED'))
+    const paused = inItaly.find((entry) => sdiOf(entry.id).length > 0 && sdiOf(entry.id).every((account) => account.status === 'PAUSED'))
     const test = inItaly.find((entry) => !sdiOf(entry.id).some((account) => account.status === 'ACTIVE' && account.mode === 'LIVE'))
-    if (none) return point('einvoice', { ...said('open', 'detail.einvoice.none', { name: nameOf(none) }), ...act('open', door) }, door)
     if (paused) return point('einvoice', { ...said('open', 'detail.einvoice.paused', { name: nameOf(paused) }), ...act('open', door) }, door)
-    if (test) return point('einvoice', { ...said('waiting', 'detail.einvoice.test', { name: nameOf(test) }), ...act('open', door) }, door)
+    // No company of the factory can connect the tax office by itself: a technician does, with a provider. Until then the bookkeeper sends them.
+    if (none) return point('einvoice', { ...said('waiting', 'detail.einvoice.none', { name: nameOf(none) }), later: true }, door)
+    if (test) return point('einvoice', { ...said('waiting', 'detail.einvoice.test', { name: nameOf(test) }), later: true }, door)
     return point('einvoice', said('done', 'detail.einvoice.done', { names: namesOf(inItaly.map(nameOf)) }), door)
   }
 
@@ -362,8 +370,10 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (part.ready) return point('price', said('done', 'detail.price.done'), door)
     if (part.draft) return point('price', { ...said('waiting', 'detail.price.draft'), ...act('open', door) }, door)
     if (setup.value.products?.count === 0) return point('price', said('blocked', 'detail.blocked.product'), door)
+    // A list in force that no customer has prices no order: its page says who gets it.
+    if (part.lone) return point('price', { ...said('open', part.may ? 'detail.price.lone' : 'detail.price.loneNotMine', { name: part.lone.name }), ...(part.may ? act('open', link(`/sales/price-lists/${encodeURIComponent(part.lone.id)}?tab=customers`, '/sales/price-lists/[listId]')) : {}) }, door)
     if (!part.may) return point('price', said('open', 'detail.price.notMine'), door)
-    return point('price', { ...said('open', 'detail.price.none'), ...act('add', link('/sales/price-lists?new=1')) }, door)
+    return point('price', { ...said('open', 'detail.price.none'), ...act('add', link('/sales/price-lists?new=1&kind=BASE')) }, door)
   }
 
   const customer = (): Point => {
@@ -459,7 +469,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     if (facts.phones.state !== 'ok') return point('phones', pending(facts.phones))
     const { switchedOn, line } = facts.phones.value
     const door = `${prefix}/production/calls`
-    if (!switchedOn) return point('phones', said('waiting', 'detail.phones.off'), door)
+    if (!switchedOn) return point('phones', { ...said('waiting', 'detail.phones.off'), later: true }, door)
     if (line.count === 0) return point('phones', { ...said('open', 'detail.phones.none'), ...act('connect', admin('/devices?enrol=1')) }, door)
     if (line.broken > 0) return point('phones', { ...said('open', 'detail.phones.some', { broken: line.broken, count: line.count, names: line.more > 0 ? `${line.names.join(', ')} +${line.more}` : line.names.join(', ') }), ...act('open', door) }, door)
     return point('phones', said('done', 'detail.phones.done', { count: line.count }), door)
@@ -545,9 +555,11 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   const printer = (): Point => {
     const { printers } = facts
     if (printers.state !== 'ok') return point('printer', pending(printers))
+    if (facts.printing.state === 'checking') return point('printer', pending(facts.printing))
     const door = admin('/devices?mode=printers')
     const count = printers.value.filter((entry) => entry.status === 'ACTIVE').length
     if (count > 0) return point('printer', said('done', 'detail.printer.done', { count }), door)
+    if (facts.printing.state === 'ok' && !facts.printing.value) return point('printer', said('done', 'detail.printer.asPdf'), door)
     return point('printer', { ...said('open', 'detail.printer.none'), ...act('add', admin('/devices?mode=printers&new=printer')) }, door)
   }
 
@@ -586,13 +598,13 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
     return point('team', { ...said('open', 'detail.team.none', { name: bare.name }), ...act('add', link('/people/structure?new=team')) }, door)
   }
 
-  return {
-    order: [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()],
-    floor: [baskets(), places(), morningRun(), helpCalls(), phones(), shiftEnds(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()],
-  }
+  const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]
+  const floor = [baskets(), places(), morningRun(), helpCalls(), phones(), shiftEnds(), emergency(), cartons(), duty('letter', 'workerNotice', 'notices', 'WORKER_FLOOR'), duty('workData', 'dpia', 'dpia'), floorNames(), device(), printer(), people(), languages(), team()]
+  const mine = (each: Point) => each.later !== true
+  return { order: order.filter(mine), floor: floor.filter(mine), later: [...order, ...floor].filter((each) => !mine(each)) }
 }
 
-/** "2 of 12 done". */
+/** "2 of 12 done": of what the people of the office can do. */
 export const doneCount = (lists: ReadyLists): { readonly done: number; readonly total: number } => {
   const all = [...lists.order, ...lists.floor].filter((point) => point.state !== 'off')
   return { done: all.filter((point) => point.state === 'done').length, total: all.length }

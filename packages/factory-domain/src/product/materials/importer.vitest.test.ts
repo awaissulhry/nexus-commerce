@@ -62,7 +62,7 @@ describe('the material import (PLT-176, PRD-028)', () => {
       { column: 'baseUom', message: 'Stock unit is needed for a new material.' },
     ])
     expect(rows[1]!.errors).toEqual([{ column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }])
-    expect(rows[2]!.errors).toEqual([{ column: 'purchaseFactor', message: 'Say how many ft² one pelle holds (its average area).' }])
+    expect(rows[2]!.errors).toEqual([{ column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' }])
     expect(rows[3]!.errors).toEqual([{ column: 'colours', message: 'Colour 2 repeats a code.' }])
   })
 

@@ -21,10 +21,10 @@ export interface NextDesign {
   readonly next: DesignShown | null
 }
 
-/** When the customer said no to the picture the order has now; null: they did not, or it has another one since. */
+/** When the customer said no to the picture the order has now; null: they did not, their answer was taken back, or it has another one since. */
 export function noToThisPicture(requests: readonly OfficeRequest[]): string | null {
   const last = [...requests].filter((request) => (request.kind === 'ARTWORK' || request.kind === 'PROOF') && request.status !== 'WITHDRAWN').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-  return last?.status === 'REFUSED' && last.pictureBefore !== true ? (last.answer?.at ?? null) : null
+  return last?.status === 'REFUSED' && !last.reversed && last.pictureBefore !== true ? (last.answer?.at ?? null) : null
 }
 
 /**

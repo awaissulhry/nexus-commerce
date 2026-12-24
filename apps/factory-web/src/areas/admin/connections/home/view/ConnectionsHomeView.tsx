@@ -15,6 +15,7 @@ import '../../../../../lib/dept-solid/dept-solid.css'
 import '../../../../../lib/window-shell/window-tile.css'
 import type { MailboxState } from '../api'
 import { NS, serviceWord, type Line, type LineAct, type View } from '../model'
+import { pageDayOf } from '../../../../../lib/i18n/clock'
 import '../home.css'
 
 /**
@@ -59,7 +60,7 @@ const LOOK: Readonly<Record<Line['kind'], { readonly icon: LucideIcon; readonly 
 
 /** The time alone for today, else the day with it. */
 export function timeOf(at: string, now: string, locale: 'it' | 'en'): string {
-  return new Date(at).toDateString() === new Date(now).toDateString() ? formatTime(at, { locale }) : formatDateTime(at, { locale })
+  return pageDayOf(at) === pageDayOf(now) ? formatTime(at, { locale }) : formatDateTime(at, { locale })
 }
 
 /** What a line says, in the reader's words. */

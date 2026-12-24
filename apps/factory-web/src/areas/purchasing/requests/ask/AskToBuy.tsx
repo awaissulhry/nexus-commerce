@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
-import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/format'
 import { readProblem, todayIn, type Loaded } from '../../../_shared/buying/model'
 import { askFromShortage, askOptions, askToBuy, type AskOptions } from './api'
 import { askBodyOf, askCan, doneOf, newDraft, sendHeld, sendRefusal, shortageBodyOf, shortageDraft, type AskDraft, type AskModel, type ShortageLine } from './model'
 import { AskDialog } from './view/AskDialog'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * The Ask to buy dialog's container (B-W2b-332), for any page that opens it: Purchasing › Requests to buy (the band's "Ask to
@@ -19,7 +19,7 @@ import { AskDialog } from './view/AskDialog'
 export function useAskToBuy(input: { api: ApiClient; prefix: string; permissions: readonly string[]; onAsked?: () => void; reasonFor?: (line: ShortageLine) => string; timeZone?: string }) {
   const { api, prefix, permissions, onAsked, reasonFor } = input
   const can = useMemo(() => askCan(permissions), [permissions])
-  const timeZone = input.timeZone ?? DEFAULT_TIME_ZONE
+  const timeZone = input.timeZone ?? pageTimeZone()
   const [state, setState] = useState<Omit<AskModel, 'prefix' | 'can' | 'offline' | 'timeZone'> | null>(null)
   const [offline, setOffline] = useState(false)
   const key = useRef(newIdempotencyKey())
@@ -55,7 +55,7 @@ export function useAskToBuy(input: { api: ApiClient; prefix: string; permissions
   const open = useCallback(
     (shortage: ShortageLine | null = null, start: Partial<Pick<AskDraft, 'siteId' | 'itemId' | 'itemColourId' | 'quantity' | 'uom' | 'needDate' | 'reason'>> = {}) => {
       key.current = newIdempotencyKey()
-      const today = todayIn(timeZone)
+      const today = todayIn(SERVER_DAY_ZONE)
       const draft = shortage ? shortageDraft(shortage, today, reasonFor?.(shortage) ?? '', can.draft) : { ...newDraft(today, null), ...start, ...(start.needDate && start.needDate < today ? { needDate: today } : {}) }
       setState({ draft, shortage, options: { status: 'loading' }, busy: false, problem: null, done: null })
       void loadOptions(draft.siteId)

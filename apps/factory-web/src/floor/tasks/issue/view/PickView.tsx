@@ -20,6 +20,7 @@ import { KIT_REFUSALS } from '../kit/model'
 import { WALK_REFUSALS, type PickedLast } from '../picklist/model'
 import { BinWalk, PickedLine, type BinWalkModel } from '../picklist/view/BinWalk'
 import '../issue.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-093 — Pick & issue on the floor (design floor.pick; SCM-215, SCM-194; A2 SCR-093): for which work order (scan its
@@ -64,7 +65,7 @@ export interface PickViewModel {
   frame: FrameModel
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   stage: 'choose' | 'list' | 'return' | /* B-W2b-310 */ 'kit' | 'noPermission'
   /** choose: the site's work orders to pick for; null while they are read. */
   workOrders?: readonly PickWorkOrderRow[] | null
@@ -155,7 +156,7 @@ export function PickView({ model, onAction, onFrame, camera }: PickViewProps) {
     actions = problem.kind === 'unavailable' || problem.kind === 'offline' ? [scanAnother, { label: shared('action.retry'), icon: <Undo2 />, onPress: () => send({ type: 'retry' }) }] : [scanAnother]
   } else if (model.stage === 'kit' && model.kit) {
     // B-W2b-310: Kit staging.
-    ;({ body, actions } = kitStep({ model: model.kit, online: model.online, held: Boolean(model.held), t, shared, floor, locale, ds, time: (value) => formatTime(value, place), send, camera }))
+    ;({ body, actions } = kitStep({ model: model.kit, online: model.online, held: model.held ?? null, t, shared, floor, locale, ds, time: (value) => formatTime(value, place), send, camera }))
   } else if (model.stage === 'return' && model.ret) {
     ;({ body, actions } = returnStep({ ret: model.ret, online: model.online, locale, t, shared, floor, send, words: (code) => refusalWords(t, code), camera }))
   } else if (model.stage === 'choose') {
@@ -164,7 +165,7 @@ export function PickView({ model, onAction, onFrame, camera }: PickViewProps) {
         {!model.online ? <HeldLine text={t('offline.choose')} /> : null}
         <ScanInput
           label={t('choose.scan.label')}
-          hint={model.held ? floor('tile.held.notice') : t('choose.scan.hint')}
+          hint={model.held ? floor(model.held) : t('choose.scan.hint')}
           scannedLabel={(code) => floor('scan.read', { code })}
           keyboardLabel={floor('scan.type')}
           disabled={Boolean(model.held)}
@@ -329,7 +330,7 @@ export function PickView({ model, onAction, onFrame, camera }: PickViewProps) {
           ) : (
             <ScanInput
               label={t('list.scan.label')}
-              hint={model.held ? floor('tile.held.notice') : !model.online ? (walk ? t('walk.offlineScan') : t('offline.short')) : !list.workOrder.issuable ? t('list.notOpenShort') : issuing ? t('busy', { code: model.busy ?? '' }) : t('list.scan.hint')}
+              hint={model.held ? floor(model.held) : !model.online ? (walk ? t('walk.offlineScan') : t('offline.short')) : !list.workOrder.issuable ? t('list.notOpenShort') : issuing ? t('busy', { code: model.busy ?? '' }) : t('list.scan.hint')}
               scannedLabel={(code) => floor('scan.read', { code })}
               keyboardLabel={floor('scan.type')}
               disabled={scanHeld || issuing}

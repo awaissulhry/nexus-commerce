@@ -68,6 +68,10 @@
   "board": {
     "sent": "Sent, we read it",
     "sentOn": "Sent {date}",
+    "quote": {
+      "ASKS": "Your yes or no to the quote",
+      "STANDS": "The factory answers with a quote"
+    },
     "notStarted": "Not started",
     "ready": "Ready to send",
     "here": "{count} of {of}",

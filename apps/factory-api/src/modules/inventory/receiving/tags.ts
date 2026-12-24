@@ -13,6 +13,7 @@ import { queueLabel, queueModuleLabel } from '../../../platform/print/jobs'
 import { readPrinter } from '../../../platform/print/printers'
 import { byId, ids, readColours, readItems } from '../receipts/store'
 import { tagPrinterOf } from './read'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Hide tags on the station's label printer (B-W1-33; SCM-259, SCM-268; design floor.receive "Save · print tag", popup
@@ -185,7 +186,7 @@ export async function queueLotLabels(caller: CommandCaller, context: FloorContex
               [
                 ['article', item.code],
                 ['supplierLot', lot.supplierLotRef],
-                ['quantity', `${number(quantity, language)} ${UNITS[item.baseUom].symbol}`],
+                ['quantity', withUnit(number(quantity, language), item.baseUom, language)],
                 ['received', businessDate(receipt.receivedAt ?? lot.receivedAt ?? new Date())],
               ] as const
             ).flatMap(([key, value]) => (value ? [{ key, label: LOT_WORDS[language][key], value: labelText(value) }] : [])),

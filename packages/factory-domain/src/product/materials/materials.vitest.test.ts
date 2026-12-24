@@ -164,7 +164,7 @@ describe('a change to a material', () => {
     expect(changeMaterial(lining, { baseUom: 'M' })).toEqual({
       ok: false,
       issues: [
-        { path: 'purchaseFactor', message: 'Say how many m one rotolo holds.' },
+        { path: 'purchaseFactor', message: 'Say how many m one roll holds.' },
         { path: 'consumptionFactor', message: 'Say how many m one m² holds.' },
       ],
     })

@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { samplePdf } from '../../../_shared/document-send/sample-pdf'
 import type { SubcontractOrder } from '../api'
-import { BUNDLES, canFor, CELLS, DDT_LIVE, inShell, kitLine, LOCATIONS, MATERIALS, order, OUTSIDE, PREFIX, STOCK, TIME_ZONE, TODAY, withoutFees, type RoleCase } from '../demo/fixtures'
+import { BUNDLES, canFor, CELLS, DDT_LIVE, inShell, kitLine, LOCATIONS, MATERIALS, order, OUTSIDE, PREFIX, STOCK, TODAY, withoutFees, type RoleCase } from '../demo/fixtures'
 import { words, type SubcontractCan } from '../model'
 import { LOADING, NO_DDT, NO_KIT_LINE, ready, receiveDraftOf, sendDraftOf, sourcesFor, type RecordDialog, type SubcontractRecordModel } from './record-model'
 import { SubcontractRecordView } from './view/SubcontractRecordView'
@@ -15,6 +15,7 @@ import { CostTabView } from '../depth/view/CostTabView'
 import { TermsLinkView } from '../depth/view/TermsLinkView'
 // ---- B-TH-263: the order's docked thread in the design cases (RecordFrame beside every tab; its own workshop, made-up) ----
 import { designDockedThread } from '../../../_shared/record-frame/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-128 record — a subcontract order (design purchasing.subcontracting "Record: Subcontract order") with made-up data
@@ -49,7 +50,7 @@ function recordCase(role: RoleCase, value: SubcontractOrder, over: Partial<Subco
       dialogProblem: null,
       marks: {},
       pdf: null,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       today: TODAY,
       ...over,
     },
@@ -133,19 +134,19 @@ type Read<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status:
 const readyOf = <T,>(value: T): Read<T> => ({ status: 'ready', value })
 
 function termsCase(role: RoleCase, value: SubcontractOrder, terms: Read<OrderTerms>, over: Partial<TermsModel> = {}): RecordCase {
-  const model: TermsModel = { terms, can: depthFor(role), problem: null, timeZone: TIME_ZONE, ...over }
+  const model: TermsModel = { terms, can: depthFor(role), problem: null, timeZone: DEFAULT_TIME_ZONE, ...over }
   return recordCase(role, value, { tab: 'ops', depth: { terms: createElement(TermsLinkView, { model }) } })
 }
 
 function balanceCase(role: RoleCase, value: SubcontractOrder, balance: Read<OrderBalance>, over: Partial<BalanceModel> = {}): RecordCase {
-  const model: BalanceModel = { balance, can: depthFor(role), workOrder: value.workOrder.number, busy: false, dialog: null, problem: null, notice: null, timeZone: TIME_ZONE, ...over }
+  const model: BalanceModel = { balance, can: depthFor(role), workOrder: value.workOrder.number, busy: false, dialog: null, problem: null, notice: null, timeZone: DEFAULT_TIME_ZONE, ...over }
   return recordCase(role, value, { tab: 'balance', depth: { balance: createElement(BalanceTabView, { model }) } })
 }
 
 function costCase(role: RoleCase, value: SubcontractOrder, cost: Read<OrderCost>, over: Partial<CostModel> = {}): RecordCase {
   const can = over.can ?? depthFor(role)
   const shown: Read<OrderCost> = cost.status === 'ready' && !can.cost ? { status: 'ready', value: costWithoutMoney(cost.value) } : cost
-  const model: CostModel = { cost: shown, can, receipts: value.receipts.map((receipt, index) => ({ id: receipt.id, seq: index + 1, receivedAt: receipt.receivedAt })), busy: false, dialog: null, problem: null, notice: null, timeZone: TIME_ZONE, ...over }
+  const model: CostModel = { cost: shown, can, receipts: value.receipts.map((receipt, index) => ({ id: receipt.id, seq: index + 1, receivedAt: receipt.receivedAt })), busy: false, dialog: null, problem: null, notice: null, timeZone: DEFAULT_TIME_ZONE, ...over }
   return recordCase(role, value, { tab: 'cost', depth: { cost: createElement(CostTabView, { model }) } })
 }
 

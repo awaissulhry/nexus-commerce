@@ -31,6 +31,7 @@ import { type Reader } from '../store'
 import { officeOrder, readOperations, readOrder, type OrderRow } from '../subcontracting/store'
 import { storedReceipts } from '../subcontracting/views'
 import { inWords } from './guarded'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * The material balance per job (B-W2b-331; SCM-143, SCM-144, follow-up TZ1:01; design purchasing.subcontracting record tab
@@ -290,7 +291,7 @@ async function movesFor(tools: CommandTools, order: OrderRow, drafts: readonly R
       // The line's scrap moves standing (not reversed), oldest first; the newest are taken back whole.
       const standing = await standingScrapOf(tools, order, draft.line.id)
       const taken = unscrapPlan(standing, plan.unscrap)
-      if (!taken) throw new ConflictError(`Kit line ${draft.line.seq}: the scrap booked at the workshop's place holds less than ${plan.unscrap} ${draft.line.uom} to take back.`)
+      if (!taken) throw new ConflictError(`Kit line ${draft.line.seq}: the scrap booked at the workshop's place holds less than ${withUnit(plan.unscrap, draft.line.uom, 'en')} to take back.`)
       for (const moveId of taken.reverse) {
         // The scrap move taken back as it was: its locations swapped, its quantity, unit and base quantity.
         const original = standing.find((move) => move.id === moveId)!

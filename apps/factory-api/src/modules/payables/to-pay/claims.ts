@@ -167,13 +167,20 @@ export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, re
   return credits
 }
 
-/** What left the bank for a paid invoice: what it asks, less the credit notes that went off in its payment and what is still kept back. */
-export async function wentOutFor(db: Reader, invoice: Pick<InvoiceRow, 'id' | 'partyId' | 'companyId' | 'status' | 'paidOn' | 'paymentRef' | 'grossTotal' | 'withholdingAmount'>): Promise<number> {
-  const kept = await keptWith(db, invoice)
-  const credits = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: 'PAID' }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
-  const withIt = await settledWithInvoice(db, [invoice], credits)
-  return Math.max(0, payableOf(invoice) - credits.filter((credit) => withIt.has(credit.id)).reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) - kept.reduce((sum, entry) => sum + keptOpen(entry), 0))
+type Paid = Pick<InvoiceRow, 'id' | 'partyId' | 'companyId' | 'status' | 'paidOn' | 'paymentRef' | 'grossTotal' | 'withholdingAmount'>
+/** What left the bank for each paid invoice: what it asks, less the credit notes that went off in its payment and what is still kept back. */
+export async function wentOutOf(db: Reader, invoices: readonly Paid[]): Promise<Map<string, number>> {
+  if (invoices.length === 0) return new Map()
+  const kept = await keptOfSuppliers(db, invoices)
+  const credits = await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: { in: invoices.map((invoice) => invoice.id) }, status: 'PAID' }, select: { id: true, creditOfId: true, paidOn: true, paymentRef: true, grossTotal: true, withholdingAmount: true } })
+  const withIt = await settledWithInvoice(db, invoices, credits)
+  const off = new Map<string, number>()
+  const less = (id: string, amount: number) => off.set(id, (off.get(id) ?? 0) + amount)
+  for (const credit of credits) if (withIt.has(credit.id)) less(credit.creditOfId!, Math.abs(payableOf(credit)))
+  for (const entry of kept) less(entry.invoiceId, keptOpen(entry))
+  return new Map(invoices.map((invoice) => [invoice.id, Math.max(0, payableOf(invoice) - (off.get(invoice.id) ?? 0))]))
 }
+export const wentOutFor = async (db: Reader, invoice: Paid): Promise<number> => (await wentOutOf(db, [invoice])).get(invoice.id)!
 
 /**
  * A credit note names a claim that was kept back: it belongs to that payment, and comes off no other invoice. With its yes it is settled with it: on

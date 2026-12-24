@@ -316,7 +316,7 @@ describe('the summary', () => {
 })
 
 describe('the mail (GDPR art. 32)', () => {
-  const mail = { locale: 'it' as const, companyName: 'Made-up Spa', month: '2026-09', number: 'PAY-2026-0002', revision: 1, expiresAt: new Date('2026-11-10T10:00:00.000Z'), uses: 10, message: null, notConfirmed: false, password: false }
+  const mail = { locale: 'it' as const, timeZone: 'Europe/Rome', companyName: 'Made-up Spa', month: '2026-09', number: 'PAY-2026-0002', revision: 1, expiresAt: new Date('2026-11-10T10:00:00.000Z'), uses: 10, message: null, notConfirmed: false, password: false }
 
   it('carries the link and the terms, no figure and no attachment', () => {
     const { subject, body } = payrollLinkMail(mail, 'https://example.test/l#token=abc')

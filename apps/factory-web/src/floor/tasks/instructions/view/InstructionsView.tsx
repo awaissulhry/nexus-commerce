@@ -19,6 +19,7 @@ import { ProblemBody, type ProblemAction } from './ProblemBody'
 import { SpecPages } from './SpecPages'
 import { ZoomDialog } from './ZoomDialog'
 import '../instructions.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-174 — Floor › Spec & instructions (B-W2b-232; design floor.instructions; MES-110, MES-119, PRD-195, PRD-258, PRD-259; on
@@ -86,7 +87,7 @@ export interface InstructionsViewModel {
   step: InstructionsStep
   online: boolean
   /** The worker notice holds scans (Seen names the person). */
-  held?: boolean
+  held?: NoticeHeld
   /** The person's open bundles on this tablet (For this work). */
   inHand?: readonly OpenItem[]
   /** The versions waiting for this person's Seen. */
@@ -154,7 +155,7 @@ export function InstructionsView({ model, onFrame = () => undefined, onAction = 
             </h2>
             <ScanInput
               label={t('open.scan')}
-              hint={model.held ? floor('tile.held.notice') : t('open.hint')}
+              hint={model.held ? floor(model.held) : t('open.hint')}
               scannedLabel={(code) => floor('scan.read', { code })}
               keyboardLabel={floor('scan.type')}
               disabled={Boolean(model.held)}

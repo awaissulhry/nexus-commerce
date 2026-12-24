@@ -7,6 +7,7 @@ import { findCustomers, openItems } from '../_shared/api'
 import { allocationsOf, knownName } from '../_shared/model'
 import { planOf } from '../_shared/placement'
 import { acceptMany, acceptMatch, chooseMatch, getLine, getStatement, lineCounts, listLines, putAway, refreshSuggestions, reverseMatch, type Accepted, type LeftOut, type BankLine, type BankStatement, type LineCounts } from './api'
+import { usePaidInvoices } from './suppliers/use-paid-invoices'
 import { acceptedPhrases, BANK_BAR, besideOf, bestOf, readProblem, softLocked, stepLine, sureOf, writeProblem, type BankAddress, type BankCan, type Phrase } from './model'
 import type { ReviewModel } from './view/AcceptAllReview'
 import type { ChooseModel } from './view/ChooseDialog'
@@ -157,7 +158,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   /** What a press did, said on the page; and the page offers its one Undo. */
   const saidAccepted = (answers: readonly Accepted[], left: readonly LeftOut[] = []) => {
     const phrases = acceptedPhrases(answers, left, sayDay)
-    setNotice({ tone: left.length > 0 || answers.some((answer) => answer.supplierInvoice !== null && answer.supplierInvoice !== 'PAID' && answer.supplierInvoice !== 'PAID_BEFORE') ? 'warning' : 'success', phrases })
+    setNotice({ tone: left.length > 0 || answers.some((answer) => answer.suppliers.some((invoice) => invoice.did !== 'PAID' && invoice.did !== 'PAID_BEFORE')) ? 'warning' : 'success', phrases })
     onAccepted?.(answers, phrases)
   }
 
@@ -184,6 +185,13 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
       setBusy(false)
     }
   }
+
+  // ---- Money out: which invoices of a supplier it paid -----------------------------------------------------------------------
+  const paidInvoices = usePaidInvoices(api, companyId, async (line, answer) => {
+    setMatch({ ...MATCH_IDLE, accepted: { lineId: line.id, paymentId: answer.paymentId, recorded: answer.recorded } })
+    saidAccepted([answer])
+    await afterWrite(line.id)
+  })
 
   // ---- Choose another / Split -------------------------------------------------------------------------------------------
   const searchCustomers = useCallback(
@@ -212,6 +220,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   const openChoose = () => {
     const line = current.value
     if (!line) return
+    if (line.direction === 'OUT') return paidInvoices.open(line, line.suggestions.find((entry) => entry.id === match.picked) ?? bestOf(line))
     const best = bestOf(line)
     const customer = best ? { id: best.partyId, name: knownName(best.party) } : null
     setChoose({ line, customer, q: line.counterpartyName ?? '', customers: null, customersProblem: null, items: null, itemsProblem: null, typed: {}, writeOff: { on: false, reason: 'ROUNDING', note: '' }, busy: false, problems: null, lockAsked: false, lockReason: '' })
@@ -325,8 +334,8 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
 
   return {
     model: useMemo(
-      () => ({ counts, lines: { rows, problem: list.problem, slow: list.slow, more: cursor !== null && !address.statement }, statement, current, match, readAt, updates, busy, notice, review, choose, reverse }),
-      [counts, rows, list, cursor, address.statement, statement, current, match, readAt, updates, busy, notice, review, choose, reverse],
+      () => ({ counts, lines: { rows, problem: list.problem, slow: list.slow, more: cursor !== null && !address.statement }, statement, current, match, readAt, updates, busy, notice, review, choose, paidInvoices: paidInvoices.model, reverse }),
+      [counts, rows, list, cursor, address.statement, statement, current, match, readAt, updates, busy, notice, review, choose, paidInvoices.model, reverse],
     ),
     loadCounts,
     loadLines,
@@ -340,6 +349,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     setNotice,
     setMatch,
     openChoose,
+    paidInvoices: paidInvoices.actions,
     setChoose,
     searchCustomers,
     loadItems,

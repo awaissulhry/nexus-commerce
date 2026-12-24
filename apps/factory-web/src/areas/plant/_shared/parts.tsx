@@ -11,13 +11,14 @@ import { useLocale, useT } from '../../../lib/i18n/provider'
 import { WithMessages } from '../../../record-panels/i18n'
 import { iconOf } from '../../../lib/plant/symptom-icons'
 import type { JobStatus, MachineStatus, Priority, RequestStatus, Symptom } from './api'
-import { JOB_TONE, labelOf, MACHINE_TONE, PRIORITY_TONE, REQUEST_TONE, TIME_ZONE, type Words } from './model'
+import { JOB_TONE, labelOf, MACHINE_TONE, PRIORITY_TONE, REQUEST_TONE, type Words } from './model'
 import './plant.css'
 import { chipClassOf } from '../../_shared/record-frame/band-chip' // owr-b-6a: the record band's chips (owr-b-16)
 // B-W2b-F51: a refusal names the missing right in words, never its code.
 import { rightRef } from '../../../lib/i18n/rights'
 // owr-b-19 (19.1): the pattern-M look of a Plant record before the read (the shared RecordWaiting).
 import type { WaitingLook } from '../../_shared/record-frame/pattern-m'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * View parts every Plant maintenance page shares (B-W2a-53): the catalogue wrapper (`plant`, the list frame's `lists`,
@@ -241,7 +242,7 @@ export function LiveLine({ asOf, live }: { asOf: string | null; live: 'connectin
   const locale = useLocale()
   return (
     <span className="fw-pl-status" role="status">
-      {asOf ? t('list.updated', { time: formatTime(asOf, { locale, timeZone: TIME_ZONE }) }) : t('list.notYet')}
+      {asOf ? t('list.updated', { time: formatTime(asOf, { locale, timeZone: pageTimeZone() }) }) : t('list.notYet')}
       {' · '}
       {t(`live.${live}`)}
     </span>

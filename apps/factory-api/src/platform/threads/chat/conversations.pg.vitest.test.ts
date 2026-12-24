@@ -1,3 +1,4 @@
+import { waitingFrom } from '../first-day'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
@@ -362,3 +363,17 @@ describe('owr-f1-cap — the count walls before its cap', () => {
   })
 })
 // ---- end owr-f1-cap
+
+describe('who waits for us, for a colleague who began now (../first-day.ts)', () => {
+  it('a group waits only with the floor in it, as in Sales › Customer replies: else its people talk among themselves', async () => {
+    const group = seeded.sizes
+    const [{ id: threadId, at }] = (await db.admin.query(`SELECT id, now() - interval '9 days' AS at FROM "Thread" WHERE "recordType" = 'ChatGroup' AND "recordId" = $1`, [group])).rows as [{ id: string; at: Date }]
+    await planted([{ sql: `INSERT INTO "Message" (id, "tenantId", "threadId", direction, audience, channel, "authorKind", "authorName", "bodyText", "attachmentFileIds", "mentionedUserIds", at, "createdAt") VALUES ($1, $2, $3, 'INBOUND', 'PARTNER', 'PORTAL', 'PARTY', 'Made-up buyer', 'Made-up: and the sizes?', '{}', '{}', $4, $4)`, values: [newId(), tenant, threadId, at] }])
+    const now = new Date()
+    const waits = () => database.withScope({ audience: 'office', tenantId: tenant, actorId: newId() }, (client) => waitingFrom(client, newId(), now, [threadId]))
+    expect([...(await waits()).keys()]).toEqual([])
+    await planted([{ sql: `INSERT INTO "ChatFloorBridge" (id, "tenantId", "groupId", "partyId", "companyId", "openedById") VALUES ($1, $2, $3, $4, $5, $6)`, values: [newId(), tenant, group, newId(), newId(), newId()] }])
+    // We never answered: from the sixtieth day before they began.
+    expect(await waits()).toEqual(new Map([[threadId, { at: new Date(now.getTime() - 60 * 86_400_000), id: '00000000-0000-0000-0000-000000000000' }]]))
+  })
+})

@@ -28,7 +28,8 @@
     "PROBLEMS_one": "{count} problema",
     "PROBLEMS_other": "{count} problemi",
     "REMAKE": "Rifacimento",
-    "DESIGN_BEFORE": "Grafica: chiedi di nuovo"
+    "DESIGN_BEFORE": "Grafica: chiedi di nuovo",
+    "DESIGN_BACK": "Grafica: chiedi di nuovo"
   },
   "people": {
     "button": "Persone",
@@ -530,7 +531,8 @@
       "WAITS": "Grafica: attende l’approvazione del cliente",
       "APPROVED": "Grafica approvata",
       "CHANGE": "Grafica: il cliente chiede una modifica",
-      "BEFORE": "La domanda era per l’immagine precedente"
+      "BEFORE": "La domanda era per l’immagine precedente",
+      "BACK": "La risposta del cliente è stata ritirata"
     },
     "again": "Chiedi di nuovo…"
   },
@@ -1015,7 +1017,8 @@
         "APPROVED": "Approvata dal cliente",
         "WAITS": "Attende l’approvazione del cliente",
         "CHANGE": "Il cliente chiede una modifica",
-        "BEFORE": "La domanda era per l’immagine precedente"
+        "BEFORE": "La domanda era per l’immagine precedente",
+        "BACK": "La risposta del cliente è stata ritirata"
       },
       "chat": "Modifica della grafica: apri la chat"
     },

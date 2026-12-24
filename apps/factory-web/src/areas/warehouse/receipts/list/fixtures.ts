@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { canOf, inShell, PREFIX, TIME_ZONE, uid, type Role } from '../../../_shared/buying/fixtures'
+import { canOf, inShell, PREFIX, uid, type Role } from '../../../_shared/buying/fixtures'
 import { DEMO_COMPANIES } from '../../../../shell/design-data'
 import { blankDiscrepancy, claimDraft, ddtFixDraftOf, draftOf, reportDraft, requestDraft, say, wantedDocuments, withCheck, withRequestCheck, dailyCan } from '../daily-model'
 import { CHECK, DISCREPANCIES, dailyModel, HIDE_LIST_ID, hideListSheet, hideListSummary, permissionsOf, REPORT_PDF, REQUEST_CHECK } from '../demo/daily/fixtures'
@@ -8,6 +8,7 @@ import { COUNTS, EXPECTED, LOTS, receipt, ROWS } from '../demo/fixtures'
 import type { ReceiptRecordModel, ReceiptsListModel } from '../model'
 import { ReceiptDesign, receiptCase } from '../record/fixtures'
 import { ReceiptsListView } from './view/ReceiptsListView'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-063 — Receipts (design warehouse.receipts) with made-up data only: the tiles, the expected order lines (Receive,
@@ -43,7 +44,7 @@ function listCase(role: Role, over: Partial<ReceiptsListModel> = {}): Case {
       live: 'live',
       updates: 0,
       notice: null,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       hideList: { held: !daily.receive ? say('held.noReceive') : !daily.importRun ? say('held.noImport') : null, sheet: null, summary: null },
       ...over,
     },

@@ -9,12 +9,12 @@ import { Button, Pill, Skeleton, Tag } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
-import { TIME_ZONE } from '../../../_shared/model'
 import type { AbsenceCode, EmployeeDay, EmployeeDays, PersonMonth } from '../../api'
 import { dayShort, hoursWords, monthWords, movedMonth, plannedText, type AttendanceCan } from '../../model'
 import type { DayActions, DayState } from '../../use-day'
 import { DayDetail } from '../../view/DayDetail'
 import { AttendanceMessages, DayPill, GateHeld, useAttendanceWords } from '../../view/parts'
+import { pageTimeZone } from '../../../../../lib/i18n/clock'
 
 /** SCR-085-attendance — one view model, nothing fetched. */
 export interface EmployeeAttendanceModel {
@@ -98,7 +98,7 @@ function Tab({ model, actions }: { model: EmployeeAttendanceModel; actions?: Emp
         {model.status && (
           <span className="fw-pp-row">
             <Pill tone={closed ? 'success' : 'info'} dot>
-              {closed && model.status.closedAt ? t('employee.closedOn', { date: formatDate(model.status.closedAt, { locale, timeZone: TIME_ZONE }) }) : t('monthState.OPEN')}
+              {closed && model.status.closedAt ? t('employee.closedOn', { date: formatDate(model.status.closedAt, { locale, timeZone: pageTimeZone() }) }) : t('monthState.OPEN')}
             </Pill>
             {model.status.differs && <Tag tone="warning">{t('employee.corrected')}</Tag>}
           </span>

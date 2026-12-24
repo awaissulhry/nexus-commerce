@@ -1,8 +1,8 @@
 import type { Tone } from '@nexus/ui/primitives'
 import { eachDay, isoWeekday } from '@nexus/factory-domain/calendars/dates'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { PromiseReasonCode } from '@nexus/factory-domain/sales/portal-orders/promise'
 import type { OfficeStripState } from '@nexus/factory-domain/production-brand/stages' // F-OO-102
+import { pageDayOf } from '../i18n/clock'
 
 /**
  * F-PR-01 — the shared production parts' rules, without a screen (production plan §4, `09-design.md` §1, readability
@@ -186,7 +186,7 @@ export function ageOf(since: string | null | undefined, now: number): Phrase | n
 export function workingDaysSince(since: string | null | undefined, now: number): number {
   const at = since ? Date.parse(since) : NaN
   if (!Number.isFinite(at) || at > now) return 0
-  const days = eachDay(businessDate(new Date(at)), businessDate(new Date(now))).slice(1)
+  const days = eachDay(pageDayOf(at), pageDayOf(now)).slice(1)
   return days.filter((day) => isoWeekday(day) <= 5).length
 }
 

@@ -7,7 +7,6 @@ import { Spinner } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
 // gh-b-23 (VS9): a print page without its right is the refusal alone (no Print, no "Printed by").
 import { PrintRefused } from '../../../../../lib/print-page/PrintPageState'
-import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { percent, unitPrice } from '../../../quotes/model'
 import { sizeOrder } from '../../../quotes/record/price-depth/model'
@@ -16,6 +15,7 @@ import type { VersionRules } from '../../depth/api'
 import { sortedBreaks } from '../../depth/model'
 import { sortedEntries, type PriceListAbilities } from '../../model'
 import { PriceListsMessages, useDay, useDepthWords, useValidity, useWords } from '../../parts'
+import { usePrintedWhen } from '../../../../../lib/session/printed-when'
 import '../../depth/depth.css'
 
 /** SCR-420 — a price list on paper or as a PDF (design tab:pricelists.pdf): one view model, nothing fetched. */
@@ -53,6 +53,7 @@ function Print({ model }: { model: PriceListPrintModel }) {
   const w = useWords()
   const locale = useLocale()
   const ds = useDsWords()
+  const printed = usePrintedWhen()
   const day = useDay()
   const validity = useValidity()
   const { list, prices, rules } = model
@@ -79,7 +80,7 @@ function Print({ model }: { model: PriceListPrintModel }) {
     <PrintView
       title={list ? t('print.title', { code: list.code, name: list.name }) : t('print.titleNone')}
       meta={[model.company]}
-      printedAt={formatDateTime(model.at, { locale })}
+      printedAt={printed(model.at)}
       printedBy={model.person}
       filters={filters}
       printHeld={ready ? null : t('print.held')}

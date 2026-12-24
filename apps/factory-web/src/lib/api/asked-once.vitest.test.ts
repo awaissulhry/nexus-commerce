@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { bringFirstLook } from '../../areas/sales/orders/record/first-look'
-import { askOnce, bringAnswers, forgetAsked, PATIENCE_MS, SAME_MOMENT_MS } from './asked-once'
+import { askOnce, bringAnswers, forgetAsked, onWritten, PATIENCE_MS, SAME_MOMENT_MS } from './asked-once'
 import { browserApi } from './browser'
 
 /** One moment of a page costs one question for each thing, and nobody reads something old (asked-once.ts). */
@@ -37,6 +37,22 @@ describe('the same question at the same moment', () => {
   it('is another question for another company, and a file is never shared', async () => {
     await Promise.all([read('/api/a'), askOnce('/api/a', { headers: { accept: 'application/json', 'x-factory-company': 'B' } }), askOnce('/api/f', { headers: { accept: 'application/pdf, application/json' } }), askOnce('/api/f', { headers: { accept: 'application/pdf, application/json' } })])
     expect(calls).toHaveLength(4)
+  })
+
+  it('a change that the API took is told once it is there; a read, a refusal and what only marks as read are not', async () => {
+    let told = 0
+    const end = onWritten(() => (told += 1))
+    await read('/api/a')
+    await askOnce('/api/x/seen', { method: 'POST' })
+    network = async () => json({}, 409)
+    await askOnce('/api/write', { method: 'POST' })
+    expect(told).toBe(0)
+    network = async () => json({})
+    await askOnce('/api/write', { method: 'PATCH' })
+    expect(told).toBe(1)
+    end()
+    await askOnce('/api/write', { method: 'POST' })
+    expect(told).toBe(1)
   })
 
   it('is asked anew after a write began, after it ended, and after news of the server', async () => {

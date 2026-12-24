@@ -1,4 +1,5 @@
 import { mailLink, mailPage as page, mailText as paragraph } from '../../email/page'
+import { clockOf } from '../../documents/model'
 import { formatExpiry } from '../../email/compose'
 import { footerOf, safeUrl } from '../../email/footer'
 import type { PortalMailContext } from '../portal/mail'
@@ -101,15 +102,15 @@ export function composePartnerMail(input: PartnerMailInput, context: PortalMailC
     const lines = [
       words.invite(input.invitedBy, input.portalName, input.organisation, roleIn(input.roleName, context.locale === 'it' ? 'it' : 'en')),
       input.opens === 'WELCOME' ? words.welcome : words.how,
-      words.inviteExpires(formatExpiry(input.expiresAt, context.locale, context.timeZone)),
-      ...(input.accessUntil ? [words.accessUntil(formatExpiry(input.accessUntil, context.locale, context.timeZone))] : []),
+      words.inviteExpires(formatExpiry(input.expiresAt, context.locale, context.timeZone ?? clockOf(context.company))),
+      ...(input.accessUntil ? [words.accessUntil(formatExpiry(input.accessUntil, context.locale, context.timeZone ?? clockOf(context.company)))] : []),
       words.inviteIgnore,
     ]
     const text = [hello, lines[0], lines[1], link, ...lines.slice(2), footer.text].join('\n\n')
     const html = page(paragraph(hello) + paragraph(lines[0]!) + paragraph(lines[1]!) + mailLink(link, words.button) + lines.slice(2).map(paragraph).join('') + footer.html)
     return { subject: words.inviteSubject(input.portalName), text, html }
   }
-  const ending = words.ending(input.portalName, formatExpiry(input.accessUntil, context.locale, context.timeZone))
+  const ending = words.ending(input.portalName, formatExpiry(input.accessUntil, context.locale, context.timeZone ?? clockOf(context.company)))
   const ask = words.endingAsk(input.contact)
   const text = [hello, ending, ask, footer.text].join('\n\n')
   const html = page(paragraph(hello) + paragraph(ending) + paragraph(ask) + footer.html)

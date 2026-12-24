@@ -141,7 +141,7 @@ describe('a cut (MES-056, SCM-194): the pieces per cell, the area from the BOM, 
   it('refuses a cut bigger than what is left (the area cap), in words with both figures', () => {
     expect(cutDecision({ ...base, cut: '80.0000' })).toEqual({
       ok: false,
-      refusal: { code: 'AREA_EXCEEDED', message: 'Hide H-1 has 40.0000 FT2 left for work order WO-00001; these pieces need 50.1600 (the BOM). Log fewer pieces, or close the hide with Hide done.' },
+      refusal: { code: 'AREA_EXCEEDED', message: 'Hide H-1 has 40.0000 ft² left for work order WO-00001; these pieces need 50.1600 (the BOM). Log fewer pieces, or close the hide with Hide done.' },
     })
     // Exactly what is left fits.
     expect(cutDecision({ ...base, cut: '69.8400' })).toMatchObject({ ok: true, entry: { areaUsed: '50.1600' }, left: '0.0000' })
@@ -210,7 +210,7 @@ describe('Hide done (MES-058, SCM-253): the rest is used, the remnant goes back,
   it('refuses a remnant larger than what is left, and one that leaves nothing for the pieces', () => {
     expect(cutDecision({ ...base, cut: '100', lines: [], done: { remnant: '20.0001' } })).toEqual({
       ok: false,
-      refusal: { code: 'REMNANT_TOO_LARGE', message: 'Hide H-1 has 20.0000 FT2 left for work order WO-00001; the remnant is at most 20.0000.' },
+      refusal: { code: 'REMNANT_TOO_LARGE', message: 'Hide H-1 has 20.0000 ft² left for work order WO-00001; the remnant is at most 20.0000.' },
     })
     expect(cutDecision({ ...base, cut: '100', done: { remnant: '20' } })).toMatchObject({ refusal: { code: 'REMNANT_TOO_LARGE', message: expect.stringContaining('less than 20.0000') } })
     expect(cutDecision({ ...base, done: { remnant: '-1' } })).toMatchObject({ refusal: { code: 'REMNANT_TOO_LARGE' } })

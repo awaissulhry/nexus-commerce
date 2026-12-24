@@ -4,6 +4,7 @@ import { baseFactor, decimalText, fixedRatio, type ItemUnits, type Uom } from '.
 import { normalisedWords, readFibre } from './fibres'
 // B-W2b-238: the typed weight of a textile (Item.properties).
 import { shapeOf, typedWeight } from '../../product/materials-depth/rules'
+import { unitShort, withUnit } from '../../product/units/words'
 
 /**
  * The fibre composition of a garment computed from its BOM (B-W2b-208; PRD-338, PRD-340; Reg. (EU) 1007/2011 arts. 2, 9,
@@ -169,10 +170,10 @@ export function lineWeight(line: LineFacts): LineWeight {
   const qty = new Decimal(line.qty)
   const units = line.material.units
   const direct = fixedRatio(line.uom, 'G')
-  if (direct) return { grams: qty.times(direct), how: `${decimalText(qty)} ${line.uom} on the BOM` }
+  if (direct) return { grams: qty.times(direct), how: `${withUnit(decimalText(qty), line.uom, 'en')} on the BOM` }
   const lineFactor = baseFactor(line.uom, units)
   const gramFactor = baseFactor('G', units)
-  if (lineFactor && gramFactor) return { grams: qty.times(lineFactor).div(gramFactor), how: `the material's units convert ${line.uom} to grams` }
+  if (lineFactor && gramFactor) return { grams: qty.times(lineFactor).div(gramFactor), how: `the material's units convert ${unitShort(line.uom, 'en')} to grams` }
   const weight = weightOf(line.material)
   if (weight === null) {
     // B-W2b-238: a textile's weight is typed on its Properties & grades; any other kind keeps the attribute.
@@ -184,12 +185,12 @@ export function lineWeight(line: LineFacts): LineWeight {
   // B-W2b-238: a fabric weighed per m² with its typed width: a line in a length (M, CM) weighs length × width × g/m².
   const metres = weight.per === 'M2' && weight.widthCm !== undefined && (!lineFactor || !perFactor) ? fixedRatio(line.uom, 'M') : null
   if (metres) {
-    return { grams: qty.times(metres).times(new Decimal(weight.widthCm!).div(100)).times(weight.gramsPer), how: `${weight.text} × ${weight.widthCm} cm wide × ${decimalText(qty)} ${line.uom}` }
+    return { grams: qty.times(metres).times(new Decimal(weight.widthCm!).div(100)).times(weight.gramsPer), how: `${weight.text} × ${weight.widthCm} cm wide × ${withUnit(decimalText(qty), line.uom, 'en')}` }
   }
   if (!lineFactor || !perFactor) {
-    return { grams: null, why: `material ${line.material.code} weighs ${weight.text}, and its units do not convert ${line.uom} to ${weight.per}: give the weight per ${line.uom}` }
+    return { grams: null, why: `material ${line.material.code} weighs ${weight.text}, and its units do not convert ${unitShort(line.uom, 'en')} to ${weight.per}: give the weight per ${unitShort(line.uom, 'en', '1')}` }
   }
-  return { grams: qty.times(lineFactor).div(perFactor).times(weight.gramsPer), how: `${weight.text} × ${decimalText(qty)} ${line.uom}` }
+  return { grams: qty.times(lineFactor).div(perFactor).times(weight.gramsPer), how: `${weight.text} × ${withUnit(decimalText(qty), line.uom, 'en')}` }
 }
 
 // ---- the parts ---------------------------------------------------------------------------------------------------------------

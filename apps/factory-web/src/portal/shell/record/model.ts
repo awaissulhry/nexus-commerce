@@ -1,3 +1,5 @@
+import { formatDate } from '../../../lib/i18n/format'
+import type { Locale } from '../../../lib/i18n/locales'
 import { defaultWidthAt, DOCK_COLUMNS, DOCK_FROM, frameMode, isThreadKey, type FrameMode } from '../../../lib/record-frame/model' // pp-k1 k1.3: the frame's core
 import { DOCK_WIDTHS, type DockWidth } from '../../../lib/record-thread/head/model' // pp-k1 k1.3: the dock's widths
 
@@ -225,3 +227,7 @@ export function askHref(prefix: string, record: { readonly type: string; readonl
   if (ownPage && DOCKED_RECORD_TYPES.has(record.type) && !ownPage.includes('?') && !ownPage.includes('#')) return `${prefix}${ownPage}?tab=messages`
   return conversationHref(prefix, record)
 }
+
+/** "It waits for a yes or no until 22/01/2027. The link is in the e-mail to Anna Example." — true for whoever of theirs reads it. */
+export const quoteWaitsOf = (waits: { readonly until: string | null; readonly linkTo: string | null }, locale: Locale, t: (key: string, params?: Readonly<Record<string, string>>) => string): string =>
+  [waits.until ? t('record.quoteWaits.until', { day: formatDate(waits.until, { locale }) }) : t('record.quoteWaits.open'), waits.linkTo ? t('record.quoteWaits.linkTo', { name: waits.linkTo }) : t('record.quoteWaits.link')].join(' ')

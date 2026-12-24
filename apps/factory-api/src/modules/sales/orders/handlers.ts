@@ -3,6 +3,7 @@ import { command } from '../../../core/command'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { askHandlers } from './asks-follow' // owr-s3-asks
 import { returnGoodsHandlers } from '../portal-returns/send-task'
+import { offerTaskHandlers } from '../quotes/offer-task'
 import { followDesignsOnFloor } from './floor-designs'
 import { followOrder } from './moves'
 import { followDepositInCommand } from './schedule'
@@ -52,6 +53,8 @@ export function orderHandlers(): EventHandler[] {
     ...askHandlers(),
     // The goods of a return we said yes to: the customer's task follows it.
     ...returnGoodsHandlers(), // owr-s3-asks
+    // The yes or no to an offer: the customer's task follows the quote.
+    ...offerTaskHandlers(),
     defineHandler({
       name: 'sales.ordersFollowWorkOrders',
       events: ['workorder.released'],

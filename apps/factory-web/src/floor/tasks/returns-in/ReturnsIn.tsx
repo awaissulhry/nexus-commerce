@@ -12,6 +12,7 @@ import type { TaskProblem } from '../shared/task-api'
 import { fetchReturn, findReturn, postGrades, postReceipt, uploadPhoto, type DockReturn, type ReturnGrade } from './api'
 import { anyOpen, countAll, countLine, emptyArrival, lineToGrade, matchScan, MAX_PARCELS, MAX_PHOTOS, piecesIn, placeConfirmed, placeOf, receiptBody, receiveHeld, toGrade, type Arrival, type ReturnsStage } from './model'
 import { ReturnsInView, type ReturnsInAction } from './view/ReturnsInView'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-180 (`/floor/returnsin`): the RMA a scanned number names (on Home's scan or here), the parcel (condition,
@@ -364,7 +365,7 @@ export function FloorReturnsIn() {
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         stage: may ? stage : 'noPermission',
         mayGrade,
         dock,

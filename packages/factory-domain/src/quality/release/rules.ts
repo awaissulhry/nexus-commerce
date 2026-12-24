@@ -178,7 +178,7 @@ export interface ReleaseFacts {
     readonly lotSize: number
     readonly releasedFrom: number
     /** Of this colour and size: the garments it looked at (its baskets, as they still stand) and how many of them it released. Absent: opened before inspections named their baskets, and only its number counts. */
-    readonly looked?: { readonly garments: number; readonly released: number; /** It names no basket at all: nobody can say what it looked at. */ readonly nothing?: boolean; /** Baskets of it that it looked at went back to be mended since. */ readonly back?: boolean; /** Garments of its baskets that an older look released before they were mended, and nobody took back: that release goes first. */ readonly before?: { readonly garments: number; readonly release: string | null } | undefined } | undefined
+    readonly looked?: { readonly garments: number; readonly released: number; /** It names no basket at all: nobody can say what it looked at. */ readonly nothing?: boolean; /** Baskets of it that it looked at went back to be mended since. */ readonly back?: boolean; /** The newest look at them since did not pass. */ readonly failed?: boolean; /** Garments of its baskets that an older look released before they were mended, and nobody took back: that release goes first. */ readonly before?: { readonly garments: number; readonly release: string | null } | undefined } | undefined
     /** A check of ONE basket that no longer speaks of its garments (they went back to be worked on, were checked again, or its release was taken back): the basket. */
     readonly outdated?: string | null | undefined
     /**
@@ -380,6 +380,8 @@ export type QuantityWhy =
   | { readonly kind: 'LOOKED'; readonly garments: number; readonly left: number }
   /** Every garment of it that this inspection looked at went back since. */
   | { readonly kind: 'BACK' }
+  /** The same, and the newest look at them since did not pass. */
+  | { readonly kind: 'FAILED' }
   | { readonly kind: 'LOT'; readonly lot: number; readonly left: number }
   /** Looked at and good, but more than was planned (overproduction): a reason passes it. */
   | { readonly kind: 'OVER'; readonly left: number; readonly above: number }
@@ -390,7 +392,7 @@ function whyOf(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: number, in
   if (cellRoom <= lotRoom) return { kind: 'CELL', left: cellRoom }
   const looked = inspection?.looked
   if (looked?.nothing) return { kind: 'NOTHING' }
-  if (looked?.back && looked.garments === 0) return { kind: 'BACK' }
+  if (looked?.back && looked.garments === 0) return { kind: looked.failed ? 'FAILED' : 'BACK' }
   if (inspection && looked && looked.garments - looked.released < inspection.lotSize - inspection.releasedFrom) return { kind: 'LOOKED', garments: looked.garments, left: lotRoom }
   return { kind: 'LOT', lot: inspection?.lotSize ?? 0, left: lotRoom }
 }
@@ -410,6 +412,7 @@ function quantityWords(cell: ReleaseFacts['cell'], cellRoom: number, lotRoom: nu
   if (why.kind === 'BEFORE') return `${why.garments} garment(s) of ${label} were looked at, and ${why.released} are released already${why.release ? ` (${why.release})` : ''}: ${why.left} more can go. A garment is released once.`
   if (why.kind === 'CELL') return `${label} has ${cellRoom} garment(s) left to release (its pieces less what is released, less reversals).`
   if (why.kind === 'NOTHING') return 'This inspection names no basket, so nobody can say which garments it looked at: it releases nothing.'
+  if (why.kind === 'FAILED') return `The last look at ${label} did not pass: mend it first, then look at it again.`
   if (why.kind === 'BACK') return `${label} was sent back after this inspection: look at it again, with a new one.`
   if (why.kind === 'LOOKED') return `This inspection looked at ${why.garments} garment(s) of ${label}; ${lotRoom} of them are left to release.`
   return `The inspection judged a lot of ${why.lot}; ${lotRoom} garment(s) of it are left to release (a reversed garment is released again only from a new inspection).`

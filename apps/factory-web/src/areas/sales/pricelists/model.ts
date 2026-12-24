@@ -7,6 +7,7 @@ import { addressBar, termOfAddress, valuesIn } from '../../../list-frame/filters
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import { PRICE_LIST_KINDS, type PriceEntry, type PriceListDetail, type PriceListKind, type PriceListRow, type PriceListState, type PriceVersion } from './api'
+import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * Sales › Price lists & contracts (SCR-106; design sales.pricelists and its record "Price list"): the pure rules the
@@ -67,7 +68,7 @@ export const manageHeldKey = (can: Pick<PriceListAbilities, 'manageHeld'>): stri
 
 /** Today in Rome (the sites' default zone), as YYYY-MM-DD. */
 export function romeToday(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
 
 export const STATE_TONE: Record<PriceListState, Tone> = { DRAFT: 'neutral', SCHEDULED: 'info', IN_FORCE: 'success', EXPIRED: 'warning', ARCHIVED: 'neutral' }
@@ -196,8 +197,9 @@ export interface NewListDraft {
 /** "Every company" in the New price list's company choice (sent as null). */
 export const EVERY_COMPANY = 'every-company'
 
-export function emptyNewList(companyId: string): NewListDraft {
-  return { companyId, code: '', name: '', kind: 'CUSTOMER', currency: 'EUR', baseListId: '', validFrom: '', validTo: '', note: '' }
+/** `kind`: what the door asks for ("Get the factory ready": the list for everybody). */
+export function emptyNewList(companyId: string, kind: string | null = null): NewListDraft {
+  return { companyId, code: '', name: '', kind: kind === 'BASE' ? 'BASE' : 'CUSTOMER', currency: 'EUR', baseListId: '', validFrom: '', validTo: '', note: '' }
 }
 
 const CODE = /^[A-Z0-9][A-Z0-9._-]*$/

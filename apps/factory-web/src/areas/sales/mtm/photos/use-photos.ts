@@ -8,6 +8,7 @@ import { storeUrl } from '../../../../record-panels/store'
 import { readProblem, type MtmCan, type Notice } from '../model'
 import { datePhoto, openPhoto, readPhotos, uploadPhoto, type PhotosView, type PhotoTarget, type PhotoView } from './api'
 import { dateHeld, dateProblem, fileProblem, uploadDateHeld, uploadHeld, uploadProblem, type MtmPhotoView } from './model'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 /**
  * The rider profile's office and fitting photos (B-W2b-371, XF2:01): read when the Photos or the Fittings tab is on screen and again
@@ -126,7 +127,7 @@ export function useOfficePhotos(input: { readonly api: ApiClient; readonly profi
     },
     onDate: (target, photo) => {
       key.current = null
-      setDialog({ kind: 'date', target, photo, day: photo.deleteAfter ? businessDate(new Date(photo.deleteAfter)) : today, reason: '', busy: false, notice: null })
+      setDialog({ kind: 'date', target, photo, day: photo.deleteAfter ? businessDate(new Date(photo.deleteAfter), pageTimeZone()) : today, reason: '', busy: false, notice: null })
     },
     onOpen: (photo) => {
       setDialog({ kind: 'open', photo, src: null, problem: null })

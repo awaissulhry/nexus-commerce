@@ -1,6 +1,7 @@
 import { Decimal } from 'decimal.js'
 import { isBusinessDate, type BusinessDate } from '../core/time'
 import { baseFactor, decimalOf, dimensionOf, QUANTITY_SCALE, roundTo, type DecimalInput, type ItemUnits, type Uom } from '../product/units/units'
+import { unitShort } from '../product/units/words'
 
 /**
  * From a shortage to a suggestion (PLN-066; PRD-030), pure: how much to buy, in what unit, by when.
@@ -105,7 +106,7 @@ export function suggestionFor(net: DecimalInput, action: 'BUY' | 'MAKE', units: 
   const need = decimalOf(net)
   const uom: Uom = action === 'BUY' ? units.purchaseUom : units.baseUom
   const factor = baseFactor(uom, units)
-  if (factor === null || factor.lte(0)) throw new RangeError(`the item cannot convert ${uom} to its base unit ${units.baseUom}`)
+  if (factor === null || factor.lte(0)) throw new RangeError(`the item cannot convert ${unitShort(uom, 'en')} to its base unit ${unitShort(units.baseUom, 'en')}`)
   if (need.lte(0)) return { quantity: text(decimalOf('0')), uom, baseQuantity: text(decimalOf('0')), roundingBase: text(decimalOf('0')), steps: [] }
   const steps: RoundingStep[] = []
   let quantity = need.div(factor)

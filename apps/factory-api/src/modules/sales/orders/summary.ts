@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { INVOICED_STATES, type InvoicedState } from '@nexus/factory-domain/sales/orders/invoiced'
 import { atRiskOf, openUnitsOf, riskDaysFor } from '@nexus/factory-domain/sales/orders/later-columns'
@@ -13,6 +13,7 @@ import { viewWhere, type ListFilters } from './orders'
 import { floorSaysOf, orderLateOf, type FloorSays } from './late'
 import { dayOrNull } from './store'
 import { invoicedByOrder, piecesOf, riskRulesOf, type OrderPieces, type RiskRule } from './view-facts'
+import { groupToday, type GroupToday } from '../../../core/today'
 
 /**
  * The overall view's honest totals (B-TH-058; threads plan TH-4; SHEET-G08; features SHEET.overall-F02 group by customer,
@@ -81,7 +82,7 @@ interface Facts {
   readonly pieces: ReadonlyMap<string, OrderPieces>
   readonly invoiced: ReadonlyMap<string, { readonly state: InvoicedState }>
   readonly rules: readonly RiskRule[]
-  readonly today: BusinessDate
+  readonly today: GroupToday
   readonly floor: FloorSays
   readonly withPrice: boolean
 }
@@ -112,8 +113,8 @@ function figuresOf(rows: readonly ViewRow[], terms: Terms, facts: Facts) {
         { open: 'true' },
       ),
     },
-    late: door(rows.filter((row) => orderLateOf(row, facts.today, facts.floor) !== null).length, { late: 'true' }),
-    atRisk: door(rows.filter((row) => atRiskOf(row.status, row.promiseDate, facts.today, riskDaysFor(facts.rules, row.companyId)) !== null).length, { atRisk: 'true' }),
+    late: door(rows.filter((row) => orderLateOf(row, facts.today.of(row.companyId), facts.floor) !== null).length, { late: 'true' }),
+    atRisk: door(rows.filter((row) => atRiskOf(row.status, row.promiseDate, facts.today.of(row.companyId), riskDaysFor(facts.rules, row.companyId)) !== null).length, { atRisk: 'true' }),
     invoiced: Object.fromEntries(INVOICED_STATES.map((state) => [state, door(rows.filter((row) => stateOf(row) === state).length, { invoiced: state })])) as Record<InvoicedState, { count: number; filter: Terms | null }>,
     net: asMoney(
       'price',
@@ -129,8 +130,8 @@ function figuresOf(rows: readonly ViewRow[], terms: Terms, facts: Facts) {
 
 export async function orderSummary(caller: CommandCaller, query: SummaryQuery) {
   const context = officeContextOf(caller)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const where = await viewWhere(client, context, query, today)
     const found = await client.salesOrder.findMany({ where, select: { id: true, partyId: true, companyId: true, status: true, promiseDate: true, currency: true, netAmount: true } })
     const rows: ViewRow[] = found.map((row) => ({ id: row.id, partyId: row.partyId, companyId: row.companyId, status: row.status, promiseDate: dayOrNull(row.promiseDate), currency: row.currency, netAmount: row.netAmount }))

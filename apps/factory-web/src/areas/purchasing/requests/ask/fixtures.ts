@@ -1,11 +1,12 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
-import { at, COLOURS, inShell, MATERIALS, PREFIX, ROLES, SITE, SITE_SOUTH, TIME_ZONE, uid, type Role } from '../../../_shared/buying/fixtures'
+import { at, COLOURS, inShell, MATERIALS, PREFIX, ROLES, SITE, SITE_SOUTH, uid, type Role } from '../../../_shared/buying/fixtures'
 import { phrase } from '../../../_shared/buying/model'
 import type { AskedRequest, AskOptions } from './api'
 import { askCan, newDraft, withMaterial, type AskModel, type MineModel } from './model'
 import { AskDialog } from './view/AskDialog'
 import { MyRequests } from './view/MyRequests'
+import { DEFAULT_TIME_ZONE } from '../../../../lib/i18n/clock'
 
 /**
  * SCR-356 — Ask to buy (B-W2b-332; design purchasing.requests pop:ask "Material, quantity, date, reason, work order — Send
@@ -59,7 +60,7 @@ function dialog(role: Asker, over: Partial<AskModel> = {}): Case {
   return {
     kind: 'dialog',
     role,
-    model: { prefix: PREFIX, can: askCan(ASKERS[role]!), draft: newDraft(TODAY, SITE.id), shortage: null, options: { status: 'ready', value: OPTIONS }, busy: false, offline: false, problem: null, done: null, timeZone: TIME_ZONE, ...over },
+    model: { prefix: PREFIX, can: askCan(ASKERS[role]!), draft: newDraft(TODAY, SITE.id), shortage: null, options: { status: 'ready', value: OPTIONS }, busy: false, offline: false, problem: null, done: null, timeZone: DEFAULT_TIME_ZONE, ...over },
   }
 }
 
@@ -104,7 +105,7 @@ const MINE: AskedRequest[] = [
 ]
 
 function mine(role: Asker, over: Partial<MineModel> = {}): Case {
-  return { kind: 'mine', role, model: { prefix: PREFIX, can: askCan(ASKERS[role]!), rows: { items: MINE, more: false, problem: null }, offline: false, takeBack: null, timeZone: TIME_ZONE, ...over } }
+  return { kind: 'mine', role, model: { prefix: PREFIX, can: askCan(ASKERS[role]!), rows: { items: MINE, more: false, problem: null }, offline: false, takeBack: null, timeZone: DEFAULT_TIME_ZONE, ...over } }
 }
 
 function AskDesign({ model }: { model: Case }) {

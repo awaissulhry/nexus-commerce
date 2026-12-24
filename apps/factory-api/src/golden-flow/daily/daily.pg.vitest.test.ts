@@ -713,7 +713,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     let { record } = await ok(P.inspector, 'POST', `${url}/decisions`, { version: G.ncr.ncr.version, dispositionCodeId: codes.REWORK, quantity: '1', note: 'Re-stitch the sleeve seam' }, 201)
     expect(record.decisions).toMatchObject([{ seq: 1, disposition: { code: 'REWORK' }, approvalRequired: false }])
     ;({ record } = await ok(P.inspector, 'POST', `${url}/stage`, { version: record.ncr.version, to: 'DECIDED' }))
-    expect(record.ncr).toMatchObject({ stage: 'DECIDED', decided: { words: expect.stringMatching(/^All 1 PCS decided/) } })
+    expect(record.ncr).toMatchObject({ stage: 'DECIDED', decided: { words: expect.stringMatching(/^All 1 pcs decided/) } })
     // "Decide in NCR (the NCR lifts the work order)": the hold the NCR decides is closed now, before the rework moves.
     const lifted = await ok(P.inspector, 'POST', `${url}/holds/${G.mInspectionHold.id}/close`, { version: record.ncr.version, note: 'Decided: the garment goes back to sewing' })
     expect(lifted.workOrdersLifted).toEqual([G.wo.id])
@@ -2646,7 +2646,7 @@ describe('the W2a golden flow: a factory day through the HTTP routes', { timeout
     const answer = await ok(P.inspector, 'POST', `${url}/decisions/${back.id}/carry-out`, { version: back.version, followUp: { type: 'SupplierClaim', id: claim.id } })
     expect(answer.followUp).toMatchObject({ type: 'SupplierClaim', id: claim.id })
     ;({ record } = await ok(P.inspector, 'POST', `${url}/stage`, { version: answer.record.ncr.version, to: 'DECIDED' }))
-    expect(record.ncr).toMatchObject({ stage: 'DECIDED', decided: { words: 'All 51.8 FT2 decided' } })
+    expect(record.ncr).toMatchObject({ stage: 'DECIDED', decided: { words: 'All 51.8 ft² decided' } })
     const closed = await mNcrClose(P.inspector, ncrId, 'Cracked area scrapped, the rest claimed from the tannery.')
     expect(closed.record.ncr.stage).toBe('CLOSED')
     expect(closed.holdsClosed).toEqual([seededHold])

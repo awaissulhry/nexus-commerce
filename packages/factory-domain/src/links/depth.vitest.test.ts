@@ -128,7 +128,7 @@ describe('a set of files (COL-051)', () => {
     expect(newerVersionOf(v4, [v3, v4], new Set(['v4']))).toBeNull()
     const newer = newerVersionOf(v3, [v3, v4], new Set(['v3']))!
     expect(newer).toEqual({ versionNo: 4, replacedAt: v3.supersededAt, sharedFileId: null })
-    expect(newerVersionWords(newer)).toBe('Version 4 replaced this one on 12 Nov 2026. Ask the sender for it.')
+    expect(newerVersionWords(newer, 'Europe/Rome')).toBe('Version 4 replaced this one on 12 Nov 2026. Ask the sender for it.')
     expect(newerVersionOf(v3, [v3, v4], new Set(['v3', 'v4']))?.sharedFileId).toBe('v4')
   })
 })
@@ -258,14 +258,14 @@ describe('ask for a new link (a set of files)', () => {
 
 describe('the mail', () => {
   it('names the files and the terms, says the password comes apart, and never holds it', () => {
-    const mail = linkFilesMail({ locale: 'en', companyName: 'Made-up Srl', secure: true, fileNames: ['A.pdf', 'B.csv'], expiresAt: NOW, uses: 5, password: true, renewal: true, message: null }, 'https://web.example/l#token=x')
+    const mail = linkFilesMail({ locale: 'en', timeZone: 'Europe/Rome', companyName: 'Made-up Srl', secure: true, fileNames: ['A.pdf', 'B.csv'], expiresAt: NOW, uses: 5, password: true, renewal: true, message: null }, 'https://web.example/l#token=x')
     expect(mail.subject).toBe('Secure files from Made-up Srl (2 files)')
     expect(mail.body).toContain('- A.pdf\n- B.csv')
     expect(mail.body).toContain('https://web.example/l#token=x')
     expect(mail.body).toContain('This new link replaces the one that no longer opened.')
     expect(mail.body).toContain('we never send it with the link')
     expect(mail.body).toContain('for 5 downloads')
-    const it = linkFilesMail({ locale: 'it', companyName: 'Made-up Srl', secure: false, fileNames: ['A.pdf'], expiresAt: NOW, uses: 1, password: false, renewal: false, message: null }, 'u')
+    const it = linkFilesMail({ locale: 'it', timeZone: 'Europe/Rome', companyName: 'Made-up Srl', secure: false, fileNames: ['A.pdf'], expiresAt: NOW, uses: 1, password: false, renewal: false, message: null }, 'u')
     expect(it.subject).toBe('Documenti da Made-up Srl (1 file)')
     expect(it.body).toContain('per 1 apertura')
     expect(it.body).not.toContain('password')

@@ -3,6 +3,7 @@ import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { expectedDeliveries } from '../../../purchasing/orders'
 import { runSites } from '../kit'
 import { defineReport } from '../report'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Purchasing › Receipts due (design home.reports library "Purchasing: Receipts due"; Today's "Deliveries late" and "due
@@ -61,7 +62,7 @@ export default defineReport({
           dateFrom: line.dateFrom,
           state: line.state,
           daysLate: line.state === 'LATE' ? line.daysLate : null,
-          outstanding: `${decimal(line.outstandingBase)} ${line.baseUom ?? line.uom}`,
+          outstanding: withUnit(decimal(line.outstandingBase), line.baseUom ?? line.uom, 'en'),
         },
       })),
     }

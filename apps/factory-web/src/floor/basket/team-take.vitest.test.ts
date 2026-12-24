@@ -124,7 +124,7 @@ describe('F2 — another team\'s basket: team chip + ONE "Help: take it"', () =>
 
   it('a RESTRICTED basket stays as it was: the lock, "Ask the team leader", no take', () => {
     const html = draw(createElement(BasketPageView, { model: pageModel(basketRead({ restricted: 'RESTRICTED' })), onAction: () => undefined }))
-    expect(html).toContain('Only a named worker opens this basket.')
+    expect(html).toContain('You are not named for this basket.')
     expect(html).toContain('Ask the team leader')
     expect(html).not.toContain('Take it for the other team')
     expect(takesToHelp({ restricted: 'RESTRICTED', basket: basketRead().basket })).toBe(false)

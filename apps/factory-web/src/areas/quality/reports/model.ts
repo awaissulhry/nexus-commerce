@@ -4,6 +4,8 @@ import type { Locale } from '../../../lib/i18n/locales'
 import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { csvText } from '../ncr/model'
 import { DIMENSIONS, type Change, type CompareRow, type Dimension, type Incoming, type Kpis, type KpiKey, type Rate, type SupplierRow, type TrendWeek } from './api'
+import { serverDayOf } from '../../../lib/i18n/clock'
+import { dayPlus } from '../../../lib/i18n/picker-day'
 
 /**
  * The pure rules of Quality › Reports (B-W2b-138, SCR-147): what this person may open (from the session's permissions; the API
@@ -87,15 +89,12 @@ export function reportsAddressText(address: ReportsAddress): string {
   return text ? `?${text}` : ''
 }
 
-/** A business day as the date picker's local day, and back. */
-export const dateOfDay = (day: string): Date => new Date(`${day}T12:00:00`)
-export const dayOfDate = (date: Date): string => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+export { dateOfDay, dayOfDate } from '../../../lib/i18n/picker-day'
 
 /** The default period: the 30 days up to today (the API's own default). */
 export function defaultRange(now: Date = new Date()): { from: string; to: string } {
-  const start = new Date(now)
-  start.setDate(start.getDate() - 29)
-  return { from: dayOfDate(start), to: dayOfDate(now) }
+  const to = serverDayOf(now)
+  return { from: dayPlus(to, -29), to }
 }
 
 /** The period on show: the address's, else what the API answered, else the 30 days up to today. */

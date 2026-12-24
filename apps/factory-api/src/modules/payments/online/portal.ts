@@ -93,7 +93,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
     const ids = [...invoices.map((row) => row.id), ...deposits.map((row) => row.id)]
     const intents = ids.length === 0 ? [] : await db.paymentIntent.findMany({ where: { OR: [{ invoiceId: { in: ids } }, { depositRequestId: { in: ids } }] }, select: INTENT_COLUMNS })
     const card = cardOffer(await paymentAccountFor(db, scope.companyId, runtime.environment), locale)
-    const facts = await payFactsOf(db, { ...scope, locale, invoiceIds: invoices.map((row) => row.id), deposits })
+    const facts = await payFactsOf(db, { ...scope, invoiceIds: invoices.map((row) => row.id), deposits })
     return { invoices, files, deposits, intents: latestByTarget(intents), card, facts }
   })
   const tells = mayTellPaid(request, session)

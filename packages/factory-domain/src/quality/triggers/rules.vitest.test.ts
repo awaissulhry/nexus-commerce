@@ -216,6 +216,6 @@ describe('words', () => {
   it('why nothing opened', () => {
     expect(skipWords('FIRST_PIECE_LATE', { subject: 'WO-0001 at SEW', count: 3 }).en).toBe('WO-0001 at SEW: the run had gone on (3 bundles scanned at the operation) before the rule could hold it; a first piece is checked before the run, so none was opened.')
     expect(skipWords('FIRST_PIECE_PASSED', { subject: 'WO-0001 at PACK' }).en).toBe('WO-0001 at PACK: somebody already let the work order go on without its first piece; that counts for the whole work order, so no other one is asked.')
-    expect(skipWords('LOT_NOT_COUNTED', { subject: 'Lot L-1', uom: 'M' }).en).toBe('Lot L-1 is in M: an AQL sample counts units (hides, rolls, pieces). Give the plan a fixed sample.')
+    expect(skipWords('LOT_NOT_COUNTED', { subject: 'Lot L-1', uom: 'M' }).en).toBe('Lot L-1 is in m: an AQL sample counts units (hides, rolls, pieces). Give the plan a fixed sample.')
   })
 })

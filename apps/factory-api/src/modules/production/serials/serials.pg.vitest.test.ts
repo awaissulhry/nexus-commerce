@@ -16,6 +16,8 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { pdfFlatText, pdfPageCount } from '../../../platform/documents/testing/pdf-text'
+import { printRelays, usePrintRelays } from '../../../platform/print/service'
 import { lookedAndGood } from '../checklists/testing/looked'
 import { lockLabelCells } from './store'
 
@@ -245,7 +247,7 @@ async function reportThrough(workOrder: Json, bundle: Json, good: number, untilS
   }
 }
 
-type Orders = 'batch' | 'race' | 'gate' | 'serial' | 'walls'
+type Orders = 'sheets' | 'batch' | 'race' | 'gate' | 'serial' | 'walls'
 const WO = {} as Record<Orders, Json>
 const BN = {} as Record<Orders, Json[]>
 let certificate52 = ''
@@ -310,6 +312,7 @@ beforeAll(async () => {
     ['gate', { '50': 3, '52': 3 }, 'H03', 10],
     ['serial', { '50': 6 }, 'H04', 5],
     ['walls', { '50': 2 }, 'H05', 10],
+    ['sheets', { '50': 5 }, 'H06', 10],
   ]
   for (const [name, sizes, hide, size] of plan) {
     WO[name] = await releasedWorkOrder(line, sizes)
@@ -326,6 +329,7 @@ beforeAll(async () => {
   await reportThrough(WO.serial, BN.serial.find((bundle) => bundle.quantity === 5)!, 5)
   await reportThrough(WO.serial, BN.serial.find((bundle) => bundle.quantity === 1)!, 1, 20)
   await reportThrough(WO.walls, BN.walls[0]!, 2)
+  await reportThrough(WO.sheets, BN.sheets[0]!, 5)
 }, 900_000)
 
 afterAll(async () => {
@@ -709,6 +713,55 @@ describe('the label comes at the quality step, before the garment is packed', ()
       expect(response.statusCode, response.body).toBe(201)
       expect(await finished(), `after ${seq}`).toBe(6)
     }
+  })
+})
+
+describe('no label printer can be added: the labels are one PDF, and a number is on one garment only', () => {
+  beforeAll(async () => {
+    usePrintRelays(printRelays({}))
+    await admin(`UPDATE "Printer" SET status = 'PAUSED' WHERE id = $1`, [A.printer])
+  })
+  afterAll(async () => {
+    usePrintRelays(undefined)
+    await admin(`UPDATE "Printer" SET status = 'ACTIVE' WHERE id = $1`, [A.printer])
+  })
+  const fetched = (entryIds: string[], session = 'pack') => call(session, 'POST', '/production/serials/labels/pdf', { entryIds }, freshKey())
+  let made: { serials: Json[]; pdf: string[] }
+
+  it('two benches press at once: five garments, five numbers, each of them on one page of one file', async () => {
+    expect(await ok('pack', 'GET', viewUrl(WO.sheets.id))).toMatchObject({ asPdf: true, printers: [] })
+    const answers = await Promise.all(['pack', 'pack2'].map((bench) => print(WO.sheets.id, {}, bench)))
+    const good = answers.filter((answer) => answer.statusCode === 201).map((answer) => answer.json() as Json)
+    expect(good).toHaveLength(1)
+    const [answer] = good
+    expect(answer).toMatchObject({ printerId: null, pdf: [expect.any(String)] })
+    const serials = (answer!.printed as Json[]).flatMap((line) => line.serials as Json[])
+    expect(new Set(serials.map((serial) => serial.serial)).size).toBe(5)
+    expect(serials.every((serial) => serial.job === null && serial.problem === null)).toBe(true)
+    const file = await fetched(answer!.pdf)
+    expect(file.statusCode, file.body.slice(0, 300)).toBe(200)
+    expect(pdfPageCount(file.rawPayload)).toBe(5)
+    const text = pdfFlatText(file.rawPayload)
+    for (const { serial } of serials) expect(text.split(serial).length - 1, serial).toBe(1)
+    expect(await garmentJobs(serials.map((serial) => serial.id))).toEqual([])
+    made = { serials, pdf: answer!.pdf }
+  })
+
+  it('a number that was voided meanwhile is not drawn again; another plant and who may not print get nothing', async () => {
+    await ok('pack', 'POST', `/production/serials/${made.serials[0]!.id}/void`, { reason: 'The label was spoilt (made up).' }, 201, freshKey())
+    const file = await fetched(made.pdf)
+    expect(pdfPageCount(file.rawPayload)).toBe(4)
+    expect(pdfFlatText(file.rawPayload)).not.toContain(made.serials[0]!.serial)
+    for (const session of ['floorB1', 'companyB', 'otherTenant', 'viewer', 'packNoLabels']) expect([403, 404], session).toContain((await fetched(made.pdf, session)).statusCode)
+  })
+
+  it('the certificate is asked once more when the file is made', async () => {
+    const validTo = (date: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Certificate" SET "validTo" = '${date}' WHERE number = 'T-${run}-CERT-50'; COMMIT;`)
+    await validTo('2026-01-02')
+    const refusedNow = await fetched(made.pdf)
+    await validTo('2030-12-31')
+    expect([refusedNow.statusCode, refusalOf(refusedNow.json().error)]).toEqual([409, 'refusal/CERTIFICATE'])
+    expect((await fetched(made.pdf)).statusCode).toBe(200)
   })
 })
 

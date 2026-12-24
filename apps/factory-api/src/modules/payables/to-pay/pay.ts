@@ -9,8 +9,9 @@ import { payInvoice } from '../approval'
 import { detailInCommand, RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, officeOf, RECORD } from '../store'
 import type { DetailView } from '../views'
+import { invoicesOfMatch, namesSupplierInvoice } from './bank-says'
 import { heldByKept } from './claims'
-import { unpayInCommand } from './paid-by-bank'
+import { lockSupplierInvoices, unpayInCommand, unpayWithLines } from './paid-by-bank'
 
 /**
  * Several approved supplier invoices said paid with one press, and a wrong "paid" taken back. Each invoice is its own command with its own
@@ -67,9 +68,15 @@ async function takeBackOne(caller: CommandCaller, item: PayItem, input: { readon
       const bill = await tools.tx.supplierInvoice.findUnique({ where: { id: invoice.creditOfId }, select: { id: true, number: true, status: true, paidOn: true, paymentRef: true } })
       if (bill && (await settledWithInvoice(tools.tx, [bill], [invoice])).has(invoice.id)) throw new RefusedError([{ code: 'WITH_ITS_INVOICE', message: `Credit note ${invoice.number} was taken off when invoice ${bill.number} was paid: take that payment back, and it is open again.` }])
     }
-    const line = await tools.tx.bankMatch.findFirst({ where: { supplierInvoiceId: item.id, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })
-    if (line && input.bankLine) await reverseMoneyOut(tools, context, line.id, input.reason.trim())
-    else if (line) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
+    const match = await tools.tx.bankMatch.findFirst({ where: { AND: [namesSupplierInvoice([item.id])], acceptedAt: { not: null }, reversedAt: null }, select: { id: true, supplierInvoiceId: true, moreSupplierInvoiceIds: true } })
+    if (match && !input.bankLine) throw new RefusedError([{ code: 'BANK_LINE', message: `The bank says invoice ${invoice.number} is paid: take the bank line back first.` }])
+    if (match) {
+      // One transfer for several: what the line paid goes back with it, all of them.
+      const others = invoicesOfMatch(match).filter((id) => id !== item.id)
+      await lockSupplierInvoices(tools, others)
+      const line = await reverseMoneyOut(tools, context, match.id, input.reason.trim())
+      await unpayWithLines(tools, context, others, line, input.reason.trim(), input.periodLockOverride)
+    }
     await unpayInCommand(tools, invoice, input.reason.trim(), input.periodLockOverride, 'body/items')
     // A credit note that was marked by mistake comes off its invoice again, in a draft payment list too.
     if (invoice.kind === 'CREDIT_NOTE' && invoice.creditOfId) await refreshDraftLines(tools, { id: invoice.creditOfId, companyId: invoice.companyId })

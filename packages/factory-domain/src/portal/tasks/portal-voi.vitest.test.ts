@@ -14,7 +14,7 @@ const TU = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
 /** A "voi" imperative opens the sentence: "Pagate", "Confermate", "Rispondete", "Inviate". */
 const VOI_FIRST = /^\p{Lu}\p{Ll}+(ate|ete|ite)\b/u
 /** A "tu" imperative opens the sentence: the words the portal used to say ("Paga", "Conferma", "Rispondi", "Invia"). */
-const TU_FIRST = /^(Conferma|Accetta|Approva|Invia|Carica|Rispondi|Paga|Comunica|Compila|Riconferma|Rispedisci|Segna)\b/
+const TU_FIRST = /^(Conferma|Accetta|Approva|Invia|Carica|Rispondi|Paga|Comunica|Compila|Riconferma|Rispedisci|Segna|Apri)\b/
 /** A label that says "tu" to a "voi" reader in one breath (PR-3's MIXED_LABEL, widened to these verbs). */
 const MIXED = /\b(vostr[aeio]|voi)\b/
 
@@ -51,7 +51,9 @@ describe('PR-5: the partner reads its requests in "voi", the office keeps "tu"',
   })
 
   it('the words the video shows: Home\'s list, as "Cosa vi aspetta" says them', () => {
-    expect(taskWords('ACCEPT_QUOTE', '#7', 'it')).toBe("Accettate l'offerta #7")
+    expect(taskWords('ACCEPT_QUOTE', '#7', 'it')).toBe("Rispondete all'offerta #7")
+    expect(taskWords('ACCEPT_QUOTE', '#12', 'it', 'OrderQuote:q')).toBe("Rispondete all'offerta per l'ordine #12")
+    expect(taskWords('ACCEPT_QUOTE', '#12', 'en', 'OrderQuote:q')).toBe('Say yes or no to the quote for order #12')
     expect(taskWords('APPROVE', 'Campione · #12', 'it')).toBe('Approvate Campione · #12')
     expect(taskWords('PAY_INVOICE', 'Il vostro ordine 12', 'it', 'RestRequest:r')).toBe('Pagate il resto prima della spedizione per Il vostro ordine 12')
     expect(taskWords('ANSWER_MESSAGE', 'Il vostro ordine 12', 'it', 'FloorAsk:c:m')).toBe('Rispondete alla nostra domanda su Il vostro ordine 12')
@@ -62,12 +64,12 @@ describe('PR-5: the partner reads its requests in "voi", the office keeps "tu"',
   })
 
   it('the bell and the e-mails: "vi chiede: Pagate …", never "vi chiede: Paga …"', () => {
-    const opened = partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'INV-1', params: { kind: 'PAY_INVOICE' } }, 'it', 'Factory Spa')
+    const opened = partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'INV-1', params: { kind: 'PAY_INVOICE' } }, 'it', 'Factory Spa', 'Europe/Rome')
     expect(opened).toBe('Factory Spa vi chiede: Pagate la fattura INV-1')
-    const deposit = partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'Il vostro ordine 12', params: { kind: 'PAY_INVOICE', about: 'DepositRequest' } }, 'it', 'Factory Spa')
+    const deposit = partnerSentence({ messageKey: 'portal.task.reminded', recordLabel: 'Il vostro ordine 12', params: { kind: 'PAY_INVOICE', about: 'DepositRequest' } }, 'it', 'Factory Spa', 'Europe/Rome')
     expect(deposit).toBe("Promemoria: Pagate l'acconto per Il vostro ordine 12")
-    for (const kind of PARTNER_TASK_KINDS) expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'X-1', params: { kind } }, 'it', 'F'), kind).toMatch(/^F vi chiede: \p{Lu}\p{Ll}+(ate|ete|ite)\b/u)
-    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'INV-1', params: { kind: 'PAY_INVOICE' } }, 'en', 'Factory Spa')).toBe('Factory Spa asks you: Pay invoice INV-1')
+    for (const kind of PARTNER_TASK_KINDS) expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'X-1', params: { kind } }, 'it', 'F', 'Europe/Rome'), kind).toMatch(/^F vi chiede: \p{Lu}\p{Ll}+(ate|ete|ite)\b/u)
+    expect(partnerSentence({ messageKey: 'portal.task.opened', recordLabel: 'INV-1', params: { kind: 'PAY_INVOICE' } }, 'en', 'Factory Spa', 'Europe/Rome')).toBe('Factory Spa asks you: Pay invoice INV-1')
   })
 
   it('#1618 (as PR-3 kept it): the row\'s short verb keeps its usual form, and never mixes "tu" with "vostri"', () => {

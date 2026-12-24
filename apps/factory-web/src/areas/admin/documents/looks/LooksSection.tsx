@@ -22,9 +22,10 @@ import { applyAgain, applyReady, deleteDraft, draftLook, getInvoicePaper, getLoo
 import { bankBodyOf, draftsOf, type BankRead, type LooksDialog, type LooksRead, type ShownWith } from './model'
 import { dataUrlOf, PictureError, pictureFor } from './pictures'
 import { LooksView } from './view/LooksView'
+import { SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
 
 const MADE_UP: ShownWith = { document: null, language: 'it', name: null }
-const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+const today = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE }).format(new Date())
 /** Why papers may ask a fresh code: they name another bank account than the company's own. */
 export const ACCOUNT_CODE = 'stepUp.sentence.paperAccount'
 

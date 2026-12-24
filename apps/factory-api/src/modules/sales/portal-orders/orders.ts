@@ -52,6 +52,8 @@ import { waitsForLabel } from './sheet-rows' // owr-s1-p3 (FINISH PORTAL H5): th
 import { claimsOf } from './shipments' // owr-s1-p3 (FINISH PORTAL H5): the Shipments read's claims (its own rights)
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of' // B-OP-044: the orders a shipment carries
 // owr-s2-1: P4 "Designer helps" (the ONE rule), the remake rule in ONE place, the lines' front + back pair (P11 c).
+import { offersFor } from '../portal-ordering/offers'
+import { orderFirstPiece } from './first-piece'
 import { designApprovedOf, designerHelpsOf } from '../orders/designer-helps'
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { linePairsFor } from './line-pictures'
@@ -262,7 +264,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     const shown = shipments.filter((row) => SHOWN_SHIPMENT_STATUSES.includes(row.status))
     const shipped = await shippedPieces(client, shipments.filter((row) => hasLeft(row.status)).map((row) => row.id))
     const tracking = await readTracking(client, shown.filter((row) => isOnTheWay(row.status)).map((row) => row.id))
-    const requests = await sentRequests(client, companyId)
+    const requests = await sentRequests(client, companyId, offersFor(reader))
     // owr-s2-23 (S4's ask): each order's subject, the order record's ONE rule (the partner scope: the party's own requests only).
     const subjects = await orderSubjects(client, ids)
     // owr-s2-fl3: the party's drafts (the partner read, the party named), only when asked by a draft keeper.
@@ -284,7 +286,11 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
     // sees its prices (end check T5/T17). Read for the orders with such an ask only (waitingForTheYes: the same rule, by customer).
     const asked = await waitingForTheYes(client, read.orders)
     const waits = await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [...asked] })
+    // A sent order answered with our offer: its yes or no waits, told by the same rule.
+    const offered = read.requests.flatMap((row) => (row.offer?.state === 'SENT' ? [row.id] : []))
+    const offerWaits = offered.length > 0 ? await orderWaitsOf(client, portalWaitsReader({ ...reader, partyId: reader.session.partyId }), { orderIds: [], requestIds: offered }) : null
     return {
+      yourOffer: new Set(offered.filter((id) => offerWaits?.get(id)?.forYou.some((row) => row.kind === 'OFFER') ?? false)),
       said: await promisesSaid(client, read.orders),
       matching: q === '' || ownNumber !== null /* pg-s1 S1.3 */ ? new Set<string>() : await stylesMatching(client, styleIds, q),
       // B-PR-40: the customer's share level (the old progress switch dropped): progress from PROGRESS on.
@@ -375,7 +381,7 @@ async function readList(app: FastifyInstance, request: FastifyRequest, query: Li
       currency: request.currency,
       nextShipment: null,
       progressPercent: null as number | null,
-      needsYou: false, // pg-s1 S1.3 (P3): a request's own state chip already says it
+      needsYou: tenant.yourOffer.has(request.id), // pg-s1 S1.3 (P3): a request's own state chip already says it; only our offer asks
     },
   }))
   // owr-s2-fl3: each draft a row — kind DRAFT, no customer status yet (status null), the Sheet's word "Draft", no number (D7: none before
@@ -642,6 +648,7 @@ export async function orderRecord(app: FastifyInstance, request: FastifyRequest,
       requestId: read.requestId, // owr-s2-2 (web C's ask, P3)
       designApproval: more.designApproval, // owr-s2-2 (web C's ask, P5)
       designApproved: more.designApproved,
+      firstPiece: more.firstPiece,
       designWaitsFor: more.designWaitsFor,
       // owb-po-lms1 (web B's ask): the design waiting for the customer, the order it remakes, the ship way.
       design: more.design,
@@ -749,6 +756,7 @@ async function recordMoreOf(reader: ReturnType<typeof portalReader>, order: { re
       design: waiting > 0 ? ('WAITING_YOU' as const) : helps ? ('HELP' as const) : asked ? ('ASKED' as const) : null,
       designApproval: waitingApproval ? { requestId: waitingApproval.id } : null, // owr-s2-2
       designApproved,
+      firstPiece: await orderFirstPiece(client, order.id),
       designWaitsFor,
       mockupOf,
       remakeOf: remake,

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
-import { CATALOGUE } from '../../../lib/i18n/messages'
+import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
 import { render, textOf } from '../../../lib/record-thread/parts/testing'
 import { scanText } from '../../../lib/testing/brand-scan'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
@@ -22,6 +22,7 @@ import {
   portalMessageOf,
   portalFrameMode,
   portalMainPixels,
+  quoteWaitsOf,
   summaryTone,
   tabOrFirst,
 } from './model'
@@ -315,3 +316,12 @@ describe('B-TH-274 — the portal’s generic page: a record’s conversation as
 })
 
 // ---- B-TH-286: the portal conversation's pins moved with the thread's tests (portal/shell/thread/thread.vitest.test.ts, pt-w2 W2.3).
+
+describe('a quote that waits', () => {
+  it('its page says until when, and who of theirs has the link to answer; true for whoever reads it', () => {
+    const say = (locale: 'en' | 'it', waits: Parameters<typeof quoteWaitsOf>[0]) => quoteWaitsOf(waits, locale, createTranslator(locale, CATALOGUE[locale].portal ?? {}))
+    expect(say('en', { until: '2027-01-22', linkTo: 'Anna Example' })).toBe('It waits for a yes or no until 22/01/2027. The link is in the e-mail to Anna Example.')
+    expect(say('it', { until: '2027-01-22', linkTo: null })).toBe('Aspetta un sì o un no fino al 22/01/2027. Il link è nell’e-mail.')
+    expect(say('en', { until: null, linkTo: null })).toBe('It waits for a yes or no. The link is in the e-mail.')
+  })
+})

@@ -19,6 +19,9 @@ describe('orderLifeOf: the order\'s life in nine words', () => {
       WITHDRAWN: { life: 'WITHDRAWN', note: null },
     })
     expect(orderLifeOf({ request: { status: 'ACCEPTED', acceptedAs: 'QUOTE' } })).toEqual({ life: 'SENT', note: { kind: 'QUOTE' } })
+    // The quote is over (a no, its last day, taken back) and no order came of it: it leaves the list and says why.
+    expect(orderLifeOf({ request: { status: 'ACCEPTED', acceptedAs: 'QUOTE', quoteOver: true } })).toEqual({ life: 'WITHDRAWN', note: { kind: 'QUOTE_OVER' } })
+    expect(orderLifeOf({ request: { status: 'ACCEPTED', acceptedAs: 'ORDER', quoteOver: true } })).toEqual({ life: 'CONFIRMED', note: null })
     expect(orderLifeOf({ request: { status: 'ACCEPTED', acceptedAs: 'ORDER' } })).toEqual({ life: 'CONFIRMED', note: null })
   })
 

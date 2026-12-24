@@ -1,8 +1,9 @@
 import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
-import { answerHeld, decidedForPartyPageWords, DESIGN_CHANGED_WORDS, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
-import { toUtcIso } from '@nexus/factory-domain/core/time'
+import { isOrderDesign, REVERSE_EFFECT_WORDS } from '@nexus/factory-domain/production-brand/override'
+import { answeredWords, answerHeld, decidedForPartyPageWords, DESIGN_CHANGED_WORDS, priceFactsPart, decidedForPartyWords, decidedWords, reversedWords, withReversalWords } from '@nexus/factory-domain/approvals-out/rules'
+import { BUSINESS_TIME_ZONE, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../core/command'
 import { sameWords, type ApprovalContent, type Fact } from './adapter'
 import { openAboutBefore } from './picture-before'
@@ -51,7 +52,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
   const facts = await system.withClient(async (client) => {
     const record = adapter ? await adapter.read(client, row.recordId, kind, { partyId: row.partyId, now }) : null
     const content: ApprovalContent = adapter ? await adapter.content(client, ref, locale) : { facts: [], revisedOrder: null }
-    const company = await client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: row.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const files = await filesOf(client, row.id)
     const { words: recordHeld, changed } = status === 'OPEN' ? await recordHeldOf(client, row, locale) : { words: null, changed: false }
     // ---- F-PR-16 (B-TH-303's rule, the same as the party's tasks: platform/portal/tasks/partner-label.ts): the party reads its own
@@ -82,7 +83,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
   // B-PR-30a/30b: our decision for the party, and a reversal, in the party's words (never who of us).
   const forParty = row.decidedForPartyReason
   const companyName = facts.company?.tradeName ?? facts.company?.legalName ?? ''
-  const decidedText = isAnswered(status) ? (forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale)) : null
+  const decidedText = isAnswered(status) ? (forParty !== null ? decidedForPartyPageWords(kind, status, forParty, locale) : decidedWords(kind, status, row.typedName, row.answeredAt, locale, facts.company?.timezone ?? BUSINESS_TIME_ZONE)) : null
   return {
     request: {
       id: row.id,
@@ -94,7 +95,7 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
       from: { companyName },
       dueAt: toUtcIso(row.dueAt),
       status,
-      decided: decidedText === null ? null : withReversalWords(decidedText, row.reversedAt ? row.reverseReason : null, locale),
+      decided: decidedText === null ? null : row.reversedAt && row.reverseReason ? putBackWords(decidedText, kind, status, row, locale) : decidedText,
       answer: row.answeredAt ? { at: toUtcIso(row.answeredAt), typedName: forParty !== null ? companyName : (row.typedName ?? ''), words: row.answer, markupFileId: row.markupFileId } : null,
       decidedForYou: forParty !== null && isAnswered(status) ? decidedForPartyWords(forParty, locale) : null,
       reversed: row.reversedAt && row.reverseReason ? { at: toUtcIso(row.reversedAt), words: reversedWords(row.reverseReason, locale) } : null,
@@ -139,3 +140,8 @@ export async function partnerPage(system: CommandCaller, row: PartnerRow, locale
   }
 }
 
+/** An answer we put back, as the party reads it: what was signed, why it was put back, and of an order's design that it is asked again; never "We go ahead". */
+function putBackWords(decided: string, kind: ApprovalKind, status: ApprovalStatus, row: { readonly recordType: string; readonly reverseReason: string | null }, locale: 'it' | 'en'): string {
+  const why = withReversalWords(answeredWords(decided, kind, status, locale), row.reverseReason, locale)
+  return isOrderDesign(kind, row.recordType) ? `${/[.!?…]$/u.test(why) ? why : `${why}.`} ${REVERSE_EFFECT_WORDS.DESIGN_ASK_AGAIN[locale]}` : why
+}

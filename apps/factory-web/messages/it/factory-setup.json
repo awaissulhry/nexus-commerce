@@ -7,7 +7,8 @@
   "hide": "Nascondi i punti",
   "lists": {
     "order": "Per prendere il primo ordine",
-    "floor": "Per avviare la produzione"
+    "floor": "Per avviare la produzione",
+    "later": "Si fa all’avvio"
   },
   "state": {
     "done": "fatto",
@@ -26,6 +27,13 @@
     "add": "Aggiungi…",
     "open": "Apri…",
     "switchOn": "Attiva"
+  },
+  "next": {
+    "done": "{point}: fatto",
+    "more": "{point}: ce n’è un’altra da guardare",
+    "all": "{point}: fatto. Tutti i punti sono fatti",
+    "to": "Avanti: {point}",
+    "close": "Chiudi questa riga"
   },
   "point": {
     "company": "Azienda, e che cosa serve ai documenti",
@@ -83,9 +91,9 @@
       "done": "{names}"
     },
     "einvoice": {
-      "none": "{name} non è collegata: le sue fatture non possono essere inviate al fisco",
+      "none": "Finché l’app non è collegata al fisco, il tuo commercialista deve inviare le fatture elettroniche di {name}",
       "paused": "{name}: il collegamento è sospeso, le fatture aspettano",
-      "test": "{name}: collegata in prova, le fatture non vengono ancora inviate",
+      "test": "{name}: collegata in prova, nessuna fattura va al fisco. Un tecnico la mette in funzione",
       "done": "{names}"
     },
     "numbers": {
@@ -128,6 +136,8 @@
       "none": "Ancora nessuno. Un ordine prende il prezzo da qui",
       "draft": "Scritto, ma non ancora in vigore",
       "notMine": "Ancora nessuno. Lo crea chi gestisce i prezzi",
+      "lone": "«{name}» è in vigore, ma nessun cliente lo ha: nessun ordine prende il suo prezzo. Scrivi a chi va",
+      "loneNotMine": "«{name}» è in vigore, ma nessun cliente lo ha: nessun ordine prende il suo prezzo. Chi gestisce i prezzi scrive a chi va",
       "done": "In vigore"
     },
     "portalRules": {
@@ -163,7 +173,7 @@
       "done": "Archiviato: {names}"
     },
     "floorNames": {
-      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta",
+      "open": "{name}: nessuna registrata. Fino ad allora il reparto aspetta. Oppure il reparto scrive solo la postazione: allora non serve",
       "letter": "{name}: scrivi quando i lavoratori hanno ricevuto la lettera. Fino ad allora il reparto aspetta",
       "notMine": "{name}: nessuna registrata. La scrive il responsabile di produzione",
       "station": "Il reparto scrive la postazione, nessun nome: {names}",
@@ -177,6 +187,7 @@
       "done_other": "{count} collegati"
     },
     "printer": {
+      "asPdf": "Le etichette si stampano in PDF: niente da aggiungere",
       "none": "Senza una stampante ogni capo chiede un motivo",
       "done_one": "1 stampante",
       "done_other": "{count} stampanti"
@@ -245,7 +256,7 @@
       "done_other": "{count} scatole"
     },
     "phones": {
-      "off": "Gli allarmi sui telefoni che dormono non sono ancora attivi: il server non ha le chiavi. Fino ad allora una chiamata si vede solo su una pagina aperta.",
+      "off": "Le chiavi del server si mettono all’avvio. Fino ad allora una richiesta di aiuto si vede solo su una pagina aperta: nessun telefono che dorme suona",
       "none": "Nessuno di chi viene chiamato ha ancora un telefono suo qui.",
       "some": "{broken} telefoni su {count} non possono suonare: {names}",
       "done": "{count} telefoni possono suonare, anche quando dormono."

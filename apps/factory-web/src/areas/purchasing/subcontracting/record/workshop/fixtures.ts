@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../../../lib/design/design-screen'
 import type { SubcontractOrder } from '../../api'
-import { at, BUNDLES, canFor, CELLS, inShell, kitLine, order, PREFIX, TIME_ZONE, TODAY, uid, withoutFees, type RoleCase } from '../../demo/fixtures'
+import { at, BUNDLES, canFor, CELLS, inShell, kitLine, order, PREFIX, TODAY, uid, withoutFees, type RoleCase } from '../../demo/fixtures'
 import { words } from '../../model'
 import type { SubcontractRecordModel } from '../record-model'
 import { SubcontractRecordView } from '../view/SubcontractRecordView'
@@ -10,6 +10,7 @@ import { answerDraft, cellKey, kitDraft, linkDraft, progressDraft, returnsDraft,
 import { WorkshopSection } from './view/WorkshopPanelView'
 // B-TH-263: the docked thread in the design cases.
 import { designDockedThread } from '../../../../_shared/record-frame/fixtures'
+import { DEFAULT_TIME_ZONE } from '../../../../../lib/i18n/clock'
 
 /**
  * SCR-128-workshop — what the workshop said, under the subcontract order's Kit tab (B-W2b-176; design
@@ -199,7 +200,7 @@ const panel = (answer: WorkshopAnswer | null, over: Partial<WorkshopPanelModel> 
   problem: null,
   notice: null,
   handed: null,
-  timeZone: TIME_ZONE,
+  timeZone: DEFAULT_TIME_ZONE,
   today: TODAY,
   ...over,
 })
@@ -226,7 +227,7 @@ function workshopCase(role: RoleCase, value: SubcontractOrder, model: WorkshopPa
       dialogProblem: null,
       marks: {},
       pdf: null,
-      timeZone: TIME_ZONE,
+      timeZone: DEFAULT_TIME_ZONE,
       today: TODAY,
       workshop: createElement(WorkshopSection, { model }),
     },

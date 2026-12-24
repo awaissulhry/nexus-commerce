@@ -15,6 +15,7 @@ import { placeLocalesOf } from '../../production/calls/store'
 import { isSaidMistake } from './hurt-calls'
 import { questionOf, runsUnwritten } from './owed'
 import { firstOfItsPress, stillWaits } from './refused-reports'
+import { siteZone } from '../../../core/zones'
 
 /**
  * Who is told about incidents (B-W2b-125; the plan: "an INAIL deadline under 24 hours is never missed"), quiet, each one a
@@ -39,9 +40,9 @@ const reportedSchema = incidentEvents.find((event) => event.type === 'incident.r
 const refusedSchema = floorSyncEvents.find((event) => event.type === 'floor.action_refused')!.payload
 const timerSchema = timerEvents.find((event) => event.type === 'timer.fired')!.payload
 
-/** A deadline in the factory's time zone, as people read it: 04/11/2026 09:00. */
-export const deadlineWords = (at: Date): string =>
-  new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(at).replace(',', '')
+/** A deadline on the clock of the place, as people read it: 04/11/2026 09:00. */
+export const deadlineWords = (at: Date, timeZone: string): string =>
+  new Intl.DateTimeFormat('it-IT', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).format(at).replace(',', '')
 
 async function holdersAt(context: RuleContext, permission: Permission, place: { readonly companyId: string; readonly siteId: string }, except: string | null): Promise<string[]> {
   const people: string[] = []
@@ -55,7 +56,7 @@ async function holdersAt(context: RuleContext, permission: Permission, place: { 
 
 /** A refused report to who reads who was hurt. The site and a time (when it was sent, or by when it is read): never who, and no device (a phone is called as its person). */
 async function refusedDrafts(context: RuleContext, refusedId: string, messageKey: Draft['messageKey'], dueAt: Date | null): Promise<Draft[]> {
-  const row = await context.tx.floorRefusedAction.findUnique({ where: { id: refusedId }, select: { companyId: true, siteId: true, deviceTime: true, serverTime: true, site: { select: { name: true } } } })
+  const row = await context.tx.floorRefusedAction.findUnique({ where: { id: refusedId }, select: { companyId: true, siteId: true, deviceTime: true, serverTime: true, site: { select: { name: true, timezone: true } } } })
   if (!row) return []
   const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, row, null)
   return users.map((userId) => ({
@@ -65,7 +66,7 @@ async function refusedDrafts(context: RuleContext, refusedId: string, messageKey
     companyId: row.companyId,
     anchor: `refused-report:${refusedId}`,
     messageKey,
-    params: { title: deadlineWords(dueAt ?? row.deviceTime ?? row.serverTime), ...(dueAt ? { dueAt: dueAt.toISOString() } : {}) },
+    params: { title: deadlineWords(dueAt ?? row.deviceTime ?? row.serverTime, row.site.timezone), ...(dueAt ? { dueAt: dueAt.toISOString() } : {}) },
     actorId: null,
   }))
 }
@@ -103,6 +104,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
       const filing = await context.tx.inailFiling.findUnique({ where: { id: payload.recordId }, select: { status: true, dueAt: true, incident: { select: { id: true, number: true, companyId: true, siteId: true } } } })
       if (!filing || filing.status !== 'DUE' || filing.dueAt?.getTime() !== timer.dueAt.getTime()) return []
       const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, filing.incident, null)
+      const title = deadlineWords(filing.dueAt!, await siteZone(context.tx, filing.incident.siteId))
       return users.map((userId) => ({
         userId,
         category: 'ALERT' as const,
@@ -110,7 +112,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         companyId: filing.incident.companyId,
         anchor: `inail:${payload.recordId}`,
         messageKey: hours === 0 ? ('notifications.safety.inailLate' as const) : ('notifications.safety.inailDue' as const),
-        params: { title: deadlineWords(filing.dueAt!), dueAt: filing.dueAt!.toISOString(), hoursBefore: hours },
+        params: { title, dueAt: filing.dueAt!.toISOString(), hoursBefore: hours },
         actorId: null,
       }))
     },
@@ -127,6 +129,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
       const incident = await context.tx.incident.findUnique({ where: { id: payload.recordId }, select: { id: true, number: true, companyId: true, siteId: true, occurredAt: true } })
       if (!timer || timer.status !== 'FIRED' || !incident || fatalDueAtOf(incident.occurredAt).getTime() !== timer.dueAt.getTime() || !runsUnwritten(await questionOf(context.tx, incident.id))) return []
       const users = await holdersAt(context, SAFETY_INCIDENTS_PEOPLE, incident, null)
+      const title = deadlineWords(timer.dueAt, await siteZone(context.tx, incident.siteId))
       return users.map((userId) => ({
         userId,
         category: 'ALERT' as const,
@@ -134,7 +137,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         companyId: incident.companyId,
         anchor: `inail-open:${incident.id}`,
         messageKey: hours === 0 ? ('notifications.safety.fatalOpenLate' as const) : ('notifications.safety.fatalOpen' as const),
-        params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString(), hoursBefore: hours },
+        params: { title, dueAt: timer.dueAt.toISOString(), hoursBefore: hours },
         actorId: null,
       }))
     },
@@ -153,6 +156,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
       if (!call) return []
       const place = { companyId: call.station.companyId, siteId: call.siteId }
       const users = await holdersAt(context, SAFETY_INCIDENTS_MANAGE, place, null)
+      const title = deadlineWords(timer.dueAt, await siteZone(context.tx, call.siteId))
       // The place in the language of each one who is told (production/calls/place-words); a call said to be a mistake asks that first.
       const placeOf = await placeForUsers(context.tx, call.standsElsewhere ? call.place : null, place.companyId, (await placeLocalesOf(context.tx, [place.companyId]))(place.companyId), users)
       const mistake = await isSaidMistake(context.tx, payload.recordId)
@@ -164,7 +168,7 @@ export const INCIDENT_RULES: readonly FanOutRule[] = Object.freeze([
         companyId: place.companyId,
         anchor: `hurt-call:${payload.recordId}`,
         messageKey: mistake ? (payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallMistakeLate' as const) : ('notifications.safety.hurtCallMistake' as const)) : payload.timerKey === HURT_TIMER_KIND ? ('notifications.safety.hurtCallLate' as const) : ('notifications.safety.hurtCallReport' as const),
-        params: { title: deadlineWords(timer.dueAt), dueAt: timer.dueAt.toISOString() },
+        params: { title, dueAt: timer.dueAt.toISOString() },
         actorId: null,
       }))
     },

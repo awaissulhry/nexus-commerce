@@ -71,6 +71,7 @@
     "reading": "Reading the label of this size…"
   },
   "printer": {
+    "asPdf": "Your labels come as a PDF: print it here.",
     "one": "Prints on {printer}.",
     "pick": "Which label printer?",
     "none": "This site has no label printer. Tell the office.",

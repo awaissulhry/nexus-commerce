@@ -3,7 +3,7 @@ import { partnerSentence, topicOfNotice } from '../../portal/notifications/messa
 import { frequencyOf } from '../../portal/notifications/topics'
 import { garmentToldAs } from './told'
 
-const said = (recordLabel: string, params: object, locale: 'en' | 'it' = 'en') => partnerSentence({ messageKey: 'portal.repair.sent_back', recordLabel, params }, locale, 'Seed A')
+const said = (recordLabel: string, params: object, locale: 'en' | 'it' = 'en') => partnerSentence({ messageKey: 'portal.repair.sent_back', recordLabel, params }, locale, 'Seed A', 'Europe/Rome')
 
 describe('a garment that goes back to its customer', () => {
   it('named as they name it: the style, their own number of the return; never a number of ours', () => {

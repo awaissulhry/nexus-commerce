@@ -12,11 +12,12 @@ import { calcBody, cpmAbilitiesOf, cpmProblem, cpmReadProblem, cpmTouched, month
 import { archiveOverheadRule, createOverheadRule, updateOverheadRule } from './api'
 import { ohrProblem, ruleBody, ruleEditBody } from './model'
 import { CalculatorCard, type CalcDialog, type CalculatorModel } from './view/CalculatorCard'
+import { SERVER_DAY_ZONE } from '../../../../../lib/i18n/clock'
 
 type Read<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
 
 /** Today in the site's zone (Europe/Rome), YYYY-MM-DD: an applied rate starts today or later. */
-const siteToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const siteToday = (): string => new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
 /**
  * Finance › Settings › Costing › cost per minute and overhead (B-W2b-430), the container Finance settings slots for the company

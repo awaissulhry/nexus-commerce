@@ -59,7 +59,7 @@ const PAGES: Readonly<Record<string, () => Promise<ComponentType>>> = {
 }
 
 const ok = <T,>(value: T): Read<T> => ({ state: 'ok', value })
-const BARE: OverviewFacts = { companies: ok([company]), setup: ok(EMPTY_SETUP), identities: ok([]), devices: ok([]), printers: ok([]), privacy: ok([{ company: { id: company.id, name: company.legalName }, duties: ['portalTerms', 'workerNotice', 'dpia'].map((key) => ({ key, done: false })) }]), accounts: ok([]), workers: ok([]), phones: ok({ switchedOn: true, line: NO_PHONES }) }
+const BARE: OverviewFacts = { companies: ok([company]), setup: ok(EMPTY_SETUP), identities: ok([]), devices: ok([]), printers: ok([]), printing: ok(true), privacy: ok([{ company: { id: company.id, name: company.legalName }, duties: ['portalTerms', 'workerNotice', 'dpia'].map((key) => ({ key, done: false })) }]), accounts: ok([]), workers: ok([]), phones: ok({ switchedOn: true, line: NO_PHONES }) }
 /** Every window the list opens for a factory that has nothing, or no company yet, or a company without a site. */
 const doors = [
   ...new Set(
@@ -91,7 +91,7 @@ describe('the windows of "Get the factory ready"', () => {
         "/production/settings?site=0190f0e2-2222-7000-8000-000000000001",
         "/products/styles?new=1",
         "/sales/customers?new=1",
-        "/sales/price-lists?new=1",
+        "/sales/price-lists?new=1&kind=BASE",
       ]
     `)
     for (const href of doors) expect(Object.keys(PAGES), href).toContain(href.slice(PREFIX.length).split(/[?#]/)[0])

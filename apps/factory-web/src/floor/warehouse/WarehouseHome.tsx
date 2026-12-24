@@ -17,6 +17,7 @@ import { givePath, worksToHold } from './model'
 import { WAREHOUSE_EVERY_MS, WAREHOUSE_PAUSE_MS, warehouseReadsAgainOn } from './live'
 import { WAREHOUSE_NS } from './view/parts'
 import { WarehouseHomeView, type WarehouseHomeAction, type WarehouseHomeState } from './view/WarehouseHomeView'
+import { heldByNotice } from '../model'
 
 /** A work held ready is read again after this long, so what stands on the phone is never of the morning. */
 const HELD_FRESH_MS = 5 * 60_000
@@ -140,5 +141,5 @@ export function WarehouseHome() {
         return void read()
     }
   }
-  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, askFailed, online, scanHeld: me.notice.blocksScans }} onAction={onAction} onFrame={onFrame} />
+  return <WarehouseHomeView model={{ frame: { ...frame, title: t('todo') }, state, home, all, asks: head.warehouseAsks, askFailed, online, scanHeld: heldByNotice(me.notice) }} onAction={onAction} onFrame={onFrame} />
 }

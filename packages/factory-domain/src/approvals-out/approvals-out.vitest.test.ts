@@ -12,7 +12,7 @@ import { grantProblem, OVERRIDE_TASK_KIND, overridePlan, REVERSE_EFFECTS, revers
 import { APPROVAL_TASK_KINDS } from '../approvals/rules'
 import { decidedForPartyWords, decideForChecks, decideForPartyProblems, mayDecideForParty, mayReverse, NEVER_DECIDED_KINDS, OVERRIDE_LIMITS, OWN_WORD, OWN_WORD_KINDS, reversedWords, reverseProblems } from './rules' // owr-ov-a39a48: + decideForChecks, NEVER_DECIDED_KINDS, OWN_WORD
 // B-PR-30a / B-PR-30b
-import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, withReversalWords } from './rules'
+import { decidedForPartyPageWords, decideForRefusal, OVERRIDE_REFUSALS, reverseRefusal, answeredWords, withReversalWords } from './rules'
 import { ANSWER_NOT_ON_RECORD_WORDS, overrideChanges, overrideGrantProblem, overrideOrderOf } from '../production-brand/override'
 // owb-b8
 import type { Actor } from '../core/permissions'
@@ -96,22 +96,22 @@ describe('approval requests to partners (B-W2b-184)', () => {
 
   it('say what was decided and what comes next, in the reader\'s language', () => {
     const at = new Date('2026-11-03T09:42:00.000Z')
-    expect(decidedWords('PROOF', 'APPROVED', 'Anna Rossi', at, 'en')).toBe('Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting.')
-    expect(decidedWords('REVISED_ORDER', 'REFUSED', 'Anna Rossi', at, 'it')).toMatch(/^Rifiutato — firmato da Anna Rossi alle 10:42/)
-    expect(decidedWords('SAMPLE', 'OPEN', null, null, 'en')).toBe('Waiting for the answer')
+    expect(decidedWords('PROOF', 'APPROVED', 'Anna Rossi', at, 'en', 'Europe/Rome')).toBe('Approved — signed by Anna Rossi at 10:42 on 3 Nov. We can go ahead with cutting.')
+    expect(decidedWords('REVISED_ORDER', 'REFUSED', 'Anna Rossi', at, 'it', 'Europe/Rome')).toMatch(/^Rifiutato — firmato da Anna Rossi alle 10:42/)
+    expect(decidedWords('SAMPLE', 'OPEN', null, null, 'en', 'Europe/Rome')).toBe('Waiting for the answer')
   })
 
   it('write the mails without money: the request with its link, the receipt with the answer, the office list of links', () => {
-    const request = requestMail('it', { companyName: 'Seed A', kind: 'PROOF', label: 'SO-1 · line 1', question: 'Controllate la grafica.', dueAt: new Date(NOW.getTime() + 5 * DAY) }, 'https://app.example/l#token=x')
+    const request = requestMail('it', { timeZone: 'Europe/Rome', companyName: 'Seed A', kind: 'PROOF', label: 'SO-1 · line 1', question: 'Controllate la grafica.', dueAt: new Date(NOW.getTime() + 5 * DAY) }, 'https://app.example/l#token=x')
     expect(request.subject).toBe('Da approvare: bozza del design — SO-1 · line 1 — Seed A')
     expect(request.body).toContain('https://app.example/l#token=x')
     // The customer's own order: a name in the subject, inside a sentence with a small letter.
-    const own = { companyName: 'Seed A', kind: 'PROOF' as const, question: '?', dueAt: NOW }
+    const own = { timeZone: 'Europe/Rome', companyName: 'Seed A', kind: 'PROOF' as const, question: '?', dueAt: NOW }
     const it_ = requestMail('it', { ...own, label: 'Il vostro ordine 15' }, 'https://app.example/l')
     expect(it_.subject).toBe('Da approvare: bozza del design — Il vostro ordine 15 — Seed A')
     expect(it_.body).toContain('vi chiede di approvare: bozza del design, il vostro ordine 15.')
     expect(requestMail('en', { ...own, label: 'Your order 15' }, 'https://app.example/l').body).toContain(', your order 15.')
-    const receipt = receiptMail('en', { companyName: 'Seed A', kind: 'SAMPLE', label: 'AX-100', status: 'APPROVED_WITH_CHANGES', typedName: 'Anna Rossi', answeredAt: NOW, answer: 'Darker thread.' })
+    const receipt = receiptMail('en', { timeZone: 'Europe/Rome', companyName: 'Seed A', kind: 'SAMPLE', label: 'AX-100', status: 'APPROVED_WITH_CHANGES', typedName: 'Anna Rossi', answeredAt: NOW, answer: 'Darker thread.' })
     expect(receipt.body).toContain('Your words: Darker thread.')
     expect(officeApprovalsMail('en', [{ label: 'Q-1', url: 'https://x/1' }], 0).subject).toBe('An approval waits for your yes: Q-1')
     expect(officeApprovalsMail('it', [{ label: 'Q-1', url: 'https://x/1' }], 3).body).toContain("altre 3 nell'app")
@@ -239,8 +239,10 @@ describe('B-PR-24: the new kinds, deciding for a customer and putting its answer
     expect(reverseVerdict(facts({ kind: 'REPROMISE', recordType: REPROMISE_RECORD, sampleKind: null, passedGate: false, cut: { day: '2026-10-12', leather: true } }))).toMatchObject({ possible: true, effects: ['ASK_AGAIN'] })
     expect(reverseVerdict(facts({ kind: 'COUNTER_OFFER', recordType: COUNTER_OFFER_RECORD, sampleKind: null, passedGate: false, applied: true }))).toMatchObject({ possible: false, code: 'APPLIED' })
     expect(reverseVerdict(facts({ kind: 'COUNTER_OFFER', recordType: COUNTER_OFFER_RECORD, sampleKind: null, passedGate: false, applied: false }))).toMatchObject({ possible: true, effects: ['MARK_ONLY'] })
+    // The design of an order is asked again; a product's own artwork is only marked.
+    for (const recordType of ['SalesOrder', 'PortalOrderRequest', 'SalesOrderLine']) expect(reverseVerdict(facts({ kind: 'ARTWORK', recordType, sampleKind: null, passedGate: false })), recordType).toMatchObject({ possible: true, effects: ['DESIGN_ASK_AGAIN'], words: { en: 'The answer counts no more: the design is asked again.' } })
     expect(reverseVerdict(facts({ kind: 'ARTWORK', recordType: 'Style', sampleKind: null, passedGate: false }))).toMatchObject({ possible: true, effects: ['MARK_ONLY'] })
-    expect(REVERSE_EFFECTS).toHaveLength(5)
+    expect(REVERSE_EFFECTS).toHaveLength(6)
   })
 
   it('declares decided_for_party and reversed: ids, kinds and the decision only — never the reason, the typed name or a person', () => {
@@ -291,6 +293,11 @@ describe('decide for the party and put its answer back (B-PR-30a, B-PR-30b)', ()
     expect(decidedForPartyPageWords('SAMPLE', 'OPEN', 'x', 'en')).toBe('Waiting for the answer')
     expect(en).not.toMatch(/signed by/)
     expect(withReversalWords(en, null, 'en')).toBe(en)
+    // Of an answer that was put back, only what was signed is left: never "We go ahead".
+    const signed = decidedWords('ARTWORK', 'APPROVED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'en', 'Europe/Rome')
+    expect(signed).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. We go ahead with what you approved.')
+    expect(withReversalWords(answeredWords(signed, 'ARTWORK', 'APPROVED', 'en'), 'Wrong photos sent.', 'en')).toBe('Approved — signed by Made-up Buyer at 10:42 on 3 Nov. Put back by us: Wrong photos sent.')
+    expect(answeredWords(decidedWords('SAMPLE', 'REFUSED', 'Made-up Buyer', new Date('2026-11-03T09:42:00Z'), 'it', 'Europe/Rome'), 'SAMPLE', 'REFUSED', 'it')).toBe('Rifiutato — firmato da Made-up Buyer alle 10:42 del 3 nov.')
     expect(withReversalWords('Approved.', 'Wrong photos sent.', 'en')).toBe('Approved. Put back by us: Wrong photos sent.')
     expect(withReversalWords('Approvato.', 'Foto sbagliate.', 'it')).toBe('Approvato. Revocato da noi: Foto sbagliate.')
   })

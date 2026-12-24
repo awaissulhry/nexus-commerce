@@ -4,6 +4,7 @@ import { money } from '../../money/marked'
 import { UOMS } from '../../product/units/units'
 import { DOCUMENT_TYPES, ENTRY_EVENTS, type EntryEvent } from '../ledger/contracts'
 import type { EntryDraft } from '../ledger/entries'
+import { withUnit } from '../../product/units/words'
 
 /**
  * B-W2b-F46 — costs that arrived after a work order's close, pure. The close freezes the actual: the database takes no cost
@@ -52,7 +53,7 @@ export function afterCloseLineWords(line: {
   readonly day: string
 }): string {
   const amountless = (value: string) => value.replace(/^-/, '')
-  const what = line.minutes !== null && line.event === 'LABOUR' ? `${amountless(line.minutes)} standard minutes` : line.item && line.quantity !== null ? `${amountless(line.quantity)} ${line.item.baseUom} of ${line.item.code}` : line.item ? line.item.code : null
+  const what = line.minutes !== null && line.event === 'LABOUR' ? `${amountless(line.minutes)} standard minutes` : line.item && line.quantity !== null ? `${withUnit(amountless(line.quantity), line.item.baseUom, 'en')} of ${line.item.code}` : line.item ? line.item.code : null
   return `${AFTER_CLOSE_EVENT_WORDS[line.event]}${line.label ? ` (${line.label})` : ''}${what ? `: ${what}` : ''}, on ${line.day}.`
 }
 

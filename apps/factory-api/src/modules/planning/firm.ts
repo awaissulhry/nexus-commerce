@@ -18,6 +18,7 @@ import type { LineView } from './contract'
 import { dayOf, ITEM_COLUMNS, unitsOf } from './store'
 import { lineViewOf, quantityOf, readLineContext, REQUIREMENT_COLUMNS } from './views'
 import { dropMaterialMemo } from '../production/dispatch/material-memo'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Firm planned orders (B-W2a-22; PLN-075; design planning.mrp "firm and convert"): a planner fixes what a line of the
@@ -82,7 +83,7 @@ export async function firmLine(caller: CommandCaller, requirementId: string, bod
       try {
         base = toBase(body.quantity, line.suggestedUom, units, { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }).toFixed(QUANTITY_SCALE)
       } catch {
-        throw new ConflictError(`The material no longer converts ${line.suggestedUom} to its base unit; run the plan again.`)
+        throw new ConflictError(`The material no longer converts ${unitShort(line.suggestedUom, 'en')} to its base unit; run the plan again.`)
       }
       if (!new Dec(base).gt(0)) throw new ValidationError('The quantity is too small to keep.', [{ path: 'body/quantity', message: 'Give a larger quantity.' }])
       const supplierId = line.action === 'BUY' ? (body.supplierId ?? line.firmSupplierId ?? line.supplierId) : null

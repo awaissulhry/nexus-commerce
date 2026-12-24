@@ -103,6 +103,18 @@ describe('suggestions with how sure and why', () => {
     expect(suggest(line(-100, { counterpartyName: 'Test Leather Supplier' }), facts())).toEqual([])
   })
 
+  it('money out for several invoices of one supplier: the sum of all, or of what goes out once their credit notes are off', () => {
+    const text = { referenceText: 'Pagamento fatture 2026/0412 e 2026/0431', counterpartyIban: 'IT97X0000000000000000370101' }
+    const two = facts({ supplierInvoices: [{ id: 'SI1', partyId: 'S1', number: '2026/0412', currency: 'EUR', due: 56913, transfer: 51913 }, { id: 'SI2', partyId: 'S1', number: '2026/0431', currency: 'EUR', due: 12000 }] })
+    for (const amount of [68913, 63913]) expect(suggest(line(-amount, text), two)[0]).toMatchObject({ supplierInvoiceId: 'SI1', moreSupplierInvoiceIds: ['SI2'], confidence: 'HIGH', reasons: ['AMOUNT_EQUAL', 'NUMBER_IN_REFERENCE', 'IBAN_KNOWN'] })
+    // Another sum is never sure; one invoice of its own less its credit note is.
+    expect(suggest(line(-60000, text), two)[0]!.confidence).not.toBe('HIGH')
+    expect(suggest(line(-51913, { ...text, referenceText: 'Fattura 2026/0412' }), two)[0]).toMatchObject({ supplierInvoiceId: 'SI1', moreSupplierInvoiceIds: [], confidence: 'HIGH' })
+    // Two suppliers are never one transfer.
+    const apart = facts({ supplierInvoices: [{ id: 'SI1', partyId: 'S1', number: '2026/0412', currency: 'EUR', due: 56913 }, { id: 'SI2', partyId: 'P2', number: '2026/0431', currency: 'EUR', due: 12000 }] })
+    expect(suggest(line(-68913, text), apart).every((entry) => entry.moreSupplierInvoiceIds.length === 0)).toBe(true)
+  })
+
   it('confidence from the reasons, and a person’s choice says what the matcher sees in it', () => {
     expect(confidenceOf(['AMOUNT_EQUAL'])).toBe('MEDIUM')
     expect(confidenceOf(['NAME_MATCHES'])).toBe('LOW')

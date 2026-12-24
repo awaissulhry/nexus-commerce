@@ -356,7 +356,7 @@ describe('material availability (A1 §2.5: available, or a planner override with
     expect(check.problems).toEqual([
       {
         path: `materials/${id(401)}/${id(601)}`,
-        message: 'LEA BLK: 100.8 FT2 needed, 51.8 usable on hand and 0 promised to other released work orders, so 49 FT2 short. On hand but not usable: 53.2 FT2 no chromium VI test result yet.',
+        message: 'LEA BLK: 100.8 ft² needed, 51.8 usable on hand and 0 promised to other released work orders, so 49 ft² short. On hand but not usable: 53.2 ft² no chromium VI test result yet.',
       },
     ])
     expect(materialCheck(lines, { reason: '  ' }).state).toBe('BLOCKED')

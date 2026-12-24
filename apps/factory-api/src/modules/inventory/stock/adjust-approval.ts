@@ -145,8 +145,8 @@ const TASK_SELECT = {
   preview: true,
 } as const
 
-/** "10:42", the time of day in Rome (the office's clock). */
-const ROME_TIME = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+/** "10:42", the time of day on the office's clock (the company's). */
+const timeWords = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at)
 const STATUS_WORDS: Readonly<Record<Exclude<WaitingAdjustmentView['status'], 'PENDING'>, { en: string; it: string }>> = {
   APPROVED: { en: 'Approved and posted', it: 'Approvata e registrata' },
   REJECTED: { en: 'Rejected', it: 'Respinta' },
@@ -165,7 +165,7 @@ async function viewsOf(db: Reader, taskIds: readonly string[]): Promise<WaitingA
   const all = [...stored.values()]
   const ids = (pick: (entry: (typeof all)[number]) => string | null) => [...new Set(all.flatMap((entry) => (pick(entry) ? [pick(entry)!] : [])))]
   const [sites, items, colours, lots, hides, locations, roles, users] = [
-    await db.site.findMany({ where: { id: { in: ids((entry) => entry.pending.adjustment.siteId) } }, select: { id: true, code: true, name: true, company: { select: { currency: true } } } }),
+    await db.site.findMany({ where: { id: { in: ids((entry) => entry.pending.adjustment.siteId) } }, select: { id: true, code: true, name: true, company: { select: { currency: true, timezone: true } } } }),
     await db.item.findMany({ where: { id: { in: ids((entry) => entry.pending.adjustment.itemId) } }, select: { id: true, code: true, name: true, baseUom: true } }),
     await db.itemColour.findMany({ where: { id: { in: ids((entry) => entry.pending.adjustment.itemColourId) } }, select: { id: true, code: true, name: true } }),
     await db.lot.findMany({ where: { id: { in: ids((entry) => entry.pending.adjustment.lotId) } }, select: { id: true, code: true } }),
@@ -191,7 +191,7 @@ async function viewsOf(db: Reader, taskIds: readonly string[]): Promise<WaitingA
     const colour = adjustment.itemColourId ? colourOf.get(adjustment.itemColourId) : undefined
     const lot = adjustment.lotId ? lotOf.get(adjustment.lotId) : undefined
     const hide = adjustment.hideId ? hideOf.get(adjustment.hideId) : undefined
-    const since = ROME_TIME.format(task.requestedAt)
+    const since = timeWords(task.requestedAt, site.company.timezone)
     const who = approverName ?? (task.approverRoleId ? 'a role' : 'a person')
     return [
       {

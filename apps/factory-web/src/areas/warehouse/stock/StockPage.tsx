@@ -12,7 +12,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { downloadText, useCoalesced, useLive } from '../../_shared/buying/hooks'
 import { pickerReasons, type PickerReason } from '../../_shared/reasons/api'
 import { ledgerCounts, listLots, stockAsOf, stockOverview, type LotCounts, type ReservedKey } from '../../_shared/stock/api'
-import { csvOf, readProblem, stockCan, TIME_ZONE } from '../../_shared/stock/model'
+import { csvOf, readProblem, stockCan } from '../../_shared/stock/model'
 import { StockMessages } from '../../_shared/stock/parts'
 import { stayLong } from '../../_shared/stay-long'
 import { useAdjust } from './adjust/useAdjust'
@@ -29,6 +29,7 @@ import { listPlaces, type PlaceView } from '../locations/depth/api'
 import { lowStock, postMove, whyFigure, type LowRow, type MoveInput, type WaitingAdjustment } from './depth/api'
 import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProblemOf, moveTargets, placesById, whyKeyOf, type MoveActions, type MoveDialogModel } from './depth/model'
 import { wallOf } from './daily/model'
+import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/warehouse/stock` (SCR-060): the site, the view, the tile and the search in the address (`?site=&view=
@@ -219,7 +220,7 @@ function StockContainer() {
       void load()
     },
     // B-W2b-327: the warehouse rules' approval banner and the posting day; above the value it waits for a yes.
-    { companyId: session.company?.id ?? null, approvers: session.permissions.includes('approvals.view'), today: wallOf(Date.now(), TIME_ZONE).day, onWaiting: setWaiting },
+    { companyId: session.company?.id ?? null, approvers: session.permissions.includes('approvals.view'), today: wallOf(Date.now(), SERVER_DAY_ZONE).day, onWaiting: setWaiting },
   )
   const hold = useHold(api, () => void load())
 
@@ -377,7 +378,7 @@ function StockContainer() {
     live,
     updates,
     dismissed,
-    timeZone: TIME_ZONE,
+    timeZone: pageTimeZone(),
     notice,
     adjust: adjust.model,
     daily,
@@ -420,7 +421,7 @@ function StockContainer() {
         onExport: exportLines,
         onAsOf: setAsOfDialog,
         onAsOfShow: (draft) => {
-          const instant = asOfInstant(draft.day, draft.time, TIME_ZONE)
+          const instant = asOfInstant(draft.day, draft.time, pageTimeZone())
           if (!instant) return
           setAsOfDialog(null)
           go({ asOf: instant })

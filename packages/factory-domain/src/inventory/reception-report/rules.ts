@@ -1,5 +1,6 @@
-import { UNITS, type Uom } from '../../product/units/units'
+import type { Uom } from '../../product/units/units'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The reception report (B-W2b-300; SCM-119 "allocating after receipt needs reservations"; design warehouse.receipts
@@ -160,7 +161,7 @@ export function demandWords(locale: string | null | undefined, demand: { readonl
 export function receptionNoteText(locale: string | null | undefined, facts: { readonly receipt: string; readonly order: string; readonly lines: readonly NoteLine[]; readonly note?: string | null }): string {
   const en = isEnglish(locale)
   const number = (value: string) => new Intl.NumberFormat(en ? 'en-GB' : 'it-IT', { maximumFractionDigits: 4 }).format(Number(value))
-  const amount = (value: string, uom: Uom) => `${number(value)} ${UNITS[uom].symbol}`
+  const amount = (value: string, uom: Uom) => withUnit(number(value), uom, en ? 'en' : 'it')
   const head = en ? `Reception report ${facts.receipt} (${facts.order}):` : `Rapporto di ricevimento ${facts.receipt} (${facts.order}):`
   const rows = facts.lines.map((line) => {
     const serves = line.serves.map((serve) => {

@@ -19,6 +19,7 @@ import { processFiles } from '../../../../platform/files/service'
 import { makeStrippedCopy } from '../../../../platform/files/thumbs/strip-copy'
 import { garmentRefusal, mayOn, resultOf, sees } from '../../fittings/store'
 import { assertMayProfile, chainOf, namesOf, officeOf, profileNotFound, profileOf, PROFILE_RECORD, type ProfileRow, type Reader } from '../store'
+import { companyZone } from '../../../../core/zones'
 
 /**
  * Made-to-measure office photos (B-W2b-371, XF2:01; SAL-286, SAL-297; design rider.photos "Upload (ImageUpload) · Open in Lightbox ·
@@ -233,7 +234,7 @@ async function announce(request: FastifyRequest, context: OfficeContext, target:
     { viaModule: true },
   )
   if (body.deleteOn) {
-    const day = businessDayStart(body.deleteOn)
+    const day = businessDayStart(body.deleteOn, await request.withClient((db) => companyZone(db, target.companyId)))
     await command(request, { name: 'mtmPhotos.dated', idempotencyKey: idempotencyKey ? `${idempotencyKey}:date` : undefined, input: { fileId: answer.file.id, deleteOn: body.deleteOn } }, async ({ tx, audit, emit }) => {
       const { count } = await tx.storedFile.updateMany({ where: { id: answer.file.id, deleteAfter: null }, data: { deleteAfter: day } })
       if (count === 1) {
@@ -336,11 +337,12 @@ async function dateOn(request: FastifyRequest, target: PhotoTarget, fileId: stri
   const row = isUuid(fileId) ? await request.withClient((db) => db.storedFile.findFirst({ where: { id: fileId, recordType: target.recordType, recordId: target.recordId, category: target.category }, select: PHOTO_SELECT })) : null
   if (!row) throw new NotFoundError('Photo not found.')
   const today = businessDate(serverClock.now())
-  const current = row.deleteAfter ? businessDate(row.deleteAfter) : null
+  const zone = await request.withClient((db) => companyZone(db, target.companyId))
+  const current = row.deleteAfter ? businessDate(row.deleteAfter, zone) : null
   const problems = deleteDayProblems({ day: body.deleteOn, today, reason: body.reason, current, deleted: row.status === 'DELETED' })
   if (problems.includes('DELETED')) throw held('DELETED', PHOTO_PROBLEM_WORDS.DELETED)
   if (row.version !== body.version) throw held('STALE', 'This photo changed meanwhile: read it again.')
-  const day = businessDayStart(body.deleteOn)
+  const day = businessDayStart(body.deleteOn, zone)
   // The same day: nothing to write (a repeated click is not a second change).
   if (problems.length === 1 && problems[0] === 'SAME') return { photo: await photoNow(request, target.recordId, fileId) }
   if (problems.length > 0) throw new ValidationError(PHOTO_PROBLEM_WORDS[problems[0]!], problemIssues(problems, UPLOAD_PATHS))

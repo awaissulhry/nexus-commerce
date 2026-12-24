@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import { expectsGoods } from '@nexus/factory-domain/sales/returns/rules'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
@@ -7,6 +7,7 @@ import { defineHandler, type EventHandler } from '../../../platform/outbox/dispa
 import { closeOne, moveDueInCommand, openTaskInCommand, reopenInCommand, tasksOfRecord, type TaskRow } from '../../../platform/portal/tasks/store'
 import { goodsHereAlready } from './goods-here'
 import { RETURN_GOODS_SOURCE, returnGoodsKey } from './send-source'
+import { companyZone, lastMomentOf } from '../../../core/zones'
 
 /**
  * "Send back return #4 (by 30 Oct)": what a return we said yes to asks of its customer, ONE task of the portal's one list. So their Home
@@ -27,16 +28,14 @@ type Client = FactoryClient | CommandTx
 
 export type SendMove = { readonly do: 'open' | 'reopen' | 'move' | 'done' | 'cancel'; readonly dueAt: Date | null }
 
-/** The end of a business day (Europe/Rome), the last millisecond: asked for that day, it is late the next. */
-const endOfDay = (day: Date | null): Date | null => (day ? new Date(businessDayRange(businessDate(day)).end.getTime() - 1) : null)
 const sameTime = (a: Date | null, b: Date | null): boolean => (a?.getTime() ?? null) === (b?.getTime() ?? null)
 
 /** What the task needs to follow the return (pure); null: nothing. */
 export function sendMoveOf(
-  rma: { readonly status: string; readonly goodsDueBy: Date | null; /** At least one piece is still with the customer. */ readonly comesBack: boolean },
+  rma: { readonly status: string; readonly goodsDueBy: Date | null; /** At least one piece is still with the customer. */ readonly comesBack: boolean; /** The clock of the company that asks. */ readonly timeZone: string },
   task: Pick<TaskRow, 'status' | 'dueAt' | 'doneById'> | null,
 ): SendMove | null {
-  const dueAt = endOfDay(rma.goodsDueBy)
+  const dueAt = rma.goodsDueBy ? lastMomentOf(businessDate(rma.goodsDueBy), rma.timeZone) : null
   if (rma.status === 'AUTHORISED' && rma.comesBack) {
     if (!task) return { do: 'open', dueAt }
     if (task.status === 'OPEN') return sameTime(task.dueAt, dueAt) ? null : { do: 'move', dueAt }
@@ -54,7 +53,7 @@ async function factsOf(db: Client, returnId: string) {
   if (!rma) return null
   const lines = await db.returnLine.findMany({ where: { returnId, removedAt: null }, select: { outcomeWanted: true, creditWithoutReturn: true } })
   const [task] = await tasksOfRecord(db, RETURN_RECORD, returnId, { sourceKey: returnGoodsKey(returnId) })
-  return { rma, task: task ?? null, move: sendMoveOf({ status: rma.status, goodsDueBy: rma.goodsDueBy, comesBack: goodsComeBack(lines) && !(await goodsHereAlready(db, [returnId])).has(returnId) }, task ?? null) }
+  return { rma, task: task ?? null, move: sendMoveOf({ timeZone: await companyZone(db, rma.companyId), status: rma.status, goodsDueBy: rma.goodsDueBy, comesBack: goodsComeBack(lines) && !(await goodsHereAlready(db, [returnId])).has(returnId) }, task ?? null) }
 }
 
 /** Keeps the return's task to its facts. What it did, or null. */

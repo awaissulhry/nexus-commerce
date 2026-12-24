@@ -7,7 +7,7 @@ import { LOCALES } from '../../../../../lib/i18n/locales'
 import { CATALOGUE } from '../../../../../lib/i18n/messages'
 import { ORDER_FLOW_NS } from '../flow-words'
 import { SendDesignDoor } from '../view/overview/FlowParts'
-import { bandTagsOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
+import { bandTagsOf, designApprovedOf, designAskOpen, designDueOf, designStateOf, maySendDesign, readsDesignState, designAskBodyOf, designFilesOf, DESIGNS_IN_ONE } from './model'
 
 /**
  * owb-of7 step 2 — "Send the design for approval" on the order (Overview's Where it is now + Changes › Customer's agreement): ONE
@@ -82,12 +82,20 @@ describe('owb-of7 step 2: the button calls approvals-out once with the order id'
     const before = { ...open, pictureBefore: true }
     expect([designStateOf([before]), designAskOpen([before]), designAskOpen([open]), designAskOpen([{ ...open, status: 'APPROVED' }]), designAskOpen([])]).toEqual(['BEFORE', true, true, false, false])
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'BEFORE' })[0]).toMatchObject({ tone: 'warning', key: 'tag.DESIGN_BEFORE' })
-    expect(read('../view/overview/FlowParts.tsx')).toContain("design.state === 'BEFORE' && !design.toOffice ? 'design.again'")
+    expect(read('../view/overview/FlowParts.tsx')).toContain("(design.state === 'BEFORE' || design.state === 'BACK') && !design.toOffice ? 'design.again'")
     expect(bandTagsOf({ life: 'CONFIRMED', design: 'WAITS' })[0]).toMatchObject({ kind: 'DESIGN', key: 'tag.DESIGN_WAITS' })
     expect(read('../view/OrderRecordView.tsx')).toContain('design: model.flow?.design.state ?? null')
     expect(designDueOf('2026-11-28')).toBe('2026-12-05T12:00:00.000Z')
   })
+  it('an answer that the office took back is no yes: the page says so, asks again, and shows no "approved by"', () => {
+    const back = { kind: 'ARTWORK', status: 'APPROVED', createdAt: '2026-11-01T00:00:00Z', answer: { at: '2026-11-02T00:00:00Z', typedName: 'Made-up Buyer' }, reversed: { at: '2026-11-03T00:00:00Z' } }
+    expect([designStateOf([back]), designApprovedOf([back]), designAskOpen([back])]).toEqual(['BACK', null, false])
+    expect([designStateOf([{ ...back, reversed: null }]), designApprovedOf([{ ...back, reversed: null }])?.name]).toEqual(['APPROVED', 'Made-up Buyer'])
+    // A newer question or answer counts.
+    expect(designStateOf([back, { kind: 'ARTWORK', status: 'OPEN', createdAt: '2026-11-04T00:00:00Z' }])).toBe('WAITS')
+    expect(bandTagsOf({ life: 'CONFIRMED', design: 'BACK' })[0]).toMatchObject({ tone: 'warning', key: 'tag.DESIGN_BACK' })
+  })
   it('every new word in English and Italian', () => {
-    for (const locale of LOCALES) for (const key of ['design.send', 'design.look', 'design.busy', 'design.noPicture', 'design.waits', 'design.failed', 'design.question', 'design.state.WAITS', 'design.state.BEFORE', 'design.again', 'tag.DESIGN_BEFORE', 'owr.make.state.BEFORE', 'design.state.APPROVED', 'design.state.CHANGE']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
+    for (const locale of LOCALES) for (const key of ['design.send', 'design.look', 'design.busy', 'design.noPicture', 'design.waits', 'design.failed', 'design.question', 'design.state.WAITS', 'design.state.BEFORE', 'design.state.BACK', 'design.again', 'tag.DESIGN_BEFORE', 'tag.DESIGN_BACK', 'owr.make.state.BEFORE', 'owr.make.state.BACK', 'design.state.APPROVED', 'design.state.CHANGE']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
   })
 })

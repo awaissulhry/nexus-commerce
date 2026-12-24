@@ -54,6 +54,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   reader: office(READ),
   priced: office([...READ, 'money.price' as Permission]),
   manager: office(MANAGE),
+  // Hears that an order waits for money (it may have to wait with its work), and reads no price.
+  starter: office([...READ, 'production.print.start' as Permission]),
   onlyR1: office(MANAGE, [R1]),
   works: office(['workorders.view']),
   products: office(['product.styles.view']),
@@ -261,6 +263,25 @@ describe('the history follows who hears that an order waits for money (office)',
     expect(without.said).not.toContain('1234 euro')
     expect((await get('reader', `/sales/orders/${seeded.order}/log?limit=2`)).json().rows).toHaveLength(2)
     expect((await seen('manager')).ids).toEqual([...ids].reverse())
+    // Who starts the work hears of it by its rows, without what was typed: a sum may stand in it.
+    const starter = await seen('starter')
+    expect(starter.ids).toEqual([...ids].reverse())
+    expect(starter.said).not.toContain('1234 euro')
+    expect((await seen('manager')).said).toContain('1234 euro')
+  })
+
+  it('what was typed about a price or a credit that was passed: the row for everybody, its words only for who reads prices or has the order in hand', async () => {
+    const no = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'orders.priceApprovalNo', after: {}, reason: 'Made-up words: far below our price', at: '2026-12-13T10:00:00.000Z' })
+    const passed = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'production.printAndStart', after: { overridden: { codes: ['CREDIT_HOLD'], reason: 'Made-up words: they pay on Friday' } }, reason: 'Made-up words: they pay on Friday', at: '2026-12-13T10:01:00.000Z' })
+    const other = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'production.printAndStart', after: { overridden: { codes: ['MATERIAL'], reason: 'Made-up words: the thread comes today' } }, reason: 'Made-up words: the thread comes today', at: '2026-12-13T10:02:00.000Z' })
+    await planted([no, passed, other])
+    const ids = [no, passed, other].map((entry) => entry.values[0] as string)
+    const words = async (session: string) => {
+      const rows = (await get(session, `/sales/orders/${seeded.order}/log?limit=100`)).json().rows as Json[]
+      return ids.map((id) => rows.find((row) => row.id === id)!.reason)
+    }
+    expect(await words('reader')).toEqual([null, null, 'Made-up words: the thread comes today'])
+    for (const session of ['priced', 'manager']) expect(await words(session), session).toEqual(['Made-up words: far below our price', 'Made-up words: they pay on Friday', 'Made-up words: the thread comes today'])
   })
 })
 

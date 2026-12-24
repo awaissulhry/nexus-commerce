@@ -211,6 +211,11 @@ describe('the seal of a version (DocumentSeal)', () => {
     const { createdAt: _created, sample: _sample, ...contents } = input
     expect(sealFingerprintText(contents)).toBe(sealFingerprintText({ ...contents }))
     expect(sealFingerprintText({ ...contents, signatures: [] })).not.toBe(sealFingerprintText(contents))
+    // The clock is how its times are written, not what it says: the seal of a company in Lahore says its own hour.
+    expect(sealFingerprintText({ ...contents, timeZone: 'Asia/Karachi' })).toBe(sealFingerprintText(contents))
+    const factsIn = (timeZone?: string) => JSON.stringify(dvrSeal({ ...input, ...(timeZone ? { timeZone } : {}) }).facts)
+    expect(factsIn('Asia/Karachi')).not.toBe(factsIn())
+    expect(factsIn('Europe/Rome')).toBe(factsIn())
   })
 })
 
