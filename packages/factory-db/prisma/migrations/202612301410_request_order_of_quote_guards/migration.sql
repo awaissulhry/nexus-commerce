@@ -4,7 +4,7 @@
 --                                chat, its people and its designer stayed behind. When the customer says yes, the order of that quote is
 --                                named on it: once, by the office or the system, never by the customer, and only an order made from that
 --                                very quote, of the same company and customer. Every other rule word for word as in
---                                …_order_and_price_rules_together_guards; the trigger stays.
+--                                …_company_day_guards (the day of the company); the trigger stays.
 
 CREATE OR REPLACE FUNCTION "factory_portal_order_request_guard"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
@@ -262,7 +262,7 @@ BEGIN
   IF TG_OP = 'UPDATE' AND OLD."status" = 'DRAFT' AND NEW."status" = 'SENT' THEN
     -- OD s.1 (4), (6) (addendum R1): Send needs NOTHING — no line, no pieces (what the order needs is asked at the office's
     -- Confirm). The B-CP-005 count of the lines and of the lines without pieces, and both its raises, are dropped.
-    IF NEW."requestedDate" < "factory_money_rome_day"(NEW."sentAt") THEN
+    IF NEW."requestedDate" < "factory_day_earliest"(NEW."tenantId", NEW."companyId", NULL, NEW."sentAt") THEN
       RAISE EXCEPTION 'portal: order request % asks for % , before the day it is sent', NEW."id", NEW."requestedDate"
         USING ERRCODE = 'check_violation';
     END IF;
