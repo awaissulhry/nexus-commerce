@@ -1,7 +1,7 @@
 /** Outbound v2 order popup (boards O07–O10): header words, state + the one primary, menu, tabs, refusals. */
 import { describe, expect, it } from 'vitest'
 import {
-  orderMenu, orderState, orderTabs, shipByTag, startTab, CANCEL_HELD,
+  cancelReasons, orderMenu, orderState, orderTabs, shipByTag, startTab, CANCEL_HELD,
   type OrderShipment, type OutboundOrder,
 } from './orderModalModel'
 import { refusalBanner } from './refusals'
@@ -55,6 +55,14 @@ describe('More menu', () => {
     expect(orderMenu(order())).toMatchObject({ canHold: false, cancelHeld: null })
     expect(orderMenu(order({ shipments: [parcel({ status: 'ON_HOLD' })] }))).toMatchObject({ canHold: false, canRelease: true })
     expect(orderMenu(order({ shipments: [parcel({ status: 'SHIPPED' })] }))).toMatchObject({ canDeliver: true, cancelHeld: CANCEL_HELD })
+  })
+})
+
+describe('cancel: why', () => {
+  it('asks three reasons, and says where the shop pays for one', () => {
+    expect(cancelReasons('EBAY').map((r) => r.id)).toEqual(['buyer', 'stock', 'address'])
+    expect(cancelReasons('EBAY').find((r) => r.id === 'stock')?.note).toContain('against your shop')
+    expect(cancelReasons('SHOPIFY').every((r) => r.note === null)).toBe(true)
   })
 })
 

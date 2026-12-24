@@ -74,7 +74,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     } as never,
   })).id)
   const statusOf = (id: string) => inside(() => database.client.order.findUnique({ where: { id }, select: { status: true, cancelledAt: true } }))
-  const cancel = (id: string) => app.inject({ method: 'POST', url: `/api/orders/${id}/cancel`, payload: {} })
+  const cancel = (id: string, reason?: string) => app.inject({ method: 'POST', url: `/api/orders/${id}/cancel`, payload: reason ? { reason } : {} })
 
   beforeAll(async () => {
     database = await formulaDatabase()
@@ -120,6 +120,18 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(response.statusCode, response.body).toBe(409)
     expect(response.json().code).toBe('ORDER_CHANGED')
     expect(await statusOf(id)).toEqual({ status: 'SHIPPED', cancelledAt: null })
+  })
+
+  it('an eBay order without a clear reason is refused and nothing changes: "out of stock" is never guessed', async () => {
+    const id = await order({ channel: 'EBAY', channelOrderId: 'TEST-EBAY-WHY-1' })
+    for (const reason of [undefined, 'Cancelled by operator']) {
+      const response = await cancel(id, reason)
+      expect(response.statusCode, response.body).toBe(400)
+      expect(response.json().code).toBe('REASON_NEEDED')
+    }
+    expect(await statusOf(id)).toEqual({ status: 'PROCESSING', cancelledAt: null })
+    expect((await cancel(id, 'The buyer asked to cancel')).statusCode).toBe(200)
+    expect((await statusOf(id))?.status).toBe('CANCELLED')
   })
 
   it('an Amazon NL order is cancelled with the NL marketplace id, not the Italian one', async () => {

@@ -1,4 +1,5 @@
 import { getAmazonSellerId } from '../../lib/amazon-sp-client.js'
+import { EBAY_REASON_NEEDED, mapReasonToEbay } from './ebay-cancel-reason.js'
 import { ebaySend } from '../gateway/ebay.js'
 import { amazonSpClient } from '../../lib/amazon-sp-client.js'
 /**
@@ -45,7 +46,6 @@ export interface ChannelCancelResult {
 // ── Reason mapping per channel. Operator's free-form reason from O.48
 // gets normalized to the channel's expected enum where possible.
 type ChannelReasonAmazon = 'NoInventory' | 'GeneralAdjustment' | 'CustomerExchange' | 'BuyerCanceled' | 'CarrierCreditDecision'
-type ChannelReasonEbay = 'OUT_OF_STOCK_OR_CANNOT_FULFILL' | 'BUYER_CANCEL_OR_ADDRESS_ISSUE' | 'BUYER_ASKED_CANCEL' | 'ORDER_UNPAID'
 
 function mapReasonToAmazon(reason: string | undefined): ChannelReasonAmazon {
   const r = (reason ?? '').toLowerCase()
@@ -54,15 +54,6 @@ function mapReasonToAmazon(reason: string | undefined): ChannelReasonAmazon {
   if (r.includes('carrier')) return 'CarrierCreditDecision'
   if (r.includes('exchange')) return 'CustomerExchange'
   return 'GeneralAdjustment'
-}
-
-function mapReasonToEbay(reason: string | undefined): ChannelReasonEbay {
-  const r = (reason ?? '').toLowerCase()
-  if (r.includes('out of stock') || r.includes('inventory')) return 'OUT_OF_STOCK_OR_CANNOT_FULFILL'
-  if (r.includes('buyer asked') || r.includes('customer asked')) return 'BUYER_ASKED_CANCEL'
-  if (r.includes('address')) return 'BUYER_CANCEL_OR_ADDRESS_ISSUE'
-  if (r.includes('unpaid')) return 'ORDER_UNPAID'
-  return 'OUT_OF_STOCK_OR_CANNOT_FULFILL'
 }
 
 // ── Amazon ─────────────────────────────────────────────────────────────
@@ -165,6 +156,10 @@ export async function cancelOnEbay(
       dryRun: true,
     }
   }
+  const cancellationReason = mapReasonToEbay(reason)
+  if (!cancellationReason) {
+    return { ok: false, channel: 'EBAY', channelOrderId: ebayOrderId, ackRef: null, dryRun: false, error: EBAY_REASON_NEEDED }
+  }
   try {
     const { EbayAuthService } = await import('../ebay-auth.service.js')
     const { recordApiCall } = await import('../outbound-api-call-log.service.js')
@@ -189,7 +184,7 @@ export async function cancelOnEbay(
             'Content-Type': 'application/json',
             'Content-Language': 'en-US',
           },
-          body: JSON.stringify({ cancellationReason: mapReasonToEbay(reason) }),
+          body: JSON.stringify({ cancellationReason }),
         })
         if (res.status === 201) {
           const loc = res.headers.get('location') ?? ''

@@ -100,3 +100,7 @@
 .cuWeight { margin: 0; padding: 12px 16px; }
 .day { margin: 0 0 8px; font-size: var(--nds-font-size-xs-plus); font-weight: 700; color: var(--nds-text-2); }
 section + section > .day { margin-top: 16px; }
+
+/* Cancel: why. */
+.reasons { display: flex; flex-direction: column; gap: var(--nds-space-8); margin-bottom: var(--nds-space-16); }
+.reasonsHead { margin: 0; font-weight: var(--nds-font-weight-medium); color: var(--nds-text); }

@@ -129,6 +129,20 @@ export function orderMenu(o: OutboundOrder): OrderMenu {
   }
 }
 
+/** Why an order is cancelled: `words` is what the server and the channel read, `title` and `note` what the person reads. */
+export interface CancelReason { id: string; words: string; title: string; note: string | null }
+
+export function cancelReasons(channel: string): CancelReason[] {
+  const counted = channel === 'EBAY' ? 'eBay counts this against your shop.'
+    : channel === 'AMAZON' ? 'Amazon counts this in your cancellation rate.'
+      : null
+  return [
+    { id: 'buyer', words: 'The buyer asked to cancel', title: 'The buyer asked for it', note: null },
+    { id: 'stock', words: 'Out of stock', title: 'It is out of stock, or we cannot send it', note: counted },
+    { id: 'address', words: 'Wrong address', title: 'The address is wrong', note: null },
+  ]
+}
+
 export type OrderTabId = 'overview' | 'parcels' | 'customs' | 'activity'
 export const ORDER_TAB_IDS: readonly OrderTabId[] = ['overview', 'parcels', 'customs', 'activity']
 

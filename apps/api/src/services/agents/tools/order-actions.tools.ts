@@ -8,6 +8,7 @@
 
 import { z } from 'zod'
 import { FEATURES as F } from '@nexus/shared/permissions'
+import { EBAY_REASON_NEEDED, mapReasonToEbay } from '../../order-cancellation/ebay-cancel-reason.js'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
@@ -28,7 +29,7 @@ const TOO_FAR = ['SHIPPED', 'DELIVERED', 'PARTIALLY_SHIPPED', 'RETURNED', 'REFUN
 
 const cancelInput = z.object({
   orderId: z.string().trim().min(1).max(64).describe('Nexus order id (from order-search)'),
-  reason: z.string().trim().min(3).max(300).describe('why it is cancelled: kept in the audit log and sent to the channel where it takes one'),
+  reason: z.string().trim().min(3).max(300).describe('why it is cancelled: kept in the audit log and sent to the channel where it takes one. For an eBay order say which it is: the buyer asked for it, out of stock (eBay counts that against the shop), or a wrong address'),
 })
 type CancelArgs = z.infer<typeof cancelInput>
 
@@ -47,6 +48,9 @@ async function previewCancel(a: CancelArgs): Promise<ToolResult> {
   if (order.status === 'CANCELLED') return { ok: false, error: `${which} is already cancelled. Nothing was queued.` }
   if (TOO_FAR.includes(order.status)) return { ok: false, error: `${which} is ${order.status}: it is not cancelled (a shipped order is returned instead). Nothing was queued.` }
   if (await amazonFulfilledRefusal(prisma, order)) return { ok: false, error: `${which}: Amazon ships it (FBA or Multi-Channel Fulfilment); cancel it in Seller Central or on its MCF request. Nothing was queued.` }
+  if (order.channel === 'EBAY') {
+    if (!mapReasonToEbay(a.reason)) return { ok: false, error: `${which}: ${EBAY_REASON_NEEDED}` }
+  }
   if (order.channel === 'AMAZON') {
     const { amazonMarketplaceIdFor } = await import('../../reviews/amazon-solicitations.service.js')
     if (!amazonMarketplaceIdFor(order.marketplace)) return { ok: false, error: `${which}: Nexus does not know the Amazon marketplace id of market "${order.marketplace ?? 'none'}"; cancel it in Seller Central. Nothing was queued.` }

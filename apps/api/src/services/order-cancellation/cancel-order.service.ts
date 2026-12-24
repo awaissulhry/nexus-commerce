@@ -11,6 +11,7 @@
  * refunds the buyer. It runs in the caller's business.
  */
 
+import { EBAY_REASON_NEEDED, mapReasonToEbay } from './ebay-cancel-reason.js'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { resolveConnection } from '../connection-resolver.service.js'
@@ -66,6 +67,11 @@ export async function cancelOrder(id: string, reasonText: string | undefined, lo
       error: 'Amazon ships this order (FBA or Multi-Channel Fulfilment): cancel it in Seller Central or on its MCF request. Nothing was cancelled.',
       code: amazonShips.code,
     })
+  }
+
+  // 2026-12-24 — eBay counts a cancel for "out of stock" against the shop, so the reason is asked, never guessed.
+  if (existing.channel === 'EBAY' && existing.channelOrderId) {
+    if (!mapReasonToEbay(reasonText)) return reply.status(400).send({ error: EBAY_REASON_NEEDED, code: 'REASON_NEEDED' })
   }
 
   // 07 O1 — the Amazon marketplace id comes from the order's own market. The old six-market map sent every

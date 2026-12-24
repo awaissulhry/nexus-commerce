@@ -24,11 +24,11 @@ import { Banner, Menu, Modal, useNarrow, type MenuItemDef } from '@/design-syste
 import { DueCell } from '@/design-system/components/DueCell'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
-import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, RadioCard, Skeleton, Tag } from '@/design-system/primitives'
 import { fromRowWords, orderListRow, useOrderList } from '../_lib/orderList'
 import { CHANNEL_LABEL } from '../_lib/outboundWords'
 import { answerWords, readFailedTitle } from '../../_lib/readErrorWords'
-import { liveParcels, orderMenu, orderTabs, startTab, type OrderTabId } from './orderModalModel'
+import { cancelReasons, liveParcels, orderMenu, orderTabs, startTab, type OrderTabId } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
 import { ParcelsTab, PriceChangedModal, sendKeyed, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
 import { OverviewTab } from './OverviewTab'
@@ -92,6 +92,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [askCancel, setAskCancel] = useState(false)
+  const [why, setWhy] = useState<string | null>(null)
   const [askAnyway, setAskAnyway] = useState<'create_anyway' | 'ship_what_we_have' | null>(null)
   const [editAddress, setEditAddress] = useState(0)
   const abort = useRef<AbortController | null>(null)
@@ -184,7 +185,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   })
   const cancel = () => run(async () => {
     setAskCancel(false)
-    const r = await post(`/orders/${encodeURIComponent(orderId)}/cancel`, {})
+    const r = await post(`/orders/${encodeURIComponent(orderId)}/cancel`, { reason: cancelReasons(data?.channel ?? '').find((c) => c.id === why)?.words })
     if (!r.ok) return refused(r.status, r.body)
     emitInvalidation({ type: 'shipment.deleted', meta: { orderId } })
     onClose()
@@ -274,7 +275,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     menuItems.push({ id: 'sep', separator: true })
     menuItems.push(menu?.cancelHeld
       ? { id: 'cancel', label: 'Cancel the order…', disabled: true, description: menu.cancelHeld }
-      : { id: 'cancel', label: 'Cancel the order…', tone: 'danger', onSelect: () => setAskCancel(true) })
+      : { id: 'cancel', label: 'Cancel the order…', tone: 'danger', onSelect: () => { setWhy(null); setAskCancel(true) } })
   }
   const packSlipHeld = !data ? 'Reading the order…' : parcels.length ? null : 'No parcel yet: create a shipment first'
   const actions = (
@@ -390,8 +391,14 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
           subtitle={`Nexus cancels it now; ${channelName} is told only when its cancel switch is on.`}
           footer={<>
             <Button data-autofocus onClick={() => setAskCancel(false)}>Keep the order</Button>
-            <Button variant="danger" heldReason={busy ? 'Working…' : null} onClick={() => void cancel()}>Cancel the order</Button>
+            <Button variant="danger" heldReason={busy ? 'Working…' : !why ? 'Choose why first' : null} onClick={() => void cancel()}>Cancel the order</Button>
           </>}>
+          <div className={styles.reasons} role="radiogroup" aria-label="Why do you cancel it?">
+            <p className={styles.reasonsHead}>Why do you cancel it?</p>
+            {cancelReasons(data.channel).map((c) => (
+              <RadioCard key={c.id} name="cancel-why" checked={why === c.id} selected={why === c.id} onChange={() => setWhy(c.id)} title={c.title} description={c.note ?? undefined} />
+            ))}
+          </div>
           <ul className="nds-grid-confirm-list">
             <li>Its parcels are voided and cancelled, and the held stock goes back</li>
             <li>Switch on: {channelName} cancels the order and refunds the buyer. Switch off: cancel it on {channelName} yourself</li>
