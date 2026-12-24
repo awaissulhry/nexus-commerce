@@ -18,7 +18,7 @@ import { RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
 import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, keptStep, type Kept } from './kept-state'
 import { saidOf } from './tie-state'
-import { companyDay } from '../../../core/zones'
+import { companyDay, companyZones } from '../../../core/zones'
 
 /**
  * Broken goods and the invoice that asks for all of them. The invoice of an order names the claims of the same order for a credit that the
@@ -56,7 +56,6 @@ const CLAIM_COLUMNS = {
   status: true,
   sentAt: true,
   companyId: true,
-  company: { select: { timezone: true } },
   siteId: true,
   partyId: true,
   currency: true,
@@ -68,12 +67,23 @@ const CLAIM_COLUMNS = {
 } as const
 
 type ClaimFacts = Awaited<ReturnType<typeof readClaims>>[number]
-const readClaims = (db: Reader, where: { readonly partyIds: readonly string[]; readonly companyIds: readonly string[]; readonly closedToo?: boolean }) =>
-  db.supplierClaim.findMany({
-    where: { partyId: { in: [...where.partyIds] }, companyId: { in: [...where.companyIds] }, remedy: 'CREDIT', status: { in: where.closedToo ? ['SENT', 'ACCEPTED', 'CLOSED'] : ['SENT', 'ACCEPTED'] }, creditNotes: { none: { status: { not: 'VOIDED' } } } },
-    select: CLAIM_COLUMNS,
-    orderBy: [{ sentAt: 'asc' }, { number: 'asc' }],
-  })
+/** With the day we asked for it, on its company's clock: a credit note of a day before is not for it. */
+async function withSentDay<Row extends { readonly sentAt: Date | null; readonly companyId: string }>(db: Reader, rows: readonly Row[]): Promise<(Row & SentClaim)[]> {
+  const zoneOf = await companyZones(db)
+  return rows.map((row) => ({ ...row, sentDay: row.sentAt === null ? null : businessDate(row.sentAt, zoneOf(row.companyId)) }))
+}
+interface SentClaim {
+  readonly sentDay: BusinessDate | null
+}
+const readClaims = async (db: Reader, where: { readonly partyIds: readonly string[]; readonly companyIds: readonly string[]; readonly closedToo?: boolean }) =>
+  withSentDay(
+    db,
+    await db.supplierClaim.findMany({
+      where: { partyId: { in: [...where.partyIds] }, companyId: { in: [...where.companyIds] }, remedy: 'CREDIT', status: { in: where.closedToo ? ['SENT', 'ACCEPTED', 'CLOSED'] : ['SENT', 'ACCEPTED'] }, creditNotes: { none: { status: { not: 'VOIDED' } } } },
+      select: CLAIM_COLUMNS,
+      orderBy: [{ sentAt: 'asc' }, { number: 'asc' }],
+    }),
+  )
 
 /** The purchase orders a claim is about: its own, its receipt's, its lines'. */
 const ordersOf = (claim: ClaimFacts): Set<string> =>
@@ -116,7 +126,7 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
         beside.map((claim) => {
           const gross = claim.expectedCreditAmount === null ? null : claimWithVat(claim.expectedCreditAmount, rates(claim))
           // An open one may be for anything of theirs, until somebody says that it is not for this claim; one that is settled counts when it came after the claim and its sum is the claim's.
-          const here = credits.find((credit) => credit.companyId === claim.companyId && credit.partyId === claim.partyId && !said(credit.id).notFor.has(claim.id) && (credit.status !== 'PAID' || (sentDay(claim) !== null && credit.issueDate.getTime() >= Date.parse(sentDay(claim)!) && fitsClaim(credit, claim.expectedCreditAmount))))
+          const here = credits.find((credit) => credit.companyId === claim.companyId && credit.partyId === claim.partyId && !said(credit.id).notFor.has(claim.id) && (credit.status !== 'PAID' || (claim.sentDay !== null && credit.issueDate.getTime() >= Date.parse(claim.sentDay) && fitsClaim(credit, claim.expectedCreditAmount))))
           return { id: claim.id, number: claim.number, status: claim.status as 'SENT' | 'ACCEPTED', net: claim.expectedCreditAmount, gross, currency: claim.currency, keep: claim.status === 'ACCEPTED' && gross !== null && gross > 0 && !here, creditHere: here ? { id: here.id, number: here.number } : null }
         }),
       )
@@ -308,12 +318,7 @@ const sameGoods = (claim: ClaimFacts, given: GivenBack): boolean => {
   const about = orderLinesOf(claim)
   return given.lines === null ? given.orders.size === 1 : [...given.lines].every((id) => about.has(id))
 }
-/** The day we asked for it: a credit note of a day before is not for it. */
-type SentClaim = { readonly sentAt: Date | null; readonly company: { readonly timezone: string } }
-function sentDay(claim: SentClaim): BusinessDate | null {
-  return claim.sentAt === null ? null : businessDate(claim.sentAt, claim.company.timezone)
-}
-const notBefore = (credit: { readonly issueDate: Date }, claim: SentClaim): boolean => sentDay(claim) !== null && credit.issueDate.getTime() >= Date.parse(sentDay(claim)!)
+const notBefore = (credit: { readonly issueDate: Date }, claim: SentClaim): boolean => claim.sentDay !== null && credit.issueDate.getTime() >= Date.parse(claim.sentDay)
 type Credit = Pick<InvoiceRow, 'id' | 'kind' | 'status' | 'claimId' | 'companyId' | 'partyId' | 'currency' | 'creditOfId' | 'issueDate' | 'netTotal' | 'grossTotal'>
 
 /** The claims a credit note may be for, whoever looks: of its supplier, company and currency, for a credit, that no credit note settles yet. */
@@ -363,7 +368,7 @@ export async function likelyClaims(db: Reader, credit: Credit): Promise<{ readon
 
 /** The credit notes that may be for a claim, the one that fits first: of its supplier, company and currency, not older than it, that name no claim. */
 export async function creditsForClaim(db: Reader, claimId: string) {
-  const claim = await db.supplierClaim.findUnique({ where: { id: claimId }, select: CLAIM_COLUMNS })
+  const [claim] = await withSentDay(db, await db.supplierClaim.findMany({ where: { id: claimId }, select: CLAIM_COLUMNS }))
   if (!claim || claim.remedy !== 'CREDIT' || (claim.status !== 'ACCEPTED' && claim.status !== 'CLOSED')) return []
   if ((await db.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) return []
   const credits = (await creditsWithoutClaim(db, [claim])).filter((credit) => credit.currency === claim.currency && notBefore(credit, claim))

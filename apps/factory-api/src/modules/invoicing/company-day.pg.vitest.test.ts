@@ -22,6 +22,7 @@ import { startHarness, type Harness } from '../../platform/auth/sessions/testing
 import { processFiles } from '../../platform/files/service'
 import { runLadder } from '../receivables/ladder'
 import { useReceivablesClock } from '../receivables/store'
+import { ourBooks } from '../receivables/their-figures/ours'
 import { issueInvoice } from './issue'
 // This file fixes its clock on a night of its own, so it runs the seeds as written (seed-calendar).
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
@@ -182,6 +183,24 @@ describe('what is owed', () => {
     expect(Object.fromEntries(customers.map((row: Json) => [row.company.id, row.lateInvoices > 0]))).toEqual({ [ids.pakistan]: true, [ids.italy]: false })
     const { late: owed } = await call('GET', '/invoicing/work')
     expect(new Set(owed.rows.map((row: Json) => row.companyId))).toEqual(new Set([ids.pakistan]))
+  })
+
+  it('a difference written off that night is in the books of 31 December in Italy, and not in those of Karachi', async () => {
+    at(KARACHI_NIGHT)
+    const balance = async (companyId: string) =>
+      (await callerFor(h.database, { ...FINANCE, requestId: newId() } as OfficeContext).withClient((db) => ourBooks(db, { companyId, partyId: ids.customer }, '2025-12-31', 'EUR'))).balance
+    for (const [companyId, off] of [[ids.pakistan, 0], [ids.italy, 7]] as const) {
+      const before = await balance(companyId)
+      // Behind the guards: a difference of 0.07 of a payment, written off at this moment.
+      await admin(`SET session_replication_role = 'replica'`)
+      await admin(
+        `INSERT INTO "PaymentWriteOff" (id, "tenantId", "companyId", "partyId", "paymentId", kind, amount, reason, "toleranceAmount", "writtenOffById", "createdAt")
+         SELECT gen_random_uuid(), "tenantId", "companyId", "partyId", id, 'UNDERPAYMENT', 7, enum_first(null::"WriteOffReason"), 100, $2, $3 FROM "Payment" WHERE "companyId" = $1 LIMIT 1`,
+        [companyId, ids.finance, KARACHI_NIGHT],
+      )
+      await admin(`SET session_replication_role = 'origin'`)
+      expect(before - (await balance(companyId))).toBe(off)
+    }
   })
 
   it('the bar of the invoices asks each company for its own day', async () => {

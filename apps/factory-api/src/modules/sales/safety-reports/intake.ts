@@ -2,7 +2,7 @@ import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SAFETY_MANAGE, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
 import {
   ACCIDENT_LOG_RECORD,
@@ -96,7 +96,7 @@ export async function safetyOwnerProblems(db: Reader, context: OfficeContext, ow
 
 /** What the intake would write, or its problems (body/<field>) and warnings. Reads only. */
 export async function planIntake(db: Reader, door: IntakeDoor, body: IntakeBody, now: Date): Promise<{ plan: IntakePlan | null; problems: Issue[]; warnings: Issue[] }> {
-  const received: BusinessDate = businessDate(door.receivedAt)
+  const received: BusinessDate = await companyDay(db, door.companyId, door.receivedAt)
   const outside = OUTSIDE.includes(door.source)
   // The batch the QR names counts as given (the public page of a released batch); a style's page asks the serial or the batch.
   const problems: Issue[] = [...intakeProblems({ ...body, batchNumber: clean(door.fixed?.batchNumber) ?? body.batchNumber }, received, outside)]

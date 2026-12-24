@@ -66,6 +66,7 @@ import { papersOnShipments } from '../../shipping/documents/read'
 import { orderIdsOfShipments } from '../../shipping/shipments/orders-of'
 import { actorOf, requireContext } from '../../../core/context'
 import { documentChoicesOf, documentsAsks, entryKeeps, type DocumentChoiceFacts } from './bar' // N33
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * A customer's document library (B-W2b-178; SAL-086, SAL-092, QHS-111; design portal.customer.documents › Which documents,
@@ -580,7 +581,9 @@ export const visibleEntries = (library: Library): LibraryEntry[] => markedEntrie
 /** GET /portal/customer-documents: the library with its chips (the groups the person sees), newest first. */
 export async function listDocuments(app: FastifyInstance, request: FastifyRequest, query: ListQuery, now: Date) {
   // N33: the bar's term is read first (400 / 403 before any read), and kept after every wall, before the chips, the count and the page.
-  const keeps = entryKeeps(documentsAsks(actorOf(requireContext(request)), query.f), businessDate(now))
+  const asks = documentsAsks(actorOf(requireContext(request)), query.f)
+  const zone = await portalTimeZone(request)
+  const keeps = entryKeeps(asks, businessDate(now, zone), zone)
   const library = await readLibrary(app, request, now)
   const groups = groupsFor(library.access)
   if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', message: 'Not one of the groups your role sees.' }])

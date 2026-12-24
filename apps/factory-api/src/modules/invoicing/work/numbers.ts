@@ -13,7 +13,7 @@ import { unplacedPayments } from '../../payments/matching/unapplied'
 import { payableWall } from '../../payables/store'
 import { openInvoices } from '../../receivables/store'
 import { mayOn, officeContextOf } from '../store'
-import { dayToSay, groupToday } from '../../../core/today'
+import { dayToSay, groupToday, onItsDay } from '../../../core/today'
 
 /**
  * GET /invoicing/numbers (any of its rights): the four numbers on top of Invoices and Money: what customers owe, what of it is late, what
@@ -64,7 +64,7 @@ export async function moneyNumbers(caller: CommandCaller, query: { readonly comp
       cameIn: holds(actor, PAYMENTS_VIEW) ? (await unplacedPayments(db, actor, { companyId: query.companyId })).length : null,
       bank: query.companyId && can(actor, 'payments.bank.view', { companyId: query.companyId }) ? await db.bankLine.count({ where: { companyId: query.companyId, ...TO_MATCH } }) : null,
       toPay: holds(actor, PAYABLES_VIEW)
-        ? await db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, { kind: 'INVOICE' }, { OR: [{ status: { in: ['RECEIVED', 'DISPUTED'] } }, { status: 'APPROVED', OR: [{ dueDate: null }, { dueDate: { lte: new Date(`${weekEnd(today)}T00:00:00.000Z`) } }] }] }] } })
+        ? await db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, { kind: 'INVOICE' }, { OR: [{ status: { in: ['RECEIVED', 'DISPUTED'] } }, { status: 'APPROVED', OR: [{ dueDate: null }, onItsDay(days, (day) => ({ dueDate: { lte: new Date(`${weekEnd(day)}T00:00:00.000Z`) } }))] }] }] } })
         : null,
     }
     return { asOf: today, owed, cameIn, toPay, waiting }
