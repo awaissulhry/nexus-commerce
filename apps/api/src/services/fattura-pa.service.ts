@@ -36,15 +36,11 @@
  */
 
 import prisma from '../db.js'
-import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.service.js'
-import {
-  assignCreditNoteNumber,
-  getCreditNoteForRefund,
-} from './credit-note.service.js'
+import { getInvoiceForOrder } from './fiscal-invoice.service.js'
+import { getCreditNoteForRefund } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
 import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, reasonWithoutVat, type Drawn } from './fiscal-paper.js'
-import { paperRule } from './paper-rule.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 
@@ -81,12 +77,10 @@ function xmlAmounts(paper: Drawn, kept: boolean) {
 }
 
 /**
- * The XML is always in euro: an amount in pounds would stand there as euros. Looked at once the business counts what the buyer
- * paid (`kept`: the sums of a number, or the order that gets one now); a paper that says the goods only is as it always was, and
- * Insights › Tax names it (insights/wrong-papers.ts).
+ * The XML is always in euro: an amount in pounds would stand there as euros. A number with kept sums knows its money; a paper
+ * that says the goods only is as it always was, and Insights › Tax names it (insights/wrong-papers.ts).
  */
-async function requireEuro(known: { sums: { currency: string } | null } | null, orderCurrency: string | null): Promise<void> {
-  const currency = known ? known.sums?.currency : (await paperRule()).on ? orderCurrency : null
+function requireEuro(currency: string | undefined): void {
   if ((currency ?? 'EUR') !== 'EUR') throw new PaperRefused(`The buyer paid in ${currency}, and an electronic invoice must be in euro. Nexus does not choose the exchange rate: your accountant makes this one.`)
 }
 
@@ -110,8 +104,8 @@ export interface FatturaPaResult {
 }
 
 /**
- * Generate FatturaPA XML for a B2B order. Lazy-assigns the F.2
- * invoice number when none has been issued yet.
+ * Generate FatturaPA XML for a B2B order that has its invoice.
+ * READ ONLY: without one it is refused, and no number is taken.
  */
 export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaResult> {
   // O3 — the cedente: Xavia's NEXUS_ISSUER_*, all set; never another business's sale, never a placeholder.
@@ -133,11 +127,12 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
     )
   }
 
-  const known = await getInvoiceForOrder(orderId)
-  await requireEuro(known, order.currencyCode)
-  // Why a line has 0 % VAT, asked before a number is taken: without it the tax office refuses the file.
-  const noVat = reasonWithoutVat(order.items, known?.sums)
-  const inv = known ?? (await assignInvoiceNumber(orderId))
+  // The electronic invoice carries the number of the invoice; it never takes one itself.
+  const inv = await getInvoiceForOrder(orderId)
+  if (!inv) throw new PaperRefused('This order has no invoice yet. Make the invoice first: then it has a number, and the electronic invoice can carry it.')
+  requireEuro(inv.sums?.currency)
+  // Why a line has 0 % VAT: without it the tax office refuses the file.
+  const noVat = reasonWithoutVat(order.items, inv.sums)
 
   // Filename per SDI convention:
   //   {country}{vat}_{progressive}.xml
@@ -355,8 +350,8 @@ export interface CreditNoteXmlResult {
 }
 
 /**
- * Generate a FatturaPA TD04 credit note XML for a refund. Lazy-
- * assigns the F1.4 credit note number when none has been issued yet.
+ * Generate a FatturaPA TD04 credit note XML for a refund whose
+ * credit note has its number. READ ONLY: no number is taken.
  * Throws when the underlying order is not B2B (no FatturaPA invoice
  * to credit against — operator should use the B2C corrispettivi
  * void flow instead).
@@ -401,10 +396,10 @@ export async function generateCreditNoteXml(
     )
   }
 
-  const known = await getCreditNoteForRefund(refundId)
-  await requireEuro(known, order.currencyCode)
-  const noVat = reasonWithoutVat(order.items, known?.sums)
-  const cn = known ?? (await assignCreditNoteNumber(refundId))
+  const cn = await getCreditNoteForRefund(refundId)
+  if (!cn) throw new PaperRefused('The credit note of this refund has no number yet. Give it its number first, in the return.')
+  requireEuro(cn.sums?.currency)
+  const noVat = reasonWithoutVat(order.items, cn.sums)
 
   // Filename per SDI convention. We reuse the (year, seq) of the
   // credit-note counter — base36 progressive max-5 chars, prefixed

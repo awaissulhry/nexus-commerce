@@ -5,6 +5,7 @@
 // real WRITE_OFF stock movement (the only B1 case where stock was
 // ever credited).
 
+import { PaperRefused } from '../services/fiscal-paper.js'
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import { generateReturnLabel, removeReturnLabel } from '../services/returns/return-label.service.js'
@@ -1230,7 +1231,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
       // B2B-only / missing-invoice errors are 400 (bad request) so
       // the UI can show a meaningful message without surfacing 500s.
       const status =
-        msg.includes('not B2B') || msg.includes('missing partitaIva') || msg.includes('no FiscalInvoice')
+        error instanceof PaperRefused || msg.includes('not B2B') || msg.includes('missing partitaIva') || msg.includes('no FiscalInvoice')
           ? 400
           : 500
       return reply.code(status).send({ error: msg })
@@ -1255,7 +1256,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     } catch (error: any) {
       const msg = error?.message ?? String(error)
       const status =
-        msg.includes('not B2B') || msg.includes('missing partitaIva') || msg.includes('no FiscalInvoice')
+        error instanceof PaperRefused || msg.includes('not B2B') || msg.includes('missing partitaIva') || msg.includes('no FiscalInvoice')
           ? 400
           : 500
       return reply.code(status).send({ error: msg })

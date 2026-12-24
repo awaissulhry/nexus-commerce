@@ -1,6 +1,8 @@
 /** An invented shop for the tests of invoices, credit notes and takings: orders to make, and the papers read back as numbers. */
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+import { assignCreditNoteNumber } from '../services/credit-note.service.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from '../services/fattura-pa.service.js'
+import { assignInvoiceNumber } from '../services/fiscal-invoice.service.js'
 import { invoiceHtml } from '../services/fiscal-pdf.service.js'
 
 export interface TestLine { sku?: string; quantity: number; price: string; itVatRatePct?: string; itVatNature?: string; amazonMetadata?: object; ebayMetadata?: object; externalLineItemId?: string }
@@ -37,5 +39,11 @@ export function paperShop(db: () => any) {
   const xmlOf = async (id: string) => read((await inside(() => generateFatturaPaXml(id))).xml)
   const creditOf = async (refundId: string) => read((await inside(() => generateCreditNoteXml(refundId))).xml)
   const invoicesOf = (orderId: string) => inside(() => db().fiscalInvoice.findMany({ where: { orderId } })) as Promise<Array<{ invoiceNumber: string; sums: unknown }>>
-  return { order, refund, htmlOf, xmlOf, creditOf, invoicesOf }
+  /** The same after a person pressed: the invoice, or the credit note, has its number. */
+  const make = (id: string) => inside(() => assignInvoiceNumber(id))
+  const made = {
+    htmlOf: async (id: string) => { await make(id); return htmlOf(id) }, xmlOf: async (id: string) => { await make(id); return xmlOf(id) },
+    creditOf: async (refundId: string) => { await inside(() => assignCreditNoteNumber(refundId)); return creditOf(refundId) },
+  }
+  return { order, refund, htmlOf, xmlOf, creditOf, invoicesOf, make, made }
 }

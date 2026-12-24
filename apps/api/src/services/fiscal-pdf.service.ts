@@ -19,8 +19,9 @@
  *
  * What renders today:
  *   invoiceHtml(orderId)
- *     Italian B2B fattura format. Lazy-assigns the invoice number
- *     via fiscal-invoice.service when one isn't already issued.
+ *     Italian B2B fattura format. Looking never takes a number: an
+ *     order without an invoice is drawn as a draft ("BOZZA"). The
+ *     number is taken by a press only (fiscal-invoice.service).
  *     Sections: header (issuer + invoice #), bill-to (customer
  *     fiscal data: codice fiscale / partita IVA / address),
  *     line items with per-line VAT rate breakdown, VAT subtotal
@@ -42,7 +43,7 @@
  */
 
 import prisma from '../db.js'
-import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.service.js'
+import { getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
 import { bolloOf, DEFAULT_VAT, drawPaper, drawUnkeptPaper, paperOf } from './fiscal-paper.js'
@@ -102,9 +103,8 @@ const PRINT_CSS = `
 `
 
 /**
- * Render the Italian fattura HTML for an order. Lazy-assigns the
- * fiscal invoice number when none has been issued yet (idempotent
- * via fiscal-invoice.service).
+ * Render the Italian fattura HTML for an order: the invoice when it
+ * has one, else a draft that says so. READ ONLY: no number is taken.
  */
 export async function invoiceHtml(orderId: string): Promise<string> {
   const order = await prisma.order.findUnique({
@@ -117,24 +117,17 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   // O3 — the seller's legal identity first: a business without one is refused before a number is taken.
   const issuer = await requireInvoiceIdentity()
 
-  // Fetch-or-assign the invoice number. Only IT-marketplace orders and marked buyers
-  // get a fiscal invoice here; other orders use a "Pro forma" header (fiscal-place.ts).
+  // Which orders get an invoice, and whether anybody knows their VAT: fiscal-place.ts.
   const { kind, why } = await invoiceVat(order)
-  let invoiceLabel = 'PRO FORMA'
-  let invoiceNumber = ''
-  let inv: Awaited<ReturnType<typeof getInvoiceForOrder>> = null
-  let issuedAtItalian = fmtItDate(new Date())
-  if (kind === 'FISCAL') inv = (await getInvoiceForOrder(orderId)) ?? (await assignInvoiceNumber(orderId))
-  // An eBay order of a buyer nobody marked: looking at it takes no number; one that a person made stands on it.
-  if (kind === 'EBAY') inv = await getInvoiceForOrder(orderId)
-  // Nobody knows the VAT of this order, and no sums were kept: the draft says so and shows no VAT.
-  if (why && !inv?.sums) inv = null
+  const made = await getInvoiceForOrder(orderId)
+  // A foreign market prints "PRO FORMA" as before, also with a number; so does an order whose VAT nobody knows and whose number
+  // kept no sums.
+  const inv = made && kind !== 'DRAFT' && (!why || made.sums) ? made : null
+  const draft = !made
   const vatKnown = !why || !!inv
-  if (inv) {
-    invoiceNumber = inv.invoiceNumber
-    invoiceLabel = `Fattura n. ${inv.invoiceNumber}`
-    issuedAtItalian = fmtItDate(inv.issuedAt)
-  }
+  const invoiceNumber = inv?.invoiceNumber ?? ''
+  const invoiceLabel = inv ? `Fattura n. ${inv.invoiceNumber}` : draft ? 'BOZZA' : 'PRO FORMA'
+  const issuedAtItalian = fmtItDate(inv?.issuedAt ?? new Date())
 
   // The amounts: kept with the number; a number without kept sums is drawn by the rule of its moment; a pro forma from the
   // order of now, by the way the business counts now (paper-rule.ts).
@@ -166,7 +159,7 @@ export async function invoiceHtml(orderId: string): Promise<string> {
 <title>${escapeHtml(invoiceLabel)} — ${escapeHtml(order.channelOrderId)}</title>
 <style>${PRINT_CSS}</style></head><body>
 <h1>${escapeHtml(invoiceLabel)}</h1>
-<div class="meta">
+${draft ? '<p><strong>Questa è una bozza, non è una fattura. Non ha ancora un numero.</strong></p>\n' : ''}<div class="meta">
   <div>
     <h2>Emittente</h2>
     <div><strong>${escapeHtml(issuer.name)}</strong></div>
@@ -243,13 +236,13 @@ ${vatKnown ? `<h2>Riepilogo IVA</h2>
       )
       .join('')}
   </tbody>
-</table>` : `<p>IVA non calcolata: il Paese o l'aliquota di questo ordine non sono noti. Questo documento non è una fattura.</p>`}
+</table>` : `<p>IVA non calcolata: il Paese o l'aliquota di questo ordine non sono noti.</p>`}
 
 <table class="totals" style="width: 320px; margin-left: auto;">
   ${paper.discount > 0 ? `<tr><td>Sconto già detratto</td><td class="num">${money(paper.discount)}</td></tr>\n  ` : ''}${vatKnown ? `<tr><td>Imponibile</td><td class="num">${money(paper.net)}</td></tr>
   <tr><td>IVA totale</td><td class="num">${money(paper.vat)}</td></tr>` : ''}
   ${bolloApplies ? `<tr><td>Imposta di bollo<br><span style="font-size:10px;color:#6b7280">Esente IVA &gt; €77,47 — DPR 642/72</span></td><td class="num">${money(bolloAmount)}</td></tr>` : ''}
-  <tr class="grand"><td>${vatKnown ? 'Totale fattura' : 'Totale'}</td><td class="num">${money(grandTotal)}</td></tr>
+  <tr class="grand"><td>${vatKnown && !draft ? 'Totale fattura' : 'Totale'}</td><td class="num">${money(grandTotal)}</td></tr>
 </table>
 
 <p style="margin-top: 24px; font-size: 10px; color: #6b7280;">

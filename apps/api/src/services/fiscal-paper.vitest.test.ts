@@ -15,7 +15,9 @@ vi.mock('../db.js', async () => {
   return { default: new Proxy({}, { get: (_t, key) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), key) }) }
 })
 import { generateCorrispettiviDaily } from './corrispettivi.service.js'
+import { assignCreditNoteNumber } from './credit-note.service.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from './fattura-pa.service.js'
+import { assignInvoiceNumber } from './fiscal-invoice.service.js'
 import { invoiceHtml } from './fiscal-pdf.service.js'
 import { taxFile } from './insights/tab-files.js'
 import { takingsByDay } from './insights/takings.js'
@@ -34,13 +36,17 @@ const order = (channel: string, totalPrice: string, items: Line[], more: object 
 })) as Promise<{ id: string; items: Array<{ id: string }> }>
 
 const euro = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'))
+/** A person presses "Make now": only that takes a number. */
+const make = (id: string) => inside(() => assignInvoiceNumber(id))
 const htmlOf = async (id: string) => {
+  await make(id)
   const html = await inside(() => invoiceHtml(id))
   const rows = html.slice(html.indexOf('<h2>Dettaglio'), html.indexOf('<h2>Riepilogo')).split('<tr>').slice(2).map((r) => [...r.matchAll(/<td[^>]*>([^<]*)</g)].map((m) => m[1]))
   return { html, total: euro(html.match(/Totale fattura<\/td><td class="num">([^<]+)</)![1]), lines: rows.map((r) => ({ name: r[1], pieces: Number(r[2]), each: euro(r[3]), all: euro(r[7]) })) }
 }
 const numbers = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag}>([^<]+)</${tag}>`, 'g'))].map((m) => Number(m[1]))
 const xmlOf = async (id: string) => {
+  await make(id)
   const { xml } = await inside(() => generateFatturaPaXml(id))
   return { xml, total: numbers(xml, 'ImportoTotaleDocumento')[0], net: numbers(xml, 'ImponibileImporto'), vat: numbers(xml, 'Imposta'), lines: numbers(xml, 'PrezzoTotale'), each: numbers(xml, 'PrezzoUnitario'), pieces: numbers(xml, 'Quantita') }
 }
@@ -104,10 +110,10 @@ describe('an invoice says what the buyer paid', () => {
     expect(xml.net.reduce((a, b) => a + b, 0) + xml.vat.reduce((a, b) => a + b, 0)).toBeCloseTo(236, 2)
     expect(xml.net).toHaveLength(2)
   })
-  it('🔴 an order in pounds is not printed as euros, and gets no XML and no number for one', async () => {
+  it('🔴 an order in pounds is not printed as euros, and gets no XML', async () => {
     const { id } = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }], { currencyCode: 'GBP' })
+    await make(id)
     await expect(inside(() => generateFatturaPaXml(id))).rejects.toThrow('must be in euro')
-    expect(await inside(() => db().fiscalInvoice.count({ where: { orderId: id } }))).toBe(0)
     const html = await inside(() => invoiceHtml(id))
     expect(html).toContain('100,00\u00a0£')
     expect(html.slice(html.indexOf('<h2>Dettaglio'))).not.toContain('€')
@@ -164,7 +170,7 @@ describe('an invoice says what the buyer paid', () => {
   })
   it('🔴 without a total nothing is guessed: no number is taken', async () => {
     const { id } = await order('EBAY', '0.00', [{ quantity: 2, price: '100.00' }])
-    await expect(inside(() => invoiceHtml(id))).rejects.toThrow('sent no total')
+    await expect(make(id)).rejects.toThrow('sent no total')
     expect(await inside(() => db().fiscalInvoice.count({ where: { orderId: id } }))).toBe(0)
   })
 })
@@ -201,8 +207,9 @@ describe('a credit note', () => {
   })
   it('🔴 shares the refund over the lines as they were paid', async () => {
     const { id } = await order('EBAY', '130.00', [{ quantity: 2, price: '100.00' }, { quantity: 1, price: '30.00' }])
-    await inside(() => invoiceHtml(id))
+    await make(id)
     const refundId = (await refund(id, 6500)).id
+    await inside(() => assignCreditNoteNumber(refundId))
     const { xml } = await inside(() => generateCreditNoteXml(refundId))
     expect(numbers(xml, 'ImportoTotaleDocumento')[0]).toBe(65)
     const lines = numbers(xml, 'PrezzoTotale')
@@ -300,7 +307,7 @@ describe('takings by day, with eBay beside them', () => {
   it('🔴 the file has no eBay order; eBay stands beside it with what the buyers paid, by VAT rate', async () => {
     await sold('SHOPIFY', '2026-11-10T10:00:00Z', '95.00', [{ quantity: 2, price: '50.00' }])
     const two = await sold('EBAY', '2026-11-10T11:00:00Z', '108.90', [{ quantity: 2, price: '100.00' }])
-    await inside(() => invoiceHtml(two.id))
+    await make(two.id)
     await sold('EBAY', '2026-11-10T12:00:00Z', '110.00', [{ quantity: 1, price: '110.00', itVatRatePct: '10' }])
     // Not in the sum: cancelled, a company, another country; named to look at: no total, pounds, no country.
     await sold('EBAY', '2026-11-10T13:00:00Z', '999.00', [{ quantity: 1, price: '999.00' }], { status: 'CANCELLED' })

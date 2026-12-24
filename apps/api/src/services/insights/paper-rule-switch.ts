@@ -42,7 +42,7 @@ export interface RuleLook extends Omit<PaperRule, 'past'> {
 const LOOK_AT = 300
 async function exampleOf(timeZone: string): Promise<RuleExample | null> {
   const orders = await prisma.order.findMany({
-    where: { deletedAt: null, status: { notIn: ['CANCELLED', 'PENDING', 'AWAITING_PAYMENT'] }, currencyCode: 'EUR', totalPrice: { gt: 0 }, items: { some: {} }, OR: [{ marketplace: 'IT' }, { fiscalKind: { not: null } }, { channel: 'EBAY' }] },
+    where: { deletedAt: null, status: { notIn: ['CANCELLED', 'PENDING', 'AWAITING_PAYMENT'] }, currencyCode: 'EUR', totalPrice: { gt: 0 }, items: { some: {} }, OR: [{ marketplace: 'IT' }, { fiscalKind: { not: null } }, { channel: { not: 'AMAZON' } }] },
     orderBy: [{ purchaseDate: { sort: 'desc', nulls: 'last' } }, { id: 'asc' }], take: LOOK_AT, select: { id: true, purchaseDate: true, createdAt: true, ...PLACE_SELECT, ...PAPER_ORDER_SELECT },
   })
   const differ = orders.map((order) => ({ order, paid: paidOf(order) })).filter(({ paid }) => paid.discount > 0 || paid.shipping + paid.other > 0)

@@ -24,7 +24,7 @@ import { papersFix, wrongPapers } from './insights/wrong-papers.js'
 import { paperRule } from './paper-rule.js'
 
 const db = () => database.client as any
-const { order, refund, htmlOf, xmlOf, creditOf, invoicesOf } = paperShop(db)
+const { order, refund, invoicesOf, make, made: { htmlOf, xmlOf, creditOf } } = paperShop(db)
 const business = () => db().workspace.findUnique({ where: { id: LEGACY_WORKSPACE_ID } })
 const reset = () => db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: null, takingsRulePast: null } })
 /** Turns it on or off at a moment, the way the page does: with the day of the look. */
@@ -112,7 +112,7 @@ describe('while nobody turned it on', () => {
 
 describe('turned on, and off again', () => {
   const sold = () => order('EBAY', '108.90', [{ quantity: 2, price: '100.00' }])
-  const both = async (id: string) => [await inside(() => invoiceHtml(id)), (await inside(() => generateFatturaPaXml(id))).xml]
+  const both = async (id: string) => [await make(id).then(() => inside(() => invoiceHtml(id))), (await inside(() => generateFatturaPaXml(id))).xml]
 
   it('🔴 a number never changes, whatever the setting does later', async () => {
     const [before, during, after] = [await sold(), await sold(), await sold()]

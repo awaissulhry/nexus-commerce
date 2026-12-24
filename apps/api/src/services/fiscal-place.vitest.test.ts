@@ -1,10 +1,14 @@
 /**
- * Two old faults of the papers, found on 24 December 2026.
+ * Three old faults of the papers, found on 24 December 2026.
  *   1. An eBay order whose buyer nobody marked printed "PRO FORMA" with 0 % VAT, also for a buyer at home: every eBay order is
- *      stored with the market EBAY-GLOBAL, so nothing said "Italy".
+ *      stored with the market EBAY-GLOBAL, so nothing said "Italy". Shop, Etsy and typed-in orders without a market: the same.
  *   2. A line with 0 % VAT stood in the electronic invoice without its reason ("Natura"): the tax office refuses the file.
+ *   3. Looking at a draft, or saving an XML, took the next invoice number for good. Now only a press takes one.
  * Real PostgreSQL (PGlite), no real names.
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
 
@@ -16,6 +20,8 @@ vi.mock('../db.js', async () => {
   return { default: new Proxy({}, { get: (_t, key) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), key) }) }
 })
 import { inside, NOT_MARKED, paperShop, TEST_ISSUER, words } from '../test-support/paper-shop.js'
+import { assignCreditNoteNumber } from './credit-note.service.js'
+import { dispatchToSdi } from './fattura-pa.service.js'
 import { assignInvoiceNumber } from './fiscal-invoice.service.js'
 import { invoiceVatOf } from './fiscal-place.js'
 import { setLineVat } from './orders/line-vat.js'
@@ -30,21 +36,78 @@ beforeAll(async () => {
 })
 afterAll(async () => { vi.unstubAllEnvs(); await database?.close() })
 
-describe('an eBay order whose buyer nobody marked', () => {
-  it('🔴 at home: 22 % VAT, on the draft and on the invoice', async () => {
+/** The same order in another channel; none of them says a market. */
+const shopLike = (channel: string, country: string | null) => ebay(country, undefined, { channel, marketplace: channel === 'ETSY' ? 'GLOBAL' : null })
+
+describe('looking takes no number', () => {
+  it('🔴 the draft of an Italian order says BOZZA and that it is no invoice, however often it is opened; after the press it is the invoice', async () => {
+    const { id } = await order('SHOPIFY', '122.00', [{ quantity: 1, price: '122.00' }])
+    for (let i = 0; i < 2; i++) {
+      const draft = await htmlOf(id)
+      expect(draft).toMatchObject({ title: 'BOZZA', total: 122, lines: [{ vat: '22%', net: '100,00\u00a0€' }] })
+      expect(draft.html).toContain('non è una fattura')
+      expect(draft.html).not.toMatch(/Fattura n\.|Totale fattura/)
+    }
+    expect(await invoicesOf(id)).toEqual([])
+    const { invoiceNumber } = await inside(() => assignInvoiceNumber(id))
+    const paper = await htmlOf(id)
+    expect(paper.title).toBe(`Fattura n. ${invoiceNumber}`)
+    expect(paper.html).not.toMatch(/BOZZA|non è una fattura/)
+  })
+  it('🔴 the XML of an order without an invoice, and of a refund without a credit note, is refused in words and takes no number', async () => {
+    const { id } = await order('SHOPIFY', '122.00', [{ quantity: 1, price: '122.00' }])
+    await expect(xmlOf(id)).rejects.toThrow('has no invoice yet')
+    await expect(inside(() => dispatchToSdi(id))).rejects.toThrow('has no invoice yet')
+    expect(await invoicesOf(id)).toEqual([])
+    await inside(() => assignInvoiceNumber(id))
+    const back = (await refund(id, 5000)).id
+    await expect(creditOf(back)).rejects.toThrow('has no number yet')
+    expect(await inside(() => (database.client as any).creditNote.count({ where: { refundId: back } }))).toBe(0)
+    await inside(() => assignCreditNoteNumber(back))
+    expect((await creditOf(back)).total).toBe(50)
+  })
+  it('🔴 only these places take a number: the press "Make now", the credit note of a paid refund, its press, and Claude\'s tool after a person\'s yes', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !/vitest\.test|test-support|services\/(fiscal-invoice|credit-note)\.service\.ts$/.test(f))
+    expect(files.filter((f) => /\bassign(Invoice|CreditNote)Number\(/.test(readFileSync(join(root, f), 'utf8').replace(/\/\/.*$/gm, ''))).sort())
+      .toEqual(['routes/orders.routes.ts', 'routes/returns.routes.ts', 'services/agents/tools/fiscal.tools.ts', 'services/refunds/settle-refund.service.ts'])
+  })
+  it('an order of a foreign Amazon market: the draft of before, now with BOZZA on it', async () => {
+    // Its sums are not touched: 0 %, and above €77.47 the stamp of €2.
+    const { id } = await order('AMAZON', '119.00', [{ quantity: 1, price: '119.00' }], { ...NOT_MARKED, marketplace: 'DE' })
+    expect(await htmlOf(id)).toMatchObject({ title: 'BOZZA', total: 121, lines: [{ vat: '0%', all: 119 }] })
+  })
+})
+
+describe('an order of a channel that names no market, of a buyer nobody marked', () => {
+  it('🔴 shop, Etsy and typed-in orders: at home the VAT of home; to another country, or to nowhere, no VAT and no number', async () => {
+    for (const channel of ['SHOPIFY', 'ETSY', 'MANUAL']) {
+      const home = await shopLike(channel, 'IT')
+      expect(await htmlOf(home.id)).toMatchObject({ title: 'BOZZA', lines: [{ vat: '22%' }] })
+      const { invoiceNumber } = await inside(() => assignInvoiceNumber(home.id))
+      expect(await htmlOf(home.id)).toMatchObject({ title: `Fattura n. ${invoiceNumber}`, lines: [{ vat: '22%' }] })
+      for (const country of ['DE', null]) {
+        const { id } = await shopLike(channel, country)
+        expect(await htmlOf(id)).toMatchObject({ title: 'BOZZA', total: 122, lines: [{ vat: '—', net: '—' }] })
+        await expect(inside(() => assignInvoiceNumber(id))).rejects.toThrow('No number was taken')
+        expect(await invoicesOf(id)).toEqual([])
+      }
+    }
+  })
+  it('🔴 eBay at home: 22 % VAT, on the draft and on the invoice', async () => {
     const { id } = await ebay('IT')
     const draft = await htmlOf(id)
-    expect(draft).toMatchObject({ title: 'PRO FORMA', total: 122, lines: [{ vat: '22%', net: '100,00\u00a0€' }] })
+    expect(draft).toMatchObject({ title: 'BOZZA', total: 122, lines: [{ vat: '22%', net: '100,00\u00a0€' }] })
     // Looking at the draft takes no number.
     expect(await invoicesOf(id)).toEqual([])
     const { invoiceNumber } = await inside(() => assignInvoiceNumber(id))
     expect(await htmlOf(id)).toMatchObject({ title: `Fattura n. ${invoiceNumber}`, total: 122, lines: [{ vat: '22%', net: '100,00\u00a0€' }] })
   })
-  it('🔴 to another country, or to nowhere: no VAT is guessed, and no number is taken', async () => {
+  it('🔴 eBay to another country, or to nowhere: no VAT is guessed, and no number is taken', async () => {
     for (const [country, said] of [['DE', 'This order goes to Germany'], [null, 'did not say to which country']] as const) {
       const { id } = await ebay(country)
       const draft = await htmlOf(id)
-      expect(draft).toMatchObject({ title: 'PRO FORMA', total: 122, lines: [{ vat: '—', net: '—', all: 122 }] })
+      expect(draft).toMatchObject({ title: 'BOZZA', total: 122, lines: [{ vat: '—', net: '—', all: 122 }] })
       expect(draft.html).toContain('IVA non calcolata')
       expect(draft.html).not.toMatch(/>0%</)
       await expect(inside(() => assignInvoiceNumber(id))).rejects.toThrow(said)
@@ -59,9 +122,15 @@ describe('who knows the VAT', () => {
     expect(of({ marketplace: 'IT', shippingAddress: {} })).toEqual({ kind: 'FISCAL', why: null })
     expect(of({ fiscalKind: 'B2C', shippingAddress: { countryCode: 'DE' } })).toEqual({ kind: 'FISCAL', why: null })
     expect(of({ channel: 'AMAZON', marketplace: 'DE' })).toEqual({ kind: 'DRAFT', why: null })
+    // Amazon never goes by the parcel, and an order that names a market has one.
+    expect(of({ channel: 'AMAZON', marketplace: null }).kind).toBe('DRAFT')
+    expect(of({ channel: 'MANUAL', marketplace: 'DE' }).kind).toBe('DRAFT')
   })
-  it('🔴 eBay: only the country of the parcel and of the business say it, never a guess', () => {
-    expect(of({})).toEqual({ kind: 'EBAY', why: null })
+  it('🔴 only the country of the parcel and of the business say it, never a guess', () => {
+    expect(of({})).toEqual({ kind: 'BY_COUNTRY', why: null })
+    expect(of({ channel: 'SHOPIFY', marketplace: null })).toEqual({ kind: 'BY_COUNTRY', why: null })
+    expect(of({ channel: 'MANUAL', marketplace: null, shippingAddress: {} }).why).toContain('Nobody wrote')
+    expect(of({ channel: 'ETSY', marketplace: 'GLOBAL', shippingAddress: {} }).why).toContain('Etsy did not say')
     expect(of({ shippingAddress: { countryCode: 'GB' } }).why).toContain('goes to United Kingdom')
     expect(of({}, 'DE').why).toContain('goes to Italy')
     expect(of({ shippingAddress: { countryCode: 'DE' } }, 'DE').why).toContain('only for Italy')
@@ -103,22 +172,26 @@ describe('the VAT of a line, set by a person', () => {
 
 describe('a line with 0 % VAT', () => {
   const zero = (nature?: string) => order('MANUAL', '222.00', [{ quantity: 1, price: '100.00', itVatRatePct: '0', ...(nature ? { itVatNature: nature } : {}) }, { quantity: 1, price: '122.00' }])
-  it('🔴 without its reason there is no XML, and no number is taken for one', async () => {
+  it('🔴 without its reason there is no XML', async () => {
     const { id } = await zero()
+    await inside(() => assignInvoiceNumber(id))
     await expect(xmlOf(id)).rejects.toThrow('0 % VAT')
-    expect(await invoicesOf(id)).toEqual([])
   })
   it('🔴 with its reason the XML holds it on the line and in the sums, at the place the tax office asks for', async () => {
     const { id } = await zero('N3.1')
+    await inside(() => assignInvoiceNumber(id))
     const { xml } = await xmlOf(id)
     expect(words(xml, 'Natura')).toEqual(['N3.1', 'N3.1'])
     expect(xml).toMatch(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Natura>N3\.1<\/Natura>\s*<\/DettaglioLinee>/)
     expect(xml).toMatch(/<AliquotaIVA>0\.00<\/AliquotaIVA>\s*<Natura>N3\.1<\/Natura>\s*<ImponibileImporto>100\.00<\/ImponibileImporto>\s*<Imposta>0\.00<\/Imposta>\s*<EsigibilitaIVA>I<\/EsigibilitaIVA>\s*<RiferimentoNormativo>Non imponibile - esportazioni<\/RiferimentoNormativo>/)
-    const note = await creditOf((await refund(id, 5000)).id)
+    const back = (await refund(id, 5000)).id
+    await inside(() => assignCreditNoteNumber(back))
+    const note = await creditOf(back)
     expect(words(note.xml, 'Natura')).toEqual(['N3.1', 'N3.1'])
   })
   it('two different reasons in one order: no XML, the accountant makes it', async () => {
     const { id } = await order('MANUAL', '200.00', [{ quantity: 1, price: '100.00', itVatRatePct: '0', itVatNature: 'N3.1' }, { quantity: 1, price: '100.00', itVatRatePct: '0', itVatNature: 'N7' }])
+    await inside(() => assignInvoiceNumber(id))
     await expect(xmlOf(id)).rejects.toThrow('different reasons')
   })
 })
