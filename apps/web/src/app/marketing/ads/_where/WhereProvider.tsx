@@ -18,7 +18,7 @@ import { useSearchParams } from '@/lib/workspaces/navigation'
 import { useWorkspaceId } from '@/lib/workspaces/useWorkspace'
 import { readPlaces, type AdsPlace, type AdsPlacesAnswer } from './places'
 import {
-  WHERE_PARAMS, WHERE_START, hasPlace, parseStoredWhere, plainWhere, resolveWhere, sameWhere, whereFromAddress, whereQuery, whereWords, withWhere,
+  WHERE_PARAMS, WHERE_START, hasPlace, parseStoredWhere, plainWhere, queryFor, resolveWhere, sameWhere, whereFromAddress, whereWords, withWhere,
   type WhereChoice, type WhereNow, type WhereSplit,
 } from './whereModel'
 
@@ -131,7 +131,7 @@ export function WhereProvider({ children }: { children: ReactNode }) {
       ready, choice, asked,
       start: sameWhere(asked, WHERE_START),
       split: asked.split,
-      query: whereQuery(asked),
+      query: queryFor(asked, places),
       words: whereWords(choice, now, list?.answer?.channels ?? []),
       has: (channel: string, market?: string | null) => hasPlace(now, channel, market),
       only: (channel: string) => (now.channels.length ? now.channels : choice.channels ?? []).join() === channel.toLowerCase(),

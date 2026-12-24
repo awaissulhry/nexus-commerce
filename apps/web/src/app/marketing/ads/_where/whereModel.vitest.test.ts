@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AdsChannel, AdsPlace } from './places'
 import {
   WHERE_ALL, WHERE_START, channelsIn, costNote, costOf, costWords, hasPlace, hasRegions, hrefWithWhere, listWords, marketName, moneyWords,
-  parseStoredWhere, pickOf, plainWhere, quickPicks, regionOf, resolveWhere, samePick, sameWhere, shortList, whereFoot, whereFromAddress, whereQuery,
+  parseStoredWhere, pickOf, plainWhere, queryFor, quickPicks, regionOf, resolveWhere, samePick, sameWhere, shortList, whereFoot, whereFromAddress, whereQuery,
   whereShort, whereWords, withWhere, type WhereChoice,
 } from './whereModel'
 
@@ -132,6 +132,17 @@ describe('what a choice means for the places of a business', () => {
     expect(resolveWhere(WHERE_START, amazonOnly)).toMatchObject({ unknown: [], everything: true })
     expect(resolveWhere(WHERE_START, [place('etsy-IT', 100)]).places).toHaveLength(1)
     expect(plainWhere(WHERE_START, PLACES)).toEqual(WHERE_START)
+  })
+  it('the query for the API stays what was asked, so no page reads twice', () => {
+    const two = PLACES.filter((p) => p.channel !== 'GOOGLE')
+    for (const all of [[], PLACES, two, [place('amazon-IT', 100)]]) expect(queryFor(WHERE_START, all)).toEqual({ channels: 'amazon,ebay' })
+    for (const c of [WHERE_ALL, choice({ channels: ['ebay'], markets: ['DE'], split: 'market' }), choice({ places: ['amazon-IT', 'ebay-FR'] })]) expect(queryFor(c, PLACES)).toEqual(whereQuery(c))
+  })
+  it('but it asks for what the bar shows: all of a business without Amazon and eBay, and no channel the business lacks', () => {
+    expect(queryFor({ ...WHERE_START, split: 'market' }, [place('google', 100)])).toEqual({ split: 'market' })
+    expect(queryFor(choice({ channels: ['ebay', 'oldshop'], markets: ['IT'] }), PLACES)).toEqual({ channels: 'ebay', markets: 'IT' })
+    // Nothing of it is left: the question stays, it must never turn into "everything".
+    expect(queryFor(choice({ channels: ['oldshop'] }), PLACES)).toEqual({ channels: 'oldshop' })
   })
   it('no places at all (nothing connected): nothing chosen, nothing unknown', () => {
     expect(resolveWhere(WHERE_START, [])).toMatchObject({ places: [], channels: [], unknown: [] })

@@ -148,6 +148,12 @@ const once = (xs: readonly string[]) => [...new Set(xs)]
 export const channelsIn = (places: readonly AdsPlace[]): string[] => once(places.map((p) => p.channel.toLowerCase()))
 export const marketsIn = (places: readonly AdsPlace[]): string[] => once(places.flatMap((p) => (p.market ? [p.market] : [])))
 
+/** The start names Amazon and eBay; a business with ads on neither of them starts with all it has. */
+const startIsLost = (choice: WhereChoice, all: readonly AdsPlace[]): boolean => {
+  const channels = channelsIn(all.filter((p) => p.hasAds))
+  return samePick(choice, WHERE_START) && channels.length > 0 && !channels.some((c) => choice.channels!.includes(c))
+}
+
 /**
  * The choice as this business reads it: a list that names every channel (or market) with ads is "all", and the first
  * choice (Amazon and eBay) is "all" for a business that has neither.
@@ -157,12 +163,24 @@ export function plainWhere(choice: WhereChoice, all: readonly AdsPlace[]): Where
   const live = all.filter((p) => p.hasAds)
   const channels = channelsIn(live), markets = marketsIn(live)
   const covers = (picked: readonly string[] | null, every: readonly string[]) => !!picked && every.length > 0 && every.every((x) => picked.includes(x))
-  const lostStart = samePick(choice, WHERE_START) && channels.length > 0 && !channels.some((c) => choice.channels!.includes(c))
   return {
     ...choice,
-    channels: lostStart || covers(choice.channels, channels) ? null : choice.channels,
+    channels: startIsLost(choice, all) || covers(choice.channels, channels) ? null : choice.channels,
     markets: covers(choice.markets, markets) ? null : choice.markets,
   }
+}
+
+/**
+ * The choice for the API once the places are read. It stays letter for letter what was asked, so a page never reads its
+ * numbers twice, but for two choices that would ask for something else than the bar shows: the start of a business that
+ * has neither of its channels (it means all), and an old link that names a channel this business does not have beside
+ * others (the API refuses a channel it does not know).
+ */
+export function queryFor(asked: WhereChoice, all: readonly AdsPlace[]): Record<string, string> {
+  if (asked.places || !asked.channels || !all.length) return whereQuery(asked)
+  if (samePick(asked, WHERE_START)) return whereQuery(startIsLost(asked, all) ? { ...asked, channels: null } : asked)
+  const known = channelsIn(all), channels = asked.channels.filter((c) => known.includes(c))
+  return whereQuery(channels.length ? { ...asked, channels } : asked)
 }
 
 export function resolveWhere(asked: WhereChoice, all: readonly AdsPlace[]): WhereNow {
