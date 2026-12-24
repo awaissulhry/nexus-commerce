@@ -214,19 +214,16 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
 export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[], writtenAt: Date, sameFileOk: boolean): Promise<void> {
   if (fileIds.length === 0) return
   const context = contextOf(caller) as OfficeContext
-  const issues = await caller.withClient(async (client) => {
-    const thread = (await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: THREAD_OFFICE })) as ThreadRow | null
-    if (!thread) throw new NotFoundError('Record not found.') // made when it was written
-    return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt, sameFileOk)
-  })
+  // By the record itself while nobody wrote about it: an order made in the seconds this waited has no conversation yet.
+  const issues = await caller.withClient((client) => showProblemsOf(client, context, record, fileIds, sameFileOk, writtenAt))
   if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
 }
 
 /** What holds these files of the record back from its customer (none: they may go), for who writes now: the box's look, an e-mail (../email-out/files-shown.ts). */
-export async function showProblemsOf(client: Parameters<typeof openedRecord>[0], context: OfficeContext, record: RecordRef, fileIds: readonly string[], sameFileOk: boolean): Promise<Issue[]> {
+export async function showProblemsOf(client: Parameters<typeof openedRecord>[0], context: OfficeContext, record: RecordRef, fileIds: readonly string[], sameFileOk: boolean, writtenAt: Date = serverClock.now()): Promise<Issue[]> {
   const { thread, scope } = await openedRecord(client, context, record)
   const at = thread ?? { recordType: record.type, recordId: record.id, companyId: scope.companyId ?? null, siteId: scope.siteId ?? null, partyId: scope.partyId ?? null }
-  return filesToShowProblems(client as unknown as CommandTx, context, at, scope, fileIds, serverClock.now(), sameFileOk)
+  return filesToShowProblems(client as unknown as CommandTx, context, at, scope, fileIds, writtenAt, sameFileOk)
 }
 
 /** What the box says about these files before the press: each one's word (GOES, or why not), the same as at the press. */

@@ -243,26 +243,43 @@ describe('the talk before the order', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect((await as(buyerA, 'GET', `/portal${orderPage()}`)).messages[0].attachments).toMatchObject([{ id: file.id }])
   })
 
+  it('… also when nobody wrote in the order’s conversation yet', async () => {
+    const quiet = (await one<{ id: string }>(`SELECT o.id FROM "SalesOrder" o WHERE o."partyId" = $1 AND o."companyId" = $2 AND o.id <> $3 AND NOT EXISTS (SELECT 1 FROM "Thread" t WHERE t."recordId" = o.id) LIMIT 1`, [world.p1, world.companyA, order])).id
+    const file = await storeGeneratedFile(processFiles(), system(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: quiet, kind: 'PHOTO', originalName: 'Made-up collar.jpg', contentType: 'image/jpeg', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'], partyId: null })
+    const { waiting } = await as(owner.browser, 'POST', `/threads/SalesOrder/${quiet}/replies/waiting`, { body: 'Made-up: the collar.', attachments: [file.id] }, 201)
+    // As right after the yes: the order is there, and no conversation of its own.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "Thread" WHERE "recordId" = '${quiet}'; COMMIT`)
+    h.clock.advance(20_000)
+    expect(await sendDue(system(), waiting.id)).toBe('SENT')
+    expect((await as(buyerA, 'GET', `/portal/threads/SalesOrder/${quiet}`)).messages[0].attachments).toMatchObject([{ id: file.id }])
+  })
+
   it('a mail that answers the talk is judged by the order’s conversation: closed there, it is held', async () => {
     const ours = `<talk-${newId()}@factory.example.com>`
-    const facts = async () =>
+    const guest = 'cara.copied@elsewhere.example'
+    const facts = async (from = world.people.buyer.email) =>
       (
         await command(system(), { name: 'test.sortFacts', input: { ours, at: newId() } }, async (tools) => {
           tools.audit({ recordType: 'InboundEmail', recordId: newId() })
-          const row = { ...Object.fromEntries(Object.keys(MAIL_FACTS).map((key) => [key, null])), id: newId(), status: 'RECEIVED', companyId: world.companyA, envelopeTo: [], to: ['orders@factory.example.com'], cc: [], fromAddress: world.people.buyer.email, emailMessageId: `<${newId()}@sender.example>`, inReplyTo: ours, referenceIds: [] } as unknown as MailFacts
-          return (await sortFactsOf(tools.tx, row)).facts.thread
+          const row = { ...Object.fromEntries(Object.keys(MAIL_FACTS).map((key) => [key, null])), id: newId(), status: 'RECEIVED', companyId: world.companyA, envelopeTo: [], to: ['orders@factory.example.com'], cc: [], fromAddress: from, emailMessageId: `<${newId()}@sender.example>`, inReplyTo: ours, referenceIds: [] } as unknown as MailFacts
+          return (await sortFactsOf(tools.tx, row)).facts
         })
       ).result
-    const orderThread = (
+    const [talkThread, orderThread] = (
       await command(system(), { name: 'test.ourMail', input: { ours } }, async (tools) => {
         const talk = await tools.tx.thread.findFirstOrThrow({ where: { recordType: 'PortalOrderRequest', recordId: sent }, select: THREAD_OFFICE })
         await writeMessage(tools, talk, { direction: 'OUTBOUND', channel: 'EMAIL', author: { kind: 'SYSTEM', id: null, name: 'Made-up' }, bodyText: 'Made-up: a mail from before.', emailMessageId: ours })
         tools.audit({ recordType: 'Thread', recordId: talk.id })
-        return (await ensureThread(tools, { type: 'SalesOrder', id: order }, null)).thread.id
+        return [talk.id, (await ensureThread(tools, { type: 'SalesOrder', id: order }, null)).thread.id]
       })
     ).result
-    expect(await facts()).toMatchObject({ id: orderThread, status: 'OPEN', partyId: world.p1, by: 'HEADERS' })
+    expect((await facts()).thread).toMatchObject({ id: orderThread, status: 'OPEN', partyId: world.p1, by: 'HEADERS' })
+    // Who got a copy of a mail of the talk takes part in it still; a stranger does not.
+    expect((await facts(guest)).senderKnown).toBeNull()
+    await admin(`INSERT INTO "EmailOutbound" (id, "tenantId", "companyId", "identityId", "threadId", "messageId", "templateKey", locale, "fromAddress", "fromName", "to", cc, subject, "emailMessageId", "queuedAt", "createdAt", "updatedAt")
+      SELECT $1, i."tenantId", $2, i.id, $3, (SELECT m.id FROM "Message" m WHERE m."emailMessageId" = $6), 'thread.message', 'en', 'orders@factory.example.com', 'Made-up', ARRAY[$4], ARRAY[$5], 'Made-up', $6, now(), now(), now() FROM "EmailIdentity" i WHERE i."tenantId" = $7 LIMIT 1`, [newId(), world.companyA, talkThread, world.people.buyer.email, guest, ours, world.tenantId])
+    expect((await facts(guest)).senderKnown).toBe('PARTICIPANT')
     await admin(`UPDATE "Thread" SET status = 'CLOSED' WHERE id = $1`, [orderThread])
-    expect(await facts()).toMatchObject({ id: orderThread, status: 'CLOSED' })
+    expect((await facts()).thread).toMatchObject({ id: orderThread, status: 'CLOSED' })
   })
 })

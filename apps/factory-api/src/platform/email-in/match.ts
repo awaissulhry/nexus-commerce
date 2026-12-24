@@ -66,12 +66,12 @@ async function judgedBy(tx: CommandTx, thread: Prisma.ThreadGetPayload<{ select:
   return factsOfThread(now ?? { ...thread, status: 'OPEN' })
 }
 
-/** The thread the mail names: by reply token first, then by the newest of our own mails it answers. */
-async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['thread']> {
+/** The thread the mail names: by reply token first, then by the newest of our own mails it answers. `names`: that thread, where it is judged by another. */
+async function namedThread(tx: CommandTx, row: MailFacts): Promise<{ readonly thread: NonNullable<SortFacts['thread']>; readonly names: string } | null> {
   const domains = (await tx.emailIdentity.findMany({ where: { replyDomain: { not: OWN_MAILBOX_REPLY_DOMAIN } }, select: { replyDomain: true }, distinct: ['replyDomain'] })).map((identity) => identity.replyDomain)
   for (const token of replyTokensOf([...row.envelopeTo, ...row.to, ...row.cc], domains)) {
     const thread = await tx.thread.findFirst({ where: { replyToken: token }, select: THREAD })
-    if (thread) return { ...(await judgedBy(tx, thread)), by: 'TOKEN' }
+    if (thread) return { thread: { ...(await judgedBy(tx, thread)), by: 'TOKEN' }, names: thread.id }
   }
   const answered = [...new Set([...(row.inReplyTo ? [row.inReplyTo] : []), ...[...row.referenceIds].reverse()])]
   if (answered.length === 0) return null
@@ -80,7 +80,7 @@ async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['th
     const found = ours.find((message) => message.emailMessageId === messageId)
     if (!found) continue
     const thread = await tx.thread.findUnique({ where: { id: found.threadId }, select: THREAD })
-    if (thread) return { ...(await judgedBy(tx, thread)), by: 'HEADERS' }
+    if (thread) return { thread: { ...(await judgedBy(tx, thread)), by: 'HEADERS' }, names: thread.id }
   }
   return null
 }
@@ -107,21 +107,23 @@ async function elsewhereAtDomain(tx: CommandTx, sender: string, partyId: string)
 export async function sortFactsOf(tx: CommandTx, row: MailFacts & { readonly subject?: string | null }): Promise<{ facts: SortFacts; suggestion: Suggestion; record: { readonly type: string; readonly id: string } | null }> {
   const sender = row.fromAddress
   const duplicate = row.emailMessageId !== null && (await tx.message.findFirst({ where: { emailMessageId: row.emailMessageId }, select: { id: true } })) !== null
-  const thread = await namedThread(tx, row)
+  const named = await namedThread(tx, row)
+  const thread = named?.thread ?? null
   const senderContacts = sender ? await tx.partyContact.findMany({ where: { email: sender, status: 'ACTIVE' }, select: { id: true, partyId: true }, orderBy: { id: 'asc' } }) : []
 
   let senderKnown: SortFacts['senderKnown'] = null
   let senderParty: SortFacts['senderParty'] = null
   let suggestion: Suggestion = { senderPartyId: null, senderContactId: null }
   let record: { readonly type: string; readonly id: string } | null = null
-  if (thread) {
+  if (named && thread) {
     const contact = senderContacts.find((entry) => entry.partyId === thread.partyId)
     if (contact) suggestion = { senderPartyId: contact.partyId, senderContactId: contact.id }
     if (thread.partyId !== null && sender !== null) {
       const contacts = (await tx.partyContact.findMany({ where: { partyId: thread.partyId, status: 'ACTIVE', email: { not: null } }, select: { email: true } })).map((entry) => entry.email!)
       // B-W2b-168 (COL-060: one thread whichever way the partner answers): the party's portal people answer our mail too.
       contacts.push(...(await tx.user.findMany({ where: { audience: 'PARTNER', partyId: thread.partyId, status: 'ACTIVE' }, select: { email: true } })).map((person) => person.email))
-      const recipient = await tx.emailOutbound.findFirst({ where: { threadId: thread.id, OR: [{ to: { has: sender } }, { cc: { has: sender } }] }, select: { id: true } })
+      // Who got a mail of the talk before the order takes part in it still, now that it goes on in the order's conversation.
+      const recipient = await tx.emailOutbound.findFirst({ where: { threadId: { in: [thread.id, named.names] }, OR: [{ to: { has: sender } }, { cc: { has: sender } }] }, select: { id: true } })
       senderKnown = knownSender(sender, { contacts, participants: recipient ? [sender] : [], elsewhere: await elsewhereAtDomain(tx, sender, thread.partyId) })
     }
   } else {
