@@ -18,7 +18,7 @@
 }
 
 /* While Ask AI floats, the shell ends with its footprint of room (shared-shell.css): the ground covers that too. */
-:global(:root:has([data-nds-fab])) .root {
+:global(:root[data-nds-fab-on-page]) .root {
   margin-bottom: calc(-1 * var(--nds-fab-reserve-block));
   padding-bottom: var(--nds-fab-reserve-block);
   min-height: calc(100% + 26px + var(--nds-fab-reserve-block));

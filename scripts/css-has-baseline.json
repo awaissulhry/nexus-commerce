@@ -10,9 +10,6 @@
     "apps/web/src/app/fulfillment/inbound/_receive/receive.module.css": {
       "anything": 1
     },
-    "apps/web/src/app/marketing/ads/rules-automation/negative-targeting/negatives.module.css": {
-      "page": 1
-    },
     "apps/web/src/app/products/[id]/edit/_studio/matrix/fba/plansDrawer.module.css": {
       "page": 1
     },
