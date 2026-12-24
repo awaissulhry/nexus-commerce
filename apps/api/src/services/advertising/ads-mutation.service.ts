@@ -709,6 +709,14 @@ export class NotSentError extends Error {
 }
 /** A bulk's outcome for a bid that was not saved (NotSentError): not refused, only not done yet. */
 export const isNotSent = (o: Pick<MutationOutcome, 'ok' | 'error'>): boolean => !o.ok && !!o.error?.startsWith('not sent:')
+/**
+ * For a loop over several writes, and for a write that must be put right when the next one fails: a write that could not be
+ * saved is an outcome that says so (`not sent: …`) instead of an error that ends the whole run half-way.
+ */
+export const orNotSent = (write: Promise<MutationOutcome>): Promise<MutationOutcome> => write.catch((err: unknown): MutationOutcome => {
+  if (!(err instanceof NotSentError)) throw err
+  return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: err.message }
+})
 /** The database gave no connection in time: the transaction never began, so it may be tried again. */
 const neverBegan = (err: unknown): boolean => {
   const { code, message } = (err ?? {}) as { code?: string; message?: string }
@@ -2567,7 +2575,8 @@ export async function bulkUpdateAdTargetBids(args: {
     const chunk = args.entries.slice(i, i + AMAZON_BULK_CHUNK)
     out.chunks += 1
     for (const entry of chunk) {
-      const outcome: MutationOutcome = await updateAdTargetWithSync({
+      // One bid that could not be saved never stops the rest: it is a failed one, and says so.
+      const outcome = await orNotSent(updateAdTargetWithSync({
         adTargetId: entry.adTargetId,
         patch: { bidCents: entry.bidCents },
         actor: args.actor,
@@ -2582,11 +2591,7 @@ export async function bulkUpdateAdTargetBids(args: {
         ...(entry.stop ? { stop: true } : {}),
         ...(args.asNormalBid ? { asNormalBid: true } : {}),
         ...(entry.remember ? { remember: entry.remember } : {}),
-      }).catch((err: unknown): MutationOutcome => {
-        // One bid that could not be saved never stops the rest: it is a failed one, and says so.
-        if (!(err instanceof NotSentError)) throw err
-        return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: err.message }
-      })
+      }))
       out.outcomes.push(outcome)
       if (outcome.ok && (outcome.outboundQueueId || (outcome.keptForAfterStop && outcome.error !== 'no_changes'))) out.applied += 1
       else if (outcome.ok) out.skipped += 1

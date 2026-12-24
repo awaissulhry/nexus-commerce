@@ -236,7 +236,7 @@ async function refusedBaseBids(run: Run): Promise<void> {
     const opts = { actor: LOW_BID_FINISH_ACTOR, reason: 'asked again: an hour\'s base bid had not gone back' }
     await run.step({
       campaignId: c.id, name: c.name, market: c.marketplace, outcome: 'asked-again', kind: 'restore', why: 'an hour\'s base bid had not gone back', actor: LOW_BID_FINISH_ACTOR,
-      count: () => retryRefusedBaseBids(c.id, { ...opts, dryRun: true }), write: () => retryRefusedBaseBids(c.id, opts),
+      count: () => retryRefusedBaseBids(c.id, { ...opts, dryRun: true }), write: (limit, out) => retryRefusedBaseBids(c.id, { ...opts, limit, out }),
     })
   }
 }

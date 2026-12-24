@@ -1099,7 +1099,7 @@ export async function revertBaseBidDelta(
   // W1-5 — `holds` as in restoreCampaignBids: a give-back held inside the bounds that bind it is named in the run line.
   // W4-1 — `changeSetId` as in restoreCampaignBids: optional, additive (a Claude request's give-back names its approval).
   // `only` — the ad group defaults, or the targets, alone (a fixed-bid hour holds the ad groups' and gives the targets' back).
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; only?: BidEntity; out?: GiveBackOut },
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; only?: BidEntity; out?: GiveBackOut; /** At most this many writes now (`out.later`: the rest). */ limit?: number },
 ): Promise<number> {
   const reason = opts.reason ?? 'rank base-bid delta cleared → restore baseline'
   // W1-6b — not inside an ad group floored on its own (the revert would raise its floored bids); its baseline stays.
@@ -1119,14 +1119,16 @@ export async function revertBaseBidDelta(
   // left the delta's bid in place and retried every run.
   const boundsOf = due.length ? await giveBackBounds(campaignId, due.map((r) => r.adGroupId)) : null
   const writes = await writesOf(due)
-  let touched = 0, failed = 0, waiting = 0
+  let touched = 0, failed = 0, waiting = 0, sent = 0, later = 0
   for (const r of due) {
+    if (sent >= (opts.limit ?? Infinity)) { later++; waiting++; continue }
     const was = { baseBidFromCents: base.get(r.id)! }
     try {
       const back = heldGiveBack(was.baseBidFromCents, r.bid, boundsOf!(r.adGroupId), reason, opts.holds)
       const step = giveBackStep({ bid: r.bid, want: back.cents, writes: writes(r) })
       if (step.do === 'forget') { await forgetOnRow(r, r.bid, was); touched++; continue }
       if (step.do === 'wait') { waiting++; continue }
+      sent++
       const res = await writeBid(r, back.cents, { actor: opts.actor, reason: back.reason, applyImmediately: opts.applyImmediately ?? true, force: true, lowBid: 'base-back', ...(step.resync ? { forceResync: true } : {}), ...(opts.changeSetId ? { changeSetId: opts.changeSetId } : {}) })
       if (res.error === STOPPED_AGAIN) { waiting++; break } // a stop came meanwhile: the next call hands it the baselines
       if (res.ok) touched++
@@ -1136,7 +1138,7 @@ export async function revertBaseBidDelta(
       else failed++
     } catch (e) { failed++; logger.warn('[base-bid] revert failed — the baseline is kept, asked again later', { entity: r.entity, id: r.id, error: (e as Error).message }) }
   }
-  if (opts.out) { opts.out.failed += failed; opts.out.waiting += waiting }
+  if (opts.out) { opts.out.failed += failed; opts.out.waiting += waiting; if (later) opts.out.later = later }
   if (touched) logger.info('[base-bid] reverted delta', { campaignId, touched, waiting, failed })
   return touched
 }
@@ -1145,7 +1147,7 @@ export async function revertBaseBidDelta(
  * The low-bid watch — an hour's base bid whose way back was asked and did not land: asked again. One nobody ever asked back
  * (an hour still in force, a leftover of a plan that is gone) is not touched here. Returns the bids written.
  */
-export async function retryRefusedBaseBids(campaignId: string, opts: { actor: AdsActor; reason: string; dryRun?: boolean }): Promise<number> {
+export async function retryRefusedBaseBids(campaignId: string, opts: { actor: AdsActor; reason: string; dryRun?: boolean; limit?: number; out?: GiveBackOut }): Promise<number> {
   const groups = await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, baseBidFromCents: { not: null }, ...STILL_THERE }, select: { id: true, baseBidFromCents: true, defaultBidCents: true, suppressedFromBidCents: true } })
   const targets = await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null }, ...STILL_THERE }, select: { id: true, adGroupId: true, baseBidFromCents: true, bidCents: true, suppressedFromBidCents: true } })
   const base = new Map([...groups, ...targets].map((r) => [r.id, r.baseBidFromCents as number]))
@@ -1153,5 +1155,5 @@ export async function retryRefusedBaseBids(campaignId: string, opts: { actor: Ad
   const writes = await writesOf(rows)
   const asked = rows.filter((r) => { const last = writes(r)[0]; return !!last && (last.state === 'FAILED' || last.state === 'CANCELLED') && last.intendedCents === base.get(r.id) && last.previousCents === r.bid })
   if (opts.dryRun) return asked.filter((r) => !waitBeforeRetry(base.get(r.id)!, writes(r))).length
-  return asked.length ? revertBaseBidDelta(campaignId, { actor: opts.actor, reason: opts.reason }) : 0
+  return asked.length ? revertBaseBidDelta(campaignId, { actor: opts.actor, reason: opts.reason, limit: opts.limit, out: opts.out }) : 0
 }

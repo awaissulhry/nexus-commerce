@@ -431,6 +431,18 @@ describe('the anomaly breaker', () => {
     expect([...world.amazon.values()].filter((b) => b === 2)).toEqual([])
   })
 
+  it('a refused way back of an hour\'s bids is asked again under the same limit per run', async () => {
+    vi.stubEnv('NEXUS_ADS_ENGINE_CAPS', JSON.stringify({ 'low-bid-finish': { breakerPerHour: 20 } }))
+    expect(runLimit('low-bid-finish')).toBe(2)
+    await inside(async () => {
+      for (const [id, base] of [['t1', 35], ['t2', 60]] as const) await db().adTarget.update({ where: { id }, data: { bidCents: base + 10, baseBidFromCents: base } })
+      await db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: 50, baseBidFromCents: 40 } })
+      for (const [entityType, entityId, bid] of [['AD_GROUP', 'g', 40], ['AD_TARGET', 't1', 35], ['AD_TARGET', 't2', 60]] as const) await db().adMutation.create({ data: { entityType, entityId, field: entityType === 'AD_GROUP' ? 'defaultBid' : 'bid', previousValue: String(bid + 10), intendedValue: String(bid), state: 'FAILED', actor: RULE, idempotencyKey: `back-${entityId}`, createdAt: new Date(Date.now() - 7 * 3_600_000) } as never })
+    })
+    world.amazon.set('X-g', 50); world.amazon.set('X-t1', 45); world.amazon.set('X-t2', 70)
+    expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 3, writes: 2, waits: expect.stringContaining('next runs') }])
+  })
+
   it('never brings the last hour above half of its limit, whoever wrote the rest; and finishing is not held up by what another engine wrote', async () => {
     const wrote = (userId: string, n: number) => inside(() => db().advertisingActionLog.createMany({ data: Array.from({ length: n }, () => ({ userId, actionType: 'AD_BID_UPDATE', entityType: 'AD_TARGET', entityId: 'x', payloadBefore: {}, payloadAfter: {} })) as never }))
     const half = (key: 'low-bid-watch' | 'low-bid-finish') => Math.floor(breakerLimits()[key] / 2)
