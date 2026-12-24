@@ -67,8 +67,11 @@ export function useQuoteDialog(host: QuoteDialogHost): { open: QuoteDialogOpen |
       told.current.onDone(extra.notice ?? QUOTE_ACTS[kind].done(before))
       return true
     } catch (error) {
-      const refusal: QuoteNotice = { key: writeProblem(error).key, tone: 'danger' }
+      const problem = writeProblem(error)
+      const refusal: QuoteNotice = { key: problem.key, tone: 'danger' }
       setNotice(refusal)
+      // It changed meanwhile: read again, so the window shows what stands there now, and the next press goes with it.
+      if (problem.reload) await getQuote(told.current.api, before.id).then(setQuote, () => undefined)
       told.current.onDone(refusal)
       return false
     } finally {

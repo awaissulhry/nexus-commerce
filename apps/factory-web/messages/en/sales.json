@@ -670,6 +670,7 @@
       "noteHint": "Why this price makes sense (optional).",
       "go": "Send request"
     },
+    "askedAnew": "It was asked anew meanwhile: close this window and read it again.",
     "zero": {
       "title_one": "Line {lines} has no price",
       "title_other": "Lines {lines} have no price",

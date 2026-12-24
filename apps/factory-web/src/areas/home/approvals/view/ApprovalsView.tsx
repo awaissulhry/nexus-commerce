@@ -14,7 +14,7 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { useStateOf } from '../../../../lib/use-state-of'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { ApprovalRow, QuoteDetail } from '../../../sales/quotes/api'
-import { APPROVAL_TONE, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
+import { APPROVAL_TONE, linesWithoutPrice, marginTone, money, percent, unitPrice } from '../../../sales/quotes/model'
 import { APPROVAL_VIEWS, heldKey, recheck, type ApprovalsActions, type ApprovalsViewModel } from '../model'
 import '../approvals.css'
 
@@ -287,6 +287,7 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
   const reasonHeld = reason.trim().length < 3 ? t('held.reason') : reason.trim().length > 500 ? t('held.long') : model.busy ? t('held.busy') : null
   const brokenRules = quote?.approval.rules.filter((rule) => rule.broken) ?? []
   const lowLines = quote?.lines.filter((line) => line.belowFloor) ?? []
+  const zero = quote ? linesWithoutPrice(quote) : []
 
   return (
     <>
@@ -329,6 +330,12 @@ function Review({ model, actions }: { model: ApprovalsViewModel; actions?: Appro
             <Banner tone="info" title={t('review.asked', { who: row.askedBy ? (row.askedBy.you ? t('you') : (row.askedBy.name ?? t('colleague'))) : '—', at: formatDateTime(row.askedAt, { locale }) })}>
               {row.requestNote ? `“${row.requestNote}”` : t('review.noNote')}
             </Banner>
+            {/* A line that nobody priced: said here as in the window on the quote, so nobody gives a yes to a price of 0 without knowing it. */}
+            {zero.length > 0 && (
+              <Banner tone="warning" title={sales('dialog.zero.title', { count: zero.length, lines: zero.join(', ') })}>
+                {sales('dialog.zero.approve')}
+              </Banner>
+            )}
             {row.held && row.held !== 'NOT_WAITING' && <Banner tone="warning" title={t(`held.${row.held}`)} />}
             {row.status !== 'PENDING' && (
               <Banner tone={row.status === 'APPROVED' ? 'success' : 'neutral'} title={t('review.decided', { status: sales(`approvalStatus.${row.status}`), who: row.decidedBy ? (row.decidedBy.you ? t('you') : (row.decidedBy.name ?? t('colleague'))) : '—', at: row.decidedAt ? formatDateTime(row.decidedAt, { locale }) : '—' })}>

@@ -46,6 +46,9 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
   const [text, setText] = useStateOf([model.dialog], '')
   // The act was refused while this window is open: why stands here, not behind it.
   const [refused, setRefused] = useStateOf([model.dialog], false)
+  const request = pendingRequest(quote)
+  // The request that stood here when the window was opened: withdrawn, changed and asked anew meanwhile, it is another one, and nobody has read it.
+  const [opened] = useStateOf([model.dialog], request?.id ?? null)
   if (!model.dialog) return null
   const close = () => actions?.onDialog?.(null)
   const broken = quote.approval.rules.filter((rule) => rule.broken).map((rule) => t(`reason.${rule.reason}`)).join(' · ')
@@ -53,8 +56,7 @@ export function QuoteDialogs({ quote, model, actions, linesHref }: { quote: Quot
   // lines have no price stands on the page for who reads no prices too (the rule about it does not).
   const zero = linesWithoutPrice(quote)
   const zeroTitle = t('dialog.zero.title', { count: zero.length, lines: zero.join(', ') })
-  const request = pendingRequest(quote)
-  const decide = decideHeld(quote, model.me, model.can, model.grains)
+  const decide = decideHeld(quote, model.me, model.can, model.grains) ?? (request && opened !== request.id ? 'dialog.askedAnew' : null)
   const next = quote.currentRevision + 1
   const specs: Record<QuoteDialog, DialogSpec> = {
     ask: {
