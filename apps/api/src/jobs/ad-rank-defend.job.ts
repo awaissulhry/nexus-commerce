@@ -425,6 +425,10 @@ export async function recordMinBidEntry(campaignId: string, actor: string, floor
     })
   } catch (e) { logger.warn('[rank-defend] could not record a Min-bid entry — it will not count toward today\'s limit', { campaignId, error: (e as Error).message }) }
 }
+/** A low bid this run may not write, in words: what holds it back, and when it is asked again. */
+export const floorWaitWords = (permit: CampaignPermit): string => permit.capped
+  ? `not written yet: the most changes ${permit.marketCapped ? 'of this market for one run' : 'for one run or one day'} are reached — the bids stay as they are, asked again on the next run`
+  : 'not written: the ads dial lets no new change through now — the bids stay as they are'
 export const keptServingWords = (entries: number): string =>
   `kept serving: this campaign already entered Min bid ${entries === 1 ? 'once' : `${entries} times`} today (UTC) — a campaign is floored at most ${MAX_MIN_BID_ENTRIES_PER_DAY} times a day, so its bids stay as they are until tomorrow`
 
@@ -544,7 +548,11 @@ async function decideAndMaybeApply(
         }
       } else placeNote = ` · ${shortPlace(spec.placement)} held ${want}%`
     }
-    const reason = `target = Min bid → bids at floor €${(floor / 100).toFixed(2)} (campaign live, restorable)${placeNote}`
+    // Not low although the hour says so: said, never "bids at floor" (a cap, or a dial that writes nothing new).
+    const waits = held.floor || (raisesFloor && held.forward)
+    const reason = waits
+      ? `target = Min bid → €${(floor / 100).toFixed(2)}, ${floorWaitWords(ctx.permit)}${placeNote}`
+      : `target = Min bid → bids at floor €${(floor / 100).toFixed(2)} (campaign live, restorable)${placeNote}`
     return { decision: { ...base, action: 'pause', reason, nextPct: spec.biasPct != null && !placeHeld ? Math.max(0, Math.min(900, Math.round(spec.biasPct))) : currentPct, applied: suppressed > 0 || placed || (ctx.write && floored) }, applied, held, writes, keptServing: false }
   }
   // Serve target → restore any no-pause bid suppression (exact prior bids), UNLESS the
@@ -616,8 +624,9 @@ async function decideAndMaybeApply(
     }
     const baseRes = await applyBaseBidDirective(camp, spec, ctx, held, writes)
     applied += baseRes.applied
+    const baseFloorWaits = held.floor ? ` · base bid low: ${floorWaitWords(ctx.permit)}` : ''
     const head = laneDecisions.find((l) => l.placement === 'PLACEMENT_TOP') ?? laneDecisions[0]
-    const reason = `${blendReason}${baseBidNote(spec)}${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}`
+    const reason = `${blendReason}${baseBidNote(spec)}${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
     return { decision: { ...base, action: head?.action ?? 'hold', reason, nextPct: head?.toPct ?? currentPct, applied: placeAllowed || reverted + baseRes.applied > 0, lanes: laneDecisions, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
   }
 
@@ -653,7 +662,8 @@ async function decideAndMaybeApply(
   }
   const baseRes = await applyBaseBidDirective(camp, spec, ctx, held, writes)
   applied += baseRes.applied
-  const keptNote = baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''
+  const baseFloorWaits = held.floor ? ` · base bid low: ${floorWaitWords(ctx.permit)}` : ''
+  const keptNote = `${baseRes.keptServing ? ` · ${keptServingWords(ctx.entriesToday ?? 0)}` : ''}${baseFloorWaits}`
   return { decision: { ...base, action, reason: reason + baseBidNote(spec) + keptNote, nextPct, applied: willApply || reverted + baseRes.applied > 0, baseBid: spec.bidMode && spec.bidMode !== 'hold' ? { mode: spec.bidMode, valueCents: spec.bidValueCents } : null }, applied, held, writes, keptServing: baseRes.keptServing }
 }
 
