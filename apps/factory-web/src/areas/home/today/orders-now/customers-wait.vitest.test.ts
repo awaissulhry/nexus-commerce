@@ -5,6 +5,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { OfficeSessionProvider } from '../../../../lib/session/context'
 import type { OfficeSession } from '../../../../lib/session/session'
+import type { TodayItem } from '../model'
 import { Today } from '../Today'
 
 /**
@@ -50,7 +51,7 @@ const h = vi.hoisted(() => {
   doc.defaultView = win
   Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
   type Live = { onChange?: (change: unknown) => void }
-  return { container: () => new Node(1, 'DIV', doc), rows: new Map<string, { title: string; href?: string }>(), counted: null as number | null, replies: 6 as number | null, fails: false, live: null as Live | null, reads: 0 }
+  return { container: () => new Node(1, 'DIV', doc), rows: new Map<string, { title: string; href?: string }>(), counted: null as number | null, replies: 6 as number | null, fails: false, live: null as Live | null, reads: 0, silent: false, items: [] as unknown[] }
 })
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: () => undefined, push: () => undefined, refresh: () => undefined }), usePathname: () => '/w/DEMO/home/today', useSearchParams: () => new URLSearchParams('') }))
@@ -66,11 +67,14 @@ vi.mock('../../../../shell/live/use-live', () => ({ useLiveBus: (handlers: { onC
 const api = vi.hoisted(() => ({ get: async (_path: string): Promise<unknown> => undefined }))
 vi.mock('../../../../lib/session/context', async (actual) => ({ ...(await actual<object>()), useOfficeApi: () => api }))
 api.get = async (path) => {
+  if (path === '/home/today' && h.items.length > 0) return { items: h.items, first: h.items, nextCursor: null }
+  if (path === '/sales/incoming' && h.silent) return new Promise(() => undefined)
   if (path !== '/sales/incoming' || h.fails) throw new Error('not here')
   h.reads += 1
   return { counts: { CUSTOMER_REPLIES: h.replies } }
 }
 
+const item = (kind: string, record: TodayItem['record'], params: Record<string, string> = {}, severity: TodayItem['severity'] = 'MEDIUM', sub = 'r1') => ({ key: `${kind}:${record.id}:${sub}`, kind, category: 'APPROVAL', severity, record, words: { sentence: { key: kind, params } } }) as unknown as TodayItem
 const COMPANY = { id: 'c1', code: 'DEMO', name: 'Seed Company A' }
 const sessionOf = (permissions: string[]) => ({ user: { id: 'u1', email: 'seed@example.test', displayName: 'Seed Requests', locale: 'en-GB' }, tenant: { id: 'x', slug: 'seed', name: 'Seed' }, company: COMPANY, companies: [COMPANY], sites: [], permissions }) as unknown as OfficeSession
 const settle = async (work?: () => void) => {
@@ -87,7 +91,7 @@ const door = () => [...h.rows.values()].filter((row) => row.href?.includes('CUST
 afterEach(async () => {
   await act(async () => root?.unmount())
   h.rows.clear()
-  Object.assign(h, { counted: null, replies: 6, fails: false, live: null, reads: 0 })
+  Object.assign(h, { counted: null, replies: 6, fails: false, live: null, reads: 0, silent: false, items: [] })
 })
 
 const REQUESTS = ['home.view', 'sales.inquiries.view', 'sales.inquiries.manage', 'threads.read']
@@ -115,6 +119,24 @@ describe('"Customers waiting for our answer" on Today', () => {
       await open(only)
       expect([door(), h.reads]).toEqual([[], 0])
     }
+  })
+  it('the number does not come: every other row stands at once, a hurt person\'s first; without another row the card says that it reads, never that nothing waits', async () => {
+    const hurt = item('ACCIDENT_REPORTED', { type: 'Incident', id: 'i1', label: 'SEED-INC-1' }, { place: 'SEED-O4' }, 'HIGH')
+    h.silent = true
+    h.items = [hurt]
+    await open(REQUESTS)
+    expect([h.rows.size, h.counted, door()]).toEqual([1, 1, []])
+    // It comes: its row stands after that one.
+    h.silent = false
+    h.rows.clear()
+    await settle(() => h.live!.onChange!({ type: 'thread.message_posted', fields: { recordType: 'SalesOrder' } }))
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 600))))
+    expect([[...h.rows.keys()].at(-1), h.rows.size, h.counted]).toEqual(['Customers waiting for our answer: 6', 2, 2])
+    await act(async () => root?.unmount())
+    Object.assign(h, { silent: true, items: [], counted: null })
+    h.rows.clear()
+    await open(REQUESTS)
+    expect([h.rows.size, h.counted]).toEqual([0, null])
   })
   it('a customer writes: the number is read again; a word of the floor reads nothing', async () => {
     await open(REQUESTS)
