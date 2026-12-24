@@ -5,9 +5,28 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BID_NOT_A_NUMBER, eachOfSent, mergeEach, splitTargetEdits } from './targetBids'
+import { BID_NOT_A_NUMBER, eachOfSent, mergeEach, normalOf, splitTargetEdits } from './targetBids'
 
 const tab = readFileSync(join(__dirname, '..', '[id]', 'ad-groups', '[agId]', 'tabs', 'TargetsTab.tsx'), 'utf8')
+
+describe('the bid a grid shows and edits', () => {
+  it('is the normal bid; while a stop holds the row low, the bid at Amazon is said beside it', () => {
+    expect(normalOf(35, {})).toEqual({ cents: 35, lowNowCents: null })
+    expect(normalOf(2, { suppressedFromBidCents: 35 })).toEqual({ cents: 35, lowNowCents: 2 })
+    // The stop came in an hour with a +20 % bid (42): the bid that comes back is the one before that hour.
+    expect(normalOf(2, { suppressedFromBidCents: 42, baseBidFromCents: 35 })).toEqual({ cents: 35, lowNowCents: 2 })
+    // On its way back, or a person's own 2 cents: the bid is the bid.
+    expect(normalOf(35, { suppressedFromBidCents: 35 })).toEqual({ cents: 35, lowNowCents: null })
+    expect(normalOf(2, { suppressedFromBidCents: null })).toEqual({ cents: 2, lowNowCents: null })
+  })
+  it('the Targets tab and the Ad Groups tab both read it, in the cell and in the edit box', () => {
+    const groups = readFileSync(join(__dirname, '..', '[id]', 'tabs', 'AdGroupsTab.tsx'), 'utf8')
+    for (const [src, field] of [[tab, 'bidCents'], [groups, 'defaultBidCents']] as const) {
+      expect(src).toContain(`<BidCell bidCents={r.${field}} row={r} />`)
+      expect(src).toContain(`initial: (r) => (normalOf(r.${field}, r).cents / 100).toFixed(2)`)
+    }
+  })
+})
 
 describe('an Edit Targets save', () => {
   it('puts every bid in one list (cents), and each status apart', () => {
