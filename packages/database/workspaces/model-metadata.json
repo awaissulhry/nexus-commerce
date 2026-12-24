@@ -4695,6 +4695,12 @@
           "kind": "object",
           "type": "PoComment",
           "relationFromFields": []
+        },
+        {
+          "name": "mails",
+          "kind": "object",
+          "type": "SupplierComm",
+          "relationFromFields": []
         }
       ]
     },
@@ -7150,6 +7156,15 @@
             "supplierId"
           ],
           "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "purchaseOrder",
+          "kind": "object",
+          "type": "PurchaseOrder",
+          "relationFromFields": [
+            "purchaseOrderId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },

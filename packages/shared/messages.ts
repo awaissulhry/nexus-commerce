@@ -425,7 +425,42 @@ export interface SourceView {
 
 export type RuleKind = 'SIZE_CHECK' | 'ADDRESS_CHECK' | 'ORDER_RECEIVED' | 'AFTER_DELIVERY'
 export const RULE_KIND_WORDS: Record<RuleKind, string> = { SIZE_CHECK: 'Size check', ADDRESS_CHECK: 'Address check', ORDER_RECEIVED: 'Order received', AFTER_DELIVERY: 'After delivery: is all well?' }
+export const RULE_KINDS: readonly RuleKind[] = ['SIZE_CHECK', 'ADDRESS_CHECK', 'ORDER_RECEIVED', 'AFTER_DELIVERY']
+/** What no rule may do on a channel, in words; a channel that is not named here may be ticked. */
+export const RULE_FORBIDS: Record<RuleKind, Partial<Record<MessageChannel, string>>> = {
+  SIZE_CHECK: { ETSY: 'Etsy takes one text for the whole shop. Copy it into Etsy once.' },
+  ADDRESS_CHECK: { AMAZON: 'Nexus does not see the address of an Amazon order.', ETSY: 'Etsy lets nobody write from outside.' },
+  ORDER_RECEIVED: { AMAZON: 'Amazon forbids it: Amazon sends its own mail.', ETSY: 'Etsy lets nobody write from outside.' },
+  AFTER_DELIVERY: { AMAZON: 'Amazon forbids it.', ETSY: 'Etsy lets nobody write from outside.' },
+}
+export const RULE_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY'] as const
 export type AutomationMode = 'OFF' | 'DRAFT' | 'SEND'
+
+/** Where a text stands, the nearest first: this product, its line, its family, its type, all products. */
+export type TextLevel = 'PRODUCT' | 'LINE' | 'FAMILY' | 'TYPE' | 'ALL'
+export type TextState = 'OWN' | 'FAMILY' | 'TYPE' | 'GENERAL' | 'OLD' | 'MISSING' | 'NEVER'
+export const TEXT_STATE_WORDS: Record<TextState, { words: string; help: string }> = {
+  OWN: { words: 'Own', help: 'This product has its own words in this language.' },
+  FAMILY: { words: 'Family', help: 'It uses the words of its family.' },
+  TYPE: { words: 'Type', help: 'It uses the words of its product type.' },
+  GENERAL: { words: 'General', help: 'It uses the general words.' },
+  OLD: { words: 'Old', help: 'The words it was translated from have changed since. Read it again.' },
+  MISSING: { words: 'Missing', help: 'No words in this language: nobody is asked in it.' },
+  NEVER: { words: 'Never', help: 'You said: never ask about this product.' },
+}
+/** The parts of a text that Nexus fills from the order: "{size}". */
+export const RULE_PARTS = ['first name', 'product', 'colour', 'size', 'size help', 'answer until', 'order number', 'missing part'] as const
+export type RulePart = (typeof RULE_PARTS)[number]
+export const RULE_PART_WORDS: Record<RulePart, string> = {
+  'first name': 'First name', product: 'Product', colour: 'Colour', size: 'Size', 'size help': 'Size help', 'answer until': 'Answer until', 'order number': 'Order number', 'missing part': 'What is missing',
+}
+/** The parts each kind of message can fill. */
+export const PARTS_OF_KIND: Record<RuleKind, readonly RulePart[]> = {
+  SIZE_CHECK: ['first name', 'product', 'colour', 'size', 'size help', 'answer until'],
+  ADDRESS_CHECK: ['first name', 'missing part', 'answer until', 'order number'],
+  ORDER_RECEIVED: ['first name', 'product', 'order number'],
+  AFTER_DELIVERY: ['first name', 'product', 'order number'],
+}
 export interface RuleScope { all: boolean; types: string[]; familyIds: string[]; lineIds: string[]; productIds: string[]; never: string[] }
 export interface RuleView {
   id: string
@@ -448,7 +483,16 @@ export interface RuleView {
   version: number
   /** The last 30 days; null = "Not known yet". */
   numbers: { sent: number; answered: number; changed: number | null }
+  /** Returns for a wrong size, in percent of the orders: before the first question, and of the orders that were asked. null = under 20 orders. */
+  returns?: { before: number | null; after: number | null }
+  /** How many product lines it covers now, and the names of what was picked ("Outerwear"). */
+  products?: number
+  covers?: string[]
+  /** Lines × languages without words. */
+  missing?: number
 }
+/** What a rule window sends (PATCH, POST, and the test run of an unsaved rule). */
+export type RuleInput = Partial<Pick<RuleView, 'name' | 'isOn' | 'mode' | 'channels' | 'markets' | 'delayMinutes' | 'scope' | 'twoSizes' | 'waitHours' | 'onSilence' | 'skipWhen' | 'sendFrom' | 'sendTo' | 'dailyCap'>>
 export interface RunView {
   id: string
   kind: RuleKind
@@ -466,11 +510,68 @@ export interface RunView {
   reason: string | null
   answer: 'RIGHT' | 'OTHER' | 'UNCLEAR' | null
   answerSize: string | null
+  tone?: Tone
+  messageId?: string | null
+  /** While it waits for a yes: until when it still makes sense. */
+  lastMoment?: string | null
 }
 export interface AutomationView {
-  state: { mode: AutomationMode; pausedAt: string | null; pausedBy: string | null; sendYesAt: string | null }
+  state: {
+    mode: AutomationMode; pausedAt: string | null; pausedBy: string | null; sendYesAt: string | null
+    /** Why nothing is planned although the page says "on" (the server's own switch is off); null = it runs. */
+    engineHeld?: string | null
+    /** Why "Sends by itself" cannot be chosen; null = it can. */
+    sendHeld?: string | null
+    /** Why the AI buttons are grey; null = they work. */
+    aiHeld?: string | null
+    /** Does Send reach a buyer today? */
+    sendingOn?: boolean
+  }
   rules: RuleView[]
   runs: { next: RunView[]; sent: RunView[]; notSent: RunView[] }
+  /** All of the last 30 days, also the ones past the lists above. */
+  counts?: { next: number; drafts: number; sent: number; notSent: number }
+  /** The review request lives in Reviews; here it is only shown. null = there is none. */
+  review?: { isOn: boolean; sent: number } | null
+}
+
+/** One line of "Texts per product": the general text, or a product line. */
+export interface TextsRow { level: 'ALL' | 'LINE' | 'PRODUCT'; targetId: string; name: string; sub: string; type: string | null; familyId: string | null; image: string | null; states: Record<MessageLanguage, TextState>; sent: number | null; never: boolean }
+export interface TextsView {
+  ruleId: string
+  kind: RuleKind
+  rows: TextsRow[]
+  /** Rows with a Missing or Old text. */
+  todo: number
+  /** Lines past the ones the table shows. */
+  more: number
+}
+/** The texts of one line at every level, for its window. `version` guards the save. */
+export interface TextWindowView {
+  row: TextsRow
+  levels: { level: TextLevel; targetId: string; name: string; texts: SavedTexts; never: boolean; old: MessageLanguage[]; changedAt: string | null; changedBy: string | null; version: string }[]
+  orders: PreviewOrder[]
+  numbers: { sent: number; changed: number | null; before: number | null; after: number | null }
+}
+export interface PreviewOrder { id: string; words: string; channel: string; market: string | null; language: MessageLanguage }
+export interface PreviewView {
+  order: PreviewOrder | null
+  shop: string
+  text: string
+  textEn: string | null
+  /** Parts it could not fill. */
+  missing: string[]
+  checks: { channel: string; ok: boolean; words: string }[]
+}
+
+export interface TestRunOrder { orderId: string; number: string; buyer: string; channel: string; market: string | null; product: string | null; asked: boolean; words: string }
+export interface TestRunView {
+  /** Open orders of the last 7 days that were looked at. */
+  looked: number
+  asked: number
+  orders: TestRunOrder[]
+  /** One order as a time line. */
+  example: { buyer: string; product: string | null; paidAt: string; askAt: string; waitUntil: string | null; shipBy: string | null } | null
 }
 
 // ── Saved answers, settings, size tables ────────────────────────────
@@ -492,6 +593,8 @@ export interface TemplateView {
   /** Channels whose rules refuse this text, with the reason. */
   refusedBy: { channel: string; words: string }[]
   version: number
+  /** Languages whose words are older than the words they were translated from. */
+  old?: MessageLanguage[]
 }
 
 export interface MessageSettingsView {

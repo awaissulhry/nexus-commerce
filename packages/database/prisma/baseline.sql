@@ -5518,6 +5518,9 @@ CREATE TABLE "Supplier" (
     "leadTimeStdDevDays" DECIMAL(8,2),
     "leadTimeSampleCount" INTEGER NOT NULL DEFAULT 0,
     "leadTimeStatsUpdatedAt" TIMESTAMP(3),
+    "language" TEXT,
+    "minOrderCents" INTEGER,
+    "priceList" JSONB,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "notes" TEXT,
     "autoTriggerEnabled" BOOLEAN NOT NULL DEFAULT false,
@@ -5608,6 +5611,30 @@ CREATE TABLE "PurchaseOrder" (
     "approverAckToken" TEXT,
     "approverAckExpiresAt" TIMESTAMP(3),
     "shipToAddress" JSONB,
+    "createKey" TEXT,
+    "source" TEXT,
+    "language" TEXT,
+    "emailTo" TEXT,
+    "paymentTerms" TEXT,
+    "sendWhenApproved" BOOLEAN,
+    "supplierOpenedAt" TIMESTAMP(3),
+    "supplierDeclinedAt" TIMESTAMP(3),
+    "supplierDeclineReason" TEXT,
+    "declineSettledAt" TIMESTAMP(3),
+    "supplierAnsweredBy" TEXT,
+    "supplierReference" TEXT,
+    "supplierLinkAskedAt" TIMESTAMP(3),
+    "costSplit" TEXT,
+    "costUsedAt" TIMESTAMP(3),
+    "invoiceNumber" TEXT,
+    "invoiceCents" INTEGER,
+    "invoiceDate" TIMESTAMP(3),
+    "invoiceDueAt" TIMESTAMP(3),
+    "invoiceFileId" TEXT,
+    "invoiceNote" TEXT,
+    "invoiceSavedAt" TIMESTAMP(3),
+    "invoiceCheckedAt" TIMESTAMP(3),
+    "invoiceCheckedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "deletedAt" TIMESTAMP(3),
@@ -5666,6 +5693,7 @@ CREATE TABLE "PurchaseOrderRevision" (
     "supplierNotifiedAt" TIMESTAMP(3),
     "supplierAckedAt" TIMESTAMP(3),
     "cancelledAt" TIMESTAMP(3),
+    "appliedAt" TIMESTAMP(3),
 
     CONSTRAINT "PurchaseOrderRevision_pkey" PRIMARY KEY ("id")
 );
@@ -9583,6 +9611,14 @@ CREATE TABLE "SupplierComm" (
     "emailTo" TEXT,
     "emailOk" BOOLEAN,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "purchaseOrderId" TEXT,
+    "kind" TEXT,
+    "language" TEXT,
+    "mailState" TEXT,
+    "mailError" TEXT,
+    "messageId" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "linkHash" TEXT,
 
     CONSTRAINT "SupplierComm_pkey" PRIMARY KEY ("id")
 );
@@ -15678,6 +15714,9 @@ CREATE UNIQUE INDEX "PurchaseOrder_workspace_poNumber_key" ON "PurchaseOrder"("w
 CREATE UNIQUE INDEX "PurchaseOrder_workspace_supplierAckToken_key" ON "PurchaseOrder"("workspaceId", "supplierAckToken");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "PurchaseOrder_workspace_createKey_key" ON "PurchaseOrder"("workspaceId", "createKey");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "PurchaseOrder_workspace_approverAckToken_key" ON "PurchaseOrder"("workspaceId", "approverAckToken");
 
 -- CreateIndex
@@ -17710,6 +17749,12 @@ CREATE INDEX "SupplierContact_workspaceId_idx" ON "SupplierContact"("workspaceId
 
 -- CreateIndex
 CREATE INDEX "SupplierComm_supplierId_createdAt_idx" ON "SupplierComm"("supplierId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SupplierComm_purchaseOrderId_createdAt_idx" ON "SupplierComm"("purchaseOrderId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "SupplierComm_linkHash_idx" ON "SupplierComm"("linkHash");
 
 -- CreateIndex
 CREATE INDEX "SupplierComm_workspaceId_idx" ON "SupplierComm"("workspaceId");
@@ -20113,6 +20158,9 @@ ALTER TABLE "SupplierContact" ADD CONSTRAINT "SupplierContact_supplierId_fkey" F
 
 -- AddForeignKey
 ALTER TABLE "SupplierComm" ADD CONSTRAINT "SupplierComm_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "SupplierComm" ADD CONSTRAINT "SupplierComm_purchaseOrderId_fkey" FOREIGN KEY ("purchaseOrderId") REFERENCES "PurchaseOrder"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "SupplierFollowUp" ADD CONSTRAINT "SupplierFollowUp_supplierId_fkey" FOREIGN KEY ("supplierId") REFERENCES "Supplier"("id") ON DELETE CASCADE ON UPDATE CASCADE;

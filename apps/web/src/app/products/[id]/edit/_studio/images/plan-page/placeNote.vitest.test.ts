@@ -19,6 +19,10 @@ describe('the line above the board', () => {
     expect(placeNote(at(EBAY, null, 'unknown', { readAt: null }), seen(EBAY, null, 'NEVER')).act).toMatchObject({ do: 'read', words: 'Read now' })
     expect(placeNote(at(EBAY, null, 'live'), seen(EBAY, '2026-12-24T08:52:00Z')).act).toBeNull()
   })
+  it('offers no read where Nexus cannot read: Etsy', () => {
+    const line = at(EBAY, null, 'unknown', { readAt: null })
+    expect(placeNote({ ...line, channel: 'ETSY', d: { ...line.d!, channel: 'ETSY' } }, null)).toMatchObject({ act: null, text: expect.stringContaining('does not read the photos of Etsy') })
+  })
   it('says the country of the ZIP in words', () => expect(zipTip('DE')).toContain('pick Germany'))
 })
 describe('a place that opens', () => {

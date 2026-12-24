@@ -42,6 +42,7 @@ export function placeNote(line: PlaceLine, place: PlaceRead | null, failure: str
       : { ...none, pill, text: said.why ?? '' }
     case 'live': return { ...none, pill, text: `${line.title} shows these photos.${said.readAt ? ` Read ${readTime(said.readAt)}.` : ''}` }
     default: {
+      if (line.channel === 'ETSY') return { ...none, pill: { tone: 'neutral', words: 'Not known' }, text: 'Nexus does not read the photos of Etsy yet. Look at them in the Etsy shop.' }
       if (place?.live.state === 'READING') return { ...none, pill: { tone: 'info', words: 'Reading' }, text: `Nexus reads what is on sale on ${channel} now.` }
       const read = { do: 'read' as const, words: said.readAt ? 'Read again' : 'Read now', short: said.readAt ? 'Read again' : 'Read now' }
       if (zip && !said.readAt) return { ...none, pill, text: 'Amazon takes photos of one market only by hand.', tip: zipTip(market), act: { do: 'zip', words: 'Get the ZIP', short: 'Get the ZIP' } }
