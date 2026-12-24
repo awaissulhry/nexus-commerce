@@ -46,6 +46,7 @@ import {
   lineProblem,
   messageReach,
   nextAfter,
+  nextUpOf,
   noticeKey,
   noticeLink,
   pageNotices,
@@ -155,7 +156,53 @@ describe('the queue', () => {
     expect(bulkReach(many, many.map((row) => row.key)).held?.key).toBe('bulk.tooMany')
   })
 
-  it('after a decision the next inquiry opens (or the one before at the end)', () => {
+  it('after a decision on a sent order the next one is offered by its name, and never opens by itself', () => {
+    const list = listOf(INCOMING_ROWS)
+    const [first, second, third] = navIdsOf(list) as [string, string, string]
+    const labelOf = (id: string) => {
+      const row = list.rows.find((one) => one.id === id)!
+      return `${row.number} · ${row.party?.name ?? row.fromWords}`
+    }
+    expect(nextUpOf(list, first, { id: first, next: second })).toEqual({ id: second, label: labelOf(second) })
+    // The decided one left the list, or the one that was next: the first that is left.
+    const without = { ...list, rows: list.rows.filter((row) => row.id !== second) }
+    expect(nextUpOf(without, second, { id: second, next: third })?.id).toBe(third)
+    expect(nextUpOf(without, third, { id: third, next: second })?.id).toBe(first)
+    // Nothing decided here, another one open, nothing left: nothing is offered.
+    expect([nextUpOf(list, first, null), nextUpOf(list, second, { id: first, next: second }), nextUpOf({ ...list, rows: [] }, first, { id: first, next: null })]).toEqual([null, null, null])
+    const hook = readFileSync(new URL('./use-inquiries-list.ts', import.meta.url), 'utf8')
+    // One way for both kinds, a request and a sent order.
+    expect(hook.match(/^    onDecided,$/gm)?.length).toBe(2)
+    const decide = hook.slice(hook.indexOf('const onDecided ='), hook.indexOf('const record = use'))
+    expect(decide).toContain('setDecided({ id, next:')
+    expect(decide).not.toContain('openId(')
+  })
+
+  it('beside the list: what was done and a quiet "Next: …"; no blue button of another order', () => {
+    const base = listScreen.cases.find((item) => item.id === 'th3-233-catalogue')!.model as { model: InquiriesModel }
+    const decided = { ...base, model: { ...base.model, nextUp: { id: 'next', label: 'RQ-DEMO-0009 · Made-up Racing' }, catalogue: { ...base.model.catalogue!, loaded: { status: 'ready' as const, value: { ...CATALOGUE_RECORD, request: { ...CATALOGUE_RECORD.request, status: 'ACCEPTED' as const, quote: { id: 'q', number: 'QT-DEMO-0012' } }, may: { order: false, quote: false, refuse: false } } } } } }
+    for (const [locale, words, state] of [['en', 'Next: RQ-DEMO-0009 · Made-up Racing', 'Offer made'], ['it', 'Successiva: RQ-DEMO-0009 · Made-up Racing', 'Offerta fatta']] as const) {
+      const html = render(listScreen as DesignScreen<unknown>, decided, locale)
+      expect(html, locale).toContain(words)
+      expect(html, locale).toContain('QT-DEMO-0012')
+      // Our offer is no confirmation.
+      expect(html, locale).toContain(`>${state}<`)
+      const next = html.slice(html.lastIndexOf('<button', html.indexOf(words)), html.indexOf(words))
+      expect(next, locale).not.toContain('primary')
+    }
+    expect(render(listScreen as DesignScreen<unknown>, base, 'en')).not.toContain('Next: ')
+  })
+
+  it('a request too: quoted or declined, the next is offered; one that waits for us again offers nothing', () => {
+    const quoted = paneScreen.cases.find((item) => item.id === 'pane-quoted')!.model as { model: InquiriesModel }
+    const open = paneScreen.cases.find((item) => item.id !== 'pane-quoted' && (item.model as { model?: InquiriesModel }).model?.detail?.loaded.status === 'ready' && ['NEW', 'ASSIGNED'].includes(((item.model as { model: InquiriesModel }).model.detail!.loaded as { value: { status: string } }).value.status))!.model as { model: InquiriesModel }
+    const nextUp = { id: 'next', label: 'INQ-DEMO-0009 · Made-up Racing' }
+    const html = render(paneScreen as DesignScreen<unknown>, { ...quoted, model: { ...quoted.model, nextUp } }, 'en')
+    expect(html).toContain('Next: INQ-DEMO-0009 · Made-up Racing')
+    expect(render(paneScreen as DesignScreen<unknown>, { ...open, model: { ...open.model, nextUp } }, 'en')).not.toContain('Next: INQ-DEMO-0009')
+  })
+
+  it('after a decision the next one of the list (or the one before at the end)', () => {
     expect(nextAfter(['a', 'b', 'c'], 'b')).toBe('c')
     expect(nextAfter(['a', 'b', 'c'], 'c')).toBe('b')
     expect(nextAfter(['a'], 'a')).toBeNull()

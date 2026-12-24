@@ -2,6 +2,7 @@
 
 import { useCallback, type ReactNode } from 'react'
 import Link from 'next/link'
+import { ChevronRight } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { formatDate, formatDateTime, formatTime } from '../../../lib/i18n/format'
@@ -69,6 +70,17 @@ export function WaitingTag({ row, short }: { row: Pick<InquiryRow, 'waiting'>; s
     <span title={words ?? undefined}>
       <Tag tone={waiting.tone}>{waiting.time ? `${say(brief)} · ${say(waiting.time)}` : say(brief)}</Tag>
     </span>
+  )
+}
+
+/** After a decision beside the list: the next row by its name, offered quietly and never opened by itself (J too). */
+export function NextUp({ next, onGo }: { readonly next: { readonly id: string; readonly label: string } | null | undefined; readonly onGo: ((id: string) => void) | undefined }) {
+  const { t } = useWords()
+  if (!next || !onGo) return null
+  return (
+    <Button size="sm" variant="quiet" aria-keyshortcuts="j" onClick={() => onGo(next.id)}>
+      {t('nextUp', { next: next.label })} <ChevronRight size={14} aria-hidden />
+    </Button>
   )
 }
 

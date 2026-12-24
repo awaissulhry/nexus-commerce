@@ -1144,6 +1144,15 @@ export function nextAfter(ids: readonly string[], current: string): string | nul
   return ids[index + 1] ?? ids[index - 1] ?? null
 }
 
+/** After a decision on the open sent order: the next row by its number and customer, else the first one left; null: nothing was decided here, or nothing is left. */
+export function nextUpOf(list: Pick<IncomingList, 'rows'> | null, open: string | null, decided: { readonly id: string; readonly next: string | null } | null): { readonly id: string; readonly label: string } | null {
+  if (!list || !decided || open !== decided.id) return null
+  const ids = navIdsOf(list).filter((id) => id !== decided.id)
+  const id = decided.next && ids.includes(decided.next) ? decided.next : ids[0]
+  const row = id ? list.rows.find((one) => one.id === id) : undefined
+  return row ? { id: row.id, label: [row.number, row.party?.name ?? row.fromWords].filter(Boolean).join(' · ') } : null
+}
+
 // ---- B-TH-233 (threads plan TH-3, G2, L2-G07; O-SAL-INQ-LIST.list-F01/F05/F11/F14, .tiles-F03): the rows of every kind ----------
 
 /**

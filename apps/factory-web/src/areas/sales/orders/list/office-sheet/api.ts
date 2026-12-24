@@ -101,6 +101,7 @@ export const sheetRowSchema = z.object({
   byHand: z.object({ factsLife: z.enum(ORDER_LIFE) }).nullable().default(null),
   beingPacked: z.boolean().optional(),
   partly: z.object({ shipped: z.number(), of: z.number() }).nullable().optional(),
+  refused: z.boolean().optional(),
   ours: z.boolean().optional(),
   /** N16: ORDER only — the order's real status (the facts): what Move to a step… offers and says. Null or absent: not offered. */
   factStatus: z.enum(SALES_ORDER_STATUSES).nullable().default(null),

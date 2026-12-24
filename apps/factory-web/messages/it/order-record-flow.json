@@ -62,6 +62,8 @@
     "AT_OUR_WAREHOUSE": "Invialo al cliente.",
     "DELIVERED": "Niente altro: è consegnato.",
     "WITHDRAWN": "Niente altro: è ritirato.",
+    "refused": "Niente altro: abbiamo detto no.",
+    "offered": "Abbiamo fatto un’offerta: risponde il cliente.",
     "printed": "Stampato e avviato: l’ordine passa da solo a In produzione.",
     "onHold": "L’ordine è in sospeso. Togli la sospensione nella scheda Produzione per andare avanti.",
     "toWarehouse": "Viaggia verso il nostro magazzino.",

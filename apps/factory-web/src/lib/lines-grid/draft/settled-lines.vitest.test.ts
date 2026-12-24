@@ -111,9 +111,8 @@ describe('the office’s product list (the lead’s e): this customer’s and th
     expect(draft).toContain('customerId: partyId,')
     expect(source('../../../areas/sales/orders/confirm-row/use-lines.ts')).toContain('readStyle(api, styleId, undefined, customerId)')
     expect(source('../../../areas/sales/orders/draft/ConfirmOrderWindow.tsx')).toContain('setCustomerId(office.request.party.id)')
-    // Incoming's request and its Confirm, New request, the order typed by hand: one read, never without the customer.
+    // Incoming's request and its Confirm, New request: one read, never without the customer.
     expect(source('../../../areas/sales/inquiries/use-style-details.ts')).toContain('readStyle(api, styleId, undefined, forCustomer)')
     for (const hook of ['use-inquiry.tsx', 'use-catalogue-order.tsx', 'use-new-request.ts']) expect(source(`../../../areas/sales/inquiries/${hook}`), hook).toContain('useStyleDetails(api, can.styles, ')
-    expect(source('../../../areas/sales/orders/new/NewOrderEditor.tsx').match(/getStyle\(api, styleId, undefined, customerId\)/g)).toHaveLength(2)
   })
 })

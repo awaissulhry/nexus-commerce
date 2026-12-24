@@ -12,7 +12,7 @@ import { I18nProvider, ReaderProvider } from '../i18n/provider'
 import { LIFE_EMERALD, LIFE_ICON, LIFE_LINE, LIFE_SOLID, LIFE_TONE, lifeChipClassOf, lifeChipOf, lifeNotePhrase, lifeOfStatus, NOTE_FORM, type OrderStatusCode } from './model'
 import { GRID_CHIP_TONES, isGridChipTone, stateChipLookOf } from './model' // owr-s3-20 (S2's yes): the added names, on a line of their own
 import { StateChip } from './view/StateChip'
-import { ORDER_LIFE_NS } from './words'
+import { cellWordsFor, ORDER_LIFE_NS } from './words'
 
 /**
  * owb-b4 w4.1 (design word table "The states of an order, in every door"; R-base A; owb-b23 "Shapes" OrderLife / LifeNote) — the nine
@@ -38,6 +38,11 @@ describe('the chip model: every life → its word, icon and tone', () => {
     expect(Object.keys(NOTE_FORM).sort()).toEqual([...LIFE_NOTE_KINDS].sort())
     expect(lifeChipOf({ life: 'WITHDRAWN', note: { kind: 'CANCELLED' } })).toMatchObject({ life: 'WITHDRAWN', word: { key: 'note.CANCELLED' }, tone: 'danger' })
     expect(lifeChipOf({ life: 'WITHDRAWN', note: { kind: 'REFUSED' } }).word).toEqual({ key: 'note.REFUSED' })
+    // Our no is ours: "We said no" in the office, "The factory said no" to the customer; the customer's own is "Withdrawn".
+    for (const [locale, ours, theirs] of [['en', 'We said no', 'The factory said no'], ['it', 'Abbiamo detto no', 'La fabbrica ha detto no']] as const) {
+      expect(cellWordsFor(locale, 'office').life('note.REFUSED'), locale).toBe(ours)
+      expect(cellWordsFor(locale, 'outside').life('note.REFUSED'), locale).toBe(theirs)
+    }
     expect(lifeChipOf({ life: 'CONFIRMED', note: { kind: 'WAITS_FOR_PRINT' } }).word).toEqual({ key: 'note.WAITS_FOR_PRINT' })
     expect(lifeChipOf({ life: 'CONFIRMED', note: { kind: 'PRINTED' } }).word).toEqual({ key: 'note.PRINTED' })
     const partly = lifeChipOf({ life: 'SHIPPED', note: { kind: 'PARTLY_SHIPPED', shipped: 40, total: 114 } })

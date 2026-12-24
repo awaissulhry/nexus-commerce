@@ -4,13 +4,14 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import Link from 'next/link'
 import { FileText, Link2, Lock, Route, Shirt, Users } from 'lucide-react'
 import { materialWords } from '@nexus/factory-domain/sales/orders-sheet/rules' // owr-s2-16b: the ONE sheet's material words (colour + picked choices)
-import type { OrderLife } from '@nexus/factory-domain/sales/order-life'
+import type { LifeNote, OrderLife } from '@nexus/factory-domain/sales/order-life'
 import { Button } from '@nexus/ui/primitives'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { Overview, OverviewCard, OverviewFlow } from '../../../../../lib/record-overview/Overview'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
 import type { SectionTone } from '../../../../../lib/record-sections/Kit' // owr-s1-fx18: a group's count chip (P rec.js:532 .s2n)
+import { lifeChipOf } from '../../../../../lib/order-cells/model'
 import { useCellWords } from '../../../../../lib/order-cells/words'
 import { productRowsOf, rowLabelOf, shipToOptions, type ProductRow, saysNothing } from '../../../../../lib/order-draft/model'
 import { MessageSection } from '../../record/view/overview/MessageSection' // N32 (owner round 2026-12-17, Session 3): the message card, for the old text card
@@ -56,6 +57,8 @@ export interface DraftOverviewProps {
   readonly ours?: boolean
   readonly record: DraftRecord
   readonly life: OrderLife
+  /** What makes it so: our no and our offer say so themselves. */
+  readonly note?: LifeNote | null
   readonly number: string | null
   readonly customer: { readonly id: string; readonly name: string } | null
   /** N32 (Session 3): the message card right under "Where it is now"; absent: a design case. */
@@ -146,7 +149,7 @@ export function draftMaterialsOf(rows: readonly (Pick<ProductRow, 'colour' | 'ch
   return out
 }
 
-export function DraftOverview({ record, ours = false, page = null, life, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
+export function DraftOverview({ record, ours = false, page = null, life, note = null, number, customer, prefix, picture, linesHref, beforeWork = null, people = null, styles = [], mayAddPeople = false, onPeopleChanged, withDesigner, designerGive = null, restrict = null, agreedPrices = false }: DraftOverviewProps): ReactNode {
   // owr-s2-38 step 1 (S2-17): People's "+ Add people" (the thread's Followers) and, once its count moved, the band read again.
   const frame = useRecordFrame()
   const panel = useChatPanel() // owr-s2-42 item 3
@@ -161,6 +164,8 @@ export function DraftOverview({ record, ours = false, page = null, life, number,
   const { t } = useDraftWords()
   const f = useFlowWords()
   const cells = useCellWords()
+  const chip = lifeChipOf({ life, note })
+  const state = [chip.word, chip.tail].flatMap((phrase) => (phrase ? [cells.life(phrase.key, phrase.params)] : [])).join(' · ')
   const locale = useLocale()
   const rows = productRowsOf(record.request)
   const facts = [
@@ -179,7 +184,7 @@ export function DraftOverview({ record, ours = false, page = null, life, number,
   const lines = rows.map((row) => ({ id: row.id, name: [rowLabelOf(row, t), row.colour].filter(Boolean).join(' · '), pieces: rowPiecesOf(row), picture: null }))
   return (
     <Overview>
-      <OverviewCard lead icon={<Route aria-hidden />} tone={TONE[life] ?? 'slate'} title={f('lm.draft.where')} answer={<b>{cells.life(`life.${life}`)}.</b>} aside={<BandLive /> /* owb-of-lm20: the shell's Live, out of the band */}>
+      <OverviewCard lead icon={<Route aria-hidden />} tone={TONE[life] ?? 'slate'} title={f('lm.draft.where')} answer={<b>{state}.</b>} aside={<BandLive /> /* owb-of-lm20: the shell's Live, out of the band */}>
         <WhereHero
           orderId={record.request.id}
           source="portalOrder"
@@ -187,13 +192,14 @@ export function DraftOverview({ record, ours = false, page = null, life, number,
           read={picture}
           life={life}
           departments={null}
-          {...(ours ? { next: { draft: saysNothing(rows) ? 'EMPTY' : 'FILLED' } } : {})}
+          {...(note?.kind === 'REFUSED' || note?.kind === 'QUOTE' ? { next: { answered: note.kind } } : ours ? { next: { draft: saysNothing(rows) ? 'EMPTY' : 'FILLED' } } : {})}
           facts={facts}
           tone={TONE[life] ?? 'slate'}
           lines={
             <LinesWhere
               lines={lines}
               life={life}
+              note={note}
               onAll={
                 <Button size="sm" variant="secondary" asChild>
                   <Link href={linesHref}>{linesLeftOut(lines.length) ? f('lm.where.allLinesCount', { count: lines.length }) : f('lm.where.allLines')}</Link>

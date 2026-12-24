@@ -205,6 +205,10 @@ describe('owb-of3 step 1 — sums, days, asks, totals, groups, doors', () => {
 
   // owr-s2-15 (moved pin; prototype sheet.js:91 `main = o.life === 'draft' ? Confirm : Open›`): was "Confirm on a draft or Sent row" — a
   // Sent order's main button is Open (its Confirm is the blue chip in Waits · news and the bulk band's).
+  it('one we said no to is not "Withdrawn"', () => {
+    const chip = (over: object) => noteOf({ life: 'WITHDRAWN', ...over } as Parameters<typeof noteOf>[0])
+    expect([chip({ refused: true }), chip({ refused: false }), chip({})]).toEqual([{ kind: 'REFUSED' }, null, null])
+  })
   it('an order of which only some pieces left says how many of how many, never "Shipped" alone', () => {
     const chip = (over: object) => noteOf({ life: 'SHIPPED', ...over } as Parameters<typeof noteOf>[0])
     expect([chip({ partly: { shipped: 3, of: 7 } }), chip({ partly: null }), chip({ life: 'READY_TO_SHIP', beingPacked: true })]).toEqual([{ kind: 'PARTLY_SHIPPED', shipped: 3, total: 7 }, null, { kind: 'BEING_PACKED' }])

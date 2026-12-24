@@ -3,8 +3,8 @@ import { permissionCheck } from '../../../../lib/session/session'
 import { DEMO_COMPANIES, DEMO_TAG, DEMO_USER, OWNER_PERMISSIONS, rolePermissions } from '../../../../shell/design-data'
 import { officeNavFor } from '../../../../shell/nav/office-nav'
 import { OfficeShellView, type OfficeShellViewModel } from '../../../../shell/office/view/OfficeShellView'
-import type { PartyDetail, StyleDetail, StyleRow, VersionsAnswer } from '../../quotes/api'
-import type { Amendment, AmendmentsAnswer, AmendPreview, CancelCheck, DepositRequest, ManualPreview, Order, OrderBoard, OrderLine, OrderRow, OrderStatus, OrderWorkOrder, Progress, Schedule, SdiStatus, Settlement } from '../api'
+import type { PartyDetail, StyleDetail, VersionsAnswer } from '../../quotes/api'
+import type { Amendment, AmendmentsAnswer, AmendPreview, CancelCheck, DepositRequest, Order, OrderBoard, OrderLine, OrderRow, OrderStatus, OrderWorkOrder, Progress, Schedule, SdiStatus, Settlement } from '../api'
 import { abilitiesOf, type OrderAbilities } from '../model'
 
 /**
@@ -461,11 +461,6 @@ export const STYLE: StyleDetail = {
   matrix: { sizes: ['46', '48', '50', '52', '54', '56'].map((code) => ({ code, label: code })) },
 }
 
-export const STYLE_ROWS: StyleRow[] = [
-  { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca pelle demo', season: 'AI-26', sizes: STYLE.sizes, ppeClass: 'AA', ppeCategory: 'II', mtmAllowed: false, status: 'ACTIVE', revisionState: 'RELEASED' },
-  { id: uid('7777', 2), code: 'DEMO-PNT-02', name: 'Pantalone pelle demo', season: 'AI-26', sizes: ['46', '48', '50', '52'], ppeClass: 'AA', ppeCategory: 'II', mtmAllowed: false, status: 'ACTIVE', revisionState: 'DRAFT' },
-]
-
 const snapLine = (id: string, seq: number, colourwayId: string, sizes: Array<[string, number]>, price: string) => {
   const quantity = sizes.reduce((sum, [, n]) => sum + n, 0)
   return { id, seq, styleId: STYLE_ID, colourwayId, quantity, unitPrice: price, netAmount: Math.round(Number(price) * 100) * quantity, closedShortQuantity: null, sizes: sizes.map(([size, n]) => ({ size, quantity: n, unitPrice: null })) }
@@ -627,45 +622,6 @@ export const PARTY: PartyDetail = {
   taxIdentities: [{ id: uid('6767', 1), taxMode: 'IT_B2B', vatNumber: 'IT00000000000', fiscalCode: null, sdiRecipientCode: '0000000', pec: null, current: true }],
   warnings: [],
 }
-
-export const PARTY_ROWS = [
-  { id: PARTY.id, code: PARTY.code, legalName: PARTY.legalName, tradeName: PARTY.tradeName, status: 'ACTIVE', country: 'IT', taxMode: 'IT_B2B', vatNumber: PARTY.vatNumber, city: PARTY.city, vies: { state: 'NOT_APPLICABLE' } },
-  { id: PARTIES[2]!.id, code: 'SQUADRA-FITT', legalName: 'Squadra Fittizia S.r.l.', tradeName: null, status: 'ACTIVE', country: 'DE', taxMode: 'EU_B2B', vatNumber: 'DE000000000', city: 'München', vies: { state: 'EXPIRED' } },
-  { id: PARTIES[0]!.id, code: 'ESEMPIO-RAC', legalName: 'Esempio Racing S.p.A.', tradeName: null, status: 'BLOCKED', country: 'IT', taxMode: 'IT_B2B', vatNumber: 'IT11111111111', city: 'Modena', vies: { state: 'NOT_APPLICABLE' } },
-]
-
-/** A typed order priced: black 8 at the list price 450, brown 4 typed at 430 (net 5,320.00; deposit 30 %). */
-export const MANUAL_PREVIEW: ManualPreview = {
-  ok: true,
-  number: 'SO-2026-0089',
-  problems: [],
-  order: {
-    currency: 'EUR',
-    taxMode: 'IT_B2B',
-    priceBasis: 'NET',
-    language: 'it',
-    contactId: uid('6464', 1),
-    paymentTermsId: uid('6565', 1),
-    paymentTerms: 'Acconto 30 % all’ordine, saldo prima della spedizione',
-    depositPct: '30',
-    depositAmount: 194712,
-    netAmount: 532000,
-    vatAmount: 117040,
-    grossAmount: 649040,
-    costAmount: 347040,
-    lines: [
-      { seq: 10, styleId: STYLE_ID, colourwayId: BLK.id, styleRevisionId: uid('7878', 3), description: null, quantity: 8, sizes: BLK_SIZES.map(([size, quantity]) => ({ size, quantity, unitPrice: null })), unitPrice: '450', netAmount: 360000, vatAmount: 79200, vatRatePct: '22.00', vatNature: null, costAmount: 232960 },
-      { seq: 20, styleId: STYLE_ID, colourwayId: BRN.id, styleRevisionId: uid('7878', 3), description: null, quantity: 4, sizes: [{ size: '50', quantity: 2, unitPrice: null }, { size: '52', quantity: 2, unitPrice: null }], unitPrice: '430', netAmount: 172000, vatAmount: 37840, vatRatePct: '22.00', vatNature: null, costAmount: 114080 },
-    ],
-    schedule: [
-      { seq: 1, kind: 'DEPOSIT', sharePct: '30', amount: 194712, dueDate: null },
-      { seq: 2, kind: 'BEFORE_SHIPPING', sharePct: '70', amount: 454328, dueDate: '2026-12-08' },
-    ],
-  },
-}
-
-/** The same typed order refused: no price list prices brown, and the customer has no delivery address. */
-export const MANUAL_PROBLEMS: ManualPreview = { ok: false, number: 'SO-2026-0089', problems: [{ path: 'body/lines/1/unitPrice', message: 'x' }, { path: 'body/shipToAddressId', message: 'x' }], order: null }
 
 /** The amendments as a role reads them: without the price grain the snapshots and every price are absent (sizes stay). */
 export function amendmentsFor(role: Role): AmendmentsAnswer {

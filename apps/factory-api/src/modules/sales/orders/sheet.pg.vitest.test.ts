@@ -73,7 +73,7 @@ describe('SH-1 one list over both records', () => {
     // `late`: late by the one rule of Sales; null: it is not.
     // `beingPacked`: Packing still reports a basket of it, so the sheet says "Checked, being packed", not "Ready to ship" (a request: never).
     // `waitsFor`: whose yes a waiting order waits for (who manages it); `measuresToReview`: the reader looks at the rider's measures.
-    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'ours', 'partly', 'party', 'picture', 'pictures', 'pieces', 'promised', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
+    expect(Object.keys(request).sort()).toEqual(['beingPacked', 'byHand', 'customerOnHold', 'daysLate', 'departments', 'factStatus', 'id', 'kind', 'lastChange', 'late', 'life', 'lines', 'may', 'measuresToReview', 'news', 'number', 'ours', 'partly', 'party', 'picture', 'pictures', 'pieces', 'promised', 'refused', 'restricted', 'snippet', 'subject', 'unread', 'version', 'waitCounts', 'waitsFor', 'wantedFor', 'where'])
     const order = page.rows.find((row) => row.id === w.ids.so1)!
     expect(order).toMatchObject({ kind: 'ORDER', number: 'SEED-SO-0001' })
     expect(order.where).toEqual(expect.objectContaining({ held: expect.any(Boolean) }))
@@ -114,6 +114,14 @@ describe('SH-4 withdrawn and drafts', () => {
     const withdrawn = await sheet('sales', '?life=withdrawn&limit=100')
     expect(withdrawn.rows.find((row) => row.id === w.ids.rq3)).toMatchObject({ kind: 'REQUEST', life: 'WITHDRAWN' })
     for (const row of withdrawn.rows) expect(row.life).toBe('WITHDRAWN')
+    // Whose word it was: the ones we said no to, by name; one the customer withdrew, and a cancelled order, are not.
+    const said = await w.admin<{ id: string; status: string }>('SELECT id, status::text AS status FROM "PortalOrderRequest" WHERE id = ANY($1::uuid[])', [withdrawn.rows.map((row) => row.id)])
+    const refused = new Set(said.filter((row) => row.status === 'REFUSED').map((row) => row.id))
+    for (const row of withdrawn.rows) expect(row.refused, row.id).toBe(refused.has(row.id))
+    await w.planted([{ sql: `UPDATE "PortalOrderRequest" SET status = 'WITHDRAWN' WHERE id = $1`, values: [w.ids.rq3] }])
+    expect((await sheet('sales', '?life=withdrawn&limit=100')).rows.find((row) => row.id === w.ids.rq3)).toMatchObject({ life: 'WITHDRAWN', refused: false })
+    await w.planted([{ sql: `UPDATE "PortalOrderRequest" SET status = 'REFUSED' WHERE id = $1`, values: [w.ids.rq3] }])
+    expect((await sheet('sales', '?life=withdrawn&limit=100')).rows.find((row) => row.id === w.ids.rq3)).toMatchObject({ life: 'WITHDRAWN', refused: true })
     const drafts = await sheet('sales', '?life=drafts&limit=100')
     expect(drafts.rows.find((row) => row.id === draft)).toMatchObject({ kind: 'REQUEST', life: 'DRAFT', number: null, subject: 'Made-up team jackets', may: { confirm: true, deleteDraft: true, editLines: 'DRAFT' } })
     for (const row of drafts.rows) expect(row.kind).toBe('REQUEST')

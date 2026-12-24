@@ -27,10 +27,9 @@ describe('one word for a note only the office reads (B-TH-215)', () => {
       expect(found).toEqual([])
     })
 
-    it(`${locale}: the record thread, the permission and the new order say "${NEW[locale]}"`, () => {
+    it(`${locale}: the record thread and the permission say "${NEW[locale]}"`, () => {
       expect(CATALOGUE[locale]['record-thread-composer']['mode.note']).toBe(NEW[locale])
       expect(CATALOGUE[locale]['record-thread-card']['mark.note']).toContain(NEW[locale])
-      expect(CATALOGUE[locale].orders['newOrder.note']).toBe(NEW[locale])
       expect(CATALOGUE[locale].admin['perm.threads_post']).toContain(PLURAL[locale])
     })
   }
