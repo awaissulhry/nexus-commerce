@@ -9,7 +9,7 @@
   "come": "Sto arrivando",
   "open": "Apri la chiamata",
   "close": "Chiudi qui",
-  "closeHint": "In reparto resta aperta.",
+  "closeHint": "In reparto resta aperta, e in alto nelle tue pagine resta una riga rossa.",
   "how": "Fai clic sul pulsante, oppure aspetta un secondo e premi Tab.",
   "howTouch": "Aspetta un secondo, poi premi.",
   "sound": "Nessun suono? Premi una volta in un punto qualsiasi della pagina.",
@@ -24,5 +24,16 @@
     "kept": "La tua pagina è come l’hai lasciata.",
     "back": "Torna alla mia pagina",
     "rest": "Un attimo: i tocchi aspettano."
+  },
+  "line": {
+    "minutes": "{m} min",
+    "hours": "{h} h {m} min",
+    "over": "È finita",
+    "ends": "È finita: la chiamata si chiude tra 10 secondi.",
+    "undo": "Annulla",
+    "more_one": "Ancora {count} chiamata: apri l’elenco",
+    "more_other": "Altre {count} chiamate: apri l’elenco",
+    "moreNew_one": "Ancora {count} chiamata, nuova: apri l’elenco",
+    "moreNew_other": "Altre {count} chiamate, anche nuove: apri l’elenco"
   }
 }

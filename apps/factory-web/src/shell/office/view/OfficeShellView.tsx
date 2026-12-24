@@ -37,6 +37,7 @@ import { useDoorMark } from '../../../lib/door-mark/DoorMark'
 import { personToneClass, personToneOf } from '../../../lib/people-picture/model'
 // ---- B-TH-213: the record band slot (a record page draws its band in the area band row) ----
 import { BandSlotContext, useBandSlotHost } from '../band-slot'
+import { TopLinesContext } from '../top-lines'
 // B-W2b-F41: the rail's and the area navigation's own words (the ds-words catalogue).
 import { dsLabels } from '../../../lib/i18n/ds-labels'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
@@ -303,6 +304,7 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
   const companyFree = (href: string) => (href.startsWith(`${prefix}/`) ? href.slice(prefix.length) : href === prefix ? '/' : href)
   // A window may close itself only when it is the tab's first page (opened from a row, or by ⌘-click).
   const [closable, setClosable] = useState(false)
+  const [topLines, setTopLines] = useState<HTMLElement | null>(null)
   useEffect(() => setClosable(window.history.length <= 1 || window.opener !== null), [])
 
   useEffect(() => {
@@ -422,8 +424,9 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
             </div>
           </header>
         </TooltipPortalProvider>
+        <div ref={setTopLines} className="fw-top-lines" />
         <main id="main-content" tabIndex={-1} className="fw-office-main fw-window-main">
-          {children}
+          <TopLinesContext.Provider value={topLines}>{children}</TopLinesContext.Provider>
         </main>
       </div>
     )
@@ -557,6 +560,8 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
         </header>
       </TooltipPortalProvider>
 
+      <div ref={setTopLines} className="fw-top-lines" />
+
       {model.banners.map((banner) => (
         <Banner key={banner.id} tone="warning" className="fw-system-banner" title={t('banner.testMode.title')}>
           {/* B-W2b-437: one line per test mode that is on, with the page where it is switched. */}
@@ -649,7 +654,9 @@ export function OfficeShellView({ model, children, onNavigate, onSiteChange, onS
               </div>
             )}
             {/* B-TH-213: the page reads the band slot */}
-            <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
+            <TopLinesContext.Provider value={topLines}>
+              <BandSlotContext.Provider value={band.value}>{children}</BandSlotContext.Provider>
+            </TopLinesContext.Provider>
           </main>
         </div>
         {/* owr-b-3: S1's ONE chat panel, after the page (the slot's stub draws nothing). */}
