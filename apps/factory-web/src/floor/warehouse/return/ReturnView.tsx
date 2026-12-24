@@ -12,6 +12,7 @@ import { Shelf, TodoRow, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
 import type { Here, ReturnList } from './api'
 import { countOf, piecesOf, saidOf, waitedFor, type Counts, type ReturnRow } from './model'
+import { type NoticeHeld } from '../../model'
 
 /** What customers send back: the list with its scan, one return with its pieces and one button, and what comes after it. View only. */
 
@@ -34,7 +35,7 @@ export interface ReturnViewModel {
   readonly done: Here | null
   readonly undoOpen: boolean
   readonly told: 'sending' | 'told' | 'saved' | 'failed' | null
-  readonly scanHeld?: boolean
+  readonly scanHeld?: NoticeHeld
 }
 
 /** "#4" reads "#4" also inside words that run from right to left. */
@@ -162,7 +163,7 @@ function ListPart({ model, list, camera, locale, onAction }: { readonly model: R
   const none = model.code !== null && list.returns.length === 0
   return (
     <>
-      <PhoneScan camera={camera} resting={model.scanHeld === true} hint={t('returns.scan')} label={t('give.camera')} onCode={(code) => onAction({ type: 'code', code })} />
+      <PhoneScan camera={camera} resting={Boolean(model.scanHeld)} hint={t('returns.scan')} label={t('give.camera')} onCode={(code) => onAction({ type: 'code', code })} />
       {none ? (
         <section role="alert" className="fw-wh-ask">
           <strong>{t('returns.none', { code: `\u2068${model.code}\u2069` })}</strong>

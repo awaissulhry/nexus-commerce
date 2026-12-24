@@ -45,6 +45,7 @@ import type { DockLine, DockReturn, ParcelCondition, ReturnGrade } from '../api'
 import { garmentOf, GRADES, lineToGrade, MAX_PARCELS, MAX_PHOTOS, PARCEL_CONDITIONS, piecesIn, placeOf, receiveHeld, roomOf, suggestionOf, takes, toGrade, type Arrival, type ReturnsStage } from '../model'
 import { dataWords, useDataLanguage } from '../../../../lib/floor-words/data-words'
 import '../returns-in.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-180 — Receive a return on the floor (design floor.returnsin; SAL-346, LOG-114, QHS-117): scan the RMA (its sheet or the
@@ -60,7 +61,7 @@ export interface ReturnsInViewModel {
   frame: FrameModel
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   stage: ReturnsStage
   /** The person may grade (sales.returns.inspect); without it the goods go to the inspection place ungraded. */
   mayGrade?: boolean
@@ -157,7 +158,7 @@ function ReturnsIn({ model, onAction, onFrame, camera }: ReturnsInViewProps) {
     <ScanInput
       label={label}
       keepFocus
-      hint={model.held ? floor('tile.held.notice') : hint}
+      hint={model.held ? floor(model.held) : hint}
       scannedLabel={(code) => floor('scan.read', { code })}
       keyboardLabel={floor('scan.type')}
       disabled={Boolean(model.held) || disabled}

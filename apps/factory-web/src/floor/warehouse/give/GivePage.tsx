@@ -22,6 +22,7 @@ import { officeLanguage } from '../office-words'
 import { doneOf, giveLines, giveScan, GIVE_UNDO_MS, linesInOrder, refusedWords, shownFirst, leftHere, type GiveLine } from '../model'
 import { amount, WAREHOUSE_NS } from '../view/parts'
 import { GiveView, type GiveAction, type GiveViewModel } from './GiveView'
+import { heldByNotice } from '../../model'
 
 /**
  * `/floor/give?work=<id>` — give the material of one work: scan the thing (or its shelf) and it is given, no other press. What is given is the
@@ -293,7 +294,7 @@ export function GivePage() {
     lines,
     progress: doneOf(lines),
     said,
-    scanHeld: me.notice.blocksScans,
+    scanHeld: heldByNotice(me.notice),
     open,
     other,
     told,

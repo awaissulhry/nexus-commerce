@@ -6,7 +6,7 @@ import { useLiveChanges } from '../../../record-panels/live'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
 import { useFloorKeys } from '../../keys'
-import { homeTiles, modeOf } from '../../model'
+import { homeTiles, modeOf, heldByNotice } from '../../model'
 import { readScan } from '../../scan/scan-model'
 import { fetchListReasons, keptListReasons } from '../reasons/api'
 import type { PickerReason } from '../reasons/model'
@@ -616,7 +616,7 @@ export function FloorMyWork() {
         pending: fresh && shown ? changedRows(shown, fresh) : 0,
         cantFind,
         putLastDone,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         mode: modeOf(me.device.station, me.device.mode),
         messages,
         seen,

@@ -71,6 +71,7 @@ import {
   orderNameOf,
 } from '../model'
 import '../scans.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-090 — Operation (design floor.operation; MES-069, MES-090, MES-095, MES-096; Owner answers F2, F3): scan the
@@ -189,7 +190,7 @@ export interface OperationViewModel {
   receipt?: boolean
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   /** "Leave this count?" (a scan while counts are typed). */
   leave?: { readonly bundleCode: string; readonly operationSeq: number; readonly scrap: number; readonly rework: number } | null
   /** The person's open work (the scan step's Continue). */
@@ -371,7 +372,7 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
   const scanField = () => (
     <ScanInput
       label={t('scan.label')}
-      hint={model.held ? floor('tile.held.notice') : t('scan.hint')}
+      hint={model.held ? floor(model.held) : t('scan.hint')}
       scannedLabel={(code) => floor('scan.read', { code })}
       keyboardLabel={floor('scan.type')}
       disabled={Boolean(model.held)}
@@ -414,7 +415,7 @@ export function OperationView({ model, onAction, onFrame, camera }: OperationVie
           {scanField()}
           {model.held ? (
             <TaskLine tone="warning" icon={<TriangleAlert />}>
-              {floor('tile.held.notice')}
+              {floor(model.held)}
             </TaskLine>
           ) : (
             <>

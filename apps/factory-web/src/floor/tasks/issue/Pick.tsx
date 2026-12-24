@@ -28,6 +28,7 @@ import { kitOf, type KitLast } from './kit/model'
 import { fetchWalk, keptWalk, pickOrKeep, substituteOrKeep } from './picklist/api'
 import { takeHandedWorkOrder } from './picklist/handoff'
 import { HELD_CODE, stopBody, stopBounds, stopHeld, stopKey, stopOfScan, takesWhole, type Walk, type WalkStop } from './picklist/model'
+import { heldByNotice } from '../../model'
 
 /** owr-ov-ffloor on owr-s5-pr2's one shape: the override kit's warnings sit on a refused or a conflict problem alike. */
 const passableOf = (problem: TaskProblem): readonly OverrideWarning[] | undefined =>
@@ -698,7 +699,7 @@ export function FloorPick() {
         model={{
           frame,
           online,
-          held: me.notice.blocksScans,
+          held: heldByNotice(me.notice),
           stage: may ? stage : 'noPermission',
           workOrders,
           asOf,

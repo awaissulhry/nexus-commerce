@@ -42,6 +42,7 @@ import {
 import { ReceiveView, type ReceiveAction, type ReceiveStage } from './view/ReceiveView'
 // B-W2b-300 (SCM-122): goods that came without a purchase order.
 import { FloorUnplanned } from './unplanned/Unplanned'
+import { heldByNotice } from '../../model'
 
 /**
  * The live SCR-092 (`/floor/receive`): which delivery (a PO number scanned here or on Home, or a row of what the site
@@ -628,7 +629,7 @@ export function FloorReceive() {
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         stage: may ? stage : 'noPermission',
         expected,
         asOf,

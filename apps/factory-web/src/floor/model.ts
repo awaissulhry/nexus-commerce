@@ -145,6 +145,10 @@ export type TileHeld = 'notice' | 'coming' | null
 /** Why scans that name the worker are held (words of `floor`): the notice in force is not read yet, or none is in force: then there is nothing to read. */
 export const noticeHeldKey = (notice: { readonly due: boolean }): 'tile.held.notice' | 'tile.held.noNotice' => (notice.due ? 'tile.held.notice' : 'tile.held.noNotice')
 
+/** Which of the two sentences stands on a page that takes scans; null: they are not held. */
+export type NoticeHeld = ReturnType<typeof noticeHeldKey> | null
+export const heldByNotice = (notice: { readonly due: boolean; readonly blocksScans: boolean }): NoticeHeld => (notice.blocksScans ? noticeHeldKey(notice) : null)
+
 export interface HomeTile {
   readonly key: TileKey
   readonly held: TileHeld

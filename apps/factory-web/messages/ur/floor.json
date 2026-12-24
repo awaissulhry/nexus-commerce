@@ -107,6 +107,7 @@
       "confirm": "بدلیں"
     },
     "binding": {
+      "noStation": "اس کی ابھی کوئی جگہ نہیں: تب تک یہ گودام کے لیے کام کرتا ہے۔ جگہ دینے کے لیے دفتر Admin › Devices & printers › {device} › Station & mode کھولے۔",
       "title": "اب یہ ٹیبلٹ",
       "device": "ڈیوائس",
       "site": "سائٹ",

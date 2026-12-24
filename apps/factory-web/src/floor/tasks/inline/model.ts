@@ -173,6 +173,10 @@ export interface CuttingDraft {
 
 export const cuttingDraftOf = (quantity: number): CuttingDraft => ({ pieces: Math.max(1, quantity), rejected: 0, defectId: null })
 
+/** Pieces were rejected and nobody said what is wrong with them, though there is something to tap: asked before it is saved, for who cuts them again reads it. */
+export const cuttingAsks = (draft: CuttingDraft, list: { readonly state: string; readonly defects: readonly { readonly id: string }[] }): boolean =>
+  Math.min(draft.rejected, draft.pieces) > 0 && draft.defectId === null && (list.state === 'loading' || (list.state === 'ready' && list.defects.length > 0))
+
 /** Pass with none rejected, fail with the pieces to recut (the defect named when one was picked). */
 export function cuttingDecision(draft: CuttingDraft) {
   const rejected = Math.min(Math.max(0, draft.rejected), draft.pieces)
