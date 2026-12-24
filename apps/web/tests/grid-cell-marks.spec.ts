@@ -9,10 +9,10 @@ import { expect, test, type Page } from '@playwright/test'
 
 if (process.env.PLAYWRIGHT_STORAGE) test.use({ storageState: process.env.PLAYWRIGHT_STORAGE })
 
-/** [the question, the mark]. An icon's own parts carry no mark (`svg *`). */
+/** [the question, the mark], in real grids (`.nds-ag-wrap`; the catalogue also draws one loose sample cell). An icon's own parts carry no mark (`svg *`). */
 const PAIRS: [string, string][] = [
-  ['.nds-ag-nexus .ag-cell:not(:has(*)), .nds-ag-nexus .ag-cell :not(:has(*), svg *)', '.nds-ag-nexus .ag-cell[data-nds-plain], .nds-ag-nexus .ag-cell [data-nds-plain]'],
-  ['.nds-ag-nexus .ag-cell:has(.nds-tooltip), .nds-ag-nexus .ag-cell :has(.nds-tooltip)', '.nds-ag-nexus .ag-cell[data-nds-tip], .nds-ag-nexus .ag-cell [data-nds-tip]'],
+  ['.nds-ag-wrap .ag-cell:not(:has(*)), .nds-ag-wrap .ag-cell :not(:has(*), svg *)', '.nds-ag-wrap .ag-cell[data-nds-plain], .nds-ag-wrap .ag-cell [data-nds-plain]'],
+  ['.nds-ag-wrap .ag-cell:has(.nds-tooltip), .nds-ag-wrap .ag-cell :has(.nds-tooltip)', '.nds-ag-wrap .ag-cell[data-nds-tip], .nds-ag-wrap .ag-cell [data-nds-tip]'],
   [".nds-ag-nexus:has(.ag-header-cell[col-id='ag-Grid-SelectionColumn'])", ".nds-ag-nexus[data-nds-ticks='ag-Grid-SelectionColumn']"],
   [".nds-ag-dg .nds-ag-nexus:has(.ag-header-cell[col-id='__ck'])", ".nds-ag-dg .nds-ag-nexus[data-nds-ticks='__ck']"],
   ['.nds-ag-nexus .ag-header-cell-comp-wrapper > :has(.nds-grid-group-sticky)', '.nds-ag-nexus [data-nds-sticky-name]'],
@@ -33,14 +33,15 @@ async function expectMarksTrue(page: Page, after: string) {
 const open = async (page: Page) => {
   await page.goto('/design-system')
   await page.getByRole('button', { name: 'Grid', exact: true }).first().click({ timeout: 3000 }).catch(() => {})
-  await page.locator('#table-rows-example .ag-row').first().waitFor()
+  await page.locator('#table-rows-example .ag-row').first().waitFor({ state: 'attached' })
+  await page.locator('#table-rows-example').scrollIntoViewIfNeeded()
 }
 
 for (const [name, viewport] of [['desktop', { width: 1440, height: 1000 }], ['phone', { width: 390, height: 844 }]] as const) {
   test(`${name}: every cell carries what it holds, and keeps it while cells change`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await open(page)
-    expect(await page.locator('.nds-ag-nexus .ag-cell').count()).toBeGreaterThan(20)
+    expect(await page.locator('.nds-ag-wrap .ag-cell').count()).toBeGreaterThan(20)
     await expectMarksTrue(page, 'as it opens')
     const rows = page.locator('#table-rows-example')
     const chevron = rows.locator('.ag-row[row-id="jacket"] .nds-cell-expand')
