@@ -69,16 +69,17 @@ export function shapesOf(selector, file = '') {
   if (!selector.includes(':has(')) return shapes
   if (file.startsWith(GRID)) shapes.add('grid')
   for (const box of cut(selector, /[\s>+~]/)) {
-    let own = box
+    let own = box, named = false // `:global(.x):has(…)` stands on .x
     for (let hit; (hit = /:(where|is|global)\(/.exec(own)); ) {
       const held = inside(own, own.indexOf('(', hit.index))
       own = own.slice(0, hit.index) + own.slice(hit.index + hit[0].length + held.length + 1)
+      named ||= /[.#[]/.test(held)
       for (const s of cut(held, /,/)) for (const shape of shapesOf(s)) shapes.add(shape)
     }
     if (!own.includes(':has(')) continue
     const name = own.replace(/:not\(.*|:has\(.*/, '')
     if (/^(:root|html|body)(?![\w-])/.test(name)) shapes.add('page')
-    if (!/^[\w-]|[.#[]/.test(name) && !name.startsWith(':root')) shapes.add('anything')
+    if (!named && !/^[\w-]|[.#[]/.test(name) && !name.startsWith(':root')) shapes.add('anything')
     for (const { index } of own.matchAll(/:has\(/g)) {
       const asks = inside(own, own.indexOf('(', index))
       if (asks.includes(':not(') || /(^|[\s,>+~])\*/.test(asks)) shapes.add('anything')
@@ -104,6 +105,7 @@ function selfTest() {
     ['.cell:not(:has(*))', '', 'anything'],
     ['.a > :not(:has(*), button)', '', 'anything'],
     ['.a > :has(.name)', '', 'anything'],
+    ['.band :global(.head > .title):has(+ .slot)', '', ''],
     ['.head:has(> .actions .btn:not(.icon))', '', 'anything'],
     ['.radio:has(> .aside) .body', '', ''],
     ['.list:not(:has(> li))', '', ''],

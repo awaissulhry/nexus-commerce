@@ -15,8 +15,8 @@ class Box implements MarkElement {
   writes = 0
   constructor(readonly localName: string, private classes: string[] = [], children: Box[] = []) { children.forEach((c) => this.add(c)) }
   classList = { contains: (name: string) => this.classes.includes(name) }
-  get firstElementChild() { return this.children[0] ?? null }
-  get nextElementSibling() { return this.parent ? this.parent.children[this.parent.children.indexOf(this) + 1] ?? null : null }
+  get firstElementChild(): Box | null { return this.children[0] ?? null }
+  get nextElementSibling(): Box | null { return this.parent ? this.parent.children[this.parent.children.indexOf(this) + 1] ?? null : null }
   hasAttribute(name: string) { return this.attributes.has(name) }
   setAttribute(name: string) { this.writes++; this.attributes.add(name) }
   removeAttribute(name: string) { this.writes++; this.attributes.delete(name) }
