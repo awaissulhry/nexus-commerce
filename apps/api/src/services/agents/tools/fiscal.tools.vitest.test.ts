@@ -122,11 +122,18 @@ describe('issue-fiscal-document (07 O14)', () => {
     expect((await dryRun({})).error).toMatch(/Name the orders .* or the refunds/)
   })
 
-  it('🔴 an order without a total is refused in the preview, before any number of the list is taken', async () => {
+  it('🔴 what a number cannot be taken for is refused in the preview, before any number of the list is taken', async () => {
     const [good, lost] = [await order(), await order(LEGACY_WORKSPACE_ID, { totalPrice: '0.00' })]
     const count = () => inside(LEGACY_WORKSPACE_ID, () => database.client.fiscalInvoice.count())
     const before = await count()
-    expect((await dryRun({ orderIds: [good, lost] })).error).toContain('the channel sent no total')
+    // An eBay order to another country: nobody knows its VAT.
+    const abroad = await order(LEGACY_WORKSPACE_ID, { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { countryCode: 'DE' } })
+    expect((await dryRun({ orderIds: [good, abroad] })).error).toContain('goes to Germany')
+    // Without a total: once the business counts what the buyer paid (services/paper-rule.ts); before that it does not matter.
+    expect((await dryRun({ orderIds: [good, lost] })).ok).toBe(true)
+    const counts = (from: Date | null) => database.client.workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: from } })
+    await counts(new Date('2026-12-25T00:00:00Z'))
+    try { expect((await dryRun({ orderIds: [good, lost] })).error).toContain('the channel sent no total') } finally { await counts(null) }
     expect(await count()).toBe(before)
   })
   it('always waits for a person in Nexus; cannot be undone', () => {

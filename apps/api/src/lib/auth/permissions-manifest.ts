@@ -627,6 +627,8 @@ export const ENTRIES: Entry[] = [
 
   // ── Analytics / insights / dashboard ────────────────────────────
   P(F.reportsExport, (m, p) => has('/export')(m, p) && (p.startsWith('/api/insights') || p.startsWith('/api/dashboard') || p.startsWith('/api/analytics'))),
+  // What new invoices and takings count is a setting of the business; the route asks for the right to see all money as well.
+  P(F.settingsWorkspaceEdit, (m, p) => m.toUpperCase() === 'PUT' && p === '/api/insights/tabs/tax/paper-rule'),
   RW(F.insightsView, F.reportsRun, pfx('/api/insights')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/analytics')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/dashboard')),

@@ -6916,7 +6916,8 @@ model FiscalInvoice {
   creditNotes CreditNote[]
 
   /// What this invoice says, line by line, kept with the number (services/fiscal-paper.ts): every later page and XML is
-  /// drawn from it, whatever happens to the order. Null = numbered before 24 December 2026: drawn by the rule of then.
+  /// drawn from it, whatever happens to the order. Null = numbered while the business counted the goods only: drawn by the
+  /// rule of its moment.
   sums Json?
 
   @@unique([workspaceId, issuer, fiscalYear, sequenceNumber], name: "issuer_fiscalYear_sequenceNumber", map: "FiscalInvoice_issuer_fiscalYear_sequenceNumber_key")
@@ -6983,7 +6984,7 @@ model CreditNote {
   // e.g. "Resa merce — RMA-2026-0001"
   causale String?
 
-  /// What this credit note says, line by line; null = numbered before 24 December 2026 (as FiscalInvoice.sums).
+  /// What this credit note says, line by line; null = drawn by the rule of its moment (as FiscalInvoice.sums).
   sums Json?
 
   sdiTransmissionId String?
@@ -7609,6 +7610,8 @@ model OrderItem {
   // applicable (non-IT marketplace) or legacy. F.3 PDF + F.4 SDI
   // XML default to 22 on Italian orders when NULL.
   itVatRatePct Decimal? @db.Decimal(5, 2)
+  /// Why this line has 0 % VAT: the code "Natura" of the electronic invoice (@nexus/shared/vat-reasons). Null = nobody said.
+  itVatNature  String?
 
   // Metadata
   amazonMetadata Json?
@@ -24623,9 +24626,11 @@ model Workspace {
   name                     String
   status                   String                    @default("active")
   version                  Int                       @default(1)
-  /// The daily takings (corrispettivi) of a day that was over at this moment keep the sums of the old rule; later days say
-  /// what the buyers paid. Set once by the migration; null (a business made later) = the right rule for every day.
+  /// "New invoices and takings count shipping and discounts" (services/paper-rule.ts). Null = not turned on, also for a business
+  /// made later: the goods only. Set = turned on by a person: new invoices from the press on, takings from this day on.
   takingsRuleFrom          DateTime?
+  /// The times it was on before: [{from, until}]. The takings of those days keep counting what the buyers paid.
+  takingsRulePast          Json?
   createdByUserId          String
   creationKey              String
   creationFingerprint      String                    @default("")

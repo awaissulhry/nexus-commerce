@@ -356,7 +356,7 @@ describe('Outbound v2 B7 — the order page\'s PATCH / DELETE / Trash writes, ke
     const vat = (rate: number, key?: string) => app.inject({ method: 'PATCH', url: '/api/orders/t-b7/items/item-t-b7-0/vat', payload: { rate }, headers: key ? { 'idempotency-key': key } : {} })
     const first = await vat(10, 'test-vat-key-1')
     expect(first.statusCode, first.body).toBe(200)
-    expect(first.json()).toEqual({ id: 'item-t-b7-0', itVatRatePct: 10 })
+    expect(first.json()).toEqual({ id: 'item-t-b7-0', itVatRatePct: 10, itVatNature: null })
     await inside(() => database.client.orderItem.update({ where: { id: 'item-t-b7-0' }, data: { itVatRatePct: 22 } }))
     const resend = await vat(10, 'test-vat-key-1')
     expect(resend.json()).toEqual(first.json())

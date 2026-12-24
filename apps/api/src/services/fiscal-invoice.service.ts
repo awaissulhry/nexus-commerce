@@ -25,7 +25,10 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
-import { keptSums, noteWords, PAPER_ORDER_SELECT, sumsForNumber, type PaperSums } from './fiscal-paper.js'
+import { keptSums, noteWords, PAPER_ORDER_SELECT, PaperRefused, sumsForNumber, type PaperSums } from './fiscal-paper.js'
+import { invoiceVatOf, PLACE_SELECT } from './fiscal-place.js'
+import { businessPlace } from './numbers/period.js'
+import { paperRule } from './paper-rule.js'
 
 export interface FiscalInvoiceAssignment {
   invoiceNumber: string
@@ -33,7 +36,7 @@ export interface FiscalInvoiceAssignment {
   fiscalYear: number
   issuer: string
   issuedAt: Date
-  /** What the invoice says, kept with its number; null for a number of before (fiscal-paper.ts). */
+  /** What the invoice says, kept with its number; null = the goods only, by the rule of its moment (fiscal-paper.ts). */
   sums: PaperSums | null
   /** True when the assignment was made on this call; false when an
    *  existing FiscalInvoice was returned. */
@@ -66,6 +69,8 @@ export async function assignInvoiceNumber(
   const issuer = currentInvoiceIssuer()
   const issuedAt = opts.at ?? new Date()
   const fiscalYear = fiscalYearOf(issuedAt)
+  // Read before the transaction: inside it a second connection would be asked for.
+  const { country: home } = await businessPlace()
 
   return prisma.$transaction(async (tx) => {
     // Idempotency: if an invoice already exists for this order,
@@ -87,13 +92,17 @@ export async function assignInvoiceNumber(
 
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { id: true, ...PAPER_ORDER_SELECT },
+      select: { id: true, ...PLACE_SELECT, ...PAPER_ORDER_SELECT },
     })
     if (!order) {
       throw new Error(`Order ${orderId} not found`)
     }
-    // What the buyer paid, before a number is taken: without it no number can be given (it could never be given back).
-    const sums = sumsForNumber(order)
+    // Nobody knows the VAT of this order: no number (it could never be given back).
+    const { why } = invoiceVatOf(order, home)
+    if (why) throw new PaperRefused(`Order ${order.channelOrderId}: ${why} No number was taken.`)
+    // What the buyer paid, kept with the number, once the business turned that on. Until then the invoice says the goods only,
+    // as it always did, and the number keeps nothing.
+    const sums = (await paperRule(tx)).on ? sumsForNumber(order) : null
 
     // Counter upsert + atomic increment via raw SQL with RETURNING
     // — Prisma's upsert+update would race under concurrent
@@ -123,12 +132,12 @@ export async function assignInvoiceNumber(
         sequenceNumber,
         invoiceNumber,
         issuedAt,
-        sums: sums as unknown as Prisma.InputJsonValue,
+        ...(sums ? { sums: sums as unknown as Prisma.InputJsonValue } : {}),
       },
     })
 
     // What the channel left open is said on the order, never guessed in silence.
-    const note = noteWords(invoiceNumber, sums)
+    const note = sums && noteWords(invoiceNumber, sums)
     if (note) await tx.orderNote.create({ data: { orderId, body: note } })
 
     // 07 O14 — with the number, in the same transaction: ids and the number only.

@@ -44,7 +44,7 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
 
   add(`vat-by-country_${days}.xlsx`, await vatWorkbook(tax))
   for (const [file, name] of [['oss', 'oss'], ['invoices', 'business-invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders'], ['takings', 'takings-by-day']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
-  if (tax.fix.some((f) => f.kind === 'WRONG_PAPERS')) { const list = await taxFile(ask, 'wrong-papers'); add(list.name, list.body) }
+  if (tax.fix.some((f) => f.kind === 'WRONG_PAPERS') || tax.newPapers.goodsOnly) { const list = await taxFile(ask, 'wrong-papers'); add(list.name, list.body) }
 
   const documents = tax.invoices.length + tax.creditNotes.length
   if (documents > MAX_DOCUMENTS) missing.push(`The ${documents} documents are not in this ZIP: it holds at most ${MAX_DOCUMENTS}. Take a shorter period. The lists hold all of them.`)
@@ -60,6 +60,7 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
       try { const { filename, xml } = await generateCreditNoteXml(refundOf.get(note.id)!); add(`credit-notes/${safeName(filename)}`, xml) } catch (error) { missing.push(`Credit note ${note.number}: no XML. ${words(error)}`) }
     }
   }
+  if (tax.newPapers.goodsOnly) missing.push(`${tax.newPapers.goodsOnly} papers say the goods at their full price, without shipping and discounts. The list papers-to-check.csv has what the buyers paid.${tax.newPapers.on ? '' : ' New papers say it like this too, until the business turns the new way on.'}`)
   missing.push('The VAT report of Amazon is not in Nexus. Get it in Seller Central: Reports, Tax Document Library.')
   if (!tax.period.over) missing.unshift('The period is not over: these numbers still change.')
   zip.file('read-me.txt', [

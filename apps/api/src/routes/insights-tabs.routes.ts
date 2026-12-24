@@ -3,10 +3,13 @@
  * channel. Who may not see money gets sales, orders and pieces; profit and tax are closed to them (lib/auth/sees-money.ts).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import { FEATURES as F } from '@nexus/shared/permissions'
+import { assertRequestPermission } from '../lib/auth/request-permission.js'
 import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
 import { addNote, hideNote, readNotes } from '../services/insights/day-notes.js'
 import { LANGUAGES, readDayText, writeDayText, type Language } from '../services/insights/day-text.js'
 import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../services/insights/tab-files.js'
+import { PaperRuleRefused, paperRuleLook, setPaperRule } from '../services/insights/paper-rule-switch.js'
 import { asked, choicesTab, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
 import { takingsByDay } from '../services/insights/takings.js'
 import { mailState, sendTaxPack, taxPack } from '../services/insights/tax-pack.js'
@@ -37,6 +40,7 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
       return body
     } catch (error) {
       if (error instanceof PeriodError) return reply.code(400).send({ error: error.message })
+      if (error instanceof PaperRuleRefused) return reply.code(409).send({ error: error.message })
       request.log.error({ err: error }, 'insights: the numbers could not be read')
       return reply.code(500).send({ error: 'The numbers could not be read.' })
     }
@@ -57,7 +61,7 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   app.get<Ask>('/insights/tabs/profit', money, (request, reply) => answer(request, reply, async () => profitTab(await asked(request.query))))
   app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => ({ ...(await taxTab(await askedTax(request.query))), mail: mailState() })))
 
-  // Papers of any day that say another sum than the buyer paid, for the accountant.
+  // Papers of any day that Nexus counted wrong, and apart from them the ones that say the goods only, for the accountant.
   app.get('/insights/tabs/tax/wrong-papers', money, (request, reply) => answer(request, reply, () => wrongPapers()))
 
   app.get<Ask>('/insights/tabs/tax/takings', money, (request, reply) => answer(request, reply, async () => takingsByDay((await askedTax(request.query)).period)))
@@ -83,6 +87,17 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   }))
   // The mail goes only when a person presses "Send now"; the switch for it is off by default (tax-pack.ts).
   app.post<Ask & { Body: { to?: unknown; message?: unknown } }>('/insights/tabs/tax/export/send', money, (request, reply) => answer(request, reply, async () => sendTaxPack(await askedTax(request.query), request.body ?? {}, who(request))))
+
+  // "New invoices and takings count shipping and discounts" (services/paper-rule.ts): the look, then one press by a person who
+  // may see all money and change the settings of the business. Never an API key, never Claude.
+  const mayChange = (request: FastifyRequest) => assertRequestPermission(request, F.settingsWorkspaceEdit).then(() => true, () => false)
+  app.get('/insights/tabs/tax/paper-rule', money, (request, reply) => answer(request, reply, async () => ({ ...(await paperRuleLook()), canChange: await mayChange(request) })))
+  app.put<{ Body: { on?: unknown; nextDay?: unknown } }>('/insights/tabs/tax/paper-rule', money, async (request, reply) => {
+    const { on, nextDay } = request.body ?? {}
+    if (typeof on !== 'boolean' || typeof nextDay !== 'string') return reply.code(400).send({ error: 'Look at the change first, then say on or off.' })
+    if (!(await mayChange(request))) return reply.code(403).send({ error: 'You need the right to change the settings of the business for this.', code: 'forbidden' })
+    return answer(request, reply, async () => { const done = await setPaperRule({ on, nextDay }); forgetNumbers(); return done })
+  })
 
   // VAT rates a person sets.
   app.put<{ Body: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown } }>('/insights/tabs/tax/rate', money, (request, reply) => answer(request, reply, async () => {

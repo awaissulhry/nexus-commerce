@@ -1,7 +1,8 @@
 /**
  * The takings of each day (corrispettivi) as the file of that day says them, and beside them what is NOT inside: eBay. The
- * file never holds eBay (services/corrispettivi.service.ts); a person adds it by hand, so they need its right sums: what the
- * buyers paid, by VAT rate. Information only: no file and no sum of the takings changes. READ ONLY.
+ * file never holds eBay (services/corrispettivi.service.ts); a person adds it by hand, so they need its right sums, by VAT
+ * rate. Both sides of a day count the same way (services/paper-rule.ts): the goods only, or what the buyers paid; `buyersPaid`
+ * always says the second one. Information only: no file and no sum of the takings changes. READ ONLY.
  *
  * WHICH eBay ORDERS: sold on that day (time of the business), not cancelled, to a private buyer at home. Apart, never in the
  * sum: orders to companies (they get an invoice) and to other countries (OSS), money that was paid back on that day, and
@@ -9,22 +10,27 @@
  */
 import prisma from '../../db.js'
 import { MissingBusinessIdentityError, requireCompanyIdentity } from '../business-identity.service.js'
-import { oldTakingsOf, takingsDay, takingsOf, takingsRuleFrom, TAKINGS_ORDERS, TAKINGS_SELECT, type Takings, type TakingsOrder } from '../corrispettivi.service.js'
+import { goodsTakingsOf, oldTakingsOf, takingsDay, takingsOf, TAKINGS_ORDERS, TAKINGS_SELECT, type Takings, type TakingsOrder } from '../corrispettivi.service.js'
 import { centsOf } from '../orders/line-money.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { dayOf, daysOf, type Period } from '../numbers/period.js'
 import { readRefunds } from '../numbers/refunds.js'
 import { readingContext } from '../numbers/sales.js'
+import { countsWhatWasPaid, paperRule } from '../paper-rule.js'
 
 /** Cents, with VAT where nothing else is said. */
-export interface DaySums { orders: number; paid: number; byRate: Array<{ rate: number; net: number; vat: number }> }
+export interface DaySums { orders: number; /** What this day counts. */ sum: number; /** What the buyers paid, with shipping and less discounts. */ buyersPaid: number; byRate: Array<{ rate: number; net: number; vat: number }> }
 export interface TakingsDay {
   day: string
-  /** `old`: the day was over before the repair and its file keeps another sum than the right one. `toCheck`: orders without a total. */
-  file: DaySums & { old: boolean; toCheck: number }
-  ebay: DaySums & { withInvoice: { orders: number; paid: number }; paidBack: number; toCheck: string[] }
+  /** This day counts the goods only, without shipping and discounts. */
+  goodsOnly: boolean
+  /** `toCheck`: orders without a total. */
+  file: DaySums & { toCheck: number }
+  ebay: DaySums & { withInvoice: { orders: number; sum: number }; paidBack: number; toCheck: string[] }
 }
 export interface TakingsAnswer {
+  /** Do new takings count what the buyers paid (services/paper-rule.ts)? */
+  on: boolean
   days: TakingsDay[]
   /** eBay orders of these days that never belong in the takings. */
   apart: { companies: number; abroad: number }
@@ -33,7 +39,8 @@ export interface TakingsAnswer {
 }
 
 const cents = (euros: number) => Math.round(euros * 100)
-const sumsOf = (orders: number, t: Takings): DaySums => ({ orders, paid: cents(t.totalImponibile + t.totalImposta), byRate: t.byRate.map((r) => ({ rate: r.rate, net: cents(r.imponibile), vat: cents(r.imposta) })) })
+const all = (t: Takings) => cents(t.totalImponibile + t.totalImposta)
+const sumsOf = (orders: number, t: Takings, paid: Takings): DaySums => ({ orders, sum: all(t), buyersPaid: all(paid), byRate: t.byRate.map((r) => ({ rate: r.rate, net: cents(r.imponibile), vat: cents(r.imposta) })) })
 const group = <T,>(rows: readonly T[], key: (row: T) => string) => { const out = new Map<string, T[]>(); for (const row of rows) out.set(key(row), [...(out.get(key(row)) ?? []), row]); return out }
 
 async function fileHeld(): Promise<string | null> {
@@ -44,13 +51,13 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
   const [first, last] = [takingsDay(period.firstDay).start, takingsDay(period.lastDay).end]
   const sold = (gte: Date, lte: Date) => [{ OR: [{ purchaseDate: { gte, lte } }, { purchaseDate: null, createdAt: { gte, lte } }] }]
   const ctx = await readingContext()
-  const [inFile, ebay, refunds, ruleFrom, held] = await Promise.all([
+  const [inFile, ebay, refunds, rule, held] = await Promise.all([
     prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: sold(first, last) }, select: TAKINGS_SELECT }),
     prisma.order.findMany({
       where: { channel: 'EBAY', deletedAt: null, status: { not: 'CANCELLED' }, AND: sold(period.from, new Date(period.to.getTime() - 1)) },
       select: { ...TAKINGS_SELECT, fiscalKind: true, marketplace: true, shippingAddress: true, fiscalInvoice: { select: { id: true } } },
     }),
-    readRefunds(period, ctx, ['EBAY']), takingsRuleFrom(), fileHeld(),
+    readRefunds(period, ctx, ['EBAY']), paperRule(), fileHeld(),
   ])
   // Who bought: a company, somebody abroad, or a private buyer at home.
   const home = (country: string | null) => (country === 'GB' ? 'UK' : country) === ctx.place.country
@@ -68,15 +75,15 @@ export async function takingsByDay(period: Pick<Period, 'firstDay' | 'lastDay' |
   const days = daysOf(period.firstDay, period.lastDay).flatMap((day): TakingsDay[] => {
     const [own, sales, paidBack] = [files.get(day) ?? [], ebayDays.get(day) ?? [], (backDays.get(day) ?? []).reduce((s, r) => s + (r.paidEur ?? 0), 0)]
     if (!own.length && !sales.length && !paidBack) return []
-    const right = takingsOf(own)
-    const file = ruleFrom && takingsDay(day).end < ruleFrom ? oldTakingsOf(own) : right
-    const old = cents(file.totalImponibile + file.totalImposta) !== cents(right.totalImponibile + right.totalImposta)
+    const goodsOnly = !countsWhatWasPaid(rule, day)
+    const paid = takingsOf(own)
+    const byRule = (orders: TakingsOrder[]) => (goodsOnly ? goodsTakingsOf(orders) : takingsOf(orders))
     const sure: TakingsOrder[] = sales.filter(clear).map((o) => o.order)
     const invoiced = sales.filter((o) => clear(o) && o.order.fiscalInvoice).map((o) => o.order)
     return [{
-      day, file: { ...sumsOf(own.length, file), old, toCheck: right.toCheck.length },
-      ebay: { ...sumsOf(sure.length, takingsOf(sure)), withInvoice: { orders: invoiced.length, paid: invoiced.reduce((s, o) => s + (centsOf(o.totalPrice) ?? 0), 0) }, paidBack, toCheck: sales.filter((o) => !clear(o)).map((o) => o.order.channelOrderId) },
+      day, goodsOnly, file: { ...sumsOf(own.length, goodsOnly ? oldTakingsOf(own) : paid, paid), toCheck: paid.toCheck.length },
+      ebay: { ...sumsOf(sure.length, byRule(sure), takingsOf(sure)), withInvoice: { orders: invoiced.length, sum: all(byRule(invoiced)) }, paidBack, toCheck: sales.filter((o) => !clear(o)).map((o) => o.order.channelOrderId) },
     }]
   })
-  return { days, apart: { companies: ebay.length - priv.length, abroad: abroad.length }, fileHeld: held }
+  return { on: rule.on, days, apart: { companies: ebay.length - priv.length, abroad: abroad.length }, fileHeld: held }
 }

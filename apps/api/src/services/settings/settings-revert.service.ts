@@ -18,6 +18,7 @@ export const KNOWN_KEYS: ReadonlyArray<SettingsAuditKey> = [
   'terminology',
   'meta-conversions-api',
   'meta-customer-lists',
+  'paper-rule',
 ]
 
 /** Settings of one person, not of the business: nobody else puts them back. */
@@ -117,6 +118,13 @@ export async function applySettingsRevert(
         ok: false,
         code: 400,
         error: 'The "Upload customer lists to Meta" switch is turned on or off only in Settings › Channels › Meta, by a person who manages the business\'s security; the history never reverts it.',
+      }
+    // Changing it back is a press of its own: takings change again only from the next day on (insights/paper-rule-switch.ts).
+    case 'paper-rule':
+      return {
+        ok: false,
+        code: 400,
+        error: 'What new invoices and takings count is changed only in Insights, Tax: there you see first from which day on.',
       }
     case 'terminology':
     case 'api-keys':

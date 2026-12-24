@@ -15,6 +15,8 @@ import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { logger } from '../../utils/logger.js'
 import { MissingBusinessIdentityError, requireInvoiceIdentity } from '../business-identity.service.js'
+import { DEFAULT_VAT } from '../fiscal-paper.js'
+import { invoiceVat, PLACE_SELECT, takesLineVat } from '../fiscal-place.js'
 import { blockedBy, buyerIds } from '../customers/buyer-decision.js'
 import { taxMissing } from '../customers/tax-data.js'
 import { isBusinessOrder } from '../fulfillment/row-display.js'
@@ -34,6 +36,7 @@ import { shipToOf } from './ship-to.js'
 const SIZES_MAX = 3
 const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
 const MORE = {
+  ...PLACE_SELECT, items: { select: { itVatRatePct: true } },
   paidAt: true, deliveredAtSource: true, shippedAt: true, deliveredAt: true, codiceFiscale: true,
   shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, orderBy: { createdAt: 'asc' }, select: { id: true, status: true, trackingNumber: true, trackingUrl: true, trackingCarrier: true, carrierCode: true, labelPrintedAt: true, shippedAt: true, deliveredAt: true, heldReason: true, costCents: true, warehouse: { select: { code: true } }, items: { select: { quantity: true } } } },
   returns: { orderBy: { createdAt: 'desc' }, select: { id: true, rmaNumber: true, status: true, refundStatus: true, reason: true, createdAt: true, currencyCode: true, items: { select: { sku: true, quantity: true } }, refunds: { select: { amountCents: true, channelStatus: true, creditNote: { select: { creditNoteNumber: true, issuedAt: true, amountCents: true, currencyCode: true } } } } } },
@@ -125,10 +128,11 @@ const returnOf = (r: More['returns'][number]): WindowReturn => {
 
 async function papersOf(order: FactOrderRow, more: More, buyer: WindowBuyer): Promise<WindowPapers> {
   const creditNotes = more.returns.flatMap((r) => r.refunds.flatMap((f) => (f.creditNote ? [{ number: f.creditNote.creditNoteNumber, at: f.creditNote.issuedAt.toISOString(), amountCents: f.creditNote.amountCents, currency: f.creditNote.currencyCode }] : [])))
-  if (more.fiscalInvoice) return { invoice: { number: more.fiscalInvoice.invoiceNumber, issuedAt: more.fiscalInvoice.issuedAt.toISOString() }, invoiceHeld: null, creditNotes }
+  const lineVat = takesLineVat(order) ? { usual: (await invoiceVat({ ...more, items: [{}] })).why ? null : DEFAULT_VAT } : null
+  if (more.fiscalInvoice) return { invoice: { number: more.fiscalInvoice.invoiceNumber, issuedAt: more.fiscalInvoice.issuedAt.toISOString() }, invoiceHeld: null, lineVat, creditNotes }
   const identity = await requireInvoiceIdentity('the invoice').then(() => null, (error: unknown) => { if (error instanceof MissingBusinessIdentityError) return error.message; throw error })
-  const held = order.status === 'CANCELLED' ? 'This order is cancelled.' : order.status === 'AWAITING_PAYMENT' ? 'This order is not paid yet.' : buyer.tax.missing.length ? 'This company has no tax code yet. Press “Add tax code” first.' : identity
-  return { invoice: null, invoiceHeld: held, creditNotes }
+  const held = order.status === 'CANCELLED' ? 'This order is cancelled.' : order.status === 'AWAITING_PAYMENT' ? 'This order is not paid yet.' : buyer.tax.missing.length ? 'This company has no tax code yet. Press “Add tax code” first.' : identity ?? (await invoiceVat(more)).why
+  return { invoice: null, invoiceHeld: held, lineVat, creditNotes }
 }
 
 /** GET /api/orders/:id/window; null = no such order here. */

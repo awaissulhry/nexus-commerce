@@ -1,5 +1,5 @@
 /** Insights — the sums and places that the pages work out themselves, as pure functions. The numbers come from the API; nothing here makes a second truth. */
-import type { DayNote, DayPoint, LookLine, ProfitNumbers } from './answers'
+import type { DayNote, DayPoint, LookLine, ProfitNumbers, RuleExample } from './answers'
 import { writeChoice, type Choice } from './choice'
 import { dayWords, weekday } from './words'
 
@@ -109,8 +109,15 @@ export const matches = (typed: string, ...texts: (string | null | undefined)[]):
   return typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => all.includes(word))
 }
 
+/** One order both ways, for the look before "Turn on" or "Turn off": each line, then all. null: not on the paper. */
+export function ruleRows({ lines, goods, paid }: RuleExample, on: boolean): { id: string; name: string; today: number | null; then: number | null }[] {
+  const row = (id: string, name: string, bare: number | null, full: number) => ({ id, name, today: on ? full : bare, then: on ? bare : full })
+  const NAME = { SHIPPING: 'Shipping', OTHER: 'Shipping and other amounts' }
+  return [...lines.map((l, i) => row(String(i), l.kind === 'ITEM' ? `${l.pieces} × ${l.name}` : NAME[l.kind], l.goods, l.paid)), row('all', 'All', goods, paid)]
+}
+
 /** The eBay sums of each day for a spreadsheet: one line for a day and a VAT rate, with a dot in the numbers. */
-export function ebayTakingsText(days: ReadonlyArray<{ day: string; ebay: { orders: number; paid: number; byRate: ReadonlyArray<{ rate: number; net: number; vat: number }> } }>): string {
+export function ebayTakingsText(days: ReadonlyArray<{ day: string; ebay: { orders: number; byRate: ReadonlyArray<{ rate: number; net: number; vat: number }> } }>): string {
   const money = (cents: number) => (cents / 100).toFixed(2)
   return [['Day', 'eBay orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT'], ...days.flatMap((d) => d.ebay.byRate.map((r) => [d.day, String(d.ebay.orders), String(r.rate), money(r.net), money(r.vat), money(r.net + r.vat)]))].map((row) => row.join('\t')).join('\n')
 }

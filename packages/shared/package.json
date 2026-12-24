@@ -422,6 +422,10 @@
       "types": "./dist/order-lines.d.ts",
       "default": "./dist/order-lines.js"
     },
+    "./vat-reasons": {
+      "types": "./dist/vat-reasons.d.ts",
+      "default": "./dist/vat-reasons.js"
+    },
     "./buyers": {
       "types": "./dist/buyers.d.ts",
       "default": "./dist/buyers.js"

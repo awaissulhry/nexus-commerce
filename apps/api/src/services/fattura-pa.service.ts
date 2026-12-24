@@ -43,7 +43,8 @@ import {
 } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
-import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, type Drawn } from './fiscal-paper.js'
+import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, reasonWithoutVat, type Drawn } from './fiscal-paper.js'
+import { paperRule } from './paper-rule.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 
@@ -66,9 +67,9 @@ function fmtDecimal(n: number): string {
 }
 
 /**
- * The lines, the sums by VAT rate and the total of an XML. `kept`: the paper has its sums (every number since 24 December
- * 2026); a discount stands on its line (ScontoMaggiorazione, for one piece), so that (price − discount) × pieces is the line's
- * sum. An older one is written as it was then: two decimals for a piece, the VAT worked out from the base.
+ * The lines, the sums by VAT rate and the total of an XML. `kept`: the paper has its sums (what the buyer paid); a discount
+ * stands on its line (ScontoMaggiorazione, for one piece), so that (price − discount) × pieces is the line's sum. A paper that
+ * says the goods only is written as it always was: two decimals for a piece, the VAT worked out from the base.
  */
 function xmlAmounts(paper: Drawn, kept: boolean) {
   const rates = [...paper.byRate.entries()].map(([rate, sum]) => ({ rate, net: sum.net, vat: kept ? sum.vat : (sum.net * rate) / 100 }))
@@ -79,8 +80,13 @@ function xmlAmounts(paper: Drawn, kept: boolean) {
   }
 }
 
-/** The XML is always in euro: an amount in pounds would stand there as euros. A paper of before is not looked at again. */
-function requireEuro(currency: string | null | undefined): void {
+/**
+ * The XML is always in euro: an amount in pounds would stand there as euros. Looked at once the business counts what the buyer
+ * paid (`kept`: the sums of a number, or the order that gets one now); a paper that says the goods only is as it always was, and
+ * Insights › Tax names it (insights/wrong-papers.ts).
+ */
+async function requireEuro(known: { sums: { currency: string } | null } | null, orderCurrency: string | null): Promise<void> {
+  const currency = known ? known.sums?.currency : (await paperRule()).on ? orderCurrency : null
   if ((currency ?? 'EUR') !== 'EUR') throw new PaperRefused(`The buyer paid in ${currency}, and an electronic invoice must be in euro. Nexus does not choose the exchange rate: your accountant makes this one.`)
 }
 
@@ -128,7 +134,9 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   }
 
   const known = await getInvoiceForOrder(orderId)
-  requireEuro(known ? known.sums?.currency : order.currencyCode)
+  await requireEuro(known, order.currencyCode)
+  // Why a line has 0 % VAT, asked before a number is taken: without it the tax office refuses the file.
+  const noVat = reasonWithoutVat(order.items, known?.sums)
   const inv = known ?? (await assignInvoiceNumber(orderId))
 
   // Filename per SDI convention:
@@ -145,7 +153,7 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
   const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
 
-  // The amounts: kept with the number; a number of before is written as it was then (fiscal-paper.ts).
+  // The amounts: kept with the number; without kept sums the goods only, by the rule of its moment (fiscal-paper.ts).
   const paper = inv.sums ? drawPaper(inv.sums) : drawUnkeptPaper(order, inv.issuedAt)
   const { lines, rates, total } = xmlAmounts(paper, !!inv.sums)
 
@@ -242,17 +250,17 @@ ${l.discount ? `        <ScontoMaggiorazione>
           <Importo>${l.discount}</Importo>
         </ScontoMaggiorazione>\n` : ''}        <PrezzoTotale>${fmtDecimal(l.net)}</PrezzoTotale>
         <AliquotaIVA>${fmtDecimal(l.vatRatePct)}</AliquotaIVA>
-      </DettaglioLinee>`,
+${l.vatRatePct === 0 && noVat ? `        <Natura>${noVat.code}</Natura>\n` : ''}      </DettaglioLinee>`,
   )
   .join('\n')}
 ${rates
   .map(
     ({ rate, net, vat }) => `      <DatiRiepilogo>
         <AliquotaIVA>${fmtDecimal(rate)}</AliquotaIVA>
-        <ImponibileImporto>${fmtDecimal(net)}</ImponibileImporto>
+${rate === 0 && noVat ? `        <Natura>${noVat.code}</Natura>\n` : ''}        <ImponibileImporto>${fmtDecimal(net)}</ImponibileImporto>
         <Imposta>${fmtDecimal(vat)}</Imposta>
         <EsigibilitaIVA>I</EsigibilitaIVA>
-      </DatiRiepilogo>`,
+${rate === 0 && noVat ? `        <RiferimentoNormativo>${escapeXml(noVat.paper)}</RiferimentoNormativo>\n` : ''}      </DatiRiepilogo>`,
   )
   .join('\n')}
     </DatiBeniServizi>
@@ -394,7 +402,8 @@ export async function generateCreditNoteXml(
   }
 
   const known = await getCreditNoteForRefund(refundId)
-  requireEuro(known ? known.sums?.currency : order.currencyCode)
+  await requireEuro(known, order.currencyCode)
+  const noVat = reasonWithoutVat(order.items, known?.sums)
   const cn = known ?? (await assignCreditNoteNumber(refundId))
 
   // Filename per SDI convention. We reuse the (year, seq) of the
@@ -417,8 +426,8 @@ export async function generateCreditNoteXml(
   const shipProvince = ship.state ?? ship.stateOrProvince ?? ship.StateOrRegion ?? 'XX'
   const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
 
-  // The credit note is the refunded amount, shared over the lines as they were paid; kept with its number. A number of
-  // before is written as it was then: the refund's part of the old sum of each line.
+  // The credit note is the refunded amount, shared over the lines as they were paid; kept with its number. Without kept sums:
+  // the refund's part of the full price of each line, by the rule of its moment.
   const paper = cn.sums ? drawPaper(cn.sums) : drawUnkeptPaper(order, cn.issuedAt, { paidBackCents: cn.amountCents })
   const { lines, rates, total: grandTotal } = xmlAmounts(paper, !!cn.sums)
 
@@ -508,17 +517,17 @@ ${lines
         <PrezzoUnitario>${l.unit}</PrezzoUnitario>
         <PrezzoTotale>${fmtDecimal(l.net)}</PrezzoTotale>
         <AliquotaIVA>${fmtDecimal(l.vatRatePct)}</AliquotaIVA>
-      </DettaglioLinee>`,
+${l.vatRatePct === 0 && noVat ? `        <Natura>${noVat.code}</Natura>\n` : ''}      </DettaglioLinee>`,
   )
   .join('\n')}
 ${rates
   .map(
     ({ rate, net, vat }) => `      <DatiRiepilogo>
         <AliquotaIVA>${fmtDecimal(rate)}</AliquotaIVA>
-        <ImponibileImporto>${fmtDecimal(net)}</ImponibileImporto>
+${rate === 0 && noVat ? `        <Natura>${noVat.code}</Natura>\n` : ''}        <ImponibileImporto>${fmtDecimal(net)}</ImponibileImporto>
         <Imposta>${fmtDecimal(vat)}</Imposta>
         <EsigibilitaIVA>I</EsigibilitaIVA>
-      </DatiRiepilogo>`,
+${rate === 0 && noVat ? `        <RiferimentoNormativo>${escapeXml(noVat.paper)}</RiferimentoNormativo>\n` : ''}      </DatiRiepilogo>`,
   )
   .join('\n')}
     </DatiBeniServizi>

@@ -43,10 +43,10 @@
 import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
-import { workspaceIdForQuery } from '../lib/workspace-context.js'
 import { logger } from '../utils/logger.js'
-import { drawPaper, paperOf, vatOfItem } from './fiscal-paper.js'
+import { drawPaper, goodsOf, paperOf, vatOfItem, type PaperSums } from './fiscal-paper.js'
 import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, oldLineAmount } from './orders/line-money.js'
+import { countsWhatWasPaid, paperRule } from './paper-rule.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_CORRISPETTIVI_DISPATCH === 'true'
 
@@ -112,8 +112,10 @@ export type TakingsOrder = Prisma.OrderGetPayload<{ select: typeof TAKINGS_SELEC
 const cents = (n: number) => Math.round(n * 100) / 100
 
 /** The takings of these orders: what the buyers paid, less discounts and with the shipping, by VAT rate. */
-export function takingsOf(orders: readonly TakingsOrder[]): Takings {
-  const papers = orders.map((o) => paperOf(o))
+export const takingsOf = (orders: readonly TakingsOrder[]): Takings => added(orders, orders.map((o) => paperOf(o)))
+/** The goods only, each line at its right full price. For eBay, which stands beside the file; the file itself: oldTakingsOf. */
+export const goodsTakingsOf = (orders: readonly TakingsOrder[]): Takings => added(orders, orders.map((o) => goodsOf(o)))
+function added(orders: readonly TakingsOrder[], papers: readonly PaperSums[]): Takings {
   const day = drawPaper({ rule: 'PAID', currency: 'EUR', totalCents: papers.reduce((s, p) => s + p.totalCents, 0), discountCents: 0, lines: papers.flatMap((p) => p.lines), notes: [] })
   return {
     byRate: [...day.byRate].sort((a, b) => b[0] - a[0]).map(([rate, sum]) => ({ rate, imponibile: sum.net, imposta: sum.vat })), totalImponibile: day.net, totalImposta: day.vat,
@@ -121,7 +123,7 @@ export function takingsOf(orders: readonly TakingsOrder[]): Takings {
   }
 }
 
-/** The same by the rule of before 24 December 2026 (price × pieces, no discount, no shipping): only for a day that was over then. */
+/** The file of a day while the business counts the goods only, as it always was: price × pieces, no discount, no shipping. */
 export function oldTakingsOf(orders: readonly TakingsOrder[]): Takings {
   const byRate = new Map<number, { imponibile: number; imposta: number }>()
   let [totalImponibile, totalImposta] = [0, 0]
@@ -135,11 +137,6 @@ export function oldTakingsOf(orders: readonly TakingsOrder[]): Takings {
     totalImposta += gross - net
   }
   return { byRate: [...byRate].sort((a, b) => b[0] - a[0]).map(([rate, v]) => ({ rate, imponibile: cents(v.imponibile), imposta: cents(v.imposta) })), totalImponibile, totalImposta, toCheck: [] }
-}
-
-/** From this moment on a day says what the buyers paid; a day that was over before keeps its old sum. null: every day is right. */
-export async function takingsRuleFrom(): Promise<Date | null> {
-  return (await prisma.workspace.findUnique({ where: { id: workspaceIdForQuery() }, select: { takingsRuleFrom: true } }))?.takingsRuleFrom ?? null
 }
 
 /** The day as this service has always cut it (UTC). */
@@ -166,12 +163,13 @@ export async function generateCorrispettiviDaily(
   const ISSUER = { vatNumber: legal.vatNumber ?? '', fiscalCode: legal.fiscalCode, rtMatricola: legal.rtMatricola }
   const { start, end } = takingsDay(date)
   const within = { gte: start, lte: end }
-  const [dayOrders, ruleFrom] = await Promise.all([
+  const [dayOrders, rule] = await Promise.all([
     prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: [{ OR: [{ purchaseDate: within }, { purchaseDate: null, createdAt: within }] }] }, select: TAKINGS_SELECT }),
-    takingsRuleFrom(),
+    paperRule(),
   ])
-  // A finished day of before is not changed: its file may be with the tax office already (insights/wrong-papers.ts names it).
-  const { byRate, totalImponibile, totalImposta, toCheck } = ruleFrom && end < ruleFrom ? oldTakingsOf(dayOrders) : takingsOf(dayOrders)
+  // The goods only, until a person turned on that shipping and discounts count (paper-rule.ts), and then from the next day on.
+  // A day of before is not changed: its file may be with the tax office already.
+  const { byRate, totalImponibile, totalImposta, toCheck } = countsWhatWasPaid(rule, date) ? takingsOf(dayOrders) : oldTakingsOf(dayOrders)
   const grandTotal = totalImponibile + totalImposta
 
   // XML — simplified tracciato. The real Agenzia delle Entrate

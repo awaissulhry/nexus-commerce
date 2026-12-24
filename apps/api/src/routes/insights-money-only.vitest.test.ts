@@ -15,7 +15,7 @@ describe('the money pages of Insights', () => {
   }, 120_000)
   afterAll(async () => { process.env.NEXUS_RBAC_MODE = mode; await app.close() })
 
-  it.each(['/insights/profit', '/insights/fiscal', '/insights/tabs/tax/wrong-papers'])('%s refuses a person without the money right', async (url) => {
+  it.each(['/insights/profit', '/insights/fiscal', '/insights/tabs/tax/wrong-papers', '/insights/tabs/tax/paper-rule'])('%s refuses a person without the money right', async (url) => {
     const answer = await app.inject(url)
     expect(answer.statusCode, answer.body).toBe(403)
   })

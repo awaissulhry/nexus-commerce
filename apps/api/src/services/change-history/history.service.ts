@@ -115,6 +115,7 @@ const SETTINGS: Record<string, [string, string, string]> = {
   account: ['Company', 'Settings', '/settings/company'], company: ['Company', 'Settings', '/settings/company'], profile: ['My account', 'Settings', '/settings/my-account'], 'profile.password': ['Password', 'My account', '/settings/my-account'],
   notifications: ['My alerts', 'My account', '/settings/my-account'], 'api-keys': ['API keys', 'Developer', '/settings/api-keys'], terminology: ['Word list', 'Catalog set-up', '/settings/terminology'],
   'meta-conversions-api': ['Send sales to Meta', 'Channels', '/channels'], 'meta-customer-lists': ['Customer lists to Meta', 'Channels', '/channels'],
+  'paper-rule': ['What new invoices and takings count', 'Insights, Tax', '/insights/tax'],
 }
 const PRICE_BY: Record<string, string> = { PROMO_START: 'Sale', PROMO_END: 'End of a sale', FX: 'Exchange rate', MASTER_INHERIT: 'Shared price', CHANNEL_FILE_IMPORT: 'A file of the channel' }
 

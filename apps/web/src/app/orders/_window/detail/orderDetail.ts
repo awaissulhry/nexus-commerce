@@ -9,6 +9,7 @@
  */
 import { amazonFeedback } from '@nexus/shared/channel-links'
 import { lineTotalOf } from '@nexus/shared/order-lines'
+import { VAT_REASONS } from '@nexus/shared/vat-reasons'
 import { momentWords } from '../../../messages/_lib/timeWords'
 import { moneyWords } from '../../../fulfillment/_lib/money'
 import { dayWords, whenInSentence, whenWords } from '../../../fulfillment/_lib/whenWords'
@@ -56,7 +57,7 @@ export interface DetailOrder {
   currencyCode: string | null
   items: ReadonlyArray<{
     id: string; sku: string; quantity: number; price: number; lineTotal?: number; productId?: string | null; externalLineItemId?: string | null
-    itVatRatePct?: number | string | null; product?: { name?: string | null; thumbnailUrl?: string | null; amazonAsin?: string | null } | null
+    itVatRatePct?: number | string | null; itVatNature?: string | null; product?: { name?: string | null; thumbnailUrl?: string | null; amazonAsin?: string | null } | null
   }>
   shipments: readonly DetailShipment[]
   returns?: ReadonlyArray<{ id: string; rmaNumber?: string | null; status: string }>
@@ -141,7 +142,7 @@ export function itemsView(o: DetailOrder) {
       const ids = [it?.product?.amazonAsin && `ASIN ${it.product.amazonAsin}`, it?.externalLineItemId && `Order Item ID ${it.externalLineItemId}`].filter(Boolean).join(' · ')
       return {
         key: l.key, title: l.title, sku: l.sku, image: l.image, productHref: l.productHref, qtyPrice: l.qtyPrice, lineTotal: l.lineTotal,
-        vat: it?.itVatRatePct == null ? '' : String(it.itVatRatePct),
+        vat: it?.itVatRatePct == null ? '' : String(Number(it.itVatRatePct)), reason: it?.itVatNature ?? '',
         ids: ids || null,
         vatWords: o.marketplace === 'IT' && v ? `${money(o, v.unitExcl)} each without VAT · VAT ${money(o, v.vat)}` : null,
       }
@@ -312,9 +313,17 @@ export function feeRows(o: DetailOrder, fin: Financials | null) {
     .filter((r) => r.n > 0).map((r) => ({ label: r.label, value: `−${money(o, r.n)}` }))
 }
 
-export const VAT_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '', label: '22% (default)' }, { value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }, { value: '0', label: '0% (esente)' },
+/** `usual` = the rate of a line without one; null = nobody knows it. */
+export const vatOptions = (usual: number | null): ReadonlyArray<{ value: string; label: string }> => [
+  { value: '', label: usual === null ? 'Not set' : `${usual}% (default)` }, { value: '22', label: '22%' }, { value: '10', label: '10%' }, { value: '4', label: '4%' }, { value: '0', label: '0%' },
 ]
+/** Why a line has 0 %: the tax office asks for it on the electronic invoice (@nexus/shared/vat-reasons). */
+export const REASON_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [{ value: '', label: 'Choose the reason' }, ...VAT_REASONS.map((r) => ({ value: r.code, label: `${r.words} (${r.code})` }))]
+/** Why the electronic invoice cannot be made because of a line with 0 %; null = it can. The API says the same (fiscal-paper.ts). */
+export function noReasonHeld(o: Pick<DetailOrder, 'items'>): string | null {
+  const reasons = new Set(o.items.filter((it) => it.itVatRatePct != null && it.itVatRatePct !== '' && Number(it.itVatRatePct) === 0).map((it) => it.itVatNature ?? ''))
+  return reasons.has('') ? 'Choose first why a line has 0 % VAT, below' : reasons.size > 1 ? 'The lines with 0 % VAT have different reasons: your accountant makes this one' : null
+}
 
 /** Amazon FBM: what this order does to Late Shipment Rate and Valid Tracking Rate; null when it cannot say. */
 export function shipByImpact(o: DetailOrder, now: number): { tone: Tone; word: string; reason: string; tracking: boolean } | null {

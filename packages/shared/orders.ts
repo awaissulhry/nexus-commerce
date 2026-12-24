@@ -184,6 +184,8 @@ export interface WindowPapers {
   invoice: { number: string; issuedAt: string } | null
   /** Why no invoice can be made now; null = it can, or there is one. */
   invoiceHeld: string | null
+  /** A person can set the Italian VAT rate of each line (an order of the Italian market, or of eBay); null = not here. */
+  lineVat: { /** The rate of a line without one, in percent; null = nobody knows it. */ usual: number | null } | null
   creditNotes: Array<{ number: string; at: string; amountCents: number; currency: string }>
 }
 export interface WindowReturn { id: string; number: string | null; words: string; tone: Tone; at: string; reason: string | null; paidBackCents: number | null; currency: string; items: Array<{ sku: string; quantity: number }> }

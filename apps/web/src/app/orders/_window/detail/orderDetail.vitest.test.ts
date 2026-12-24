@@ -2,7 +2,7 @@
  * Outbound v2 (U18) — the order page's words (board O35OrderDetail, order D 402-6630112-7781045 of FIXTURES.json).
  */
 import { describe, expect, it } from 'vitest'
-import { financialsView, invoiceView, itemsView, reviewHeld, routingView, type DetailOrder, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions } from './orderDetail'
+import { financialsView, invoiceView, itemsView, noReasonHeld, REASON_OPTIONS, vatOptions, reviewHeld, routingView, type DetailOrder, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions } from './orderDetail'
 import { clockWords } from '../../../fulfillment/_lib/whenWords'
 
 const NOW = Date.parse('2026-12-09T09:30:00Z')
@@ -131,6 +131,20 @@ describe('invoice and financials', () => {
     expect(invoiceView(order()).open).toBe('Open draft invoice')
     expect(invoiceView(order({ fiscalInvoice: { invoiceNumber: 'FT-1', issuedAt: '2026-12-09T09:00:00Z' } })).open).toBe('Open invoice')
     expect(invoiceView(order({ partitaIva: null, codiceDestinatario: null })).taxHint).toMatch(/^A B2B invoice needs/)
+  })
+})
+
+describe('a line with 0 % VAT', () => {
+  const lines = (...items: Array<{ itVatRatePct?: string | number | null; itVatNature?: string | null }>) => ({ items: items.map((it, i) => ({ id: `i${i}`, sku: 'TEST-SKU', quantity: 1, price: 10, ...it })) })
+  it('🔴 the electronic invoice waits until somebody said why; then it can go', () => {
+    expect(noReasonHeld(lines({ itVatRatePct: null }, { itVatRatePct: 22 }))).toBeNull()
+    expect(noReasonHeld(lines({ itVatRatePct: '0' }, { itVatRatePct: 22 }))).toContain('why a line has 0 %')
+    expect(noReasonHeld(lines({ itVatRatePct: '0', itVatNature: 'N3.1' }, { itVatRatePct: null }))).toBeNull()
+    expect(noReasonHeld(lines({ itVatRatePct: 0, itVatNature: 'N3.1' }, { itVatRatePct: 0, itVatNature: 'N7' }))).toContain('different reasons')
+  })
+  it('the reasons are plain words with their code; a line without a rate says what counts, or that nobody knows', () => {
+    expect(REASON_OPTIONS.map((o) => o.label).slice(0, 2)).toEqual(['Choose the reason', 'Sent outside the EU (N3.1)'])
+    expect([vatOptions(22)[0].label, vatOptions(null)[0].label]).toEqual(['22% (default)', 'Not set'])
   })
 })
 

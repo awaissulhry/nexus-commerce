@@ -25,6 +25,7 @@ import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
 import { orderedSkuOf } from './orders/change-size/changes.js'
 import { creditSums, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
+import { paperRule } from './paper-rule.js'
 
 export interface CreditNoteAssignment {
   creditNoteNumber: string
@@ -36,7 +37,7 @@ export interface CreditNoteAssignment {
   currencyCode: string
   causale: string | null
   originalInvoiceId: string | null
-  /** What the credit note says, kept with its number; null for a number of before (fiscal-paper.ts). */
+  /** What the credit note says, kept with its number; null = shared over the goods, by the rule of its moment (fiscal-paper.ts). */
   sums: PaperSums | null
   /** True when the assignment was made on this call; false when an
    *  existing CreditNote was returned. */
@@ -116,9 +117,10 @@ export async function assignCreditNoteNumber(
           select: { id: true, sums: true },
         })
       : null
-    // The lines of the invoice when they were kept, else the order as it was paid.
+    // The lines of the invoice when they were kept: a credit note says the same lines as its invoice, whatever the business
+    // counts today. Else the order as it was paid, once the business turned that on (paper-rule.ts); until then nothing is kept.
     const order = refund.return?.order
-    const paper = keptSums(originalInvoice?.sums) ?? (order ? paperOf(order) : null)
+    const paper = keptSums(originalInvoice?.sums) ?? (order && (await paperRule(tx)).on ? paperOf(order) : null)
     // Only the pieces that came back stand on it, by the SKU the buyer ordered. One without its order line: the whole order, as before.
     const items = refund.return?.items ?? []
     const orderLines = items.every((i) => i.orderItemId) ? await tx.orderItem.findMany({ where: { id: { in: items.map((i) => i.orderItemId!) } }, select: { id: true, sku: true, orderedSku: true } }) : []

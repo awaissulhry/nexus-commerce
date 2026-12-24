@@ -1,6 +1,7 @@
 /**
- * What a paper for the tax office says must be what the buyer paid (24 December 2026: an eBay line with 2 pieces stood
- * twice on the invoice, and no paper knew a discount or the shipping). Real PostgreSQL (PGlite), no real names.
+ * What a paper for the tax office says once the business counts what the buyer paid (24 December 2026: an eBay line with 2
+ * pieces stood twice on the invoice, and no paper knew a discount or the shipping). The setting is ON in this file, takings
+ * included; while it is off, and the change between the two: paper-rule.vitest.test.ts. Real PostgreSQL (PGlite), no real names.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../test-support/formula-database.js'
@@ -44,9 +45,13 @@ const xmlOf = async (id: string) => {
   return { xml, total: numbers(xml, 'ImportoTotaleDocumento')[0], net: numbers(xml, 'ImponibileImporto'), vat: numbers(xml, 'Imposta'), lines: numbers(xml, 'PrezzoTotale'), each: numbers(xml, 'PrezzoUnitario'), pieces: numbers(xml, 'Quantita') }
 }
 
+/** The setting is on, and the takings follow it from this day on. */
+const countsPaidFrom = (day: string) => db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: new Date(`${day}T00:00:00Z`) } })
+
 beforeAll(async () => {
   for (const [key, value] of Object.entries({ NAME: 'Test Issuer', ADDRESS: 'Test Road 1', POSTAL: '10000', CITY: 'Testville', COUNTRY: 'IT', PROVINCE: 'TS', VAT: 'IT11111111111', CF: '11111111111', REGIME: 'RF01', EMAIL: 'issuer@example.test', PHONE: '000' })) vi.stubEnv(`NEXUS_ISSUER_${key}`, value)
   database = await formulaDatabase()
+  await countsPaidFrom('2026-01-01')
 })
 afterAll(async () => { vi.unstubAllEnvs(); await database?.close() })
 
@@ -171,13 +176,13 @@ describe('what was issued stays as it is', () => {
     expect((await htmlOf(id)).total).toBe(200)
     expect((await xmlOf(id)).total).toBe(200)
   })
-  it('🔴 one numbered after the small live repair, without kept sums, says what it said then: the eBay line once, no shipping', async () => {
+  it('🔴 one numbered while the business counted the goods only says what it said then: the eBay line once, no shipping', async () => {
     const { id } = await order('EBAY', '108.90', [{ quantity: 2, price: '100.00' }])
     await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 901, invoiceNumber: '00901/2026', issuedAt: new Date('2026-12-24T12:00:00Z') } }))
     expect(await htmlOf(id)).toMatchObject({ total: 100, lines: [{ each: 50, all: 100 }] })
     expect((await xmlOf(id)).total).toBe(100)
     forgetWrongPapers()
-    expect((await inside(() => wrongPapers())).papers.find((p) => p.number === '00901/2026')).toMatchObject({ onPaper: 10000, right: 10890, difference: -890, why: 'the shipping was left out' })
+    expect((await inside(() => wrongPapers())).goodsOnly.find((p) => p.number === '00901/2026')).toMatchObject({ onPaper: 10000, right: 10890, difference: -890, why: 'without the shipping' })
   })
   it('🔴 an invoice of today keeps its sum when the order changes later', async () => {
     const { id, items } = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
@@ -216,12 +221,12 @@ describe('the takings of a day', () => {
     expect(day.byRate.map((r) => [r.rate, Math.round((r.imponibile + r.imposta) * 100) / 100])).toEqual([[22, 95], [10, 30]])
     expect(day.xml).toContain('<TotaleGenerale>125.00</TotaleGenerale>')
   })
-  it('🔴 a day that was over before the repair keeps its old sum; the day of the repair has the right one', async () => {
+  it('🔴 a day before the setting keeps its old sum; the first day of it has what the buyers paid', async () => {
     for (const day of ['2026-12-12', '2026-12-13']) await shop(day, '80.00', [{ quantity: 2, price: '50.00' }])
-    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: new Date('2026-12-13T09:00:00Z') } })
+    await countsPaidFrom('2026-12-13')
     expect((await inside(() => generateCorrispettiviDaily('2026-12-12'))).grandTotal).toBe(100)
     expect((await inside(() => generateCorrispettiviDaily('2026-12-13'))).grandTotal).toBe(80)
-    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: null } })
+    await countsPaidFrom('2026-01-01')
   })
   it('an order without a total is named, never left out in silence', async () => {
     const { id } = await shop('2026-12-14', '0.00', [{ quantity: 1, price: '30.00' }])
@@ -244,33 +249,34 @@ describe('the list for the accountant', () => {
     const papers = (await list()).papers.filter((p) => !before.papers.some((b) => b.number === p.number))
     expect(papers.map((p) => [p.kind, p.number, p.onPaper, p.right, p.difference, p.why])).toEqual([
       ['INVOICE', '00910/2026', 20000, 10000, 10000, 'a line with 2 or more pieces was counted more than once'],
-      ['INVOICE', '00911/2026', 48000, 18590, 29410, 'a line with 2 or more pieces was counted more than once; the shipping was left out'],
-      ['INVOICE', '00912/2026', 10000, 9000, 1000, 'the discount was not taken off'],
+      ['INVOICE', '00911/2026', 48000, 18590, 29410, 'a line with 2 or more pieces was counted more than once; without the shipping'],
       ['INVOICE', '00914/2026', 16000, null, null, 'a line with 2 or more pieces was counted more than once; the channel sent no total: look at the order there'],
     ])
     expect(papers[0]).toMatchObject({ vatOnPaper: 3607, vatRight: 1803, order: { id: two.id, channel: 'EBAY' } })
     // Whoever typed the eBay sums of that day from these two invoices typed at most this much too much.
     expect((await list()).typedDays.find((d) => d.day === '2026-12-10')).toMatchObject({ day: '2026-12-10', invoices: expect.any(Number) })
-    expect(papers.map((p) => p.saleDay)).toEqual(['2026-12-10', '2026-12-10', null, '2026-12-10'])
+    expect(papers.map((p) => p.saleDay)).toEqual(['2026-12-10', '2026-12-10', '2026-12-10'])
+    // A discount that is not on it is no mistake of Nexus: that paper stands in the other list.
+    expect((await list()).goodsOnly.find((p) => p.number === '00912/2026')).toMatchObject({ onPaper: 10000, right: 9000, difference: 1000, why: 'without the discount' })
     // The sum in the list is the sum a new download prints.
     expect((await htmlOf(two.id)).total * 100).toBe(papers[0].onPaper)
   })
-  it('🔴 days of takings that were over before the repair, and the eBay orders that no takings ever held', async () => {
+  it('🔴 days of takings before the setting stand apart, and the eBay orders that no takings ever held', async () => {
     const shop = (day: string, total: string, items: Line[]) => order('SHOPIFY', total, items, { fiscalKind: 'B2C', partitaIva: null, purchaseDate: new Date(`${day}T10:00:00Z`) })
     await shop('2026-11-20', '80.00', [{ quantity: 2, price: '50.00' }])
     await shop('2026-11-21', '100.00', [{ quantity: 2, price: '50.00' }])
     const ebay = await order('EBAY', '105.00', [{ quantity: 2, price: '100.00' }], { fiscalKind: 'B2C', partitaIva: null, purchaseDate: new Date('2026-11-20T10:00:00Z') })
-    expect((await list()).counts.days).toBe(0)
-    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: new Date('2026-12-01T00:00:00Z') } })
+    expect((await list()).goodsOnlyCounts.days).toBe(0)
+    await countsPaidFrom('2026-12-01')
     const answer = await list()
-    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: null } })
-    expect(answer.papers.filter((p) => p.kind === 'DAY').map((p) => [p.number, p.onPaper, p.right, p.why])).toEqual([['2026-11-20', 10000, 8000, 'the discount was not taken off']])
+    await countsPaidFrom('2026-01-01')
+    expect(answer.goodsOnly.filter((p) => p.kind === 'DAY').map((p) => [p.number, p.onPaper, p.right, p.why])).toEqual([['2026-11-20', 10000, 8000, 'without the discount']])
     expect(answer.ebayOrders.find((o) => o.id === ebay.id)).toMatchObject({ shown: 20000, right: 10000, difference: 10000, paid: 10500 })
   })
   it('🔴 by how much a day typed by hand can be too high: per day of the sale, never below zero, only euros', () => {
     const paper = (saleDay: string | null, difference: number | null) => ({ saleDay, difference }) as never
     const shown = (day: string, shownCents: number, paid: number | null, currency = 'EUR') => ({ id: '', number: '', day, currency, shown: shownCents, right: 10000, difference: 0, paid })
-    expect(typedDaysOf([paper('2026-10-02', 5000), paper('2026-10-02', -300), paper(null, 900), paper('2026-10-01', null)], [shown('2026-10-02', 20000, 10500), shown('2026-10-03', 20000, null), shown('2026-10-03', 20000, 10000, 'GBP')]))
+    expect(typedDaysOf([paper('2026-10-02', 5000), paper('2026-10-02', -300), paper(null, 900), paper('2026-10-01', null)], [shown('2026-10-02', 20000, 10500), shown('2026-10-03', 20000, null), shown('2026-10-03', 20000, 10000, 'GBP')], true))
       .toEqual([{ day: '2026-10-02', invoices: 1, orders: 1, tooHigh: 14500 }, { day: '2026-10-03', invoices: 0, orders: 1, tooHigh: 10000 }])
   })
   it('an invoice made now never comes into the list, and the line says how many', async () => {
@@ -281,7 +287,7 @@ describe('the list for the accountant', () => {
     expect(answer.papers).toHaveLength(before)
     expect(papersFix(answer)).toMatchObject({ kind: 'WRONG_PAPERS', orders: before, title: expect.stringContaining(`${before} papers show`), detail: expect.stringContaining('Your accountant must see them.') })
     const one = answer.papers.filter((p) => p.number === '00910/2026')
-    expect(papersFix({ ...answer, papers: one, tooMuch: 1, counts: { invoices: 1, creditNotes: 0, days: 0 } })).toMatchObject({ title: '1 paper shows too much', detail: '1 invoice. Your accountant must see them.' })
+    expect(papersFix({ ...answer, papers: one, tooMuch: 1, counts: { invoices: 1, creditNotes: 0 } })).toMatchObject({ title: '1 paper shows too much', detail: '1 invoice. Your accountant must see them.' })
     expect(papersFix({ ...answer, papers: [], ebayOrders: answer.ebayOrders.slice(0, 1) })).toMatchObject({ kind: 'WRONG_PAPERS', title: '1 eBay order showed too much' })
     expect(papersFix({ ...answer, papers: [], ebayOrders: [] })).toBeNull()
   })
@@ -308,10 +314,10 @@ describe('takings by day, with eBay beside them', () => {
     const { days, apart } = await inside(() => takingsByDay(period))
     expect(apart).toEqual({ companies: 1, abroad: 1 })
     expect(days.map((d) => d.day)).toEqual(['2026-11-10', '2026-11-12'])
-    expect(days[0].file).toMatchObject({ orders: 1, paid: 9500, old: false })
-    expect(days[0].ebay).toMatchObject({ orders: 2, paid: 21890, byRate: [{ rate: 22, net: 8926, vat: 1964 }, { rate: 10, net: 10000, vat: 1000 }], withInvoice: { orders: 1, paid: 10890 }, paidBack: 0 })
+    expect(days[0]).toMatchObject({ goodsOnly: false, file: { orders: 1, sum: 9500, buyersPaid: 9500 } })
+    expect(days[0].ebay).toMatchObject({ orders: 2, sum: 21890, buyersPaid: 21890, byRate: [{ rate: 22, net: 8926, vat: 1964 }, { rate: 10, net: 10000, vat: 1000 }], withInvoice: { orders: 1, sum: 10890 }, paidBack: 0 })
     expect([...days[0].ebay.toCheck].sort()).toEqual(['TEST-NO-COUNTRY', 'TEST-NO-TOTAL', 'TEST-POUNDS'])
-    expect(days[1].ebay).toMatchObject({ orders: 1, paid: 4000 })
+    expect(days[1].ebay).toMatchObject({ orders: 1, sum: 4000 })
     // The file itself did not change.
     expect((await inside(() => generateCorrispettiviDaily('2026-11-10')))).toMatchObject({ orderCount: 1, grandTotal: 95 })
   })
@@ -322,8 +328,8 @@ describe('takings by day, with eBay beside them', () => {
       await db().refund.create({ data: { returnId: ret.id, amountCents: 6000, channel: 'EBAY', channelStatus: 'POSTED', channelPostedAt: new Date('2026-11-11T10:00:00Z') } })
     })
     const { days } = await inside(() => takingsByDay(period))
-    expect(days.find((d) => d.day === '2026-11-11')!.ebay).toMatchObject({ orders: 0, paid: 0, paidBack: 6000 })
-    expect(days.find((d) => d.day === '2026-11-10')!.ebay).toMatchObject({ orders: 3, paid: 27890, paidBack: 0 })
+    expect(days.find((d) => d.day === '2026-11-11')!.ebay).toMatchObject({ orders: 0, sum: 0, paidBack: 6000 })
+    expect(days.find((d) => d.day === '2026-11-10')!.ebay).toMatchObject({ orders: 3, sum: 27890, paidBack: 0 })
     const { body } = await inside(() => taxFile({ period, filter: { channels: [], markets: [], brands: [] }, fresh: true } as never, 'takings'))
     expect(body).toContain('2026-11-10,In the file of the day,1,22,77.87,17.13,95.00,')
     expect(body).toContain('2026-11-10,Not inside: eBay,3,10,100.00,10.00,110.00,')

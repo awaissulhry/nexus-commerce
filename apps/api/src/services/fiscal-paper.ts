@@ -1,21 +1,26 @@
 /**
- * What a paper for the tax office says, line by line: the invoice, its XML, the credit note and the takings of a day. The
- * sums come from @nexus/shared/order-lines (through orders/line-money.ts): what the BUYER PAID.
+ * What a paper for the tax office says, line by line: the invoice, its XML, the credit note and the takings of a day. There are
+ * two ways, and the business chooses (paper-rule.ts):
  *
+ * THE GOODS ONLY (as Nexus always did; so it stays until a person turns the other way on): each line at its full price,
+ * without shipping and discounts. Drawn by drawUnkeptPaper; the number keeps no sums.
+ *
+ * WHAT THE BUYER PAID (paperOf, drawPaper). The sums come from @nexus/shared/order-lines (through orders/line-money.ts):
  *   ITEM      each line of the order at its full price, with its discount on the same line. A discount the channel names for
  *             a line stays on that line; one without a line is shared over the lines by their value
  *   SHIPPING  what was paid for shipping, when the channel says it
  *   OTHER     what was paid on top without a name (eBay's shipping is not stored): the sum is sure, the name is not
  * Shipping follows the VAT rate of the goods it came with, so with two rates it is shared over both.
  *
- * A PAPER WITH A NUMBER NEVER CHANGES. Its sums are kept with the number (`sums`), and every later page and XML is drawn
- * from them. A number without `sums` is older: its paper is drawn by the rule of the moment it was issued (drawUnkeptPaper),
- * right or wrong, and Insights › Tax names the wrong ones (insights/wrong-papers.ts).
+ * A PAPER WITH A NUMBER NEVER CHANGES. What the buyer paid is kept with the number (`sums`), and every later page and XML is
+ * drawn from it. A number without `sums` is drawn by the rule of the moment it was issued (drawUnkeptPaper), right or wrong;
+ * Insights › Tax names the wrong ones, and apart from them the ones without shipping and discounts (insights/wrong-papers.ts).
  */
 import type { Prisma } from '@prisma/client'
 import { share, type PaidNote } from '@nexus/shared/order-lines'
+import { vatReason, type VatReason } from '@nexus/shared/vat-reasons'
 import { orderedSkuOf } from './orders/change-size/changes.js'
-import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, paidOf, unkeptLine, type MoneyItem, type MoneyOrder } from './orders/line-money.js'
+import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, paidOf, unkeptLine, valuesOf, type MoneyItem, type MoneyOrder } from './orders/line-money.js'
 
 export const DEFAULT_VAT = 22
 export const SHIPPING_WORDS = 'Spese di spedizione'
@@ -72,7 +77,19 @@ export function paperOf(order: PaperOrder, usualVat = DEFAULT_VAT): PaperSums {
   return { rule: 'PAID', currency: order.currencyCode ?? 'EUR', totalCents: paid.total, discountCents: paid.discount, lines, notes: paid.notes }
 }
 
-/** The sums that go with a new number. Refused when nobody knows what the buyer paid: a number cannot be taken back. */
+/**
+ * The goods alone, each line at its right full price: what a paper of today says while the business counts the goods only.
+ * To compare with (insights/wrong-papers.ts) and for eBay beside the takings; a paper itself is drawn by drawUnkeptPaper.
+ */
+export function goodsOf(order: PaperOrder, usualVat = DEFAULT_VAT): PaperSums {
+  const values = valuesOf(order)
+  return {
+    rule: 'PAID', currency: order.currencyCode ?? 'EUR', totalCents: values.reduce((a, b) => a + b, 0), discountCents: 0, notes: [],
+    lines: order.items.map((item, i) => ({ kind: 'ITEM', name: orderedSkuOf(item), pieces: item.quantity, vatPercent: vatOfItem(item, usualVat), fullCents: values[i], paidCents: values[i] })),
+  }
+}
+
+/** The sums that go with a new number, when the business counts what the buyer paid. Refused when nobody knows what the buyer paid: a number cannot be taken back. */
 export function sumsForNumber(order: PaperOrder): PaperSums {
   const sums = paperOf(order)
   const name = order.channelOrderId ? `Order ${order.channelOrderId}` : 'This order'
@@ -124,7 +141,7 @@ function onlyBack(paper: Pick<PaperSums, 'lines' | 'currency'>, amountCents: num
   return { rule: 'PAID', currency: paper.currency, totalCents: amountCents, discountCents: 0, lines: [...put(goods, amountCents - rest), ...(rest ? put(extra, rest) : [])].filter((l) => l.paidCents > 0), notes: [] }
 }
 
-/** The kept sums of a number, or null for a number of before. */
+/** The kept sums of a number, or null for a number that says the goods only. */
 export const keptSums = (sums: unknown): PaperSums | null => (sums && typeof sums === 'object' && (sums as PaperSums).rule === 'PAID' ? sums as PaperSums : null)
 
 /** `each…`: one piece before the discount. `discount`: with VAT, of the whole line; `eachDiscountNet`: without VAT, of one piece. */
@@ -154,9 +171,9 @@ export function drawPaper(sums: PaperSums): Drawn {
 }
 
 /**
- * The amounts of a paper that has a number but no kept sums, by the rule of the moment it was issued, so that it never
- * changes: before 24 December 2026, 12:00 UTC, price × pieces on every channel; after it an eBay line once; never a
- * discount or the shipping. `paidBackCents`: a credit note shares this over the lines.
+ * The amounts of a paper without kept sums: the goods only, never a discount or the shipping. By the rule of the moment it
+ * was issued, so that it never changes: before 24 December 2026, 12:00 UTC, price × pieces on every channel; after it an
+ * eBay line once. Always in "€", and not rounded, as it always was. `paidBackCents`: a credit note shares this over the lines.
  */
 export function drawUnkeptPaper(order: Pick<PaperOrder, 'channel' | 'items'>, issuedAt: Date, { usualVat = DEFAULT_VAT, paidBackCents }: { usualVat?: number; paidBackCents?: number } = {}): Drawn {
   const said = order.items.map((item) => unkeptLine(order.channel, item, issuedAt))
@@ -179,3 +196,19 @@ export function drawUnkeptPaper(order: Pick<PaperOrder, 'channel' | 'items'>, is
 export const bolloOf = (paper: Drawn): number => ((paper.byRate.get(0)?.net ?? 0) > 77.47 ? 2 : 0)
 /** The price of one piece in the XML: two to eight decimals, so that price × pieces gives the line's sum. */
 export const pieceDecimals = (n: number): string => n.toFixed(8).replace(/0{1,6}$/, '')
+
+/**
+ * The one reason ("Natura") of the lines with 0 % VAT, for the XML; null when every line has VAT. Without it the tax office
+ * refuses the file (00400), so there is no XML then: Nexus never guesses a reason. `kept`: the sums of a number say which
+ * lines have 0 %, whatever happened to the order since.
+ */
+export function reasonWithoutVat(items: ReadonlyArray<{ itVatRatePct?: unknown; itVatNature?: string | null }>, kept?: PaperSums | null): VatReason | null {
+  const free = items.filter((i) => vatOfItem(i) === 0)
+  if (!(kept ? kept.lines.some((l) => l.vatPercent === 0) : free.length)) return null
+  const codes = [...new Set(free.map((i) => i.itVatNature ?? ''))]
+  if (!codes.length || codes.includes('')) throw new PaperRefused('A line has 0 % VAT and nobody said why. The tax office takes no electronic invoice without the reason. Open the order, Money and papers, and choose the reason beside the 0 %.')
+  if (codes.length > 1) throw new PaperRefused('The lines with 0 % VAT have different reasons. Nexus makes the electronic invoice only for one reason: your accountant makes this one.')
+  const reason = vatReason(codes[0])
+  if (!reason) throw new PaperRefused(`Nexus does not know the reason "${codes[0]}" for 0 % VAT. Choose it again in the order.`)
+  return reason
+}

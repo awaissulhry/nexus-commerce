@@ -16,6 +16,7 @@ import { orderedIn, readOrders, readRates, type Reading } from '../numbers/sales
 import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
+import { paperRule } from '../paper-rule.js'
 import { forgetWrongPapers, papersFix, wrongPapers } from './wrong-papers.js'
 
 // ── what is asked ───────────────────────────────────────────────────────────────────────────────────────────────
@@ -385,7 +386,7 @@ export type TaxFile = (typeof TAX_FILES)[number]
 export async function taxTab(ask: Asked) {
   const { current, ctx } = await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)
   const tax = taxRead(current, ctx)
-  const [papers, wrong] = await Promise.all([taxPapers(ask.period, (ids) => readOrders(ids, ctx)), wrongPapers()])
+  const [papers, wrong, rule] = await Promise.all([taxPapers(ask.period, (ids) => readOrders(ids, ctx)), wrongPapers(), paperRule()])
   // Papers of any day that say another sum: first of all, whatever period is chosen.
   const alarm = papersFix(wrong)
   const missing = [...new Set(tax.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
@@ -418,6 +419,8 @@ export async function taxTab(ask: Asked) {
       paper(null, 'Amazon VAT report', 'Not in Nexus', 'Get it in Seller Central', false),
     ],
     invoices: papers.invoices, creditNotes: papers.creditNotes,
+    /** What new invoices and takings count now (paper-rule.ts), and how many papers of any day say the goods only. */
+    newPapers: { on: rule.on, takingsFrom: rule.takingsFrom, goodsOnly: wrong.goodsOnly.length },
     /** Every rate that is used and where it comes from; `otherPercent` = prices and invoices use another one. */
     rates: [...places.values()].map((p) => ({ ...p, name: countryName(p.country), ...vatPercentOn(ctx.rates, p.country, p.area, ask.period.lastDay) })),
     about: await aboutOf(ask, current, ctx, false),

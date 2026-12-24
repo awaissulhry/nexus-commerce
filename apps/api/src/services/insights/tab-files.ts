@@ -2,7 +2,7 @@
 import type { Asked, SalesGroup, TaxFile } from './tabs.js'
 import { overviewTab, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
 import { takingsByDay, type DaySums } from './takings.js'
-import { wrongPapers } from './wrong-papers.js'
+import { wrongPapers, type WrongPaper } from './wrong-papers.js'
 
 type Cell = string | number | null | undefined
 export interface TabFile { name: string; body: string }
@@ -86,22 +86,25 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
     }
     return { name, body: table(['Day', 'Order', 'Channel', 'Market', 'Country', 'VAT %', 'Currency', 'Paid with VAT', 'Without VAT', 'VAT', 'Without VAT in euro'], [...orders.values()].map(({ line: l, paid, net, netEur }) => [l.day, l.orderNo, l.channel, l.market, l.country, l.vatPercent ?? 'not known', l.currency, euro(paid), euro(net), l.vatPercent === null ? 'not known' : euro(paid - net), euro(netEur)])) }
   }
-  // Of any day, not only of the chosen ones: a paper is wrong until the accountant has put it right.
+  // Of any day, not only of the chosen ones: a paper is wrong until the accountant has put it right. Papers that say the goods
+  // only stand apart: they are not wrong (wrong-papers.ts).
   if (file === 'wrong-papers') {
-    const { papers, ebayOrders, typedDays } = await wrongPapers()
+    const { papers, goodsOnly, ebayOrders, typedDays } = await wrongPapers()
     const KIND = { INVOICE: 'Invoice', CREDIT_NOTE: 'Credit note', DAY: 'Takings of the day' }
-    return { name: 'papers-with-a-wrong-sum.csv', body: table(['Paper', 'Number', 'Day', 'Order', 'Channel', 'Currency', 'Sum on the paper', 'Right sum', 'Too much', 'VAT on the paper', 'Right VAT', 'Day of the eBay sale', 'Why'], [
-      ...papers.map((p) => [KIND[p.kind], p.number, p.day, p.order?.number, p.order?.channel, p.currency, euro(p.onPaper), euro(p.right), p.difference === null ? 'not known' : euro(p.difference), euro(p.vatOnPaper), euro(p.vatRight), p.saleDay, p.why]),
-      ...ebayOrders.map((o) => ['eBay order without an invoice', '', o.day, o.number, 'EBAY', o.currency, euro(o.shown), euro(o.right), euro(o.difference), '', '', o.day, 'no paper: its lines stood too high on the pages of Nexus']),
-      ...typedDays.map((d) => ['eBay sums typed by hand', '', d.day, '', 'EBAY', 'EUR', '', '', euro(d.tooHigh), '', '', d.day, `at most this much too high, if they were copied from ${[d.invoices && `${d.invoices} invoice${d.invoices === 1 ? '' : 's'} above`, d.orders && `${d.orders} order${d.orders === 1 ? '' : 's'} above`].filter(Boolean).join(' and ')}. Nexus does not know what was typed`]),
+    const line = (what: string, p: WrongPaper): Cell[] => [what, KIND[p.kind], p.number, p.day, p.order?.number, p.order?.channel, p.currency, euro(p.onPaper), euro(p.right), p.difference === null ? 'not known' : euro(p.difference), euro(p.vatOnPaper), euro(p.vatRight), p.saleDay, p.why]
+    return { name: 'papers-to-check.csv', body: table(['What', 'Paper', 'Number', 'Day', 'Order', 'Channel', 'Currency', 'Sum on the paper', 'Right sum, or what the buyer paid', 'Too much (minus: too little)', 'VAT on the paper', 'Right VAT, or VAT of what the buyer paid', 'Day of the eBay sale', 'Why'], [
+      ...papers.map((p) => line('Nexus counted it wrong', p)),
+      ...goodsOnly.map((p) => line('The goods only, without shipping and discounts', p)),
+      ...ebayOrders.map((o) => ['Nexus showed it wrong', 'eBay order without an invoice', '', o.day, o.number, 'EBAY', o.currency, euro(o.shown), euro(o.right), euro(o.difference), '', '', o.day, 'no paper: its lines stood too high on the pages of Nexus']),
+      ...typedDays.map((d) => ['Perhaps typed wrong', 'eBay sums typed by hand', '', d.day, '', 'EBAY', 'EUR', '', '', euro(d.tooHigh), '', '', d.day, `at most this much too high, if they were copied from ${[d.invoices && `${d.invoices} invoice${d.invoices === 1 ? '' : 's'} above`, d.orders && `${d.orders} order${d.orders === 1 ? '' : 's'} above`].filter(Boolean).join(' and ')}. Nexus does not know what was typed`]),
     ]) }
   }
   if (file === 'takings') {
     const { days: perDay } = await takingsByDay(ask.period)
     const byRate = (day: string, what: string, sums: DaySums, note: string): Cell[][] => sums.byRate.map((r) => [day, what, sums.orders, r.rate, euro(r.net), euro(r.vat), euro(r.net + r.vat), note])
     return { name: `takings-by-day_${days(ask)}.csv`, body: table(['Day', 'What', 'Orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT', 'Note'], perDay.flatMap((d) => [
-      ...byRate(d.day, 'In the file of the day', d.file, [d.file.old && 'the day was over before 24 December 2026: the old sum', d.file.toCheck && `${d.file.toCheck} orders without a total`].filter(Boolean).join('; ')),
-      ...byRate(d.day, 'Not inside: eBay', d.ebay, d.ebay.withInvoice.orders ? `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.paid)}` : ''),
+      ...byRate(d.day, 'In the file of the day', d.file, [d.goodsOnly && d.file.sum !== d.file.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.file.buyersPaid)}`, d.file.toCheck && `${d.file.toCheck} orders without a total`].filter(Boolean).join('; ')),
+      ...byRate(d.day, 'Not inside: eBay', d.ebay, [d.goodsOnly && d.ebay.sum !== d.ebay.buyersPaid && `without shipping and discounts: the buyers paid ${euro(d.ebay.buyersPaid)}`, d.ebay.withInvoice.orders && `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.sum)}`].filter(Boolean).join('; ')),
       ...(d.ebay.paidBack ? [[d.day, 'eBay, paid back on this day', '', '', '', '', euro(-d.ebay.paidBack), 'not taken off above']] : []),
       ...d.ebay.toCheck.map((order) => [d.day, 'eBay, look at this order', 1, '', '', '', 'not known', `${order}: no total, no country, or not paid in euro. It is in no sum`]),
     ])) }

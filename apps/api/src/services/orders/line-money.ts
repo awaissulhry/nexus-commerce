@@ -115,8 +115,8 @@ export function lineValueSql(o = 'o', i = 'i'): Prisma.Sql {
 }
 
 /**
- * A first, small repair went live at this moment: from then on a paper counts an eBay line once, but knows no discount and
- * no shipping yet. A paper without kept sums (services/fiscal-paper.ts) is drawn by the rule of the moment it got its number.
+ * A repair went live at this moment: from then on a paper counts an eBay line once. A paper that says the goods only
+ * (services/fiscal-paper.ts) is drawn by the rule of the moment it got its number.
  */
 export const LINES_ONCE_SINCE = new Date('2026-12-24T12:00:00.000Z')
 /** What a paper without kept sums says for a line: one piece, and all of them. */
@@ -125,5 +125,5 @@ export function unkeptLine(channel: string, item: { quantity: number; price: unk
   return { each, all: each * item.quantity }
 }
 
-/** How the takings, and the pages of Nexus, counted a line until 24 December 2026. */
+/** Price × pieces. The file of a day of takings while the business counts the goods only (no eBay order is in it), and what the pages of Nexus showed until 24 December 2026. */
 export const oldLineAmount = (item: { quantity: number; price: unknown }): number => Number(item.price) * item.quantity

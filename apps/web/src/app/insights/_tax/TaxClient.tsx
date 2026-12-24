@@ -19,6 +19,7 @@ import { useAddress, useInsights } from '../_shell/InsightsShell'
 import { OrdersWindow } from './OrdersWindow'
 import { PapersWindow } from './PapersWindow'
 import { RateWindow, type RateFor } from './RateWindow'
+import { RuleWindow } from './RuleWindow'
 import { SendWindow } from './SendWindow'
 import { TakingsWindow } from './TakingsWindow'
 import f from '../_parts/insights.module.css'
@@ -100,6 +101,8 @@ export function TaxClient() {
   const [seen, setSeen] = useState<TaxFix | null>(null)
   const [sending, setSending] = useState(false)
   const [takings, setTakings] = useState(false)
+  const [rule, setRule] = useState(false)
+  const [goodsOnly, setGoodsOnly] = useState(false)
   const [zipping, setZipping] = useState(false)
   useAddress({})
   const mayExport = has('reports.export')
@@ -142,6 +145,20 @@ export function TaxClient() {
               <ul className={s.fixes}>
                 {a.fix.map((x) => <FixRow key={`${x.kind}${x.country}${x.area}${x.title}`} fix={x} touch={narrow} onSee={() => setSeen(x)} onRate={() => setRate({ country: x.country!, area: x.area, name: x.title.split(':')[0], orders: x.orders, usual: x.rates?.counts ?? x.usualPercent, rates: x.rates })} />)}
                 {a.fix.length === 0 && <li><CircleCheck size={16} className={s.good} aria-hidden /> Nothing to fix.</li>}
+              </ul>
+            </Box>
+            <Box title="New invoices and takings" sub="what they count" pad={false}>
+              <ul className={s.fixes}>
+                <li>
+                  <span className={s.fixWords}>
+                    <b>{a.newPapers.on ? 'What the buyer paid, with shipping and discounts' : 'The goods only, without shipping and discounts'}</b>
+                    <span className={f.small}>
+                      {a.newPapers.on ? `Takings from ${rangeWords(a.newPapers.takingsFrom!, a.newPapers.takingsFrom!, { long: true, year: true })} on.` : 'So it stays until you turn the new rule on.'}
+                      {a.newPapers.goodsOnly > 0 && <> <Button variant="link" size="sm" inline onClick={() => setGoodsOnly(true)}>{plural(a.newPapers.goodsOnly, 'paper')}</Button> {a.newPapers.goodsOnly === 1 ? 'stands' : 'stand'} without them.</>}
+                    </span>
+                  </span>
+                  <Button size="sm" touch={narrow} aria-label="Change what new invoices and takings count" onClick={() => setRule(true)}>Change…</Button>
+                </li>
               </ul>
             </Box>
             <Box className={s.send} title="For the accountant" sub={rangeWords(a.period.firstDay, a.period.lastDay, { long: true })}>
@@ -197,7 +214,9 @@ export function TaxClient() {
               </div>
             )}
             {rate && <RateWindow of={rate} firstDay={a.period.firstDay} onClose={() => setRate(null)} onChanged={refresh} />}
-            {seen && (seen.kind === 'WRONG_PAPERS' ? <PapersWindow fix={seen} heldExport={heldExport} onClose={() => setSeen(null)} /> : <OrdersWindow fix={seen} onClose={() => setSeen(null)} />)}
+            {seen && (seen.kind === 'WRONG_PAPERS' ? <PapersWindow show="WRONG" title={seen.title} detail={seen.detail} heldExport={heldExport} onClose={() => setSeen(null)} /> : <OrdersWindow fix={seen} onClose={() => setSeen(null)} />)}
+            {goodsOnly && <PapersWindow show="GOODS_ONLY" title={`${plural(a.newPapers.goodsOnly, 'paper')} without shipping and discounts`} detail="Invoices, credit notes and days of takings, of any day" heldExport={heldExport} onClose={() => setGoodsOnly(false)} />}
+            {rule && <RuleWindow onClose={() => setRule(false)} onChanged={refresh} />}
             {takings && <TakingsWindow query={query} words={words} heldExport={heldExport} onClose={() => setTakings(false)} />}
             {sending && <SendWindow a={a} query={query} words={words} onClose={() => setSending(false)} onZip={() => { setSending(false); void zip() }} />}
           </>

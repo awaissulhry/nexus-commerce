@@ -77,22 +77,33 @@ export type TaxGroup = 'HOME' | 'EU' | 'COMPANY' | 'UK' | 'OUTSIDE' | 'NO_COUNTR
 export interface TaxRow { group: TaxGroup; country: string | null; area: string | null; name: string; ratePercent: number | null; orders: number; sales: number; refunds: number; vat: number | null; vatOwn: { currency: string; cents: number } | null; paidBy: 'US' | 'CHANNEL' | 'COMPANY' | 'NOBODY' }
 export interface TaxOrder { id: string; number: string; day: string; channel: string; country: string | null; currency: string; paid: number | null }
 export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS' | 'WRONG_PAPERS'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
-/** Cents with VAT; by rate without it. */
-export interface DaySums { orders: number; paid: number; byRate: { rate: number; net: number; vat: number }[] }
+/** Cents with VAT; by rate without it. `sum`: what the day counts; `buyersPaid`: with shipping and less discounts, always. */
+export interface DaySums { orders: number; sum: number; buyersPaid: number; byRate: { rate: number; net: number; vat: number }[] }
 export interface TakingsAnswer {
-  days: { day: string; file: DaySums & { old: boolean; toCheck: number }; ebay: DaySums & { withInvoice: { orders: number; paid: number }; paidBack: number; toCheck: string[] } }[]
+  /** Do new takings count what the buyers paid? */
+  on: boolean
+  /** `goodsOnly`: this day counts the goods only, without shipping and discounts. */
+  days: { day: string; goodsOnly: boolean; file: DaySums & { toCheck: number }; ebay: DaySums & { withInvoice: { orders: number; sum: number }; paidBack: number; toCheck: string[] } }[]
   apart: { companies: number; abroad: number }
   fileHeld: string | null
 }
-/** A paper that says another sum than the buyer paid. Cents in its own money; `right` null = the channel sent no total. */
+/** A paper that does not say what the buyer paid. Cents in its own money; `right` null = the channel sent no total. */
 export interface WrongPaper { kind: 'INVOICE' | 'CREDIT_NOTE' | 'DAY'; number: string; day: string; order: { id: string; number: string; channel: string } | null; currency: string; onPaper: number; right: number | null; difference: number | null; saleDay: string | null; vatOnPaper: number; vatRight: number | null; why: string }
 export interface WrongPapersAnswer {
-  papers: WrongPaper[]; counts: { invoices: number; creditNotes: number; days: number }; tooMuch: number
+  /** Do new papers count what the buyer paid? */
+  on: boolean
+  /** Nexus counted these wrong. */
+  papers: WrongPaper[]; counts: { invoices: number; creditNotes: number }; tooMuch: number
+  /** No mistake: these say the goods only, without shipping and discounts. `right` = what the buyer paid. */
+  goodsOnly: WrongPaper[]; goodsOnlyCounts: { invoices: number; creditNotes: number; days: number }
   sums: { onPaper: number; right: number; vatOnPaper: number; vatRight: number }
   ebayOrders: { id: string; number: string; day: string; currency: string; shown: number; right: number; difference: number; paid: number | null }[]
   /** At most this much too high, if somebody typed the eBay sums of that day from the wrong papers. */
   typedDays: { day: string; invoices: number; orders: number; tooHigh: number }[]
 }
+/** The setting "New invoices and takings count shipping and discounts", with one real order both ways. */
+export interface RuleExample { id: string; number: string; channel: string; day: string; lines: { kind: 'ITEM' | 'SHIPPING' | 'OTHER'; name: string; pieces: number; goods: number | null; paid: number }[]; goods: number; paid: number }
+export interface RuleLook { on: boolean; takingsFrom: string | null; nextDay: string; example: RuleExample | null; canChange: boolean }
 export interface TaxAnswer extends Tab {
   period: PeriodView & { over: boolean; dueDay: string | null }
   rows: TaxRow[]; totals: { orders: number; sales: number; refunds: number; vatToPay: number; paid: number; refundedPaid: number }
@@ -101,6 +112,7 @@ export interface TaxAnswer extends Tab {
   invoices: { id: string; number: string; day: string; orderId: string; company: string | null; country: string | null; vatId: string | null; net: number; vat: number; currency: string; state: string }[]
   creditNotes: { id: string; number: string; day: string; orderId: string | null; orderNo: string | null; why: string | null; net: number; currency: string; state: string }[]
   rates: { country: string; area: string | null; name: string; percent: number | null; from: string | null; usualPercent: number | null; otherPercent: number | null }[]
+  newPapers: { on: boolean; takingsFrom: string | null; goodsOnly: number }
   mail: { on: boolean; why: string | null }
 }
 

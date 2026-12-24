@@ -107,6 +107,15 @@ describe('the order window', () => {
     expect(w.papers.invoiceHeld).toContain('no tax code')
     expect((await open('w-off')).steps.map((s) => s.id)).toEqual(['placed', 'cancelled'])
   })
+  it('🔴 an eBay order: at home the VAT is known; to another country the window says why no invoice can be made, and lets a person set the VAT', async () => {
+    const [home, abroad] = [await order('w-ebay', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL' }), await order('w-ebay-de', { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { countryCode: 'DE' } })]
+    await inside(() => db().brandSettings.create({ data: { companyName: 'Prova', addressLines: ['Via Prova 1', '10100 Torino'], piva: 'IT11111111111' } }))
+    expect((await open(home)).papers).toMatchObject({ invoiceHeld: null, lineVat: { usual: 22 } })
+    expect((await open(abroad)).papers).toMatchObject({ invoiceHeld: expect.stringContaining('goes to Germany'), lineVat: { usual: null } })
+    await inside(() => db().orderItem.updateMany({ where: { orderId: abroad }, data: { itVatRatePct: 22 } }))
+    expect((await open(abroad)).papers.invoiceHeld).toBeNull()
+    expect((await open('w-open')).papers.lineVat).toEqual({ usual: 22 })
+  })
   it('🔴 "Change size": per line what is sent, the ways of this channel, and the Undo; the need goes when the size is right', async () => {
     process.env.NEXUS_ENABLE_CHANGE_SIZE = 'true'
     const { changeSize, undoChange } = await import('./change-size/change-size.service.js')

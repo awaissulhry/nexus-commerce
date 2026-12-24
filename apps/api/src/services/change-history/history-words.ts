@@ -27,6 +27,7 @@ const FIELD_WORDS: Record<string, string> = {
   basePrice: 'Price', price: 'Price', costPrice: 'Cost', name: 'Title', title: 'Title', description: 'Description', bulletPoints: 'Bullet points', keywords: 'Search words', status: 'State', sku: 'SKU', brand: 'Brand',
   displayName: 'Name', businessName: 'Company name', companyName: 'Company name', piva: 'VAT number', codiceFiscale: 'Tax code', sdiCode: 'SDI code', pecEmail: 'PEC address', poApprovalThreshold: 'Ask over', poApprovalMode: 'When somebody must say yes',
   defaultPoNotes: 'Text on purchase orders', signatureBlockText: 'Signature', addressLine1: 'Street', addressLines: 'Address', city: 'City', postalCode: 'Postcode', country: 'Country', email: 'E-mail', phone: 'Phone', website: 'Website', timezone: 'Time zone',
+  paidCounts: 'Shipping and discounts count', takingsFrom: 'Takings from',
 }
 export function fieldName(field: string): string {
   const key = field.replace(/^attr_/, '')

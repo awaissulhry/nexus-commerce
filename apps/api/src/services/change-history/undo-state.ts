@@ -35,7 +35,7 @@ const STOCK_WHY: Record<string, string> = {
   ORDER_PLACED: 'Stock follows the order', ORDER_CANCELLED: 'Stock follows the order', ORDER_REFUNDED: 'Stock follows the order', RETURN_RECEIVED: 'The goods came back', RETURN_RESTOCKED: 'The goods came back',
   INBOUND_RECEIVED: 'The goods arrived', SUPPLIER_DELIVERY: 'The goods arrived', TRANSFER_OUT: 'Move it back in Stock', TRANSFER_IN: 'Move it back in Stock', FBA_TRANSFER_OUT: 'The goods are on their way to Amazon', FBA_TRANSFER_IN: 'Amazon counts this stock',
 }
-const KEY_WHY: Record<string, string> = { 'profile.password': 'A password has no Undo', 'api-keys': 'Make a new key in Developer', terminology: 'Change it in the word list', 'meta-conversions-api': 'Switch it in Channels', 'meta-customer-lists': 'Switch it in Channels' }
+const KEY_WHY: Record<string, string> = { 'profile.password': 'A password has no Undo', 'api-keys': 'Make a new key in Developer', terminology: 'Change it in the word list', 'meta-conversions-api': 'Switch it in Channels', 'meta-customer-lists': 'Switch it in Channels', 'paper-rule': 'Switch it in Insights, Tax' }
 
 /** A cell of the product sheet, as its change row names it. */
 export interface Cell { field: string; layer: 'master' | 'channel'; channel: string | null; marketplace: string | null; aliasKey: string; accountId: string | null; language: string | null }

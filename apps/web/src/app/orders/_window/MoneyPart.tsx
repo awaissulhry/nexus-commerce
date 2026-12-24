@@ -4,7 +4,7 @@
  * The tab Money and papers: the invoice (make, open, tax office), the packing slip, the credit notes; the tax data of a company; the
  * VAT of each line in Italy; what the channel paid out. The sum down to the profit stands beside it, as on Overview.
  */
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Download, FileText, Printer, Send } from 'lucide-react'
 import type { OrderWindowData } from '@nexus/shared/orders'
 import { Banner, Card, KeyValue, Modal, useNarrow } from '@/design-system/components'
@@ -15,7 +15,7 @@ import { centsWords } from '../../fulfillment/_lib/money'
 import { send } from '../../messages/_lib/api'
 import { dateWords } from '../../messages/_lib/timeWords'
 import * as act from './acts'
-import { financialsView, invoiceView, itemsView, shopifyPromotions, VAT_OPTIONS } from './detail/orderDetail'
+import { financialsView, invoiceView, itemsView, noReasonHeld, REASON_OPTIONS, shopifyPromotions, vatOptions } from './detail/orderDetail'
 import { MoneyCard } from './MoneyCard'
 import { useDetail } from './useDetail'
 import type { OrderActs } from './useOrderActs'
@@ -56,18 +56,21 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
     else acts.fail(answer.data.message ?? 'It is not sent yet.')
     changedOrder(row.id)
   }
-  const setVat = async (itemId: string, rate: number | null) => {
+  const setVat = async (itemId: string, rate: number | null, nature: string | null = null) => {
     setBusy(true)
-    const answer = await send('PATCH', `/orders/${encodeURIComponent(row.id)}/items/${encodeURIComponent(itemId)}/vat`, { rate }, { key: commandKeyFor(`order-item-vat:${row.id}:${itemId}:${rate ?? 'default'}`) })
+    const answer = await send('PATCH', `/orders/${encodeURIComponent(row.id)}/items/${encodeURIComponent(itemId)}/vat`, { rate, nature }, { key: commandKeyFor(`order-item-vat:${row.id}:${itemId}:${rate ?? 'default'}${nature ? `:${nature}` : ''}`) })
     setBusy(false)
     if (answer.error !== null) acts.fail(answer.error)
-    else { forgetCommandKeys(`order-item-vat:${row.id}:${itemId}:`); acts.offer(`VAT ${rate ?? 22} % on this line.`) }
+    else { forgetCommandKeys(`order-item-vat:${row.id}:${itemId}:`); acts.offer(nature ? 'The reason is saved.' : rate === null ? usualVat === null ? 'This line has no VAT rate now.' : `VAT ${usualVat} % on this line.` : `VAT ${rate} % on this line.`) }
     changedOrder(row.id)
   }
   const invoice = detail.order ? invoiceView(detail.order) : null
   const company = order.buyer.company
   const missing = order.buyer.tax.missing
-  const lines = detail.order && italy ? itemsView(detail.order) : null
+  const usualVat = papers.lineVat?.usual ?? null
+  const lines = detail.order && papers.lineVat ? itemsView(detail.order) : null
+  const xmlHeld = detail.order ? noReasonHeld(detail.order) : null
+  const sent = ['SENT', 'ACCEPTED'].includes(detail.order?.fiscalInvoice?.sdiStatus ?? '')
   const paidOut = detail.order ? financialsView(detail.order, detail.financials) : null
   const promo = detail.order ? shopifyPromotions(detail.order) : null
 
@@ -85,9 +88,11 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
               </>}
           </Paper>
           {company && papers.invoice && italy && (
-            <Paper name="Italian tax office" words={invoice?.sdiHeld ?? 'The electronic invoice (FatturaPA)'}>
-              <Button size={size} touch={narrow} variant="link" inline={!narrow} asChild><a href={api('fattura-pa.xml')} download><Download size={13} aria-hidden />XML</a></Button>
-              <Button size={size} touch={narrow} heldReason={invoice?.sdiHeld ?? working} onClick={() => void toTaxOffice()}><Send size={13} aria-hidden />Send</Button>
+            <Paper name="Italian tax office" words={invoice?.sdiHeld ?? xmlHeld ?? 'The electronic invoice (FatturaPA)'}>
+              {xmlHeld
+                ? <Button size={size} touch={narrow} variant="link" inline={!narrow} heldReason={xmlHeld}><Download size={13} aria-hidden />XML</Button>
+                : <Button size={size} touch={narrow} variant="link" inline={!narrow} asChild><a href={api('fattura-pa.xml')} download><Download size={13} aria-hidden />XML</a></Button>}
+              <Button size={size} touch={narrow} heldReason={invoice?.sdiHeld ?? xmlHeld ?? working} onClick={() => void toTaxOffice()}><Send size={13} aria-hidden />Send</Button>
             </Paper>
           )}
           <Paper name="Packing slip" words="Goes into the parcel. Without prices"><Button size={size} touch={narrow} asChild><a href={api('packing-slip.html')} target="_blank" rel="noopener noreferrer"><Printer size={13} aria-hidden />Print</a></Button></Paper>
@@ -105,11 +110,19 @@ export function MoneyPart({ order, acts, askAtOnce }: { order: OrderWindowData; 
         {lines && (
           <Card header="VAT of each line" description="Italy. The invoice takes it" headingLevel={3} padded={false}>
             {lines.lines.map((line) => (
-              <div key={line.key} className={s.rate}>
+              <Fragment key={line.key}>
+              <div className={s.rate}>
                 <span><span className={s.name}>{line.title}</span><span className={s.sub}>{[line.sku, line.ids, line.vatWords].filter(Boolean).join(' · ')}</span></span>
-                <Select size="sm" touch={narrow} aria-label={`VAT of ${line.title}`} value={line.vat} disabled={!!papers.invoice} onChange={(e) => void setVat(line.key, e.target.value === '' ? null : Number(e.target.value))}>{VAT_OPTIONS.map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}</Select>
+                <Select size="sm" touch={narrow} aria-label={`VAT of ${line.title}`} value={line.vat} disabled={!!papers.invoice} onChange={(e) => void setVat(line.key, e.target.value === '' ? null : Number(e.target.value))}>{vatOptions(usualVat).map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}</Select>
                 <span className={`${s.name} ${s.right}`}>{line.lineTotal}</span>
               </div>
+              {line.vat === '0' && (
+                <div className={`${s.rate} ${s.why}`}>
+                  <span><span className={s.name}>Why 0 % VAT?</span><span className={s.sub}>The tax office takes no electronic invoice without the reason. Not sure? Ask your accountant.</span></span>
+                  <Select size="sm" touch={narrow} aria-label={`Why ${line.title} has 0 % VAT`} value={line.reason} disabled={sent} onChange={(e) => void setVat(line.key, 0, e.target.value || null)}>{REASON_OPTIONS.map((one) => <option key={one.value} value={one.value}>{one.label}</option>)}</Select>
+                </div>
+              )}
+              </Fragment>
             ))}
           </Card>
         )}

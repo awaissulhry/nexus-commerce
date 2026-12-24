@@ -5,7 +5,7 @@
 import JSZip from 'jszip'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FIELDS } from '@nexus/shared/permissions'
+import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../test-support/formula-database.js'
 import { inShop, numbersShop } from '../test-support/numbers-shop.js'
 import { withWorkspace } from '../lib/workspace-context.js'
@@ -142,13 +142,35 @@ describe('Tax', () => {
   })
 })
 
+describe('what new invoices and takings count', () => {
+  const RULE = '/tax/paper-rule'
+  const turn = (body: object) => call('PUT', RULE, body)
+  it('🔴 off until a person turns it on, who may see all money AND change the settings', async () => {
+    const look = (await call('GET', RULE)).body
+    expect(look).toMatchObject({ on: false, takingsFrom: null, canChange: false, nextDay: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) })
+    expect((await get(`/tax?${OCTOBER}`)).newPapers).toMatchObject({ on: false, takingsFrom: null })
+    expect(await turn({ on: true, nextDay: look.nextDay })).toMatchObject({ status: 403 })
+    rights = new Set([FEATURES.settingsWorkspaceEdit])
+    expect(await turn({ on: true, nextDay: look.nextDay })).toMatchObject({ status: 403 })
+    expect((await call('GET', RULE)).status).toBe(403)
+    rights = new Set([FEATURES.settingsWorkspaceEdit, FIELDS.financialsView])
+    // Without the look there is no press, and a look of another day is an old one.
+    expect((await turn({ on: true })).status).toBe(400)
+    expect(await turn({ on: true, nextDay: '2026-01-01' })).toMatchObject({ status: 409, body: { error: expect.stringContaining('Look at the days again') } })
+    expect((await call('GET', RULE)).body).toMatchObject({ on: false, canChange: true })
+    expect((await turn({ on: true, nextDay: look.nextDay })).body).toEqual({ changed: true, on: true, takingsFrom: look.nextDay })
+    expect((await get(`/tax?${OCTOBER}`)).newPapers).toMatchObject({ on: true, takingsFrom: look.nextDay })
+    expect((await turn({ on: false, nextDay: look.nextDay })).body).toEqual({ changed: true, on: false, takingsFrom: null })
+  })
+})
+
 describe('the ZIP for the accountant', () => {
   const zipOf = async (url: string) => { const r = await app.inject({ method: 'GET', url: `/api/insights/tabs${url}` }); return { status: r.statusCode, type: r.headers['content-type'], zip: await JSZip.loadAsync(r.rawPayload) } }
   it('holds the tables and says what is missing; making it gives no invoice a number', async () => {
     const before = await inShop(() => database.client.fiscalInvoice.count())
     const { status, type, zip } = await zipOf(`/tax/export/zip?${OCTOBER}`)
     expect([status, type]).toEqual([200, 'application/zip'])
-    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-with-a-wrong-sum.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
+    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-to-check.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
     const words = await zip.file('read-me.txt')!.async('string')
     expect(words).toContain('- 1 order without a price.')
     expect(words).toContain('Nexus sends nothing to the tax office.')

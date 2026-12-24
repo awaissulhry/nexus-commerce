@@ -38,6 +38,10 @@ describe('permission manifest ordering', () => {
     ['POST', '/api/ebay/flat-file/save', 'listings.flatfile.edit'],
     ['POST', '/api/amazon/flat-file/save', 'listings.flatfile.edit'],
     ['POST', '/api/products/bulk-hard-delete', 'admin.purge'],
+    // What new invoices and takings count is a setting of the business, not a report; its look and its neighbours stay reports.
+    ['PUT', '/api/insights/tabs/tax/paper-rule', 'settings.workspace.edit'],
+    ['GET', '/api/insights/tabs/tax/paper-rule', 'insights.view'],
+    ['PUT', '/api/insights/tabs/tax/rate', 'reports.run'],
     ['POST', '/api/products/operational-impact', 'products.view'],
     ['GET', '/api/products/operational-impact', 'products.view'],
     ['POST', '/api/products/delist-cascade/cancel', 'products.delete'],

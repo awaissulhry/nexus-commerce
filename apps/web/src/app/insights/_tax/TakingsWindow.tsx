@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * The takings of each day as the file of that day says them, and beside them what is not inside: eBay, with the right sums to
- * add by hand. Information only: nothing here changes a file.
+ * The takings of each day as the file of that day says them, and beside them what is not inside: eBay, with the sums to add by
+ * hand, counted the same way as the file. Information only: nothing here changes a file.
  */
 import { useState } from 'react'
 import { Copy, Download } from 'lucide-react'
@@ -33,17 +33,20 @@ export function TakingsWindow({ query, words, heldExport, onClose }: { query: Re
   const copy = async () => {
     try { await navigator.clipboard.writeText(ebayTakingsText(ebayDays)); toast(`eBay sums copied: ${plural(ebayDays.length, 'day')}.`, 'success') } catch { toast('Your browser did not let Nexus copy. Use the file.', 'warning') }
   }
-  const cell = (key: string, sums: DaySums, more?: string | null) => (sums.orders ? <span key={key}><b className={f.num}>{euros(sums.paid)}</b> <span className={f.small}>{plural(sums.orders, 'order')}</span><br /><span className={f.small}>{rates(sums)}{more && <><br />{more}</>}</span></span> : <span key={key} className={f.quiet}>—</span>)
+  const goodsOnly = a?.days.filter((d) => d.goodsOnly).length ?? 0
+  const cell = (key: string, sums: DaySums, more: (string | null)[]) => (sums.orders ? <span key={key}><b className={f.num}>{euros(sums.sum)}</b> <span className={f.small}>{plural(sums.orders, 'order')}</span><br /><span className={f.small}>{rates(sums)}{more.map((words) => words && <span key={words}><br />{words}</span>)}</span></span> : <span key={key} className={f.quiet}>—</span>)
+  const without = (goods: boolean, sums: DaySums) => (goods && sums.sum !== sums.buyersPaid ? `without shipping and discounts; the buyers paid ${euros(sums.buyersPaid)}` : null)
   return (
     <Modal open onClose={onClose} size="lg" sheet title="Takings by day" subtitle={words} footer={<><Button onClick={onClose}>Close</Button><Button heldReason={ebayDays.length ? null : 'No eBay sale to a private buyer in these days.'} onClick={() => void copy()}><Copy size={14} aria-hidden /> Copy eBay sums</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> {saving ? 'Making the file…' : 'Download'}</Button></>}>
       <div className={s.orders}>
         {a?.fileHeld && <Banner tone="warning" title="The file of a day cannot be made yet">{a.fileHeld}</Banner>}
-        <p className={s.note}><b>eBay is not in the file of a day.</b> If you add it by hand, take the sums under “Not inside: eBay”: what private buyers at home really paid. Nexus does not know what you typed, and changes no file.</p>
+        <p className={s.note}><b>eBay is not in the file of a day.</b> If you add it by hand, take the sums under “Not inside: eBay”: private buyers at home. Nexus does not know what you typed, and changes no file.</p>
+        {goodsOnly > 0 && <p className={s.note}><b>{goodsOnly === a!.days.length ? 'These days count' : `${plural(goodsOnly, 'of these days counts', 'of these days count')}`} the goods only,</b> without shipping and discounts, in the file and beside it. {a!.on ? 'They are from before you turned the new rule on.' : 'So it stays until you turn the new rule on.'}</p>}
         {!a && (read.error ? <Banner tone="danger" title="The takings could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading the takings…</p>)}
         {a && a.days.length === 0 && <p className={s.note}>No sale to a private buyer at home in these days.</p>}
         {a && a.days.length > 0 && (
           <SummaryTable label="Takings by day" density="roomy" stackOnPhone columns={['Day', 'In the file', 'Not inside: eBay']} align={['left', 'left', 'left']} widths={narrow ? undefined : ['72px', undefined, undefined]}
-            rows={a.days.map((d) => ({ id: d.day, cells: [dayWords(d.day), cell('f', d.file, d.file.old ? 'not what the buyers paid: the day was over before the repair' : d.file.toCheck ? `${plural(d.file.toCheck, 'order')} without a total` : null), cell('e', d.ebay, d.ebay.paidBack ? `paid back on this day: ${euros(d.ebay.paidBack)}, not taken off` : null)] }))} />
+            rows={a.days.map((d) => ({ id: d.day, cells: [dayWords(d.day), cell('f', d.file, [without(d.goodsOnly, d.file), d.file.toCheck ? `${plural(d.file.toCheck, 'order')} without a total` : null]), cell('e', d.ebay, [without(d.goodsOnly, d.ebay), d.ebay.paidBack ? `paid back on this day: ${euros(d.ebay.paidBack)}, not taken off` : null])] }))} />
         )}
         {invoiced > 0 && <p className={s.note}>{plural(invoiced, 'of these eBay orders has', 'of these eBay orders have')} an invoice. Ask your accountant whether an order with an invoice belongs in the takings too.</p>}
         {look.length > 0 && <p className={s.note}>In no sum, look at them: {look.slice(0, 8).join(', ')}{look.length > 8 ? ` and ${look.length - 8} more, all in the file` : ''}. The total or the country is missing, or the buyer did not pay in euro.</p>}
