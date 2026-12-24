@@ -45,7 +45,7 @@ export async function withGridExtras<T extends GridRowLike>(rows: T[], search: s
     sizes.length ? prisma.product.findMany({ where: { id: { in: sizes } }, select: { id: true, ...VARIANT_WORDS_SELECT, parent: { select: PARENT_WORDS_SELECT } } }) : [],
     mains.length ? prisma.product.findMany({ where: { parentId: { in: mains }, ...sizeSearch(search!) }, select: { id: true, sku: true, parentId: true }, orderBy: { sku: 'asc' } }) : [],
   ])
-  const words = new Map(stores.map(p => [p.id, variantWords(p, p.parent)]))
+  const words = new Map(stores.map(p => [p.id, variantWords(p, p.parent)] as const))
   const byMain = new Map<string, FoundSize>()
   for (const size of found) {
     const first = byMain.get(size.parentId!)

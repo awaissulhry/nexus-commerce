@@ -48,7 +48,7 @@ export async function listDueReturns(now: Date = new Date()): Promise<DueReturn[
     returnPolicyReader(),
   ])
   return rows
-    .map((row) => {
+    .map((row): DueReturn | null => {
       const check = refundDeadlineOf(row, policyOf({ channel: row.channel, marketplace: row.marketplace }), now)
       return check.due && {
         id: row.id, rmaNumber: row.rmaNumber, channel: row.channel, marketplace: row.marketplace, status: row.status, refundStatus: row.refundStatus,

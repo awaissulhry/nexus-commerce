@@ -39,7 +39,7 @@ const LTV_EXCLUDE_STATUSES = ['CANCELLED', 'REFUNDED'] as const
  * The id of a NEW customer. The e-mail finds a customer (`workspace_email`), never the id: the O.20 backfill made ids from
  * the e-mail alone, and two businesses with the same buyer would then ask for the same primary key.
  */
-const newCustomerId = (): string => `cust_${randomUUID().replaceAll('-', '').slice(0, 24)}`
+const newCustomerId = (): string => `cust_${randomUUID().replace(/-/g, '').slice(0, 24)}`
 
 /**
  * Find-or-create the Customer for an order's customerEmail, then

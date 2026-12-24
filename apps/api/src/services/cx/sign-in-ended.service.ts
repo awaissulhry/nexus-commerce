@@ -21,7 +21,7 @@ import { listActiveConnections, type ConnectionRow } from '../connection-resolve
 import { sendEmail } from '../email/transport.js'
 import { raiseChannelAlertInTx } from './channel-alerts.service.js'
 
-export const SIGN_IN_ENDED_KIND = 'channel-sign-in-ended'
+export const SIGN_IN_ENDED_KIND = 'channel-sign-in-ended' as const
 /** The notice of an eBay notification that access was taken away; the sign-in notice takes its place. */
 const REVOKED_KIND = 'channel-authorization-revoked'
 const SHOP_NAME: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
