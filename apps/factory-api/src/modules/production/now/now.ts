@@ -132,7 +132,13 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const calls = callSites.length === 0 ? [] : await db.helpCall.findMany({ where: { AND: [{ siteId: { in: callSites }, status: { in: [...OPEN_CALL_STATUSES] } }, callWall(context, PRODUCTION_CALLS_VIEW)] }, orderBy: [{ sentAt: 'asc' }, { id: 'asc' }], take: CALLS_MAX, select: CALL_COLUMNS })
     const localeOf = await placeLocalesOf(db, calls.filter((call) => call.standsElsewhere).map((call) => call.station.companyId))
     const callView = new Map((await callViews(db, calls, context, now)).map((view) => [view.id, view]))
-    const lates = await orderLatesOf(db, orders, today)
+    // Each row on the clock of the plant that works on it; work at two plants: late as soon as it is late at one, so the later day of the two.
+    const zoneOf = new Map(sites.map((site) => [site.id, site.timezone]))
+    const plantsOf = new Map<string, Set<string>>()
+    const plant = (orderId: string | null, siteId: string) => { if (orderId) plantsOf.set(orderId, (plantsOf.get(orderId) ?? new Set()).add(siteId)) }
+    for (const fact of facts) plant(orderOf(fact), fact.siteId)
+    for (const row of work) for (const orderId of row.orderIds) plant(orderId, row.siteId)
+    const lates = await orderLatesOf(db, orders, (orderId) => [...(plantsOf.get(orderId) ?? [])].map((siteId) => businessDate(now, zoneOf.get(siteId) ?? undefined)).sort().at(-1) ?? today)
     const firsts = await firstStepsOf(db, orders.map((order) => order.id))
     const names = await workerNames(db, [...facts.map((fact) => fact.workerId), ...[...hands.givenOf.values()].map((give) => give.workerId), ...calls.map((call) => call.workerId), ...warnings.map((warning) => warning.workerId)])
     const nameAt = (siteId: string, workerId: string | null) => gates.at(siteId).name(workerId, names)
@@ -141,7 +147,7 @@ export async function productionNow(caller: CommandCaller, query: { readonly sit
     const pictures = await pictureViews(systemView(caller), await orderLooksOf(db, orders.map((order) => ({ id: order.id, lineId: order.lines[0]?.id ?? null }))))
     const teams = await db.team.findMany({ where: { siteId: { in: siteIds }, status: 'ACTIVE', takesOrders: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, siteId: true } })
     const faces = await teamFaces(db, teams.map((team) => team.id))
-    const teamFacts = await teamFactsOf(db, faces, today)
+    const teamFacts = await teamFactsOf(db, faces, now)
     const seq = new Map(departments.map((department, index) => [department.id, index]))
 
     const heldOf = (fact: BasketFact): boolean => (fact.onHold || standing.some((hold) => hold.bundleIds.includes(fact.bundleId))) && fact.state === 'WAITING'

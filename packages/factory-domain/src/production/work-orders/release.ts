@@ -1,8 +1,10 @@
+import { NO_STEPS_PATH } from './release-overrides'
 import type { Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { NOT_COUNTED_WORDS, type UnusableReason } from '../../planning/usable'
 import { decimalOf, decimalText } from '../../product/units/units'
 import type { BomGap, MissingWorkCentre } from './spec'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The release check of a work order (B-W1-38; plan A1 §2.5 "Work order": release needs the style revision RELEASED,
@@ -164,7 +166,7 @@ export function workCentreCheck(siteCode: string, steps: number, missing: readon
   if (steps === 0) {
     const message = "The version's routing has no step: the floor would have nothing to scan."
     // owr-ov-bmig (BLOCKS B12): its own path — passed with a reason (NO_WORK_CENTRE: the work order goes with no operation).
-    return blocked('WORK_CENTRES', message, [{ path: 'checks/WORK_CENTRES/none', message }])
+    return blocked('WORK_CENTRES', message, [{ path: NO_STEPS_PATH, message }])
   }
   if (missing.length > 0) {
     return blocked(
@@ -249,10 +251,10 @@ const isShort = (line: MaterialLine): boolean => decimalOf(line.short).gt(0)
 /** The sentence for one short material: the numbers, and the stock that is there but not usable. */
 export function shortageMessage(line: MaterialLine): string {
   const held = line.held.filter((entry) => decimalOf(entry.quantity).gt(0))
-  const waiting = held.length > 0 ? ` On hand but not usable: ${held.map((entry) => `${decimalText(entry.quantity)} ${line.baseUom} ${NOT_COUNTED_WORDS[entry.reason]}`).join('; ')}.` : ''
+  const waiting = held.length > 0 ? ` On hand but not usable: ${held.map((entry) => `${withUnit(decimalText(entry.quantity), line.baseUom, 'en')} ${NOT_COUNTED_WORDS[entry.reason]}`).join('; ')}.` : ''
   return (
-    `${line.label}: ${line.needed} ${line.baseUom} needed, ${line.usable} usable on hand and ${line.committed} promised to other released work orders, ` +
-    `so ${line.short} ${line.baseUom} short.${waiting}`
+    `${line.label}: ${withUnit(line.needed, line.baseUom, 'en')} needed, ${line.usable} usable on hand and ${line.committed} promised to other released work orders, ` +
+    `so ${withUnit(line.short, line.baseUom, 'en')} short.${waiting}`
   )
 }
 

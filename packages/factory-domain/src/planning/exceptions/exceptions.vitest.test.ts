@@ -77,7 +77,7 @@ describe('the exception list of a run (PLN-193)', () => {
     ])
     expect(found[0]).toMatchObject({ ordersAffected: 1, daysLate: 8, record: { type: 'WorkOrder', id: 'wo-1' }, facts: { quantity: '100.0000', needDate: '2026-12-01', earliestArrival: '2026-12-09' } })
     expect(found[1]).toMatchObject({ daysLate: 9, record: { type: 'PurchaseOrder', id: 'order-po-1' }, facts: { supplyDate: '2026-12-10', needDate: '2026-12-01', overdue: false } })
-    expect(found[0]!.sentence).toBe('LEA-1 BLK: 100 FT2 short for SO-1, needed 2026-12-01; nothing is ordered for it yet. Ordered today it would be 8 days late.')
+    expect(found[0]!.sentence).toBe('LEA-1 BLK: 100 ft² short for SO-1, needed 2026-12-01; nothing is ordered for it yet. Ordered today it would be 8 days late.')
   })
 
   it('PAST_DUE, overdue purchase lines, EXCESS and CANCEL; nothing for stock a reorder rule keeps', () => {

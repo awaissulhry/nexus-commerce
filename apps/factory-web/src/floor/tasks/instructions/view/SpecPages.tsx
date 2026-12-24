@@ -37,7 +37,7 @@ export function SpecPages({ spec, settings, asOf, problem, locale, timeZone, t }
     { label: t('spec.fact.size'), value: spec.size.label ? `${spec.size.code} · ${spec.size.label}` : spec.size.code },
     { label: t('spec.fact.bundle'), value: <Two main={spec.bundle.part ? `${spec.bundle.code} · ${spec.bundle.part}` : spec.bundle.code} sub={t('spec.pieces', { count: spec.bundle.quantity })} /> },
     { label: t('spec.fact.label'), value: spec.label ? <Two main={t('spec.labelValue', { code: spec.label.code, n: spec.label.revision })} sub={spec.label.languages.length > 0 ? spec.label.languages.join(' · ').toUpperCase() : null} /> : t('spec.noLabel') },
-    ...(spec.style && spec.style.ppeCategory !== 'NONE' ? [{ label: t('spec.fact.ppe'), value: [spec.style.ppeCategory.replace('_', ' '), spec.style.ppeStandard, spec.style.ppeClass].filter(Boolean).join(' · ') }] : []),
+    ...(spec.style && spec.style.ppeCategory !== 'NONE' && spec.style.ppeCategory !== 'NOT_SAID' ? [{ label: t('spec.fact.ppe'), value: [spec.style.ppeCategory.replace('_', ' '), spec.style.ppeStandard, spec.style.ppeClass].filter(Boolean).join(' · ') }] : []),
   ]
   const measures = spec.size.measures.map((measure) => ({ id: measure.point, cells: [measure.point, measureText(measure, locale)] }))
   const materials = spec.materials.map((row, index) => ({ id: `${row.seq}-${index}`, cells: [row.placement ?? '—', `${row.item.code} · ${materialName(row.item, dataLanguage)}`, row.colour ? `${row.colour.code} · ${row.colour.name}` : '—', `${decimalWords(row.perGarment, locale)} ${unitShort(row.uom, locale)}`] }))

@@ -2,6 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { approvedBaseOf, kindsOf, typeChanges, type TypeChange, type TypeSnapshot } from '@nexus/factory-domain/compliance/type-changes/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CommandTools, CommandTx } from '../../../core/command'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Finding changes to an approved type (B-W2a-66; PRD-285; Reg. (EU) 2016/425 Annex V 7.2): the BOM of a revision read as
@@ -30,7 +31,7 @@ export async function snapshotOf(db: Reader, revisionId: string): Promise<TypeSn
     ? await db.item.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, kind: true, isPpeComponent: true, thicknessMinMm: true, thicknessMaxMm: true } })
     : []
   const amountOf = (line: (typeof lines)[number]): string =>
-    `${line.sizeDependent ? line.sizes.map((cell) => `${cell.size}=${Number(cell.qty)}`).sort().join(', ') : Number(line.qty)} ${line.uom}`
+    `${withUnit(line.sizeDependent ? line.sizes.map((cell) => `${cell.size}=${Number(cell.qty)}`).sort().join(', ') : Number(line.qty), line.uom, 'en')}`
   return {
     lines: lines.map((line) => ({ id: line.id, itemId: line.itemId, placement: line.placement, amount: amountOf(line) })),
     protectors: protectors.map((row) => ({ itemId: row.protectorItemId, pocket: row.pocket, standard: row.standard, level: row.level, sizes: row.sizes })),

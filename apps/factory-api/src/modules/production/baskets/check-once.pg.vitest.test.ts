@@ -1710,8 +1710,24 @@ describe('a change to the approved type that waits for its answer: no reason pas
     const lying = (await admin<{ id: string }>(`SELECT id::text FROM "Inspection" i WHERE status = 'PASSED' AND "bundleId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "QualityRelease" r WHERE r."inspectionId" = i.id)`)).map((row) => `'${row.id}'`).join(', ')
     const passed = (status: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Inspection" SET status = '${status}' WHERE id IN (${lying}); COMMIT;`)
     await passed('OPEN')
-    const early = ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE_CHECK')
+    const asked = async () => ((await ok('certifier', 'GET', '/home/today')).items as Json[]).filter((item) => item.words.sentence.key === 'PAPER_MISSING.CERTIFICATE_CHECK')
+    const early = await asked()
+    // Every order of this version is completed while baskets still wait for their check: the question stays until none is left to release.
+    const orders = (await admin<{ id: string; status: string }>(`SELECT id::text, status::text FROM "WorkOrder" WHERE "styleRevisionId" = (SELECT "revisionId" FROM "TypeChangeReview" WHERE id = $1)`, [reviewId])).filter((row) => !['CLOSED', 'CANCELLED'].includes(row.status))
+    const baskets = (await admin<{ id: string }>(`SELECT id::text FROM "Bundle" WHERE status = 'ACTIVE' AND "workOrderId" = ANY($1::uuid[])`, [orders.map((row) => row.id)])).map((row) => `'${row.id}'`).join(', ')
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id IN (${orders.map((row) => `'${row.id}'`).join(', ')}); COMMIT;`)
+    const completed = await asked()
+    // A repair has its label already, and no final check releases it: it asks nothing.
+    const kinds = new Map((await admin<{ id: string; kind: string }>(`SELECT id::text, kind::text FROM "WorkOrder" WHERE id = ANY($1::uuid[])`, [orders.map((row) => row.id)])).map((row) => [row.id, row.kind]))
+    const kindIs = (kindOf: (id: string) => string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; ${orders.map((row) => `UPDATE "WorkOrder" SET kind = '${kindOf(row.id)}' WHERE id = '${row.id}'`).join('; ')}; COMMIT;`)
+    await kindIs(() => 'REPAIR')
+    const repairs = await asked()
+    await kindIs((id) => kinds.get(id)!)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Bundle" SET status = 'VOID' WHERE id IN (${baskets}); COMMIT;`)
+    const none = await asked()
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Bundle" SET status = 'ACTIVE' WHERE id IN (${baskets}); ${orders.map((row) => `UPDATE "WorkOrder" SET status = '${row.status}' WHERE id = '${row.id}'`).join('; ')}; COMMIT;`)
     await passed('PASSED')
+    expect([completed.map((item) => item.record.id), repairs, none]).toEqual([[certificateId], [], []])
     expect(early.map((item) => [item.record.id, item.severity, item.words.blocks.key])).toEqual([[certificateId, 'MEDIUM', 'PAPER_MISSING.CERTIFICATE_CHECK.blocks']])
   })
 
@@ -2355,6 +2371,15 @@ describe('baskets that wait for a final inspection on a page of its own', () => 
     expect(await toRelease(inspection)).toBe(0)
     const quantity = ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
     expect([quantity.message, quantity.messageIt]).toEqual([expect.stringContaining('was sent back after this inspection'), expect.stringContaining('rimandato indietro')])
+    // Somebody looks at it again and it does not pass: it is mended before the next look; sent back to be mended, it is looked at again.
+    const wordsNow = async () => ((await as(inspector1.browser, 'GET', `/quality/final/work-orders/${WO.lots.id}?inspectionId=${inspection.id}`)).cells[0].checks as Json[]).find((check) => check.code === 'QUANTITY')!
+    const second = ((await open({ lotSize: 1, basketIds: [two.id] })).body as Json).inspection
+    await stepped(inspector1)
+    await as(inspector1.browser, 'POST', `/quality/inspections/${second.id}/decide`, { version: second.version, result: 'FAIL', notMakerStatement: true, checklist: POINTS.map((code, index) => ({ code, ok: index > 0, ...(index > 0 ? {} : { note: 'A seam is open (made up).' }) })) })
+    const failed = await wordsNow()
+    expect([failed.message, failed.messageIt]).toEqual([expect.stringContaining('did not pass: mend it first'), expect.stringContaining('prima si ripara')])
+    await leaderMoves('lots', two, 20, 'BACK')
+    expect((await wordsNow()).message).toContain('was sent back after this inspection')
   })
 })
 

@@ -207,7 +207,8 @@ export async function designDesk(caller: CommandCaller): Promise<DesignDeskView>
     const waiting = designsSomewhere(actor) ? await waitingDesigns(client, context.actorId, [...orderIds, ...requests.map((request) => request.id)]) : new Map<string, WaitingDesign>()
     const passed = await passedChanges(client, context.actorId, designsSomewhere(actor) ? [...newestOf.values()].map((row) => row.id) : [])
     const approvals = [...newestOf.values()]
-      .filter((row) => DESK_STATES.has(row.status) && seesDesignAnswer(row.status, { words: !toOffice(placeOfDesign(row)).toOffice, passed: passed.has(row.id) }))
+      // A change that was asked in an answer the office took back is asked no more.
+      .filter((row) => DESK_STATES.has(row.status) && row.reversedAt === null && seesDesignAnswer(row.status, { words: !toOffice(placeOfDesign(row)).toOffice, passed: passed.has(row.id) }))
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
       .slice(0, ASKED_MAX)
     // Nobody can say yes to a design that was changed since: the office asks again.

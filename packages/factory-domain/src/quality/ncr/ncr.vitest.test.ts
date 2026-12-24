@@ -54,12 +54,12 @@ describe('NCR stages (QHS-089, QHS-090)', () => {
 
   it('decides once the whole quantity is decided and approved, in words ("28 of 40 decided · 12 left")', () => {
     const half = facts({ stage: 'CONTAINED', decisions: [decision('28')] })
-    expect(decidedOf(half).words).toBe('28 of 40 PCS decided · 12 left')
-    expect(firstUnmet(stageChecks(half, 'DECIDED'))?.words).toBe('28 of 40 PCS decided · 12 left: decide the rest first.')
+    expect(decidedOf(half).words).toBe('28 of 40 pcs decided · 12 left')
+    expect(firstUnmet(stageChecks(half, 'DECIDED'))?.words).toBe('28 of 40 pcs decided · 12 left: decide the rest first.')
     const waiting = facts({ stage: 'CONTAINED', decisions: [decision('28'), decision('12', { approvalRequired: true })] })
     expect(firstUnmet(stageChecks(waiting, 'DECIDED'))?.key).toBe('APPROVED')
     expect(allMet(stageChecks(facts({ stage: 'CONTAINED', decisions: [decision('40')] }), 'DECIDED'))).toBe(true)
-    expect(decidedOf(facts({ quantityAffected: '51.8', uom: 'FT2', decisions: [decision('12')] })).words).toBe('12 of 51.8 FT2 decided · 39.8 left')
+    expect(decidedOf(facts({ quantityAffected: '51.8', uom: 'FT2', decisions: [decision('12')] })).words).toBe('12 of 51.8 ft² decided · 39.8 left')
   })
 
   it('closes only when every decision is carried out; the checklist names what is missing from any open stage', () => {
@@ -106,7 +106,7 @@ describe('NCR content, containment and decisions (QHS-081, QHS-082, QHS-083)', (
   })
 
   it('a decision never passes what is left, never uses a major NCR as is', () => {
-    expect(decisionProblems({ quantity: '13', left: new Dec(12), uom: 'PCS', outcome: 'SCRAP', severity: 'MAJOR' })[0]?.message).toBe('Only 12 PCS are left to decide.')
+    expect(decisionProblems({ quantity: '13', left: new Dec(12), uom: 'PCS', outcome: 'SCRAP', severity: 'MAJOR' })[0]?.message).toBe('Only 12 pcs are left to decide.')
     expect(decisionProblems({ quantity: '1', left: new Dec(12), uom: 'PCS', outcome: 'USE_AS_IS', severity: 'MAJOR' })[0]?.path).toBe('dispositionCodeId')
     expect(decisionProblems({ quantity: '1', left: new Dec(12), uom: 'PCS', outcome: 'USE_AS_IS', severity: 'MINOR' })).toEqual([])
   })

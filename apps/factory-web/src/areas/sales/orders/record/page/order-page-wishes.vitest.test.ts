@@ -21,11 +21,14 @@ const TABS = ['overview', 'lines', 'production', 'shipments', 'money', 'changes'
 
 describe('N14: the office’s doors', () => {
   it('every door of the contract has one, for every kind', () => {
-    const doors = officeWaitDoorsOf({ tabs: TABS, toTab: () => undefined, openRequest: () => undefined, setPrice: () => undefined })
+    const doors = officeWaitDoorsOf({ tabs: TABS, toTab: () => undefined, openRequest: () => undefined, setPrice: () => undefined, quoteHref: (id) => `/a/sales/quotes/${id}` })
     for (const to of WAIT_DOORS) for (const kind of ORDER_WAIT_KINDS) expect(waitActOf(doors, row(kind, to)), `${kind} ${to}`).not.toBeNull()
     // The price's window is for who sets prices; anyone else reads the words, never a dead button.
     const reader = officeWaitDoorsOf({ tabs: TABS, toTab: () => undefined, openRequest: null })
     expect(waitActOf(reader, row('PRICE_MISSING', 'PRICE'))).toBeNull()
+    // Our quote that answers a sent order: its page, for who may read quotes.
+    expect(waitActOf(doors, row('OFFER', 'QUOTE'))).toEqual({ href: '/a/sales/quotes/x-1' })
+    expect(waitActOf(reader, row('OFFER', 'QUOTE'))).toBeNull()
   })
   it('the customer’s change opens its own window, the rest the tab it lives on', () => {
     const toTab = vi.fn()

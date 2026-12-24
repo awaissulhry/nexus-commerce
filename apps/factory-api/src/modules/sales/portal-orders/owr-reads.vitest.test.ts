@@ -231,7 +231,7 @@ describe('P15 designerHelpsOf: "Designer helps" (the office sheet\'s rule)', () 
   const REQUEST_OF_ORDER = uuid(0x314)
   const REQUEST_SALES = uuid(0x315)
   const LINE = uuid(0x321)
-  const client = () =>
+  const client = (reversedAt: Date | null = null) =>
     fakeClient({
       portalSettings: [{ partyId: P1, factoryDesignerId: DESIGNER, factoryDesignerBackupId: BACKUP }],
       recordFollower: [
@@ -242,7 +242,7 @@ describe('P15 designerHelpsOf: "Designer helps" (the office sheet\'s rule)', () 
         { recordType: 'PortalOrderRequest', recordId: REQUEST_SALES, userId: SALES },
       ],
       salesOrderLine: [{ id: LINE, orderId: ORDER_APPROVED }],
-      approvalRequest: [{ kind: 'PROOF', status: 'APPROVED', recordType: 'SalesOrderLine', recordId: LINE }],
+      approvalRequest: [{ kind: 'PROOF', status: 'APPROVED', recordType: 'SalesOrderLine', recordId: LINE, reversedAt }],
     })
   const records = [
     { id: ORDER, partyId: P1, orderId: ORDER, requestIds: [REQUEST_OF_ORDER] },
@@ -250,6 +250,11 @@ describe('P15 designerHelpsOf: "Designer helps" (the office sheet\'s rule)', () 
     { id: REQUEST, partyId: P1, orderId: null, requestIds: [REQUEST] },
     { id: REQUEST_SALES, partyId: P1, orderId: null, requestIds: [REQUEST_SALES] },
   ]
+
+  it('a yes that the office took back ends nothing: the designer helps again', async () => {
+    expect([...(await designerHelpsOf(client(new Date('2026-12-01T09:00:00Z')), records))]).toContain(ORDER_APPROVED)
+    expect([...(await designerHelpsOf(client(), records))]).not.toContain(ORDER_APPROVED)
+  })
 
   it('a person the office gave the graphics to helps while they follow the order, also when the customer has no such slot', async () => {
     const tables = (userId: string) => ({

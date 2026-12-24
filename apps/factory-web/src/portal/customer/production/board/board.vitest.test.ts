@@ -222,6 +222,19 @@ describe('the board and the tab "In work" say one number', () => {
     expect(tb('it')('board.sent')).toBe('Inviati, li leggiamo')
   })
 
+  it('answered with a quote: its card says so, and whose turn it is, in place of the day it was sent', () => {
+    const none = board({ items: [], lanes: [], unplaced: [] })
+    const said = (quote: CountedOrder['quote'], locale: 'en' | 'it' = 'en') => {
+      const { whole } = drawn([counted('sent', 'SENT', { name: 'Your order 1', quote })], none)
+      return textOf(render(createElement(ProductionBoardView, { model: { board: whole.board, sent: whole.sent, others: whole.others, prefix: '/p/X', updates: 0, pictures: null } }), locale))
+    }
+    expect(said('ASKS')).toContain('Your yes or no to the quote')
+    expect(said('ASKS', 'it')).toContain('Il vostro sì o no all’offerta')
+    expect(said('STANDS')).toContain('The factory answers with a quote')
+    for (const quote of ['ASKS', 'STANDS'] as const) expect(said(quote)).not.toContain('Sent 22')
+    expect(said(null)).toContain('Sent 22')
+  })
+
   it('a very long list that is not read to its end: an order the page does not know stays as the factory says it', () => {
     expect(wholeBoard(answer, [], false).board.items).toHaveLength(answer.items.length)
     expect(wholeBoard(answer, []).board.items).toHaveLength(0)

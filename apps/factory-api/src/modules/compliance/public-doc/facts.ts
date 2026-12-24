@@ -58,7 +58,7 @@ export interface MatchFacts {
   readonly companyId: string | null
 }
 
-const STYLE_SELECT = { id: true, code: true, name: true, nameI18n: true, companyId: true, brandPartyId: true, ppeCategory: true, ppeStandard: true, ppeClass: true } as const
+const STYLE_SELECT = { id: true, code: true, name: true, nameI18n: true, companyId: true, brandPartyId: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const
 
 /** The facts of one match; null when the record is not (or no longer) one the page shows: a work order without a batch number. */
 export async function readMatchFacts(client: Reader, match: CodeMatch, code: string, today: BusinessDate): Promise<MatchFacts | null> {
@@ -116,6 +116,7 @@ export async function readMatchFacts(client: Reader, match: CodeMatch, code: str
       name: style.name,
       names: namesOf(style.nameI18n),
       category: style.ppeCategory as PpeCategory,
+      protectionSaid: style.protectionSaid,
       standard: style.ppeStandard,
       ppeClass: style.ppeClass,
       privateLabel: style.brandPartyId !== null,

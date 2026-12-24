@@ -150,6 +150,8 @@ describe('a DDT from a packed shipment (DPR 472/1996 art. 1 c. 3; LOG-054)', () 
       'Leather jacket, Black, size 52 (PPE cat. I) - serials A, B',
     )
     expect(goodsDescription(goods({ ppe: { category: 'NOT_PPE', standard: 'x', class: 'y' } }), 'it')).toBe('Giacca moto in pelle, Nero, taglia 52 - lotto BT-0001')
+    // Nobody of ours said yet if it protects its rider: not a word about it.
+    expect(goodsDescription(goods({ ppe: null }), 'it')).toBe('Giacca moto in pelle, Nero, taglia 52 - lotto BT-0001')
     // A garment made to measure is said in the paper's language, never by our short word.
     const measured = goods({ size: 'MTM', ppe: { category: 'NOT_PPE', standard: null, class: null }, batchNumber: null, serials: [] })
     expect([goodsDescription(measured, 'it'), goodsDescription(measured, 'en')]).toEqual(['Giacca moto in pelle, Nero, su misura', 'Giacca moto in pelle, Nero, made to measure'])

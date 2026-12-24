@@ -516,7 +516,7 @@ describe('scrap by lot (MES-129): the leather of scrapped garments, and material
     const posted = response.json()
     expect(posted.scrap).toMatchObject({ workOrderId: WO.stock.id, reasonCode: 'LEATHER_FLAW', note: 'LEATHER_FLAW: Brand mark across the back', scrappedHides: [], moves: [expect.objectContaining({ hideId: hides.H08!.id, quantity: '100.0000', baseQuantity: '100.0000' })] })
     expect(posted.overReserved).toEqual([expect.objectContaining({ itemId: A.leather, hideId: hides.H08!.id, reserved: '1000.0000', available: '900.0000' })])
-    expect(posted.overReserved[0].words).toBe(`Hide ${hides.H08!.code} is reserved whole (1000.0000 FT2) but holds 900.0000 FT2 after this scrap: the reservation stays; release it or reserve more for the rest.`)
+    expect(posted.overReserved[0].words).toBe(`Hide ${hides.H08!.code} is reserved whole (1000.0000 ft²) but holds 900.0000 ft² after this scrap: the reservation stays; release it or reserve more for the rest.`)
     const [move] = await admin(`SELECT reason::text, "workOrderId", "fromLocationId", reference FROM "StockMove" WHERE id = $1`, [posted.scrap.id])
     expect(move).toMatchObject({ reason: 'SCRAP', workOrderId: WO.stock.id, fromLocationId: A.bin, reference: WO.stock.number })
     expect(await counts(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'production.scrap_posted' AND payload->>'scrapId' = $1`, [posted.scrap.id])).toBe(1)
@@ -555,7 +555,7 @@ describe('hide yield (MES-057): area in, pattern area cut, remnant and waste; pl
     const result = await ok('viewer', 'GET', `/production/yield/work-orders/${WO.flow.id}`)
     expect(result.hides).toHaveLength(1)
     // 12 sets of 48.16 ft² (45 × 1.07 per size … the BOM's need with 12% wastage): pattern = 577.92 / 1.12 = 516.
-    // owr-s5-gh-counts (S5-08): H01 also cut the recut's Outer shell (7 FT2) for the recut-done case above.
+    // owr-s5-gh-counts (S5-08): H01 also cut the recut's Outer shell (7 ft²) for the recut-done case above.
     expect(result.hides[0]).toMatchObject({ hide: { id: hides.H01!.id }, areaIn: '1000.0000', used: '584.9200', pattern: '523.0000', waste: '61.9200', remnant: '0.0000', yieldPct: '89.41', wastePct: '10.59' })
     // Planned: the style revision's 75 % hide yield.
     expect(result.plannedSource).toBe('STYLE')

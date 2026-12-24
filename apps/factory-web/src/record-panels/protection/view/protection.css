@@ -1,0 +1,31 @@
+.fw-prot,
+.fw-prot-acts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fw-prot-why {
+  color: var(--nds-text-2);
+  font-size: 12px;
+}
+.fw-prot-bad {
+  flex-basis: 100%;
+  color: var(--nds-danger-text);
+}
+.fw-prot-many {
+  display: grid;
+  gap: 12px;
+}
+.fw-prot-many p {
+  margin: 0;
+}
+.fw-prot-list {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}

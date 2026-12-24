@@ -17,8 +17,8 @@ import type { Draft, FanOutRule, RuleContext } from '../../../platform/notificat
  *   payment.recorded       SYSTEM to the people who follow the customer (not muted) and the makers of the orders the payment
  *                          was placed on, each while they may see the customer's payments (payments.view) and reach Home; the
  *                          amount only for a reader with the price grain ({figure}). A voided payment tells nobody.
- *   payment.deposit_paid   SYSTEM to the order's maker (orders.view) and the people who release work orders at the order's
- *                          company (workorders.release): the deposit gate of its work orders is open (the release check reads
+ *   payment.deposit_paid   SYSTEM to the order's maker (orders.view) and the people who release work orders of this customer at
+ *                          the order's company (workorders.release): the deposit gate of its work orders is open (the release check reads
  *                          the request PAID at once). A balance-before-shipping request is not a deposit: nobody.
  * B-W2b-403 (FIN-169, the money notifications' settings) decides more audiences on these same rules; it adds no second rule.
  */
@@ -74,7 +74,7 @@ export const PAYMENT_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW)) continue
         const maker = userId === order.createdById && can(reader.actor, ORDERS_VIEW, scope)
-        if (!maker && !can(reader.actor, WORKORDERS_RELEASE, { companyId: request.companyId })) continue
+        if (!maker && !can(reader.actor, WORKORDERS_RELEASE, scope)) continue
         drafts.push({
           userId,
           category: 'SYSTEM',

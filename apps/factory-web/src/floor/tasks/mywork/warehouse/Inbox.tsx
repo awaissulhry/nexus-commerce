@@ -5,7 +5,7 @@ import { useConfirmFeedback } from '@nexus/ui/floor'
 import { zxingCamera } from '../../../camera'
 import { useFloor, useFloorRouter } from '../../../FloorApp'
 import { useFloorKeys } from '../../../keys'
-import { homeTiles, modeOf } from '../../../model'
+import { homeTiles, modeOf, heldByNotice } from '../../../model'
 import { readScan } from '../../../scan/scan-model'
 import { queuedView } from '../../shared/queued'
 import { TASK_ROUTES, taskForScan } from '../../routes'
@@ -158,7 +158,7 @@ export function FloorWarehouseInbox() {
       model={{
         frame,
         online,
-        held: me.notice.blocksScans,
+        held: heldByNotice(me.notice),
         step,
         inbox: shown,
         asOf: inbox.asOf,

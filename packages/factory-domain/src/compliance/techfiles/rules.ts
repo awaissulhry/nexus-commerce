@@ -147,7 +147,7 @@ export function annexSummary(items: readonly ItemFacts[]): { readonly points: re
 const pointWords = (point: AnnexIIIPoint): string => `(${POINT_INFO[point].letter}) ${POINT_INFO[point].en.toLowerCase()}`
 
 /** Why the file cannot be completed now (empty: it can), as the database will check it. */
-export function completeProblems(input: { readonly status: string; readonly items: readonly ItemFacts[]; readonly ppeCategory: string; readonly certificateId: string | null }): Issue[] {
+export function completeProblems(input: { readonly status: string; readonly items: readonly ItemFacts[]; readonly ppeCategory: string; /** False: nobody said yet if the product protects its rider. */ readonly protectionSaid: boolean; readonly certificateId: string | null }): Issue[] {
   if (input.status !== 'OPEN') return [{ path: 'status', message: input.status === 'COMPLETE' ? 'The technical file is complete already.' : `The technical file is ${input.status}: it is completed only while OPEN.` }]
   const problems: Issue[] = []
   for (const entry of annexSummary(input.items).points) {
@@ -155,7 +155,9 @@ export function completeProblems(input: { readonly status: string; readonly item
     else if (entry.state === 'MISSING') problems.push({ path: `points/${entry.point}`, message: `Point ${pointWords(entry.point)} has an item still missing its evidence.` })
     else if (entry.state === 'LINKED') problems.push({ path: `points/${entry.point}`, message: `Point ${pointWords(entry.point)} has evidence not reviewed yet.` })
   }
-  if (needsCertificate(input.ppeCategory) && input.certificateId === null) {
+  // Whether it needs a certificate follows from that answer, so the file waits for it, whatever the product is kept as.
+  if (!input.protectionSaid) problems.push({ path: 'protectionSaid', message: "Nobody said yet if the product protects its rider: say it on the product's page first." })
+  else if (needsCertificate(input.ppeCategory) && input.certificateId === null) {
     problems.push({ path: 'certificateId', message: 'A category II or III style needs the EU type-examination certificate this file supports.' })
   }
   return problems

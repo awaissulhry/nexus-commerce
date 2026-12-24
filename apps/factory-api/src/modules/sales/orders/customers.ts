@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { grantsFor, holds } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -10,6 +10,7 @@ import { officeContextOf } from './access'
 import { ownOrdersOf } from './on-the-order' // owb-of1a (R20)
 import { floorSaysOf, lateWhere } from './late'
 import { whereOf } from './orders'
+import { groupToday } from '../../../core/today'
 
 /**
  * The Customer switcher's numbers (B-TH-019; threads plan TH-1a, picture 24; features SHEET.switcher-F01, -F04; wall test
@@ -37,8 +38,8 @@ const SEARCH_CAP = 2000
 
 export async function orderCustomers(caller: CommandCaller, query: CustomersQuery) {
   const context = officeContextOf(caller)
-  const today: BusinessDate = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const matching = query.q
       ? (
           await client.party.findMany({

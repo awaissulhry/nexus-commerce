@@ -118,8 +118,8 @@ beforeAll(async () => {
   await admin('INSERT INTO "Tenant" (id, slug, name) VALUES ($1, $2, $2)', [otherTenant, 'labels-other'])
   useLabelsClock(clock)
 
-  const style = `INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", status)
-    VALUES ($1, $2, $3, $4, $5, $6, ARRAY['52'], '52', $7, $8, $9, 'DRAFT')`
+  const style = `INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", status)
+    VALUES ($1, $2, $3, $4, $5, $6, ARRAY['52'], '52', $7, true, $8, $9, 'DRAFT')`
   await admin(style, [vest, tenant, 'TEST-VEST-03', 'Test airbag vest', 'VEST', scale, 'CATEGORY_III', 'EN 1621-4:2013', null])
   await admin(style, [gloves, tenant, 'TEST-GLV-02', 'Test rider gloves', 'GLOVES', scale, 'CATEGORY_II', 'EN 13594:2015', null])
   await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name) VALUES ($1, $2, $3, 'BLK', 'Black')`, [vestBlack, tenant, vest])

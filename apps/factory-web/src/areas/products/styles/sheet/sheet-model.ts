@@ -57,7 +57,7 @@ export function sheetFactsInput(input: Pick<SheetInput, 'style' | 'materials' | 
     sizes: [...style.sizes],
     madeToMeasure: style.mtmAllowed && style.sizes.length === 0,
     materials: [...(input.materials ?? [])],
-    ppeCategory: style.ppeCategory,
+    ppeCategory: style.protectionSaid ? style.ppeCategory : null,
     ppeStandard: style.ppeStandard,
     ppeClass: style.ppeClass,
     released: releasedOf(style.revisions)?.revision ?? null,

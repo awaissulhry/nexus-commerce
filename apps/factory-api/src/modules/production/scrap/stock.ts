@@ -17,6 +17,7 @@ import { demandWords, lockReservations, otherWorkFor, readDemands, readKeyFacts,
 import { OverLimitRefusedError, scrapPostingHeld } from './over-limit'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-05
 import { remnantsOnScrap } from '../../inventory/remnants/lifecycle'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Scrap posts stock by lot (B-W2a-13; MES-129; design production.scrap "lot and area leaving stock", Movements "SCRAP
@@ -174,7 +175,7 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
         hideId: hide.id,
         available: quantityText(left),
         reserved: quantityText(open),
-        words: `Hide ${hide.code} is reserved whole (${quantityText(open)} ${item?.baseUom ?? ''}) but holds ${quantityText(left)} ${item?.baseUom ?? ''} after this scrap: the reservation stays; release it or reserve more for the rest.`,
+        words: `Hide ${hide.code} is reserved whole (${withUnit(quantityText(open), item?.baseUom, 'en')}) but holds ${withUnit(quantityText(left), item?.baseUom, 'en')} after this scrap: the reservation stays; release it or reserve more for the rest.`,
       })
     }
     for (const entry of keys.values()) {
@@ -188,7 +189,7 @@ export async function scrapStock(caller: CommandCaller, body: ScrapStockInput, i
         hideId: null,
         available: quantityText(figures.available),
         reserved: quantityText(figures.reserved),
-        words: `${item?.code ?? 'This material'} is now reserved beyond what is in stock: ${quantityText(figures.reserved)} ${item?.baseUom ?? ''} reserved, ${quantityText(figures.available)} available. Release or move a reservation, or buy more.`,
+        words: `${item?.code ?? 'This material'} is now reserved beyond what is in stock: ${withUnit(quantityText(figures.reserved), item?.baseUom, 'en')} reserved, ${quantityText(figures.available)} available. Release or move a reservation, or buy more.`,
       })
     }
 

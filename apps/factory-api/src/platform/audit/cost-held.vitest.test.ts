@@ -73,10 +73,10 @@ describe('owr-b-81 cost-held: the rule and its premises', () => {
 
   // FR-EC-2 (second end check 8c008739b4): FR-1m/FR-1n reshaped the scopes (rowsSeen, the per-company history), so the pin no longer
   // counts one spelling; it reads every return of both scopes instead — each one goes through moneyHeld, and nothing else calls the walls.
-  it("read.ts: both audit scopes go through moneyHeld (the price AND the cost wall)", () => {
+  it("read.ts: both audit scopes go through moneyHeld (the payments, the price AND the cost wall)", () => {
     const read = readFileSync(join(SRC, 'platform/audit/read.ts'), 'utf8')
     expect(read).not.toMatch(/return priceHeld\(|= priceHeld\(|return costHeld\(actor, scope|= costHeld\(/)
-    expect(bodyOf(read, 'moneyHeld').trim()).toBe('return costHeld(actor, priceHeld(actor, scope))')
+    expect(bodyOf(read, 'moneyHeld').trim()).toBe('return costHeld(actor, priceHeld(actor, paymentsHeld(actor, scope, heard)))')
     for (const scope of ['auditScope', 'auditHistoryScope']) {
       const returns = [...bodyOf(read, scope).matchAll(/\breturn\b\s*([^\n]*)/g)].map((match) => match[1]!)
       expect(returns.length, scope).toBeGreaterThan(0)

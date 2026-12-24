@@ -18,6 +18,7 @@ import type { CameraSaid } from '../../tasks/pack/phone/view/PackCamera'
 import type { GiveLine } from '../model'
 import { amount, Shelf, WAREHOUSE_NS } from '../view/parts'
 import { PhoneScan } from '../view/PhoneScan'
+import { type NoticeHeld } from '../../model'
 
 /**
  * Give the material of one work: what it is and where it goes, how far it is, the camera, one row for each thing with its shelf. A scan gives;
@@ -33,7 +34,7 @@ export interface GiveViewModel {
   readonly lines: readonly GiveLine[]
   readonly progress: { readonly done: number; readonly all: number }
   readonly said: CameraSaid | null
-  readonly scanHeld: boolean
+  readonly scanHeld: NoticeHeld
   readonly open: WalkStop | null
   /** The line whose "Another lot" was pressed. */
   readonly other: string | null
@@ -132,10 +133,10 @@ export function GiveView({ model, onAction, onFrame, camera }: { readonly model:
             {model.notOpen ? <p className="fw-floor-notice" data-tone="warning">{t('give.closed')}</p> : null}
             {scans ? (
               phone ? (
-                <PhoneScan camera={camera} resting={model.scanHeld || model.open !== null} hint={t('give.hint')} said={model.said} onCode={(code) => onAction({ type: 'code', code })} label={t('give.camera')} />
+                <PhoneScan camera={camera} resting={model.scanHeld !== null || model.open !== null} hint={t('give.hint')} said={model.said} onCode={(code) => onAction({ type: 'code', code })} label={t('give.camera')} />
               ) : (
                 <>
-                  <ScanInput label={t('give.hint')} hint={model.scanHeld ? tf('tile.held.notice') : undefined} disabled={model.scanHeld} scannedLabel={(code) => t('type.read', { code })} onScan={(code) => onAction({ type: 'code', code })} />
+                  <ScanInput label={t('give.hint')} hint={model.scanHeld ? tf(model.scanHeld) : undefined} disabled={model.scanHeld !== null} scannedLabel={(code) => t('type.read', { code })} onScan={(code) => onAction({ type: 'code', code })} />
                   {model.said ? (
                     <p role="status" className="fw-floor-notice" data-tone={model.said.tone === 'bad' ? 'danger' : 'success'}>
                       {[model.said.title, model.said.body].filter(Boolean).join(' · ')}
@@ -187,7 +188,7 @@ function Line({ line, model, locale: at, onAction }: { readonly line: GiveLine; 
   return (
     <li className="fw-wh-line" data-done={line.done ? 'true' : undefined} data-short={!line.done && line.short > 0 ? 'true' : undefined}>
       {next && !line.done && !model.notOpen ? (
-        <FloorButton size="lg" variant="quiet" block className="fw-wh-line-press" heldReason={model.scanHeld ? tf('tile.held.notice') : null} onClick={() => onAction({ type: 'open', stop: next })}>
+        <FloorButton size="lg" variant="quiet" block className="fw-wh-line-press" heldReason={model.scanHeld ? tf(model.scanHeld) : null} onClick={() => onAction({ type: 'open', stop: next })}>
           {face}
         </FloorButton>
       ) : (

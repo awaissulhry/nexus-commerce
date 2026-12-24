@@ -26,6 +26,7 @@ import { openAsksOf, STANDING_PRINT } from './store'
  * The same facts as "Before it can print" on the order, turned round: one row for each thing, with the orders that wait for it.
  *
  *   CERTIFICATE   a product lacks what the law asks         who keeps the certificates
+ *   PROTECTION    nobody said yet if a product protects its rider  who may edit products
  *   PRODUCT       a product has no released version         who releases products
  *   MATERIAL      a material is short and still to buy (planning/readiness/cover),  who buys
  *                 or it stands on an order that nobody sent yet (`written`); one row for each plant
@@ -39,9 +40,9 @@ import { openAsksOf, STANDING_PRINT } from './store'
  * that cannot be printed. `maySolve` says if the row is theirs to solve; a reader who may not learns that it is missing and which role solves it,
  * and nothing else of it.
  */
-export const PRINT_NEEDS = ['CUSTOMER_ASKS', 'CERTIFICATE', 'PRODUCT', 'MATERIAL'] as const
+export const PRINT_NEEDS = ['CUSTOMER_ASKS', 'PROTECTION', 'CERTIFICATE', 'PRODUCT', 'MATERIAL'] as const
 export type PrintNeed = (typeof PRINT_NEEDS)[number]
-const RIGHT: Readonly<Record<Exclude<PrintNeed, 'CUSTOMER_ASKS'>, Permission>> = { CERTIFICATE: 'compliance.certificates.manage', PRODUCT: 'product.bom.release', MATERIAL: 'purchasing.manage' }
+const RIGHT: Readonly<Record<Exclude<PrintNeed, 'CUSTOMER_ASKS'>, Permission>> = { PROTECTION: 'product.styles.manage', CERTIFICATE: 'compliance.certificates.manage', PRODUCT: 'product.bom.release', MATERIAL: 'purchasing.manage' }
 type Solved = keyof typeof RIGHT
 const SOLVED = PRINT_NEEDS.filter((kind): kind is Solved => kind !== 'CUSTOMER_ASKS')
 
@@ -49,12 +50,12 @@ const SOLVED = PRINT_NEEDS.filter((kind): kind is Solved => kind !== 'CUSTOMER_A
 export const NEED_ORDERS_MAX = 40
 
 /** What the print's own checks call each of them: Today says what stops the print by the same rule as the order's page (a short material passes with a reason). */
-const CHECK = { CUSTOMER_ASKS: 'CUSTOMER_ASKS', CERTIFICATE: 'CERTIFICATE', PRODUCT: 'REVISION', MATERIAL: 'MATERIAL' } as const satisfies Record<PrintNeed, PrintCheckCode>
+const CHECK = { CUSTOMER_ASKS: 'CUSTOMER_ASKS', PROTECTION: 'PROTECTION_NOT_SAID', CERTIFICATE: 'CERTIFICATE', PRODUCT: 'REVISION', MATERIAL: 'MATERIAL' } as const satisfies Record<PrintNeed, PrintCheckCode>
 const stops = (kind: PrintNeed): boolean => stopsThePrint({ code: CHECK[kind], class: CHECK_CLASS[CHECK[kind]] })
 
 export interface PrintNeedRow {
   readonly kind: PrintNeed
-  /** The product (CERTIFICATE, PRODUCT) or the material. */
+  /** The product (PROTECTION, CERTIFICATE, PRODUCT) or the material. */
   readonly on: { readonly id: string; readonly name: string }
   /** CUSTOMER_ASKS: the wish in both languages (`on` is the wish); null: the kind says it. */
   readonly said: Words | null
@@ -167,8 +168,16 @@ const NEEDS: Readonly<Record<Solved, (client: Client, orders: readonly OrderRow[
     const rows = new Rows()
     for (const order of orders) {
       const lines = order.lines.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: line.sizes.map((size) => size.size) }))
-      for (const missing of await certificatesMissing(client, { id: order.id, companyId: order.companyId, destination: countryOf(order.shipTo) }, lines, now)) rows.add('CERTIFICATE', { id: missing.style.id, name: missing.style.name?.trim() || missing.style.code }, order)
+      for (const missing of await certificatesMissing(client, { id: order.id, companyId: order.companyId, destination: countryOf(order.shipTo) }, lines, now)) if (!missing.notSaid) rows.add('CERTIFICATE', { id: missing.style.id, name: missing.style.name?.trim() || missing.style.code }, order)
     }
+    return rows.all()
+  },
+  async PROTECTION(client, orders) {
+    const styleIds = [...new Set(orders.flatMap((order) => order.lines.map((line) => line.styleId)))]
+    if (styleIds.length === 0) return []
+    const open = new Map((await client.style.findMany({ where: { id: { in: styleIds }, protectionSaid: false }, select: { id: true, code: true, name: true } })).map((style) => [style.id, style.name?.trim() || style.code]))
+    const rows = new Rows()
+    for (const order of orders) for (const line of order.lines) if (open.has(line.styleId)) rows.add('PROTECTION', { id: line.styleId, name: open.get(line.styleId)! }, order)
     return rows.all()
   },
   async PRODUCT(client, orders) {

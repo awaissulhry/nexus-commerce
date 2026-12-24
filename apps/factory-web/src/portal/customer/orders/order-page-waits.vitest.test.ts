@@ -141,6 +141,19 @@ describe('H6 — Files › Waiting for files: each line that waits', () => {
       filesActs: { window: null, said: null, held: null, zipping: false, may: { add, zip: false, ask: false } },
     } as unknown as Partial<OrderRecordViewModel>)
 
+  it('the design of the order has its yes: no line waits for a mockup any more, neither on the Overview nor in Files; its sizes still do', () => {
+    const waiting = orderRecord(IN_PRODUCTION)
+    const approved = { ...waiting, order: { ...waiting.order, designApproved: true } }
+    const files = (record: OrderRecord) => textOf(render(createElement(DocumentsTab, { model: filesModel(record, true), actions: { onAttachMockup: () => undefined } })))
+    expect(files(waiting)).toContain('no mockup yet')
+    expect(rowsOf(modelOf(approved)).you.map((row) => row.id)).not.toContain('lines')
+    expect(files(approved)).not.toMatch(/no mockup yet|Attach a mockup/)
+    const sizes = { ...approved, lines: approved.lines.map((line, index) => (index === 0 ? { ...line, piecesToFollow: 3 } : line)) }
+    expect(rowsOf(modelOf(sizes)).you.find((row) => row.id === 'lines')?.text).toBe('1 line still waits for its sizes')
+    expect(files(sizes)).toContain('sizes come later')
+    expect(files(sizes)).not.toContain('no mockup yet')
+  })
+
   it('the line, "no mockup yet · Uploads it: you", "Not here yet", and "Attach a mockup" for who may add files; counted', () => {
     const record = orderRecord(IN_PRODUCTION)
     const text = textOf(render(createElement(DocumentsTab, { model: filesModel(record, true), actions: { onAttachMockup: () => undefined } })))
@@ -180,7 +193,8 @@ describe('owr-s1-ordwait — sizes come later and the price to follow, on the co
   it('a line whose sizes come later waits — with its mockup too; the Overview counts it; Files says "sizes come later", no Attach', () => {
     const record = withLine(withMockups(orderRecord(IN_PRODUCTION)), { piecesToFollow: 3 })
     expect(waitingLinesOf(record.lines).map((one) => ({ seq: one.line.seq, noMockup: one.noMockup, sizesLater: one.sizesLater }))).toEqual([{ seq: record.lines[0]!.seq, noMockup: false, sizesLater: true }])
-    expect(rowsOf(modelOf(record)).you.find((row) => row.id === 'lines')?.text).toBe('1 line still waits for a mockup or the sizes')
+    expect(rowsOf(modelOf(record)).you.find((row) => row.id === 'lines')?.text).toBe('1 line still waits for its sizes')
+    expect(rowsOf(modelOf(record), 'it').you.find((row) => row.id === 'lines')?.text).toBe('1 riga aspetta ancora le taglie')
     const text = textOf(render(createElement(DocumentsTab, { model: filesModel(record), actions: { onAttachMockup: () => undefined } })))
     expect(text).toContain('sizes come later · Uploads it: you Not here yet')
     expect(text).not.toContain('Attach a mockup')

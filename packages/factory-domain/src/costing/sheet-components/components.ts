@@ -32,6 +32,7 @@ import {
   type LeatherBasisFacts,
   type UpliftFacts,
 } from './rules'
+import { unitShort } from '../../product/units/words'
 
 /**
  * A cost sheet's lines from its components (B-W2b-418), pure: what one garment of each size of a style revision costs in one
@@ -319,7 +320,7 @@ export function componentsOf(facts: ComponentFacts): Components {
           continue
         }
         if (lineFactor === null || areaFactor === null) {
-          miss({ key: `LEATHER_UNIT:${basis.id}`, code: 'LEATHER_UNIT', itemId: material.id, recordType: 'LeatherCostBasis', recordId: basis.id, message: `${material.code} does not convert ${basis.areaUnit} to its base unit ${material.units.baseUom}: give it a factor, or price its basis in another unit.` })
+          miss({ key: `LEATHER_UNIT:${basis.id}`, code: 'LEATHER_UNIT', itemId: material.id, recordType: 'LeatherCostBasis', recordId: basis.id, message: `${material.code} does not convert ${unitShort(basis.areaUnit, 'en')} to its base unit ${unitShort(material.units.baseUom, 'en')}: give it a factor, or price its basis in another unit.` })
           continue
         }
         const bought = boughtArea(part.net.times(lineFactor), basis.expectedYieldPct, usable.factor)
@@ -363,7 +364,7 @@ export function componentsOf(facts: ComponentFacts): Components {
       if (net !== null && net.isZero()) continue
       const need = net === null ? null : lineNeed(line, size, material.units)
       if (need === null) {
-        miss({ key: `${net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT'}:${line.id}${net === null ? `:${size}` : ''}`, code: net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT', itemId: material.id, recordType: 'BomLine', recordId: line.id, size: net === null ? size : null, message: net === null ? `BOM line ${line.seq} (${material.code}) has no quantity for size ${size}.` : `BOM line ${line.seq} is in ${line.uom}, which ${material.code} does not convert to its base unit ${material.units.baseUom}.` })
+        miss({ key: `${net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT'}:${line.id}${net === null ? `:${size}` : ''}`, code: net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT', itemId: material.id, recordType: 'BomLine', recordId: line.id, size: net === null ? size : null, message: net === null ? `BOM line ${line.seq} (${material.code}) has no quantity for size ${size}.` : `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.` })
         continue
       }
       const at = rolled.bySize.get(size)

@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { Dec, type Decimal } from '../../tax/decimal'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The planning rules per item at a site (B-W2b-318; PLN-006, PLN-008, PLN-081, PLN-082; the ItemPlanning columns of
@@ -130,11 +131,11 @@ const trim = (value: string): string => (value.includes('.') ? value.replace(/0+
 export function itemRuleWords(values: ItemRuleValues, facts: { readonly method: string; readonly itemKind: string; readonly uom: string; readonly minOrderQty: string | null; readonly orderMultiple: string | null; readonly maxOrderQty: string | null }) {
   const onlyOrders = facts.method === 'ORDERS' ? '' : ` It is read only when the item is planned by its orders (its method is ${facts.method}).`
   let lotSizing: string | null = null
-  if (values.lotSizing === 'FIXED' && values.fixedLotQty !== null) lotSizing = `Each order brings ${trim(values.fixedLotQty)} ${facts.uom}, as many as the need takes.${onlyOrders}`
+  if (values.lotSizing === 'FIXED' && values.fixedLotQty !== null) lotSizing = `Each order brings ${withUnit(trim(values.fixedLotQty), facts.uom, 'en')}, as many as the need takes.${onlyOrders}`
   else if (values.lotSizing === 'PERIOD' && values.lotPeriodDays !== null) lotSizing = `One order brings the need of ${values.lotPeriodDays} day${values.lotPeriodDays === 1 ? '' : 's'}; the next period is the next order.${onlyOrders}`
   else if (values.lotSizing === 'MIN_MAX') {
     const limits = [facts.minOrderQty !== null ? `at least ${trim(facts.minOrderQty)}` : null, facts.orderMultiple !== null ? `in steps of ${trim(facts.orderMultiple)}` : null, facts.maxOrderQty !== null ? `at most ${trim(facts.maxOrderQty)}` : null].filter(Boolean)
-    lotSizing = limits.length > 0 ? `Each order is ${limits.join(', ')} ${facts.uom}; above the maximum the need is split into more orders.${onlyOrders}` : `No order limits are set: each order is exactly the need, as lot for lot.${onlyOrders}`
+    lotSizing = limits.length > 0 ? `Each order is ${withUnit(limits.join(', '), facts.uom, 'en')}; above the maximum the need is split into more orders.${onlyOrders}` : `No order limits are set: each order is exactly the need, as lot for lot.${onlyOrders}`
   }
   // A finished garment's orders are planned work orders of the ordered pieces: its lot sizing is kept, not read yet.
   if (lotSizing !== null && facts.itemKind === 'FINISHED') lotSizing = `Kept for the finished garment; the plan sizes material orders only (a planned work order makes the ordered pieces).`

@@ -87,7 +87,7 @@ describe('the three-way match (FIN-137)', () => {
   it('a higher price is a difference outside the (undecided: exact) tolerance; the value is what it asks beyond', () => {
     const match = matchLine({ quantity: '105.0000', uom: 'FT2', netAmount: 45_150 }, leather, 'EUR')
     expect(match).toMatchObject({ withinTolerance: false, verdict: 'DIFFERENCE', differenceAmount: 1_050, price: 'HIGHER', invoicedUnitPrice: '4.300000', priceTolerancePct: '0.0000' })
-    expect(matchWords(match, 'FT2', { prices: true }).en).toBe('Price differs +0.100000/FT2')
+    expect(matchWords(match, 'FT2', { prices: true }).en).toBe('Price differs +0.100000/ft²')
     expect(matchWords(match, 'FT2', { prices: false }).en).toBe('Price above the order’s')
   })
   it('more than arrived while the order still waits for goods: WAITING; once the line ended: a DIFFERENCE', () => {

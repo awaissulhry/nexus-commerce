@@ -25,6 +25,7 @@ import { LISTED_WHERE, PORTAL_ASK_COLUMNS } from '../customer-file-asks/views'
 // s3-files (N11, N31): the sender, the acts and the remove of each file (modules/sales/file-acts).
 import { NO_CHANGE, portalCanChange, portalSendersOf, removedFactsOf, THE_FACTORY, type ListedFile, type RemovedFacts } from '../file-acts/acts'
 import { portalPutBackRefusal } from '../file-acts/rules'
+import { companyZone } from '../../../core/zones'
 
 /**
  * B-SA-037 (Sales page plan N9, P14, R6, R7; 13-backend B11 "Portal face"; 13 §9.9): GET /portal/sales-orders/:orderId/files — the
@@ -236,9 +237,10 @@ export async function portalOrderFiles(app: FastifyInstance, request: FastifyReq
   const asks = await reader.inTenant(async (client) => {
     const tasks = await client.partnerTask.findMany({ where: { partyId: reader.session.partyId, recordType: 'SalesOrder', recordId: order.id, kind: 'UPLOAD_DOCUMENT', status: 'OPEN' }, select: { id: true, partyId: true, recordType: true, recordId: true, recordLabel: true, dueAt: true }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }] })
     const labels = await partnerLabelsOf(client, reader.session.partyId, tasks)
+    const zone = await companyZone(client, order.companyId)
     return tasks.map((task) => {
       const label = labels.get(task.id) ?? orderLabel ?? ''
-      const dueOn = task.dueAt ? businessDate(task.dueAt) : null
+      const dueOn = task.dueAt ? businessDate(task.dueAt, zone) : null
       return { id: task.id, from: 'FACTORY' as const, words: { it: taskWords('UPLOAD_DOCUMENT', label, 'it'), en: taskWords('UPLOAD_DOCUMENT', label, 'en') }, dueOn, lateDays: dueOn ? lateDaysOf(dueOn, today) : 0, state: 'OPEN' as const }
     })
   })

@@ -29,6 +29,7 @@ import { bankSaysOf } from './to-pay/bank-says'
 import { lockSupplierInvoices, paidWithLine, payWithLines } from './to-pay/paid-by-bank'
 import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
 import type { DetailView } from './views'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Approval and payment of supplier invoices (B-W2a-62; FIN-137; design finance.payables, record tabs Match ("Accept
@@ -235,7 +236,7 @@ export async function sendToBuyer(caller: CommandCaller, invoiceId: string, inpu
       const order = orderLines.find((entry) => entry.id === row.purchaseOrderLineId)
       const subcontract = subcontracts.find((entry) => entry.id === row.subcontractOrderId)
       const where = order ? `${order.purchaseOrder.number} line ${order.seq}` : subcontract ? subcontract.number : 'its order'
-      const quantity = row.invoicedQuantity.equals(row.receivedQuantity) ? '' : `, invoiced ${row.invoicedQuantity.toString()} against ${row.receivedQuantity.toString()} ${order?.uom ?? 'pieces'} received and not billed yet`
+      const quantity = row.invoicedQuantity.equals(row.receivedQuantity) ? '' : `, invoiced ${row.invoicedQuantity.toString()} against ${order ? withUnit(row.receivedQuantity.toString(), order.uom, 'en') : `${row.receivedQuantity.toString()} pieces`} received and not billed yet`
       const price = row.invoicedUnitPrice.greaterThan(row.orderedUnitPrice) ? ', at a price above the order’s' : ''
       return `Line ${line.seq} (${line.description.slice(0, 80)}) on ${where}${quantity}${price}${row.acceptedAt ? ' (accepted)' : ''}.`
     })

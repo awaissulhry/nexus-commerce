@@ -9,7 +9,7 @@ import type { StylePatch, StyleView } from '../api'
  * (factory-domain product/styles/rules ppeProblems): this file only says first what the server would refuse.
  */
 
-type PpeFields = Pick<StyleView, 'productType' | 'ppeCategory' | 'ppeStandard' | 'ppeClass'>
+type PpeFields = Pick<StyleView, 'productType' | 'ppeCategory' | 'ppeStandard' | 'ppeClass'> & { /** False: nobody said yet if it protects its rider. */ readonly protectionSaid?: boolean }
 
 /** EN 17092 (protective garments for motorcycle riders) and its part: the part sets the class (factory-domain's own pattern). */
 const EN_17092 = /^EN 17092(?:-([1-6]))?(?::(\d{4}))?$/
@@ -20,10 +20,11 @@ export const PART_OF_CLASS: Readonly<Record<(typeof EN_17092_CLASSES)[number], s
 /** The levels of EN 13594 the chips offer (the knuckle protection a class carries stays as it is). */
 export const GLOVE_LEVELS = ['1', '2'] as const
 
-/** The tab's family: no protection (not PPE), EN 17092 classes, EN 13594 levels, or another standard (typed in Product facts). */
-export type ClassFamily = 'NONE' | 'EN_17092' | 'EN_13594' | 'OTHER'
+/** The tab's family: nobody said yet if it protects, no protection (not PPE), EN 17092 classes, EN 13594 levels, or another standard (typed in Product facts). */
+export type ClassFamily = 'NOT_SAID' | 'NONE' | 'EN_17092' | 'EN_13594' | 'OTHER'
 
 export function classFamilyOf(style: PpeFields): ClassFamily {
+  if (style.protectionSaid === false) return 'NOT_SAID'
   if (style.ppeCategory === 'NOT_PPE') return 'NONE'
   const standard = style.ppeStandard
   if (standard !== null) return EN_17092.test(standard) ? 'EN_17092' : EN_13594.test(standard) ? 'EN_13594' : 'OTHER'
@@ -41,6 +42,7 @@ export const levelOf = (ppeClass: string | null): string | null => (ppeClass ===
  */
 export function complianceAnswerOf(style: PpeFields, stops = 0): { tone: 'slate' | 'emerald' | 'yellow'; key: string; params?: Record<string, string> } {
   const family = classFamilyOf(style)
+  if (family === 'NOT_SAID') return { tone: 'yellow', key: 'compliance.answer.notSaid' }
   if (family === 'NONE') return { tone: 'slate', key: 'compliance.answer.notPpe' }
   if (style.ppeClass === null) return { tone: 'yellow', key: 'compliance.answer.none' }
   const level = family === 'EN_13594' ? levelOf(style.ppeClass) : null

@@ -63,7 +63,7 @@ export interface PickerActions {
 export function pickerStyles(read: CatalogueRead | null, q: string, category: string | null, ppe: string | null, locale: 'it' | 'en'): StyleCard[] {
   const text = q.trim().toLowerCase()
   return (read?.styles ?? []).filter(
-    (style) => (!text || `${style.code} ${styleName(style, locale)} ${style.name}`.toLowerCase().includes(text)) && (!category || style.productType === category) && (!ppe || style.ppe.category === ppe),
+    (style) => (!text || `${style.code} ${styleName(style, locale)} ${style.name}`.toLowerCase().includes(text)) && (!category || style.productType === category) && (!ppe || style.ppe?.category === ppe),
   )
 }
 

@@ -198,7 +198,7 @@
       "title": "New badge for {name}",
       "body": "Print it now (a card printer or plain paper). It replaces the old badge, which stops working at once. It is shown only this once.",
       "qr": "Badge code for {name}",
-      "stored": "I printed the badge",
+      "stored": "I printed or saved the badge",
       "printHint": "Print uses the browser; the badge prints the QR code and the grouped code, never the PIN."
     },
     "pin": {
@@ -790,6 +790,18 @@
       "pinStep": "Give a first PIN",
       "pinHow": "Badge & PIN › Reset PIN: a temporary PIN; the worker chooses their own at the first sign-in.",
       "next": "Open Badge & PIN",
+      "makes": {
+        "worker": "Make the badge",
+        "signer": "Make badge and first PIN"
+      },
+      "makesBody": {
+        "worker": "Print the badge and give it to {name}. They scan it on a tablet and choose a PIN of their own, within 14 days.",
+        "signer": "{name} signs with the PIN: give them the badge and a first PIN. Each is shown once. They choose their own at the first sign-in."
+      },
+      "canSignIn": {
+        "chooses": "{name} can start: they scan the badge on a tablet and choose a PIN",
+        "told": "{name} can sign in on a tablet now"
+      },
       "languageOn": "{language} is switched on for {site}",
       "languageWaits": "{language} comes on at {site} with the letter to the workers in {language}",
       "languageLetter": "Open the letter…",

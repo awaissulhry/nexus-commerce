@@ -21,6 +21,7 @@ import { createGateway } from '../../../platform/gateway/gateway'
 import { inboundRuntime, useInbound } from '../../../platform/inbound/providers'
 import { processReceipt } from '../../../platform/inbound/process'
 import { LINK_HEADER } from '../../../platform/links/authenticator'
+import { instructionsFor } from '../../sales/deposits/deposits'
 import { systemContext } from '../../../platform/outbox/system'
 import { SECRET_PURPOSES, storeSecret } from '../../../platform/secrets/store'
 import { afterIntentFinished, syncPayTask } from './follow-up'
@@ -409,10 +410,22 @@ describe('the customer portal’s Finance: what is open, the statement, a deposi
     expect(deposit).toMatchObject(
       named === null
         ? { orderNumber: null, label: { it: 'Acconto', en: 'Deposit' } }
-        : { orderNumber: named, label: { it: `Acconto per l'ordine ${named}`, en: `Deposit for order ${named}` }, reference: expect.stringMatching(/^(Acconto|Deposit) (ordine|order) .+ D\d{8}$/) },
+        : { orderNumber: named, label: { it: `Acconto per l'ordine ${named}`, en: `Deposit for order ${named}` } },
     )
-    expect(JSON.stringify(items.body)).not.toMatch(/\bSO-\d/)
-    expect(JSON.stringify(items.body)).not.toMatch(/\bQT-\d/) // a quote's deposit: the customer's own quote number
+    // The words for the bank are those of its page and its mail, to the letter; there alone stands a number of the office's series.
+    expect(deposit.reference).toMatch(/^(Acconto ordine|Deposit order) SEED-SO-0002 D\d{8}$/)
+    const money = await finance.get(`/portal/sales-orders/${A.SO2}/money`)
+    expect(money.status, JSON.stringify(money.body)).toBe(200)
+    expect(money.body.pay.reference).toContain(deposit.reference)
+    // Whoever reads the page or gets the mail, in whatever language: the same words.
+    for (const language of ['it', 'en'] as const) {
+      const [asked] = await system().withClient(async (db) => [await instructionsFor(db as never, (await db.depositRequest.findUniqueOrThrow({ where: { id: request } })) as never, language)])
+      expect(asked!.reference).toBe(deposit.reference)
+      expect(asked!.text).toContain(deposit.reference)
+    }
+    const rest = JSON.stringify({ ...items.body, deposits: items.body.deposits.map((row: Json) => ({ ...row, reference: '' })) })
+    expect(rest).not.toMatch(/\bSO-\d/)
+    expect(rest).not.toMatch(/\bQT-\d/) // a quote's deposit: the customer's own quote number
     expect(items.body).toMatchObject({ mayPay: true, card: { available: true } })
     const home = await finance.get('/portal/home')
     expect(home.status, JSON.stringify(home.body)).toBe(200)

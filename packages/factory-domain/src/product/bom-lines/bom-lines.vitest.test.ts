@@ -57,7 +57,7 @@ describe('alternates (PRD-083)', () => {
     expect(alternateProblems(lining, draft(), material({ status: 'ARCHIVED' }), [], fresh)[0]!.message).toBe('LIN-210 is archived: it is no alternate.')
     expect(alternateProblems(lining, draft(), material({ approval: 'BLOCKED', approvalNote: 'Made-up test failed.' }), [], fresh)[0]!.message).toBe('LIN-210 is blocked (refused for use): it is no alternate. Why: Made-up test failed.')
     expect(alternateProblems(lining, draft(), material({ companyId: 'company-b' }), [], fresh)[0]!.message).toBe("LIN-210 belongs to another company than the style's.")
-    expect(alternateProblems(lining, draft(), material({ units: pieces }), [], fresh)[0]!.message).toContain('does not convert m (line 20\'s unit) to its base unit pz')
+    expect(alternateProblems(lining, draft(), material({ units: pieces }), [], fresh)[0]!.message).toContain('does not convert m (line 20\'s unit) to its base unit pcs')
     expect(paths(alternateProblems(lining, draft({ itemColourId: 'blu' }), material(), [], fresh))).toEqual(['itemColourId'])
     expect(alternateProblems(lining, draft({ itemColourId: 'red' }), material(), [], fresh)[0]!.message).toBe('Colour RED of LIN-210 is archived.')
     expect(alternateProblems(lining, draft(), undefined, [], fresh)).toEqual([{ path: 'itemId', message: 'No such material.' }])
@@ -145,7 +145,7 @@ describe('the output (PRD-099)', () => {
   it('makes one piece, pair or set; more than one unit is refused in words for now', () => {
     expect(outputProblems(1, 'PAIR')).toEqual([])
     expect(outputProblems(1, 'SET')).toEqual([])
-    expect(outputProblems(1, 'M')).toEqual([{ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets (PCS, PAIR or SET).' }])
+    expect(outputProblems(1, 'M')).toEqual([{ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets.' }])
     expect(outputProblems(0, 'PCS')[0]!.message).toBe('A BOM makes 1 to 1000 units.')
     expect(outputProblems(10, 'SET')).toEqual([
       { path: 'outputQuantity', message: 'A BOM for more than one unit (here 10 set) is not counted by work orders, costing and planning yet: write its lines for 1 set.' },

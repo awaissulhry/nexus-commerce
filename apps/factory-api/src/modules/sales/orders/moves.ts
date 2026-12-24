@@ -46,6 +46,7 @@ import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of
 import { closeRequestsInCancel } from '../change-requests/close-on-cancel' // gh-s1-cancel-requests (F8)
 import { officeSees } from '../../brand-privacy/facts' // N22 (session 6)
 import { orderAddressesFor } from '../../brand-privacy/mask' // N22
+import { companyZone } from '../../../core/zones'
 
 /**
  * The sales order's moves (B-W1-25; SAL-204: one writer per move; factory-domain sales/orders salesOrderMachine), each
@@ -97,7 +98,7 @@ export async function recordAfter(caller: CommandCaller, orderId: string): Promi
   const { view, pictures, own } = await caller.withClient(async (client) => {
     const order = (await readOrder(client, orderId))!
     // B-OP-020: and the office reader, so the open requests for a yes are the ones it may see and decide.
-    const whole = await orderView(client, order, businessDate(serverClock.now()), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
+    const whole = await orderView(client, order, businessDate(serverClock.now(), await companyZone(client, order.companyId)), await orderSettlement().settlementOf(client, order), viewer, context && context.audience === 'office' ? context : null)
     // N22 (session 6): the factory's designer reads the order without its addresses, unless the customer's Admin shares them.
     const view = context && context.audience === 'office' ? orderAddressesFor(whole, await officeSees(client, context, order, { salesOrderId: order.id })) : whole
     // B-SA-035: each colour line's picture the reader may open (files.read), read with the order.
@@ -395,7 +396,7 @@ export async function cancelOrderInCommand(
   statusChanged(tools, order, locked.status, 'CANCELLED', 'person')
   // gh-s1-cancel-requests (glitch hunt 12-07, F8): the customer's change requests that still wait are answered by the cancel (REFUSED
   // with its words, a waiting counter-offer withdrawn) — none stays open on a cancelled order, none is left with no door.
-  await closeRequestsInCancel(tools, order, { reason: reason ?? null, keep: options.answering ?? null })
+  await closeRequestsInCancel(tools, order, { keep: options.answering ?? null })
   // B-SA-042 (P6', R1): what its open work orders still make of it is proposed to them (to nothing, never below cut); the pieces cut
   // get the outcome named, else stay production's to decide (as the impact's "work orders stay open" said before).
   // B-OP-012: and carried out where the person may (never below cut: a cut piece stays with its outcome).

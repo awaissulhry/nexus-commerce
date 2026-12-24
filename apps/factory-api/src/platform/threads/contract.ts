@@ -791,6 +791,8 @@ export const recordSummaryContract = defineContract({
         state: output({ code: z.string(), words: summaryWords }).nullable(),
         /** The record it belongs to (a delivery's order, a receipt's PO), only when the reader may open it; null: none or not theirs. */
         parent: summaryLink.nullable(),
+        /** The portal's, an offer that waits for a yes or no: until which day, and who of theirs has the link to answer. null or absent: none waits. */
+        waits: output({ until: z.string().nullable(), linkTo: z.string().nullable() }).nullable().optional(),
         // ---- follow-up (th9-web-b)
         /** OFFICE ONLY: the record's party (the customer or supplier its shared messages reach), so "Reply to <party>" is offered before the
          *  first message; null: the record has none (or is never shared). The portal answer never carries it. */

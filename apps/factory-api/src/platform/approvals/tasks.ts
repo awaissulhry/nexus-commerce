@@ -29,6 +29,7 @@ import {
   type Reader,
   type TaskRow,
 } from './store'
+import { requestLinesFor } from './money-words'
 import { historyLineView, taskDetailOf, taskRows, type TaskDetailView, type ViewContext } from './views'
 
 /**
@@ -150,7 +151,9 @@ async function detail(db: Reader, context: OfficeContext, taskId: string): Promi
   const view = await viewOf(db, context)
   const task = await visibleTask(db, context, view.roles, taskId)
   const history = (await historyOf(db, historySourceOf(task.recordType) ?? { recordType: task.recordType, place: async () => null, may: () => false }, task.recordId)).filter((line) => line.taskId === task.id)
-  return taskDetailOf(db, task, view, history)
+  const read = await requestLinesFor(db, context, view.roles, task, history)
+  const held = read.held.has(task.id)
+  return taskDetailOf(db, held ? { ...task, rejectReason: null, comment: null } : task, view, read.lines)
 }
 
 /** GET /approvals/tasks/:id: one request as the review popup reads it. */
@@ -297,7 +300,7 @@ export async function recordHistory(caller: CommandCaller, recordType: string, r
     if (!place || !source.may(actor, place) || !(await reachesHistory(db, actor, context.tenantId, { recordType, recordId }, place.companyId))) throw new NotFoundError()
     const lines = await historyOf(db, source, recordId)
     const offset = offsetOf(query.cursor)
-    const page = lines.slice(offset, offset + query.limit)
+    const page = (await requestLinesFor(db, context, (await viewOf(db, context)).roles, { recordType, recordId, companyId: place.companyId }, lines.slice(offset, offset + query.limit))).lines
     const people = await peopleNames(db, page.map((entry) => entry.byId))
     const workerIds = [...new Set(page.map((entry) => entry.byWorkerId).filter((id): id is string => id !== null))]
     const workers = new Map((workerIds.length ? await db.worker.findMany({ where: { id: { in: workerIds } }, select: { id: true, displayName: true } }) : []).map((worker) => [worker.id, worker.displayName]))

@@ -9,6 +9,7 @@ import { everyPartySiteFor } from '../access'
 import { latestDoneRun } from '../inputs'
 import { livePlanOf } from '../readiness/service'
 import type { AllocationQuery } from './contract'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Who gets scarce material (B-W2b-318; PLN-088; ./contract): planning.view over the site; the site's plan computed now
@@ -38,7 +39,7 @@ function partWords(entry: PartCoverage, uom: string): string {
   ].filter(Boolean)
   const who = `${part.orderNumber} (${rankWords(part.rank)}) line ${part.lineSeq}${part.size ? `, size ${part.size}` : ''}${part.workOrderNumber ? ` (${part.workOrderNumber})` : ''}`
   const short = decimalOf(entry.uncovered)
-  return `${who} needs ${trim(q(need))} ${uom} on ${entry.day}; ${got.length > 0 ? `it gets ${got.join(', ')}` : 'it gets nothing yet'}${short.gt(0) ? `: short ${trim(q(short))}.` : ': covered.'}`
+  return `${who} needs ${withUnit(trim(q(need)), uom, 'en')} on ${entry.day}; ${got.length > 0 ? `it gets ${got.join(', ')}` : 'it gets nothing yet'}${short.gt(0) ? `: short ${trim(q(short))}.` : ': covered.'}`
 }
 
 export async function readAllocationPriority(caller: CommandCaller, query: AllocationQuery) {
@@ -72,8 +73,8 @@ export async function readAllocationPriority(caller: CommandCaller, query: Alloc
       const words = !decimalOf(pegging.net).gt(0)
         ? `Enough for every order: nothing is short (${orders} order${orders === 1 ? '' : 's'}).`
         : allocation === 'PRIORITY'
-          ? `Short ${trim(pegging.net)} ${item.baseUom}: shared by the backlog's rank, ranked orders first; the orders lower down are short.`
-          : `Short ${trim(pegging.net)} ${item.baseUom}: shared by the day each order needs it${isRanked ? '' : ' (no order of it is ranked)'}.`
+          ? `Short ${withUnit(trim(pegging.net), item.baseUom, 'en')}: shared by the backlog's rank, ranked orders first; the orders lower down are short.`
+          : `Short ${withUnit(trim(pegging.net), item.baseUom, 'en')}: shared by the day each order needs it${isRanked ? '' : ' (no order of it is ranked)'}.`
       return {
         item,
         colour: requirement.itemColourId ? (colourOf.get(requirement.itemColourId) ?? null) : null,

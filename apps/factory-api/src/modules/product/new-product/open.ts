@@ -52,7 +52,7 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
     // What a version in use has empty: read as if it went into use now (the check of a released one looks at nothing of it any more).
     const now = released ? releaseGate((await loadGate(db, style, { ...released, status: 'DRAFT' }, { today: businessDate(serverClock.now()), actor: null })).facts) : gate
     const certificate = loaded?.facts.certificate ?? null
-    const more = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { copiedFrom: { select: { id: true, code: true, name: true, companyId: true, brandPartyId: true } } } })
+    const more = await db.style.findUniqueOrThrow({ where: { id: styleId }, select: { protectionSaid: true, copiedFrom: { select: { id: true, code: true, name: true, companyId: true, brandPartyId: true } } } })
     // The product it was made like may be another customer's: its name is for who sees that one.
     const source = more.copiedFrom && maySeeSource(actor, more.copiedFrom) ? { id: more.copiedFrom.id, code: more.copiedFrom.code, name: more.copiedFrom.name } : null
     const [materials, steps, colours, pictures, priced] = [
@@ -67,6 +67,7 @@ export async function stillOpen(caller: CommandCaller, styleId: string) {
     return {
       things: openThings({
         released: released !== null,
+        protectionSaid: more.protectionSaid,
         blockers: released ? [] : (gate?.blockers ?? []).map((blocker) => ({ code: blocker.code, message: blocker.message })),
         empty: emptyParts((now?.blockers ?? []).map((blocker) => blocker.code)),
         certificateMissing: certificate !== null && certificate.required && (certificate.cells.length === 0 || certificate.cells.some((cell) => cell.status !== 'COVERED' && cell.status !== 'NOT_REQUIRED')),

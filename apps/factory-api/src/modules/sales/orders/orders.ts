@@ -6,7 +6,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { BOARD_LANES, daysLate, OPEN_STATUSES, SALES_ORDER_STATUSES, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
@@ -62,6 +62,7 @@ import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/pe
 import type { PriceMatch } from '@nexus/factory-domain/sales/brand-prices/match'
 import { orderPriceColumns, priceMatchWhere } from '../brand-prices/columns'
 import { waitingForMeasuresOnly } from '../orders-depth/approval'
+import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
 
 /** gh-s1-quote (D7): no SALES_ORDER number series — said with its path `numbering/SALES_ORDER`. */
 const NO_ORDER_SERIES = 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.'
@@ -73,7 +74,8 @@ const NO_ORDER_SERIES = 'The company has no active SALES_ORDER number series: an
  * acceptance could not make it (no SALES_ORDER series then). The moves are ./moves.
  */
 
-const todayNow = (): BusinessDate => businessDate(serverClock.now())
+/** The day of each company, now: an order is late, at risk and "promised today" on the clock of its own company. */
+const todayNow = (client: Reader): Promise<GroupToday> => groupToday(client, serverClock.now())
 
 export async function getOrder(caller: CommandCaller, orderId: string): Promise<{ order: OrderView }> {
   // owr-s2-1 O16: the page read — a designer of the order's scope who is not on it reads "This order is with sales." (403, its issue).
@@ -175,7 +177,7 @@ function searchWhere(context: OfficeContext, q: string): Prisma.SalesOrderWhereI
 
 // B-TH-019: exported for the Customer switcher (./customers): the same scope and terms as the list.
 // owb-of1a (R20): `own` = on-the-order.ts ownOrdersOf (the orders a designer is on); left out, the scope is orders.view's alone.
-export function whereOf(context: OfficeContext, filters: ListFilters, today: BusinessDate, own: { readonly salesOrderIds: readonly string[] } | null = null, /** For `late`: read before (./late floorSaysOf). */ floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
+export function whereOf(context: OfficeContext, filters: ListFilters, today: GroupToday, own: { readonly salesOrderIds: readonly string[] } | null = null, /** For `late`: read before (./late floorSaysOf). */ floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
   return {
     AND: [
       seenOrdersWhere(context, own),
@@ -248,7 +250,7 @@ const labelWhere = (context: OfficeContext, brand: string): Prisma.SalesOrderWhe
     : { OR: [{ partyId: brand, lines: { some: { takenOut: false, style: { brandPartyId: brand } } } }, { lines: { some: { takenOut: false, style: { brandParty: { AND: [scopeWhere(actorOf(context), ORDERS_VIEW, { party: 'id' }) as Prisma.PartyWhereInput, { id: brand }] } } } } }] }
 
 /** The filter bar (`f`): "late" is the list's own late (not shipped yet); a site is one of its lines' or of its work orders', as the Site cell says. */
-export function barWhere(context: OfficeContext, f: string | undefined, today: BusinessDate, floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
+export function barWhere(context: OfficeContext, f: string | undefined, today: GroupToday, floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
   const asks = asksOf(actorOf(context), SALES_ORDER_FILTERS, f)
   if (choiceOf(asks, 'brand')?.some((brand) => brand !== 'own' && !isUuid(brand))) throw new ValidationError('A filter of this list is not valid.', [{ path: 'query/f', message: 'brand: expected ids, or own.' }])
   return filterWhere<typeof SALES_ORDER_FILTERS, Prisma.SalesOrderWhereInput>(SALES_ORDER_FILTERS, asks, {
@@ -256,8 +258,8 @@ export function barWhere(context: OfficeContext, f: string | undefined, today: B
     status: ({ values }) => shownStepWhere(values as readonly SalesOrderStatus[]), // N16: the step SHOWN, as the list's own status
     brand: ({ values }) => ({ OR: values.map((brand) => labelWhere(context, brand)) }),
     product: ({ values }) => ({ lines: { some: { takenOut: false, styleId: { in: [...values] } } } }),
-    promised: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } }, late: floorLateWhere(floor) }),
-    ordered: (ask) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) }),
+    promised: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: day, column: (promiseDate) => ({ promiseDate }), open: { status: { in: [...OPEN_STATUSES] } }, late: floorLateWhere(floor) })),
+    ordered: (ask) => onItsDay(today, (day) => dayWhere<Prisma.SalesOrderWhereInput>(ask, { today: day, column: (orderDate) => (orderDate ? { orderDate } : NO_ORDER) })),
     site: ({ values }) => ({ lines: { some: { takenOut: false, OR: [{ siteId: { in: [...values] } }, { workOrderSizes: { some: { workOrder: { siteId: { in: [...values] }, kind: { not: 'REPAIR' }, status: { not: 'CANCELLED' } } } } }] } } }),
     priority: ({ values }) => ({ priorityLevel: { in: [...values] as SalesOrderPriorityLevel[] } }),
     net: (ask) => ({ netAmount: numberRange(ask) }),
@@ -273,7 +275,7 @@ const NO_ORDER: Prisma.SalesOrderWhereInput = { id: { in: [] } }
  * order without lines being None). The list, the board's counts, the overall view's totals (./summary) and the file all read
  * this one filter, so a total opens exactly the rows it counts.
  */
-export async function viewWhere(client: Reader, context: OfficeContext, filters: ListFilters, today: BusinessDate): Promise<Prisma.SalesOrderWhereInput> {
+export async function viewWhere(client: Reader, context: OfficeContext, filters: ListFilters, today: GroupToday): Promise<Prisma.SalesOrderWhereInput> {
   const floor = filters.late === 'true' || filters.f?.includes('late') ? await floorSaysOf(client) : new Map<string, number>()
   const own = whereOf(context, filters, today, await ownOrdersOf(client, context), floor) // owb-of1a (R20)
   const terms: Prisma.SalesOrderWhereInput = {
@@ -349,12 +351,12 @@ function readCursor(text: string, sort: OrderSortTerm): SortCursor {
  *             the cursor's row where it stands NOW (only when that row left the view: after the cursor's place). An order moved
  *             between two pages may show twice or wait for the next full read — the sheet's "N updates · Show" reads it again.
  */
-async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.SalesOrderWhereInput, query: ListQuery & { readonly sort: OrderSortTerm }, today: BusinessDate): Promise<{ ids: string[]; nextCursor: string | null }> {
+async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.SalesOrderWhereInput, query: ListQuery & { readonly sort: OrderSortTerm }, today: GroupToday): Promise<{ ids: string[]; nextCursor: string | null }> {
   const sort = query.sort
   const desc = sort.startsWith('-')
   const key = (desc ? sort.slice(1) : sort) as OrderSortKey
   // B-CW-030: + the number, our priority and level, the customer's code (four small columns: what the key `urgent` reads).
-  const rows = await client.salesOrder.findMany({ where, select: { id: true, partyId: true, status: true, orderDate: true, promiseDate: true, number: true, priority: true, priorityLevel: true, party: { select: { legalName: true, code: true } } } })
+  const rows = await client.salesOrder.findMany({ where, select: { id: true, companyId: true, partyId: true, status: true, orderDate: true, promiseDate: true, number: true, priority: true, priorityLevel: true, party: { select: { legalName: true, code: true } } } })
   const actor = actorOf(context)
   const floor = key === 'daysLate' ? await floorSaysOf(client) : new Map<string, number>()
   // The brand sort's facts: each order's lines in their order with their style's label, and the labels' names.
@@ -385,8 +387,9 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
     const promise = dayOrNull(row.promiseDate)
     if (key === 'promise') return promise === null ? [LAST_GROUP, null] : [0, promise]
     if (key === 'daysLate') {
-      const days = daysLate(row.status as SalesOrderStatus, promise, today)
-      const late = orderLateOf({ id: row.id, status: row.status as SalesOrderStatus, promiseDate: promise }, today, floor)
+      const day = today.of(row.companyId)
+      const days = daysLate(row.status as SalesOrderStatus, promise, day)
+      const late = orderLateOf({ id: row.id, status: row.status as SalesOrderStatus, promiseDate: promise }, day, floor)
       return late ? [0, late.days] : days === null ? [LAST_GROUP, null] : [0, 0]
     }
     const own = linesOf.get(row.id) ?? []
@@ -413,10 +416,10 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
 // B-TH-057: + the `cf` term, and a server sort (`sort`) with its own cursor.
 export async function listOrders(caller: CommandCaller, query: ListQuery) {
   const context = officeContextOf(caller)
-  const today = todayNow()
   if (!query.sort && query.cursor !== undefined && !isUuid(query.cursor)) throw new ValidationError('This page belongs to a sorted list: read the list from its start again.', [{ path: 'query/cursor', message: 'The last id read.' }])
   const only = query.ids !== undefined ? idsTermOf(query.ids) : null // B-SA-070
   return caller.withClient(async (client) => {
+    const today = await todayNow(client)
     const viewed = await viewWhere(client, context, query, today) // B-TH-058 / B-TH-059: the view's one filter
     const scoped: Prisma.SalesOrderWhereInput = only ? { AND: [viewed, { id: { in: only } }] } : viewed // B-SA-070: the rows in view
     // B-TH-059: + the office's priority and the order note (the later columns).
@@ -517,8 +520,8 @@ export async function listOrders(caller: CommandCaller, query: ListQuery) {
           orderDate: dayOf(row.orderDate),
           requestedDate: dayOrNull(row.requestedDate),
           promiseDate,
-          daysLate: daysLate(row.status, promiseDate, today),
-          late: orderLateOf({ id: row.id, status: row.status, promiseDate }, today, floor),
+          daysLate: daysLate(row.status, promiseDate, today.of(row.companyId)),
+          late: orderLateOf({ id: row.id, status: row.status, promiseDate }, today.of(row.companyId), floor),
           currency: row.currency,
           netAmount: asMoney('price', row.netAmount),
           grossAmount: asMoney('price', row.grossAmount),
@@ -558,8 +561,8 @@ const TILES = ['late', 'waitingForApproval', 'waitingForDeposit', 'inProduction'
  */
 export async function orderBoard(caller: CommandCaller, filters: Pick<ListFilters, 'f' /* N33 */ | 'companyId' | 'partyId' | 'promiseFrom' | 'promiseTo' | 'q' | 'brand' /* B-TH-225 */ | 'cf' /* B-TH-057 */ | 'invoiced' | 'atRisk' | 'customerUrgency' | 'currency' /* B-TH-058 / B-TH-059 */ | 'shippedNotInvoiced' /* B-TH-244 */ | 'kind' /* B-SA-020 */ | 'profile' /* B-SA-021 */ | 'waiting' /* B-SA-070 */>) {
   const context = officeContextOf(caller)
-  const today = todayNow()
   return caller.withClient(async (client) => {
+    const today = await todayNow(client)
     // B-TH-057 (SHEET-G05): the counts follow the custom field filter as the rows do.
     // B-TH-058 / B-TH-059: and every other term of the view (Invoiced, At risk, customer urgency, currency).
     const base = await viewWhere(client, context, filters, today)

@@ -91,7 +91,7 @@ describe('the windows of "Get the factory ready"', () => {
         "/production/settings?site=0190f0e2-2222-7000-8000-000000000001",
         "/products/styles?new=1",
         "/sales/customers?new=1",
-        "/sales/price-lists?new=1",
+        "/sales/price-lists?new=1&kind=BASE",
       ]
     `)
     for (const href of doors) expect(Object.keys(PAGES), href).toContain(href.slice(PREFIX.length).split(/[?#]/)[0])

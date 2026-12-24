@@ -124,7 +124,7 @@ export const designScreen = defineDesignScreen<CountViewModel>({
     { id: 'refused-not-a-place', label: 'Refused: no place carries the label', model: base({ problem: { problem: { kind: 'refused', code: 'NOT_A_PLACE', message: '', fix: null }, code: 'BIN-B2-BULK-04' } }) },
     { id: 'refused-no-count', label: 'Refused: no count counts the bin', model: base({ problem: { problem: { kind: 'refused', code: 'NO_COUNT_HERE', message: '', fix: null }, code: 'A1-FG-01' } }) },
     { id: 'error', label: 'The office not answering', model: base({ problem: { problem: { kind: 'unavailable' }, code: 'BIN-A1-STORE-01' } }) },
-    { id: 'notice-held', label: 'Scans held by the worker notice', model: base({ held: true }) },
+    { id: 'notice-held', label: 'Scans held by the worker notice', model: base({ held: 'tile.held.notice' }) },
     { id: 'no-permission', label: 'No permission', model: base({ step: { kind: 'noPermission' } }), note: 'A person without inventory.counts.scan (the tile is not shown to them either): fail closed.' },
   ],
 })

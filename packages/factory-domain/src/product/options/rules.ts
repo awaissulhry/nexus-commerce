@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../units/units'
+import { unitShort, withUnit } from '../units/words'
 
 /**
  * Options and configuration rules (B-W2b-229; features PRD-081, PRD-206, PRD-207, PRD-208, PRD-211; design products.options,
@@ -597,7 +598,7 @@ export function effectProblems(effect: EffectInput & { readonly kind: OptionEffe
 
 /** An effect in words for the grid and the check. A price effect never says its amount here (that is money: its own field). */
 export function effectWords(effect: Pick<EffectFacts, 'kind' | 'qty' | 'uom' | 'sizeQuantities' | 'section' | 'minutes' | 'note'>, codes: { readonly item?: string | null; readonly target?: string | null; readonly operation?: string | null }): Words {
-  const qty = effect.qty !== null ? `${decimalText(effect.qty)} ${effect.uom ?? ''}`.trim() : effect.sizeQuantities !== null ? (effect.uom ?? '') : ''
+  const qty = effect.qty !== null ? withUnit(decimalText(effect.qty), effect.uom, 'en') : effect.sizeQuantities !== null ? unitShort(effect.uom, 'en') : ''
   const perSize = effect.sizeQuantities !== null ? Object.keys(effect.sizeQuantities).length : 0
   switch (effect.kind) {
     case 'BOM_ADD':

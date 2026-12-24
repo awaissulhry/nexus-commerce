@@ -219,7 +219,8 @@ const card = output({
   leathers: z.array(z.string()),
   /** "48–56". */
   range: z.string(),
-  ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }),
+  /** Null: nobody of ours said yet if it protects its rider. */
+  ppe: output({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable(), words }).nullable(),
   /** owr-s4-1: the customer's own agreed prices of the product, lowest and highest (agreed prices are per leather); null: none. */
   agreed: money.price(output({ low: z.string(), high: z.string() }).nullable()),
   /**
@@ -397,7 +398,7 @@ const requestBody = output({
   salesOrder: numbered.nullable(),
   quote: numbered.nullable(),
   /** The portal's: the factory answered the sent order with an offer. How it stands and until when; an unsent one says only that it is made. */
-  offer: output({ id: id(), state: z.enum(['PREPARED', 'SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'TAKEN_BACK']), number: z.string().nullable(), validUntil: day.nullable() }).nullable().optional(),
+  offer: output({ id: id(), state: z.enum(['PREPARED', 'SENT', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'TAKEN_BACK']), number: z.string().nullable(), validUntil: day.nullable(), /** While it waits: who of theirs has the link to answer it. */ sentTo: z.string().nullable() }).nullable().optional(),
   version,
   lines: z.array(line),
   summary: output({ lines: z.number().int(), pieces: z.number().int(), net: money.price(z.string().nullable()) }),

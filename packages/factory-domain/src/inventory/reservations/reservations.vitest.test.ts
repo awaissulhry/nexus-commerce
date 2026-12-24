@@ -90,7 +90,7 @@ describe('available = on hand − held − reserved', () => {
 describe('reserving', () => {
   it('gives what is available, line after line, and refuses the rest in words', () => {
     const refusals = reserveRefusals(STOCK, [reservation({ id: 'R1', quantity: '40' })], [request({ index: 0, baseQuantity: '30' }), request({ index: 1, baseQuantity: '30' })], holder)
-    expect(refusals).toEqual([{ index: 1, code: 'NOT_AVAILABLE', message: expect.stringMatching(/20\.0000 FT2 available .* 30\.0000 FT2 asked/) }])
+    expect(refusals).toEqual([{ index: 1, code: 'NOT_AVAILABLE', message: expect.stringMatching(/20\.0000 ft² available .* 30\.0000 ft² asked/) }])
   })
 
   it('checks the lot too: any-lot reservations do not free a lot that others hold', () => {
@@ -138,9 +138,9 @@ describe('issuing against reservations', () => {
     const lotHeld = [reservation({ id: 'R8', workOrderId: 'WO-B', lotId: 'L1', quantity: '60' })]
     // The site as a whole has the area (another released lot), lot L1 does not: the lot's words.
     const more = [...STOCK, { lotId: 'L4', hideId: 'H4', onHand: '100.0000', held: false }]
-    expect(issueConflict(more, lotHeld, mine, { lotId: 'L1', hideId: 'H1', baseQuantity: '50' }, words)).toMatch(/^Lot LOT-1: only 30\.0000 FT2 is free; the rest is reserved for work order WO-B/)
+    expect(issueConflict(more, lotHeld, mine, { lotId: 'L1', hideId: 'H1', baseQuantity: '50' }, words)).toMatch(/^Lot LOT-1: only 30\.0000 ft² is free; the rest is reserved for work order WO-B/)
     // Short at the site: the material's words.
-    expect(issueConflict(STOCK, lotHeld, mine, { lotId: 'L1', hideId: 'H1', baseQuantity: '50' }, words)).toMatch(/^TEST-LEATHER BLK: only 30\.0000 FT2 is free at this site/)
+    expect(issueConflict(STOCK, lotHeld, mine, { lotId: 'L1', hideId: 'H1', baseQuantity: '50' }, words)).toMatch(/^TEST-LEATHER BLK: only 30\.0000 ft² is free at this site/)
   })
 
   // owr-ov-f (BLOCKS F22, F23): passed under concession or a quality hold, an issue takes its own lot's held stock.
@@ -220,7 +220,7 @@ describe('owr-ov-ffloor (BLOCKS F31): held stock earmarked with a reason', () =>
     expect(reserveRefusals(STOCK, [], [{ ...held, heldPassed: true }], holder)).toEqual([])
     // More than the lot holds stays refused, in what is free for it.
     const more = request({ index: 0, lotId: 'L2', lotCode: 'LOT-2', lotHeld: true, heldPassed: true, baseQuantity: '31' })
-    expect(reserveRefusals(STOCK, [], [more], holder).map((refusal) => [refusal.code, refusal.message])).toEqual([['LOT_NOT_AVAILABLE', 'Lot LOT-2: 30.0000 FT2 available (on hand 30.0000 FT2, reserved 0.0000 FT2); 31.0000 FT2 asked.']])
+    expect(reserveRefusals(STOCK, [], [more], holder).map((refusal) => [refusal.code, refusal.message])).toEqual([['LOT_NOT_AVAILABLE', 'Lot LOT-2: 30.0000 ft² available (on hand 30.0000 ft², reserved 0.0000 ft²); 31.0000 ft² asked.']])
   })
 
   it('the warning says it is issued once released', () => {
@@ -287,7 +287,7 @@ describe('held stock and a reservation that stands on it count once (walk 2 E24)
     const again = reserveRefusals(mixed, area, [request({ index: 0, kind: 'HIDE', lotId: 'LX', hideId: 'XB', hideCode: 'HD-XB', lotCode: 'LOT-X', baseQuantity: '5' })], holder)
     expect(again.map((refusal) => refusal.code)).toEqual(['NOT_AVAILABLE'])
     const words = { label: 'TEST-LEATHER BLK', baseUom: 'FT2', lotCode: 'LOT-X', hideCode: 'HD-XB', holderOf: holder }
-    expect(issueConflict(mixed, area, (row) => row.workOrderId === 'WO-A', { lotId: 'LX', hideId: 'XB', baseQuantity: '5' }, words)).toMatch(/only 0\.0000 FT2 is free/)
+    expect(issueConflict(mixed, area, (row) => row.workOrderId === 'WO-A', { lotId: 'LX', hideId: 'XB', baseQuantity: '5' }, words)).toMatch(/only 0\.0000 ft² is free/)
     // Its own work order may still take the free hide (its reservation is its own).
     expect(issueConflict(mixed, area, (row) => row.workOrderId === 'WO-S', { lotId: 'LX', hideId: 'XB', baseQuantity: '5' }, words)).toBeNull()
     // More reserved than free: the rest stands on the held hide, the lot is not "reserved beyond what it holds" until it is.
@@ -324,10 +324,10 @@ describe('what a customer gave', () => {
   })
 
   it('ours that is held for one order is not given to another because a customer’s lies beside it', () => {
-    expect(issueConflict(stock, [other], () => false, { lotId: null, hideId: null, baseQuantity: '20' }, words)).toContain('only 0.0000 PCS is free')
+    expect(issueConflict(stock, [other], () => false, { lotId: null, hideId: null, baseQuantity: '20' }, words)).toContain('only 0.0000 pcs is free')
     // Theirs is held by nobody else: it goes out although all of ours is held.
     expect(issueConflict(stock, [other], () => false, { lotId: 'GAVE', hideId: null, baseQuantity: '20' }, words)).toBeNull()
-    expect(issueConflict(stock, [other], () => false, { lotId: 'GAVE', hideId: null, baseQuantity: '21' }, words)).toContain('only 20.0000 PCS is free')
+    expect(issueConflict(stock, [other], () => false, { lotId: 'GAVE', hideId: null, baseQuantity: '21' }, words)).toContain('only 20.0000 pcs is free')
   })
 
   it('nobody reserves it but their own customer', () => {

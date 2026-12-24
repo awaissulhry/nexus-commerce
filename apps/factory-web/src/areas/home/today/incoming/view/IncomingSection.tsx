@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowRight, Inbox, ShoppingBag, Timer } from 'lucide-react'
+import { ArrowRight, Inbox, MessageCircle, ShoppingBag, Timer } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Skeleton } from '@nexus/ui/primitives'
 import { UpdatedAsOf } from '../../../../../lib/i18n/ds-parts'
@@ -10,7 +10,7 @@ import { countText, type IncomingLineId, type IncomingToday } from '../model'
 import '../../today.css'
 import '../incoming.css'
 
-const LINE_ICON: Readonly<Record<IncomingLineId, typeof Inbox>> = { NEW: Inbox, CATALOGUE_ORDERS: ShoppingBag, WAITING_US: Timer }
+const LINE_ICON: Readonly<Record<IncomingLineId, typeof Inbox>> = { NEW: Inbox, CATALOGUE_ORDERS: ShoppingBag, WAITING_US: Timer, CUSTOMER_REPLIES: MessageCircle }
 
 /**
  * B-TH-239 — Today › Incoming (design home.today `incoming`, picture 17; O-HOME-TODAY.incoming-F01 / F03): "New incoming requests ·

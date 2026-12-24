@@ -190,6 +190,8 @@
   },
   "compliance": {
     "answer": {
+      "notSaid": "Nessuno ha ancora detto se questo prodotto protegge chi lo indossa.",
+      "answerIt": "Rispondi",
       "notPpe": "Nessuna classe di protezione. Questo prodotto non è un indumento protettivo.",
       "class": "Classe CE {class}. L’etichetta va su ogni capo.",
       "level": "Livello CE {level}. L’etichetta va su ogni capo.",

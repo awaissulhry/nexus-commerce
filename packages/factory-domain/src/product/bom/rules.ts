@@ -3,7 +3,8 @@ import type { ItemKind, MaterialStatus } from '../materials/rules'
 import type { MasterStatus } from '../sizes/rules'
 import type { StyleStatus } from '../styles/rules'
 import type { RevisionStatus } from '../styles/revisions'
-import { baseFactor, convertibleUnits, decimalOf, decimalText, UNITS, type ItemUnits, type Uom } from '../units/units'
+import { baseFactor, convertibleUnits, decimalOf, decimalText, type ItemUnits, type Uom } from '../units/units'
+import { unitList, unitShort } from '../units/words'
 
 /**
  * A style revision's BOM (plan A1 §2.4 B, §2.5; features PRD-043, PRD-076, PRD-079, PRD-082, PRD-100), pure. One BOM per
@@ -166,7 +167,7 @@ export function hideYieldProblem(value: string | null): string | null {
 
 const unitProblem = (uom: Uom, material: BomMaterial): string | null =>
   baseFactor(uom, material.units) === null
-    ? `${material.code} does not convert ${UNITS[uom].symbol} to its base unit ${UNITS[material.units.baseUom].symbol}: use ${convertibleUnits(material.units).join(', ')}.`
+    ? `${material.code} does not convert ${unitShort(uom, 'en')} to its base unit ${unitShort(material.units.baseUom, 'en')}: use ${unitList(convertibleUnits(material.units), 'en')}.`
     : null
 
 /**

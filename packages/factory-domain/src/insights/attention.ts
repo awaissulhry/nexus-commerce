@@ -7,6 +7,7 @@ import { PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_VIEW } from '../plant/per
 import { ALERTS_HANDLE, ALERTS_VIEW } from '../alerts/permissions'
 // B-W2b-307: the approval engine's requests, change orders, SMV changes and inspection plan versions in the inbox.
 import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '../approvals/permissions'
+import { PRODUCT_STYLES_MANAGE, PRODUCT_STYLES_VIEW } from '../product/styles/permissions'
 import { PRODUCT_CHANGES_APPROVE, PRODUCT_CHANGES_VIEW } from '../product/changes/permissions'
 import { PRODUCT_SMV_APPROVE } from '../product/minutes/permissions'
 import { PRODUCT_ROUTING_VIEW } from '../product/routing/permissions'
@@ -184,6 +185,8 @@ export const ATTENTION_KINDS = [
   // Supplier invoices that need work before anybody can say yes (no order named, a difference nobody answered): one row for each company with
   // how many; opened on We must pay. The ones that are ready stand one by one above (SUPPLIER_INVOICE_YES), so no invoice is told twice.
   'SUPPLIER_INVOICES',
+  // Products about which nobody said yet if they protect their rider: one row with the number, for who edits products.
+  'PRODUCT_PROTECTION',
   // People asked for their own data, a correction or to be forgotten, and the time the law gives runs out: for whoever answers them, until
   // they do.
   'DATA_ASKED',
@@ -725,6 +728,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     live: ['quality.release_waits', 'quality.garments_released', 'compliance.type_change_found', 'compliance.type_change_decided', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
   }),
   // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
+  // Products nobody spoke about yet (modules/insights/sources/product-protection.ts): answered in the list, many in one press.
+  PRODUCT_PROTECTION: rule({
+    kind: 'PRODUCT_PROTECTION',
+    category: 'ALERT',
+    label: 'Products: do they protect the rider?',
+    view: PRODUCT_STYLES_VIEW,
+    act: [PRODUCT_STYLES_MANAGE],
+    decide: 'OPEN',
+    live: ['style.created', 'style.duplicated', 'style.updated', 'style.status_changed'],
+  }),
   SUPPLIER_INVOICES: rule({
     kind: 'SUPPLIER_INVOICES',
     category: 'ALERT',

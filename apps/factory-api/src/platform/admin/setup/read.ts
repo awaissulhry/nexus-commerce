@@ -1,5 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { siteCountry } from '@nexus/factory-domain/documents/legal'
@@ -28,6 +29,7 @@ import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sale
 import { SHIPPING_PACKAGING_MANAGE } from '@nexus/factory-domain/shipping/packaging/permissions'
 import { SHIPPING_SETTINGS_MANAGE, SHIPPING_SETTINGS_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
+import { serverClock } from '../../../core/time'
 import { actorOf, type RequestContext } from '../../../core/context'
 import { reachesWholeWarehouse } from '../../../modules/inventory/ledger/access'
 import { missingPlacesOf } from '../../../modules/inventory/locations/usual'
@@ -37,7 +39,7 @@ import { mayWrite } from '../../../modules/product/materials/store'
 import { PARTY_SCOPE } from '../../../modules/parties/store'
 import { SCALE_SCOPE } from '../../../modules/product/styles/store'
 import { styleWall } from '../../../modules/product/styles/styles'
-import { priceListWall } from '../../../modules/sales/pricelists/store'
+import { dayValue, priceListWall } from '../../../modules/sales/pricelists/store'
 import { missingCentres } from '../../../modules/production/departments/make'
 import { missingStations } from '../../../modules/production/departments/stations'
 import { DEPARTMENT_COLUMNS, departmentViewOf } from '../../../modules/production/departments/read'
@@ -63,7 +65,8 @@ import type { SetupView } from './contract'
  *   cartons      the active companies, their cartons and boxes in use and the usual ones to make while there is none (shipping.settings.view)
  *   packages     the active companies and whether their customers can ask for a package in the portal (shipping.settings.view); off is a choice
  *   products     the products that are not archived (product.styles.view)
- *   prices       is there a price in force: a list's or an agreed one (pricelists.view); never an amount
+ *   prices       is there a price in force that a customer gets: of the list for everybody, of a list some customer has, or an agreed one
+ *                (pricelists.view); never an amount. `lone`: a list in force that nobody has, so it prices no order
  *   customers    the customers and brands that are not archived (parties.view)
  *   teams        the active plants and their teams that take orders (people.structure.view)
  *   floorNames   the active sites with a floor and what their records name: with the worker's name the legal basis must be on record
@@ -92,6 +95,13 @@ export async function missingScales(db: Pick<CommandTx, 'sizeScale'>): Promise<U
   if (scales.some(isList)) return []
   const taken = new Set(scales.map((scale) => scale.code))
   return USUAL_SCALES.filter((scale) => !taken.has(scale.code))
+}
+
+/** For everybody, or a customer has it: on their own row, or by the terms of a company that did not end. (That it was given once says nothing.) */
+const HAS: Prisma.PriceListWhereInput = { OR: [{ kind: 'BASE' }, { parties: { some: {} } }, { partyCompanyTerms: { some: { endedAt: null } } }] }
+/** The lists an order reads (modules/sales/pricelists/store.ts priceChainOf): those, and one that such a list falls back to. */
+const SOMEBODY_HAS: Prisma.PriceListWhereInput = {
+  OR: [HAS, { fallbackOf: { some: { AND: [{ status: 'ACTIVE' }, HAS] } } }, { fallbackOf: { some: { status: 'ACTIVE', fallbackOf: { some: { AND: [{ status: 'ACTIVE' }, HAS] } } } } }],
 }
 
 /** How many machine types and signs of trouble the ready set adds: none while the factory has a type. */
@@ -286,11 +296,20 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     let prices: SetupView['prices'] = null
     if (holds(actor, PRICE_LISTS_VIEW)) {
       const mine = priceListWall(actor)
-      const withPrices = (status: 'ACTIVE' | 'DRAFT') => client.priceList.count({ where: { AND: [mine, { status: 'ACTIVE', versions: { some: { status, entries: { some: {} } } } }] } })
-      const listed = await withPrices('ACTIVE')
+      // The day on which an order looks for its price today (sales/pricelists): one day for every company, so the point says what an order finds.
+      const today = dayValue(businessDate(serverClock.now(), BUSINESS_TIME_ZONE))
+      const inUse = (version: Prisma.PriceListVersionWhereInput): Prisma.PriceListWhereInput => ({ status: 'ACTIVE', versions: { some: { AND: [version, { entries: { some: {} } }] } } })
+      // In the money of a company that may use it: an order reads no other.
+      const companies = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, currency: true } })
+      const inMoney: Prisma.PriceListWhereInput = { OR: companies.map(({ id, currency }) => ({ currency, OR: [{ companyId: id }, { companyId: null }] })) }
+      const inForce = { AND: [mine, inMoney, inUse({ status: 'ACTIVE', validFrom: { lte: today }, OR: [{ validTo: null }, { validTo: { gte: today } }] })] }
+      const listed = await client.priceList.count({ where: { AND: [inForce, SOMEBODY_HAS] } })
       const agreed = listed > 0 ? 0 : await client.agreedPrice.count({ where: { AND: [scopeWhere(actor, PRICE_LISTS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.AgreedPriceWhereInput, { state: 'AGREED' }] } })
       const ready = listed + agreed > 0
-      prices = { may: holds(actor, PRICE_LISTS_MANAGE), ready, draft: ready ? false : (await withPrices('DRAFT')) > 0 }
+      const lone = ready ? null : await client.priceList.findFirst({ where: inForce, orderBy: { code: 'asc' }, select: { id: true, name: true } })
+      // Written, and it holds from a later day or not at all yet.
+      const written = async () => (await client.priceList.count({ where: { AND: [mine, inUse({ OR: [{ status: 'DRAFT' }, { status: 'ACTIVE', validFrom: { gt: today } }] })] } })) > 0
+      prices = { may: holds(actor, PRICE_LISTS_MANAGE), ready, draft: ready ? false : await written(), lone }
     }
 
     let customers: SetupView['customers'] = null

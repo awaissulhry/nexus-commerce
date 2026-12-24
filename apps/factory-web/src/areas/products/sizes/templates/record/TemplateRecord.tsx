@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../../../lib/api/client'
 import { isApiError } from '../../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { useLiveChanges } from '../../../../../record-panels/live'
+import { newerThanShown } from '../../../_shared/someone-else'
 import { getTemplate, moveTemplate, readRules, renameTemplate, savePoints, switchRules, type TemplateView } from '../api'
 import { draftsOf, pointsBody, readProblem, refusedPoints, saveHeld, switchedNotice, tabOf, templateCan, writeProblem, type Notice, type WriteProblem } from '../model'
 import { TemplatesMessages } from '../parts'
@@ -47,6 +48,8 @@ function Container({ templateId }: { templateId: string }) {
   const keys = useRef<Record<string, string>>({})
   const keyOf = (name: string) => (keys.current[name] ??= newIdempotencyKey())
   const current = template.status === 'ready' ? template.value : null
+  const latest = useRef(current)
+  latest.current = current
 
   const load = useCallback(async () => {
     try {
@@ -102,7 +105,11 @@ function Container({ templateId }: { templateId: string }) {
   useLiveChanges({
     onChange: (change) => {
       if (writing.current) return
-      if (change.type.startsWith('measurement_template.') && change.fields.templateId === templateId) setChanged({ at: new Date().toISOString() })
+      if (change.type.startsWith('measurement_template.') && change.fields.templateId === templateId) {
+        // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
+        const at = new Date().toISOString()
+        getTemplate(api, templateId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+      }
     },
   })
 

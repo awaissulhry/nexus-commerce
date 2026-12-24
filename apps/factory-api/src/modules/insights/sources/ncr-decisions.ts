@@ -5,6 +5,7 @@ import { ncrDecisionWords } from '@nexus/factory-domain/insights/words'
 import { QUALITY_NCR_VIEW } from '@nexus/factory-domain/quality/ncr/permissions'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { capped, SOURCE_LIMIT, type Source } from './common'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * NCR decisions waiting for an approval (B-W2b-17; B-W2a-47's gap "no Home › Approvals source"; design home.approvals
@@ -37,7 +38,7 @@ export const ncrDecision: Source = async ({ caller, viewer }) => {
       (rows.length > 0 ? await db.dispositionCode.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.dispositionCodeId))] } }, select: { id: true, code: true } }) : []).map((row) => [row.id, row.code]),
     )
     const candidates: AttentionCandidate[] = rows.map((row) => {
-      const quantity = `${new Dec(row.quantity.toString()).toDecimalPlaces(4).toString()} ${row.ncr.uom}`
+      const quantity = withUnit(new Dec(row.quantity.toString()).toDecimalPlaces(4).toString(), row.ncr.uom, 'en')
       return {
         kind: 'NCR_DECISION',
         state: 'WAITING_APPROVAL',

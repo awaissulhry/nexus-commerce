@@ -3,6 +3,7 @@ import { daysFrom } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { decimalOf, QUANTITY_SCALE, type Uom } from '../../product/units/units'
 import type { MaterialPegging } from '../mrp/net'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Action messages on existing orders (B-W2b-306; PLN-073; design planning.mrp "To make": "Action messages on existing
@@ -188,7 +189,7 @@ export function actionMessagesOf(input: ActionInput): ActionDraft[] {
   const seenLine = new Set<string>()
   for (const material of input.materials) {
     const { pegging } = material
-    const w = (value: Decimal | string) => `${n(value)} ${material.uom}`
+    const w = (value: Decimal | string) => withUnit(n(value), material.uom, 'en')
     const walked = pegging.coverage.filter((coverage) => decimalOf(coverage.part.quantity).minus(decimalOf(coverage.part.issued)).gt(0))
 
     // ---- purchase order lines -------------------------------------------------------------------------------------------

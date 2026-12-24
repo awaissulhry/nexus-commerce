@@ -10,7 +10,7 @@ export function needHref(prefix: string, row: Pick<PrintNeedRow, 'kind' | 'on' |
     const [item = '', colour, site] = row.on.id.split(':')
     return `${prefix}/warehouse/stock?item=${encodeURIComponent(item)}${colour ? `&colour=${encodeURIComponent(colour)}` : ''}${site ? `&at=${encodeURIComponent(site)}` : ''}&buy=1`
   }
-  return `${prefix}/products/styles/${encodeURIComponent(row.on.id)}?tab=${row.kind === 'CERTIFICATE' ? 'compliance' : 'bom'}`
+  return `${prefix}/products/styles/${encodeURIComponent(row.on.id)}?tab=${row.kind === 'CERTIFICATE' ? 'compliance' : row.kind === 'PROTECTION' ? 'overview' : 'bom'}`
 }
 
 /** The orders a row names by their number; the others it counts. */

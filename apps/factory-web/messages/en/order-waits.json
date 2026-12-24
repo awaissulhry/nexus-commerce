@@ -35,6 +35,8 @@
   },
   "door": {
     "office": {
+      "OFFER": "Open the quote",
+      "FIRST_PIECE": "Open Production",
       "DESIGN": "Look at the design",
       "SAMPLE": "Open the sample",
       "ACCEPT": "Open the changes",
@@ -61,6 +63,8 @@
       "FLOOR_ASK": "Answer…"
     },
     "portal": {
+      "OFFER": "Open the quote",
+      "FIRST_PIECE": "Open the chat",
       "DESIGN": "Look at the design",
       "SAMPLE": "Look at the sample",
       "ACCEPT": "Look at the order…",

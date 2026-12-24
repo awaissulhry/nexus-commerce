@@ -2,6 +2,7 @@ import { formatDate, formatDateTime } from '../../documents/format'
 import type { TechPackBomLine, TechPackPicture, TechPackView } from './contracts'
 import { isPartnerAudience, stepNamesOnly, TECH_PACK_SECTIONS, type TechPackAudience, type TechPackLanguage, type TechPackSection } from './rules'
 import { withoutMoney } from './view'
+import { unitShort, withUnit } from '../units/words'
 
 /**
  * The tech pack PDF (B-W2b-230; PRD-131 tech pack PDF, PRD-133 per audience, PRD-138 a QR to the current version on every
@@ -245,6 +246,7 @@ const WORDS = {
     specWords: (points: number, sizes: number, base: string, missing: number, status: string) => `${points} punti × ${sizes} taglie, taglia base ${base} · ${missing === 0 ? 'nessun valore mancante' : `${missing} valori mancanti`} · ${status}`,
     specStatus: { DRAFT: 'bozza', APPROVED: 'approvata', ARCHIVED: 'archiviata' } as Record<string, string>,
     notPpe: 'Non è un DPI: non servono certificato, dichiarazione di conformità né nota informativa.',
+    notSaid: 'Non è ancora stato detto se protegge chi lo indossa.',
     category: { CATEGORY_I: 'DPI di categoria I', CATEGORY_II: 'DPI di categoria II', CATEGORY_III: 'DPI di categoria III' } as Record<string, string>,
     classWord: 'classe',
     noCertificate: 'Nessun certificato necessario.',
@@ -401,6 +403,7 @@ const WORDS = {
     specWords: (points: number, sizes: number, base: string, missing: number, status: string) => `${points} points × ${sizes} sizes, base size ${base} · ${missing === 0 ? 'nothing missing' : `${missing} values missing`} · ${status}`,
     specStatus: { DRAFT: 'draft', APPROVED: 'approved', ARCHIVED: 'archived' } as Record<string, string>,
     notPpe: 'Not PPE: no certificate, declaration of conformity or user information is needed.',
+    notSaid: 'It is not said yet if it protects its rider.',
     category: { CATEGORY_I: 'Category I PPE', CATEGORY_II: 'Category II PPE', CATEGORY_III: 'Category III PPE' } as Record<string, string>,
     classWord: 'class',
     noCertificate: 'No certificate is needed.',
@@ -414,6 +417,11 @@ const WORDS = {
 type Words = (typeof WORDS)['it'] | (typeof WORDS)['en']
 
 const col = (label: string, width: number, align: PaperColumn['align'] = 'left'): PaperColumn => ({ label, width, align })
+/** "1 PCS", as the version keeps it, in the paper's words: "1 pcs". */
+const outputText = (output: string, language: TechPackLanguage): string => {
+  const [quantity = '', uom] = output.split(' ')
+  return withUnit(quantity, uom, language)
+}
 const orDash = (value: string | null | undefined, w: Words): string => (value === null || value === undefined || value === '' ? w.no : value)
 const refText = (value: { readonly code: string; readonly name?: string | undefined } | null | undefined, w: Words): string => (value ? (value.name && value.name !== value.code ? `${value.code} · ${value.name}` : value.code) : w.no)
 
@@ -426,6 +434,7 @@ function scopeText(view: TechPackView, w: Words): string {
 
 /** The PPE classification, in the paper's words. */
 function classificationText(classification: { readonly category: string; readonly standard: string | null; readonly ppeClass: string | null }, w: Words): string {
+  if (classification.category === 'NOT_SAID') return w.notSaid
   if (classification.category === 'NOT_PPE') return w.notPpe
   return [w.category[classification.category] ?? classification.category, classification.standard, classification.ppeClass ? `${w.classWord} ${classification.ppeClass}` : null].filter((part): part is string => part !== null).join(' · ')
 }
@@ -518,7 +527,7 @@ function coverOf(view: TechPackView, meta: PaperMeta, w: Words, language: TechPa
     { label: w.f.released, value: revision.releasedAt ? formatDateTime(new Date(revision.releasedAt), meta.timeZone, language) : w.no },
     { label: w.f.effective, value: revision.effectiveFrom ? formatDate(revision.effectiveFrom, language) : w.no },
     { label: w.f.scope, value: scopeText(view, w) },
-    { label: w.f.output, value: revision.output },
+    { label: w.f.output, value: outputText(revision.output, language) },
     { label: w.f.gender, value: orDash(style.gender, w) },
     { label: w.f.customs, value: [style.hsCode, style.originCountry].filter((part): part is string => part !== null).join(' · ') || w.no },
   ]
@@ -528,7 +537,7 @@ function coverOf(view: TechPackView, meta: PaperMeta, w: Words, language: TechPa
   return [{ kind: 'facts', facts }, ...(notes.length > 0 ? [{ kind: 'notes' as const, title: w.f.description, notes }] : [])]
 }
 
-function lineRow(line: TechPackBomLine, view: TechPackView, w: Words): string[] {
+function lineRow(line: TechPackBomLine, view: TechPackView, w: Words, language: TechPackLanguage): string[] {
   const colour = line.colourDependent ? line.colours.map((entry) => `${entry.colourway}: ${entry.colour ? refText(entry.colour, w) : w.notUsed}`).join('; ') : refText(line.colour, w)
   const extras = [
     line.option,
@@ -542,7 +551,7 @@ function lineRow(line: TechPackBomLine, view: TechPackView, w: Words): string[] 
     refText(line.material, w),
     orDash(line.placement, w),
     line.qty,
-    line.uom,
+    unitShort(line.uom, language, line.qty),
     line.wastagePct,
     colour,
   ]
@@ -567,9 +576,9 @@ function lineColumns(view: TechPackView, w: Words): PaperColumn[] {
   ]
 }
 
-function bomOf(view: TechPackView, w: Words): PaperBlock[] {
+function bomOf(view: TechPackView, w: Words, language: TechPackLanguage): PaperBlock[] {
   if (!view.bom) return []
-  const blocks: PaperBlock[] = view.bom.sections.map((section) => table(w.bomSections[section.section] ?? section.section, lineColumns(view, w), section.lines.map((line) => lineRow(line, view, w)), w.none))
+  const blocks: PaperBlock[] = view.bom.sections.map((section) => table(w.bomSections[section.section] ?? section.section, lineColumns(view, w), section.lines.map((line) => lineRow(line, view, w, language)), w.none))
   if (view.bom.sections.length === 0) blocks.push({ kind: 'notes', title: null, notes: [w.none] }, ...missingNotes(w, [w.gaps.bom]))
   const sized = view.bom.sections.flatMap((section) => section.lines).filter((line) => line.sizeDependent)
   if (sized.length > 0) {
@@ -579,7 +588,7 @@ function bomOf(view: TechPackView, w: Words): PaperBlock[] {
       table(
         w.bySize,
         [col(w.c.line, 280), ...sizes.map((size) => col(size.label, share, 'right'))],
-        sized.map((line) => [`${line.seq} ${line.material.code} (${line.uom})`, ...sizes.map((size) => line.bySize.find((entry) => entry.size === size.code)?.qty ?? w.no)]),
+        sized.map((line) => [`${line.seq} ${line.material.code} (${unitShort(line.uom, language)})`, ...sizes.map((size) => line.bySize.find((entry) => entry.size === size.code)?.qty ?? w.no)]),
         w.none,
       ),
     )
@@ -698,7 +707,7 @@ function constructionOf(view: TechPackView, w: Words): PaperBlock[] {
   return blocks
 }
 
-function labelsOf(view: TechPackView, w: Words): PaperBlock[] {
+function labelsOf(view: TechPackView, w: Words, language: TechPackLanguage): PaperBlock[] {
   const labels = view.labels
   if (!labels) return []
   const blocks: PaperBlock[] = []
@@ -722,7 +731,7 @@ function labelsOf(view: TechPackView, w: Words): PaperBlock[] {
   } else {
     blocks.push({ kind: 'notes', title: null, notes: [w.noTemplate] })
   }
-  blocks.push(table(w.labelLines, lineColumns(view, w), labels.lines.map((line) => lineRow(line, view, w)), w.none))
+  blocks.push(table(w.labelLines, lineColumns(view, w), labels.lines.map((line) => lineRow(line, view, w, language)), w.none))
   if (labels.branding) {
     blocks.push(
       table(
@@ -742,7 +751,7 @@ function protectionOf(view: TechPackView, w: Words, language: TechPackLanguage):
   const day = (value: string | null) => (value ? formatDate(value, language) : w.no)
   // owr-s4-7s (round 38 TECH_ZONES): a suit and a jacket say what each zone needs — a proposal, said so.
   const zones = ZONES[view.style.productType]
-  const ppe = protection.classification.category !== 'NOT_PPE'
+  const ppe = !['NOT_PPE', 'NOT_SAID'].includes(protection.classification.category)
   const extra: PaperBlock[] = [
     ...(zones ? [table(w.zones.title, [col(w.zones.zone, 140), col(w.zones.where, 400), col(w.zones.needs, 460)], zones.map((row) => [...row]), w.none), { kind: 'notes' as const, title: null, notes: [ZONES_PROPOSAL] }] : []),
     ...missingNotes(w, ppe && protection.classification.ppeClass === null ? [w.gaps.ce] : []),
@@ -770,7 +779,7 @@ function protectionOf(view: TechPackView, w: Words, language: TechPackLanguage):
         String(line.seq),
         refText(line.material, w),
         orDash(line.placement, w),
-        `${line.qty} ${line.uom}`,
+        withUnit(line.qty, line.uom, language),
         line.properties ? Object.entries(line.properties).map(([key, value]) => `${key}: ${String(value)}`).join(' · ') : w.no,
       ]),
       w.none,
@@ -856,12 +865,12 @@ export function techPackPaper(source: TechPackView, meta: PaperMeta): TechPackPa
   if (shown('COVER')) add('COVER', coverOf(view, meta, w, language))
   if (shown('SKETCHES')) add('SKETCHES', view.sketches && view.sketches.length > 0 ? [{ kind: 'pictures', pictures: designOrder(view.sketches).map((picture) => pictureOf(picture, view, w)), missing: w.pictureMissing }] : [{ kind: 'notes', title: null, notes: [w.noPictures] }])
   if (shown('ARTWORK')) add('ARTWORK', artworkOf(view, w))
-  if (shown('BOM')) add('BOM', bomOf(view, w))
+  if (shown('BOM')) add('BOM', bomOf(view, w, language))
   if (shown('COLOURWAYS')) add('COLOURWAYS', colourwaysOf(view, w))
   if (shown('SIZE_SPEC')) add('SIZE_SPEC', sizeSpecOf(view, w))
   if (shown('CONSTRUCTION')) add('CONSTRUCTION', constructionOf(view, w))
   if (shown('PROTECTION')) add('PROTECTION', protectionOf(view, w, language))
-  if (shown('LABELS')) add('LABELS', labelsOf(view, w))
+  if (shown('LABELS')) add('LABELS', labelsOf(view, w, language))
   if (shown('COMPLIANCE')) add('COMPLIANCE', complianceOf(view, w))
   if (shown('REVISION_LOG')) add('REVISION_LOG', revisionLogOf(view, meta, w, language))
 

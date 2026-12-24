@@ -198,7 +198,7 @@
       "title": "Nuovo badge per {name}",
       "body": "Stampalo ora (stampante per tessere o carta normale). Sostituisce il badge precedente, che smette subito di funzionare. Viene mostrato solo questa volta.",
       "qr": "Codice badge di {name}",
-      "stored": "Ho stampato il badge",
+      "stored": "Ho stampato o salvato il badge",
       "printHint": "La stampa usa il browser; il badge riporta il codice QR e il codice a gruppi, mai il PIN."
     },
     "pin": {
@@ -790,6 +790,18 @@
       "pinStep": "Dai un primo PIN",
       "pinHow": "Badge e PIN › Azzera PIN: un PIN temporaneo; l'operatore sceglie il proprio al primo accesso.",
       "next": "Apri Badge e PIN",
+      "makes": {
+        "worker": "Crea il badge",
+        "signer": "Crea badge e primo PIN"
+      },
+      "makesBody": {
+        "worker": "Stampa il badge e dallo a {name}. Lo scansiona su un tablet e sceglie un PIN suo, entro 14 giorni.",
+        "signer": "{name} firma con il PIN: servono il badge e un primo PIN. Ognuno si vede una volta sola. Al primo accesso ne sceglie uno suo."
+      },
+      "canSignIn": {
+        "chooses": "{name} può iniziare: scansiona il badge su un tablet e sceglie un PIN",
+        "told": "{name} ora può accedere al tablet"
+      },
       "languageOn": "{language}: attivo a {site}",
       "languageWaits": "{language}: si attiva a {site} con la lettera ai lavoratori in questa lingua",
       "languageLetter": "Apri la lettera…",

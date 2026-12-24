@@ -53,7 +53,7 @@ function PriceListsContainer() {
   const [dialog, setDialog] = useState<PriceListsViewModel['dialog']>(null)
   const [busy, setBusy] = useState(false)
   const [allLists, setAllLists] = useState<PriceListRow[]>([])
-  const [newList, setNewList] = useState<NewListModel | null>(params?.get('new') === '1' && can.manage ? { draft: emptyNewList(companyId ?? companies[0]?.id ?? ''), companies, lists: [], busy: false, problem: null } : null)
+  const [newList, setNewList] = useState<NewListModel | null>(params?.get('new') === '1' && can.manage ? { draft: emptyNewList(companyId ?? companies[0]?.id ?? '', params.get('kind')), companies, lists: [], busy: false, problem: null } : null)
   const filtersRef = useRef(filters)
   filtersRef.current = filters
 

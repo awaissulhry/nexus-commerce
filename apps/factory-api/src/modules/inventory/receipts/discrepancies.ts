@@ -23,6 +23,7 @@ import { command, type CommandCaller, type CommandTools, type CommandTx } from '
 import { activeReasonCodes, reasonWords, type ReasonFact } from '../../../platform/reasons/service'
 import { visibleReceipt } from './read'
 import { byId, ids, readItems, type Reader, type ReceiptRow } from './store'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * What was wrong with a delivery (B-W2a-31; SCM-118; design warehouse.receipts rec "Discrepancies", pop rc-disc-new),
@@ -197,7 +198,7 @@ async function planned(tx: CommandTx, receipt: ReceiptRow, body: DiscrepancyBody
     else if (uom !== null && uom !== undefined) {
       const item = (await readItems(tx, [line.itemId])).get(line.itemId)!
       const units = { baseUom: item.baseUom, purchaseUom: item.purchaseUom, purchaseFactor: item.purchaseFactor.toString(), consumptionUom: item.consumptionUom, consumptionFactor: item.consumptionFactor.toString() }
-      if (dimensionOf(uom) !== 'ITEM' && baseFactor(uom, units) === null) problems.push({ path: 'body/uom', message: `${item.code} is not counted in ${uom}: use its base unit ${item.baseUom} or a unit it converts.` })
+      if (dimensionOf(uom) !== 'ITEM' && baseFactor(uom, units) === null) problems.push({ path: 'body/uom', message: `${item.code} is not counted in ${unitShort(uom, 'en')}: use its base unit ${unitShort(item.baseUom, 'en')} or a unit it converts.` })
     }
   }
   // The receiver's words only (B-W2b-14: the code has its own column).

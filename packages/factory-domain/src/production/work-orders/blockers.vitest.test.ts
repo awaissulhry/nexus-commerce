@@ -55,7 +55,7 @@ describe('materialReadinessCheck', () => {
     const readiness = [word('item-lea', 'col-red', value)]
     const blocked = materialReadinessCheck(lines, readiness, null)
     expect(blocked.state).toBe('BLOCKED')
-    expect(blocked.problems).toEqual([{ path: 'materials/item-lea/col-red', message: 'LEA RED: 48 FT2 needed, 10 usable on hand and 0 promised to other released work orders, so 38 FT2 short.' }])
+    expect(blocked.problems).toEqual([{ path: 'materials/item-lea/col-red', message: 'LEA RED: 48 ft² needed, 10 usable on hand and 0 promised to other released work orders, so 38 ft² short.' }])
     expect(materialReadinessCheck(lines, readiness, { reason: 'Hides arrive Monday, cut Tuesday' }).state).toBe('OVERRIDDEN')
   })
 

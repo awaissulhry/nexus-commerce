@@ -125,6 +125,7 @@ import { CostSheets } from '../cost/versions/CostSheets'
 import { depthSlots } from './overview/slots'
 import { NEW_NS } from '../new/model'
 import { useStillOpen } from '../new/use-still-open'
+import { ProtectionAct } from '../../../../record-panels/protection/Protection'
 // B-W2b-283 (FU1:01): the markets the style is sold in, on the Overview.
 import { useStyleMarkets } from './overview/markets/use-style-markets'
 import { MarketsCard } from './overview/markets/view/MarketsCard'
@@ -973,7 +974,20 @@ function StyleRecordContainer({ styleId }: { styleId: string }) {
         actions={{
           // B-W2b-245
           versions: versions.actions,
-          release: releaseGate.actions,
+          // Nobody said yet if it protects its rider: answered in the window, and its check is read again.
+          release: {
+            ...releaseGate.actions,
+            protection: (
+              <ProtectionAct
+                styleId={styleId}
+                asked
+                onSaid={() => {
+                  reloadAll()
+                  releaseGate.actions.onRetry?.()
+                }}
+              />
+            ),
+          },
           // owr-s4-8
           asks: asks.actions,
           // owr-s4-14b

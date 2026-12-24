@@ -185,7 +185,7 @@ describe('a BOM built through the API (PRD-076, PRD-100)', () => {
         'companyA',
         'POST',
         '/product/styles',
-        { companyId: companyA, code: 'BOM-JKT-02', name: 'Jacket two (made up)', productType: 'JACKET', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] },
+        { companyId: companyA, code: 'BOM-JKT-02', name: 'Jacket two (made up)', productType: 'OTHER', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }, { code: 'RED', name: 'Red' }] },
         201,
       )
     ).style
@@ -245,7 +245,7 @@ describe('a BOM built through the API (PRD-076, PRD-100)', () => {
     expect(await issues({ itemId: companyBMaterial, qty: '1' })).toEqual([{ path: 'body/itemId', message: "This material belongs to another company than the style's." }])
     expect(await issues({ itemId: newId(), qty: '1' })).toEqual([{ path: 'body/itemId', message: 'No such material.' }])
     expect(await issues({ itemId: lining, uom: 'FT2', qty: '1', wastagePct: '61', itemColourId: liningGRY })).toEqual([
-      { path: 'body/uom', message: 'SEED-LIN-200 does not convert ft² to its base unit m: use M, CM, MM, ROLL.' },
+      { path: 'body/uom', message: 'SEED-LIN-200 does not convert ft² to its base unit m: use m, cm, mm, rolls.' },
       { path: 'body/wastagePct', message: 'Wastage is 0 to 60 %.' },
     ])
     expect(await issues({ itemId: leather, sizeDependent: true, sizes: [{ size: '56', qty: '50' }], colourDependent: true })).toEqual([{ path: 'body/sizes/56', message: "Size 56 is not in the style's range (50, 52, 54)." }])
