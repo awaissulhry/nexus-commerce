@@ -58,5 +58,7 @@ export function nextAfter(lists: ReadyLists, { id, href }: Kept): NextStep | nul
   const left = [...road, ...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))].filter((point) => point.state !== 'done')
   if (left.length === 0) return { kind: 'all', later: lists.aside.length }
   const next = left.find((point) => point.state === 'open' || point.state === 'waiting')
-  return next?.action ? { kind: 'point', id: next.id, href: next.action.href } : { kind: 'list' }
+  if (!next?.action) return { kind: 'list' }
+  // What is begun is not named like a new thing: the product is there, its certificate is what comes next.
+  return { kind: 'point', id: next.id, href: next.action.href, ...(ONE_MORE.includes(next.action.label) ? { press: next.action.label } : {}) }
 }

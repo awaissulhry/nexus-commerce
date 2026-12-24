@@ -46,6 +46,9 @@ describe('the next point', () => {
     expect(nextAfter(lists([point('price', 'done'), ...others], [], road(point('product', 'done'))), at('price'))).toEqual({ kind: 'point', id: 'firstOrder', href: '/o' })
     const jacket: Point = { ...point('product', 'open'), action: { label: 'certificate', href: '/cert' } }
     expect(nextAfter(lists(others, [], road(jacket)), at('product'))).toEqual({ kind: 'more', id: 'product', href: '/cert', press: 'certificate' })
+    // The order was taken first: what comes next is the certificate, not "a first product", which is there.
+    const ordered = road(jacket).map((each) => (each.id === 'firstOrder' ? point('firstOrder', 'done') : each))
+    expect(nextAfter(lists(others, [], ordered), at('firstOrder'))).toEqual({ kind: 'point', id: 'product', href: '/cert', press: 'certificate' })
     // Printed: what else a factory needs is next.
     expect(nextAfter(lists(others, [], road(point('product', 'done')).map((each) => ({ ...each, state: 'done' as const }))), at('print'))).toEqual({ kind: 'point', id: 'company', href: '/c' })
   })
@@ -68,6 +71,9 @@ describe('the next point', () => {
       renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['factory-setup']) }, createElement(NextLine, { done: 'product', next, listHref: '/w/A/admin' }))).replace(/<!-- -->/g, '')
     const en = draw('en', { kind: 'point', id: 'price', href: '/w/A/sales/price-lists?price=1' })
     for (const words of ['A first product: done', 'Next: A price', 'href="/w/A/sales/price-lists?price=1"', 'aria-label="Close this line"']) expect(en).toContain(words)
+    const certificate = draw('en', { kind: 'point', id: 'product', href: '/cert', press: 'certificate' })
+    expect(certificate).toContain('Add the certificate…')
+    expect(certificate).not.toContain('Next: ')
     expect(draw('it', { kind: 'list' })).toContain('href="/w/A/admin"')
     // On the phone it stands over the bottom bar.
     expect(readFileSync(new URL('./view/next.css', import.meta.url), 'utf8')).toMatch(/@media \(max-width: 719px\) \{\n {2}\.fw-ready-next \{ bottom: calc\(64px \+ env\(safe-area-inset-bottom\)/)
