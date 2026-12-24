@@ -1,3 +1,4 @@
+import type { AskedProduct } from '../../../../record-panels/protection/view/ManyProtection'
 import type { ReactNode } from 'react'
 import type { ProductRow, StyleRow } from '../api'
 import { storeUrl } from '../../../../record-panels/store'
@@ -85,6 +86,8 @@ export interface TypeChip {
   readonly id: string
   readonly name: string
   readonly productType: StyleRow['productType']
+  /** What its products are by the factory's own word (their protection); left out or null: nobody said. */
+  readonly says?: ProductRow['ppeCategory'] | null
 }
 /** The API's kinds: "A new product" offers them only while the factory has no product type of its own (a new factory). */
 export const KIND_CHIPS: readonly StyleRow['productType'][] = ['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER']
@@ -196,8 +199,10 @@ export function sizesWords(row: Pick<ProductRow, 'sizes' | 'mtmAllowed'> & { rea
   return row.mtmAllowed ? { key: 'list.mtm' } : { text: '—' }
 }
 
-/** Protection: "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
-export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass'>): ListWords | null {
+/** Protection: "Not said yet", "CE AA" (the class of a PPE product), "No class" (owr-s4-f11 W9: P prod.js:52), or none for a product that is not PPE. */
+export const waitsForWord = (words: ListWords): boolean => 'key' in words && (words.key === 'list.protection.noClass' || words.key === 'list.protection.notSaid')
+export function protectionWords(row: Pick<ProductRow, 'ppeCategory' | 'ppeClass' | 'protectionSaid'>): ListWords | null {
+  if (!row.protectionSaid) return { key: 'list.protection.notSaid' }
   if (row.ppeCategory === 'NOT_PPE') return null
   return row.ppeClass ? { key: 'list.protection.ce', params: { class: row.ppeClass } } : { key: 'list.protection.noClass' }
 }
@@ -305,6 +310,8 @@ export interface StylesListActions {
   /** "New from orders": fill this empty draft from a product like it. */
   onFill?: (id: string) => void
   onDismissNotice?: () => void
+  /** "Does it protect the rider?" for the ticked products nobody spoke about yet: the window with their names. */
+  onProtection?: (products: readonly AskedProduct[]) => void
   /** B-W2b-237: Set season on the selected styles (null clears it); the pop-up closing clears the outcome. */
   onSetSeason?: (ids: string[], season: string | null) => Promise<void>
   onSeasonClosed?: () => void

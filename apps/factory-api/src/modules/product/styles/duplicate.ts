@@ -5,6 +5,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_MANAGE, PRODUCT_BOM_VIEW } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_ROUTING_MANAGE, PRODUCT_ROUTING_VIEW } from '@nexus/factory-domain/product/routing/permissions'
+import { declaredNo, ridingWear } from '@nexus/factory-domain/product/styles/protection'
 import type { DuplicatedView, DuplicateOfferView, DuplicateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import {
   copiedFields,
@@ -252,7 +253,10 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   const scaleSizes = await readScaleSizes(tx, source.sizeScaleId)
   const range = copiedRange(fieldsOf(source), scaleSizes)
   const typed = { code: body.code, name: body.name, season: body.season, brandPartyId: body.brandPartyId }
-  const outcome = newStyle({ ...copiedFields(fieldsOf(source), typed, parts, range), ...(options.kind ? { productType: options.kind.productType } : {}) } as StyleInput, scaleSizes)
+  // The "no" of other goods is no declaration for riding clothing: a jacket made like a T-shirt is "not said yet". A copy of riding clothing keeps
+  // what was declared for its source.
+  const unsaid = options.kind !== undefined && !ridingWear(source.productType) && declaredNo(options.kind.productType, source.ppeCategory) !== null
+  const outcome = newStyle({ ...copiedFields(fieldsOf(source), typed, parts, range), ...(options.kind ? { productType: options.kind.productType } : {}), ...(unsaid ? { protectionSaid: false } : {}) } as StyleInput, scaleSizes)
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style
   // gh-s4 (ST-1, B-PR-10 on the writes): the copy's brand is one the person reaches (asked first: a brand out of reach stays unknown).

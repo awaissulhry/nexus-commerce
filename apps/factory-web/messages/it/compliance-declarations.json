@@ -232,6 +232,7 @@
     "article": "Reg. (UE) 2016/425 {point}"
   },
   "code": {
+    "NOT_SAID": "Nessuno ha ancora detto se questo prodotto protegge chi lo indossa: dillo prima sulla pagina del prodotto.",
     "NOT_PPE": "Il modello non è un DPI: non serve una dichiarazione.",
     "NO_REVISION": "Il modello non ha una versione da dichiarare.",
     "NO_MAKER": "Manca nome e indirizzo del fabbricante: imposta l'operatore economico (Regole e mercati) o l'indirizzo dell'azienda.",
@@ -403,6 +404,7 @@
     "pack": "Pacchetto di conformità"
   },
   "refusal": {
+    "NOT_SAID": "Nessuno ha ancora detto se questo prodotto protegge chi lo indossa: dillo prima sulla pagina del prodotto.",
     "NOT_PPE": "Il modello non è un DPI.",
     "NO_REVISION": "Il modello non ha una versione da dichiarare.",
     "NO_MAKER": "Manca nome e indirizzo del fabbricante.",
@@ -519,6 +521,7 @@
     "noDocuments": "Nessun documento firmato di questo modello è nel pacchetto."
   },
   "category": {
+    "NOT_SAID": "non ancora detto",
     "NOT_PPE": "non DPI",
     "CATEGORY_I": "categoria I",
     "CATEGORY_II": "categoria II",

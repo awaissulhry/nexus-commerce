@@ -191,6 +191,23 @@ export const W1_CERTIFICATE_REQUIREMENT: Omit<RequirementRow, 'id'> = Object.fre
   status: 'ACTIVE',
 }) as Omit<RequirementRow, 'id'>
 
+/**
+ * Whether a product protects its rider is said before work on it begins. Asked by itself, before the company's rows: none of them switches it
+ * off, limits it to some products or lets anybody pass it. Its check is the certificate's place in the gate (it answers "not said yet").
+ */
+export const PROTECTION_SAID_REQUIREMENT: RequirementRow = Object.freeze({
+  ...W1_CERTIFICATE_REQUIREMENT,
+  id: null,
+  code: 'PROTECTION-SAID',
+  name: 'Somebody said if the product protects its rider',
+  nameI18n: { it: 'Qualcuno ha detto se il prodotto protegge chi lo indossa', en: 'Somebody said if the product protects its rider' },
+  ppeCategories: [],
+  blocks: ['WORK_ORDER_RELEASE'],
+  lockedBlocks: ['WORK_ORDER_RELEASE'],
+  legalReference: 'Reg. (EU) 2016/425 art. 2, Annex I',
+  explanationI18n: { it: 'Da questa risposta dipende che cosa chiede la legge.', en: 'What the law asks follows from this answer.' },
+}) as RequirementRow
+
 /** A row computes certificate coverage: W1's certificate gate (the tenant's own row, or the built-in one). */
 export const isCertificateCoverage = (requirement: Pick<RequirementRow, 'kind' | 'checkKey'>): boolean => checkOf(requirement) === 'certificate.coverage'
 

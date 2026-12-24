@@ -68,7 +68,7 @@ const TYPES = new Set(['JACKET', 'TROUSERS', 'SUIT', 'GLOVES', 'VEST', 'OTHER'])
 export const typeKey = (type: string): string => (TYPES.has(type) ? `type.${type}` : 'type.OTHER')
 
 /** The PPE line of a style: category, then the standard and class when it has them. */
-export function ppeWords(ppe: StyleCard['ppe'], t: (key: string, params?: Readonly<Record<string, string | number>>) => string): string {
+export function ppeWords(ppe: NonNullable<StyleCard['ppe']>, t: (key: string, params?: Readonly<Record<string, string | number>>) => string): string {
   const head = t(ppeKey(ppe.category))
   const tail = [ppe.standard, ppe.class ? t('ppe.class', { class: ppe.class }) : null].filter(Boolean).join(' · ')
   return tail ? `${head} · ${tail}` : head

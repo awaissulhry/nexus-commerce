@@ -65,7 +65,8 @@ const identityOf = (style: StyleView, locale: 'it' | 'en' = 'it'): Identity => (
   brandPartyId: style.brand?.id ?? null,
   description: style.description ?? '',
   mtmAllowed: style.mtmAllowed,
-  ppe: { ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass },
+  // Nobody said yet if it protects: no answer is chosen for the person.
+  ppe: { ppeCategory: style.protectionSaid ? style.ppeCategory : null, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass },
   customs: customsDraftOf(style, locale),
 })
 
@@ -80,7 +81,7 @@ export function identityPatch(style: StyleView, draft: Identity): StylePatch {
   if (draft.brandPartyId !== (style.brand?.id ?? null)) patch.brandPartyId = draft.brandPartyId
   if (text(draft.description) !== style.description) patch.description = text(draft.description)
   if (draft.mtmAllowed !== style.mtmAllowed) patch.mtmAllowed = draft.mtmAllowed
-  if (draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass) {
+  if (draft.ppe.ppeCategory !== null && (!style.protectionSaid || draft.ppe.ppeCategory !== style.ppeCategory || draft.ppe.ppeStandard !== style.ppeStandard || draft.ppe.ppeClass !== style.ppeClass)) {
     patch.ppeCategory = draft.ppe.ppeCategory
     patch.ppeStandard = draft.ppe.ppeStandard
     patch.ppeClass = draft.ppe.ppeClass
@@ -253,7 +254,7 @@ function FactsSection({ style, model, actions, everyCustomer }: { style: StyleVi
   // never a guess — every reader, Sam too: the leathers read is product.styles.view), and no sentence over
   // the facts (the design has none; who may change them sees "Change").
   const main = materialOf(model)
-  const ppe = style.ppeCategory !== 'NOT_PPE'
+  const ppe = !style.protectionSaid || style.ppeCategory !== 'NOT_PPE'
   const revision = revisionWords({ releasedRevision: releasedOf(style.revisions)?.revision ?? null, draftRevision: draftOf(style.revisions)?.revision ?? null })
   const reading = model.leathers?.status === 'loading' && main === null
   return (
@@ -271,7 +272,7 @@ function FactsSection({ style, model, actions, everyCustomer }: { style: StyleVi
             { label: t('sheet.type'), value: say(sheetPartWords(typeWordOf({ productType: style.productType, typeName: style.typeName ?? null }))) },
             { label: t('sheet.family'), value: say(madeForOf(style)) },
             { label: t('overview.facts.materials'), value: main ?? (reading ? '…' : <span className="fw-st-hint">{t('overview.facts.notChosen')}</span>) },
-            ...(ppe ? [{ label: t('sheet.protection'), value: style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
+            ...(ppe ? [{ label: t('sheet.protection'), value: !style.protectionSaid ? <span className="fw-st-hint">{tp('ppe.short.NOT_SAID')}</span> : style.ppeClass ? t('overview.facts.ceClass', { class: style.ppeClass }) : <span className="fw-st-hint">{t('overview.facts.noClass')}</span> }] : []),
             { label: t('sheet.revisionLabel'), value: revision.length ? revision.map(say).join(' · ') : t('overview.answer.noRevision') },
           ]}
         />
@@ -592,7 +593,7 @@ function MoreFacts({ style }: { style: StyleView }) {
       columns={2}
       items={[
         { label: tp('identity.season'), value: style.season ?? '—' },
-        { label: tp('identity.ppe'), value: style.ppeCategory === 'NOT_PPE' ? tp('ppe.short.NOT_PPE') : [tp(`ppe.short.${style.ppeCategory}`), style.ppeStandard].filter(Boolean).join(' · ') },
+        { label: tp('identity.ppe'), value: !style.protectionSaid ? tp('ppe.short.NOT_SAID') : style.ppeCategory === 'NOT_PPE' ? tp('ppe.short.NOT_PPE') : [tp(`ppe.short.${style.ppeCategory}`), style.ppeStandard].filter(Boolean).join(' · ') },
         { label: tp('identity.tracking'), value: tp(`tracking.${style.tracking}`) },
         { label: tp('customs.hsCode'), value: hsCodeText(style.hsCode) },
         { label: tp('customs.origin'), value: style.originCountry ? (hydrated ? `${countryName(style.originCountry, locale)} (${style.originCountry})` : style.originCountry) : '—' },
@@ -692,7 +693,7 @@ function IdentityForm({ style, model, actions, onDone }: { style: StyleView; mod
         </Field>
       </div>
       <PpeFields value={draft.ppe} productType={draft.productType} onChange={(ppe) => set('ppe', ppe)} />
-      {style.ppeCategory === 'NOT_PPE' && draft.ppe.ppeCategory !== 'NOT_PPE' ? <p className="fw-st-hint">{t('ppe.becomes')}</p> : null}
+      {style.ppeCategory === 'NOT_PPE' && draft.ppe.ppeCategory !== null && draft.ppe.ppeCategory !== 'NOT_PPE' ? <p className="fw-st-hint">{t('ppe.becomes')}</p> : null}
       <KeyValue dense labelCase="sentence" items={[{ label: t('identity.tracking'), value: t(`tracking.${draft.ppe.ppeCategory === 'NOT_PPE' ? 'NONE' : 'LOT'}`) }]} />
       <div className="fw-st-stack">
         <h3 className="fw-st-h3">{t('customs.title')}</h3>

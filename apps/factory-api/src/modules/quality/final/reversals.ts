@@ -3,6 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { RegisterKind } from '@nexus/factory-domain/compliance/register/rules'
 import { QUALITY_GARMENTS_REVERSE, QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
 import { reasonProblem } from '@nexus/factory-domain/quality/final/rules'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { REVERSAL_REASON_WORDS, reversalImpact, reversalProblems, type ReversalReason, type SerialsTo } from '@nexus/factory-domain/quality/release/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { openRegisterEntryFor } from '../../compliance/register/hook'
@@ -49,8 +50,8 @@ const REGISTER_KIND: Readonly<Record<ReversalReason, RegisterKind>> = Object.fre
 })
 
 async function registerEntryFor(tools: CommandTools, input: { header: LabelHeader; reversalId: string; body: ReverseBody; cell: string; shipped: number; shipmentIds: readonly string[]; serials: readonly string[] }) {
-  const style = await tools.tx.style.findUnique({ where: { id: input.header.styleId }, select: { ppeCategory: true } })
-  if (!style || style.ppeCategory === 'NOT_PPE') return { opened: false, entryId: null, reference: null, shippedGoods: null, words: 'The style is not PPE: no PPE register entry.' }
+  const style = await tools.tx.style.findUnique({ where: { id: input.header.styleId }, select: { ppeCategory: true, protectionSaid: true } })
+  if (!style || !protects(style)) return { opened: false, entryId: null, reference: null, shippedGoods: null, words: 'The style is not PPE: no PPE register entry.' }
   const left = input.shipped > 0 ? ` ${input.shipped} garment(s) of the cell left on shipments earlier: they cannot be pulled back here.` : ''
   try {
     const entry = await openRegisterEntryFor(tools, {

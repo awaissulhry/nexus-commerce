@@ -82,7 +82,7 @@ let source: Json = {}
 /** The empty draft an order's Confirm makes for one customer. */
 async function draftOf(party: string, name: string): Promise<string> {
   const id = newId()
-  const columns = '"tenantId", "companyId", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "productTypeProfileId"'
+  const columns = '"tenantId", "companyId", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", "productTypeProfileId"'
   await replica(`INSERT INTO "Style" (id, code, name, status, "brandPartyId", "createdAt", "updatedAt", ${columns}) SELECT $1, $2, $3, 'DRAFT', $4, now(), now(), ${columns} FROM "Style" WHERE id = $5`, [id, `ORD-${run}-${++keys}`.toUpperCase(), name, party, jacket])
   await replica(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 1, 'DRAFT', now(), now())`, [newId(), A.tenant, id])
   return id
@@ -182,6 +182,23 @@ describe('like one we make', () => {
     await admin(`UPDATE "RouteTemplate" SET status = 'CLOSED' WHERE id = $1`, [template])
     expect((await ok('manager', 'GET', `/product/types/${type.id}`)).type.route).toEqual({ own: { id: template, name: 'Made-up vests' }, inUse: null })
     expect((await call('manager', 'POST', '/product/types', { code: 'TEST-VEST-2', name: 'Another', productType: 'VEST', routeTemplateId: template })).statusCode).toBe(400)
+  })
+
+  it('a jacket made like a T-shirt does not take its "no": nobody said yet if it protects, and it stays a draft until somebody does', async () => {
+    const { type } = await ok('manager', 'POST', '/product/types', { code: 'TEST-VEST-ASK', name: 'Made-up vests two', productType: 'VEST' }, 201)
+    const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
+    const make = async (source: string, name: string) => {
+      await replica(`UPDATE "Style" SET "productType" = $2::"ProductType", "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket, source])
+      const answer = await ok('manager', 'POST', URL_NEW, like(name, { parts: ['COLOURS', 'ROUTING'], kindId: type.id }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
+      const [row] = await admin<{ category: string; said: boolean }>('SELECT "ppeCategory"::text AS category, "protectionSaid" AS said FROM "Style" WHERE id = $1', [answer.product.id])
+      return { answer, row }
+    }
+    const goods = await make('OTHER', 'A vest like a T-shirt')
+    expect(goods.row).toEqual({ category: 'CATEGORY_II', said: false })
+    expect(goods.answer.released).toBe(false)
+    expect(((await ok('manager', 'GET', `${URL_NEW}/${goods.answer.product.id}/open`)).things as Json[])[0]).toMatchObject({ code: 'PROTECTION', stops: 'LAW', mine: true })
+    // Like another vest of which somebody declared it: the copy keeps that.
+    expect((await make('VEST', 'A vest like a vest')).row).toEqual({ category: 'NOT_PPE', said: true })
   })
 
   it('without a colour there is nothing to make: it stays a draft, and says why', async () => {

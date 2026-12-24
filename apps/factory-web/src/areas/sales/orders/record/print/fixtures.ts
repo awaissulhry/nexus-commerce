@@ -83,6 +83,7 @@ const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'W
 const LATER = { code: 'SIZES_TO_FOLLOW', class: 'WARN' as const, workOrderNumber: null, words: '', params: { line: 1, count: 2 } }
 const DRAFT = { code: 'REVISION_DRAFT', class: 'WARN' as const, workOrderNumber: null, product: { id: 'st-1', code: 'DEMO-SUIT-01' }, words: '' }
 const GATE = { code: 'CERTIFICATE', class: 'LAW' as const, workOrderNumber: null, product: { id: 'st-1', code: 'DEMO-SUIT-01' }, words: '' }
+const NOT_SAID = { code: 'PROTECTION_NOT_SAID', class: 'LAW' as const, workOrderNumber: null, product: { id: 'st-1', code: 'DEMO-TEE-01' }, words: '', said: { en: 'Nobody said yet if T-shirt Demo protects the rider.', it: 'Nessuno ha ancora detto se T-shirt Demo protegge chi lo indossa.' } }
 const SHORT: NonNullable<PrintStartViewModel['materials']> = {
   orderId: 'so-1',
   planned: true,
@@ -120,6 +121,7 @@ export const designScreen = defineDesignScreen<PrintStartViewModel>({
     { id: 'warn', label: 'A material is missing: by name, one tick', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: SHORT }), note: 'The act waits for the tick.' },
     { id: 'waits', label: 'A material is here and waits for its check: Quality solves it', model: model({ ...PREVIEW, problems: [MATERIAL], needsMaterialReason: true }, NO_ANSWERS, { materials: WAITS, doors: { lots: true, inspections: true } }), note: 'The act waits for the tick.' },
     { id: 'left-out', label: 'A piece does not start; the product is not finished', model: model({ ...PREVIEW, problems: [LATER, DRAFT, GATE], refused: true }), note: 'In red, before the press; each with who solves it.' },
+    { id: 'not-said', label: 'Nobody said yet if a product protects its rider', model: model({ ...PREVIEW, problems: [NOT_SAID], refused: true }), note: 'Two answers in the line (the page draws them); after one press the check is read again.' },
     { id: 'refused', label: 'Refused: must be fixed first', model: model({ ...PREVIEW, problems: [CREDIT, MATERIAL], refused: true }), note: 'Must be fixed first · Warnings, in words.' },
     { id: 'at-cutting', label: 'Basket cards print at cutting on this site', model: model({ ...PREVIEW, basketsAtPrint: false, baskets: { count: 0, lines: [] } }) },
     // owr-s3-23 (look S2 round 7, P-7): work released before and never printed — no page, no basket to make.

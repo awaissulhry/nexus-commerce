@@ -189,8 +189,8 @@ beforeAll(async () => {
   }
   const style = (id: string, tenantId: string, companyId: string, code: string, scaleId: string) =>
     admin(
-      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "mtmAllowed")
-       VALUES ($1, $2, $3, $4, $4, 'JACKET', $5, '{48,50,52}', '50', 'CATEGORY_II', 'EN 17092-4:2020', 'A', true)`,
+      `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", "mtmAllowed")
+       VALUES ($1, $2, $3, $4, $4, 'JACKET', $5, '{48,50,52}', '50', 'CATEGORY_II', true, 'EN 17092-4:2020', 'A', true)`,
       [id, tenantId, companyId, code, scaleId],
     )
   await style(styleA, tenantA, companyA, 'TEST-JKT', scaleA)
@@ -538,8 +538,8 @@ describe("the audit wall: a record's history and timeline", () => {
     await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'BRAND-2', 'ORGANISATION', 'Altro Marchio Inventato S.r.l.', '{CUSTOMER,BRAND}')`, [brandB, tenantA])
     // Brand A's private-label jacket with a colourway, a variant, a draft revision and one BOM line (the protector).
     await admin(
-      `INSERT INTO "Style" (id, "tenantId", "companyId", "brandPartyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "mtmAllowed")
-       VALUES ($1, $2, $3, $4, 'TEST-JKT-BRAND', 'TEST-JKT-BRAND', 'JACKET', $5, '{48,50,52}', '50', 'CATEGORY_II', 'EN 17092-4:2020', 'A', true)`,
+      `INSERT INTO "Style" (id, "tenantId", "companyId", "brandPartyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", "mtmAllowed")
+       VALUES ($1, $2, $3, $4, 'TEST-JKT-BRAND', 'TEST-JKT-BRAND', 'JACKET', $5, '{48,50,52}', '50', 'CATEGORY_II', true, 'EN 17092-4:2020', 'A', true)`,
       [brandStyle, tenantA, companyA, brandA, scaleA],
     )
     await admin(`INSERT INTO "Colourway" (id, "tenantId", "styleId", code, name) VALUES ($1, $2, $3, 'BLK', 'BLK')`, [brandColourway, tenantA, brandStyle])

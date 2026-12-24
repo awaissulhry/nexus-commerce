@@ -79,6 +79,8 @@ export interface PublicDocFacts {
     readonly name: string
     readonly names: Readonly<Record<string, string>>
     readonly category: PpeCategory
+    /** False: nobody said yet if it protects its rider: the page says nothing about it. */
+    readonly protectionSaid?: boolean | undefined
     readonly standard: string | null
     readonly ppeClass: string | null
     /** Made for a brand (private label): the brand is the legal maker. */
@@ -159,8 +161,9 @@ export function filesFor(documents: readonly DocOnFile[], kind: DocumentKind, re
 export function publicDocPage(facts: PublicDocFacts, sender: PublicDocPage['sender'], contact: PublicDocPage['contact'], n = 0, others: PublicDocPage['others'] = []): PublicDocPage {
   const code = readPublicDocCode(facts.code)
   if (code === null) throw new RangeError(`not a public DoC code: ${facts.code}`)
-  const isPpe = facts.style.category !== 'NOT_PPE'
-  const certificateRequired = CERTIFIED_CATEGORIES.includes(facts.style.category)
+  const said = facts.style.protectionSaid !== false
+  const isPpe = said && facts.style.category !== 'NOT_PPE'
+  const certificateRequired = isPpe && CERTIFIED_CATEGORIES.includes(facts.style.category)
   const revision = facts.kind === 'BATCH' ? (facts.batch?.revision ?? null) : currentRevisionOf(facts.revisions, facts.documents)
   const revisionFacts = revision === null ? null : (facts.revisions.find((entry) => entry.revision === revision) ?? null)
   const label = facts.kind === 'BATCH' ? (facts.batch?.label ?? revisionFacts?.label ?? null) : (revisionFacts?.label ?? null)
@@ -175,7 +178,7 @@ export function publicDocPage(facts: PublicDocFacts, sender: PublicDocPage['send
     isPpe && revision !== null && declarations.length > 0
       ? { revision, ...standingOf(revision, facts.revisions, facts.documents), batches: facts.batches.get(revision) ?? null, files: declarations }
       : null
-  const missing = declaration ? null : isPpe ? 'NOT_PUBLISHED' : 'NOT_PPE'
+  const missing = declaration ? null : isPpe || !said ? 'NOT_PUBLISHED' : 'NOT_PPE'
 
   // The certificate: the one the declaration cites (its first language that cites one), else a covering one, on the day.
   const day = facts.kind === 'BATCH' && facts.batch ? businessDate(facts.batch.releasedAt) : facts.today
@@ -219,7 +222,7 @@ export function publicDocPage(facts: PublicDocFacts, sender: PublicDocPage['send
       maker: makerName && makerAddress ? { name: makerName, address: makerAddress, role: facts.style.privateLabel ? 'BRAND' : 'COMPANY' } : null,
       importer: label?.importerName && label.importerAddress ? { name: label.importerName, address: label.importerAddress } : null,
     },
-    ppe: { category: facts.style.category, standard: facts.style.standard, ppeClass: facts.style.ppeClass, certificateRequired },
+    ppe: said ? { category: facts.style.category, standard: facts.style.standard, ppeClass: facts.style.ppeClass, certificateRequired } : null,
     declaration,
     missing,
     certificate: chosen

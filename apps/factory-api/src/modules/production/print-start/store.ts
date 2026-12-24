@@ -302,7 +302,8 @@ export async function certificatesLater(db: Parameters<typeof certificatesMissin
   if (left.length === 0) return []
   const { shipTo } = await db.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { shipTo: true } })
   const missing = await certificatesMissing(db, { id: order.id, companyId: order.companyId, destination: countryOf(shipTo as Parameters<typeof countryOf>[0]) }, left.map((line) => ({ styleId: line.styleId, colourwayId: line.colourwayId, sizes: [] })), now)
-  return missing.map(({ style }) => { const said = certificateLaterWords(style.name); return { code: 'CERTIFICATE_LATER' as const, workOrderNumber: null, product: { id: style.id, code: style.code }, words: said.en, said } })
+  // Nobody said yet if it protects its rider: asked when its sizes are there and its pieces print.
+  return missing.filter((row) => !row.notSaid).map(({ style }) => { const said = certificateLaterWords(style.name); return { code: 'CERTIFICATE_LATER' as const, workOrderNumber: null, product: { id: style.id, code: style.code }, words: said.en, said } })
 }
 
 /**

@@ -1,3 +1,4 @@
+import { protects } from '../../product/styles/rules'
 import type { Issue } from '../../core/errors'
 import { toUtcIso } from '../../core/time'
 
@@ -415,7 +416,7 @@ export const NO_INBOUND_DDT_WORDS = "No customer DDT: goods sent in for repair t
 // ---- the garment --------------------------------------------------------------------------------------------------------
 
 /** A protective garment needs the check: its style is PPE, or its style is not known (treated as one, to be safe). */
-export const safetyRequiredFor = (style: { readonly ppeCategory: string } | null): boolean => style === null || style.ppeCategory !== 'NOT_PPE'
+export const safetyRequiredFor = (style: { readonly ppeCategory: string; readonly protectionSaid: boolean } | null): boolean => style === null || protects(style)
 
 export const UNKNOWN_STYLE_WORDS = "The garment's style is not known: it is treated as a protective garment, so it goes back only after a passed safety check (name the style or read its serial to change that)."
 

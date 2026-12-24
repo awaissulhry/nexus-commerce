@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Factory, FileText, Flag, Image as ImageIcon, Layers, PackagePlus, Palette, Rocket, Route as RouteIcon, Ruler, ShieldCheck, Shirt, Tag as TagIcon, Timer, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Button, Tag, type TagTone } from '@nexus/ui/primitives'
@@ -22,9 +23,11 @@ export interface StillOpenActions {
   readonly onColour: () => void
   /** LABEL: the window that makes the standard label in one press. */
   readonly onLabel: () => void
+  /** PROTECTION: the question's two answers, drawn in its line. */
+  readonly protection?: ReactNode
 }
 
-const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
+const ICON: Readonly<Record<OpenRow['code'], LucideIcon>> = { PROTECTION: ShieldCheck, SIZES: Ruler, COLOURWAY: Palette, CLASS: ShieldCheck, LEATHER: Layers, CHECK: TriangleAlert, CERTIFICATE: ShieldCheck, RELEASE: Rocket, LABEL: TagIcon, PICTURE: ImageIcon, PRICE: FileText, MATERIALS: Layers, AMOUNTS: Ruler, COLOUR: Palette, ROUTE: RouteIcon, MINUTES: Timer }
 const STOPS_TONE: Readonly<Record<OpenRow['stops'], TagTone>> = { NOTHING: 'success', ASKS: 'warning', RELEASE: 'warning', LAW: 'danger' }
 
 /**
@@ -75,7 +78,9 @@ function Row({ row, asking, href, actions }: { readonly row: OpenRow; readonly a
         <span className="fw-np-sub">{row.code === 'CHECK' ? row.words : t(`open.line.${row.code}`)}</span>
       </span>
       <Tag tone={STOPS_TONE[row.stops]}>{t(`open.stops.${row.stops}`)}</Tag>
-      {row.mine ? (
+      {row.code === 'PROTECTION' && row.mine ? (
+        actions.protection
+      ) : row.mine ? (
         row.code === 'RELEASE' || row.code === 'COLOURWAY' || row.code === 'LABEL' ? (
           <Button size="sm" onClick={row.code === 'RELEASE' ? actions.onRelease : row.code === 'LABEL' ? actions.onLabel : actions.onColour}>{t(`open.act.${row.code}`)}</Button>
         ) : href ? (

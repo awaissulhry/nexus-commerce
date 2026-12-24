@@ -100,7 +100,7 @@ async function newStyle(code: string, name: string, brandPartyId: string | null)
     {
       code,
       name,
-      productType: 'JACKET',
+      productType: 'OTHER',
       season: 'FW27',
       ...(brandPartyId ? { brandPartyId } : {}),
       sizeScaleId: id('product:size-scale:EU-JKT'),

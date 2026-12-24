@@ -79,6 +79,7 @@ export function ReleaseGateDialog({
   }
   const title = widen ? tv('widen.title', { revision: revision?.revision ?? 0 }) : t('release.title', { revision: revision?.revision ?? 0 })
   const gate = model.gate.status === 'ready' ? model.gate.value : null
+  const asksProtection = (code: string): boolean => code === 'ATTRIBUTES' && actions?.protection !== undefined && gate !== null && gate.blockers.some((blocker) => blocker.code === 'PROTECTION_NOT_SAID')
 
   return (
     <Modal
@@ -136,8 +137,10 @@ export function ReleaseGateDialog({
                         {item.more > 0 && <li className="fw-st-hint">{tv('gateCheck.more', { count: item.more })}</li>}
                       </ul>
                     )}
+                    {/* Nobody said yet if it protects its rider: answered here, and the check is read again. */}
+                    {asksProtection(item.code) ? actions?.protection : null}
                   </span>
-                  {item.fix ? (
+                  {item.fix && !asksProtection(item.code) ? (
                     <Link className="fw-st-link" href={item.fix} onClick={close}>
                       {t('check.fix')}
                     </Link>

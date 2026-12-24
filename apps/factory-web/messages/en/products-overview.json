@@ -190,6 +190,8 @@
   },
   "compliance": {
     "answer": {
+      "notSaid": "Nobody said yet if this product protects the rider.",
+      "answerIt": "Answer it",
       "notPpe": "No protection class. This product is not protective clothing.",
       "class": "CE class {class}. The label goes on each piece.",
       "level": "CE level {level}. The label goes on each piece.",

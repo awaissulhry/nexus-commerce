@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ApiClient } from '../../../../lib/api/client'
 import { releaseRevision, type BomView } from '../api'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -29,6 +29,8 @@ export interface ReleaseActions {
   onWiden?: () => Promise<boolean>
   onRetry?: () => void
   onClose?: () => void
+  /** The two answers to "does it protect the rider?", drawn beside the stop. */
+  protection?: ReactNode
 }
 
 /** The preview waits this long after the last tick before it asks (a run of ticks is one read). */

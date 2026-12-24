@@ -46,13 +46,15 @@ export function certificateFor(cited: CertificateFacts | null, covering: readonl
   return valid ?? cited ?? null
 }
 
-export const RECEIVED_STATES = ['COMPLETE', 'INCOMPLETE', 'NOT_REQUIRED'] as const
+/** NOTHING: nobody of ours said yet if it protects its rider, so the page says nothing about it. */
+export const RECEIVED_STATES = ['COMPLETE', 'INCOMPLETE', 'NOT_REQUIRED', 'NOTHING'] as const
 export type ReceivedState = (typeof RECEIVED_STATES)[number]
 
 export const RECEIVED_WORDS: Readonly<Record<ReceivedState, Words>> = Object.freeze({
   COMPLETE: { it: 'Dichiarazione e nota informativa condivise; certificato valido alla data di spedizione', en: 'Declaration and user information shared; certificate valid on the shipping date' },
   INCOMPLETE: { it: 'Manca un documento: chiedicelo', en: 'A document is missing: ask us for it' },
   NOT_REQUIRED: { it: 'Non è un DPI: nessuna dichiarazione richiesta', en: 'Not personal protective equipment: no declaration needed' },
+  NOTHING: { it: '', en: '' },
 })
 
 /**
@@ -60,12 +62,14 @@ export const RECEIVED_WORDS: Readonly<Record<ReceivedState, Words>> = Object.fre
  * and III (a notified body's certificate), a certificate was valid on the shipping day; category I is self-certified.
  */
 export function receivedStateOf(input: {
-  readonly ppe: boolean
+  /** Null: nobody said yet. */
+  readonly ppe: boolean | null
   readonly certificateRequired: boolean
   readonly declaration: boolean
   readonly userInformation: boolean
   readonly certificateValid: boolean
 }): ReceivedState {
+  if (input.ppe === null) return 'NOTHING'
   if (!input.ppe) return 'NOT_REQUIRED'
   return input.declaration && input.userInformation && (!input.certificateRequired || input.certificateValid) ? 'COMPLETE' : 'INCOMPLETE'
 }

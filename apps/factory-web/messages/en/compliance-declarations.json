@@ -232,6 +232,7 @@
     "article": "Reg. (EU) 2016/425 {point}"
   },
   "code": {
+    "NOT_SAID": "Nobody said yet if this product protects its rider: say it on the product’s page first.",
     "NOT_PPE": "The style is not PPE: it needs no declaration.",
     "NO_REVISION": "The style has no version to declare.",
     "NO_MAKER": "No manufacturer's name and address: set the economic operator (Rules & markets) or the company's address.",
@@ -403,6 +404,7 @@
     "pack": "Compliance pack"
   },
   "refusal": {
+    "NOT_SAID": "Nobody said yet if this product protects its rider: say it on the product’s page first.",
     "NOT_PPE": "The style is not PPE.",
     "NO_REVISION": "The style has no version to declare.",
     "NO_MAKER": "No manufacturer's name and address.",
@@ -519,6 +521,7 @@
     "noDocuments": "No signed document of this style is in the pack."
   },
   "category": {
+    "NOT_SAID": "not said yet",
     "NOT_PPE": "not PPE",
     "CATEGORY_I": "category I",
     "CATEGORY_II": "category II",

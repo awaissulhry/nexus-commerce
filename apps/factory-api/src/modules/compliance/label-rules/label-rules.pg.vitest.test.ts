@@ -123,8 +123,8 @@ beforeAll(async () => {
   const neverSes = sesMailAdapter({ clientFor: () => { throw new Error('This test sends no mail.') } })
   useEmail(createEmailRuntime({ gateway: {} as Gateway, fake: new FakeSes(), webOrigin: 'http://localhost:3700', ses: neverSes }))
 
-  const style = `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", status)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY['52'], '52', $8, $9, $10, 'DRAFT')`
+  const style = `INSERT INTO "Style" (id, "tenantId", "companyId", code, name, "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", status)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, ARRAY['52'], '52', $8, true, $9, $10, 'DRAFT')`
   await admin(style, [casual, tenant, companyA, 'TEST-CAS-01', 'Test casual jacket', 'JACKET', scale, 'NOT_PPE', null, null])
   await admin(style, [gloves, tenant, companyA, 'TEST-GLV-01', 'Test rider gloves', 'GLOVES', scale, 'CATEGORY_II', 'EN 13594:2015', '2KP'])
   await admin(style, [vest, tenant, companyA, 'TEST-VST-01', 'Test airbag vest', 'VEST', scale, 'CATEGORY_III', 'EN 1621-4:2013', null])
