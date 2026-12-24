@@ -53,6 +53,9 @@ export function lowBidWatchMode(env: string | undefined = process.env.NEXUS_ADS_
   return v === 'off' || v === 'act' ? v : 'tell'
 }
 
+/** Why a step waits while the switch says `tell`, in a person's words. */
+const ONLY_TELLS = 'the watch only tells: it may not act yet'
+
 const MINUTE = 60_000
 /** A stop, or a lift, younger than this is still on its way, or set by a check that flaps; it is left to its owner. */
 const SETTLE_MS = 15 * MINUTE
@@ -154,7 +157,7 @@ class Run {
     }
     /** Counted, not written: why it waits, or what refuses every bid. */
     const count = async (why: string) => { const bids = await s.count(out); say(bids || out.failed, 0, bids || this.guard ? (bids || out.failed ? why : undefined) : refusedWords(out)) }
-    if (!this.guard) return count('the watch only tells (NEXUS_ADS_LOW_BID_WATCH)')
+    if (!this.guard) return count(ONLY_TELLS)
     const permit = this.guard.permit({ market: s.market })
     const held = nothingHeld()
     const spread = this.spread!
@@ -286,7 +289,7 @@ export async function runLowBidWatch(opts: { now?: Date; mode?: LowBidWatchMode 
       if (gone && next) {
         // Another stop was kept beside it: that one holds the campaign now, and its owner lifts it. No bid moves.
         const done = !!guard && (await handMarkToStopHold(c.id, LOW_BID_WATCH_ACTOR))
-        out.findings.push({ campaignId: c.id, name: c.name, outcome: 'mark-repaired', why: `${gone}, but ${next.map((by) => floorOwnerWords(by)).join(' and ')} stopped the campaign too: the stop is theirs now`, bids: 0, writes: 0, ...(done ? {} : { waits: 'the watch only tells (NEXUS_ADS_LOW_BID_WATCH)' }) })
+        out.findings.push({ campaignId: c.id, name: c.name, outcome: 'mark-repaired', why: `${gone}, but ${next.map((by) => floorOwnerWords(by)).join(' and ')} stopped the campaign too: the stop is theirs now`, bids: 0, writes: 0, ...(done ? {} : { waits: ONLY_TELLS }) })
         return
       }
       if (gone) {
@@ -457,7 +460,7 @@ async function unmarkedHolds(run: Run): Promise<void> {
     if (owned.has(c.id)) continue
     const why = `${holds.filter((h) => h.campaignId === c.id).map((h) => floorOwnerWords(h.by)).join(' and ')} stopped the campaign beside another stop, and it lost its mark when that one ended`
     const done = !!run.guard && (await handMarkToStopHold(c.id, LOW_BID_WATCH_ACTOR))
-    run.findings.push({ campaignId: c.id, name: c.name, outcome: 'mark-repaired', why, bids: 0, writes: 0, ...(done ? {} : { waits: 'the watch only tells (NEXUS_ADS_LOW_BID_WATCH)' }) })
+    run.findings.push({ campaignId: c.id, name: c.name, outcome: 'mark-repaired', why, bids: 0, writes: 0, ...(done ? {} : { waits: ONLY_TELLS }) })
   }
 }
 
@@ -498,7 +501,7 @@ async function lowWithoutStop(run: Run): Promise<void> {
       if (whole) {
         if (!olderThan(whole.at, SETTLE_MS, run.now)) return
         const done = !!run.guard && (await markStopAgain(campaignId, { by: whole.actor, floorCents: whole.cents, since: whole.at }))
-        run.findings.push({ campaignId, name: c.name, outcome: 'mark-repaired', bids: whole.bids, writes: 0, why: `${floorOwnerWords(whole.actor)} lowered the campaign's bids together ${sinceWords(whole.at)}, and the campaign does not say that it is stopped`, ...(done ? {} : { waits: run.guard ? 'the campaign changed meanwhile' : 'the watch only tells (NEXUS_ADS_LOW_BID_WATCH)' }) })
+        run.findings.push({ campaignId, name: c.name, outcome: 'mark-repaired', bids: whole.bids, writes: 0, why: `${floorOwnerWords(whole.actor)} lowered the campaign's bids together ${sinceWords(whole.at)}, and the campaign does not say that it is stopped`, ...(done ? {} : { waits: run.guard ? 'the campaign changed meanwhile' : ONLY_TELLS }) })
         return
       }
       await aloneOrTold(run, c, rows, lowered)
