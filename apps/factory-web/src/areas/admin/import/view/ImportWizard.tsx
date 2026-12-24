@@ -97,7 +97,9 @@ interface WizardParts {
 
 /** The wizard in a centred dialog (full sheet on a phone); the cancel confirm in its own small one. */
 /** What an import settles by itself, in our words (ShapedSheet `notes`). */
-const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE', 'SIZE_LISTS']
+const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE', 'SIZE_LISTS', 'REFUSED']
+
+const namesOf = (note: { readonly count: number; readonly names?: readonly string[] | undefined }): string => `${(note.names ?? []).join(' · ')}${note.count > (note.names ?? []).length ? ' …' : ''}`
 
 /** The file is another program's: nothing is asked about it, and a ZIP of it is read too. */
 const asItComes = (importers: readonly Importer[], key: string): boolean => importers.find((importer) => importer.key === key)?.zip === true
@@ -485,14 +487,14 @@ function Checked({
         <Banner tone="info" title={t('imp.notes.title')}>
           <ul className="fw-adm-list">
             {layout.notes.filter((note) => NOTES.includes(note.code)).map((note) => (
-              <li key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: (note.names ?? []).join(' · ') })}</li>
+              <li key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: namesOf(note) })}</li>
             ))}
           </ul>
-          {phaseOf(job) === 'planned' && <p>{t('imp.notes.stay')}</p>}
+          {phaseOf(job) === 'planned' && layout.notes.some((note) => note.code === 'SIZE_LISTS') && <p>{t('imp.notes.stay')}</p>}
         </Banner>
       )}
       {/* Another program's file: which column is which was no question, and is none now. */}
-      {layout && !layout.notes && (
+      {layout && !layout.notes?.some((note) => note.code === 'PRODUCTS') && (
         <section className="fw-adm-imp-section" aria-label={t('imp.checked.columns')}>
           <h3 className="fw-adm-imp-h3">{t('imp.checked.columns')}</h3>
           <p className="fw-adm-hint">{t('imp.checked.columnsRead', { count: layout.columns.length, sheet: layout.sheet ?? layout.format.toUpperCase() })}</p>
@@ -671,9 +673,14 @@ function PlanFailed({ job }: { job: ImportJob }) {
 function Result({ job, model, duplicates }: { job: ImportJob; model: WizardModel; duplicates?: ReactNode }) {
   const t = useT('admin-import')
   const skipped = model.skipped.items ?? []
+  // The shop's file counts products: rows say nothing to who brought them.
+  const noted = (code: string) => layoutOf(job)?.notes?.find((note) => note.code === code)
+  const [all, out] = [noted('PRODUCTS'), noted('REFUSED')]
   return (
     <div className="fw-adm-modal-body">
-      <Banner tone={job.skippedCount > 0 ? 'warning' : 'success'} title={t('imp.result.title', { count: job.appliedCount })} />
+      <Banner tone={job.skippedCount > 0 || out ? 'warning' : 'success'} title={all && job.skippedCount === 0 ? t('imp.result.products', { count: all.count - (out?.count ?? 0) }) : t('imp.result.title', { count: job.appliedCount })}>
+        {out && <p>{t('imp.notes.REFUSED', { count: out.count, names: namesOf(out) })}</p>}
+      </Banner>
       <KeyValue
         columns={3}
         phoneColumns={2}

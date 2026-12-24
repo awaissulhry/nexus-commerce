@@ -206,7 +206,9 @@
       "skippedRows": "Skipped rows",
       "rowN": "Row {row}",
       "changedSince": "Changed since the check.",
-      "needsOverride": "Needs a reason: not imported."
+      "needsOverride": "Needs a reason: not imported.",
+      "products_one": "1 product is in",
+      "products_other": "{count} products are in"
     },
     "problem": {
       "importer": "Choose what the sheet holds.",
@@ -517,7 +519,9 @@
       "ONE_SIZE_other": "{count} products have no size in the shop. They get “One size”.",
       "SIZE_LISTS_one": "It also makes 1 list of sizes that you do not have yet: {names}.",
       "SIZE_LISTS_other": "It also makes {count} lists of sizes that you do not have yet: {names}.",
-      "stay": "Products and lists of sizes stay. What you do not want you can put in the archive."
+      "stay": "Products and lists of sizes stay. What you do not want you can put in the archive.",
+      "REFUSED_one": "1 product does not come: {names}. Why stands beside its rows.",
+      "REFUSED_other": "{count} products do not come: {names}. Why stands beside their rows."
     }
   }
 }

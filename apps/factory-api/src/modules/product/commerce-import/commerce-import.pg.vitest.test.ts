@@ -422,6 +422,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
       { companyId: companyA },
     )
     expect(other).toMatchObject({ createCount: 0, errorCount: 3 })
+    expect(other.layout.notes).toEqual([{ code: 'REFUSED', count: 1, names: ['Pantalone Demo'] }])
     const refused = await rowsOf('product', other.id)
     expect(refused[1]!.errors[0].message).toContain('SKU SEED-JKT-01-BLK-50 is on style SEED-JKT-01 (colourway BLK, size 50) already')
     expect(refused[2]!.errors[0].message).toContain('is started whole or not at all')

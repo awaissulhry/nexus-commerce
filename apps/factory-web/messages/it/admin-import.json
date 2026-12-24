@@ -206,7 +206,9 @@
       "skippedRows": "Righe saltate",
       "rowN": "Riga {row}",
       "changedSince": "Cambiata dopo il controllo.",
-      "needsOverride": "Chiede un motivo: non importata."
+      "needsOverride": "Chiede un motivo: non importata.",
+      "products_one": "1 prodotto è dentro",
+      "products_other": "{count} prodotti sono dentro"
     },
     "problem": {
       "importer": "Scegli cosa contiene il foglio.",
@@ -517,7 +519,9 @@
       "ONE_SIZE_other": "{count} prodotti non hanno una taglia nel negozio. Ricevono “Taglia unica”.",
       "SIZE_LISTS_one": "Crea anche 1 elenco di taglie che non hai ancora: {names}.",
       "SIZE_LISTS_other": "Crea anche {count} elenchi di taglie che non hai ancora: {names}.",
-      "stay": "I prodotti e gli elenchi di taglie restano. Quello che non vuoi lo puoi archiviare."
+      "stay": "I prodotti e gli elenchi di taglie restano. Quello che non vuoi lo puoi archiviare.",
+      "REFUSED_one": "1 prodotto non entra: {names}. Il perché è accanto alle sue righe.",
+      "REFUSED_other": "{count} prodotti non entrano: {names}. Il perché è accanto alle loro righe."
     }
   }
 }

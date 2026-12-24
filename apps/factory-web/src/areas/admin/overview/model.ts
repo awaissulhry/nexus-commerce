@@ -170,6 +170,8 @@ export interface Point {
   readonly detail: { readonly key: string; readonly params?: Readonly<Record<string, string | number>>; readonly problem?: string; /** Language codes, drawn as `{languages}` by their names. */ readonly languages?: readonly string[]; /** What is missing, each word (`field.<key>`) a link to its own field. */ readonly fields?: readonly { readonly key: PaperField; readonly href?: string }[] }
   /** The button of an open point that a page does. */
   readonly action?: { readonly label: PointAction; readonly href: string }
+  /** The other way on from here, where there is one: the order can be taken before the certificate is there, only the print waits. */
+  readonly instead?: { readonly id: PointId; readonly href: string }
   /** One press here does it: customers of this company can ask for a package from now on. */
   readonly switchOn?: PackagesOf
   /** The page where it lives: the point's name is the link. */
@@ -651,7 +653,7 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   const firstOrder = ({ order: near, may, printed }: FirstBasket): Point => {
     if (printed || near?.state === 'CONFIRMED') return point('firstOrder', said('done', 'detail.firstOrder.done'))
     if (!near) return point('firstOrder', may ? { ...said('open', 'detail.firstOrder.none'), ...act('newOrder', link('/sales/orders/new')) } : said('open', 'detail.firstOrder.notMine'))
-    const page = near.kind === 'ORDER' ? link(`/sales/orders/${near.id}`, '/sales/orders/[id]') : link(`/sales/orders/new?draft=${near.id}`)
+    const page = near.kind === 'ORDER' ? link(`/sales/orders/${near.id}`, '/sales/orders/[id]') : link(`/sales/orders/new?draft=${near.id}${near.state === 'DRAFT' ? '&tab=lines' : ''}`)
     if (near.state === 'WAITS') return point('firstOrder', { ...said('waiting', 'detail.firstOrder.waits'), ...act('open', page) }, page)
     const sent = near.state === 'SENT'
     return point('firstOrder', { ...said('open', sent ? 'detail.firstOrder.sent' : 'detail.firstOrder.draft'), ...(may ? act(sent ? 'confirm' : 'draft', page) : {}) }, page)
@@ -665,7 +667,9 @@ export function readyLists(facts: OverviewFacts, picked: number, prefix: string,
   // A factory with a printed basket is past the road, whatever changed since: nothing of it is asked again.
   const steps = first === null ? [] : [active.length === 0 ? company() : site(), fill(), product(), firstOrder(first), print(first)].map((each) => (first.printed ? { ...each, state: 'done' as const } : each))
   // A step this person may not read is no step of theirs; one that could not be read leaves the points where they are, with their Try again.
-  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown')
+  const orderNow = steps.find((each) => each.id === 'firstOrder' && each.state === 'open')?.action
+  const waitsForPaper = (each: Point) => each.id === 'product' && each.action?.label === 'certificate' && orderNow !== undefined
+  const road = steps.some((each) => each.state === 'failed' || each.state === 'checking') ? [] : steps.filter((each) => each.state !== 'unknown').map((each) => (waitsForPaper(each) ? { ...each, detail: { ...each.detail, key: 'detail.product.certificateOrder' }, instead: { id: 'firstOrder' as const, href: orderNow!.href } } : each))
   const onRoad = new Set<PointId>(first?.printed ? [] : road.map((each) => each.id))
 
   const order = [company(), site(), ...(inItaly.length > 0 ? [tax(), einvoice()] : []), numbers(), sizes(), departments(), product(), price(), duty('portalRules', 'portalTerms', 'notices', 'PORTAL_TERMS'), customer(), ...packages(), mail()]
