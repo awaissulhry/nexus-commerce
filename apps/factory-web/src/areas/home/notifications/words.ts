@@ -1,4 +1,5 @@
 import { isCurrencyCode, minorPlaces } from '@nexus/factory-domain/core/money'
+import { plainFacts } from '@nexus/factory-domain/notifications/facts'
 import { formatNumber } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
 import type { Translate } from '../../../lib/i18n/messages'
@@ -11,8 +12,7 @@ import type { Notification, NotificationRow } from './model'
  * Placeholders: {actor} the person who caused it (by id, named in `people`; none: "the system"), {record} the record's
  * label, {title} a task's or a rule's title, {kind} a Today row's kind in words, {status} a decision (`w.status.<code>`),
  * {figure} the amount the reader may see — only when the params still hold it (the API drops an amount whose grain the
- * reader lost); {count}, {entered}, {left} the rows of a followed saved view (B-W2b-385); {customer} the customer of an issue's
- * task (F-PR-05b); {what} what changed on a sales order and {number} the order's number on a work order's face (B-SA-051); {time} when a late help call was pressed. An
+ * reader lost). Every other fact stands under its own name, as the server wrote it ({customer}, {count}, {what}, {time}, {pieces} …: plainFacts). An
  * unknown key says "News on {record}".
  */
 
@@ -50,25 +50,13 @@ export function sentenceWords(notification: Pick<Notification, 'messageKey' | 'p
   const statusKey = `w.status.${statusCode}`
   const status = statusCode ? (t(statusKey) === statusKey ? statusCode : t(statusKey)) : ''
   const values = {
+    // Every fact the server wrote by its own name ({customer}, {count}, {pieces} …); the words below have more to them than that.
+    ...plainFacts(params, (value) => formatNumber(value, locale)),
     actor,
     record: notification.record.label,
-    title: typeof params.title === 'string' ? params.title : '',
     kind: typeof params.kindLabel === 'string' ? params.kindLabel : String(params.kind ?? ''),
     status,
     figure: figureWords(params, t, locale),
-    // B-W2b-385: the rows of a followed saved view (now, came in, left).
-    count: typeof params.count === 'number' ? formatNumber(params.count, locale) : '',
-    entered: typeof params.entered === 'number' ? formatNumber(params.entered, locale) : '',
-    left: typeof params.left === 'number' ? formatNumber(params.left, locale) : '',
-    // F-PR-05b: the customer of an issue's task (a reported problem, an issue going up; told only to a reader of its record).
-    customer: typeof params.customer === 'string' ? params.customer : '',
-    // The supplier who answered a claim (told only to who keeps its claims).
-    supplier: typeof params.supplier === 'string' ? params.supplier : '',
-    // B-SA-051: what changed on a sales order (the change note's first line), and the order's number on a work order's face.
-    what: typeof params.what === 'string' ? params.what : '',
-    number: typeof params.number === 'string' ? params.number : '',
-    // When a help call that came late was pressed, by the site's clock.
-    time: typeof params.time === 'string' ? params.time : '',
   }
   const key = `w.${notification.messageKey}`
   const text = t(key, values)

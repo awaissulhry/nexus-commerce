@@ -64,7 +64,7 @@ export function ManyProtection({ model, actions }: { readonly model: ManyProtect
             </li>
           ))}
         </ul>
-        {declared > 0 ? <Banner tone="info" title={t('many.declare', { count: declared })} /> : null}
+        {declared > 0 ? <Banner tone="info" title={count === 1 ? t('many.declareIt') : t('many.declare', { count: declared })} /> : null}
         {problem ? <Banner tone="danger" title={problem} /> : null}
       </div>
     </Modal>

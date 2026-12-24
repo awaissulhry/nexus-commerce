@@ -13,7 +13,7 @@ import { recordAddress } from '../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { CallRecord } from '../api'
 import { callAskWords } from '../../../../lib/line-board/model'
-import { ackHeld, callTitleParts, closeHeld, comeHeld, isMoved, jobHeld, offersJob, personPhrase, RESOLUTIONS, type StepState } from '../model'
+import { ackHeld, callTitleParts, closeHeld, comeHeld, isMoved, jobHeld, offersJob, personPhrase, HURT_RESOLUTIONS, RESOLUTIONS, type StepState } from '../model'
 import type { CallsActions, CallsModel } from './CallsView'
 import { Duration, say, StatusPill, TypeCell, useCallsT, WaitingTag } from './parts'
 
@@ -163,7 +163,7 @@ export function CallDetailBody({ model, actions, call, place }: { model: CallsMo
     steps.push({ key: 'SOLVED:next', label: t('step.SOLVED'), tone: 'neutral', at: null })
   }
   const asks = callAskWords(call, place.locale)
-  const resolution = call.resolutionCode ? ((RESOLUTIONS as readonly string[]).includes(call.resolutionCode) ? t(`resolution.${call.resolutionCode}`) : call.resolutionCode) : null
+  const resolution = call.resolutionCode ? (([...RESOLUTIONS, ...HURT_RESOLUTIONS] as readonly string[]).includes(call.resolutionCode) ? t(`resolution.${call.resolutionCode}`) : call.resolutionCode) : null
   const outcomeHref = call.outcome ? `${model.prefix}${recordAddress({ type: call.outcome.recordType, id: call.outcome.recordId }, OFFICE_PAGES)}` : null
 
   return (

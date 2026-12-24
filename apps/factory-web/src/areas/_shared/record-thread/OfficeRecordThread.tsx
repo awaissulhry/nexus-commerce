@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RecordThread, type RecordThreadModel } from '../../../lib/record-thread/RecordThread'
 import { DockedOfficeThread, type DockedHost } from './DockedOfficeThread'
 import { useRecordThread } from './use-record-thread'
@@ -25,7 +25,21 @@ import { NowOrderLine, TalkBeforeLine } from '../../../lib/record-thread/talk/vi
  * reminders are Home's, home.view); the reader's own follow-up shows as a bell in its message's foot. Office only: the portal draws the partner face (lib/record-thread/partner, the same parts), and check-view-boundaries keeps
  * this file out of every other view.
  */
-export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-TH-271 */ onEmpty?: (empty: boolean) => void }) {
+export function OfficeRecordThread({ goesOn = null, ...host }: OfficeThreadHost & { /** A sent order that is an order now: that order. Its own talk is not there for who was put on the order later; the order's is. */ goesOn?: GoesOn | null }) {
+  const [notFound, setNotFound] = useState<string | null>(null)
+  const order = goesOn !== null && notFound === host.record.id ? goesOn : null
+  return <Thread key={order ? 'order' : 'own'} {...(order ? inOrder(host, order) : host)} {...(goesOn && !order ? { onNotFound: () => setNotFound(host.record.id) } : {})} />
+}
+
+type OfficeThreadHost = DockedHost & { docked?: boolean; /* B-TH-271 */ onEmpty?: (empty: boolean) => void }
+export interface GoesOn {
+  readonly id: string
+  readonly number: string
+}
+/** The same place with the order's own chat in it. */
+export const inOrder = (host: OfficeThreadHost, order: GoesOn): OfficeThreadHost => ({ ...host, record: { ...host.record, type: 'SalesOrder', id: order.id }, title: order.number, recordLabel: order.number })
+
+function Thread(host: OfficeThreadHost) {
   const { model, actions, base } = useRecordThread(host)
   // ---- B-TH-271 (PL6): a window tells whether the thread is still empty (read, nothing written, no events): an office-only thread
   // with nothing in it folds to a slim "Add a note" column there.

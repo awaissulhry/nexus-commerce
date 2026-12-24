@@ -29,7 +29,7 @@ import {
   type CallCounts,
   type CallRecord,
 } from './api'
-import { addressOf, addressText, CALL_BAR, CALLS_NAMESPACE, CALLS_NAMESPACES, callsCanOf, isCallChange, readProblem, solveBody, typeLabel, writeProblem, type CallsAddress, type ChartBy, type Phrase } from './model'
+import { addressOf, addressText, CALL_BAR, CALLS_NAMESPACE, CALLS_NAMESPACES, callsCanOf, isCallChange, readProblem, solveBody, typeLabel, writeProblem, type CallsAddress, type ChartBy, type Phrase, onlyHurt } from './model'
 import { CallPhones } from './phones/CallPhones' // which phones ring when somebody needs help
 import { CallsView, type CallDialog, type CallsModel } from './view/CallsView'
 // F-PR-02: the customer of the address.
@@ -389,7 +389,7 @@ function Container() {
           onHere: (id) => say(id, hereAtCall, 'notice.here'),
           onCannotCome: (id) => say(id, cannotComeToCall, 'notice.cannotCome'),
           onDialog: openDialog,
-          onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, draft: { code: '', note: '' }, problem: null }),
+          onSolveOpen: (ids) => openDialog({ kind: 'solve', ids, hurt: onlyHurt(ids.map((id) => callOf(id)?.type.code)), draft: { code: '', note: '' }, problem: null }),
           onJobOpen: jobOpen,
           onSolve: solve,
           onCancel: cancel,

@@ -18,7 +18,7 @@ import { checkHrefOf, NO_DOORS, solverHrefOf, solverOfProblem, type CheckDoors }
 import { useFlowWords } from '../../flow-words'
 import type { MaterialsRead, PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { labelStyleOf, problemGroupsOf, problemPhraseOf, protectionStyleOf, saidOf } from '../model'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf, protectionStyleOf, saidOf, sameThingOnce } from '../model'
 import './start-asks.css'
 
 /**
@@ -105,7 +105,8 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
     <ul className="fw-print-problems">
       {sameThingOnce(problems).map(({ problem, about }, index) => (
         <li key={`${problem.code}-${index}`}>
-          {about.length > 0 ? <b>{about.join(', ')}: </b> : null}
+          {/* A sentence that names its product already is not begun with it. */}
+          {about.some((name) => !said(problem).includes(name)) ? <b>{about.join(', ')}: </b> : null}
           {said(problem)} {who && !(actions?.protectionAct && protectionStyleOf(problem)) ? solver(problem) : null}
           {labelAct(problem)}
           {protectionAct(problem)}
@@ -171,19 +172,6 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
       {materials?.notCounted?.length ? <p className="fw-print-mu">{t('start.material.nobodyCounts', { things: materials.notCounted.map((thing) => thing.name).join(', ') })}</p> : null}
     </>
   )
-}
-
-/** The same thing of several products (or work orders) is one row that names them all; what has its own line or size stays its own row. */
-function sameThingOnce(problems: readonly PrintProblem[]): { readonly problem: PrintProblem; readonly about: readonly string[] }[] {
-  const rows = new Map<string, { problem: PrintProblem; about: string[] }>()
-  for (const problem of problems) {
-    const key = JSON.stringify([problem.code, problem.params ?? (problemPhraseOf(problem) ? null : problem.words)])
-    const row = rows.get(key) ?? { problem, about: [] }
-    const name = problem.product?.name ?? problem.product?.code ?? problem.workOrderNumber
-    if (name && !row.about.includes(name)) row.about.push(name)
-    rows.set(key, row)
-  }
-  return [...rows.values()]
 }
 
 /** Each missing material: its name, how much the order needs, what lies here for it, when the rest comes, the lines it is for. */

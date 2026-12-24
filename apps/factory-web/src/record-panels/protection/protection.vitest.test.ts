@@ -36,6 +36,8 @@ describe('"does it protect the rider?"', () => {
     const window = (ticked: readonly string[]) => createElement(ManyProtection, { model: { products, ticked: new Set(ticked), busy: false, problem: null } })
     // The DS window is drawn over the page (a portal), so the static page holds nothing of it: only that it is drawn without an error.
     expect(() => draw(window(['Tee', 'Polo']))).not.toThrow()
+    // One product ticked: said of it, not "1 of them".
+    expect(t('many.declareIt')).toMatch(/^It is riding clothing, or it was ordered or made before\./)
     expect([t('many.no', { count: 2 }), t('many.yes', { count: 2 }), t('many.declare', { count: 1 })]).toEqual(['These 2 do not protect', 'These 2 protect', expect.stringContaining('with a reason')])
   })
 })

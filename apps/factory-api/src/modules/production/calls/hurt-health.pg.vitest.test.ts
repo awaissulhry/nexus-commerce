@@ -210,7 +210,16 @@ describe('the health in a call for a person who is hurt', () => {
     // Taken back with a reason: the reason joins the words of the call, for who may read them.
     const second = (await hurt('tablet')).call.id as string
     await ok('office', 'POST', `/production/calls/${second}/cancel`, { reason: 'Made-up: only a scratch' })
+    // Its caller reads who closed it, as a role: the office, not a team leader.
+    expect((await ok('tablet', 'GET', '/production/calls/station')).closedHurt).toEqual({ id: second, by: 'OFFICE' })
     expect(await kept()).not.toContain('only a scratch')
+    // Closed by the office with how it ended: that says nothing of the person; what happened to them stays with them and the safety people.
+    const third = (await hurt('tablet')).call.id as string
+    await ok('office', 'POST', `/production/calls/${third}/on-the-way`, {})
+    await ok('office', 'POST', `/production/calls/${third}/here`, {})
+    await ok('office', 'POST', `/production/calls/${third}/solve`, { resolutionCode: 'HELPED', resolutionNote: 'Made-up: a plaster on the bandaged finger' })
+    expect((await ok('tablet', 'GET', '/production/calls/station')).closedHurt).toEqual({ id: third, by: 'OFFICE' })
+    expect((await ok('read_only', 'GET', `/production/calls/${third}`)).call).toMatchObject({ resolutionCode: 'HELPED', resolutionNote: null, healthHidden: true })
     expect((await opened(second)).words).toBe('Made-up: only a scratch')
     expect((await ok('office', 'GET', `/production/calls/${second}`)).call.note).toBeNull()
     // Somebody else said that it was a mistake: safety asks first. Their own mistake asks nothing.

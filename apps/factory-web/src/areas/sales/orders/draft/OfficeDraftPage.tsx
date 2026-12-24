@@ -876,7 +876,7 @@ function OfficeDraftContainer() {
   // band's — "SEED-RQ-0001 · New order" through the ONE rule (order-title), never the first line's style; a draft "Draft order · …" (D7).
   const flow = useFlowWords()
   const title = record ? requestTitleOf(requestHeadOf(band, record.request), { draft: flow('owr.band.draft') }) : ''
-  const thread = record ? <OfficeRecordThread docked record={{ type: 'PortalOrderRequest', id: record.request.id, companyId: null }} title={title} recordLabel={title} party={office ? { id: office.request.party.id, name: office.request.party.name } : null} partyRole="customer" /> : null
+  const thread = record ? <OfficeRecordThread docked goesOn={record.request.salesOrder} record={{ type: 'PortalOrderRequest', id: record.request.id, companyId: null }} title={title} recordLabel={title} party={office ? { id: office.request.party.id, name: office.request.party.name } : null} partyRole="customer" /> : null
   // ---- owr-s1-r5-3 (no-stops row 5; P rec.js:505-510, office.js:62): the design — its state, Send the design for approval, the open request
   // Decide for <customer>… records the yes for. The question names the order by its number, a draft by its subject (or "Draft order").
   const design = useRequestDesign({

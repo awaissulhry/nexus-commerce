@@ -1,4 +1,4 @@
-import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { isPerPersonCode, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
 import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, OPEN_CALL_STATUSES, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
 // N33: the filter bar above the list.
 import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
@@ -239,7 +239,14 @@ export const offersJob = (call: Pick<Call, 'type'>): boolean => call.type.kind =
 
 /** How a call is solved: codes the page offers (free codes in the API, RESOLUTION_CODE), each with its words. */
 export const RESOLUTIONS = ['FIXED', 'BROUGHT', 'ADJUSTED', 'EXPLAINED', 'REPLACED', 'NOT_NEEDED'] as const
-export type Resolution = (typeof RESOLUTIONS)[number]
+/**
+ * How a call for a person hurt ended. Everybody who reads the calls reads this, so it never says what happened to the person: that goes into the
+ * words, which only they and the safety people read.
+ */
+export const HURT_RESOLUTIONS = ['HELPED', 'NOBODY_HURT'] as const
+export type Resolution = (typeof RESOLUTIONS)[number] | (typeof HURT_RESOLUTIONS)[number]
+/** Only calls for a person hurt: their window has those ways to end; several calls of different kinds have the usual ones. */
+export const onlyHurt = (codes: readonly (string | undefined)[]): boolean => codes.length > 0 && codes.every((code) => code !== undefined && isPerPersonCode(code))
 
 export interface SolveDraft {
   code: Resolution | ''

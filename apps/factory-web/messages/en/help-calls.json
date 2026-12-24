@@ -256,7 +256,9 @@
     "ADJUSTED": "Adjusted",
     "EXPLAINED": "Explained on the spot",
     "REPLACED": "Part replaced",
-    "NOT_NEEDED": "No help needed after all"
+    "NOT_NEEDED": "No help needed after all",
+    "HELPED": "The person was helped",
+    "NOBODY_HURT": "Nobody was hurt"
   },
   "outcome": {
     "MaintenanceJob": "A maintenance job",
@@ -277,6 +279,7 @@
     "noCode": "Not said",
     "note": "Words",
     "noteHint": "Optional. Never about a person's work.",
+    "noteHintHurt": "Optional. What happened to the person: only they and the safety people read it.",
     "do": "Mark solved",
     "doN_one": "Mark {count} solved",
     "doN_other": "Mark {count} solved"

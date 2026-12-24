@@ -40,6 +40,8 @@ import {
   mainStepOf,
   personPhrase,
   refusalCode,
+  HURT_RESOLUTIONS,
+  onlyHurt,
   RESOLUTIONS,
   rowHeld,
   solveBody,
@@ -172,7 +174,10 @@ describe('steps and their reasons', () => {
     expect(solveBody({ code: '', note: '  ' })).toEqual({})
     expect(solveBody({ code: 'FIXED', note: ' Ago sostituito ' })).toEqual({ resolutionCode: 'FIXED', resolutionNote: 'Ago sostituito' })
     expect(solveHeld({ code: '', note: 'x'.repeat(501) }, false)).toBe('held.noteLong')
-    for (const code of RESOLUTIONS) expect(solveHeld({ code, note: '' }, false)).toBeNull()
+    for (const code of [...RESOLUTIONS, ...HURT_RESOLUTIONS]) expect(solveHeld({ code, note: '' }, false)).toBeNull()
+    // A person hurt: no "Part replaced", and no word of what happened to them, for everybody who reads the calls reads this.
+    expect(HURT_RESOLUTIONS).toEqual(['HELPED', 'NOBODY_HURT'])
+    expect([onlyHurt(['SAFETY']), onlyHurt(['SAFETY', 'MACHINE']), onlyHurt([undefined]), onlyHurt([])]).toEqual([true, false, false, false])
     expect(cancelHeld(' ', false)).toBe('held.reason')
     expect(cancelHeld('Sent by mistake', false)).toBeNull()
     expect(jobDraftHeld({ machineId: '', priority: 'P2', problem: 'x' }, false)).toBe('held.machine')
@@ -425,7 +430,8 @@ describe('every design case draws in both languages with no key left on screen',
         has(`step.${status}`)
       }
       for (const view of CALL_VIEWS) has(`view.${view}`)
-      for (const code of RESOLUTIONS) has(`resolution.${code}`)
+      for (const code of [...RESOLUTIONS, ...HURT_RESOLUTIONS]) has(`resolution.${code}`)
+      has('solve.noteHintHurt')
       for (const state of ['RUNNING', 'DOWN', 'UNDER_MAINTENANCE', 'DO_NOT_USE', 'RETIRED']) has(`machine.${state}`)
       for (const type of ['MaintenanceJob', 'MaintenanceRequest', 'Nonconformance', 'Task', 'HelpCall']) has(`outcome.${type}`)
       for (const key of ['status.LAPSED', 'status.MOVED', 'here.title', 'here.body', 'here.no', 'here.do']) has(key)

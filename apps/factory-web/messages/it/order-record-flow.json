@@ -1154,6 +1154,7 @@
       "title": "Abbiamo detto no il {day}",
       "titleBy": "Abbiamo detto no il {day} ({by})",
       "words": "Il cliente ha letto: “{reason}”",
+      "willRead": "Il cliente leggerà: “{reason}”",
       "quiet": "Il cliente non è ancora stato avvisato.",
       "press": "Riprendi il no",
       "window": "Riprendi il no",

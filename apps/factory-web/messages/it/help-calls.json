@@ -256,7 +256,9 @@
     "ADJUSTED": "Regolato",
     "EXPLAINED": "Spiegato sul posto",
     "REPLACED": "Pezzo sostituito",
-    "NOT_NEEDED": "Alla fine non serviva aiuto"
+    "NOT_NEEDED": "Alla fine non serviva aiuto",
+    "HELPED": "La persona è stata aiutata",
+    "NOBODY_HURT": "Nessuno si è fatto male"
   },
   "outcome": {
     "MaintenanceJob": "Un intervento di manutenzione",
@@ -277,6 +279,7 @@
     "noCode": "Non indicato",
     "note": "Parole",
     "noteHint": "Facoltative. Mai sul lavoro di una persona.",
+    "noteHintHurt": "Facoltative. Che cosa è successo alla persona: lo leggono solo lei e chi segue la sicurezza.",
     "do": "Segna risolta",
     "doN_one": "Segna {count} risolta",
     "doN_other": "Segna {count} risolte"

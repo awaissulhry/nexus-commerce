@@ -20,6 +20,7 @@ import {
   againFormOnlyOf,
   againPagesWith,
   measurementKey,
+  sameThingOnce,
 } from './model'
 import { goodToKnowOf, NO_ANSWERS, notStartingOf, startAsksOf, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { regionOf } from './place/model'
@@ -70,6 +71,12 @@ describe('Print and start the work: refused / warn / ready', () => {
     expect(startStateOf(refused)).toBe('refused')
     expect(problemGroupsOf(refused.problems)).toEqual({ mustFix: [CREDIT], warnings: [MATERIAL] })
     expect(may(refused)).toEqual({ key: 'held.refused', params: { count: 1 } })
+    // Two products nobody spoke about: one row for each, for each has its own answer. Two products with the same gap: one row. The window and its button say one number.
+    const notSaid = (name: string) => ({ ...CREDIT, code: 'PROTECTION_NOT_SAID', product: { id: name, code: name, name }, params: undefined, words: `Nobody said yet if ${name} protects the rider.`, said: { en: `Nobody said yet if ${name} protects the rider.`, it: `Nessuno ha ancora detto se ${name} protegge.` } }) as unknown as PrintPreview['problems'][number]
+    const sameGap = (name: string) => ({ ...CREDIT, code: 'CREDIT_HOLD', product: { id: name, code: name, name } }) as unknown as PrintPreview['problems'][number]
+    expect(sameThingOnce([notSaid('Hoodie'), notSaid('T-shirt')]).map((row) => row.about)).toEqual([['Hoodie'], ['T-shirt']])
+    expect(sameThingOnce([sameGap('Hoodie'), sameGap('T-shirt')]).map((row) => row.about)).toEqual([['Hoodie', 'T-shirt']])
+    expect(may({ ...refused, problems: [sameGap('Hoodie'), sameGap('T-shirt'), notSaid('Hoodie')] })).toEqual({ key: 'held.refused', params: { count: 2 } })
     expect(startAsksOf(refused)).toEqual([])
     expect(startBodyOf(refused, said({ MATERIAL: true }))).toEqual({ version: 7 })
   })

@@ -60,7 +60,8 @@ export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | 
 
 /** A dialog over the page: Solve N (one code for each), Cancel one call, Open a maintenance job, the keys. */
 export type CallDialog =
-  | { kind: 'solve'; ids: readonly string[]; draft: SolveDraft; problem: Phrase | null }
+  /** `hurt`: the call is for a person hurt; it has its own ways to end (../model HURT_RESOLUTIONS). */
+  | { kind: 'solve'; ids: readonly string[]; hurt?: boolean; draft: SolveDraft; problem: Phrase | null }
   | { kind: 'cancel'; id: string; reason: string; problem: Phrase | null }
   /** A person hurt: "I am here" is asked once, because the call is quiet after it. */
   | { kind: 'here'; id: string }
