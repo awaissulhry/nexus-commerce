@@ -43,6 +43,14 @@ describe('what the caller may believe', () => {
     expect(line({ hurtSince: now, emergency: '112' }, { heard: { ...lost, phones: { sent: 2, shown: 0, office: 0, nobody: false } } })).not.toContain('Shout')
   })
 
+  it('a person hurt, marked seen, and nobody has the call: that is said, not that it was seen; for every other call "seen" is an answer', () => {
+    const lost = { at: 'FLOOR' as const, now: false, names: [] }
+    expect(heardLineOf({ status: 'SEEN', heard: lost, hurt: true })).toEqual({ key: 'heard.nobody', tone: 'danger' })
+    expect(heardLineOf({ status: 'SEEN', heard: { ...lost, phones: { sent: 1, shown: 0, nobody: false } }, hurt: true })?.key).toBe('heard.seen')
+    expect(heardLineOf({ status: 'SEEN', heard: null, hurt: true })?.key).toBe('heard.seen')
+    expect(heardLineOf({ status: 'SEEN', heard: lost })?.key).toBe('heard.seen')
+  })
+
   it('somebody comes, or it is closed: nothing more to say', () => {
     for (const status of ['ON_THE_WAY', 'SOLVED', 'CANCELLED']) expect(say({ status, heard: floor(false) }), status).toBe('')
   })
