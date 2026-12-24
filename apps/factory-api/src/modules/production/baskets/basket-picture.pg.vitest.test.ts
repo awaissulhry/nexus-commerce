@@ -359,6 +359,22 @@ describe('the picture of the order, set after the print', () => {
     await ok('sales', 'POST', `/sales/orders/${order.id}/picture`, { fileId: second, version: now!.version })
     expect([await sharing(picture), await sharing(second)]).toEqual([OFFICE_ONLY, ON_FLOOR])
   })
+
+  it('an order of two products: its one picture can be the other product, so no basket, card or page of a piece shows it as its own', async () => {
+    const order = await orderOf('SO-TWO-PRODUCTS')
+    const picture = await fileOn(order, { type: 'SalesOrder', id: order.id }, 'gloves.png', { contentType: 'image/png', category: null })
+    const [row] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.id])
+    await ok('sales', 'POST', `/sales/orders/${order.id}/picture`, { fileId: picture, version: row!.version })
+    await print(order)
+    const [basket] = await basketsOf(order.red)
+    const design = async () => (await ok('worker', 'GET', `/production/baskets/${basket!.id}/design`)).design
+    expect(await design()).toMatchObject({ fileId: picture, of: 'ORDER' }) // one product, two colours: the order's picture is a picture of it
+    await replica(`UPDATE "SalesOrderLine" SET "styleId" = (SELECT id FROM "Style" WHERE "tenantId" = $2 AND id <> "SalesOrderLine"."styleId" ORDER BY id LIMIT 1) WHERE id = $1`, [order.black, A.tenant])
+    const now = await design()
+    expect(now === null || now.of === 'PRODUCT').toBe(true)
+    expect(now?.fileId).not.toBe(picture)
+    expect((await homePictures()).get(basket!.id)?.picture?.fileId ?? null).not.toBe(picture)
+  })
 })
 
 describe('what never goes to the floor', () => {
