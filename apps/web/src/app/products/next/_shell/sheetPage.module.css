@@ -27,9 +27,11 @@
 
 /* The grid's room, and the page's words over it when there is no row to show. */
 .body { position: relative; display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-/* Where scrollbars float over the page (a Mac, a tablet) AG still painted their 16px strip white, over the end of every row:
-   the row lines stopped short and the last button was cut. The strip is see-through; the bar shows while a person scrolls. */
-.body :global(.ag-scrollbar-invisible) > * { background: transparent; }
+/* A phone draws every row as a card of the screen's width, on the grid's own wrapper. The columns behind the cards still give
+   the list a width of its own: without this it faded at the edge as if there were more to see (the DS's own switch for it). */
+@media (max-width: 760px) {
+  .body > .cards { --nds-grid-more-start: 0; --nds-grid-more-end: 0; }
+}
 .empty { position: absolute; inset: 60px 0 0; z-index: 1; display: flex; align-items: center; justify-content: center; }
 
 /* ── The numbers that filter ─────────────────────────────────────────────────────────────────────── */
@@ -65,7 +67,7 @@
 }
 
 /* ── A row that is being read (LoadingRow.tsx) ─────────────────────────────────────────────────────── */
-.loading { display: flex; align-items: center; gap: var(--nds-space-12); height: 100%; padding-inline: 74px var(--nds-space-24); }
+.loading { display: flex; touch-action: pan-y; align-items: center; gap: var(--nds-space-12); height: 100%; padding-inline: 74px var(--nds-space-24); }
 .loadingWords { display: flex; flex: 0 1 260px; flex-direction: column; gap: 7px; min-width: 0; }
 .loadingFacts { display: flex; flex: 1 1 auto; align-items: center; justify-content: space-between; gap: var(--nds-space-24); max-width: 900px; margin-inline-start: var(--nds-space-40); }
 .loadingSheet { flex: 1 1 0; min-height: 0; overflow: hidden; }

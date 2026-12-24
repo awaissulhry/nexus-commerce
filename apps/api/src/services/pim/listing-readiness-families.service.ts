@@ -16,6 +16,7 @@ import {
   type ReadinessLiveState, type ReadinessMemberRow, type ReadinessMembersPage, type ReadinessNextStep, type ReadinessProblem, type ReadinessProblemKind,
   type ReadinessScopeState, type ReadinessSort, type ReadinessSortDir, type ReadinessStateCounts, type ReadinessStateFilter,
 } from '@nexus/shared/listing-readiness'
+import { PARENT_WORDS_SELECT, VARIANT_WORDS_SELECT, variantWords } from '../stock/variant-words.js'
 import prisma from '../../db.js'
 import { inDatabaseReadTransaction } from '../../lib/database-context.js'
 import { PRIMARY_CONTENT_LOCALE } from './content-locale.js'
@@ -307,7 +308,7 @@ export function studioHref(productId: string, at: Coordinate, locale: string, fi
   if (!field) params.set('tab', 'errors')
   if (at.market) params.set('market', at.market)
   if (at.accountId) params.set('account', at.accountId)
-  if (at.aliasId) params.set('alias', at.aliasId)
+  if (at.aliasId) params.set('listing', at.aliasId)
   if (field) {
     params.set('rec', at.channel ? `${at.aliasId ?? 'primary'}:${productId}` : productId)
     params.set('cell', field)
@@ -982,6 +983,12 @@ export async function familyPageRows(page: readonly FamilyPageItem[], order: Rea
   }))
 }
 
+/** Each variation's own words ("Black · L"), as on the stock and products pages; nothing for a main product. */
+async function variantWordsOf(ids: string[]): Promise<Map<string, string | null>> {
+  const found = await prisma.product.findMany({ where: { id: { in: ids }, parentId: { not: null } }, select: { id: true, ...VARIANT_WORDS_SELECT, parent: { select: PARENT_WORDS_SELECT } } })
+  return new Map(found.map(p => [p.id, variantWords(p, p.parent)]))
+}
+
 /** GET /api/catalog-transfer/readiness/families/:rootId/members — the open family (the parent's own listing first). */
 export async function readinessFamilyMembers(rootId: string, query: Record<string, unknown>, userId: string | null, options: LiveOptions = {}): Promise<ReadinessMembersPage> {
   const input = membersQuery(rootId, query)
@@ -993,7 +1000,8 @@ export async function readinessFamilyMembers(rootId: string, query: Record<strin
     ])
     const products = await productsOf([input.rootId, ...rows.map(r => r.productId)])
     const infos = destinationInfos(rows)
-    const order = new Map(describeDestinations(infos.values(), await storeNamesFor(infos.values())).map((d, i) => [d.key, i]))
+    const destinations = describeDestinations(infos.values(), await storeNamesFor(infos.values()))
+    const order = new Map(destinations.map((d, i) => [d.key, i]))
     const folded = familiesOf(foldListings(rows).values(), () => input.rootId).get(input.rootId) ?? new Map()
     const family = input.listingIds ? folded : fillNotComputed(folded)
     const root = products.get(input.rootId)
@@ -1001,16 +1009,18 @@ export async function readinessFamilyMembers(rootId: string, query: Record<strin
     // Step 4: the request's order (the parent's own listing stays first).
     const members = isDefaultOrder(input) ? matching : await sortMembers(matching, input, options.live === true)
     const page = members.slice(input.offset, input.offset + input.limit).map(m => ({ id: m.product.id, members: [m], member: m }))
-    const [problems, faces] = await Promise.all([problemAggregates(page.flatMap(m => m.member.listings.flatMap(l => l.rowIds)), 'product'), facesOf(page.map(m => m.id))])
+    const [problems, faces, words] = await Promise.all([problemAggregates(page.flatMap(m => m.member.listings.flatMap(l => l.rowIds)), 'product'), facesOf(page.map(m => m.id)), variantWordsOf(page.map(m => m.id))])
     const built = await rowsOf(page, problems, order, infos, m => m.member.listings)
     const result: ReadinessMembersPage = { rootId: input.rootId, shown: built.length, total: members.length, variantCount,
       rows: built.map(({ row, chips, state, nextStep, computedAt, pending }): ReadinessMemberRow => ({
         id: row.id, sku: row.member.product.sku, name: row.member.product.name, imageUrl: faces.get(row.id)?.imageUrl ?? null, photoCount: faces.get(row.id)?.photoCount ?? 0,
         state, chips, nextStep, computedAt, pending, editorHref: productHref(row.id),
-        parentId: row.member.product.parentId, isParentListing: row.member.isParentListing,
+        parentId: row.member.product.parentId, isParentListing: row.member.isParentListing, variant: words.get(row.id) ?? null,
       })) }
     // Live layer step 3 (listing-readiness-live.service.ts): ONE post-step over the built page. Keep this call when the computation above changes.
-    return attachLive(result, { query: input, live: options.live === true, rowProducts: new Map(page.map(m => [m.id, [m.id]])) })
+    const live = await attachLive(result, { query: input, live: options.live === true, rowProducts: new Map(page.map(m => [m.id, [m.id]])) })
+    // After it, on purpose: that step takes a page with `destinations` for the families page.
+    return { ...live, destinations }
   })
 }
 

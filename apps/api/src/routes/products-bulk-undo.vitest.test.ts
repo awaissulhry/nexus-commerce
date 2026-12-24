@@ -28,7 +28,7 @@ beforeAll(async () => {
   await inside(async () => {
     const product = (id: string, data: Record<string, unknown> = {}) => db().product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: '10.00', status: 'ACTIVE', ...data } })
     await product('u-1', { isParent: true, variationTheme: 'Colour,Size', variationAxes: ['Colour', 'Size'] })
-    await product('u-1a', { parentId: 'u-1', categoryAttributes: { variations: { size: 'M', color: 'Black' } } })
+    await product('u-1a', { parentId: 'u-1', categoryAttributes: { material: 'Mesh', variations: { size: 'M', color: 'Black' } }, variantAttributes: { Taglia: 'XS' } })
     await product('u-1b', { parentId: 'u-1', status: 'INACTIVE', variantAttributes: { Colour: 'Red', Size: 'L' } })
     await db().tag.create({ data: { id: 'u-tag', name: 'Best' } })
     await db().productTag.create({ data: { productId: 'u-1b', tagId: 'u-tag' } })
@@ -71,12 +71,15 @@ describe('a tag set in the cell', () => {
 })
 
 describe('the copy of a family', () => {
-  it('keeps the axes and each size’s own values', async () => {
+  it('keeps the axes and each size’s own values, all in the one store', async () => {
     const { body } = await post('bulk-duplicate', { productIds: ['u-1'], includeChildren: true })
     expect(body.created).toBe(3)
     const copies: any[] = await inside(() => db().product.findMany({ where: { id: { in: body.products.map((p: any) => p.id) } }, orderBy: { sku: 'asc' } }))
     expect(copies[0]).toMatchObject({ parentId: null, status: 'DRAFT', variationTheme: 'Colour,Size', variationAxes: ['Colour', 'Size'] })
-    expect(copies[1]).toMatchObject({ parentId: copies[0].id, categoryAttributes: { variations: { size: 'M', color: 'Black' } } })
-    expect(copies[2]).toMatchObject({ parentId: copies[0].id, variantAttributes: { Colour: 'Red', Size: 'L' } })
+    expect(copies[1]).toMatchObject({ parentId: copies[0].id, variantAttributes: null })
+    // The stale size of the retired bag (XS) does not come along; the other attributes do.
+    expect(copies[1].categoryAttributes).toEqual({ material: 'Mesh', variations: { size: 'M', color: 'Black' } })
+    // This source still had its values in the retired bag only: the copy has them where every reader looks first.
+    expect(copies[2]).toMatchObject({ parentId: copies[0].id, categoryAttributes: { variations: { Colour: 'Red', Size: 'L' } }, variantAttributes: null })
   })
 })

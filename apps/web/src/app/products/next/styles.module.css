@@ -53,8 +53,6 @@
   cursor: pointer;
 }
 .tagRow:hover { background: var(--nds-surface-hover); }
-
-.tagDot { width: 9px; height: 9px; border-radius: var(--nds-radius-round); flex: none; }
 .tagName { font-size: var(--nds-font-size-base); color: var(--nds-text); }
 
 /* Says WHY the box is half-filled. An indeterminate checkbox is a well-known control and still
@@ -105,39 +103,8 @@
 .tagFootNote { font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .tagFootActions { display: inline-flex; gap: 8px; }
 
-/* ── LocationQtyInput — editable on-hand control ─────────────── */
-/* Tokens substituted: --surface-subtle→--nds-grey-25, --border-subtle→--border-default,
-   --surface-base→--surface-card, --border-focus→--color-primary              */
-.invRoLevel { display: inline-flex; align-items: center; gap: 4px; }
-.invQtyBtn {
-  display: inline-flex; align-items: center; gap: 4px;
-  padding: 2px 6px; min-width: 40px;
-  background: var(--nds-surface-hover); border: 1px solid var(--nds-border);
-  border-radius: var(--nds-radius-sm); cursor: pointer; font-variant-numeric: tabular-nums;
-}
-.invQtyBtn:hover { border-color: var(--nds-border-strong); }
-.invQtyBtn:disabled { opacity: 0.6; cursor: default; }
-/* DS Input inside a matrix/list cell: the .nds-field wrapper owns the
-   border/background/focus; we only constrain width and align the numerals. */
-.invQtyField { width: 76px; }
-.invQtyInput { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
-/* ── InventoryEditorModal — list + variation×location matrix ─── */
-/* Tokens substituted: --surface-base→--surface-card,
-   --status-danger-bg→--status-danger-soft,
-   --status-danger-text→--status-danger-strong.
-   --border-subtle, --text-link are real tokens (defined in tokens.css). */
-.invModalHead { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
-.invReasonRow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.invReasonLabel { display: inline-flex; flex-direction: column; gap: 2px; font-size: var(--nds-font-size-xs); color: var(--nds-text-2); }
-/* DS Combobox (custom-rendered dropdown) for the Reason picker. */
-.invReasonCombo { width: 200px; }
-/* DS Input wrapper for the Notes field — grow to fill the reason row. */
-.invNotesField { flex: 1; min-width: 160px; }
-.invToast { padding: 6px 10px; border-radius: var(--nds-radius-sm); background: var(--nds-danger-soft); color: var(--nds-danger-strong); font-size: var(--nds-font-size-sm); }
+/* ── The stock window (InventoryEditorModal) ─────────────────────────────── */
 .invState { padding: 24px; text-align: center; color: var(--nds-text-2); display: flex; flex-direction: column; gap: 10px; align-items: center; }
-.invLocCode { font-weight: var(--nds-font-weight-semibold); margin-right: 6px; }
-.invLocType { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); text-transform: capitalize; }
-.invModalFoot { display: flex; justify-content: space-between; align-items: center; width: 100%; gap: 12px; }
 .invManageLink { color: var(--nds-text-link); font-size: var(--nds-font-size-base); }
 
 /* ── Bulk edit: a tick per field, then a review (Ad Manager's shape) ─────────────────────── */
@@ -148,25 +115,15 @@
 .bulkRow { padding: 12px 2px; border-top: 1px solid var(--nds-border-subtle); }
 .bulkItem { font-size: 13px; font-weight: 600; color: var(--nds-text); }
 .bulkAction { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.bulkTags { flex: 1; min-width: 0; }
 .bulkCascade { display: flex; align-items: center; gap: 9px; padding: 12px 2px 0; border-top: 1px solid var(--nds-border-subtle); font-size: 12px; color: var(--nds-text-2); }
 .bulkReview { display: flex; flex-direction: column; gap: 2px; }
 .bulkReviewRow { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--nds-border-subtle); font-size: 13px; color: var(--nds-text); }
 .bulkReviewRow:last-child { border-bottom: none; }
 .bulkReviewField { font-weight: 600; color: var(--nds-text-2); }
-.bulkReviewTags { display: inline-flex; align-items: center; gap: 6px; }
-/* Publish: the destination list, with room to say what it will reach. */
-.pubList { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
-.pubRow { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: var(--nds-radius-md); font-size: 13px; color: var(--nds-text); cursor: pointer; }
-.pubRow:hover { background: var(--nds-surface-hover); }
-.bulkCreate { display: flex; align-items: center; gap: 8px; padding: 10px 2px 2px 186px; }
-.bulkCreate > :first-child { width: 200px; }
-.bulkError { margin: 6px 0 0 186px; font-size: 12px; color: var(--nds-danger-text); }
 /* The tag being created, shown as it will actually render in the grid. */
 .tagCreatePreview { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--nds-text); }
 .tagCreatePreview b { font-weight: 600; }
 
-/* A tag cell: the first tag named, the rest as glyphs — the tooltip carries every name. */
 
 /* ── Inventory editor (AG Grid, spreadsheet editing) ────────────────────────────────────── */
 .ieHint { margin: 10px 0 0; font-size: 11.5px; color: var(--nds-text-muted); }

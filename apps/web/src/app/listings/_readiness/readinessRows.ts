@@ -11,6 +11,8 @@ export interface ReadinessFooterRow {
   parentId: string
   shown: number
   total: number
+  /** The variations could not be read: the row says why and offers "Try again". */
+  error?: string
 }
 
 export type ReadinessDataRow = ReadinessFamilyRow | ReadinessMemberRow
@@ -34,6 +36,9 @@ export const familyFooterId = (parentId: string): string => `__readiness_footer_
 export function familyFooter(parentId: string, shown: number, total: number): ReadinessFooterRow {
   return { __familyFooter: true, id: familyFooterId(parentId), parentId, shown, total }
 }
+
+/** The one row of an open family whose variations did not come. */
+export const failedFamily = (parentId: string, error: string): ReadinessFooterRow => ({ ...familyFooter(parentId, 0, 0), error })
 
 /**
  * A row id unique across the whole tree. A parent's own listing ("Parent listing") sits inside its family under the

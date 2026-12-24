@@ -1341,7 +1341,7 @@ export async function applyProductBulkEdits(input: ProductBulkInput, context: Pr
       if (['price', 'quantity'].includes(CHANNEL_FIELD_MAP[c.field])) {
         const n = value === null || value === '' ? null : Number(value)
         if (n === null || !Number.isFinite(n) || n < 0 || CHANNEL_FIELD_MAP[c.field] === 'quantity' && !Number.isSafeInteger(n)) {
-          errors.push({ id: c.id, field: c.field, error: 'Enter a non-negative number; quantity must be a whole number' })
+          errors.push({ id: c.id, field: c.field, error: CHANNEL_FIELD_MAP[c.field] === 'quantity' ? 'Enter a whole number, 0 or more.' : 'Enter a price of 0 or more.' })
           continue
         }
         const numericError = numericStorageError(CHANNEL_FIELD_MAP[c.field], n)

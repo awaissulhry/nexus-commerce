@@ -12,18 +12,19 @@ import type { ProductRow } from '../_types'
 import { Menu } from '@/design-system/components'
 import { GridDensityProvider, type ICellRendererParams } from '@/design-system/grid'
 import { Button, Checkbox } from '@/design-system/primitives'
-import { ProductCell, rowActions, type RowActionDeps } from './columns'
+import { ProductCell, channelsOf, rowActions, type RowActionDeps } from './columns'
 import { ChannelsCell } from './cells/ChannelsCell'
 import { InventoryCell } from './InventoryCell'
 import { StatusCell } from './cells/StatusCell'
 import styles from './productCard.module.css'
 
-/** Every card has this height: AG places the rows by it. */
-export const CARD_HEIGHT = 158
+/** The height of a card, with and without the line that opens its variations: AG places the rows by it. */
+export const CARD_HEIGHT = 128
+export const FAMILY_CARD_HEIGHT = 172
 
 const euros = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' }).format(value))
 
-export function ProductCard({ data, node, verbs, canExpand, flat }: ICellRendererParams<ProductRow> & { verbs: RowActionDeps; canExpand: (row: ProductRow) => boolean; flat: boolean }) {
+export function ProductCard({ data, node, verbs, activeChannels, canExpand, flat }: ICellRendererParams<ProductRow> & { verbs: RowActionDeps; activeChannels: readonly string[]; canExpand: (row: ProductRow) => boolean; flat: boolean }) {
   const [state, setState] = useState({ ticked: !!node.isSelected(), open: !!node.expanded })
   useEffect(() => {
     const read = () => setState({ ticked: !!node.isSelected(), open: !!node.expanded })
@@ -34,23 +35,24 @@ export function ProductCard({ data, node, verbs, canExpand, flat }: ICellRendere
   }, [node])
   if (!data) return <div className={styles.card} aria-hidden />
   const family = !flat && canExpand(data)
-  const channels = Object.entries(data.coverage ?? {}).map(([channel, c]) => ({ channel, state: c.error > 0 ? 'issues' as const : c.live > 0 ? 'live' as const : 'draft' as const }))
+  const tick = () => node.setSelected(!state.ticked)
   return (
     <GridDensityProvider value="spacious">
       <article className={styles.card} data-child={data.parentId !== null && !flat || undefined} data-ticked={state.ticked || undefined} aria-label={data.name}>
         <div className={styles.head}>
-          <Checkbox checked={state.ticked} onChange={() => node.setSelected(!state.ticked)} aria-label={`Select ${data.sku}`} />
+          {/* The whole square around the box ticks it: a finger is wider than the box. */}
+          <span className={styles.tick} onClick={(e) => { if (e.target === e.currentTarget) tick() }}><Checkbox checked={state.ticked} onChange={tick} aria-label={`Select ${data.sku}`} /></span>
           <ProductCell row={{ ...data, childCount: 0 }} isChild={data.parentId !== null} flat />
           <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} items={rowActions(data, verbs)} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `More actions for ${data.sku}` }} />
         </div>
         <div className={styles.facts}>
           <StatusCell row={data} />
-          <ChannelsCell row={data} channels={channels} />
+          <ChannelsCell row={data} channels={channelsOf(data, activeChannels)} />
           <InventoryCell row={data} />
           <b className={styles.price}>{euros(data.basePrice)}</b>
         </div>
         {family && (
-          <Button size="sm" variant="quiet" className={styles.fold} aria-expanded={state.open} onClick={() => node.setExpanded(!state.open)}>
+          <Button size="sm" variant="quiet" touch className={styles.fold} aria-expanded={state.open} onClick={() => node.setExpanded(!state.open)}>
             {state.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />} {data.childCount} {data.childCount === 1 ? 'variation' : 'variations'}
           </Button>
         )}

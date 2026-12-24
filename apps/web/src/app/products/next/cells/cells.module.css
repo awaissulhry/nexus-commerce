@@ -36,6 +36,13 @@
 .newTab { flex: none; opacity: 0; transition: opacity 0.1s ease-out; }
 .identity:hover .newTab, .newTab:focus-visible { opacity: 1; }
 @media (hover: none) { .newTab { opacity: 1; } }
+/* A phone's card: a finger's height for everything that opens, and the name's whole width (the menu opens a new tab). */
+@media (max-width: 760px) {
+  .newTab { display: none; }
+  .words { position: relative; }
+  .title::after { content: ''; position: absolute; inset: -4px 0; }
+  .link, .found { position: relative; z-index: 1; }
+}
 
 /* One line. What does not fit whole wraps under it and is not drawn: a type cut to "O…" says nothing. */
 .sub { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--nds-space-8); min-width: 0; height: 19px; overflow: hidden; color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); line-height: 19px; white-space: nowrap; }
@@ -68,9 +75,12 @@
 .hint { display: inline-flex; align-items: center; gap: 3px; flex: none; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); opacity: 0; }
 .press:hover .hint, .press:focus-visible .hint, .press[aria-expanded='true'] .hint { opacity: 1; }
 @media (hover: none) { .hint { opacity: 1; } }
+@media (max-width: 760px) { .press { min-height: 44px; } }
 
 /* ── Channels ───────────────────────────────────────────────────────────────────────────────────── */
-.channels { composes: press; gap: var(--nds-space-8); }
+/* Three facts may need a second line; none of them is cut. */
+.channels { composes: press; flex-wrap: wrap; gap: 0 var(--nds-space-8); line-height: 1.35; text-align: start; }
+.channels > span { white-space: nowrap; }
 .live { display: inline-flex; align-items: center; gap: 5px; }
 .live i, .place > i { width: 7px; height: 7px; flex: none; border-radius: var(--nds-radius-round); background: var(--nds-success); }
 .issue { display: inline-flex; align-items: center; gap: 3px; color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
@@ -117,7 +127,7 @@
 .stockRows { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .stockRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); }
 .stockInput { width: 92px; }
-.stockInput input { font-variant-numeric: tabular-nums; text-align: end; }
+.stockInput > input { font-variant-numeric: tabular-nums; text-align: end; }
 .stockFixed { display: inline-flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-2); font-variant-numeric: tabular-nums; }
 .stockFoot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
 .stockNote { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs-plus); }

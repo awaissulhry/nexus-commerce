@@ -376,6 +376,11 @@ export const tickKey = (ids: readonly string[] | null | undefined) => [...(ids ?
 
 // ── P11: one Status for many products × markets ────────────────────────────────────────────────────────────────────
 
+/** The Status that takes a listing off sale on this channel: Amazon and Etsy have no End, there it is Inactive. */
+export function stopSellingAction(channel: string | null): ManyPublishAction {
+  return channel === 'AMAZON' || channel === 'ETSY' ? 'inactive' : 'ended'
+}
+
 /** The Action picker: Send changes, Set Active, Set Inactive, Set Ended (never Delete). */
 export function manyActionOptions(): Array<{ value: ManyPublishAction; label: string }> {
   return MANY_PUBLISH_ACTIONS.map(action => ({ value: action, label: MANY_PUBLISH_ACTION_LABEL[action] }))

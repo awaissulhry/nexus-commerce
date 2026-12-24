@@ -6,7 +6,7 @@ import {
   MAX_BATCH_PRODUCTS, estimateText, manyActionOptions, manyCapMessage, manyCheckButtonText, manyDestinationLabel, manyDestinationOptions, manyMarketName, manyPlan,
   manyCreatesSummary, manyStartAsHint, manyStartAsLine, manyStartAsOptions, START_AS_EACH_ROW, START_AS_EACH_ROW_HINT,
   manyPublishButtonText, manyRequest, manyReviewPaths, manyRowEditable, manyRowLabel, manyRowState, manyStatusButtonText, manyStatusMarketSummary, manyStatusPlan,
-  manyStatusRowLabel, manyStatusRows, manyStatusSummary, manyStatusTabWords, manyStudioHref, reviewProgress, tickKey,
+  manyStatusRowLabel, manyStatusRows, manyStatusSummary, manyStatusTabWords, manyStudioHref, reviewProgress, stopSellingAction, tickKey,
 } from './many'
 import {
   KEEP_CHANNEL_VALUES_HINT, KEEP_CHANNEL_VALUES_LABEL, keepChannelValuesState, manyBatchOptions, manyCheckingText, manyDiffersSummary, manyListedNote, manyListedSet,
@@ -161,6 +161,11 @@ describe('a Status for many products', () => {
   it('offers Send changes and the three Status targets, Set Ended held for no role', () => {
     expect(manyActionOptions()).toEqual([{ value: 'content', label: 'Send changes' }, { value: 'active', label: 'Set Active' },
       { value: 'inactive', label: 'Set Inactive' }, { value: 'ended', label: 'Set Ended' }])
+  })
+
+  it('"End the listings" starts on the Status that takes a listing off sale on that channel', () => {
+    expect(['AMAZON', 'ETSY', 'EBAY', 'SHOPIFY'].map(stopSellingAction)).toEqual(['inactive', 'inactive', 'ended', 'ended'])
+    expect(stopSellingAction(null)).toBe('ended')
   })
 
   it('reaches every channel for a Status, and asks for the Status alone', () => {

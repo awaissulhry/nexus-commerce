@@ -60,8 +60,8 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
   const tell = useCallback((productIds: readonly string[], from: string, type: InvalidationType = 'product.updated') => {
     emitInvalidation({ type, meta: { productIds: [...productIds], source: from } })
   }, [])
-  const undoable = useCallback((words: string, undo: () => Promise<void>, tone: 'success' | 'warning' = 'success') => {
-    toast(<UndoMessage words={words} onUndo={async () => { try { await undo(); return null } catch (error) { return messageOf(error) } }} />, tone, { duration: UNDO_MS })
+  const undoable = useCallback((words: string, undo: () => Promise<void>, tone: 'success' | 'warning' = 'success', done?: string) => {
+    toast(<UndoMessage words={words} done={done} onUndo={async () => { try { await undo(); return null } catch (error) { return messageOf(error) } }} />, tone, { duration: UNDO_MS })
   }, [toast])
   /** Shows `values` on a row now, and keeps them over late answers until `settle`. */
   const show = useCallback((id: string, values: Partial<ProductRow>) => {
@@ -105,7 +105,7 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
       await sendBulk('bulk-soft-delete', { productIds: copies.map((c) => c.id), includeChildren: false })
       tell(copies.map((c) => c.id), 'undo-duplicate', 'product.deleted')
       onDeleted()
-    })
+    }, 'success', copies.length === 1 ? 'Undone. The copy is under Deleted.' : 'Undone. The copies are under Deleted.')
     onConsumed()
   }), [runBulk, tell, undoable, onConsumed, onDeleted])
 

@@ -155,7 +155,7 @@ export function groupRowLabel(g: ProductGroupRow, columns: readonly PageColumn[]
   return g.groupKey
 }
 
-function channelsOf(row: ProductRow, activeChannels: readonly string[]): CoverageChannel[] {
+export function channelsOf(row: ProductRow, activeChannels: readonly string[]): CoverageChannel[] {
   return [...new Set([...activeChannels, ...Object.keys(row.coverage ?? {})])].map((ch) => {
     const cov = row.coverage?.[ch as Channel] ?? null
     if (!cov || cov.total === 0) return { channel: ch, state: 'missing' as const, detail: 'not listed' }
@@ -347,6 +347,16 @@ export function buildPageColumns({ activeChannels, ...verbs }: ColumnDeps): Page
 
 export const columnLabel = (c: PageColumn): string => c.prefsLabel ?? (typeof c.label === 'string' ? c.label : c.key)
 
+/**
+ * What a column holds on a GROUP row: its total, and on the column that makes the group the group's own key. AG asks that
+ * column for the key when a group is opened; without it every group opened to the same list of groups again.
+ */
+export const groupRowValue = (c: Pick<PageColumn, 'key' | 'groupValue'>, group: ProductGroupRow): unknown =>
+  group.groupColId === c.key ? group.groupKey : c.groupValue?.(group) ?? null
+/** A group is not a product: it has no Edit, and a column without a total has nothing to say there. */
+const Nothing = () => null
+const NOTHING = { component: Nothing }
+
 /** A group row's aggregate, drawn as the column's number. */
 function GroupAggregate(p: ICellRendererParams<ProductRow>) {
   return <NumericCell {...p} kind="integer" />
@@ -434,10 +444,11 @@ export function projectColDefs(
         enableRowGroup: !!c.groupable,
         enableValue: !!c.aggregate,
         allowedAggFuncs: c.aggregate ? [...c.aggregate] : undefined,
-        valueGetter: (p) => (!p.data ? null : isGroupRow(p.data) ? (c.groupValue ? c.groupValue(p.data) : null) : c.value ? c.value(p.data) : byField(p.data)),
+        valueGetter: (p) => (!p.data ? null : isGroupRow(p.data) ? groupRowValue(c, p.data) : c.value ? c.value(p.data) : byField(p.data)),
         ...opts.filterDefFor(c.key),
       }
       if (c.render) def.cellRenderer = rendererOf(c)
+      def.cellRendererSelector = (p) => (isGroupRow(p.data) && (c.key === TRAIL_COLUMN || p.value == null) ? NOTHING : undefined)
       return def
     })
 }

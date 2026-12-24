@@ -545,7 +545,7 @@ export function matrixHref(productId: string, destination: Pick<ReadinessDestina
     params.set('scope', destination.channel)
     if (destination.marketplace) params.set('market', destination.marketplace)
     if (destination.accountId) params.set('account', destination.accountId)
-    if (destination.aliasKey) params.set('alias', destination.aliasKey)
+    if (destination.aliasKey) params.set('listing', destination.aliasKey)
   }
   return `/products/${encodeURIComponent(productId)}/edit/studio?${params}`
 }

@@ -47,6 +47,22 @@ export function destinationFromKey(key: string): ReadinessDestination {
   return { key, channel: ch, marketplace: mk, accountId: accountId ?? null, aliasKey: aliasId ?? '', label }
 }
 
+/**
+ * The Store filter's choices: the channel first, then the store's own name ("eBay · Rivano Outlet"). The list used to show
+ * "<name> · Primary account · <six letters>": a business with one name on four channels read the same line four times. Two
+ * stores that would still read the same keep their marketplace, then the last letters of their id.
+ */
+export function storeOptions(accounts: ReadonlyArray<{ id: string; channelType: string; marketplace?: string | null; accountLabel?: string | null; displayName: string }>): Array<{ value: string; label: string }> {
+  const nameOf = (a: (typeof accounts)[number]) => a.accountLabel?.trim() || a.displayName.replace(/( · Primary account)?( · [^·]{1,6})$/, '').trim()
+  const plain = accounts.map((a) => { const channel = channelLabel(a.channelType), name = nameOf(a); return name && name.toLowerCase() !== a.channelType.toLowerCase() ? `${channel} · ${name}` : channel })
+  const twice = (labels: string[]) => new Set(labels.filter((label, i) => labels.indexOf(label) !== i))
+  const same = twice(plain)
+  const placed = accounts.map((a, i) => (same.has(plain[i]) && a.marketplace ? `${plain[i]} · ${a.marketplace}` : plain[i]))
+  const still = twice(placed)
+  return accounts.map((a, i) => ({ value: a.id, label: still.has(placed[i]) ? `${placed[i]} · …${a.id.slice(-6)}` : placed[i] }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+}
+
 /** Look a destination up by key; fall back to the key's own words. */
 export function destinationLookup(destinations: readonly ReadinessDestination[]): (key: string) => ReadinessDestination {
   const byKey = new Map(destinations.map((d) => [d.key, d]))
@@ -60,6 +76,16 @@ export function orderedChips(chips: readonly ReadinessChip[], destinations: read
     .map((chip, i) => ({ chip, i, r: rank.get(chip.destinationKey) ?? Number.MAX_SAFE_INTEGER }))
     .sort((a, b) => a.r - b.r || a.i - b.i)
     .map((x) => x.chip)
+}
+
+/**
+ * A compact row's chips: the places where nothing is listed and nothing is reported are taken together ("5 not listed"). A
+ * single one stays a chip of its own: one chip for one chip saves nothing.
+ */
+export function foldNotListed(chips: readonly ReadinessChip[]): { chips: readonly ReadinessChip[]; folded: ReadinessChip[] } {
+  const quiet = (chip: ReadinessChip) => chip.state === 'absent' && chip.issueCount === 0 && !chip.pending
+  const folded = chips.filter(quiet)
+  return folded.length > 1 ? { chips: chips.filter((chip) => !quiet(chip)), folded } : { chips, folded: [] }
 }
 
 /** The chip's words: "Amazon DE", with its problem count when it is not ready ("Amazon DE · 3"). */

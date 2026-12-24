@@ -10,3 +10,8 @@
 .question { display: flex; flex-direction: column; gap: var(--nds-space-10); font-size: var(--nds-font-size-base); }
 .question ul { max-height: 220px; margin: 0; padding-inline-start: var(--nds-space-18); overflow-y: auto; }
 .question p { margin: 0; color: var(--nds-text-2); }
+/* A phone: the cards scroll inside the sheet, the count and the pages stay under them. */
+.cards { flex: 1 1 0; min-height: 0; padding: var(--nds-space-8); overflow-y: auto; background: var(--nds-surface-sunken); }
+.cardButtons { display: flex; flex-direction: column; gap: var(--nds-space-8); width: 100%; }
+.cardSearch { width: 100%; min-width: 0; }
+.cardUsed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); }

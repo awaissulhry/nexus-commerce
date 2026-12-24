@@ -54,7 +54,7 @@ import {
   manyDestinationOptions, manyDiffersSummary, manyListedNote, manyListedSet, manyMarketName, manyMarketTabWords, manyNotListedSummary, manyPlan, manyPlanSummary,
   manyPublishButtonText, manyRequest, manyReviewed, manyReviewing, manyRowLabel, manyRowState,
   manyStartAsHint, manyStartAsLine, manyStartAsOptions,
-  manyStatusButtonText, manyStatusMarketSummary, manyStatusPlan, manyStatusRowLabel, manyStatusRows, manyStatusSummary, manyStatusTabWords, reviewProgress,
+  stopSellingAction, manyStatusButtonText, manyStatusMarketSummary, manyStatusPlan, manyStatusRowLabel, manyStatusRows, manyStatusSummary, manyStatusTabWords, reviewProgress,
   type ManyListedMarkets, type ManyStatusRow,
 } from './many'
 import { ManyRowReview, ManyStatusDetails } from './ManyRowReview'
@@ -69,12 +69,17 @@ export interface ManyPublishDialogProps {
   destinations: PublicationDestinationOption[]
   loadingDestinations?: boolean
   discoveryFailed?: boolean | null
+  /** Reads the markets again after a failure. Without it the window only says that they could not be read. */
+  onRetryDestinations?: () => void
   /**
    * The destinations to start on (option keys, `publicationScopeKey`) — the Listings window opens it on its own market.
    * With them the pickers start on that channel and account, with the listed markets there as well (OD1 A). A key the
    * options do not have is ignored. Default: none (where the products are listed).
    */
   initialKeys?: readonly string[]
+  /** "End the listings…": starts on the Status that takes a listing off sale on the chosen channel (`stopSellingAction`),
+   *  until the person picks an action. Default: Send changes. */
+  stopSelling?: boolean
   onClose(): void
 }
 
@@ -91,10 +96,11 @@ function statusGroupMeta(children: readonly PublishPlanBatchChild[]) {
   return planChildMeta(open ?? children.find(child => !SUCCEEDED.has(child.status.toUpperCase())) ?? children[0])
 }
 
-export function ManyPublishDialog({ productIds, familyCount, destinations, loadingDestinations = false, discoveryFailed = null, initialKeys = NO_KEYS, onClose }: ManyPublishDialogProps) {
+export function ManyPublishDialog({ productIds, familyCount, destinations, loadingDestinations = false, discoveryFailed = null, onRetryDestinations, initialKeys = NO_KEYS, stopSelling = false, onClose }: ManyPublishDialogProps) {
   const canPublish = usePermission('products.publish')
   // P11 — what the window does: Send changes, or one Status for every listing there.
-  const [action, setAction] = useState<ManyPublishAction>('content')
+  const [action, setAction] = useState<ManyPublishAction>(stopSelling ? 'ended' : 'content')
+  const [actionPicked, setActionPicked] = useState(false)
   const status: ListedStatusTarget | null = action === 'content' ? null : action
   // ND4 B — how the listings the changes create start; null = as each row says (nothing is sent).
   const [startAs, setStartAs] = useState<StartAsTarget | null>(null)
@@ -124,6 +130,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
     const lost = options.length > 0 && !options.some(o => o.scope.channel === choice.channel && o.scope.accountId === choice.accountId)
     if ((!touched && listedSet) || lost) setChoice(initialChoice(options, initialKeys, listedSet))
   }, [choice.channel, choice.accountId, options, listedSet, touched, batch, initialKeys])
+  useEffect(() => { if (stopSelling && !actionPicked && !batch) setAction(stopSellingAction(choice.channel)) }, [stopSelling, actionPicked, batch, choice.channel])
   const ticked = useMemo(() => new Set(choice.keys), [choice.keys])
   const [active, setActive] = useState<string | null>(null)
   const tabBase = useId()
@@ -188,7 +195,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   }
   const pickAction = (next: string) => {
     if (batch) return
-    setAction(next as ManyPublishAction); setError(null)
+    setActionPicked(true); setAction(next as ManyPublishAction); setError(null)
   }
 
   // While the server is reviewing or sending, read the batch every few seconds; REVIEWED waits for the person.
@@ -334,7 +341,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
         {batch && tabs.length > 0 && <Tabs ariaLabel="Markets" size="sm" overflow="scroll" idBase={tabBase} tabs={tabs} active={shownTab ?? ''} onChange={setActive} />}
       </div>}
       {!canPublish && <Banner tone="warning" title="Publishing permission required">Your role needs product publishing access.</Banner>}
-      {discoveryFailed && <Banner tone="danger" title="Markets could not be loaded">Close this window and try again. Nexus could not read the connected channels.</Banner>}
+      {discoveryFailed && <Banner tone="danger" title="Markets could not be loaded" action={onRetryDestinations && <Button size="sm" onClick={onRetryDestinations}>Try again</Button>}>Nexus could not read the connected channels.{onRetryDestinations ? '' : ' Close this window and try again.'}</Banner>}
       {error && <Banner tone="danger" title="That did not complete" action={batch && <Button size="sm" onClick={() => void read(batch.batchId)}>Try again</Button>}>{error}</Banner>}
       {eu && <Banner tone="danger" title={eu.title}><ul className={styles.issues}>{eu.lines.map(line => <li key={line}>{line}</li>)}</ul></Banner>}
       <p className="nds-vh" role="status" aria-live="polite">{announced?.message ?? ''}</p>

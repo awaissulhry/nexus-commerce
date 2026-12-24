@@ -7,7 +7,8 @@
  *             full width), which closes the block so AG never asks for more: "View all 40" opens the family's page.
  * FAMILY PAGE `?parent=<rootId>`: the members endpoint IS the top level, flat, paged with `limit` + `offset`.
  *
- * Stateless apart from a request counter: a refresh is `api.refreshServerSide(...)` and AG re-asks.
+ * It remembers the last good answers (2026-12-24): a refresh that fails keeps the rows on the screen, and the page says since
+ * when they are old. A family that does not load says so in its own row, with "Try again"; the rest of the page stays.
  *
  * Step 4: a header click (the server's order) and a column filter reach the request through AG's own `sortModel` and
  * `filterModel` (`listingColumns.ts` `requestQuery`): AG starts the read before the page hears of the click.
@@ -18,7 +19,7 @@ import type { IServerSideDatasource, IServerSideGetRowsParams } from '@/design-s
 
 import { transferApi } from '@/app/products/catalog-transfer/transferApi'
 import { familiesParams, membersParams, MEMBER_PREVIEW_LIMIT, pageOfBlock, type ReadinessPageQuery } from './readinessQuery'
-import { familyPreview, type ReadinessGridRow } from './readinessRows'
+import { failedFamily, familyPreview, type ReadinessGridRow } from './readinessRows'
 import type { SortEntry } from './listingColumns'
 
 export type ReadinessTopLevel = { kind: 'families'; page: ReadinessFamiliesPage } | { kind: 'members'; page: ReadinessMembersPage }
@@ -36,15 +37,24 @@ export interface ReadinessDatasourceOptions {
   onRequest?: () => void
   /** The latest top-level answer: the header, the tiles, the toolbar count and the chip labels read it. */
   onTopLevel: (top: ReadinessTopLevel) => void
-  /** A read failed. AG shows its failed block; the page has to know too, or it waits for ever. */
-  onError: (message: string) => void
+  /** A read of the page's own rows failed. `kept`: the rows of the last good answer stay on the screen. */
+  onError: (message: string, kept: boolean) => void
 }
 
 const ROOT = 'catalog-transfer/readiness/families'
+/** Answers kept for a refresh that fails: the page on screen, and a few before it. */
+const KEPT_ANSWERS = 12
 const membersPath = (rootId: string) => `${ROOT}/${encodeURIComponent(rootId)}/members`
 
 export function createReadinessDatasource({ getQuery, onRequest, onTopLevel, onError }: ReadinessDatasourceOptions): IServerSideDatasource<ReadinessGridRow> {
   let rootRequest = 0
+  const kept = new Map<string, { rowData: ReadinessGridRow[]; rowCount: number }>()
+  const keep = (key: string, answer: { rowData: ReadinessGridRow[]; rowCount: number }) => {
+    kept.delete(key)
+    kept.set(key, answer)
+    if (kept.size > KEPT_ANSWERS) kept.delete(kept.keys().next().value as string)
+    return answer
+  }
   return {
     getRows: async (params: IServerSideGetRowsParams<ReadinessGridRow>) => {
       const { request } = params
@@ -58,32 +68,40 @@ export function createReadinessDatasource({ getQuery, onRequest, onTopLevel, onE
       if (isRoot) onRequest?.()
       const startRow = request.startRow ?? 0
       const endRow = request.endRow ?? startRow + query.pageSize
+      const block = pageOfBlock(startRow, endRow, query.pageSize)
+      const path = !isRoot
+        // One more than the preview: the parent's own listing comes first and must not cost a variation.
+        ? `${membersPath(String(groupKeys[groupKeys.length - 1]))}?${membersParams(query, MEMBER_PREVIEW_LIMIT + 1, 0)}`
+        // One family's own page: its members, flat, paged by the pager.
+        : query.parent ? `${membersPath(query.parent)}?${membersParams(query, endRow - startRow, startRow)}`
+          : `${ROOT}?${familiesParams(query, block.page, block.pageSize)}`
       try {
         if (isRoot && query.parent) {
-          // One family's own page: its members, flat, paged by the pager.
-          const page = await transferApi<ReadinessMembersPage>(`${membersPath(query.parent)}?${membersParams(query, endRow - startRow, startRow)}`)
+          const page = await transferApi<ReadinessMembersPage>(path)
           if (version === rootRequest) onTopLevel({ kind: 'members', page })
-          params.success({ rowData: page.rows, rowCount: page.total })
+          params.success(keep(path, { rowData: page.rows, rowCount: page.total }))
           return
         }
         if (isRoot) {
-          const block = pageOfBlock(startRow, endRow, query.pageSize)
-          const page = await transferApi<ReadinessFamiliesPage>(`${ROOT}?${familiesParams(query, block.page, block.pageSize)}`)
+          const page = await transferApi<ReadinessFamiliesPage>(path)
           // The answer lands BEFORE the rows, so the chip labels and the destinations order are current when cells draw.
           if (version === rootRequest) onTopLevel({ kind: 'families', page })
-          params.success({ rowData: page.rows.slice(block.skip, block.skip + block.take), rowCount: page.total })
+          params.success(keep(path, { rowData: page.rows.slice(block.skip, block.skip + block.take), rowCount: page.total }))
           return
         }
         // An open family: the capped preview, then the footer that closes the block.
         const rootId = String(groupKeys[groupKeys.length - 1])
-        // One more than the preview: the parent's own listing comes first and must not cost a variation.
-        const members = await transferApi<ReadinessMembersPage>(`${membersPath(rootId)}?${membersParams(query, MEMBER_PREVIEW_LIMIT + 1, 0)}`)
+        const members = await transferApi<ReadinessMembersPage>(path)
         const rows = familyPreview(rootId, members, MEMBER_PREVIEW_LIMIT)
-        params.success({ rowData: rows, rowCount: rows.length })
+        params.success(keep(path, { rowData: rows, rowCount: rows.length }))
       } catch (error) {
-        // Reported twice on purpose: to AG (its failed-block state) and to the page (the live pill, the error card).
-        if (!isRoot || version === rootRequest) onError(error instanceof Error ? error.message : String(error))
-        params.fail()
+        const message = error instanceof Error ? error.message : String(error)
+        const last = kept.get(path)
+        if (isRoot && version === rootRequest) onError(message, !!last)
+        // Never AG's failed-block state: its cells say "ERR" where the page can keep the rows or say what failed.
+        if (last) params.success(last)
+        else if (isRoot) params.success({ rowData: [], rowCount: 0 })
+        else params.success({ rowData: [failedFamily(String(groupKeys[groupKeys.length - 1]), message)], rowCount: 1 })
       }
     },
   }

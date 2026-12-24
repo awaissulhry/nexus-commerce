@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 
-export function UndoMessage({ words, onUndo }: { words: string; onUndo: () => Promise<string | null> }) {
+/** `done`: what is true after the Undo, when it is not simply "as it was". */
+export function UndoMessage({ words, done = 'Undone. Everything is as it was.', onUndo }: { words: string; done?: string; onUndo: () => Promise<string | null> }) {
   const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready')
   const [failed, setFailed] = useState<string | null>(null)
   const run = async () => {
@@ -15,7 +16,7 @@ export function UndoMessage({ words, onUndo }: { words: string; onUndo: () => Pr
     setFailed(problem)
     setState(problem ? 'ready' : 'done')
   }
-  if (state === 'done') return <>Undone. Everything is as it was.</>
+  if (state === 'done') return <>{done}</>
   return (
     <>
       {failed ? `Could not undo: ${failed} ` : `${words} `}

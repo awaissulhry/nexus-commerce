@@ -114,7 +114,7 @@ describe('studio links — the same bare paths the web built (issueFieldHref / s
   })
   it('a field opens its exact cell: no tab, rec=<alias or primary>:<product> on a channel, the product id on Shared', () => {
     expect(studioHref('p1', amazon, 'it', 'manufacturer')).toBe('/products/p1/edit/studio?scope=AMAZON&locale=it&market=IT&account=acc1&rec=primary%3Ap1&cell=manufacturer')
-    expect(studioHref('p1', { channel: 'EBAY', market: 'IT', accountId: null, aliasId: 'al2' }, 'it', 'brand')).toBe('/products/p1/edit/studio?scope=EBAY&locale=it&market=IT&alias=al2&rec=al2%3Ap1&cell=brand')
+    expect(studioHref('p1', { channel: 'EBAY', market: 'IT', accountId: null, aliasId: 'al2' }, 'it', 'brand')).toBe('/products/p1/edit/studio?scope=EBAY&locale=it&market=IT&listing=al2&rec=al2%3Ap1&cell=brand')
     expect(studioHref('p1', { channel: null, market: null, accountId: null, aliasId: null }, 'it', 'name')).toBe('/products/p1/edit/studio?scope=master&locale=it&rec=p1&cell=name')
     const url = new URL(studioHref('a b', amazon, 'it', 'x'), 'http://x')
     expect(url.pathname).toBe('/products/a%20b/edit/studio')

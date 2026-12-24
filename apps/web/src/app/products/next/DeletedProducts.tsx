@@ -6,7 +6,8 @@
  *
  * - Restore, on the row or for many, brings it back at once, with Undo.
  * - A row that still sells says so in red with the true number: moving a product here never took its listings off a channel,
- *   and buyers can still buy it. "End the listings…" opens the Publish window, which asks its own question.
+ *   and buyers can still buy it. The Publish window does not see deleted products, so ending them starts with bringing the
+ *   product back: "Restore and end the listings…" does that and opens the window on ending them, which asks its own question.
  * - "Delete for good" asks once and names what goes. A product that still sells cannot go (nobody could manage its listings
  *   any more), and the question says which ones stay.
  */
@@ -15,13 +16,16 @@ import { AlertTriangle, RotateCcw, Search, Trash2 } from 'lucide-react'
 
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { Banner, EmptyState, Modal, Thumbnail, useNarrow, useToast } from '@/design-system/components'
-import { GridLoadingOverlay, GridSearchSlot, GridSelectionActions, GridSheet, GridSheetFooter, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, actionsColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridLoadingOverlay, GridSearchSlot, GridSelectionActions, GridSheet, GridSheetFooter, LoadedRowsSelectionHeader, NexusGrid, SelectionLabel, actionsColumn, type ColDef, type GridApi, type ICellRendererParams } from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
+import type { CardFieldOverride } from '@/design-system/grid/card-list/cardListModel'
 import { DetailHeader, GridToolbar } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { gridGeometry } from '@/design-system/tokens/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { useRouter } from '@/lib/workspaces/navigation'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { comesBackWords, deletedByWords, deletedWhenWords, forGoodPlan, restoredWords, rowsWords, usedInWords, type DeletedPage, type DeletedRow } from './deletedModel'
@@ -30,9 +34,11 @@ import { stillOnSaleWords } from './sellingNow'
 import { sendBulk } from './useProductChanges'
 import { UNDO_MS } from './quickChangeModel'
 import { UndoMessage } from './UndoMessage'
+import sheetStyles from './_shell/sheetPage.module.css'
 import styles from './deletedProducts.module.css'
 
 const PAGE_SIZE = 50
+const getRowId = (p: { data: DeletedRow }) => p.data.id
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 interface CellContext { endListings: (row: DeletedRow) => void }
 
@@ -52,7 +58,7 @@ function NameCell({ data, context }: ICellRendererParams<DeletedRow, unknown, Ce
           {onSale && (
             <span className={styles.sale}>
               <Tag tone="danger">{onSale}</Tag>
-              <Button variant="link" size="xs" inline onClick={() => context.endListings(data)}>End the listings…</Button>
+              <Button variant="link" size="xs" inline onClick={() => context.endListings(data)}>Restore and end the listings…</Button>
             </span>
           )}
         </span>
@@ -63,6 +69,7 @@ function NameCell({ data, context }: ICellRendererParams<DeletedRow, unknown, Ce
 
 export function DeletedProducts({ onBack }: { onBack: () => void }) {
   const { toast } = useToast()
+  const router = useRouter()
   const phone = useNarrow()
   const { status, has } = useAuth()
   const checking = status === 'loading'
@@ -81,6 +88,7 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false)
   const [ending, setEnding] = useState<DeletedRow | null>(null)
 
+  const gridApi = useRef<GridApi<DeletedRow> | null>(null)
   const request = useRef(0)
   const read = useCallback(async () => {
     const mine = ++request.current
@@ -96,13 +104,15 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
     } catch (e) { if (mine === request.current) setError(messageOf(e)) } finally { if (mine === request.current) setReading(false) }
   }, [q, page])
   useEffect(() => { void read() }, [read])
+  // Someone else may delete or restore meanwhile: a look every 30 s while this tab is in front (the note says so).
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState === 'visible') void read() }, 30_000); return () => clearInterval(t) }, [read])
   useInvalidationChannel(['product.deleted', 'product.created', 'product.updated'], () => { void read() })
   useEffect(() => { const t = setTimeout(() => { setQ(draft.trim()); setPage(1) }, 250); return () => clearTimeout(t) }, [draft])
 
   const tell = useCallback((ids: readonly string[], type: 'product.created' | 'product.deleted') => emitInvalidation({ type, meta: { productIds: [...ids], source: 'deleted-view' } }), [])
   /** The rows leave the list now; a failure brings them back with the reason. */
-  const restore = useCallback(async (rows: readonly DeletedRow[]) => {
-    if (rows.length === 0) return
+  const restore = useCallback(async (rows: readonly DeletedRow[]): Promise<boolean> => {
+    if (rows.length === 0) return false
     const ids = rows.map((r) => r.id)
     const before = data
     setData((d) => d && { ...d, rows: d.rows.filter((r) => !ids.includes(r.id)), total: Math.max(0, d.total - ids.length) })
@@ -119,9 +129,11 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
         } catch (e) { return messageOf(e) }
       }} />, answer.refused?.length ? 'warning' : 'success', { duration: UNDO_MS })
       void read()
+      return restored.length > 0
     } catch (e) {
       setData(before)
       toast(`${rowsWords(rows)} did not come back: ${messageOf(e)}`, 'danger', { duration: UNDO_MS })
+      return false
     }
   }, [data, read, tell, toast])
 
@@ -150,23 +162,50 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
 
   const restoreRef = useRef(restore)
   restoreRef.current = restore
-  const context = useMemo<CellContext>(() => ({ endListings: setEnding }), [])
+  const endListings = async (row: DeletedRow) => {
+    if (!(await restore([row]))) return
+    // The window works on whole families; one variation's listings are ended on the Listings page, each on its own row.
+    if (row.of) router.push(`/listings?${new URLSearchParams({ productIds: row.of.id })}`)
+    else setEnding(row)
+  }
+  const endRef = useRef(endListings)
+  endRef.current = endListings
+  const context = useMemo<CellContext>(() => ({ endListings: (row) => void endRef.current(row) }), [])
   const columnDefs = useMemo<ColDef<DeletedRow>[]>(() => [
-    { colId: 'name', headerName: 'Product', field: 'name', flex: 1, minWidth: phone ? 250 : 360, cellClass: 'nds-ag-cell', cellRenderer: NameCell },
+    { colId: 'name', headerName: 'Product', field: 'name', flex: 1, minWidth: 360, cellClass: 'nds-ag-cell', cellRenderer: NameCell },
     { colId: 'usedIn', headerName: 'Used in', width: 170, valueGetter: (p) => (p.data ? usedInWords(p.data.usedIn) : ''), cellClass: 'nds-ag-cell' },
     { colId: 'by', headerName: 'Deleted by', width: 170, valueGetter: (p) => (p.data ? deletedByWords(p.data.deletedBy) : ''), cellClass: 'nds-ag-cell' },
     { colId: 'when', headerName: 'Deleted', width: 140, field: 'deletedAt', sort: 'desc', valueFormatter: (p) => (p.value ? deletedWhenWords(String(p.value)) : ''), tooltipValueGetter: (p) => (p.value ? new Date(String(p.value)).toLocaleString('en-GB') : undefined), cellClass: 'nds-ag-cell' },
     { colId: 'actions', headerName: '', width: 132, ...actionsColumn<DeletedRow>({
       primary: { label: 'Restore', onClick: (row) => void restoreRef.current([row]), disabled: () => restoreHeld },
       items: (row) => [
-        ...(row.usedIn.liveListings > 0 ? [{ id: 'end', label: 'End the listings…', onSelect: () => setEnding(row) }] : []),
+        ...(row.usedIn.liveListings > 0 ? [{ id: 'end', label: 'Restore and end the listings…', disabled: !!restoreHeld, description: restoreHeld ?? undefined, onSelect: () => void endRef.current(row) }] : []),
         { id: 'purge', label: 'Delete for good…', tone: 'danger' as const, disabled: !!purgeHeld, description: purgeHeld ?? undefined, onSelect: () => setForGood([row]) },
       ],
       menuLabel: (row) => `More actions for ${row.sku}`,
     }) },
-  ], [phone, restoreHeld, purgeHeld])
+  ], [restoreHeld, purgeHeld])
+  const onGridReady = useCallback((e: { api: GridApi<DeletedRow> }) => { gridApi.current = e.api }, [])
+  const onSelectionChanged = useCallback((e: { api: GridApi<DeletedRow> }) => setTicked(e.api.getSelectedRows()), [])
   const rowSelection = useMemo(() => ({ mode: 'multiRow' as const, checkboxes: true, headerCheckbox: false, enableClickSelection: false }), [])
   const selectionColumnDef = useMemo(() => ({ width: gridGeometry.selectColW, maxWidth: gridGeometry.selectColW, resizable: false, headerComponent: LoadedRowsSelectionHeader }), [])
+
+  // A phone: the DS's cards from the same columns, with Restore under each product and the same multi-select.
+  const cardFields = useMemo<Record<string, CardFieldOverride<DeletedRow>>>(() => ({
+    name: { role: 'title', draw: (row) => row.name },
+    sku: { role: 'subtitle', draw: (row) => [row.sku, row.of && `a variation of ${row.of.sku}`, comesBackWords(row.comesBackWith)].filter(Boolean).join(' · ') },
+    usedIn: { draw: (row) => { const onSale = stillOnSaleWords(row.usedIn.liveListings); return <span className={styles.cardUsed}>{usedInWords(row.usedIn)}{onSale && <Tag tone="danger">{onSale}</Tag>}</span> } },
+    restore: {
+      role: 'footer', hideWhileSelecting: true,
+      draw: (row) => (
+        <span className={styles.cardButtons}>
+          <Button touch block variant="primary" heldReason={restoreHeld} onClick={() => void restoreRef.current([row])}>Restore</Button>
+          {row.usedIn.liveListings > 0 && <Button touch block heldReason={restoreHeld} onClick={() => void endRef.current(row)}>Restore and end the listings…</Button>}
+        </span>
+      ),
+    },
+  }), [restoreHeld])
+  const cardColumns = useMemo<ColDef<DeletedRow>[]>(() => [columnDefs[0], { colId: 'sku', headerName: 'SKU', field: 'sku' }, ...columnDefs.slice(1), { colId: 'restore', headerName: 'Restore' }], [columnDefs])
 
   const total = data?.total ?? null
   const emptyState = error && !data ? (
@@ -174,28 +213,35 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
   ) : q ? <EmptyState title={`Nothing deleted matches “${q}”`} action={<Button size="sm" onClick={() => setDraft('')}>Show all</Button>} />
     : <EmptyState title="Nothing is deleted" description="A product you delete comes here and stays until you delete it for good." action={<Button size="sm" onClick={onBack}>Back to the products</Button>} />
 
+  const search = <Input type="search" size="sm" touch={phone} fieldClassName={phone ? styles.cardSearch : undefined} leadingIcon={<Search size={13} aria-hidden />} placeholder="Name or SKU" aria-label="Search the deleted products by name or SKU" value={draft} onChange={(e) => setDraft(e.target.value)} />
+  const bulk = (
+    <>
+      <Button size="sm" variant="primary" heldReason={restoreHeld} onClick={() => void restore(ticked)}><RotateCcw size={13} aria-hidden /> <SelectionLabel>Restore</SelectionLabel></Button>
+      <Button size="sm" heldReason={purgeHeld} onClick={() => setForGood(ticked)}><Trash2 size={13} aria-hidden /> <SelectionLabel>Delete for good…</SelectionLabel></Button>
+    </>
+  )
   const plan = forGood ? forGoodPlan(forGood) : null
   return (
     <SheetPage band={(
       <DetailHeader dense backLabel="Products" onBack={onBack} title="Deleted"
-        meta={<span className={styles.meta}>{total === null ? '…' : total} {total === 1 ? 'product' : 'products'}. They stay until you delete them for good</span>}
+        meta={<span className={styles.meta}>{total === null ? '…' : total}{phone ? '' : `${total === 1 ? ' product' : ' products'}. They stay until you delete them for good`}</span>}
         status={!phone && <LiveNote updatedAt={readAt} live={false} failed={!!error} reading={reading} onRefresh={() => void read()} />} />
     )}>
       <GridSheet
+        className={sheetStyles.sheet}
         density="spacious"
-        toolbar={ticked.length > 0 ? (
+        toolbar={phone ? null : ticked.length > 0 ? (
           <div className={styles.selecting}>
-            <GridToolbar count={<><b>{ticked.length}</b> selected</>}>
+            <GridToolbar count={<><b>{ticked.length}</b> selected</>} right={<Button variant="link" size="sm" onClick={() => gridApi.current?.deselectAll()}>Clear</Button>}>
               <GridSelectionActions>
-                <Button size="sm" variant="primary" heldReason={restoreHeld} onClick={() => void restore(ticked)}><RotateCcw size={13} aria-hidden /> <SelectionLabel>Restore</SelectionLabel></Button>
-                <Button size="sm" heldReason={purgeHeld} onClick={() => setForGood(ticked)}><Trash2 size={13} aria-hidden /> <SelectionLabel>Delete for good…</SelectionLabel></Button>
+                {bulk}
               </GridSelectionActions>
             </GridToolbar>
           </div>
         ) : (
           <GridToolbar>
             <GridSearchSlot>
-              <Input type="search" size="sm" leadingIcon={<Search size={13} aria-hidden />} placeholder="Name or SKU" aria-label="Search the deleted products by name or SKU" value={draft} onChange={(e) => setDraft(e.target.value)} />
+              {search}
             </GridSearchSlot>
           </GridToolbar>
         )}
@@ -205,23 +251,38 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
             pager={{ page, pageCount: Math.max(1, Math.ceil((total ?? 0) / PAGE_SIZE)), pageSize: PAGE_SIZE, pageSizes: [PAGE_SIZE], onPage: setPage, onPageSize: () => {} }} />
         )}
       >
-        {!data && !error ? <GridLoadingOverlay rows={8} rowKind="media-line" /> : (
+        {phone ? (
+          <div className={styles.cards}>
+            <GridCardList<DeletedRow>
+              label="Deleted products" rows={data?.rows ?? (error ? [] : null)} rowId={(r) => r.id} columns={cardColumns} fields={cardFields}
+              photo={(r) => ({ src: r.imageUrl })}
+              search={search}
+              selection={{ selected: ticked.map((r) => r.id), onChange: (ids) => setTicked((data?.rows ?? []).filter((r) => ids.includes(r.id))), actions: bulk }}
+              state={(data?.rows.length ?? (error ? 0 : 1)) === 0 ? emptyState : undefined}
+            />
+          </div>
+        ) : !data && !error ? <GridLoadingOverlay rows={8} rowKind="media-line" /> : (
           <NexusGrid<DeletedRow>
             fill density="spacious" rows="media-line" rowHeight={64}
             rowData={data?.rows ?? []}
             columnDefs={columnDefs}
             context={context}
-            getRowId={(p) => p.data.id}
+            getRowId={getRowId}
             suppressCellFocus={false}
             rowSelection={rowSelection}
             selectionColumnDef={selectionColumnDef}
-            onSelectionChanged={(e) => setTicked(e.api.getSelectedRows())}
+            onGridReady={onGridReady}
+            onSelectionChanged={onSelectionChanged}
             emptyState={emptyState}
           />
         )}
       </GridSheet>
 
-      {ending && <ProductsPublishDialog productIds={[ending.id]} familyCount={1} onClose={() => { setEnding(null); void read() }} />}
+      {ending && <ProductsPublishDialog productIds={[ending.id]} familyCount={1} stopSelling onClose={() => {
+        setEnding(null)
+        toast(`${ending.sku} is in Products again. Delete it there once its listings are ended.`, 'neutral', { duration: UNDO_MS })
+        void read()
+      }} />}
       {forGood && plan && (
         <Modal open onClose={() => setForGood(null)}
           title={plan.goes.length ? `Delete ${rowsWords(plan.goes)} for good?` : 'It cannot go yet'}

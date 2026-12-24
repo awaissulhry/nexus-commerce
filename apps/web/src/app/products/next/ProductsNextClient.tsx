@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AlertTriangle, Copy, Download, ListChecks, Plus, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload } from 'lucide-react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -23,7 +23,7 @@ import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { ProductRow, Tag as ProductTag } from '@/app/products/_types'
 
 import { Button, FilterChip, Input } from '@/design-system/primitives'
-import { Banner, EmptyState, ToastProvider, useNarrow, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Menu, ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { DetailHeader, GridToolbar, PreferencesModal, type FilterDimension, type PreferencesValue } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
 import {
@@ -82,11 +82,11 @@ import { ProductTreeCell, type ProductTreeCellParams } from './ProductTreeCell'
 import { BULK_MAX } from './quickChangeModel'
 import { useProductChanges } from './useProductChanges'
 import { ProductCellActionsContext, type ProductCellActions } from './cells/cellActions'
-import { ProductCard, CARD_HEIGHT } from './ProductCard'
+import { ProductCard, CARD_HEIGHT, FAMILY_CARD_HEIGHT } from './ProductCard'
 import { ProductPhotos } from './ProductPhotos'
 import { DeletedProducts } from './DeletedProducts'
 import { DeleteQuestion } from './DeleteQuestion'
-import { fitColumn } from './_shell/fitColumn'
+import { useColumnFit } from './_shell/fitColumn'
 import { LoadingRow, LoadingSheet } from './_shell/LoadingRow'
 import { SheetPage } from './_shell/SheetPage'
 import { FilterChipRow, NumberChips, type NumberChip } from './_shell/SheetControls'
@@ -102,7 +102,7 @@ import { preferencesFromLayout, mergeVisibleColumnOrder } from '@/design-system/
 import { isGridStatePayload, type GridViewPayload, type SavedGridView } from '@/design-system/grid/hooks/useGridViews'
 import type { SheetLayoutPayload } from '@/design-system/grid/views/viewPayload'
 import type { PreferencesColumnSpec } from '@/design-system/patterns/PreferencesModal'
-import { buildProductsLayout, readProductsLayout, withoutProductSelection } from './productsLayout'
+import { buildProductsLayout, openingLayout, readProductsLayout, withoutProductSelection } from './productsLayout'
 import { gridGeometry } from '@/design-system/tokens/grid'
 import { DEFAULT_DENSITY, SHEET_ROW, type DensityMode } from './density'
 
@@ -157,7 +157,9 @@ const PRODUCT_MIN_W = 280
 /** AG says "No Matching Rows" for every empty answer; the page says which one it is (`emptyState`). */
 const NO_AG_OVERLAYS: ComponentProps<typeof NexusGrid>['suppressOverlays'] = ['noRows', 'noMatchingRows']
 /** Grey rows drawn while the products are read: a screen of them. */
-const LOADING_ROWS = 12
+const LOADING_ROWS = 16
+/** AG draws ONE waiting row after a purge; a screen of them keeps the page the same height while the answer is on its way. */
+const greyRows = (api: GridApi<ProductRow>) => { if (!api.isDestroyed() && api.getRowGroupColumns().length === 0) api.setRowCount(LOADING_ROWS, false) }
 /** The family footer row: a single line with a small button; on a phone its words wrap. */
 const FAMILY_FOOTER_PX = 40
 const FAMILY_FOOTER_PHONE_PX = 84
@@ -261,7 +263,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const [modalRow, setModalRow] = useState<ProductRow | null>(null)
   const [bulkEditOpen, setBulkEditOpen] = useState(false)
   /** T1 — the products to publish, frozen when the dialog opens (the grid selection may change underneath it). */
-  const [publishing, setPublishing] = useState<{ ids: string[]; families: number } | null>(null)
+  const [publishing, setPublishing] = useState<{ ids: string[]; families: number; end?: boolean } | null>(null)
   const [customizeOpen, setCustomizeOpen] = useState(false)
   /**
    * "New product". `?new=1` opens it too, so every entry point can be a link: the command palette's "Create new
@@ -454,8 +456,12 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   useEffect(() => {
     if (layoutBootstrapped || !workingState.loaded || (!gridViews.loaded && !gridViews.loadError)) return
     const named = gridViews.defaultView
-    const payload = workingState.record?.filters ?? (named && isGridStatePayload<PageViewState>(named.payload) ? named.payload : null)
-      ?? (gridViews.lastUsed ? { v: 1 as const, gridState: gridViews.lastUsed.gridState, page: gridViews.lastUsed.page } : null)
+    const last = gridViews.lastUsed
+    const payload = openingLayout<GridViewPayload<PageViewState>>({
+      saved: workingState.record,
+      defaultView: named && isGridStatePayload<PageViewState>(named.payload) ? named.payload : null,
+      last: last && { savedAt: last.savedAt, payload: { v: 1, gridState: last.gridState, page: last.page } },
+    })
     initialPayloadRef.current = payload
     if (payload) {
       restorePageState(payload.page)
@@ -644,6 +650,16 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   }, [changes, selection.rows])
   // A selected variation publishes its whole family: count families, not rows.
   const publishRows = useCallback((rows: readonly ProductRow[]) => setPublishing({ ids: rows.map(row => row.id), families: new Set(rows.map(row => row.parentId ?? row.id)).size }), [])
+
+  /**
+   * "End the listings first…" in the delete question: the Publish window on ending the listings, which checks and asks as always. The
+   * window works on whole families, so with a variation among the rows it would offer to end its sisters too: those go to
+   * the Listings page, where each listing has its own row.
+   */
+  const endListingsOf = useCallback((rows: readonly ProductRow[]) => {
+    if (rows.some((row) => row.parentId)) router.push(`/listings?${new URLSearchParams({ productIds: [...new Set(rows.map((row) => row.parentId ?? row.id))].join(',') })}`)
+    else setPublishing({ ids: rows.map((row) => row.id), families: rows.length, end: true })
+  }, [router])
 
   // ── Columns ───────────────────────────────────────────────────
   const { duplicateBulk } = changes
@@ -843,7 +859,9 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     lastSignature.current = querySignature
     if (isFirst) return // the grid's own first load already asked with this query
     setUnsupported([])
-    if (!gridApi.isDestroyed()) gridApi.refreshServerSide({ purge: true })
+    if (gridApi.isDestroyed()) return
+    gridApi.refreshServerSide({ purge: true })
+    greyRows(gridApi)
   }, [gridApi, querySignature])
 
   // Row height is a grid option; when the density changes AG must re-measure the rows it holds.
@@ -1071,6 +1089,9 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   }, [loadSavedLayout, gridViews, applyStoredLayout, currentPreferences, preferenceColumns])
   const activeSavedView = gridViews.views.find((view) => view.id === gridViews.activeId) ?? null
 
+  // ── The product column takes the room that is left ─────────────
+  const { fit: fitProduct, onColumnResized, forget: forgetProductWidth } = useColumnFit(gridApiRef, hostRef, AG_AUTO_COL, PRODUCT_MIN_W)
+
   /**
    * "Reset columns" from a header menu: the page's defaults, in ONE column-state call. Each
    * column's width, flex and pin go back to its definition. `api.resetColumnState()` would do the
@@ -1086,13 +1107,17 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     applyViewMode(next)
     const state = prefsToColumnState(next, bridgeFor(locks)).map((s) => {
       const def = gridApi.getColumn(s.colId)?.getColDef()
-      return { ...s, width: def?.width, flex: def?.flex ?? null }
+      // The grid keeps a definition's width as `initialWidth`: read as `width` it was never found, and a dragged width survived a reset.
+      return { ...s, width: def?.width ?? def?.initialWidth, flex: def?.flex ?? def?.initialFlex ?? null }
     })
     gridApi.applyColumnState({ state, applyOrder: true })
     applyStructuralPins(gridApi, locks)
+    forgetProductWidth()
     setLockedColumns((prev) => (sameLocks(prev, locks) ? prev : locks))
     setPrefsDraft(next)
-  }, [gridApi, defaultPrefs, bridgeFor, applyViewMode, applyStructuralPins])
+    // A layout saved in Customise opens on every device: without this the old one came back there, and here after a reload.
+    if (workingRef.current.record) saveLayout(next).catch((error: unknown) => toast(`The columns are reset here. Your saved layout stays as it was: ${error instanceof Error ? error.message : String(error)}`, 'warning'))
+  }, [gridApi, defaultPrefs, bridgeFor, applyViewMode, applyStructuralPins, forgetProductWidth, saveLayout, toast])
 
   const onGridReady = useCallback((e: GridReadyEvent<ProductRow>) => {
     // The ref FIRST: `gridViewsBind` applies the last-used state inside this call, and its
@@ -1257,16 +1282,16 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         toCsv(rows, csvColumns),
       )
       if (truncated) {
-        toast(`Exported the first ${rows.length.toLocaleString()} of ${total.toLocaleString()} products — narrow the filters to export the rest.`, 'warning')
+        toast(`Exported the first ${rows.length.toLocaleString()} of ${total.toLocaleString()} ${familyId ? 'variations' : 'products'}. Narrow the filters to export the rest.`, 'warning')
       } else {
-        toast(`Exported ${rows.length.toLocaleString()} product${rows.length === 1 ? '' : 's'}.`, 'success')
+        toast(`Exported ${rows.length.toLocaleString()} ${familyId ? 'variation' : 'product'}${rows.length === 1 ? '' : 's'}.`, 'success')
       }
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Export failed.', 'danger')
     } finally {
       setExporting(false)
     }
-  }, [gridApi, columns, filterModel, activeFilterCount, activeTile, searchDraft, toast])
+  }, [gridApi, columns, filterModel, activeFilterCount, activeTile, searchDraft, familyId, toast])
   exportRef.current = runExport
 
   const filterDimensions = useMemo<FilterDimension[]>(() => {
@@ -1352,17 +1377,20 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const columnDialog = useMemo(() => ({ customise: openCustomize, reset: resetColumns }), [openCustomize, resetColumns])
   // AG's own words for the aggregate submenu; the operator sees what it does.
   const localeText = useMemo(() => ({ valueAggregation: 'Total on group rows' }), [])
-  const getRowHeight = useCallback((p: { data?: ProductRow }) => (isFamilyFooter(p.data) ? (phone ? FAMILY_FOOTER_PHONE_PX : FAMILY_FOOTER_PX) : phone && !isGroupRow(p.data) ? CARD_HEIGHT : SHEET_ROW[density].row), [density, phone])
+  const getRowHeight = useCallback((p: { data?: ProductRow }) => (isFamilyFooter(p.data) ? (phone ? FAMILY_FOOTER_PHONE_PX : FAMILY_FOOTER_PX) : phone && !isGroupRow(p.data) ? (p.data && !familyId && !grouped && isFamilyParent(p.data) ? FAMILY_CARD_HEIGHT : CARD_HEIGHT) : SHEET_ROW[density].row), [density, phone, familyId, grouped])
   // On a phone every product is a card: a full-width row of the same grid, so paging, ticks, filters and open families are
   // the desktop's own. A group row stays a row.
   const isFullWidthRow = useCallback((p: { rowNode: { data?: ProductRow } }) => isFamilyFooter(p.rowNode.data) || (phone && !!p.rowNode.data && !isGroupRow(p.rowNode.data)), [phone])
-  const fullWidthParams = useMemo(() => ({ verbs, canExpand: isFamilyParent, flat: !!familyId }), [verbs, familyId])
+  const fullWidthParams = useMemo(() => ({ verbs, activeChannels, canExpand: isFamilyParent, flat: !!familyId || grouped }), [verbs, activeChannels, familyId, grouped])
   // Families are a TREE the server serves lazily: a row that can expand asks for its children by
   // its own id. Tree OR groups: while a grouping is active the auto column is the group column.
   const isServerSideGroup = useCallback((d: ProductRow) => (isGroupRow(d) ? true : !grouped && !isFamilyFooter(d) && isFamilyParent(d)), [grouped])
   const getServerSideGroupKey = useCallback((d: ProductRow) => (isGroupRow(d) ? d.groupKey : d.id), [])
   const getRowId = useCallback((p: { data: ProductRow }) => p.data.id, [])
-  const onFilterChanged = useCallback((e: { api: GridApi<ProductRow> }) => setFilterModelState(e.api.getFilterModel() as GridFilterModel), [])
+  const onFilterChanged = useCallback((e: { api: GridApi<ProductRow> }) => {
+    setFilterModelState(e.api.getFilterModel() as GridFilterModel)
+    greyRows(e.api)
+  }, [])
   // A refetch replaces every `node.data`; the selection's rows are re-read so a dialog opened
   // afterwards sees what the grid shows (e.g. the tags just applied).
   const onStoreRefreshed = useCallback((e: { api: GridApi<ProductRow> }) => { if (e.api.getSelectedNodes().length || selectedCount > 0) setSelection(readSelection(e.api)) }, [selectedCount])
@@ -1402,15 +1430,6 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     },
   }), [allTags, editHeld, stockHeld, setStatus, setTag, stockSaved])
 
-  // ── The product column takes the room that is left ─────────────
-  const productSized = useRef(false)
-  const fitProduct = useCallback(() => { const api = gridApiRef.current; if (api) fitColumn(api, hostRef.current, AG_AUTO_COL, { min: PRODUCT_MIN_W, mine: productSized.current }) }, [])
-  const onColumnResized = useCallback((e: { finished: boolean; source: string; column: { getColId: () => string } | null }) => {
-    if (e.source !== 'uiColumnResized' || !e.finished) return
-    if (e.column?.getColId() === AG_AUTO_COL) productSized.current = true
-    fitProduct()
-  }, [fitProduct])
-
   // ── Keys ──────────────────────────────────────────────────────
   const searchRef = useRef<HTMLInputElement>(null)
   const shortcuts = useMemo<GridShortcut[]>(() => [
@@ -1435,12 +1454,21 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       meta={(
         <span className={styles.bandMeta}>
           {familyId
-            ? <>{family?.sku && <span className={styles.bandSku}>{family.sku}</span>}{stats?.total ?? '…'} {stats?.total === 1 ? 'variation' : 'variations'}</>
-            : <>{stats?.total ?? '…'} {stats?.total === 1 ? 'product' : 'products'} · shared catalog</>}
+            ? <>{family?.sku && <span className={styles.bandSku}>{family.sku}</span>}{phone ? null : <>{stats?.total ?? '…'} {stats?.total === 1 ? 'variation' : 'variations'}</>}</>
+            : <>{stats?.total ?? '…'}{phone ? '' : `${stats?.total === 1 ? ' product' : ' products'} · shared catalog`}</>}
         </span>
       )}
       status={!phone && <LiveNote updatedAt={readAt} live={streamsEnabled()} failed={!!listError} reading={reading} onRefresh={refetch} />}
-      actions={familyId ? undefined : (
+      actions={phone ? (
+        // One line on a phone: the page's main button stays in sight, the ways to other pages and files are one press away.
+        <>
+          <Menu align="right" label={<MoreHorizontal size={16} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'Listings, import and export' }} items={[
+            ...(familyId ? [] : [{ id: 'listings', label: 'Listings', onSelect: () => router.push('/listings') }, { id: 'transfer', label: 'Import & export', onSelect: () => router.push('/products/catalog-transfer') }]),
+            { id: 'export', label: 'Export this table (CSV)', disabled: !gridApi || !totalCount || exporting, onSelect: () => void exportRef.current() },
+          ]} />
+          {!familyId && <Button size="sm" variant="primary" aria-label="New product" onClick={() => setNewProductOpen(true)}><Plus size={13} /> New</Button>}
+        </>
+      ) : familyId ? undefined : (
         <>
           <Button asChild size="sm"><Link href="/listings">Listings</Link></Button>
           <Button asChild size="sm"><Link href="/products/catalog-transfer"><Upload size={13} /> Import &amp; export</Link></Button>
@@ -1487,6 +1515,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         ref={searchRef}
         type="search"
         size="sm"
+        touch={phone}
         leadingIcon={<Search size={13} aria-hidden />}
         placeholder={familyId ? 'Search variations' : 'Name, SKU or barcode'}
         /* Step 4 (D6) — a placeholder is not a name: the field says what it searches. */
@@ -1496,20 +1525,23 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       />
     </GridSearchSlot>
   )
+  const viewsMenu = (
+    <GridViewsMenu
+      views={{ ...gridViews, apply: applyNamedView }}
+      onNewView={openCustomize}
+      onSaveCurrent={(name) => saveLayout(currentPreferences(), { name })}
+      onUpdateCurrent={(view) => saveLayout(currentPreferences(), { name: view.name, view })}
+    />
+  )
   const viewTools = (
     <>
       {/* A phone draws cards: there are no columns to arrange and no row heights to choose. */}
       {!phone && <GridDensityToggle value={density} onChange={setDensity} />}
       {!phone && <Button size="sm" onClick={openCustomize} disabled={!gridApi || !layoutBootstrapped}><SlidersHorizontal size={13} /> Customise</Button>}
-      <GridViewsMenu
-        views={{ ...gridViews, apply: applyNamedView }}
-        onNewView={openCustomize}
-        onSaveCurrent={(name) => saveLayout(currentPreferences(), { name })}
-        onUpdateCurrent={(view) => saveLayout(currentPreferences(), { name: view.name, view })}
-      />
-      <Button size="sm" onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
+      {!phone && viewsMenu}
+      {!phone && <Button size="sm" onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
         <Download size={13} /> {exporting ? 'Exporting…' : 'Export'}
-      </Button>
+      </Button>}
     </>
   )
   /* Ticked rows: one bar in the same place and of the same height, with the number, the reach and every action in sight. */
@@ -1561,7 +1593,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         <>
           <span>
             <b>{totalCount ?? '…'}</b> {familyId ? (totalCount === 1 ? 'variation' : 'variations') : grouped ? (totalCount === 1 ? 'group' : 'groups') : (totalCount === 1 ? 'product' : 'products')}
-            {grouped && <> · <b>{stats?.total ?? '…'}</b> products</>}
+            {grouped && <> · <b>{stats?.total ?? '…'}</b> {stats?.total === 1 ? 'product' : 'products'}</>}
           </span>
           {/* Revenue the Sales column cannot show: without these words the column silently under-reports. */}
           {unattributed && !phone && <span className={styles.footNote} title={unattributed.why}><AlertTriangle size={12} aria-hidden /> {unattributed.text}</span>}
@@ -1589,12 +1621,12 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
                 dimensions={filterDimensions}
                 activeCount={activeFilterCount}
                 onClear={clearFilters}
-                end={!familyId && (
+                end={<>{phone && viewsMenu}{!familyId && (
                   <FilterChip size="md" pressed={false} onClick={onShowDeleted} title="Deleted products. Bring them back, or delete them for good"
                     count={deletedCount === null ? undefined : <b className={styles.deletedCount}>{deletedCount}</b>}>
                     <Trash2 size={12} aria-hidden /> Deleted
                   </FilterChip>
-                )}
+                )}</>}
               />
             </>
           )}
@@ -1608,6 +1640,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
           ) : (
             <div className={sheetStyles.body}>
             <NexusGrid<ProductRow>
+              className={sheetStyles.cards}
               fill
               getContextMenuItems={getContextMenuItems}
               density={density}
@@ -1717,14 +1750,14 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       )}
 
       <BulkEditModal open={bulkEditOpen} onClose={() => setBulkEditOpen(false)} selection={selection.rows} busy={busy} onSubmit={applyBulkEdit} />
-      {publishing && <ProductsPublishDialog productIds={publishing.ids} familyCount={publishing.families} onClose={() => setPublishing(null)} />}
+      {publishing && <ProductsPublishDialog productIds={publishing.ids} familyCount={publishing.families} stopSelling={publishing.end} onClose={() => setPublishing(null)} />}
       {deleting && (
         <DeleteQuestion
           rows={deleting}
           onCancel={() => setDeleting(null)}
           onDelete={() => { const rows = deleting; setDeleting(null); void changes.deleteBulk(rows) }}
           // The Publish window ends listings (Set Ended, Set Inactive) with its own review and question.
-          onEndListings={() => { const rows = deleting; setDeleting(null); publishRows(rows) }}
+          onEndListings={() => { const rows = deleting; setDeleting(null); endListingsOf(rows) }}
         />
       )}
       {photosOf && <ProductPhotos row={photosOf} onClose={() => setPhotosOf(null)} />}

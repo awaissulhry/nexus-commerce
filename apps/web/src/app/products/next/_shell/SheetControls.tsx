@@ -43,11 +43,13 @@ export function NumberChips({ chips, label }: { chips: readonly NumberChip[]; la
   )
 }
 
-export function FilterChipRow({ dimensions, activeCount, onClear, end }: { dimensions: FilterDimension[]; activeCount: number; onClear: () => void; end?: ReactNode }) {
+/** `lead`: what a link narrowed the page to ("3 products from Products"), before the filters, each with its own cross. */
+export function FilterChipRow({ dimensions, activeCount, onClear, lead, end }: { dimensions: FilterDimension[]; activeCount: number; onClear: () => void; lead?: ReactNode; end?: ReactNode }) {
   const phone = useNarrow()
   if (phone) {
     return (
       <div className={styles.filters}>
+        {lead}
         <FilterBar layout="chips" dimensions={dimensions} activeCount={activeCount} onClear={onClear} />
         <span className={styles.grow} />
         {end}
@@ -56,6 +58,7 @@ export function FilterChipRow({ dimensions, activeCount, onClear, end }: { dimen
   }
   return (
     <div className={styles.filters}>
+      {lead}
       {dimensions.map((dimension) => {
         const on = chipWords(dimension).pressed
         return (

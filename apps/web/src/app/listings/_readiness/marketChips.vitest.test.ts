@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ReadinessChip, ReadinessDestination } from '@nexus/shared/listing-readiness'
 import {
+  foldNotListed, storeOptions,
   chipAriaLabel,
   chipLines,
   destinationLines,
@@ -138,5 +139,28 @@ describe('the Fix window’s market switcher', () => {
     const d = (key: string, channel: string, marketplace: string, label: string): ReadinessDestination => ({ key, channel, marketplace, accountId: null, aliasKey: '', label })
     const lines = destinationLines([d('s', 'SHARED', '', 'Shared'), d('a', 'AMAZON', 'DE', 'Amazon DE'), d('b', 'AMAZON', 'IT', 'Amazon IT'), d('e', 'ETSY', '', 'Etsy')])
     expect(lines.map((l) => [l.label, l.items.map((i) => i.text)])).toEqual([[null, ['Shared', 'Etsy']], ['Amazon', ['DE', 'IT']]])
+  })
+})
+
+describe('stores and places told apart', () => {
+  it('the Store filter names the channel, so one name on four channels is four different lines', () => {
+    const account = (id: string, channelType: string, accountLabel: string, extra: object = {}) => ({ id, channelType, accountLabel, displayName: `${accountLabel} · Primary account · ${id.slice(-6)}`, ...extra })
+    expect(storeOptions([account('a_connection', 'AMAZON', 'Rivano'), account('e_connection', 'EBAY', 'Rivano'), account('e2_outlet', 'EBAY', 'Outlet'), account('t_connection', 'ETSY', 'Rivano')]).map((o) => o.label))
+      .toEqual(['Amazon · Rivano', 'eBay · Outlet', 'eBay · Rivano', 'Etsy · Rivano'])
+  })
+  it('two stores with one name on one channel keep what is different: the marketplace, else the end of the id', () => {
+    const two = (marketplace: string | null, id: string) => ({ id, channelType: 'EBAY', marketplace, accountLabel: 'Rivano', displayName: 'Rivano' })
+    expect(storeOptions([two('IT', 'one'), two('DE', 'two')]).map((o) => o.label)).toEqual(['eBay · Rivano · DE', 'eBay · Rivano · IT'])
+    expect(storeOptions([two(null, 'store-111111'), two(null, 'store-222222')]).map((o) => o.label)).toEqual(['eBay · Rivano · …111111', 'eBay · Rivano · …222222'])
+  })
+  it('an older answer without the store label is read from its long name', () => {
+    expect(storeOptions([{ id: 'x-ection', channelType: 'SHOPIFY', displayName: 'Rivano shop · Primary account · ection' }])[0].label).toBe('Shopify · Rivano shop')
+  })
+  it('a compact row takes the quiet places together, never one with a problem or a single one', () => {
+    const at = (destinationKey: string, state: string, issueCount = 0) => ({ destinationKey, state, issueCount, pending: false }) as never
+    const row = [at('a', 'ready'), at('b', 'absent'), at('c', 'absent', 2), at('d', 'absent')]
+    expect(foldNotListed(row).folded.map((c) => c.destinationKey)).toEqual(['b', 'd'])
+    expect(foldNotListed(row).chips.map((c) => c.destinationKey)).toEqual(['a', 'c'])
+    expect(foldNotListed([at('a', 'ready'), at('b', 'absent')]).folded).toEqual([])
   })
 })

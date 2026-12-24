@@ -115,7 +115,7 @@ export async function listingReadiness(query: Record<string, unknown>, userId: s
     const params = new URLSearchParams({ scope: record.channel ?? 'master', locale: record.language, tab: 'errors' })
     if (record.market) params.set('market', record.market)
     if (record.accountId) params.set('account', record.accountId)
-    if (record.aliasId) params.set('alias', record.aliasId)
+    if (record.aliasId) params.set('listing', record.aliasId)
     const missing = Array.isArray(record.missing) ? record.missing as Array<{ field: string; label: string; reason: string; kind?: string; requiredEmpty?: true }> : []
     return { id: record.id, productId: record.productId, sku: record.product.sku, name: record.product.name,
       channel: record.channel ?? 'SHARED', marketplace: record.market ?? '', accountId: record.accountId, accountName: record.label,

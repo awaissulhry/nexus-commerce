@@ -120,6 +120,8 @@ export function ReadinessTreeCell(p: CellParams & { card?: boolean }) {
   const expandable = !p.card && !ctx.flat() && canExpand(data)
   const variants = !p.card && isFamilyRow(data) ? data.variantCount : 0
   const name = data.name || data.sku
+  // A variation says its own words first: the names of one family start the same and were cut to the same letters.
+  const own = isMemberRow(data) && !data.isParentListing ? data.variant : null
   return (
     <IdentityCell
       leading={p.card ? null : expandable ? (
@@ -129,8 +131,8 @@ export function ReadinessTreeCell(p: CellParams & { card?: boolean }) {
       )}
       image={data.imageUrl}
       photoCount={data.photoCount}
-      title={name}
-      titleAttr={name}
+      title={own || name}
+      titleAttr={own ? `${own} · ${name}` : name}
       href={inBusiness(data.editorHref)}
       openPill={!p.card}
       sub={
@@ -436,6 +438,8 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
     sortable: false,
     // A market page's Status says it per listing: there it starts hidden (Customise brings it back).
     ...(onChannelShown(scope) ? {} : { initialHide: true }),
+    // Its words may need more lines than the chips beside them (a store page): the row grows, no line runs into the next row.
+    autoHeight: true,
     cellClass: 'nds-ag-cell',
     valueGetter: (v) => { const d = row(v); return d ? onChannelWords(d.chips)?.text ?? null : null },
     cellRenderer: OnChannelCell,
@@ -446,8 +450,8 @@ export function readinessColumns(ctx: ReadinessGridContext, options: ReadinessCo
       colId: 'markets',
       headerName: marketsLabel(scope),
       // The page gives it the room the others leave (`marketsWidth.ts`).
-      width: MARKETS_MIN_WIDTH,
-      minWidth: MARKETS_MIN_WIDTH,
+      width: MARKETS_MIN_WIDTH[scope],
+      minWidth: MARKETS_MIN_WIDTH[scope],
       ...sorting('markets'),
       // Chips wrap; the row grows past its density height only when they need the room (AG takes the larger).
       autoHeight: true,

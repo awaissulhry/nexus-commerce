@@ -99,6 +99,25 @@ it('members: the parent listing first, then variants worst first; each with its 
   expect((await scoped(() => readinessFamilyMembers('lf-root', { state: 'notChecked' }, null))).rows.map(r => r.id)).toEqual(['lf-v2'])
 })
 
+it('members: a family on two stores of one market names both, and each variation says its own words', async () => {
+  await scoped(async () => {
+    await prisma.readinessIndex.createMany({ data: [index('lf-v2', AMAZON_IT_2, 'it', 'ready')] })
+    await prisma.product.update({ where: { id: 'lf-root' }, data: { variationAxes: ['Color', 'Size'] } })
+    await prisma.product.update({ where: { id: 'lf-v1' }, data: { variantAttributes: { Color: 'Black', Size: 'M' } } })
+  })
+  try {
+    const members = await scoped(() => readinessFamilyMembers('lf-root', {}, null))
+    expect(members.destinations?.map(d => [d.key, d.label])).toEqual([[key(SHARED), 'Shared'], [key(AMAZON_IT_2), 'Amazon IT · Gale'], [key(AMAZON_IT), 'Amazon IT · Xavia']])
+    expect(new Map(members.rows.map(r => [r.id, r.variant]))).toEqual(new Map([['lf-root', null], ['lf-v1', 'Black · M'], ['lf-v2', null]]))
+  } finally {
+    await scoped(async () => {
+      await prisma.readinessIndex.deleteMany({ where: { productId: 'lf-v2', accountId: 'lf-a2' } })
+      await prisma.product.update({ where: { id: 'lf-v1' }, data: { variantAttributes: {} } })
+      await prisma.product.update({ where: { id: 'lf-root' }, data: { variationAxes: [] } })
+    })
+  }
+})
+
 it('the Fix window: one destination, problems most urgent first, the honest not-checked note, the store in its words', async () => {
   const detail = await scoped(() => readinessDetail({ productId: 'lf-root', family: '1', destination: key(AMAZON_IT) }, null))
   expect(detail).toMatchObject({ productId: 'lf-root', family: true, state: 'blocked', counts: { blocked: 1, ready: 1, notComputed: 1 }, pending: false,

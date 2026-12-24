@@ -337,7 +337,7 @@ describe('the footer’s links', () => {
     expect(salesHref({ channel: 'SHARED', marketplace: '' })).toBeNull()
   })
   it('the studio Matrix on this destination', () => {
-    expect(matrixHref('p1', destination({ aliasKey: 'al1' }))).toBe('/products/p1/edit/studio?tab=matrix&scope=AMAZON&market=DE&account=acc1&alias=al1')
+    expect(matrixHref('p1', destination({ aliasKey: 'al1' }))).toBe('/products/p1/edit/studio?tab=matrix&scope=AMAZON&market=DE&account=acc1&listing=al1')
     expect(matrixHref('p 2', destination({ channel: 'SHARED', marketplace: '', accountId: null }))).toBe('/products/p%202/edit/studio?tab=matrix')
   })
   it('Publish… starts on this destination’s option key; none on Shared', () => {
