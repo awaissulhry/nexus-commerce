@@ -51,7 +51,7 @@ const FLOORED = { g: 2, t1: 2, t2: 2 }
 vi.setConfig({ testTimeout: 60_000 })
 beforeAll(openWorld, 180_000)
 afterAll(closeWorld, 30_000)
-beforeEach(async () => { vi.stubEnv('NEXUS_ENABLE_RANK_DEFEND', '1'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await resetWorld(); notices.length = 0; dial.halted = false; dial.autonomy = 'AUTO'; stock.verdict = 'pause'; stock.products = 1 })
+beforeEach(async () => { vi.unstubAllEnvs(); vi.stubEnv('NEXUS_ENABLE_RANK_DEFEND', '1'); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await resetWorld(); notices.length = 0; dial.halted = false; dial.autonomy = 'AUTO'; stock.verdict = 'pause'; stock.products = 1 })
 
 describe('nothing to do', () => {
   it('no stop, or a stop of a person or a running rule with every bid low: nothing is written, nobody is told', async () => {
@@ -417,6 +417,8 @@ describe('the anomaly breaker', () => {
       const bucket = engineForActor(by)!
       expect(runLimit(bucket) * 4, by).toBeLessThan(limits[bucket]) // four runs an hour
     }
+    // The same with a small limit: a run may write a tenth of it.
+    vi.stubEnv('NEXUS_ADS_ENGINE_CAPS', JSON.stringify({ 'low-bid-watch': { breakerPerHour: 60 }, 'low-bid-finish': { breakerPerHour: 200 } }))
     const per = runLimit('low-bid-watch')
     await inside(() => db().adTarget.createMany({ data: Array.from({ length: per + 10 }, (_, k) => ({ id: `l${k}`, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `long ${k}`, externalTargetId: `X-l${k}`, bidCents: 2, suppressedFromBidCents: 50 })) as never }))
     await goLow(RULE); await hoursPass()
