@@ -52,6 +52,12 @@
   text-decoration: underline;
 }
 
+/* One of the calls that have no line of their own is of now. */
+.fw-hurt-lines .fw-hurt-lines-new {
+  background: var(--nds-surface);
+  color: var(--nds-danger-strong);
+}
+
 .fw-hurt-lines-acts {
   display: flex;
   flex-wrap: wrap;

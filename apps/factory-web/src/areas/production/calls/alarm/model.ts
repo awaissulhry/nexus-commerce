@@ -1,6 +1,6 @@
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
 import { RING } from '@nexus/factory-domain/production/calls/phone-ring'
-import { RING_EVERY_MS } from '@nexus/factory-domain/production/calls/ring'
+import { RING_EVERY_MS, SHIFT_MS } from '@nexus/factory-domain/production/calls/ring'
 import type { Call } from '../api'
 
 /**
@@ -62,8 +62,16 @@ export function hurtAlarmOf(calls: readonly Call[], closed: ReadonlySet<string>,
     if (silent || closed.has(key)) lines.push({ call, nobodyThere, key })
     else if (alarm === null) alarm = { call, nobodyThere, key }
   }
-  return { alarm, lines, lookAt }
+  // Only the first few are drawn: a call of now stands before one that is old, and one that still rings before one that rings nowhere, whichever waits longer.
+  const rank = ({ call }: HurtAlarm): number => (!call.old ? 0 : isForgotten(call, now.getTime()) ? 2 : 1)
+  return { alarm, lines: lines.sort((a, b) => rank(a) - rank(b)), lookAt }
 }
+
+/**
+ * No sign of life for longer than a shift: it rings nowhere any more (calls/ring isForgotten), and nobody closed it. Until then the person may have fainted and
+ * everybody is still called, so its end is said in its own window, where all that is known of it is read.
+ */
+export const isForgotten = (call: Pick<Call, 'old' | 'aliveAt' | 'sentAt'>, now: number): boolean => (call.old ?? false) && now - Date.parse(call.aliveAt ?? call.sentAt) > SHIFT_MS
 
 /** Whose turn it is on the page. `another`: this call took the page at once from a different one, and its button stands where the other one's was. */
 export interface Turn {

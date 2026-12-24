@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Ambulance, Check, Eye, Footprints, Undo2 } from 'lucide-react'
 import { Button } from '@nexus/ui/primitives'
 import { useT } from '../../../../../lib/i18n/provider'
@@ -18,8 +18,10 @@ export interface HurtLine {
   /** Its own window. */
   readonly href: string
   readonly nobodyThere: boolean
-  /** Nobody gave a sign of life for long: it can be ended here. A new call is ended in its own window, where what happened is read. */
+  /** No sign of life for long. */
   readonly old: boolean
+  /** It rings nowhere any more (../model.ts isForgotten): only then it can be ended here. */
+  readonly forgotten: boolean
   readonly busy: boolean
   readonly failed: boolean
 }
@@ -29,6 +31,8 @@ export interface HurtLinesActions {
   readonly onOpen: (id: string) => void
   /** Ten seconds after the press, when nobody took it back. `version`: of the call as it stood at the press. */
   readonly onOver: (id: string, version: number) => void
+  /** The list of all calls. */
+  readonly onAll: () => void
 }
 
 /** More than so many would hide the page of a phone: the others are counted, with the way to all of them. */
@@ -46,7 +50,8 @@ export function HurtLinesView({ lines, callsHref, actions }: { lines: readonly H
   if (stand.current.what !== what) stand.current = { what, since: Date.now() }
   const meant = (act: () => void) => () => (Date.now() - stand.current.since >= STILL_MS ? act() : undefined)
   if (lines.length === 0) return null
-  const more = lines.length - MOST_LINES
+  const hidden = lines.slice(MOST_LINES)
+  const isNew = hidden.some((line) => !line.old)
   return (
     <section className="fw-hurt-lines" aria-label={t('title')}>
       <ul>
@@ -54,13 +59,20 @@ export function HurtLinesView({ lines, callsHref, actions }: { lines: readonly H
           <Line key={line.key} line={line} meant={meant} actions={actions} />
         ))}
       </ul>
-      {more > 0 ? (
-        <a className="fw-hurt-lines-more" href={callsHref}>
-          {t('line.more', { count: more })}
+      {hidden.length > 0 ? (
+        <a className={isNew ? 'fw-hurt-lines-more fw-hurt-lines-new' : 'fw-hurt-lines-more'} href={callsHref} onClick={here(meant(actions.onAll))}>
+          {t(isNew ? 'line.moreNew' : 'line.more', { count: hidden.length })}
         </a>
       ) : null}
     </section>
   )
+}
+
+/** A press on a link goes our way; with a key held the browser opens a tab of its own. */
+const here = (act: () => void) => (event: MouseEvent) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  act()
 }
 
 function Line({ line, meant, actions }: { line: HurtLine; meant: (act: () => void) => () => void; actions: HurtLinesActions }) {
@@ -89,15 +101,7 @@ function Line({ line, meant, actions }: { line: HurtLine; meant: (act: () => voi
       <Ambulance size={18} aria-hidden />
       <span className="fw-hurt-lines-said">
         <strong>{t('title')}.</strong>{' '}
-        <a
-          href={line.href}
-          onClick={(event) => {
-            // With a key held the browser opens a tab of its own.
-            if (event.metaKey || event.ctrlKey || event.shiftKey) return
-            event.preventDefault()
-            open()
-          }}
-        >
+        <a href={line.href} onClick={here(open)}>
           {where}
         </a>{' '}
         {line.who ? <span>{t('who', { name: line.who })} </span> : null}
@@ -117,12 +121,12 @@ function Line({ line, meant, actions }: { line: HurtLine; meant: (act: () => voi
                 <Footprints size={14} aria-hidden /> {t('come')}
               </Button>
             ) : null}
-            {line.old ? (
+            {line.forgotten ? (
               <Button size="sm" variant="secondary" heldReason={held} onClick={meant(() => setEnds(line.version))}>
                 <Check size={14} aria-hidden /> {t('line.over')}
               </Button>
             ) : null}
-            {mayCome && line.old ? null : (
+            {mayCome && line.forgotten ? null : (
               <Button size="sm" variant="secondary" onClick={open}>
                 <Eye size={14} aria-hidden /> {t('open')}
               </Button>

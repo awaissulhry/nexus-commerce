@@ -7,7 +7,7 @@ import { messagesFor } from '../../../../lib/i18n/messages'
 import type { Call } from '../api'
 import { putAside, readAside } from './aside'
 import { holdBack, OVER_AFTER_MS } from './hold-back'
-import { callKeyOf, hurtAlarmOf, waitedOf } from './model'
+import { callKeyOf, hurtAlarmOf, isForgotten, waitedOf } from './model'
 import { HurtLinesView, MOST_LINES, type HurtLine } from './view/HurtLines'
 
 /** A call for a person hurt that somebody put aside: a red line on every page, and over the page again only when there is something new. Every name is made up. */
@@ -55,6 +55,13 @@ describe('put aside once', () => {
     escape(store, 'u1', second.key, at(6 * MIN))
     // Another page, a new tab, the same browser an hour later.
     for (const later of [6, 7, 66]) expect(page(store, 'u1', calls, at(later * MIN)), `${later}`).toMatchObject({ over: null, lines: ['first', 'second'] })
+  })
+
+  it('two of yesterday that were put aside never take the place of the one of now: it stands first, though they wait longer', () => {
+    const store = memory()
+    const calls = [call({ id: 'yesterday 1', old: true }), call({ id: 'yesterday 2', sent: MIN, old: true }), call({ id: 'still rings', sent: 600 * MIN, old: true, rings: true }), call({ id: 'now', sent: 900 * MIN }), call({ id: 'a moment ago', sent: 901 * MIN })]
+    for (const one of calls) escape(store, 'u1', callKeyOf(one), at(902 * MIN))
+    expect(page(store, 'u1', calls, at(902 * MIN)).lines).toEqual(['now', 'a moment ago', 'still rings', 'yesterday 1', 'yesterday 2'])
   })
 
   it('it is put aside for this person only: who comes to the same computer next sees it whole', () => {
@@ -133,8 +140,8 @@ describe('what this browser keeps', () => {
 })
 
 describe('the line', () => {
-  const line = (over: Partial<HurtLine> = {}): HurtLine => ({ key: 'k', id: 'c1', version: 3, place: 'Sewing 1 · ST-1', who: 'Made-up Mia', waited: waitedOf(at(0).toISOString(), T + 586 * MIN), href: '/w/SEED/production/calls?open=c1', nobodyThere: false, old: false, busy: false, failed: false, ...over })
-  const nothing = { onCome: () => undefined, onOpen: () => undefined, onOver: () => undefined }
+  const line = (over: Partial<HurtLine> = {}): HurtLine => ({ key: 'k', id: 'c1', version: 3, place: 'Sewing 1 · ST-1', who: 'Made-up Mia', waited: waitedOf(at(0).toISOString(), T + 586 * MIN), href: '/w/SEED/production/calls?open=c1', nobodyThere: false, old: false, forgotten: false, busy: false, failed: false, ...over })
+  const nothing = { onCome: () => undefined, onOpen: () => undefined, onOver: () => undefined, onAll: () => undefined }
   const draw = (lines: readonly HurtLine[], locale: 'en' | 'it' = 'en') =>
     renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['office-hurt-alarm']) }, createElement(HurtLinesView, { lines, callsHref: '/w/SEED/production/calls', actions: nothing })))
   const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
@@ -149,11 +156,12 @@ describe('the line', () => {
     expect(words(draw([line({ place: null, who: null })], 'it'))).toContain('Qualcuno si è fatto male. Non si sa ancora dove. Chiedi in reparto. Nessuno risponde da 9 h 46 min.')
   })
 
-  it('an old call can be ended there; when somebody said that they come and is not there, the call itself says how to go on', () => {
-    expect(buttons(draw([line({ old: true })]))).toEqual(['I am coming', 'It is over'])
-    expect(buttons(draw([line({ old: true })], 'it'))).toEqual(['Sto arrivando', 'È finita'])
+  it('a call that rings nowhere any more can be ended there, no other one: an old one still rings, for who called may have fainted; when somebody said that they come and is not there, the call itself says how to go on', () => {
+    expect(buttons(draw([line({ old: true })]))).toEqual(['I am coming', 'Open the call'])
+    expect(buttons(draw([line({ old: true, forgotten: true })]))).toEqual(['I am coming', 'It is over'])
+    expect(buttons(draw([line({ old: true, forgotten: true })], 'it'))).toEqual(['Sto arrivando', 'È finita'])
     expect(buttons(draw([line({ nobodyThere: true })]))).toEqual(['Open the call'])
-    expect(buttons(draw([line({ nobodyThere: true, old: true })]))).toEqual(['It is over', 'Open the call'])
+    expect(buttons(draw([line({ nobodyThere: true, old: true, forgotten: true })]))).toEqual(['It is over', 'Open the call'])
     expect(words(draw([line({ nobodyThere: true })]))).toContain('Somebody said that they come. Nobody is there yet.')
     expect(words(draw([line({ failed: true })]))).toContain('It did not go. Press again.')
   })
@@ -161,9 +169,21 @@ describe('the line', () => {
   it('many of them never hide the page: two, and the others counted with the way to all', () => {
     const html = draw(['a', 'b', 'c', 'd', 'e'].map((key) => line({ key, id: key })))
     expect(html.match(/<li>/g)).toHaveLength(MOST_LINES)
-    expect(html).toMatch(/<a [^>]*href="\/w\/SEED\/production\/calls"[^>]*>3 more calls: open the list<\/a>/)
-    expect(words(draw(['a', 'b', 'c'].map((key) => line({ key, id: key }))))).toContain('1 more call: open the list')
+    expect(html).toMatch(/<a [^>]*href="\/w\/SEED\/production\/calls"[^>]*>3 more calls, new ones too: open the list<\/a>/)
+    expect(words(draw(['a', 'b', 'c'].map((key) => line({ key, id: key }))))).toContain('1 more call, a new one: open the list')
+    // One of the hidden ones is of now: said, and it stands out.
+    expect(html).toContain('class="fw-hurt-lines-more fw-hurt-lines-new"')
+    const old = draw(['a', 'b', 'c', 'd'].map((key) => line({ key, id: key, old: key > 'b' })))
+    expect(old).toContain('class="fw-hurt-lines-more"')
+    expect(words(old)).toContain('2 more calls: open the list')
     expect(draw([])).toBe('')
+  })
+
+  it('forgotten is a call without a sign of life for longer than a shift, by the last sign and not by the press', () => {
+    const its = (over: object) => ({ old: true, sentAt: at(0).toISOString(), ...over }) as unknown as Call
+    expect([isForgotten(its({}), T + 480 * MIN), isForgotten(its({}), T + 481 * MIN)]).toEqual([false, true])
+    expect(isForgotten(its({ aliveAt: at(200 * MIN).toISOString() }), T + 481 * MIN)).toBe(false)
+    expect(isForgotten(its({ old: false }), T + 481 * MIN)).toBe(false)
   })
 
   it('says the time in whole minutes, and in hours when there are any', () => {
@@ -193,8 +213,11 @@ describe('"It is over" on the line', () => {
     expect(view).toContain('<Line key={line.key}')
     expect(view).toMatch(/holdBack\(\(\) => \{\s*setEnds\(null\)\s*over\.current\(line\.id, ends\)\s*\}, OVER_AFTER_MS\)/)
     expect(view.match(/onOver/g)).toHaveLength(3)
+    // The way to all of them is the page's own too: no press by mistake, and no new page over typed words.
+    expect(view).toContain('onClick={here(meant(actions.onAll))}')
     const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
     expect(screen).toContain('await solveCall(api, { id, version }, {})')
+    expect(screen).toMatch(/const openAll = \(\) => \(wouldLose\(made\.current\) \? void window\.open\(/)
   })
 })
 

@@ -12,7 +12,7 @@ import { comeToCall, listCalls, solveCall, type Call } from '../api'
 import { useTopLines } from '../../../../shell/office/top-lines'
 import { useAside } from './aside'
 import { watchMade, wouldLose } from './leaving'
-import { callKeyOf, elapsedOf, goingNow, hurtAlarmOf, nextTurn, placeOf, stillComing, stillOpen, waitedOf, type Going, type HurtAlarm, type Turn } from './model'
+import { callKeyOf, elapsedOf, goingNow, hurtAlarmOf, isForgotten, nextTurn, placeOf, stillComing, stillOpen, waitedOf, type Going, type HurtAlarm, type Turn } from './model'
 import { startSiren } from './siren'
 import { useOnTop } from './use-on-top'
 import { rest } from './use-stray'
@@ -48,8 +48,8 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
   const closed = useMemo(() => new Set([...aside.keys, ...(own === null ? [] : [own])]), [aside.keys, own])
   const topLines = useTopLines()
   const [now, setNow] = useState(() => Date.now())
-  /** The call that an answer is on its way for, and the one whose answer did not go. */
-  const [busy, setBusy] = useState<string | null>(null)
+  /** The calls that an answer is on its way for, and the one whose answer did not go. */
+  const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set())
   const [failed, setFailed] = useState<string | null>(null)
   const [silent, setSilent] = useState(false)
   /** The calls this person goes to, said on a page that stays as it is. */
@@ -131,9 +131,10 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
     window.setTimeout(() => (stillComing(known.current, now.call.id) ? addComing(now.call) : undefined), 0)
   }, [path, callsPath])
   const close = (one: HurtAlarm) => aside.put(one.key)
+  const free = (id: string) => setBusy((before) => new Set([...before].filter((other) => other !== id)))
   const come = async (one: HurtAlarm) => {
     const { call } = one
-    setBusy(call.id)
+    setBusy((before) => new Set([...before, call.id]))
     setFailed(null)
     try {
       await comeToCall(api, call)
@@ -150,20 +151,20 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
     } catch {
       setFailed(call.id)
     } finally {
-      setBusy(null)
+      free(call.id)
       void read()
     }
   }
   /** "It is over", on a line: `version` of the press, so a call whose person pressed again since is not ended by it. */
   const end = async (id: string, version: number) => {
-    setBusy(id)
+    setBusy((before) => new Set([...before, id]))
     setFailed(null)
     try {
       await solveCall(api, { id, version }, {})
     } catch {
       setFailed(id)
     } finally {
-      setBusy(null)
+      free(id)
       void read()
     }
   }
@@ -175,9 +176,11 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
     close(one)
     router.push(hrefOf(call))
   }
+  /** The list of all calls, from the lines at the top. */
+  const openAll = () => (wouldLose(made.current) ? void window.open(callsPath, '_blank', 'noopener') : router.push(callsPath))
   // Its words are part of the page from the first moment, so the alarm never waits for the network.
   if (!alarm && lines.length === 0 && coming.length === 0 && !waits) return <WithMessages namespaces={WORDS} />
-  const lineOf = ({ call, nobodyThere, key }: HurtAlarm): HurtLine => ({ key, id: call.id, version: call.version, place: placeOf(call), who: call.calledBy ?? null, waited: waitedOf(call.sentAt, now), href: hrefOf(call), nobodyThere, old: call.old ?? false, busy: busy === call.id, failed: failed === call.id })
+  const lineOf = ({ call, nobodyThere, key }: HurtAlarm): HurtLine => ({ key, id: call.id, version: call.version, place: placeOf(call), who: call.calledBy ?? null, waited: waitedOf(call.sentAt, now), href: hrefOf(call), nobodyThere, old: call.old ?? false, forgotten: isForgotten(call, now), busy: busy.has(call.id), failed: failed === call.id })
   const onLine = (act: (one: HurtAlarm) => void) => (id: string) => {
     const one = lines.find((line) => line.call.id === id)
     if (one) act(one)
@@ -185,7 +188,7 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
   return (
     <WithMessages namespaces={WORDS}>
       {topLines && lines.length > 0
-        ? createPortal(<HurtLinesView lines={lines.map(lineOf)} callsHref={callsPath} actions={{ onCome: onLine((one) => void come(one)), onOpen: onLine(openCall), onOver: (id, version) => void end(id, version) }} />, topLines)
+        ? createPortal(<HurtLinesView lines={lines.map(lineOf)} callsHref={callsPath} actions={{ onCome: onLine((one) => void come(one)), onOpen: onLine(openCall), onOver: (id, version) => void end(id, version), onAll: openAll }} />, topLines)
         : null}
       {alarm ? (
         <HurtScreenView
@@ -199,7 +202,7 @@ function Watch({ person, prefix }: { person: string; prefix: string }) {
             another: turn.current?.another ?? false,
             nobodyThere: alarm.nobodyThere,
             mayCome: !alarm.nobodyThere,
-            busy: busy === alarm.call.id,
+            busy: busy.has(alarm.call.id),
             failed: failed === alarm.call.id,
             silent,
           }}

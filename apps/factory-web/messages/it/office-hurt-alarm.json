@@ -32,6 +32,8 @@
     "ends": "È finita: la chiamata si chiude tra 10 secondi.",
     "undo": "Annulla",
     "more_one": "Ancora {count} chiamata: apri l’elenco",
-    "more_other": "Altre {count} chiamate: apri l’elenco"
+    "more_other": "Altre {count} chiamate: apri l’elenco",
+    "moreNew_one": "Ancora {count} chiamata, nuova: apri l’elenco",
+    "moreNew_other": "Altre {count} chiamate, anche nuove: apri l’elenco"
   }
 }

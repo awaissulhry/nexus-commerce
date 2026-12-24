@@ -32,6 +32,8 @@
     "ends": "It is over: the call closes in 10 seconds.",
     "undo": "Undo",
     "more_one": "{count} more call: open the list",
-    "more_other": "{count} more calls: open the list"
+    "more_other": "{count} more calls: open the list",
+    "moreNew_one": "{count} more call, a new one: open the list",
+    "moreNew_other": "{count} more calls, new ones too: open the list"
   }
 }
