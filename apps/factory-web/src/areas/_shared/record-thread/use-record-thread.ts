@@ -1,5 +1,6 @@
 'use client'
 
+import { useBegunText } from '../../../lib/record-thread/partner/begun-text'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -579,6 +580,8 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     return () => controller.abort()
     // Only on arrival: the record's draft.
   }, [api, key, can.post])
+  // Words that go along from the talk before this order (lib/record-thread/talk): into an empty box, for the office's eyes until the person says otherwise.
+  useBegunText(key, server.status === 'ready', (text) => setWork((now) => (now.draft.body === '' ? { ...now, draft: { ...now.draft, mode: 'note', body: text } } : now)))
   // A pause after the box changes: the draft is saved (a box the arrival read is still filling waits for it).
   const draftFiles = work.files.filter((file) => file.phase === 'done' && file.fileId).map((file) => `${file.fileId}:${file.audience}`).join(',')
   const draftLines = [...work.to, ...work.cc].map((item) => item.address).join(',')

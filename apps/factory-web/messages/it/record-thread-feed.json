@@ -145,6 +145,7 @@
     "before": "La chat prima di questo ordine",
     "now": "Ora è l’ordine {number}.",
     "nowPlain": "Ora è un ordine.",
+    "unsent": "Non ancora inviato: «{text}». Viene con la chat.",
     "open": "Chat dell’ordine"
   }
 }

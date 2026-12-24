@@ -3,6 +3,7 @@
 import { ArrowRight, History, ShoppingBag } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@nexus/ui/primitives'
+import { excerptOf } from '@nexus/factory-domain/threads/rules'
 import { useT } from '../../../i18n/provider'
 import { ComposerHeld } from '../../composer/view/ComposerRow'
 import { beforeDoor, nowLine, type NowOrder, type TalkBefore, type TalkTarget } from '../model'
@@ -22,15 +23,21 @@ export function TalkBeforeLine({ before, onOpen }: { readonly before: TalkBefore
   )
 }
 
-/** In the place of the box of a sent order's chat: "This is order SO-12 now." and the door to that order's chat. */
-export function NowOrderLine({ now, onOpen }: { readonly now: NowOrder; readonly onOpen: ((talk: TalkTarget) => void) | null }): ReactNode {
+/**
+ * In the place of the box of a sent order's chat: "This is order SO-12 now." and the door to that order's chat. `unsent`: what the person had typed here
+ * and not sent: it stands on the line, and the host puts it into the order's box with the press.
+ */
+export function NowOrderLine({ now, unsent = '', onOpen }: { readonly now: NowOrder; readonly unsent?: string; readonly onOpen: ((talk: TalkTarget) => void) | null }): ReactNode {
   const t = useT('record-thread-feed')
   const line = nowLine(now, t)
   if (!line) return null
   const { door } = line
   return (
     <ComposerHeld icon={<ShoppingBag size={14} aria-hidden />}>
-      <span>{line.words}</span>
+      <span>
+        {line.words}
+        {unsent.trim() !== '' ? <span className="fw-rt-talk-unsent">{t('talk.unsent', { text: excerptOf(unsent) })}</span> : null}
+      </span>
       {door && onOpen ? (
         <Button size="sm" variant="primary" onClick={() => onOpen(door)}>
           <span>{t('talk.open')}</span>

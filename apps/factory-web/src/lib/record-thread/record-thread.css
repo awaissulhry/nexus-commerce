@@ -172,3 +172,8 @@
   padding: 4px 12px;
   border-bottom: 1px solid var(--nds-border);
 }
+.fw-rt-talk-unsent {
+  display: block;
+  margin-block-start: 4px;
+  overflow-wrap: anywhere;
+}

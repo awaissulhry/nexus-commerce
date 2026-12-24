@@ -33,6 +33,9 @@ describe('the talk before the order', () => {
     const line = (now: { type: string; id: string | null; number: string | null }, locale: 'en' | 'it' = 'en') => render(createElement(NowOrderLine, { now, onOpen: open }), locale)
     expect(textOf(line(NOW))).toBe('This is order SO-12 now. Open the order’s chat')
     expect(textOf(line(NOW, 'it'))).toBe('Ora è l’ordine SO-12. Chat dell’ordine')
+    // Words typed there and not sent are not lost with the box: they stand on the line, and go along.
+    const typed = render(createElement(NowOrderLine, { now: NOW, unsent: 'Made-up: we can do April', onOpen: open }))
+    expect(textOf(typed)).toBe('This is order SO-12 now. Not sent yet: “Made-up: we can do April”. It goes along. Open the order’s chat')
     const held = line({ type: 'SalesOrder', id: null, number: null })
     expect([textOf(held), held.includes('<button')]).toEqual(['This is an order now.', false])
   })
@@ -55,6 +58,7 @@ describe('the talk before the order', () => {
     expect(textOf(old)).toContain('Ora è l’ordine #12.')
     expect(textOf(old)).toContain('Made-up: and in April?')
     expect(old).not.toContain('<textarea')
+    expect(textOf(portal({ nowOrder: NOW, composer: { value: 'Made-up: half a word', busy: false, held: null, said: null } as unknown as PartnerColumnModel['composer'] }))).toContain('Not sent yet: “Made-up: half a word”.')
     expect(textOf(portal({}))).not.toMatch(/talk before|is order/)
   })
 

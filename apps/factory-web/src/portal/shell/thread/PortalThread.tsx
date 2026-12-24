@@ -10,7 +10,9 @@ import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
-import { useBegunText } from '../../../lib/record-thread/partner/begun-text'
+import { useChatNav } from '../../../lib/chat-panel/nav'
+import { beginText, useBegunText } from '../../../lib/record-thread/partner/begun-text'
+import type { TalkTarget } from '../../../lib/record-thread/talk/model'
 import { useKeptBox, wentAlready, type KeptParts } from '../../../lib/record-thread/partner/kept-box'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
@@ -200,7 +202,8 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
         const answer = await fetchThread(frame.api, type, id, null, signal)
         setRead(answer)
         setWaits((answer.waiting ?? []).map((item) => partnerWaitingFrom(item)))
-        if (asksHere) void loadCards(signal)
+        // A sent order that is an order now: what waits for them stands in the order's chat.
+        if (asksHere && !answer.now) void loadCards(signal)
         told.current.onRecord?.(answer.record)
         // A7: the newest page MERGES into what is loaded — the older pages read stay (minus what the newest page holds now).
         const newest = new Set(answer.messages.map((message) => message.id))
@@ -562,6 +565,19 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     router.push(`${frame.prefix}/waiting?decide=${encodeURIComponent(cardId)}`)
   }
 
+  // The talk before the order, and back: the panel's own door to another chat (a page without the panel has no such line). Words typed in the old chat
+  // and not sent go along into the order's box.
+  const nav = useChatNav()
+  const openTalk = nav
+    ? (talk: TalkTarget) => {
+        if (read?.now && draft.trim() !== '') {
+          beginText({ type: talk.type, id: talk.id, text: draft })
+          setDraft('')
+        }
+        nav.openChat(talk)
+      }
+    : undefined
+
   usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '' || files.length > 0, what: t('unsaved.message'), save: send })
 
   const messages = useMemo<PortalThreadMessage[]>(() => {
@@ -766,7 +782,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
           setReplyTo(null)
         }}
         onJump={(messageId) => void jumpTo(messageId)}
-        onTalk={(talk) => frame.ask(talk)}
+        {...(openTalk ? { onTalk: openTalk } : {})}
         onDismissNotice={() => setFailed(null)}
         onMore={() => void more()}
         onRetry={() => {
