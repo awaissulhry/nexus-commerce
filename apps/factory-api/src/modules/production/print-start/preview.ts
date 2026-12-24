@@ -170,6 +170,8 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     // The team the press gives the order to (the sites the print starts work on: its DRAFTs and the work orders it makes).
     const startsAt = [...workOrders.filter((workOrder) => workOrder.status === 'DRAFT').map((workOrder) => workOrder.siteId), ...groups.flatMap((group) => (group.siteId ? [group.siteId] : []))]
     const onlyTeam = first ? null : await onlyTeamAt(db, order, startsAt)
+    const sews = startsAt[0] ?? workOrders[0]?.siteId ?? null
+    const floorLanguages = sews === null ? [] : [...((await db.site.findUnique({ where: { id: sews }, select: { floorLocales: true } }))?.floorLocales ?? [])]
     const basketLines = lines.filter((line) => (basketsByLine.get(line.id) ?? 0) > 0).map((line) => ({ salesOrderLineId: line.id, label: line.label, baskets: basketsByLine.get(line.id)! }))
     return {
       orderId: order.id,
@@ -197,7 +199,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),
       printedAgain: agains.map((row) => ({ at: toUtcIso(row.createdAt), by: row.createdById ? (printers.get(row.createdById) ?? null) : null, reason: row.reason ?? 'ONE_MORE_COPY', note: row.note, pages: row.pages.length, cards: row.cards.length })),
-      card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null },
+      card: { customerCode: floorCustomer(party ? [party] : []) ?? '', dueDate: due ? due.toISOString().slice(0, 10) : null, floorLanguages },
       onlyTeam: onlyTeam ? { id: onlyTeam.id, name: onlyTeam.name } : null,
       dividedFrom: first ? [] : (dry?.divided ?? []),
     }
