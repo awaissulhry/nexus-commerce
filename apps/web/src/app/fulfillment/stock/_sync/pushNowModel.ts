@@ -13,6 +13,7 @@ export interface PushNowLine {
   sku: string
   channel: string
   marketplace: string
+  account?: string | null
   stock: { sends: boolean; value: number | null; reason: string | null }
   /** The number the listing holds, when another one goes. */
   stockWas: number | null
@@ -29,7 +30,14 @@ export interface PushNowJob {
 
 const num = (n: number) => n.toLocaleString('en-GB')
 const numbers = (n: number) => `${num(n)} stock ${n === 1 ? 'number' : 'numbers'}`
-export const lineName = (l: Pick<PushNowLine, 'sku' | 'channel' | 'marketplace'>) => `${l.sku} on ${placeWord(l.channel, l.marketplace)}`
+type Named = Pick<PushNowLine, 'sku' | 'channel' | 'marketplace' | 'account'>
+const plainName = (l: Named) => `${l.sku} on ${placeWord(l.channel, l.marketplace)}`
+/** "RV-1 on eBay IT", with the account when two of them sell the SKU there: "RV-1 on eBay IT (Outlet)". */
+function namer(lines: readonly Named[]): (l: Named) => string {
+  const seen = new Map<string, number>()
+  for (const l of lines) seen.set(plainName(l), (seen.get(plainName(l)) ?? 0) + 1)
+  return (l) => (l.account && (seen.get(plainName(l)) ?? 0) > 1 ? `${plainName(l)} (${l.account})` : plainName(l))
+}
 
 export const pushNowTitle = (plan: PushNowPlan | null): string =>
   !plan ? 'Push now' : plan.totals.stock === 0 ? 'No stock number can go' : `Send ${numbers(plan.totals.stock)} again?`
@@ -37,6 +45,7 @@ export const pushNowButton = (plan: PushNowPlan): string => `Send ${num(plan.tot
 
 /** The numbers that go, the changed ones first: "RV-1 on eBay IT", "6", "Nexus showed 2". */
 export function going(plan: PushNowPlan, max: number): { rows: Array<{ id: string; name: string; value: number; was: string | null }>; more: number } {
+  const lineName = namer(plan.lines)
   const lines = plan.lines.filter((l) => l.stock.sends).sort((a, b) => Number(b.stockWas !== null) - Number(a.stockWas !== null))
   return { rows: lines.slice(0, max).map((l) => ({ id: l.channelListingId, name: lineName(l), value: l.stock.value ?? 0, was: l.stockWas === null ? null : `Nexus showed ${num(l.stockWas)}` })), more: Math.max(0, lines.length - max) }
 }
@@ -49,10 +58,13 @@ function grouped(rows: ReadonlyArray<{ reason: string; name: string }>): Stay[] 
   return [...groups].map(([reason, names]) => ({ reason, names })).sort((a, b) => b.names.length - a.names.length)
 }
 /** The listings that send nothing, by their reason, the largest group first. */
-export const staying = (plan: PushNowPlan): Stay[] => grouped([
-  ...plan.lines.filter((l) => !l.stock.sends).map((l) => ({ reason: l.stock.reason ?? 'The stock number cannot go now.', name: lineName(l) })),
-  ...plan.missing.map((id) => ({ reason: GONE, name: id })),
-])
+export function staying(plan: PushNowPlan): Stay[] {
+  const lineName = namer(plan.lines)
+  return grouped([
+    ...plan.lines.filter((l) => !l.stock.sends).map((l) => ({ reason: l.stock.reason ?? 'The stock number cannot go now.', name: lineName(l) })),
+    ...plan.missing.map((id) => ({ reason: GONE, name: id })),
+  ])
+}
 export const stayCount = (stays: readonly Stay[]): number => stays.reduce((n, s) => n + s.names.length, 0)
 /** "RV-1 on eBay IT, RV-2 on eBay IT and 7 more" */
 export const stayNames = (stay: Stay, max = 4): string =>
@@ -63,6 +75,7 @@ export const progressWords = (job: PushNowJob | null): string => (job && job.pro
 
 /** What the job did not queue, by reason, with the names the question knew. */
 export function notQueued(plan: PushNowPlan, job: PushNowJob): Stay[] {
+  const lineName = namer(plan.lines)
   const names = new Map(plan.lines.map((l) => [l.channelListingId, lineName(l)]))
   return grouped(job.errors.map((e) => ({ reason: e.reason, name: names.get(e.listingId) ?? e.listingId })))
 }
@@ -76,6 +89,7 @@ export function newlyLeft(plan: PushNowPlan, job: PushNowJob): number {
 /** The head of the answer and the page's line: only what was queued is called so. */
 export function resultWords(plan: PushNowPlan, job: PushNowJob): string {
   const only = job.succeeded === 1 ? plan.lines.find((l) => l.stock.sends && !job.errors.some((e) => e.listingId === l.channelListingId)) : undefined
+  const lineName = namer(plan.lines)
   const base = job.succeeded === 0 ? 'No stock number was queued.'
     : only ? `${lineName(only)}: ${num(only.stock.value ?? 0)} is queued and goes out now.`
     : `${numbers(job.succeeded)} queued. They go out now.`

@@ -2,7 +2,6 @@
 .days { display: inline-flex; align-items: center; gap: var(--nds-space-8); justify-content: flex-end; }
 .daysField { flex: none; width: 116px; }
 .daysField > * { width: 100%; min-width: 0; box-sizing: border-box; }
-.daysField input { min-width: 0; }
 .body { display: flex; flex-direction: column; gap: var(--nds-space-14); }
 .body h3 { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
 .list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--nds-border-subtle); }

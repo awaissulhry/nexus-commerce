@@ -57,6 +57,8 @@ export interface SendAgainLine {
   name: string | null
   channel: string
   marketplace: string
+  /** The seller account's name: two accounts may sell one SKU in one market. */
+  account: string | null
   stock: SendAgainPart
   /** The number the listing holds, when the one that goes is another. */
   stockWas: number | null
@@ -78,7 +80,7 @@ const LISTING_SELECT = {
   sourceLocationCodes: true, channelConnectionId: true,
   followMasterPrice: true, priceOverride: true, price: true, pricingRule: true, priceAdjustmentPercent: true,
   product: { select: { sku: true, name: true, isParent: true, basePrice: true, minPrice: true, maxPrice: true, fulfillmentMethod: true, deletedAt: true } },
-  channelConnection: { select: { isActive: true, authStatus: true } },
+  channelConnection: { select: { isActive: true, authStatus: true, accountLabel: true, displayName: true } },
 } satisfies Prisma.ChannelListingSelect
 type Listing = Prisma.ChannelListingGetPayload<{ select: typeof LISTING_SELECT }>
 
@@ -182,7 +184,7 @@ async function readPlan(listingIds: readonly string[], { stockOnly = false }: Se
   const lines = listings.map((l): SendAgainLine => {
     const stock = stockPart(l, ledgers.get(l.productId), { policies, pushMethod, shared })
     return {
-      channelListingId: l.id, productId: l.productId, sku: l.product.sku, name: l.product.name, channel: l.channel, marketplace: l.marketplace,
+      channelListingId: l.id, productId: l.productId, sku: l.product.sku, name: l.product.name, channel: l.channel, marketplace: l.marketplace, account: l.channelConnection?.accountLabel || l.channelConnection?.displayName || null,
       stock, stockWas: stock.sends && stock.value !== l.quantity ? l.quantity : null,
       price: prices ? pricePart(l, prices) : NOT_ASKED,
     }

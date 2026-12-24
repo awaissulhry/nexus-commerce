@@ -28,6 +28,11 @@ describe('the question', () => {
     const p = plan([line('a'), line('b', { value: 0 }, { stockWas: 3, marketplace: 'GLOBAL', channel: 'SHOPIFY' }), line('c')])
     expect(going(p, 2)).toEqual({ rows: [{ id: 'b', name: 'T-b on Shopify', value: 0, was: 'Nexus showed 3' }, { id: 'a', name: 'T-a on eBay IT', value: 5, was: null }], more: 1 })
   })
+  it('two accounts that sell one SKU in one market are told apart by their name; one account is not named', () => {
+    const p = plan([line('a', {}, { sku: 'K', account: 'Main' }), line('b', { sends: false, value: null, reason: 'The sign-in ended.' }, { sku: 'K', account: 'Outlet' }), line('c', {}, { account: 'Main' })])
+    expect(going(p, 5).rows.map((r) => r.name)).toEqual(['K on eBay IT (Main)', 'T-c on eBay IT'])
+    expect(staying(p)[0].names).toEqual(['K on eBay IT (Outlet)'])
+  })
   it('a long group names four and counts the rest', () => {
     expect(stayNames({ reason: 'x', names: ['a', 'b', 'c', 'd', 'e', 'f'] })).toBe('a, b, c, d and 2 more')
   })

@@ -94,7 +94,7 @@ export function PushNowDialog({ listingIds, scope, onClose, onDone }: PushNowDia
         {sending && <p role="status">Queuing: {progressWords(job)}. You can close this window: Nexus goes on.</p>}
         {done && plan && <Banner tone={done.succeeded > 0 ? 'info' : 'warning'} title={resultWords(plan, done)} />}
         {!done && goes && goes.rows.length > 0 && <>
-          <SummaryTable label="The numbers that go" columns={['Listing', 'Sends', '']} align={['left', 'right', 'left']} widths={['60%', '14%', undefined]}
+          <SummaryTable label="The numbers that go" columns={['Listing', 'Sends', '']} align={['left', 'right', 'left']} widths={['58%', '20%', undefined]}
             rows={goes.rows.map((r) => ({ id: r.id, cells: [r.name, <b key="v" className={css.num}>{r.value.toLocaleString('en-GB')}</b>, <span key="w" className={css.muted}>{r.was}</span>] }))} />
           <p className={css.muted}>{goes.more > 0 && `And ${goes.more.toLocaleString('en-GB')} more. `}Only the stock number goes, not the price. The channel shows it in a few minutes.</p>
         </>}
