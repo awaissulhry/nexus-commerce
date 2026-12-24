@@ -28,6 +28,7 @@
 
 /* Bars above a grid */
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8) var(--nds-space-16); padding: var(--nds-space-8) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.bar > .stackLines { flex: 1 1 220px; }
 .bar h2 { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
 .follow { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
 .follow + .follow { padding-inline-start: var(--nds-space-16); border-inline-start: 1px solid var(--nds-border-subtle); }

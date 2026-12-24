@@ -10,10 +10,17 @@ import type { WindowEvent } from '@nexus/shared/orders'
 import prisma from '../../db.js'
 import { tryView } from '../order-cancellation/cancel-order.service.js'
 import { triesOf } from '../order-cancellation/cancel-tries.js'
+import { NOTICE } from '../messages/thread-facts.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { userNames } from '../supply/inbound-user-names.js'
 
 const EVENTS_MAX = 200
+const OUT_WORDS: Record<string, { words: string; tone: Tone }> = {
+  SENT: { words: 'We answered', tone: 'neutral' }, FAILED: { words: 'A message did not go out', tone: 'danger' }, UNKNOWN: { words: 'Not sure a message went out', tone: 'danger' }, DRY_RUN: { words: 'A message stayed in Nexus: sending is off', tone: 'warning' }, SUPPRESSED: { words: 'A message was not sent: the buyer wants no mails', tone: 'warning' },
+}
+const REFUND_WORDS: Record<string, { words: (sum: string) => string; tone: Tone }> = {
+  POSTED: { words: (sum) => `${sum} paid back`, tone: 'success' }, FAILED: { words: (sum) => `The refund of ${sum} was refused`, tone: 'danger' }, UNKNOWN: { words: (sum) => `Not sure ${sum} was paid back`, tone: 'danger' },
+}
 type Raw = { at: Date | null; words: string; detail?: string | null; who?: string | null; tone?: Tone }
 const text = (value: unknown, key: string): string | null => { const v = (value as Record<string, unknown> | null)?.[key]; return typeof v === 'string' && v.trim() ? v.trim() : null }
 
@@ -41,10 +48,10 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
   const [acts, tries, messages] = await Promise.all([
     prisma.auditLog.findMany({ where: { OR: [{ entityType: 'Order', entityId: orderId }, { entityType: 'Shipment', entityId: { in: order.shipments.map((s) => s.id) } }] }, orderBy: { createdAt: 'desc' }, take: EVENTS_MAX, select: { action: true, userId: true, createdAt: true, before: true, after: true } }),
     triesOf(orderId),
-    may.chats ? prisma.buyerMessage.findMany({ where: { deletedAt: null, OR: [{ orderId }, { thread: { orderId } }], status: { notIn: ['DRAFT'] } }, orderBy: { createdAt: 'desc' }, take: EVENTS_MAX, select: { direction: true, status: true, via: true, runId: true, channelAt: true, sentAt: true, createdAt: true, authorUserId: true } }) : [],
+    may.chats ? prisma.buyerMessage.findMany({ where: { deletedAt: null, OR: [{ orderId }, { thread: { orderId } }], status: { notIn: ['DRAFT'] } }, orderBy: { createdAt: 'desc' }, take: EVENTS_MAX, select: { direction: true, status: true, via: true, runId: true, channelAt: true, sentAt: true, createdAt: true, sentByUserId: true } }) : [],
   ])
   const name = channelLabel(order.channel)
-  const euro = (cents: number, currency: string) => new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100)
+  const money = (cents: number, currency: string) => new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100)
   const raw: Raw[] = [
     { at: order.purchaseDate ?? order.createdAt, words: `Ordered on ${name}`, tone: 'success' }, { at: order.paidAt, words: 'Paid' }, { at: order.cancelledAt, words: 'Cancelled', tone: 'danger' },
     ...(order.shipments.some((s) => s.shippedAt) ? [] : [{ at: order.shippedAt, words: 'Shipped', tone: 'success' as Tone }]),
@@ -66,12 +73,15 @@ export async function orderHistory(orderId: string, may: { chats: boolean }): Pr
         ...(row.settledAt ? [{ at: row.settledAt, words: view.words, detail: row.channelWords, who: row.settledBy, tone: (view.state === 'CANCELLED' ? 'success' : 'danger') as Tone }] : []),
       ]
     }),
-    ...messages.map((m): Raw => m.direction === 'IN' ? { at: m.channelAt ?? m.createdAt, words: 'The buyer wrote', tone: 'info' }
-      : { at: m.sentAt ?? m.createdAt, words: m.status === 'SENT' ? (m.runId ? 'An automatic message went out' : 'We answered') : m.status === 'FAILED' ? 'A message did not go out' : 'A message is on its way', who: m.runId ? null : m.authorUserId, tone: m.status === 'FAILED' ? 'danger' : 'neutral' }),
+    ...messages.map((m): Raw => {
+      if (m.direction === 'IN') return { at: m.channelAt ?? m.createdAt, words: m.via === NOTICE ? `${name} sent a notice` : 'The buyer wrote', tone: 'info' }
+      const said = OUT_WORDS[m.status] ?? { words: 'A message is on its way', tone: 'neutral' as Tone }
+      return { at: m.sentAt ?? m.createdAt, words: m.runId && m.status === 'SENT' ? 'An automatic message went out' : said.words, who: m.runId ? null : m.sentByUserId, tone: said.tone }
+    }),
     ...(order.fiscalInvoice ? [{ at: order.fiscalInvoice.issuedAt, words: `Invoice ${order.fiscalInvoice.invoiceNumber} made` }] : []),
     ...order.returns.flatMap((r): Raw[] => [
       { at: r.createdAt, words: 'Return asked', detail: r.rmaNumber, tone: 'warning' }, { at: r.receivedAt, words: 'The return arrived' }, { at: r.restockedAt, words: 'The goods are back in stock' },
-      ...r.refunds.map((f): Raw => ({ at: f.channelPostedAt ?? f.createdAt, words: f.channelStatus === 'POSTED' ? `${euro(f.amountCents, f.currencyCode)} paid back` : f.channelStatus === 'FAILED' ? `The refund of ${euro(f.amountCents, f.currencyCode)} was refused` : `${euro(f.amountCents, f.currencyCode)} to pay back`, tone: f.channelStatus === 'POSTED' ? 'success' : f.channelStatus === 'FAILED' ? 'danger' : 'warning' })),
+      ...r.refunds.map((f): Raw => { const said = REFUND_WORDS[f.channelStatus] ?? { words: (sum: string) => `${sum} to pay back`, tone: 'warning' as Tone }; return { at: f.channelPostedAt ?? f.createdAt, words: said.words(money(f.amountCents, f.currencyCode)), tone: said.tone } }),
     ]),
     ...order.reviewRequests.filter((r) => r.sentAt).map((r): Raw => ({ at: r.sentAt, words: 'Asked for a review' })), ...order.notes.map((n): Raw => ({ at: n.createdAt, words: 'Note written', who: n.authorUserId })),
   ]

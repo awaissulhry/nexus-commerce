@@ -47,7 +47,7 @@ export const FACT_SELECT = {
   channelCancels: { where: { openOrderId: { not: null } }, take: 1, select: { askedAt: true } },
   riskScore: { select: { flag: true, reasons: true } }, fiscalInvoice: { select: { invoiceNumber: true } },
   customer: { select: { id: true, manualReviewState: true, ...TAX_SELECT, joinedInto: { select: { id: true, manualReviewState: true } } } },
-  buyerThreads: { where: { kind: 'BUYER', deletedAt: null }, orderBy: { lastAt: 'desc' as const }, select: { id: true, channel: true, state: true, topic: true, hasFailed: true, snoozedUntil: true, answerBy: true, clockKind: true, sizeAnswer: true, buyerName: true } },
+  buyerThreads: { where: { kind: 'BUYER', deletedAt: null }, orderBy: { lastAt: 'desc' as const }, select: { id: true, channel: true, state: true, topic: true, hasFailed: true, snoozedUntil: true, answerBy: true, clockKind: true, sizeAnswer: true, buyerName: true, lastAt: true } },
   tags: { select: { tag: { select: { id: true, name: true, color: true } } } },
 } satisfies Prisma.OrderSelect
 export type FactOrderRow = Prisma.OrderGetPayload<{ select: typeof FACT_SELECT }>

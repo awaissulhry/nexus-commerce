@@ -104,7 +104,10 @@ export const SOURCE_WORDS: Record<string, string> = {
   HAND: 'by hand', SUGGESTIONS: 'from Suggestions', SUPPLIER: 'from Suppliers', REPEAT: 'from a repeat order', SCHEDULE: 'by the clock of a repeat order', ROBOT: 'by the nightly orders', RULE: 'by a rule', IMPORT: 'from a file', MERGE: 'from several drafts', CLAUDE: 'by Claude', SAMPLE: 'as a sample',
 }
 /** "Made by Paola from Suggestions, yesterday." */
-export const madeWords = (m: OrderRow['made'], now = new Date()) => `Made${m.by ? ` by ${m.by}` : ''}${m.source ? ` ${SOURCE_WORDS[m.source] ?? ''}` : ''}, ${relativeDay(m.at, now).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}`.replace('  ', ' ')
+export function madeWords(m: OrderRow['made'], now = new Date()): string {
+  const how = [m.by ? `by ${m.by}` : '', m.source ? SOURCE_WORDS[m.source] ?? '' : ''].filter(Boolean).join(' ')
+  return `Made${how ? ` ${how},` : ''} ${relativeDay(m.at, now).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase())}`
+}
 /** The boxes "Open in euro", "Open in dollars": the first three currencies. */
 export const openBoxes = (open: readonly CurrencySum[]) => open.slice(0, 3).map((o) => ({
   label: `Open in ${currencyName(o.currency)}`, value: amount(o.cents, o.currency, 'whole'), hint: `${plural(o.orders ?? 0, 'order')}${o.currency === 'EUR' ? '' : o.euroCents === undefined ? '' : o.euroCents === null ? ' · no rate for euro' : ` · ${inEuroWords(o.euroCents, o.currency)}`}`,

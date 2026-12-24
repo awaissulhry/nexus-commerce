@@ -41,6 +41,7 @@ export function verbsFor(verbs: readonly Verb[], viewer: Viewer): Verb[] {
 }
 const needFor = (need: Need, viewer: Viewer): Need => ({ ...need, verbs: verbsFor(need.verbs, viewer) })
 
+/** Our own deadline. An order Amazon ships has none: its clock is Amazon's work. */
 export function shipByView(order: Pick<FactOrderRow, 'shipByDate' | 'status'>, left: boolean, now: Date, timeZone: string): ShipByView | null {
   if (!order.shipByDate || left || order.status === 'CANCELLED') return null
   const ms = order.shipByDate.getTime() - now.getTime()
@@ -61,7 +62,7 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
   const country = shipToCountryOf(order)
   return {
     id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelLabel(order.channel), market: marketOf(order.marketplace), country, buyer: shortBuyer(order.customerName), boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
-    shipBy: shipByView(order, hasLeftOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US',
+    shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US',
     lines: linesOfOrder(order.items.slice(0, ROW_LINES), photos), moreLines: Math.max(0, order.items.length - ROW_LINES), pieces: order.items.reduce((n, i) => n + i.quantity, 0),
     total: { amount: Number(order.totalPrice), currency: order.currencyCode ?? 'EUR' }, tags: order.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, colour: tag.color })),
     need: needs[0] ? needFor(needs[0], ctx.viewer) : null, also: needs.slice(1).map((n) => n.kind),

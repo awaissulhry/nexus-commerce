@@ -1,0 +1,137 @@
+/**
+ * The order window: one read with the reason, the steps, the buttons with why they are grey, the buyer, the parcels, the sizes,
+ * the papers and the history. Real SQL (PGlite, production schema and policies). Invented people and orders only.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
+import type { OrderWindowData } from '@nexus/shared/orders'
+import { setManualReviewState } from '../customers/customer-update.service.js'
+import { releaseOrders, snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
+import { orderHistory } from './order-history.js'
+import { orderWindow } from './order-window.js'
+
+const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+const db = () => database.client as any
+const HOUR = 3_600_000
+const at = (h: number) => new Date(Date.now() + h * HOUR)
+const owner = { can: () => true, seesMoney: true, userId: 'user-1' }
+const open = async (id: string, viewer = owner as { can: (right: string) => boolean; seesMoney: boolean; userId: string }): Promise<OrderWindowData> => (await inside(() => orderWindow(id, viewer)))!
+
+async function order(id: string, over: Record<string, unknown> = {}) {
+  await db().order.create({
+    data: {
+      id, channel: 'SHOPIFY', channelOrderId: id, marketplace: 'IT', status: 'PROCESSING', totalPrice: '122', currencyCode: 'EUR', customerName: 'Marco Prova', customerEmail: 'marco@example.test', purchaseDate: at(-30), shipByDate: at(50),
+      shippingAddress: { name: 'Marco Prova', address1: 'Via Prova 1', city: 'Torino', zip: '10100', country_code: 'IT', phone: '+39000' }, items: { create: [{ sku: 'boots-42', productId: 'boots-42', quantity: 1, price: '122' }] }, ...over,
+    },
+  })
+  return id
+}
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await inside(async () => {
+    await db().userProfile.create({ data: { id: 'user-1', displayName: 'Prova Titolare', email: 'titolare@example.test' } })
+    await db().warehouse.create({ data: { id: 'wh', code: 'IT-PROVA', name: 'Magazzino', isDefault: true } })
+    for (const [id, type] of [['here', 'WAREHOUSE'], ['fba', 'AMAZON_FBA']]) await db().stockLocation.create({ data: { id, code: id.toUpperCase(), name: id, type, isActive: true } })
+    await db().product.create({ data: { id: 'boots', sku: 'boots', name: 'Stivale Prova', basePrice: '1', isParent: true } })
+    for (const [size, here, amazon] of [['42', 9, 0], ['43', 2, 6]] as const) {
+      await db().product.create({ data: { id: `boots-${size}`, sku: `boots-${size}`, name: `Stivale ${size}`, basePrice: '1', costPrice: '40', parentId: 'boots', variantAttributes: { Taglia: size } } })
+      await db().stockLevel.create({ data: { productId: `boots-${size}`, locationId: 'here', quantity: here, available: here } })
+      await db().stockLevel.create({ data: { productId: `boots-${size}`, locationId: 'fba', quantity: amazon, available: amazon } })
+    }
+    await db().customer.create({ data: { id: 'c1', email: 'marco@example.test', name: 'Marco Prova' } })
+    await order('w-open', { customerId: 'c1' })
+    await db().orderNote.create({ data: { orderId: 'w-open', body: 'Pack it as a gift', pinned: true, authorUserId: 'user-1' } })
+    await db().buyerThread.create({ data: { channel: 'SHOPIFY', threadKey: 'order:w-open', orderId: 'w-open', state: 'TO_ANSWER', topic: 'SIZE', answerSince: at(-2), answerBy: at(20), clockKind: 'GOAL', lastInAt: at(-2), sizeAnswer: { kind: 'OTHER', size: '43', by: 'RULE' }, messages: { create: [{ orderId: 'w-open', direction: 'IN', channel: 'SHOPIFY', route: 'EMAIL', language: 'it', body: 'Vorrei la 43, segreto', status: 'RECEIVED', via: 'mail', channelAt: at(-2) }] } } })
+    await order('w-gone', { customerId: 'c1', status: 'DELIVERED', shippedAt: at(-20), deliveredAt: at(-3) })
+    await db().shipment.create({ data: { orderId: 'w-gone', warehouseId: 'wh', carrierCode: 'SENDCLOUD', trackingCarrier: 'BRT', status: 'DELIVERED', trackingNumber: 'TRACK-1', labelPrintedAt: at(-22), labelUrl: 'https://example.test/1.pdf', shippedAt: at(-20), deliveredAt: at(-3), costCents: 610 } })
+    await db().return.create({ data: { id: 'ret', orderId: 'w-gone', channel: 'SHOPIFY', status: 'REFUNDED', rmaNumber: 'RMA-9', refundStatus: 'REFUNDED', currencyCode: 'EUR', refunds: { create: [{ amountCents: 12200, currencyCode: 'EUR', channelStatus: 'POSTED', channelPostedAt: at(-1), channel: 'SHOPIFY' }] } } })
+    await order('w-amazon', { channel: 'AMAZON', fulfillmentMethod: 'FBA', customerEmail: 'abc@marketplace.amazon.it', customerId: 'c1' })
+    await order('w-company', { fiscalKind: 'B2B' })
+    await order('w-off', { status: 'CANCELLED', cancelledAt: at(-1) })
+  })
+}, 240_000)
+afterAll(async () => { await database?.close() })
+
+describe('the order window', () => {
+  it('🔴 one read holds it all: the reason with its button, the lines, all sizes, the buyer, the note, the chat', async () => {
+    const w = await open('w-open')
+    expect(w.needs.map((n) => n.kind)).toEqual(['WANTS_SIZE'])
+    expect(w.needs[0].verbs[0]).toMatchObject({ id: 'change_size', about: '43' })
+    expect(w.lines).toMatchObject([{ name: 'Stivale Prova', size: '42', quantity: 1 }])
+    expect(w.sizes).toMatchObject([{ cells: [{ size: '42', here: 9, ordered: true }, { size: '43', here: 2, amazon: 6, wanted: true }] }])
+    expect(w.buyer).toMatchObject({ id: 'c1', name: 'Marco Prova', email: 'marco@example.test', country: 'IT', language: 'Italian', otherOrders: 1, otherReturns: 1, decision: null, address: ['Via Prova 1', '10100 Torino'] })
+    expect(w.notes).toMatchObject([{ text: 'Pack it as a gift', pinned: true, by: 'Prova Titolare' }])
+    expect(w.chats).toMatchObject([{ words: 'To answer' }])
+    expect(w.steps.map((s) => [s.id, s.state])).toEqual([['placed', 'done'], ['label', 'current'], ['shipped', 'todo'], ['delivered', 'todo']])
+    expect(w.row.money).toMatchObject({ paid: 12200, vat: 2200 })
+    expect(w.notRead).toEqual([])
+  })
+  it('🔴 a grey button says why: before it left, after it left, and when Amazon ships it', async () => {
+    const [before, after, amazon] = [await open('w-open'), await open('w-gone'), await open('w-amazon')]
+    expect(before.actions).toMatchObject({ hold: { held: null }, cancel: { held: null }, change_size: { held: null }, refund: { held: 'When the parcel has left.' }, ship_anyway: { held: 'Nobody blocked this buyer.' } })
+    expect(after.actions).toMatchObject({ hold: { held: 'The parcel has left.' }, cancel: { held: 'The parcel has left.' }, refund: { held: null }, return: { held: null } })
+    expect(amazon.actions).toMatchObject({ cancel: { held: 'Amazon ships this order. Only the buyer can cancel it.' }, change_size: { held: expect.stringContaining('Amazon ships') } })
+    expect(amazon.row.shipBy, "Amazon's clock is not ours").toBeNull()
+    expect(amazon.buyer, 'Amazon hides who the buyer is: no other order can be called theirs').toMatchObject({ id: null, email: null, otherOrders: null, otherReturns: null })
+  })
+  it('🔴 a blocked buyer: who and when, "Ship anyway" and nothing else ships; after it the window is free', async () => {
+    await inside(() => setManualReviewState('c1', 'REJECTED', 'user-1'))
+    const w = await open('w-open')
+    expect(w.needs[0]).toMatchObject({ kind: 'BLOCKED_BUYER', title: expect.stringContaining('blocked by Prova Titolare') })
+    expect(w.buyer.decision).toMatchObject({ id: 'BLOCKED', words: expect.stringContaining('blocked by Prova Titolare') })
+    expect([w.actions.ship_anyway.held, w.actions.release.held]).toEqual([null, expect.stringContaining('Ship anyway')])
+    await inside(() => releaseOrders({ orderIds: ['w-open'], shipAnyway: true }, 'user-1'))
+    const free = await open('w-open')
+    expect([free.needs[0].kind, free.buyer.decision?.id]).toEqual(['WANTS_SIZE', 'BLOCKED'])
+    await inside(() => setManualReviewState('c1', null, 'user-1'))
+  })
+  it('the parcel, the return and what was paid back; a label cost and the profit only for a person who may see money', async () => {
+    const w = await open('w-gone')
+    expect(w.parcels).toMatchObject([{ words: 'Delivered', carrier: 'BRT', tracking: 'TRACK-1', warehouse: 'IT-PROVA', costCents: 610 }])
+    expect(w.returns).toMatchObject([{ number: 'RMA-9', words: 'Paid back', paidBackCents: 12200 }])
+    expect(w.steps.every((s) => s.state === 'done')).toBe(true)
+    const helper = await open('w-gone', { can: (right) => !['messages.view', 'orders.refund', 'financials.view'].includes(right), seesMoney: false, userId: 'u2' })
+    expect([helper.row.money, helper.parcels[0].costCents, helper.chats]).toEqual([undefined, undefined, null])
+    expect(helper.actions.refund.held).toContain('right')
+  })
+  it('a company without its tax code: what is missing, and why no invoice can be made', async () => {
+    const w = await open('w-company')
+    expect(w.buyer).toMatchObject({ company: true, tax: { missing: ['partitaIva', 'invoiceAddress'] } })
+    expect(w.papers.invoiceHeld).toContain('no tax code')
+    expect((await open('w-off')).steps.map((s) => s.id)).toEqual(['placed', 'cancelled'])
+  })
+  it('an order that is not here is no order', async () => { expect(await inside(() => orderWindow('nobody', owner))).toBeNull() })
+})
+
+describe('the history', () => {
+  it('🔴 newest first, who did it, and never the words of a chat', async () => {
+    await inside(() => snoozeOrders({ orderIds: ['w-open'], hold: true, reason: 'Boss looks at it' }, 'user-1'))
+    await inside(() => db().channelCancel.create({ data: { orderId: 'w-open', channel: 'SHOPIFY', state: 'REFUSED', reason: 'The buyer asked to cancel', channelWords: 'Already fulfilled', askedBy: 'user-1', askedAt: at(-1), settledAt: at(-0.9) } }))
+    const events = (await inside(() => orderHistory('w-open', { chats: true })))!
+    expect(events.map((e) => e.at)).toEqual([...events.map((e) => e.at)].sort().reverse())
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ words: 'The parcel waits', detail: 'Boss looks at it', who: 'Prova Titolare' }), expect.objectContaining({ words: 'Stopped: the buyer is blocked', who: 'Prova Titolare', tone: 'danger' }), expect.objectContaining({ words: 'The buyer wrote' }),
+      expect.objectContaining({ words: 'Shopify was asked to cancel the order', detail: 'Reason: The buyer asked to cancel' }), expect.objectContaining({ words: 'Shopify did not cancel it.', detail: 'Already fulfilled', tone: 'danger' }), expect.objectContaining({ words: 'Ordered on Shopify' }), expect.objectContaining({ words: 'Note written', who: 'Prova Titolare' }),
+    ]))
+    expect(JSON.stringify(events)).not.toMatch(/segreto|Vorrei|Pack it as a gift/)
+    expect(JSON.stringify(await inside(() => orderHistory('w-open', { chats: false })))).not.toContain('The buyer wrote')
+    expect((await inside(() => orderHistory('w-gone', { chats: true })))!.map((e) => e.words)).toEqual(expect.arrayContaining(['Delivered', 'The parcel left', 'Return asked', '€122.00 paid back']))
+  })
+  it('the routes answer; an unknown order is 404', async () => {
+    const { default: routes } = await import('../../routes/orders-desk.routes.js')
+    const app: FastifyInstance = Fastify()
+    app.addHook('preHandler', (_request, _reply, done) => withWorkspace(business, done))
+    await app.register(routes, { prefix: '/api' })
+    expect((await app.inject('/api/orders/w-open/window')).json().row.number).toBe('w-open')
+    expect((await app.inject('/api/orders/w-open/history')).json().events.length).toBeGreaterThan(3)
+    expect([(await app.inject('/api/orders/x/window')).statusCode, (await app.inject('/api/orders/x/history')).statusCode]).toEqual([404, 404])
+    await app.close()
+  })
+})

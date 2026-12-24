@@ -15,12 +15,14 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
     case 'restore': return { tone: 'neutral', title: 'In the trash', why: 'Restore it to work on it again.' }
     case 'send': {
       if (w.state === 'waits_for_yes') {
-        const why = w.yes.reason === 'LIMIT' && w.yes.limitCents != null ? `It is over the ${amount(w.yes.limitCents, 'EUR', 'auto')} limit.` : w.yes.reason === 'NO_RATE' ? `There is no rate for ${w.currency}, so nobody can say that it is under the limit.` : 'Every order needs a second yes.'
+        const why = w.yes.reason === 'LIMIT' && w.yes.limitCents != null ? `It is over the ${amount(w.yes.limitCents, 'EUR', 'auto')} limit.` : w.yes.reason === 'NO_RATE' ? `There is no rate for ${w.currency}, so nobody can say that it is under the limit.` : w.yes.reason === 'ALWAYS' ? 'Every order needs a second yes.' : 'It was sent for a second yes.'
         return w.yes.mayApprove ? { tone: 'warning', title: 'Your yes is missing', why: `${w.made.by ? `${w.made.by} made this order. ` : ''}${why} After your yes it ${goes}.` }
           : { tone: 'warning', title: `Waits for ${w.yes.askedPerson ?? 'a second yes'}`, why: `${why} After their yes it ${goes}.` }
       }
       if (w.sentBackReason) return { tone: 'warning', title: 'The approver said no', why: `"${w.sentBackReason}" Change the order and send it again.` }
       if (!w.pieces) return { tone: 'info', title: 'No pieces yet', why: 'Type how many of each size.' }
+      const free = w.kind === 'SAMPLE' ? undefined : w.rows.find((r) => r.cells.some((c) => c.quantity > 0 && c.unitCostCents === 0))
+      if (free) return { tone: 'warning', title: 'A price is missing', why: `${[free.name, free.colour].filter(Boolean).join(' ')} has no price yet. Type it in "Cost each".` }
       if (!w.details.date) return { tone: 'warning', title: 'When do you want it?', why: 'Set "We want it by" first.' }
       if (minimum != null && w.totalCents != null && w.totalCents < minimum) return { tone: 'info', title: 'Ready to send', why: `It is ${amount(minimum - w.totalCents, w.currency)} under the minimum of this supplier. It ${goes}.` }
       return { tone: 'info', title: 'Ready to send', why: `${minimum != null && w.totalCents != null ? 'The minimum is reached. ' : ''}It ${goes}.${w.yes.needed && !w.yes.mayApprove ? ` ${w.yes.askedPerson ?? 'A second person'} must say yes first.` : ''}` }

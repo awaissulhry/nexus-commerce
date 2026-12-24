@@ -69,7 +69,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
       const place = new Map<string, number>((family?.sizes ?? []).map((s, at): [string, number] => [s.productId, at]))
       const at = (c: { productId: string | null }) => place.get(c.productId ?? '') ?? 99
       return {
-        ...g, lastCostCents: last?.unitCostCents ?? null, lastCostAt: last?.purchaseOrder.createdAt ?? null,
+        ...g, costPerSize: g.unitCostCents === null, lastCostCents: last?.unitCostCents ?? null, lastCostAt: last?.purchaseOrder.createdAt ?? null,
         cells: [...g.cells, ...others].sort((a, b) => at(a) - at(b)).map((c) => ({ ...c, ...(c.productId ? numbers.get(c.productId) ?? {} : {}) })),
       }
     }),

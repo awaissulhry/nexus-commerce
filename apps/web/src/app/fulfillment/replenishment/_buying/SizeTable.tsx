@@ -97,7 +97,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                             onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, row.cells.length)} onChange={(e) => set(at, typeTotal(row, digits(e.target.value)))}
                           />
                         )}
-                        <span className={s.stat}>{came ? <>came <b>{row.cells.reduce((sum, c) => sum + (c.received ?? 0), 0)}</b></> : days == null ? 'no sales yet' : <>lasts <b>{days} d</b></>}</span>
+                        <span className={s.stat}>{came ? <>came <b>{row.cells.reduce((sum, c) => sum + (c.received ?? 0), 0)}</b></> : days == null ? 'no sales yet' : <>lasts <b>{days > 365 ? 'over a year' : `${days} d`}</b></>}</span>
                       </span>
                       <span role="cell" className={s.cell}>
                         <span className={s.size} aria-hidden>Cost each</span>
