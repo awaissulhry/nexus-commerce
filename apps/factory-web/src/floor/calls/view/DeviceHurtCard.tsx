@@ -63,7 +63,9 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   // and the second tap of the same hand must not call everybody again.
   if (closed && calls.length === 0)
     return (
-      <section className="fw-calls" aria-label={th('hurt')}>
+      <section ref={card} className="fw-calls" aria-label={th('hurt')}>
+        {/* The person may still be hurt: the number stands here as in every other state. */}
+        <NumberLine number={number} />
         <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />
       </section>
     )

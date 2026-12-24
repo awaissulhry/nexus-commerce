@@ -54,7 +54,7 @@ describe('a person is hurt and nobody is signed in', () => {
   })
 
   it('closed by somebody: who, as a role, and the red button again; in the three languages', () => {
-    expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).toMatch(/A team leader closed this call\.[^]*A person is hurt: call for help/)
+    expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).toMatch(/Call 1122 too\.[^]*A team leader closed this call\.[^]*A person is hurt: call for help/)
     expect(draw({ state: state({ calls: [call()] }) }, 'it')).toContain('L’aiuto è stato chiamato.')
     expect(draw({ state: state({ calls: [call()] }) }, 'ur')).toContain('مدد بلا لی گئی ہے۔')
   })
@@ -75,6 +75,8 @@ describe('a person is hurt and nobody is signed in', () => {
   it('after "Yes, it was a mistake" the red button that comes back stands where acts are done: the second tap of the same hand calls nobody again', () => {
     expect(draw({ state: state({ closed: { id: 'c', by: 'HERE' } }) })).toMatch(/^<section class="fw-calls"[^>]*>[^]*data-to-help="true"[^]*<\/section>$/)
     expect(HOLDS.split(', ')).toContain('.fw-calls')
+    // It begins at the top of the window too, where the number stands.
+    expect(readFileSync(new URL('./view/DeviceHurtCard.tsx', import.meta.url), 'utf8').match(/<section ref=\{card\}/g)).toHaveLength(2)
     const back = { name: 'A person is hurt: call for help', left: 20, top: 400, right: 370, bottom: 470, acts: true }
     expect(heldFor({ x: 200, y: 430, at: 0, name: 'Yes, it was a mistake' }, back, 2_900)).toBeGreaterThan(0)
     expect(heldFor({ x: 200, y: 430, at: 0, name: 'Yes, it was a mistake' }, back, 3_000)).toBe(0)
