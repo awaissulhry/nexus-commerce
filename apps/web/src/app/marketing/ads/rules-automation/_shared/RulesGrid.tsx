@@ -84,9 +84,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Tag, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { Banner, Modal } from '@/design-system/components'
-import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { OpenMaker, SavedLine, makerFor, useSavedRule, type SavedKind } from '../_maker/OpenMaker'
 import Link from '@/lib/workspaces/Link'
 import { AlertTriangle, Clock, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
@@ -108,18 +108,6 @@ import { NoDataIllus } from './NoDataIllus'
 import { HistoryDrawer } from '../tabs/RuleListTab'
 import { emitAdsChange, useAdsSync } from './adsBus'
 import { ANY_MARKET_CHIP, ANY_MARKET_WHY, hiddenRulesLine, rulesForMarket } from './ruleMarket'
-
-/**
- * B5 — the rule builder, mounted OVER this grid rather than navigated to.
- *
- * Lazy on purpose. `RuleBuilder.tsx` is ~94 KB of source and was previously only in the
- * `/builder/<slug>` route's chunk; importing it eagerly here would put it in the first-load bundle
- * of all seven rule-type tabs to serve a panel most visits never open.
- *
- * `ssr: false` because it reads `useSearchParams` and paints a fixed overlay — there is nothing
- * useful to render on the server for a panel that is closed on arrival.
- */
-const RuleBuilder = dynamic(() => import('./RuleBuilder').then((m) => m.RuleBuilder), { ssr: false })
 
 const BUILDER_SLUGS = new Set(RULE_TYPES.map((r) => r.slug))
 
@@ -670,31 +658,12 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
   const [historyRule, setHistoryRule] = useState<{ id: string; name: string } | null>(null)
   /** B1 — "+ Rule" opens H10's "Select a Rule Type" modal rather than jumping to the builder. */
   const [picker, setPicker] = useState(false)
-  /**
-   * B5 — WHICH rule the builder overlay is open on, held in the URL rather than in state.
-   *
-   * The operator study: hovering a rule name reveals "Open", and clicking it "triggers a modal
-   * overlay containing the exact configuration of that rule… without navigating away from the
-   * page". Until now Open was an `<a href>` to `/builder/<slug>?ruleId=…`, which loses the grid,
-   * the scroll position, the search box and the selection.
-   *
-   * 🔴 The overlay needs NO changes to `RuleBuilder` at all, and that is the point — it is the
-   * same component the `/builder/<slug>` route mounts, with the same props and the same
-   * interactions, not a second copy behaving slightly differently. Three facts make it fit:
-   *   · `.h10-rb` is already `position: fixed; inset: 0; z-index: 130` — the builder has always
-   *     BEEN a full-screen overlay; only the route ever mounted it.
-   *   · it reads its target from `useSearchParams().get('ruleId')`, so putting `?ruleId=` on THIS
-   *     route is all it takes to aim it.
-   *   · its Cancel and both save paths `router.push('/rules-automation/<ownTab>')` — from a tab
-   *     route that is the same page minus the query, so the overlay closes itself and the grid is
-   *     still underneath, already scrolled where it was.
-   *
-   * The `/builder/<slug>?ruleId=` route stays exactly as it was: deep links, bookmarks and the
-   * empty state's "Create Rule" all still work, and that page is unchanged by this.
-   */
+  /** A rule opens in the rule maker, a page of its own (`_maker/`); after a save it comes back here and the list says so. */
   const router = useRouter()
   const params = useSearchParams()
   const openRuleId = params.get('ruleId')
+  const [savedRule, setSavedRule] = useState<{ id: string; kind: SavedKind } | null>(null)
+  useSavedRule((id, kind) => setSavedRule({ id, kind }))
   /**
    * 7d (review I.1) — the header's market picker. It wrote `?market=` and this grid never read it. A rule scoped to
    * another market is left out and counted (`ruleMarket.ts`); the count is stated above the rows, never dropped.
@@ -1196,35 +1165,8 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
     },
   ], [raw, ceilings, pending, setAutomation, activity, activityFailed, tabKey])
 
-  /**
-   * B5 — open the builder OVER the grid: same page, `?ruleId=` added.
-   *
-   * `router.push` rather than `replace`, so Back closes the overlay — which is what a modal's
-   * Escape-equivalent should do and what a browser user will try first. `scroll: false` keeps the
-   * grid exactly where it was for when the overlay closes again.
-   */
-  const openRule = useCallback((id: string) => {
-    const next = new URLSearchParams(params.toString())
-    next.set('ruleId', id)
-    router.push(`?${next.toString()}`, { scroll: false })
-  }, [params, router])
-
   const renderFirst = (r: RuleRow): ReactNode => {
-    /**
-     * Still a real `href`, and still the BUILDER route's URL, even though the click is
-     * intercepted. Middle-click, cmd-click and "Copy link address" therefore keep working and
-     * land somewhere that renders the same rule — a button would have thrown all three away, and
-     * an `href` pointing at the current page would make "open in new tab" produce a grid instead
-     * of the rule the operator asked for.
-     */
-    const href = `${builderHref}?ruleId=${r.id}`
-    // A plain left-click, with no modifier, is the one case that becomes the overlay.
-    const overlay = (e: React.MouseEvent) => {
-      e.stopPropagation()
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
-      e.preventDefault()
-      openRule(r.id)
-    }
+    const href = makerFor(builderSlug, { ruleId: r.id }) ?? `${builderHref}?ruleId=${r.id}`
     // `h10-rg-namew` scopes the truncation cap added at the end of rules-automation.css to THIS
     // grid: the class it sits beside, `h10-nt-namew`, is also used by the Budget Pacing page's
     // schedules section, and capping a neighbour's column is not this unit's business.
@@ -1232,7 +1174,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
       <span className="h10-nt-namew h10-rg-namew">
         {/* title: the cap above truncates long names (rank rules carry the whole ASIN title), so
             the full name has to stay readable without opening the rule. */}
-        <Link className="h10-nt-name" href={href} prefetch={false} title={r.name} onClick={overlay}>{r.name}</Link>
+        <Link className="h10-nt-name" href={href} prefetch={false} title={r.name} onClick={(e) => e.stopPropagation()}>{r.name}</Link>
         {/* 🔴 `enabled` and the Automation mode are two different switches, and a row that shows
             "Automate" while the rule is disabled reads as armed when it can do nothing. Measured on
             prod 2026-08-16: a rule created in the builder is stored `enabled: false`, so it never
@@ -1242,7 +1184,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
         )}
         {market !== 'all' && !r.market && <span title={ANY_MARKET_WHY}><Tag>{ANY_MARKET_CHIP}</Tag></span>}
         <span className="h10-nt-acts">
-          <Link className="h10-nt-open" href={href} prefetch={false} onClick={overlay}><ExternalLink size={11} /> Open</Link>
+          <Link className="h10-nt-open" href={href} prefetch={false} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</Link>
           <Button size="xs" className="h10-nt-open hist" onClick={(e) => { e.stopPropagation(); setHistoryRule({ id: r.id, name: r.name }) }}>
             <Clock size={11} /> History
           </Button>
@@ -1261,12 +1203,13 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
     <span className="h10-rr-empty">
       <NoDataIllus size={104} />
       <b>{emptyLine}</b>
-      <Link className="nds-btn" href={builderHref}>Create Rule</Link>
+      <Link className="nds-btn" href={makerFor(builderSlug, { market }) ?? builderHref}>Create Rule</Link>
     </span>
   )
 
   return (
     <>
+      {savedRule && <SavedLine saved={savedRule.kind} name={rows.find((r) => r.id === savedRule.id)?.name ?? null} onClose={() => setSavedRule(null)} />}
       {/* A refused or failed mode write, in the server's own words. Amber, not red: the common
           case is the graduation ceiling declining to trust a rule that creates or destroys
           things, which is policy working rather than anything breaking. Same lifecycle as the
@@ -1343,13 +1286,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
       )}
       {historyRule && <HistoryDrawer rule={historyRule} onClose={() => setHistoryRule(null)} />}
       {picker && <RuleTypeModal initial={builderSlug} onClose={() => setPicker(false)} />}
-      {/**
-        * B5 — the builder, over the grid. `?ruleId=` is both the trigger and the argument: this
-        * mounts on it, and RuleBuilder reads the same param to know which rule to load. No
-        * `onClose` is passed because it does not take one — Cancel and both save paths already
-        * push back to this tab's route, which drops the query and unmounts this.
-        */}
-      {openRuleId && <RuleBuilder slug={builderSlug} />}
+      {openRuleId && <OpenMaker slug={builderSlug} ruleId={openRuleId} />}
     </>
   )
 }

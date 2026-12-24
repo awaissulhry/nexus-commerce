@@ -118,6 +118,7 @@ import advertisingBidModeRoutes from "./routes/advertising-bid-mode.routes.js";
 import advertisingPlacesRoutes from "./routes/advertising-places.routes.js";
 import advertisingHourlyPlansRoutes from "./routes/advertising-hourly-plans.routes.js";
 import advertisingManagerRoutes from "./routes/advertising-manager.routes.js";
+import advertisingRuleMakerRoutes from "./routes/advertising-rule-maker.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
 import keywordActionsRoutes from "./routes/keyword-actions.routes.js";
 import advertisingAiRoutes from "./routes/advertising-ai.routes.js";
@@ -735,6 +736,7 @@ app.register(advertisingBidModeRoutes, { prefix: '/api' }); // Bid page — one 
 app.register(advertisingPlacesRoutes, { prefix: '/api' }); // Every ads page — the places (a channel in a market) and the numbers of any choice of them
 app.register(advertisingHourlyPlansRoutes, { prefix: '/api' }); // Hourly bids — the list in one read, what an unsaved plan would do, a plan's versions
 app.register(advertisingManagerRoutes, { prefix: '/api' }); // Ad Manager — its lists: products, portfolios, campaigns, ad groups, keywords, searches, ads
+app.register(advertisingRuleMakerRoutes, { prefix: '/api' }); // New rule / Change a rule — the places it can be given, and the test of a rule that is not saved
 app.register(advertisingIntelRoutes, { prefix: '/api' });
 app.register(keywordActionsRoutes, { prefix: '/api' });
 app.register(advertisingAiRoutes, { prefix: '/api' }); // AIAD — AI Advertising goal wiring

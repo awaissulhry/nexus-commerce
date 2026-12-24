@@ -2,8 +2,8 @@
 
 /**
  * Keyword Harvest page — the Rules view (2026-10-11, lane HRULES): the Bid page's Rules view for harvest rules. One table
- * (the brain first), tick boxes and a bulk bar (Mode · Archive / Restore), a centered detail per rule, and the ONE rule
- * editor (the bid builder, its Keyword Harvest type) for "+ New rule" and "Edit". Nothing writes on a click: a mode pick
+ * (the brain first), tick boxes and a bulk bar (Mode · Archive / Restore), a centered detail per rule; "+ New rule"
+ * and "Edit" go to the rule maker (`_maker/`, a page of its own). Nothing writes on a click: a mode pick
  * fills a draft ("Review N changes…"); archive, restore, a decision on asks and the Undo of a harvest each open the DS
  * `ReviewChangesModal` — one table Now → New, a counted button, Done with Undo where the API has one.
  *
@@ -11,13 +11,12 @@
  * and reports its numbers and tiles through `onTotals` after each read — the same predicates as the filter (audit M1).
  *
  * Address: `?rule=<id>&tab=<tab>` the open detail (Back closes it) · `?show=` the tile (the page's) · `?archived=1` ·
- * `?rq=` the search · `?builder=new` / `?ruleId=<id>` the rule editor.
+ * `?rq=` the search · `?builder=new` / `?ruleId=<id>` old links to the maker: they go on to it.
  *
- * Focus (audit M10): a review, the editor and the detail give the focus back to what opened them — the control in the
+ * Focus (audit M10): a review and the detail give the focus back to what opened them — the control in the
  * detail, the row's cell, or the toolbar button.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
-import dynamic from 'next/dynamic'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Archive, Download, Plus, Search, SlidersHorizontal } from 'lucide-react'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import { Banner, Listbox, useToast, type ListboxPanelOption } from '@/design-system/components'
@@ -31,6 +30,8 @@ import {
 import { useNarrow } from '@/design-system/components/useNarrow'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { OpenMaker, useSavedRule } from '../../_maker/OpenMaker'
+import { makerHref } from '../../_maker/kinds'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitAdsChange } from '../../_shared/adsBus'
 import { useDetailParam } from '../../../_shared/useDetailParam'
@@ -57,20 +58,6 @@ import {
   HARVEST_RULE_PREFERENCE_COLUMNS, HarvestRulesTable, type HarvestGridRow, type HarvestHandlersRef, type HarvestPanelTab, type HarvestRulesHandlers,
 } from './HarvestRulesTable'
 import styles from '../../bid/bid.module.css'
-
-/** The one rule editor's contract (lane BUILDER): `ruleId` null = a new rule; `onClose` / `onSaved` replace its navigation. */
-interface BuilderProps {
-  slug: string
-  ruleId?: string | null
-  initialMarket?: string
-  onClose?: () => void
-  onSaved?: (id: string, kind: 'created' | 'updated') => void
-}
-const RuleBuilder = dynamic<BuilderProps>(
-  () => import('../../_shared/RuleBuilder').then((m) => m.RuleBuilder as unknown as ComponentType<BuilderProps>),
-  { ssr: false },
-)
-const BUILDER_SLUG = 'keyword-harvesting'
 
 const PERSIST_KEYS: readonly GridStateKey[] = ['columnSizing', 'columnOrder', 'columnVisibility', 'sort']
 const BRIDGE: PrefsBridgeOptions = { columns: HARVEST_RULE_PREFERENCE_COLUMNS.map((c) => ({ key: c.key, locked: c.locked })) }
@@ -213,19 +200,6 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
     if (b.el?.isConnected && !b.el.closest('[inert]')) return b.el
     return b.fallback()
   }, [])
-  const restoreFocus = useCallback(() => {
-    const b = focusBack.current
-    focusBack.current = null
-    if (!b) return
-    let tries = 0
-    const attempt = () => {
-      if (document.querySelector('.nds-review')) { if (tries++ < 40) requestAnimationFrame(attempt); return }
-      const target = b.el?.isConnected && !b.el.closest('[inert]') ? b.el : b.fallback()
-      if (target) { target.focus(); if (document.activeElement === target) return }
-      if (tries++ < 40) requestAnimationFrame(attempt)
-    }
-    requestAnimationFrame(attempt)
-  }, [])
   const inDetail = (key: string) => () => focusable(document.querySelector(`[data-return="${CSS.escape(key)}"]`))
   const firstCell = () => { const id = apiRef.current?.getDisplayedRowAtIndex(0)?.data?.id; return ruleCell(id ?? null) }
 
@@ -238,17 +212,14 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
     remember(fallback)
     setProblems([]); setReview({ phase: 'ready' }); setUndoBack(null); setFrozen(null); setTask({ kind: 'restore', rows: list.filter((r) => r.archived && !isBrain(r)) })
   }, [remember])
-  const openEditor = useCallback((id: string | null, fallback: () => HTMLElement | null) => {
-    remember(fallback)
-    // One address change (the detail's keys go with it: the editor replaces the detail).
-    setQuery({ rule: null, tab: null, builder: id ? null : 'new', ruleId: id })
-  }, [remember, setQuery])
+  /** A new rule (null) or a stored one: the rule maker, a page of its own. */
+  const openEditor = useCallback((id: string | null) => router.push(makerHref('keyword-harvesting', { ruleId: id, market })), [router, market])
 
   const handlers = useRef<HarvestRulesHandlers>({ open: () => {}, edit: () => {}, archive: () => {}, restore: () => {}, archiveHeld: null, market, effectDays: EFFECT_DAYS })
   handlers.current = {
     onMode: modeHeld ? undefined : (g, next) => { if ((MODES as readonly string[]).includes(next)) setDraft((d) => pickHarvestMode(d, g.row, next as BidMode)) },
     open: (id, tab = 'overview') => detail.open(id, tab),
-    edit: (r) => openEditor(r.id, () => ruleCell(r.id, 'actions')),
+    edit: (r) => openEditor(r.id),
     archive: (r) => startArchive([r], () => ruleCell(r.id, 'actions')),
     restore: (r) => startRestore([r], () => ruleCell(r.id, 'actions')),
     archiveHeld,
@@ -326,7 +297,7 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
     } catch (e) { toast((e as Error).message, 'danger') }
   }, [filter, toast]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openNew = useCallback(() => openEditor(null, () => focusable(document.querySelector('[data-return="new"]'))), [openEditor])
+  const openNew = useCallback(() => openEditor(null), [openEditor])
   const clearFilters = useCallback(() => { setSearch(''); setQuery({ show: null, archived: null, rq: null }) }, [setQuery])
   const filtered = isFilteredView(filter)
   // M4: a failed read says so (with Try again), never "No harvest rules yet".
@@ -480,21 +451,8 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
   const raises = reviewChanges.filter((c) => c.raise).length
   const ack = raises ? harvestRaiseAck(raises) : undefined
 
-  // ── the editor ────────────────────────────────────────────────────────────────────────────────────────────────────
-  const editorClose = useCallback(() => {
-    const was = builderKey
-    const editedId = was?.startsWith('edit:') ? was.slice(5) : null
-    void load()
-    // An edit goes back to its rule's detail; a new rule back to where it was opened.
-    setQuery({ builder: null, ruleId: null, ...(editedId ? { rule: editedId, tab: 'overview' } : {}) })
-    if (!editedId) restoreFocus()
-    else focusBack.current = null
-  }, [builderKey, load, setQuery, restoreFocus])
-  const editorSaved = useCallback((id: string, kind: 'created' | 'updated') => {
-    focusBack.current = null
-    emitAdsChange('ads.rule.changed')
-    void load()
-    setQuery({ builder: null, ruleId: null, rule: id, tab: 'overview' })
+  // ── back from the rule maker with a saved rule: its detail is open, and a new one can be undone ────────────────────
+  useSavedRule((id, kind) => {
     if (kind === 'created') {
       const undoCreate = async () => {
         const out = await archiveHarvestRule(id)
@@ -502,7 +460,7 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
       }
       toast(<span className={styles.toastLine}>Rule created <Button size="xs" variant="link" onClick={() => void undoCreate()}>Undo</Button></span>, 'success', { duration: UNDO_TOAST_MS })
     } else toast('Saved', 'success')
-  }, [load, setQuery, detail, toast, after])
+  })
 
   // ── the detail ────────────────────────────────────────────────────────────────────────────────────────────────────
   const navIds = (): string[] => {
@@ -619,7 +577,7 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
           onMode={(next) => { setDraft((d) => pickHarvestMode(d, panelRow, next)); void startModeReview(panelRow.id) }}
           onArchive={() => startArchive([panelRow], inDetail('archive'))}
           onRestore={() => startRestore([panelRow], inDetail('archive'))}
-          onEdit={() => openEditor(panelRow.id, () => ruleCell(panelRow.id))}
+          onEdit={() => openEditor(panelRow.id)}
           onChanged={() => void after()}
           onUndo={(h) => { remember(inDetail(`undo:${h.harvestId}`)); setProblems([]); setUndoBack(null); setFrozen(null); setReview({ phase: 'ready' }); setTask({ kind: 'undo', row: panelRow, harvest: h }) }}
           brainMode={rows.find(isBrain)?.mode.set ?? null}
@@ -672,13 +630,7 @@ export function HarvestRulesView({ market, show: showProp, onTotals, viewSwitch,
       )}
 
       {builderKey && (
-        <RuleBuilder
-          slug={BUILDER_SLUG}
-          ruleId={builderEditId ?? null}
-          initialMarket={market !== 'all' ? market : undefined}
-          onClose={editorClose}
-          onSaved={editorSaved}
-        />
+        <OpenMaker slug="keyword-harvesting" ruleId={builderEditId} initialMarket={market} />
       )}
     </div>
   )
