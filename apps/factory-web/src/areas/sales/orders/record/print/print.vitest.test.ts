@@ -58,7 +58,7 @@ const PREVIEW: PrintPreview = {
   designWaits: false,
   designBefore: false,
   printedAgain: [],
-  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15' },
+  card: { customerCode: 'C-ALPHA', dueDate: '2026-12-15', floorLanguages: ['it', 'en'] },
 }
 const CREDIT = { code: 'CREDIT_HOLD', class: 'MONEY' as const, workOrderNumber: null, words: 'The customer is on credit hold.' } // owr-s2-f15dep: MONEY = the credit hold only
 const MATERIAL = { code: 'MATERIAL', class: 'WARN' as const, workOrderNumber: 'WO-2026-0042', words: 'Not enough leather in stock.' }

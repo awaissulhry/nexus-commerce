@@ -221,7 +221,7 @@ describe('2.2 the preview: what it would do', () => {
     const preview = await ok('sales', 'GET', `/production/orders/${ids.off}/print-start`)
     const [order] = await admin<{ companyId: string; partyId: string; due: string | null }>(`SELECT "companyId", "partyId", to_char(coalesce("promiseDate", "requestedDate"), 'YYYY-MM-DD') AS due FROM "SalesOrder" WHERE id = $1`, [ids.off])
     const [party] = await admin<{ code: string; name: string }>(`SELECT code, "legalName" AS name FROM "Party" WHERE id = $1`, [order!.partyId])
-    expect(preview.card).toEqual({ customerCode: floorCustomer([party!]) ?? '', dueDate: order!.due })
+    expect(preview.card).toEqual({ customerCode: floorCustomer([party!]) ?? '', dueDate: order!.due, floorLanguages: expect.any(Array) })
     expect(JSON.stringify(preview.card)).not.toContain(party!.name)
     expect(preview.designWaits).toBe(false)
     for (const page of preview.pages as Json[]) {
@@ -695,6 +695,26 @@ describe('2.3 print again (the same codes) and the sheet', () => {
     expect(current.cards).toHaveLength((await basketsOf(ids.on)).length)
     expect((current.cards as Json[]).some((card) => card.printNo === 2)).toBe(true)
     expect((await refused('sales', 'GET', `/production/orders/${ids.deposit}/print-sheet`, undefined, 404)).message).toBe('Nothing was printed yet: Print and start the work first.')
+  })
+
+  it('under each step ONE more language, and only one that is on at the site that sews it: Urdu, else Italian, else none; the preview names them', async () => {
+    const [at] = await admin<{ siteId: string; floorLocales: string[] }>(`SELECT s.id AS "siteId", s."floorLocales" FROM "WorkOrder" w JOIN "Site" s ON s.id = w."siteId" WHERE w.id = $1`, [(await workOrdersOf(ids.on))[0]!.id])
+    const speaks = (languages: string[]) => force(`UPDATE "Site" SET "floorLocales" = $2 WHERE id = $1`, [at!.siteId, languages])
+    const steps = async (): Promise<Json[]> => ((await ok('sales', 'GET', `/production/orders/${ids.on}/print-sheet`)).cards as Json[]).flatMap((card) => card.steps as Json[])
+    try {
+      await speaks(['it', 'en', 'ur'])
+      expect((await steps()).filter((step) => step.nameUr).length).toBeGreaterThan(0)
+      expect((await steps()).filter((step) => step.nameIt && step.nameUr)).toEqual([])
+      await speaks(['it', 'en'])
+      const italian = await steps()
+      expect(italian.filter((step) => step.nameUr)).toEqual([])
+      expect(italian.find((step) => step.departmentNumber === 2 || step.departmentNumber === 4)?.nameIt).toMatch(/^(Taglio|Cucitura)$/)
+      expect((await ok('sales', 'GET', `/production/orders/${ids.on}/print-start`)).card.floorLanguages).toEqual(['it', 'en'])
+      await speaks(['en'])
+      expect((await steps()).filter((step) => step.nameUr || step.nameIt)).toEqual([])
+    } finally {
+      await speaks(at!.floorLocales)
+    }
   })
 })
 

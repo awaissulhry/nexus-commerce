@@ -99,7 +99,7 @@ export const printStartPreviewContract = defineContract({
       /** owb-ss-lm2b: the last three prints again, newest first: when, who (an office name), why, the words, how many pages and cards. */
       printedAgain: z.array(output({ at: instant(), by: z.string().nullable(), reason: z.enum(PRINT_AGAIN_REASONS), note: z.string().nullable(), pages: z.number().int(), cards: z.number().int() })),
       /** owb-ss-lm2a: what the sample basket card prints — the customer's CODE, never the name; the due day. */
-      card: output({ customerCode: z.string(), dueDate: z.string().nullable() }),
+      card: output({ customerCode: z.string(), dueDate: z.string().nullable(), /** What the floor that sews it reads: the card prints no other language. */ floorLanguages: z.array(z.string()) }),
       /** The team the order goes to at the press: it has none yet, and its site has only this one; null: nothing is given by itself. */
       onlyTeam: output({ id: id(), name: z.string() }).nullable(),
       /** Prepared work orders that make another order too, by number: only this order's pieces leave them at the press (./divide.ts). */

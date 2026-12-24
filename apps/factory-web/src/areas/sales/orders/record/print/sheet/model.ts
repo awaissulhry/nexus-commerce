@@ -1,4 +1,4 @@
-import { departmentToneOf, type Department } from '../../../../../../lib/department/model'
+import { departmentByNo, departmentToneOf, fixedShortOf, type Department } from '../../../../../../lib/department/model'
 import type { PrintSheetAnswer, SheetCard, SheetPage } from '../api'
 import { boxHeightOf, clampPlace, MIN_CODE_MM, usualPlaceOf, type PageMm, type Place } from '../place/model'
 
@@ -129,8 +129,23 @@ export const stepDepartmentOf = (step: SheetCard['steps'][number]): Department =
   icon: step.icon,
   name: step.name,
   shortName: step.shortName,
-  ...(step.nameUr ? { nameUr: step.nameUr } : {}),
+  ...(step.nameUr ? { nameUr: step.nameUr } : step.nameIt ? { nameIt: fixedShortOf({ number: step.departmentNumber, name: step.name }, 'it') ?? step.nameIt } : {}),
 })
+
+/**
+ * The steps of the sample card in the window, as the paper will have them: the factory's own short names (`own`), and under each the name in the second
+ * language of the floor that sews it (api modules/production/prints/step-names.ts). `italian`: the same departments in Italian.
+ */
+export function sampleStepsOf(numbers: readonly number[], own: readonly Department[], italian: readonly Department[], floorLanguages: readonly string[]): Department[] {
+  return [...new Set(numbers)].flatMap((no) => {
+    const found = departmentByNo(own, no)
+    if (!found) return []
+    const { nameUr, ...plain } = found
+    if (nameUr && floorLanguages.includes('ur')) return [{ ...plain, nameUr }]
+    const nameIt = floorLanguages.includes('it') ? departmentByNo(italian, no)?.shortName : undefined
+    return [nameIt && nameIt.toLowerCase() !== plain.shortName.toLowerCase() ? { ...plain, nameIt } : plain]
+  })
+}
 
 export function sheetCardOf(card: SheetCard, printedAt: string): SheetCardModel {
   return {

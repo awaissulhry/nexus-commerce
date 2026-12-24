@@ -214,8 +214,10 @@
       "pinAfter": "Poi digita il tuo PIN.",
       "letters": "Vai a una lettera",
       "all": "Tutti",
-      "emptyTitle": "Nessun nome",
-      "empty": "Nessuno è ancora configurato per questo stabilimento. Chiedi all'ufficio.",
+      "emptyTitle": "Ancora nessun nome",
+      "empty": "L’ufficio aggiunge le persone di {site} nella pagina Persone. Quando una persona ha un PIN, il suo nome arriva qui da solo.",
+      "emptyBadge": "Hai già un badge? Torna indietro e passalo: il PIN lo scegli qui.",
+      "offline": "Nessuna rete. I nomi arrivano quando torna.",
       "back": "Torna al badge"
     },
     "pin": {

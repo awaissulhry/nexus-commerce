@@ -1,6 +1,6 @@
 'use client'
 
-import type { CSSProperties, ReactElement } from 'react'
+import { useRef, type CSSProperties, type ReactElement } from 'react'
 import { Printer, X } from 'lucide-react'
 import { Banner } from '@nexus/ui/components'
 import { Button, Spinner } from '@nexus/ui/primitives'
@@ -9,6 +9,7 @@ import { formatDate } from '../../../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../../../lib/i18n/provider'
 import { codeBoxOf, codePlaceOf, frameOf, type PercentBox, type SheetCardModel, type SheetPageModel } from '../model'
 import { CodeBox } from '../../view/CodeBox'
+import { usePaperScale } from '../paper-scale'
 import '../print-sheet.css'
 
 /**
@@ -43,6 +44,8 @@ const pct = (box: PercentBox): CSSProperties => ({ left: `${box.left}%`, top: `$
 export function PrintSheetView({ model, actions = {} }: { model: PrintSheetViewModel; actions?: PrintSheetViewActions }): ReactElement {
   const t = useT('print-start')
   const s = useT('shipments')
+  const list = useRef<HTMLDivElement>(null)
+  const scale = usePaperScale(list, model.state === 'ready')
   const cards = model.cardSheets.reduce((sum, sheet) => sum + sheet.length, 0)
   return (
     <div className="fw-psheet" role="dialog" aria-modal="true" aria-label={model.title ? t(model.title.key, model.title.params) : t('sheet.title')}>
@@ -76,7 +79,7 @@ export function PrintSheetView({ model, actions = {} }: { model: PrintSheetViewM
         </div>
       ) : null}
       {model.state === 'ready' ? (
-        <div className="fw-psheet-paper-list">
+        <div ref={list} className="fw-psheet-paper-list" style={{ '--fw-psheet-scale': scale } as CSSProperties}>
           {model.pages.map((page) => (
             <DesignPage key={page.key} page={page} customerCode={model.customerCode} />
           ))}

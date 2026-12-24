@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
-import { departmentByNo, type Department } from '../../../../../lib/department/model'
+import { departmentByNo } from '../../../../../lib/department/model'
 import { useDepartments } from '../../../../../lib/department/use-departments'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { companyPrefix } from '../../../../../lib/session/session'
@@ -22,6 +22,7 @@ import { answersAfter, NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers }
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
+import { sampleStepsOf } from './sheet/model'
 import { PrintSheet } from './sheet/PrintSheet'
 import { DrawingPagesWindow } from './DrawingPagesWindow'
 import { DrawingShut, printableOf } from './print-drawing'
@@ -97,6 +98,9 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   const [routes, setRoutes] = useState<ReadonlyMap<string, readonly number[]>>(new Map())
   const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
   const { departments } = useDepartments(api)
+  // The paper speaks the factory's own words and the floor's second language, never the language of this page.
+  const { departments: ownDepartments } = useDepartments(api, { locale: 'en' })
+  const { departments: italianDepartments } = useDepartments(api, { locale: 'it' })
   const said = usePrintUndo(onChanged)
   /** Started: what is still to be said, "Printed … Undo". It is said once, also when somebody else closes this window with its own. */
   const owed = useRef(false)
@@ -170,10 +174,8 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
     }
   }, [api, orderId, firstLine])
   const routeNos = useMemo(() => (firstLine ? (routes.get(firstLine) ?? []) : []), [routes, firstLine])
-  const sampleSteps = useMemo(() => [...new Set(routeNos)].flatMap((no): Department[] => {
-    const dept = departmentByNo(departments, no)
-    return dept ? [dept] : []
-  }), [routeNos, departments])
+  const floorLanguages = preview?.card?.floorLanguages
+  const sampleSteps = useMemo(() => sampleStepsOf(routeNos, ownDepartments, italianDepartments, floorLanguages ?? []), [routeNos, ownDepartments, italianDepartments, floorLanguages])
   // owr-s3-fin2 (audit row 48; app.js:166 `basketsOf(arg).map(b => STG(routeStages(b)[0]).en)`): the department each line's baskets start
   // at, once each, in the lines' order
   const startsAt = useMemo(() => {

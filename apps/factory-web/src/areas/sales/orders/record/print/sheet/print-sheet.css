@@ -65,8 +65,9 @@
   border: 1px solid var(--nds-border-subtle);
   overflow: hidden;
 }
-@media (max-width: 840px) {
-  .fw-psheet-paper { width: 100%; height: auto; aspect-ratio: 210 / 297; }
+/* In a room narrower than the paper the whole sheet is drawn smaller, with everything on it (sheet/paper-scale.ts): the screen shows what comes out. */
+@media screen and (max-width: 840px) {
+  .fw-psheet-paper { max-width: none; zoom: var(--fw-psheet-scale, 1); }
 }
 
 /* A design page: the mockup page whole (an upright page keeps its shape), the code on top of it at its place. owb-ss4b: the frame is

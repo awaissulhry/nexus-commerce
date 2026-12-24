@@ -87,7 +87,7 @@ export const previewSchema = z.object({
   /** owb-ss-lm2b: Print again's "Printed again before": the last three prints again, newest first. */
   printedAgain: z.array(z.object({ at: z.string(), by: z.string().nullable(), reason: z.enum(['LOST', 'DAMAGED', 'SMALL_CHANGE', 'ONE_MORE_COPY']), note: z.string().nullable(), pages: z.number(), cards: z.number() })).default([]),
   /** owb-ss-lm2a: what the sample basket card prints: the customer's CODE, never the name; the due day. */
-  card: z.object({ customerCode: z.string(), dueDate: z.string().nullable() }).nullable().default(null),
+  card: z.object({ customerCode: z.string(), dueDate: z.string().nullable(), /** The languages of the floor that sews it. */ floorLanguages: z.array(z.string()).default([]) }).nullable().default(null),
   /** The team the order goes to at the press (it has none, and its site has only this one); null: nothing is given by itself. */
   onlyTeam: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
   /** Prepared work orders that make another order too: that one stays prepared. */
@@ -226,7 +226,7 @@ export function printAgain(api: ApiClient, orderId: string, body: AgainBody, ide
   return api.post(`/production/orders/${enc(orderId)}/prints`, { body, schema: againSchema, idempotencyKey })
 }
 
-export const sheetStepSchema = z.object({ departmentNumber: z.number(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), tone: z.string(), icon: z.string() })
+export const sheetStepSchema = z.object({ departmentNumber: z.number(), shortName: z.string(), name: z.string(), nameUr: z.string().nullable(), nameIt: z.string().nullable().default(null), tone: z.string(), icon: z.string() })
 export const sheetPageSchema = z.object({
   /** owb-ss-f1d (fix list 1): a design page, or the line's measurement page (sent to a reader of measurements only). */
   kind: z.enum(['DESIGN', 'MEASUREMENTS']).optional(),
