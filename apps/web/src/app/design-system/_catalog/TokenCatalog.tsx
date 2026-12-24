@@ -1268,6 +1268,19 @@ export function TokenCatalog() {
         </DSCard>
 
         <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--nds-text-3)', margin: '18px 0 10px' }}>
+          DetailHeader <span style={{ textTransform: 'none', fontWeight: 500 }}>· dense with tabs — an area&apos;s pages in the band itself</span>
+        </div>
+        <DSCard elevated>
+          <DetailHeader
+            dense
+            title="Orders"
+            tabs={<Tabs ariaLabel="Orders pages" active="needs" onChange={() => {}} tabs={[{ id: 'needs', label: 'Needs you', count: 9 }, { id: 'all', label: 'All orders' }, { id: 'buyers', label: 'Buyers' }]} />}
+            status="Updated 09:11"
+            actions={<Button variant="primary">Print 13 labels</Button>}
+          />
+        </DSCard>
+
+        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--nds-text-3)', margin: '18px 0 10px' }}>
           ScopeBar <span style={{ textTransform: 'none', fontWeight: 500 }}>· which LAYER of a record you are editing — not a filter bar</span>
         </div>
         <DSCard elevated>

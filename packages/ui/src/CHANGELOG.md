@@ -1,3 +1,16 @@
+## sale-price-comma — SaleCellEditor: "139,90" is 139.90, never 13990 — 2026-12-24
+
+- **SaleCellEditor**: the price is a text field with a decimal keypad, as MeasureEditor. A browser's number field drops a
+  decimal comma, so a typed "139,90" was saved as 13990. A text that is no clear price ("1.050") keeps the price from before
+  the typing, and the hint line says why. An empty field still ends the sale. Nothing else changes.
+
+## low-band — DetailHeader `tabs`: title, pages and buttons in one 48 px row — 2026-12-24
+
+The rebuild's areas (Messages, Orders, Pricing, Insights, Content, Channels) show their pages as tabs in the page band itself.
+- **DetailHeader `tabs`** (opt-in, `dense` only): a DS `Tabs` strip between the title and the state, touching the band's bottom
+  line. In a `WorkspaceSubheader` at ≤ 760 px the title and the buttons keep the first row and the tabs take the second, scrolling
+  sideways with 44 px targets. Without it both forms render as before.
+
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
 The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy

@@ -81,6 +81,12 @@ export interface AreaDef<Id extends string = string, Group extends string = stri
   routes: readonly AreaRoute<Id, Group, Count>[]
   /** The menu groups, in order. */
   groups: readonly AreaGroup<Group>[]
+  /**
+   * `low`: ONE 48 px row holds the area's name, its live pages as visible tabs and the page's buttons (the rebuild's
+   * areas: Messages, Orders, Pricing, Insights, Content, Channels). Default: the page header with crumbs, title and
+   * subtitle (Fulfillment's four areas).
+   */
+  band?: 'low'
   /** Menu groups after the area's own: doors to other places (Replenishment board R00: Amazon, Elsewhere in Nexus). */
   menuExtras?: readonly AreaMenuExtra[]
 }

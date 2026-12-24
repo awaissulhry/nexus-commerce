@@ -1742,6 +1742,13 @@
 .nds-detailhdr.dense .back:hover {
   text-decoration: underline;
 }
+/* `tabs`: the area's pages in the band's own row. The tab strip touches the band's bottom line (its active mark IS the
+   line there), so it carries no line of its own. */
+.nds-detailhdr.dense.has-tabs .nds-detailhdr-row { align-self: stretch; }
+.nds-detailhdr.dense.has-tabs .nds-detailhdr-title { flex: 0 1 auto; }
+.nds-detailhdr-tabs { flex: 1 1 auto; align-self: stretch; display: flex; align-items: flex-end; min-width: 0; margin-inline-start: var(--nds-space-4); }
+.nds-detailhdr-tabs .nds-tabs { margin: 0; border-bottom: 0; }
+.nds-detailhdr-tabs .nds-tab { display: inline-flex; align-items: center; height: 48px; padding-block: 0; white-space: nowrap; }
 /* The fold (`DETAIL_HEADER_FOLD`): 48 → 32 while the page scrolls. Moved here from the studio's own stylesheet (step 4,
    2026-10-01) so no page restyles this header. The HEIGHT SNAPS — the sheet re-measures its top on resize, so an
    animated height would re-virtualise the grid on every frame; only the contents animate. Every folded rule is scoped
@@ -2156,6 +2163,14 @@
   .nds-workspace-subheader .nds-detailhdr-title h1 { flex: 1; }
   .nds-workspace-subheader .nds-detailhdr-meta { flex: 1 0 100%; flex-wrap: wrap; }
   .nds-workspace-subheader .nds-detailhdr-right { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  /* The band with tabs: the title and its buttons share the first row, the tabs take the second and scroll sideways. */
+  .nds-workspace-subheader .nds-detailhdr.dense.has-tabs { padding-block: 0; }
+  .nds-workspace-subheader .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: var(--nds-space-8) 0; gap: 0 var(--nds-space-8); }
+  .nds-workspace-subheader .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { flex: 1 1 0; flex-wrap: nowrap; min-height: 44px; }
+  .nds-workspace-subheader .nds-detailhdr.dense.has-tabs .nds-detailhdr-right { width: auto; flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .nds-workspace-subheader .nds-detailhdr.dense.has-tabs .nds-detailhdr-status { display: none; }
+  .nds-workspace-subheader .nds-detailhdr-tabs { order: 3; flex: 1 0 100%; margin-inline-start: 0; }
+  .nds-workspace-subheader .nds-detailhdr-tabs .nds-tab { height: 44px; }
   .nds-workspace-subheader-main .nds-workspace-subheader-tabs .nds-scopebar { height: auto; min-height: var(--nds-toolbar-h); flex-wrap: wrap; gap: var(--nds-space-8); padding-block: var(--nds-space-8); }
   /* Wrapped like the workspace scope at 760px: the chips' line grows by the band (see there). */
   .nds-workspace-subheader-main .nds-workspace-subheader-tabs .nds-scopebar:has(> .nds-scopebar-chips[data-overflows]) { height: auto; padding-bottom: var(--nds-space-8); }

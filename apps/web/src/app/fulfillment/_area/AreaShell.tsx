@@ -30,8 +30,9 @@ import { ExternalLink } from 'lucide-react'
 // The address WITH its /w/<business> prefix: the panel's native links must keep the business when copied or opened in a
 // new tab (as the Reviews and Bulk operations shells). Everything else uses @/lib/workspaces/*.
 import { usePathname as useAddressPathname, useSearchParams } from 'next/navigation'
+import { Tabs, type TabLinkComponent } from '@/design-system/components'
 import { BottomBar } from '@/design-system/components/BottomBar'
-import { AreaFrame, PageHeader, SecondaryNavCard, WorkspaceSubheader } from '@/design-system/patterns'
+import { AreaFrame, DetailHeader, PageHeader, SecondaryNavCard, WorkspaceSubheader } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import { Breadcrumbs, areaNavForPerson, type AreaNav } from '@/design-system/patterns/shell'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -48,6 +49,8 @@ export interface AreaPageProps {
   subtitle?: ReactNode
   /** The page's own actions, at the right of its header. */
   actions?: ReactNode
+  /** A `low` band only: a quiet state before the actions ("Updated 09:11", "Amazon: last mail 09:05"). Not on a phone. */
+  status?: ReactNode
   /** `page` or `sheet`: see the file comment. Default: the route table's frame for the address. */
   kind?: 'page' | 'sheet'
   /** The last crumb of a page under a row, when the page knows better (the order number on the pack station). */
@@ -60,11 +63,11 @@ type FrameHeader = Omit<AreaPageProps, 'children'>
 const FrameContext = createContext<Dispatch<SetStateAction<FrameHeader | null>> | null>(null)
 
 /** A page's header and room, handed to the area shell. Renders its children as they are. */
-export function AreaPage({ title, subtitle, actions, kind, crumb, children }: AreaPageProps) {
+export function AreaPage({ title, subtitle, actions, status, kind, crumb, children }: AreaPageProps) {
   const setFrame = useContext(FrameContext)
   // Every render: the actions are live (a toggle's state, a count). The shell's children are the same element, so the
   // shell's re-render does not render this page again.
-  useLayoutEffect(() => { setFrame?.({ title, subtitle, actions, kind, crumb }) })
+  useLayoutEffect(() => { setFrame?.({ title, subtitle, actions, status, kind, crumb }) })
   useLayoutEffect(() => () => setFrame?.(null), [setFrame])
   return <>{children}</>
 }
@@ -114,6 +117,36 @@ export function areaPhoneNav(area: AreaDef): AreaNav | undefined {
   }
 }
 
+/** The rebuild's band: the area's name, its live pages as tabs (the ones this person may open), and the page's buttons. */
+function LowBand({ area, path, frame, counts, has }: {
+  area: AreaDef
+  path: string
+  frame: FrameHeader | null
+  counts?: AreaCounts<string>
+  has?: (permission: string) => boolean
+}) {
+  const table = areaTable(area)
+  const pages = table.liveRoutes().filter(route => !route.parent && (!has || has(route.permission)))
+  const active = table.find(path)
+  return (
+    <DetailHeader
+      dense
+      title={pages.length > 1 ? area.title : frame?.title ?? table.title(path)}
+      tabs={pages.length > 1 ? (
+        <Tabs
+          ariaLabel={`${area.title} pages`}
+          overflow="scroll"
+          linkAs={Link as unknown as TabLinkComponent}
+          active={active?.parent ?? active?.id ?? ''}
+          tabs={pages.map(route => ({ id: route.id, label: route.label, count: route.count ? countBadge(counts ?? {}, route.count) ?? null : null, href: route.path }))}
+        />
+      ) : undefined}
+      status={frame?.status}
+      actions={frame?.actions}
+    />
+  )
+}
+
 export function AreaShell<Id extends string, Group extends string, Count extends string>(
   { area, counts, strip, host, menuFooter, children }: AreaShellProps<Id, Group, Count>,
 ) {
@@ -146,7 +179,9 @@ export function AreaShell<Id extends string, Group extends string, Count extends
       onNavigate={navigate}
       footer={menuFooter}
       {...(hasBar ? { navigationOpen: menuOpen, onNavigationOpenChange: setMenuOpen } : {})}
-      header={
+      header={area.band === 'low' ? (
+        <LowBand area={area} path={path} frame={frame} counts={counts} has={authed ? has : undefined} />
+      ) : (
         <PageHeader
           eyebrow={<Breadcrumbs items={table.crumbTrail(path, frame?.crumb)} LinkComponent={Link} />}
           title={frame?.title ?? table.title(path)}
@@ -154,7 +189,7 @@ export function AreaShell<Id extends string, Group extends string, Count extends
           actions={frame?.actions}
           phoneCompact
         />
-      }
+      )}
       tabs={strip?.(path)}
     />
   )
