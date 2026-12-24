@@ -8,7 +8,8 @@ import { peopleDataFacts } from '@nexus/factory-domain/people/privacy/decisions'
 import { PEOPLE_DATA_PURPOSES } from '@nexus/factory-domain/people/privacy/purposes'
 import type { Activity, AckPerson, CompanyOverview, Dpia, DpiaList, Notice, NoticeAcks, PeopleRules } from './api'
 import { activityDraftOf, emptyActivity, LOADING, privacyCan, STEP_UP_SHUT, type PrivacyDialog, type PrivacyViewModel } from './model'
-import { PrivacyView } from './view/PrivacyView'
+import { ShowOneCard } from '../../../lib/one-card/OneCard'
+import { PAPER_CARD, PrivacyView } from './view/PrivacyView'
 
 /**
  * SCR-086 Privacy & notices with made-up data: the two Demo companies, invented sites, notices whose texts say SAMPLE /
@@ -166,6 +167,8 @@ type Role = keyof typeof ROLES
 interface Case {
   model: PrivacyViewModel
   role: Role
+  /** The page of the point "Paper on work data" of "Get the factory ready". */
+  alone?: boolean
 }
 
 const PEOPLE_RULES: PeopleRules = {
@@ -229,7 +232,8 @@ const noticeDialog = (found: Notice, extra: Partial<Extract<PrivacyDialog, { kin
 })
 
 function PrivacyDesign({ model }: { model: Case }) {
-  return inShell('/admin/privacy', createElement(PrivacyView, { model: model.model }), ROLES[model.role])
+  const view = createElement(PrivacyView, { model: model.model })
+  return inShell('/admin/privacy', model.alone ? createElement(ShowOneCard, { card: PAPER_CARD, children: view }) : view, ROLES[model.role])
 }
 
 export const designScreen = defineDesignScreen<Case>({
@@ -284,6 +288,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'portal-rules', label: 'The portal rules in force', model: base({ dialog: noticeDialog(PORTAL_NOW) }) },
     { id: 'new-notice-held', label: 'New version held: a draft exists', model: base({ dialog: { kind: 'newNotice', draft: { kind: 'WORKER_FLOOR', label: '2026-12', copyTexts: true }, busy: false, problem: null } }), note: 'Open draft 2026-11 instead: one draft per notice.' },
     { id: 'paper-first', label: 'The paper on work data alone: nothing uploaded yet', model: base({ view: 'dpia', overview: { value: EMPTY_OVERVIEW, problem: null }, dpia: { value: { company: demo, stored: null, versions: [] }, problem: null } }) },
+    { id: 'paper-unread', label: 'The paper on work data alone: not even the companies could be read', model: { ...base({ view: 'dpia', companyId: null, overview: { value: null, problem: 'pv.problem.unavailable' }, dpia: { value: null, problem: null } }), alone: true } },
+    { id: 'paper-alone', label: 'The same page as "Get the factory ready" opens it', model: { ...base({ view: 'dpia', overview: { value: EMPTY_OVERVIEW, problem: null }, dpia: { value: { company: demo, stored: null, versions: [] }, problem: null } }), alone: true } },
     { id: 'paper-uploaded', label: 'The paper on work data alone: the signed paper is uploaded', model: base({ view: 'dpia', overview: { value: EMPTY_OVERVIEW, problem: null }, dpia: { value: { ...DPIA_WITH_DRAFT, stored: null, versions: DPIA_WITH_DRAFT.versions.filter((version) => version.status === 'DRAFT') }, problem: null }, dpiaForm: { signedByName: 'Alex Demo', signedOn: '2026-10-12', reviewDueOn: '2027-10-12' } }) },
     { id: 'dpia-stored', label: 'DPIA: stored, a new draft with its signed PDF', model: base({ view: 'dpia', dpia: { value: DPIA_WITH_DRAFT, problem: null }, dpiaForm: { signedByName: 'Alex Demo (legale rappresentante)', signedOn: '2026-10-29', reviewDueOn: '2027-10-29' } }) },
     { id: 'dpia-none', label: 'DPIA: none stored, a draft without its PDF', model: base({ view: 'dpia', dpia: { value: DPIA_NONE, problem: null }, overview: { value: [overviewOf(demo, { dpia: null, duties: overviewOf(demo).duties.map((duty) => (duty.key === 'dpia' ? { ...duty, done: false } : duty)), sites: SITES.map((site) => ({ ...site, readyForFloor: false })) })], problem: null } }), note: 'Store is held until the signed PDF is uploaded. The floor stays off until a DPIA is stored.' },

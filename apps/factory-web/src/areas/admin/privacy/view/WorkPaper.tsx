@@ -22,10 +22,14 @@ export function WorkPaper({ model, actions }: { readonly model: PrivacyViewModel
   const held = storeHeld(draft, model.dpiaForm, model.can, model.today)
   const day = (value: string | null) => (value ? formatDate(`${value}T12:00:00Z`, { locale }) : '—')
   const signs = model.can.manage && model.can.upload
+  // Without the companies the paper is never asked for: a read of them that failed is said here too, with the same Try again.
+  const problem = model.overview.problem ?? model.dpia.problem
+  const whose = model.overview.value?.find((entry) => entry.company.id === model.companyId)?.company.name ?? null
   return (
     <PointPage prefix={model.prefix} title={t('pv.workPaper.title')} line={t('pv.workPaper.line')}>
-      {model.dpia.problem ? (
-        <Banner tone="danger" title={t(model.dpia.problem)} action={<Button size="sm" onClick={actions?.onRetry}>{t('pv.workPaper.again')}</Button>} />
+      {whose === null ? null : <p className="fw-point-page-quiet">{t('pv.workPaper.of', { name: whose })}</p>}
+      {problem ? (
+        <Banner tone="danger" title={t(problem)} action={<Button size="sm" onClick={actions?.onRetry}>{t('pv.workPaper.again')}</Button>} />
       ) : list === null ? (
         <Skeleton height={160} />
       ) : stored ? (

@@ -530,9 +530,11 @@
       "back": "Torna all’elenco",
       "change": "Scegli di nuovo…",
       "other": "Torna alle due risposte",
+      "toDevices": "Scegli le postazioni",
       "station": {
         "title": "Solo la postazione, nessun nome",
-        "body": "Il reparto scrive dove e quando si è lavorato, non chi. Per questa risposta non serve nessun documento. Puoi scegliere i nomi più avanti.",
+        "body": "La registrazione del lavoro dice dove e quando, senza nome. Il programma non chiede prima nessun accordo. Ogni tablet deve avere la sua postazione. Dal telefono personale così non si può registrare il lavoro: per quello il reparto scrive i nomi, con ciò che la legge chiede prima. Puoi scegliere i nomi più avanti.",
+        "same": "Alla stessa postazione lavora sempre la stessa persona? Allora la postazione dice chi è: chiedi al tuo consulente.",
         "press": "Scrivi solo la postazione"
       },
       "names": {

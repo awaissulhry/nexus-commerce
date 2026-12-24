@@ -20,6 +20,7 @@ import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from 
 import { bundleHeld, draftOf, fittingBasis, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
 import { PageOnly, RuleCard, useOneCard } from '../../../../lib/one-card/OneCard'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { readyListHref } from '../../../../lib/one-card/PointPage'
 import { NamesQuestion } from './NamesQuestion'
 import '../floor-rules.css'
 
@@ -399,9 +400,14 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
             <p className="fw-fr-sub">{t('fr.viewOnly')}</p>
           )}
           {alone ? (
-            <Button size="sm" variant="quiet" onClick={() => (setNames(false), setDraft(saved))}>
-              {t('fr.names.other')}
-            </Button>
+            <span className="fw-fr-actions">
+              <Button size="sm" variant="quiet" onClick={() => (setNames(false), setDraft(saved))}>
+                {t('fr.names.other')}
+              </Button>
+              <Button size="sm" variant="quiet" asChild>
+                <Link href={readyListHref(model.prefix)}>{t('fr.names.back')}</Link>
+              </Button>
+            </span>
           ) : null}
         </section>
       </Card>

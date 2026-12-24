@@ -250,6 +250,7 @@
     "workPaper": {
       "title": "Paper on work data",
       "line": "The law wants one signed paper that says which data on work the app keeps, why, and how they are protected. The text is written already.",
+      "of": "The paper of {name}.",
       "step1": "1. Print it",
       "sample": "It is a sample. Fill in the lines, and let your adviser read it before you sign.",
       "print": "Print to sign",

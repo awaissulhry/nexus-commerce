@@ -40,6 +40,17 @@ describe('names on the floor, asked alone ("Get the factory ready")', () => {
     for (const locale of LOCALES) for (const id of ['default-no-basis', 'abroad-no-letter', 'station', 'worker-basis', 'supervisor']) expect(alone(id, locale), `${id} ${locale}`).not.toMatch(LEFT_KEY)
   })
 
+  it('says what a tablet needs and what a phone cannot do, with no device connected, and promises only what the report holds; both languages', () => {
+    const EN = ['The report of work says where and when, no name.', 'Each tablet needs its station.', 'A person’s own phone cannot report work this way: for that the factory writes names, with what the law asks first.', 'Does the same person always work at one station? Then the station says who it was: ask your adviser.']
+    const IT = ['La registrazione del lavoro dice dove e quando, senza nome.', 'Ogni tablet deve avere la sua postazione.', 'Dal telefono personale così non si può registrare il lavoro', 'Alla stessa postazione lavora sempre la stessa persona? Allora la postazione dice chi è: chiedi al tuo consulente.']
+    for (const words of EN) expect(alone('default-no-basis')).toContain(words)
+    for (const words of IT) expect(alone('default-no-basis', 'it')).toContain(words)
+    // The two old sentences said more than is true.
+    for (const locale of LOCALES) for (const id of ['default-no-basis', 'station']) expect(alone(id, locale), `${id} ${locale}`).not.toMatch(/not by whom|needs no paper|, non chi\.|non serve nessun documento/)
+    // Said after the answer too.
+    expect(alone('station')).toContain('Each tablet needs its station.')
+  })
+
   it('answered already: it says which, and leads back to the list; who may not choose presses nothing', () => {
     expect(alone('station')).toContain('The floor writes the station only, no names.')
     expect(alone('worker-basis')).toContain('The floor writes the names of the workers.')

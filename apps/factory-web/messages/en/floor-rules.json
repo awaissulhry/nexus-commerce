@@ -530,9 +530,11 @@
       "back": "Back to the list",
       "change": "Choose again…",
       "other": "Back to the two answers",
+      "toDevices": "Choose their stations",
       "station": {
         "title": "The station only, no names",
-        "body": "The floor writes where and when work was done, not by whom. This answer needs no paper. You can choose names later.",
+        "body": "The report of work says where and when, no name. The app asks for no agreement first. Each tablet needs its station. A person’s own phone cannot report work this way: for that the factory writes names, with what the law asks first. You can choose names later.",
+        "same": "Does the same person always work at one station? Then the station says who it was: ask your adviser.",
         "press": "Write the station only"
       },
       "names": {

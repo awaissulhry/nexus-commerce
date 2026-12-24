@@ -295,6 +295,18 @@ describe('the paper on work data, asked alone ("Get the factory ready")', () => 
     for (const locale of LOCALES) for (const id of ['paper-first', 'paper-uploaded', 'owner', 'read-only']) expect(alone(id, locale), `${id} ${locale}`).not.toMatch(/\b(?:workPaper|dpia|held|point|act)\.[a-zA-Z]+/)
   })
 
+  it('nothing could be read, not even the companies: it says so with "Try again", and never stays grey', () => {
+    const page = alone('paper-unread')
+    expect(page).toMatch(/<button[^>]*>[^]*?Try again/)
+    expect(page).not.toMatch(/nds-skeleton|Print to sign/)
+    expect(alone('paper-unread', 'it')).toMatch(/<button[^>]*>[^]*?Riprova/)
+  })
+
+  it('names the company whose paper it is, before anybody uploads', () => {
+    expect(alone('paper-first')).toMatch(/The paper of [^<{]+\./)
+    expect(alone('paper-first', 'it')).toMatch(/Il documento di [^<{]+\./)
+  })
+
   it('who may not keep it uploads nothing, and the page itself is as it was', () => {
     expect(alone('read-only').includes('type="file"')).toBe(false)
     expect(draw('empty')).toContain('Record of processing')

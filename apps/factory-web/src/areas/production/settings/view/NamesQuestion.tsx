@@ -17,11 +17,20 @@ export function NamesQuestion({ prefix, detail, may, busy, onStation, onNames }:
   const station = rules.scanSubject === 'STATION'
   const answered = station || rules.legalBasis !== null
   const held = busy ? t('fr.busy') : may ? null : t('fr.viewOnly')
+  // Said before the answer and after it: such a device reports no work here until it has its station.
+  const bare =
+    affected.devicesWithoutStation > 0 ? (
+      <p className="fw-point-page-quiet">
+        {t('fr.impact.devices', { count: affected.devicesWithoutStation })} <Link href={`${prefix}/admin/devices`}>{t('fr.names.toDevices')}</Link>
+      </p>
+    ) : null
   return (
     <PointPage prefix={prefix} title={t('fr.names.title')} line={t('fr.names.line', { site: site.name })}>
       {answered ? (
         <>
           <Banner tone="success" icon={<CircleCheck size={16} aria-hidden />} title={t(station ? 'fr.names.isStation' : 'fr.names.isNames')} />
+          {station ? <p className="fw-point-page-quiet">{t('fr.names.station.body')}</p> : null}
+          {station ? bare : null}
           <div className="fw-point-page-acts">
             <Button variant="primary" asChild>
               <Link href={readyListHref(prefix)}>{t('fr.names.back')}</Link>
@@ -34,7 +43,8 @@ export function NamesQuestion({ prefix, detail, may, busy, onStation, onNames }:
           <div className="fw-point-page-way is-first">
             <h2 className="fw-point-page-step-name">{t('fr.names.station.title')}</h2>
             <p className="fw-point-page-quiet">{t('fr.names.station.body')}</p>
-            {affected.devicesWithoutStation > 0 ? <p className="fw-point-page-quiet">{t('fr.impact.devices', { count: affected.devicesWithoutStation })}</p> : null}
+            <p className="fw-point-page-quiet">{t('fr.names.station.same')}</p>
+            {bare}
             <Button variant="primary" heldReason={held} onClick={onStation}>
               {t('fr.names.station.press')}
             </Button>
