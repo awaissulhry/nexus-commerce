@@ -6,7 +6,7 @@ import type { AdsManagerAnswer, AdsManagerGap, AdsManagerLevel, AdsManagerLine, 
 import { addDays } from '../places/sums.js'
 import { adLines, groupLines, keywordLines, searchLines } from './below.js'
 import { campaignLines, withRules } from './campaigns.js'
-import { LineSql, reportsOf, type LineInput, type Narrowed, type SqlAnswer, type SqlTotal } from './line-sql.js'
+import { channelsOf, LineSql, reportsOf, type LineInput, type Narrowed, type SqlAnswer, type SqlTotal } from './line-sql.js'
 import { readNumbers, type NumbersWindow } from './numbers.js'
 import { portfolioAnswer } from './portfolios.js'
 import { productAnswer, productIds } from './products.js'
@@ -54,6 +54,7 @@ export interface Asked { scope: ManagerScope; level: LineInput['level']; filters
 
 /** The statement of a level with the numbers of a window. */
 export async function askLines(a: Asked, w: NumbersWindow, page: Pick<LineInput, 'sort' | 'dir' | 'limit' | 'offset'>, only: Pick<LineInput, 'ids' | 'allIds'> = {}): Promise<SqlAnswer> {
+  if (!a.scope.places.some((p) => channelsOf(a.level).includes(p.channel))) return { totals: null, hidden: null, rows: null, ids: null }
   const reports = reportsOf(a.level, a.scope.places.map((p) => p.channel))
   const numbers = Object.fromEntries(await Promise.all(reports.map(async (r) => [r, await readNumbers(r, w, { wide: a.wide, fresh: a.fresh })])))
   const { text, values } = new LineSql({

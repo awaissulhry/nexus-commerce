@@ -327,6 +327,79 @@ describe('against the days before', () => {
   })
 })
 
+describe('eBay Priority and Amazon Display, each with reports of its own', () => {
+  const inside = <T>(work: (c: any) => Promise<T>) => withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, () => work(database.client as any))
+  beforeAll(() => inside(async (c) => {
+    const { channelConnectionId } = await c.ebayCampaign.findFirst()
+    await c.ebayCampaign.create({ data: { id: 'prio', channelConnectionId, marketplace: 'EBAY_IT', externalCampaignId: 'E-2', name: 'Priority', fundingStrategy: 'ADVANCED', fundingModel: 'COST_PER_CLICK', campaignTargetingType: 'MANUAL', dailyBudget: '6.00', budgetCurrency: 'EUR', status: 'RUNNING', startDate: day('2026-01-01') } })
+    await c.ebayAdGroup.create({ data: { id: 'eg', campaignId: 'prio', externalAdGroupId: 'EG', name: 'Main words', status: 'ACTIVE', defaultBidCents: 30 } })
+    for (const [id, text, status] of [['ek1', 'moto glove', 'ACTIVE'], ['ek2', 'old glove', 'PAUSED']]) await c.ebayKeyword.create({ data: { id, campaignId: 'prio', adGroupId: 'eg', externalKeywordId: `K-${id}`, text, matchType: 'PHRASE', bidCents: 25, status } })
+    await c.ebayNegativeKeyword.create({ data: { campaignId: 'prio', externalId: 'N', text: 'free glove', matchType: 'EXACT', status: 'ACTIVE' } })
+    await c.ebayCampaignAutomationPolicy.create({ data: { campaignId: 'prio' } })
+    await c.marketingAutomationState.create({ data: { channel: 'EBAY', globalMode: 'AUTO' } })
+    await c.ebayAdsRule.create({ data: { name: 'Steady bids', enabled: true, mode: 'AUTOPILOT', scope: { campaignIds: ['prio'] }, trigger: {}, action: {} } })
+    const row = (entityType: string, entityId: string, date: string, fees: number, sales: number, extra = {}) => c.ebayAdsDailyPerformance.create({ data: { marketplace: 'EBAY_IT', fundingModel: 'COST_PER_CLICK', entityType, entityId, date: day(date), impressions: 200, clicks: 4, adFeesCents: fees, salesCents: sales, soldQty: sales ? 1 : 0, reportedAt: new Date(), extra } })
+    await row('CAMPAIGN', 'E-2', '2026-03-12', 90, 3000)
+    await row('KEYWORD', 'K-ek1', '2026-03-12', 90, 3000)
+    // eBay's searches are one sum of 30 days: the newest one counts, never both.
+    for (const [date, fees] of [['2026-03-18', 70], ['2026-03-19', 80]] as const) await row('SEARCH_QUERY', 'E-2::moto glove', date, fees, 3000, { campaign_id: 'E-2', search_query: 'moto glove' })
+    await row('SEARCH_QUERY', 'E-2::free glove', '2026-03-19', 5, 0, { campaign_id: 'E-2', search_query: 'free glove' })
+
+    await c.campaign.create({ data: { id: 'show', name: 'Show', type: 'SD', adProduct: 'SPONSORED_DISPLAY', marketplace: 'IT', externalCampaignId: 'X-show', dailyBudget: '10.00', startDate: day('2026-01-01') } })
+    await c.adGroup.create({ data: { id: 'gs', campaignId: 'show', externalAdGroupId: 'X-gs', name: 'Group gs' } })
+    await c.adTarget.create({ data: { id: 'ts', adGroupId: 'gs', kind: 'AUDIENCE', expressionType: 'AUDIENCE', expressionValue: 'views 30 days' } })
+    await c.amazonAdsSdDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', date: day('2026-03-12'), entityType: 'AD_TARGET', entityId: 'X-ts', localEntityId: 'ts', campaignId: 'X-show', currencyCode: 'EUR', impressions: 10, clicks: 1, costMicros: 60_000n, sales14dCents: 900, orders14d: 1, reportedAt: new Date() } })
+  }))
+  afterAll(() => inside(async (c) => {
+    await c.ebayCampaign.delete({ where: { id: 'prio' } }); await c.ebayAdsRule.deleteMany(); await c.marketingAutomationState.deleteMany(); await c.ebayAdsDailyPerformance.deleteMany({ where: { fundingModel: 'COST_PER_CLICK' } })
+    await c.campaign.delete({ where: { id: 'show' } }); await c.amazonAdsSdDailyPerformance.deleteMany()
+  }))
+
+  it('eBay: ad groups add up their keywords; keywords, searches and who sets it', async () => {
+    const c = await lines('level=campaigns&channels=ebay&kind=ebay_priority&sets=settings,auto,delivery')
+    expect(c.lines).toMatchObject([{ name: 'Priority', setBy: { kind: 'rule', name: 'Steady bids' }, settings: { budgetCents: 600, ratePct: null, biddingType: 'click' }, auto: { rules: [{ name: 'Steady bids' }] }, delivery: { budgetUsed: { day: 'yesterday' } } }])
+    // The numbers of a window are kept for five minutes; these rows are new, so they are asked for (`fresh`).
+    const groups = await lines<AdsManagerGroupLine>('level=groups&channels=ebay&fresh=1')
+    expect(groups.lines).toMatchObject([{ name: 'Main words', startBid: { bidCents: 30 }, keywords: 2, numbers: { spendCents: 90, salesCents: 3000, acos: 3 }, made: 'read' }])
+    const words = await lines<AdsManagerKeywordLine>('level=keywords&channels=ebay&sort=name&fresh=1')
+    expect(words.lines.map((l) => [l.name, l.match, l.status, l.bid, l.numbers.spendCents, l.setBy?.kind])).toEqual([['moto glove', 'phrase', 'on', { bidCents: 25 }, 90, 'rule'], ['old glove', 'phrase', 'paused', { bidCents: 25 }, 0, 'rule']])
+    const searches = await lines<AdsManagerSearchLine>('level=searches&channels=ebay')
+    expect(searches.lines.map((l) => [l.name, l.state, l.numbers.spendCents])).toEqual([['moto glove', 'keyword', 80], ['free glove', 'blocked', 5]])
+    expect(searches.otherWindows).toEqual([{ channel: 'EBAY', from: '2026-02-18', to: '2026-03-19' }])
+    expect(names(await lines('level=campaigns&channels=ebay&who=rule'))).toEqual(['Priority'])
+    expect(names(await lines<AdsManagerKeywordLine>('level=keywords&channels=ebay,amazon&who=rule'))).toEqual(['moto glove', 'old glove'])
+    const t = await ask<AdsManagerTabs>(`tabs?from=${FROM}&to=${TO}&channels=ebay`)
+    expect(t.byChannel.EBAY).toEqual({ campaigns: 2, groups: 1, keywords: 2, searches: 2, ads: 1 })
+  })
+
+  it('Display: the numbers of its own report, 14 days after a click or a view', async () => {
+    const a = await lines<AdsManagerKeywordLine>('level=keywords&kind=sd&fresh=1')
+    expect(a.lines).toMatchObject([{ name: 'views 30 days', match: 'audience', numbers: { spendCents: 6, salesCents: 900, orders: 1 } }])
+  })
+})
+
+describe('a channel that Nexus only looks at', () => {
+  const inside = <T>(work: (c: any) => Promise<T>) => withWorkspace({ workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }, () => work(database.client as any))
+  let connection = ''
+  beforeAll(() => inside(async (c) => {
+    connection = (await c.channelConnection.create({ data: { channelType: 'GOOGLE', isActive: true, externalAccountId: 'g' } })).id
+    await c.googleAccountLink.create({ data: { connectionId: connection, product: 'ADS', externalId: '111', label: 'Test', selectedByUserId: 'x' } })
+    await c.googleAdsCustomer.create({ data: { connectionId: connection, customerId: '111', currencyCode: 'EUR', timeZone: 'Europe/Rome', status: 'ENABLED', metricsReadFrom: day('2026-03-01'), metricsReadThrough: day('2026-03-20') } })
+    await c.googleAdsCampaign.create({ data: { customerId: '111', campaignId: '9', name: 'Search ads', status: 'ENABLED', primaryStatus: 'ELIGIBLE', channelType: 'SEARCH', budgetAmountMicros: 5_000_000n, currencyCode: 'EUR', lastSeenAt: new Date() } })
+    await c.googleAdsDailyMetric.create({ data: { customerId: '111', date: day('2026-03-12'), entityType: 'CAMPAIGN', entityId: '9', campaignId: '9', impressions: 50, clicks: 5, costMicros: 1_230_000n, conversions: '1.5', conversionsValueMicros: 10_500_000n, currencyCode: 'EUR', pulledAt: new Date() } })
+  }))
+  afterAll(() => inside(async (c) => { await c.googleAdsDailyMetric.deleteMany(); await c.googleAdsCampaign.deleteMany(); await c.channelConnection.delete({ where: { id: connection } }) }))
+
+  it('Google stands in the list of campaigns, with its own sales, and is named as missing on the levels it does not have', async () => {
+    const a = await lines('level=campaigns&channels=amazon,google')
+    expect(by(a, 'Search ads')).toMatchObject({ place: 'google', market: null, kind: 'google', access: { mayWrite: 'read' }, setBy: null, numbers: { spendCents: 123, salesCents: 1050, orders: 1.5 } })
+    expect(a.totals.find((t) => t.channel === 'GOOGLE')).toMatchObject({ lines: 1, numbers: { spendCents: 123 } })
+    const none = await lines<AdsManagerKeywordLine>('level=keywords&channels=google')
+    expect(none).toMatchObject({ lines: [], totals: [], leftOut: [{ place: 'google', why: 'own_page' }] })
+    expect((await lines<AdsManagerProductLine>('level=products&channels=google')).leftOut).toEqual([{ place: 'google', why: 'own_page' }])
+  })
+})
+
 describe('who may see what', () => {
   it('without the money rights: no money, the order is by name, and a filter by money is refused', async () => {
     permissions = { isOwner: false, permissions: new Set() }

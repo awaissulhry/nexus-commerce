@@ -85,6 +85,9 @@ const name = (channel: string) => channel.toLowerCase()
 const list = (xs: readonly string[]) => xs.join(', ')
 const sum = (column: string) => `SUM(${column})::float8`
 
+/** The channels that have lines on a level. A statement needs one at least. */
+export const channelsOf = (level: AdsManagerLevel): readonly string[] => (level === 'campaigns' ? ['AMAZON', 'EBAY', 'GOOGLE', 'META'] : ['AMAZON', 'EBAY'])
+
 /** The reports the lines of a level need, for the chosen channels. */
 export function reportsOf(level: AdsManagerLevel, channels: readonly string[]): Report[] {
   const amazon: Partial<Record<AdsManagerLevel, Report[]>> = { groups: ['amazon_campaign', 'amazon_ad'], ads: ['amazon_campaign', 'amazon_ad'], products: ['amazon_campaign', 'amazon_ad'], keywords: ['amazon_target'], searches: [] }
@@ -103,8 +106,7 @@ export class LineSql {
 
   constructor(private readonly q: LineInput) {
     this.measures = [...BASE, ...(q.withOrders ? ORDERS : []), ...(q.withNew ? FRESH : [])]
-    const known = q.level === 'campaigns' ? ['AMAZON', 'EBAY', 'GOOGLE', 'META'] : ['AMAZON', 'EBAY']
-    this.channels = known.filter((channel) => q.places.some((x) => x.channel === channel))
+    this.channels = channelsOf(q.level).filter((channel) => q.places.some((x) => x.channel === channel))
     this.placesCte()
   }
 
