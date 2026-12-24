@@ -166,7 +166,9 @@ describe('Orders v2026-01-01 buyer personal data (amazon-address PR 0)', () => {
    * These files may use the word, and only while they name no `includedData` and no Orders API: then it is Amazon's section.
    */
   const chatFile = (rel: string) => rel.startsWith(join('services', 'messages') + '/')
-    || [join('routes', 'messages.routes.ts'), join('scripts', 'seed-messages-dev.ts')].includes(rel)
+    || [join('routes', 'messages.routes.ts'), join('scripts', 'seed-messages-dev.ts'),
+      // The chats of a buyer, and of an order: `kind: 'BUYER'` of a thread.
+      join('services', 'customers', 'buyers.ts'), join('services', 'orders', 'order-facts.ts')].includes(rel)
   const ASKS_FOR_ORDERS = /includedData|orders\/(?:v0|2026)|searchOrders|getOrderAddress|getOrderBuyerInfo/i
 
   it('a chat file asks Amazon for no order data (so its word BUYER is never the section of an order)', () => {
