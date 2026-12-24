@@ -118,8 +118,8 @@ export interface ImportAdapter {
   readonly check?: (client: CommandTx, rows: readonly CheckRow[], scope: ImportScope, actor: Actor) => Promise<readonly (readonly RowIssue[])[]>
   /** What the check chose for a row, by its number (after `check`, of the same client): the row's values as they are planned, shown and written. */
   readonly settle?: (client: CommandTx, rows: readonly CheckRow[]) => ReadonlyMap<number, RowValues>
-  /** What the check found that the import settles by itself (after `check`, of the same client): said before it starts. */
-  readonly notes?: (client: CommandTx) => readonly ImportNote[]
+  /** What the check found that the import settles by itself, and what does not come (after the plan; `client`: the one of `check`, only to find what it kept; `rows`: every row of the sheet): said before it starts. */
+  readonly notes?: (client: CommandTx, rows: readonly { readonly values: RowValues; readonly refused: boolean }[]) => readonly ImportNote[]
   load(client: CommandTx, keys: readonly Readonly<Record<string, CellValue>>[], scope: ImportScope): Promise<readonly ExistingRecord[]>
   write(tools: CommandTools, row: WriteRow, scope: ImportScope): Promise<{ readonly recordId: string }>
 }

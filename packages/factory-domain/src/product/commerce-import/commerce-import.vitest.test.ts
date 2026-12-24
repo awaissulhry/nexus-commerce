@@ -12,6 +12,7 @@ import {
   productTypeOf,
   scaleFor,
   settledRows,
+  refusedProducts,
   commerceRowProblems,
   type CommerceFacts,
   type CommerceRow,
@@ -193,6 +194,27 @@ describe('the families', () => {
     expect(chosen('Giacca Uomo Race', ['US 44', 'US 46'], [men])).toBe('NEW US 44 to US 46, men')
     expect(chosen('Scarpe Race', ['UK 8', 'UK 9'], [of('Gloves 6 to 12', ['6', '7', '8', '9'])])).toBe('NEW Shoes UK 8 to UK 9')
     expect(chosen('Giacca Uomo Race', ['EU 44', 'EU 46'], [men])).toBe('44 to 60')
+  })
+
+  it('a list with measures that says nobody is not taken for a product that says nobody either', () => {
+    const typed = of('44 to 60', NUMBERS, { measured: true })
+    expect(chosen('Giacca Tour', ['48', '50'], [typed])).toBe('NEW 48 to 50')
+    expect(chosen('Giacca Femminile', ['44', '46', '48'], [typed])).toBe('NEW 44 to 48, women')
+    expect(chosen('Giacca Tour', ['48', '50'], [of('44 to 60', NUMBERS)])).toBe('44 to 60')
+    expect(chosen('Giacca Donna Tour', ['44', '46'], [of('44 to 60, women', NUMBERS, { measured: true })])).toBe('44 to 60, women')
+    // A protector never stands on the list of the jackets.
+    for (const name of ['Rückenpanzer', 'Knieschoner', 'Pettorina Race', 'Genouillères', 'Corazza', 'Paraspalle', 'Fascia lombare', 'Paraschiena inserto', 'Protettore spalla'])
+      expect(chosen(name, ['S', 'M', 'L'], [of('S to XL', ['S', 'M', 'L', 'XL'])]), name).toBe('NEW Protectors S to L')
+    expect(chosen('Giacca con protezioni', ['S', 'M', 'L'], [of('S to XL', ['S', 'M', 'L', 'XL'])])).toBe('S to XL')
+  })
+
+  it('counts a product as in only when a SKU of it comes, and names the others', () => {
+    const row = (sku: string | null, style: string, name: string, refused: boolean, family = false) => ({ values: { ...(sku ? { sku } : {}), style, name, ...(family ? {} : { colour: 'Nero', size: 'S' }) } as RowValues, refused })
+    expect(refusedProducts([row('A', 'A', 'Tuta', false, true), row('A-S', 'A', 'Tuta S', false), row('A-MTM', 'A', 'Tuta MTM', true), row(null, 'CAP', 'Cappellino Rosso', true), row('B', 'B', 'Maglia', false, true), row('B-S', 'B', 'Maglia S', true), row('C-S', 'C', 'Calze', false)])).toEqual([
+      { code: 'REFUSED', count: 2, names: ['Cappellino Rosso', 'Maglia'] },
+      { code: 'PARTLY', count: 1, names: ['Tuta'] },
+    ])
+    expect(refusedProducts([row('C-S', 'C', 'Calze', false)])).toEqual([])
   })
 
   it('the proposed name first, then the only one; of several a sheet without a proposal asks', () => {

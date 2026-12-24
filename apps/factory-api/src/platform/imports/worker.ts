@@ -254,14 +254,13 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
       const checkable = adapter.check ? parsed.filter((row) => row.errors.length === 0 && row.key !== null) : []
       const read =
         keys.length === 0 && checkable.length === 0
-          ? { records: [] as readonly ExistingRecord[], refusals: [] as RowIssue[][], chosen: new Map<number, RowValues>() as ReadonlyMap<number, RowValues>, notes: [] as readonly ImportNote[] }
+          ? { records: [] as readonly ExistingRecord[], refusals: [] as RowIssue[][], chosen: new Map<number, RowValues>() as ReadonlyMap<number, RowValues>, client: null as CommandTx | null }
           : await readOnly(caller, async (tx) => ({
               records: keys.length === 0 ? [] : await adapter.load(tx, keys.map((key) => keyValues(importer, key)), scope),
               refusals: await checkRows(adapter, tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values })), scope, starter),
               chosen: adapter.settle?.(tx, checkable.map((row) => ({ rowNumber: row.rowNumber, key: keyValues(importer, row.key!), values: row.values }))) ?? new Map<number, RowValues>(),
-              notes: adapter.notes?.(tx) ?? [],
+              client: tx as CommandTx | null,
             }), importer.groupOf ? WHOLE_SHEET_MS : undefined)
-      settled.push(...read.notes)
       // owr-b-67 (A7): a row the check only WARNS about is planned as usual and keeps its warnings; any other issue refuses it.
       const refused = new Map<(typeof checkable)[number], RowIssue[]>()
       const warned = new Map<number, RowIssue[]>()
@@ -272,6 +271,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
       })
       const answered = parsed.map((row) => (refused.has(row) ? { ...row, errors: refused.get(row)! } : read.chosen.has(row.rowNumber) ? { ...row, values: read.chosen.get(row.rowNumber)! } : row))
       const planned = run.plan(answered, existingByKey(importer, read.records))
+      if (read.client && adapter.notes) settled.push(...adapter.notes(read.client, planned.map((row, index) => ({ values: answered[index]!.values, refused: row.action === 'ERROR' }))))
       const warningsOf = (row: (typeof planned)[number]) => (row.action === 'CREATE' || row.action === 'UPDATE' ? warned.get(row.rowNumber) : undefined)
       for (let at = 0; at < planned.length; at += IMPORT_LIMITS.planBatchSize, batch++) {
         const part = planned.slice(at, at + IMPORT_LIMITS.planBatchSize)
