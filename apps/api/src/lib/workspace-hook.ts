@@ -53,7 +53,7 @@ return (request, reply, done) => {
     } catch (error) { void reply.code(404).send({ error: 'This link is invalid.' }) }
     return
   }
-  if (path.startsWith('/webhooks/shopify/') || path.startsWith('/api/webhooks/sendcloud') || path.startsWith('/api/api/public/track/')) {
+  if (path.startsWith('/webhooks/shopify/') || path.startsWith('/api/webhooks/sendcloud') || path.startsWith('/api/public/track/')) {
     // The existing handlers still verify their provider secret or exact public token.
     // Environment credentials and old tracking links belong only to the migrated business.
     withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done)

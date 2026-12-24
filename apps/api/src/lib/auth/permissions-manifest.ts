@@ -241,7 +241,7 @@ export const ENTRIES: Entry[] = [
   P(PUBLIC, pfx('/api/po/ack/')),
   P(PUBLIC, pfx('/api/po/approve/')),
   P(PUBLIC, pfx('/api/r/')),
-  P(PUBLIC, (_m, p) => p.startsWith('/api/api/public/')),
+  P(PUBLIC, (m, p) => isRead(m) && p.startsWith('/api/public/track/')),
   P(PUBLIC, (_m, p) => p === '/api/email/unsubscribe'),
 
   // ── S2 coverage: nav rail counts (any authenticated user) ──────

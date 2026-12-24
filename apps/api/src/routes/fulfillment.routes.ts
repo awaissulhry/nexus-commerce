@@ -1014,7 +1014,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // and the timeline. Customer-facing — no order ID, no SKUs, no
   // pricing. The carrier event descriptions are operator-facing and
   // may need translation; v0 surfaces them as-is.
-  fastify.get('/api/public/track/:trackingNumber', async (request, reply) => {
+  fastify.get('/public/track/:trackingNumber', async (request, reply) => {
     try {
       const { trackingNumber } = request.params as { trackingNumber: string }
       if (!trackingNumber || trackingNumber.length < 6 || trackingNumber.length > 64) {
