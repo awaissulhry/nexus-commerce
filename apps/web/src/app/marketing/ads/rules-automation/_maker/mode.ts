@@ -25,8 +25,8 @@ export function modeOf(rule: Parameters<typeof ruleLevel>[0]): Mode {
 }
 export const beltFor = (mode: Mode): RuleControl | null => (mode === 'WATCH' || mode === 'AUTO' ? 'automate' : mode === 'ASK' ? 'manual' : null)
 
-/** The mode to ask the server for after the save; null = nothing to ask. A new rule is born off. */
-export const modeToSend = (chosen: Mode, was: Mode | null): Mode | null => (was == null ? (chosen === 'OFF' ? null : chosen) : chosen === was ? null : chosen)
+/** The mode to ask the server for after the save; null = nothing to ask. A new rule is born off, and never asks for Auto. */
+export const modeToSend = (chosen: Mode, was: Mode | null): Mode | null => (was == null ? (chosen === 'OFF' ? null : chosen === 'AUTO' ? 'ASK' : chosen) : chosen === was ? null : chosen)
 
 /** GET /advertising/automation-rules/:id/gate-status */
 export interface Gate { gateOpen: boolean; daysInDryRun: number; observationDaysRequired: number; checks: Array<{ id: string; label: string; detail: string; passed: boolean }> }

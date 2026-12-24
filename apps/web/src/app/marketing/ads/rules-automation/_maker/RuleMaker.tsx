@@ -18,11 +18,13 @@ import { AdsLink, useWhere } from '../../_frame'
 import { CampaignPicker, type PickCampaign, type PickGroup } from '../../_parts/CampaignPicker'
 import { Card } from '../../_parts/Card'
 import { MakerPage } from '../../_parts/MakerPage'
-import { MARKET_NAME } from '../../_shell/adsMarkets'
+import { ALL_MARKETS, MARKET_NAME } from '../../_shell/adsMarkets'
 import { useAdsMarketplaceOptional } from '../../_shell/MarketplaceContext'
-import { unmeasuredRankMetrics, type KeywordFeedMeasured } from '../_shared/PerformanceCriteria'
+import { blockedRankConditions, unmeasuredRankMetrics, type KeywordFeedMeasured } from '../_shared/PerformanceCriteria'
 import { emitAdsChange } from '../_shared/adsBus'
+import { ruleMarketOptions } from '../_shared/campaignPicks'
 import { defaultBidCeiling } from '../_shared/ruleBuilderValues'
+import { windowOptions } from '../_shared/ruleBuilderWindow'
 import { autoHeldBy, type Starter as WasteStarter, type StopWasteForm } from '../_shared/builder/stopWasteSectionModel'
 import { send, useRead } from './api'
 import { Fixed, Line } from './bits'
@@ -137,7 +139,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
   // ── the numbers Nexus has no source for ──
   const heldMetrics = useMemo(() => new Map([...unmeasuredRankMetrics(feed.data?.measured)].map(([m]) => [m, 'Amazon gives no such number. Works only with a file you load'])), [feed.data])
   const noNumbers = feed.data != null && feed.data.rows === 0
-  const noSource = [...new Set(d.parts.flatMap((p) => p.checks.map((c) => c.metric)))].filter((m) => heldMetrics.has(m))
+  const noSource = blockedRankConditions(d.parts.flatMap((p) => p.checks), feed.data?.measured)
 
   // ── the test ──
   const looks = k.groups ? allGroups(d).filter((g) => g.look).length : d.campaigns.length, wrong = wrongCount(live)
@@ -200,11 +202,11 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
   const daysSay = kind === 'sov' ? <>The share: Amazon’s newest full week. Spend, sales, orders and ACoS: 30 days{read30}.</> : kind === 'keyword-tracker' ? <>Searches: Amazon’s newest week, never older than 14 days. Spend and ACoS: 30 days{read30}.</>
     : neg && d.waste.on ? <>Clicks and spend until 3 days ago, orders until today. Days out of stock are left out.</>
     : <>{until ? `${daysRead(k.days ? days : 30, until.sp)}${k.groups || k.moves === 'place' ? '' : ` (Brands and Display ads: ${daysRead(days, until.other)})`}. ` : ''}The newest days wait, because late sales still come in.</>
-  const marketOptions = [
-    { value: '', label: 'All markets' }, ...(markets?.writeMarkets ?? []).map((m) => ({ value: m, label: MARKET_NAME[m] ?? m })),
-    ...(d.market && !(markets?.writeMarkets ?? []).includes(d.market) ? [{ value: d.market, label: MARKET_NAME[d.market] ?? d.market, note: !markets?.ready ? undefined : (markets?.readMarkets ?? []).includes(d.market) ? 'Nexus only reads here' : 'Not connected' }] : []),
-  ]
-  const DAY_CHOICES = ['7', '14', '30', '60', '90'], choices = DAY_CHOICES.includes(String(days)) ? DAY_CHOICES : [...DAY_CHOICES, String(days)].sort((a, b) => Number(a) - Number(b))
+  const marketOptions = ruleMarketOptions(d.market || null, markets?.writeMarkets ?? [], markets?.readMarkets ?? []).map((o) => {
+    const [name, why] = o.label.split(' — ')
+    return { value: o.value === ALL_MARKETS ? '' : o.value, label: name.replace(/ \([A-Z]+\)$/, ''), note: !why || !markets?.ready ? undefined : why === 'reading only' ? 'Nexus only reads here' : 'Not connected' }
+  })
+  const choices = windowOptions(['7', '14', '30', '60', '90'], String(days)).map((o) => o.value)
   const count = k.groups ? plural(allGroups(d).length, 'ad group') : plural(d.campaigns.length, 'campaign')
   const message = gone.length || hold
     ? <span className="ads-missing ads-r-miss"><AlertTriangle size={15} aria-hidden /> {readOnly ? 'You may look at this rule, not change it' : gone.length ? `Still missing: ${gone.join(' and ')}` : hold}</span>

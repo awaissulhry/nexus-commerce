@@ -4,7 +4,7 @@
 import { CalendarClock, Clock } from 'lucide-react'
 import { Field, Listbox } from '@/design-system/components'
 import { Input, Select } from '@/design-system/primitives'
-import { EVERY_TICK } from '../_shared/ruleBuilderValues'
+import { EVERY_TICK, frequencyReadsTime } from '../_shared/ruleBuilderValues'
 import { Fixed, Line } from './bits'
 import type { BidMode, Numbers, Rhythm, RuleDraft } from './draft'
 import { KINDS, loose } from './kinds'
@@ -65,7 +65,7 @@ export interface WhenProps { d: RuleDraft; bad?: string; onRhythm: (r: Partial<R
 export function When({ d, bad, onRhythm, onEvery, readOnly }: WhenProps) {
   const r = d.rhythm, tick = r.frequency === EVERY_TICK
   if (d.closed) return <div className="ads-row ads-when"><Clock size={15} aria-hidden /><Fixed><span>Checks <b>every 15 minutes</b></span></Fixed></div>
-  const own = r.frequency === 'Custom', timed = !tick && r.frequency !== 'Hourly', every = loose(d.numbers.every) || 1
+  const own = r.frequency === 'Custom', timed = frequencyReadsTime(r.frequency), every = loose(d.numbers.every) || 1
   const unit = r.interval.toLowerCase(), one = unit.replace(/s$/, ''), weeks = r.interval === 'Weeks'
   const zone = ZONES.find((z) => z.value === r.timezone)?.say ?? r.timezone, at = `at ${r.time}, ${zone} time`
   const said = tick ? 'Every 15 minutes, day and night' : r.frequency === 'Hourly' ? 'Once an hour' : r.frequency === 'Daily' ? `Every day ${at}` : r.frequency === 'Weekly' ? `Every 7 days ${at}` : r.frequency === 'Monthly' ? `Every 30 days ${at}`

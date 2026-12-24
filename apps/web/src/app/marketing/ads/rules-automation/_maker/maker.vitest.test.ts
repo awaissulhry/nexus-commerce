@@ -143,7 +143,9 @@ describe('the mode', () => {
     expect([beltFor('OFF'), beltFor('WATCH'), beltFor('ASK'), beltFor('AUTO')]).toEqual([null, 'automate', 'manual', 'automate'])
   })
   it('a new rule is born off, so "Off" asks for nothing; a change asks only when it is another mode', () => {
-    expect([modeToSend('OFF', null), modeToSend('ASK', null), modeToSend('ASK', 'ASK'), modeToSend('OFF', 'ASK')]).toEqual([null, 'ASK', null, 'OFF'])
+    expect([modeToSend('OFF', null), modeToSend('ASK', null), modeToSend('ASK', 'ASK'), modeToSend('OFF', 'ASK'), modeToSend('AUTO', 'ASK')]).toEqual([null, 'ASK', null, 'OFF', 'AUTO'])
+    // Never Auto for a new one, whatever the page holds.
+    expect(modeToSend('AUTO', null)).toBe('ASK')
   })
   it('Auto stays closed until the server opens it, and says how far the rule is', () => {
     expect(autoState({ was: null, gate: null })).toMatchObject({ open: false, says: null, progress: 0 })
