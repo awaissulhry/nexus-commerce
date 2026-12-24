@@ -18,6 +18,11 @@ describe('a message a page begins for the person', () => {
     expect(withBegun('Made-up: half a word', { text: 'We paid: 118.' })).toBe('Made-up: half a word')
     expect(withBegun(' ', { text: 'Made-up: in April', typed: true })).toBe('Made-up: in April')
     expect(withBegun('Made-up: half a word\n', { text: 'Made-up: in April', typed: true })).toBe('Made-up: half a word\nMade-up: in April')
+    // Short words that stand inside others are words of their own.
+    expect(withBegun('Made-up: look at the sleeve first', { text: 'ok', typed: true })).toBe('Made-up: look at the sleeve first\nok')
+    expect(withBegun('Made-up: we can do 120 pieces', { text: '12', typed: true })).toBe('Made-up: we can do 120 pieces\n12')
+    expect(withBegun('Yes, but not in red', { text: 'Yes', typed: true })).toBe('Yes, but not in red\nYes')
+    expect(withBegun('ok', { text: 'ok', typed: true })).toBe('ok')
     // Pressed again before the old box was forgotten: once, not twice.
     expect(withBegun('Made-up: half a word\nMade-up: in April', { text: 'Made-up: in April ', typed: true })).toBe('Made-up: half a word\nMade-up: in April')
   })
