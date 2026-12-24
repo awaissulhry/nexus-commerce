@@ -38,7 +38,8 @@ import { orderOfCell } from '../../production/brand/facts'
  *                                  that names the request (the DEPOSIT step, or B-W2a-F2 a BEFORE_SHIPPING step's own
  *                                  request) becomes PAID (with the request's paidAt); nothing to do: no command
  *   production.floorDesigns        a file of an order (or of the quote it was made from) came, went, came back or lost its price lock, or a
- *                                  work order was released: the floor gets the design of each line now, and gives the old one back
+ *                                  work order was released, or the order's lines changed (one product more or less: its picture is a
+ *                                  picture of each piece only while it has ONE): the floor gets the design of each line now, and gives the old one back
  *                                  (./floor-designs.ts)
  *   owr-s3-asks (./asks-follow.ts): what we asked the customer about an order follows it (a deposit to pay, an ended order, a worker's
  *   question answered)
@@ -68,11 +69,12 @@ export function orderHandlers(): EventHandler[] {
     }),
     defineHandler({
       name: 'production.floorDesigns',
-      events: ['file.available', 'file.removed', 'file.put_back', 'file.priced_changed', 'workorder.released'],
+      events: ['file.available', 'file.removed', 'file.put_back', 'file.priced_changed', 'workorder.released', 'sales_order.amended'],
       attempts: 10,
       async handle(event, { caller }) {
-        const payload = event.payload as { recordType?: string; recordId?: string; salesOrderIds?: string[] }
-        const records = payload.salesOrderIds ? [...new Set(payload.salesOrderIds)].map((recordId) => ({ recordType: 'SalesOrder', recordId })) : [payload]
+        const payload = event.payload as { recordType?: string; recordId?: string; salesOrderIds?: string[]; orderId?: string }
+        const orderIds = payload.salesOrderIds ?? (payload.orderId ? [payload.orderId] : null)
+        const records = orderIds ? [...new Set(orderIds)].map((recordId) => ({ recordType: 'SalesOrder', recordId })) : [payload]
         for (const record of records) await followDesignsOnFloor(caller, record, event.eventId)
       },
     }),
