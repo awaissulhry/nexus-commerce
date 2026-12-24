@@ -2,22 +2,28 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { callerFor, command } from '../../core/command'
+import { useServerClock } from '../../core/time'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
 import { freshGuard } from '../auth/portal/testing/portal'
 import { addUser, Browser, enrolTotp, notBehindSystemClock, START, startHarness, type Harness } from '../auth/sessions/testing/harness'
+import { MAIL_FACTS, sortFactsOf, type MailFacts } from '../email-in/match'
 import { openPlaceOf } from '../email-in/sort'
+import { storeGeneratedFile } from '../files/files'
+import { processFiles } from '../files/service'
 import { systemContext } from '../outbox/system'
 import { inTenant, partnerWorld, signIn, type PartnerWorld, type Person } from '../search/partner/testing/world'
+import { sendDue } from './chat/waiting'
 import { writeQuietLine } from './quiet-lines'
-import { THREAD_OFFICE } from './threads'
+import { ensureThread, THREAD_OFFICE, writeMessage } from './threads'
 
 /**
  * The talk before the order (./talk-before.ts), through the real app and both doors on a throwaway database: customer A's sent order SEED-RQ-0001 is
  * talked about, then the office makes an order of it.
  *   - the order's conversation says where the talk before it is, the sent order's says which order it is now; for the customer in its own numbers
  *   - only for who may open that talk today: a designer who was on the sent order; never one who is put on the order later, and never customer B
+ *   - whoever is added from an old page, by whatever door, is added to the order, and the talk's own people are those who were on the sent order
  *   - nothing new is written into it: a note, a reply, the customer's message, a mail and a line of the system go into the order's conversation
  *   - what the customer asked there waits for us until somebody writes to them in the order's conversation, and every open page is told
  */
@@ -105,6 +111,7 @@ beforeEach(() => {
 })
 
 afterAll(async () => {
+  useServerClock(undefined)
   useAbuseGuard(undefined)
   usePortalOptions({})
   await h?.close()
@@ -156,6 +163,31 @@ describe('the talk before the order', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     for (const page of [orderPage(), talkPage()]) await as(buyerB, 'GET', `/portal${page}`, undefined, 404)
   })
 
+  it('a person added from an old page is put on the order, by every door, and does not read the talk', async () => {
+    const added = await officeDesk(`nora.added.${NS}@seed-a.example.com`, 'designer')
+    await as(owner.browser, 'PUT', `/people/by-customer/${world.p1}/${added.id}`, { given: true })
+    const on = async () => (await admin(`SELECT "recordType" FROM "RecordFollower" WHERE "userId" = $1`, [added.id])).map((row) => row.recordType)
+    const doors: Record<string, () => Promise<unknown>> = {
+      'the people of the chat': () => as(owner.browser, 'POST', `/chat/threads/PortalOrderRequest/${sent}/people`, { userId: added.id }),
+      'the followers': () => as(owner.browser, 'POST', `${talkPage()}/followers`, { userId: added.id }),
+      'give to the designer': () => as(owner.browser, 'POST', '/sales/orders/designer', { requestIds: [sent], userId: added.id }),
+    }
+    for (const [door, add] of Object.entries(doors)) {
+      await add()
+      expect(await on(), door).toEqual(['SalesOrder'])
+      expect(await as(added.browser, 'GET', orderPage()), door).not.toHaveProperty('before')
+      await as(added.browser, 'GET', talkPage(), undefined, 404)
+      await admin(`DELETE FROM "RecordFollower" WHERE "userId" = $1`, [added.id])
+    }
+    // The talk's own people: who was on the sent order; they are changed on the order.
+    const people = async (record: string) => as(owner.browser, 'GET', `/chat/threads/${record}/people`)
+    const [talk, theOrder] = [await people(`PortalOrderRequest/${sent}`), await people(`SalesOrder/${order}`)]
+    const ids = (answer: Json) => answer.people.map((person: Json) => person.userId)
+    expect([ids(talk).includes(before.id), ids(talk).includes(later.id), talk.may.addPeople, talk.people.some((person: Json) => person.mayTakeOut)]).toEqual([true, false, false, false])
+    expect([ids(theOrder).includes(before.id), ids(theOrder).includes(later.id), theOrder.may.addPeople]).toEqual([true, true, true])
+    expect((await as(buyerA, 'GET', `/portal/chat/threads/PortalOrderRequest/${sent}/people`)).may.addPeople).toBe(false)
+  })
+
   it('nothing new is written into it: whoever writes about it writes in the order’s conversation', async () => {
     const was = await sizes()
     const into = async (what: string, write: () => Promise<unknown>) => {
@@ -198,5 +230,39 @@ describe('the talk before the order', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await as(owner.browser, 'PUT', `${talkPage()}/done`, { done: true })
     await as(owner.browser, 'PUT', `${talkPage()}/done`, { done: true })
     expect((await told()).map((event) => event.done)).toEqual([true, false, true])
+  })
+
+  it('a message that waited while the order was made goes into the order’s conversation, with its file', async () => {
+    useServerClock(h.clock) // one clock for who writes and who sends
+    const file = await storeGeneratedFile(processFiles(), system(), { companyId: world.companyA, recordType: 'SalesOrder', recordId: order, kind: 'PHOTO', originalName: 'Made-up sleeve.jpg', contentType: 'image/jpeg', body: Buffer.from(`made-up ${newId()}`), visibility: ['OFFICE'], partyId: null })
+    const from = await sizes()
+    const { waiting } = await as(owner.browser, 'POST', `${talkPage()}/replies/waiting`, { body: 'Made-up: the sleeve.', attachments: [file.id] }, 201)
+    h.clock.advance(20_000)
+    expect(await sendDue(system(), waiting.id)).toBe('SENT')
+    expect(await sizes()).toEqual({ talk: from.talk, order: from.order + 1 })
+    expect((await as(buyerA, 'GET', `/portal${orderPage()}`)).messages[0].attachments).toMatchObject([{ id: file.id }])
+  })
+
+  it('a mail that answers the talk is judged by the order’s conversation: closed there, it is held', async () => {
+    const ours = `<talk-${newId()}@factory.example.com>`
+    const facts = async () =>
+      (
+        await command(system(), { name: 'test.sortFacts', input: { ours, at: newId() } }, async (tools) => {
+          tools.audit({ recordType: 'InboundEmail', recordId: newId() })
+          const row = { ...Object.fromEntries(Object.keys(MAIL_FACTS).map((key) => [key, null])), id: newId(), status: 'RECEIVED', companyId: world.companyA, envelopeTo: [], to: ['orders@factory.example.com'], cc: [], fromAddress: world.people.buyer.email, emailMessageId: `<${newId()}@sender.example>`, inReplyTo: ours, referenceIds: [] } as unknown as MailFacts
+          return (await sortFactsOf(tools.tx, row)).facts.thread
+        })
+      ).result
+    const orderThread = (
+      await command(system(), { name: 'test.ourMail', input: { ours } }, async (tools) => {
+        const talk = await tools.tx.thread.findFirstOrThrow({ where: { recordType: 'PortalOrderRequest', recordId: sent }, select: THREAD_OFFICE })
+        await writeMessage(tools, talk, { direction: 'OUTBOUND', channel: 'EMAIL', author: { kind: 'SYSTEM', id: null, name: 'Made-up' }, bodyText: 'Made-up: a mail from before.', emailMessageId: ours })
+        tools.audit({ recordType: 'Thread', recordId: talk.id })
+        return (await ensureThread(tools, { type: 'SalesOrder', id: order }, null)).thread.id
+      })
+    ).result
+    expect(await facts()).toMatchObject({ id: orderThread, status: 'OPEN', partyId: world.p1, by: 'HEADERS' })
+    await admin(`UPDATE "Thread" SET status = 'CLOSED' WHERE id = $1`, [orderThread])
+    expect(await facts()).toMatchObject({ id: orderThread, status: 'CLOSED' })
   })
 })

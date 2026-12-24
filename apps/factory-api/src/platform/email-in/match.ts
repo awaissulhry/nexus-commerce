@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { OWN_MAILBOX_REPLY_DOMAIN } from '@nexus/factory-domain/email/mailbox'
 import { companyDomainOf, knownSender, replyTokensOf, type SortFacts, type Verdicts } from '@nexus/factory-domain/email-in/rules'
 import type { CommandTx } from '../../core/command'
-import { resolveRecord } from '../threads/records'
+import { orderMadeOf, resolveRecord } from '../threads/records'
 import { complaintOfMail } from './matchers/complaint'
 
 /**
@@ -44,9 +44,9 @@ export type MailFacts = Prisma.InboundEmailGetPayload<{ select: typeof MAIL_FACT
 
 export const verdictsOf = (row: MailFacts): Verdicts => ({ spf: row.spfVerdict, dkim: row.dkimVerdict, dmarc: row.dmarcVerdict, spam: row.spamVerdict, virus: row.virusVerdict })
 
-const THREAD = { id: true, status: true, partyId: true, company: { select: { status: true } } } as const satisfies Prisma.ThreadSelect
+const THREAD = { id: true, status: true, partyId: true, recordType: true, recordId: true, company: { select: { status: true } } } as const satisfies Prisma.ThreadSelect
 /** The thread as the sorting reads it: `putAway` when its company is not in use any more. */
-const factsOfThread = ({ company, ...thread }: Prisma.ThreadGetPayload<{ select: typeof THREAD }>) => ({ ...thread, putAway: company?.status === 'ARCHIVED' })
+const factsOfThread = ({ id, status, partyId, company }: Prisma.ThreadGetPayload<{ select: typeof THREAD }>) => ({ id, status, partyId, putAway: company?.status === 'ARCHIVED' })
 
 export interface Suggestion {
   readonly senderPartyId: string | null
@@ -55,12 +55,23 @@ export interface Suggestion {
 
 const isPutAway = async (tx: CommandTx, companyId: string | null): Promise<boolean> => companyId !== null && (await tx.company.findUnique({ where: { id: companyId }, select: { status: true } }))?.status === 'ARCHIVED'
 
+/**
+ * The thread as the mail is judged by it: the one it will be written into. The talk about a sent order that is an order now is over, so a mail that answers
+ * it is the order's: open or closed as the order's thread is (no thread yet: a new one, open).
+ */
+async function judgedBy(tx: CommandTx, thread: Prisma.ThreadGetPayload<{ select: typeof THREAD }>) {
+  const made = await orderMadeOf(tx, { type: thread.recordType, id: thread.recordId })
+  if (!made) return factsOfThread(thread)
+  const now = await tx.thread.findFirst({ where: { recordType: made.type, recordId: made.id }, select: THREAD })
+  return factsOfThread(now ?? { ...thread, status: 'OPEN' })
+}
+
 /** The thread the mail names: by reply token first, then by the newest of our own mails it answers. */
 async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['thread']> {
   const domains = (await tx.emailIdentity.findMany({ where: { replyDomain: { not: OWN_MAILBOX_REPLY_DOMAIN } }, select: { replyDomain: true }, distinct: ['replyDomain'] })).map((identity) => identity.replyDomain)
   for (const token of replyTokensOf([...row.envelopeTo, ...row.to, ...row.cc], domains)) {
     const thread = await tx.thread.findFirst({ where: { replyToken: token }, select: THREAD })
-    if (thread) return { ...factsOfThread(thread), by: 'TOKEN' }
+    if (thread) return { ...(await judgedBy(tx, thread)), by: 'TOKEN' }
   }
   const answered = [...new Set([...(row.inReplyTo ? [row.inReplyTo] : []), ...[...row.referenceIds].reverse()])]
   if (answered.length === 0) return null
@@ -69,7 +80,7 @@ async function namedThread(tx: CommandTx, row: MailFacts): Promise<SortFacts['th
     const found = ours.find((message) => message.emailMessageId === messageId)
     if (!found) continue
     const thread = await tx.thread.findUnique({ where: { id: found.threadId }, select: THREAD })
-    if (thread) return { ...factsOfThread(thread), by: 'HEADERS' }
+    if (thread) return { ...(await judgedBy(tx, thread)), by: 'HEADERS' }
   }
   return null
 }
