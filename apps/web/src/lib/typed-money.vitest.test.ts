@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { NOT_AN_AMOUNT, amountError, typedAmount, typedCents } from './typed-money'
 
@@ -21,5 +22,13 @@ describe('money a person types', () => {
     expect(amountError('abc')).toBe(NOT_AN_AMOUNT)
     expect(amountError('abc', 'A number above 0')).toBe('A number above 0')
     for (const fine of ['', '25,90', '1.234,56']) expect(amountError(fine)).toBeUndefined()
+  })
+  // A browser's number field gives "2590" for a typed "25,90" in an English browser.
+  it.each([
+    'app/fulfillment/returns/ReturnsWorkspace.tsx',
+    'app/fulfillment/suppliers/development/[id]/ProjectDetailClient.tsx',
+    'app/listings/ebay/markdowns/EbayMarkdownsClient.tsx',
+  ])('%s has no number field with cents', (file) => {
+    expect(readFileSync(new URL(`../${file.replace('[id]', '%5Bid%5D')}`, import.meta.url), 'utf8')).not.toMatch(/type="number"[^>]*0\.01/)
   })
 })
