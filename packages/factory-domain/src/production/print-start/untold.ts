@@ -25,13 +25,29 @@ export const designNotAgreed = (answer: 'REFUSED' | 'CHANGE' | 'BACK'): ExtraPro
     ? { en: 'The customer said no to the design. Nobody asked them again since.', it: 'Il cliente ha detto di no alla grafica. Da allora nessuno gliel’ha più chiesto.' }
     : { en: 'The customer said yes to the design, but with a change. Nobody asked them again since.', it: 'Il cliente ha detto di sì alla grafica, ma con una modifica. Da allora nessuno gliel’ha più chiesto.' })
 
-/** The approved drawing of the whole order, that no paper of these lines shows. Asked at every door; nothing once it was printed. */
-export const drawingNotPrinted = (): ExtraProblem =>
-  ask('DRAWING_NOT_PRINTED', { en: 'The approved drawing is of the whole order: it does not print by itself.', it: 'Il disegno approvato è di tutto l’ordine: non si stampa da solo.' })
+/** A product by its line and its name, as a person looks for it. */
+export interface NamedLine {
+  readonly line: number
+  readonly name: string
+}
+const namesOf = (lines: readonly NamedLine[]): Words => ({ en: lines.map(({ line, name }) => `line ${line} · ${name}`).join(', '), it: lines.map(({ line, name }) => `riga ${line} · ${name}`).join(', ') })
 
-/** These lines have a page of a drawing that the customer's last yes is not about. Asked at every door. */
-export const pageBefore = (lines: readonly number[]): ExtraProblem =>
-  ask('PAGE_BEFORE', { en: `${linesOf(lines).en}: its page is from the drawing before. The customer’s last yes was about something else.`, it: `${linesOf(lines).it}: la sua pagina è del disegno di prima. L’ultimo sì del cliente riguardava altro.` })
+/** The approved drawing of the whole order, that no paper of these lines shows; `without`: the products with no page. Asked at every door; nothing once it was printed. */
+export const drawingNotPrinted = (without: readonly NamedLine[]): ExtraProblem =>
+  ask('DRAWING_NOT_PRINTED', {
+    en: `The approved drawing is of the whole order: it does not print by itself.${without.length > 0 ? ` Without a page: ${namesOf(without).en}.` : ''}`,
+    it: `Il disegno approvato è di tutto l’ordine: non si stampa da solo.${without.length > 0 ? ` Senza pagina: ${namesOf(without).it}.` : ''}`,
+  })
+
+/** These products have a page of a drawing that the customer's last word is not about; `waits`: they were asked about another one and have not answered. Every door. */
+export const pageBefore = (lines: readonly NamedLine[], waits: boolean): ExtraProblem =>
+  ask('PAGE_BEFORE', waits
+    ? { en: `The page that prints is from the drawing before the question that waits: ${namesOf(lines).en}.`, it: `La pagina che si stampa è del disegno prima della domanda in attesa: ${namesOf(lines).it}.` }
+    : { en: `The page that prints is from a drawing before the customer’s last yes: ${namesOf(lines).en}.`, it: `La pagina che si stampa è di un disegno prima dell’ultimo sì del cliente: ${namesOf(lines).it}.` })
+
+/** The order has an approved drawing, and these products start without a page of it. Every door, each time. */
+export const noPage = (lines: readonly NamedLine[]): ExtraProblem =>
+  ask('NO_PAGE', { en: `No page of the approved drawing prints for ${namesOf(lines).en}.`, it: `Nessuna pagina del disegno approvato si stampa per ${namesOf(lines).it}.` })
 
 const ask = (code: ExtraProblem['code'], said: Words): ExtraProblem => ({ code, override: code, workOrderNumber: null, words: said.en, said })
 const both = (parts: readonly Words[]): Words => ({ en: parts.map((part) => part.en).join(' '), it: parts.map((part) => part.it).join(' ') })

@@ -8,12 +8,12 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { fileBytes, readDrawingPages, saveDrawingPages, type DrawingPages } from './api'
 import { PRINT_NS } from './model'
-import { imageDrawn, pdfPageDrawn, type DrawnPage } from './page-image'
-import { openingOf, pageKeyOf, pagesInARow, toSaveOf, type DrawingPage, type PageChoice } from './pages/model'
+import { imageDrawn, pdfPageDrawn, pdfPagesDrawn } from './page-image'
+import { hintsOf, openingOf, pageKeyOf, pagesInARow, toSaveOf, type DrawingPage, type PageChoice } from './pages/model'
 import { DrawingPagesView, type DrawingPagesViewModel } from './pages/view/DrawingPagesView'
 
 /**
- * "Which page is which product?": the approved drawing of the whole order, and one press that gives each product its own page. Opened from the print's window
+ * "Which page is which product?": the approved drawing of the whole order, and one press on a picture that gives a product its page. Opened from the print's window
  * and from the designer's desk; for who places the scan code. Mounted only while open.
  */
 export interface DrawingPagesWindowProps {
@@ -32,6 +32,8 @@ export function DrawingPagesWindow(props: DrawingPagesWindowProps): ReactElement
   )
 }
 
+const pictureOf = (bytes: Uint8Array) => imageDrawn(URL.createObjectURL(new Blob([new Uint8Array(bytes)])))
+
 /** How wide a small page is drawn, in pixels. */
 const DRAWN_WIDTH = 360
 
@@ -40,6 +42,8 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
   const [read, setRead] = useState<DrawingPages | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [pages, setPages] = useState<readonly DrawingPage[]>([])
+  const [has, setHas] = useState<DrawingPagesViewModel['has']>(new Map())
+  const [hints, setHints] = useState<DrawingPagesViewModel['hints']>(new Map())
   const [opening, setOpening] = useState<{ readonly choice: PageChoice; readonly filled: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<DrawingPagesViewModel['problem']>(null)
@@ -49,21 +53,37 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
     try {
       const answer = await readDrawingPages(api, orderId)
       // Every page is drawn before anything is asked: a person chooses what they see.
-      const drawn = new Map<string, DrawnPage>()
+      const drawn = new Map<string, { readonly src: string }>()
+      const texts: { fileId: string; page: number; text: string }[] = []
       const counts: { fileId: string; pages: number }[] = []
-      for (const file of answer.files) {
+      // No page can be taken out of a locked file: none is offered.
+      for (const file of answer.files.filter((one) => !one.locked)) {
         const bytes = await fileBytes(api, file.fileId)
         if (file.contentType !== 'application/pdf') {
-          const copy = new Uint8Array(bytes)
-          drawn.set(pageKeyOf({ fileId: file.fileId, page: 1 }), await imageDrawn(URL.createObjectURL(new Blob([copy]))))
+          drawn.set(pageKeyOf({ fileId: file.fileId, page: 1 }), await pictureOf(bytes))
           counts.push({ fileId: file.fileId, pages: 1 })
           continue
         }
-        const first = await pdfPageDrawn(bytes, 1, DRAWN_WIDTH)
-        drawn.set(pageKeyOf({ fileId: file.fileId, page: 1 }), first)
-        for (let page = 2; page <= first.pages; page += 1) drawn.set(pageKeyOf({ fileId: file.fileId, page }), await pdfPageDrawn(bytes, page, DRAWN_WIDTH))
-        counts.push({ fileId: file.fileId, pages: first.pages })
+        const all = await pdfPagesDrawn(bytes, DRAWN_WIDTH)
+        all.forEach((one, index) => {
+          drawn.set(pageKeyOf({ fileId: file.fileId, page: index + 1 }), one)
+          texts.push({ fileId: file.fileId, page: index + 1, text: one.text })
+        })
+        counts.push({ fileId: file.fileId, pages: all.length })
       }
+      // The page a product has from a drawing before stands beside the new ones: "Keep this page". One that cannot be drawn is still said.
+      const older = new Map<string, { readonly src: string }>()
+      for (const { has: page } of answer.lines) {
+        if (!page?.before || older.has(page.fileId)) continue
+        try {
+          const bytes = await fileBytes(api, page.fileId)
+          older.set(page.fileId, page.contentType === 'application/pdf' ? await pdfPageDrawn(bytes, 1, DRAWN_WIDTH) : await pictureOf(bytes))
+        } catch {
+          // Its place stays empty.
+        }
+      }
+      setHas(older)
+      setHints(hintsOf(answer, texts))
       setPages(pagesInARow(counts, drawn))
       setOpening(openingOf(answer, counts))
       setRead(answer)
@@ -77,6 +97,8 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
   const save = async () => {
     if (!read || busy) return
     const body = toSaveOf(read, choice)
+    // All as it stands already: nothing to say.
+    if (body.pages.length + body.keep.length + body.none.length === 0) return onClose(false)
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
@@ -99,6 +121,8 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
     read,
     pages,
     choice,
+    has,
+    hints,
     filled: opening?.filled ?? false,
     busy,
     problem,
@@ -108,7 +132,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
       model={model}
       actions={{
         onClose: () => onClose(false),
-        onChoose: (lineId, page) => setOpening((current) => (current ? { filled: false, choice: { ...current.choice, [lineId]: page } } : current)),
+        onChoose: (lineId, chosen) => setOpening((current) => (current ? { filled: false, choice: { ...current.choice, [lineId]: chosen } } : current)),
         onSave: () => void save(),
       }}
     />

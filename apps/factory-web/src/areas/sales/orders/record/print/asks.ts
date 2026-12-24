@@ -10,6 +10,7 @@ import { problemGroupsOf, startStateOf, type Said } from './model'
  *   a tick          the material, the sizes and measures, the product that is not finished, the floor: one tick for each, no words
  *   the design      the customer said no to it, or yes with a change, and nobody asked again: a tick
  *   the drawing     the customer said yes to one drawing of the whole order, and no page of it prints: one press prints it, or a tick starts without
+ *   the page        a product has no page of the approved drawing, or one of a drawing before: named, with the door to choose, or a tick
  *   words           what somebody kept back on purpose, or a protective product lacks: the person who goes on says why
  *   the customer    what they asked and nobody answered yet: first of all, with the way to the answer; going on all the same needs the words too
  *   good to know    a warning that asks nothing
@@ -32,7 +33,7 @@ export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({})
 /** The sizes and the measures of a person. */
 const SIZE_CODES: ReadonlySet<string> = new Set(['SIZE_RANGE', 'MEASUREMENTS', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 const askOf = (code: string): AskKey =>
-  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : code === 'PAGE_BEFORE' ? 'PAGE' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
+  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : code === 'PAGE_BEFORE' || code === 'NO_PAGE' ? 'PAGE' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
 
 type Asked = Pick<PrintPreview, 'state' | 'refused' | 'problems' | 'needsMaterialReason'> & { readonly overrideCodes?: readonly string[] }
 

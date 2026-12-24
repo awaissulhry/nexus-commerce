@@ -60,6 +60,10 @@ export const previewSchema = z.object({
       codeNumber: z.string().optional(),
       /** Of a piece without a design page: its product's picture, as its basket cards carry it; null: the design page is the card's picture too, or none. */
       picture: z.object({ fileId: z.string(), contentType: z.string() }).nullable().optional(),
+      /** What the product is called. */
+      name: z.string().optional(),
+      /** Its page against the approved drawing: of it, of one before, or a design of its own; null: no page. */
+      at: z.enum(['NOW', 'BEFORE', 'OWN']).nullable().optional(),
     }),
   ),
   /** The files the floor gets with this print, and why one stays in the office. */
@@ -68,6 +72,8 @@ export const previewSchema = z.object({
   /** owb-ss-lm2a: the design still waits for the customer's yes ("You can print now"). */
   /** The approved drawing of the whole order, when a product has no page of its own: one press prints it. */
   drawing: z.object({ files: z.array(z.object({ fileId: z.string(), /** null: this person may not open it. */ name: z.string().nullable(), contentType: z.string() })), printedAt: z.string().nullable() }).nullable().default(null),
+  /** The order has an approved drawing, and this window's door gives each product its page of it. */
+  drawingPages: z.boolean().default(false),
   designWaits: z.boolean().default(false),
   designBefore: z.boolean().default(false),
   /** The teams the order was given to, the one in charge first; empty: none yet; absent: an older read says nothing. */
@@ -90,13 +96,31 @@ export function printStartPreview(api: ApiClient, orderId: string, signal?: Abor
 
 /** Which page of the approved drawing belongs to which product: the files, and each product with the page it has (`own`: a design put on it by hand). */
 const drawingPagesSchema = z.object({
-  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string() })),
-  lines: z.array(z.object({ salesOrderLineId: z.string(), seq: z.number(), label: z.string(), name: z.string(), own: z.boolean(), page: z.object({ fileId: z.string(), page: z.number() }).nullable() })),
+  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), /** No page can be taken out of it. */ locked: z.boolean().default(false) })),
+  lines: z.array(
+    z.object({
+      salesOrderLineId: z.string(),
+      seq: z.number(),
+      label: z.string(),
+      name: z.string(),
+      code: z.string().default(''),
+      own: z.boolean(),
+      page: z.object({ fileId: z.string(), page: z.number() }).nullable(),
+      /** The page it shows now; `before`: of a drawing that the last word is not about. */
+      has: z.object({ fileId: z.string(), contentType: z.string(), before: z.boolean() }).nullable().default(null),
+    }),
+  ),
 })
 export type DrawingPages = z.infer<typeof drawingPagesSchema>
 export const readDrawingPages = (api: ApiClient, orderId: string): Promise<DrawingPages> => api.get(`/production/orders/${enc(orderId)}/drawing-pages`, { schema: drawingPagesSchema })
-export const saveDrawingPages = (api: ApiClient, orderId: string, pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[], idempotencyKey: string): Promise<DrawingPages> =>
-  api.request('PUT', `/production/orders/${enc(orderId)}/drawing-pages`, { body: { pages }, schema: drawingPagesSchema, idempotencyKey })
+/** What a person said, product by product: a page, "it keeps the page it has", or "it has none". */
+export interface SaidPages {
+  readonly pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[]
+  readonly keep: readonly string[]
+  readonly none: readonly string[]
+}
+export const saveDrawingPages = (api: ApiClient, orderId: string, said: SaidPages, idempotencyKey: string): Promise<DrawingPages> =>
+  api.request('PUT', `/production/orders/${enc(orderId)}/drawing-pages`, { body: said, schema: drawingPagesSchema, idempotencyKey })
 
 /** The approved drawing goes to the printer: the order's history keeps it, and no door of the print asks for it any more. */
 export const keepDrawingPrinted = (api: ApiClient, orderId: string, fileIds: readonly string[], idempotencyKey: string): Promise<{ readonly printedAt: string | null }> =>

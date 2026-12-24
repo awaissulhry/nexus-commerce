@@ -20,17 +20,34 @@ export const DRAWING_PAGES_ACTION = 'production.drawingPages'
 export const allPages = (files: readonly DrawingFile[]): PageOf[] => files.flatMap((file) => Array.from({ length: file.pages }, (_, index) => ({ fileId: file.fileId, page: index + 1 })))
 
 /**
- * What is filled in when the window opens, by line: what was said before stays; as many pages as products: the first page is the first product, and so on.
- * Any other number: nothing, a person says it. So with ONE page and several products: it can show them all, or be the new drawing of one of them alone.
+ * What is chosen when the window opens, by line: what was said before stays, and the ONE page of an order of ONE product. Nothing else, however well the numbers
+ * fit: the pages can lie in another order than the products, and a page that is filled in is saved unread. A person says it, product by product.
  */
 export function filledPages(files: readonly DrawingFile[], lines: readonly { readonly id: string; readonly page: PageOf | null; readonly own: boolean }[]): Map<string, PageOf> {
   const pages = allPages(files)
   const known = (page: PageOf | null): boolean => page !== null && pages.some((one) => one.fileId === page.fileId && one.page === page.page)
   const said = new Map(lines.flatMap((line) => (known(line.page) ? [[line.id, line.page!] as const] : [])))
-  // A product with a design of its own keeps it: it takes no page by itself, and its page counts for nobody else.
-  if (said.size === 0 && pages.length === lines.length) lines.forEach((line, index) => (line.own ? null : said.set(line.id, pages[index]!)))
+  const [only] = lines
+  if (lines.length === 1 && pages.length === 1 && !only!.own) said.set(only!.id, pages[0]!)
   return said
 }
 
-/** "suit-and-jacket.pdf", page 2 → "suit-and-jacket · 2.pdf". */
-export const pageFileName = (name: string, page: number): string => name.replace(/(\.pdf)?$/i, ` · ${page}.pdf`)
+/**
+ * What a page says itself: the product it names, by line; the page is a hint and never a choice. Only where nothing is in doubt: the name or the code of exactly
+ * one product stands on it, as whole words, and on no other page. Two lines of one product are never told apart by it.
+ */
+export function pagesThatName(pages: readonly (PageOf & { readonly text: string })[], lines: readonly { readonly id: string; readonly names: readonly string[] }[]): Map<string, { readonly page: PageOf; readonly name: string }> {
+  const plain = (text: string): string => ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
+  const on = pages.map((page) => {
+    const text = plain(page.text)
+    // The longest name wins: "Touring jacket" names the touring jacket, not the jacket.
+    const found = lines.flatMap((line) => line.names.filter((name) => plain(name).trim().length > 2 && text.includes(plain(name))).map((name) => ({ line, name })))
+    const longest = found.filter(({ line, name }) => !found.some((other) => other.line !== line && plain(other.name) !== plain(name) && plain(other.name).includes(plain(name))))
+    const ids = new Set(longest.map(({ line }) => line.id))
+    return ids.size === 1 ? { page: { fileId: page.fileId, page: page.page }, id: longest[0]!.line.id, name: longest.map(({ name }) => name).sort((a, b) => b.length - a.length)[0]! } : null
+  })
+  return new Map(on.flatMap((one) => (one && on.filter((other) => other?.id === one.id).length === 1 ? [[one.id, { page: one.page, name: one.name }] as const] : [])))
+}
+
+/** "suit-and-jacket.pdf", page 2, for the jacket → "Jacket · suit-and-jacket · 2.pdf": in a list of files a mix-up is seen by its name. */
+export const pageFileName = (name: string, page: number, product: string): string => `${product.replace(/[\\/:*?"<>|\s]+/g, ' ').trim()} · ${name.replace(/(\.pdf)?$/i, ` · ${page}.pdf`)}`

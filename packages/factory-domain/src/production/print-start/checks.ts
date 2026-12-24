@@ -121,6 +121,7 @@ export const CHECK_CLASS: Readonly<Record<PrintCheckCode, CheckClass>> = Object.
   LEATHER_NOT_FOLLOWED: 'WARN',
   DESIGN_NO: 'WARN', // the customer said no to the design, or yes with a change, and nobody asked again
   DRAWING_NOT_PRINTED: 'WARN', // the approved drawing of the whole order is on no paper (its lines have no page)
+  NO_PAGE: 'WARN', // the order has an approved drawing, and a product starts without a page of it
   PAGE_BEFORE: 'WARN', // a product's page is of a drawing that the customer's last yes is not about
   MADE_FOR: 'WARN',
 })

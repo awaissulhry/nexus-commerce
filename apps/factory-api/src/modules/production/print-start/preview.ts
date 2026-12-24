@@ -17,7 +17,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { drawingOf, drawingProblems } from './drawing'
+import { drawingOf, drawingProblems, standingOf } from './drawing'
 import { sheetsKeptBack } from './kept-back'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
@@ -121,6 +121,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     const answer = printProblems(checks, extras, releaseRightsOf(context, order.companyId))
     const styleIds = [...new Set(answer.problems.flatMap((problem) => (problem.product ? [problem.product.id] : [])))]
     const called = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
+    const productNames = new Map((await db.style.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.styleId))] } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
     const files = await designFilesOf(db, lines)
     // owb-ss-lm2a: the measurement page only for a reader of measurements over the order (as the print sheet).
     const measures = seesSheets ? await measurementFilesOf(db, lines) : new Map<string, { fileId: string; contentType: string }>()
@@ -136,7 +137,8 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
     // What the floor will be able to open: the office reads it before the press (a drawing can hold a price or a name).
     const opensFiles = can(actorOf(context), FILES_READ, { companyId: order.companyId, partyId: order.partyId })
     const floorFiles = await floorFilesAtPrint(db, order, lines)
-    const drawing = await drawingOf(db, order.id, lines)
+    const standing = await standingOf(db, order.id)
+    const drawing = await drawingOf(db, order.id, lines, standing)
     // The picture each basket card will carry, before a basket exists (../baskets/pictures.ts cardPicturesOf, the same order): the design of its
     // line, which stands beside it as the page; a line without one, its product's.
     const garmentAsk = (line: (typeof lines)[number]) => ({ key: line.id, styleId: line.styleId, styleRevisionId: line.styleRevisionId, colourwayId: line.colourwayId, tenantId: context.tenantId, companyId: order.companyId })
@@ -156,6 +158,8 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
         workOrderNumber: workOrderOfLine.get(line.id) ?? null,
         codeNumber: codeNumberOf(order.number, index + 1, codeWords.get(line.id) ?? null),
         picture: looks.get(line.id) ?? null,
+        name: productNames.get(line.styleId) ?? line.styleCode,
+        at: standing.shows.get(line.id)?.at ?? null,
       }
     })
     // Who gets the work: the teams this order was given to, the one in charge first. None: each team of the site can take it.
@@ -190,6 +194,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
+      drawingPages: standing.drawings.length > 0,
       designWaits: design.waits,
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),

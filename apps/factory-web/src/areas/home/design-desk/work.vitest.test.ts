@@ -74,6 +74,9 @@ describe('on the way to a yes, and the yes', () => {
     expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }))).toContain('Choose the pages…')
     expect(draw(desk({ done: [{ ...yes, notOnPaper: true }] }), {}, 'it')).toContain('Pronto · non ancora sulla carta')
     expect(draw(desk({ done: [yes] }))).not.toContain('not on paper')
+    // All chosen: ready, and until the print they can be chosen again.
+    const chosen = draw(desk({ done: [{ ...yes, notOnPaper: false, pages: true }] }))
+    expect([chosen.includes('Choose the pages…'), chosen.includes('not on paper'), draw(desk({ done: [yes] })).includes('Choose the pages…')]).toEqual([true, false, false])
   })
 
   it('a design that was changed since waits for the office’s new question, never for the customer', () => {

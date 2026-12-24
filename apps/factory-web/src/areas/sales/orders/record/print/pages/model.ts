@@ -1,19 +1,24 @@
-import { allPages, filledPages, type PageOf } from '@nexus/factory-domain/production/print-start/pages'
-import type { DrawingPages } from '../api'
+import { allPages, filledPages, pagesThatName, type PageOf } from '@nexus/factory-domain/production/print-start/pages'
+import type { DrawingPages, SaidPages } from '../api'
 import type { DrawnPage } from '../page-image'
+import type { Said } from '../model'
 
-/** Which page is which product, pure: what is filled in, what is still open, and what a save sends. */
+/** Which page is which product, pure: what is chosen when the window opens, what is still open, and what a save sends. */
 
 export interface DrawingPage extends PageOf {
   /** Its number for a person: the pages of all files in a row. */
   readonly number: number
   readonly drawn: Pick<DrawnPage, 'src'> | null
 }
-/** The page of each product, by line; null: a person said that it has none here. */
-export type PageChoice = Readonly<Record<string, PageOf | null>>
+/** A page; `NONE`: this product has no page; `KEEP`: it keeps the one it has, of a drawing before. */
+export type Chosen = PageOf | 'NONE' | 'KEEP'
+/** By line; one that is left out waits for a person. */
+export type PageChoice = Readonly<Record<string, Chosen | undefined>>
+type Line = DrawingPages['lines'][number]
 
 export const pageKeyOf = (page: PageOf): string => `${page.fileId}:${page.page}`
-export const samePage = (a: PageOf | null | undefined, b: PageOf | null | undefined): boolean => (a ?? null) === (b ?? null) || (a != null && b != null && a.fileId === b.fileId && a.page === b.page)
+export const samePage = (a: Chosen | null | undefined, b: Chosen | null | undefined): boolean =>
+  a === b || (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && a.fileId === b.fileId && a.page === b.page)
 
 export const pagesInARow = (counts: readonly { readonly fileId: string; readonly pages: number }[], drawn: ReadonlyMap<string, Pick<DrawnPage, 'src'>>): DrawingPage[] =>
   allPages(counts).map((page, index) => ({ ...page, number: index + 1, drawn: drawn.get(pageKeyOf(page)) ?? null }))
@@ -24,12 +29,37 @@ export function openingOf(read: DrawingPages, counts: readonly { readonly fileId
   return { choice: Object.fromEntries(filled), filled: read.lines.some((line) => filled.has(line.salesOrderLineId) && !samePage(filled.get(line.salesOrderLineId), line.page)) }
 }
 
-/** The products that have a page now and did not have this one before: what a save sends. */
-export const toSaveOf = (read: DrawingPages, choice: PageChoice): { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[] =>
-  read.lines.flatMap((line) => {
-    const page = choice[line.salesOrderLineId]
-    return page && !samePage(page, line.page) ? [{ salesOrderLineId: line.salesOrderLineId, fileId: page.fileId, page: page.page }] : []
-  })
+/** The page that names the product itself, by line: a hint under its picture, never a choice. */
+export const hintsOf = (read: DrawingPages, texts: readonly (PageOf & { readonly text: string })[]): ReadonlyMap<string, { readonly page: PageOf; readonly name: string }> =>
+  pagesThatName(texts, read.lines.map((line) => ({ id: line.salesOrderLineId, names: line.own ? [] : [line.name, line.code] })))
 
-/** The products with no page: they start without one on paper. */
-export const withoutPage = (read: DrawingPages, choice: PageChoice): DrawingPages['lines'] => read.lines.filter((line) => !line.own && !choice[line.salesOrderLineId])
+/** The products that a person says something about here; one with a design of its own is none of them. */
+export const linesToSay = (read: DrawingPages): readonly Line[] => read.lines.filter((line) => !line.own)
+export const chosenCount = (read: DrawingPages, choice: PageChoice): number => linesToSay(read).filter((line) => choice[line.salesOrderLineId] !== undefined).length
+
+/** What a save sends: only what is another thing than what stands. */
+export function toSaveOf(read: DrawingPages, choice: PageChoice): SaidPages {
+  const lines = linesToSay(read).map((line) => ({ line, id: line.salesOrderLineId, now: choice[line.salesOrderLineId] }))
+  return {
+    pages: lines.flatMap(({ line, id, now }) => (typeof now === 'object' && !samePage(now, line.page) ? [{ salesOrderLineId: id, fileId: now.fileId, page: now.page }] : [])),
+    keep: lines.flatMap(({ line, id, now }) => (now === 'KEEP' && line.has?.before ? [id] : [])),
+    none: lines.flatMap(({ line, id, now }) => (now === 'NONE' && line.has ? [id] : [])),
+  }
+}
+
+/**
+ * Why "Save" waits; null: it does not. Each product is said once, by a press on its picture: with two of three chosen nothing is saved, so that no product is
+ * forgotten in silence. Where nothing is another thing than before, there is nothing to save either, but the window may be closed with the same button.
+ */
+export function savesHeldOf(read: DrawingPages, choice: PageChoice): Said | null {
+  const of = linesToSay(read).length
+  const chosen = chosenCount(read, choice)
+  return chosen < of ? { key: 'pages.chosen', params: { chosen, of } } : null
+}
+
+/** The products with no page: they start without one on paper. Only the ones a person said it of. */
+export const withoutPage = (read: DrawingPages, choice: PageChoice): readonly Line[] => linesToSay(read).filter((line) => choice[line.salesOrderLineId] === 'NONE')
+
+/** The other products this page is chosen for: seen on its picture, so that two products do not get one page by mistake. */
+export const alsoFor = (read: DrawingPages, choice: PageChoice, page: PageOf, lineId: string): readonly string[] =>
+  linesToSay(read).filter((line) => line.salesOrderLineId !== lineId && samePage(choice[line.salesOrderLineId], page)).map((line) => line.name)

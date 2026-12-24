@@ -8,13 +8,13 @@ import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import type { DrawingPages } from '../../api'
 import type { Said } from '../../model'
-import { pageKeyOf, samePage, toSaveOf, withoutPage, type DrawingPage, type PageChoice } from '../model'
+import { alsoFor, pageKeyOf, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
 import '../../print.css'
 
 /**
- * The window "Which page is which product?": under each product the pages of the approved drawing as small pictures, one of them chosen. Where the numbers fit
- * it is filled in when the window opens: a person looks and saves. Each product is one group of radio buttons (the arrow keys go from page to page), so it is
- * done by keyboard too. Draws its model; fetches nothing.
+ * The window "Which page is which product?": under each product the pages of the approved drawing as small pictures; a press on one chooses it. Only an order of
+ * one product and one page opens filled in. "Save" waits until each product is said: a page, "No page here", or "Keep this page" where it has one of a drawing
+ * before. Each product is one group of radio buttons (the arrow keys go from page to page), so it is done by keyboard too. Draws its model; fetches nothing.
  */
 export interface DrawingPagesViewModel {
   readonly open: boolean
@@ -24,6 +24,10 @@ export interface DrawingPagesViewModel {
   readonly read: DrawingPages | null
   readonly pages: readonly DrawingPage[]
   readonly choice: PageChoice
+  /** The page each product shows now, drawn, by its file. */
+  readonly has: ReadonlyMap<string, { readonly src: string }>
+  /** The page that names the product itself, by line. */
+  readonly hints: ReadonlyMap<string, { readonly page: { readonly fileId: string; readonly page: number }; readonly name: string }>
   /** Filled in by the window itself: a person looks before they save. */
   readonly filled: boolean
   readonly busy: boolean
@@ -31,7 +35,7 @@ export interface DrawingPagesViewModel {
 }
 export interface DrawingPagesViewActions {
   readonly onClose: () => void
-  readonly onChoose?: (salesOrderLineId: string, page: { readonly fileId: string; readonly page: number } | null) => void
+  readonly onChoose?: (salesOrderLineId: string, chosen: Chosen) => void
   readonly onSave?: () => void
 }
 const NO_ACTIONS: DrawingPagesViewActions = Object.freeze({ onClose: () => undefined })
@@ -39,7 +43,7 @@ const NO_ACTIONS: DrawingPagesViewActions = Object.freeze({ onClose: () => undef
 /** Why "Save" waits. */
 export function pagesHeldOf(model: Pick<DrawingPagesViewModel, 'read' | 'choice' | 'state'>): Said | null {
   if (model.state !== 'ready' || !model.read) return { key: 'held.reading' }
-  return toSaveOf(model.read, model.choice).length === 0 ? { key: 'pages.nothing' } : null
+  return savesHeldOf(model.read, model.choice)
 }
 
 export function DrawingPagesView({ model, actions = NO_ACTIONS }: { readonly model: DrawingPagesViewModel; readonly actions?: DrawingPagesViewActions }): ReactElement {
@@ -56,14 +60,22 @@ export function DrawingPagesView({ model, actions = NO_ACTIONS }: { readonly mod
       tone="violet"
       size="lg"
       act={model.state === 'ready' ? { words: t('pages.save'), onAct: () => actions.onSave?.(), busy: model.busy, held: held ? t(held.key, held.params) : null } : null}
-      above={read && model.state === 'ready' && withoutPage(read, model.choice).length > 0 ? <WithoutPage read={read} choice={model.choice} /> : undefined}
+      above={read && model.state === 'ready' && (held || withoutPage(read, model.choice).length > 0) ? <BeforeSave model={model} read={read} /> : undefined}
     >
       <DrawingPagesInside model={model} actions={actions} />
     </WindowShell>
   )
 }
 
-/** Read right above "Save": which products start without a page. */
+/** Read right above "Save": how many are chosen while it waits, and which products start without a page. */
+export function BeforeSave({ model, read }: { readonly model: DrawingPagesViewModel; readonly read: DrawingPages }): ReactElement | null {
+  const t = useT('print-start')
+  const held = pagesHeldOf(model)
+  if (held) return <p className="fw-pages-open" role="status">{t(held.key, held.params)}</p>
+  return withoutPage(read, model.choice).length > 0 ? <WithoutPage read={read} choice={model.choice} /> : null
+}
+
+/** Which products start without a page. */
 export function WithoutPage({ read, choice }: Pick<DrawingPagesViewModel, 'choice'> & { readonly read: DrawingPages }): ReactElement {
   const t = useT('print-start')
   const open = withoutPage(read, choice)
@@ -83,14 +95,15 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
         {model.problem ? <Banner tone="danger" title={model.problem.detail ?? ship(model.problem.key)} /> : null}
         {model.state === 'ready' && read ? (
           <>
-            <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p>
+            {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t('pages.lockedWhy')}</Banner> : null}
+            {model.pages.length > 0 ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
             {read.lines.map((line) =>
               line.own ? (
                 <p key={line.salesOrderLineId} className="fw-pages-own">
                   {t('pages.own', { name: line.name })}
                 </p>
               ) : (
-                <Product key={line.salesOrderLineId} line={line} pages={model.pages} chosen={model.choice[line.salesOrderLineId] ?? null} disabled={model.busy} onChoose={(page) => actions.onChoose?.(line.salesOrderLineId, page)} />
+                <Product key={line.salesOrderLineId} line={line} model={model} read={read} onChoose={(chosen) => actions.onChoose?.(line.salesOrderLineId, chosen)} />
               ),
             )}
           </>
@@ -99,30 +112,45 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
   )
 }
 
-function Product({ line, pages, chosen, disabled, onChoose }: { readonly line: DrawingPages['lines'][number]; readonly pages: readonly DrawingPage[]; readonly chosen: { readonly fileId: string; readonly page: number } | null; readonly disabled: boolean; readonly onChoose: (page: { readonly fileId: string; readonly page: number } | null) => void }): ReactElement {
+function Product({ line, model, read, onChoose }: { readonly line: DrawingPages['lines'][number]; readonly model: DrawingPagesViewModel; readonly read: DrawingPages; readonly onChoose: (chosen: Chosen) => void }): ReactElement {
   const t = useT('print-start')
   const group = useId()
+  const chosen = model.choice[line.salesOrderLineId]
+  const hint = model.hints.get(line.salesOrderLineId)
+  const before = line.has?.before ? line.has : null
   return (
-    <fieldset className="fw-pages-product" disabled={disabled}>
+    <fieldset className="fw-pages-product" disabled={model.busy}>
       <legend>
         <b>{line.name}</b> <span>{line.label}</span>
       </legend>
       <div className="fw-pages-row">
-        {pages.map((page) => (
-          <label key={pageKeyOf(page)} className="fw-pages-page">
-            <input type="radio" name={group} checked={samePage(page, chosen)} onChange={() => onChoose({ fileId: page.fileId, page: page.page })} />
-            {page.drawn ? <img src={page.drawn.src} alt="" /> : <span className="fw-pages-blank">{page.drawn === null ? <FileWarning size={18} aria-hidden /> : null}</span>}
-            <span>{t('pages.page', { number: page.number })}</span>
-          </label>
-        ))}
-        {/* A page that was said already is changed for another one, never for none: the product keeps a page. */}
-        {line.page === null ? (
-          <label className="fw-pages-page is-none">
-            <input type="radio" name={group} checked={chosen === null} onChange={() => onChoose(null)} />
-            <span>{t('pages.noPage')}</span>
+        {model.pages.map((page) => {
+          const also = alsoFor(read, model.choice, page, line.salesOrderLineId)
+          return (
+            <label key={pageKeyOf(page)} className="fw-pages-page">
+              <input type="radio" name={group} checked={samePage(page, chosen)} onChange={() => onChoose({ fileId: page.fileId, page: page.page })} />
+              <Drawn src={page.drawn?.src ?? null} />
+              <span>{t('pages.page', { number: page.number })}</span>
+              {hint && samePage(hint.page, page) ? <small>{t('pages.says', { name: hint.name })}</small> : null}
+              {also.length > 0 ? <small>{t('pages.also', { names: also.join(', ') })}</small> : null}
+            </label>
+          )
+        })}
+        {before ? (
+          <label className="fw-pages-page is-before">
+            <input type="radio" name={group} checked={chosen === 'KEEP'} onChange={() => onChoose('KEEP')} />
+            <Drawn src={model.has.get(before.fileId)?.src ?? null} />
+            <span>{t('pages.keep')}</span>
+            <small>{t('pages.keepWhy')}</small>
           </label>
         ) : null}
+        <label className="fw-pages-page is-none">
+          <input type="radio" name={group} checked={chosen === 'NONE'} onChange={() => onChoose('NONE')} />
+          <span>{t('pages.noPage')}</span>
+        </label>
       </div>
     </fieldset>
   )
 }
+
+const Drawn = ({ src }: { readonly src: string | null }): ReactElement => (src ? <img src={src} alt="" /> : <span className="fw-pages-blank"><FileWarning size={18} aria-hidden /></span>)

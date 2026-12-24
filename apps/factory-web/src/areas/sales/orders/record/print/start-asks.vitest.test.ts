@@ -114,6 +114,27 @@ describe('the print window names what is missing', () => {
     expect(after).toContain('Print it again')
     expect(after).not.toContain('Start anyway')
   })
+  it('the page of each product stands open beside its name; an older page or none is asked by name, with the door to choose', () => {
+    const drawn = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewModel> = {}) => render(createElement(PrintStartReady, { preview: modelOf(id).preview!, model: { ...modelOf(id), ...over }, actions: { onClose: () => undefined, onPages: () => undefined } }), locale)
+    // All chosen: seen once, before anything that is closed, and nothing is asked.
+    const seen = drawn('pages')
+    expect(startAsksOf(modelOf('pages').preview!)).toEqual([])
+    expect(seen.indexOf('fw-print-each')).toBeGreaterThan(-1)
+    expect(seen.indexOf('fw-print-each')).toBeLessThan(seen.indexOf('<details'))
+    for (const words of ['The page of each product', 'Race suit', 'Gloves', 'From the approved drawing', 'Choose the pages…']) expect(textOf(seen), words).toContain(words)
+    expect(textOf(seen)).not.toContain('Start anyway')
+    // One question for both, each product by its name, and one door; the tick goes on without.
+    const asked = modelOf('pages-asked').preview!
+    expect(startAsksOf(asked)).toMatchObject([{ key: 'PAGE', codes: ['PAGE_BEFORE', 'NO_PAGE'] }])
+    expect(startHeldOf({ may: true, preview: asked, answers: { ticks: {}, words: '' }, busy: false })).toMatchObject({ key: 'held.tick' })
+    expect(startBodyOf(asked, { ticks: { PAGE: true }, words: '' }).override).toMatchObject({ ticked: ['PAGE_BEFORE', 'NO_PAGE'] })
+    for (const words of ['A page is missing, or not from the last approved drawing', 'line 1 · Race suit', 'line 2 · Gloves', 'From another drawing', 'No page', 'Start anyway']) expect(textOf(drawn('pages-asked')), words).toContain(words)
+    expect(textOf(drawn('pages-asked', 'it'))).toContain('Nessuna pagina del disegno approvato si stampa per riga 2 · Gloves.')
+    expect([textOf(drawn('pages')), textOf(drawn('pages-asked'))].map((text) => text.match(/Choose the pages…/g)?.length)).toEqual([1, 1])
+    // Who does not place the codes sees the pictures, and no door that answers no.
+    expect(textOf(drawn('pages', 'en', { mayPlace: false }))).not.toContain('Choose the pages')
+    expect(drawn('ready')).not.toContain('fw-print-each')
+  })
   it('ordered in a leather its list does not follow: said before the print, with what is cut and the way to repair it', () => {
     const materials = { orderId: 'so-1', planned: true, missing: [], notCounted: [], leathers: [{ styleId: 'st-1', name: 'Cowhide', nameI18n: { it: 'Pelle bovina' }, cut: ['Kangaroo 1.0 mm'], lines: [1, 3] }] }
     const html = body('ready', 'en', { materials })

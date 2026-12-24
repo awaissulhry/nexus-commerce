@@ -5,7 +5,7 @@ import { printDrawing } from './drawing'
 import { manifest } from './manifest'
 import { materialsAtPrint } from './materials'
 import { printNeeds } from './needs'
-import { drawingPages, setDrawingPages } from './pages'
+import { readDrawingPages, setDrawingPages } from './pages'
 import { printStartPreview } from './preview'
 import { printAndStart } from './start'
 import { takePrintBack } from './take-back'
@@ -23,9 +23,9 @@ export default defineRoutes('production.printStart', manifest, async (app) => {
 
   app.post('/production/orders/:orderId/print-and-start', { schema: printAndStartContract }, async (request) => printAndStart(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
-  app.get('/production/orders/:orderId/drawing-pages', { schema: drawingPagesContract }, async (request) => drawingPages(request, request.params.orderId))
+  app.get('/production/orders/:orderId/drawing-pages', { schema: drawingPagesContract }, async (request) => readDrawingPages(request, request.params.orderId))
 
-  app.put('/production/orders/:orderId/drawing-pages', { schema: setDrawingPagesContract }, async (request) => setDrawingPages(request, request.params.orderId, request.body.pages, idempotencyKeyFrom(request)))
+  app.put('/production/orders/:orderId/drawing-pages', { schema: setDrawingPagesContract }, async (request) => setDrawingPages(request, request.params.orderId, request.body, idempotencyKeyFrom(request)))
 
   app.post('/production/orders/:orderId/print-drawing', { schema: printDrawingContract }, async (request) => printDrawing(request, request.params.orderId, request.body.fileIds, idempotencyKeyFrom(request)))
 

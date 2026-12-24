@@ -144,7 +144,7 @@ export function ChangeLog({ model: given, actions }: { model: ChangeLogModel; ac
                   <BeforeAfter row={row} model={model} words={words} />
                 </td>
                 <td>
-                  <Why row={row} />
+                  <Why row={row} words={words} />
                 </td>
                 <td>
                   <Who row={row} model={model} words={words} />
@@ -223,19 +223,23 @@ function What({ row, words, mark = false, why = false }: { row: LogRow; words: C
           <span className="fw-clog-label">{part}</span>
         </span>
       ) : null}
-      {why && row.reason ? <span className="fw-clog-reason">{row.reason}</span> : null}
+      {why && whyOf(row, words) ? <span className="fw-clog-reason">{whyOf(row, words)}</span> : null}
     </span>
   )
 }
 
+/** Why, in the reader's words: the reason somebody wrote, then what they went past with a press. */
+const whyOf = (row: LogRow, words: ChangeLogWords): string | null => [row.reason, row.said?.[words.locale ?? 'en']].filter(Boolean).join(' ') || null
+
 /** owr-b-35 (35.b4; prototype rec.js:575 the "Why · the answer" cell): the ask's answer as its chip, then the reason in quiet words. */
-function Why({ row }: { row: LogRow }) {
+function Why({ row, words }: { row: LogRow; words: ChangeLogWords }) {
   const answer = row.story?.answer ?? null
-  if (!answer && !row.reason) return null
+  const why = whyOf(row, words)
+  if (!answer && !why) return null
   return (
     <span className="fw-clog-why">
       {answer ? <Tag tone={answer.tone}>{answer.words}</Tag> : null}
-      {row.reason ? <span className="fw-clog-reason">{row.reason}</span> : null}
+      {why ? <span className="fw-clog-reason">{why}</span> : null}
     </span>
   )
 }

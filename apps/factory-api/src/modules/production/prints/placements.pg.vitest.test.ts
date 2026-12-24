@@ -382,7 +382,8 @@ describe('owr-s3-25: the page\'s work order number before the print; the garment
       )
       const url = `/production/orders/${ids.order}/drawing-pages`
       const read = await ok('designerOn', 'GET', url)
-      expect(read.files).toEqual([{ fileId: file, name: 'drawing.pdf', contentType: 'application/pdf' }])
+      // This made-up row has no file in the store: no page can be taken out of it.
+      expect(read.files).toEqual([{ fileId: file, name: 'drawing.pdf', contentType: 'application/pdf', locked: true }])
       expect((read.lines as Json[]).map((line) => line.salesOrderLineId)).toContain(ids.line)
       expect((await ok('designerOn', 'GET', `/files/${file}`)).file).toMatchObject({ id: file })
       expect((await call('designerOff', 'GET', url)).statusCode).toBe(404)

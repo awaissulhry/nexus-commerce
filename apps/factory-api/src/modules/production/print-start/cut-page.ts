@@ -1,10 +1,10 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { PDFDict, PDFDocument, PDFName, PDFObjectCopier, PDFPage, type PDFPageLeaf, PDFRef } from 'pdf-lib'
 
 /** What a PDF says once for all its pages and a page is drawn with: its layers (which are off), and the colours it was made for. */
 const OF_ALL_PAGES = ['OCProperties', 'OutputIntents']
 
-const WORDS = 'This PDF is locked or damaged: its pages cannot be taken apart. Print the whole drawing instead.'
+/** The PDF is locked by a password, or damaged: no page can be taken out of it. */
+export class PageNotCut extends Error {}
 
 /** Of the form: the list of all its fields, and the older form some programs keep beside it. */
 const NOT_COPIED = ['/Fields', '/XFA']
@@ -57,6 +57,13 @@ export async function cutPage(bytes: Uint8Array, page: number): Promise<{ readon
     }
     return { body: await one.save(), of }
   } catch {
-    throw new ValidationError(WORDS, [{ path: 'body/pages', message: WORDS }])
+    throw new PageNotCut('This PDF is locked or damaged.')
   }
 }
+
+/** Whether pages can be taken out of this PDF at all: a password on it, or a damaged file, says no. */
+export const opensForCutting = async (bytes: Uint8Array): Promise<boolean> =>
+  PDFDocument.load(bytes, { updateMetadata: false }).then(
+    () => true,
+    () => false,
+  )

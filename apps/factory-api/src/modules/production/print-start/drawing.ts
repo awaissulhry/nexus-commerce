@@ -1,9 +1,10 @@
 import { DomainError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/checks'
-import { designNotAgreed, drawingNotPrinted, pageBefore, PRINT_DRAWING_ACTION } from '@nexus/factory-domain/production/print-start/untold'
+import { designNotAgreed, drawingNotPrinted, noPage, pageBefore, PRINT_DRAWING_ACTION } from '@nexus/factory-domain/production/print-start/untold'
 import { command, type CommandCaller } from '../../../core/command'
 import { yesesForBefore } from '../../../platform/approvals-out/picture-before'
+import { lineDesigns } from '../../sales/configurator/line-designs'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records'
 import type { Reader } from '../scans/store'
 import { cutPagesOf, isPageOf, type CutPage } from './cut-pages'
@@ -29,23 +30,25 @@ export interface OrderDrawing {
   readonly printedAt: string | null
 }
 
-/** The last word of the customer about the design of the whole order. */
-export interface LastYes {
-  /** Their newest answer is a plain yes that still stands. */
-  readonly said: boolean
-  /** What they said a plain yes to, as they saw it; empty without one. */
+/** The newest question about the design of the whole order, and what the customer said to it. */
+export interface LastWord {
+  readonly requestId: string | null
+  /** `YES`: a plain yes that stands. `WAITS`: they have not answered. `NO`: anything else, also no question at all. */
+  readonly answer: 'YES' | 'WAITS' | 'NO'
+  /** What it is about, as they see it. */
   readonly files: readonly { readonly id: string; readonly originalName: string; readonly contentType: string; readonly sha256: string | null; readonly sourceFileId: string | null }[]
-  /** The pages of a drawing before that went along with the question themselves: each is approved as it is, and none is a drawing of the order. */
+  /** The pages of a drawing before that went along with the question themselves: each is asked as it is, and none is a drawing of the order. */
   readonly pages: ReadonlySet<string>
 }
-export async function lastYesOf(db: Reader, orderId: string): Promise<LastYes> {
+export async function lastWordOf(db: Reader, orderId: string): Promise<LastWord> {
   const fromRequest = carriedWhere(await carriedRequestsOf(db, [orderId]))
   const newest = await db.approvalRequest.findFirst({
     where: { kind: { in: ['PROOF', 'ARTWORK'] }, status: { not: 'WITHDRAWN' }, OR: [{ recordType: 'SalesOrder', recordId: orderId }, ...(fromRequest ? [fromRequest] : [])] },
     select: { id: true, kind: true, recordType: true, recordId: true, status: true, createdAt: true, reversedAt: true, markupFileId: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   })
-  if (newest?.status !== 'APPROVED' || newest.reversedAt !== null || (await yesesForBefore(db, [newest])).size > 0) return { said: false, files: [], pages: new Set() }
+  const answer = newest?.status === 'OPEN' ? ('WAITS' as const) : newest?.status === 'APPROVED' && newest.reversedAt === null && (await yesesForBefore(db, [newest])).size === 0 ? ('YES' as const) : ('NO' as const)
+  if (!newest || answer === 'NO') return { requestId: newest?.id ?? null, answer, files: [], pages: new Set() }
   const files = await db.storedFile.findMany({
     where: { recordType: 'ApprovalRequest', recordId: newest.id, status: 'AVAILABLE', supersededAt: null, visibility: { hasSome: ['PARTNER', 'LINK'] }, ...(newest.markupFileId ? { id: { not: newest.markupFileId } } : {}) },
     select: { id: true, originalName: true, contentType: true, sha256: true, sourceFileId: true },
@@ -54,34 +57,51 @@ export async function lastYesOf(db: Reader, orderId: string): Promise<LastYes> {
   // A drawing of one page and its page are the same thing: a copy of it is a drawing.
   const cut = await cutPagesOf(db, files.flatMap((file) => (file.sourceFileId ? [file.sourceFileId] : [])))
   const pages = files.flatMap((file) => ((cut.get(file.sourceFileId ?? '')?.of ?? 1) > 1 ? [file.sourceFileId!] : []))
-  return { said: true, files: files.filter((file) => !pages.includes(file.sourceFileId ?? '')), pages: new Set(pages) }
+  return { requestId: newest.id, answer, files: files.filter((file) => !pages.includes(file.sourceFileId ?? '')), pages: new Set(pages) }
+}
+
+/** Of these orders: the ones whose products show pages of an approved drawing; `BEFORE`: one of them is of a drawing that the last word is not about. */
+export async function ordersWithPages(db: Reader, orderIds: readonly string[]): Promise<ReadonlyMap<string, 'NOW' | 'BEFORE'>> {
+  if (orderIds.length === 0) return new Map()
+  const rows = await db.salesOrderLine.findMany({ where: { orderId: { in: [...orderIds] }, takenOut: false }, select: { id: true, orderId: true, quoteLineId: true } })
+  const designs = await lineDesigns(db, rows)
+  const cut = await cutPagesOf(db, [...designs.values()].map((design) => design.fileId))
+  // Only an order with such pages is looked at in full.
+  const some = new Set(rows.flatMap((row) => (cut.has(designs.get(row.id)?.fileId ?? '') ? [row.orderId] : [])))
+  const out = new Map<string, 'NOW' | 'BEFORE'>()
+  for (const orderId of some) out.set(orderId, [...(await standingOf(db, orderId)).shows.values()].some((one) => one.at === 'BEFORE') ? 'BEFORE' : 'NOW')
+  return out
 }
 
 /** A PDF or a picture: what a printer and the floor can show. */
 export const isDrawing = (file: { readonly contentType: string }): boolean => file.contentType === 'application/pdf' || file.contentType.startsWith('image/')
 
-/** The design each product shows now, against the last yes: ONE answer for the print, the window that places the pages, and the worker. */
+/** The design each product shows now, against the last word: ONE answer for the print, the window that places the pages, and the designer's desk. */
 export interface Standing {
-  readonly yes: LastYes
-  /** The approved files a printer can show. */
-  readonly drawings: LastYes['files']
+  readonly word: LastWord
+  /** The APPROVED files a printer can show. */
+  readonly drawings: LastWord['files']
   readonly lines: readonly PrintLine[]
-  /** By line; one that shows nothing is left out. `OWN`: put on it by hand, or approved itself. `NOW`: a page of the approved drawing. `BEFORE`: a page of another one. */
-  readonly shows: ReadonlyMap<string, { readonly fileId: string; readonly at: 'OWN' | 'NOW' | 'BEFORE'; readonly page: CutPage | null }>
+  /**
+   * By line; one that shows nothing is left out. `OWN`: put on it by hand, or asked itself. `NOW`: a page of the drawing the last word is about, or one that a person
+   * said it keeps. `BEFORE`: a page of another drawing. Nothing takes a page away by itself: a yes can be about one product alone.
+   */
+  readonly shows: ReadonlyMap<string, { readonly fileId: string; readonly contentType: string; readonly at: 'OWN' | 'NOW' | 'BEFORE'; readonly page: CutPage | null }>
 }
 export async function standingOf(db: Reader, orderId: string): Promise<Standing> {
-  const yes = await lastYesOf(db, orderId)
-  const drawings = yes.files.filter(isDrawing)
+  const word = await lastWordOf(db, orderId)
+  const about = word.files.filter(isDrawing)
   const lines = await goodsLinesOf(db, orderId)
   const designs = await designFilesOf(db, lines)
   const cut = await cutPagesOf(db, [...designs.values()].map((design) => design.fileId))
   return {
-    yes,
-    drawings,
+    word,
+    drawings: word.answer === 'YES' ? about : [],
     lines,
-    shows: new Map([...designs].map(([lineId, { fileId }]) => {
+    shows: new Map([...designs].map(([lineId, { fileId, contentType }]) => {
       const page = cut.get(fileId) ?? null
-      return [lineId, { fileId, page, at: page === null || yes.pages.has(fileId) ? 'OWN' : drawings.some((file) => isPageOf(page, file)) ? 'NOW' : 'BEFORE' }] as const
+      const now = page !== null && ((word.requestId !== null && page.keptFor.has(word.requestId)) || about.some((file) => isPageOf(page, file)))
+      return [lineId, { fileId, contentType, page, at: page === null || word.pages.has(fileId) ? 'OWN' : now ? 'NOW' : 'BEFORE' }] as const
     })),
   }
 }
@@ -115,16 +135,26 @@ export async function drawingOf(db: Reader, orderId: string, lines: readonly Pri
 }
 
 /**
- * What every door asks about the design, the print's window too: the last answer is no yes; the approved drawing is on no paper yet; or a page prints that
- * the last yes is not about (they said yes to one product alone since).
+ * What every door asks about the design, the print's window too: the last answer is no yes; the approved drawing is on no paper yet, with the products that
+ * have no page; a page prints that the last word is not about; or a product of an order with an approved drawing starts without any page of it. By name.
  */
 export async function drawingProblems(db: Reader, orderId: string, lines: readonly PrintLine[]): Promise<ExtraProblem[]> {
   const { no } = await designAnswerOf(db, orderId, lines.map((line) => line.id))
   const standing = await standingOf(db, orderId)
   const drawing = await drawingOf(db, orderId, lines, standing)
   const unprinted = drawing !== null && drawing.printedAt === null
-  const before = !standing.yes.said || unprinted ? [] : lines.filter((line) => standing.shows.get(line.id)?.at === 'BEFORE').map((line) => line.seq)
-  return [...(no ? [designNotAgreed(no)] : []), ...(unprinted ? [drawingNotPrinted()] : []), ...(before.length > 0 ? [pageBefore(before)] : [])]
+  const before = standing.word.answer === 'NO' ? [] : lines.filter((line) => standing.shows.get(line.id)?.at === 'BEFORE')
+  // A drawing of the whole order is there (not only some product's own design), and it was not printed as a whole.
+  const without = standing.drawings.length > (await ownDrawings(db, standing)).size && !drawing?.printedAt ? lines.filter((line) => !standing.shows.has(line.id)) : []
+  const styles = [...before, ...without].map((line) => line.styleId)
+  const names = new Map((styles.length > 0 ? await db.style.findMany({ where: { id: { in: styles } }, select: { id: true, name: true } }) : []).map((style) => [style.id, style.name]))
+  const named = (some: readonly PrintLine[]) => some.map((line) => ({ line: line.seq, name: names.get(line.styleId) ?? line.styleCode }))
+  return [
+    ...(no ? [designNotAgreed(no)] : []),
+    ...(unprinted ? [drawingNotPrinted(named(without))] : []),
+    ...(before.length > 0 ? [pageBefore(named(before), standing.word.answer === 'WAITS')] : []),
+    ...(!unprinted && without.length > 0 ? [noPage(named(without))] : []),
+  ]
 }
 
 const NO_DRAWING = { en: 'This order has no approved drawing that needs a print: its products have their own pages, or the customer has not said yes yet.', it: 'Questo ordine non ha un disegno approvato da stampare: i suoi prodotti hanno le loro pagine, o il cliente non ha ancora detto sì.' }

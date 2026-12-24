@@ -8,16 +8,25 @@ export interface CutPage {
   readonly page: number
   readonly of: number
   readonly sha256: string
+  /** The questions about another drawing for which a person said: this product keeps the page it has. */
+  readonly keptFor: ReadonlySet<string>
 }
 
 /** Of these files: the ones that are such a page. Kept in the history of the file itself: the database lets only a copy with the same bytes name its source. */
 export async function cutPagesOf(db: FactoryClient | CommandTx, fileIds: readonly string[]): Promise<Map<string, CutPage>> {
   if (fileIds.length === 0) return new Map()
   const rows = await db.auditLog.findMany({ where: { action: DRAWING_PAGES_ACTION, recordType: 'StoredFile', recordId: { in: [...new Set(fileIds)] } }, select: { recordId: true, after: true } })
+  const kept = new Map<string, Set<string>>()
+  for (const row of rows) {
+    const { keptFor } = (row.after ?? {}) as { keptFor?: unknown }
+    if (row.recordId && typeof keptFor === 'string') kept.set(row.recordId, (kept.get(row.recordId) ?? new Set()).add(keptFor))
+  }
   return new Map(
     rows.flatMap((row) => {
       const { cutFrom, page, of, sha256 } = (row.after ?? {}) as { cutFrom?: unknown; page?: unknown; of?: unknown; sha256?: unknown }
-      return row.recordId && typeof cutFrom === 'string' && typeof page === 'number' && typeof of === 'number' && typeof sha256 === 'string' ? [[row.recordId, { from: cutFrom, page, of, sha256 }] as const] : []
+      return row.recordId && typeof cutFrom === 'string' && typeof page === 'number' && typeof of === 'number' && typeof sha256 === 'string'
+        ? [[row.recordId, { from: cutFrom, page, of, sha256, keptFor: kept.get(row.recordId) ?? new Set<string>() }] as const]
+        : []
     }),
   )
 }

@@ -1,57 +1,75 @@
 import { createElement } from 'react'
 import { describe, expect, it } from 'vitest'
 import { leftKeys, render, textOf } from '../../../../../../lib/record-thread/parts/testing'
+import type { DrawingPages } from '../api'
 import { designScreen, PAGE, pagesModel } from './fixtures'
-import { openingOf, toSaveOf, withoutPage } from './model'
-import { DrawingPagesInside, pagesHeldOf, WithoutPage } from './view/DrawingPagesView'
+import { hintsOf, openingOf, toSaveOf, withoutPage } from './model'
+import { BeforeSave, DrawingPagesInside, pagesHeldOf, WithoutPage, type DrawingPagesViewModel } from './view/DrawingPagesView'
 
 const modelOf = (id: string) => designScreen.cases.find((item) => item.id === id)!.model
-const line = (id: string, extra = {}) => ({ salesOrderLineId: id, seq: 10, label: id, name: id, own: false, page: null, ...extra })
+const line = (id: string, extra: Partial<DrawingPages['lines'][number]> = {}): DrawingPages['lines'][number] => ({ salesOrderLineId: id, seq: 10, label: id, name: id, code: id, own: false, page: null, has: null, ...extra })
+const drawnBy = (model: DrawingPagesViewModel, locale: 'en' | 'it' = 'en') => render(createElement(DrawingPagesInside, { model }), locale)
 
 describe('which page is which product', () => {
-  it('as many pages as products: filled in, a person looks and saves both with one press', () => {
+  it('an order of one product and a drawing of one page: filled in, a person looks and saves with one press', () => {
     const model = modelOf('filled')
     expect(model.filled).toBe(true)
     expect(pagesHeldOf(model)).toBeNull()
-    expect(toSaveOf(model.read!, model.choice)).toEqual([{ salesOrderLineId: 'line-10', ...PAGE(1) }, { salesOrderLineId: 'line-20', ...PAGE(2) }])
-    const text = textOf(render(createElement(DrawingPagesInside, { model }), 'en'))
-    for (const words of ['Filled in:', 'Race suit', 'Jacket', 'Page 1', 'Page 2']) expect(text, words).toContain(words)
-    expect(withoutPage(model.read!, model.choice)).toEqual([])
+    expect(toSaveOf(model.read!, model.choice)).toEqual({ pages: [{ salesOrderLineId: 'line-10', ...PAGE(1) }], keep: [], none: [] })
+    expect(textOf(drawnBy(model))).toContain('Filled in:')
   })
-  it('other numbers: nothing is guessed, and "Save" says why it waits', () => {
+  it('two products or more: nothing is chosen, also with as many pages as products, and "Save" counts', () => {
     const model = modelOf('pick')
-    expect(model.choice).toEqual({})
-    expect(pagesHeldOf(model)).toEqual({ key: 'pages.nothing' })
-    expect(withoutPage(model.read!, model.choice).map((one) => one.name)).toEqual(['Race suit', 'Jacket'])
-    expect(textOf(render(createElement(WithoutPage, { read: model.read!, choice: model.choice }), 'en'))).toContain('2 products have no page: Race suit, Jacket.')
-    expect(textOf(render(createElement(WithoutPage, { read: modelOf('partly').read!, choice: modelOf('partly').choice }), 'en'))).toContain('Gloves has no page: it starts without one on paper.')
+    expect([model.filled, model.choice]).toEqual([false, {}])
+    expect(pagesHeldOf(model)).toEqual({ key: 'pages.chosen', params: { chosen: 0, of: 3 } })
+    expect(drawnBy(model)).not.toContain('checked=""')
+    expect(pagesHeldOf(modelOf('partly'))).toEqual({ key: 'pages.chosen', params: { chosen: 2, of: 3 } })
+    expect(textOf(render(createElement(BeforeSave, { model: modelOf('partly'), read: modelOf('partly').read! }), 'en'))).toContain('2 of 3 chosen')
+    expect(pagesHeldOf(modelOf('all'))).toBeNull()
+    // "No page here" is a press like the others, and is read once more above "Save".
+    expect(withoutPage(modelOf('all').read!, modelOf('all').choice).map((one) => one.name)).toEqual(['Gloves'])
+    expect(textOf(render(createElement(WithoutPage, { read: modelOf('all').read!, choice: modelOf('all').choice }), 'en'))).toContain('Gloves has no page: it starts without one on paper.')
   })
-  it('one sheet for two products is chosen by nobody but a person: it can be the new drawing of one of them alone', () => {
-    const model = modelOf('one-sheet')
-    expect([model.filled, model.choice, pagesHeldOf(model)]).toEqual([false, {}, { key: 'pages.nothing' }])
-    // Both, when a person says both.
-    expect(toSaveOf(model.read!, { 'line-10': PAGE(1), 'line-20': PAGE(1) })).toHaveLength(2)
-    expect(textOf(render(createElement(DrawingPagesInside, { model }), 'en'))).not.toContain('Filled in')
+  it('what a page says itself stands under its picture and chooses nothing; a page of two products says the other one', () => {
+    expect(textOf(drawnBy(modelOf('pick')))).toContain('Page 3 The page says “Jacket”')
+    const text = textOf(drawnBy(modelOf('partly')))
+    for (const words of ['Page 1 Also for: Jacket', 'Page 1 Also for: Race suit']) expect(text, words).toContain(words)
+    const read = { ...modelOf('pick').read! }
+    expect([...hintsOf(read, [{ ...PAGE(1), text: 'Gloves, front' }, { ...PAGE(2), text: 'logo positions' }, { ...PAGE(3), text: 'DEMO-JKT-01 back' }])]).toEqual([
+      ['line-30', { page: PAGE(1), name: 'Gloves' }],
+      ['line-20', { page: PAGE(3), name: 'DEMO-JKT-01' }],
+    ])
+  })
+  it('a page of a drawing before stays until a person says another: "Keep this page" is sent as that', () => {
+    const model = modelOf('before')
+    expect(textOf(drawnBy(model)).match(/Keep this page/g)).toHaveLength(2)
+    expect(pagesHeldOf(model)).toEqual({ key: 'pages.chosen', params: { chosen: 2, of: 3 } })
+    expect(toSaveOf(model.read!, { ...model.choice, 'line-20': 'KEEP' })).toEqual({ pages: [], keep: ['line-10', 'line-20'], none: [] })
+    // Or it goes away, because a person said so.
+    expect(toSaveOf(model.read!, { ...model.choice, 'line-20': 'NONE' })).toEqual({ pages: [], keep: ['line-10'], none: ['line-20'] })
   })
   it('what was said before is not sent again, only what changed; a design put on by hand is named and never asked', () => {
     const model = modelOf('said')
     expect(model.filled).toBe(false)
-    expect(toSaveOf(model.read!, model.choice)).toEqual([])
-    expect(toSaveOf(model.read!, { ...model.choice, 'line-10': PAGE(2) })).toEqual([{ salesOrderLineId: 'line-10', ...PAGE(2) }])
-    const html = render(createElement(DrawingPagesInside, { model }), 'en')
+    expect([pagesHeldOf(model), toSaveOf(model.read!, model.choice)]).toEqual([null, { pages: [], keep: [], none: [] }])
+    expect(toSaveOf(model.read!, { ...model.choice, 'line-10': PAGE(2) }).pages).toEqual([{ salesOrderLineId: 'line-10', ...PAGE(2) }])
+    const html = drawnBy(model)
     expect(textOf(html)).toContain('Jacket: it has a design of its own.')
-    // A product that has a page keeps one: it is changed for another, never for none.
-    expect(textOf(html)).not.toContain('No page here')
-    expect(html.match(/type="radio"/g)).toHaveLength(2)
+    expect(html.match(/type="radio"/g)).toHaveLength(3)
   })
-  it('a page that went away with a new drawing is open again', () => {
-    const read = { files: [{ fileId: 'new', name: 'n.pdf', contentType: 'application/pdf' }], lines: [line('a', { page: null }), line('b', { page: { fileId: 'new', page: 2 } })] }
+  it('a new drawing: the page of it that was said stands, the rest is open', () => {
+    const read = { files: [{ fileId: 'new', name: 'n.pdf', contentType: 'application/pdf', locked: false }], lines: [line('a', { has: { fileId: 'x', contentType: 'application/pdf', before: true } }), line('b', { page: { fileId: 'new', page: 2 } })] }
     expect(openingOf(read, [{ fileId: 'new', pages: 3 }])).toEqual({ choice: { b: { fileId: 'new', page: 2 } }, filled: false })
   })
+  it('a locked PDF is said when the window opens, in both languages; no page of it is offered', () => {
+    expect(textOf(drawnBy(modelOf('locked')))).toContain('No page can be taken out of demo-suit-and-jacket-2.pdf')
+    expect(textOf(drawnBy(modelOf('locked'), 'it'))).toContain('Il PDF è protetto o danneggiato.')
+    expect(textOf(drawnBy(modelOf('locked')))).not.toContain('Page 1')
+  })
   it('no drawing, or not for this person: said in words; no key is left as a word, in both languages', () => {
-    expect(textOf(render(createElement(DrawingPagesInside, { model: modelOf('none') }), 'en'))).toContain('This order has no approved drawing.')
-    expect(textOf(render(createElement(DrawingPagesInside, { model: modelOf('failed') }), 'it'))).toContain('Lo può dire solo chi stampa questo ordine')
-    for (const item of designScreen.cases) for (const locale of ['en', 'it'] as const) expect(leftKeys(render(createElement(DrawingPagesInside, { model: item.model }), locale), ['pages', 'print-start', 'problem']), `${item.id} ${locale}`).toEqual([])
+    expect(textOf(drawnBy(modelOf('none')))).toContain('This order has no approved drawing.')
+    expect(textOf(drawnBy(modelOf('failed'), 'it'))).toContain('Lo può dire solo chi stampa questo ordine')
+    for (const item of designScreen.cases) for (const locale of ['en', 'it'] as const) expect(leftKeys(drawnBy(item.model, locale), ['pages', 'print-start', 'problem']), `${item.id} ${locale}`).toEqual([])
     expect(pagesModel([], 1).read!.lines).toEqual([])
   })
 })

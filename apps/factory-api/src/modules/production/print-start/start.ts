@@ -115,6 +115,9 @@ function refusedPrint(code: string, words: string): never {
 /** createWorkOrderInCommand's `change`: the print has no change record to mark APPLIED (its id is never read). */
 const NO_CHANGE: ChangeWorkOrderSource = { changeId: 'print-and-start', inCommand: async () => {} }
 /** gh-s1-desk (E12): the print went on while the customer's design approval still waited (a note of the print's history row). */
+/** What the order's history names by product when a person goes past it. */
+const ABOUT_THE_DRAWING: ReadonlySet<string> = new Set(['PAGE_BEFORE', 'NO_PAGE', 'DRAWING_NOT_PRINTED', 'DESIGN_NO'])
+
 const DESIGN_WAITS = 'DESIGN_WAITS'
 const DESIGN_WAITS_WORDS = 'The customer had not approved the design yet: printed anyway.'
 const DESIGN_BEFORE = 'DESIGN_BEFORE'
@@ -182,6 +185,8 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
         }
         // What the whole order asks (the yes to its first piece, its certificate): passed here, once; each release passes its own below.
         const asked = await passChecks(tools, refusals.flatMap((problem) => (problem.override ? [{ code: problem.override, words: problem.words, overridable: true }] : [])), body.override)
+        // Which product started without its page, or with an older one: by name, in both languages, for the order's history.
+        const passed = refusals.flatMap(({ override, said }) => (override && said && ABOUT_THE_DRAWING.has(override) && asked.some((check) => check.code === override) ? [{ code: override, said }] : []))
         if (asked.some((check) => check.code === REST_WITHOUT_YES)) keepWithoutYes(tools, at.ask.map(({ piece }) => piece))
         const wordedCodes = answer.overrideCodes.filter((code) => code.startsWith('PRICE_YES_') || code === 'CUSTOMER_ASKS')
         // The material shortage gone past with its reason: the override kit's note on every audit row of the print.
@@ -237,7 +242,7 @@ export async function printAndStart(caller: CommandCaller, orderId: string, body
           recordType: 'SalesOrder',
           recordId: current.id,
           companyId: current.companyId,
-          after: { printId, workOrders, ...(found.divided.length > 0 ? { divided: found.divided } : {}), baskets: made.length, ...(ownWays > 0 ? { ownWays } : {}), materialReason: reason, warnings, teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
+          after: { printId, workOrders, ...(found.divided.length > 0 ? { divided: found.divided } : {}), baskets: made.length, ...(ownWays > 0 ? { ownWays } : {}), materialReason: reason, warnings, ...(passed.length > 0 ? { passed } : {}), teams: Object.fromEntries([...shares].map(([teamId, ids]) => [teamId, ids.length])) },
           ...(reason ? { reason } : {}),
         })
         tools.emit({ type: 'production.order_print_started', subject: current.id, companyId: current.companyId, payload: { salesOrderId: current.id, printId, workOrderIds: workOrders.map((entry) => entry.id), baskets: made.length, partyId: current.partyId } })
