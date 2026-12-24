@@ -2,6 +2,7 @@ import { isApiError, issuePath } from '../../../../lib/api/errors'
 import { overrideWarningsOf } from '../../../../lib/window-shell/override'
 import { refusalOf, words, type Read, type Words } from '../queue/shared/depth'
 import { doorStopsOf } from '../../leaving/door'
+import { inOwn, saidNoOf } from '../../leaving/model'
 import type { DispatchAbilities } from '../pickup/dispatch'
 import type { CarrierDay, CloseOutcome, EndOfDay } from './api'
 
@@ -146,6 +147,12 @@ export function handOverRefusal(error: unknown, locale: string = 'en'): Words {
   // A rule of the country the goods go to: no answer passes it, so the server's own sentence says what is missing.
   const rule = error.issues.find((issue) => issuePath(issue).startsWith('gate/'))?.message
   if (rule) return words('handOver.why.rule', { what: rule })
+  // Held for credit: whether a yes is asked, or who said no and why; on the shipment it is asked again.
+  const no = saidNoOf(error)
+  if (no) return words('handOver.why.asks', { what: inOwn(no, locale) })
+  const credit = error.issues.map(issuePath)
+  if (credit.includes('credit/ASKED')) return words('handOver.why.creditAsked')
+  if (credit.includes('credit')) return words('handOver.why.credit')
   // What the door asks is answered on the shipment itself (../../leaving): here it is said, with where.
   const asks = doorStopsOf(error)
   if (asks) return words('handOver.why.asks', { what: asks.map((stop) => (stop.said ? stop.said[locale === 'it' ? 'it' : 'en'] : stop.words)).join(' ') })

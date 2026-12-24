@@ -84,8 +84,8 @@ const finished = output({
     fileId: id().nullable(),
   }),
   left: z.boolean(),
-  /** It was to leave with this press and waits. CREDIT: the customer is over the limit (`asked`: the yes is asked). LABEL: a box was opened again, its new label comes with this press. */
-  waits: output({ for: z.enum(['CREDIT', 'LABEL']), asked: z.boolean(), words: z.string() }).nullable(),
+  /** It was to leave with this press and waits. CREDIT: the customer is over the limit (`asked`: the yes is asked; `no`: who said no to it and why, and nothing is asked by itself). LABEL: a box was opened again, its new label comes with this press. */
+  waits: output({ for: z.enum(['CREDIT', 'LABEL']), asked: z.boolean(), words: z.string(), no: output({ en: z.string(), it: z.string() }).nullable() }).nullable(),
 })
 
 export const finishContract = defineContract({ params: shipmentParams, body: finishBody, response: { 200: finished } })

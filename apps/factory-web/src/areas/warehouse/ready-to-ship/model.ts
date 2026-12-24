@@ -215,6 +215,8 @@ export interface ShipmentLine {
   readonly trackingLink: string | null
   /** owr-s3-fin2 (ship.js:136-140): a hold in force; the leg to our warehouse (null: none); the days it is expected, arrived, delivered. */
   readonly held: boolean
+  /** On hold for the credit limit alone, by the system: "It left" on its row asks for the yes, or says who said no. */
+  readonly waitsForCredit?: boolean
   readonly leg: 'ON_THE_WAY' | 'AT_OUR_WAREHOUSE' | 'SENT_ON' | null
   /** Its pieces left our warehouse on their own: each arrives by itself. */
   readonly apart?: boolean
@@ -258,6 +260,7 @@ export function shipmentLinesOf(rows: readonly ShipmentRow[]): ShipmentLine[] {
     tracking: [...(row.trackingNumbers ?? []), ...(row.typedTrackingNumbers ?? [])],
     trackingLink: row.trackingLink ?? null,
     held: row.held === true,
+    waitsForCredit: row.waitsForCredit === true,
     leg: row.leg?.state ?? null,
     ...(row.leg?.apart ? { apart: true } : {}),
     newLabelsMissing: row.newLabelsMissing ?? [],
@@ -290,6 +293,8 @@ export function toSendRows(rows: readonly ShipmentLine[]): { readonly started: r
 /** On its way: not what already lies in our warehouse (that has its own tab). */
 export const onTheWayRows = (rows: readonly ShipmentLine[]): ShipmentLine[] => rows.filter((row) => row.leg !== 'AT_OUR_WAREHOUSE')
 
+/** On hold for nothing but the credit limit, and ready otherwise: its own button is there and says where the yes is; the press for many leaves it out. */
+export const asksForCredit = (row: Pick<ShipmentLine, 'status' | 'held' | 'waitsForCredit' | 'paper'>): boolean => row.status === 'PACKED' && row.held && row.waitsForCredit === true && row.paper !== 'MISSING'
 /** A packed row leaves with one press once its paper is there; a held one waits. */
 export const mayLeave = (row: Pick<ShipmentLine, 'status' | 'held' | 'paper'>): boolean => row.status === 'PACKED' && !row.held && row.paper !== 'MISSING'
 

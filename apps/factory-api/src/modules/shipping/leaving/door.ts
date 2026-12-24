@@ -44,6 +44,8 @@ export interface Door {
   readonly labelsBefore?: readonly AskedBox[]
   /** Where the goods go now, when that is not the shipment's own address. */
   readonly to?: unknown
+  /** The rules of the market were asked in this command already (../shipments/leave.ts goodsMayGoInCommand). */
+  readonly marketAsked?: boolean | undefined
   readonly override?: OverrideInput | null | undefined
   readonly overrides?: readonly OrderWarningKind[] | null | undefined
 }
@@ -142,7 +144,7 @@ export async function askAtTheDoor(tools: CommandTools, shipment: ShipmentHeader
     ? [...new Set((await tx.shipmentLine.findMany({ where: { id: { in: door.pieces.map((piece) => piece.shipmentLineId) } }, select: { workOrderSize: { select: { workOrder: { select: { styleId: true } } } } } })).map((line) => line.workOrderSize.workOrder.styleId))]
     : undefined
   // First what nobody passes: a rule of the market the goods go to. Then nobody answers a question for nothing (withGateRecords keeps the refusal).
-  await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
+  if (!door.marketAsked) await shipmentGate(tools, shipment.id, { ...(door.to !== undefined ? { to: door.to } : {}), ...(styleIds ? { styleIds } : {}) })
   // From our own warehouse: what was said at the factory's door holds on.
   const byCustomer = (door.to !== undefined || door.pieces !== undefined) && (await customerPutsLabels(tx, shipment.id))
   const { owed, toLook } = byCustomer ? { owed: 0, toLook: 0 } : await labelsOwedAtDoor(tx, shipment.id, door.pieces)

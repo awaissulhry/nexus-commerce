@@ -201,6 +201,8 @@ export const listShipmentsContract = defineContract({
           transportEvidence: z.enum(TRANSPORT_EVIDENCE_STATUSES),
           /** owr-s3-fin2 (prototype ship.js:136-140 shRow): a hold in force (the red "On hold" flag). */
           held: z.boolean(),
+          /** That hold is the system's own for the credit limit, and no other: "It left" asks for the yes, or says who said no. */
+          waitsForCredit: z.boolean(),
           deliveredAt: instant().nullable(),
           expectedDeliveryAt: instant().nullable(),
           /** owr-s3-fin2: the leg to our warehouse (its name, where it is now, when it arrived, when it was sent on); null: none. */

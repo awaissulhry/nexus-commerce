@@ -6,8 +6,9 @@ import { allCameOut, asksLaw, asksWhy, doorHeld, doorLines, doorStopsOf, EMPTY_D
 import { LABELS_BY_CUSTOMER } from '@nexus/factory-domain/shipping/leaving/door'
 import { cameOf, lastLabelCame, lastNoteCame, newLabelsCame, noteCame } from './labels-came'
 import { versionNow } from './version-now'
+import { CREDIT_ASKED } from '../shipments/api'
 import type { ApiClient } from '../../../lib/api/client'
-import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, stoppedOf, undoArrivalWith, undoWith, whyHeld } from './model'
+import { BACK_STOPS, backLines, byCustomer, doorItems, LEAVING_NS, numbers, oldNotes, saidNoOf, stoppedOf, stoppedWords, undoArrivalWith, undoWith, whyHeld } from './model'
 
 /** "It left" and its way back: what stops it, what is asked, what goes with the second press. Made-up data. */
 
@@ -29,6 +30,23 @@ describe('what stops it', () => {
     expect(stoppedOf(new Error('network'))).toEqual({ kind: 'said', key: 'problem.lost', words: null })
     // Over the credit limit: in the reader's own words, never the server's English ones.
     expect([stoppedOf(refused('conflict', 'Held.', [{ path: 'credit/ASKED' }])), stoppedOf(refused('conflict', 'Held.', [{ path: 'credit' }]))]).toMatchObject([{ key: 'problem.creditAsked', words: null }, { key: 'problem.credit', words: null }])
+  })
+  it('somebody said no to the yes: who and why in the reader’s language, and a word before it is asked again', () => {
+    const no = { en: 'Held for credit. Seed Finance said no: “Two invoices are late.”', it: 'Fermo per il fido. Seed Finance ha detto di no: «Two invoices are late.»' }
+    const error = refused('conflict', 'x', [{ path: 'credit/NO', message: no.en, words: no } as never])
+    expect([saidNoOf(error), saidNoOf(refused('conflict', 'x', [{ path: 'credit/ASKED' }])), saidNoOf(new Error('network'))]).toEqual([no, null, null])
+    const stopped = stoppedOf(error)
+    expect(stopped).toEqual({ kind: 'no', no })
+    expect(['en', 'it'].map((locale) => stoppedWords(stopped, (key) => key, locale))).toEqual([no.en, no.it])
+    // It is no question of the door: an answer typed there would pass nothing.
+    expect(doorStopsOf(error)).toBeNull()
+    expect(stoppedOf(refused('conflict', 'x', [{ path: 'credit/NOBODY' }]))).toMatchObject({ key: 'problem.creditNobody' })
+    const code = readFileSync(new URL('./ask-again.tsx', import.meta.url), 'utf8')
+    const keys = [...[...code.matchAll(/'(again\.[a-zA-Z.]+)'/g)].map((match) => match[1]!), ...CREDIT_ASKED.map((answer) => `again.done.${answer}`)]
+    expect(keys.length).toBeGreaterThan(7)
+    for (const locale of ['en', 'it'] as const) for (const key of keys) expect(Object.keys(CATALOGUE[locale][LEAVING_NS]!).some((known) => known === key || known === `${key}_one`), `${locale} ${key}`).toBe(true)
+    // Every door that shows its question shows this one: the pages mount one window.
+    for (const file of ['./use-door.tsx', './use-leaving.tsx']) expect(readFileSync(new URL(file, import.meta.url), 'utf8')).toContain('askAgain.window')
   })
 })
 
