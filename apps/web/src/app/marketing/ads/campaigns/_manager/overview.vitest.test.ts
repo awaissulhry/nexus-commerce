@@ -1,7 +1,7 @@
 /** The tiles, the days and the money table. Made-up numbers. */
 import { describe, expect, it } from 'vitest'
 import type { AdsPlace, AdsPlacesDay, AdsPlacesSummary } from '@nexus/shared/ads-places'
-import { graphRows, metricsFromOld, metricsOf, moneyTable, splitDays, tilesOf } from './overview'
+import { ageWords, graphRows, metricsFromOld, metricsOf, moneyTable, splitDays, tilesOf } from './overview'
 
 const eur = (n: number) => [{ currency: 'EUR', spendCents: n }]
 const place = (id: string, spend: number, sales: number, over: Partial<AdsPlace> = {}): AdsPlace => {
@@ -93,5 +93,18 @@ describe('where the money goes', () => {
     const d = splitDays(s)
     expect(d.parts.map((p) => p.label)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', '3 more'])
     expect(d.rows[0]).toMatchObject({ spend_P0: 1, spend_rest: 3 })
+  })
+})
+
+describe('how old the numbers are', () => {
+  const place = (name: string, readThrough: string | null, lastReadAt: string | null, hasAds = true) => ({ name, readThrough, lastReadAt, hasAds }), now = new Date(2026, 11, 24, 12)
+  const at = new Date(2026, 11, 24, 7, 41).toISOString()
+  it('one day for every place: one sentence', () => { expect(ageWords([place('Amazon Italy', '2026-12-23', at), place('eBay Italy', '2026-12-23', at)], now)).toBe('The numbers run through 23 Dec. Last read today 07:41.') })
+  it('a late market is named, and does not hide behind the newest one', () => {
+    expect(ageWords([place('Amazon Italy', '2026-12-23', at), place('Amazon Germany', '2026-12-20', at), place('Amazon Spain', null, null)], now)).toBe('The numbers run through 23 Dec; Amazon Germany only through 20 Dec; not read yet: Amazon Spain. Last read today 07:41.')
+  })
+  it('nothing read is said, never shown as a time; a place without ads does not count', () => {
+    expect(ageWords([place('Amazon Italy', null, null)], now)).toBe('No numbers came in yet.')
+    expect(ageWords([place('eBay France', null, null, false)], now)).toBe('')
   })
 })

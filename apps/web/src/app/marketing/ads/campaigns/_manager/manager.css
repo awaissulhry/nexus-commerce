@@ -101,7 +101,7 @@
 }
 .am-chw { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: var(--nds-space-20); min-height: 420px; }
 .am-chw .what { display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--nds-border-subtle); padding-right: var(--nds-space-12); }
-.am-chw .what .am-what { justify-content: flex-start; line-height: 1.4; border-color: transparent; background: transparent; white-space: normal; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-md); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text); text-align: left; }
+.am-chw .what .am-what { justify-content: flex-start; line-height: 1.4; border-color: transparent; background: transparent; white-space: normal; display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-radius: var(--nds-radius-md); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-normal); color: var(--nds-text); text-align: left; }
 .am-chw .what .am-what svg { color: var(--nds-text-3); flex: none; }
 .am-chw .what .am-what:hover { background: var(--nds-surface-hover); }
 .am-chw .what .am-what[aria-selected='true'] { background: var(--nds-primary-soft); color: var(--nds-primary); font-weight: var(--nds-font-weight-semibold); }

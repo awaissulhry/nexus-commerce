@@ -13,7 +13,7 @@ import { currencySymbol } from '../../_shell/adsMarkets'
 import { readNumber } from './format'
 import { isLine, type Row } from './rows'
 
-export interface EditAt { row: Row; field: 'budget' | 'acos' | 'bid'; at: DOMRect; /** Smallest unit for money, percent for a target. */ value: number | null }
+export interface EditAt { row: Row; field: 'budget' | 'acos' | 'bid'; at: DOMRect; el: HTMLElement; /** Smallest unit for money, percent for a target. */ value: number | null }
 const LABEL = { budget: 'Budget a day', acos: 'Target ACoS', bid: 'Bid' }
 
 export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: string | null) => void; onClose: () => void }) {
@@ -25,9 +25,11 @@ export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: s
   useEffect(() => {
     box.current?.querySelector('input')?.select()
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose() }
-    document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', onClose, true); window.addEventListener('resize', onClose)
-    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', onClose, true); window.removeEventListener('resize', onClose) }
-  }, [onClose])
+    // It stands on its cell: when the cell moves away, it closes. The last event of a scroll that is over moves nothing.
+    const moved = () => { const now = at.el.getBoundingClientRect(); if (Math.abs(now.top - at.at.top) > 2 || Math.abs(now.left - at.at.left) > 2) onClose() }
+    document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', moved, true); window.addEventListener('resize', moved)
+    return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', moved, true); window.removeEventListener('resize', moved) }
+  }, [onClose, at])
   const width = percent ? 188 : 148, left = Math.max(8, Math.min(window.innerWidth - width - 8, at.at.right - width))
   const currency = isLine(at.row) && at.row.line.level !== 'products' ? at.row.line.currency : 'EUR'
   return createPortal(

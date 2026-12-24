@@ -32,7 +32,7 @@ import { LEVELS, levelWords } from './levels'
 import { ManagerList } from './ManagerList'
 import { RowMenu, type MenuAt } from './RowMenu'
 import { MoneyMap } from './MoneyMap'
-import { type MetricKey, metricsFromOld, metricsOf, tilesOf, twoLines } from './overview'
+import { ageWords, type MetricKey, metricsFromOld, metricsOf, tilesOf, twoLines } from './overview'
 import { Go, NotRead, Reading } from './parts'
 import { getJson, linesPath, useChoices, useCompare, useLines, usePlacesIn, useSteadyQuery, useSummary, useTabs } from './read'
 import { isLine, lineRow, productRows, totalRows, type Opened, type Row } from './rows'
@@ -188,11 +188,11 @@ export function AdManager() {
     if (l.level === 'portfolios') { if (what === 'cap') open({ kind: 'cap', line: l }); return }
     if (l.level === 'searches') { open({ kind: what === 'keyword' ? 'keyword' : 'block', lines: [l] }); return }
     if (l.level === 'campaigns') {
-      if (what === 'budget' || what === 'acos') { setEdit({ row, field: what, at: rect, value: what === 'budget' ? (drafts[l.key]?.budget ?? l.settings?.budgetCents ?? null) : drafts[l.key]?.acos !== undefined ? drafts[l.key]!.acos! : l.settings?.targetAcosPct ?? null }); return }
+      if (what === 'budget' || what === 'acos') { setEdit({ row, field: what, at: rect, el, value: what === 'budget' ? (drafts[l.key]?.budget ?? l.settings?.budgetCents ?? null) : drafts[l.key]?.acos !== undefined ? drafts[l.key]!.acos! : l.settings?.targetAcosPct ?? null }); return }
       if (what === 'shop') { open({ kind: 'shop', line: l }); return }
       openChange([l], what === 'flip' ? 'onoff' : what); return
     }
-    if (what === 'bid') { const b = l.level === 'groups' ? l.startBid : l.level === 'keywords' ? l.bid : null; setEdit({ row, field: 'bid', at: rect, value: drafts[l.key]?.bid ?? b?.bidCents ?? null }); return }
+    if (what === 'bid') { const b = l.level === 'groups' ? l.startBid : l.level === 'keywords' ? l.bid : null; setEdit({ row, field: 'bid', at: rect, el, value: drafts[l.key]?.bid ?? b?.bidCents ?? null }); return }
     if (what === 'flip') { open({ kind: 'run', to: l.status === 'on' || l.status === 'sleeping' ? 'pause' : 'on', lines: [l] }); return }
     if (what === 'kept') { open({ kind: 'kept', line: l as AdsManagerKeywordLine }); return }
     if (what === 'open' && l.level === 'keywords') open({ kind: 'word', line: l, all: rows.filter(isLine).map((r) => r.line as AdsManagerKeywordLine) })
@@ -342,7 +342,7 @@ export function AdManager() {
           drop={level === 'portfolios' && dock ? { over: (r) => isLine(r) && r.line.level === 'portfolios' && !!r.line.portfolio, onDrop: (r, data) => { const id = data.getData('application/x-nexus-rule'); if (id && isLine(r)) open({ kind: 'where', portfolio: r.line as AdsManagerPortfolioLine, rule: (JSON.parse(id) as { id: string }).id }) } } : undefined}
         />
 
-  const age = answer && Math.max(...answer.places.map((p) => (places?.places.find((x) => x.id === p.id)?.lastReadAt ? Date.parse(places.places.find((x) => x.id === p.id)!.lastReadAt!) : 0)))
+  const age = answer && places ? ageWords(places.places.filter((p) => answer.places.some((x) => x.id === p.id))) : ''
   const shown = <>
     <Stamps channels={where.channels} />
     <div className="am-levels">
@@ -362,7 +362,7 @@ export function AdManager() {
     {level === 'campaigns' && view.set === 'new' && <p className="am-help"><Info size={14} aria-hidden /><span>Amazon counts new buyers only for Sponsored Brands and Display: people who did not buy from you in the last 12 months.</span></p>}
     {level === 'portfolios' ? <div className="am-docked" data-open={dock || undefined}><div className="main">{list}</div><RuleDock open={dock} onOpen={setDock} onPlace={(rule) => open({ kind: 'where', rule })} /></div> : list}
     {answer && <Notes answer={answer} noun={words.many} onHidden={() => set({ filters: { ...view.filters, status: ['archived', 'ended'] } })} />}
-    <p className="am-foot"><Button size="xs" onClick={again}><RefreshCw size={11} aria-hidden /> Read again</Button><span>{age ? `The newest numbers came in ${whenWords(new Date(age).toISOString())}.` : ''} {lines.error && answer ? `The last reading failed: ${lines.error} You see the numbers of ${whenWords(lines.at ? new Date(lines.at).toISOString() : null)}.` : ''} Every currency has its own total: Nexus never changes one money into another.</span></p>
+    <p className="am-foot"><Button size="xs" onClick={again}><RefreshCw size={11} aria-hidden /> Read again</Button><span>{age} {lines.error && answer ? `The last reading failed: ${lines.error} You see the numbers of ${whenWords(lines.at ? new Date(lines.at).toISOString() : null)}.` : ''} Every currency has its own total: Nexus never changes one money into another.</span></p>
     {draftSteps.length > 0 && <EditModeBar message={<><b>{draftSteps.length} {draftSteps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to the shops.</>} count={draftSteps.length} applyLabel={`Review ${draftSteps.length} ${draftSteps.length === 1 ? 'change' : 'changes'}…`} onApply={() => open({ kind: 'review', steps: draftSteps })} onDiscard={() => setDrafts({})} />}
     {edit && <EditHere at={edit} onKeep={(text) => keepDraft(edit.row, edit.field, text)} onClose={() => setEdit(null)} />}
     {menu && <RowMenu key={menu.row.key} at={menu.at} el={menu.el} name={menu.row.name} items={menuItems(menu.row)} onNavigate={(href) => router.push(href)} onClose={() => setMenu(null)} />}

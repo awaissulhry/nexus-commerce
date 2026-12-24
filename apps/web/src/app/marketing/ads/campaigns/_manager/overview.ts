@@ -5,7 +5,7 @@
  */
 import type { AdsPlace, AdsPlacesDay, AdsPlacesSummary, AdsSalesRule } from '@nexus/shared/ads-places'
 import { channelLabel } from '@nexus/shared/channel-label'
-import { DASH, count, dayWords, money, percent } from './format'
+import { DASH, count, dayWords, money, percent, whenWords } from './format'
 
 export const RULE_WORDS: Record<AdsSalesRule, string> = {
   amazon_7_days_after_click: '7 days after a click', ebay_30_days_after_any_click: '30 days after any click', google_account_rules: 'counted by the rules of the Google account', meta_ad_set_rules: 'counted by the rules of each ad set',
@@ -174,4 +174,22 @@ export function splitDays(s: AdsPlacesSummary): { rows: Array<Record<string, str
     parts: [...top.map((p) => ({ key: id(p.key), label: p.label })), ...(many ? [{ key: id('rest'), label: `${rest.length} more` }] : [])],
     rows: s.days.map((d) => ({ day: dayWords(d.date), spend: cost(d.numbers), orders: d.numbers.orders ?? 0, ...Object.fromEntries(top.map((p) => [id(p.key), cost(d.parts[p.key])])), ...(many ? { [id('rest')]: rest.reduce((a, p) => a + cost(d.parts[p.key]), 0) } : {}) })),
   }
+}
+
+// ── how old the numbers are ─────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * "The numbers run through 23 Dec, last read today 07:41." Places that differ are each named: a market that is late must not
+ * hide behind the newest one. Nothing read is said, never shown as a time.
+ */
+export function ageWords(places: readonly Pick<AdsPlace, 'name' | 'hasAds' | 'readThrough' | 'lastReadAt'>[], now = new Date()): string {
+  const mine = places.filter((p) => p.hasAds)
+  if (!mine.length) return ''
+  const by = new Map<string, string[]>()
+  for (const p of mine) { const day = p.readThrough ?? ''; by.set(day, [...(by.get(day) ?? []), p.name]) }
+  const days = [...by.keys()].filter(Boolean).sort().reverse(), none = by.get('') ?? []
+  if (!days.length) return 'No numbers came in yet.'
+  const newest = mine.map((p) => p.lastReadAt).filter((x): x is string => !!x).sort((a, b) => Date.parse(a) - Date.parse(b)).pop()
+  const late = days.slice(1).map((d) => `${list(by.get(d)!)} only through ${dayWords(d)}`)
+  return `The numbers run through ${dayWords(days[0]!)}${late.length ? `; ${late.join('; ')}` : ''}${none.length ? `; not read yet: ${list(none)}` : ''}${newest ? `. Last read ${whenWords(newest, now)}` : ''}.`
 }
