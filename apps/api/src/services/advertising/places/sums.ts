@@ -234,7 +234,6 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     const [map, key] = r.place ? [shopRows, `${r.place}|${r.date}`] : [noMarket, r.date]
     map.set(key, [...(map.get(key) ?? []), r])
   }
-  const before = w.comparison ? daysOf(w.comparison.previousFrom, w.comparison.previousTo) : []
   const counts = (p: PlaceRow, day: string) => facts.shopKnown(p, day) && facts.wasRead(p, day)
 
   // Which places have a shop whose sales are known, in the currency their ads are paid in.
@@ -254,7 +253,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
 
   // Sales no market is known for belong to the sum only when the whole channel is chosen.
   const whole = new Set([...new Set(inShop.map((p) => p.channel))].filter((channel) => every.filter((p) => p.channel === channel).every((p) => inShop.some((q) => q.id === p.id))))
-  const add = (over: readonly string[]) => {
+  const add = (over: readonly string[], counts: (p: PlaceRow, day: string) => boolean) => {
     const byDay = new Map<string, ShopDay>()
     let read = 0
     for (const day of over) {
@@ -280,19 +279,35 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     return { byDay, read, total }
   }
   const cents = (spend: Map<string, bigint>, currency: string) => microsToMinor(spend.get(currency) ?? 0n, currencyExponent(currency))
-  const now = add(days)
-  const then = add(before)
-  const currencies = [...new Set([...now.total.sales.keys(), ...now.total.spend.keys()])]
-  const sums = currencies.map((currency) => {
-    const grossRevenueCents = now.total.sales.get(currency) ?? 0
-    const spendCents = cents(now.total.spend, currency)
-    const previous = then.read ? then.total.sales.get(currency) ?? 0 : null
+  const currenciesOf = (...totals: ShopDay[]) => [...new Set(totals.flatMap((t) => [...t.sales.keys(), ...t.spend.keys()]))]
+  const one = (t: ShopDay, currency: string) => {
+    const grossRevenueCents = t.sales.get(currency) ?? 0
+    const spendCents = cents(t.spend, currency)
+    return { currency, grossRevenueCents, spendCents, tacos: share(spendCents, grossRevenueCents) }
+  }
+  const largest = (a: { currency: string; grossRevenueCents: number }, b: typeof a) => b.grossRevenueCents - a.grossRevenueCents || a.currency.localeCompare(b.currency)
+  const now = add(days, counts)
+  const sums = currenciesOf(now.total).map((currency) => one(now.total, currency)).sort(largest)
+
+  // Against the days before: like the ads, only days known on both sides.
+  const c = w.comparison
+  const compare = c && (() => {
+    const over = daysOf(c.from, c.to)
+    const [is, was] = [
+      add(over, (p, day) => counts(p, day) && counts(p, addDays(day, -c.days))),
+      add(daysOf(c.previousFrom, c.previousTo), (p, day) => counts(p, day) && counts(p, addDays(day, c.days))),
+    ]
     return {
-      currency, grossRevenueCents, spendCents, tacos: share(spendCents, grossRevenueCents),
-      previousGrossRevenueCents: previous,
-      previousTacos: previous == null ? null : share(cents(then.total.spend, currency), previous),
+      read: { days: is.read, of: places.length * over.length },
+      sums: currenciesOf(is.total, was.total).map((currency) => {
+        const [a, b] = [one(is.total, currency), one(was.total, currency)]
+        return {
+          currency, grossRevenueCents: a.grossRevenueCents, previousGrossRevenueCents: b.grossRevenueCents,
+          revenueChangePct: change(a.grossRevenueCents, b.grossRevenueCents), tacos: a.tacos, previousTacos: b.tacos,
+        }
+      }).sort(largest),
     }
-  }).sort((a, b) => b.grossRevenueCents - a.grossRevenueCents || a.currency.localeCompare(b.currency))
+  })()
 
   const lost = new Map<string, AdsPlacesShop['withoutMarket'][number]>()
   const chosen = new Set(places.map((p) => p.channel))
@@ -341,6 +356,7 @@ function shopOf(places: readonly PlaceRow[], every: readonly PlaceRow[], cards: 
     leftOut,
     read: { days: now.read, of: places.length * days.length },
     sums,
+    compare,
     withoutMarket: [...lost.values()].sort((a, b) => b.grossRevenueCents - a.grossRevenueCents),
     profit: { places: profitPlaces.map((p) => p.id), leftOut: profitGaps, sums: profitSums, notTakenOff: ['vat', 'returns'] },
   }

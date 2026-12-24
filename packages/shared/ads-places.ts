@@ -162,8 +162,15 @@ export interface AdsShopSum {
   spendCents: number
   /** Ads cost out of all sales, in percent points; null without sales. */
   tacos: number | null
-  /** The same number of days before (null when no day of them is known). */
-  previousGrossRevenueCents: number | null
+}
+
+/** The shop sales and the share of the ads against the days before, on the days known on both sides. */
+export interface AdsShopChange {
+  currency: string
+  grossRevenueCents: number
+  previousGrossRevenueCents: number
+  revenueChangePct: number | null
+  tacos: number | null
   previousTacos: number | null
 }
 
@@ -189,6 +196,8 @@ export interface AdsPlacesShop {
   /** The counted days, as days × places: the shop sales are known and the ads were read. */
   read: AdsRead
   sums: AdsShopSum[]
+  /** null when the window has no finished day; `sums` is empty when no day is known on both sides. */
+  compare: { read: AdsRead; sums: AdsShopChange[] } | null
   /**
    * Sales of a channel that fit no market (an eBay order whose listing Nexus does not know). They are part of `sums` only
    * when every place of that channel is chosen (`counted`).

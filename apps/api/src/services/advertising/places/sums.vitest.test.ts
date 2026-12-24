@@ -171,9 +171,22 @@ describe('ads cost out of all sales, and profit', () => {
     expect(s.shop.places).toEqual(['amazon-IT', 'ebay-IT'])
     expect(s.shop.leftOut).toEqual([{ place: 'google', why: 'no_own_shop' }])
     // 1200 out of 15,000: all of eBay is chosen, so its sales without a market count.
-    expect(s.shop.sums).toEqual([{ currency: 'EUR', grossRevenueCents: 15_000, spendCents: 1200, tacos: 8, previousGrossRevenueCents: null, previousTacos: null }])
+    expect(s.shop.sums).toEqual([{ currency: 'EUR', grossRevenueCents: 15_000, spendCents: 1200, tacos: 8 }])
     expect(s.shop.withoutMarket).toEqual([{ channel: 'EBAY', currency: 'EUR', grossRevenueCents: 1000, counted: true }])
     expect(s.days[0]!.shop).toEqual([{ currency: 'EUR', grossRevenueCents: 15_000 }])
+  })
+
+  it('the shop against the days before: only days known on both sides', () => {
+    const at = (date: string, cents: number) => ({ channel: 'AMAZON', place: 'amazon-IT', date, currency: 'EUR', grossRevenueCents: cents })
+    const all = { ads: D.map((d) => row(amazonIT, d, 1000)), shop: [at(D[0]!, 5000), at(D[1]!, 5000), at(D[2]!, 10_000), at(D[3]!, 10_000)] }
+    expect(sum([amazonIT], { ...all, shopKnown }).shop.compare).toEqual({
+      read: { days: 2, of: 2 }, sums: [{ currency: 'EUR', grossRevenueCents: 20_000, previousGrossRevenueCents: 10_000, revenueChangePct: 100, tacos: 10, previousTacos: 20 }],
+    })
+    // Nexus knows the sales from the 2nd on: the 3rd stands against nothing, the 4th against the 2nd.
+    expect(sum([amazonIT], { ...all, shopKnown: new Map([['AMAZON', { from: D[1]!, through: D[3]! }]]) }).shop.compare).toEqual({
+      read: { days: 1, of: 2 }, sums: [{ currency: 'EUR', grossRevenueCents: 10_000, previousGrossRevenueCents: 5000, revenueChangePct: 100, tacos: 10, previousTacos: 20 }],
+    })
+    expect(sum([amazonIT], { ...all, shopKnown: new Map([['AMAZON', { from: D[2]!, through: D[3]! }]]) }).shop.compare).toEqual({ read: { days: 0, of: 2 }, sums: [] })
   })
 
   it('sales without a market are not given to one: only a part of eBay chosen, they stay out and are said', () => {

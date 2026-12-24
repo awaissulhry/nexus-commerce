@@ -43,6 +43,7 @@ const summary = (q = '') => get<AdsPlacesSummary>(`/summary?from=${FROM}&to=${TO
 beforeAll(async () => {
   database = await formulaDatabase()
   vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+  vi.stubEnv('NEXUS_AMAZON_ADS_MODE', 'live') // what the page says about writing; nothing here calls Amazon
   await database.db.query(`INSERT INTO "Workspace" (id, name, status, "createdByUserId", "creationKey", "updatedAt") VALUES ($1, $1, 'active', 'test', $1, CURRENT_TIMESTAMP)`, [A])
   await withWorkspace(business(A), async () => {
     const c = database.client as any
@@ -160,6 +161,9 @@ describe('GET /advertising/places', () => {
     vi.stubEnv('NEXUS_MARKETING_WRITES_EBAY', '1')
     expect((await places()).places.find((p) => p.id === 'ebay-IT')).toMatchObject({ access: 'write', whyReadOnly: null })
     vi.stubEnv('NEXUS_MARKETING_WRITES_EBAY', '')
+    vi.stubEnv('NEXUS_AMAZON_ADS_MODE', 'sandbox')
+    expect((await places()).places.find((p) => p.id === 'amazon-IT')).toMatchObject({ access: 'read', whyReadOnly: expect.stringContaining('not sent to Amazon') })
+    vi.stubEnv('NEXUS_AMAZON_ADS_MODE', 'live')
   })
 })
 
@@ -205,7 +209,10 @@ describe('GET /advertising/places/summary', () => {
   it('ads cost out of all sales: Amazon by its market, eBay by the market of the listing', async () => {
     const it = await summary('&at=amazon-IT,ebay-IT')
     // Amazon 150.00; eBay 40.00 + 20.00. The order of the unknown listing is said, not given to Italy.
-    expect(it.shop.sums).toEqual([{ currency: 'EUR', grossRevenueCents: 21_000, spendCents: 1700, tacos: 8.1, previousGrossRevenueCents: 4000, previousTacos: 18.75 }])
+    expect(it.shop.sums).toEqual([{ currency: 'EUR', grossRevenueCents: 21_000, spendCents: 1700, tacos: 8.1 }])
+    // Before, eBay was not read: Amazon stands against itself, 150.00 against 40.00. Its last sale is of the 12th, so the
+    // 20th, more than a week later, is not known.
+    expect(it.shop.compare).toEqual({ read: { days: 9, of: 20 }, sums: [{ currency: 'EUR', grossRevenueCents: 15_000, previousGrossRevenueCents: 4000, revenueChangePct: 275, tacos: 10, previousTacos: 18.75 }] })
     expect(it.shop.withoutMarket).toEqual([{ channel: 'EBAY', currency: 'EUR', grossRevenueCents: 700, counted: false }])
     const ebay = await summary('&channels=ebay')
     expect(ebay.shop.leftOut).toEqual([{ place: 'ebay-UK', why: 'ads_not_read' }])
@@ -247,6 +254,6 @@ describe('money', () => {
   it('with ad spend alone: the ads money, not the sales of the shop and not the profit', async () => {
     const s = await see([FIELDS.financialsAdspendView], () => summary('&at=amazon-IT'))
     expect(s.total.numbers.cost).toEqual([{ currency: 'EUR', spendCents: 1500 }])
-    expect(JSON.stringify(s.shop)).not.toMatch(/grossRevenueCents|previousGrossRevenueCents|profitBeforeAdsCents|profitAfterAdsCents/)
+    expect(JSON.stringify(s.shop)).not.toMatch(/grossRevenueCents|previousGrossRevenueCents|revenueChangePct|profitBeforeAdsCents|profitAfterAdsCents/)
   })
 })

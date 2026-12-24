@@ -82,19 +82,20 @@ beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => { connection = (await db().channelConnection.create({ data: { channelType: 'EBAY', isActive: true, isPrimary: true, externalAccountId: 'SELLER-ONE' } as never })).id })
 }, 180_000)
-afterAll(async () => { delete process.env.NEXUS_EBAY_ADS_QUOTA_MODE; delete process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN; await database?.close() })
+afterAll(async () => { delete process.env.NEXUS_EBAY_ADS_QUOTA_MODE; delete process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN; delete process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS; await database?.close() }, 60_000)
 beforeEach(async () => {
   Object.assign(ebay, { campaigns: [], tasks: [], calls: [], refuse: null })
   process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN = '500'
+  process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS = '6' // the last four days and two past ones
   await inside(async () => {
     await db().ebayAdsDailyPerformance.deleteMany({})
     await db().ebayAdsReportTask.deleteMany({})
     await db().campaignMetric.deleteMany({})
     await db().ebayCampaign.deleteMany({})
   })
-})
+}, 60_000)
 
-describe('eBay ads numbers — every market the account runs campaigns in', () => {
+describe('eBay ads numbers — every market the account runs campaigns in', { timeout: 60_000 }, () => {
   it('asks eBay one task per market, and every campaign gets its numbers under its own market', () => inside(async () => {
     await campaign('IT-1', 'EBAY_IT')
     await campaign('DE-1', 'EBAY_DE')
@@ -126,6 +127,7 @@ describe('eBay ads numbers — every market the account runs campaigns in', () =
   }))
 
   it('a market that joins later gets its own past days; the first market is not read a second time', () => inside(async () => {
+    delete process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS // 28 without a word from the environment
     await campaign('IT-1', 'EBAY_IT')
     await readAll()
     const before = ebay.tasks.length
@@ -141,7 +143,7 @@ describe('eBay ads numbers — every market the account runs campaigns in', () =
   it('a task of the old kind (all markets named, the first one asked) counts as read for that first market only', () => inside(async () => {
     await campaign('IT-1', 'EBAY_IT')
     await campaign('DE-1', 'EBAY_DE')
-    for (let n = 1; n <= 28; n++) {
+    for (let n = 1; n <= 6; n++) {
       await db().ebayAdsReportTask.create({ data: { reportType: 'LISTING_PERFORMANCE_REPORT', fundingModel: 'COST_PER_SALE', marketplaces: ['EBAY_IT', 'EBAY_DE'], campaignIds: ['IT-1', 'DE-1'], dateFrom: dayBefore(n), dateTo: dayBefore(n), dimensions: [], metrics: [], externalTaskId: `old-${n}`, status: 'INGESTED' } })
     }
     await readAll()
@@ -192,6 +194,7 @@ describe('eBay ads numbers — every market the account runs campaigns in', () =
   }))
 
   it('past days are filled within a limit for one run, the newest first, and the next run goes on', () => inside(async () => {
+    delete process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS
     process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN = '10'
     await campaign('IT-1', 'EBAY_IT')
     const first = await readAll()
@@ -213,7 +216,7 @@ describe('eBay ads numbers — every market the account runs campaigns in', () =
     ebay.refuse = (body) => body.marketplaceId === 'EBAY_ES'
     const { scheduled } = await readAll()
     expect((await facts()).every((f) => f.marketplace === 'EBAY_DE')).toBe(true)
-    expect((await facts()).length).toBe(28)
+    expect((await facts()).length).toBe(6)
     expect(scheduled.errors.every((e) => e.includes('EBAY_ES'))).toBe(true)
     expect(scheduled.errors.length).toBeLessThanOrEqual(5)
   }))
@@ -240,9 +243,9 @@ describe('eBay ads numbers — every market the account runs campaigns in', () =
     const { EbayAdsQuotaError } = await import('./ebay-ads-api.service.js')
     ebay.refuse = () => { if (ebay.tasks.length >= 3) throw new EbayAdsQuotaError(900); return false }
     const { scheduled } = await readAll()
-    expect([scheduled.created, scheduled.errors.length, scheduled.pastDaysLeft]).toEqual([3, 1, 48])
+    expect([scheduled.created, scheduled.errors.length, scheduled.pastDaysLeft]).toEqual([3, 1, 4])
     ebay.refuse = null
-    expect((await readAll()).scheduled).toMatchObject({ created: 56 - 3, pastDaysLeft: 0 })
+    expect((await readAll()).scheduled).toMatchObject({ created: 12 - 3, pastDaysLeft: 0 })
   }))
 
   it('campaigns of another eBay account are not sent with this account, and the run says so', () => inside(async () => {

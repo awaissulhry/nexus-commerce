@@ -13,6 +13,7 @@ import { channelLabel } from '@nexus/shared/channel-label'
 import { adsPlaceId, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { excludeAmsDailySql } from '../../ads-core/ams-daily.js'
 import { marketCurrency, marketCurrencyRows, type MarketCurrencyRow } from '../../pim/market-currency.js'
+import { adsMode } from '../ads-api-client.js'
 import { adsMarketCode, adsMarketLists } from '../ads-markets.service.js'
 import { dateOf, dayOf, daysInside, placeRow, quietUntil, type AdsPlaceSource, type PlaceDetail } from './source.js'
 import type { DayFact, PlaceRow } from './sums.js'
@@ -64,6 +65,7 @@ async function details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>> {
     prisma.amazonAdsDailyPerformance.groupBy({ by: ['marketplace'], where: { entityType: 'CAMPAIGN' }, _max: { reportedAt: true, date: true } }),
   ])
   const access = new Map(lists.markets.map((m) => [m.code, m]))
+  const off = adsMode() === 'sandbox' ? 'Changes to Amazon ads are switched off: they are saved in Nexus and not sent to Amazon.' : null
   return new Map(places.map((p) => {
     const m = access.get(p.market!)
     const own = jobs.filter((j) => j.place === p.id)
@@ -71,8 +73,8 @@ async function details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>> {
     const times = [...own.map((j) => j.at), ...rows.map((r) => r._max.reportedAt)].filter((d): d is Date => !!d)
     const days = [...own.map((j) => j.to), ...rows.map((r) => (r._max.date ? dayOf(r._max.date) : ''))].filter(Boolean).sort()
     return [p.id, {
-      access: m?.write ? 'write' as const : 'read' as const,
-      whyReadOnly: m ? m.whyNoWrite : `No Amazon Ads account of ${p.market} is connected, so Nexus changes nothing there.`,
+      access: m?.write && !off ? 'write' as const : 'read' as const,
+      whyReadOnly: m ? m.whyNoWrite ?? off : `No Amazon Ads account of ${p.market} is connected, so Nexus changes nothing there.`,
       lastReadAt: times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null,
       readThrough: days.at(-1) ?? null,
     }]

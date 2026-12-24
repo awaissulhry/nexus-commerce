@@ -12,6 +12,7 @@ import prisma from '../../../db.js'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { adsPlaceId, isAdsMarketCode, type AdsChannelCard } from '@nexus/shared/ads-places'
 import { EBAY_MARKETPLACE_SHORT } from '../../ads-core/ebay-marketplace.js'
+import { listActiveConnections } from '../../connection-resolver.service.js'
 import { checkMarketingWriteGate } from '../../marketing/marketing-write-gate.js'
 import { marketCurrencyRows } from '../../pim/market-currency.js'
 import { currencyOf } from './amazon.js'
@@ -57,7 +58,7 @@ async function details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>> {
   const [tasks, newest, accounts] = await Promise.all([
     takenIn(),
     prisma.ebayAdsDailyPerformance.groupBy({ by: ['marketplace'], where: { entityType: 'CAMPAIGN' }, _max: { reportedAt: true, date: true } }),
-    prisma.channelConnection.count({ where: { channelType: CHANNEL, isActive: true } }),
+    listActiveConnections(CHANNEL),
   ])
   return new Map(places.map((p) => {
     const own = tasks.filter((t) => t.place === p.id)
@@ -66,7 +67,7 @@ async function details(places: PlaceRow[]): Promise<Map<string, PlaceDetail>> {
     const days = [...own.map((t) => t.to), ...rows.map((r) => (r._max.date ? dayOf(r._max.date) : ''))].filter(Boolean).sort()
     // The same gate every eBay ads change goes through, asked with a change that costs nothing.
     const live = checkMarketingWriteGate({ channel: CHANNEL, marketplace: p.market, payloadValueCents: 0 }).mode === 'live'
-    const why = !accounts ? 'No eBay account is connected, so Nexus changes nothing there.' : live ? null : 'Changes to eBay ads are switched off: they are saved in Nexus and not sent to eBay.'
+    const why = !accounts.length ? 'No eBay account is connected, so Nexus changes nothing there.' : live ? null : 'Changes to eBay ads are switched off: they are saved in Nexus and not sent to eBay.'
     return [p.id, {
       access: why ? 'read' as const : 'write' as const, whyReadOnly: why,
       lastReadAt: times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null,
