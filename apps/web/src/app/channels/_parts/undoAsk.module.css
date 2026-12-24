@@ -8,7 +8,7 @@
 .box { display: inline-flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); color: var(--nds-text-muted); }
 @media (max-width: 760px) {
   .note { flex-wrap: nowrap; justify-content: space-between; min-inline-size: 270px; }
-  .note button { flex: none; min-block-size: 44px; }
+  .note > :last-child { flex: none; min-block-size: 44px; }
   .item { grid-template-columns: 32px minmax(0, 1fr); }
   .item > :last-child { grid-column: 2; }
 }

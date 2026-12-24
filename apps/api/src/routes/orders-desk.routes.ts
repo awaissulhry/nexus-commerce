@@ -2,7 +2,7 @@
  * Orders › Needs you, All orders and the one order window. Input, right, status codes; the work is in services/orders/ (no
  * database call here).
  *
- *   GET /api/orders/needs-you?chip=&channel=     every order that waits for somebody, why, and its button
+ *   GET /api/orders/needs-you?chip=&channel=&money=1   every order that waits for somebody, why, and its button
  *   GET /api/orders/all?view=&search=&…           any order: one page and the count of every view (services/orders/all-orders.ts)
  *   GET /api/orders/all/choices                   what the filters offer
  *   GET /api/orders/all/export.csv?…&columns=     the rows of the screen, all pages, as a file (needs orders.export)
@@ -11,6 +11,8 @@
  *   POST /api/orders/:id/change-size              another size is sent: { lineId, toProductId, fromProductId?, way?, reason?, tookOut? }
  *   POST /api/orders/:id/change-size/:changeId/undo   the size before it, until there is a label
  *   POST /api/orders/:id/change-size/look         "Look again": what Shopify did, when its answer was not clear
+ *   POST /api/orders/bulk-tag                     { orderIds, name, on }: one tag on, or off, these orders
+ *   GET, POST /api/orders/views · PATCH, DELETE /api/orders/views/:id   a person's own views of All orders (orders.view)
  *
  * Rights (permissions-manifest.ts): the rules of /api/orders (a change needs orders.edit). What a person may not do comes back as a grey button with its
  * reason; what they may not see (money) is not in the answer.
@@ -23,7 +25,9 @@ import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all
 import { changeSize, lookAtChange, undoChange, type ChangeAnswer } from '../services/orders/change-size/change-size.service.js'
 import { needsYou } from '../services/orders/needs-you.js'
 import { orderHistory } from '../services/orders/order-history.js'
+import { tagOrders } from '../services/orders/order-update.service.js'
 import { orderWindow } from '../services/orders/order-window.js'
+import { viewRoutes } from './saved-view-persistence.routes.js'
 
 /** A read that breaks says so in words; the reason stands in the log. */
 export async function reading<T>(reply: FastifyReply, what: string, work: () => Promise<T>) {
@@ -51,9 +55,10 @@ async function changing(reply: FastifyReply, work: () => Promise<ChangeAnswer>) 
 }
 
 const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
+  viewRoutes(app, '/orders/views', 'orders')
   app.get('/orders/needs-you', async (request, reply) => reading(reply, 'the orders that need you', async () => {
     const q = request.query as Record<string, string | undefined>
-    return needsYou(await viewerOf(request), { chip: q.chip || null, channel: q.channel || null })
+    return needsYou(await viewerOf(request), { chip: q.chip || null, channel: q.channel || null, money: q.money === '1' })
   }))
 
   app.get('/orders/all', async (request, reply) => reading(reply, 'the orders', async () => allOrders(await viewerOf(request), request.query as Record<string, unknown>)))
@@ -71,6 +76,17 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
     const events = await orderHistory(request.params.id, { chats: (await viewerOf(request)).can('messages.view') })
     return events ? { events } : reply.code(404).send(gone)
   }))
+
+  app.post('/orders/bulk-tag', async (request, reply) => {
+    const body = (request.body ?? {}) as { orderIds?: unknown; name?: unknown; on?: unknown }
+    const ids = Array.isArray(body.orderIds) ? body.orderIds.filter((id): id is string => typeof id === 'string').slice(0, 500) : []
+    const name = text(body.name)?.slice(0, 40)
+    if (!ids.length || !name) return reply.code(400).send({ error: 'Say which orders, and the name of the tag.', code: 'BAD_INPUT' })
+    try { return await tagOrders(ids, name, body.on !== false) } catch (error) {
+      logger.error('orders: a tag could not be changed', { error: error instanceof Error ? error.message : String(error) })
+      return reply.code(500).send({ error: 'Nexus could not change the tag. Try again.', code: 'NOT_CHANGED' })
+    }
+  })
 
   app.post<{ Params: { id: string } }>('/orders/:id/change-size', async (request, reply) => {
     const body = (request.body ?? {}) as Record<string, unknown>

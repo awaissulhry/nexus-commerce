@@ -53,7 +53,7 @@ export default function ProfilesClient() {
       {signOutError && <> {signOutError}</>}
     </Banner>}
     {mfaStep === 'set-up' && <Banner tone="warning" title="Set up two-factor authentication"
-      action={<Button variant="primary" asChild><a href="/settings/security">Set up two-factor</a></Button>}>
+      action={<Button variant="primary" asChild><a href="/settings/profile">Set up two-factor</a></Button>}>
       Your login must use two-factor authentication before business profiles open. Set it up in Personal settings; you can continue right after.
     </Banner>}
     {error && !mfaStep && <Banner tone="danger" title="Profiles could not be loaded" action={<Button onClick={() => { void refresh() }}>Retry</Button>}>{error}</Banner>}
@@ -66,7 +66,7 @@ export default function ProfilesClient() {
         <div className="business-profile-actions">
           {showArchived ? <Button onClick={() => setChangingStatus(profile)}>Restore profile</Button> : <>
           <Button variant="primary" asChild><a href={profileEntryHref(profile.id, search.get('next'))}>Open profile</a></Button>
-          {(profile.isOwner || profile.canConnectAccounts) && <Button asChild><a href={`/w/${profile.id}/settings/channels`}>Connected accounts</a></Button>}
+          {(profile.isOwner || profile.canConnectAccounts) && <Button asChild><a href={`/w/${profile.id}/channels`}>Connected accounts</a></Button>}
           {profile.isOwner && <Button asChild><a href={`/w/${profile.id}/settings/sharing`}>Shared products</a></Button>}
           {profile.isOwner && <><Button variant="quiet" onClick={() => setRenaming(profile)}>Rename</Button><Button variant="quiet" onClick={() => setChangingStatus(profile)}>Archive</Button></>}
           </>}
@@ -140,7 +140,7 @@ function CreateProfile({ onClose }: { onClose: () => void }) {
       const response = await fetch(`${getBackendUrl()}/api/workspaces`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, country, currency, timezone, creationKey: key.current }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error ?? 'The business profile could not be created.')
-      window.location.assign(`/w/${encodeURIComponent(data.workspace.id)}/settings/channels`)
+      window.location.assign(`/w/${encodeURIComponent(data.workspace.id)}/channels`)
     } catch (err) { setError(err instanceof Error ? err.message : 'The business profile could not be created.'); setBusy(false); inFlight.current = false }
   }
   return <Modal open onClose={() => { if (!busy) onClose() }} title="Create business profile" subtitle="Start with a separate catalog, settings, and connected accounts." size="md" footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Creating…' : 'Create profile'}</Button></>}>

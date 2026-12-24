@@ -5,7 +5,7 @@
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-8) var(--nds-space-16); }
 .savedLabel { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
 .grow { flex: 1; }
-.liveDot { display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: var(--nds-space-5); border-radius: 50%; background: var(--nds-viz-good); }
+.liveDot { display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: var(--nds-space-5); border-radius: var(--nds-radius-full); background: var(--nds-viz-good); }
 .search { inline-size: 236px; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1; min-block-size: 0; border-block-start: 1px solid var(--nds-border); }
 .work[data-open] { grid-template-columns: minmax(0, 1fr) 356px; }

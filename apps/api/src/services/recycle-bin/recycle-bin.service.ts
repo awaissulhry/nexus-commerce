@@ -127,6 +127,23 @@ export async function planBinPurgeOf(kind: BinKind, ids: string[]): Promise<BinP
 
 export const ENTITY_TYPE: Record<Exclude<BinKind, 'product'>, string> = { order: 'Order', inboundShipment: 'InboundShipment', shipment: 'Shipment', purchaseOrder: 'PurchaseOrder' }
 
+/**
+ * The look before "Delete for good". A family stands in the list as one row with its deleted sizes in it: they go with it, and
+ * they stay when the family stays (its reason is the answer). A size that is not deleted holds the family back.
+ */
+export async function lookPurge(kind: BinKind, ids: string[]): Promise<BinPurgePlan> {
+  if (kind !== 'product') return planBinPurgeOf(kind, ids)
+  const sizes = (await prisma.product.findMany({ where: { parentId: { in: ids }, deletedAt: { not: null } }, select: { id: true, parentId: true } })).filter((s) => !ids.includes(s.id))
+  const plan = await planBinPurgeOf(kind, [...ids, ...sizes.map((s) => s.id)])
+  const familyOf = new Map(sizes.map((s) => [s.id, s.parentId!]))
+  // One size that has to stay keeps its family, so also the other sizes of it.
+  const held = new Set([...plan.stays.map((s) => familyOf.get(s.id) ?? s.id)])
+  const goes = plan.goes.filter((g) => !held.has(familyOf.get(g.id) ?? g.id))
+  const named = new Map(plan.stays.map((s) => [familyOf.get(s.id) ?? s.id, s] as const).reverse())
+  const stays = ids.filter((id) => held.has(id)).map((id) => ({ ...(plan.stays.find((s) => s.id === id) ?? named.get(id)!), id }))
+  return { ...plan, goes, stays }
+}
+
 /** Delete the named rows for good. Each is checked again; one history row each, in the same transaction. */
 export async function purgeBin(kind: BinKind, ids: string[], actor: string | null): Promise<BinPurgeResult> {
   const wanted = [...new Set(ids)]

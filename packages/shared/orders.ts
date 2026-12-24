@@ -6,9 +6,9 @@ import type { Need, NeedKind, OrderState } from './order-needs.js'
 import type { SizeStockView, Tone } from './messages.js'
 
 /** `sku` and `size` = what is SENT. `orderedSku` = what the buyer ordered, only when we send another size; null = as ordered. */
-export interface OrderLine { id: string; sku: string; orderedSku: string | null; productId: string | null; name: string; size: string | null; colour: string | null; quantity: number; image: string | null }
+export interface OrderLine { id: string; sku: string; orderedSku: string | null; productId: string | null; name: string; size: string | null; colour: string | null; quantity: number; image: string | null; /** What this line cost the buyer, in the order's currency; null = the channel did not say. */ amount: number | null }
 export interface ShipByView { at: string; /** "today 17:00", "2 days late". */ words: string; tone: Tone }
-/** One order in a list. Money of the shop (cost, profit) is never here: `MoneyRow` holds it, for those who may see it. */
+/** One order in a list. Money of the shop (cost, profit) stands in `money` only when it was asked for and this person may see it. */
 export interface OrderRow {
   id: string
   number: string
@@ -18,7 +18,10 @@ export interface OrderRow {
   market: string | null
   /** Where the parcel goes. */
   country: string | null
+  city: string | null
   buyer: string | null
+  /** All orders of this buyer that Nexus knows, this one too; null = nobody can know (Amazon). */
+  buyerOrders: number | null
   /** Bought at; null = the channel did not say. */
   boughtAt: string | null
   shipBy: ShipByView | null
@@ -36,6 +39,8 @@ export interface OrderRow {
   need: Need | null
   /** Its other reasons, for the small "+2". */
   also: NeedKind[]
+  /** Only when it was asked for and this person may see money; null = not known (no price yet, cancelled). */
+  money?: OrderMoney | null
 }
 
 export interface TopBar {
@@ -104,8 +109,6 @@ export interface AllOrdersRow extends OrderRow {
   deliveredAt: string | null
   /** Its page on the channel. */
   link: { words: string; url: string } | null
-  /** Only when it was asked for and this person may see money; null = not known (no price yet, cancelled). */
-  money?: OrderMoney | null
 }
 export interface AllOrdersView {
   readAt: string

@@ -6,6 +6,7 @@
  */
 import { byUrgency, momentWords, needsOf, NEED_CHIPS, ORDER_STATE_WORDS, orderStateOf, VERB_RIGHT, type Need, type Verb } from '@nexus/shared/order-needs'
 import { durationWords } from '@nexus/shared/message-clock'
+import { lineTotalOf } from '@nexus/shared/order-lines'
 import type { NeedsYouView, OrderLine, OrderRow, ShipByView, TopBar } from '@nexus/shared/orders'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -22,7 +23,8 @@ import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf, type LineProduct } from '../supply/inbound-line-product.js'
 import { CHANGE_SIZE_OFF, changeSizeIsOn } from './change-size/changes.js'
 import { amazonShipsOrder, hasLeftOrder, readFacts, shortBuyer, type FactOrderRow, type FactsAnswer, type OrderFact } from './order-facts.js'
-import { shipToCountryOf } from './ship-to.js'
+import { ordersMoney } from './order-money.js'
+import { shipToCountryOf, shipToOf } from './ship-to.js'
 
 export const ROWS_MAX = 200
 /** Lines a row carries: the page shows two and "+3". */
@@ -53,7 +55,7 @@ export function shipByView(order: Pick<FactOrderRow, 'shipByDate' | 'status'>, l
 export function linesOfOrder(items: FactOrderRow['items'], photos: Map<string, LineProduct>): OrderLine[] {
   return items.map((item) => ({
     id: item.id, sku: item.sku, orderedSku: item.orderedSku, productId: item.productId, name: item.product?.parent?.name ?? item.product?.name ?? item.sku, size: item.product ? sizeOfVariant(item.product) : null, colour: item.product ? colourOfVariant(item.product) : null,
-    quantity: item.quantity, image: productOf(photos, item.productId).thumbnailUrl,
+    quantity: item.quantity, image: productOf(photos, item.productId).thumbnailUrl, amount: item.price == null ? null : lineTotalOf({ price: Number(item.price), quantity: item.quantity }),
   }))
 }
 
@@ -61,8 +63,10 @@ export function linesOfOrder(items: FactOrderRow['items'], photos: Map<string, L
 export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], photos: Map<string, LineProduct>, ctx: { now: Date; timeZone: string; viewer: Viewer }): OrderRow {
   const state = orderStateOf(facts)
   const country = shipToCountryOf(order)
+  // Amazon hides who its buyers are: two of its orders are never "the same buyer".
+  const buyer = order.channel === 'AMAZON' ? null : order.customer?.joinedInto ?? order.customer
   return {
-    id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelLabel(order.channel), market: marketOf(order.marketplace), country, buyer: shortBuyer(order.customerName), boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
+    id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelLabel(order.channel), market: marketOf(order.marketplace), country, city: shipToOf(order).city, buyer: shortBuyer(order.customerName), buyerOrders: buyer ? Math.max(1, buyer.totalOrders) : null, boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
     shipBy: shipByView(order, hasLeftOrder(order) || amazonShipsOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US',
     lines: linesOfOrder(order.items.slice(0, ROW_LINES), photos), moreLines: Math.max(0, order.items.length - ROW_LINES), pieces: order.items.reduce((n, i) => n + i.quantity, 0),
     total: { amount: Number(order.totalPrice), currency: order.currencyCode ?? 'EUR' }, tags: order.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, colour: tag.color })),
@@ -84,8 +88,8 @@ export async function needsYouCount(now = new Date()): Promise<number> {
   return [...read.facts.values()].filter(({ facts }) => needsOf(facts, now, read.timeZone)[0]?.turn === 'YOU').length
 }
 
-/** `chip` = one chip's reasons only; the counts stay those of the whole page. */
-export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null } = {}, now = new Date()): Promise<NeedsYouView> {
+/** `chip` = one chip's reasons only; the counts stay those of the whole page. `money` = the profit of each row, for a person who may see it. */
+export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null; money?: boolean } = {}, now = new Date()): Promise<NeedsYouView> {
   const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
   // All open orders, whatever the channel: they share one stock, and the bar above the list is the whole shop's.
   const read = await readFacts(OPEN_OURS, { now, chats: viewer.can('messages.view') })
@@ -94,11 +98,13 @@ export async function needsYou(viewer: Viewer, query: { chip?: string | null; ch
   const mine = all.filter((row) => row.needs[0].turn === 'YOU')
   const shown = query.chip ? all.filter((row) => row.needs[0].chip === query.chip) : all
   const page = shown.slice(0, ROWS_MAX)
-  const [photos, top] = await Promise.all([lineProducts(page.flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now)])
+  const [photos, top, money] = await Promise.all([
+    lineProducts(page.flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now), query.money && viewer.seesMoney ? ordersMoney(page.map(({ fact }) => fact.order.id), now) : null,
+  ])
   return {
     readAt: now.toISOString(), count: mine.length, others: all.length - mine.length,
     chips: NEED_CHIPS.map((chip) => ({ id: chip.id, label: chip.label, count: all.filter((row) => row.needs[0].chip === chip.id).length })).filter((chip) => chip.count > 0),
-    rows: page.map(({ fact, needs }) => orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer })), more: shown.length - page.length, top, notRead: read.notRead,
+    rows: page.map(({ fact, needs }) => ({ ...orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer }), ...(money ? { money: money.get(fact.order.id) ?? null } : {}) })), more: shown.length - page.length, top, notRead: read.notRead,
   }
 }
 

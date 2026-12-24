@@ -9,7 +9,18 @@
  *   - An answer to the commit that nobody can read is NOT_SURE. The order itself is read then, and it is never sent twice.
  *
  * It sends nothing to the buyer (notifyCustomer: false): our own message does that. The caller holds the switch and the claim
- * (orders/change-size/). Never run against a real shop yet.
+ * (orders/change-size/).
+ *
+ * NEVER RUN AGAINST A REAL SHOP YET. Read in Shopify's own docs (shopify.dev, December 2026): the four calls and their order,
+ * `allowDuplicates`, `restock`, `notifyCustomer`, `staffNote`, quantity 0 takes a line out, `totalPriceSet` and `lineItems` of a
+ * CalculatedOrder, `LineItem.currentQuantity`, the right `write_order_edits`. NOT confirmed there, so look at these first in a
+ * test shop:
+ *   1. a CalculatedLineItem has the same number at the end of its id as the order's own line (BEGIN finds the line by it; no
+ *      match = refused, nothing changed);
+ *   2. the answer of `orderEditCommit` carries `order.lineItems` with the new line already in it (without it: NOT_SURE, and
+ *      `lookAtSize` reads the order);
+ *   3. a commit that answers with an error did not change the order. Sellers report that it sometimes did: so the order is
+ *      read before anybody says "refused".
  */
 import { GatewayRefusal } from '../gateway/gateway.js'
 import { resolveConnection } from '../connection-resolver.service.js'
@@ -106,7 +117,12 @@ export async function editSize(edit: SizeEdit): Promise<SizeEditAnswer> {
   }
   try {
     const done = (await graphql(COMMIT, { id: session, note: edit.note.slice(0, 250) })).orderEditCommit
-    if (!done?.order) return done?.userErrors?.length ? refused(`Shopify refused the change: ${said(done.userErrors)}`) : { state: 'NOT_SURE', words: NOT_SURE_WORDS }
+    if (!done?.order || done.userErrors?.length) {
+      if (!done?.userErrors?.length) return { state: 'NOT_SURE', words: NOT_SURE_WORDS }
+      // An error here does not prove that nothing changed: the order itself says it.
+      const now = await lookAtSize({ ...edit, knownRefs: [...before] })
+      return now.state === 'REFUSED' ? refused(`Shopify refused the change: ${said(done.userErrors)}`) : now
+    }
     const lineRef = newLine(done.order.lineItems.nodes, edit, before)
     return lineRef ? { state: 'DONE', lineRef } : { state: 'NOT_SURE', words: NOT_SURE_WORDS }
   } catch (error) {

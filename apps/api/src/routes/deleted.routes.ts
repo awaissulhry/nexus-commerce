@@ -12,7 +12,7 @@ import { sessionActor } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
 import { csv } from '../services/pricing/prices/prices-file.js'
 import { listDeleted } from '../services/recycle-bin/deleted-list.service.js'
-import { BIN_PURGE_MAX, isBinKind, planBinPurgeOf, purgeBin, type BinKind } from '../services/recycle-bin/recycle-bin.service.js'
+import { BIN_PURGE_MAX, isBinKind, lookPurge, purgeBin, type BinKind } from '../services/recycle-bin/recycle-bin.service.js'
 
 /** The word a person types before anything goes for good. */
 export const TYPED_YES = 'DELETE'
@@ -46,7 +46,7 @@ const deletedRoutes: FastifyPluginAsync = async (app) => {
     const count = [...byKind.values()].reduce((n, ids) => n + ids.length, 0)
     if (count === 0) return reply.code(400).send({ error: 'Name what to delete for good.' })
     if (count > BIN_PURGE_MAX) return reply.code(400).send({ error: `At most ${BIN_PURGE_MAX} at a time.` })
-    if (look === true) return { plans: await Promise.all([...byKind].map(([kind, ids]) => planBinPurgeOf(kind, ids))) }
+    if (look === true) return { plans: await Promise.all([...byKind].map(([kind, ids]) => lookPurge(kind, ids))) }
     if (typed !== TYPED_YES) return reply.code(400).send({ error: `Type ${TYPED_YES} to delete for good.` })
     const results = []
     // One kind after the other: a parcel goes before its order is asked, and each answer names what stayed.

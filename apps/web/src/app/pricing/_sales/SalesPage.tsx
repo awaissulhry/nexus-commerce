@@ -4,7 +4,7 @@
  * Pricing › Sales and offers: one list of everything that makes a price lower for some days, on every channel, with its end. The
  * line on top says how each channel does it. The button of a row does the next step; the name opens the sale with all it holds.
  */
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { BadgePercent, Search } from 'lucide-react'
 import {
@@ -36,6 +36,8 @@ import s from './sales.module.css'
 type Head = { id: string; head: (typeof WHENS)[number]; count: number }
 type Row = SaleRow | Head
 const isHead = (r: Row): r is Head => 'head' in r
+const ROW_ID = (p: { data: Row }) => p.data.id
+const IS_HEAD = (p: { rowNode: { data?: Row } }) => !!p.rowNode.data && isHead(p.rowNode.data)
 export type Window = { what: 'new'; first?: OfferKind } | { what: 'sale'; start: SaleStart } | { what: 'more'; row: SaleRow } | { what: 'planned'; row: SaleRow } | null
 const KEYS = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'n', label: 'New sale' }, { keyLabel: 'Enter', label: 'Open the sale' }, { keyLabel: 'e', label: 'End now' }]
 const Verbs = createContext<{ run: (r: SaleRow, verb: SaleVerb) => void; open: (r: SaleRow) => void; held: string | null }>({ run: () => {}, open: () => {}, held: null })
@@ -171,6 +173,8 @@ export function SalesPage() {
   })
   const bind = useRef(views.bind)
   bind.current = views.bind
+  const onReady = useCallback((e: { api: GridApi<Row> }) => { grid.current = e.api; bind.current(e.api) }, [])
+  const rowHeight = useCallback((p: { data: Row | undefined }) => (p.data && isHead(p.data) ? 28 : density === 'compact' ? 46 : density === 'cozy' ? 52 : 60), [density])
   const columns = useMemo(() => COLUMNS.filter((c) => c.colId === 'end' || visible.includes(c.colId!)), [visible])
   const exportFile = () => {
     const head = ['Name', 'Kind', 'Products', 'Sizes', 'How much', 'Where', 'First day', 'Last day', 'Sold', 'Sold before', 'Lowest margin %', 'State', 'Words']
@@ -253,10 +257,10 @@ export function SalesPage() {
                   </GridToolbar>
                 )}
                 footer={<GridSheetFooter count={<span>{data ? `${found.length} of ${all.length} · “End now” ends it on the channel too` : 'Reading the sales…'}{data?.channels.some((c) => c.channel === 'EBAY') && <span className={s.later}>eBay {LATER.join(' and ')} <Pill tone="neutral" size="sm">Not in use yet</Pill></span>}</span>} hints={KEYS} />}>
-                <NexusGrid<Row> fill rowData={rows} columnDefs={columns} getRowId={(p) => p.data.id} loading={!data && !read.error && !read.noRight} emptyState={nothing}
-                  getRowHeight={(p) => (p.data && isHead(p.data) ? 28 : density === 'compact' ? 46 : density === 'cozy' ? 52 : 60)}
-                  isFullWidthRow={(p) => !!p.rowNode.data && isHead(p.rowNode.data)} fullWidthCellRenderer={HeadRow}
-                  initialState={views.initialState ?? undefined} onGridReady={(e) => { grid.current = e.api; bind.current(e.api) }} />
+                <NexusGrid<Row> fill rowData={rows} columnDefs={columns} getRowId={ROW_ID} loading={!data && !read.error && !read.noRight} emptyState={nothing}
+                  getRowHeight={rowHeight}
+                  isFullWidthRow={IS_HEAD} fullWidthCellRenderer={HeadRow}
+                  initialState={views.initialState ?? undefined} onGridReady={onReady} />
               </GridCard>
             </div>
           </div>

@@ -3,6 +3,7 @@
  * READ ONLY. A reader that fails takes only its own kinds with it (`calendar.ts`).
  */
 import prisma from '../../db.js'
+import { listBudgetSchedules } from '../advertising/ads-budget-schedule.service.js'
 import { allOrders } from '../buying/order-list.js'
 import { addDays, dayOf, startOf } from '../numbers/period.js'
 import { listRetailEvents, listUpcomingEvents } from '../replenishment/retail-events.service.js'
@@ -129,11 +130,12 @@ async function tax(ask: Ask): Promise<Entry[]> {
 /** What the ads pages planned. Read only: they are changed there. Many campaigns on one day are one line. */
 async function ads(ask: Ask): Promise<Entry[]> {
   const at = moments(ask)
-  const [plans, amazon, ebay] = await Promise.all([
-    prisma.budgetSchedule.findMany({ where: { enabled: true, startDate: { not: null, lt: at.lt }, OR: [{ endDate: null }, { endDate: { gte: at.gte } }] }, select: { id: true, name: true, startDate: true, endDate: true, campaigns: true }, take: 200 }),
+  const [schedules, amazon, ebay] = await Promise.all([
+    listBudgetSchedules(), // the ads area's own list: its table is read there only
     prisma.campaign.findMany({ where: { status: { not: 'ARCHIVED' }, OR: [{ startDate: at }, { endDate: at }] }, select: { id: true, name: true, startDate: true, endDate: true }, take: 2000 }),
     prisma.ebayCampaign.findMany({ where: { OR: [{ startDate: at }, { endDate: at }] }, select: { id: true, name: true, startDate: true, endDate: true }, take: 2000 }),
   ])
+  const plans = schedules.filter((p) => p.enabled && p.startDate && p.startDate < at.lt && (!p.endDate || p.endDate >= at.gte))
   const days = new Map<string, string[]>()
   for (const c of [...amazon, ...ebay]) for (const [what, when] of [['starts', c.startDate], ['ends', c.endDate]] as const) if (when && when >= at.gte && when < at.lt) { const key = `${dayOf(when, ask.timeZone)}|${what}`; days.set(key, [...(days.get(key) ?? []), c.name]) }
   const owner = { label: 'Open Ads', href: '/marketing/ads' }, lock = 'Change it in Ads'

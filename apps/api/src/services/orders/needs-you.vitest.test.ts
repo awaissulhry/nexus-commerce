@@ -19,6 +19,7 @@ import { setManualReviewState } from '../customers/customer-update.service.js'
 import { shipQueueTab, shipQueueToShipCount } from '../fulfillment/shipment-read.service.js'
 import { snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
 import { needsYou, needsYouCount } from './needs-you.js'
+import { tagOrders } from './order-update.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -147,5 +148,26 @@ describe('Needs you', () => {
     expect(answer.statusCode).toBe(200)
     expect(answer.json().rows.map((r: { number: string }) => r.number)).toEqual(['LATE-1', 'SHORT-1', 'NOLINK-1'])
     await app.close()
+  })
+  it('🔴 the place, the price of a line and the buyer\'s own orders stand on the row; the profit only when it is asked for by a person who may see it', async () => {
+    await inside(() => db().customer.update({ where: { id: 'c-risk' }, data: { totalOrders: 4 } }))
+    const plain = (await read()).rows, money = (await read({ money: true })).rows, blind = (await read({ money: true }, { ...owner, seesMoney: false })).rows
+    const of = (rows: typeof plain, number: string) => rows.find((r) => r.number === number)!
+    expect(of(plain, 'RISK-1')).toMatchObject({ city: 'Torino', buyerOrders: 4, lines: [{ amount: 100 }] })
+    expect(of(plain, 'CANCEL-2').buyerOrders, 'Amazon hides its buyers').toBeNull()
+    expect([of(plain, 'RISK-1'), of(blind, 'RISK-1')].map((r) => 'money' in r)).toEqual([false, false])
+    expect(of(money, 'RISK-1').money).toMatchObject({ profit: null, why: [expect.stringContaining('cost')] })
+  })
+  it('one tag on many orders, and off again exactly where it was put on', async () => {
+    const id = async (number: string) => (await inside<any>(() => db().order.findFirstOrThrow({ where: { channelOrderId: number } }))).id as string
+    const [a, b] = [await id('OK-1'), await id('SHORT-1')]
+    const first = await inside(() => tagOrders([a], 'Gift', true))
+    expect(first).toMatchObject({ tag: { name: 'Gift' }, orders: [a] })
+    const both = await inside(() => tagOrders([a, b], 'gift', true))
+    expect(both.orders, 'the one that had it already did not change').toEqual([b])
+    expect((await read()).rows.find((r) => r.number === 'SHORT-1')!.tags.map((t) => t.name)).toEqual(['Gift'])
+    expect((await inside(() => tagOrders(both.orders, 'Gift', false))).orders).toEqual([b])
+    expect(await inside<any>(() => db().orderTag.findMany({ select: { orderId: true } }))).toEqual([{ orderId: a }])
+    expect(await inside(() => tagOrders([a], 'Nobody made this', false))).toEqual({ tag: null, orders: [] })
   })
 })

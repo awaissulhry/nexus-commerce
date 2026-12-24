@@ -213,4 +213,17 @@ describe('Deleted', () => {
     expect((await call('POST', '/deleted/for-good', { items, typed: 'DELETE' })).body.purged).toBe(1)
     expect(await scoped(() => Promise.all([prisma.product.count({ where: { id: gone } }), prisma.order.count({ where: { id: order } })]))).toEqual([0, 1])
   })
+
+  it('a deleted family goes for good with its deleted sizes, and stays whole while one size is alive', async () => {
+    const at = new Date()
+    const make = (sku: string, over: Record<string, unknown>) => scoped(() => prisma.product.create({ data: { sku, name: `Suit ${sku}`, basePrice: 10, deletedAt: at, ...over } as never })).then((x: any) => x.id as string)
+    const family = await make('FAM', { isParent: true }), small = await make('FAM-S', { parentId: family }), large = await make('FAM-L', { parentId: family, deletedAt: null })
+    const items = [{ kind: 'product', id: family }]
+    const look = async () => (await call('POST', '/deleted/for-good', { items, look: true })).body.plans[0]
+    expect(await look()).toMatchObject({ goes: [], stays: [{ id: family }] })
+    await scoped(() => prisma.product.update({ where: { id: large }, data: { deletedAt: at } }))
+    const plan = await look()
+    expect([plan.goes.map((g: any) => g.id).sort(), plan.stays]).toEqual([[family, small, large].sort(), []])
+    expect((await call('POST', '/deleted/for-good', { items: plan.goes.map((g: any) => ({ kind: 'product', id: g.id })), typed: 'DELETE' })).body.purged).toBe(3)
+  })
 })

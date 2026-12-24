@@ -251,7 +251,7 @@ export function AmazonFbaScreen() {
       <span className={s.readWords}><b>{words.head}</b>{words.tail}</span>
       {(read === 'noAccount' || !phone) && (
         <span className={s.readEnd}>
-          {read === 'noAccount' && <Link href="/settings/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
+          {read === 'noAccount' && <Link href="/channels" className={`${s.textLink} ${phone ? s.touchLink : ''}`}>Open Settings › Channels</Link>}
           {!phone && <Button size="sm" heldReason={READ_AGAIN_HELD}><RefreshCw size={13} aria-hidden /> Read again now</Button>}
         </span>
       )}

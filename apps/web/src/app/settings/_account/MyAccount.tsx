@@ -14,6 +14,7 @@ import { failureWords, send, url, useRead } from '../../channels/_lib/api'
 import { agoWords } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
 import { saveProfile, saveQuietHours } from '../profile/actions'
+import { pickFile } from '../_lib/pickFile'
 import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
 import { useSettingsForm } from '../_shell/SettingsSaveBar'
 import type { Me } from './loadMyAccount'
@@ -67,8 +68,8 @@ export function MyAccount({ me }: { me: Me | null }) {
 }
 
 function Photo({ me, name, onSaved, onFailed }: { me: Me; name: string; onSaved: (url: string) => void; onFailed: (words: string) => void }) {
-  const file = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false)
-  const upload = async (f: File | undefined) => {
+  const [busy, setBusy] = useState(false)
+  const upload = async (f: File | null) => {
     if (!f) return
     const body = new FormData(); body.append('file', f)
     setBusy(true)
@@ -80,8 +81,7 @@ function Photo({ me, name, onSaved, onFailed }: { me: Me; name: string; onSaved:
   return (
     <div className={c.photo} id="set-photo">
       <span className={c.face} aria-hidden>{me.photo ? <img src={me.photo} alt="" /> : (name.trim()[0] ?? me.email[0] ?? '?').toUpperCase()}</span>
-      <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = '' }} />
-      <Button size="sm" heldReason={busy ? 'The photo is on its way…' : null} onClick={() => file.current?.click()}><Upload size={13} aria-hidden /> {me.photo ? 'Another photo' : 'Add a photo'}</Button>
+      <Button size="sm" heldReason={busy ? 'The photo is on its way…' : null} onClick={() => void pickFile('image/png,image/jpeg,image/webp').then(upload)}><Upload size={13} aria-hidden /> {me.photo ? 'Another photo' : 'Add a photo'}</Button>
       {me.photo && <Button size="sm" variant="quiet" onClick={() => onSaved('')}>Take away</Button>}
     </div>
   )

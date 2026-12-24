@@ -55,7 +55,7 @@ vi.mock('../db.js', () => ({ default: {
   get $transaction() { return transaction },
 } }))
 
-import routes from './saved-view-persistence.routes.js'
+import routes, { viewRoutes } from './saved-view-persistence.routes.js'
 
 const NAMED = 'product-edit:views:AMAZON'
 const WORKING = 'product-edit:layout:AMAZON:IT'
@@ -76,6 +76,7 @@ beforeAll(async () => {
     if (id) (request as { authUser?: { id: string } }).authUser = { id }
   })
   await app.register(routes)
+  viewRoutes(app, '/orders/views', 'orders')
   await app.ready()
 })
 afterAll(async () => { await app.close(); vi.unstubAllEnvs() })
@@ -439,5 +440,30 @@ describe('rule views (SHEET-VIEWS step 5)', () => {
     // A schema-2 (columns only) view is checked the same way.
     expect((await send('POST', '/saved-views', { surface: NAMED, name: 'Bad v2', filters: { v: 2, kind: 'columns', columns: ['brand'], rules: [{ kind: 'nope' }] } })).statusCode).toBe(400)
     expect(db.rows).toEqual([])
+  })
+})
+
+describe('the views of one list, under its own right (/orders/views)', () => {
+  const filters = { view: 'to_ship', channel: 'EBAY' }
+  it('keeps a view for the person who saved it: nobody else sees it, changes it or takes it away', async () => {
+    const made = await send('POST', '/orders/views', { name: 'eBay to ship', surface: 'products', filters })
+    expect([made.statusCode, made.json().userId, made.json().surface]).toEqual([200, 'alice', 'orders'])
+    expect((await send('GET', '/orders/views')).json().items.map((v: Row) => v.name)).toEqual(['eBay to ship'])
+    expect((await send('GET', '/orders/views', undefined, 'bob')).json().items).toEqual([])
+    const url = `/orders/views/${made.json().id}`
+    expect([(await send('PATCH', url, { name: 'Mine now' }, 'bob')).statusCode, (await send('DELETE', url, undefined, 'bob')).statusCode]).toEqual([404, 404])
+    expect((await send('PATCH', url, { name: 'eBay' })).json().name).toBe('eBay')
+    expect([(await send('DELETE', url)).statusCode, db.rows]).toEqual([200, []])
+  })
+  it('an old view of all people: everybody reads it, a change makes an own copy, nobody deletes it', async () => {
+    seed({ id: 'old', userId: 'default-user', surface: 'orders', name: 'Late', filters })
+    expect((await send('GET', '/orders/views', undefined, 'bob')).json().items).toMatchObject([{ id: 'old', legacyShared: true, owned: false }])
+    expect((await send('DELETE', '/orders/views/old')).statusCode).toBe(403)
+    expect((await send('PATCH', '/orders/views/old', { name: 'Late eBay' })).json()).toMatchObject({ userId: 'alice', name: 'Late eBay' })
+    expect(db.rows.find((r) => r.id === 'old')).toMatchObject({ userId: 'default-user', name: 'Late' })
+  })
+  it('a view of another list is not here', async () => {
+    seed({ id: 'sheet' })
+    expect([(await send('PATCH', '/orders/views/sheet', { name: 'x' })).statusCode, (await send('DELETE', '/orders/views/sheet')).statusCode, db.rows.length]).toEqual([404, 404, 1])
   })
 })

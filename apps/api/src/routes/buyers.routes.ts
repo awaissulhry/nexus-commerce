@@ -7,6 +7,7 @@
  *   PUT  /api/buyers/:id/decision         { decision: SAFE | CHECK | BLOCKED | null }: "can we ship to them?"
  *   PUT  /api/buyers/:id/tax              the tax data; their orders without an invoice take it over
  *   POST /api/buyers/join                 { into, ids }: two into one     POST /api/buyers/:id/apart: the way back
+ *   GET, POST /api/buyers/views · PATCH, DELETE /api/buyers/views/:id     a person's own views of Buyers (customers.view)
  *
  * Tags and notes: the routes of /api/customers (one row, two pages). Rights: customers.view reads, customers.edit writes.
  */
@@ -19,12 +20,14 @@ import { setManualReviewState } from '../services/customers/customer-update.serv
 import { joinBuyers, takeApart } from '../services/customers/join-buyers.js'
 import { saveTaxData } from '../services/customers/tax-data.js'
 import { reading } from './orders-desk.routes.js'
+import { viewRoutes } from './saved-view-persistence.routes.js'
 
 type Id = { Params: { id: string } }
 const STATE: Record<BuyerDecision, string> = { SAFE: 'APPROVED', CHECK: 'PENDING', BLOCKED: 'REJECTED' }
 const gone = { error: 'This buyer is not here.', code: 'NOT_FOUND' }
 
 const buyersRoutes: FastifyPluginAsync = async (app) => {
+  viewRoutes(app, '/buyers/views', 'buyers')
   app.get('/buyers', async (request, reply) => reading(reply, 'the buyers', () => buyersList(request.query as Record<string, unknown>)))
   app.get('/buyers/export.csv', async (request, reply) => reading(reply, 'the file', async () => {
     const file = await exportBuyers(request.query as Record<string, unknown>)

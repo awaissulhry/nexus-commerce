@@ -13,7 +13,7 @@
 /* The dyes themselves: a colour sample shows a real colour, the same in light and dark. */
 .page { --sw-black: rgb(28 28 30); --sw-red: rgb(200 35 35); --sw-blue: rgb(35 80 170); --sw-white: rgb(250 250 250); --sw-yellow: rgb(240 200 30); --sw-sand: rgb(205 180 135); --sw-green: rgb(55 90 60); --sw-brown: rgb(110 70 40); --sw-grey: rgb(140 145 150); --sw-fluo: rgb(215 250 40); --sw-orange: rgb(240 130 30); }
 .ours { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-inline-size: 0; }
-.swatch { flex: none; inline-size: 20px; block-size: 20px; border: 1px solid var(--nds-border-strong); border-radius: 50%; }
+.swatch { flex: none; inline-size: 20px; block-size: 20px; border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-full); }
 .swatch[data-none] { background: var(--nds-surface-sunken); }
 .swatch[data-many] { background: conic-gradient(var(--sw-red), var(--sw-yellow), var(--sw-green), var(--sw-blue), var(--sw-red)); }
 .two { display: inline-flex; flex-direction: column; min-inline-size: 0; line-height: 1.3; }
@@ -32,7 +32,6 @@
 .sizes { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
 .sizes header { display: flex; align-items: center; justify-content: space-between; }
 .sizes h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); }
-.sizes > button { align-self: flex-start; }
 
 .single { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24); }
 .pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }

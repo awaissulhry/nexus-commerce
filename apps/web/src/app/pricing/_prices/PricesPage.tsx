@@ -266,6 +266,8 @@ export function PricesPage() {
   })
   const bind = useRef(views.bind)
   bind.current = views.bind
+  const onReady = useCallback((e: { api: GridApi<GridRow> }) => { grid.current = e.api; bind.current(e.api) }, [])
+  const onTicked = useCallback((e: { api: GridApi<GridRow> }) => setTicked(e.api.getSelectedNodes().flatMap((x) => (x.data ? [x.data] : []))), [])
   const change = <T,>(set: (v: T) => void) => (v: T) => { set(v); views.markDirty() }
 
   // ── what is ticked, or what is on the screen ──
@@ -403,8 +405,8 @@ export function PricesPage() {
                 columnDefs={gridColumns}
                 rowSelection={SELECTION}
                 initialState={views.initialState ?? undefined}
-                onGridReady={(e) => { grid.current = e.api; bind.current(e.api) }}
-                onSelectionChanged={(e) => setTicked(e.api.getSelectedNodes().flatMap((x) => (x.data ? [x.data] : [])))}
+                onGridReady={onReady}
+                onSelectionChanged={onTicked}
               />
             </GridCard></div>
           </div>

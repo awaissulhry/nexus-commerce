@@ -72,7 +72,7 @@ export function ConsentForm(props: ConsentFormProps) {
             <Banner tone="warning">Turn on two-factor authentication before you connect Claude.</Banner>
             <div className="business-profile-actions">
               <Button variant="primary" asChild>
-                <a href="/settings/security">Turn on two-factor authentication</a>
+                <a href="/settings/profile">Turn on two-factor authentication</a>
               </Button>
               <Button type="button" onClick={props.onDeny} disabled={props.busy}>
                 Cancel

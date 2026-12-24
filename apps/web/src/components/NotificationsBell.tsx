@@ -31,7 +31,7 @@
  *     so the badge said "1 unread" about a row the list hid (`notifications-order.ts`).
  *   • Rows were <div role="button"> with no tabIndex and no key handler: a keyboard user
  *     could not open a single notification.
- *   • "View all in inbox" was a raw <a href="/inbox"> that dropped the business profile
+ *   • "View all in inbox" was a raw link that dropped the business profile
  *     from the URL — the same defect as the studio's URL writes.
  *   • The trigger never said it opened anything, or whether it was open.
  *

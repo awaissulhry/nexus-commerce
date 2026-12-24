@@ -28,16 +28,21 @@ const KIND: Record<BinKind, { chip: string; one: string; more: string; /** Addre
 const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
 const SELECTION = gridSelection<DeletedRow>({ selectAll: 'currentPage' }) as NexusGridProps<DeletedRow>['rowSelection']
 const keyOf = (r: Pick<DeletedRow, 'kind' | 'id'>) => `${r.kind}:${r.id}`
+const ROW_ID = (p: { data: DeletedRow }) => keyOf(p.data), LOADING = { label: 'Reading what was deleted' }
 const words = (rows: readonly DeletedRow[]) => (rows.length === 1 ? rows[0].title : rows.every((r) => r.kind === rows[0].kind) ? `${rows.length} ${KIND[rows[0].kind].more}` : `${rows.length} things`)
-/** One call for each kind; the first reason that comes back is said. */
-async function each(rows: readonly DeletedRow[], way: 'restore' | 'again'): Promise<string | null> {
+type Named = { kind: BinKind; ids: string[] }
+const named = (rows: readonly DeletedRow[]): Named[] => [...new Set(rows.map((r) => r.kind))].map((kind) => ({ kind, ids: rows.filter((r) => r.kind === kind).map((r) => r.id) }))
+/** One call for each kind; the first reason that comes back is said. `back` names what really came back, the sizes of a product too: Undo deletes exactly these. */
+async function each(list: readonly Named[], way: 'restore' | 'again'): Promise<{ wrong: string | null; back: Named[] }> {
   let wrong: string | null = null
-  for (const kind of new Set(rows.map((r) => r.kind))) {
-    const { ids, ...paths } = KIND[kind]
-    const { error, data } = await send<{ refused?: Array<{ reason: string }>; errors?: Array<{ error: string }> }>('POST', paths[way], { [ids]: rows.filter((r) => r.kind === kind).map((r) => r.id), ...(kind === 'product' ? { withSizes: true } : {}) })
+  const back: Named[] = []
+  for (const { kind, ids } of list) {
+    const to = KIND[kind]
+    const { error, data } = await send<{ restored?: unknown; refused?: Array<{ reason: string }>; errors?: Array<{ error: string }> }>('POST', to[way], { [to.ids]: ids, ...(kind === 'product' && way === 'restore' ? { withSizes: true } : {}) })
+    if (data) back.push({ kind, ids: kind === 'product' && Array.isArray(data.restored) ? data.restored as string[] : ids })
     wrong ??= error ?? data?.refused?.[0]?.reason ?? data?.errors?.[0]?.error ?? null
   }
-  return wrong
+  return { wrong, back }
 }
 
 export function Deleted({ onChanged }: { onChanged: () => void }) {
@@ -50,13 +55,14 @@ export function Deleted({ onChanged }: { onChanged: () => void }) {
   const page = read.data ?? (read.error ? null : last.current), rows = useMemo(() => page?.rows ?? [], [page]), total = page?.total ?? null
   const [picked, setPicked] = useState<DeletedRow[]>([]), [busy, setBusy] = useState<string | null>(null), [ask, setAsk] = useState<DeletedRow[] | null>(null)
   const grid = useRef<GridApi<DeletedRow> | null>(null)
+  const ready = useCallback((e: { api: GridApi<DeletedRow> }) => { grid.current = e.api }, []), pick = useCallback((e: { api: GridApi<DeletedRow> }) => setPicked(e.api.getSelectedRows()), [])
   const reload = useCallback(() => { void read.reload(); onChanged() }, [read, onChanged])
   const restore = useCallback(async (list: DeletedRow[]) => {
     setBusy(list.length === 1 ? keyOf(list[0]) : 'many')
-    const wrong = await each(list, 'restore')
+    const { wrong, back } = await each(named(list), 'restore')
     setBusy(null); grid.current?.deselectAll(); reload()
     if (wrong) { failed(wrong); return }
-    done(`${words(list)} ${list.length === 1 ? 'is' : 'are'} back.${list.some((r) => r.kind === 'product') ? ' Still off on the channels.' : ''}`, async () => { const no = await each(list, 'again'); reload(); return no })
+    done(`${words(list)} ${list.length === 1 ? 'is' : 'are'} back.${list.some((r) => r.kind === 'product') ? ' Still off on the channels.' : ''}`, async () => { const { wrong: no } = await each(back, 'again'); reload(); return no })
   }, [done, failed, reload])
   const held = useCallback((list: readonly DeletedRow[]) => (busy ? 'One moment…' : list.some((r) => !r.canRestore) ? NO_RIGHT : null), [busy])
   const cols = useMemo<ColDef<DeletedRow>[]>(() => [
@@ -95,8 +101,8 @@ export function Deleted({ onChanged }: { onChanged: () => void }) {
             )}
             footer={footer}
           >
-            {failedRead || <NexusGrid<DeletedRow> rowData={rows} columnDefs={cols} getRowId={(p) => keyOf(p.data)} density="compact" rows="two-line" fill loading={!page} rowSelection={SELECTION} onGridReady={(e) => { grid.current = e.api }} onSelectionChanged={(e) => setPicked(e.api.getSelectedRows())}
-              loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={{ label: 'Reading what was deleted' }} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
+            {failedRead || <NexusGrid<DeletedRow> rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} rowSelection={SELECTION} onGridReady={ready} onSelectionChanged={pick}
+              loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
           </GridCard>
         </div>
       )}

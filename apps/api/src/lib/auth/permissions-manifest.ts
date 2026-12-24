@@ -546,6 +546,9 @@ export const ENTRIES: Entry[] = [
   // action. The route itself requires reviews.manage OR orders.edit (assertAnyRequestPermission), so a person who may
   // only edit orders keeps the button and one who may manage reviews gets it too; the manifest asks for orders.view.
   P(F.ordersView, (m, p) => !isRead(m) && (p === '/api/orders/:id/request-review' || p === '/api/orders/bulk-request-reviews')),
+  // A person's own views of All orders and Buyers: whoever may read the list may keep a view of it. Nothing of an order changes.
+  P(F.ordersView, (_m, p) => p === '/api/orders/views' || p.startsWith('/api/orders/views/')),
+  P(F.customersView, (_m, p) => p === '/api/buyers/views' || p.startsWith('/api/buyers/views/')),
   RW(F.ordersView, F.ordersEdit, pfx('/api/orders')),
   RW(F.ordersView, F.ordersEdit, pfx('/api/ebay/orders')),
   // Audit A12 (2026-10-27) — POSTs of the review pages that write nothing are reads: a rule's Test run (dry-run), the

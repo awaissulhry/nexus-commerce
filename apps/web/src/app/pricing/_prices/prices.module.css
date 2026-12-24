@@ -99,4 +99,4 @@
 .sheetSizes { display: flex; flex-direction: column; margin: 0; padding: 0; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); list-style: none; }
 .sheetSizes li { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: var(--nds-space-10); min-height: 52px; padding: var(--nds-space-4) var(--nds-space-10); border-bottom: 1px solid var(--nds-border-subtle); }
 .sheetSizes li:last-child { border-bottom: 0; }
-:global(.ag-cell-focus) .like { opacity: 1; }
+:focus .like { opacity: 1; }

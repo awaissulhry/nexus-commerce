@@ -13,7 +13,7 @@ vi.mock('../../../db.js', () => ({ default: new Proxy({}, { get: (_target, prope
 /** Shopify, as a script: the lines of its order, and what goes wrong. */
 const shop = vi.hoisted(() => ({
   lines: [] as Array<{ id: string; variant: string; quantity: number; price: number }>, prices: {} as Record<string, number>, calls: [] as string[],
-  fail: null as null | { at: string; how: 'silence' | 'silence-but-done' | 'refuse' }, draft: null as null | Array<{ id: string; variant: string; quantity: number; price: number }>, next: 900,
+  fail: null as null | { at: string; how: 'silence' | 'silence-but-done' | 'refuse' | 'refuse-but-done' }, draft: null as null | Array<{ id: string; variant: string; quantity: number; price: number }>, next: 900,
 }))
 vi.mock('../../shopify/admin-client.js', () => ({
   shopifyAdmin: async () => ({
@@ -32,6 +32,7 @@ vi.mock('../../shopify/admin-client.js', () => ({
       if (op === 'NexusOrderEditCommit') {
         if (no.length) return { orderEditCommit: { order: null, userErrors: no } }
         shop.lines = shop.draft!
+        if (fail === 'refuse-but-done') return { orderEditCommit: { order: null, userErrors: [{ message: 'Something went wrong' }] } }
         if (fail === 'silence-but-done') throw new Error('Shopify returned no data.')
         return { orderEditCommit: { order: { id: 'o', lineItems: orderLines() }, userErrors: [] } }
       }
@@ -302,6 +303,13 @@ describe('Shopify: the order itself changes', () => {
     shop.fail = { at: where, how }
     expect(await change(id, 43)).toMatchObject({ ok: false, code: 'SHOP_REFUSED' })
     expect([await kept(id), await stops(id), (await row(id)).state]).toEqual([['42×1'], null, 'REFUSED'])
+  })
+  it('🔴 an error on the last step that changed the order all the same: the order is read, and Nexus follows it', async () => {
+    const id = await shopOrder()
+    shop.fail = { at: 'NexusOrderEditCommit', how: 'refuse-but-done' }
+    expect(await change(id, 43)).toMatchObject({ ok: true, state: 'DONE' })
+    expect([await kept(id), await stops(id), (await line(id)).sku]).toEqual([['43×1'], null, 'MASTER-43'])
+    expect(shop.calls.slice(-2)).toEqual(['NexusOrderEditCommit', 'NexusOrderLines'])
   })
   it('🔴 no clear answer: both sizes are kept, no label and no cancel go out, and nobody asks Shopify twice', async () => {
     const id = await shopOrder({}, { parcel: { status: 'PACKED' } })

@@ -54,7 +54,7 @@ function SourceLibrary({ nexusLibrary, imagesOnly, onUse, onBusyChange, preferre
             <Listbox ariaLabel="Media source" value={selected ?? ''} onChange={setSelected} disabled={busy} width="100%" placeholder="Choose a store"
               options={[...data.stores.map(item => ({ value: item.accountId, label: `Shopify · ${item.label}`, trailing: item.accountId === data.defaultSource ? 'Default' : undefined })), { value: 'nexus', label: 'Nexus assets' }]} />
           </Field>
-          <Button asChild variant="quiet"><Link href="/settings/channels">Connections</Link></Button>
+          <Button asChild variant="quiet"><Link href="/channels">Channels</Link></Button>
         </div>
         {selected === 'nexus' ? nexusLibrary : store ? <ShopifyLibrary key={store.accountId} store={store} imagesOnly={imagesOnly} onUse={onUse} onBusyChange={reportBusy} />
           : <EmptyState title="Choose a Shopify store" description="Several stores are connected. Select the store whose files you want to load." />}

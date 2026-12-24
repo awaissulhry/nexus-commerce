@@ -114,7 +114,7 @@ export async function rowsOf(ids: readonly string[], viewer: Viewer, options: { 
   }
 }
 type More = Prisma.OrderGetPayload<{ select: typeof MORE_SELECT }>
-function columnsOf({ order }: OrderFact, more: More | undefined): Omit<AllOrdersRow, keyof ReturnType<typeof orderRow> | 'money'> {
+function columnsOf({ order }: OrderFact, more: More | undefined): Omit<AllOrdersRow, keyof ReturnType<typeof orderRow>> {
   const parcel = more?.shipments.find((s) => s.trackingNumber)
   return {
     tracking: parcel ? { number: parcel.trackingNumber!, url: parcel.trackingUrl, carrier: parcel.trackingCarrier ?? String(parcel.carrierCode) } : null, invoice: order.fiscalInvoice?.invoiceNumber ?? null, account: more?.channelConnection?.displayName ?? null,

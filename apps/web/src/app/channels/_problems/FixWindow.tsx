@@ -72,7 +72,7 @@ export function FixWindow({ accountId, problem, onClose, onDone }: { accountId: 
                       ? <Listbox size="sm" width="100%" ariaLabel={label} value={value} onChange={set} options={[...(value && !r.options.includes(value) ? [{ value, label: `${value} (not in the list)` }] : [{ value: '', label: 'Choose' }]), ...r.options.map((o) => ({ value: o, label: o }))]} />
                       : <Input size="sm" aria-label={label} value={value} disabled={!!r.held} onChange={(e) => set(e.target.value)} />}
                     {no ? <small data-tone="bad">{no}</small>
-                      : r.suggested && value !== r.suggested ? <Button size="xs" variant="link" onClick={() => set(r.suggested!)}><RotateCcw size={11} aria-hidden /> Take “{r.suggested}” again</Button>
+                      : r.suggested && value !== r.suggested ? <span><Button size="xs" variant="link" onClick={() => set(r.suggested!)}><RotateCcw size={11} aria-hidden /> Take “{r.suggested}” again</Button></span>
                       : r.from ? <small>from {r.from}</small> : null}
                   </span>
                 </div>

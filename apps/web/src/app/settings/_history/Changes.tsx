@@ -22,7 +22,7 @@ const KINDS: ReadonlyArray<[HistoryKind, string]> = [['prices', 'Prices'], ['sto
 const CHANNELS: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy' }
 /** "7" → since when; empty = the last 7 days; "all" = two years. */
 export const daysOf = (days: string | undefined): string => new Date(Date.now() - (days === 'all' ? 730 : Number(days) || 7) * 86_400_000).toISOString().slice(0, 10)
-const LOADING = { label: 'Reading the changes' }
+const LOADING = { label: 'Reading the changes' }, ROW_ID = (p: { data: HistoryRow }) => p.data.id
 type C = ICellRendererParams<HistoryRow>
 
 export function Changes({ only }: { only: HistoryKind | null }) {
@@ -73,7 +73,7 @@ export function Changes({ only }: { only: HistoryKind | null }) {
       {narrow ? <><div className={s.phoneTools}>{search}{bar}</div>{failedRead || (!page ? <div className={s.state}><Skeleton height={300} /></div> : rows.length === 0 ? <div className={s.state}><EmptyState title={nothing.title} action={<Button onClick={nothing.action.onClick}>{nothing.action.label}</Button>} /></div> : <><GridCardList<HistoryRow> label="Changes" rows={rows} rowId={(r) => r.id} columns={cols} />{footer}</>)}</> : (
         <div className={s.sheet}>
           <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'change')}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
-            {failedRead || <NexusGrid<HistoryRow> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.id} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
+            {failedRead || <NexusGrid<HistoryRow> rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
           </GridCard>
         </div>
       )}

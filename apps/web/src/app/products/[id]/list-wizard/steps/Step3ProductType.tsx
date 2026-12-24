@@ -1342,7 +1342,7 @@ function ListErrorBanner({
           </div>
           {ctaLabel && (
             <a
-              href="/settings/channels"
+              href="/channels"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 mt-2 h-6 px-2 text-sm font-medium text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 rounded-md bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/40"

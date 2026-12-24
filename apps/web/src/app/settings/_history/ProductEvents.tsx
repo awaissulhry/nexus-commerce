@@ -18,7 +18,7 @@ import s from './history.module.css'
 
 type C = ICellRendererParams<EventRow>
 const TONE = { plain: 'neutral', good: 'success', bad: 'danger' } as const
-const CHIPS = 6
+const CHIPS = 6, LOADING = { label: 'Reading the events' }, ROW_ID = (p: { data: EventRow }) => p.data.id
 export function ProductEvents() {
   const narrow = useNarrow(), sheet = useSheetQuery()
   const type = sheet.get('type'), days = sheet.get('days')
@@ -52,7 +52,7 @@ export function ProductEvents() {
       {narrow ? <><div className={s.phoneTools}>{search}{bar}</div>{failedRead || (!page ? <div className={s.state}><Skeleton height={300} /></div> : rows.length === 0 ? <div className={s.state}><EmptyState title={nothing.title} /></div> : <><GridCardList<EventRow> label="Product events" rows={rows} rowId={(r) => r.id} columns={cols} />{footer}</>)}</> : (
         <div className={s.sheet}>
           <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'event')}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
-            {failedRead || <NexusGrid<EventRow> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.id} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={{ label: 'Reading the events' }} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
+            {failedRead || <NexusGrid<EventRow> rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
           </GridCard>
         </div>
       )}

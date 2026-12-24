@@ -62,7 +62,7 @@
   .cols, .ended { grid-template-columns: minmax(0, 1fr); }
   .groupHead { flex-wrap: wrap; align-items: flex-start; }
   .groupWords { flex: 1 1 200px; }
-  .groupHead > button { inline-size: 100%; }
+  .groupHead > :last-child { inline-size: 100%; }
   .row { grid-template-columns: 32px minmax(0, 1fr); }
   .row > .market { display: none; }
   .lastRow { grid-template-columns: 40px minmax(0, 1fr) auto; }

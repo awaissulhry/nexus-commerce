@@ -38,7 +38,7 @@ export function SizesCard({ onDone, onFailed }: { onDone: (words: string, back?:
         ] }))} />
         <p className={s.muted}>{scale.used ? 'A push rule uses this table.' : 'No push rule uses this table yet. Open Push rules, press the size field, and choose “Size table”.'}</p>
       </>}
-      {read.data && <Button size="sm" onClick={() => setMaking(true)}><Plus size={13} aria-hidden /> {scale ? 'New size table' : 'Make a size table'}</Button>}
+      {read.data && <span><Button size="sm" onClick={() => setMaking(true)}><Plus size={13} aria-hidden /> {scale ? 'New size table' : 'Make a size table'}</Button></span>}
       <NewScale open={making} known={scales.map((x) => x.label.toLowerCase())} onClose={() => setMaking(false)} onSave={save} />
     </section>
   )

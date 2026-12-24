@@ -100,6 +100,10 @@ export function ActivityClient() {
   const [busy, setBusy] = useState<string | null>(null)
   const [ticked, setTicked] = useState<ActivityRow[]>([])
   const grid = useRef<GridApi<ActivityRow> | null>(null)
+  const ready = useCallback((e: { api: GridApi<ActivityRow> }) => { grid.current = e.api; setTicked([]) }, [])
+  const pick = useMemo(() => ({ rowSelection: SELECTION, onSelectionChanged: (e: { api: GridApi<ActivityRow> }) => setTicked(e.api.getSelectedRows()) }), [])
+  const pressRow = useCallback((e: { data?: ActivityRow; event?: Event | null }) => { if (e.data && !(e.event?.target as HTMLElement | null)?.closest('a, button, input, [role="checkbox"]')) setOpenId(idOf(e.data)) }, [])
+  const rowClass = useMemo(() => ({ [s.on]: (p: { data?: ActivityRow }) => !!p.data && idOf(p.data) === openId }), [openId])
   const reload = useCallback(() => { void list.reload(); void head.reload(); void desk.reload() }, [list, head, desk])
 
   const act = useCallback(async (r: ActivityRow) => {
@@ -235,10 +239,10 @@ export function ActivityClient() {
                   footer={footer}
                 >
                   {readFailed || <NexusGrid<ActivityRow>
-                    key={canTick ? 'tick' : 'plain'} rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} {...(canTick ? { rowSelection: SELECTION, onSelectionChanged: (e) => setTicked(e.api.getSelectedRows()) } : {})}
+                    key={canTick ? 'tick' : 'plain'} rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill loading={!page} {...(canTick ? pick : {})}
                     loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing}
-                    onGridReady={(e) => { grid.current = e.api; setTicked([]) }} onRowClicked={(e) => { if (e.data && !(e.event?.target as HTMLElement | null)?.closest('a, button, input, [role="checkbox"]')) setOpenId(idOf(e.data)) }}
-                    rowClassRules={{ [s.on]: (p) => !!p.data && idOf(p.data) === openId }} />}
+                    onGridReady={ready} onRowClicked={pressRow}
+                    rowClassRules={rowClass} />}
                 </GridCard>
               )}
             {panel && (narrow ? panel : <aside className={s.panel}>{panel}</aside>)}

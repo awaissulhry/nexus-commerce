@@ -7,6 +7,12 @@
  *
  * Each caller keeps its own switch (P0.1: an order action is not a listing write, so the listing
  * publish mode does not apply). A refusal or a Shopify error throws one plain sentence.
+ *
+ * `orderCancel`, read in Shopify's own docs (shopify.dev, December 2026): orderId, reason, restock, refundMethod,
+ * notifyCustomer (false unless asked), staffNote (255 signs at most); the answer is a job plus `orderCancelUserErrors`; the
+ * old `refund` switch is on its way out. NOT confirmed there: every choice inside `OrderCancelRefundMethodInput`
+ * (`originalPaymentMethodsRefund` is the one used here), and since which version `refundMethod` may not be left out: it is
+ * declared as "must be there", which fits both. Never run against a real shop yet.
  */
 import prisma from '../../db.js'
 import { listActiveConnections } from '../connection-resolver.service.js'
@@ -81,7 +87,7 @@ export class ShopifyCancelRefused extends Error {}
  */
 export async function cancelShopifyOrder(input: { accountId: string; channelOrderId: string; reason: ShopifyCancelReason; staffNote: string }): Promise<{ jobId: string | null }> {
   const { graphql } = await shopifyAdmin(input.accountId)
-  const result = await graphql(`mutation NexusOrderCancel($orderId: ID!, $reason: OrderCancelReason!, $restock: Boolean!, $notifyCustomer: Boolean, $staffNote: String, $refundMethod: OrderCancelRefundMethodInput) { orderCancel(orderId: $orderId, reason: $reason, restock: $restock, notifyCustomer: $notifyCustomer, staffNote: $staffNote, refundMethod: $refundMethod) { job { id done } orderCancelUserErrors { field message code } } }`, {
+  const result = await graphql(`mutation NexusOrderCancel($orderId: ID!, $reason: OrderCancelReason!, $restock: Boolean!, $notifyCustomer: Boolean!, $staffNote: String, $refundMethod: OrderCancelRefundMethodInput!) { orderCancel(orderId: $orderId, reason: $reason, restock: $restock, notifyCustomer: $notifyCustomer, staffNote: $staffNote, refundMethod: $refundMethod) { job { id done } orderCancelUserErrors { field message code } } }`, {
     orderId: shopifyOrderGid(input.channelOrderId),
     reason: CANCEL_REASONS.includes(input.reason) ? input.reason : 'OTHER',
     restock: true,

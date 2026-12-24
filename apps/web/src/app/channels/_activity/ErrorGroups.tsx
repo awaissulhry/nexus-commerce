@@ -19,6 +19,7 @@ interface Groups { items: ErrorGroup[]; totals: Array<{ status: Status; count: n
 const TABS: ReadonlyArray<[Status, string]> = [['ACTIVE', 'To solve'], ['RESOLVED', 'Solved'], ['MUTED', 'Muted'], ['IGNORED', 'Ignored']]
 const SAID: Record<Status, string> = { ACTIVE: 'It stands on the list again.', RESOLVED: 'Solved. It opens again if the error comes back.', MUTED: 'Muted.', IGNORED: 'Ignored.' }
 type Cell = ICellRendererParams<ErrorGroup>
+const ROW_ID = (p: { data: ErrorGroup }) => p.data.id
 const plain = (v: string) => v.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase()
 
 export function ErrorGroups({ channel, names, may, narrow, tools, onDone, onFailed }: { channel: string; /** Channel code → its name. */ names: ReadonlyMap<string, string>; may: boolean; narrow: boolean; tools: React.ReactNode; onDone: (words: string, back?: () => Promise<string | null>) => void; onFailed: (words: string) => void }) {
@@ -55,7 +56,7 @@ export function ErrorGroups({ channel, names, may, narrow, tools, onDone, onFail
   if (narrow) return <><div className={s.chips}>{chips}</div>{body ?? <GridCardList<ErrorGroup> label="Errors" rows={read.data?.items ?? null} rowId={(g) => g.id} columns={cols} />}</>
   return (
     <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{read.data ? plural(read.data.items.length, 'error') : 'Reading…'}</b>} right={tools}>{chips}</GridToolbar>}>
-      {body ?? <NexusGrid<ErrorGroup> rowData={read.data?.items} columnDefs={cols} getRowId={(p) => p.data.id} density="compact" rows="two-line" fill />}
+      {body ?? <NexusGrid<ErrorGroup> rowData={read.data?.items} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" fill />}
     </GridCard>
   )
 }

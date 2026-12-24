@@ -59,7 +59,7 @@ export function AssignAccountProfileDialog({ account, source, onClose, onSaved }
   }
   const close = () => { if (!inFlight.current) onClose() }
   return <><Modal open title={assigned ? 'Account assigned' : `Assign ${account.label} to a profile`} size="md" readable onClose={close}
-    footer={assigned ? <><Button onClick={close}>Close</Button><Button asChild variant="primary"><a href={`/w/${assigned.destinationId}/settings/channels`}>Open {assigned.destinationName}</a></Button></>
+    footer={assigned ? <><Button onClick={close}>Close</Button><Button asChild variant="primary"><a href={`/w/${assigned.destinationId}/channels`}>Open {assigned.destinationName}</a></Button></>
       : <><Button disabled={busy} onClick={close}>Cancel</Button><Button disabled={!destination || loading || busy} onClick={() => setRevision(value => value + 1)}>Review again</Button><Button variant="primary" disabled={loading || busy || !review?.eligible || review.destinationId !== destination?.id} onClick={() => { void commit() }}>{busy ? 'Assigning…' : 'Assign profile'}</Button></>}>
     {assigned ? <p><strong>{account.label}</strong> is now assigned to <strong>{assigned.destinationName}</strong>. Open that profile and select Reconnect to authorize the marketplace account.</p> : <div className="nds-account-profile-form">
       <p>Move this account from <strong>{source.name}</strong> to another business profile you own.</p>

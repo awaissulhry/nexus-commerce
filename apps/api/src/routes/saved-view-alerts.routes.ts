@@ -22,11 +22,15 @@
  *     Sets baselineCount = lastCount. The "I've handled this; reset
  *     the bar" button — useful after a CHANGE_PCT fire when the new
  *     normal really is the new normal.
+ *
+ * An alert belongs to the signed-in person who made it. The old ones, from when all people were one user (`default-user`),
+ * stay in sight for everybody and keep running, but nobody can change them here: make your own.
  */
 
-import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
 import { evaluateAlert } from '../services/saved-view-alerts/evaluator.service.js'
+import { LEGACY_OWNER, savedViewOwner } from '../services/saved-views/persistence.service.js'
 
 const ALLOWED_COMPARISONS = new Set([
   'GT',
@@ -35,8 +39,16 @@ const ALLOWED_COMPARISONS = new Set([
   'CHANGE_PCT',
 ])
 
-function userIdFor(_req: FastifyRequest): string {
-  return 'default-user'
+/** Mine, and the old shared ones: what I can see. */
+const seenBy = (userId: string) => (userId === LEGACY_OWNER ? userId : { in: [userId, LEGACY_OWNER] })
+/** Mine to change; an old shared one is said to be so; another person's is not here. */
+const notMine = (reply: FastifyReply, alert: { userId: string } | null) => alert
+  ? reply.code(403).send({ error: 'This is an old alert that all people share. Make your own.' })
+  : reply.code(404).send({ error: 'alert not found' })
+const mine = async (request: FastifyRequest<{ Params: { id: string } }>) => {
+  const userId = savedViewOwner(request)
+  const alert = await prisma.savedViewAlert.findFirst({ where: { id: request.params.id, userId: seenBy(userId) }, include: { savedView: { select: { id: true, name: true, filters: true } } } })
+  return { alert, owned: alert?.userId === userId }
 }
 
 interface CreateBody {
@@ -59,18 +71,18 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
     '/saved-views/:viewId/alerts',
     async (request, reply) => {
       const { viewId } = request.params
-      const userId = userIdFor(request)
+      const userId = savedViewOwner(request)
       const view = await prisma.savedView.findFirst({
-        where: { id: viewId, userId },
+        where: { id: viewId, userId: seenBy(userId) },
         select: { id: true },
       })
       if (!view) return reply.code(404).send({ error: 'view not found' })
       const alerts = await prisma.savedViewAlert.findMany({
-        where: { savedViewId: viewId },
+        where: { savedViewId: viewId, userId: seenBy(userId) },
         orderBy: { createdAt: 'desc' },
       })
       return {
-        alerts: alerts.map((a) => ({ ...a, threshold: Number(a.threshold) })),
+        alerts: alerts.map((a) => ({ ...a, threshold: Number(a.threshold), owned: a.userId === userId })),
       }
     },
   )
@@ -79,10 +91,10 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
     '/saved-views/:viewId/alerts',
     async (request, reply) => {
       const { viewId } = request.params
-      const userId = userIdFor(request)
+      const userId = savedViewOwner(request)
       const body = request.body ?? {}
       const view = await prisma.savedView.findFirst({
-        where: { id: viewId, userId },
+        where: { id: viewId, userId: seenBy(userId) },
       })
       if (!view) return reply.code(404).send({ error: 'view not found' })
 
@@ -140,11 +152,8 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
     '/saved-view-alerts/:id',
     async (request, reply) => {
       const { id } = request.params
-      const userId = userIdFor(request)
-      const existing = await prisma.savedViewAlert.findFirst({
-        where: { id, userId },
-      })
-      if (!existing) return reply.code(404).send({ error: 'alert not found' })
+      const { alert: existing, owned } = await mine(request)
+      if (!existing || !owned) return notMine(reply, existing)
 
       const body = request.body ?? {}
       const data: Record<string, unknown> = {}
@@ -187,13 +196,9 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
     '/saved-view-alerts/:id',
     async (request, reply) => {
       const { id } = request.params
-      const userId = userIdFor(request)
-      const result = await prisma.savedViewAlert.deleteMany({
-        where: { id, userId },
-      })
-      if (result.count === 0) {
-        return reply.code(404).send({ error: 'alert not found' })
-      }
+      const { alert, owned } = await mine(request)
+      if (!alert || !owned) return notMine(reply, alert)
+      await prisma.savedViewAlert.deleteMany({ where: { id, userId: alert.userId } })
       return { ok: true }
     },
   )
@@ -201,15 +206,8 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Params: { id: string } }>(
     '/saved-view-alerts/:id/evaluate',
     async (request, reply) => {
-      const { id } = request.params
-      const userId = userIdFor(request)
-      const alert = await prisma.savedViewAlert.findFirst({
-        where: { id, userId },
-        include: {
-          savedView: { select: { id: true, name: true, filters: true } },
-        },
-      })
-      if (!alert) return reply.code(404).send({ error: 'alert not found' })
+      const { alert, owned } = await mine(request)
+      if (!alert || !owned) return notMine(reply, alert)
       const result = await evaluateAlert({ prisma }, alert as any)
       return result
     },
@@ -219,11 +217,8 @@ const savedViewAlertsRoutes: FastifyPluginAsync = async (fastify) => {
     '/saved-view-alerts/:id/rebaseline',
     async (request, reply) => {
       const { id } = request.params
-      const userId = userIdFor(request)
-      const existing = await prisma.savedViewAlert.findFirst({
-        where: { id, userId },
-      })
-      if (!existing) return reply.code(404).send({ error: 'alert not found' })
+      const { alert: existing, owned } = await mine(request)
+      if (!existing || !owned) return notMine(reply, existing)
       const updated = await prisma.savedViewAlert.update({
         where: { id },
         data: { baselineCount: existing.lastCount },

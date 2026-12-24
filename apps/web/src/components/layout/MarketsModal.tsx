@@ -229,7 +229,7 @@ export default function MarketsModal({
         {connectionStatus === 'not-connected' && (
           <div className="px-5 py-3 border-t border-subtle flex-shrink-0">
             <Link
-              href="/settings/channels"
+              href="/channels"
               onClick={onClose}
               className="inline-flex items-center gap-1.5 text-base text-blue-700 hover:text-blue-900"
             >

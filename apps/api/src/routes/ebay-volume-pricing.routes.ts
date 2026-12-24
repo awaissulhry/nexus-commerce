@@ -36,7 +36,7 @@ import {
   computeTiers,
   type VolumeTier,
 } from '../services/ebay-volume-pricing.service.js'
-import { endVolumePromotion, pushVolumePromotion } from '../services/ebay-volume-pricing-push.service.js'
+import { endVolumePromotion, pushVolumePromotion, volumePromotionOf } from '../services/ebay-volume-pricing-push.service.js'
 import {
   resolveSkusByRule,
   type ResolveSkusRule,
@@ -137,7 +137,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
     // An offer that is on eBay ends there first. "Ended" here alone left the offer to the buyers.
     if (status === 'ENDED' && existing.externalPromotionId) {
       const ended = await endVolumePromotion(prisma, id)
-      return ended.ok === false ? reply.code(ended.status).send({ error: ended.error }) : reply.send({ promotion: await prisma.ebayVolumePromotion.findUnique({ where: { id } }), warnings: [] })
+      return ended.ok === false ? reply.code(ended.status).send({ error: ended.error }) : reply.send({ promotion: await volumePromotionOf(prisma, id), warnings: [] })
     }
 
     let warnings: string[] = []

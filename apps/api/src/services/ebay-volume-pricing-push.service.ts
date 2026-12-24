@@ -119,6 +119,9 @@ export async function endVolumePromotion(prisma: PrismaClient, id: string, now =
   return { ok: true, onEbay: !!promo.externalPromotionId }
 }
 
+/** The offer as it stands now, for the answer of a route. */
+export const volumePromotionOf = (prisma: PrismaClient, id: string) => prisma.ebayVolumePromotion.findUnique({ where: { id } })
+
 export async function pushVolumePromotion(
   prisma: PrismaClient,
   promotionId: string,

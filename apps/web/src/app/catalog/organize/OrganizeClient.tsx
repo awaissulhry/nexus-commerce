@@ -2458,7 +2458,7 @@ function RightRail({ tab }: { tab: Tab }) {
           </li>
           <li>
             <Link
-              href="/settings/channels"
+              href="/channels"
               className="inline-flex items-center gap-1.5 hover:text-blue-700 dark:hover:text-blue-300"
             >
               <ExternalLink className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />

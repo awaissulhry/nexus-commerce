@@ -8,6 +8,7 @@ import { Button, Input, SegmentedControl, Skeleton, Textarea } from '@/design-sy
 import { failureWords, get, send, url } from '../../channels/_lib/api'
 import { count } from '../../channels/_lib/words'
 import { useUndo } from '../../marketing/content/_parts/useUndo'
+import { pickFile } from '../_lib/pickFile'
 import { NotInUse, SetCard, SettingsPage, settingsStyles as s } from '../_shell/SettingsShell'
 import { useSettingsForm } from '../_shell/SettingsSaveBar'
 import { asksWords, COUNTRIES, countryLabel, MARKETS, type CompanyField, type CompanyValues, type CompanyView } from './companyModel'
@@ -19,7 +20,6 @@ export function CompanyForm() {
   const [view, setView] = useState<CompanyView | null>(null), [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<CompanyValues | null>(null), [amount, setAmount] = useState(''), [wrong, setWrong] = useState<Partial<Record<CompanyField, string>>>({})
   const [old, setOld] = useState(false), [busy, setBusy] = useState<'logo' | 'pdf' | null>(null)
-  const file = useRef<HTMLInputElement>(null)
   const take = useCallback((v: CompanyView) => { setView(v); setDraft(v.values); setAmount(v.values.approvalCents === null ? '' : String(v.values.approvalCents / 100)); setWrong({}) }, [])
   const load = useCallback(async () => { setError(null); const { data, error: no } = await get<CompanyView>('/settings/company'); if (data) take(data); else setError(no) }, [take])
   useEffect(() => { void load() }, [load])
@@ -43,7 +43,7 @@ export function CompanyForm() {
   const discard = useCallback(() => { if (view) take(view) }, [view, take])
   useSettingsForm(useMemo(() => ({ id: 'settings/company', isDirty: n > 0, count: n, onSave: save, onDiscard: discard }), [n, save, discard]))
 
-  const uploadLogo = async (f: File | undefined) => {
+  const uploadLogo = async (f: File | null) => {
     if (!f) return
     const body = new FormData(); body.append('file', f)
     setBusy('logo')
@@ -115,8 +115,7 @@ export function CompanyForm() {
           <div id="set-logo" className={c.logoRow}>
             {view.logoUrl ? <img className={c.logo} src={view.logoUrl} alt="Your logo" /> : <span className={c.logo}>No logo</span>}
             <span className={c.logoWords}><b>Logo</b><small>PNG or JPG, 600 px wide or more</small></span>
-            <input ref={file} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { void uploadLogo(e.target.files?.[0]); e.target.value = '' }} />
-            <Button size="sm" heldReason={busy === 'logo' ? 'The logo is on its way…' : null} onClick={() => file.current?.click()}><Upload size={13} aria-hidden /> {view.logoUrl ? 'Change' : 'Add'}</Button>
+            <Button size="sm" heldReason={busy === 'logo' ? 'The logo is on its way…' : null} onClick={() => void pickFile('image/png,image/jpeg').then(uploadLogo)}><Upload size={13} aria-hidden /> {view.logoUrl ? 'Change' : 'Add'}</Button>
           </div>
           {text('signature', 'Signature')}
           <div id="set-orderText"><Field label="Text on purchase orders" hint={draft.orderText ? `${count(draft.orderText.length)} letters` : undefined}><Textarea rows={3} style={{ minBlockSize: 60 }} value={draft.orderText} onChange={(e) => set('orderText', e.target.value)} /></Field></div>

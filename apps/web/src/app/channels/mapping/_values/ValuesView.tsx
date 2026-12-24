@@ -19,6 +19,7 @@ import { WordCell } from './WordCell'
 import s from './values.module.css'
 
 type Cell = ICellRendererParams<ValueRow>
+const ROW_ID = (p: { data: ValueRow }) => p.data.value
 interface Offer { proposals: Proposal[]; open: number; note: string | null }
 /** The dot of a colour: our own few dyes, the same in light and dark. */
 const DYE: Record<string, string> = { black: 'black', red: 'red', blue: 'blue', navy: 'blue', white: 'white', yellow: 'yellow', beige: 'sand', sand: 'sand', green: 'green', brown: 'brown', grey: 'grey', gray: 'grey', silver: 'grey', orange: 'orange' }
@@ -136,7 +137,7 @@ export function ValuesView() {
                 )}>
                   {rows.length === 0 ? <EmptyState title="No word fits" action={<Button size="sm" onClick={() => { setQ(''); setOnly(false) }}>Clear</Button>} />
                     : narrow ? <GridCardList<ValueRow> label={label} rows={rows} rowId={(r) => r.value} columns={cols.flatMap((c) => ('children' in c ? c.children.map((x) => ({ ...x, headerName: `${c.headerName} ${x.headerName}` })) : [c])) as ColDef<ValueRow>[]} />
-                    : <NexusGrid<ValueRow> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.value} density="compact" rows="two-line" domLayout="autoHeight" />}
+                    : <NexusGrid<ValueRow> rowData={rows} columnDefs={cols} getRowId={ROW_ID} density="compact" rows="two-line" domLayout="autoHeight" />}
                 </GridCard>
               )}
             <SizesCard onDone={done} onFailed={failed} />
