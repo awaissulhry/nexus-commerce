@@ -10,6 +10,8 @@ import { Line, upper } from './bits'
 import type { WasteKey } from './problems'
 
 const ASKS = ['a protected word', 'a word or a keyword that sold', 'a keyword younger than 30 days', 'a campaign or an ad group younger than 14 days', 'a campaign with more than one product']
+/** The start numbers of a choice, money with its cents. */
+export function wasteStart(s: Starter, on = false): StopWasteForm { const f = formOfStarter(s, on); return { ...f, spendFloor: f.spendFloor == null ? null : Number(f.spendFloor).toFixed(2) } }
 export interface WasteProps {
   step: number
   form: StopWasteForm
@@ -26,7 +28,7 @@ export interface WasteProps {
 export function Waste({ step, form: f, starters, onForm, bad, held, moneyHidden, sign, readOnly }: WasteProps) {
   const box = (k: 'windowDays' | 'minClicks' | 'cpaMultiple' | 'spendFloor', more: object = {}) => <Input inputMode="decimal" aria-invalid={!!bad[k]} value={f[k] ?? ''} disabled={readOnly} onChange={(e) => onForm({ ...f, [k]: e.target.value })} {...more} />
   const start = (kind: StopWasteKind) => starters.find((s) => s.kind === kind)
-  const pick = (kind: StopWasteKind) => { const s = start(kind); onForm(s ? formOfStarter(s, true) : { ...f, kind }) }
+  const pick = (kind: StopWasteKind) => { const s = start(kind); onForm(s ? wasteStart(s, true) : { ...f, kind }) }
   return (
     <Card step={step} title="Stop waste alone" sub="Off at the start. This small, safe part is the only one of a negative rule that may run on Auto one day." right={<Toggle checked={f.on} disabled={readOnly} onChange={(on) => onForm({ ...f, on })} aria-label="Stop waste alone" />}>
       {f.on && <>

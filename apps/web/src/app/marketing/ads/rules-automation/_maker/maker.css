@@ -140,6 +140,7 @@
 .ads-r-funnel li[data-stop='true'] { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-strong); }
 .ads-r-funnel li[data-stop='true'] b { color: var(--nds-warning-strong, var(--nds-warning)); }
 .ads-r-facts { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-12) var(--nds-space-14); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
+.ads-r-test .ads-two-line b, .ads-r-test .ads-two-line em { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .ads-r-stay { color: var(--nds-text-3); }
 .ads-r-h { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-strong); }
 .ads-r-note2 { align-items: flex-start; }

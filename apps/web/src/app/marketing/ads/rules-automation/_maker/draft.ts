@@ -45,7 +45,7 @@ export interface Numbers {
 export interface Rhythm { frequency: string; interval: string; onDay: string; time: string; timezone: string }
 
 /** A rule Nexus made: 'criteria' = its checks can change, 'meta' = not even those (one is not on this page). */
-export interface Closed { level: 'criteria' | 'meta'; blockers: string[]; does: string[]; unknown: string[]; waste: StopWasteForm | null }
+export interface Closed { level: 'criteria' | 'meta'; blockers: string[]; does: string[]; unknown: string[]; waste: StopWasteForm | null; /** It works in one campaign, portfolio or product only. */ only: 'campaign' | 'portfolio' | 'product' | null; /** What this kind always asks for holds for it, too. */ floor: boolean }
 /** What the rule had when it was opened, for the parts of a save that depend on it. */
 export interface Was { id: string; mode: Mode; belt: RuleControl | null; market: string; harvestAuto: unknown; createdAt: string | null }
 
@@ -96,7 +96,7 @@ export function newDraft(kind: RuleKind, market = ''): RuleDraft {
   const limits = k.moves === 'bid' || k.moves === 'budget' || k.moves === 'place' ? START_LIMITS[k.moves] : { low: '', high: '' }
   return {
     kind, name: '', market, campaigns: [], paths: [{ key: newKey(), groups: [] }], parts: partsOf(first),
-    numbers: { low: limits.low, high: limits.high, things: '10', writes: '', spend: '100', bidValue: '', protect: '30', every: '' },
+    numbers: { low: limits.low, high: limits.high, things: '10', writes: '', spend: '100.00', bidValue: '', protect: '30', every: '' },
     days: first.days ?? newWindow(kind),
     rhythm: { frequency: 'Daily', interval: 'Weeks', onDay: 'Monday', time: '06:00', timezone: 'cet' },
     mode: 'ASK', dedupe: true, negateInSource: kind === 'keyword-harvesting', bidMode: 'cpc', brand: [], competitorOnly: false, terms: [],
@@ -111,6 +111,7 @@ export function newDraft(kind: RuleKind, market = ''): RuleDraft {
 export interface StoredRule {
   id: string; name?: string | null; trigger?: string; enabled?: boolean; autonomyLevel?: string | null; dryRun?: boolean; createdAt?: string
   scopeMarketplace?: string | null; maxDailyAdSpendCentsEur?: number | null; maxWritesPerDay?: number | null; maxExecutionsPerDay?: number | null
+  scopeCampaignId?: string | null; scopePortfolioId?: string | null; scopeProductId?: string | null
   conditions?: unknown; actions?: unknown
 }
 export interface StoredAnswer {
@@ -137,11 +138,14 @@ const groupOf = (raw: unknown): DraftGroup => {
   }
 }
 
+/** The server's short line about what a rule does, without its signs. */
+const doesWords = (s: string): string => (/^notify operator$/i.test(s.trim()) ? 'Send you a note' : s.replace(/\b(by|to) \+/g, '$1 '))
+
 export function draftOf(kind: RuleKind, answer: StoredAnswer): RuleDraft {
   const { rule } = answer, k = KINDS[kind], d = newDraft(kind), a = obj(list(rule.actions)[0]), n = d.numbers
   const was: Was = { id: rule.id, mode: modeOf(rule), belt: storedBelt(rule), market: rule.scopeMarketplace || '', harvestAuto: a.harvestAuto ?? null, createdAt: rule.createdAt ?? null }
   d.was = was; d.name = rule.name ?? ''; d.market = was.market; d.mode = was.mode
-  if (rule.maxDailyAdSpendCentsEur != null) n.spend = String(rule.maxDailyAdSpendCentsEur / 100)
+  if (rule.maxDailyAdSpendCentsEur != null) n.spend = (rule.maxDailyAdSpendCentsEur / 100).toFixed(2)
   if (rule.maxWritesPerDay != null) n.writes = String(rule.maxWritesPerDay)
   if (rule.maxExecutionsPerDay != null) n.things = String(rule.maxExecutionsPerDay)
   // A stored rule starts from what is stored, not from the first ready rule. These are the start values of a rule whose field is missing.
@@ -150,7 +154,7 @@ export function draftOf(kind: RuleKind, answer: StoredAnswer): RuleDraft {
   const view = answer.builderView
   if (view) {
     d.parts = view.groups?.length ? view.groups.map((g) => ({ key: newKey(), checks: checksOf(kind, g.conditions), op: 'set', value: '', place: 'tos' })) : noParts(kind)
-    d.closed = { level: view.editLevel === 'criteria' ? 'criteria' : 'meta', blockers: view.blockers ?? [], does: view.actionSummary ?? [], unknown: view.unmappedFields ?? [], waste: a.stopWaste ? formOfSaved(a.stopWaste, true) : null }
+    d.closed = { level: view.editLevel === 'criteria' ? 'criteria' : 'meta', blockers: view.blockers ?? [], does: (view.actionSummary ?? []).map(doesWords), unknown: view.unmappedFields ?? [], waste: a.stopWaste ? formOfSaved(a.stopWaste, true) : null, only: rule.scopeCampaignId ? 'campaign' : rule.scopePortfolioId ? 'portfolio' : rule.scopeProductId ? 'product' : null, floor: rule.trigger === TRIGGER[kind] }
     d.rhythm.frequency = EVERY_TICK; d.openedOnTick = true
     return d
   }

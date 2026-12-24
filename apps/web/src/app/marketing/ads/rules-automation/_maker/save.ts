@@ -19,6 +19,8 @@ export interface SaveOutcome { id: string | null; mode: Mode | null; notice: Sav
 
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const refused = (status: number, body: unknown) => { const r = refusalFrom(status, body); return { text: upper(r.sentence), problems: r.problems } }
+/** A sentence of the server, when it gave one: a bare code is none. */
+const saidBy = (body: unknown): string | null => { const b = (body ?? {}) as { message?: unknown; error?: unknown }; return [b.message, b.error].find((v): v is string => typeof v === 'string' && /\s/.test(v.trim()))?.trim() ?? null }
 const COUNT = ['no', 'one thing', '2 things', '3 things']
 
 export async function sendMode(send: Send, kind: RuleKind, id: string, mode: Mode, was: Mode | null): Promise<SaveNotice | null> {
@@ -34,9 +36,10 @@ export async function sendMode(send: Send, kind: RuleKind, id: string, mode: Mod
     if (!first?.ok) body = { error: first?.error ?? 'The mode was not changed.', message: first?.error }
   }
   if (!saveFailed(r.ok, body)) return null
+  const own = saidBy(body), why = own ? ` The server says: ${upper(own)}` : ''
   return was
-    ? { kind: 'mode', title: `Your changes are saved, but the mode is still ${MODE_WORD[was]}`, ...refused(r.status, body) }
-    : { kind: 'off', title: 'The rule is saved, but it is still off', ...refused(r.status, body) }
+    ? { kind: 'mode', title: `Your changes are saved, but the mode is still ${MODE_WORD[was]}`, text: own ? upper(own) : 'The mode did not change, and the server gave no reason. Try again.', problems: [] }
+    : { kind: 'off', title: 'The rule is saved, but it is still off', text: `The mode did not change. The rule does nothing until you turn it on.${why}`, problems: [] }
 }
 
 export async function saveRule(send: Send, o: { kind: RuleKind; id: string | null; body: unknown; mode: Mode; was: Mode | null }): Promise<SaveOutcome> {

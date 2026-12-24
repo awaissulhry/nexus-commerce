@@ -54,7 +54,7 @@ export function numberSaid(k: Kind, metric: string, v: number | null | undefined
   if (v == null || !Number.isFinite(v)) return '–'
   const u = unitOf(k, metric)
   if (u === 'eur') return `${sign}${v.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  const digits = u === 'pct' ? (Math.abs(v) < 10 ? 1 : 0) : metric === 'ROAS' ? 2 : 0
+  const digits = metric === 'Share of Voice' ? 2 : u === 'pct' ? (Math.abs(v) < 10 ? 1 : 0) : metric === 'ROAS' ? 2 : 0
   return `${v.toLocaleString('en-GB', { maximumFractionDigits: digits })}${u === 'pct' ? '%' : ''}`
 }
 const placeSay = (scope?: string | null) => (scope && scope !== 'campaign' ? PLACES.find((p) => p.key === scope)?.say ?? scope : '')
@@ -112,6 +112,13 @@ export function staySaid(k: Kind, r: RuleTryRow): string {
     default: return r.words || 'Nexus does not do this'
   }
 }
+/** Why the safe part of a negative rule asks first, in a few words; the server's own sentence when it is another reason. */
+const ASKS: ReadonlyArray<[RegExp, string]> = [
+  [/matches the protected term/, 'It is a protected word'], [/^No protected term/, 'No word of your brand is protected here yet'], [/^Skipped by/, 'A person said: not now'], [/^This .* sold \d/, 'It sold in these days'],
+  [/is a keyword of ours/, 'It is one of our keywords'], [/served nowhere/, 'The search has no other place then'], [/^This keyword is .*(old|age)/, 'Its keyword is younger than 30 days'], [/^The place it lands/, 'Its ad group is younger than 14 days'],
+  [/^Several products|^No single product/, 'Its campaign has more than one product'],
+]
+export const askSaid = (words: string): string => ASKS.find(([r]) => r.test(words))?.[1] ?? words
 export interface TagSaid { words: string; tone: 'info' | 'warning' | 'neutral' }
 export function tagSaid(r: RuleTryRow): TagSaid | null {
   switch (r.tag) {

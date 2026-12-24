@@ -25,14 +25,16 @@ const LOOKS = new Set(['auto', 'broad', 'phrase', 'mixed'])
 export interface Suggestion { paths: DraftPath[]; /** Product lines with ads that got a path, and all of them. */ used: number; of: number }
 /**
  * "Suggest": one path for each product line, the ones with the most spend first. It looks in the automatic, broad and
- * phrase ad groups of the line and makes the keyword in its exact one (the campaign with the most spend), all in one
- * market. A negative rule gets the same ad groups to look in, as one list.
+ * phrase ad groups of the line and makes the keyword in its exact one (not a brand campaign when there is another; then the one with the most spend), all in
+ * one market. A negative rule gets the same ad groups to look in, as one list.
  */
 export function suggest(kind: RuleDraft['kind'], p: RuleMakerPlaces, market: string, most = 10): Suggestion {
   const k = known(p), runs = (s: string) => s.toUpperCase() === 'ENABLED', taken = new Set<string>()
   const by = new Map<string, RuleAdGroup[]>()
   for (const g of p.adGroups) by.set(g.campaignId, [...(by.get(g.campaignId) ?? []), g])
   const spent = (id: string) => k.campaigns.get(id)?.spendCents ?? 0
+  // A brand campaign is no place for a search that shoppers typed without the brand: another exact one goes first.
+  const brand = (id: string) => /\bbrand\b/i.test(k.campaigns.get(id)?.name ?? '') || p.adGroups.some((g) => g.campaignId === id && /\bbrand\b/i.test(g.name))
   const lines = p.products.flatMap((line) => {
     const camps = line.campaignIds.flatMap((id) => { const c = k.campaigns.get(id); return c && c.program === 'SP' && runs(c.status) && (!market || c.market === market) ? [c] : [] })
     const markets = [...new Set(camps.map((c) => c.market))]
@@ -43,7 +45,7 @@ export function suggest(kind: RuleDraft['kind'], p: RuleMakerPlaces, market: str
   for (const line of lines) {
     const groups = line.camps.flatMap((c) => by.get(c.id) ?? []).filter((g) => runs(g.status) && !taken.has(g.id))
     const look = groups.filter((g) => LOOKS.has(g.match)).sort((a, b) => spent(b.campaignId) - spent(a.campaignId))
-    const exact = groups.filter((g) => g.match === 'exact').sort((a, b) => spent(b.campaignId) - spent(a.campaignId))[0]
+    const exact = groups.filter((g) => g.match === 'exact').sort((a, b) => Number(brand(a.campaignId)) - Number(brand(b.campaignId)) || spent(b.campaignId) - spent(a.campaignId))[0]
     if (!look.length || (kind === 'keyword-harvesting' && !exact)) continue
     of++
     if (paths.length >= most) continue

@@ -53,7 +53,7 @@ export function RuleWords({ d, sign }: { d: RuleDraft; sign: string }) {
   const k = KINDS[d.kind], pauses = d.kind === 'negative-targeting' && d.waste.on && d.waste.kind === 'PAUSE_KEYWORD', thing = pauses ? 'keyword' : k.thing
   return <>{d.parts.map((p, i) => {
     const a = actOf(k, p.op), value = `${a.unit === 'eur' ? sign : ''}${p.value.trim() || '…'}`
-    const does = d.closed ? d.closed.does.map((x) => x.charAt(0).toLowerCase() + x.slice(1)).join(', and ') || 'do what Nexus set' : k.groups ? doesSaid(d) : k.moves === 'place' ? a.words(value).replace(' it', ` ${placeSay(p.place)}`) : a.words(value)
+    const does = d.closed ? d.closed.does.map((x) => (x.charAt(0).toLowerCase() + x.slice(1)).replace(/\byou\b/g, 'me')).join(' and ') || 'do what Nexus set' : k.groups ? doesSaid(d) : k.moves === 'place' ? a.words(value).replace(' it', ` ${placeSay(p.place)}`) : a.words(value)
     return (
       <p className="say" key={p.key}>{i > 0 ? (k.groups ? 'Or when' : 'Else, when') : 'When'} {/^[aeiou]/.test(thing) ? 'an' : 'a'} {thing} has <CheckWords k={k} checks={p.checks} sign={sign} />, {beltFor(d.mode) === 'manual' || (a.op === 'pauseTarget' && !d.closed) ? 'ask me to ' : ''}<b>{does}</b>.</p>
     )

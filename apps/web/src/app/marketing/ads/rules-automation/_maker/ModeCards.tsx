@@ -14,7 +14,7 @@ export function ModeCards({ mode, onMode, auto, fresh, readOnly }: { mode: Mode;
       {card('OFF', 'Off', 'Does nothing.')}
       {card('WATCH', 'Watch', 'Notes what it would do. Changes nothing.')}
       {card('ASK', fresh ? <>Ask me <Tag tone="info">Good start</Tag></> : 'Ask me', 'Shows you each change. You say yes or no.')}
-      {card('AUTO', 'Auto', <>{auto.says ?? AUTO_RULE}{!auto.open && <span className="ads-open"><ProgressBar value={auto.progress} /></span>}</>, !auto.open)}
+      {card('AUTO', 'Auto', <>{auto.says ?? AUTO_RULE}{!auto.open && auto.progress != null && <span className="ads-open"><ProgressBar value={auto.progress} ariaLabel="How far this rule is on its way to Auto" /></span>}</>, !auto.open)}
     </div>
   )
 }

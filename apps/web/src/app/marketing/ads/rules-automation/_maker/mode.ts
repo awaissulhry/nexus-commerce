@@ -33,15 +33,19 @@ export interface Gate { gateOpen: boolean; daysInDryRun: number; observationDays
 const PROOF = ['OBSERVATION_WINDOW', 'HAS_EVALUATIONS', 'HAS_MATCHES']
 const count = (g: Gate, id: string): number => Number(/^\d+/.exec(g.checks.find((c) => c.id === id)?.detail ?? '')?.[0] ?? 0)
 
-export interface AutoState { open: boolean; says: string | null; /** 0 to 100: how far it is on its way. */ progress: number; ready: boolean }
+export interface AutoState { open: boolean; says: string | null; /** 0 to 100: how far it is on its way; null when it cannot come there as it is. */ progress: number | null; ready: boolean }
 export const AUTO_RULE = 'Does it by itself. Opens when the rule is 14 days old, with 10 checks and 1 find. Watch and Ask me both count.'
 /**
  * May "Auto" be picked, and why not. The server decides again when the page is saved; the page never opens it on its own.
- * `held`: a negative rule that always asks, in its own words.
+ * `held`: a negative rule that always asks, in its own words. `only`: what comes first for one that may.
  */
-export function autoState(o: { was: Mode | null; gate: Gate | null | 'notRead'; held?: string | null }): AutoState {
-  if (o.held) return { open: o.was === 'AUTO', says: o.held, progress: 0, ready: false }
-  if (o.was === 'AUTO') return { open: true, says: 'Does it by itself, inside its limits. This rule passed the test.', progress: 100, ready: true }
+export function autoState(o: { was: Mode | null; gate: Gate | null | 'notRead'; held?: string | null; only?: string }): AutoState {
+  const s = stateOf(o)
+  return o.only && !o.held && !s.open ? { ...s, says: `${o.only} ${(s.says ?? AUTO_RULE).replace(/^Does it by itself\. /, '')}` } : s
+}
+function stateOf(o: { was: Mode | null; gate: Gate | null | 'notRead'; held?: string | null }): AutoState {
+  if (o.held) return { open: false, says: o.held, progress: null, ready: false }
+  if (o.was === 'AUTO') return { open: true, says: 'Does it by itself, inside its limits. It is on Auto now.', progress: 100, ready: true }
   if (o.was == null) return { open: false, says: null, progress: 0, ready: false }
   if (o.gate === 'notRead') return { open: false, says: 'Nexus could not read how far this rule is, so Auto stays closed for now.', progress: 0, ready: false }
   if (!o.gate) return { open: false, says: null, progress: 0, ready: false }
