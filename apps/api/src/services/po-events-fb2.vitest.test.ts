@@ -26,6 +26,7 @@ vi.mock('../db.js', () => ({
         unitCostCurrency: 'EUR', fxRateUsed: null, preferredSupplierId: 'sup-1', isManufactured: false,
       }]),
     },
+    $transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({ replenishmentRecommendation: { updateMany: vi.fn(async () => ({ count: 1 })) } })),
     replenishmentRule: { findMany: vi.fn(async () => []) },
     supplier: {
       findMany: vi.fn(async () => [{
@@ -34,7 +35,6 @@ vi.mock('../db.js', () => ({
       }]),
     },
     purchaseOrder: {
-      create: vi.fn(async () => ({ id: 'po-auto-1', poNumber: 'AUTO-1-sup-1' })),
       findUnique: vi.fn(async () => state.po),
       update: vi.fn(async (args: unknown) => { state.poUpdates.push(args); return {} }),
     },
@@ -46,6 +46,13 @@ vi.mock('../db.js', () => ({
   },
 }))
 
+vi.mock('./buying/make-order.js', async () => {
+  const { publishPoEvent } = await import('./po-events.service.js')
+  return {
+    makeOrder: vi.fn(async () => ({ order: { id: 'po-auto-1', poNumber: 'PO-1', totalCents: 5000 }, made: true })),
+    announceOrder: (o: { id: string; poNumber: string }) => publishPoEvent({ type: 'po.created', poId: o.id, poNumber: o.poNumber, ts: Date.now() }),
+  }
+})
 vi.mock('./replenishment/suggestions.service.js', () => ({
   recomputeStoredRecommendations: vi.fn(async () => ({ products: 1, stored: 1 })),
 }))
@@ -73,7 +80,7 @@ describe('FB-2 — auto-PO draft publishes po.created', () => {
     expect(r.posCreated).toBe(1)
     expect(r.createdPoIds).toEqual(['po-auto-1'])
     expect(state.published).toHaveLength(1)
-    expect(state.published[0]).toMatchObject({ type: 'po.created', poId: 'po-auto-1', poNumber: 'AUTO-1-sup-1' })
+    expect(state.published[0]).toMatchObject({ type: 'po.created', poId: 'po-auto-1', poNumber: 'PO-1' })
   })
 
   it('a dry run makes no PO and publishes nothing', async () => {

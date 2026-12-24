@@ -32,6 +32,12 @@ export function yesCheck(rule: YesRule, totalCents: number, rate: number | null)
 
 type Db = Pick<PrismaClient, 'brandSettings' | 'fxRate'>
 
+/** An amount in euro cents, or null when no rate is stored for its currency: never 1:1. */
+export async function euroCentsOf(db: Pick<PrismaClient, 'fxRate'>, cents: number, currencyCode: string | null): Promise<number | null> {
+  const rate = await storedFxRate(db as PrismaClient, 'EUR', (currencyCode || 'EUR').toUpperCase())
+  return rate && rate > 0 ? Math.round(cents / rate) : null
+}
+
 export async function readYesRule(db: Db): Promise<YesRule> {
   const settings = await db.brandSettings.findFirst({ select: { requireApprovalForPo: true, poApprovalThresholdCents: true } })
   return { always: settings?.requireApprovalForPo ?? false, limitCents: settings?.poApprovalThresholdCents ?? null }

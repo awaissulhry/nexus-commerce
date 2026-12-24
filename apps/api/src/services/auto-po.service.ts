@@ -27,10 +27,7 @@ import { DRAFT_PO_STATUSES } from './atp.service.js'
 import { recomputeStoredRecommendations } from './replenishment/suggestions.service.js'
 import { orderGap, type GapOrder } from './replenishment/order-gap.js'
 import { logger } from '../utils/logger.js'
-import { publishPoEvent } from './po-events.service.js'
-import {
-  attachPoToRecommendation,
-} from './replenishment-recommendation.service.js'
+import { announceOrder, makeOrder } from './buying/make-order.js'
 import { convertCostToEur } from './replenishment-math.service.js'
 import { readFlag, type LiveProcesses } from '../lib/runtime-status/process-snapshot.js'
 
@@ -508,55 +505,37 @@ export async function runAutoPoSweep(args: {
       }
 
       try {
-        const po = await prisma.purchaseOrder.create({
-          data: {
-            poNumber: `AUTO-${Date.now()}-${supplierId.slice(-6)}`,
-            supplierId,
-            status: 'DRAFT',
-            // PO.totalCents stays in supplier currency so it matches
-            // sum(PurchaseOrderItem.unitCostCents). EUR ceiling check
-            // already happened above.
-            totalCents: totalCostCents,
-            currencyCode: supplier.defaultCurrency ?? 'EUR',
-            createdBy: 'auto-replenishment',
-            notes: `Auto-created by R.6 cron at ${new Date().toISOString()} from ${group.length} CRITICAL/HIGH recommendation(s).`,
-            items: {
-              create: group.map((rec) => ({
-                productId: rec.productId,
-                sku: rec.sku,
-                quantityOrdered: rec.reorderQuantity,
-                unitCostCents: rec.unitCostCents,
-              })),
-            },
-          },
-          select: { id: true, poNumber: true },
-        })
+        // The suggestions and their order in one transaction: a second sweep at the same moment finds them taken.
+        const { order: po } = await prisma.$transaction(async (tx) => {
+          const taken = await tx.replenishmentRecommendation.updateMany({
+            where: { id: { in: group.map((r) => r.id) }, status: 'ACTIVE' },
+            data: { status: 'ACTED', actedAt: new Date(), actedByUserId: null },
+          })
+          if (taken.count !== group.length) throw new Error('a suggestion was ordered or dismissed in the meantime')
+          const currency = (supplier.defaultCurrency ?? 'EUR').toUpperCase()
+          const made = await makeOrder({
+            source: 'ROBOT', supplierId, currencyCode: currency, createdBy: 'auto-replenishment',
+            remark: `Auto-created by R.6 cron at ${new Date().toISOString()} from ${group.length} CRITICAL/HIGH recommendation(s).`,
+            // A suggestion's cost can be the product's own, in euro. In an order in dollars that is no price: then the
+            // supplier's price counts, and 0 says "not known".
+            lines: group.map((rec) => ({
+              productId: rec.productId, sku: rec.sku, quantity: rec.reorderQuantity,
+              unitCostCents: (rec.unitCostCurrency ?? 'EUR').toUpperCase() === currency ? rec.unitCostCents : null,
+            })),
+          }, tx)
+          await tx.replenishmentRecommendation.updateMany({ where: { id: { in: group.map((r) => r.id) } }, data: { resultingPoId: made.order.id } })
+          return made
+        }, { maxWait: 10_000, timeout: 30_000 })
+        announceOrder(po)
         createdPoIds.push(po.id)
         detail.decision = 'CREATED'
-        detail.po = { ...plannedPo, id: po.id }
+        detail.po = { ...plannedPo, id: po.id, totalCostCents: po.totalCents }
         for (const rec of group) detail.lines.push(lineDecision(rec, null))
         counters.posCreated++
         counters.totalUnitsCreated += totalQty
         // Counter is in EUR-cents so sums across multi-currency
         // suppliers are comparable.
         counters.totalCostCentsCreated += totalCostCentsEur
-        // FB-2 — the same po.created the manual create path publishes, so the PO pages refresh.
-        publishPoEvent({ type: 'po.created', poId: po.id, poNumber: po.poNumber, ts: Date.now() })
-
-        // Link recs to the PO (status → ACTED).
-        for (const rec of group) {
-          await attachPoToRecommendation({
-            recommendationId: rec.id,
-            poId: po.id,
-            userId: null,
-          }).catch((err) => {
-            logger.warn('auto-po: attach failed', {
-              recId: rec.id,
-              poId: po.id,
-              error: err instanceof Error ? err.message : String(err),
-            })
-          })
-        }
       } catch (err) {
         counters.errorCount++
         decline('PO_CREATE_FAILED', 'FAILED')
@@ -577,7 +556,7 @@ export async function runAutoPoSweep(args: {
           data: {
             kind: 'AUTO_PO_BATCH',
             title: `${counters.posCreated} draft PO${counters.posCreated === 1 ? '' : 's'} created overnight`,
-            body: `${counters.totalUnitsCreated} units, ${(counters.totalCostCentsCreated / 100).toFixed(2)} EUR. Review at /fulfillment/inbound.`,
+            body: `${counters.totalUnitsCreated} units, ${(counters.totalCostCentsCreated / 100).toFixed(2)} EUR. Review at /fulfillment/purchase-orders.`,
             severity: 'INFO',
           },
         })

@@ -132,6 +132,11 @@ export interface FactoryPoInput {
    *  note is rendered. Caller decides (typically: brand IT + supplier
    *  in EU but not IT). */
   reverseCharge?: boolean
+  /** The supplier is outside the EU: no VAT stands on the order (it is paid at customs). */
+  importOrder?: boolean
+  /** Where the goods go, line by line, as printed. */
+  deliverTo?: string[]
+  paymentTerms?: string | null
   /** Country code of the supplier (IT, DE, FR, CN, …). Surfaces in
    *  the fiscal block ("Fornitore UE" / "Fornitore extra-UE") and
    *  drives the locale fallback when not explicitly set. */
@@ -159,6 +164,10 @@ type PoLabelKey =
   | 'reverseCharge'
   | 'reverseChargeNote'
   | 'pivaLabel'
+  | 'importVat'
+  | 'deliverTo'
+  | 'payment'
+  | 'draft'
   | 'codiceFiscaleLabel'
 const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
   en: {
@@ -176,6 +185,10 @@ const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
     reverseCharge: 'Reverse charge',
     reverseChargeNote:
       'Reverse charge — supplier accounts for VAT under Art. 17(6) of DPR 633/72. No VAT charged on this invoice.',
+    importVat: 'Import: 0%',
+    deliverTo: 'Deliver to',
+    payment: 'Payment',
+    draft: 'Draft: not an order yet',
     pivaLabel: 'VAT no.',
     codiceFiscaleLabel: 'Tax ID',
   },
@@ -194,6 +207,10 @@ const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
     reverseCharge: 'Inversione contabile',
     reverseChargeNote:
       "Inversione contabile — art. 17 c. 6 DPR 633/72. L'IVA è assolta dal committente in regime di reverse charge.",
+    importVat: 'Importazione: 0%',
+    deliverTo: 'Consegna a',
+    payment: 'Pagamento',
+    draft: 'Bozza: non è ancora un ordine',
     pivaLabel: 'P.IVA',
     codiceFiscaleLabel: 'C.F.',
   },
@@ -212,6 +229,10 @@ const PO_LABELS: Record<'en' | 'it' | 'zh', Record<PoLabelKey, string>> = {
     reverseCharge: '反向征税',
     reverseChargeNote:
       'Reverse charge — VAT accounted by buyer under EU Art. 17(6) of DPR 633/72.',
+    importVat: '进口：0%',
+    deliverTo: '送货地址',
+    payment: '付款',
+    draft: '草稿',
     pivaLabel: 'VAT no.',
     codiceFiscaleLabel: 'Tax ID',
   },
@@ -429,7 +450,7 @@ function renderFiscalBlock(doc: PDFKit.PDFDocument, input: FactoryPoInput): void
   const net = input.totalNetCents ?? 0
   const rateBp = input.ivaRateBp ?? 2200
   const reverseCharge = !!input.reverseCharge
-  const iva = reverseCharge ? 0 : input.ivaCents ?? Math.round((net * rateBp) / 10000)
+  const iva = reverseCharge || input.importOrder ? 0 : input.ivaCents ?? Math.round((net * rateBp) / 10000)
   const gross = input.totalGrossCents ?? net + iva
 
   doc.moveDown(0.6)
@@ -456,7 +477,9 @@ function renderFiscalBlock(doc: PDFKit.PDFDocument, input: FactoryPoInput): void
 
   writeRow(`${poLabel(input, 'imponibile')}:`, formatFiscalMoney(net, ccy))
 
-  if (reverseCharge) {
+  if (input.importOrder) {
+    writeRow(poLabel(input, 'importVat'), '—')
+  } else if (reverseCharge) {
     writeRow(`${poLabel(input, 'iva')} (${poLabel(input, 'reverseCharge')}):`, '—')
   } else {
     writeRow(`${poLabel(input, 'iva')} ${(rateBp / 100).toFixed(0)}%:`, formatFiscalMoney(iva, ccy))
@@ -533,6 +556,12 @@ function renderPoMeta(doc: PDFKit.PDFDocument, input: FactoryPoInput): void {
       .fillColor('#b45309') // amber
       .text(poLabel(input, 'supplierNotAssigned'), PAGE_MARGIN, lineY, { width: colWidth })
   }
+  const labelled = (label: string, lines: string[], x: number) => {
+    doc.moveDown(0.3)
+    doc.font('Helvetica-Bold').fillColor(HEADER_DARK).text(label, x, doc.y, { width: colWidth }).font('Helvetica').fillColor(TEXT_GREY)
+    for (const line of lines) doc.text(line, x, doc.y, { width: colWidth })
+  }
+  if (input.deliverTo?.length) labelled(poLabel(input, 'deliverTo'), input.deliverTo, PAGE_MARGIN)
   const leftEndY = doc.y
 
   // Right: dates
@@ -559,14 +588,9 @@ function renderPoMeta(doc: PDFKit.PDFDocument, input: FactoryPoInput): void {
         width: colWidth,
       })
   }
-  doc.moveDown(0.3)
-  doc
-    .font('Helvetica-Bold')
-    .fillColor(HEADER_DARK)
-    .text(poLabel(input, 'status'), dateX, doc.y, { width: colWidth })
-    .font('Helvetica')
-    .fillColor(TEXT_GREY)
-    .text(input.status, dateX, doc.y, { width: colWidth })
+  if (input.paymentTerms) labelled(poLabel(input, 'payment'), [input.paymentTerms], dateX)
+  // Our own words for the state ("SUBMITTED") say nothing to a supplier. That a PDF is only a draft does.
+  if (input.status === 'DRAFT' || input.status === 'REVIEW') labelled(poLabel(input, 'draft'), [], dateX)
 
   // Reset cursor to whichever column was taller.
   doc.y = Math.max(leftEndY, doc.y)

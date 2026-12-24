@@ -2,7 +2,7 @@
  * Replenishment rules engine, PR 2 — the `create_po` rule action: a DRAFT purchase order from one recommendation.
  *
  * Built from the same pieces a person's one-click draft uses (`POST /fulfillment/replenishment/:productId/draft-po`):
- *   - `generatePoNumber`          the standard PO-YYMMDD-XXXX number
+ *   - `makeOrder`                 the one way to make an order (number, warehouse, date, factory names)
  *   - `draftLineCosts`            the line at the supplier's (or the product's) unit cost, in the PO's currency
  *   - `attachPoToRecommendation`  the recommendation carries `resultingPoId`
  *   - `publishPoEvent`            `po.created` (PoEventLog row + live refresh)
@@ -23,12 +23,12 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
 import prisma from '../../db.js'
 import { draftOrdersOf, robotOrderQuantity } from '../auto-po.service.js'
-import { convertCentsToEur } from '../fx-rate.service.js'
+import { euroCentsOf } from '../buying/approval-limit.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { attachPoToRecommendation } from '../replenishment-recommendation.service.js'
 import { loadCandidatesForProduct, rankSuppliers } from '../supplier-comparison.service.js'
 import { draftLineCosts } from '../supply/draft-line-costs.service.js'
-import { generatePoNumber } from '../supply/purchase-order.service.js'
+import { makeOrder } from '../buying/make-order.js'
 import type { ActionHandler, ActionResult } from '../automation-rule.service.js'
 
 /** Speed only: "fastest" is the shortest lead time, not the weighted best. */
@@ -101,7 +101,9 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
   const costs = await draftLineCosts(supplierId, [rec.productId])
   const unitCostCents = costs.costOf(rec.productId)
   const totalCents = unitCostCents * quantity
-  const totalCentsEur = await convertCentsToEur(prisma as never, costs.currencyCode, totalCents)
+  // No stored rate: the value is not known, so no cap can hold it (it was taken 1:1 before).
+  const totalCentsEur = await euroCentsOf(prisma as never, totalCents, costs.currencyCode)
+  if (totalCentsEur == null) return { type, ok: false, error: `No exchange rate is stored for ${costs.currencyCode}: the value of this order is not known, so no rule may make it` }
 
   // The engine checks the cap against what earlier actions spent; this checks the PO's own value before it exists.
   const capLeft = meta.valueCapRemainingCentsEur
@@ -120,7 +122,6 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
   }
 
   const actor = markedByRule ? rec.actedByUserId! : `automation:${meta.ruleId}`
-  const warehouseId = (await prisma.warehouse.findFirst({ where: { isDefault: true }, select: { id: true } }))?.id ?? null
   let po: { id: string; poNumber: string }
   try {
     po = await prisma.$transaction(async (tx) => {
@@ -131,20 +132,11 @@ export const createPoAction: ActionHandler = async (action, context, meta) => {
         data: { status: 'ACTED', actedByUserId: actor },
       })
       if (claimed.count === 0) throw new AlreadyClaimed()
-      const created = await tx.purchaseOrder.create({
-        data: {
-          poNumber: generatePoNumber(),
-          supplierId,
-          warehouseId,
-          status: 'DRAFT',
-          totalCents,
-          currencyCode: costs.currencyCode,
-          createdBy: `automation:${meta.ruleId}`,
-          notes: `Draft by automation rule ${meta.ruleId} from recommendation ${recId} (${why}). Review and send it yourself.`,
-          items: { create: [{ productId: rec.productId, sku: rec.sku, quantityOrdered: quantity, unitCostCents, lineOrder: 0 }] },
-        },
-        select: { id: true, poNumber: true },
-      })
+      const { order: created } = await makeOrder({
+        source: 'RULE', supplierId, currencyCode: costs.currencyCode, createdBy: `automation:${meta.ruleId}`,
+        remark: `Draft by automation rule ${meta.ruleId} from recommendation ${recId} (${why}). Review and send it yourself.`,
+        lines: [{ productId: rec.productId, sku: rec.sku, quantity, unitCostCents }],
+      }, tx)
       await attachPoToRecommendation({ recommendationId: recId, poId: created.id, userId: actor }, tx)
       return created
     })

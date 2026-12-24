@@ -156,10 +156,10 @@ describe('our own words', () => {
 describe('the size reader: a guess for a person', () => {
   const read = (answer: string) => { ai.answer = answer; return inside(() => readSizeWithModel('t', 'Marta qui, forse la prossima', { names: ['Marta'] }, { ordered: 'M', sizes: ['S', 'M', 'L'] })) }
   it('only a size of the list counts, and "another size" without one says nothing', async () => {
-    expect(await read('{"kind":"OTHER","size":"l"}')).toEqual({ kind: 'OTHER', size: 'L' })
-    expect(await read('{"kind":"OTHER","size":"XXL"}')).toEqual({ kind: 'UNCLEAR', size: null })
-    expect(await read('{"kind":"OTHER","size":"M"}')).toEqual({ kind: 'UNCLEAR', size: null })
-    expect(await read('{"kind":"RIGHT","size":"L"}')).toEqual({ kind: 'RIGHT', size: null })
+    expect(await read('{"kind":"OTHER","size":"l"}')).toEqual({ kind: 'OTHER', size: 'L', by: 'Claude' })
+    expect(await read('{"kind":"OTHER","size":"XXL"}')).toMatchObject({ kind: 'UNCLEAR', size: null })
+    expect(await read('{"kind":"OTHER","size":"M"}')).toMatchObject({ kind: 'UNCLEAR', size: null })
+    expect(await read('{"kind":"RIGHT","size":"L"}')).toMatchObject({ kind: 'RIGHT', size: null })
     expect(await code(read('{"kind":"RELEASE_NOW"}'))).toBe('AI_FAILED')
     expect(ai.prompts[0].prompt).not.toMatch(/Marta/)
   })

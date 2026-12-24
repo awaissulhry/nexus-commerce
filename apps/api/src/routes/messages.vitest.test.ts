@@ -102,6 +102,18 @@ beforeEach(() => { vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); wire.hints.length =
 afterAll(async () => { vi.unstubAllEnvs(); await app?.close(); await database?.close() }, 30_000)
 
 describe('the list and one chat', () => {
+  it('filters by several channels at once, and an eBay chat by the country of its parcel', async () => {
+    const orderId = await order({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', channelOrderId: '99-00001-00009', customerName: 'test_de', customerEmail: 'x@buyer.ebay.invalid', shippingAddress: { countryCode: 'DE' }, ebayMetadata: { buyer: { username: 'test_de' } } })
+    const { threadId } = (await call('POST', `/messages/for-order/${orderId}`)).body
+    const list = async (query: string) => { const { body } = await call('GET', `/messages/threads?view=all&${query}`); return [body.rows.map((r: Json) => r.id).sort(), body.counts.all] }
+    expect(await list('market=DE')).toEqual([[threadId], 1])
+    expect(await list('market=FR')).toEqual([[], 0])
+    expect((await list('market=IT'))[0]).not.toContain(threadId)
+    expect((await list('channel=EBAY,SHOPIFY'))[0]).toEqual(expect.arrayContaining([threadId, ids.thread]))
+    expect((await list('channel=EBAY'))[0]).not.toContain(ids.thread)
+    await inside(() => database.client.buyerThread.delete({ where: { id: threadId } }))
+  })
+
   it('lists the chat with its order, clock, topic and counts', async () => {
     const { status, body } = await call('GET', '/messages/threads')
     expect(status, JSON.stringify(body)).toBe(200)
@@ -265,7 +277,10 @@ describe('the check, drafts and a send with everything switched off', () => {
     // No store on this server: the button says so before the press, and the upload is refused without reading the file.
     expect((await call('GET', `/messages/threads/${ids.thread}`)).body.composer.files).toMatchObject({ max: 5, held: 'File storage is not set up on this server.' })
     expect(await call('POST', `/messages/files?threadId=${ids.thread}`, {})).toMatchObject({ status: 503, body: { code: 'STORAGE_OFF' } })
-    expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CANCEL_ORDER' })).body.code).toBe('NOT_READY')
+    expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CHANGE_SIZE' })).body.code).toBe('NOT_READY')
+    // "messages.send" alone cancels no order; with the right the channel still has to take a cancel (here: a shop order).
+    expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CANCEL_ORDER' })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/right to cancel orders/) })
+    expect((await call('POST', `/messages/threads/${ids.thread}/messages`, { text: 'Buongiorno', seenMessageId, action: 'CANCEL_ORDER' }, { 'x-test-permissions': `${ALL},${F.ordersCancel}` })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/only on eBay/) })
     expect((await send({ text: 'Buongiorno' }, undefined)).body.code).toBe('NEW_MESSAGE')
   })
 
@@ -310,7 +325,9 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
     expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).body.texts).toEqual([expect.objectContaining({ level: 'ALL', texts: { it: { text: 'La taglia è giusta?' } } })])
     expect((await call('GET', '/messages/templates')).body.templates).toEqual([expect.objectContaining({ name: 'Link', refusedBy: [expect.objectContaining({ channel: 'AMAZON' }), expect.objectContaining({ channel: 'EBAY' })] })])
     expect((await call('GET', '/messages/sources')).body).toMatchObject({ sources: [{ label: 'Amazon IT', health: { tone: 'warning', words: 'Silent: last mail 3 days ago' } }], band: [{ id: 'AMAZON', name: 'Amazon' }] })
-    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', `/messages/threads/${ids.thread}/size`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
+    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode']] as const) expect((await call(method, url, {})).status, url).toBe(501)
+    expect((await call('POST', `/messages/threads/${ids.thread}/size`, { kind: 'EVERYTHING' })).status).toBe(400)
+    expect((await call('POST', `/messages/threads/${ids.thread}/keep-size`, { size: 'L' })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/may change stock/) })
     // The AI is there, and shut: the page says why beside the grey button.
     expect(await call('POST', `/messages/threads/${ids.thread}/draft-ai`, {})).toMatchObject({ status: 503, body: { code: 'AI_OFF', error: expect.stringMatching(/switched off on this server/) } })
     expect((await call('POST', `/messages/threads/${ids.thread}/translate`, { textEn: 'Hello' })).body.code).toBe('AI_OFF')

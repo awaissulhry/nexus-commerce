@@ -42,14 +42,15 @@ vi.mock('../../db.js', () => {
           purchaseOrder: { id: p.id, poNumber: p.poNumber, status: p.status, supplierId: p.supplierId },
         })))),
     },
-    supplier: { findUnique: vi.fn(async () => ({ defaultCurrency: 'EUR' })) },
+    supplier: { findUnique: vi.fn(async () => ({ id: 'sup', name: 'Supplier', isActive: true, leadTimeDays: 14, defaultCurrency: 'EUR' })) },
     supplierProduct: {
       findMany: vi.fn(async ({ where }: { where: { supplierId?: string } }) =>
         where.supplierId ? s.offers.filter((o) => o.supplierId === where.supplierId) : s.offers),
     },
-    product: { findMany: vi.fn(async () => [{ id: 'p1', costPrice: 9.99 }]) },
+    product: { findMany: vi.fn(async () => [{ id: 'p1', sku: 'SKU-1', costPrice: 9.99 }]) },
     warehouse: { findFirst: vi.fn(async () => ({ id: 'wh-main' })) },
     purchaseOrder: {
+      findFirst: vi.fn(async () => null), // the new order's number is free
       create: vi.fn(async ({ data }: { data: Omit<Po, 'id' | 'items'> & { items: { create: Po['items'] } } }) => {
         const po: Po = { ...data, id: `po-${s.pos.length + 1}`, items: data.items.create }
         s.pos.push(po)

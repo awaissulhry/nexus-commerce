@@ -8,10 +8,11 @@ const inside = (n: number, low: number, high: number) => Math.min(high, Math.max
 /** The shape in fractions: a square crop (1) of a 3:2 photo is 0.67 wide where it is 1 high. */
 const sides = (shape: number, picture: number) => shape / picture
 
-/** The biggest frame of a shape, in the middle; without a shape, most of the photo. */
+/** The biggest frame of a shape, in the middle; without a shape, or when the photo has that shape already, most of the photo. */
 export function startFrame(shape: number | null, picture: number): CropFrame {
   if (!shape) return { x: 0.09, y: 0.09, w: 0.82, h: 0.82 }
   const ratio = sides(shape, picture), w = Math.min(1, ratio), h = Math.min(1, 1 / ratio)
+  if (w > 0.99 && h > 0.99) return startFrame(null, picture)
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h }
 }
 export const moveFrame = (f: CropFrame, dx: number, dy: number): CropFrame => ({ ...f, x: inside(f.x + dx, 0, 1 - f.w), y: inside(f.y + dy, 0, 1 - f.h) })

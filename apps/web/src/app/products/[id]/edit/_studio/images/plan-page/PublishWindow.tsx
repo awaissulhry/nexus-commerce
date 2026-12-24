@@ -17,6 +17,7 @@ import { isOpen, sentPlaces, type SentPlace } from './sent'
 import type { PlaceStore } from './usePlaces'
 import type { Publishing } from './usePublish'
 import w from './windows.module.css'
+import touch from './finger.module.css'
 
 export interface PublishWindowProps {
   read: MediaRead; lines: readonly PlaceLine[]; layouts: ReadonlyMap<string, PlaceLayout>; places: PlaceStore; publishing: Publishing
@@ -95,11 +96,11 @@ function PlaceCard({ read, line, at, place, state, ticked, chooses, onTick, onZi
     {changed.length > show.length && <p className={w.small}>And {changed.length - show.length} more row{changed.length - show.length === 1 ? '' : 's'} with new photos.</p>}
     {place && !rows.length && at && <Strip read={read} at={at} row={null} side="same" />}
     {sent?.bad.slice(0, 3).map((bad, i) => <div key={bad.id} className={w.failed}><div><b className={w.mono}>{bad.sku}</b><span>{bad.message ? `${channelOf(line)} says: “${bad.message}”` : 'No clear answer came.'}</span></div>
-      {i === 0 && !sent.open && onRetry && <Button size="sm" variant="secondary" onClick={() => onRetry(sent)}><RefreshCw size={14} aria-hidden />Try again</Button>}</div>)}
+      {i === 0 && !sent.open && onRetry && <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onRetry(sent)}><RefreshCw size={14} aria-hidden />Try again</Button>}</div>)}
     {!sent && place?.failed.slice(0, 2).map(bad => <div key={bad.sku} className={w.failed}><div><b className={w.mono}>{bad.sku}</b><span>{bad.message ? `${channelOf(line)} says: “${bad.message}”` : 'No clear answer came.'}</span></div></div>)}
     {sent && !sent.open && sent.lines.length > 1 && sent.bad.length === 0 && <p className={w.small}>{sent.lines.length} SKUs. <LineState status={sent.lines[0].status} /></p>}
-    {state.act === 'zip' ? <div className={w.cardRow}><p className={w.small}>Amazon takes photos for one market only by hand.</p><Button size="sm" variant="secondary" onClick={onZip}><FileArchive size={14} aria-hidden />Get the ZIP</Button></div>
-      : state.act === 'read' ? <div className={w.cardRow}><p className={w.small}>{state.words}</p><Button size="sm" variant="secondary" heldReason={place?.live.state === 'READING' ? 'Nexus reads it now.' : null} onClick={onReadAgain}><RefreshCw size={14} aria-hidden />{place?.live.state === 'READING' ? 'Reading…' : 'Read now'}</Button></div>
+    {state.act === 'zip' ? <div className={w.cardRow}><p className={w.small}>Amazon takes photos for one market only by hand.</p><Button className={touch.finger} size="sm" variant="secondary" onClick={onZip}><FileArchive size={14} aria-hidden />Get the ZIP</Button></div>
+      : state.act === 'read' ? <div className={w.cardRow}><p className={w.small}>{state.words}</p><Button className={touch.finger} size="sm" variant="secondary" heldReason={place?.live.state === 'READING' ? 'Nexus reads it now.' : null} onClick={onReadAgain}><RefreshCw size={14} aria-hidden />{place?.live.state === 'READING' ? 'Reading…' : 'Read now'}</Button></div>
       : <p className={w.small}>{sent?.bad.length ? `Only what failed is sent again.${sent.lines.length > sent.bad.length ? ` The other ${sent.lines.length - sent.bad.length} went.` : ''}` : state.words}</p>}
   </section>
 }

@@ -11,9 +11,8 @@
  * wrote already · a person put the order aside · no messages wanted · no way to the buyer · no product · bought this size
  * before · company · no text · no ship-by time · too late.
  */
-import type { MessageLanguage } from '@nexus/shared/message-language'
-import { channelName, RULE_FORBIDS, type MessageChannel, type RuleKind, type RuleScope } from '@nexus/shared/messages'
-import { languageName } from '@nexus/shared/message-language'
+import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
+import { channelName, RULE_FORBIDS, type MessageChannel, type MessageRoute, type RuleKind, type RuleScope } from '@nexus/shared/messages'
 import { SHIP_BY_MARGIN_HOURS } from '../../fulfillment/order-wait.js'
 import { sizeKey } from '../../reviews/review-fit.js'
 import { nextMoment } from './hours.js'
@@ -47,6 +46,8 @@ export interface OrderFacts {
   id: string
   channel: string
   market: string | null
+  /** The way a first message to this buyer takes. */
+  route: MessageRoute
   language: MessageLanguage
   timeZone: string
   status: string
@@ -77,6 +78,8 @@ export interface OrderFacts {
 
 export type NoReason =
   | 'AMAZON_SHIPS' | 'CHANNEL_FORBIDS' | 'CLOSED' | 'HAS_LEFT' | 'HAS_LABEL' | 'WROTE_ALREADY' | 'PUT_ASIDE' | 'OPTED_OUT' | 'NO_WAY' | 'NO_PRODUCT' | 'SIZE_BEFORE' | 'COMPANY' | 'PROBLEM_OPEN' | 'NO_TEXT' | 'NO_SHIP_BY' | 'TOO_LATE'
+  // Found only when it is written down (planner.ts, runner.ts).
+  | 'ASKED_ALREADY' | 'TEXT_REFUSED' | 'LIMIT' | 'RULE_OFF' | 'CHANGED' | 'STOPPED' | 'PAUSED' | 'NOT_SENT_IN_TIME' | 'SENDING_OFF' | 'REFUSED'
 export type Decision =
   | { kind: 'ASK'; line: LineFacts | null; sizes: string[]; text: FoundText; plannedFor: Date; lastMoment: Date | null; waitUntil: Date | null }
   | { kind: 'NO'; reason: NoReason; words: string }
@@ -136,7 +139,7 @@ export function decide(rule: RuleFacts, order: OrderFacts, now: Date): Decision 
     if (order.left) return no('HAS_LEFT', 'The parcel has left already.')
     if (rule.kind !== 'ORDER_RECEIVED' && order.hasLabel) return no('HAS_LABEL', 'The label is printed already.')
   } else if (order.problemOpen) return no('PROBLEM_OPEN', 'A return or a problem is open for this order.')
-  if (order.wrote) return no('WROTE_ALREADY', order.wrote === 'BUYER' ? 'The buyer wrote already: a person answers.' : 'Somebody wrote to this buyer already.')
+  if (order.wrote && !delivered) return no('WROTE_ALREADY', order.wrote === 'BUYER' ? 'The buyer wrote already: a person answers.' : 'Somebody wrote to this buyer already.')
   if (rule.waitHours !== null && order.putAside) return no('PUT_ASIDE', 'Somebody put this order aside.')
   if (order.optedOut) return no('OPTED_OUT', 'This buyer does not want messages. It ships as ordered.')
   if (order.noWay) return no('NO_WAY', order.noWay)

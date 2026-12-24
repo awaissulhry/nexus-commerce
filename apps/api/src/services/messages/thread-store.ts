@@ -293,7 +293,11 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
     }
     return { threadId: thread.id, messageId: row.id, isNew: true }
   }, { timeout: 20_000 })
-  if (answer.isNew && fromTheBuyerNow(input, kind)) englishLineSoon(answer.messageId)
+  if (answer.isNew && fromTheBuyerNow(input, kind)) {
+    // What the buyer says about the size stands on the chat at once (rules only); the English line comes beside it.
+    await import('./size-card.js').then(({ noteSizeAnswer }) => noteSizeAnswer(answer.threadId, answer.messageId)).catch(() => {})
+    englishLineSoon(answer.messageId)
+  }
   if (answer.isNew) publishMessageEvent({ type: 'message.received', threadId: answer.threadId, channel: input.channel, marketplace: input.marketplace ?? null, ts: Date.now() })
   else threadChanged(answer.threadId)
   return answer
@@ -301,7 +305,7 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
 const RULE_TOPIC = 'RULE'
 
 /** eBay's item number of an order: eBay takes a first message to a buyer only about an item. */
-async function ebayItemOf(tx: Tx | typeof prisma, orderId: string): Promise<string | null> {
+export async function ebayItemOf(tx: Tx | typeof prisma, orderId: string): Promise<string | null> {
   const lines = await tx.orderItem.findMany({ where: { orderId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ebayMetadata: true } })
   for (const { ebayMetadata } of lines) {
     const id = (ebayMetadata as { legacyItemId?: unknown } | null)?.legacyItemId

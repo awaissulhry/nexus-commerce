@@ -81,8 +81,14 @@ export function fileNameContext(read: MediaRead): FileNameContext {
   }
 }
 
+/**
+ * Size charts in the five shop languages are read as the shared rule's own word: `groessentabelle_DE.png` and `guide_tailles_FR.png`
+ * are for every colour and two languages of one photo, and the "de" of "guia de tallas" is not German.
+ */
+const CHART = /gr(?:oe|o|ö)(?:ss|ß)entabelle|ma(?:ss|ß)tabelle|guide[ _-]?(?:des[ _-]?)?tailles|tableau[ _-]?(?:des[ _-]?)?tailles|gu[ií]a[ _-]?(?:de[ _-]?)?tallas|tabla[ _-]?(?:de[ _-]?)?tallas/i
+
 export function rowFromFile(key: string, fileName: string, preview: string | null, context: FileNameContext): UploadRow {
-  const parsed: ParsedFileName = parseMediaFileName(fileName, context)
+  const parsed: ParsedFileName = parseMediaFileName(fileName.normalize('NFC').replace(CHART, 'sizechart'), context)
   return { key, fileName, preview, ...parsed, status: { kind: 'waiting' }, choice: 'ask', goes: parsed.certain ? 'set' : 'ask' }
 }
 

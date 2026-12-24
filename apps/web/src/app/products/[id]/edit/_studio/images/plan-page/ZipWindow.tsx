@@ -8,13 +8,14 @@ import { MediaRequestError } from '../ebay/transport'
 import { Banner, Disclosure, Listbox, Modal, ProgressBar, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, SegmentedControl, Tag } from '@/design-system/primitives'
 import { downloadArchive, prepareArchive, requestArchivePreview } from './archiveApi'
-import { aboutBytes, countryName, filesByAsin, filesInWords, shrunk, zipBytes, type ArchivePreview, type ArchiveProfile } from './archiveModel'
+import { aboutBytes, filesByAsin, filesInWords, shrunk, zipBytes, type ArchivePreview, type ArchiveProfile, uploadSteps } from './archiveModel'
 import { photoOf } from './board'
 import { sizeWords } from './libraryModel'
 import type { MediaDestinationRow, MediaRead } from './model'
 import { hasOwnMarket, slotIndex, slotName } from './places'
 import { Photo } from './Press'
 import w from './windows.module.css'
+import touch from './finger.module.css'
 
 export interface ZipAsk { d: MediaDestinationRow; market: string; /** "Only DE": the photos this market shows, not the ones of all markets. */ only: boolean }
 type Kind = AmazonArchiveKind
@@ -86,10 +87,10 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
     <Checkbox checked={on[name] && !!p?.files.length} disabled={!!p && !p.files.length} onChange={e => setOn(x => ({ ...x, [name]: e.target.checked }))} label={label} />
     <span>{p ? words : parts[name].error ?? 'Looking…'}</span><b>{p?.size && p.files.length ? zipBytes(p.size.bytes) : ''}</b>{p?.size && p.files.length ? <Tag>{name === 'safety' ? `Amazon’s limit ${zipBytes(SAFETY_MAX)}` : `Limit ${zipBytes(p.size.limitBytes)}`}</Tag> : <span />}
   </div>
-  const upload = kind === 'country' ? `In Seller Central open Image Manager → Country-Specific Upload → ${countryName(ask.market)}.` : 'In Seller Central open Catalog → Upload images. These photos are for every market.'
+  const guide = uploadSteps(kind, ask.market, { photos: on.photos && !!photos?.files.length, safety: on.safety && !!safety?.files.length })
 
-  const choices = <><Listbox size="sm" width="auto" ariaLabel="Market" value={ask.market} onChange={market => onAsk({ ...ask, market })} options={ask.d.markets.map(m => ({ value: m, label: `Amazon ${m}` }))} />
-    {own && <SegmentedControl size="sm" ariaLabel="Which photos" value={ask.only ? 'only' : 'all'} onChange={v => onAsk({ ...ask, only: v === 'only' })} options={[{ value: 'all', label: 'All markets' }, { value: 'only', label: `Only ${ask.market}` }]} />}</>
+  const choices = <><Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Market" value={ask.market} onChange={market => onAsk({ ...ask, market })} options={ask.d.markets.map(m => ({ value: m, label: `Amazon ${m}` }))} />
+    {own && <SegmentedControl size="sm" touch={phone} ariaLabel="Which photos" value={ask.only ? 'only' : 'all'} onChange={v => onAsk({ ...ask, only: v === 'only' })} options={[{ value: 'all', label: 'All markets' }, { value: 'only', label: `Only ${ask.market}` }]} />}</>
   return <Modal open onClose={onClose} size={phone ? 'xxl' : 'xl'} title={`Photos ZIP for Amazon · ${kind === 'country' ? ask.market : `all markets, by ${ask.market}`}`} subtitle={`${read.name ?? read.sku} · ${variants.length || 1} SKU${variants.length === 1 || !variants.length ? '' : 's'} · ${loading ? 'counting the ASINs' : skipped.length ? `${skipped.length} without an ASIN` : 'all of them have an ASIN'}`}
     headerActions={phone ? undefined : choices}
     footer={<>
@@ -99,9 +100,9 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
     </>}>
     <div className={w.body}>
       {phone && <div className={w.zipSize}>{choices}</div>}
-      {error && <Banner tone="danger" title="The list could not be made" action={<Button size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{error}</Banner>}
+      {error && <Banner tone="danger" title="The list could not be made" action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{error}</Banner>}
       {issues.length > 0 && <Banner tone="danger" title="Repair these photos first"><ul className={w.zipList}>{issues.map(x => <li key={x}>{x}</li>)}</ul></Banner>}
-      {broken.length > 0 && <Banner tone="danger" title={`${broken.length} photo${broken.length === 1 ? '' : 's'} could not be read`} action={<Button size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{broken.map(b => `${b.photo}: ${b.error ?? 'not readable'}`).join(' ')}</Banner>}
+      {broken.length > 0 && <Banner tone="danger" title={`${broken.length} photo${broken.length === 1 ? '' : 's'} could not be read`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => setAgain(n => n + 1)}>Try again</Button>}>{broken.map(b => `${b.photo}: ${b.error ?? 'not readable'}`).join(' ')}</Banner>}
       <div className={w.zipFacts} role="status">
         <div><b>{loading ? '…' : files.toLocaleString('en-US')}</b><span>file{files === 1 ? '' : 's'}</span></div>
         <div><b>{loading ? '…' : different.toLocaleString('en-US')}</b><span>different photos</span></div>
@@ -114,7 +115,7 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
       </div>
       <div className={w.zipSize}>
         <span className={w.label}>Photo size</span>
-        <SegmentedControl size="sm" wrap ariaLabel="Photo size" value={profile} onChange={v => setProfile(v as ArchiveProfile)} options={[{ value: 'SMALL', label: 'Good and small · 2,500 px' }, { value: 'MAX', label: 'As big as Amazon takes' }]} />
+        <SegmentedControl size="sm" touch={phone} wrap ariaLabel="Photo size" value={profile} onChange={v => setProfile(v as ArchiveProfile)} options={[{ value: 'SMALL', label: 'Good and small · 2,500 px' }, { value: 'MAX', label: 'As big as Amazon takes' }]} />
         <span className={w.small}>{profile === 'SMALL' ? 'Buyers can zoom from 1,000 px. A good photo goes in as it is.' : 'Up to 10 MB for each photo. The upload takes longer.'}</span>
       </div>
       {big.length > 0 && <section className={w.zipBig}>
@@ -132,9 +133,8 @@ export function ZipWindow({ read, ask, onAsk, onClose, job, onDownload }: {
         <Disclosure summary={`Every file, by ASIN · ${files}`}><ul className={w.zipList}>{many.flatMap(p => filesByAsin(p.files)).map((g, i) => <li key={`${g.asin}:${i}`}><b className={w.mono}>{g.asin}</b> {g.skus.join(', ')}: {g.files.map(f => `${f.slot} ${photoOf(read, f.assetId)?.label ?? f.photo}`).join(', ')}</li>)}</ul></Disclosure>
       </>}
       {kind === 'slots' && photos?.sameAsApi !== true && ask.only && !own && <Banner tone="neutral">Amazon {ask.market} has no photos of its own. It shows the photos of all markets, and Publish photos sends them.</Banner>}
-      <ol className={w.zipSteps}>
-        <li><b>1</b><span>Download the ZIP. Do not open it.</span></li><li><b>2</b><span>{upload}</span></li><li><b>3</b><span>Drop the ZIP there. Come back and press “Read again” to see it live.</span></li>
-      </ol>
+      <ol className={w.zipSteps}>{guide.steps.map((step, i) => <li key={step}><b>{i + 1}</b><span>{step}</span></li>)}</ol>
+      {guide.care && <p className={w.small}>{guide.care}</p>}
     </div>
   </Modal>
 }

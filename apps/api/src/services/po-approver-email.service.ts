@@ -119,7 +119,7 @@ export async function notifyApprover(
   const supplierName = po.supplier?.name ?? 'unassigned supplier'
   const thresholdLabel =
     brand.poApprovalThresholdCents != null
-      ? formatTotal(brand.poApprovalThresholdCents, po.currencyCode)
+      ? formatTotal(brand.poApprovalThresholdCents, 'EUR') // the limit is in euro, whatever the order is in
       : null
   const lineCount = po.items.length
   const totalUnits = po.items.reduce((s, i) => s + i.quantityOrdered, 0)

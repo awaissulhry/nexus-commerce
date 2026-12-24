@@ -11,6 +11,7 @@ import { valueLabel, type LibraryAsset, type MediaRead } from './model'
 import { Photo, Press } from './Press'
 import { DRAG_TYPE, type Carry } from './SlotBoard'
 import s from './mediaPage.module.css'
+import touch from './finger.module.css'
 
 /** Where "Add to" puts the ticked photos: a row of the board, or the swatch of a colour. */
 export interface AddTarget { value: string; label: string; one?: boolean }
@@ -52,31 +53,31 @@ export function PhotoLibrary(props: PhotoLibraryProps) {
     <div className={s.paneHead}><h2>Library</h2><span>{rows.length === all ? `${all.toLocaleString('en-US')} file${all === 1 ? '' : 's'}` : `${rows.length} of ${all}`}</span></div>
     <div className={s.libFind}>
       <Input size="sm" type="search" aria-label="Find a photo" placeholder="Find: front, yellow, DE …" leadingIcon={<Search size={14} aria-hidden />} value={query.text} onChange={e => onQuery({ ...query, text: e.target.value })} />
-      <div className={s.chips} role="group" aria-label="Show">{chips.map(c => <FilterChip key={c.id} pressed={query.chip === c.id} count={c.count} onClick={() => onQuery({ ...query, chip: query.chip === c.id ? 'all' : c.id })}>{c.label}</FilterChip>)}</div>
+      <div className={s.chips} role="group" aria-label="Show">{chips.map(c => <FilterChip className={touch.finger} key={c.id} pressed={query.chip === c.id} count={c.count} onClick={() => onQuery({ ...query, chip: query.chip === c.id ? 'all' : c.id })}>{c.label}</FilterChip>)}</div>
     </div>
     {picked.length > 0 && <div className={s.libBar} role="region" aria-label="Chosen photos">
       <div className={s.libBarLine}><b title={first?.fullName}>{picked.length === 1 && first ? [first.label, colour && !first.label.toLowerCase().includes(valueLabel(read, colour).toLowerCase()) ? valueLabel(read, colour) : null].filter(Boolean).join(' · ') : `${picked.length} photos`}</b>
-        <span>{places ? `in ${places} place${places === 1 ? '' : 's'}` : 'not used'}</span><span className={s.grow} /><Button size="xs" variant="quiet" onClick={() => onPicked([])}>Clear</Button></div>
+        <span>{places ? `in ${places} place${places === 1 ? '' : 's'}` : 'not used'}</span><span className={s.grow} /><Button className={touch.finger} size="xs" variant="quiet" onClick={() => onPicked([])}>Clear</Button></div>
       <div className={s.libBarAdd}>
-        {onCarry && <Button size="sm" variant="tonal" onClick={() => onCarry(picked)}><Images size={14} aria-hidden />Put in a slot</Button>}
-        {into && <><Button size="sm" variant={onCarry ? 'secondary' : 'tonal'} heldReason={into.one && picked.length > 1 ? 'A swatch is one photo. Tick one.' : null} onClick={() => onAdd(into, picked)}><Plus size={14} aria-hidden />Add to</Button>
+        {onCarry && <Button className={touch.finger} size="sm" variant="tonal" onClick={() => onCarry(picked)}><Images size={14} aria-hidden />Put in a slot</Button>}
+        {into && <><Button className={touch.finger} size="sm" variant={onCarry ? 'secondary' : 'tonal'} heldReason={into.one && picked.length > 1 ? 'A swatch is one photo. Tick one.' : null} onClick={() => onAdd(into, picked)}><Plus size={14} aria-hidden />Add to</Button>
           <Listbox size="sm" width="auto" className={s.libTarget} ariaLabel="Add to which row" value={into.value} onChange={onTarget} options={targets.map(t => ({ value: t.value, label: t.label }))} /></>}
-        <Button size="sm" variant="secondary" heldReason={picked.length > 1 ? 'Tick one photo to edit it.' : null} onClick={() => onOpen(picked[0])}><Pencil size={14} aria-hidden />Edit</Button>
+        <Button className={touch.finger} size="sm" variant="secondary" heldReason={picked.length > 1 ? 'Tick one photo to edit it.' : null} onClick={() => onOpen(picked[0])}><Pencil size={14} aria-hidden />Edit</Button>
       </div>
       <div className={s.libBarAdd}>
-        {picked.length === 2 ? <Button size="sm" variant="secondary" onClick={() => onPair(picked[0], picked[1])}><ArrowLeftRight size={14} aria-hidden />Same photo?</Button>
-          : <Button size="sm" variant="secondary" heldReason={picked.length > 1 ? 'Tick one photo to replace it.' : null} onClick={() => onReplace(picked[0])}><ArrowLeftRight size={14} aria-hidden />Replace everywhere</Button>}
-        <Button size="sm" variant="danger-outline" onClick={() => onDelete(picked)}><Trash2 size={14} aria-hidden />Delete</Button>
+        {picked.length === 2 ? <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onPair(picked[0], picked[1])}><ArrowLeftRight size={14} aria-hidden />Same photo?</Button>
+          : <Button className={touch.finger} size="sm" variant="secondary" heldReason={picked.length > 1 ? 'Tick one photo to replace it.' : null} onClick={() => onReplace(picked[0])}><ArrowLeftRight size={14} aria-hidden />Replace everywhere</Button>}
+        <Button className={touch.finger} size="sm" variant="danger-outline" onClick={() => onDelete(picked)}><Trash2 size={14} aria-hidden />Delete</Button>
       </div>
     </div>}
     <ul className={s.libGrid} aria-label="Library photos">
       {rows.map(photo => <LibraryTile key={photo.id} photo={photo} on={ticked.has(photo.id)} use={useWords(facts, photo.id)} colour={facts.values.get(photo.id) ? valueLabel(read, facts.values.get(photo.id)!) : null}
         onOpen={() => onOpen(photo.id)} onTick={range => tick(photo.id, range)} onDragging={onDragging}
         carry={() => { const ids = ticked.has(photo.id) ? picked : [photo.id]; return { ids, from: null, label: ids.length > 1 ? `${ids.length} photos` : photo.label } }} />)}
-      {!rows.length && <li className={s.libEmpty}>{all ? <>No photo fits.<Button size="xs" variant="secondary" onClick={() => onQuery({ chip: 'all', text: '' })}>Show all {all}</Button></> : <>This product has no photos yet.<Button size="sm" variant="tonal" onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload photos</Button></>}</li>}
+      {!rows.length && <li className={s.libEmpty}>{all ? <>No photo fits.<Button className={touch.finger} size="xs" variant="secondary" onClick={() => onQuery({ chip: 'all', text: '' })}>Show all {all}</Button></> : <>This product has no photos yet.<Button className={touch.finger} size="sm" variant="tonal" onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) onFiles(files) })}><Upload size={14} aria-hidden />Upload photos</Button></>}</li>}
     </ul>
     <div className={s.libFoot}><Upload size={14} aria-hidden /><span>Drop photos anywhere</span><InfoTip tip="Keys: Ctrl+Z undo · U upload · arrows go from slot to slot · Space picks a photo up and puts it down · Alt+arrow moves it one slot · M opens its menu · Delete takes it out" />
-      <span className={s.grow} /><Button size="xs" variant="quiet" onClick={onManage}>Edit library</Button></div>
+      <span className={s.grow} /><Button className={touch.finger} size="xs" variant="quiet" onClick={onManage}>Edit library</Button></div>
   </>
 }
 

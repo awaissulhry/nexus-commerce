@@ -133,7 +133,7 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
     const filled = tiles.filter(t => t.slot).length, mark = markOf(read, row, d, only), reset = mark && d ? rowReset(read, only ? view : viewOf({ key: d.key, market: null }), row, d) : null
     const capacity = row.kind === 'safety' ? AMAZON_SAFETY_SLOTS.length : limit
     return { ref: row.ref, kind: row.kind, label: row.kind === 'safety' ? 'Safety' : row.label, value: row.ref.startsWith('value:') ? row.ref.slice(6) : null, tiles, own: row.items.length, capacity,
-      line: row.kind === 'common' ? axis.info ? `Every ${axisWord(axis.info)}` : 'For every size' : row.kind === 'safety' ? 'Labels, warnings' : others.length === 1 ? plural(row.skus.length, axisWord(others[0]), axisWord(others[0], 2)) : plural(row.skus.length, 'SKU'),
+      line: row.kind === 'common' ? axis.info ? `Every ${axisWord(axis.info)}` : read.family.variants.length > 1 ? 'For every size' : 'All photos' : row.kind === 'safety' ? 'Labels, warnings' : others.length === 1 ? plural(row.skus.length, axisWord(others[0]), axisWord(others[0], 2)) : plural(row.skus.length, 'SKU'),
       count: Number.isFinite(capacity) ? `${filled} of ${capacity} slots` : plural(filled, 'photo'), mark, reset, from: mark ? null : from(row),
       held: null }
   }

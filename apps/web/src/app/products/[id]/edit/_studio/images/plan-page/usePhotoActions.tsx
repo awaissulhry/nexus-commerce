@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, type ReactNode, type RefObject } from 'react'
 import type { MediaOp } from '@nexus/shared/media-plan'
 
 import { useToast } from '@/design-system/components'
@@ -23,11 +23,15 @@ const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
  * Everything the page does with a photo (2026-12-24). It is shown at once, saved, and said with an Undo that undoes exactly this
  * step — the same step is on Ctrl+Z.
  */
-export function usePhotoActions(read: MediaRead, facts: LibraryFacts, plan: MediaPlanState) {
+/** What was done, and the way back. */
+export interface Said { text: ReactNode; undo?: () => void }
+
+/** `inWindow`: an open window makes the page behind it dead, its messages too. Then the window says it, so that Undo can be pressed. */
+export function usePhotoActions(read: MediaRead, facts: LibraryFacts, plan: MediaPlanState, inWindow: RefObject<((said: Said) => void) | null>) {
   const { toast } = useToast()
   const { edit: planEdit, undoEdit, undoAction, record, reload } = plan
   const root = read.rootId
-  const say = useCallback((text: ReactNode, undo?: () => void) => toast(<span className={s.toast}>{text}{undo && <Button size="xs" variant="secondary" onClick={undo}>Undo</Button>}</span>, 'success', { duration: undo ? 8000 : 4000 }), [toast])
+  const say = useCallback((text: ReactNode, undo?: () => void) => inWindow.current ? inWindow.current({ text, undo }) : toast(<span className={s.toast}>{text}{undo && <Button size="xs" variant="secondary" onClick={undo}>Undo</Button>}</span>, 'success', { duration: undo ? 8000 : 4000 }), [inWindow, toast])
   const refuse = useCallback((message: string) => toast(message, 'danger', { duration: 9000 }), [toast])
 
   /** One edit of the photo sets. */

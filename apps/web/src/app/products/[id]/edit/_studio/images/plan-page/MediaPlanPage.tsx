@@ -39,7 +39,7 @@ import { fileNameContext, isMoving } from './uploadModel'
 import { uploadStoreOf, useUploads } from './uploadStore'
 import { UploadWindow } from './UploadWindow'
 import type { MediaPlanState } from './useMediaPlan'
-import { usePhotoActions } from './usePhotoActions'
+import { usePhotoActions, type Said } from './usePhotoActions'
 import { usePlaceChoice } from './usePlaceChoice'
 import { usePlaces } from './usePlaces'
 import { usePlacing } from './usePlacing'
@@ -49,6 +49,7 @@ import { VideosWindow } from './VideosWindow'
 import { ZipWindow } from './ZipWindow'
 import page from './planPage.module.css'
 import s from './mediaPage.module.css'
+import touch from './finger.module.css'
 
 type Win = 'upload' | 'publish' | 'compare' | 'bring' | 'scene' | 'nexus' | 'videos' | null
 /** Below this width the library opens in a drawer; below the second one the page is the phone's. */
@@ -113,7 +114,11 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const colourOf = (row: BoardRow | null) => row?.kind === 'sku' ? board.values.find(v => v.value === row.value) ?? board.common : null
 
   // ── Edits ──
-  const actions = usePhotoActions(read, facts, plan), { edit } = actions
+  const [said, setSaid] = useState<Said | null>(null), inWindow = useRef<((next: Said) => void) | null>(null)
+  inWindow.current = photoId ? next => setSaid(next.undo ? { text: next.text, undo: () => { setSaid({ text: 'It is as before.' }); next.undo!() } } : next) : null
+  const actions = usePhotoActions(read, facts, plan, inWindow), { edit, say } = actions
+  // The window closes: its last Undo goes on as the message of the page.
+  useEffect(() => { if (photoId || !said) return; if (said.undo) say(said.text, said.undo); setSaid(null) }, [photoId, said, say])
   const forHere = line.d ? ` for ${line.title}` : ''
   const there = (label: string, row: BoardRow) => toast(`${label} is in ${row.label} already.`, 'info')
   const putPhotos = (row: BoardRow, index: number, carried: Carry, copy: boolean) => {
@@ -273,8 +278,8 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
     onChange={value => void edit(axisView, [{ op: 'axis', axis: value || null }], 'Photos vary by', value ? `Photos vary by ${axisWord(read.family.axes.find(a => a.code === value)!)}${axisView.layer === 'SHARED' ? '' : forHere}.` : `Every ${axis.info ? axisWord(axis.info) : 'size'} shows the same photos${axisView.layer === 'SHARED' ? '' : forHere}.`)}
     options={[...read.family.axes.map(a => ({ value: a.code, label: capital(axisWord(a)) })), { value: '', label: 'Nothing: same photos' }]} /></span>
   const undo = <span className={s.undo}>
-    <ToolbarButton icon={<Undo2 size={15} />} label={plan.undoLabel ? `Undo: ${plan.undoLabel}` : 'Undo'} shortcut="Ctrl+Z" disabled={!plan.canUndo} onClick={plan.undo} />
-    <ToolbarButton icon={<Redo2 size={15} />} label={plan.redoLabel ? `Redo: ${plan.redoLabel}` : 'Redo'} shortcut="Ctrl+Shift+Z" disabled={!plan.canRedo} onClick={plan.redo} />
+    <ToolbarButton className={touch.finger} icon={<Undo2 size={15} />} label={plan.undoLabel ? `Undo: ${plan.undoLabel}` : 'Undo'} shortcut="Ctrl+Z" disabled={!plan.canUndo} onClick={plan.undo} />
+    <ToolbarButton className={touch.finger} icon={<Redo2 size={15} />} label={plan.redoLabel ? `Redo: ${plan.redoLabel}` : 'Redo'} shortcut="Ctrl+Shift+Z" disabled={!plan.canRedo} onClick={plan.redo} />
   </span>
   const more = <>
     <Button size="sm" variant="secondary" touch={narrow} heldReason={lines.length < 3 ? 'There is only one place to look at.' : null} onClick={() => setWin('compare')}><Columns2 size={14} aria-hidden />Compare</Button>
@@ -285,16 +290,16 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
   const market = d?.channel === 'AMAZON' && d.markets.length ? line.at.market ?? (d.markets.includes(zip.market ?? '') ? zip.market! : d.markets[0]) : null
   const alerts = [
-    plan.writeError && <Banner key="write" tone="danger" title="Not saved" onDismiss={plan.clearWriteError} action={plan.writeError.retry ? <Button size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>,
+    plan.writeError && <Banner key="write" tone="danger" title="Not saved" onDismiss={plan.clearWriteError} action={plan.writeError.retry ? <Button className={touch.finger} size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>,
     plan.notice && <Banner key="notice" tone="warning" onDismiss={plan.clearNotice}>{plan.notice}</Banner>,
     d?.targetable && !d.accountActive && <Banner key="paused" tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner>,
-    waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
+    waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button className={touch.finger} size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
   ].filter(Boolean)
 
   const opened = photoId ? read.library.find(a => a.id === photoId) ?? null : null
   const windows = <>
     <UploadWindow read={read} lines={lines} board={uploadBoard(read, layouts, uploadPlace)} store={store} items={items} open={win === 'upload'} onClose={() => setWin(null)} place={uploadPlace} onPlace={setUploadPlace} onFiles={addFiles} left={left} onLeft={() => setLeft([])} onPut={() => { placing.put(items.filter(i => !i.batch)); setWin(null) }} />
-    <PhotoWindow read={read} facts={facts} lines={lines} layouts={layouts} places={places} photo={opened} held={editHeld} onClose={() => setPhotoId(null)} onOpen={setPhotoId} onStep={step} onDelete={photo => removePhotos([photo.id])} onReplace={photo => replacePhoto(photo.id)}
+    <PhotoWindow read={read} facts={facts} lines={lines} layouts={layouts} places={places} photo={opened} said={said} held={editHeld} onClose={() => setPhotoId(null)} onOpen={setPhotoId} onStep={step} onDelete={photo => removePhotos([photo.id])} onReplace={photo => replacePhoto(photo.id)}
       onChange={async (photo, change, everywhere) => { const made = await actions.change(photo, change, everywhere); await plan.reload(true); setPhotoId(made) }} onAlt={actions.alt} onLanguage={actions.language} onEdit={actions.editPhoto} onVersionFile={actions.version}
       onVersionPick={photo => { setPhotoId(null); setPickAsk({ title: `Another language of ${photo.label}`, subtitle: 'Choose the photo that is the same picture with other words.', not: photo.id, files: false, onPick: async other => setPair({ a: photo.id, b: other.id, kind: 'versions' }) }) }}
       onLeaveVersions={photo => void actions.leaveVersions(photo)} onSeparate={(id, label) => void actions.separate(id, label)} onLookalike={(a, b, kind) => { setPhotoId(null); setPair({ a, b, kind }) }} onDistinct={actions.distinct} onScene={() => { setPhotoId(null); setWin('scene') }} onToLibrary={photo => void actions.toLibrary(photo)} />
@@ -317,12 +322,12 @@ export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: Medi
   return <div ref={box} className={page.page} tabIndex={-1} data-dropping={dropping || undefined} onDragOver={onDragOver} onDrop={onDrop}>
     <div className={s.shell} data-narrow={narrow || undefined}>
       {narrow ? <div className={s.phoneTop} role="toolbar" aria-label="Photo tools">
-        <div><Listbox size="md" width="100%" ariaLabel="Place" value={line.id} onChange={pickLine} options={choice} /><PlaceNote short note={note} onAct={act} /></div>
+        <div><Listbox size="md" width="100%" className={s.bigPick} ariaLabel="Place" value={line.id} onChange={pickLine} options={choice} /><PlaceNote short note={note} onAct={act} /></div>
         <div><Button size="sm" variant="secondary" touch onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button><Button size="sm" variant="secondary" touch heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>{undo}</div>
       </div> : <div className={s.tools} role="toolbar" aria-label="Photo tools">
         <h2 className={s.toolsTitle}>Media</h2><span className={s.toolsSub}>{familyWords(read)}</span>{varyBy}<span className={s.grow} />{undo}<ToolbarDivider />{more}
-        {!wide && <Button size="sm" variant="secondary" onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button>}
-        <Button size="sm" variant="tonal" heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>
+        {!wide && <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button>}
+        <Button className={touch.finger} size="sm" variant="tonal" heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>
       </div>}
       {alerts.length > 0 && <div className={s.banners}>{alerts}</div>}
       <div className={s.columns} data-library={wide ? undefined : 'drawer'}>

@@ -8,9 +8,10 @@
  *   readPurchaseOrderMatch  GET /api/fulfillment/purchase-orders/:id/match  ordered vs received vs landed (null: not found)
  *   createPurchaseOrder     POST /api/fulfillment/purchase-orders          a DRAFT PO with its lines (08 S9)
  */
-import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { publishPoEvent } from '../po-events.service.js'
+import { storedFxRate } from '../fx-rate.service.js'
+import { makeOrder, type OrderSource } from '../buying/make-order.js'
+import { taxOf } from '../buying/order-place.js'
 import { PO_SECRET_OMIT } from './po-secrets.js'
 
 /** Query of GET /api/fulfillment/purchase-orders: deleted, status, supplierIds / supplierId, warehouseId, currencyCode, min/maxValueCents, expectedFrom/To, lateOnly. */
@@ -128,43 +129,20 @@ export async function readPurchaseOrder(id: string) {
   const brand = await prisma.brandSettings.findFirst({
     select: { piva: true, vatScheme: true, codiceFiscale: true },
   })
-  let fiscal: {
-    piva: string
-    vatScheme: string | null
-    ivaRateBp: number
-    reverseCharge: boolean
-    totalNetCents: number
-    ivaCents: number
-    totalGrossCents: number
-  } | null = null
-  if (brand?.piva) {
-    const EU_NON_IT_INLINE = new Set([
-      'AT','BE','BG','HR','CY','CZ','DK','EE','FI','FR','DE','GR','HU','IE',
-      'LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE',
-    ])
-    const supplierCountry = (po.supplier?.country ?? null)?.toUpperCase() ?? null
-    const reverseCharge =
-      supplierCountry !== null && EU_NON_IT_INLINE.has(supplierCountry)
-    const ivaRateBp = Math.max(
-      0,
-      Number(process.env.NEXUS_DEFAULT_IVA_RATE_BP) || 2200,
-    )
-    const totalNetCents = po.totalCents
-    const ivaCents = reverseCharge
-      ? 0
-      : Math.round((totalNetCents * ivaRateBp) / 10000)
-    fiscal = {
-      piva: brand.piva,
-      vatScheme: brand.vatScheme,
-      ivaRateBp,
-      reverseCharge,
-      totalNetCents,
-      ivaCents,
-      totalGrossCents: totalNetCents + ivaCents,
-    }
-  }
+  // `rule` says why: VAT (Italy), reverse charge (EU), import (outside the EU: 0 %).
+  const fiscal = brand?.piva ? { piva: brand.piva, vatScheme: brand.vatScheme, ...taxOf(po.totalCents, po.supplier?.country) } : null
 
   return { ...po, fiscal }
+}
+
+/** How many euro one unit of the delivery's currency is: its own rate, else the stored one; null when neither is known. */
+export async function rateToEuro(ship: { currencyCode: string | null; exchangeRate: unknown }): Promise<number | null> {
+  const code = (ship.currencyCode ?? 'EUR').toUpperCase()
+  if (code === 'EUR') return 1
+  const own = ship.exchangeRate == null ? null : Number(ship.exchangeRate)
+  if (own != null && Number.isFinite(own) && own > 0) return own
+  const stored = await storedFxRate(prisma as never, 'EUR', code)
+  return stored && stored > 0 ? 1 / stored : null
 }
 
 /** The three-way match of a PO (ordered, received, landed cost), or null when there is no such PO. */
@@ -252,6 +230,7 @@ export async function readPurchaseOrderMatch(id: string) {
   let overheadDutiesEurCents = 0
   let overheadInsuranceEurCents = 0
   let goodsEurCents = 0
+  const rateMissing = new Set<string>()
 
   // PO currency may differ from each shipment's. We report landed
   // unit cost in the PO currency when the shipment matches, and
@@ -270,9 +249,13 @@ export async function readPurchaseOrderMatch(id: string) {
     const perUnitOverhead =
       receivedUnits > 0 ? overheadShipCents / receivedUnits : 0
 
-    // Shipment-currency → EUR conversion. exchangeRate is a Decimal;
-    // null/missing falls back to 1.0 (treat as EUR when unknown).
-    const fxToEur = ship.exchangeRate ? Number(ship.exchangeRate) : 1
+    // Into euro with the rate of this delivery, else with the stored rate. Neither: the real cost is not known, and
+    // says so. (Until 2026-12-24 a missing rate counted as 1:1.)
+    const fxToEur = await rateToEuro(ship)
+    if (fxToEur == null) {
+      rateMissing.add((ship.currencyCode ?? 'EUR').toUpperCase())
+      continue
+    }
 
     overheadShippingEurCents += Math.round((ship.shippingCostCents ?? 0) * fxToEur)
     overheadCustomsEurCents += Math.round((ship.customsCostCents ?? 0) * fxToEur)
@@ -422,13 +405,15 @@ export async function readPurchaseOrderMatch(id: string) {
     // UI doesn't have to mix currencies; line-level landedUnitCents
     // also exposes the PO-currency figure for unmixed cases.
     landed: {
-      goodsEurCents,
-      overheadShippingEurCents,
-      overheadCustomsEurCents,
-      overheadDutiesEurCents,
-      overheadInsuranceEurCents,
-      overheadTotalEurCents,
-      totalEurCents: landedTotalEurCents,
+      goodsEurCents: rateMissing.size ? null : goodsEurCents,
+      overheadShippingEurCents: rateMissing.size ? null : overheadShippingEurCents,
+      overheadCustomsEurCents: rateMissing.size ? null : overheadCustomsEurCents,
+      overheadDutiesEurCents: rateMissing.size ? null : overheadDutiesEurCents,
+      overheadInsuranceEurCents: rateMissing.size ? null : overheadInsuranceEurCents,
+      overheadTotalEurCents: rateMissing.size ? null : overheadTotalEurCents,
+      totalEurCents: rateMissing.size ? null : landedTotalEurCents,
+      /** Currencies of deliveries that no rate turns into euro: the sums are not known then. */
+      rateMissing: [...rateMissing],
       overheadShareBp:
         landedTotalEurCents > 0
           ? Math.round((overheadTotalEurCents / landedTotalEurCents) * 10000)
@@ -450,13 +435,6 @@ export async function readPurchaseOrderMatch(id: string) {
 }
 
 // ── 08 S9 — the writes ─────────────────────────────────────────────────────────────────────────────────
-
-export function generatePoNumber(): string {
-  const d = new Date()
-  const yymmdd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase()
-  return `PO-${yymmdd}-${rand}`
-}
 
 /** The input of POST /api/fulfillment/purchase-orders (and Claude's draft-purchase-order). */
 export type CreatePurchaseOrderInput = {
@@ -488,52 +466,19 @@ export type CreatePurchaseOrderInput = {
     }>
 }
 
-/** A DRAFT PO with its lines (null: no lines). Publishes po.created. Moved as it was from the route (08 S9). */
-export async function createPurchaseOrder(body: CreatePurchaseOrderInput) {
+/**
+ * A DRAFT order with its lines (null: no lines). Made by buying/make-order.ts, as every order is: what the body leaves out
+ * (warehouse, date, price, factory names) is filled in there, and the same `createKey` never makes a second order.
+ */
+export async function createPurchaseOrder(body: CreatePurchaseOrderInput, by: { source?: OrderSource; createdBy?: string | null; createKey?: string | null } = {}) {
   const items = Array.isArray(body.items) ? body.items : []
   if (items.length === 0) return null
-  const totalCents = items.reduce((s, it) => s + (it.unitCostCents ?? 0) * it.quantityOrdered, 0)
-  const warehouseId = body.warehouseId ?? (await prisma.warehouse.findFirst({ where: { isDefault: true } }))?.id
-
-  const po = await prisma.purchaseOrder.create({
-    data: {
-      poNumber: generatePoNumber(),
-      supplierId: body.supplierId ?? null,
-      warehouseId,
-      status: 'DRAFT',
-      expectedDeliveryDate: body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : null,
-      notes: body.notes ?? null,
-      totalCents,
-      currencyCode: body.currencyCode?.toUpperCase() || 'EUR',
-      shipToAddress:
-        body.shipToAddress && typeof body.shipToAddress === 'object'
-          ? (body.shipToAddress as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
-      items: {
-        create: items.map((it, idx) => ({
-          productId: it.productId ?? null,
-          sku: it.sku,
-          supplierSku: it.supplierSku ?? null,
-          quantityOrdered: it.quantityOrdered,
-          unitCostCents: it.unitCostCents ?? 0,
-          note: it.note ?? null,
-          lineOrder: idx,
-          // PD.1 — factory-facing naming on the new line.
-          factoryName: it.factoryName ?? null,
-          factorySize: it.factorySize ?? null,
-          factorySpec: it.factorySpec ?? null,
-        })),
-      },
-    },
-    include: { items: true },
+  const { order } = await makeOrder({
+    source: by.source ?? 'HAND', createdBy: by.createdBy, createKey: by.createKey,
+    supplierId: body.supplierId || null, warehouseId: body.warehouseId || undefined, currencyCode: body.currencyCode || undefined,
+    expectedDeliveryDate: body.expectedDeliveryDate ? new Date(body.expectedDeliveryDate) : undefined,
+    notes: body.notes, shipToAddress: body.shipToAddress,
+    lines: items.map((it) => ({ ...it, quantity: it.quantityOrdered })),
   })
-  // PO.4 — emit po.created so the list refreshes on every peer
-  // browser sub-second.
-  publishPoEvent({
-    type: 'po.created',
-    poId: po.id,
-    poNumber: po.poNumber,
-    ts: Date.now(),
-  })
-  return po
+  return order
 }

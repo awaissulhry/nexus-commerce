@@ -8032,5 +8032,31 @@
       ]
     },
     "relations": []
+  },
+  "VatRate": {
+    "scalar": {},
+    "compound": {
+      "country_area_fromDay": [
+        "country",
+        "area",
+        "fromDay"
+      ]
+    },
+    "relations": []
+  },
+  "InsightsNote": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "InsightsDayText": {
+    "scalar": {},
+    "compound": {
+      "day_language": [
+        "day",
+        "language"
+      ]
+    },
+    "relations": []
   }
 }

@@ -16,10 +16,14 @@ import { placeId, type PlaceLayout, type PlaceLine } from './places'
 import { Photo, Press } from './Press'
 import type { PlaceStore } from './usePlaces'
 import w from './windows.module.css'
+import type { Said } from './usePhotoActions'
+import touch from './finger.module.css'
 
 const ALT_GOOD = 125, ALT_MOST = 500
 
 export interface PhotoWindowProps {
+  /** The last thing done in this window, with its Undo. */
+  said: Said | null
   read: MediaRead; facts: LibraryFacts; lines: readonly PlaceLine[]; layouts: ReadonlyMap<string, PlaceLayout>; places: PlaceStore
   photo: LibraryAsset | null
   /** Why this person cannot change photos, or null. */
@@ -78,7 +82,7 @@ export function PhotoWindow(props: PhotoWindowProps) {
 
   return <Modal open onClose={onClose} size="xxl" title={title} subtitle={[file, video ? null : pixelWords(photo), sizeWords(photo.fileSize), addedWords(photo.createdAt)].filter(Boolean).join(' · ')} footer={<>
     <Button touch={phone} variant="danger-outline" aria-label={phone ? 'Delete' : undefined} heldReason={held} onClick={() => props.onDelete(photo)}><Trash2 size={15} aria-hidden />{!phone && 'Delete'}</Button>
-    <span className={w.footText}>Changes reach buyers only when you publish.</span>
+    <span className={w.footText} role="status">{props.said ? <>{props.said.text} {props.said.undo && <Button className={touch.finger} size="xs" variant="secondary" onClick={props.said.undo}>Undo</Button>}</> : 'Changes reach buyers only when you publish.'}</span>
     <Button touch={phone} variant="secondary" asChild><a href={photo.url} download={file ?? photo.label} target="_blank" rel="noopener noreferrer" aria-label={phone ? 'Download' : undefined}><Download size={15} aria-hidden />{!phone && 'Download'}</a></Button>
     <Button touch={phone} variant="primary" heldReason={held} onClick={() => props.onReplace(photo)}><ArrowLeftRight size={15} aria-hidden />Replace everywhere</Button>
   </>}>
@@ -87,17 +91,17 @@ export function PhotoWindow(props: PhotoWindowProps) {
       <div className={w.photoLeft}>
         <BigPicture photo={photo} change={change} onChange={setChange} />
         {!video && <div className={w.photoTools}>
-          <Button size="sm" variant="secondary" active={!!change.frame} aria-pressed={!!change.frame} heldReason={held ?? (!sized ? 'Nexus does not know the size of this photo, so it cannot crop it.' : change.rotate ? 'Save the turn first, then crop.' : null)} onClick={() => setChange(c => ({ ...c, frame: c.frame ? null : startFrame(null, sized!.width / sized!.height), shape: null }))}><Crop size={14} aria-hidden />Crop</Button>
-          <Button size="sm" variant="secondary" active={!!change.rotate} heldReason={held} onClick={() => setChange(c => ({ ...c, rotate: (c.rotate + 90) % 360 }))}><RotateCw size={14} aria-hidden />Turn</Button>
-          <Button size="sm" variant="secondary" active={change.square} aria-pressed={change.square} heldReason={held ?? (sized && sized.width === sized.height && !change.frame ? 'This photo is square already.' : null)} onClick={() => setChange(c => ({ ...c, square: !c.square }))}><SquareDashed size={14} aria-hidden />Square</Button>
-          <Menu items={versionMenu} label={<><Copy size={14} aria-hidden />Make a version</>} triggerProps={{ className: 'nds-btn sm' }} />
+          <Button className={touch.finger} size="sm" variant="secondary" active={!!change.frame} aria-pressed={!!change.frame} heldReason={held ?? (!sized ? 'Nexus does not know the size of this photo, so it cannot crop it.' : change.rotate ? 'Save the turn first, then crop.' : null)} onClick={() => setChange(c => ({ ...c, frame: c.frame ? null : startFrame(null, sized!.width / sized!.height), shape: null }))}><Crop size={14} aria-hidden />Crop</Button>
+          <Button className={touch.finger} size="sm" variant="secondary" active={!!change.rotate} heldReason={held} onClick={() => setChange(c => ({ ...c, rotate: (c.rotate + 90) % 360 }))}><RotateCw size={14} aria-hidden />Turn</Button>
+          <Button className={touch.finger} size="sm" variant="secondary" active={change.square} aria-pressed={change.square} heldReason={held ?? (sized && sized.width === sized.height && !change.frame ? 'This photo is square already.' : null)} onClick={() => setChange(c => ({ ...c, square: !c.square }))}><SquareDashed size={14} aria-hidden />Square</Button>
+          <Menu items={versionMenu} label={<><Copy size={14} aria-hidden />Make a version</>} triggerProps={{ className: `nds-btn sm ${touch.finger}` }} />
         </div>}
         {(changed || change.frame) && <div className={w.change} role="region" aria-label="Your change">
-          {change.frame && sized && <div><SegmentedControl size="sm" ariaLabel="Shape of the crop" value={change.shape ?? 'free'} onChange={v => setChange(c => ({ ...c, shape: v === 'free' ? null : v as Shape, frame: startFrame(SHAPES[v as Shape] ?? null, sized.width / sized.height) }))} options={[{ value: 'free', label: 'Free' }, { value: '1:1', label: '1:1' }, { value: '4:3', label: '4:3' }, { value: '4:5', label: '4:5' }]} />
+          {change.frame && sized && <div><SegmentedControl size="sm" touch={phone} ariaLabel="Shape of the crop" value={change.shape ?? 'free'} onChange={v => setChange(c => ({ ...c, shape: v === 'free' ? null : v as Shape, frame: startFrame(SHAPES[v as Shape] ?? null, sized.width / sized.height) }))} options={[{ value: 'free', label: 'Free' }, { value: '1:1', label: '1:1' }, { value: '4:3', label: '4:3' }, { value: '4:5', label: '4:5' }]} />
             <span>{(p => `${p.width.toLocaleString('en-US')} × ${p.height.toLocaleString('en-US')} px`)(framePixels(change.frame, sized.width, sized.height))}</span></div>}
           <div>{used.length > 0 && <Checkbox checked={everywhere} onChange={e => setEverywhere(e.target.checked)} label={`Use it in the ${used.length} place${used.length === 1 ? '' : 's'} of this photo`} />}
-            <Button size="sm" variant="quiet" active={change.flip} aria-pressed={change.flip} onClick={() => setChange(c => ({ ...c, flip: !c.flip }))}><FlipHorizontal2 size={14} aria-hidden />Mirror</Button></div>
-          <div><Button size="sm" variant="primary" heldReason={busy ? 'One moment.' : changed ? null : 'Nothing is changed yet.'} onClick={() => void save()}>{busy === 'save' ? 'Saving …' : 'Save as a new photo'}</Button><Button size="sm" variant="secondary" onClick={() => setChange(NONE)}>Cancel</Button><span className={w.small}>The original stays.</span></div>
+            <Button className={touch.finger} size="sm" variant="quiet" active={change.flip} aria-pressed={change.flip} onClick={() => setChange(c => ({ ...c, flip: !c.flip }))}><FlipHorizontal2 size={14} aria-hidden />Mirror</Button></div>
+          <div><Button className={touch.finger} size="sm" variant="primary" heldReason={busy ? 'One moment.' : changed ? null : 'Nothing is changed yet.'} onClick={() => void save()}>{busy === 'save' ? 'Saving …' : 'Save as a new photo'}</Button><Button className={touch.finger} size="sm" variant="secondary" onClick={() => setChange(NONE)}>Cancel</Button><span className={w.small}>The original stays.</span></div>
         </div>}
         {strip.length > 0 && <section>
           <h3 className={w.h}>Language versions <small>Nexus shows the right one in each country.</small></h3>
@@ -117,19 +121,19 @@ export function PhotoWindow(props: PhotoWindowProps) {
         <section>
           <h3 className={w.h}>More</h3>
           <div className={w.about}>
-            {!video && <><span>Words in the picture</span><Listbox size="sm" width="auto" ariaLabel="Language of the words in the picture" disabled={!!held} value={photo.languageTag} onChange={tag => void run('language', () => props.onLanguage(photo, tag))}
+            {!video && <><span>Words in the picture</span><Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Language of the words in the picture" disabled={!!held} value={photo.languageTag} onChange={tag => void run('language', () => props.onLanguage(photo, tag))}
               options={[...new Set(['zxx', ...textLanguages(read), 'mul', photo.languageTag])].map(tag => ({ value: tag, label: languageWord(tag) }))} />
-              <Button size="sm" variant="secondary" heldReason={held} onClick={props.onScene}><Sparkles size={14} aria-hidden />Make a scene with AI</Button></>}
+              <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={props.onScene}><Sparkles size={14} aria-hidden />Make a scene with AI</Button></>}
           </div>
           <div className={w.about}>
             <span>Name</span><span className={w.nameField}><NameField key={photo.id} photo={photo} held={held} onSave={alt => run('name', () => props.onEdit(photo, { alt }))} /></span>
-            {!video && <Listbox size="sm" width="auto" ariaLabel="Kind of photo" disabled={!!held} value={photo.type ?? 'ALT'} onChange={type => void run('type', () => props.onEdit(photo, { type }))} options={[...PHOTO_KINDS, ...(PHOTO_KINDS.some(([k]) => k === (photo.type ?? 'ALT')) ? [] : [[photo.type!, photo.type!]])].map(([v, label]) => ({ value: v, label }))} />}
-            <Button size="sm" variant="secondary" heldReason={held} onClick={() => props.onToLibrary(photo)}>Keep it in the library of all products</Button>
+            {!video && <Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Kind of photo" disabled={!!held} value={photo.type ?? 'ALT'} onChange={type => void run('type', () => props.onEdit(photo, { type }))} options={[...PHOTO_KINDS, ...(PHOTO_KINDS.some(([k]) => k === (photo.type ?? 'ALT')) ? [] : [[photo.type!, photo.type!]])].map(([v, label]) => ({ value: v, label }))} />}
+            <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => props.onToLibrary(photo)}>Keep it in the library of all products</Button>
           </div>
           {photo.lookalikes?.map(other => { const twin = read.library.find(a => a.id === other.id); return twin && <div key={other.id} className={w.about}><span className={w.twin}><span className={w.shot}><Photo photo={twin} px={60} /></span>{other.kind === 'versions' ? 'Maybe another language:' : 'Looks the same as'} {twin.label}</span>
-            <Button size="sm" variant="secondary" onClick={() => onOpen(twin.id)}>Open it</Button><Button size="sm" variant="secondary" heldReason={held} onClick={() => props.onLookalike(photo.id, twin.id, other.kind)}>{other.kind === 'versions' ? 'It is a version' : 'It is the same'}</Button>
-            <Button size="sm" variant="secondary" heldReason={held} onClick={() => void run('distinct', () => props.onDistinct(photo, twin))}>Not the same</Button></div> })}
-          {photo.merged?.map(copy => <div key={copy.id} className={w.about}><span>{copy.label} was marked as this photo.</span><Button size="sm" variant="secondary" heldReason={held} onClick={() => props.onSeparate(copy.id, copy.label)}>Separate it</Button></div>)}
+            <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onOpen(twin.id)}>Open it</Button><Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => props.onLookalike(photo.id, twin.id, other.kind)}>{other.kind === 'versions' ? 'It is a version' : 'It is the same'}</Button>
+            <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => void run('distinct', () => props.onDistinct(photo, twin))}>Not the same</Button></div> })}
+          {photo.merged?.map(copy => <div key={copy.id} className={w.about}><span>{copy.label} was marked as this photo.</span><Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => props.onSeparate(copy.id, copy.label)}>Separate it</Button></div>)}
           {copies > 0 && <p className={w.small}>The same picture is kept {copies} more time{copies === 1 ? '' : 's'} on single sizes. The library shows it once.</p>}
         </section>
       </div>

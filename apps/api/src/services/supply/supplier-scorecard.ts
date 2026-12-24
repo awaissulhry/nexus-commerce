@@ -9,10 +9,18 @@
  *              shipment of that PO carries in the same currency. A PO with no such rate is never converted with a made-up
  *              rate: its total stays in its own currency under `unconverted` (per currency, with the PO count).
  *
- * The rest (leadTime, onTime, defectRate, openPOs, spend.totalCents/currencyCode/poCount) is as before.
+ * Which orders count: those the supplier got (2026-12-24). A draft, a cancelled order and an order in the bin were in the
+ * spend before. spend.totalCents holds the orders in the supplier's own currency; `byCurrency` holds each currency apart
+ * (they were added together, dollars to euro).
+ *
+ * The rest (leadTime, onTime, defectRate, openPOs) is as before.
  */
+import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { isOnTimeArrival } from './supplier-on-time.js'
+
+/** The orders a supplier got: money we spend there, and work we can judge. */
+export const ORDERED_POS = { deletedAt: null, status: { in: ['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL', 'RECEIVED'] } } satisfies Prisma.PurchaseOrderWhereInput
 
 /** Shipments whose receiving is over: what came is what came. */
 export const FILL_RATE_STATUSES = ['RECEIVED', 'RECONCILED', 'CLOSED'] as const
@@ -38,6 +46,19 @@ const rateOf = (v: ScorecardShipment['exchangeRate']): number | null => {
   const n = Number(String(v))
   return Number.isFinite(n) && n > 0 ? n : null
 }
+
+/** Each currency apart, the biggest first. */
+function spendByCurrency(pos: readonly ScorecardPo[]) {
+  const by = new Map<string, { currencyCode: string; cents: number; poCount: number }>()
+  for (const po of pos) {
+    const currencyCode = (po.currencyCode ?? 'EUR').toUpperCase()
+    const own = by.get(currencyCode) ?? { currencyCode, cents: 0, poCount: 0 }
+    by.set(currencyCode, { currencyCode, cents: own.cents + (po.totalCents ?? 0), poCount: own.poCount + 1 })
+  }
+  return [...by.values()].sort((a, b) => b.cents - a.cents)
+}
+/** What they got from us in their own currency. */
+export const ownSpendCents = (by: ReturnType<typeof spendByCurrency>, currencyCode: string) => by.find((c) => c.currencyCode === currencyCode.toUpperCase())?.cents ?? 0
 
 /** Pure: the scorecard numbers over a supplier's POs (and their inbound shipments) in the window. */
 export function scoreSupplierPos(pos: readonly ScorecardPo[]) {
@@ -116,7 +137,7 @@ export function scoreSupplierPos(pos: readonly ScorecardPo[]) {
       eurCents,
       unconverted: [...unconverted.entries()].map(([currencyCode, u]) => ({ currencyCode, cents: u.cents, poCount: u.poCount })),
     },
-    spendCents: pos.reduce((sum, p) => sum + (p.totalCents ?? 0), 0),
+    spendByCurrency: spendByCurrency(pos),
   }
 }
 
@@ -128,7 +149,7 @@ export async function readSupplierScorecard(id: string, windowDaysIn: unknown, n
   if (!supplier) return null
 
   const pos = await prisma.purchaseOrder.findMany({
-    where: { supplierId: id, createdAt: { gte: since } },
+    where: { supplierId: id, createdAt: { gte: since }, ...ORDERED_POS },
     select: {
       createdAt: true, totalCents: true, currencyCode: true,
       inboundShipments: {
@@ -158,7 +179,8 @@ export async function readSupplierScorecard(id: string, windowDaysIn: unknown, n
     fillRate: score.fillRate,
     openPOs,
     spend: {
-      totalCents: score.spendCents,
+      totalCents: ownSpendCents(score.spendByCurrency, supplier.defaultCurrency ?? 'EUR'),
+      byCurrency: score.spendByCurrency,
       currencyCode: supplier.defaultCurrency ?? 'EUR',
       poCount: pos.length,
       eurCents: score.spendEur.eurCents,

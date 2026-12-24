@@ -332,6 +332,10 @@ export interface SizeCardView extends SizeSteps {
   wanted: string | null
   /** Who read it: a word rule, the AI, or a person said so. */
   by: 'RULE' | 'AI' | 'PERSON'
+  /** Which AI ("Claude"), when an AI read it. */
+  readBy?: string | null
+  /** One piece of the wanted size kept for 24 hours. `until` = it is kept now; `held` = why it cannot be; null = no size is named. */
+  keep?: { until: string | null; held: string | null } | null
   product: string
   image: string | null
   /** Free pieces of the wanted size here; null = no size is named. */
@@ -533,11 +537,16 @@ export interface AutomationView {
   counts?: { next: number; drafts: number; sent: number; notSent: number }
   /** The review request lives in Reviews; here it is only shown. null = there is none. */
   review?: { isOn: boolean; sent: number } | null
+  /** What a rule can be about: the product types and families, with their number of product lines. */
+  choices?: { types: { id: string; name: string; lines: number }[]; families: { id: string; name: string; lines: number }[] }
 }
 
 /** One line of "Texts per product": the general text, or a product line. */
 export interface TextsRow { level: 'ALL' | 'LINE' | 'PRODUCT'; targetId: string; name: string; sub: string; type: string | null; familyId: string | null; image: string | null; states: Record<MessageLanguage, TextState>; sent: number | null; never: boolean }
+/** One language as the window sends it: null = take the own words away; `seen` = "I read it, it is still right". */
+export type TextChange = { text: string; by?: 'AI' | 'PERSON'; fromLanguage?: MessageLanguage | null; seen?: boolean } | null
 export interface TextsView {
+  /** "new:SIZE_CHECK" while nobody changed this message yet; a save answers with the real id. */
   ruleId: string
   kind: RuleKind
   rows: TextsRow[]

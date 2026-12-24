@@ -228,8 +228,8 @@ export function sizePrompt(text: string, input: { ordered: string; sizes: readon
     quoted(text),
   ].join('\n\n')
 }
-export async function readSizeWithModel(threadId: string, text: string, person: Parameters<typeof maskPerson>[1], input: { ordered: string; sizes: readonly string[] }): Promise<{ kind: 'RIGHT' | 'OTHER' | 'QUESTION' | 'UNCLEAR'; size: string | null }> {
-  const { value } = await ask('message-size', threadId, sizePrompt(maskPerson(text.slice(0, MAX_TEXT), person).text, input), 1024, (answer) => {
+export async function readSizeWithModel(threadId: string, text: string, person: Parameters<typeof maskPerson>[1], input: { ordered: string; sizes: readonly string[] }): Promise<{ kind: 'RIGHT' | 'OTHER' | 'QUESTION' | 'UNCLEAR'; size: string | null; by: string }> {
+  const { value, by } = await ask('message-size', threadId, sizePrompt(maskPerson(text.slice(0, MAX_TEXT), person).text, input), 1024, (answer) => {
     const kind = (['RIGHT', 'OTHER', 'QUESTION', 'UNCLEAR'] as const).find((k) => k === answer.kind)
     const size = typeof answer.size === 'string' ? input.sizes.find((s) => s.toLowerCase() === (answer.size as string).trim().toLowerCase()) ?? null : null
     if (!kind) return null
@@ -237,5 +237,5 @@ export async function readSizeWithModel(threadId: string, text: string, person: 
     if (kind === 'OTHER' && (!size || size === input.ordered)) return { kind: 'UNCLEAR' as const, size: null }
     return { kind, size: kind === 'OTHER' ? size : null }
   })
-  return value
+  return { ...value, by }
 }

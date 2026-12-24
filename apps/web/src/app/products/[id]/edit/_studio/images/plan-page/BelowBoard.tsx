@@ -14,6 +14,7 @@ import { channelOf, readTime, saleRows, slotName, type PlaceLayout, type PlaceLi
 import { sentPlaces } from './sent'
 import type { Publishing } from './usePublish'
 import s from './mediaPage.module.css'
+import touch from './finger.module.css'
 
 export type BelowTab = 'live' | 'buyer' | 'checks' | 'sent' | 'shopify'
 export interface BelowBoardProps {
@@ -57,7 +58,7 @@ function OnSaleNow({ read, line, at, place, failure, onOpen, onReadAgain }: Belo
   if (!line.d.targetable) return <p className={s.belowText}>{line.d.refusal}</p>
   if (!place) return <p className={s.belowText} role="status">{failure ?? 'Looking up what was read last…'}</p>
   const live = place.live, channel = channelOf(line), reading = live.state === 'READING'
-  const again = <Button size="xs" variant="quiet" heldReason={reading ? `Nexus reads ${channel} now.` : null} onClick={onReadAgain}><RefreshCw size={12} aria-hidden />{reading ? 'Reading…' : live.readAt ? 'Read again' : 'Read now'}</Button>
+  const again = <Button className={touch.finger} size="xs" variant="quiet" heldReason={reading ? `Nexus reads ${channel} now.` : null} onClick={onReadAgain}><RefreshCw size={12} aria-hidden />{reading ? 'Reading…' : live.readAt ? 'Read again' : 'Read now'}</Button>
   if (line.channel === 'ETSY') return <p className={s.belowText}>Nexus does not read the photos of Etsy yet. Look at them in the Etsy shop.</p>
   if (!live.readAt) return <div className={s.liveLine}><span role="status">{reading ? `Nexus reads ${channel} now. The photos come in a moment.` : live.state === 'FAILED' ? <><b>Not known.</b> {live.error}</> : line.state?.tone === 'draft' ? `Nothing is on ${channel} yet.` : <><b>Not known.</b> Nexus did not read {channel} yet, so it does not say what buyers see.</>}</span><span className={s.grow} />{line.state?.tone !== 'draft' && again}</div>
   const different = rows.reduce((n, r) => n + r.different, 0), unknown = rows.reduce((n, r) => n + r.unknown, 0)
@@ -111,13 +112,13 @@ function Checks({ read, line, place, checks, onOpen, onSheet }: BelowBoardProps 
   const dot = place?.dot, listing = dot && ['warn', 'blocked'].includes(dot.state)
   if (!checks.length && !listing && !read.family.unmapped.length) return <p className={s.belowText}>Nothing to repair. The photos of {line.title} are good to go.</p>
   return <ul className={s.checks}>
-    {listing && <li><Pill tone={dot.state === 'blocked' ? 'danger' : 'warning'} dot>The listing</Pill><span data-text><b>{dot.headline}</b> {dot.items.slice(0, 3).map(i => `${i.sku ? `${i.sku}: ` : ''}${i.text}`).join(' ')}{dot.items.length > 3 || dot.more ? ' And more.' : ''}</span><Button size="xs" variant="secondary" onClick={onSheet}>Open the information</Button></li>}
+    {listing && <li><Pill tone={dot.state === 'blocked' ? 'danger' : 'warning'} dot>The listing</Pill><span data-text><b>{dot.headline}</b> {dot.items.slice(0, 3).map(i => `${i.sku ? `${i.sku}: ` : ''}${i.text}`).join(' ')}{dot.items.length > 3 || dot.more ? ' And more.' : ''}</span><Button className={touch.finger} size="xs" variant="secondary" onClick={onSheet}>Open the information</Button></li>}
     {read.family.unmapped.length > 0 && <li><Pill tone="warning" dot>Unknown option</Pill><span data-text>{read.family.unmapped.map(k => read.family.valueLabels[k] ?? k).join(', ')}: Nexus does not know {read.family.unmapped.length === 1 ? 'this option' : 'these options'}, so the photos cannot reach eBay. Map {read.family.unmapped.length === 1 ? 'it' : 'them'} in Variants.</span></li>}
     {checks.map(c => <li key={c.id}>
       {c.assetId && <span className={s.checkShot}><Photo photo={photoOf(read, c.assetId)} px={60} /></span>}
       <Pill tone={c.severity === 'error' ? 'danger' : 'warning'} dot>{WORD[c.code] ?? (c.severity === 'error' ? 'To repair' : 'Look')}</Pill>
       <span data-text>{c.message}</span>
-      {c.assetId && photoOf(read, c.assetId) && <Button size="xs" variant="secondary" onClick={() => onOpen(c.assetId!)}>Open the photo</Button>}
+      {c.assetId && photoOf(read, c.assetId) && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => onOpen(c.assetId!)}>Open the photo</Button>}
     </li>)}
   </ul>
 }
@@ -130,7 +131,7 @@ function Sent({ publishing, onRetry }: BelowBoardProps) {
   if (!rows.length) return <p className={s.belowText}>No photos of this product were sent yet.</p>
   return <ul className={s.checks}>{rows.map(({ run, place, id }) => <li key={id} data-open={open === id || undefined}>
     <span className={s.when}>{readTime(run.startedAt)}</span><b>{place.place}</b><Pill tone={place.tone} dot>{place.words}</Pill><span className={s.grow} />
-    {place.bad.length > 0 && !place.open && <Button size="xs" variant="secondary" onClick={() => onRetry(run.id, place.bad.map(l => l.id))}><RefreshCw size={12} aria-hidden />Try again</Button>}
+    {place.bad.length > 0 && !place.open && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => onRetry(run.id, place.bad.map(l => l.id))}><RefreshCw size={12} aria-hidden />Try again</Button>}
     <ExpandToggle expanded={open === id} onClick={() => setOpen(open === id ? null : id)} label={`Every line of ${place.place}, ${readTime(run.startedAt)}`} />
     {open === id && <ul className={s.sentLines}>{place.lines.map(l => <li key={l.id}><span className={s.sku}>{l.sku}</span><LineState status={l.status} />{l.message && <span>{l.message}</span>}</li>)}</ul>}
   </li>)}</ul>
@@ -147,5 +148,5 @@ const SHOPIFY: Array<[string, string, 'shopify-metafields' | 'shopify-family']> 
   ['Colours as products', 'Each colour as a product of its own, linked together.', 'shopify-family'],
 ]
 function OnlyForShopify({ onShopify }: BelowBoardProps) {
-  return <ul className={s.checks}>{SHOPIFY.map(([name, words, tab]) => <li key={name}><b>{name}</b><span data-text>{words}</span><Button size="xs" variant="secondary" onClick={() => onShopify(tab)}>Open</Button></li>)}</ul>
+  return <ul className={s.checks}>{SHOPIFY.map(([name, words, tab]) => <li key={name}><b>{name}</b><span data-text>{words}</span><Button className={touch.finger} size="xs" variant="secondary" onClick={() => onShopify(tab)}>Open</Button></li>)}</ul>
 }

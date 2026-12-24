@@ -13,6 +13,7 @@ import { CHANNEL_LABEL, valueLabel, type MediaRead } from './model'
 import { Photo, Press } from './Press'
 import { slotName } from './places'
 import s from './mediaPage.module.css'
+import touch from './finger.module.css'
 
 /** Photos on their way to a slot: dragged, or picked with the keyboard or a finger. */
 export interface Carry { ids: string[]; from: MediaSetRef | null; label: string }
@@ -162,7 +163,7 @@ export function SlotBoard(props: SlotBoardProps) {
       <div className={s.cells}>
         {inline ? <div className={s.rowNote} style={{ gridColumn: narrow ? undefined : `span ${start}` }}>
           <b>{note.title}</b><span>{note.text}</span>
-          {!board.common.held && <Button size="xs" variant="secondary" onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) props.onFiles(board.common, board.common.own, files) })}><Upload size={12} aria-hidden />Upload to Common</Button>}
+          {!board.common.held && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => void chooseFiles({ multiple: true }).then(files => { if (files.length) props.onFiles(board.common, board.common.own, files) })}><Upload size={12} aria-hidden />Upload to Common</Button>}
         </div> : <p className={s.rowNote} data-wide><b>{note.title}</b>{note.text}</p>}
         {rowCells(board.common, { from: inline ? start : 0 })}
       </div>
@@ -185,12 +186,12 @@ export function SlotBoard(props: SlotBoardProps) {
               <span className={s.sizeCell} data-own={x.own || undefined} data-current={sku?.ref === `sku:${x.productId}` || undefined}><span><Photo photo={x.photo ? photoOf(read, x.photo) : null} px={96} /></span><span>{x.label}</span></span>
             </Press>)}
           </div>
-          <div className={s.sizesFoot}><span>{sku ? `Below: the photos of ${sku.label}.` : 'Press one to change the photos of that SKU only.'}</span><Button size="xs" variant="quiet" onClick={() => { props.onSku(null); props.onAllSkus(false) }}>Close</Button></div>
+          <div className={s.sizesFoot}><span>{sku ? `Below: the photos of ${sku.label}.` : 'Press one to change the photos of that SKU only.'}</span><Button className={touch.finger} size="xs" variant="quiet" onClick={() => { props.onSku(null); props.onAllSkus(false) }}>Close</Button></div>
         </> : <>
           <div className={s.rowNote} style={{ gridColumn: narrow ? undefined : `span ${sized?.differs.length === 1 ? Math.min(5, Math.max(4, sized.differs[0].index)) : COLUMNS}` }}>
             <b>{sized ? sized.differs.length === 1 ? `${sized.label} shows its own photo in slot ${slotName(sized.differs[0].index)}.` : `${sized.label} has its own photos.` : own.length ? `${own.map(x => x.label).slice(0, 4).join(', ')}${own.length > 4 ? ` and ${own.length - 4} more` : ''} have their own photos.` : `Every SKU shows the photos of its ${axisWord}.`}</b>
             <span>{own.length ? `The other ${board.skus.length - own.length} SKUs show the photos of their ${axisWord}.` : 'One SKU can have a photo of its own, for example how a big size fits.'}</span>
-            <Button size="xs" variant="secondary" onClick={() => props.onAllSkus(true)}>Show all {board.skus.length} SKUs</Button>
+            <Button className={touch.finger} size="xs" variant="secondary" onClick={() => props.onAllSkus(true)}>Show all {board.skus.length} SKUs</Button>
           </div>
           {sized?.differs.length === 1 && <div style={{ gridColumn: narrow || sized.differs[0].index < 5 ? undefined : sized.differs[0].index + 1 }}>
             <div className={s.tile} data-small>
@@ -255,7 +256,7 @@ function RowHead({ row, onReset, swatch, words }: { row: BoardRow; onReset(row: 
     {row.kind !== 'common' && !words && <span className={s.rowLine}>{slots ? row.count.slice(0, -6) : row.count}{slots && <span className={s.slotsWord}> slots</span>}</span>}
     {row.mark ? <>
       <Tag tone="info">{row.mark}</Tag>
-      {row.reset && <Button size="xs" variant="quiet" title={row.reset.text} aria-label={`${row.label}: ${row.reset.text}`} onClick={() => onReset(row)}><RotateCcw size={12} aria-hidden />Reset</Button>}
+      {row.reset && <Button className={touch.finger} size="xs" variant="quiet" title={row.reset.text} aria-label={`${row.label}: ${row.reset.text}`} onClick={() => onReset(row)}><RotateCcw size={12} aria-hidden />Reset</Button>}
     </> : row.from && <span className={s.rowLine}>{row.from}</span>}
   </div>
 }

@@ -21,6 +21,13 @@ const context = fileNameContext(read)
 const row = (name: string, status: UploadStatus, extra: Partial<UploadRow> = {}) => ({ ...rowFromFile(name, name, null, context), status, ...extra })
 
 describe('upload dialog', () => {
+  it('a size chart in any of the shop languages is for every colour; a name that says nothing still asks', () => {
+    const goes = (name: string) => { const r = rowFromFile(name, name, null, context); return `${r.goes}|${r.set}|${r.language}` }
+    expect(['storm_groessentabelle_DE.png', 'Größentabelle_DE.png', 'storm_guide_tailles_FR.png', 'guia-de-tallas_ES.jpg'].map(goes)).toEqual(['set|common|de', 'set|common|de', 'set|common|fr', 'set|common|es'])
+    // Two languages of one chart, whatever word each language has for it.
+    expect(rowFromFile('a', 'storm_groessentabelle_DE.png', null, context).base).toBe(rowFromFile('b', 'storm_guide_tailles_FR.png', null, context).base)
+    expect(goes('IMG_4471_DE.jpg')).toBe('ask|common|de')
+  })
   it('reads the set, position and language from each name — Italian labels and dictionary codes both work', () => {
     const read = (name: string) => { const r = rowFromFile(name, name, null, context); return `${r.set}|${r.position}|${r.language}${r.swatch ? '|swatch' : ''}` }
     expect(read('gale-black-01.jpg')).toBe('value:color:black|1|zxx')

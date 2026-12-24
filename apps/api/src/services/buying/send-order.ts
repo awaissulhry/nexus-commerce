@@ -1,0 +1,332 @@
+/**
+ * Buying — an order goes to its supplier: the mail with the PDF and the link, and what became of it.
+ *
+ *   mailOrder       writes the mail down first (WAITING), then hands it to the mail service, then writes the answer
+ *   approveAndSend  the one press: ask for the yes when the limit says so, approve, mail, and mark the order as sent
+ *   markSent        "I sent it myself" (phone, WhatsApp): the order counts as sent, nothing is mailed
+ *
+ * SWITCH: NEXUS_ENABLE_SUPPLIER_ORDER_MAIL=1 (off by default), and the general one for all mail
+ * (NEXUS_ENABLE_OUTBOUND_EMAILS=true). With either off nothing is handed to the mail service: the order is approved, the
+ * answer says "Not mailed: sending is off", and the link and the PDF are there to send by hand.
+ *
+ * An order counts as SENT (its pieces are expected in Inbound) only when the mail service took the mail, when a person says
+ * that they sent it, or when the supplier answers. A mail that failed leaves the order approved: "Not sent", with the reason.
+ *
+ * Never two mails by one press: the order row is locked while the mail is written down, and a mail that waits or that left
+ * a moment ago is the answer to the second press. The mail service gets the id of that row as its own key.
+ */
+import { createHash, randomBytes } from 'node:crypto'
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { envEnabled } from '../../utils/env-flag.js'
+import { scopePublicToken } from '../../lib/workspace-public-links.js'
+import { logger } from '../../utils/logger.js'
+import { resolveBusinessIdentity } from '../business-identity.service.js'
+import { sendEmail, type EmailAttachment } from '../email/transport.js'
+import { publishInboundEvent } from '../inbound-events.service.js'
+import { publishPoEvent } from '../po-events.service.js'
+import { transitionPo } from '../po-workflow.service.js'
+import { buildFactoryPoPdf } from '../supply/factory-po-document.service.js'
+import { ensureExpectedShipment } from '../supply/inbound-shipment.service.js'
+import { readYesCheck } from './approval-limit.js'
+import { BuyingError } from './buying-error.js'
+import { placeOf } from './order-place.js'
+import { languageOf, moneyWords, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
+
+export const SUPPLIER_MAIL_SWITCH = 'NEXUS_ENABLE_SUPPLIER_ORDER_MAIL'
+export const supplierMailOn = () => envEnabled(SUPPLIER_MAIL_SWITCH) && process.env.NEXUS_ENABLE_OUTBOUND_EMAILS === 'true'
+
+export type MailState = 'WAITING' | 'SENT' | 'FAILED' | 'OFF' | 'NO_ADDRESS'
+/** Why, in words a person reads. The mail service's own words are kept in the log and on the mail, not shown as the reason. */
+export const MAIL_REASONS: Record<string, string> = {
+  OFF: 'Not mailed: sending is off. Copy the link, or send the PDF yourself.',
+  NO_ADDRESS: 'This supplier has no e-mail address. Copy the link and send it by phone or WhatsApp, or add an address.',
+  NO_ANSWER: 'The mail service gave no answer. The mail may have arrived: ask the supplier before you send it again.',
+  REFUSED: 'The mail service did not take the mail. Check the address, then send it again.',
+  NO_SENDER: 'Settings › Company needs a company name, an address and an e-mail first: the supplier must see who writes.',
+  WAITING: 'The mail is going out now.',
+}
+
+const LINK_DAYS = 30
+const linkDays = () => { const n = Number(process.env.NEXUS_PO_ACK_TTL_DAYS); return Number.isFinite(n) && n > 0 ? n : LINK_DAYS }
+const webBase = () => process.env.NEXUS_PUBLIC_WEB_URL?.trim().replace(/\/+$/, '') || 'http://localhost:3000'
+export const linkOf = (token: string) => `${webBase()}/po/ack/${token}`
+export const linkHash = (token: string) => createHash('sha256').update(token).digest('hex')
+/** 25 MB once encoded for the mail: what most mailboxes take. A refused mail would reach nobody. */
+const MAX_PDF_BYTES = 18 * 1024 * 1024
+/** The PDF waits for its photos; the press waits for the PDF, but not for ever. */
+const PDF_WAIT_MS = 20_000
+/** Longer than the PDF and the mail service together may take: after that a waiting mail is a stopped one. */
+const WAITING_MS = 3 * 60_000
+/** A second press within this time gets the answer of the first. */
+const JUST_SENT_MS = 60_000
+
+const FOR_MAIL = {
+  supplier: { include: { contacts: { where: { email: { not: null } }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 1 } } },
+  warehouse: true, items: { select: { quantityOrdered: true } },
+} satisfies Prisma.PurchaseOrderInclude
+type OrderForMail = Prisma.PurchaseOrderGetPayload<{ include: typeof FOR_MAIL }>
+
+/** Where the mail goes: the order's own address, else the supplier's, else their main person's. */
+export const addressOf = (order: { emailTo?: string | null; supplier?: { email: string | null; contacts?: Array<{ email: string | null }> } | null }): string | null =>
+  order.emailTo?.trim() || order.supplier?.email?.trim() || order.supplier?.contacts?.[0]?.email?.trim() || null
+
+export interface MailResult {
+  state: MailState
+  /** A code of MAIL_REASONS; null when it was sent. */
+  reason: keyof typeof MAIL_REASONS | null
+  reasonWords: string | null
+  /** This press sent nothing: the mail of a moment ago is the answer. */
+  already: boolean
+  to: string | null
+  language: OrderLanguage
+  /** What the supplier reads, without the link; `english` for the other languages. */
+  text: string
+  english: string | null
+  link: string
+  linkUntil: string
+  at: string | null
+  withPdf: boolean
+}
+
+async function orderPdf(id: string, language: OrderLanguage): Promise<EmailAttachment | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const tooLate = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`not ready after ${PDF_WAIT_MS / 1000} s`)), PDF_WAIT_MS) })
+    const pdf = await Promise.race([buildFactoryPoPdf(id, { locale: pdfLanguage(language) }), tooLate])
+    if (!pdf) throw new Error('the order was not found')
+    if (pdf.buffer.length > MAX_PDF_BYTES) throw new Error(`${pdf.buffer.length} bytes is too big for a mail`)
+    return { filename: pdf.filename, content: pdf.buffer, contentType: 'application/pdf' }
+  } catch (error) {
+    logger.warn('supplier order mail: it goes without the PDF', { poId: id, error: error instanceof Error ? error.message : String(error) })
+    return null
+  } finally { clearTimeout(timer) }
+}
+
+const canMail = (kind: MailKind, status: string) => kind === 'CANCEL' ? status === 'CANCELLED' : ['APPROVED', 'SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED', 'PARTIAL'].includes(status)
+
+/**
+ * Mails one order. `newLink`: the old link stops (after a change); else a link that still works goes out again, so a
+ * supplier who opens the first mail sees the same order.
+ */
+export async function mailOrder(id: string, options: { kind?: MailKind; actor: string | null; newLink?: boolean; reason?: string | null }): Promise<MailResult> {
+  const kind = options.kind ?? 'ORDER'
+  const identity = await resolveBusinessIdentity()
+  const settings = await prisma.brandSettings.findFirst({ select: { companyName: true, contactEmail: true, factoryEmailFrom: true } })
+  const now = new Date()
+  const claimed = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, include: FOR_MAIL })
+    if (!po) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+    if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
+    if (!po.supplier) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
+    if (!canMail(kind, po.status)) throw new BuyingError('NOT_READY', `${po.poNumber} cannot be sent now: it is ${po.status.toLowerCase()}.`)
+
+    const last = await tx.supplierComm.findFirst({ where: { purchaseOrderId: id, channel: 'EMAIL', direction: 'OUT', kind: { not: null } }, orderBy: { createdAt: 'desc' } })
+    const age = last ? now.getTime() - last.createdAt.getTime() : Infinity
+    const linkStands = !!po.supplierAckToken && !!po.supplierAckExpiresAt && po.supplierAckExpiresAt > now
+    if (last && last.kind === kind && linkStands && ((last.mailState === 'WAITING' && age < WAITING_MS) || (last.mailState === 'SENT' && age < JUST_SENT_MS))) return { po, last, token: po.supplierAckToken!, until: po.supplierAckExpiresAt! }
+
+    const { token, until } = await giveLink(tx, po, now, options.newLink)
+    const language = languageOf(po, po.supplier)
+    const to = addressOf(po)
+    const state: MailState = !to ? 'NO_ADDRESS' : !supplierMailOn() ? 'OFF' : identity.ok ? 'WAITING' : 'FAILED'
+    const written = orderMail(factsOf(po, { kind, company: companyName(settings, identity), token, reason: options.reason ?? null, withPdf: true }), language)
+    const data = {
+      supplierId: po.supplier.id, purchaseOrderId: id, channel: 'EMAIL', direction: 'OUT', kind, language, subject: written.subject, body: written.body,
+      emailTo: to, emailOk: null, byUserId: options.actor, mailState: state, mailError: state === 'FAILED' ? 'NO_SENDER' : state === 'WAITING' ? null : state, linkHash: linkHash(token),
+    }
+    // A mail that stopped half way (the server ended) keeps its row: the mail service knows its key and never sends it twice.
+    const stopped = last?.mailState === 'WAITING' && last.kind === kind && last.linkHash === data.linkHash && last.emailTo === to && state === 'WAITING'
+    const mail = stopped ? await tx.supplierComm.update({ where: { id: last.id }, data: { ...data, createdAt: now } }) : await tx.supplierComm.create({ data })
+    return { po, last: null, mail, token, until, language, to }
+  })
+
+  const { po, token, until } = claimed
+  const company = companyName(settings, identity)
+  const answer = (row: { mailState: string | null; mailError: string | null; language: string | null; emailTo: string | null; sentAt: Date | null }, already: boolean, withPdf: boolean): MailResult => {
+    const language = (row.language ?? 'en') as OrderLanguage
+    const words = orderMail(factsOf(po, { kind, company, token, reason: options.reason ?? null, withPdf }), language)
+    const state = (row.mailState ?? 'OFF') as MailState
+    const reason = state === 'SENT' ? null : state === 'WAITING' ? 'WAITING' : row.mailError && row.mailError in MAIL_REASONS ? row.mailError : state === 'FAILED' ? 'REFUSED' : state
+    return { state, reason, reasonWords: reason ? MAIL_REASONS[reason] : null, already, to: row.emailTo, language, text: words.body, english: words.english, link: linkOf(token), linkUntil: until.toISOString(), at: row.sentAt?.toISOString() ?? null, withPdf }
+  }
+  if (!('mail' in claimed) || !claimed.mail) return answer(claimed.last!, true, true)
+  const { mail, language, to } = claimed
+  if (mail.mailState !== 'WAITING') return answer(mail, false, true)
+
+  const pdf = kind === 'CANCEL' ? null : await orderPdf(id, language!)
+  const words = orderMail(factsOf(po, { kind, company, token, reason: options.reason ?? null, withPdf: pdf !== null }), language!)
+  const from = settings?.factoryEmailFrom?.trim() || (identity.ok ? identity.identity.emailFrom : undefined)
+  const sent = await sendEmail({
+    to: to!, subject: words.subject, html: words.html, text: words.text, tag: `po-send:${po.poNumber}`, idempotencyKey: `po-mail-${mail.id}`,
+    ...(from ? { from } : {}), ...(settings?.contactEmail?.trim() ? { replyTo: settings.contactEmail.trim() } : {}), ...(pdf ? { attachments: [pdf] } : {}),
+  }).catch((error: unknown) => ({ ok: false as const, dryRun: false, error: error instanceof Error ? error.message : String(error), noAnswer: true, messageId: undefined }))
+
+  // A dry run handed nothing over: "sent" would be a lie.
+  const state: MailState = sent.dryRun ? 'OFF' : sent.ok ? 'SENT' : 'FAILED'
+  if (state === 'FAILED') logger.warn('supplier order mail failed', { poId: id, poNumber: po.poNumber, error: sent.error })
+  const row = await prisma.supplierComm.update({
+    where: { id: mail.id },
+    data: { mailState: state, emailOk: state === 'SENT', sentAt: state === 'SENT' ? new Date() : null, messageId: sent.messageId ?? null, mailError: state === 'SENT' ? null : state === 'OFF' ? 'OFF' : 'noAnswer' in sent && sent.noAnswer ? 'NO_ANSWER' : 'REFUSED' },
+  })
+  publishPoEvent({ type: 'po.updated', poId: id, reason: `mail-${state.toLowerCase()}`, ts: Date.now() })
+  return answer(row, false, pdf !== null)
+}
+
+/** The order's link: the one that works, with new days on it, or a new one. */
+async function giveLink(tx: Prisma.TransactionClient, po: { id: string; supplierAckToken: string | null; supplierAckExpiresAt: Date | null }, now: Date, newLink = false) {
+  const stands = !!po.supplierAckToken && !!po.supplierAckExpiresAt && po.supplierAckExpiresAt > now
+  const token = stands && !newLink ? po.supplierAckToken! : scopePublicToken(randomBytes(32).toString('base64url'))
+  const until = new Date(now.getTime() + linkDays() * 86_400_000)
+  await tx.purchaseOrder.update({ where: { id: po.id }, data: { supplierAckToken: token, supplierAckExpiresAt: until, supplierLinkAskedAt: null, ...(token === po.supplierAckToken ? {} : { supplierOpenedAt: null }) } })
+  return { token, until }
+}
+
+const companyName = (settings: { companyName: string | null } | null, identity: Awaited<ReturnType<typeof resolveBusinessIdentity>>) =>
+  settings?.companyName?.trim() || (identity.ok ? identity.identity.brandName : 'Our company')
+function factsOf(po: OrderForMail, more: { kind: MailKind; company: string; token: string; reason: string | null; withPdf: boolean }) {
+  return {
+    kind: more.kind, company: more.company, contact: po.supplier?.contactName?.trim() || null, number: po.poNumber,
+    pieces: po.items.reduce((sum, i) => sum + i.quantityOrdered, 0), totalCents: po.totalCents, currency: po.currencyCode,
+    city: placeOf(po.shipToAddress, po.warehouse)?.city ?? null, by: po.expectedDeliveryDate, note: noteForSupplier(po.notes), reason: more.reason,
+    link: linkOf(more.token), linkDays: linkDays(), withPdf: more.withPdf,
+  }
+}
+
+/** APPROVED → SUBMITTED, and its pieces are expected in Inbound. The answer is false when the order moved on meanwhile. */
+export async function markAsSent(id: string, actor: string | null): Promise<boolean> {
+  const done = await prisma.$transaction(async (tx) => {
+    const moved = await tx.purchaseOrder.updateMany({ where: { id, status: 'APPROVED', deletedAt: null }, data: { status: 'SUBMITTED', submittedAt: new Date(), submittedByUserId: actor, sendWhenApproved: null, version: { increment: 1 } } })
+    return moved.count ? { expected: await ensureExpectedShipment(tx, id), po: await tx.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { poNumber: true } }) } : null
+  })
+  if (!done) return false
+  if (done.expected.shipmentId) {
+    publishInboundEvent(done.expected.created ? { type: 'inbound.created', shipmentId: done.expected.shipmentId, ts: Date.now() }
+      : { type: 'inbound.updated', shipmentId: done.expected.shipmentId, reason: 'po-sent', ts: Date.now() })
+  }
+  publishPoEvent({ type: 'po.transitioned', poId: id, poNumber: done.po.poNumber, fromStatus: 'APPROVED', toStatus: 'SUBMITTED', ts: Date.now() })
+  return true
+}
+
+export type SendOutcome = 'SENT' | 'WAITS_FOR_YES' | 'NOT_SENT' | 'DRAFT' | 'REFUSED'
+export interface SendResult {
+  orderId: string | null
+  number: string | null
+  supplier: { id: string; name: string } | null
+  pieces: number
+  totalCents: number
+  currency: string
+  outcome: SendOutcome
+  /** One line for the page: "Sent to …", "Waits for approval", "Not sent: …". */
+  title: string
+  words: string
+  /** Why it waits or was refused: LIMIT, ALWAYS, NO_RATE, or the code of the refusal. */
+  code: string | null
+  limitCents: number | null
+  asked: { to: string | null; mailed: boolean } | null
+  mail: MailResult | null
+}
+
+const summary = async (id: string) => {
+  const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id }, select: { id: true, poNumber: true, status: true, totalCents: true, currencyCode: true, deletedAt: true, supplier: { select: { id: true, name: true } }, items: { select: { quantityOrdered: true } } } })
+  return { po, base: { orderId: po.id, number: po.poNumber, supplier: po.supplier, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0), totalCents: po.totalCents, currency: po.currencyCode } }
+}
+const YES_WORDS = { ALWAYS: 'Every order needs a yes first.', LIMIT: 'It is over the limit.', NO_RATE: 'No exchange rate is stored for its currency, so nobody can say that it is under the limit.' } as const
+const announce = (id: string, number: string, from: string, to: string) => publishPoEvent({ type: 'po.transitioned', poId: id, poNumber: number, fromStatus: from, toStatus: to, ts: Date.now() })
+
+/**
+ * "Approve and send" for one order. `mayApprove`: this person may give the yes an order over the limit needs. A new order
+ * over the limit still waits for it (a second look); an order that waits already goes out with their press.
+ */
+export async function approveAndSend(id: string, options: { actor: string | null; mayApprove: boolean }): Promise<SendResult> {
+  let { po, base } = await summary(id)
+  if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
+  if (!po.supplier) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
+  if (!po.items.some((i) => i.quantityOrdered > 0)) throw new BuyingError('NO_LINES', `${po.poNumber} has no pieces yet.`)
+  let asked: SendResult['asked'] = null
+  if (po.status === 'DRAFT') {
+    const moved = await transitionPo({ poId: id, transition: 'submit-for-review', userId: options.actor })
+    if (moved.fromStatus !== moved.toStatus) announce(id, po.poNumber, moved.fromStatus, moved.toStatus)
+    if (moved.toStatus === 'REVIEW') {
+      await prisma.purchaseOrder.update({ where: { id }, data: { sendWhenApproved: true } })
+      asked = { to: (await prisma.brandSettings.findFirst({ select: { poApprovalApproverEmail: true } }))?.poApprovalApproverEmail ?? null, mailed: moved.approverEmail?.emailDelivery.sent ?? false }
+      return waits(id, base, asked)
+    }
+    ;({ po, base } = await summary(id))
+  }
+  if (po.status === 'REVIEW') {
+    if (!options.mayApprove) return waits(id, base, null)
+    const moved = await transitionPo({ poId: id, transition: 'approve', userId: options.actor })
+    if (moved.fromStatus !== moved.toStatus) announce(id, po.poNumber, moved.fromStatus, moved.toStatus)
+    ;({ po, base } = await summary(id))
+  }
+  if (!canMail('ORDER', po.status)) throw new BuyingError('NOT_READY', `${po.poNumber} cannot be sent now: it is ${po.status.toLowerCase()}.`)
+  const mail = await mailOrder(id, { actor: options.actor })
+  if (mail.state === 'SENT') await markAsSent(id, options.actor)
+  return { ...base, code: mail.reason, limitCents: null, asked: null, mail, ...outcomeWords(mail) }
+}
+
+function outcomeWords(mail: MailResult): Pick<SendResult, 'outcome' | 'title' | 'words'> {
+  if (mail.state === 'SENT') return { outcome: 'SENT', title: `Sent to ${mail.to}`, words: mail.withPdf ? 'With the PDF. We tell you when they open it and when they say yes.' : 'Without the PDF: it could not be made. All lines stand on the page behind the link.' }
+  if (mail.state === 'WAITING') return { outcome: 'SENT', title: `Going to ${mail.to}`, words: MAIL_REASONS.WAITING }
+  const title = mail.state === 'OFF' ? 'Not mailed: sending is off' : mail.state === 'NO_ADDRESS' ? 'Not sent: no e-mail address' : 'Not sent: the mail failed'
+  const words = mail.state === 'OFF' ? 'The order is approved. Copy the link and send it by phone or WhatsApp, or send the PDF.' : mail.state === 'NO_ADDRESS' ? 'The order is ready. Copy the link and send it by phone or WhatsApp.' : mail.reasonWords ?? MAIL_REASONS.REFUSED
+  return { outcome: 'NOT_SENT', title, words }
+}
+async function waits(id: string, base: Awaited<ReturnType<typeof summary>>['base'], asked: SendResult['asked']): Promise<SendResult> {
+  const check = await readYesCheck(prisma as never, { totalCents: base.totalCents, currencyCode: base.currency })
+  const limit = check.reason === 'LIMIT' && check.limitCents != null ? `Over the ${moneyWords(check.limitCents, 'EUR')} limit.` : check.reason ? YES_WORDS[check.reason] : 'It waits for a yes.'
+  const who = asked?.mailed && asked.to ? `${asked.to} was asked.` : 'A person who may approve must open it.'
+  return { ...base, outcome: 'WAITS_FOR_YES', title: 'Waits for approval', words: `${limit} ${who} It goes out after their yes.`, code: check.reason ?? 'ALWAYS', limitCents: check.limitCents, asked, mail: null }
+}
+
+/** A refusal of one supplier is a line of the answer: the others still go out. */
+export async function sendOne(id: string, options: { actor: string | null; mayApprove: boolean }): Promise<SendResult> {
+  try {
+    return await approveAndSend(id, options)
+  } catch (error) {
+    return refusedResult(error, await summary(id).then((s) => s.base).catch(() => null))
+  }
+}
+export function refusedResult(error: unknown, base: Partial<SendResult> | null): SendResult {
+  const known = error instanceof BuyingError
+  const moved = !known && /not allowed|moved on/i.test(error instanceof Error ? error.message : '')
+  if (!known && !moved) logger.error('approve and send failed', { orderId: base?.orderId, error: error instanceof Error ? error.message : String(error) })
+  return {
+    orderId: null, number: null, supplier: null, pieces: 0, totalCents: 0, currency: 'EUR', ...base, outcome: 'REFUSED', title: 'Not sent',
+    words: known ? error.message : moved ? 'Somebody else changed or sent this order at the same moment. Open it to see.' : 'Something went wrong on our side. Nothing was sent. Try again.',
+    code: known ? error.code : moved ? 'MOVED_ON' : 'FAILED', limitCents: null, asked: null, mail: null,
+  }
+}
+/** "Approve and send · n": one after the other, one line per order. */
+export async function sendMany(ids: readonly string[], options: { actor: string | null; mayApprove: boolean }): Promise<SendResult[]> {
+  const out: SendResult[] = []
+  for (const id of [...new Set(ids)]) out.push(await sendOne(id, options))
+  return out
+}
+
+/** The mail again, to an order that was sent or whose first mail failed. */
+export async function sendAgain(id: string, options: { actor: string | null; emailTo?: string | null }): Promise<MailResult> {
+  if (options.emailTo !== undefined) await prisma.purchaseOrder.update({ where: { id }, data: { emailTo: options.emailTo } })
+  const mail = await mailOrder(id, { actor: options.actor })
+  if (mail.state === 'SENT') await markAsSent(id, options.actor)
+  return mail
+}
+
+/** The link to copy. Makes one when there is none (an approved order that never left). Mails nothing. */
+export async function orderLink(id: string, actor: string | null): Promise<{ link: string; until: string }> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`
+    const po = await tx.purchaseOrder.findUnique({ where: { id }, select: { id: true, poNumber: true, status: true, deletedAt: true, supplierId: true, supplierAckToken: true, supplierAckExpiresAt: true } })
+    if (!po) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+    if (po.deletedAt) throw new BuyingError('IN_BIN', `${po.poNumber} is in the bin. Restore it first.`)
+    if (!po.supplierId) throw new BuyingError('NO_SUPPLIER', `${po.poNumber} has no supplier yet. Pick one first.`)
+    if (!canMail('ORDER', po.status)) throw new BuyingError('NOT_READY', po.status === 'DRAFT' || po.status === 'REVIEW' ? `${po.poNumber} is not approved yet. Approve it first: the link shows it to the supplier.` : `${po.poNumber} has no link: it is ${po.status.toLowerCase()}.`)
+    const now = new Date()
+    if (po.supplierAckToken && po.supplierAckExpiresAt && po.supplierAckExpiresAt > now) return { link: linkOf(po.supplierAckToken), until: po.supplierAckExpiresAt.toISOString() }
+    const { token, until } = await giveLink(tx, po, now)
+    await tx.supplierComm.create({ data: { supplierId: po.supplierId, purchaseOrderId: id, channel: 'LINK', direction: 'OUT', kind: 'ORDER', body: 'A link to the order was made, to send by hand.', byUserId: actor, linkHash: linkHash(token) } })
+    return { link: linkOf(token), until: until.toISOString() }
+  })
+}

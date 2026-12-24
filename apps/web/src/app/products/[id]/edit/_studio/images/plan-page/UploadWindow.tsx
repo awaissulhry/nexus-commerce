@@ -14,6 +14,7 @@ import { placeId, slotName, type PlaceLine, type PlaceRef } from './places'
 import { goesWords, isMoving, needsWord, plannedSlots, rowName, uploadOrder, type UploadItem } from './uploadModel'
 import type { UploadStore } from './uploadStore'
 import w from './windows.module.css'
+import touch from './finger.module.css'
 
 export interface UploadWindowProps {
   read: MediaRead; lines: readonly PlaceLine[]; board: Board
@@ -69,10 +70,10 @@ export function UploadWindow({ read, lines, board, store, items, open, onClose, 
         {(stopped.length > 0 || look.length > 0) && <span className={w.sum}>{stopped.length > 0 && <Pill tone="danger" dot>{stopped.length} stopped</Pill>}{look.length > 0 && <Pill tone="warning" dot>{look.length} need{look.length === 1 ? 's' : ''} a look</Pill>}</span>}
       </> : <><div className={w.big}>No files yet</div><span>Many at once is fine: four files leave at the same time.</span></>}</div>
       <div className={w.upWhere}>
-        <span className={w.label}>For</span><Listbox size="sm" width="auto" ariaLabel="For which place" value={line?.id} onChange={id => { const next = lines.find(l => l.id === id); if (next) onPlace(next.at) }} options={lines.filter(l => !l.d || l.d.targetable).map(l => ({ value: l.id, label: l.title }))} />
+        <span className={w.label}>For</span><Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="For which place" value={line?.id} onChange={id => { const next = lines.find(l => l.id === id); if (next) onPlace(next.at) }} options={lines.filter(l => !l.d || l.d.targetable).map(l => ({ value: l.id, label: l.title }))} />
         <span className={w.label}>Slot</span>
-        {board.values.length <= 4 ? <SegmentedControl size="sm" wrap ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, ...(board.values.length ? board.values.map(v => ({ value: v.ref as string, label: v.label })) : [{ value: 'common', label: 'All sizes' }]), { value: 'library', label: 'Library only' }]} />
-          : <Listbox size="sm" width="auto" ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, { value: 'common', label: 'Common' }, ...board.values.map(v => ({ value: v.ref as string, label: v.label })), { value: 'library', label: 'Library only' }]} />}
+        {board.values.length <= 4 ? <SegmentedControl size="sm" touch={phone} wrap ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, ...(board.values.length ? board.values.map(v => ({ value: v.ref as string, label: v.label })) : [{ value: 'common', label: 'All sizes' }]), { value: 'library', label: 'Library only' }]} />
+          : <Listbox size={phone ? 'md' : 'sm'} width="auto" ariaLabel="Where do they go" value={by} onChange={choose} options={[{ value: 'name', label: 'By file name' }, { value: 'common', label: 'Common' }, ...board.values.map(v => ({ value: v.ref as string, label: v.label })), { value: 'library', label: 'Library only' }]} />}
       </div>
     </div>
     {items.length > 0 && <>
@@ -91,20 +92,21 @@ function UploadLine({ read, item, slot, rows, lines, store }: { read: MediaRead;
     <div className={w.upName}><b title={item.fileName}>{item.fileName}</b>{said ? <span data-tone={said.tone}>{said.text}</span> : <span>{about}</span>}</div>
     <div className={w.upBar}>
       {status.kind === 'failed' ? <><Pill tone="danger" dot>{status.part !== undefined ? `Stopped at ${Math.round(status.part * 100)} %` : 'Not taken'}</Pill>
-        {item.away ? <Button size="xs" variant="secondary" aria-label={`Leave ${item.fileName} out`} onClick={() => store.drop([item.key], true)}>Leave it out</Button> : <Button size="xs" variant="secondary" onClick={() => void store.send(item.key)}><RefreshCw size={12} aria-hidden />Try again</Button>}</>
+        {item.away ? <Button className={touch.finger} size="xs" variant="secondary" aria-label={`Leave ${item.fileName} out`} onClick={() => store.drop([item.key], true)}>Leave it out</Button> : <Button className={touch.finger} size="xs" variant="secondary" onClick={() => void store.send(item.key)}><RefreshCw size={12} aria-hidden />Try again</Button>}</>
         : status.kind === 'uploading' ? <><span className={w.track}><ProgressBar ariaLabel={`Upload of ${item.fileName}`} value={percent} /></span><span className={w.pct}>{percent} %</span></>
           : status.kind === 'saving' ? <span className={w.wait}>Nexus saves it</span> : status.kind === 'waiting' ? <span className={w.wait}>Waits for its turn</span>
             : status.kind === 'similar' && item.choice === 'ask' ? <Pill tone="warning" dot>Is it the same?</Pill> : <Pill tone="success" dot>Ready</Pill>}
     </div>
     <PlaceChoice read={read} item={item} slot={slot} rows={rows} store={store} />
     {status.kind === 'similar' && item.choice === 'ask' && <div className={w.alike}><span className={w.shot}><Photo photo={{ url: status.candidate.url }} px={96} /></span><span>It looks like <b>{status.candidate.label}</b> in your library.</span>
-      <Button size="xs" variant="secondary" onClick={() => store.patch(item.key, { choice: 'use' })}>Use that one</Button>
-      {item.away ? <span className={w.small}>To keep both, choose the file again.</span> : <Button size="xs" variant="secondary" onClick={() => void store.send(item.key, true)}>Keep both</Button>}</div>}
+      <Button className={touch.finger} size="xs" variant="secondary" onClick={() => store.patch(item.key, { choice: 'use' })}>Use that one</Button>
+      {item.away ? <span className={w.small}>To keep both, choose the file again.</span> : <Button className={touch.finger} size="xs" variant="secondary" onClick={() => void store.send(item.key, true)}>Keep both</Button>}</div>}
   </li>
 }
 
 /** "Black · 7": the slot of one file. The list holds every free slot, the swatches, "Library only" and the language of its words. */
 function PlaceChoice({ read, item, slot, rows, store }: { read: MediaRead; item: UploadItem; slot: number | undefined; rows: Board['values']; store: UploadStore }) {
+  const phone = useNarrow()
   const here = item.goes === 'library' ? 'library' : item.goes === 'ask' ? undefined : item.swatch ? `swatch|${item.set}` : `${item.set}|${slot ?? 0}`
   const options = rows.flatMap(row => Array.from({ length: Math.min(Number.isFinite(row.capacity) ? row.capacity : 24, Math.max(row.own + 1, row.kind === 'safety' ? 6 : 9)) }, (_, i) => ({ value: `${row.ref}|${i}`, label: `${row.label} · ${row.kind === 'safety' ? `PS${i + 1}` : slotName(i)}`, group: row.label })))
   const swatches = rows.filter(r => r.kind === 'value').map(r => ({ value: `swatch|${r.ref}`, label: `${r.label} · swatch`, group: 'The small round photo' }))
@@ -114,7 +116,7 @@ function PlaceChoice({ read, item, slot, rows, store }: { read: MediaRead; item:
   // A file that is not in the library yet can still be left out.
   const out = ['failed', 'waiting', 'similar'].includes(item.status.kind) ? [{ value: 'out', label: 'Leave it out', group: 'No slot' }] : []
   const list = [{ value: 'library', label: 'Library only', group: 'No slot' }, ...out, ...known, ...options, ...swatches, ...words].map(o => o.value === here && label ? { ...o, label } : o)
-  return <Listbox size="sm" width="100%" ariaLabel={`Place for ${item.fileName}`} placeholder="Choose a place" value={here} searchPlaceholder="Find a slot" options={list} onChange={value => {
+  return <Listbox size={phone ? 'md' : 'sm'} width="100%" ariaLabel={`Place for ${item.fileName}`} placeholder="Choose a place" value={here} searchPlaceholder="Find a slot" options={list} onChange={value => {
     if (value === 'out') return store.drop([item.key], true)
     if (value === 'library') return store.patch(item.key, { goes: 'library', byHand: true })
     const at = value.lastIndexOf('|'), [head, tail] = [value.slice(0, at), value.slice(at + 1)]

@@ -3762,6 +3762,48 @@ CREATE TABLE "BuyBoxHistory" (
 );
 
 -- CreateTable
+CREATE TABLE "VatRate" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "country" TEXT NOT NULL,
+    "area" TEXT NOT NULL DEFAULT '',
+    "ratePercent" DECIMAL(5,2) NOT NULL,
+    "fromDay" DATE NOT NULL,
+    "setBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "VatRate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InsightsNote" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "day" DATE NOT NULL,
+    "text" TEXT NOT NULL,
+    "createdBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "InsightsNote_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "InsightsDayText" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "day" DATE NOT NULL,
+    "language" TEXT NOT NULL,
+    "text" TEXT NOT NULL,
+    "writtenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "writtenBy" TEXT,
+
+    CONSTRAINT "InsightsDayText_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "FxRate" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -14695,6 +14737,24 @@ CREATE INDEX "BuyBoxHistory_isOurOffer_observedAt_idx" ON "BuyBoxHistory"("isOur
 
 -- CreateIndex
 CREATE INDEX "BuyBoxHistory_workspaceId_idx" ON "BuyBoxHistory"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "VatRate_workspaceId_idx" ON "VatRate"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "VatRate_country_area_fromDay_key" ON "VatRate"("workspaceId", "country", "area", "fromDay");
+
+-- CreateIndex
+CREATE INDEX "InsightsNote_day_idx" ON "InsightsNote"("day");
+
+-- CreateIndex
+CREATE INDEX "InsightsNote_workspaceId_idx" ON "InsightsNote"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "InsightsDayText_workspaceId_idx" ON "InsightsDayText"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "InsightsDayText_day_language_key" ON "InsightsDayText"("workspaceId", "day", "language");
 
 -- CreateIndex
 CREATE INDEX "FxRate_asOf_idx" ON "FxRate"("asOf");

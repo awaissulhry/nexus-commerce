@@ -7906,6 +7906,61 @@ model BuyBoxHistory {
   @@index([workspaceId])
 }
 
+/// Insights — the VAT rate a person set for a country, or for a special area of it, from a day on. It wins over
+/// `Marketplace.vatRate` in Insights only (services/numbers/vat.ts, `vatPercentOn`); prices and invoices do not read it.
+model VatRate {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// Two letters; "UK" for the United Kingdom, as our markets are named.
+  country     String
+  /// A special area of the country (CANARY, LIVIGNO …); empty = the whole country.
+  area        String   @default("")
+  /// In PERCENT, as `Marketplace.vatRate`: 22.00 = 22 %. Never a fraction (that is `StockCostLayer.vatRate`).
+  ratePercent Decimal  @db.Decimal(5, 2)
+  /// The first day the rate counts. An order keeps the rate of its own day.
+  fromDay     DateTime @db.Date
+  setBy       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, country, area, fromDay], name: "country_area_fromDay", map: "VatRate_country_area_fromDay_key")
+  @@index([workspaceId])
+}
+
+/// Insights — a note on a day of the chart, for all people of the business.
+model InsightsNote {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  day         DateTime @db.Date
+  text        String
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  /// Taken away; Undo puts it back.
+  deletedAt   DateTime?
+
+  @@index([day])
+  @@index([workspaceId])
+}
+
+/// Insights — "The day in short": one text for each day and language, so that it is paid for once.
+model InsightsDayText {
+  // Business ownership comes from verified database context.
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  day         DateTime @db.Date
+  language    String
+  text        String
+  writtenAt   DateTime @default(now())
+  /// The person who pressed "Write again"; null = the first text of the day.
+  writtenBy   String?
+
+  @@unique([workspaceId, day, language], name: "day_language", map: "InsightsDayText_day_language_key")
+  @@index([workspaceId])
+}
+
 // ── G.2: FX rate cache ─────────────────────────────────────────────────────
 // Daily snapshot from frankfurter.app (ECB-backed, free, no auth).
 // Engine uses 24h cache; falls back to most-recent rate when fetch fails.

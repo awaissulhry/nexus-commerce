@@ -6,12 +6,16 @@
  *                     do because of a chat does. So the best step is a text that asks them to cancel and order again.
  *   Amazon ships      nothing can be held or changed: a free return, and a new order.
  *   eBay              cancel with the reason "buyer asked to cancel" (never "out of stock": that is a defect) and a link.
- *   Shopify           the only place where the order itself can change.
+ *                     While Nexus may not cancel on eBay, the buyer asks for the cancel there: also no defect.
+ *   Shopify           the only place where the order itself can change; a person does it in Shopify until Nexus can.
  *   Etsy              agree in Etsy's own messages.
+ *
+ * The wanted size is not here: nobody is asked to order it again. The best step says so and asks what they want.
+ * "Keep the ordered size" is never the best step for a buyer who wants another one: one press would ship the wrong size.
  */
 import type { MessageAction } from './messages.js'
 
-export type SizeStepId = 'cancel' | 'keep' | 'swap' | 'anyway' | 'return'
+export type SizeStepId = 'cancel' | 'keep' | 'swap' | 'anyway' | 'return' | 'ask'
 export interface SizeStep {
   id: SizeStepId
   title: string
@@ -27,8 +31,12 @@ export interface SizeStep {
   action: MessageAction | null
   /** What happens after the press, in order. */
   after: string[]
+  /** The ready answer of this step for the write box; null = there is none. The server writes it (size-texts.ts). */
+  reply?: { text: string; textEn: string } | null
 }
 export interface SizeStepsInput {
+  /** What the buyer's answer says (size-answer.ts); left out = they want another size. */
+  kind?: 'RIGHT' | 'OTHER' | 'QUESTION' | 'UNCLEAR'
   channel: string
   /** Who ships the order. */
   ships: 'US' | 'AMAZON'
@@ -46,6 +54,8 @@ export interface SizeStepsInput {
   waitEnds?: string | null
   /** Can Nexus change the lines of a Shopify order? Not before "Change the size" is built. */
   canChangeOrder?: boolean
+  /** May Nexus cancel on eBay now (its switch on the server)? */
+  canCancel?: boolean
 }
 export interface SizeSteps { why: string; effect: string; steps: SizeStep[] }
 
@@ -67,10 +77,26 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
     id: 'return', title: 'Offer a free return', what: `They send ${ordered} back and order ${wanted}.`, best: true, held: null, send: 'Send', action: null,
     after: [`The reply goes to ${buyer}.`, `${buyer} opens the return and orders size ${wanted}.`],
   }
+  if (input.kind === 'QUESTION') return { why: 'They ask first. All sizes with centimetres and stock are beside the chat.', effect: '', steps: [] }
+  if (input.kind === 'UNCLEAR') return { why: 'Read the answer, then decide.', effect: '', steps: [] }
+  if (input.kind === 'RIGHT') {
+    const waiting = !!input.waitEnds
+    return {
+      why: waiting ? 'The parcel waits for this answer.' : 'Nothing has to change.', effect: 'No effect on any score.',
+      steps: [{ ...keep, best: true, title: waiting ? `Size ${ordered} is right: release the parcel` : `Say thank you: size ${ordered} ships`, ...(waiting ? {} : { send: 'Send', action: null, after: [`The reply goes to ${buyer}.`] }) }],
+    }
+  }
   if (input.ships === 'AMAZON') return { why: 'Amazon ships this order: nobody can hold or change it.', effect: 'A return of an order Amazon ships costs no score.', steps: [freeReturn] }
   if (input.shipped) return { why: 'The parcel has left: the size cannot change any more.', effect: 'A return has no effect on the cancel rate.', steps: [freeReturn] }
 
-  switch (input.channel) {
+  const ask: SizeStep = {
+    id: 'ask', best: true, title: `Say that ${wanted} is not here, and ask`, what: `They choose: ship ${ordered}, or cancel.`, held: null, send: input.channel === 'ETSY' ? 'Copy and open Etsy' : 'Send', action: null,
+    after: [`The reply goes to ${buyer}. The parcel stays here.`, waits],
+  }
+  const steps = stepsOfChannel()
+  return none ? { ...steps, steps: [ask, ...steps.steps.map((step) => ({ ...step, best: false, held: step.id === 'keep' ? step.held : step.held ?? none }))] } : steps
+
+  function stepsOfChannel(): SizeSteps { switch (input.channel) {
     case 'AMAZON': return {
       why: 'Amazon does not let a seller change the size in an order.',
       effect: 'A cancel that the buyer asks for in “Your Orders” does not count against us.',
@@ -85,7 +111,10 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
       why: 'eBay does not let a seller change the size in an order.',
       effect: '“Buyer asked to cancel” is not a defect. “Out of stock” is one: Nexus never picks it for you.',
       steps: [
-        {
+        !input.canCancel ? {
+          id: 'cancel', best: true, title: `Ask the buyer to cancel on eBay and buy ${wanted}`, what: 'A cancel they ask for is not a defect.', held: null, send: 'Send', action: null,
+          after: [`The reply goes to ${buyer}, with the eBay link. The parcel stays here.`, `${buyer} asks for the cancel on eBay: accept it there.`, `${buyer} buys size ${wanted}.`, waits],
+        } : {
           id: 'cancel', best: true, title: `Cancel, reason “buyer asked”, and send the link to ${wanted}`, what: `The money goes back. They buy ${wanted}.`, held: none, send: 'Cancel and send the link', action: 'CANCEL_ORDER',
           after: ['Nexus cancels on eBay with the reason “buyer asked to cancel”.', 'The money goes back to the buyer.', `The reply goes out with the eBay link to size ${wanted}.`],
         }, keep, anyway,
@@ -99,18 +128,21 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
       ],
     }
     default: {
-      const swapHeld = none ?? (input.canChangeOrder ? null : input.channel === 'SHOPIFY' ? 'Nexus cannot change the order yet. Change it in Shopify, then release the parcel.' : 'Nexus cannot change the lines of this order yet.')
+      const shop = input.channel === 'SHOPIFY' ? 'Shopify' : 'the shop'
       return {
         why: 'Your own shop can change an order that has not left.', effect: 'No effect on any score.',
         steps: [
-          {
-            id: 'swap', best: !swapHeld, title: `Change to ${wanted} in the order`, what: 'Order, invoice and stock then all say the same.', held: swapHeld, send: `Change to ${wanted} and tell ${buyer}`, action: 'CHANGE_SIZE',
+          input.canChangeOrder ? {
+            id: 'swap', best: true, title: `Change to ${wanted} in the order`, what: 'Order, invoice and stock then all say the same.', held: none, send: `Change to ${wanted} and tell ${buyer}`, action: 'CHANGE_SIZE',
             after: [`The order says 1 × ${wanted} in place of 1 × ${ordered}.`, `${ordered} is free again, ${wanted} is kept.`, `${buyer} gets the reply.`, 'The parcel is released.'],
+          } : {
+            id: 'swap', best: true, title: `Tell them: size ${wanted} comes`, what: '', warn: `Change the order in ${shop} first. Nexus cannot do it yet.`, held: none, send: 'Send', action: null,
+            after: [`First you change ${ordered} to ${wanted} in ${shop}.`, `The reply goes to ${buyer}.`, 'Then release the parcel, on the right.'],
           },
-          { ...keep, ...(swapHeld ? { best: !keep.held } : {}) },
-          { id: 'cancel', title: 'Cancel and pay back', what: 'The money goes back in full.', held: null, send: 'Cancel and tell the buyer', action: 'CANCEL_ORDER', after: ['Nexus cancels the order and pays it back.', `${buyer} gets the reply.`] },
+          keep,
+          { id: 'cancel', title: 'Cancel and pay back', what: '', held: `Nexus cannot pay back with a cancel yet. Do it in ${shop}, then write.`, send: 'Cancel and tell the buyer', action: 'CANCEL_ORDER', after: [] },
         ],
       }
     }
-  }
+  } }
 }

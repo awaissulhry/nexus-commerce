@@ -587,6 +587,9 @@
     "MessageRuleRun",
     "MessageTemplate",
     "MessageSettings",
-    "BodySizeTable"
+    "BodySizeTable",
+    "VatRate",
+    "InsightsNote",
+    "InsightsDayText"
   ]
 }

@@ -119,7 +119,7 @@ describe('08 S9 — the supplier and PO routes answer as before', () => {
     expect(created.body.poNumber).toMatch(/^PO-\d{6}-[A-Z0-9]{4}$/)
     expect(created.body.items.map((i: Json) => [i.sku, i.quantityOrdered, i.unitCostCents, i.lineOrder])).toEqual([['TEST-SKU-S9-JACKET', 10, 1250, 0], ['TEST-SKU-S9-GLOVES', 4, 0, 1]])
     expect(events.po).toEqual([expect.objectContaining({ type: 'po.created', poId: created.body.id })])
-    expect(await send('POST', '/api/fulfillment/purchase-orders', { items: [] })).toEqual({ status: 400, body: { error: 'items[] required' } })
+    expect(await send('POST', '/api/fulfillment/purchase-orders', { items: [] })).toEqual({ status: 400, body: { error: 'items[] required', code: 'NO_LINES' } })
   })
 })
 
@@ -231,7 +231,7 @@ describe('08 S9 — the supplier and PO tools', () => {
     const approved = await inside(() => tools['advance-purchase-order'].execute!({ purchaseOrderId: ids2.po, transition: 'approve', version: 4 }, person('u-approver')))
     expect(approved, approved.error).toMatchObject({ ok: true, data: { from: 'REVIEW', to: 'APPROVED' } })
     const send = await inside(() => tools['advance-purchase-order'].handler({ purchaseOrderId: ids2.po, transition: 'send' }, person('u-ask')))
-    expect(send, send.error).toMatchObject({ ok: true, preview: { purchaseOrder: { nextStatus: 'SUBMITTED' }, email: { to: 'po@tool.example.test', live: false, what: expect.stringContaining('dry run') } } })
+    expect(send, send.error).toMatchObject({ ok: true, preview: { purchaseOrder: { nextStatus: 'SUBMITTED' }, email: { to: 'po@tool.example.test', live: false, what: expect.stringContaining('Order mail is off here') } } })
     mail.supplier.length = 0
     events.po.length = 0
     const sent = await inside(() => tools['advance-purchase-order'].execute!({ purchaseOrderId: ids2.po, transition: 'send' }, person('u-sender')))

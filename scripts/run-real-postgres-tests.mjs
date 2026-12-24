@@ -41,6 +41,8 @@
  *     SHIPPED; with NEXUS_SHIP_TAKES_STOCK it takes the held stock once (double ship, split parcels, short stock, flag off).
  *   · `fulfillment/order-wait-race-postgres.vitest.test.ts` (Messages, 2026-12-24) — a wait that begins at the moment a label
  *     is bought: either the label is claimed or the parcel waits, never both.
+ *   · `messages/automation/messages-once-postgres.vitest.test.ts` (Messages, 2026-12-24) — two planners and two runners at
+ *     once: one question per order, one draft, the daily limit; "Pause all" in the middle leaves nothing behind.
  *   · `fulfillment/part-ship-race-postgres.vitest.test.ts` (part shipments, 2026-12-10) — "Ship what we have" clicked twice or
  *     five times at once splits the order once; an Amazon partial read never takes the held parcel's holds.
  *   · `fulfillment/outbound-events-postgres.vitest.test.ts` (Outbound T7, 2026-12-09) — shipment.created from the one creator and
@@ -318,6 +320,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'one receive per arrival through the route (08 S10: five identical receives add the stock once; two different ones end at one; two receivers who saw the same total both count)', file: 'src/services/supply/receive-concurrency.vitest.test.ts', expect: 4 },
   { name: 'one paid label per shipment (T11: two and eight simultaneous print-label clicks, one carrier call, one audit row)', file: 'src/services/fulfillment/label-purchase-race-postgres.vitest.test.ts', expect: 2 },
   { name: 'a parcel that waits against its label (the wait and the label claim lock the order: forty rounds at once, always exactly one of the two)', file: 'src/services/fulfillment/order-wait-race-postgres.vitest.test.ts', expect: 2 },
+  { name: 'one automatic question per order (four planners and runners at once: one run, one wait, one draft; address or size, never both; the daily limit; Pause all in the middle)', file: 'src/services/messages/automation/messages-once-postgres.vitest.test.ts', expect: 4 },
   { name: 'two Claude tools racing the page (update-shipment: a carrier change, a cancel and the undo refused while a label is bought, the page\'s rule the same; transfer-stock: units an order reserves before or under the write never move, the undo too; the page\'s POST /api/stock/transfer the same)', file: 'src/services/agents/tools/tool-races-postgres.vitest.test.ts', expect: 22 },
   { name: 'one PO line count per receipt (inbound A1: five shipments of one PO line received at once add up; a correction racing a receive ends at the sum)', file: 'src/services/supply/po-received-counter-concurrency.vitest.test.ts', expect: 2 },
   { name: 'held units released once (inbound A2: four releases racing over 5 held units book 3; a double click moves once; a receive racing a release adds up)', file: 'src/services/supply/qc-release-concurrency.vitest.test.ts', expect: 3 },

@@ -177,6 +177,7 @@
 
 /* ── a narrow page: a phone, or a window beside another one ── */
 .phoneTop { display: grid; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); }
+.bigPick > :first-child { min-height: 44px; }
 .phoneTop > div { display: flex; align-items: center; gap: var(--nds-space-8); }
 .phoneTop > div > :first-child { flex: 1 1 auto; min-width: 0; }
 .phoneMore { display: grid; gap: var(--nds-space-8); padding: 0 var(--nds-space-12) var(--nds-space-12); }
@@ -208,6 +209,7 @@
 .shell[data-narrow] .newMark { top: auto; right: auto; bottom: 3px; left: 3px; }
 .shell[data-narrow] .warn { bottom: 3px; left: 3px; }
 .shell[data-narrow] .swatch { position: relative; width: 20px; height: 20px; }
+.shell[data-narrow] .swatch::after { content: ''; position: absolute; inset: -13px; }
 .shell[data-narrow] .sizes { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: var(--nds-space-10) var(--nds-space-8); }
 .shell[data-narrow] .sizeCell > span:first-child { max-width: none; }
 .shell[data-narrow] .below { padding: 0 var(--nds-space-12) var(--nds-space-24); }
@@ -218,11 +220,8 @@
 .shell[data-narrow] .sentLines { padding-left: 0; }
 .shell[data-narrow] .carry { bottom: calc(var(--nds-space-10) + env(safe-area-inset-bottom)); margin: 0 var(--nds-space-12) var(--nds-space-12); }
 .shell[data-narrow] .carry > span { flex: 1; min-width: 0; }
-.phoneTop > div:first-child button { min-height: 44px; }
 .undo { gap: var(--nds-space-2); }
 .shell[data-narrow] .undo { gap: var(--nds-space-14); padding: 0 var(--nds-space-6); }
-/* A finger needs 44 px: the small controls keep their look and take presses around them. */
-.shell[data-narrow] :is(.rowHead, .rowNote, .undo, .liveLine, .checks, .sent, .vary) button, .libPhone :is(.libFind, .libBar, .libFoot) button, .libPhone .libTick label { position: relative; }
-.shell[data-narrow] :is(.rowHead, .rowNote, .undo, .liveLine, .checks, .sent, .vary) button::after, .libPhone :is(.libFind, .libBar, .libFoot) button::after, .libPhone .libTick label::after { content: ''; position: absolute; top: 50%; left: 50%; width: 100%; min-width: 44px; height: 100%; min-height: 44px; transform: translate(-50%, -50%); }
-.libPhone .libTick label::after { top: -4px; left: -4px; width: 44px; height: 44px; transform: none; }
+.libPhone .libTick label { position: relative; }
+.libPhone .libTick label::after { content: ''; position: absolute; top: -4px; left: -4px; width: 44px; height: 44px; transform: none; }
 .libPhone .chips { gap: var(--nds-space-16) var(--nds-space-6); padding: var(--nds-space-8) 0; }

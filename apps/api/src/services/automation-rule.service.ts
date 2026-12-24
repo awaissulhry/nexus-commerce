@@ -328,8 +328,6 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
         actedByUserId: true,
         resultingPoId: true,
         reorderQuantity: true,
-        unitCostCents: true,
-        landedCostPerUnitCents: true,
       },
     })
     if (!rec) {
@@ -379,58 +377,46 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
       where: { id: supplierId },
       select: { id: true, name: true, defaultCurrency: true },
     })
-    const unitCostCents = rec.landedCostPerUnitCents ?? rec.unitCostCents ?? 0
+    // Loaded lazily: they pull in the PO stack.
+    const [{ makeOrder, announceOrder }, { draftLineCosts }, { euroCentsOf }] = await Promise.all([
+      import('./buying/make-order.js'), import('./supply/draft-line-costs.service.js'), import('./buying/approval-limit.js'),
+    ])
+    // What the supplier gets, in the supplier's currency. Until 2026-12-24 this was the landed cost (transport and customs
+    // in euro), written as the supplier's price in the supplier's currency.
+    const costs = await draftLineCosts(supplierId, [rec.productId])
+    const unitCostCents = costs.costOf(rec.productId)
     const totalCents = unitCostCents * rec.reorderQuantity
+    const totalCentsEur = await euroCentsOf(prisma as never, totalCents, costs.currencyCode)
+    if (totalCentsEur == null) {
+      return { type: action.type, ok: false, error: `No exchange rate is stored for ${costs.currencyCode}: the value of this order is not known, so no rule may make it` }
+    }
 
     if (meta.dryRun) {
       return {
         type: action.type,
         ok: true,
-        estimatedValueCentsEur: totalCents,
+        estimatedValueCentsEur: totalCentsEur,
         output: {
           dryRun: true,
           recommendationId: recId,
           wouldCreatePoForSupplier: supplier?.name ?? supplierId,
           quantity: rec.reorderQuantity,
           totalCents,
+          currencyCode: costs.currencyCode,
         },
       }
     }
-
-    // RP-5e — the standard PO number (PO-YYMMDD-XXXX) and `po.created` after commit, as every other draft
-    // (create_po, the one-click draft, the PO page) does. Loaded lazily: the PO service pulls in the PO stack.
-    const [{ generatePoNumber }, { publishPoEvent }] = await Promise.all([
-      import('./supply/purchase-order.service.js'),
-      import('./po-events.service.js'),
-    ])
 
     // Atomic: new PO + line item + rec→ACTED with resultingPoId in one
     // transaction, so we never end up with an ACTED rec without a PO (or
     // vice versa). The claim's WHERE re-checks the state: a concurrent run
     // that claimed first leaves count 0 here and this PO rolls back.
     const result = await prisma.$transaction(async (tx) => {
-      const po = await tx.purchaseOrder.create({
-        data: {
-          poNumber: generatePoNumber(),
-          supplierId,
-          status: 'DRAFT',
-          totalCents,
-          currencyCode: supplier?.defaultCurrency ?? 'EUR',
-          createdBy: `automation:${meta.ruleId}`,
-          notes: `Created by automation rule ${meta.ruleId} from recommendation ${recId} at ${new Date().toISOString()}.`,
-          items: {
-            create: [
-              {
-                productId: rec.productId,
-                sku: rec.sku,
-                quantityOrdered: rec.reorderQuantity,
-                unitCostCents,
-              },
-            ],
-          },
-        },
-        select: { id: true, poNumber: true },
-      })
+      const { order: po } = await makeOrder({
+        source: 'RULE', supplierId, currencyCode: costs.currencyCode, createdBy: `automation:${meta.ruleId}`,
+        remark: `Created by automation rule ${meta.ruleId} from recommendation ${recId} at ${new Date().toISOString()}.`,
+        lines: [{ productId: rec.productId, sku: rec.sku, quantity: rec.reorderQuantity, unitCostCents }],
+      }, tx)
       const claimed = rec.status === 'ACTIVE'
         ? await tx.replenishmentRecommendation.updateMany({
             where: { id: recId, status: 'ACTIVE' },
@@ -458,12 +444,12 @@ export const ACTION_HANDLERS: Record<string, ActionHandler> = {
     }
 
     // After commit only: a rolled-back PO never announces itself.
-    publishPoEvent({ type: 'po.created', poId: result.id, poNumber: result.poNumber, ts: Date.now() })
+    announceOrder(result)
 
     return {
       type: action.type,
       ok: true,
-      estimatedValueCentsEur: totalCents,
+      estimatedValueCentsEur: totalCentsEur,
       output: {
         recommendationId: recId,
         purchaseOrderId: result.id,

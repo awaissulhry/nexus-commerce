@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AMAZON_ARCHIVE_MAX_FILES, AMAZON_ARCHIVE_MAX_SIZE, type AmazonArchiveKind } from '@nexus/shared/media-plan-archive'
+import type { AmazonArchiveKind } from '@nexus/shared/media-plan-archive'
 
 /**
  * Images rebuild P4d — the Amazon ZIP window's words and the preview's shape. The server builds the list
@@ -34,66 +34,10 @@ export type ArchivePhoto = NonNullable<z.infer<typeof archivePreviewSchema>['pho
 export type ArchiveSize = NonNullable<z.infer<typeof archivePreviewSchema>['size']>
 export type ArchivePreview = z.infer<typeof archivePreviewSchema>
 
-/** The kinds as the Media page's switch names them: All Amazon markets (what the API sends), Only <market>. */
-export function archiveKindLabel(kind: AmazonArchiveKind, market: string): string {
-  return kind === 'slots' ? 'All Amazon markets' : kind === 'safety' ? 'Safety images' : `Only ${market}`
-}
-
-/** Nexus's own limits (Amazon takes up to 5 GB per upload); the server enforces them (`jpeg-archive.ts`). */
-export const ARCHIVE_LIMITS = `Nexus makes a ZIP of at most ${AMAZON_ARCHIVE_MAX_FILES.toLocaleString('en-US')} files and ${AMAZON_ARCHIVE_MAX_SIZE}. Making it can take up to 90 seconds.`
-
-/** "German" for `de`; the code itself when the browser does not know it. */
-export function languageName(code: string | null): string {
-  if (!code) return 'its language'
-  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code.toUpperCase() } catch { return code.toUpperCase() }
-}
-
 /** "Germany" for `DE` (Amazon's country list); UK is GB for the browser. */
 export function countryName(market: string): string {
   const code = market.toUpperCase() === 'UK' ? 'GB' : market.toUpperCase()
   try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? market } catch { return market }
-}
-
-/**
- * What the chosen kind holds, and where in Seller Central it goes (PLAN.md §7.1). `apiLanguage` is the version the API
- * sends to every market of the account: the language of its first market (`apiMarket`, the one with the most listings).
- */
-export function archiveKindHint(kind: AmazonArchiveKind, market: string, language: string | null, api: { language: string | null; market: string }): { holds: string; upload: string } {
-  const bulk = 'Upload it in Seller Central: Catalog → Upload images. Each file replaces the photo in the slot its name gives. This changes the global photos.'
-  if (kind === 'safety') return {
-    holds: `The safety images (PS01–PS06) on every ASIN of Amazon ${market}: one set for every Amazon market. Amazon’s API does not take them for every product type.`,
-    upload: bulk,
-  }
-  if (kind === 'country') return {
-    holds: `Every photo Amazon ${market} shows (MAIN, PT01–PT08, SWCH), as the Media page shows it on “Only ${market}”: the All Amazon markets photos, `
-      + `the rows Amazon ${market} changed, and its ${languageName(language)} versions. It is the only way Amazon ${market}’s own photos reach Amazon.`,
-    upload: `Upload it with the Country-Specific Upload in Image Manager: Catalog → Upload images, then choose ${countryName(market)} in the country list. `
-      + `Amazon shows these photos on Amazon ${market} only, and you need an active listing there. Amazon does not promise to show them instead of the global photos. `
-      + 'Do not use the normal upload for this ZIP: that changes the global photos.',
-  }
-  return {
-    holds: `The All Amazon markets photos (MAIN, PT01–PT08, SWCH), named ASIN.SLOT.jpg: what Publish photos sends to every market of this account. `
-      + `A photo in several languages is in its ${languageName(api.language)} version (the first market is Amazon ${api.market}). A market’s own photos and languages go in its “Only” ZIP.`,
-    upload: bulk,
-  }
-}
-
-/** The Download button while it works: making the ZIP on the server, then the file arriving ("120 of 504 MB"). */
-export function busyLabel(progress: { received: number; total: number | null } | null): string {
-  if (!progress) return 'Making the ZIP…'
-  const mb = (bytes: number) => Math.floor(bytes / 1_000_000).toLocaleString('en-US')
-  return progress.total ? `Downloading the ZIP… ${mb(progress.received)} of ${mb(progress.total)} MB` : `Downloading the ZIP… ${mb(progress.received)} MB`
-}
-
-/** "8 files · 3 ASINs · 2 SKUs left out" — or why there is nothing to download. */
-export function archiveSummary(preview: ArchivePreview): string {
-  const asins = new Set(preview.files.map(f => f.asin)).size
-  const empty = preview.kind === 'country' && preview.sameAsApi
-    ? `No photos for this ZIP: Amazon ${preview.market} shows the same photos as All Amazon markets, and Publish photos sends them`
-    : 'No photos to put in this ZIP'
-  const parts = preview.files.length ? [`${preview.files.length} file${preview.files.length === 1 ? '' : 's'}`, `${asins} ASIN${asins === 1 ? '' : 's'}`] : [empty]
-  if (preview.skipped.length) parts.push(`${preview.skipped.length} SKU${preview.skipped.length === 1 ? '' : 's'} left out`)
-  return parts.join(' · ')
 }
 
 /** The files by ASIN, in the preview's order, for the list in the window. */
@@ -131,4 +75,16 @@ export function filesInWords(files: ArchivePreview['files'], valueOf: (sku: stri
     const mine = [...asins.values()].filter(a => a.value === value), counts = [...new Set(mine.map(a => a.count))].sort((a, b) => b - a)
     return `${value ? `${value} ` : 'The product '}${counts.length === 1 ? counts[0] : `${counts.at(-1)} to ${counts[0]}`} × ${mine.length} ${value ? unit(mine.length) : mine.length === 1 ? 'page' : 'pages'}`
   }).join(', ')
+}
+
+/**
+ * Where each ZIP goes in Seller Central. A ZIP of one market through the normal upload would change the photos of ALL markets,
+ * and the safety labels are always for all of them: two ZIPs, two ways.
+ */
+export function uploadSteps(kind: 'slots' | 'country', market: string, on: { photos: boolean; safety: boolean }): { steps: string[]; care: string | null } {
+  const both = on.photos && on.safety, own = kind === 'country' && on.photos
+  const steps = [both ? 'Download both ZIPs. Do not open them.' : 'Download the ZIP. Do not open it.',
+    own ? `In Seller Central open Image Manager → Country-Specific Upload → ${countryName(market)}.` : 'In Seller Central open Catalog → Upload images.',
+    `Drop ${own && both ? 'the photos ZIP' : both ? 'both ZIPs' : 'the ZIP'} there. Come back and press “Read again” to see it live.`]
+  return { steps, care: own ? `Never use the normal upload for the photos of ${countryName(market)}: it changes the photos of all markets.${both ? ' Only the safety ZIP goes there: Catalog → Upload images.' : ''} Amazon does not promise to show them instead of the photos of all markets.` : 'These photos are for every market.' }
 }

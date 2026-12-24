@@ -5,6 +5,8 @@ const round = (f: Record<string, number>) => Object.fromEntries(Object.entries(f
 describe('the crop frame', () => {
   it('a square of a wide photo is as high as the photo, in the middle', () => {
     expect(round({ ...startFrame(1, 3 / 2) })).toEqual({ x: 0.167, y: 0, w: 0.667, h: 1 })
+    // A square photo and "1:1": the whole photo would be no crop, and there would be nothing to save.
+    expect(wholeFrame(startFrame(1, 1))).toBe(false)
     expect(framePixels(startFrame(1, 1.5), 3000, 2000)).toEqual({ x: 500, y: 0, width: 2000, height: 2000 })
   })
   it('never leaves the photo when it is moved', () => {

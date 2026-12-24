@@ -1,0 +1,5 @@
+/* A finger needs 44 px. On a phone a small control keeps its look and takes the presses around it. */
+@media (max-width: 760px) {
+  .finger { position: relative; }
+  .finger::after { content: ''; position: absolute; top: 50%; left: 50%; width: 100%; min-width: 44px; height: 100%; min-height: 44px; transform: translate(-50%, -50%); }
+}

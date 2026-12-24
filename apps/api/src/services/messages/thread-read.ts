@@ -24,6 +24,7 @@ import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
 import { aiProblem } from './ai-state.js'
 import { composerOf } from './message-route.js'
+import { sizeCard, storedSize } from './size-card.js'
 import { amazonShips, loadPanelOrder, orderPanel, orderStatusWords, type PanelOrder } from './order-panel.js'
 import { colourOfVariant } from './size-stock.js'
 import { readSettings } from './settings-store.js'
@@ -66,8 +67,15 @@ const SOURCE = Prisma.sql`(SELECT th.*, EXISTS (SELECT 1 FROM "BuyerMessage" m W
 
 function filterSql(query: Pick<ThreadQuery, 'channel' | 'market' | 'owner'>): Prisma.Sql {
   const parts = [Prisma.sql`TRUE`]
-  if (query.channel) parts.push(Prisma.sql`t.channel = ${query.channel}`)
-  if (query.market) parts.push(Prisma.sql`t.marketplace = ${query.market}`)
+  const channels = (query.channel ?? '').split(',').map((name) => name.trim().toUpperCase()).filter(Boolean)
+  if (channels.length) parts.push(Prisma.sql`t.channel IN (${Prisma.join(channels)})`)
+  const market = marketOf(query.market)
+  // "GB" and "UK" are one market. eBay names no country in the marketplace ("EBAY-GLOBAL"): the parcel's country says it.
+  if (market) {
+    const names = market === 'UK' ? ['UK', 'GB'] : [market]
+    parts.push(Prisma.sql`(upper(t.marketplace) IN (${Prisma.join(names)}) OR upper(t.marketplace) IN (${Prisma.join(names.map((name) => `${'EBAY'}_${name}`))}) OR (t.channel = 'EBAY' AND (t.marketplace IS NULL OR upper(t.marketplace) !~ '(^|[^A-Z])[A-Z]{2}($|[^A-Z])') AND EXISTS (
+      SELECT 1 FROM "Order" o WHERE o.id = t."orderId" AND upper(COALESCE(o."shippingAddressOverride"->>'countryCode', o."shippingAddress"->>'countryCode', o."shippingAddress"->>'CountryCode', o."shippingAddress"->>'country_code', '')) IN (${Prisma.join(names)}))))`)
+  }
   if (query.owner === 'none') parts.push(Prisma.sql`t."assignedToUserId" IS NULL`)
   else if (query.owner) parts.push(Prisma.sql`t."assignedToUserId" = ${query.owner}`)
   return Prisma.join(parts, ' AND ')
@@ -146,8 +154,8 @@ const topicView = (topic: string | null): MessageTopic | null => MESSAGE_TOPICS.
 
 function tagOf(row: RowSource): ThreadRow['tag'] {
   if (row.hasFailed) return { words: 'Not sent', tone: 'danger' }
-  const wants = row.sizeAnswer as { kind?: string; size?: string } | null
-  if (wants?.kind === 'OTHER') return { words: wants.size ? `Wants size ${wants.size}` : 'Wants another size', tone: 'info' }
+  const wants = row.state === 'TO_ANSWER' ? storedSize(row.sizeAnswer) : null
+  if (wants?.kind === 'OTHER' && !wants.gone) return { words: wants.size ? `Wants size ${wants.size}` : 'Wants another size', tone: 'info' }
   const topic = topicView(row.topic)
   return topic ? TOPIC_WORDS[topic] : null
 }
@@ -287,11 +295,12 @@ export async function threadDetail(id: string, options: { viewer: string | null;
     ...head, subject: row.subject, languageName: languageName(row.language), place, orderBasis: row.orderBasis as ThreadHead['orderBasis'], purgedAt: iso(row.purgedAt), hasEarlier: messages.length > DETAIL_LIMIT,
   }
   const noRight = options.canSend === false
+  const card = await sizeCard({ thread: row, order, sizes: panel.sizes, image: head.image, buyer: head.buyer, language: composer.language, timeZone: account?.timezone || 'Europe/Rome', now })
   return {
     thread,
     messages: spoken.concat(shown.filter((m) => m.status === 'DRAFT' && m.errorCode === COPIED)).map((m) => messageView(m, { buyer: head.buyer, names, viewer: options.viewer, now })),
     composer: { ...composer, ...(noRight ? { live: false, held: 'You can read. Ask an owner for the right to send.', heldCode: 'NO_RIGHT' as const } : {}), draft: draftOf(messages), seenMessageId: newestIn?.id ?? null, ai: { draft: draftHeld, translate: translateHeld } },
-    card: null,
+    card,
     panel,
     copy: copyContext({
       channel: row.channel, place: place?.words ?? null, route: composer.route, language: composer.language, timeZone: account?.timezone || 'Europe/Rome', now, person: personOf(row, order),

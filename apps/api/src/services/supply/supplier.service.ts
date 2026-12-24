@@ -46,10 +46,12 @@ export function supplierFields(body: Record<string, any>): Record<string, any> {
     'name', 'contactName', 'email', 'phone', 'addressLine1', 'city',
     'postalCode', 'country', 'taxId', 'paymentTerms', 'defaultCurrency',
     'leadTimeDays', 'isActive', 'notes',
+    // Buying (2026-12-24) — language of the mails and the smallest order they take.
+    'language', 'minOrderCents',
     // S2 — supplier-level production/shipping defaults (nullable ints).
     'productionTimeDays', 'productionUnitsPerDay', 'shippingTimeDays',
   ] as const
-  const NULLABLE_INTS = new Set(['productionTimeDays', 'productionUnitsPerDay', 'shippingTimeDays'])
+  const NULLABLE_INTS = new Set(['minOrderCents', 'productionTimeDays', 'productionUnitsPerDay', 'shippingTimeDays'])
   const data: Record<string, any> = {}
   for (const k of ALLOWED) {
     if (!(k in body)) continue
@@ -92,7 +94,8 @@ export function sanitizeSupplierProductInput(
     if (!/^[A-Z]{3}$/.test(cc)) return { error: 'currencyCode must be a 3-letter ISO code' }
     data.currencyCode = cc
   }
-  if (body.moq !== undefined) {
+  // An empty cell of a price list says nothing about the minimum (it refused the whole row before).
+  if (body.moq !== undefined && body.moq !== null && body.moq !== '') {
     const m = Number(body.moq)
     if (!Number.isInteger(m) || m < 1) return { error: 'moq must be an integer >= 1' }
     data.moq = m
@@ -155,4 +158,9 @@ export async function wirePrimarySupplier(
     create: { productId, preferredSupplierId: supplierId },
     update: { preferredSupplierId: supplierId },
   })
+}
+
+/** The star is taken off: Replenishment orders this product here no more. Another supplier's star, set meanwhile, stays. */
+export async function unwirePrimarySupplier(tx: any, productId: string, supplierId: string): Promise<void> {
+  await tx.replenishmentRule.updateMany({ where: { productId, preferredSupplierId: supplierId }, data: { preferredSupplierId: null } })
 }

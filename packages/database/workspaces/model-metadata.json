@@ -2960,6 +2960,18 @@
       ]
     },
     {
+      "name": "VatRate",
+      "fields": []
+    },
+    {
+      "name": "InsightsNote",
+      "fields": []
+    },
+    {
+      "name": "InsightsDayText",
+      "fields": []
+    },
+    {
       "name": "FxRate",
       "fields": []
     },

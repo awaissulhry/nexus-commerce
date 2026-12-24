@@ -102,6 +102,8 @@ export const sizeUnknown = (a: LibraryAsset) => photo(a) && (a.width == null || 
 export const tooSmall = (a: LibraryAsset) => photo(a) && !sizeUnknown(a) && side(a) < ZOOM
 export const hasWords = (a: LibraryAsset) => a.languageTag !== 'zxx'
 
+/** The place filter's "In use": any place at all. */
+export const ANYWHERE = '*'
 export interface LibraryQuery { chip: LibraryChip; text: string; value?: string | null; language?: string | null; place?: string | null }
 export const EVERYTHING: LibraryQuery = { chip: 'all', text: '' }
 
@@ -136,7 +138,7 @@ export function findPhotos(read: MediaRead, facts: LibraryFacts, query: LibraryQ
   return read.library.filter(a => passes(read, facts, a, query.chip)
     && (!query.value || (query.value === 'none' ? !facts.values.has(a.id) : facts.values.get(a.id) === query.value))
     && (!query.language || a.languageTag === query.language)
-    && (!query.place || !!facts.uses.get(a.id)?.some(u => u.place === query.place))
+    && (!query.place || !!facts.uses.get(a.id)?.some(u => query.place === ANYWHERE || u.place === query.place))
     && (!wanted.length || (text => wanted.every(w => text.includes(w)))(searchText(read, facts, a))))
 }
 

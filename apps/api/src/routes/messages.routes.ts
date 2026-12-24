@@ -18,7 +18,7 @@
  *   POST   /api/messages/files?threadId=&draftId= one file for the write box; it hangs on the draft (message-files.ts)
  *   GET, DELETE /api/messages/files/:id           a file of either side; take ours off a draft
  *   POST   /api/messages/threads/:id/draft-ai|translate   words of a model for the box (message-ai.service.ts)
- *   Not ready yet, 501: …/size
+ *   POST   /api/messages/threads/:id/size         a person corrects the size card   …/keep-size   one piece for 24 hours
  *
  * Rights (permissions-manifest.ts): messages.view reads, messages.send writes to buyers and changes chats, messages.manage
  * deletes. No answer of a write repeats the words of a message: receipts (lib/command-idempotency.ts) keep answers.
@@ -40,6 +40,7 @@ import { refuse } from '../services/messages/refusal.js'
 import { refreshEbayChatSoon } from '../services/messages/sources/ebay-read.js'
 import { answering, bodyOf, idsOf, notReady, pressKey } from '../services/messages/route-answer.js'
 import { checkText, deleteDraft, queueSend, resolveMessage, saveDraft, sendAgain, undoSend } from '../services/messages/send.service.js'
+import { keepSize, setSizeAnswer } from '../services/messages/size-card.js'
 import { listSizeTables, saveSizeTable } from '../services/messages/size-stock.js'
 import { deleteForGood, deleteThreads, ensureThreadForOrder, readThreadChange, restoreThreads, setState, undoState } from '../services/messages/thread-store.js'
 import { listThreads, threadCounts, threadDetail, weekNumbers } from '../services/messages/thread-read.js'
@@ -59,6 +60,12 @@ async function uploadedFile(request: FastifyRequest): Promise<{ bytes: Buffer; n
     if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') refuse('TOO_BIG')
     throw error
   }
+}
+
+/** A second right, for a press that does more than write (the path alone does not show it). Nobody signed in = no. */
+async function mayAlso(request: FastifyRequest, right: (typeof F)[keyof typeof F]): Promise<boolean> {
+  if (!request.authUser) return false
+  return hasPermission(request.__rbacResolved ?? await resolvePermissions(request.authUser), right)
 }
 
 const messagesRoutes: FastifyPluginAsync = async (app) => {
@@ -107,12 +114,12 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
 
   // ── Sending ───────────────────────────────────────────────────────
   app.post<Id>('/messages/threads/:id/messages', async (request, reply) => answering(reply, 'a send', async () => {
-    const queued = await queueSend(request.params.id, bodyOf(request), { actor: requestUserId(request), sendKey: pressKey(request), via: 'app' })
+    const queued = await queueSend(request.params.id, bodyOf(request), { actor: requestUserId(request), sendKey: pressKey(request), via: 'app', canCancel: await mayAlso(request, F.ordersCancel) })
     return reply.code(202).send(queued)
   }))
   app.post<Id>('/messages/messages/:id/undo', async (request, reply) => answering(reply, 'an undo', async () => { requestUserId(request); await undoSend(request.params.id); return { ok: true } }))
   app.post<Id>('/messages/messages/:id/again', async (request, reply) => answering(reply, 'a second try', async () => {
-    const queued = await sendAgain(request.params.id, { seenMessageId: text(bodyOf(request).seenMessageId) }, { actor: requestUserId(request), sendKey: pressKey(request), via: 'app' })
+    const queued = await sendAgain(request.params.id, { seenMessageId: text(bodyOf(request).seenMessageId) }, { actor: requestUserId(request), sendKey: pressKey(request), via: 'app', canCancel: await mayAlso(request, F.ordersCancel) })
     return reply.code(202).send(queued)
   }))
   app.post<Id>('/messages/messages/:id/resolve', async (request, reply) => answering(reply, 'a yes or no', async () => {
@@ -140,7 +147,14 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
     const body = bodyOf(request)
     return translateOut(request.params.id, { textEn: text(body.textEn), text: text(body.text), language: text(body.language) })
   }))
-  app.post<Id>('/messages/threads/:id/size', async (_request, reply) => notReady(reply))
+  // "Not right" on the size card, or a person says which size it is. It changes the card, nothing else.
+  app.post<Id>('/messages/threads/:id/size', async (request, reply) => answering(reply, 'a size', async () => { requestUserId(request); await setSizeAnswer(request.params.id, bodyOf(request)); return { ok: true } }))
+  // One piece for 24 hours changes what the shops show, so it needs the right of a stock change too.
+  app.post<Id>('/messages/threads/:id/keep-size', async (request, reply) => answering(reply, 'keeping a size', async () => {
+    const actor = requestUserId(request)
+    if (!(await mayAlso(request, F.inventoryAdjust))) refuse('HELD', 'Only a person who may change stock can keep a piece. Ask an owner.')
+    return keepSize(request.params.id, bodyOf(request), actor)
+  }))
   // One file for the write box of a chat: `?threadId=` (and `draftId=` when the box has a draft). It hangs on the draft.
   app.post<{ Querystring: { threadId?: string; draftId?: string } }>('/messages/files', async (request, reply) => answering(reply, 'adding a file', async () => {
     const actor = requestUserId(request)

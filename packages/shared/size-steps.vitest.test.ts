@@ -12,14 +12,36 @@ describe('sizeSteps', () => {
   })
 
   it('eBay: cancel as "buyer asked" with the link; held when the wanted size is not here', () => {
-    expect(best({ channel: 'EBAY' })).toMatchObject({ action: 'CANCEL_ORDER', held: null })
-    expect(best({ channel: 'EBAY', wantedHere: 0 })!.held).toBe('L is not here: 0 pieces.')
+    expect(best({ channel: 'EBAY', canCancel: true })).toMatchObject({ action: 'CANCEL_ORDER', held: null })
+    // While Nexus may not cancel there, no step says that it does.
+    expect(best({ channel: 'EBAY' })).toMatchObject({ id: 'cancel', action: null, held: null, send: 'Send' })
+    expect(sizeSteps({ ...base, channel: 'EBAY' }).steps.map((s) => s.action)).not.toContain('CANCEL_ORDER')
   })
 
   it('Shopify: the swap is best only when Nexus can change the order; until then it says where', () => {
     expect(best({ channel: 'SHOPIFY', canChangeOrder: true })).toMatchObject({ id: 'swap', action: 'CHANGE_SIZE' })
-    expect(best({ channel: 'SHOPIFY' })!.id).toBe('keep')
-    expect(sizeSteps({ ...base, channel: 'SHOPIFY' }).steps[0].held).toMatch(/Change it in Shopify/)
+    expect(best({ channel: 'SHOPIFY' })).toMatchObject({ id: 'swap', action: null, held: null, warn: 'Change the order in Shopify first. Nexus cannot do it yet.' })
+    expect(sizeSteps({ ...base, channel: 'SHOPIFY' }).steps.find((s) => s.id === 'cancel')!.held).toMatch(/cannot pay back/)
+  })
+
+  it('a buyer who wants another size never finds "keep the old one" picked', () => {
+    for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE']) for (const canCancel of [true, false]) for (const wantedHere of [0, 4, null]) expect(best({ channel, canCancel, wantedHere })?.id, channel).not.toBe('keep')
+  })
+
+  it('the wanted size is not here: say so and ask; nobody is told to order it again', () => {
+    for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']) for (const canCancel of [true, false]) {
+      const { steps } = sizeSteps({ ...base, channel, canCancel, wantedHere: 0 })
+      expect(steps.filter((s) => s.best).map((s) => s.id), channel).toEqual(['ask'])
+      expect(steps.filter((s) => !s.held).map((s) => s.id), channel).toEqual(['ask', 'keep'])
+      expect(steps.find((s) => s.id === 'cancel')!.held).toBeTruthy()
+    }
+    expect(sizeSteps(base).steps.map((s) => s.id)).not.toContain('ask')
+  })
+
+  it('the size is right: one step; a question or an unclear answer: none, a person reads', () => {
+    expect(sizeSteps({ ...base, kind: 'RIGHT' }).steps).toEqual([expect.objectContaining({ id: 'keep', best: true, action: 'RELEASE', send: 'Send and release' })])
+    expect(sizeSteps({ ...base, kind: 'RIGHT', waitEnds: null }).steps).toEqual([expect.objectContaining({ action: null, send: 'Send' })])
+    expect([sizeSteps({ ...base, kind: 'QUESTION' }).steps, sizeSteps({ ...base, kind: 'UNCLEAR' }).steps]).toEqual([[], []])
   })
 
   it('Amazon ships it, or it has left: only the free return', () => {

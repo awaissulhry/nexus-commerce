@@ -6,7 +6,7 @@ import { ArrowLeft, ArrowLeftRight, Download, Film, Images, Pencil, Search, Spar
 import { Listbox } from '@/design-system/components'
 import { Button, FilterChip, Input, Pill, SegmentedControl, ToolbarButton } from '@/design-system/primitives'
 import { chooseFiles } from './chooseFiles'
-import { EVERYTHING, findPhotos, hasWords, isVideo, languageWord, libraryChips, photoValues, pixelWords, sizeWords, useLines, useWords, type LibraryFacts, type LibraryQuery } from './libraryModel'
+import { ANYWHERE, EVERYTHING, findPhotos, hasWords, isVideo, languageWord, libraryChips, photoValues, pixelWords, sizeWords, useLines, useWords, type LibraryFacts, type LibraryQuery } from './libraryModel'
 import { valueLabel, type LibraryAsset, type MediaRead } from './model'
 import { LibraryTile } from './PhotoLibrary'
 import { addedWords } from './photoWords'
@@ -14,6 +14,7 @@ import type { PlaceLine } from './places'
 import { Photo, Press } from './Press'
 import page from './mediaPage.module.css'
 import r from './libraryRoom.module.css'
+import touch from './finger.module.css'
 
 /**
  * "Edit library" (2026-12-24): every photo and video of the whole family on the full page — by colour, language and place, many at
@@ -51,29 +52,29 @@ export function LibraryRoom({ read, facts, lines, held, narrow, onBack, onOpen, 
         {folder('none', 'For every colour', photos.find(a => !facts.values.has(a.id)), photos.filter(a => !facts.values.has(a.id)).length)}</div></nav>}
       <section className={r.middle} aria-label="Photos">
         <div className={r.find}>
-          <SegmentedControl size="sm" ariaLabel="Kind" value={kind} onChange={v => setKind(v as typeof kind)} options={[{ value: 'photos', label: `Photos ${photos.length}` }, { value: 'videos', label: `Videos ${videos.length}` }]} />
+          <SegmentedControl size="sm" touch={narrow} ariaLabel="Kind" value={kind} onChange={v => setKind(v as typeof kind)} options={[{ value: 'photos', label: `Photos ${photos.length}` }, { value: 'videos', label: `Videos ${videos.length}` }]} />
           <span className={r.search}><Input size="sm" type="search" aria-label="Find a photo" placeholder="Find by name, colour, language …" leadingIcon={<Search size={14} aria-hidden />} value={query.text} onChange={e => setQuery(q => ({ ...q, text: e.target.value }))} /></span>
-          {narrow && <Listbox size="sm" width="auto" ariaLabel="Colour" value={query.value ?? ''} onChange={v => setQuery(q => ({ ...q, value: v || null }))} options={[{ value: '', label: 'Every colour' }, ...values.map(v => ({ value: v, label: valueLabel(read, v) })), { value: 'none', label: 'For every colour' }]} />}
-          <Listbox size="sm" width="auto" ariaLabel="Place" value={query.place ?? ''} onChange={v => setQuery(q => ({ ...q, place: v || null }))} options={[{ value: '', label: 'Every place' }, ...lines.filter(l => l.d?.targetable && !(l.channel === 'AMAZON' && !l.at.market)).map(l => ({ value: l.id, label: l.title }))]} />
-          {languages.length > 0 && <Listbox size="sm" width="auto" ariaLabel="Language" value={query.language ?? ''} onChange={v => setQuery(q => ({ ...q, language: v || null }))} options={[{ value: '', label: 'Every language' }, ...languages.map(v => ({ value: v, label: languageWord(v) }))]} />}
+          {narrow && <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Colour" value={query.value ?? ''} onChange={v => setQuery(q => ({ ...q, value: v || null }))} options={[{ value: '', label: 'Every colour' }, ...values.map(v => ({ value: v, label: valueLabel(read, v) })), { value: 'none', label: 'For every colour' }]} />}
+          <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Place" value={query.place ?? ''} onChange={v => setQuery(q => ({ ...q, place: v || null }))} options={[{ value: '', label: 'Every place' }, { value: ANYWHERE, label: 'In use somewhere' }, ...lines.filter(l => l.d?.targetable && !(l.channel === 'AMAZON' && !l.at.market)).map(l => ({ value: l.id, label: l.title }))]} />
+          {languages.length > 0 && <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Language" value={query.language ?? ''} onChange={v => setQuery(q => ({ ...q, language: v || null }))} options={[{ value: '', label: 'Every language' }, ...languages.map(v => ({ value: v, label: languageWord(v) }))]} />}
         </div>
-        <div className={r.find}><span className={page.muted}>Needs work</span>{chips.map(c => <FilterChip key={c.id} pressed={query.chip === c.id} count={c.count} onClick={() => setQuery(q => ({ ...q, chip: q.chip === c.id ? 'all' : c.id }))}>{c.label}</FilterChip>)}<span className={page.grow} />
+        <div className={r.find}><span className={page.muted}>Needs work</span>{chips.map(c => <FilterChip className={touch.finger} key={c.id} pressed={query.chip === c.id} count={c.count} onClick={() => setQuery(q => ({ ...q, chip: q.chip === c.id ? 'all' : c.id }))}>{c.label}</FilterChip>)}<span className={page.grow} />
           <span className={page.muted} role="status">{rows.length === (kind === 'videos' ? videos : photos).length ? `${rows.length} ${kind}` : `${rows.length} of ${(kind === 'videos' ? videos : photos).length}`}</span></div>
         {picked.length > 0 && <div className={r.bar} role="region" aria-label="Chosen photos"><b>{picked.length} chosen</b>
-          <Button size="sm" variant="secondary" onClick={() => onBack(picked)}>Put them in slots</Button>
-          <Button size="sm" variant="secondary" onClick={() => setTicked(rows.map(a => a.id))}>All {rows.length}</Button>
-          {picked.length === 2 && <Button size="sm" variant="secondary" heldReason={held} onClick={() => onPair(picked[0], picked[1])}><ArrowLeftRight size={14} aria-hidden />Same photo?</Button>}
-          <Button size="sm" variant="secondary" onClick={() => save(picked)}><Download size={14} aria-hidden />Download</Button>
-          <Button size="sm" variant="danger-outline" heldReason={held} onClick={() => { onDelete(picked); setTicked([]) }}><Trash2 size={14} aria-hidden />Delete</Button>
-          <span className={page.grow} /><Button size="sm" variant="quiet" onClick={() => setTicked([])}>Clear</Button></div>}
+          <Button className={touch.finger} size="sm" variant="secondary" onClick={() => onBack(picked)}>Put them in slots</Button>
+          <Button className={touch.finger} size="sm" variant="secondary" onClick={() => setTicked(rows.map(a => a.id))}>All {rows.length}</Button>
+          {picked.length === 2 && <Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => onPair(picked[0], picked[1])}><ArrowLeftRight size={14} aria-hidden />Same photo?</Button>}
+          <Button className={touch.finger} size="sm" variant="secondary" onClick={() => save(picked)}><Download size={14} aria-hidden />Download</Button>
+          <Button className={touch.finger} size="sm" variant="danger-outline" heldReason={held} onClick={() => { onDelete(picked); setTicked([]) }}><Trash2 size={14} aria-hidden />Delete</Button>
+          <span className={page.grow} /><Button className={touch.finger} size="sm" variant="quiet" onClick={() => setTicked([])}>Clear</Button></div>}
         {rows.length ? <ul className={r.grid} aria-label="Library photos">{rows.map(a => <LibraryTile key={a.id} photo={a} on={picked.includes(a.id)} current={side === a.id} use={useWords(facts, a.id)} colour={null} badge={(a.lookalikes?.length ? 'Has a double' : undefined)} onOpen={() => { if (narrow) onOpen(a.id); else setSide(side === a.id ? null : a.id) }} onTick={range => tick(a.id, range)} />)}</ul>
-          : <p className={r.none}>{read.library.length ? 'No photo fits.' : 'This product has no photos yet.'} {read.library.length > 0 && <Button size="xs" variant="secondary" onClick={() => setQuery(EVERYTHING)}>Show all</Button>}</p>}
+          : <p className={r.none}>{read.library.length ? 'No photo fits.' : 'This product has no photos yet.'} {read.library.length > 0 && <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setQuery(EVERYTHING)}>Show all</Button>}</p>}
       </section>
       {one && !narrow && <aside className={r.side} aria-label={one.label}>
-        <div className={r.sideHead}><h2 title={one.fullName}>{one.label}</h2><ToolbarButton icon={<X size={15} />} label="Close" onClick={() => setSide(null)} /></div>
+        <div className={r.sideHead}><h2 title={one.fullName}>{one.label}</h2><ToolbarButton className={touch.finger} icon={<X size={15} />} label="Close" onClick={() => setSide(null)} /></div>
         <Press onClick={() => onOpen(one.id)} aria-label={`Open ${one.label}`}><span className={r.preview}><Photo photo={one} px={560} /></span></Press>
-        <div className={r.acts}><Button size="sm" variant="primary" onClick={() => onOpen(one.id)}><Pencil size={14} aria-hidden />Edit</Button><Button size="sm" variant="secondary" heldReason={held} onClick={() => onReplace(one.id)}><ArrowLeftRight size={14} aria-hidden />Replace everywhere</Button>
-          <Button size="sm" variant="secondary" onClick={() => save([one.id])}><Download size={14} aria-hidden />Download</Button><Button size="sm" variant="danger-outline" heldReason={held} onClick={() => { onDelete([one.id]); setSide(null) }}><Trash2 size={14} aria-hidden />Delete</Button></div>
+        <div className={r.acts}><Button className={touch.finger} size="sm" variant="primary" onClick={() => onOpen(one.id)}><Pencil size={14} aria-hidden />Edit</Button><Button className={touch.finger} size="sm" variant="secondary" heldReason={held} onClick={() => onReplace(one.id)}><ArrowLeftRight size={14} aria-hidden />Replace everywhere</Button>
+          <Button className={touch.finger} size="sm" variant="secondary" onClick={() => save([one.id])}><Download size={14} aria-hidden />Download</Button><Button className={touch.finger} size="sm" variant="danger-outline" heldReason={held} onClick={() => { onDelete([one.id]); setSide(null) }}><Trash2 size={14} aria-hidden />Delete</Button></div>
         <dl className={r.facts}><dt>Size</dt><dd>{pixelWords(one)}{one.fileSize ? ` · ${sizeWords(one.fileSize)}` : ''}</dd><dt>Added</dt><dd>{addedWords(one.createdAt)?.slice(6) ?? 'Not known'}</dd><dt>Words</dt><dd>{languageWord(one.languageTag)}</dd>
           <dt>Alt text</dt><dd>{Object.keys(one.altByLanguage ?? {}).length ? Object.keys(one.altByLanguage!).map(t => t.toUpperCase()).join(', ') : <Pill tone="warning" dot>None yet</Pill>}</dd></dl>
         <h3 className={r.h}>{useLines(facts.uses.get(one.id) ?? []).length ? `Used in ${useLines(facts.uses.get(one.id) ?? []).length} places` : useWords(facts, one.id).text}</h3>

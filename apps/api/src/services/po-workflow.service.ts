@@ -23,6 +23,7 @@
 
 import prisma from '../db.js'
 import type { PurchaseOrderStatus } from '@prisma/client'
+import { readYesCheck } from './buying/approval-limit.js'
 
 export type WorkflowTransition =
   | 'submit-for-review'
@@ -118,9 +119,11 @@ export async function transitionPo(args: {
     where: { id: args.poId },
     // PO.7 — read totalCents alongside status so the value-based
     // approval ladder can decide whether to auto-advance.
-    select: { id: true, poNumber: true, status: true, totalCents: true },
+    select: { id: true, poNumber: true, status: true, totalCents: true, currencyCode: true, deletedAt: true },
   })
   if (!po) throw new Error(`PO not found: ${args.poId}`)
+  // An order in the bin goes nowhere (2026-12-24): it was sent to the supplier while nobody could see it any more.
+  if (po.deletedAt) throw new Error(`Transition '${args.transition}' not allowed: ${po.poNumber} is in the bin. Restore it first.`)
 
   // Idempotency: target-status-already-current short-circuits.
   const targetByTransition: Record<WorkflowTransition, PurchaseOrderStatus[]> = {
@@ -140,22 +143,8 @@ export async function transitionPo(args: {
     }
   }
 
-  const settings = await prisma.brandSettings.findFirst({
-    select: {
-      requireApprovalForPo: true,
-      // PO.7 — value threshold + approver email. When threshold is set
-      // and the PO total exceeds it, treat the workflow as if explicit
-      // approval were required, regardless of the boolean flag.
-      poApprovalThresholdCents: true,
-    },
-  })
-  // PO.7 — value-based ladder. Either the legacy boolean OR a
-  // threshold breach blocks the auto-advance through REVIEW. Threshold
-  // null means "no ceiling" and the legacy boolean alone gates.
-  const thresholdHit =
-    settings?.poApprovalThresholdCents != null &&
-    po.totalCents > settings.poApprovalThresholdCents
-  const requireApproval = (settings?.requireApprovalForPo ?? false) || thresholdHit
+  // PO.7 — value-based ladder: "always ask" OR a total above the limit stops at REVIEW. The limit is in euro.
+  const { needsYes: requireApproval } = await readYesCheck(prisma as never, po)
 
   const result = nextStatus({
     current: po.status,
@@ -197,15 +186,17 @@ export async function transitionPo(args: {
   // idempotent answer as above) or is told it moved on.
   // Inbound A3 — in the same transaction, a send makes the PO's units Expected on Inbound (ensureExpectedShipment):
   // either both land or neither does. (A sent PO is not cancelled here; the supplier's decline link does that.)
-  const { ensureExpectedShipment } = await import('./supply/inbound-shipment.service.js')
-  const { claimed, expected } = await prisma.$transaction(async (tx) => {
+  const { ensureExpectedShipment, retireExpectedShipments } = await import('./supply/inbound-shipment.service.js')
+  const { claimed, expected, retired } = await prisma.$transaction(async (tx) => {
     const claimed = await tx.purchaseOrder.updateMany({
       where: { id: po.id, status: po.status },
       data: { ...data, version: { increment: 1 } },
     })
-    if (claimed.count === 0) return { claimed, expected: null }
+    if (claimed.count === 0) return { claimed, expected: null, retired: [] as string[] }
     const expected = result.next === 'SUBMITTED' ? await ensureExpectedShipment(tx, po.id) : null
-    return { claimed, expected }
+    // A cancelled order delivers nothing: a delivery somebody already planned for it no longer counts as on the way.
+    const retired = result.next === 'CANCELLED' ? await retireExpectedShipments(tx, po.id, { bin: false }) : []
+    return { claimed, expected, retired }
   })
   if (claimed.count === 0) {
     const now = await prisma.purchaseOrder.findUnique({ where: { id: po.id }, select: { status: true } })
@@ -218,6 +209,10 @@ export async function transitionPo(args: {
     where: { id: po.id },
     select: { id: true, poNumber: true, status: true },
   })
+  if (retired.length) {
+    const { publishInboundEvent } = await import('./inbound-events.service.js')
+    for (const shipmentId of retired) publishInboundEvent({ type: 'inbound.cancelled', shipmentId, ts: Date.now() })
+  }
   if (expected?.shipmentId) {
     const { publishInboundEvent } = await import('./inbound-events.service.js')
     publishInboundEvent(expected.created
@@ -235,7 +230,7 @@ export async function transitionPo(args: {
   if (args.transition === 'send' && updated.status === 'SUBMITTED') {
     try {
       const { sendPoToSupplier } = await import('./po-supplier-email.service.js')
-      supplierEmail = await sendPoToSupplier(po.id)
+      supplierEmail = await sendPoToSupplier(po.id, { actor: args.userId })
     } catch (err) {
       // eslint-disable-next-line no-console
       console.warn(

@@ -103,6 +103,16 @@ export interface SizeStockInput {
   orderId?: string | null
 }
 
+/** The names of all sizes of the product's colour, without their stock. */
+export async function sizeNames(productId: string): Promise<string[]> {
+  const product = await prisma.product.findFirst({ where: { id: productId, deletedAt: null }, select: FAMILY_SELECT })
+  if (!product || !sizeOfVariant(product)) return []
+  const colour = colourOfVariant(product) ?? COLOURLESS
+  const family = product.parentId ? await prisma.product.findMany({ where: { parentId: product.parentId, deletedAt: null }, select: FAMILY_SELECT }) : [product]
+  const names = new Map(family.flatMap((row) => { const size = sizeOfVariant(row); return size && (colourOfVariant(row) ?? COLOURLESS) === colour ? [[sizeKey(size), size] as const] : [] }))
+  return [...names.values()].sort(compareSizes)
+}
+
 /** All sizes of the product's colour; null when the product has no size. */
 export async function sizeStock(input: SizeStockInput): Promise<SizeStockView | null> {
   const product = await prisma.product.findFirst({ where: { id: input.productId, deletedAt: null }, select: FAMILY_SELECT })
