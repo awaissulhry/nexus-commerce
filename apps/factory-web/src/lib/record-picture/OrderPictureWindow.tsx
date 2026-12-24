@@ -1,5 +1,6 @@
 'use client'
 
+import { AsksPassword } from '../pdf/opens-here'
 import { useEffect, useRef, useState } from 'react'
 import { isApiError } from '../api/errors'
 import { useLocale } from '../i18n/provider'
@@ -87,7 +88,7 @@ export function OrderPictureWindow({ open, onClose, number, subject = null, reco
         setState((current) => uploadDone(current, choice))
         saveAs(choice.fileId, next)
       },
-      () => live.current && setState((current) => refusedWith(current, 'UPLOAD_FAILED')),
+      (error: unknown) => live.current && setState((current) => refusedWith(current, error instanceof AsksPassword ? 'ASKS_PASSWORD' : 'UPLOAD_FAILED')),
     )
   }
 

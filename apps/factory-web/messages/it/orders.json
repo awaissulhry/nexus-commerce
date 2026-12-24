@@ -1801,7 +1801,8 @@
   "files": {
     "title": "File",
     "openFailed": "Impossibile aprire il file: riprova.",
-    "mockupFailed": "Il mockup non è stato aggiunto: riprova."
+    "mockupFailed": "Il mockup non è stato aggiunto: riprova.",
+    "mockupPassword": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvalo senza password e mettilo di nuovo."
   },
   "band": {
     "answer": "Rispondi…",

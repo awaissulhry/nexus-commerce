@@ -114,6 +114,13 @@ describe('the print window names what is missing', () => {
     expect(after).toContain('Print it again')
     expect(after).not.toContain('Start anyway')
   })
+  it('a drawing that came with the order and prints on no paper is named, with where to put it', () => {
+    const { preview, ...rest } = modelOf('ready')
+    const drawn = (files: readonly { name: string; line: number | null }[], more = 0, locale: Locale = 'en') => textOf(render(createElement(PrintStartReady, { preview: { ...preview!, cameWith: { files: [...files], more } }, model: { ...rest, preview } }), locale))
+    expect(drawn([{ name: 'seed-logo.png', line: 10 }, { name: 'seed-idea.pdf', line: null }])).toContain('Came with the order and does not print: seed-logo.png for line 10, seed-idea.pdf.')
+    expect(drawn([{ name: 'seed-logo.png', line: 10 }], 3, 'it')).toContain('Arrivato con l’ordine, e non si stampa: seed-logo.png per la riga 10, e altri 3.')
+    expect(drawn([])).not.toContain('Came with the order')
+  })
   it('the page of each product stands open beside its name; an older page or none is asked by name, with the door to choose', () => {
     const drawn = (id: string, locale: Locale = 'en', over: Partial<PrintStartViewModel> = {}, preview = modelOf(id).preview!) => render(createElement(PrintStartReady, { preview, model: { ...modelOf(id), ...over }, actions: { onClose: () => undefined, onPages: () => undefined } }), locale)
     // All chosen: seen once, before anything that is closed, and nothing is asked.

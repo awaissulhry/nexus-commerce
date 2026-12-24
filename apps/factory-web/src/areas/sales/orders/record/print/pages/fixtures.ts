@@ -19,7 +19,7 @@ const GLOVES = line(30, 'Gloves', 'DEMO-GLV-01 BLK')
 export const pagesModel = (lines: DrawingPages['lines'], pages: number, extra: Partial<DrawingPagesViewModel> = {}, choice?: PageChoice): DrawingPagesViewModel => {
   const read: DrawingPages = { seen: 'seen-1', files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: false }], lines }
   const counts = [{ fileId: FILE, pages }]
-  return { open: true, state: 'ready', readProblem: null, read, pages: pagesInARow(counts, drawnOf(pages)), ...openingOf(read, counts), has: new Map([[OLD, sheet(3, '#777')]]), hints: new Map(), ...(choice ? { choice, filled: false } : {}), busy: false, problem: null, ...extra }
+  return { open: true, state: 'ready', readProblem: null, read, pages: pagesInARow(counts, drawnOf(pages)), ...openingOf(read, counts), has: new Map([[OLD, sheet(3, '#777')]]), hints: new Map(), ...(choice ? { choice, filled: false } : {}), busy: false, problem: null, shut: new Set(), ...extra }
 }
 export const PAGE = (page: number) => ({ fileId: FILE, page })
 
@@ -37,6 +37,9 @@ export const designScreen = defineDesignScreen<DrawingPagesViewModel>({
     { id: 'by-hand', label: 'A design of its own from before the last change, or a file of the customer: it stays, or a page takes its place', model: pagesModel([{ ...SUIT, own: true, has: BEFORE.has }, JACKET], 2) },
     { id: 'said', label: 'Said before, and one product has a design of its own', model: pagesModel([{ ...SUIT, page: PAGE(1) }, { ...JACKET, own: true }], 2) },
     { id: 'locked', label: 'The PDF is locked', model: { ...pagesModel([SUIT, JACKET], 0), read: { seen: 'seen-1', files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: true }], lines: [SUIT, JACKET] } } },
+    { id: 'shut', label: 'The PDF needs a password to open', model: { ...pagesModel([SUIT, JACKET], 0), shut: new Set([FILE]), read: { seen: 'seen-1', files: [{ fileId: FILE, name: 'demo-suit-and-jacket-2.pdf', contentType: 'application/pdf', locked: true }], lines: [SUIT, JACKET] } } },
+    { id: 'kept', label: 'The gloves have a new page, the suit keeps its page: opened again', model: pagesModel([{ ...SUIT, has: { ...BEFORE.has, before: false } }, { ...GLOVES, page: PAGE(1) }], 1) },
+    { id: 'refused', label: 'Somebody was faster: said where the person looks', model: pagesModel([SUIT, JACKET], 2, { problem: { words: { en: 'Something changed since this window opened: look at it, then say it again.', it: 'Qualcosa è cambiato da quando si è aperta questa finestra: guardate, poi ditelo di nuovo.' }, detail: null } }) },
     { id: 'none', label: 'No approved drawing', model: { ...pagesModel([SUIT], 1), state: 'none', read: { seen: 'seen-1', files: [], lines: [] } } },
     { id: 'failed', label: 'Not for this person', model: { ...pagesModel([SUIT], 1), state: 'failed', read: null, readProblem: 'pages.notForYou' } },
   ],

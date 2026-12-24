@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isApiError } from '../../../lib/api/errors'
+import { AsksPassword } from '../../../lib/pdf/opens-here'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useT } from '../../../lib/i18n/provider'
@@ -94,6 +95,7 @@ function DeskContainer() {
     onLook: (card, { fileIds, saidNoAt }) => designSend.look({ record: recordOf(card), number: card.number, fileId: fileIds[0]!, others: fileIds.slice(1), saidNoAt: saidNoAt ?? null, language: card.language, customer: card.party, partyId: null, order: card.number ?? nameOf(card) }),
     // gh-s1-words-2 (glitch hunt 12-07, E8): the order page's words by kind, never the API's English.
     refused: (error) => {
+      if (error instanceof AsksPassword) return { words: t('work.bad.password'), reread: false }
       const said = flowProblemOf(error, 'design.failed')
       return { words: office(said.key), reread: said.reread === true }
     },

@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useToast } from '@nexus/ui/components'
 import { newIdempotencyKey } from '../../../../../lib/api/client'
-import { isApiError } from '../../../../../lib/api/errors'
-import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useT } from '../../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../../lib/session/context'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
+import { readProblem } from '../../../../warehouse/shipments/model'
+import { refusedOf } from './refused'
 import { printAgain, printSheet, printStartPreview, readPlacements, type Placement, type PrintPreview, type SheetCard } from './api'
 import { againBodyOf, againCardsOf, againDoneOf, againFormOf, againFormOnlyOf, againHeldOf, againPagesOf, againPagesWith, mayPrintOf, measurementKey, pageKey, PRINT_NS, toggledIn, type AgainForm, type AgainPage } from './model'
 import { savedOf } from './place/model'
@@ -69,7 +69,6 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
   const api = useOfficeApi()
   const session = useOfficeSession()
   const t = useT('print-start')
-  const locale = useLocale()
   const { toast } = useToast()
   const may = useMemo(() => mayPrintOf(session.permissions), [session.permissions])
   // owr-s3-fin2 (finish audit row 49; app.js:165): what the print again did, said when its sheet closes
@@ -168,10 +167,7 @@ function Container({ open, onClose, companyId, orderId, pageOnly = null }: Print
       setDone(againDoneOf(answer, t))
       setPrintId(answer.printId)
     } catch (error) {
-      const said = writeProblem(error)
-      // Words the server has in both languages win.
-      const own = isApiError(error) ? error.issues.find((issue) => issue.words)?.words : undefined
-      setProblem({ key: said.key, detail: own ? own[locale === 'it' ? 'it' : 'en'] : (said.detail ?? null) })
+      setProblem(refusedOf(error))
     } finally {
       setBusy(false)
     }
