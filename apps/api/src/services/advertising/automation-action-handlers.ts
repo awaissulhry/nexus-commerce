@@ -1979,12 +1979,12 @@ ACTION_HANDLERS.scale_bids_for_price_change = async (action, context, meta): Pro
   if (!Number.isFinite(oldPriceEur) || !Number.isFinite(newPriceEur) || oldPriceEur <= 0) return { type: action.type, ok: false, error: 'oldPriceEur + newPriceEur required' }
   const scaleFactor = newPriceEur / oldPriceEur
   const clamped = Math.max(0.5, Math.min(2.0, scaleFactor)) // ±50% max per trigger
-  const targets = await prisma.adTarget.findMany({ where: { status: 'ENABLED', isNegative: false, adGroup: { campaignId: id } }, select: { id: true, bidCents: true, suppressedFromBidCents: true } })
+  const targets = await prisma.adTarget.findMany({ where: { status: 'ENABLED', isNegative: false, adGroup: { campaignId: id } }, select: { id: true, bidCents: true, ...BID_MEMORY_SELECT } })
   if (meta.dryRun) return { type: action.type, ok: true, output: { dryRun: true, targets: targets.length, scaleFactor: clamped, oldPriceEur, newPriceEur } }
   const { bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js')
   // A price moves once: a bid a stop holds low is scaled from the bid it comes back to, which changes now and goes to Amazon
   // when the stop ends (`asNormalBid`). Counted from the stop's 2¢, the change was lost.
-  const entries = targets.map((t) => ({ adTargetId: t.id, bidCents: Math.max(5, Math.round((isHeldLow(t) ? t.suppressedFromBidCents! : t.bidCents) * clamped)) }))
+  const entries = targets.map((t) => ({ adTargetId: t.id, bidCents: Math.max(5, Math.round((isHeldLow(t) ? normalBidCents(t) : t.bidCents) * clamped)) }))
   const r = await bulkUpdateAdTargetBids({ entries, asNormalBid: true, ...ruleWrite(meta, `scale_bids_for_price_change ×${clamped.toFixed(2)}`) })
   const later = r?.outcomes?.filter((o) => o.keptForAfterStop).length ?? 0
   return { type: action.type, ok: true, output: { scaled: entries.length, scaleFactor: clamped, ...(later ? { sentWhenTheStopEnds: later } : {}) } }

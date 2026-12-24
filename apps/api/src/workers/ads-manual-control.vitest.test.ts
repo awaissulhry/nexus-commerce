@@ -7,7 +7,7 @@
  *   CM-10  a halt or autonomy OFF refused his edits as if he were an engine — his pass it now, engines still do not;
  *   CM-19  a 5¢ floor of Nexus's own refused the 2¢ bids Amazon accepts (his off switch) — he may go to Amazon's minimum;
  *   CM-19  the campaign's `maxBidChangePct` step clamp rewrote his bid without a word — it now binds engines only;
- *   CM-9   a bid he set while the no-pause floor held was overwritten by the restore — the restore now puts back his. The
+ *   CM-9   a bid he set while the no-pause floor held was overwritten by the restore — the restore now puts back his own. The
  *          bid waits for that restore: sent at once, it ended the stop on that keyword in the middle of the low hour.
  *
  * PGlite with the production schema. The gate is a stand-in that answers as a HALTED gate does (ACR.0.7 + 1e: a
@@ -279,7 +279,7 @@ describe('CM-9 — a bid he sets while the no-pause floor holds survives the res
     // During the floor he raises one keyword and the ad group's default bid.
     expect((await inside(() => updateAdTargetWithSync({ adTargetId: 'floor-c-t1', patch: { bidCents: 50 }, actor: OWNER, manual: true }))).ok).toBe(true)
     expect((await inside(() => updateAdGroupWithSync({ adGroupId: 'floor-c-g', patch: { defaultBidCents: 30 }, actor: OWNER, manual: true }))).ok).toBe(true)
-    expect(await bidOf('floor-c-t1')).toEqual({ bidCents: 2, suppressedFromBidCents: 50 }) // the stop holds; his is what comes back
+    expect(await bidOf('floor-c-t1')).toEqual({ bidCents: 2, suppressedFromBidCents: 50 }) // the stop holds; this bid is what comes back
     expect(await groupOf('floor-c-g')).toEqual({ defaultBidCents: 2, suppressedFromBidCents: 30 })
 
     await inside(() => restoreCampaignBids('floor-c', { actor: ENGINE, reason: 'test: morning restore' }))

@@ -91,7 +91,7 @@ describe('a person changes a bid while a stop holds it low', () => {
     expect([t.status, t.bidCents, t.suppressedFromBidCents]).toEqual(['PAUSED', 2, 42])
   })
 
-  it('his own limits still ask him, and a bid on its way back goes as any other', async () => {
+  it('a person\'s own limits still ask, and a bid on its way back goes as any other', async () => {
     await goLow()
     await inside(() => db().campaign.update({ where: { id: 'c' }, data: { maxBidCents: 60 } }))
     expect(await inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 90 }, ...person }))).toMatchObject({ ok: false, needsConfirmation: { limits: [{ limit: 'entity_bounds' }] } })
@@ -138,6 +138,15 @@ describe('rules in a low hour', () => {
     expect(world.sent).toEqual([])
     expect(await nexus()).toMatchObject({ t1: [2, 21], t2: [2, 36] })
     await giveBack()
+    expect(atAmazon()).toEqual({ g: 40, t1: 21, t2: 36 })
+  })
+
+  it('a price that moved after an hour with +20 %: the bid from before that hour is scaled, not the hour\'s', async () => {
+    await inside(() => stops.applyBaseBidDelta('c', 20, { actor: RANK })); await drain()
+    await goLow()
+    await run('scale_bids_for_price_change', { campaignId: 'c', oldPriceEur: 100, newPriceEur: 60 })
+    await giveBack()
+    await inside(() => stops.revertBaseBidDelta('c', { actor: RANK })); await drain()
     expect(atAmazon()).toEqual({ g: 40, t1: 21, t2: 36 })
   })
 })

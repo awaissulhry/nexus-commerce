@@ -6852,7 +6852,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           }
           case 'suppress': {
             const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' })
-            // What stands now, not "ok" whatever happened: his stop holds the campaign, or is kept beside an engine's.
+            // What stands now, not "ok" whatever happened: the stop holds the campaign, or is kept beside an engine's.
             const now = await prisma.campaign.findUnique({ where: { id }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
             const beside = !!now && isStopped(now) && now.bidsSuppressedBy !== actor && ((await openStopHolds([id])).get(id) ?? []).includes(actor)
             ok = !!now && isStopped(now)

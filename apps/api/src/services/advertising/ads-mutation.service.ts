@@ -2415,7 +2415,7 @@ async function keepForAfterStop(
   return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId, error: null, keptForAfterStop: kept }
 }
 
-/** A bid a person sets in an hour with a changed base bid (±%, a fixed bid) is his normal bid: the hour's way back is his. */
+/** A bid a person sets in an hour with a changed base bid (±%, a fixed bid) is the normal bid: the hour's way back is that bid. */
 function personsBaseline(person: boolean, args: { reversal?: boolean; force?: boolean }, want: number | null | undefined, base: number | null): { baseBidFromCents?: number } {
   return person && !args.reversal && !args.force && want != null && base != null && want !== base ? { baseBidFromCents: want } : {}
 }

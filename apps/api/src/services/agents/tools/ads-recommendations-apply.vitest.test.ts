@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
@@ -348,6 +349,7 @@ describe('W3-1 — undo of what a plan of recommendations did', { timeout: TIMEO
     const steps = await stepsOf(undo.answer.approvalId)
     expect(back, JSON.stringify(steps.map((s) => [s.toolName, s.status, s.reason]))).toMatchObject({ finished: true, counts: { done: 4 } })
     expect([await bidOf('t-bb'), await bidOf('t-off'), await budgetOf('c-off'), await bidOf('t-pin'), await standingNegatives('winter gloves')]).toEqual([60, 30, 20, 40, 0])
+    await inside(() => landAdWrites(db())) // the stop's mark goes when Amazon holds the bids again
     expect(await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c-pin' }, select: { bidsSuppressedAt: true } }))).toMatchObject({ bidsSuppressedAt: null })
     expect(await Promise.all(ids2.map(stateOf))).toEqual(ids2.map(() => 'shown'))
   })

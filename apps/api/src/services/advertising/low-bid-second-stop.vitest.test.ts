@@ -69,7 +69,7 @@ describe('a person stops a campaign that is low already', () => {
     expect(await nexus()).toMatchObject({ stop: 'none', t1: [35, null] })
   })
 
-  it('taken back at night: only his stop ends, and the plan\'s stays; the morning gives the bids back', async () => {
+  it('taken back at night: only the person\'s stop ends, and the plan\'s stays; the morning gives the bids back', async () => {
     await plan('min')
     await inside(() => stops.suppressCampaignBids('c', { actor: 'user:u-1' }))
     expect(await inside(() => stops.endPersonsStopHolds('c', 'user:u-1'))).toBe(1)

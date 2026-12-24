@@ -274,7 +274,7 @@ describe('the Budget Manager control plane, while the account is halted', () => 
     expect(bidRow.rows[0]!.syncStatus).toBe('SUCCESS')
   })
 
-  it('his Stop on a campaign an engine holds low already is kept, and the answer says so', async () => {
+  it('a person\'s Stop on a campaign an engine holds low already is kept, and the answer says so', async () => {
     await inside(() => suppressCampaignBids('cp3-c', { actor: ENGINE, reason: 'test: night floor' }))
     const stop = await post('/advertising/budget-manager/scenario/commit', { changes: [{ entityType: 'campaign', entityId: 'cp3-c', kind: 'suppress' }] })
     expect(stop.body).toMatchObject({ ok: true, applied: 1, results: [{ kind: 'suppress', ok: true, detail: expect.stringContaining('your stop is kept') }] })
