@@ -43,11 +43,11 @@ export async function portfolioNames(ids: Array<string | null | undefined>): Pro
   return new Map(rows.map((p) => [p.externalPortfolioId, p.name]))
 }
 
-/** The rules that reach each campaign, by the evaluator's own scope test. Switched-on rules only. */
-export async function rulesOf(campaigns: Array<{ id: string; marketplace: string | null; portfolioId: string | null }>): Promise<Map<string, AdsManagerRef[]>> {
+/** The rules that reach each campaign, by the evaluator's own scope test. Switched-on rules only, unless `off` is asked too. */
+export async function rulesOf(campaigns: Array<{ id: string; marketplace: string | null; portfolioId: string | null }>, o: { off?: boolean } = {}): Promise<Map<string, AdsManagerRef[]>> {
   if (!campaigns.length) return new Map()
   const rules = await prisma.automationRule.findMany({
-    where: { domain: 'advertising', enabled: true },
+    where: { domain: 'advertising', ...(o.off ? {} : { enabled: true }) },
     select: { id: true, name: true, actions: true, scopeMarketplace: true, scopePortfolioId: true, scopeCampaignId: true, scopeProductId: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
   })
   if (!rules.length) return new Map()

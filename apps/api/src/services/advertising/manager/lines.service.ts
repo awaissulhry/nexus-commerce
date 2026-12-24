@@ -7,7 +7,7 @@ import { addDays } from '../places/sums.js'
 import { adLines, groupLines, keywordLines, searchLines } from './below.js'
 import { campaignLines, withRules } from './campaigns.js'
 import { channelsOf, LineSql, reportsOf, type LineInput, type Narrowed, type SqlAnswer, type SqlTotal } from './line-sql.js'
-import { readNumbers, type NumbersWindow } from './numbers.js'
+import { readNumbers, withinOf, type NumbersWindow, type Within } from './numbers.js'
 import { portfolioAnswer } from './portfolios.js'
 import { productAnswer, productIds } from './products.js'
 import { ManagerForbidden, MONEY_SORTS, type ManagerFilters, type ManagerQuery, type ManagerRights } from './query.js'
@@ -50,13 +50,13 @@ export async function narrowedBy(f: ManagerFilters, level: AdsManagerLevel): Pro
   ])
 }
 
-export interface Asked { scope: ManagerScope; level: LineInput['level']; filters: ManagerFilters; narrowed: Narrowed[]; wide: boolean; fresh?: boolean }
+export interface Asked { scope: ManagerScope; level: LineInput['level']; filters: ManagerFilters; narrowed: Narrowed[]; wide: boolean; fresh?: boolean; /** Read only the numbers of these campaigns. */ within?: Within }
 
 /** The statement of a level with the numbers of a window. */
 export async function askLines(a: Asked, w: NumbersWindow, page: Pick<LineInput, 'sort' | 'dir' | 'limit' | 'offset'>, only: Pick<LineInput, 'ids' | 'allIds' | 'slim'> = {}): Promise<SqlAnswer> {
   if (!a.scope.places.some((p) => channelsOf(a.level).includes(p.channel))) return { totals: null, hidden: null, rows: null, ids: null }
   const reports = reportsOf(a.level, a.scope.places.map((p) => p.channel))
-  const numbers = Object.fromEntries(await Promise.all(reports.map(async (r) => [r, await readNumbers(r, w, { wide: a.wide, fresh: a.fresh })])))
+  const numbers = Object.fromEntries(await Promise.all(reports.map(async (r) => [r, await readNumbers(r, { ...w, within: a.within }, { wide: a.wide, fresh: a.fresh })])))
   const { text, values } = new LineSql({
     level: a.level, places: a.scope.places, allAmazon: a.scope.allAmazon, numbers, from: w.from, to: w.to, onlyDays: w.only?.days,
     filters: a.filters, narrowed: a.narrowed, ...only, withOrders: a.wide, withNew: a.wide, ...page,
@@ -85,7 +85,7 @@ export async function managerLines(q: ManagerQuery & { fresh?: boolean }, rights
   const level = q.level
   const [scope, narrowed] = await Promise.all([managerScope(q, level), narrowedBy(q.filters, level)])
   const wide = level === 'campaigns' && (q.sets.includes('orders') || q.sets.includes('new'))
-  const { rows, totals, hidden } = await askLines({ scope, level, filters: q.filters, narrowed, wide, fresh: q.fresh }, scope.window, { sort: sorted.by, dir: sorted.dir, limit: q.size, offset: (q.page - 1) * q.size })
+  const { rows, totals, hidden } = await askLines({ scope, level, filters: q.filters, narrowed, wide, fresh: q.fresh, within: withinOf(q.filters) }, scope.window, { sort: sorted.by, dir: sorted.dir, limit: q.size, offset: (q.page - 1) * q.size })
   const lines: AdsManagerLine[] = !rows ? []
     : level === 'campaigns' ? await campaignLines(rows, scope, q.sets) : level === 'groups' ? await groupLines(rows, scope)
     : level === 'keywords' ? await keywordLines(rows, scope) : level === 'searches' ? await searchLines(rows, scope) : await adLines(rows, scope)

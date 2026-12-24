@@ -12,7 +12,7 @@ import { storedPortfolioMarket } from '../ads-portfolio-picker.js'
 import { lastCompleteDay } from '../../ads-core/date-range.js'
 import { dateOf, dayOf } from '../places/source.js'
 import type { SqlLine, SqlTotal } from './line-sql.js'
-import type { NumbersWindow } from './numbers.js'
+import { withinOf, type NumbersWindow } from './numbers.js'
 import { askLines, frameOf, narrowedBy, totalsOf, type Asked } from './lines.service.js'
 import type { ManagerQuery, ManagerRights } from './query.js'
 import { managerScope, type ManagerPlace, type ManagerScope } from './scope.js'
@@ -59,7 +59,7 @@ export async function portfolioAnswer(q: ManagerQuery & { fresh?: boolean }, sor
   const { scope, own } = await portfolioScope(q)
   // `about` speaks about campaigns; the others about the portfolio itself, which can have none.
   const { status, ranges: _ranges, q: words, portfolio, cap, show, ...about } = q.filters
-  const asked: Asked = { scope: own, level: 'campaigns', filters: { ...about, status: [...ADS_MANAGER_STATUSES], ranges: {} }, narrowed: await narrowedBy(q.filters, 'campaigns'), wide: false, fresh: q.fresh }
+  const asked: Asked = { scope: own, level: 'campaigns', filters: { ...about, status: [...ADS_MANAGER_STATUSES], ranges: {} }, narrowed: await narrowedBy(q.filters, 'campaigns'), wide: false, fresh: q.fresh, within: withinOf({ portfolio }) }
   const [portfolios, connections, campaigns, rules] = await Promise.all([
     stored(), prisma.amazonAdsConnection.findMany({ select: { profileId: true, marketplace: true } }), own.places.length ? campaignsOf(asked, scope.window) : new Map<string, SqlLine[]>(),
     prisma.automationRule.findMany({ where: { domain: 'advertising', enabled: true, scopePortfolioId: { not: null } }, select: { id: true, name: true, scopePortfolioId: true }, orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }] }),

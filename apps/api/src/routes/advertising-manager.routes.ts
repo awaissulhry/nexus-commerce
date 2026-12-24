@@ -47,7 +47,7 @@ export const ADS_MANAGER_MONEY: Readonly<Record<string, string>> = {
   ...money(FIELDS.financialsMarginsView, ['losesOverPct', 'profit']),
 }
 
-const DAY = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day written YYYY-MM-DD').refine((d) => { const at = new Date(`${d}T00:00:00Z`); return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(d) }, 'no such day')
+export const DAY = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, 'a day written YYYY-MM-DD').refine((d) => { const at = new Date(`${d}T00:00:00Z`); return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(d) }, 'no such day')
 const words = (s: string | undefined) => [...new Set((s ?? '').split(',').map((x) => x.trim()).filter(Boolean))]
 /** A comma list; an empty one is none at all, and so is `all`. */
 const LIST = (ok: (x: string) => boolean, what: string, max = 200) => z.string().max(20_000).optional().transform((s, ctx) => {
@@ -101,14 +101,14 @@ const LINES = z.object({
 /** The keys of the lines on the page; without them only the totals are compared. */
 const KEYS = z.object({ keys: LIST((x) => /^[\w.:-]{1,120}$/.test(x), 'the key of a line', 200) })
 
-function rightsOf(request: FastifyRequest): ManagerRights {
+export function rightsOf(request: FastifyRequest): ManagerRights {
   if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return { adSpend: true, revenue: true, margins: true }
   const resolved = request.__rbacResolved
   const may = (field: string) => !!resolved && (resolved.isOwner || resolved.permissions.has(FIELDS.financialsView) || resolved.permissions.has(field))
   return { adSpend: may(FIELDS.financialsAdspendView), revenue: may(FIELDS.financialsRevenueView), margins: may(FIELDS.financialsMarginsView) }
 }
 
-async function answer<Q, T>(reply: FastifyReply, schema: z.ZodType<Q>, query: unknown, work: (q: Q) => Promise<T>) {
+export async function answer<Q, T>(reply: FastifyReply, schema: z.ZodType<Q>, query: unknown, work: (q: Q) => Promise<T>) {
   const parsed = schema.safeParse(query)
   if (!parsed.success) {
     const issue = parsed.error.issues[0]
