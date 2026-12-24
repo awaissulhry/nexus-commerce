@@ -7,6 +7,7 @@ import { WAITING_ON, type WaitingOn } from '@nexus/factory-domain/production-bra
 import { lateOf, mostFloorDays, promisedDayOf } from '@nexus/factory-domain/production/late'
 import { OPEN_STATUSES, type WorkOrderStatus } from '@nexus/factory-domain/production/work-orders/machine'
 import { dayOf, type Reader } from './store'
+import { onItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * B-PR-34 (production plan §5 "Work orders: sorted by risk"; 06-tree §0.4 "Risk sort", A.3 O-WOL-grid; 08-backend §7; review
@@ -94,14 +95,14 @@ export function blockedByOf(status: WorkOrderStatus, waiting: RowWaiting | null)
   return null
 }
 
-/** The open work orders that are LATE, as a `where` (the list's `late`, its count): the same rule as riskOf, asked of the database. */
-export function lateWorkWhere(today: BusinessDate): Prisma.WorkOrderWhereInput {
-  const before = { lt: new Date(`${today}T00:00:00.000Z`) }
+/** The open work orders that are LATE, as a `where` (the list's `late`, its count): the same rule as riskOf, asked of the database, each on the day of its plant. */
+export function lateWorkWhere(today: GroupToday): Prisma.WorkOrderWhereInput {
   const ofOrder = (promiseDate: Prisma.DateTimeNullableFilter<'SalesOrder'>): Prisma.WorkOrderSizeWhereInput => ({ salesOrderLine: { is: { order: { is: { promiseDate } } } } })
-  return {
-    status: { in: [...OPEN_STATUSES] },
-    OR: [{ sizes: { some: ofOrder(before) } }, { dueDate: before, sizes: { none: ofOrder({ not: null }) } }, { floorLateWarnings: { some: { state: 'OPEN' } } }],
-  }
+  const over = onItsDay<Prisma.WorkOrderWhereInput>(today, (day) => {
+    const before = { lt: new Date(`${day}T00:00:00.000Z`) }
+    return { OR: [{ sizes: { some: ofOrder(before) } }, { dueDate: before, sizes: { none: ofOrder({ not: null }) } }] }
+  })
+  return { status: { in: [...OPEN_STATUSES] }, OR: [over, { floorLateWarnings: { some: { state: 'OPEN' } } }] }
 }
 
 /** The risk of one work order on `today` (null: finished, no risk). */
@@ -215,7 +216,7 @@ export interface RowFacts {
  * their orders (their cells' order lines) and those orders' production state (BrandOrderProduction by its key, B-PR-15/17). Reads
  * only the rows' own orders: a work order's cells are of its one customer.
  */
-export async function riskFactsOf(db: Reader, rows: readonly RiskRow[], today: BusinessDate): Promise<Map<string, RowFacts>> {
+export async function riskFactsOf(db: Reader, rows: readonly RiskRow[], /** One day, or the day of each plant. */ days: BusinessDate | GroupToday): Promise<Map<string, RowFacts>> {
   const out = new Map<string, RowFacts>()
   const open = rows.filter((row) => isOpen(row.status))
   for (const row of rows) if (!isOpen(row.status)) out.set(row.id, { risk: null, waiting: null })
@@ -262,6 +263,7 @@ export async function riskFactsOf(db: Reader, rows: readonly RiskRow[], today: B
   const warnings = await db.floorLateWarning.findMany({ where: { workOrderId: { in: open.map((row) => row.id) }, state: 'OPEN' }, select: { workOrderId: true, days: true } })
 
   for (const row of open) {
+    const today = typeof days === 'string' ? days : days.of(row.siteId)
     const orders = [...(ordersOf.get(row.id) ?? [])].sort()
     const kept = orders.flatMap((orderId) => {
       const state = stateOf.get(orderId)
