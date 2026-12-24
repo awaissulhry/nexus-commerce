@@ -20,8 +20,9 @@ import { allocateScanIds } from '../../../platform/numbering/scan-ids'
 import { wholeAnywhereContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
 import { lotNumber } from '../receipts/numbers'
-import { decOf, differenceReasons, inTransitByLine, invalid, LINE_SELECT, lineMoves, mustManage, refuse, today, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
+import { decOf, differenceReasons, inTransitByLine, invalid, LINE_SELECT, lineMoves, mustManage, refuse, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
 import { transferChanged, transferRecord } from './transfers'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Receive a transfer at the other site, and settle a difference (B-W2b-326; SCM-219, SCM-220; design warehouse.transfers
@@ -142,7 +143,7 @@ async function arrivingLot(tools: CommandTools, row: TransferRowData, line: Line
   const lotId = newId()
   let code: string
   try {
-    code = await lotNumber(tools, { companyId: row.toCompanyId, lotId, date: today(tools.now) })
+    code = await lotNumber(tools, { companyId: row.toCompanyId, lotId, date: await companyDay(tools.tx, row.toCompanyId, tools.now) })
   } catch (error) {
     // receipts/numbers.ts says a missing LOT series in words ("… (lots are numbered from it).").
     if (error instanceof InvalidStateError && error.message.includes('numbered from it')) refuse([problem('NO_LOT_SERIES', `${problem('NO_LOT_SERIES').message} (${error.message})`)])

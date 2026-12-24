@@ -79,7 +79,7 @@ import { depthCan } from '../depth/model'
 import { TermsLink } from '../depth/TermsLink'
 // ---- B-TH-263: the docked thread on the subcontract order (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../../lib/i18n/clock'
 
 
 /**
@@ -119,7 +119,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const [marks, setMarks] = useState<Record<string, SaveMark>>({})
   const [pdf, setPdf] = useState<DdtPdf | null>(null)
   const dialogKey = useRef<string | null>(null)
-  const today = todayIn(SERVER_DAY_ZONE)
+  const today = todayIn(pageTimeZone())
   // owr-ov-f2 (BLOCKS F37): the issue's stops this person may pass with a reason (no fee, no return date, a workshop on hold).
   const [override, setOverride] = useState<{ readonly act: 'issue' | 'close'; readonly note: string | null; readonly warnings: OverrideWarning[] } | null>(null)
   const so = useT('subcontract-order')
@@ -451,7 +451,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     const value = current.current
     if (!value) return
     setDialogProblem(null)
-    const fresh = receiveDraftOf(value, todayIn(SERVER_DAY_ZONE), can)
+    const fresh = receiveDraftOf(value, todayIn(pageTimeZone()), can)
     // B-W2b-176: prefilled from the workshop's announced send-back (./workshop).
     setDialog({ kind: 'receive', draft: typeof shape === 'function' ? shape(fresh) : fresh })
     workshopStock(api, { locationId: value.location.id })
@@ -478,7 +478,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     setBusy(true)
     setDialogProblem(null)
     try {
-      const answer = await receiveBack(api, orderId, receiveBody(open.draft, value, todayIn(SERVER_DAY_ZONE)), dialogKey.current ?? newIdempotencyKey())
+      const answer = await receiveBack(api, orderId, receiveBody(open.draft, value, todayIn(pageTimeZone())), dialogKey.current ?? newIdempotencyKey())
       setValue(answer.order)
       setDialog(null)
       setNotice({ tone: 'success', words: receivedWords(answer, can) })

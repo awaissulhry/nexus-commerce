@@ -12,7 +12,7 @@ import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-lin
 import { reachesWorkOrder } from '../../production/work-orders/scope'
 import type { Reader } from '../orders/store'
 import { askedAgainWhy, ASK_COLUMNS, dayOf, mayKeepAsks, type AskRow } from './file-asks'
-import { companyZone } from '../../../core/zones'
+import { companyDay, companyZone } from '../../../core/zones'
 
 /**
  * B-OF-033 (order files tab; 13-backend §2): the asks of one sales order, as the order's files read sends them (GET
@@ -106,7 +106,7 @@ async function customerAsksOf(db: Reader, order: OrderOfAsks, today: string): Pr
 
 /** The asks of one order for this reader (see the head). */
 export async function orderAsksOf(db: Reader, actor: Actor, actorId: string, order: OrderOfAsks, now: Date): Promise<OrderAsks> {
-  const today = businessDate(now)
+  const today = await companyDay(db, order.companyId, now)
   const customerAsks = await customerAsksOf(db, order, today)
   const rows: AskRow[] = await db.fileAsk.findMany({ where: { salesOrderId: order.id, status: { in: ['OPEN', 'ARRIVED', 'ACCEPTED'] } }, select: ASK_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   if (rows.length === 0) return { asks: [], asksLeftOut: 0, customerAsks, askOfFile: new Map() }

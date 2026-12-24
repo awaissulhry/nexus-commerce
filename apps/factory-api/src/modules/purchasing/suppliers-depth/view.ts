@@ -1,5 +1,4 @@
 import { leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { closuresAhead, orderedOn } from '@nexus/factory-domain/purchasing/suppliers-depth/closures'
 import { newOrderProblem, type SupplierKind } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { CONTACT_RECEIVES, routeMail, routingSentence, type ContactReceives } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
@@ -7,6 +6,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { supplierCalendarsFor } from '../../../platform/calendars/service'
 import type { Reader } from '../store'
 import { CONTACT_COLUMNS, nameOf, peopleNames, standingOf, statusView, type ContactRow, type SupplierRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The supplier's depth as the record shows it (GET /purchasing/suppliers/:partyId/profile, and every write's answer): its
@@ -19,7 +19,7 @@ export const contactsOf = (db: Reader, partyId: string): Promise<ContactRow[]> =
   db.partyContact.findMany({ where: { partyId }, select: CONTACT_COLUMNS, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
 
 export async function supplierView(db: Reader, row: SupplierRow, now: Date) {
-  const today = businessDate(now)
+  const today = await companyDay(db, row.companyId, now)
   const contacts = await contactsOf(db, row.id)
   const names = await peopleNames(db, [row.supplierStatusChangedById])
   const loaded = (await supplierCalendarsFor(db as Prisma.TransactionClient, [row.id], leadTimeWindow(today, row.leadTimeDays ?? 0, 'forward'))).get(row.id)

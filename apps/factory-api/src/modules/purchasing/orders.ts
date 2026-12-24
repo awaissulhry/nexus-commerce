@@ -4,7 +4,7 @@ import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, Validati
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { cancellationMail, purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
 import { draftProblem, isPurchaseParty, ordersContactOf, supplierLanguageOf, type PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
@@ -63,6 +63,8 @@ import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
+import { companyDay } from '../../core/zones'
+import { dayToSay, groupToday, onItsDay, onTheirDay, type GroupToday } from '../../core/today'
 
 /**
  * Purchase orders (B-W1-30; SCM-050, SCM-053; A2 SCR-058 "Purchase orders", SCR-059 the record): the list, the record, a
@@ -184,7 +186,7 @@ export async function insertDraft(tools: CommandTools, input: { readonly company
     partyId: party.id,
     contactId,
     currency,
-    orderDate: dayValue(businessDate(now)),
+    orderDate: dayValue(await companyDay(tx, input.companyId, now)),
     requestedDate: header.requestedDate ? dayValue(header.requestedDate) : null,
     incoterms: blankToNull(header.incoterms),
     paymentTerms: header.paymentTerms === undefined ? party.paymentTerms : blankToNull(header.paymentTerms),
@@ -234,7 +236,7 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderInput,
     assertBuyable(party, 'body/partyId', { standingPassed: standing !== null })
     const issues = await contactProblems(tools, party.id, body.contactId)
     if (body.currency !== undefined && !isCurrencyCode(body.currency)) issues.push({ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' })
-    if (body.requestedDate && body.requestedDate < businessDate(now)) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
+    if (body.requestedDate && body.requestedDate < (await companyDay(tx, body.companyId, now))) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
     const { typedNumber: typed, override: _override, ...header } = body
     const { id } = await insertDraft(tools, { companyId: body.companyId, siteId: site.id, party, header, source: 'OFFICE', typedNumber: typed })
@@ -261,7 +263,7 @@ export async function updateOrder(caller: CommandCaller, orderId: string, body: 
     if (names.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
     if (names.some((name) => name !== 'internalNote')) assertDraft(current)
     const issues = await contactProblems(tools, current.partyId, fields.contactId)
-    if (fields.requestedDate && fields.requestedDate < businessDate(tools.now)) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
+    if (fields.requestedDate && fields.requestedDate < (await companyDay(tools.tx, current.companyId, tools.now))) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
     if (fields.currency !== undefined && fields.currency !== current.currency) {
       if (!isCurrencyCode(fields.currency)) issues.push({ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' })
       else if ((await tools.tx.purchaseOrderLine.count({ where: { purchaseOrderId: current.id } })) > 0) issues.push({ path: 'body/currency', message: 'The lines are priced in the current currency: remove them first.' })
@@ -338,9 +340,9 @@ export interface ExpectedLine {
 /**
  * B-W2a-52 (SCM-067): the open lines of the orders this filter finds that still wait for goods: the order sent (waiting,
  * confirmed, with changes proposed, partly received), the line neither cancelled nor closed short nor received in full;
- * each expected on its confirmed date, else its need date (LATE before today, THIS_WEEK to Sunday, LATER).
+ * each expected on its confirmed date, else its need date (LATE before its company's today, THIS_WEEK to Sunday, LATER).
  */
-export async function expectedLinesOf(client: Prisma.TransactionClient, filters: readonly Prisma.PurchaseOrderWhereInput[], today: string, /* N33: only these lines */ only: Prisma.PurchaseOrderLineWhereInput = {}): Promise<{ lines: ExpectedLine[]; complete: boolean }> {
+export async function expectedLinesOf(client: Prisma.TransactionClient, filters: readonly Prisma.PurchaseOrderWhereInput[], today: GroupToday, /* N33: only these lines */ only: Prisma.PurchaseOrderLineWhereInput = {}): Promise<{ lines: ExpectedLine[]; complete: boolean }> {
   const rows = await client.purchaseOrderLine.findMany({
     where: { AND: [{ cancelledAt: null, closedShortAt: null, purchaseOrder: { AND: [...filters, { status: { in: [...EXPECTING_STATUSES] } }] } }, only] },
     orderBy: [{ needDate: 'asc' }, { id: 'asc' }],
@@ -378,8 +380,8 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
         expectedBase: expected.toFixed(4),
         receivedBase: came.toFixed(4),
         outstandingBase: (rest.gt(0) ? rest : new Decimal(0)).toFixed(4),
-        state: deliveryStateOf(expectedDate, today),
-        daysLate: daysLate(expectedDate, today),
+        state: deliveryStateOf(expectedDate, today.of(row.purchaseOrder.companyId)),
+        daysLate: daysLate(expectedDate, today.of(row.purchaseOrder.companyId)),
       },
     ]
   })
@@ -403,7 +405,7 @@ function listFiltersOf(caller: CommandCaller, query: Pick<ListOrdersQuery, 'comp
 export const orderWall = (actor: Actor): Prisma.PurchaseOrderWhereInput => ({ AND: [scopeWhere(actor, PURCHASING_VIEW, { company: 'companyId', site: 'siteId', party: 'partyId' }) as Prisma.PurchaseOrderWhereInput, orderPartyWhere(actor)] })
 
 /** What the bar's plain fields ask of an order. `status` stands apart: the tiles pick it themselves, so they count under the rest. */
-export function orderColumnsWhere(asks: ReadonlyMap<string, Ask>, today: BusinessDate): { rest: Prisma.PurchaseOrderWhereInput; status: Prisma.PurchaseOrderWhereInput } {
+export function orderColumnsWhere(asks: ReadonlyMap<string, Ask>, today: GroupToday): { rest: Prisma.PurchaseOrderWhereInput; status: Prisma.PurchaseOrderWhereInput } {
   const states = choiceOf(asks, 'status')
   return {
     rest: filterWhere<typeof PURCHASE_ORDER_FILTERS, Prisma.PurchaseOrderWhereInput>(PURCHASE_ORDER_FILTERS, asks, {
@@ -411,7 +413,7 @@ export function orderColumnsWhere(asks: ReadonlyMap<string, Ask>, today: Busines
       status: null,
       confirmation: ({ values }) => ({ OR: [{ confirmedVia: { in: values.filter((value) => value !== 'NONE') as ('LINK' | 'PORTAL' | 'OFFICE')[] } }, ...(values.includes('NONE') ? [{ confirmedVia: null }] : [])] }),
       expectedOn: null,
-      ordered: (ask) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today, column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) }),
+      ordered: (ask) => onItsDay(today, (day) => dayWhere<Prisma.PurchaseOrderWhereInput>(ask, { today: day, column: (orderDate) => (orderDate ? { orderDate } : { id: { in: [] } }) })),
       material: ({ values }) => ({ lines: { some: { cancelledAt: null, itemId: { in: [...values] } } } }),
       site: ({ values }) => ({ siteId: { in: [...values] } }),
       madeBy: ({ values }) => ({ createdById: { in: [...values] } }),
@@ -422,12 +424,12 @@ export function orderColumnsWhere(asks: ReadonlyMap<string, Ask>, today: Busines
 }
 
 /** The bar's where, beside `base` (the list's own where, its wall first). The expected day is worked out from the open lines, so those orders are found first, by id. */
-export async function orderBarWhere(client: Prisma.TransactionClient, actor: Actor, term: string | undefined, base: readonly Prisma.PurchaseOrderWhereInput[], today: BusinessDate): Promise<{ rest: Prisma.PurchaseOrderWhereInput; status: Prisma.PurchaseOrderWhereInput }> {
+export async function orderBarWhere(client: Prisma.TransactionClient, actor: Actor, term: string | undefined, base: readonly Prisma.PurchaseOrderWhereInput[], today: GroupToday): Promise<{ rest: Prisma.PurchaseOrderWhereInput; status: Prisma.PurchaseOrderWhereInput }> {
   const asks = asksOf(actor, PURCHASE_ORDER_FILTERS, term)
   const { rest, status } = orderColumnsWhere(asks, today)
   const expected = asks.get('expectedOn')
   if (expected?.kind !== 'day') return { rest, status }
-  const days = dayWhere<Prisma.PurchaseOrderLineWhereInput>(expected, { today, column: (day) => (day ? { OR: [{ confirmedDate: day }, { confirmedDate: null, needDate: day }] } : { id: { in: [] } }) })
+  const days = onTheirDay<Prisma.PurchaseOrderLineWhereInput>(today, (ids) => ({ purchaseOrder: { companyId: { in: ids } } }), (own) => dayWhere<Prisma.PurchaseOrderLineWhereInput>(expected, { today: own, column: (day) => (day ? { OR: [{ confirmedDate: day }, { confirmedDate: null, needDate: day }] } : { id: { in: [] } }) }))
   const found = await expectedLinesOf(client, [...base, rest], today, days)
   if (!found.complete) throw new ValidationError(`More than ${EXPECTED_LINES_READ.toLocaleString('en-US')} open lines are expected then: add a supplier or a shorter time.`, [{ path: 'query/f', message: 'expectedOn: too many lines.' }])
   return { rest: { AND: [rest, { id: { in: [...new Set(found.lines.map((line) => line.purchaseOrderId))] } }] }, status }
@@ -443,10 +445,10 @@ export async function orderBarWhere(client: Prisma.TransactionClient, actor: Act
 export async function listOrders(caller: CommandCaller, query: ListOrdersQuery) {
   const base = listFiltersOf(caller, query)
   const now = serverClock.now()
-  const today = businessDate(now)
   const waitingLongWhere: Prisma.PurchaseOrderWhereInput = { status: 'SENT', sentAt: { lt: new Date(now.getTime() - WAITING_MS) } }
   const pastConfirmByWhere: Prisma.PurchaseOrderWhereInput = { status: 'SENT', confirmBy: { lte: now } }
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, now)
     const bar = await orderBarWhere(client as unknown as Prisma.TransactionClient, actorOf(officeContextOf(caller)), query.f, base, today) // N33
     const filters = [...base, bar.rest]
     const expected = await expectedLinesOf(client as unknown as Prisma.TransactionClient, filters, today)
@@ -516,7 +518,7 @@ export async function listOrders(caller: CommandCaller, query: ListOrdersQuery) 
           declinedAt: row.declinedAt === null ? null : toUtcIso(row.declinedAt),
           // B-W2a-52: the next open line's expected day and how the order's deliveries stand (null: nothing expected).
           nextExpectedDate: next,
-          delivery: next === null ? null : open.some((line) => line.state === 'LATE') ? ('LATE' as const) : deliveryStateOf(next, today),
+          delivery: next === null ? null : open.some((line) => line.state === 'LATE') ? ('LATE' as const) : deliveryStateOf(next, today.of(row.companyId)),
           createdById: row.createdById,
           updatedAt: toUtcIso(row.updatedAt),
           version: row.version,
@@ -542,8 +544,8 @@ export interface ExpectedQuery {
  */
 export async function expectedDeliveries(caller: CommandCaller, query: ExpectedQuery) {
   const filters = listFiltersOf(caller, query)
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const expected = await expectedLinesOf(client as unknown as Prisma.TransactionClient, filters, today)
     const chosen = expected.lines.filter((line) => !query.state || line.state === query.state).sort((a, b) => (a.expectedDate < b.expectedDate ? -1 : a.expectedDate > b.expectedDate ? 1 : a.seq - b.seq))
     const page = chosen.slice(0, query.limit)
@@ -558,7 +560,7 @@ export async function expectedDeliveries(caller: CommandCaller, query: ExpectedQ
       return { lines: lines.length, orders: new Set(lines.map((line) => line.purchaseOrderId)).size }
     }
     return {
-      today,
+      today: dayToSay(today, query.companyId),
       complete: expected.complete,
       tiles: Object.fromEntries(DELIVERY_STATES.map((state) => [state, tile(state)])) as Record<DeliveryState, { lines: number; orders: number }>,
       lines: page.map((line) => {

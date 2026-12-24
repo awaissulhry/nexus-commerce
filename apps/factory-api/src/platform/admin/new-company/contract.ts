@@ -36,19 +36,11 @@ export const newCompanyBody = input({
   /** What the app works out by itself, when the person wants it another way. */
   code: code().optional(),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
-  timezone: timezone.refine((zone) => isTimeZone(zone), 'Expected a time zone such as Europe/Rome.').optional(),
+  timezone: timezone.optional(),
   locale: z.enum(['it', 'en']).optional(),
   siteName: text(200).optional(),
 })
 export type NewCompanyBody = z.output<typeof newCompanyBody>
-
-function isTimeZone(zone: string): boolean {
-  try {
-    return new Intl.DateTimeFormat('en', { timeZone: zone }) !== null
-  } catch {
-    return false
-  }
-}
 
 export const newCompanyResult = output({
   company: output({ id: id(), code: z.string(), name: z.string(), version: z.number().int() }),

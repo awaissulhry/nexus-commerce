@@ -39,7 +39,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     client.party.findUnique({ where: { id: order.partyId }, select: { code: true, legalName: true, tradeName: true, supplierStatus: true } }),
     client.site.findUnique({ where: { id: order.siteId }, select: { code: true } }),
   ])
-  const { answer } = await gateAnswerOf(client, order, todayOf(serverClock.now()))
+  const { answer } = await gateAnswerOf(client, order, await todayOf(client, order, serverClock.now()))
   const name = party ? (party.tradeName ?? party.legalName) : ''
   const kinds = new Set(answer.blocks.map((entry) => entry.kind))
   const held = !OVERRIDABLE.includes(order.status) ? OVERRIDE_REFUSALS.notDraft : answer.blocks.length === 0 ? OVERRIDE_REFUSALS.nothingHeld : null

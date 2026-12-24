@@ -1,7 +1,6 @@
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { receivesGoods } from '@nexus/factory-domain/inventory/receipts/rules'
 import { blankText, differingLines, receivedPerLine, SHIP_NOTICE_LIMITS } from '@nexus/factory-domain/purchasing/ship-notices/rules'
@@ -12,6 +11,7 @@ import { dayOf } from '../../purchasing/store'
 import { checkOf, crViEvidenceOf, noticeView, orderLinesOf, readNotice, readNoticeLines } from '../../purchasing/ship-notices/store'
 import { inboundBoard, type InboundQuery } from '../../purchasing/ship-notices/inbound'
 import { officeContextOf } from '../ledger/access'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Receiving from a ship notice (B-W2b-182; SCM-106, SCM-107, SCM-110; design warehouse.receipts sec:rc-inbound "'Receive'
@@ -53,7 +53,7 @@ export async function officeNotice(caller: CommandCaller, noticeId: string, now:
   return caller.withClient(async (client) => {
     const notice = isUuid(noticeId) ? await readNotice(client, noticeId) : null
     if (!notice || notice.status === 'DRAFT' || !(can(actor, INVENTORY_STOCK_VIEW, siteOf(notice)) || can(actor, INVENTORY_RECEIVE, siteOf(notice)))) throw new NotFoundError('Ship notice not found.')
-    const today = businessDate(now)
+    const today = await companyDay(client, notice.companyId, now)
     const { lines, hides } = await readNoticeLines(client, notice.id)
     const order = await orderLinesOf(client, notice.purchaseOrderId, notice.id)
     const check = checkOf(order, lines, hides, await crViEvidenceOf(client, notice.id, notice.partyId, today))

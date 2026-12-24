@@ -21,6 +21,7 @@ import { dayOf, dayValue, quantityText } from '../store'
 import { choiceIdsOf, heldLines, heldOrder, mayAnswer, portalOrder } from './read'
 import { closeConfirmTasks } from './tasks'
 import { confirmScheduleAsAsked } from '../po-depth/hooks'
+import { portalTimeZone } from '../../../platform/portal/clock'
 
 /**
  * The supplier answers a purchase order in the portal (B-W2b-174; SCM-085, SCM-086; design portal.supplier.orders ›
@@ -210,6 +211,7 @@ export async function confirmInPortal(app: FastifyInstance, request: FastifyRequ
   assertMayAnswer(request, session, before.order)
   // The articles the page offered as substitutes (our items: read in the system scope, never their price).
   const choices = body.mode === 'BY_LINE' && (body.lines ?? []).some((line) => line.answer === 'SUBSTITUTE') ? await choiceIdsOf(request, session, before.lines) : new Set<string>()
+  const zone = await portalTimeZone(request)
   const { result } = await commandOn(
     app,
     request,
@@ -217,7 +219,7 @@ export async function confirmInPortal(app: FastifyInstance, request: FastifyRequ
     async (tools) => {
       const order = await heldOrder(tools.tx, session, before.order.id)
       assertAnswerable(order.status)
-      const plan = planPortalAnswer(askedOf(await heldLines(tools.tx, order.id)), body, choices, businessDate(tools.now))
+      const plan = planPortalAnswer(askedOf(await heldLines(tools.tx, order.id)), body, choices, businessDate(tools.now, zone))
       if (plan.outcome === 'CONFIRMED') await writeConfirmation(tools, order, plan, person)
       else if (plan.outcome === 'DECLINED') await writeDecline(tools, order, plan.declineReason!, person, { answer: 'BY_LINE', summary: plan.summary, lines: linesOfPlan(plan), note: plan.note })
       else await writeProposal(tools, order, plan, person)

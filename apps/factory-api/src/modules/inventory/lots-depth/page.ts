@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { attributeKeysFor } from '@nexus/factory-domain/inventory/lots-depth/attributes'
 import { CAUSE_WORDS, lifecycleFor, type LifecycleCause, type LotLifecycle, type LotQuality } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
 import { daysLeft, documentState, incomingCheck, separationCheck, type IncomingFacts } from '@nexus/factory-domain/inventory/lots-depth/page'
@@ -12,6 +12,7 @@ import { serverClock } from '../../../core/time'
 import { fixed, locatedBy } from '../stock/read-kit'
 import type { LotView } from './contract'
 import { factsOf, familyOf, lotFor, namesOf, type LotData } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The lot page's W2b facts (B-W2b-313; SCM-238; design warehouse.lots record: lt-facts "W2b attributes", lt-release
@@ -154,5 +155,5 @@ export async function lotViewOf(client: FactoryClient, lot: LotData, context: Of
 /** GET /inventory/lots/:lotId/depth. */
 export async function readLotView(caller: CommandCaller, lotId: string): Promise<LotView> {
   const { lot, context } = await lotFor(caller, lotId)
-  return caller.withClient((client) => lotViewOf(client, lot, context, businessDate(serverClock.now())))
+  return caller.withClient(async (client) => lotViewOf(client, lot, context, await companyDay(client, lot.companyId, serverClock.now())))
 }

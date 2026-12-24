@@ -18,7 +18,7 @@ import { RefusedError } from '../invoices'
 import { invoiceInCommand, officeInvoice, type InvoiceRow, type Reader } from '../store'
 import { CLAIM_RECORD, KEPT_ACTIONS, keptOf, keptOfSuppliers, keptStep, type Kept } from './kept-state'
 import { saidOf } from './tie-state'
-import { companyDay, companyZones } from '../../../core/zones'
+import { companyDay, companyZones, readableZone } from '../../../core/zones'
 
 /**
  * Broken goods and the invoice that asks for all of them. The invoice of an order names the claims of the same order for a credit that the
@@ -259,7 +259,7 @@ export async function keptRows(db: Reader, where: Prisma.SupplierInvoiceWhereInp
       if (!invoice || !claim) return []
       const credit = claim.creditNotes[0] ?? null
       const state = keptStateOf(kept, { status: claim.status, remedy: claim.remedy, creditWaits: credit !== null && credit.status !== 'PAID' })
-      return state ? [{ claim: { id: claim.id, number: claim.number }, invoice: { id: invoice.id, number: invoice.number, version: invoice.version }, supplier: { id: invoice.party.id, name: invoice.party.legalName }, companyId: invoice.companyId, state, amount: kept.amount, open: Math.abs(keptOpen(kept)), currency: invoice.currency, since: businessDate(new Date(kept.since), invoice.company.timezone), credit: credit ? { id: credit.id, number: credit.number } : null }] : []
+      return state ? [{ claim: { id: claim.id, number: claim.number }, invoice: { id: invoice.id, number: invoice.number, version: invoice.version }, supplier: { id: invoice.party.id, name: invoice.party.legalName }, companyId: invoice.companyId, state, amount: kept.amount, open: Math.abs(keptOpen(kept)), currency: invoice.currency, since: businessDate(new Date(kept.since), readableZone(invoice.company.timezone)), credit: credit ? { id: credit.id, number: credit.number } : null }] : []
     })
     .sort((a, b) => a.since.localeCompare(b.since) || a.claim.number.localeCompare(b.claim.number))
 }

@@ -38,6 +38,7 @@ import { identityFor, QUESTIONNAIRE_MAIL_TEMPLATE } from './send'
 import { ANSWER_PDF_ACTION, currentVersion, RECORD, reviewTaskId, supplierFacts, UPLOAD_CATEGORY } from './store'
 import { formatInZone } from './time'
 import { admitted } from '../../../platform/auth/token-gate'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The supplier questionnaire by link (B-W2b-172; SCM-023; design links.onboard, SCR-269; SUPPLIER_ONBOARD of
@@ -121,7 +122,7 @@ export async function linkQuestionnaire(app: FastifyInstance, request: FastifyRe
   const facts = await linkFacts(request, link)
   const page = await systemOf(request, link).withClient(async (client) => ({
     version: await currentVersion(client, link.companyId),
-    supplier: await supplierFacts(client, link.partyId, now),
+    supplier: await supplierFacts(client, link.partyId, await companyDay(client, link.companyId, now)),
     company: await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true } }),
   }))
   if (!page.version || !page.supplier) throw linkUnavailable()
@@ -282,7 +283,6 @@ export async function linkSubmit(app: FastifyInstance, request: FastifyRequest, 
   const link = questionnaireLinkOf(request)
   const system = systemOf(request, link)
   const clock = appClock(app)
-  const today = businessDate(clock.now())
   const facts = await linkFacts(request, link)
   const read = await system.withClient(async (client) => ({
     version: await currentVersion(client, link.companyId),
@@ -290,6 +290,7 @@ export async function linkSubmit(app: FastifyInstance, request: FastifyRequest, 
     company: await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true, timezone: true } }),
   }))
   if (!read.version || !read.party) throw linkUnavailable()
+  const today = businessDate(clock.now(), read.company?.timezone)
   if (read.version.id !== body.questionnaireId) throw new ConflictError('The questionnaire changed meanwhile: read it again (your answers are kept where the questions are the same).')
   const questions = questionsOf(read.version.questions)
   // Checked whole before the link is used: a send that cannot go uses nothing.
@@ -432,7 +433,7 @@ export async function renewQuestionnaireLink(email: EmailRuntime, request: Fasti
     const link = await client.oneOffLink.findUnique({ where: { id: token.linkId }, select: { id: true, partyId: true, companyId: true, purpose: true, recordType: true, recordId: true, tokenHash: true, email: true, contactId: true, note: true, expiresAt: true, maxUses: true, uses: true, revokedAt: true, createdById: true } })
     if (!link || link.partyId !== token.partyId || !matchesLinkHash(token, link.tokenHash)) return null
     const others = await client.oneOffLink.findMany({ where: { companyId: link.companyId, partyId: link.partyId, purpose: 'SUPPLIER_ONBOARD', id: { not: link.id } }, select: { revokedAt: true, uses: true, maxUses: true, expiresAt: true, createdAt: true } })
-    const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true } })
+    const company = await client.company.findUnique({ where: { id: link.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
     const party = await client.party.findUnique({ where: { id: link.partyId }, select: { language: true, status: true } })
     return { link, others, company, party, version: await currentVersion(client, link.companyId) }
   })
@@ -458,7 +459,7 @@ export async function renewQuestionnaireLink(email: EmailRuntime, request: Fasti
     tools.audit({ action: 'links.create', recordType: 'OneOffLink', recordId: linkId, companyId: link.companyId, after: { purpose: 'SUPPLIER_ONBOARD', recordType: 'Party', recordId: link.partyId, partyId: link.partyId, email: link.email, expiresAt: toUtcIso(terms.expiresAt), maxUses: terms.maxUses, renewalOfId: link.id } })
     const identity = await identityFor(tools, link.companyId)
     const from = fromLine(identity, null)
-    const mail = questionnaireMail(locale, { companyName, expiresOn: businessDate(terms.expiresAt), note: link.note }, '')
+    const mail = questionnaireMail(locale, { companyName, expiresOn: businessDate(terms.expiresAt, found.company?.timezone), note: link.note }, '')
     const outboundId = newId()
     await tools.tx.emailOutbound.create({
       data: { id: outboundId, companyId: identity.companyId, identityId: identity.id, recordType: 'OneOffLink', recordId: linkId, templateKey: QUESTIONNAIRE_MAIL_TEMPLATE, locale, fromAddress: from.address, fromName: from.name, to: [link.email!], subject: mail.subject, emailMessageId: messageIdFor(outboundId, identity.domain), status: 'QUEUED', queuedAt: tools.now, createdAt: tools.now, updatedAt: tools.now, createdById: null },
@@ -469,7 +470,7 @@ export async function renewQuestionnaireLink(email: EmailRuntime, request: Fasti
     return { outboundId, expiresAt: toUtcIso(terms.expiresAt) }
   })
   const url = officeAuthOf(request.server).link('/l', fresh.value)
-  const text = questionnaireMail(locale, { companyName, expiresOn: businessDate(new Date(result.expiresAt)), note: link.note }, url).body
+  const text = questionnaireMail(locale, { companyName, expiresOn: businessDate(new Date(result.expiresAt), found.company?.timezone), note: link.note }, url).body
   await deliverLinkMail(email, system, result.outboundId, { body: text, link: url }, null, clock)
   return 'SENT'
 }

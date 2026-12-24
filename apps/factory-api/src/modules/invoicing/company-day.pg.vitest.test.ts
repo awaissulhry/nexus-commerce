@@ -231,4 +231,12 @@ describe('what is owed', () => {
     expect(new Set(starts.map((row) => row.companyId))).toEqual(new Set([ids.pakistan, ids.italy]))
     expect(new Set(starts.map((row) => row.start))).toEqual(new Set(['00:00']))
   })
+
+  it('a clock nobody can read counts as Italy’s: the lists of all companies still answer', async () => {
+    at(KARACHI_NIGHT)
+    await admin(`UPDATE "Company" SET timezone = 'Moon/Crater' WHERE id = $1`, [ids.pakistan])
+    const { customers } = await call('GET', '/receivables/ageing')
+    expect(customers.length).toBeGreaterThan(0)
+    for (const url of ['/invoicing/invoices?limit=50', '/receivables/stops?state=holding', `/receivables/ageing?companyId=${ids.pakistan}`]) await call('GET', url)
+  })
 })

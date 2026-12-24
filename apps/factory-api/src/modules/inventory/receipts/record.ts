@@ -2,7 +2,7 @@ import type { Uom } from '@nexus/factory-db'
 import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { businessDate, parseInstant } from '@nexus/factory-domain/core/time'
+import { parseInstant } from '@nexus/factory-domain/core/time'
 import { QUANTITY_SCALE, quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -76,6 +76,7 @@ import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
 import { holdReceiptInCommand, type HeldLine } from '../receiving/tolerance-hold'
 import { unitShort, withUnit } from '@nexus/factory-domain/product/units/words'
+import { companyDay } from '../../../core/zones'
 
 /**
  * Record a goods receipt against a purchase order (B-W1-32; SCM-113, SCM-116, SCM-117, SCM-187, SCM-232, SCM-233,
@@ -320,7 +321,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const sourceUnits = floor ? new Map<string, Uom>() : await sourceUnitsOf(tx, order, orderLines, body)
   // B-W2b-328: each order line's variant (its lots carry it), and a named certificate checked again on the receipt's day:
   // when it no longer holds, the line's lots start in quarantine with the reason in words.
-  const kinds = await receiptKindsOf(tx, order, businessDate(receivedAt))
+  const receivedOn = await companyDay(tx, order.companyId, receivedAt)
+  const kinds = await receiptKindsOf(tx, order, receivedOn)
   // owr-ov-fmig (BLOCKS F39): a PPE line whose certificate no longer holds, of a material not received by lot, cannot wait as a lot:
   // the office receives it into the site's quarantine place with a reason, and blocks that place below (the floor: refused).
   const held = receiptHoldsOf(body, kinds)
@@ -397,7 +399,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // 5. The receipt and its lines.
   // B-W2b-300: goods without a PO post as their own receipt (named the order, its waiting lines cleared), not a new one.
   const receiptId = options.unplanned?.receiptId ?? options.held?.receiptId ?? newId()
-  const number = options.unplanned ? options.unplanned.number : options.held ? options.held.number : await receiptNumber(tools, { companyId: order.companyId, receiptId, date: businessDate(receivedAt) })
+  const number = options.unplanned ? options.unplanned.number : options.held ? options.held.number : await receiptNumber(tools, { companyId: order.companyId, receiptId, date: receivedOn })
   if (options.unplanned) await options.unplanned.name(tools, order)
   else if (options.held) {
     // B-W2b-377: the waiting receipt's own row (OPEN); its lines are the ones written when it was held.
@@ -476,7 +478,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // Lot numbers first (the LOT series, before the HIDE counter: the lock order of every receipt and opening line).
   const lotIds = planned.map((line) => line.lots.map(() => newId()))
   const lotCodes = new Map<string, string>()
-  for (const lotId of lotIds.flat()) lotCodes.set(lotId, await lotNumber(tools, { companyId: order.companyId, lotId, date: businessDate(receivedAt) }))
+  for (const lotId of lotIds.flat()) lotCodes.set(lotId, await lotNumber(tools, { companyId: order.companyId, lotId, date: receivedOn }))
   // Hide tags: the tenant's HIDE scan ids, from its tenant-wide counter (one ONLINE block for the receipt's hides).
   const hideCount = planned.reduce((sum, line) => sum + line.lots.reduce((count, lot) => count + lot.hides.length, 0), 0)
   const tags = hideCount > 0 ? (await allocateScanIds(tools, 'HIDE', hideCount)).codes : []

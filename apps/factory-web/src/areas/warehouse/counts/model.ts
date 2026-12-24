@@ -6,7 +6,7 @@ import type { CountLine, CountQuery, CountRecord, CountRow, CountStatus, CountTi
 // N33: the filter bar above the list.
 import { COUNT_FILTERS } from '@nexus/factory-domain/views/filters/lists/warehouse'
 import { addressBar, termOfAddress } from '../../../list-frame/filters/model'
-import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageTimeZone } from '../../../lib/i18n/clock'
 
 /**
  * Warehouse › Counts (SCR-132) — the pure rules of the list, the count record and its dialogs: what this person may do
@@ -351,7 +351,7 @@ export function yearEndChoices(now: Date): { years: number[]; preset: number } {
 
 /** A year-end inventory starts on its date or after it (Europe/Rome). */
 export function startsLater(inventoryDate: string, now: Date): boolean {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: pageTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
   return today < inventoryDate
 }
 
