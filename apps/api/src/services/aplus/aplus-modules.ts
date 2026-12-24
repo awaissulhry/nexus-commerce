@@ -975,6 +975,113 @@ export function checkAplusDocument(input: { name: string; contentType: 'EBC' | '
   }
 }
 
+// ── The table for the editor ─────────────────────────────────────────────────────────────────────────────
+
+/** One field as the A+ editor of the web reads it (Content › A+ content): the table above, without its rules in words. */
+export interface AplusFieldView {
+  name: string
+  kind: Field['kind']
+  required: boolean
+  max?: number
+  min?: number
+  values?: readonly string[]
+  slot?: ImageSlot
+  /** list: the fewest and the most items; `wrapper`: the key Amazon wraps each item in. */
+  size?: readonly [number, number]
+  wrapper?: string
+  form?: 'string' | 'text'
+  of?: AplusFieldView
+  fields?: AplusFieldView[]
+}
+
+function fieldView(name: string, field: Field): AplusFieldView {
+  const base = { name, kind: field.kind, required: field.required }
+  switch (field.kind) {
+    case 'text': case 'string': case 'item': case 'paragraph': return { ...base, max: field.max }
+    case 'image': return { ...base, slot: field.slot }
+    case 'enum': case 'choice': return { ...base, values: field.values }
+    case 'coordinate': case 'number': return { ...base, min: field.min, max: field.max }
+    case 'asin': return { ...base, form: field.form }
+    case 'object': return { ...base, fields: fieldViews(field.fields) }
+    case 'list': return { ...base, size: field.size, ...(field.wrapper ? { wrapper: field.wrapper } : {}), of: fieldView('', field.of) }
+    default: return base
+  }
+}
+const fieldViews = (fields: Fields) => Object.entries(fields).map(([name, field]) => fieldView(name, field))
+
+/** Every module type with its tier and fields, for the editor. */
+export const aplusModuleTable = () =>
+  APLUS_MODULE_TYPES.map((type) => ({ type, tier: MODULES[type].tier, key: payloadKeyOf(type), about: MODULES[type].about, fields: fieldViews(MODULES[type].fields) }))
+
+/**
+ * A module as a person leaves it, made ready for Amazon: a text nobody wrote, a line without words, a picture nobody chose and
+ * a block with nothing in it are left out (Amazon refuses each of them, also where the field itself is optional). What Amazon
+ * requires and is missing is then named by the check. Unknown keys stay: the strict check names them.
+ */
+export function withoutEmpty(type: string, payload: unknown): Record<string, unknown> {
+  return isAplusModuleType(type) && isRecord(payload) ? cleanFields(MODULES[type].fields, payload) : isRecord(payload) ? payload : {}
+}
+const nothing = (value: unknown) => value === undefined || value === null || (isRecord(value) && Object.keys(value).length === 0)
+function cleanFields(fields: Fields, value: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, inner] of Object.entries(value)) {
+    const cleaned = fields[key] ? cleanField(fields[key], inner) : inner
+    if (!nothing(cleaned)) out[key] = cleaned
+  }
+  return out
+}
+function cleanField(field: Field, value: unknown): unknown {
+  if (value === undefined || value === null) return undefined
+  switch (field.kind) {
+    case 'text': case 'choice': case 'coordinate': return valueOf(value)?.trim() ? value : undefined
+    case 'asin': return field.form === 'string' ? (typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : undefined) : valueOf(value)?.trim() ? { value: valueOf(value)!.trim().toUpperCase() } : undefined
+    case 'string': return typeof value === 'string' && !value.trim() ? undefined : value
+    case 'item': return isRecord(value) && typeof value.value === 'string' && !value.value.trim() ? undefined : value
+    case 'paragraph': {
+      if (!isRecord(value) || !Array.isArray(value.textList)) return value
+      const textList = value.textList.filter((line) => valueOf(line)?.trim())
+      return textList.length ? { ...value, textList } : undefined
+    }
+    case 'image': return isRecord(value) && IMAGE_SOURCES.some((key) => typeof value[key] === 'string' && value[key]) ? value : undefined
+    case 'object': return isRecord(value) ? cleanFields(field.fields, value) : value
+    case 'list': {
+      if (!Array.isArray(value)) return value
+      const items = value.map((entry) => {
+        const inner = field.wrapper ? (isRecord(entry) ? entry[field.wrapper] : undefined) : entry
+        const cleaned = cleanField(field.of, inner)
+        // An item that holds its number only holds nothing.
+        const empty = nothing(cleaned) || (isRecord(cleaned) && Object.keys(cleaned).every((key) => ['position', 'highlight'].includes(key) || (Array.isArray(cleaned[key]) && !(cleaned[key] as unknown[]).length)))
+        return empty ? undefined : field.wrapper ? { [field.wrapper]: cleaned } : cleaned
+      }).filter((entry) => entry !== undefined)
+      // Bullet points are counted again; a cell of a compare table keeps the number of its line.
+      const bullet = field.of.kind === 'object' && Object.keys(field.of.fields).join() === 'position,text'
+      return items.length || field.required ? (bullet ? items.map((entry, i) => ({ ...(entry as object), position: i + 1 })) : items) : undefined
+    }
+    default: return value
+  }
+}
+
+/** A text or a picture position that a module holds now, with its path inside the module's payload. */
+export type AplusPart =
+  | { kind: 'text'; path: string; value: string; max: number }
+  | { kind: 'image'; path: string; value: Record<string, unknown>; slot: ImageSlot }
+  | { kind: 'asin'; path: string; value: string }
+
+/** Every text, picture and ASIN of a module's payload, in the table's order. Tolerant: a half-made draft is walked too. */
+export function aplusParts(type: string, payload: unknown): AplusPart[] {
+  if (!isAplusModuleType(type)) return []
+  const out: AplusPart[] = []
+  walk(MODULES[type].fields, payload, '', (field, value, path) => {
+    if (field.kind === 'text') out.push({ kind: 'text', path: `${path}.value`, value: valueOf(value) ?? '', max: field.max })
+    if (field.kind === 'string') out.push({ kind: 'text', path, value: typeof value === 'string' ? value : '', max: field.max })
+    if (field.kind === 'item' && isRecord(value)) out.push({ kind: 'text', path: `${path}.value`, value: typeof value.value === 'string' ? value.value : '', max: field.max })
+    if (field.kind === 'paragraph' && isRecord(value) && Array.isArray(value.textList)) value.textList.forEach((line, i) => out.push({ kind: 'text', path: `${path}.textList[${i}].value`, value: valueOf(line) ?? '', max: field.max }))
+    if (field.kind === 'image' && isRecord(value)) out.push({ kind: 'image', path, value, slot: field.slot })
+    if (field.kind === 'asin') { const asin = field.form === 'string' ? value : valueOf(value); if (typeof asin === 'string') out.push({ kind: 'asin', path, value: asin }) }
+  })
+  return out
+}
+
 // ── Summary and guide ────────────────────────────────────────────────────────────────────────────────
 
 export interface ModuleSummary { position: number; type: AplusModuleType; headline: string | null; images: number; textChars: number }

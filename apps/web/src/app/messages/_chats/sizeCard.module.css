@@ -15,7 +15,10 @@
 .stock { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .wrong { margin-inline-start: auto; flex: none; }
 .whyRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.why { flex: 1; }
+.keep { display: inline-flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
 .stacked .whyRow { flex-wrap: wrap; }
+.stacked .why { flex: 1 0 100%; }
 .why { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
 .steps { gap: var(--nds-space-8) !important; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) !important; }
 .steps:has(> :only-child) { grid-template-columns: minmax(0, 1fr) !important; }

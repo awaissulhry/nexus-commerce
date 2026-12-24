@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ComposerDraft, MessageView, ThreadDetail } from '@nexus/shared/messages'
 import { byDay, calledAs, calledFirst, chatNotice, firstName, joinMessages, refreshed } from './chatModel'
-import { adoptDraft, fromDraft, STALE_FOR } from './draftModel'
+import { adoptDraft, fromDraft, STALE_FOR, readyWords } from './draftModel'
+import { aiHeld } from './ready'
 
 const message = (id: string, at: string, over: Partial<MessageView> = {}) => ({ id, at, side: 'buyer', status: 'RECEIVED', ...over }) as MessageView
 const detail = (id: string, messages: MessageView[], hasEarlier = false) => ({ thread: { id, hasEarlier }, messages, copy: { messages: messages.map((m) => ({ id: m.id })) } }) as unknown as ThreadDetail
@@ -57,3 +58,28 @@ describe('the draft in the box', () => {
     expect(adoptDraft(saved, null, 'it', 10_001 + STALE_FOR).box.text).toBe('')
   })
 })
+
+describe('the ready answer of a step on the size card', () => {
+  const cancel = { text: 'Per favore annulli.', textEn: 'Please cancel.' }
+  const keep = { text: 'Spediamo la M.', textEn: 'We ship M.' }
+  it('fills an empty box, changes with the step, and never touches words of a person', () => {
+    expect(readyWords({ text: '', textEn: '' }, [cancel, keep], cancel)).toEqual(cancel)
+    expect(readyWords(cancel, [cancel, keep], keep)).toEqual(keep)
+    expect(readyWords({ ...cancel, text: `${cancel.text} Grazie!` }, [cancel, keep], keep)).toBeNull()
+    expect(readyWords({ text: 'Ciao', textEn: '' }, [cancel, keep], cancel)).toBeNull()
+  })
+  it('goes away with the card, and writes nothing when nothing changes', () => {
+    expect(readyWords(cancel, [cancel], null)).toEqual({ text: '', textEn: '' })
+    expect(readyWords(cancel, [cancel], cancel)).toBeNull()
+    expect(readyWords({ text: '', textEn: '' }, [], null)).toBeNull()
+  })
+})
+
+describe('why an AI button is grey', () => {
+  it('the server says it; an answer without it is a "no"', () => {
+    expect(aiHeld({ ai: { draft: null, translate: 'No key.' } }, 'draft')).toBeNull()
+    expect(aiHeld({ ai: { draft: null, translate: 'No key.' } }, 'translate')).toBe('No key.')
+    expect([aiHeld({}, 'draft'), aiHeld(null, 'draft')].every(Boolean)).toBe(true)
+  })
+})
+

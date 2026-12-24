@@ -17,6 +17,9 @@
  */
 
 import prisma from '../../db.js'
+import { dayOf } from '../numbers/period.js'
+import { readingContext, readSales } from '../numbers/sales.js'
+import { vatPercentOn } from '../numbers/vat.js'
 import {
   type InsightsFilters,
   resolveWindowRange,
@@ -267,8 +270,9 @@ export async function computeForecastReport(
   const aovBySku = new Map<string, number>()
   const unitsBySku = new Map<string, number>()
   for (const it of recentSales) {
-    const totalRev = (aovBySku.get(it.sku) ?? 0) + Number(it.price) * it.quantity
-    const totalUnits = (unitsBySku.get(it.sku) ?? 0) + it.quantity
+    if (it.netEur === null) continue
+    const totalRev = (aovBySku.get(it.sku) ?? 0) + it.netEur / 100
+    const totalUnits = (unitsBySku.get(it.sku) ?? 0) + it.pieces
     aovBySku.set(it.sku, totalRev)
     unitsBySku.set(it.sku, totalUnits)
   }
@@ -282,7 +286,7 @@ export async function computeForecastReport(
       totalUnits30 > 0
         ? totalRev30 / totalUnits30
         : product?.basePrice
-          ? Number(product.basePrice)
+          ? Number(product.basePrice) / (1 + homeVat / 100)
           : 0
     const projectedRevenue30 = slot.f30 * unitPrice
     const available = stockMap.get(sku) ?? 0

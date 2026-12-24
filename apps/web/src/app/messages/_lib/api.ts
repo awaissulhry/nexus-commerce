@@ -5,6 +5,7 @@
  */
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, type CommandKey } from '@/lib/command-key'
+import { browserWorkspaceId } from '@/lib/workspaces/paths'
 
 export interface Failure { data: null; error: string; code: string | null; status: number; body: Record<string, unknown> | null }
 export type Answer<T> = { data: T; error: null; code: null; status: number; body: null } | Failure
@@ -74,6 +75,28 @@ export async function send<T>(method: 'POST' | 'PUT' | 'DELETE' | 'PATCH', path:
   }
 }
 
+/** One file as a form. The browser writes the content type itself. */
+export async function upload<T>(path: string, file: File): Promise<Answer<T>> {
+  try {
+    const form = new FormData()
+    form.append('file', file)
+    const response = await fetch(url(path), { method: 'POST', body: form })
+    const answer: unknown = await response.json().catch(() => null)
+    return response.ok ? ok(answer as T, response.status) : failure(response.status, answer)
+  } catch {
+    return nothing
+  }
+}
+/**
+ * The address of a photo or a file for `<img>` and links. They send no headers, so the business stands in the address: a
+ * person with two businesses would get "Select a business profile" instead of the photo.
+ */
+export function fileUrl(href: string): string {
+  if (!href.startsWith('/api')) return href
+  const business = browserWorkspaceId()
+  return `${getBackendUrl()}${href}${business ? `${href.includes('?') ? '&' : '?'}workspaceId=${encodeURIComponent(business)}` : ''}`
+}
+
 export const messagesPath = (path: string, query: Record<string, string | null | undefined> = {}): string => {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
@@ -86,7 +109,9 @@ export const paths = {
   sendTo: (threadId: string) => messagesPath(`/threads/${id(threadId)}/messages`),
   draft: (threadId: string, draftId?: string | null) => messagesPath(`/threads/${id(threadId)}/draft`, { draftId }),
   writing: (threadId: string) => messagesPath(`/threads/${id(threadId)}/writing`),
-  words: (threadId: string, what: 'draft-ai' | 'translate' | 'size') => messagesPath(`/threads/${id(threadId)}/${what}`),
+  file: (fileId: string) => messagesPath(`/files/${id(fileId)}`),
+  addFile: (threadId: string, draftId: string | null) => messagesPath('/files', { threadId, draftId }),
+  words: (threadId: string, what: 'draft-ai' | 'translate' | 'size' | 'keep-size') => messagesPath(`/threads/${id(threadId)}/${what}`),
   message: (messageId: string, what: 'undo' | 'again' | 'resolve') => messagesPath(`/messages/${id(messageId)}/${what}`),
   forOrder: (orderId: string) => messagesPath(`/for-order/${id(orderId)}`),
   state: messagesPath('/threads/state'),

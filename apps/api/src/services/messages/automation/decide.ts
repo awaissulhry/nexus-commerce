@@ -99,6 +99,12 @@ export function twoSizesOf(lines: readonly LineFacts[]): LineFacts[] | null {
   return null
 }
 
+/** The sizes of these lines, each once. */
+export const sizesOf = (lines: readonly LineFacts[]): string[] => {
+  const sizes = lines.flatMap((l) => l.size ?? [])
+  return sizes.filter((size, i) => sizes.findIndex((other) => sizeKey(other) === sizeKey(size)) === i)
+}
+
 /** The line the message is about; a decision when there is none. */
 function lineFor(rule: RuleFacts, order: OrderFacts, now: Date): { line: LineFacts | null; sizes: string[] } | Decision {
   const wantsSize = rule.kind === 'SIZE_CHECK'
@@ -106,10 +112,7 @@ function lineFor(rule: RuleFacts, order: OrderFacts, now: Date): { line: LineFac
   const allowed = known.filter((l) => !isNever(rule.scope, l) && textFor(rule.texts, { productId: l.productId, lineId: l.lineId, familyId: l.familyId, type: l.type }, order.language) !== 'NEVER')
   const two = wantsSize && rule.twoSizes ? twoSizesOf(allowed) : null
   const hit = two?.[0] ?? allowed.find((l) => inScope(rule.scope, l) && (!wantsSize || l.size)) ?? null
-  if (hit) {
-    const sizes = two ? two.map((l) => l.size!) : hit.size ? [hit.size] : []
-    return { line: hit, sizes: sizes.filter((size, i) => sizes.findIndex((other) => sizeKey(other) === sizeKey(size)) === i) }
-  }
+  if (hit) return { line: hit, sizes: sizesOf(two ?? [hit]) }
   if (known.length < order.lines.length || !order.lines.length) {
     return now.getTime() - order.importedAt.getTime() < PRODUCT_WAIT_MS ? { kind: 'LATER', words: 'It waits for its product: a line of this order has none yet.' } : { kind: 'NO', reason: 'NO_PRODUCT', words: 'Nexus does not know which product was bought.' }
   }

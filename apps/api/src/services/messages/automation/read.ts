@@ -10,7 +10,7 @@ import { aiProblem } from '../ai-state.js'
 import { routeIsLive } from '../message-route.js'
 import { readPeople } from '../people.js'
 import { marketOf, shownName } from '../thread-rules.js'
-import { twoSizesOf } from './decide.js'
+import { sizesOf, twoSizesOf } from './decide.js'
 import { linesOf } from './facts.js'
 import { choicesOf, lineInScope, linesOfKind, readLines, typeName, wrongSizeReturns, type Line } from './lines.js'
 import { engineHeld, sendHeld } from './locks.js'
@@ -35,11 +35,11 @@ const readRuns = (states: string[], order: 'asc' | 'desc', take: number, since: 
 function wordsOf(run: RunRow, state: RunView['state'], now: Date): { words: string; tone: RunView['tone'] } {
   const status = run.messages[0]?.status
   if (state === 'PLANNED') return { words: 'Planned', tone: 'neutral' }
-  if (state === 'DRAFT') return status === 'QUEUED' || status === 'SENDING' ? { words: 'Goes out now', tone: 'info' } : status === 'DRY_RUN' ? { words: 'Not sent: sending is off', tone: 'warn' } : status === 'UNKNOWN' ? { words: 'Not sure it went out', tone: 'warn' } : status === 'FAILED' ? { words: 'Did not go out', tone: 'bad' } : { words: 'Waits for you', tone: 'info' }
-  if (state === 'REFUSED') return { words: 'Refused', tone: 'bad' }
+  if (state === 'DRAFT') return status === 'QUEUED' || status === 'SENDING' ? { words: 'Goes out now', tone: 'info' } : status === 'DRY_RUN' ? { words: 'Not sent: sending is off', tone: 'warning' } : status === 'UNKNOWN' ? { words: 'Not sure it went out', tone: 'warning' } : status === 'FAILED' ? { words: 'Did not go out', tone: 'danger' } : { words: 'Waits for you', tone: 'info' }
+  if (state === 'REFUSED') return { words: 'Refused', tone: 'danger' }
   if (state === 'SKIPPED') return { words: ['STOPPED', 'NOT_SENT_IN_TIME', 'SENDING_OFF', 'PAUSED', 'RULE_OFF', 'LIMIT', 'TEXT_REFUSED'].includes(run.reason ?? '') ? 'Not sent' : 'Not asked', tone: 'neutral' }
-  if (run.answer === 'OTHER') return { words: run.answerSize ? `Wants ${run.answerSize}` : 'Wants another size', tone: 'warn' }
-  if (run.answer === 'RIGHT') return { words: 'Size is right', tone: 'good' }
+  if (run.answer === 'OTHER') return { words: run.answerSize ? `Wants ${run.answerSize}` : 'Wants another size', tone: 'warning' }
+  if (run.answer === 'RIGHT') return { words: 'Size is right', tone: 'success' }
   if (run.answeredAt) return { words: 'Answered', tone: 'info' }
   return { words: run.waitUntil && run.waitUntil <= now ? 'No answer' : 'No answer yet', tone: 'neutral' }
 }
@@ -53,7 +53,7 @@ function viewOf(run: RunRow, now: Date): RunView {
   const at = state === 'PLANNED' || state === 'DRAFT' ? run.plannedFor : state === 'SENT' ? run.messages[0]?.sentAt ?? run.updatedAt : run.updatedAt
   return {
     id: run.id, kind: run.kind as RuleKind, rule: run.rule?.name ?? RULE_KIND_WORDS[run.kind as RuleKind] ?? run.kind, orderId: run.orderId, orderNumber: run.order.channelOrderId, threadId: run.threadId, channel: run.order.channel, marketplace: marketOf(run.order.marketplace),
-    buyer: shownName(run.order.customerName) ?? 'Buyer', product: line ? [line.name, two && two.line?.itemId === line.itemId ? joined(two.sizes, 'en') : line.size].filter(Boolean).join(' · ') : null,
+    buyer: shownName(run.order.customerName) ?? 'Buyer', product: line ? [line.name, two?.some((l) => l.itemId === line.itemId) ? joined(sizesOf(two), 'en') : line.size].filter(Boolean).join(' · ') : null,
     state, at: at?.toISOString() ?? null, reason: next ? next.words : run.reasonWords, answer: run.answer as RunView['answer'], answerSize: run.answerSize, messageId: run.messages[0]?.id ?? null, lastMoment: run.lastMoment?.toISOString() ?? null, ...wordsOf(run, state, now),
   }
 }

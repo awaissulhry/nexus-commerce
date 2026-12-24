@@ -1,0 +1,75 @@
+/**
+ * Buying — the supplier's invoice as a file. Kept in the private store of the server, the same one the files of the chats use
+ * (services/messages/file-store.ts); a public link to it does not exist. Without a store no file can be added, and the page says why.
+ *
+ * (The older papers of an order, on the tab Files, stay where they are.)
+ */
+import { randomUUID } from 'node:crypto'
+import prisma from '../../db.js'
+import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { logger } from '../../utils/logger.js'
+import { fileStoreProblem, getFile, putFile, removeFiles } from '../messages/file-store.js'
+import { fileKind, fileName } from '../messages/message-files.js'
+import { publishPoEvent } from '../po-events.service.js'
+import { BuyingError } from './buying-error.js'
+
+export const INVOICE_MAX_BYTES = 20 * 1024 * 1024
+const STORE = 'store:'
+export const invoiceFileHeld = () => fileStoreProblem()
+/** Where a page opens a paper: our own route for a file in the private store, else its old address. */
+export const fileHref = (file: { id: string; url: string }) => (file.url.startsWith(STORE) ? `/api/fulfillment/purchase-orders/files/${file.id}` : file.url)
+
+const forget = async (keys: string[]) => { try { await removeFiles(keys) } catch (error) { logger.error('buying: an invoice file stayed in the store', { files: keys.length, kind: error instanceof Error ? error.name : 'unknown' }) } }
+const keyOf = (url: string | undefined) => (url?.startsWith(STORE) ? [url.slice(STORE.length)] : [])
+
+export async function addInvoiceFile(orderId: string, file: { bytes: Buffer; name: string }, actor: string | null) {
+  const held = fileStoreProblem()
+  if (held) throw new BuyingError('STORAGE_OFF', held)
+  if (file.bytes.length > INVOICE_MAX_BYTES) throw new BuyingError('TOO_BIG', 'A file may have at most 20 MB.', 413)
+  const kind = fileKind(file.bytes, file.name)
+  if (!kind || (!kind.picture && kind.ext !== 'pdf')) throw new BuyingError('FILE_KIND', 'An invoice is a PDF or a photo (JPG, PNG, WEBP).', 415)
+  if (!(await prisma.purchaseOrder.findFirst({ where: { id: orderId, deletedAt: null }, select: { id: true } }))) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+  const key = `buying/${workspaceIdForQuery()}/${randomUUID()}.${kind.ext}`
+  await putFile(key, file.bytes, kind.mime)
+  try {
+    const { row, old } = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${orderId} FOR UPDATE`
+      const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: orderId }, select: { invoiceFileId: true } })
+      const row = await tx.purchaseOrderAttachment.create({ data: { purchaseOrderId: orderId, kind: 'INVOICE', url: `${STORE}${key}`, filename: fileName(file.name, kind), contentType: kind.mime, sizeBytes: file.bytes.length, uploadedBy: actor } })
+      const old = po.invoiceFileId ? await tx.purchaseOrderAttachment.findFirst({ where: { id: po.invoiceFileId } }) : null
+      await tx.purchaseOrder.update({ where: { id: orderId }, data: { invoiceFileId: row.id, version: { increment: 1 } } })
+      if (old) await tx.purchaseOrderAttachment.delete({ where: { id: old.id } })
+      return { row, old }
+    })
+    await forget(keyOf(old?.url))
+    publishPoEvent({ type: 'po.updated', poId: orderId, reason: 'invoice-file', ts: Date.now() })
+    return { id: row.id, name: row.filename, bytes: row.sizeBytes, at: row.uploadedAt, href: fileHref(row) }
+  } catch (error) {
+    await forget([key])
+    throw error
+  }
+}
+
+export async function removeInvoiceFile(orderId: string): Promise<{ ok: true }> {
+  const old = await prisma.$transaction(async (tx) => {
+    const po = await tx.purchaseOrder.findUnique({ where: { id: orderId }, select: { invoiceFileId: true } })
+    if (!po?.invoiceFileId) return null
+    await tx.purchaseOrder.update({ where: { id: orderId }, data: { invoiceFileId: null, version: { increment: 1 } } })
+    const file = await tx.purchaseOrderAttachment.findFirst({ where: { id: po.invoiceFileId, purchaseOrderId: orderId } })
+    if (file) await tx.purchaseOrderAttachment.delete({ where: { id: file.id } })
+    return file
+  })
+  await forget(keyOf(old?.url))
+  publishPoEvent({ type: 'po.updated', poId: orderId, reason: 'invoice-file', ts: Date.now() })
+  return { ok: true }
+}
+
+export async function openOrderFile(fileId: string): Promise<{ bytes: Buffer; name: string; mime: string }> {
+  const file = await prisma.purchaseOrderAttachment.findFirst({ where: { id: fileId, url: { startsWith: STORE } }, select: { url: true, filename: true, contentType: true } })
+  if (!file) throw new BuyingError('NOT_FOUND', 'This file is not there any more.', 404)
+  const held = fileStoreProblem()
+  if (held) throw new BuyingError('STORAGE_OFF', held)
+  const bytes = await getFile(file.url.slice(STORE.length))
+  if (!bytes) throw new BuyingError('NOT_FOUND', 'This file is not there any more.', 404)
+  return { bytes, name: file.filename ?? 'invoice', mime: file.contentType ?? 'application/octet-stream' }
+}

@@ -1149,6 +1149,12 @@ model DigitalAsset {
   // don't need localized badges.
   localeOverlays AssetLocaleOverlay[]
 
+  /// Content library 2026-12-24 — the alt text per language, as on ProductImage; `metadata.alt` stays the old single text.
+  altByLanguage  Json?
+  /// Content library — the two picture prints of the upload gate (image-hash.service.ts); null = not compared yet.
+  perceptualHash String?
+  dhash256       String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2680,6 +2686,12 @@ model ProductImage {
   versionGroupId String?
   /// The alt text per language: `{ "it": "…", "de": "…" }`. `alt` stays the text for a language that has none here.
   altByLanguage  Json?
+  /// Content library 2026-12-24 — the name a person gave the file; null = the name in its address.
+  fileName       String?
+  /// Content library — its folder (AssetFolder.id). No FK: a folder that is gone means "in no folder".
+  folderId       String?
+  /// Content library — its tags (Tag.id), the same tags as products, orders and library files.
+  tagIds         String[] @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2939,6 +2951,11 @@ model TerminologyPreference {
   preferred   String
   avoid       String[] @default([])
   context     String?
+  /// Brand kit 2026-12-24 — USE: say `preferred`, not `avoid`. AVOID: never say `avoid`; `context` is the reason and
+  /// `preferred` the word to use instead ('' = none).
+  kind        String   @default("USE")
+  /// What `preferred` (USE) or the avoided word (AVOID) means in English.
+  english     String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2975,6 +2992,8 @@ model BrandVoice {
   /// Operator-only memo. Never surfaced to the AI — useful for
   /// "why did I write it this way" notes.
   notes String?
+  /// Brand kit 2026-12-24 — the same guidance in English, for a person who does not read `language`.
+  english String?
 
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
@@ -9877,9 +9896,42 @@ model APlusContent {
   asinAttachments   APlusContentAsin[]
   modules           APlusModule[]
   versions          APlusContentVersion[]
+  // Content 2026-12-24 — A+ and Brand Story, one table for both. A row is ONE document in ONE Amazon market: what a person
+  // writes here (`modules`, `asinAttachments`) beside what Amazon said last (`amazon…`). Only a read from Amazon writes the
+  // `amazon…` fields and a `status` other than DRAFT: `status` counts only when `amazonReadAt` is set. Rows with the same
+  // master (or the master itself) are one document in several countries.
+  /// APLUS | BRAND_STORY
+  kind              String                @default("APLUS")
+  /// "Keep as pattern": a copy to start the next document from. Never sent, never counted.
+  isPattern         Boolean               @default(false)
+  /// The Amazon account (ChannelConnection.id); null = not known yet (an old draft).
+  accountId         String?
+  /// Counts every change of the draft: two windows never overwrite each other.
+  revision          Int                   @default(0)
+  /// A person changed it after Amazon's last version; null = Nexus and Amazon hold the same.
+  changedAt         DateTime?
+  changedById       String?
+  /// English lines of the texts: `{ "<text>": "<English>" }`.
+  english           Json?
+  amazonBadges      String[]              @default([])
+  amazonUpdatedAt   DateTime?
+  /// The document as Amazon holds it (its last version, not always the one buyers see).
+  amazonDocument    Json?
+  /// Its ASINs with Amazon's badges: `[{ asin, badges, parent, title, imageUrl }]`.
+  amazonAsins       Json?
+  /// Amazon's words about it, each with its place: `[{ words, module, field }]`.
+  amazonMessages    Json?
+  amazonReadAt      DateTime?
+  /// Amazon's list did not have it any more at this read.
+  amazonGoneAt      DateTime?
+  /// Where a copied-in row comes from (`STORY:<BrandStory.id>`): copied once.
+  sourceKey         String?
+  removedAt         DateTime?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
 
+  @@unique([workspaceId, accountId, marketplace, amazonDocumentId], name: "aplus_amazon_document")
+  @@unique([workspaceId, sourceKey], name: "aplus_source")
   @@index([marketplace, status])
   @@index([brand])
   @@index([masterContentId])
@@ -10150,6 +10202,78 @@ model BrandWatermarkTemplate {
 
   @@index([brand, enabled])
   @@index([workspaceId])
+}
+
+/// Content — one press of "Send to Amazon". The worker does the work; the press answers at once.
+model AplusSend {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// APlusContent.id
+  docId       String
+  /// The page's own key for this press: the same press twice is one send.
+  requestKey  String
+  /// WAITING | WORKING | SENT | FAILED | UNKNOWN | STOPPED. SENT = Amazon took it for its check, not "live".
+  status      String    @default("WAITING")
+  /// What was pressed: `{ revision, hash, seen }`. Anything else found at the send stops it.
+  plan        Json
+  /// The steps done, for a restart: `{ key, saved, asins, submitted }` (aplus-send.service.ts).
+  reference   Json?
+  message     String?
+  /// Amazon's words with their places, as on APlusContent.amazonMessages.
+  messages    Json?
+  /// The document while the send is open, else null: one open send per document.
+  openKey     String?
+  attempts    Int       @default(0)
+  leaseToken  String?
+  leaseUntil  DateTime?
+  actorId     String?
+  sentAt      DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, requestKey], name: "aplus_send_press")
+  @@unique([workspaceId, openKey], name: "aplus_send_open")
+  @@index([workspaceId])
+  @@index([workspaceId, docId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Content — when the documents of one Amazon market were read last ("read from Amazon at 08:55").
+model AplusRead {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  accountId   String
+  market      String
+  /// READING | OK | FAILED
+  state       String
+  askedAt     DateTime
+  readAt      DateTime?
+  error       String?
+  documents   Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, accountId, market], name: "aplus_read_market")
+  @@index([workspaceId])
+}
+
+/// Content library — a file a person deleted, whole, with its uses, tags and text strips: the bin and Undo. (A product's
+/// photo has MediaPhotoRemoval.) "Delete for good" deletes this row and the stored file.
+model LibraryRemoval {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  assetId     String
+  asset       Json
+  usages      Json
+  tagIds      String[]  @default([])
+  overlays    Json
+  actorId     String?
+  createdAt   DateTime  @default(now())
+  restoredAt  DateTime?
+
+  @@index([workspaceId])
+  @@index([workspaceId, createdAt])
 }
 
 /// MC.6.3 — per-asset locale overlay.
@@ -23794,6 +23918,7 @@ model CellFormula {
   /// Why the last evaluation produced no value (syntax, cap, closed list, required). §1.6(G):
   /// when this is set the previous valid stored value is retained with a visible error.
   /**
+   * /**
    * /**
    * /**
    * /**

@@ -17,7 +17,7 @@ import { refuse } from '../refusal.js'
 import { marketOf, shownName } from '../thread-rules.js'
 import { colourOfVariant } from '../size-stock.js'
 import { compose, shortName } from './compose.js'
-import { decide, inScope, twoSizesOf, type LineFacts } from './decide.js'
+import { decide, inScope, sizesOf, twoSizesOf, type LineFacts } from './decide.js'
 import { baseFacts, candidateWhere, ORDER_FACTS_SELECT, orderFacts, type FactOrder } from './facts.js'
 import { fillText, colourIn, joined, untilWords } from './rule-text.js'
 import { readRule, readRuleInput, type EngineRule } from './rule-store.js'
@@ -31,7 +31,7 @@ const FIRST_WAY: Record<string, MessageRoute> = { AMAZON: 'AMAZON', EBAY: 'EBAY'
 function lineFor(rule: Pick<EngineRule, 'kind' | 'scope' | 'twoSizes'>, lines: readonly LineFacts[], wanted: string | null): { line: LineFacts | null; sizes: string[] } {
   const mine = wanted ? lines.filter((l) => l.lineId === wanted || l.productId === wanted) : lines
   const two = twoSizesOf(mine)
-  if (two) return two
+  if (two) return { line: two[0], sizes: sizesOf(two) }
   const line = mine.find((l) => inScope(rule.scope, l) && (rule.kind !== 'SIZE_CHECK' || l.size)) ?? mine.find((l) => l.size) ?? mine[0] ?? null
   return { line, sizes: line?.size ? [line.size] : [] }
 }

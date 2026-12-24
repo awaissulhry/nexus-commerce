@@ -23,6 +23,9 @@
  */
 
 import prisma from '../db.js'
+import { readBook, tally, total } from './numbers/numbers.js'
+import { dayOf } from './numbers/period.js'
+import { readingContext } from './numbers/sales.js'
 import { sendEmail, type SendResult } from './email/transport.js'
 
 const OPERATOR_TIMEZONE = 'Europe/Rome'
@@ -103,71 +106,27 @@ export async function buildDigestData(
 ): Promise<DigestData> {
   const { from, to, label } = digestRange(frequency, now)
 
-  // Pick primary currency from the window's order mix; fall back to
-  // EUR. Mirrors DO.1's logic in dashboard.routes.ts.
-  const orderRows = await prisma.order.findMany({
-    where: { createdAt: { gte: from, lte: to } },
-    select: { totalPrice: true, currencyCode: true, channel: true },
-  })
-  const byCurrency = new Map<string, number>()
-  for (const o of orderRows) {
-    const c = (o.currencyCode ?? 'EUR') || 'EUR'
-    byCurrency.set(
-      c,
-      (byCurrency.get(c) ?? 0) + Number((o.totalPrice as unknown as number) || 0),
-    )
-  }
-  let primary = 'EUR'
-  let top = -1
-  for (const [c, v] of byCurrency.entries()) {
-    if (v > top) {
-      top = v
-      primary = c
-    }
-  }
-
-  const inPrimary = orderRows.filter(
-    (o) => (o.currencyCode ?? 'EUR') === primary,
-  )
-  const revenue = inPrimary.reduce(
-    (s, r) => s + Number((r.totalPrice as unknown as number) || 0),
-    0,
-  )
-  const orders = inPrimary.length
-  const aov = orders > 0 ? revenue / orders : 0
-
-  const channelMap = new Map<string, { revenue: number; orders: number }>()
-  for (const o of inPrimary) {
-    const ch = String(o.channel)
-    const slot = channelMap.get(ch) ?? { revenue: 0, orders: 0 }
-    slot.revenue += Number((o.totalPrice as unknown as number) || 0)
-    slot.orders += 1
-    channelMap.set(ch, slot)
-  }
-  const byChannel = Array.from(channelMap.entries())
-    .map(([channel, v]) => ({ channel, ...v }))
+  // The one sum of services/numbers: without VAT, no cancelled orders, every currency in euro, by the day of the order.
+  const ctx = await readingContext()
+  const zone = ctx.place.timeZone
+  const book = await readBook({ from, to, firstDay: dayOf(from, zone), lastDay: dayOf(new Date(to.getTime() - 1), zone) }, { channels: [], markets: [] }, { ctx, costs: false })
+  const all = total(book)
+  const euro = (cents: number) => Math.round(cents) / 100
+  const priced = all.orders - all.apart.noPrice - all.apart.noRate.reduce((sum, x) => sum + x.orders, 0)
+  const byChannel = [...tally(book, (f) => (f.kind === 'SALE' ? f.channel : null))]
+    .map(([channel, t]) => ({ channel, revenue: euro(t.sales), orders: t.orders }))
     .sort((a, b) => b.revenue - a.revenue)
+  const topSkus = [...tally(book, (f) => (f.kind === 'SALE' ? f.sku : null))]
+    .map(([sku, t]) => ({ sku, units: t.pieces, revenue: euro(t.sales) }))
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, 5)
 
   const [
-    unitsRow,
     pendingShipments,
     lateShipments,
     outOfStock,
     failedListings,
-    topSkuRows,
   ] = await Promise.all([
-    prisma.$queryRawUnsafe(
-      `SELECT COALESCE(SUM(oi.quantity), 0)::bigint AS u
-       FROM "OrderItem" oi
-       JOIN "Order" o ON o.id = oi."orderId"
-       WHERE o."createdAt" >= $1 AND o."createdAt" <= $2
-         AND COALESCE(o."currencyCode", 'EUR') = $3`,
-      from,
-      to,
-      primary,
-    )
-      .then((r) => Number((r as Array<{ u: bigint }>)[0]?.u ?? 0n))
-      .catch(() => 0),
     prisma.order
       .count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } })
       .catch(() => 0),
@@ -183,58 +142,23 @@ export async function buildDigestData(
     prisma.channelListing
       .count({ where: { listingStatus: 'ERROR' } })
       .catch(() => 0),
-    prisma.$queryRawUnsafe(
-      `SELECT oi.sku AS sku,
-              COALESCE(SUM(oi.quantity), 0)::bigint AS units,
-              COALESCE(SUM(oi.price * oi.quantity), 0)::float AS revenue
-       FROM "OrderItem" oi
-       JOIN "Order" o ON o.id = oi."orderId"
-       WHERE o."createdAt" >= $1 AND o."createdAt" <= $2
-         AND COALESCE(o."currencyCode", 'EUR') = $3
-       GROUP BY oi.sku
-       ORDER BY revenue DESC
-       LIMIT 5`,
-      from,
-      to,
-      primary,
-    )
-      .then(
-        (r) =>
-          r as Array<{
-            sku: string
-            units: bigint
-            revenue: number
-          }>,
-      )
-      .catch(
-        () =>
-          [] as Array<{
-            sku: string
-            units: bigint
-            revenue: number
-          }>,
-      ),
   ])
 
   return {
     windowLabel: label,
     rangeFrom: from,
     rangeTo: to,
-    primaryCurrency: primary,
-    revenue,
-    orders,
-    aov,
-    units: unitsRow,
+    primaryCurrency: 'EUR',
+    revenue: euro(all.sales),
+    orders: all.orders,
+    aov: priced > 0 ? euro(all.sales / priced) : 0,
+    units: all.pieces,
     pendingShipments,
     lateShipments,
     outOfStock,
     failedListings,
     byChannel,
-    topSkus: topSkuRows.map((r) => ({
-      sku: r.sku,
-      units: Number(r.units),
-      revenue: r.revenue,
-    })),
+    topSkus,
   }
 }
 

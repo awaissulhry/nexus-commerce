@@ -5,10 +5,13 @@
  *
  *   toDecide     products with an ACTIVE suggestion that needs a reorder (+ how many are Out or Critical in the supply
  *                status, the number the Suggestions bar shows, + distinct preferred suppliers)
- *   drafts       live standard POs not sent yet (DRAFT, REVIEW, APPROVED) — count + € value
- *   sent         sent POs (SUBMITTED, ACKNOWLEDGED, CONFIRMED) with no inbound shipment on the way — count, late, € value
- *   onTheWay     POs with an inbound shipment IN_TRANSIT — count + the next expected arrival
- *   received7d   POs with an inbound shipment that arrived in the last 7 days
+ *   drafts       orders the supplier does not have yet — count + € value; `notSent`: their mail could not leave
+ *   sent         orders with the supplier — count, late, € value; `notOpened`: they did not look at it yet
+ *   onTheWay     orders whose goods are moving or partly here — count, late, + the next expected arrival
+ *   received7d   POs with an inbound shipment that arrived in the last 7 days, and their pieces
+ *                These are the groups of the Purchase orders page (buying/order-state.ts), so a number here and the list
+ *                behind it are the same. (Until 2026-12-24 each counted in its own way, and a cancelled order counted as on
+ *                the way when its delivery was left open.)
  *   workOrders   open work orders (PLANNED, IN_PROGRESS)
  *   dismissed14d products whose suggestion is dismissed and still held (14 days, or until it turns more urgent): the
  *                ones the Suggestions page lists under Dismissed, never one that waits for a decision again
@@ -17,11 +20,9 @@
  * screen never shows a mixed sum as €.
  */
 import prisma from '../../db.js'
+import { allOrders } from '../buying/order-list.js'
 import { DISMISS_SNOOZE_DAYS, heldDismissals } from '../replenishment-recommendation.service.js'
 import { readSupplyStatuses, supplyStatusDisabled } from '../supply/supply-status.service.js'
-
-const DRAFT = ['DRAFT', 'REVIEW', 'APPROVED'] as const
-const SENT = ['SUBMITTED', 'ACKNOWLEDGED', 'CONFIRMED'] as const
 
 export interface FlowMoney {
   count: number
@@ -32,16 +33,16 @@ export interface FlowMoney {
 
 export interface ReplenishmentFlow {
   toDecide: { count: number; critical: number; suppliers: number }
-  drafts: FlowMoney
-  sent: FlowMoney & { late: number }
-  onTheWay: { count: number; nextExpectedAt: string | null }
-  received7d: { count: number }
+  drafts: FlowMoney & { notSent: number }
+  sent: FlowMoney & { late: number; notOpened: number }
+  onTheWay: { count: number; late: number; nextExpectedAt: string | null }
+  received7d: { count: number; pieces: number }
   workOrders: { count: number }
   dismissed14d: { count: number }
   readAt: string
 }
 
-type PoRow = { status: string; currencyCode: string; totalCents: number; expectedDeliveryDate: Date | null }
+type PoRow = { currencyCode: string; totalCents: number }
 
 function money(rows: PoRow[]): FlowMoney {
   let eurCents = 0
@@ -85,9 +86,8 @@ async function outOrCritical(decide: string[], urgent: string[], now: Date): Pro
 
 export async function readReplenishmentFlow(now: Date = new Date()): Promise<ReplenishmentFlow> {
   const days = (n: number) => new Date(now.getTime() - n * 86_400_000)
-  const livePo = { deletedAt: null, poKind: 'STANDARD' }
 
-  const [decide, urgent, supplierRows, draftRows, sentRows, inTransit, received, workOrders, dismissed] = await Promise.all([
+  const [decide, urgent, supplierRows, orders, received, workOrders, dismissed] = await Promise.all([
     products({ status: 'ACTIVE', needsReorder: true }),
     // What the pages show for a SKU with no supply status: its suggestion's own Critical, or Out with nothing in stock.
     products({ status: 'ACTIVE', needsReorder: true, OR: [{ urgency: 'CRITICAL' }, { product: { totalStock: { lte: 0 } } }] }),
@@ -96,22 +96,10 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
       select: { preferredSupplierId: true },
       distinct: ['preferredSupplierId'],
     }),
-    prisma.purchaseOrder.findMany({
-      where: { ...livePo, status: { in: [...DRAFT] } },
-      select: { status: true, currencyCode: true, totalCents: true, expectedDeliveryDate: true },
-    }),
-    prisma.purchaseOrder.findMany({
-      where: { ...livePo, status: { in: [...SENT] }, inboundShipments: { none: { status: 'IN_TRANSIT' } } },
-      select: { status: true, currencyCode: true, totalCents: true, expectedDeliveryDate: true },
-    }),
+    allOrders(now, { deletedAt: null, OR: [{ status: { notIn: ['RECEIVED', 'CANCELLED'] } }, { supplierDeclinedAt: { not: null }, declineSettledAt: null }] }),
     prisma.inboundShipment.findMany({
-      where: { status: 'IN_TRANSIT', purchaseOrderId: { not: null }, purchaseOrder: { ...livePo } },
-      select: { purchaseOrderId: true, expectedAt: true },
-    }),
-    prisma.inboundShipment.findMany({
-      where: { purchaseOrderId: { not: null }, arrivedAt: { gte: days(7), lte: now }, purchaseOrder: { ...livePo } },
-      select: { purchaseOrderId: true },
-      distinct: ['purchaseOrderId'],
+      where: { purchaseOrderId: { not: null }, deletedAt: null, arrivedAt: { gte: days(7), lte: now }, purchaseOrder: { deletedAt: null } },
+      select: { purchaseOrderId: true, items: { select: { quantityReceived: true } } },
     }),
     prisma.workOrder.count({ where: { status: { in: ['PLANNED', 'IN_PROGRESS'] } } }),
     products({ status: 'DISMISSED', dismissedAt: { gt: days(DISMISS_SNOOZE_DAYS) } }),
@@ -122,21 +110,20 @@ export async function readReplenishmentFlow(now: Date = new Date()): Promise<Rep
     outOrCritical(decide, urgent, now),
     heldDismissals(dismissed.map(productId => ({ productId, urgency: 'LOW' })), now),
   ])
-  const onTheWayPos = new Set(inTransit.map(r => r.purchaseOrderId))
-  const upcoming = inTransit
-    .map(r => r.expectedAt)
+  const group = (name: string) => orders.filter((o) => o.facts.group === name)
+  const [toSend, withSupplier, moving] = [group('to-send'), group('with-supplier'), group('on-the-way')]
+  const upcoming = moving
+    .map((o) => o.arrives ?? o.facts.due.date)
     .filter((d): d is Date => d instanceof Date && d.getTime() >= days(1).getTime())
     .sort((a, b) => a.getTime() - b.getTime())
+  const late = (rows: typeof orders) => rows.filter((o) => o.facts.due.lateDays > 0).length
 
   return {
     toDecide: { count: decide.length, critical, suppliers: supplierRows.length },
-    drafts: money(draftRows),
-    sent: {
-      ...money(sentRows),
-      late: sentRows.filter(r => r.expectedDeliveryDate !== null && r.expectedDeliveryDate.getTime() < now.getTime()).length,
-    },
-    onTheWay: { count: onTheWayPos.size, nextExpectedAt: upcoming[0]?.toISOString() ?? null },
-    received7d: { count: received.length },
+    drafts: { ...money(toSend.map((o) => o.po)), notSent: toSend.filter((o) => ['failed', 'no_address'].includes(o.facts.mail.word)).length },
+    sent: { ...money(withSupplier.map((o) => o.po)), late: late(withSupplier), notOpened: withSupplier.filter((o) => o.facts.mail.word === 'not_opened').length },
+    onTheWay: { count: moving.length, late: late(moving), nextExpectedAt: upcoming[0]?.toISOString() ?? null },
+    received7d: { count: new Set(received.map((s) => s.purchaseOrderId)).size, pieces: received.reduce((n, s) => n + s.items.reduce((m, i) => m + i.quantityReceived, 0), 0) },
     workOrders: { count: workOrders },
     dismissed14d: { count: held.size },
     readAt: now.toISOString(),

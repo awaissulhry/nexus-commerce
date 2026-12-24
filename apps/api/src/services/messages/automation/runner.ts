@@ -27,6 +27,7 @@ import { stateOfNo } from './planner.js'
 
 type Tx = Prisma.TransactionClient
 type Outcome = 'draft' | 'no' | 'later' | 'none'
+interface Made { outcome: Outcome; threadId?: string; stop?: [NoReason, string]; later?: Date }
 
 interface DueRun { id: string; orderId: string }
 
@@ -58,7 +59,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
   const bad = blockOf(checkText({ text: words.text, route: facts.route, language: facts.language, proactive: true }))
   if (bad) return stop('TEXT_REFUSED', `The text cannot go out: ${bad.words}`)
 
-  const made = await prisma.$transaction(async (tx): Promise<{ outcome: Outcome; threadId?: string; stop?: [NoReason, string]; later?: Date }> => {
+  const made: Made = await prisma.$transaction(async (tx): Promise<Made> => {
     const threadId = await ensureThreadForOrder(order.id, tx)
     if (!threadId) return { outcome: 'none', stop: ['CLOSED', 'The order is not here any more.'] }
     await tx.$queryRaw`SELECT id FROM "BuyerThread" WHERE id = ${threadId} FOR UPDATE`
@@ -81,7 +82,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
     await tx.messageRuleRun.update({ where: { id: run.id }, data: { messageId: message.id } })
     await recount(tx, threadId)
     return { outcome: 'draft', threadId }
-  }).catch((error: unknown) => { if (error instanceof Released) return { outcome: 'none' as Outcome, stop: ['PUT_ASIDE', RELEASED] as [NoReason, string] }; throw error })
+  }).catch((error: unknown): Made => { if (error instanceof Released) return { outcome: 'none', stop: ['PUT_ASIDE', RELEASED] }; throw error })
   if (made.stop) return stop(...made.stop)
   // A question needs an hour for its answer; another message only its last moment.
   if (made.later) return made.later.getTime() + (decision.waitUntil ? MIN_ANSWER_MS : 0) > (decision.lastMoment?.getTime() ?? Infinity) ? stop('LIMIT', `Today’s limit of ${rule.dailyCap} is reached, and tomorrow is too late.`) : later(made.later)

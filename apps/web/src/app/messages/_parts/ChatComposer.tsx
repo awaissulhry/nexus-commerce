@@ -7,7 +7,7 @@
  * out beside it. In a narrow column (a phone) one box stands at a time, with two buttons to change it.
  */
 import { useEffect, useId, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
-import { AlertTriangle, CheckCircle2, Languages, Lock, PencilLine, Undo2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Languages, Lock, Paperclip, PencilLine, Undo2, X } from 'lucide-react'
 import { ProgressBar } from '@/design-system/components'
 import { Button, Textarea } from '@/design-system/primitives'
 import { slashAt, type Box, type CheckLine } from '../_lib/composerModel'
@@ -30,6 +30,10 @@ export interface ChatComposerProps {
   /** Tools above the boxes; the last thing on that line says who filled the box. */
   tools: ReactNode
   prepared: string | null
+  /** The files that go with the answer. */
+  files?: { id: string; name: string; size: string | null; href: string | null }[]
+  onRemoveFile?: (id: string) => void
+  filesHeld?: string | null
   placeholder: Record<Side, string>
   check: CheckLine
   /** Nothing may go out from here: why, and the way out. */
@@ -52,7 +56,7 @@ export interface ChatComposerProps {
 const UNDO_SECONDS = 10
 
 export function ChatComposer(props: ChatComposerProps) {
-  const { label, gets, language, languageCode, english, box, onBox, tools, prepared, placeholder, check, reason, reasonActions, actions, sending, presence, suggest, onSuggestion, onPasteWhole, onSend, readOnly, ref } = props
+  const { label, gets, language, languageCode, english, box, onBox, tools, prepared, placeholder, check, reason, reasonActions, actions, sending, presence, suggest, onSuggestion, onPasteWhole, onSend, readOnly, ref, files = [], onRemoveFile, filesHeld } = props
   const [side, setSide] = useState<Side>('local')
   const areas = useRef<Record<Side, HTMLTextAreaElement | null>>({ local: null, en: null })
   const [slash, setSlash] = useState<{ side: Side; from: number; to: number; q: string; at: number } | null>(null)
@@ -157,6 +161,18 @@ export function ChatComposer(props: ChatComposerProps) {
         {!english && pane('en', 'You write · English', 'en')}
         {pane('local', <><Languages size={13} aria-hidden /><b>{gets} · {language}</b></>, languageCode)}
       </div>
+      {files.length > 0 && (
+        <ul className={s.files} aria-label="Files that go with it">
+          {files.map((file) => (
+            <li key={file.id}>
+              <Paperclip size={13} aria-hidden />
+              {file.href ? <a href={file.href} target="_blank" rel="noopener noreferrer">{file.name}</a> : <span>{file.name}</span>}
+              {file.size && <small>{file.size}</small>}
+              <Button size="xs" variant="quiet" heldReason={filesHeld ?? null} aria-label={`Take ${file.name} off`} onClick={() => onRemoveFile?.(file.id)}><X size={13} aria-hidden /></Button>
+            </li>
+          ))}
+        </ul>
+      )}
       {reason && (
         <div className={s.reason} role="status">
           <span className={s.why}><Lock size={13} strokeWidth={2.25} aria-hidden />{reason}</span>

@@ -474,6 +474,9 @@ CREATE TABLE "DigitalAsset" (
     "contentHash" TEXT,
     "metadata" JSONB,
     "folderId" TEXT,
+    "altByLanguage" JSONB,
+    "perceptualHash" TEXT,
+    "dhash256" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1029,6 +1032,9 @@ CREATE TABLE "ProductImage" (
     "languageTag" TEXT NOT NULL DEFAULT 'zxx',
     "versionGroupId" TEXT,
     "altByLanguage" JSONB,
+    "fileName" TEXT,
+    "folderId" TEXT,
+    "tagIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1210,6 +1216,8 @@ CREATE TABLE "TerminologyPreference" (
     "preferred" TEXT NOT NULL,
     "avoid" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "context" TEXT,
+    "kind" TEXT NOT NULL DEFAULT 'USE',
+    "english" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -1225,6 +1233,7 @@ CREATE TABLE "BrandVoice" (
     "language" TEXT,
     "body" TEXT NOT NULL,
     "notes" TEXT,
+    "english" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -4574,6 +4583,22 @@ CREATE TABLE "APlusContent" (
     "publishedAt" TIMESTAMP(3),
     "notes" TEXT,
     "scheduledFor" TIMESTAMP(3),
+    "kind" TEXT NOT NULL DEFAULT 'APLUS',
+    "isPattern" BOOLEAN NOT NULL DEFAULT false,
+    "accountId" TEXT,
+    "revision" INTEGER NOT NULL DEFAULT 0,
+    "changedAt" TIMESTAMP(3),
+    "changedById" TEXT,
+    "english" JSONB,
+    "amazonBadges" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "amazonUpdatedAt" TIMESTAMP(3),
+    "amazonDocument" JSONB,
+    "amazonAsins" JSONB,
+    "amazonMessages" JSONB,
+    "amazonReadAt" TIMESTAMP(3),
+    "amazonGoneAt" TIMESTAMP(3),
+    "sourceKey" TEXT,
+    "removedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -4698,6 +4723,63 @@ CREATE TABLE "BrandWatermarkTemplate" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "BrandWatermarkTemplate_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AplusSend" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "docId" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'WAITING',
+    "plan" JSONB NOT NULL,
+    "reference" JSONB,
+    "message" TEXT,
+    "messages" JSONB,
+    "openKey" TEXT,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "actorId" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "finishedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AplusSend_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AplusRead" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "accountId" TEXT NOT NULL,
+    "market" TEXT NOT NULL,
+    "state" TEXT NOT NULL,
+    "askedAt" TIMESTAMP(3) NOT NULL,
+    "readAt" TIMESTAMP(3),
+    "error" TEXT,
+    "documents" INTEGER,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AplusRead_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "LibraryRemoval" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "assetId" TEXT NOT NULL,
+    "asset" JSONB NOT NULL,
+    "usages" JSONB NOT NULL,
+    "tagIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "overlays" JSONB NOT NULL,
+    "actorId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "restoredAt" TIMESTAMP(3),
+
+    CONSTRAINT "LibraryRemoval_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -15129,6 +15211,12 @@ CREATE INDEX "APlusContent_status_scheduledFor_idx" ON "APlusContent"("status", 
 CREATE INDEX "APlusContent_workspaceId_idx" ON "APlusContent"("workspaceId");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "APlusContent_workspaceId_accountId_marketplace_amazonDocume_key" ON "APlusContent"("workspaceId", "accountId", "marketplace", "amazonDocumentId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "APlusContent_workspaceId_sourceKey_key" ON "APlusContent"("workspaceId", "sourceKey");
+
+-- CreateIndex
 CREATE INDEX "APlusContentVersion_contentId_createdAt_idx" ON "APlusContentVersion"("contentId", "createdAt");
 
 -- CreateIndex
@@ -15196,6 +15284,33 @@ CREATE INDEX "BrandWatermarkTemplate_brand_enabled_idx" ON "BrandWatermarkTempla
 
 -- CreateIndex
 CREATE INDEX "BrandWatermarkTemplate_workspaceId_idx" ON "BrandWatermarkTemplate"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AplusSend_workspaceId_idx" ON "AplusSend"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "AplusSend_workspaceId_docId_createdAt_idx" ON "AplusSend"("workspaceId", "docId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "AplusSend_status_createdAt_idx" ON "AplusSend"("status", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AplusSend_workspaceId_requestKey_key" ON "AplusSend"("workspaceId", "requestKey");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AplusSend_workspaceId_openKey_key" ON "AplusSend"("workspaceId", "openKey");
+
+-- CreateIndex
+CREATE INDEX "AplusRead_workspaceId_idx" ON "AplusRead"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AplusRead_workspaceId_accountId_market_key" ON "AplusRead"("workspaceId", "accountId", "market");
+
+-- CreateIndex
+CREATE INDEX "LibraryRemoval_workspaceId_idx" ON "LibraryRemoval"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "LibraryRemoval_workspaceId_createdAt_idx" ON "LibraryRemoval"("workspaceId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "AssetLocaleOverlay_locale_idx" ON "AssetLocaleOverlay"("locale");

@@ -65,6 +65,7 @@ beforeAll(async () => {
     await product('p-m', { parentId: 'p-line', productType: 'OUTERWEAR', variantAttributes: { Size: 'M', Color: 'Nero' } })
     await product('p-gloves', { isParent: true, productType: 'GLOVES', name: 'Guanti Prova' })
     await product('p-gloves-l', { parentId: 'p-gloves', productType: 'GLOVES', variantAttributes: { Size: 'L' } })
+    await product('p-gloves-xl', { parentId: 'p-gloves', productType: 'GLOVES', variantAttributes: { Size: 'XL' } })
     await product('p-mug', { productType: 'MUG', name: 'Tazza Prova' })
     await db().bodySizeTable.create({ data: { level: 'TYPE', targetId: 'OUTERWEAR', measures: { measures: ['chest'], sizes: [{ name: 'M', chest: [97, 102] }] } } as never })
   })
@@ -95,12 +96,14 @@ describe('the page', () => {
     expect((await call('POST', '/automation/mode', { mode: 'DRAFT' })).body).toMatchObject({ state: { mode: 'DRAFT' } })
     const { body: { id } } = await call<{ id: string }>('PATCH', '/automation/rules/new:SIZE_CHECK', { isOn: true, scope: { types: ['OUTERWEAR'] } })
     const [a, b] = [await order(), await order({ paidAt: NOW })]
+    const two = await order({ items: { create: [{ sku: 'P-GLV-L', productId: 'p-gloves-l', quantity: 1, price: '9.00' }, { sku: 'P-GLV-XL', productId: 'p-gloves-xl', quantity: 1, price: '9.00' }] } })
     await inside(async () => { await planAutomatic(NOW); await runDue(NOW) })
     const view = await page()
     expect(view.rules[0]).toMatchObject({ id, covers: ['Outerwear'], products: 1, missing: 0 })
-    expect(view.counts).toEqual({ next: 2, drafts: 1, sent: 0, notSent: 0 })
+    expect(view.counts).toEqual({ next: 3, drafts: 2, sent: 0, notSent: 0 })
     const of = (orderId: string) => view.runs.next.find((r) => r.orderId === orderId)!
     expect(of(a)).toMatchObject({ state: 'DRAFT', words: 'Waits for you', tone: 'info', product: 'Giacca Prova · M', buyer: 'Ada Prova', marketplace: 'IT' })
+    expect(of(two)).toMatchObject({ product: 'Guanti Prova · L and XL' })
     expect(of(b)).toMatchObject({ state: 'PLANNED', words: 'Planned', at: at(0.25).toISOString() })
     // All switches are off here: the press is honest about it and nothing leaves.
     expect((await call('POST', `/automation/runs/${of(a).id}/send`)).body).toMatchObject({ status: 'DRY_RUN', threadId: of(a).threadId })
@@ -191,6 +194,8 @@ describe('preview and test run', () => {
     expect(view).toMatchObject({ text: 'Ada: Giacca Prova, nero, M. La M è per 97–102 cm di torace. Va bene?', textEn: 'Ada: M?', missing: [], order: { words: 'Ada Prova · Shopify IT · M' } })
     expect(view.checks.map((c) => [c.channel, c.ok])).toEqual([['AMAZON', true], ['EBAY', true], ['SHOPIFY', true], ['ETSY', false]])
     expect(view.checks[0].words).toMatch(/^OK · \d+ of 2,000 · it is a question · no links$/)
+    const two = await order({ items: { create: [{ sku: 'P-GLV-L', productId: 'p-gloves-l', quantity: 1, price: '9.00' }, { sku: 'P-GLV-XL', productId: 'p-gloves-xl', quantity: 1, price: '9.00' }] } })
+    expect((await call<PreviewView>('POST', '/automation/preview', { ruleId: 'new:SIZE_CHECK', orderId: two, language: 'it', text: 'Taglia {size}?' })).body).toMatchObject({ text: 'Taglia L e XL?', order: { words: 'Ada Prova · Shopify IT · L, XL' } })
     const none = (await call<PreviewView>('POST', '/automation/preview', { ruleId: 'new:SIZE_CHECK', level: 'LINE', targetId: 'p-gloves', language: 'de', text: 'Hallo {first name}, {size} www.example.test' })).body
     expect(none).toMatchObject({ order: null, text: 'Hallo Anna, L www.example.test' })
     expect(none.checks[0]).toMatchObject({ ok: false })
@@ -200,7 +205,8 @@ describe('preview and test run', () => {
     const run = async (body: unknown) => (await call<TestRunView>('POST', '/automation/rules/new:SIZE_CHECK/test', body)).body
     const view = await run({ scope: { types: ['OUTERWEAR'] } })
     expect(view).toMatchObject({ looked: 3, asked: 1, example: { buyer: 'Ada Prova', product: 'Giacca Prova · M', waitUntil: at(24).toISOString(), shipBy: at(26).toISOString() } })
-    expect(view.orders.map((o) => o.words)).toEqual(['Would be asked', expect.stringContaining('Amazon'), expect.stringContaining('Too late')])
+    expect(view.orders[0].words).toBe('Would be asked')
+    expect(view.orders.slice(1).map((o) => o.words.slice(0, 8)).sort()).toEqual(['Amazon s', 'Too late'])
     // One that was asked before is not asked again.
     await inside(async () => { await db().messageRuleRun.create({ data: { kind: 'SIZE_CHECK', orderId: view.orders[0].orderId, onceKey: 'x', state: 'SENT' } as never }) })
     expect((await run({ scope: { types: ['OUTERWEAR'] } })).orders.map((o) => o.words)).toContain('It had its question already.')

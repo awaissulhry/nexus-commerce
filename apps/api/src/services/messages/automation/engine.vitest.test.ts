@@ -146,7 +146,7 @@ describe('from the order to the draft', () => {
     await tick(NOW)
     await inside(async () => {
       await db().order.update({ where: { id: ids.cancelled }, data: { status: 'CANCELLED' } })
-      await db().warehouse.upsert({ where: { code: 'E-WH' }, update: {}, create: { id: 'e-wh', code: 'E-WH', name: 'Test', addressLine1: 'x', city: 'x', postalCode: '1', country: 'IT' } as never })
+      await db().warehouse.create({ data: { id: 'e-wh', code: 'E-WH', name: 'Test', addressLine1: 'x', city: 'x', postalCode: '1', country: 'IT' } as never })
       await db().shipment.create({ data: { orderId: ids.label, warehouseId: 'e-wh', carrierCode: 'SENDCLOUD', status: 'LABEL_PRINTED', labelUrl: 'https://label.example.test/1.pdf' } as never })
       await upsertIncoming({ channel: 'SHOPIFY', orderNumber: `TEST-${ids.wrote}`, threadKey: `mail:test:${ids.wrote}`, externalMessageId: 'x1', from: 'BUYER', route: 'EMAIL', body: 'Ciao, quando arriva?', at: at(0.1), buyerName: 'Ada Prova', replyTo: 'ada@example.test' })
       await releaseForBuyer(ids.released, USER)

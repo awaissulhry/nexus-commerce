@@ -7,6 +7,10 @@
  * agents that share this registry — meaningfully smarter.
  */
 
+import type { SaleLine } from '../../numbers/definition.js'
+import { readBook, tally, type Book } from '../../numbers/numbers.js'
+import { addDays, dayOf, rangeOfDays } from '../../numbers/period.js'
+import { readingContext } from '../../numbers/sales.js'
 import prisma from '../../../db.js'
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
@@ -15,26 +19,46 @@ import { logger } from '../../../utils/logger.js'
 import { AI_DRAFT_SURFACES, aiDraft } from './draft.tools.js'
 import { isLiveProduct, liveProduct, PRODUCT_NOT_FOUND } from './live-product.js'
 
-const DAY = 86_400_000
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** The last days with today, from the one book of sales (services/numbers). */
+async function salesOfLastDays(days: number): Promise<Book> {
+  const ctx = await readingContext()
+  const today = dayOf(new Date(), ctx.place.timeZone)
+  return readBook(rangeOfDays(addDays(today, 1 - days), today, ctx.place.timeZone), { channels: [], markets: [] }, { ctx, costs: false })
+}
+function salesFigures(book: Book, only: (line: SaleLine) => boolean = () => true) {
+  const lines = book.lines.filter(only)
+  const native = new Map<string, number>()
+  for (const l of lines) if (l.netCents !== null) native.set(l.currency, (native.get(l.currency) ?? 0) + l.netCents)
+  const orders = (of: SaleLine[]) => new Set(of.map((l) => l.orderId).filter(Boolean)).size + of.reduce((s, l) => s + l.orders, 0)
+  const [noPrice, noRate] = [orders(lines.filter((l) => l.apart === 'NO_PRICE')), [...new Set(lines.filter((l) => l.apart === 'NO_RATE').map((l) => l.currency))]]
+  return {
+    unitsSold: lines.reduce((s, l) => s + l.pieces, 0),
+    orderCount: orders(lines),
+    salesEur: round2(lines.reduce((s, l) => s + (l.netEur ?? 0), 0) / 100),
+    revenueByCurrency: Object.fromEntries([...native].map(([currency, cents]) => [currency, round2(cents / 100)])),
+    ...(noPrice || noRate.length ? { notInTheSum: { ordersWithoutPrice: noPrice, currenciesWithoutRate: noRate } } : {}),
+  }
+}
 
 const productAnalytics: AgentTool = {
   name: 'product-analytics',
   title: 'Product sales',
   input: z.object({ productId: z.string().min(1).describe('Nexus product id'), days: z.coerce.number().int().min(1).max(365).optional().describe('window in days (default 30)') }),
   requires: [F.analyticsView],
-  restrictedFields: { revenueByCurrency: FIELDS.financialsRevenueView },
+  restrictedFields: { revenueByCurrency: FIELDS.financialsRevenueView, salesEur: FIELDS.financialsRevenueView },
   category: 'insights',
   riskTier: 'low',
   readOnly: true,
   description:
-    'Units sold, revenue by currency, and order count for a product over a recent window (default 30 days). '
+    'Units sold, sales WITHOUT VAT (salesEur: everything in euro, the same sum as Insights; revenueByCurrency: each currency in '
+    + 'its own money) and order count for a product over the last days, today included (default 30). Cancelled orders are left out. '
     + 'A parent product counts the sales of its variations.',
   async handler(args) {
     const id = String(args.productId ?? '')
     if (!id) return { ok: false, error: 'productId is required' }
     const days = Math.min(Math.max(Number(args.days) || 30, 1), 365)
-    const since = new Date(Date.now() - days * DAY)
     const p = await prisma.product.findFirst({
       where: liveProduct(id),
       select: { sku: true, totalStock: true, isParent: true },
@@ -45,32 +69,16 @@ const productAnalytics: AgentTool = {
     const variations = p.isParent
       ? (await prisma.product.findMany({ where: { parentId: id }, select: { id: true } })).map((child) => child.id)
       : []
-    const items = await prisma.orderItem.findMany({
-      where: {
-        productId: { in: [id, ...variations] },
-        order: { purchaseDate: { gte: since }, cancelledAt: null },
-      },
-      select: { quantity: true, price: true, orderId: true, order: { select: { currencyCode: true } } },
-    })
-    const unitsSold = items.reduce((s, i) => s + i.quantity, 0)
-    // Never one sum across currencies: an Amazon SE sale is SEK, an IT sale EUR.
-    const revenueByCurrency: Record<string, number> = {}
-    for (const i of items) {
-      const c = i.order.currencyCode || 'EUR'
-      revenueByCurrency[c] = (revenueByCurrency[c] ?? 0) + Number(i.price) * i.quantity
-    }
-    for (const c of Object.keys(revenueByCurrency)) revenueByCurrency[c] = round2(revenueByCurrency[c])
-    const orderCount = new Set(items.map((i) => i.orderId)).size
+    const ids = new Set([id, ...variations])
+    const sold = salesFigures(await salesOfLastDays(days), (line) => !!line.productId && ids.has(line.productId))
     return {
       ok: true,
       data: {
         sku: p.sku,
         periodDays: days,
         ...(p.isParent ? { variationsCounted: variations.length } : {}),
-        unitsSold,
-        revenueByCurrency,
-        orderCount,
-        avgUnitsPerDay: round2(unitsSold / days),
+        ...sold,
+        avgUnitsPerDay: round2(sold.unitsSold / days),
         currentStock: p.totalStock,
       },
     }
@@ -162,42 +170,26 @@ const insightsMetric: AgentTool = {
   title: 'Sales metrics',
   input: z.object({ days: z.coerce.number().int().min(1).max(365).optional().describe('window in days (default 30)') }),
   requires: [F.insightsView],
-  restrictedFields: { revenueByCurrency: FIELDS.financialsRevenueView },
+  restrictedFields: { revenueByCurrency: FIELDS.financialsRevenueView, salesEur: FIELDS.financialsRevenueView },
   category: 'insights',
   riskTier: 'low',
   readOnly: true,
   description:
-    'Headline sales metrics over a window (default 30 days): orders, units, revenue by currency, top marketplaces.',
+    'Headline sales over the last days, today included (default 30): orders, units, sales WITHOUT VAT (salesEur: everything in '
+    + 'euro, the same sum as Insights; revenueByCurrency: each currency in its own money), top markets. Cancelled orders are left out. '
+    + 'notInTheSum names orders without a price yet and currencies without a stored rate.',
   async handler(args) {
     const days = Math.min(Math.max(Number(args.days) || 30, 1), 365)
-    const since = new Date(Date.now() - days * DAY)
-    const inWindow = { purchaseDate: { gte: since }, cancelledAt: null }
-    // Summed by the database, not row by row here: a year of orders is never loaded to add it up.
-    const [byCurrency, byMarketRows, units] = await Promise.all([
-      prisma.order.groupBy({ by: ['currencyCode'], where: inWindow, _sum: { totalPrice: true }, _count: { _all: true } }),
-      prisma.order.groupBy({ by: ['marketplace'], where: inWindow, _count: { _all: true } }),
-      prisma.orderItem.aggregate({ _sum: { quantity: true }, where: { order: inWindow } }),
-    ])
-    const revenueByCurrency: Record<string, number> = {}
-    let orderCount = 0
-    for (const row of byCurrency) {
-      const c = row.currencyCode || 'EUR'
-      revenueByCurrency[c] = (revenueByCurrency[c] ?? 0) + Number(row._sum.totalPrice ?? 0)
-      orderCount += row._count._all
-    }
-    for (const k of Object.keys(revenueByCurrency))
-      revenueByCurrency[k] = round2(revenueByCurrency[k])
-    const topMarketplaces = byMarketRows
-      .map((row) => ({ marketplace: row.marketplace ?? 'unknown', orderCount: row._count._all }))
+    const book = await salesOfLastDays(days)
+    const topMarketplaces = [...tally(book, (f) => (f.kind === 'SALE' ? f.market : null))]
+      .map(([marketplace, t]) => ({ marketplace, orderCount: t.orders }))
       .sort((a, b) => b.orderCount - a.orderCount)
       .slice(0, 6)
     return {
       ok: true,
       data: {
         periodDays: days,
-        orderCount,
-        unitsSold: units._sum.quantity ?? 0,
-        revenueByCurrency,
+        ...salesFigures(book),
         topMarketplaces,
       },
     }

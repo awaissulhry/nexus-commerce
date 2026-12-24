@@ -5,23 +5,23 @@
  * copy, paste, a saved answer — and asks the page only for what goes past this chat (done, the next chat, the order).
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
-import { AlarmClock, ArrowDown, ChevronDown, ClipboardPaste, ExternalLink, MessageSquare, Paperclip, RotateCw, Send, Sparkles, TriangleAlert } from 'lucide-react'
+import { AlarmClock, ArrowDown, ChevronDown, ClipboardPaste, ExternalLink, Languages, MessageSquare, Paperclip, RotateCw, Send, Sparkles, TriangleAlert } from 'lucide-react'
 import { ALL_PARTS, copiedWords, copyText, type CopyParts } from '@nexus/shared/copy-for-ai'
 import { ROUTE_RULES } from '@nexus/shared/message-check'
-import { STATUS_WORDS, type MessageFileView, type MessageView, type TemplateView, type ThreadDetail, type ThreadRow } from '@nexus/shared/messages'
+import { STATUS_WORDS, type MessageFileView, type MessageView, type PersonView, type TemplateView, type ThreadDetail, type ThreadRow } from '@nexus/shared/messages'
 import { Banner, EmptyState, Menu, useToast } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { Lightbox } from '@/design-system/patterns'
-import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { moreWords, paths, send } from '../_lib/api'
+import { fileUrl, moreWords, paths, send } from '../_lib/api'
 import { calledAs, calledFirst, chatNotice, leaving } from '../_lib/chatModel'
 import { copyWords } from '../_lib/clipboard'
 import { answerThere, checkLine, dropOldEnglish, goesTo, isEmpty, placePaste, putAt, refusedWords, secondsLeft, sendButton, templateBox, templatesFor, type Box } from '../_lib/composerModel'
 import { messagesHref } from '../_lib/messagesRoutes'
 import { headClock } from '../_lib/listModel'
-import { READY } from '../_lib/ready'
+import { readyWords } from '../_lib/draftModel'
+import { aiHeld } from '../_lib/ready'
 import { momentWords } from '../_lib/timeWords'
 import type { ChatBox, Sent } from '../_lib/useChatBox'
 import { useNow } from '../_lib/useNow'
@@ -36,6 +36,8 @@ import { snoozeItems, ThreadHead } from './ThreadHead'
 import s from './chats.module.css'
 
 const AIS = [{ name: 'ChatGPT', href: 'https://chatgpt.com/' }, { name: 'Claude', href: 'https://claude.ai/new' }, { name: 'Gemini', href: 'https://gemini.google.com/app' }]
+/** "340 KB", "2.1 MB". */
+const fileSize = (bytes: number): string => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`)
 const NO_RIGHT = 'You can read. Ask an owner for the right to send.'
 
 export interface ConversationHandle { write: () => void; copyChat: () => void; /** false = no message is on its way. */ undoSend: () => boolean; snooze: () => void }
@@ -51,6 +53,7 @@ export interface ConversationProps {
   now: Date
   redBeforeHours: number | null
   me: { id: string; name: string } | null
+  team: readonly PersonView[]
   canSend: boolean
   narrow: boolean
   orderOpen: boolean
@@ -79,7 +82,7 @@ function leavingMessage(detail: ThreadDetail, sent: Sent, text: Box): MessageVie
 }
 
 export function Conversation(props: ConversationProps) {
-  const { id, waiting, known, open, box, templates, now, redBeforeHours, me, canSend, narrow, orderOpen, address, presence, onBack, onShowOrder, onDone, onAssign, onSnooze, onSent, onTyping, onRestore, ref } = props
+  const { id, waiting, known, open, box, templates, now, redBeforeHours, me, team, canSend, narrow, orderOpen, address, presence, onBack, onShowOrder, onDone, onAssign, onSnooze, onSent, onTyping, onRestore, ref } = props
   const { detail } = open
   const { toast } = useToast()
   const router = useRouter()
@@ -162,12 +165,53 @@ export function Conversation(props: ConversationProps) {
   const picked = card ? step ?? firstStep(card) : null
   const pickedStep = card?.steps.find((one) => one.id === picked) ?? null
   const proactive = !messages.some((message) => message.side === 'buyer') && !thread?.hasEarlier
-  const line = composer ? checkLine(words, composer, proactive, READY.draftAi === null) : null
+  const draftHeld = aiHeld(composer, 'draft')
+  const translateHeld = aiHeld(composer, 'translate')
+  const line = composer ? checkLine(words, composer, proactive, draftHeld === null) : null
   const button = composer && line ? sendButton(composer, line, pickedStep, canSend) : null
   const held = canSend ? null : NO_RIGHT
   /** What a saved answer or the AI put in, per chat: the English beside it belongs to these words. */
   const filledIn = useRef(new Map<string, Box>())
+  /** The ready answers the size card put in last, per chat. */
+  const lastReady = useRef(new Map<string, Box[]>())
   const setBox = (next: Box, more?: Parameters<ChatBox['set']>[1]) => { if (more && id) filledIn.current.set(id, next); box.set(next, more); onTyping() }
+
+  // ── The ready answer of the picked step ──
+  // It changes with the step while the box holds nothing of the person's own, once per step: a box they empty stays empty.
+  const readyFor = useRef(new Map<string, string>())
+  const stepKey = `${card?.kind ?? ''}:${card?.wanted ?? ''}:${picked ?? ''}`
+  const boxOpen = !!state
+  const { suggest } = box
+  useEffect(() => {
+    if (!id || !detail || detail.thread.id !== id || !boxOpen || !canSend) return
+    if (readyFor.current.get(id) === stepKey) return
+    if (!card && !readyFor.current.has(id)) return
+    const asBox = (reply: { text: string; textEn: string }): Box => ({ text: reply.text, textEn: detail.composer.english ? '' : reply.textEn })
+    const old = lastReady.current.get(id) ?? []
+    const ready = card ? card.steps.flatMap((one) => (one.reply ? [asBox(one.reply)] : [])) : old
+    const next = pickedStep?.reply ? asBox(pickedStep.reply) : null
+    const put = readyWords(words, [...ready, ...old], next)
+    if (put) suggest(put, next && pickedStep ? `Ready answer: ${pickedStep.title}` : null)
+    else if (step && next && !isEmpty(words)) toast('Your own words stay in the box. Empty it to get the ready answer.', 'info')
+    readyFor.current.set(id, stepKey)
+    lastReady.current.set(id, ready)
+  }, [id, detail, boxOpen, canSend, stepKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Files ──
+  const fileInput = useRef<HTMLInputElement>(null)
+  const files = (composer?.draft && composer.draft.messageId === state?.draftId ? composer.draft.files : null) ?? []
+  const addFiles = (chosen: FileList | null) => {
+    const list = [...(chosen ?? [])]
+    if (fileInput.current) fileInput.current.value = ''
+    if (!list.length) return
+    void act(async () => {
+      for (const file of list) {
+        const answer = await box.attach(file)
+        if (answer.error) return { error: `${file.name}: ${answer.error}` }
+      }
+      return { error: null }
+    }, list.length === 1 ? `${list[0].name} goes with your answer.` : `${list.length} files go with your answer.`)
+  }
 
   const openChannel = () => { if (composer?.open) window.open(composer.open.url, '_blank', 'noopener,noreferrer') }
   const after = useCallback(async (answer: Awaited<ReturnType<ChatBox['submit']>>, text: Box) => {
@@ -262,8 +306,9 @@ export function Conversation(props: ConversationProps) {
     }
   }
   const askAi = (what: 'draft-ai' | 'translate') => act(async () => {
-    const answer = await send<{ textEn: string; text: string; used?: string[] }>('POST', paths.words(id ?? '', what), what === 'translate' ? { textEn: words.textEn } : {})
-    if (answer.data) setBox({ text: answer.data.text, textEn: answer.data.textEn }, { prepared: what === 'translate' ? `Claude put it in ${composer?.languageName}. Read it` : `Claude wrote this.${answer.data.used?.length ? ` It used: ${answer.data.used.join(', ')}` : ''}` })
+    const answer = await send<{ textEn: string; text: string; used?: string[]; by?: string }>('POST', paths.words(id ?? '', what), what === 'translate' ? { textEn: words.textEn } : {})
+    const by = answer.data?.by ?? 'The AI'
+    if (answer.data) setBox({ text: answer.data.text, textEn: composer?.english ? '' : answer.data.textEn }, { prepared: what === 'translate' ? `${by} put it in ${composer?.languageName}. Read it` : `${by} wrote this.${answer.data.used?.length ? ` It used: ${answer.data.used.join(', ')}` : ''}` })
     return answer
   }, null)
 
@@ -314,14 +359,20 @@ export function Conversation(props: ConversationProps) {
   const photos: MessageFileView[] = messages.flatMap((message) => message.files.filter((file) => file.href && file.mime?.startsWith('image/')))
   const fitting = thread && composer ? templatesFor(templates, thread.topic, thread.channel).filter((template) => template.topic && template.topic === thread.topic).slice(0, 3) : []
   const silent = !thread || thread.kind !== 'BUYER' || thread.deleted
-  const sizeCard = card && detail && <SizeCard card={card} buyer={buyer} picked={picked} onPick={setStep} stacked={narrow} wrongHeld={READY.sizeCard ?? held} onWrong={() => void act(() => send('POST', paths.words(id, 'size'), { kind: 'UNCLEAR' }), 'The card is gone. Nexus learns from it.')} />
+  const sizeCard = card && detail && (
+    <SizeCard
+      card={card} buyer={buyer} picked={picked} onPick={setStep} stacked={narrow} now={now} wrongHeld={held ?? (acting ? 'One moment…' : null)} keepHeld={held ?? (acting ? 'One moment…' : null)}
+      onWrong={() => void act(() => send('POST', paths.words(id, 'size'), { kind: 'UNCLEAR' }), 'The card is gone.')}
+      onKeep={(keep) => void act(() => send('POST', paths.words(id, 'keep-size'), { size: card.wanted, keep }), keep ? `1 × ${card.wanted} is kept for 24 hours. The shops show one less.` : `1 × ${card.wanted} is free again.`)}
+    />
+  )
   const all = thread && composer ? templatesFor(templates, thread.topic, thread.channel) : []
   const languages = (template: TemplateView) => { const count = Object.values(template.texts).filter((one) => one?.text).length; return `${count} ${count === 1 ? 'language' : 'languages'}` }
 
   return (
     <>
       <ThreadHead
-        known={known} thread={thread} open={composer?.open ?? null} now={now} redBeforeHours={redBeforeHours} me={me} held={held} narrow={narrow} onBack={onBack} onShowOrder={narrow || !orderOpen ? onShowOrder : null}
+        known={known} thread={thread} open={composer?.open ?? null} now={now} redBeforeHours={redBeforeHours} me={me} team={team} held={held} narrow={narrow} onBack={onBack} onShowOrder={narrow || !orderOpen ? onShowOrder : null}
         onAssign={onAssign} onSnooze={onSnooze} snoozeOpen={snoozeOpen} onSnoozeOpen={setSnoozeOpen} copyButton={copyButton}
       >
         {copyPanel}
@@ -373,11 +424,12 @@ export function Conversation(props: ConversationProps) {
         <ChatComposer
           ref={composerRef} label={`Answer to ${buyer}`} gets={`${calledFirst(buyer)} gets`} language={composer.languageName === 'Not known' ? 'their language' : composer.languageName} languageCode={composer.language} english={composer.english}
           box={words} onBox={(next, side) => setBox(side === 'local' ? dropOldEnglish(next, filledIn.current.get(id) ?? null) : next)} readOnly={!canSend} onSend={sendNow}
-          placeholder={{ en: READY.translate ? `Your words in English, for you and your team. ${READY.translate}` : 'Write in English. Nexus puts it in the buyer’s language.', local: composer.english ? 'Write your answer, or type / for a saved one.' : `Write or paste the ${composer.languageName} answer here. Type / for a saved one.` }}
+          placeholder={{ en: translateHeld ? 'Your words in English, for you and your team.' : `Write in English, then press “Put it in ${composer.languageName}”.`, local: composer.english ? 'Write your answer, or type / for a saved one.' : `Write or paste the ${composer.languageName} answer here. Type / for a saved one.` }}
           prepared={state?.saveProblem ?? (isEmpty(words) ? null : state?.prepared ?? (state?.draftId ? 'Draft kept' : null))} check={state?.problem ? { ...line, tone: 'bad', words: state.problem, short: state.problem } : line} presence={presence ? 'Somebody else writes an answer now' : null}
           suggest={(q) => templatesFor(templates, thread!.topic, thread!.channel, q).map((template) => ({ id: template.id, name: template.name, hint: `${template.shortcut ? `/${template.shortcut} · ` : ''}${template.texts[composer.language as keyof TemplateView['texts']]?.text ?? template.texts.en?.text ?? 'No text yet'}` }))}
           onSuggestion={(one, side, from, to) => { const template = templates.find((t) => t.id === one); if (template) fillWith(template, side, from, to) }}
           onPasteWhole={(raw) => takePaste(raw)}
+          files={files.map((file) => ({ id: file.id, name: file.name, size: file.bytes === null ? null : fileSize(file.bytes), href: file.href ? fileUrl(file.href) : null }))} filesHeld={acting ? 'One moment…' : null} onRemoveFile={(file) => void act(() => box.detach(file), null)}
           tools={(
             <>
               {narrow && copyButton}
@@ -388,9 +440,11 @@ export function Conversation(props: ConversationProps) {
                   { id: 'line', separator: true }, { id: 'page', label: 'All saved answers', onSelect: () => router.push(messagesHref('templates')) },
                 ]}
               />
-              <Button size="sm" heldReason={held ?? READY.draftAi ?? (acting ? 'One moment…' : null)} onClick={() => void askAi('draft-ai')}><Sparkles size={14} aria-hidden />Draft with Claude</Button>
+              <Button size="sm" heldReason={held ?? draftHeld ?? (acting ? 'One moment…' : null)} onClick={() => void askAi('draft-ai')}><Sparkles size={14} aria-hidden />Draft with Claude</Button>
+              {!composer.english && composer.languageName !== 'Not known' && <Button size="sm" heldReason={held ?? translateHeld ?? (!words.textEn.trim() ? 'Write the English text first, at the left.' : acting ? 'One moment…' : null)} onClick={() => void askAi('translate')}><Languages size={14} aria-hidden />Put it in {composer.languageName}</Button>}
               <Button size="sm" heldReason={held} onClick={() => void pasteAnswer()}><ClipboardPaste size={14} aria-hidden />Paste AI answer</Button>
-              {!composer.copyOnly && <Button size="sm" heldReason={composer.files.held ?? 'Files come with the next step.'}><Paperclip size={14} aria-hidden />File</Button>}
+              {!composer.copyOnly && <Button size="sm" heldReason={held ?? composer.files.held ?? (files.length >= composer.files.max ? `${composer.files.words}: take one off first.` : acting ? 'One moment…' : null)} onClick={() => fileInput.current?.click()}><Paperclip size={14} aria-hidden />File</Button>}
+              <input ref={fileInput} type="file" multiple hidden accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.txt" aria-label="Choose files" onChange={(event) => addFiles(event.target.files)} />
               {narrow && <Menu label={<><AlarmClock size={14} aria-hidden />Snooze</>} triggerProps={{ className: 'nds-btn sm' }} items={snoozeItems(now, detail.thread.snoozedUntil, held, onSnooze)} />}
               {narrow && composer.open && <Button size="sm" asChild><a href={composer.open.url} target="_blank" rel="noopener noreferrer">{composer.open.words}<ExternalLink size={13} aria-hidden /></a></Button>}
             </>
@@ -417,7 +471,7 @@ export function Conversation(props: ConversationProps) {
       )}
       {photos.length > 0 && (
         <Lightbox open={photo !== null} onClose={() => setPhoto(null)} index={Math.max(0, photos.findIndex((file) => file.id === photo))} onIndex={(i) => setPhoto(photos[i]?.id ?? null)}
-          items={photos.map((file) => ({ url: file.href!.startsWith('/api') ? `${getBackendUrl()}${file.href}` : file.href!, alt: file.name }))} external={composer?.open ? { label: composer.open.words, href: composer.open.url } : undefined} />
+          items={photos.map((file) => ({ url: fileUrl(file.href!), alt: file.name }))} external={composer?.open ? { label: composer.open.words, href: composer.open.url } : undefined} />
       )}
     </>
   )

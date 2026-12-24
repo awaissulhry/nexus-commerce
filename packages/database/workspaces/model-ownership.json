@@ -590,6 +590,9 @@
     "BodySizeTable",
     "VatRate",
     "InsightsNote",
-    "InsightsDayText"
+    "InsightsDayText",
+    "AplusSend",
+    "AplusRead",
+    "LibraryRemoval"
   ]
 }

@@ -30,6 +30,7 @@ import { CHANNEL_LABEL } from '../_lib/outboundWords'
 import { answerWords, readFailedTitle } from '../../_lib/readErrorWords'
 import { cancelReasons, liveParcels, orderMenu, orderTabs, startTab, waitItem, type OrderTabId } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
+import { useCancelInfo } from './useCancelInfo'
 import { ParcelsTab, PriceChangedModal, sendKeyed, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
 import { OverviewTab } from './OverviewTab'
 import { CustomsTab } from './CustomsTab'
@@ -136,6 +137,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const failed = !!current && !data && !current.retrying
 
   const channelName = data ? (CHANNEL_LABEL[data.channel] ?? data.channel) : undefined
+  const cancelTold = useCancelInfo(askCancel ? orderId : null, channelName ?? 'the channel')
   const run = useCallback(async (step: () => Promise<Flash | null>) => {
     setBusy(true)
     setMenuOpen(false)

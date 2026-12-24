@@ -2320,7 +2320,16 @@
   },
   "APlusContent": {
     "scalar": {},
-    "compound": {},
+    "compound": {
+      "aplus_amazon_document": [
+        "accountId",
+        "marketplace",
+        "amazonDocumentId"
+      ],
+      "aplus_source": [
+        "sourceKey"
+      ]
+    },
     "relations": [
       {
         "field": "master",
@@ -8057,6 +8066,33 @@
         "language"
       ]
     },
+    "relations": []
+  },
+  "AplusSend": {
+    "scalar": {},
+    "compound": {
+      "aplus_send_press": [
+        "requestKey"
+      ],
+      "aplus_send_open": [
+        "openKey"
+      ]
+    },
+    "relations": []
+  },
+  "AplusRead": {
+    "scalar": {},
+    "compound": {
+      "aplus_read_market": [
+        "accountId",
+        "market"
+      ]
+    },
+    "relations": []
+  },
+  "LibraryRemoval": {
+    "scalar": {},
+    "compound": {},
     "relations": []
   }
 }

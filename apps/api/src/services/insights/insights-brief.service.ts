@@ -10,7 +10,7 @@
  * Output shape is JSON so the UI can render distinct sections
  * (TL;DR, what went well, what's broken, top 3 actions, anomalies)
  * with consistent layout. The prompt asks for Italian output by
- * default since Xavia's primary operator reads in Italian; the
+ * default since the operator reads in Italian; the
  * route accepts ?language=en for English.
  *
  * The brief is NOT cached longer than 5 minutes since it's an
@@ -18,14 +18,18 @@
  * the purpose.
  */
 
-import { AnthropicProvider } from '../ai/providers/anthropic.provider.js'
-import { resolveModelForFeature } from '../ai/model-resolver.service.js'
+import prisma from '../../db.js'
+import { WorkspaceCache } from '../../lib/workspace-cache.js'
+import { checkBudget, estimateCallCostUSD } from '../ai/budget.service.js'
+import { getProviderForFeature, resolveModelForFeature } from '../ai/model-resolver.service.js'
+import { logUsage } from '../ai/usage-logger.service.js'
+import { euro, insightsBook } from './book.js'
+import { total } from '../numbers/numbers.js'
 import type { InsightsFilters } from './index.js'
 import { computeInsightsSummary } from './insights-summary.service.js'
 import { computeInsightsBreakdown } from './insights-breakdown.service.js'
 import { computeWhatChanged } from './insights-what-changed.service.js'
 import { computeAnomalies } from './insights-anomalies.service.js'
-import { computeAdvertisingReport } from './insights-advertising.service.js'
 
 export interface BriefAction {
   title: string
@@ -56,7 +60,8 @@ interface PromptContext {
   breakdown: Awaited<ReturnType<typeof computeInsightsBreakdown>>
   whatChanged: Awaited<ReturnType<typeof computeWhatChanged>>
   anomalies: Awaited<ReturnType<typeof computeAnomalies>>
-  advertising: Awaited<ReturnType<typeof computeAdvertisingReport>>
+  profit: { sales: number; refunds: number; fees: number; shipping: number; ads: number; productCost: number; notCountedNoCost: number; profit: number | null; marginPct: number | null }
+  business: string
 }
 
 function buildPrompt(
@@ -79,13 +84,8 @@ function buildPrompt(
     },
     revenueByChannel: ctx.breakdown.byChannel.slice(0, 5),
     revenueByMarket: ctx.breakdown.byMarket.slice(0, 8),
-    advertising: {
-      spend: ctx.advertising.totals.spend,
-      sales: ctx.advertising.totals.sales,
-      acos: ctx.advertising.totals.acos,
-      roas: ctx.advertising.totals.roas,
-      tacos: ctx.advertising.totals.tacos,
-    },
+    /** Everything without VAT, in euro; a size without a cost is in no profit. */
+    profit: ctx.profit,
     whatChanged: ctx.whatChanged.items.slice(0, 10),
     anomalies: ctx.anomalies.items.slice(0, 8).map((a) => ({
       date: a.date,
@@ -95,7 +95,7 @@ function buildPrompt(
     })),
   }
 
-  return `You are the analytics co-pilot for Xavia, an Italian motorcycle gear e-commerce business (primary market: Amazon IT). The operator is reviewing their performance for the window below.
+  return `You are the analytics co-pilot of ${ctx.business}, a business that sells on Amazon, eBay, Shopify and Etsy. The operator is reviewing their performance for the window below.
 
 ${langInstruction}
 
@@ -135,6 +135,8 @@ function extractJson(text: string): unknown {
   return JSON.parse(raw)
 }
 
+const briefs = new WorkspaceCache<string, ExecutiveBrief>(30)
+
 interface ClaudeBriefShape {
   tldr?: string
   sections?: Array<{ heading?: string; bullets?: string[] }>
@@ -148,39 +150,37 @@ export async function computeExecutiveBrief(
 ): Promise<ExecutiveBrief> {
   const language: 'it' | 'en' = options.language ?? 'it'
 
-  const [summary, breakdown, whatChanged, anomalies, advertising] =
+  const [summary, breakdown, whatChanged, anomalies, book] =
     await Promise.all([
       computeInsightsSummary(filters),
       computeInsightsBreakdown(filters),
       computeWhatChanged(filters),
       computeAnomalies(filters),
-      computeAdvertisingReport(filters),
+      insightsBook(filters, { costs: true }),
     ])
 
+  // One paid text for the same days and language in a day: until 24 December 2026 every opening and every new order paid for one.
+  const key = JSON.stringify([language, summary.window.from.slice(0, 10), new Date().toISOString().slice(0, 10), filters.channels, filters.markets, filters.brands])
+  const held = briefs.get(key)
+  if (held) return held
+
+  const t = total(book.current)
+  const settings = await prisma.accountSettings.findFirst({ select: { businessName: true } })
   const prompt = buildPrompt(
-    { summary, breakdown, whatChanged, anomalies, advertising },
+    {
+      summary, breakdown, whatChanged, anomalies, business: settings?.businessName?.trim() || 'an online shop',
+      profit: { sales: euro(t.sales), refunds: euro(t.refunds), fees: euro(t.fees.eur), shipping: euro(t.shipping.eur), ads: euro(t.ads.eur), productCost: euro(t.goods.eur), notCountedNoCost: euro(t.notCounted), profit: t.profit === null ? null : euro(t.profit), marginPct: t.margin },
+    },
     language,
   )
 
-  const provider = new AnthropicProvider()
-  if (!provider.isConfigured()) {
-    return {
-      language,
-      generatedAt: new Date().toISOString(),
-      window: summary.window,
-      tldr:
-        language === 'it'
-          ? 'Brief AI non disponibile — ANTHROPIC_API_KEY non configurata.'
-          : 'AI brief unavailable — ANTHROPIC_API_KEY is not configured.',
-      sections: [],
-      topActions: [],
-      watchlist: [],
-      modelUsed: 'unavailable',
-      costUsd: 0,
-    }
-  }
-
+  const unavailable = (why: string): ExecutiveBrief => ({ language, generatedAt: new Date().toISOString(), window: summary.window, tldr: why, sections: [], topActions: [], watchlist: [], modelUsed: 'unavailable', costUsd: 0 })
+  // The switch, the key, the budget and the use log, as every other AI text has them.
+  const provider = await getProviderForFeature('insights-brief')
+  if (!provider) return unavailable(language === 'it' ? "L'IA è spenta o non configurata." : 'The AI is switched off or not set up.')
   const model = await resolveModelForFeature('insights-brief', provider)
+  const budget = await checkBudget(estimateCallCostUSD({ prompt, maxOutputTokens: 2048, provider: provider.name, model }), { feature: 'insights-brief' })
+  if (!budget.allowed) return unavailable(language === 'it' ? "Il budget dell'IA è finito." : 'The AI budget is used up.')
   const result = await provider.generate({
     prompt,
     model,
@@ -188,6 +188,7 @@ export async function computeExecutiveBrief(
     maxOutputTokens: 2048,
     temperature: 0.5,
   })
+  logUsage({ provider: provider.name, model: result.usage.model, feature: 'insights-brief', inputTokens: result.usage.inputTokens, outputTokens: result.usage.outputTokens, costUSD: result.usage.costUSD, ok: true })
 
   let parsed: ClaudeBriefShape
   try {
@@ -196,7 +197,7 @@ export async function computeExecutiveBrief(
     parsed = { tldr: result.text, sections: [], topActions: [], watchlist: [] }
   }
 
-  return {
+  const brief: ExecutiveBrief = {
     language,
     generatedAt: new Date().toISOString(),
     window: summary.window,
@@ -209,4 +210,6 @@ export async function computeExecutiveBrief(
     modelUsed: result.usage.model,
     costUsd: result.usage.costUSD,
   }
+  briefs.set(key, brief)
+  return brief
 }

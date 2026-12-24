@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComposerDraft, SendRequest, ThreadDetail } from '@nexus/shared/messages'
 import { commandKeyFor } from '@/lib/command-key'
-import { paths, send, type Answer } from './api'
+import { paths, send, upload, type Answer } from './api'
 import { EMPTY_BOX, type Box } from './composerModel'
 import { adoptDraft, fromDraft, wordsOf, type BoxState } from './draftModel'
 
@@ -20,6 +20,11 @@ export interface ChatBox {
   set: (box: Box, more?: Partial<Pick<BoxState, 'prepared' | 'templateId'>>) => void
   /** Sends (or notes as copied) what stands in the box; the box is empty when the server took it. */
   submit: (extra: Pick<SendRequest, 'action' | 'copied'>, seenMessageId: string | null, words?: Box) => Promise<Answer<Sent>>
+  /** Ready words (a step of the size card) for a person to read: shown, not kept as a draft until somebody changes them. */
+  suggest: (box: Box, prepared: string | null) => void
+  /** Adds a file to the draft of this chat (the draft is made when there is none), or takes one off. */
+  attach: (file: File) => Promise<Answer<{ draftId: string }>>
+  detach: (fileId: string) => Promise<Answer<{ draftId: string | null }>>
   /** Undo gave the message back: it is the draft again. */
   restore: (id: string, box: Box, messageId: string) => void
   busy: boolean
@@ -110,6 +115,33 @@ export function useChatBox(id: string | null, detail: ThreadDetail | null, canSe
     write(which, { ...(live.current.get(which) ?? fromDraft(null, 'und')), box, draftId: messageId, updatedAt: null, saved: wordsOf(box), savedAt: Date.now(), problem: null })
   }, [write])
 
+  const suggest = useCallback((box: Box, prepared: string | null) => {
+    const state = id ? live.current.get(id) : null
+    // `saved` = these words: nothing is written to the server for a chat somebody only looks at.
+    if (id && state) write(id, { ...state, box, saved: wordsOf(box), prepared, templateId: null, problem: null })
+  }, [id, write])
+
+  const onDraft = useCallback((which: string, draftId: string | null) => {
+    const now = live.current.get(which)
+    if (now && now.draftId !== draftId) write(which, { ...now, draftId, updatedAt: null, savedAt: Date.now() })
+  }, [write])
+  const attach = useCallback<ChatBox['attach']>(async (file) => {
+    const which = id ?? ''
+    // The words first: file and words must stand on one draft.
+    const before = live.current.get(which)
+    if (before && !before.draftId && wordsOf(before.box) === before.saved && before.box.text.trim()) write(which, { ...before, saved: '' })
+    await save(which)
+    const answer = await upload<{ draftId: string }>(paths.addFile(which, live.current.get(which)?.draftId ?? null), file)
+    if (answer.data) onDraft(which, answer.data.draftId)
+    return answer
+  }, [id, save, write, onDraft])
+  const detach = useCallback<ChatBox['detach']>(async (fileId) => {
+    const which = id ?? ''
+    const answer = await send<{ draftId: string | null }>('DELETE', paths.file(fileId))
+    if (answer.data) onDraft(which, answer.data.draftId)
+    return answer
+  }, [id, onDraft])
+
   const state = id ? states.get(id) ?? null : null
-  return useMemo(() => ({ state, set, submit, restore, busy }), [state, set, submit, restore, busy])
+  return useMemo(() => ({ state, set, suggest, attach, detach, submit, restore, busy }), [state, set, suggest, attach, detach, submit, restore, busy])
 }

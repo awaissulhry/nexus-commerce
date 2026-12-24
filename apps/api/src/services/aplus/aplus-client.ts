@@ -102,6 +102,25 @@ export function describeAplusMessages(messages: readonly AplusMessage[]): string
   return [...new Set(messages.map(describeAmazonMessage).filter(Boolean))].join('; ')
 }
 
+/** One of Amazon's messages in its own words, with the place it names: the module (0-based) and the path in its payload. */
+export interface AplusPlacedMessage { words: string; module: number | null; field: string | null }
+
+/** Amazon's entries for a person who repairs the document: its own words, and where in the document they belong. */
+export function placeAplusMessages(messages: readonly AplusMessage[]): AplusPlacedMessage[] {
+  const seen = new Set<string>()
+  return messages.flatMap((entry) => {
+    const details = (entry.details ?? '').trim()
+    const at = /contentModuleList\[(\d+)\](?:\.([^.:\s]+))?(?:\.([^:\s]+))?:?\s*([\s\S]*)$/.exec(details)
+    const placed: AplusPlacedMessage = at
+      ? { words: trimStop(at[4]) || trimStop(entry.message || entry.code), module: Number(at[1]), field: at[3] ?? null }
+      : { words: describeAmazonMessage(entry) || entry.code, module: null, field: null }
+    const key = JSON.stringify(placed)
+    if (!placed.words || seen.has(key)) return []
+    seen.add(key)
+    return [placed]
+  })
+}
+
 function invalidSentence(amazon: AplusMessage[]): string {
   if (amazon.some((entry) => /shouldn'?t be using project type/i.test(`${entry.message} ${entry.details ?? ''}`))) return BRAND_REGISTRY
   const described = describeAplusMessages(amazon)

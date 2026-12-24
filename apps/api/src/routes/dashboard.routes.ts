@@ -32,6 +32,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { isCircuitChannel, readCircuitBreakers, requestCircuitReset } from '../services/runtime-status/circuit-breakers.service.js'
 import { listActiveConnections } from '../services/connection-resolver.service.js'
 // MCP full control P3 — the snapshot and market-health reads, and the Europe/Rome day they share with this file.
+import { overviewSales, salesSince } from '../services/dashboard/overview-sales.js'
 import { globalSnapshot, marketHealth } from '../services/dashboard/global-snapshot.service.js'
 import { OPERATOR_TIMEZONE, zonedStartOfDay, zonedStartOfYear } from '../services/dashboard/zoned-time.js'
 
@@ -354,7 +355,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       try {
         reply.header('Cache-Control', 'private, max-age=30')
-        return await globalSnapshot(request.query, fastify.log)
+        return await globalSnapshot(request.query)
       } catch (error: any) {
         fastify.log.error({ err: error }, '[dashboard/global-snapshot] failed')
         return reply.status(500).send({ error: error?.message ?? String(error) })
@@ -438,112 +439,13 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         customTo,
       )
 
-      // ── Period totals ─────────────────────────────────────────────
-      const [
-        currentOrders,
-        previousOrders,
-        currentItems,
-        previousItems,
-      ] = await Promise.all([
-        prisma.order.findMany({
-          // Bucket by purchaseDate (when the order was placed) not createdAt
-          // (when our DB ingested the row). Backfilled orders have createdAt=
-          // today but purchaseDate spanning the real 24-month history.
-          where: { purchaseDate: { gte: from, lte: to } },
-          select: {
-            id: true,
-            channel: true,
-            totalPrice: true,
-            currencyCode: true,
-            status: true,
-            purchaseDate: true,
-            amazonMetadata: true,
-            ebayMetadata: true,
-          },
-        }),
-        prisma.order.findMany({
-          where: { purchaseDate: { gte: prevFrom, lt: prevTo } },
-          select: { totalPrice: true, currencyCode: true },
-        }),
-        prisma.orderItem.findMany({
-          where: { order: { purchaseDate: { gte: from, lte: to } } },
-          select: { quantity: true, productId: true, sku: true, price: true },
-        }),
-        prisma.orderItem.findMany({
-          where: { order: { purchaseDate: { gte: prevFrom, lt: prevTo } } },
-          select: { quantity: true },
-        }),
-      ])
-
-      // DO.1 — multi-currency aware aggregation.
-      //
-      // Orders carry currencyCode (EUR, USD, GBP, …). Naively summing
-      // totalPrice across currencies produces a meaningless blended
-      // number; the previous code did exactly that and rendered the
-      // result with a hardcoded $ symbol. The Italian operator on
-      // mostly-EUR markets saw the wrong glyph on the wrong number.
-      //
-      // Now: bucket revenue by currency, pick a primary (highest-
-      // revenue currency in the current window — falls back to EUR
-      // when there are no orders), and report it alongside the full
-      // breakdown so the client can show a secondary "incl. $X USD"
-      // hint when multi-currency mixing is real.
-      type CurrencyTotals = { current: number; previous: number }
-      const byCurrency = new Map<string, CurrencyTotals>()
-      const slotFor = (code: string): CurrencyTotals => {
-        const ex = byCurrency.get(code)
-        if (ex) return ex
-        const fresh = { current: 0, previous: 0 }
-        byCurrency.set(code, fresh)
-        return fresh
-      }
-      for (const o of currentOrders) {
-        const code = (o.currencyCode ?? 'EUR') || 'EUR'
-        slotFor(code).current += Number((o.totalPrice as unknown as number) || 0)
-      }
-      for (const o of previousOrders) {
-        const code = (o.currencyCode ?? 'EUR') || 'EUR'
-        slotFor(code).previous += Number((o.totalPrice as unknown as number) || 0)
-      }
-
-      // Primary = currency with highest current-period revenue. With
-      // ties or no data, fall back to EUR — Xavia's home market.
-      let primaryCurrency = 'EUR'
-      let topRevenue = -1
-      for (const [code, totals] of byCurrency.entries()) {
-        if (totals.current > topRevenue) {
-          topRevenue = totals.current
-          primaryCurrency = code
-        }
-      }
-
-      const primaryTotals =
-        byCurrency.get(primaryCurrency) ?? { current: 0, previous: 0 }
-
-      const ordersInCurrency = (
-        rows: Array<{ currencyCode: string | null }>,
-        code: string,
-      ): number =>
-        rows.reduce(
-          (acc, r) => acc + ((r.currencyCode ?? 'EUR') === code ? 1 : 0),
-          0,
-        )
-
-      const sumQty = (rows: Array<{ quantity: number | null }>) =>
-        rows.reduce((acc, r) => acc + (r.quantity ?? 0), 0)
-
-      const revenue = {
-        current: primaryTotals.current,
-        previous: primaryTotals.previous,
-      }
-      const orderCounts = {
-        current: ordersInCurrency(currentOrders, primaryCurrency),
-        previous: ordersInCurrency(previousOrders, primaryCurrency),
-      }
-      const units = {
-        current: sumQty(currentItems),
-        previous: sumQty(previousItems),
-      }
+      // ── Period totals: the one sum of services/numbers, as Insights has it ──
+      const sales = await overviewSales({ from, to, prevFrom, prevTo })
+      const primaryCurrency = 'EUR'
+      const inEuro = (cents: number) => Math.round(cents) / 100
+      const revenue = { current: inEuro(sales.current.sales), previous: inEuro(sales.before.sales) }
+      const orderCounts = { current: sales.current.orders, previous: sales.before.orders }
+      const units = { current: sales.current.pieces, previous: sales.before.pieces }
       const aov = {
         current:
           orderCounts.current > 0 ? revenue.current / orderCounts.current : 0,
@@ -569,8 +471,6 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         lateShipmentsCount,
         returnsCurrentCount,
         returnsPreviousCount,
-        refundCurrentCents,
-        refundPreviousCents,
       ] = await Promise.all([
         prisma.order
           .count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } })
@@ -587,7 +487,6 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
           .count({
             where: {
               createdAt: { gte: from, lte: to },
-              order: { currencyCode: primaryCurrency },
             },
           })
           .catch(() => 0),
@@ -595,29 +494,8 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
           .count({
             where: {
               createdAt: { gte: prevFrom, lt: prevTo },
-              order: { currencyCode: primaryCurrency },
             },
           })
-          .catch(() => 0),
-        prisma.refund
-          .aggregate({
-            _sum: { amountCents: true },
-            where: {
-              createdAt: { gte: from, lte: to },
-              currencyCode: primaryCurrency,
-            },
-          })
-          .then((r) => Number(r._sum.amountCents ?? 0))
-          .catch(() => 0),
-        prisma.refund
-          .aggregate({
-            _sum: { amountCents: true },
-            where: {
-              createdAt: { gte: prevFrom, lt: prevTo },
-              currencyCode: primaryCurrency,
-            },
-          })
-          .then((r) => Number(r._sum.amountCents ?? 0))
           .catch(() => 0),
       ])
 
@@ -634,49 +512,11 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
           : 0
 
       // Refund value in primary-currency major units (€ not cents).
-      const refundValueCurrent = refundCurrentCents / 100
-      const refundValuePrevious = refundPreviousCents / 100
+      const refundValueCurrent = inEuro(sales.current.refunds)
+      const refundValuePrevious = inEuro(sales.before.refunds)
 
       // ── Per-channel breakdown ────────────────────────────────────
-      const channelMap = new Map<
-        string,
-        { revenue: number; orders: number; units: number }
-      >()
-      for (const o of currentOrders) {
-        const ch = String(o.channel)
-        const slot = channelMap.get(ch) ?? { revenue: 0, orders: 0, units: 0 }
-        slot.revenue += Number((o.totalPrice as unknown as number) || 0)
-        slot.orders += 1
-        channelMap.set(ch, slot)
-      }
-      // Distribute units back per channel by joining via OrderItem.
-      const itemsByOrder = new Map<string, number>()
-      for (const i of currentItems) {
-        // Items don't carry channel directly; we need order → channel.
-        // Build qty-by-orderId once and merge.
-      }
-      void itemsByOrder
-      // Cheaper: re-aggregate via raw SQL.
-      let unitsByChannel: Array<{ channel: string; total: bigint }> = []
-      try {
-        unitsByChannel = (await prisma.$queryRawUnsafe(
-          `SELECT o."channel"::text AS channel, COALESCE(SUM(oi."quantity"), 0)::bigint AS total
-           FROM "OrderItem" oi
-           JOIN "Order" o ON o.id = oi."orderId"
-           WHERE COALESCE(o."purchaseDate", o."createdAt") >= $1 AND COALESCE(o."purchaseDate", o."createdAt") <= $2
-           GROUP BY o."channel"`,
-          from,
-          to,
-        )) as Array<{ channel: string; total: bigint }>
-      } catch (err) {
-        request.log.warn({ err }, '[dashboard] units-by-channel raw query failed')
-      }
-      for (const row of unitsByChannel) {
-        const slot =
-          channelMap.get(row.channel) ?? { revenue: 0, orders: 0, units: 0 }
-        slot.units = Number(row.total)
-        channelMap.set(row.channel, slot)
-      }
+      const channelMap = sales.byChannel
 
       // Listings and sync status per channel.
       const listingsByChannel = await prisma.channelListing.groupBy({
@@ -866,35 +706,14 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       // 31 orders" — the listing count alone can't tell you whether
       // a market is producing revenue.
       //
-      // Orders are bucketed in JS off the in-memory currentOrders
+      // The sales side is the one sum of services/numbers
       // (already filtered to primary currency for the headline) so
       // we don't run a second SQL query just for this slice.
       const listingMatrix = await prisma.channelListing.groupBy({
         by: ['channel', 'marketplace'],
         _count: { _all: true },
       })
-      const orderMatrix = new Map<
-        string,
-        { orders: number; revenue: number }
-      >()
-      for (const o of currentOrders) {
-        const code = (o.currencyCode ?? 'EUR') || 'EUR'
-        if (code !== primaryCurrency) continue
-        const ch = String(o.channel)
-        // o.marketplace is a TEXT column on Order; stringify with a
-        // sentinel for null so the lookup key is stable.
-        const mp =
-          (o as unknown as { marketplace: string | null }).marketplace ??
-          '∅'
-        const key = `${ch}:${mp}`
-        const slot = orderMatrix.get(key) ?? { orders: 0, revenue: 0 }
-        slot.orders += 1
-        slot.revenue += Number((o.totalPrice as unknown as number) || 0)
-        orderMatrix.set(key, slot)
-      }
-      // Union of (channel, marketplace) keys from both sources so
-      // marketplaces with orders but no listings (and vice versa)
-      // both surface.
+      const orderMatrix = sales.byMarketplace
       const matrixKeys = new Set<string>()
       for (const r of listingMatrix)
         matrixKeys.add(`${r.channel}:${r.marketplace}`)
@@ -986,41 +805,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       ])
 
       // ── Top SKUs by revenue in this window ──────────────────────
-      let topProducts: Array<{
-        sku: string
-        revenue: number
-        units: number
-        productId: string | null
-      }> = []
-      try {
-        const rows = (await prisma.$queryRawUnsafe(
-          `SELECT oi."sku" AS sku,
-                  oi."productId" AS "productId",
-                  COALESCE(SUM(oi."quantity"), 0)::bigint AS units,
-                  COALESCE(SUM(oi."price" * oi."quantity"), 0)::float AS revenue
-           FROM "OrderItem" oi
-           JOIN "Order" o ON o.id = oi."orderId"
-           WHERE COALESCE(o."purchaseDate", o."createdAt") >= $1 AND COALESCE(o."purchaseDate", o."createdAt") <= $2
-           GROUP BY oi."sku", oi."productId"
-           ORDER BY revenue DESC
-           LIMIT 10`,
-          from,
-          to,
-        )) as Array<{
-          sku: string
-          productId: string | null
-          units: bigint
-          revenue: number
-        }>
-        topProducts = rows.map((r) => ({
-          sku: r.sku,
-          productId: r.productId,
-          units: Number(r.units),
-          revenue: Number(r.revenue),
-        }))
-      } catch (err) {
-        request.log.warn({ err }, '[dashboard] top SKUs raw query failed')
-      }
+      const topProducts = sales.topProducts
 
       // ── Sparkline (window-aware, gap-filled) ─────────────────────
       //
@@ -1054,106 +839,6 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         sparkBuckets = Math.max(1, Math.ceil(ms / (24 * 60 * 60 * 1000)))
       } else sparkBuckets = 30
       const sparkFrom = from
-      let sparkRows: Array<{ d: string; revenue: number; orders: bigint }> = []
-      let unitsRows: Array<{ d: string; units: bigint }> = []
-      try {
-        // Sparkline buckets by purchaseDate (when the order was placed)
-        // not createdAt (when our DB ingested it). COALESCE keeps legacy
-        // rows without purchaseDate working.
-        const groupExpr = sparkBucketIsHour
-          // DA-RT.4 — TZ-aware bucketing. Without AT TZ 'Europe/Rome' the
-          // group key is UTC, which buckets local-evening orders into the
-          // next day for CET/CEST. Matches the day boundaries
-          // sales-aggregate.service (DA-RT.2) + dashboard global-snapshot
-          // (GA-RT.1) use, so cross-page numbers agree.
-          ? `to_char(date_trunc('hour', COALESCE("purchaseDate", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'), 'YYYY-MM-DD"T"HH24')`
-          : `to_char(date_trunc('day',  COALESCE("purchaseDate", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'), 'YYYY-MM-DD')`
-        const orderGroupExpr = sparkBucketIsHour
-          // DA-RT.4 — TZ-aware bucketing (see comment on groupExpr above).
-          ? `to_char(date_trunc('hour', COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'), 'YYYY-MM-DD"T"HH24')`
-          : `to_char(date_trunc('day',  COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'), 'YYYY-MM-DD')`
-        ;[sparkRows, unitsRows] = (await Promise.all([
-          prisma.$queryRawUnsafe(
-            `SELECT ${groupExpr} AS d,
-                    COALESCE(SUM("totalPrice"), 0)::float AS revenue,
-                    COUNT(*)::bigint AS orders
-             FROM "Order"
-             WHERE COALESCE("purchaseDate", "createdAt") >= $1 AND COALESCE("purchaseDate", "createdAt") <= $2
-               AND COALESCE("currencyCode", 'EUR') = $3
-             GROUP BY 1
-             ORDER BY 1 ASC`,
-            sparkFrom,
-            to,
-            primaryCurrency,
-          ),
-          prisma.$queryRawUnsafe(
-            `SELECT ${orderGroupExpr} AS d,
-                    COALESCE(SUM(oi.quantity), 0)::bigint AS units
-             FROM "OrderItem" oi
-             JOIN "Order" o ON o.id = oi."orderId"
-             WHERE COALESCE(o."purchaseDate", o."createdAt") >= $1 AND COALESCE(o."purchaseDate", o."createdAt") <= $2
-               AND COALESCE(o."currencyCode", 'EUR') = $3
-             GROUP BY 1
-             ORDER BY 1 ASC`,
-            sparkFrom,
-            to,
-            primaryCurrency,
-          ),
-        ])) as [
-          Array<{ d: string; revenue: number; orders: bigint }>,
-          Array<{ d: string; units: bigint }>,
-        ]
-      } catch (err) {
-        request.log.warn({ err }, '[dashboard] sparkline raw query failed')
-      }
-      const sparkMap = new Map<string, { revenue: number; orders: number }>()
-      for (const r of sparkRows) {
-        sparkMap.set(r.d, { revenue: r.revenue, orders: Number(r.orders) })
-      }
-      const unitsMap = new Map<string, number>()
-      for (const r of unitsRows) {
-        unitsMap.set(r.d, Number(r.units))
-      }
-
-      // DO.26 — per-channel revenue per bucket. One additional grouped
-      // query rather than re-bucketing currentOrders in JS — SQL is
-      // strictly faster at this scale and we already have the right
-      // index on (createdAt, channel) implicit in postgres's btree.
-      const channelGroupExpr = sparkBucketIsHour
-        ? `to_char(date_trunc('hour', COALESCE("purchaseDate", "createdAt")), 'YYYY-MM-DD"T"HH24')`
-        : `to_char(date_trunc('day',  COALESCE("purchaseDate", "createdAt")), 'YYYY-MM-DD')`
-      let channelSparkRows: Array<{
-        d: string
-        channel: string
-        revenue: number
-      }> = []
-      try {
-        channelSparkRows = (await prisma.$queryRawUnsafe(
-          `SELECT ${channelGroupExpr} AS d,
-                  channel::text AS channel,
-                  COALESCE(SUM("totalPrice"), 0)::float AS revenue
-           FROM "Order"
-           WHERE COALESCE("purchaseDate", "createdAt") >= $1 AND COALESCE("purchaseDate", "createdAt") <= $2
-             AND COALESCE("currencyCode", 'EUR') = $3
-           GROUP BY 1, 2
-           ORDER BY 1 ASC`,
-          sparkFrom,
-          to,
-          primaryCurrency,
-        )) as Array<{ d: string; channel: string; revenue: number }>
-      } catch (err) {
-        request.log.warn(
-          { err },
-          '[dashboard] per-channel sparkline raw query failed',
-        )
-      }
-      const channelSparkMap = new Map<string, Map<string, number>>()
-      for (const r of channelSparkRows) {
-        const slot =
-          channelSparkMap.get(r.channel) ?? new Map<string, number>()
-        slot.set(r.d, r.revenue)
-        channelSparkMap.set(r.channel, slot)
-      }
       const sparkline: Array<{
         date: string
         revenue: number
@@ -1163,26 +848,14 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       const seriesOrders: number[] = []
       const seriesUnits: number[] = []
       const seriesAov: number[] = []
-      const channelKeys = Array.from(channelSparkMap.keys())
       for (let i = 0; i < sparkBuckets; i++) {
         const d = new Date(sparkFrom)
         if (sparkBucketIsHour) d.setHours(d.getHours() + i)
         else d.setDate(d.getDate() + i)
-        const key = sparkBucketIsHour
-          ? d.toISOString().slice(0, 13) // YYYY-MM-DDTHH
-          : d.toISOString().slice(0, 10)
-        const slot = sparkMap.get(key) ?? { revenue: 0, orders: 0 }
-        const units = unitsMap.get(key) ?? 0
-        // DO.26 — fold per-channel revenue into the same row so
-        // recharts can render multiple lines from one dataset.
-        const row: Record<string, number | string> = {
-          date: key,
-          revenue: slot.revenue,
-          orders: slot.orders,
-        }
-        for (const ch of channelKeys) {
-          row[`channel_${ch}`] = channelSparkMap.get(ch)?.get(key) ?? 0
-        }
+        const slot = sales.point(d, sparkBucketIsHour)
+        const units = slot.units
+        const row: Record<string, number | string> = { date: slot.key, revenue: slot.revenue, orders: slot.orders }
+        for (const ch of sales.channels) row[`channel_${ch}`] = slot.channels[ch]
         sparkline.push(
           row as { date: string; revenue: number; orders: number },
         )
@@ -1385,43 +1058,13 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
               break
           }
 
-          const goalCurrency = g.currency ?? primaryCurrency
+          const goalCurrency = primaryCurrency
           let current = 0
           try {
-            if (g.type === 'revenue' || g.type === 'aov') {
-              const rows = await prisma.order.findMany({
-                where: {
-                  createdAt: { gte: pFrom, lte: pTo },
-                  currencyCode: goalCurrency,
-                },
-                select: { totalPrice: true },
-              })
-              const sum = rows.reduce(
-                (s, r) => s + Number((r.totalPrice as unknown as number) || 0),
-                0,
-              )
-              if (g.type === 'revenue') current = sum
-              else current = rows.length > 0 ? sum / rows.length : 0
-            } else if (g.type === 'orders') {
-              current = await prisma.order.count({
-                where: {
-                  createdAt: { gte: pFrom, lte: pTo },
-                  currencyCode: goalCurrency,
-                },
-              })
-            } else if (g.type === 'units') {
-              const r = await prisma.$queryRawUnsafe<Array<{ u: bigint }>>(
-                `SELECT COALESCE(SUM(oi.quantity), 0)::bigint AS u
-                 FROM "OrderItem" oi
-                 JOIN "Order" o ON o.id = oi."orderId"
-                 WHERE COALESCE(o."purchaseDate", o."createdAt") >= $1 AND COALESCE(o."purchaseDate", o."createdAt") <= $2
-                   AND COALESCE(o."currencyCode", 'EUR') = $3`,
-                pFrom,
-                pTo,
-                goalCurrency,
-              )
-              current = Number(r[0]?.u ?? 0n)
-            } else if (g.type === 'newCustomers') {
+            if (g.type !== 'newCustomers') {
+              const since = await salesSince(pFrom)
+              current = g.type === 'revenue' ? since.revenue : g.type === 'orders' ? since.orders : g.type === 'units' ? since.units : since.orders ? since.revenue / since.orders : 0
+            } else {
               current = await prisma.customer.count({
                 where: { firstOrderAt: { gte: pFrom, lte: pTo } },
               })
@@ -1463,40 +1106,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       // EXTRACT(HOUR) is computed against the timestamptz at
       // Europe/Rome via AT TIME ZONE so 00:00 in the cell is
       // 00:00 local, not 00:00 UTC.
-      let heatmapRows: Array<{
-        dow: number
-        hour: number
-        revenue: number
-      }> = []
-      try {
-        heatmapRows = (await prisma.$queryRawUnsafe(
-          // Heatmap of orders by day-of-week × hour-of-day in operator TZ.
-          // Use purchaseDate (when buyer placed) not createdAt (ingest time).
-          `SELECT
-             ((EXTRACT(DOW FROM (COALESCE("purchaseDate", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'))::int + 6) % 7) AS dow,
-             EXTRACT(HOUR FROM (COALESCE("purchaseDate", "createdAt") AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome'))::int AS hour,
-             COALESCE(SUM("totalPrice"), 0)::float AS revenue
-           FROM "Order"
-           WHERE COALESCE("purchaseDate", "createdAt") >= $1 AND COALESCE("purchaseDate", "createdAt") <= $2
-             AND COALESCE("currencyCode", 'EUR') = $3
-           GROUP BY 1, 2`,
-          from,
-          to,
-          primaryCurrency,
-        )) as Array<{ dow: number; hour: number; revenue: number }>
-      } catch (err) {
-        request.log.warn({ err }, '[dashboard] heatmap raw query failed')
-      }
-      const heatmap: number[][] = Array.from({ length: 7 }, () =>
-        new Array<number>(24).fill(0),
-      )
-      for (const r of heatmapRows) {
-        const d = Number(r.dow)
-        const h = Number(r.hour)
-        if (d >= 0 && d < 7 && h >= 0 && h < 24) {
-          heatmap[d][h] = r.revenue
-        }
-      }
+      const heatmap = sales.heatmap
 
       mark('heatmap')
 
@@ -1590,78 +1200,16 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       // /reports/corrispettivi; the panel here only summarises so
       // the operator sees the headline tax owed without leaving the
       // Command Center.
-      const [marginRow, refundCountCurrent, taxRow] = await Promise.all([
-        prisma.$queryRawUnsafe(
-          `SELECT
-             COALESCE(SUM(oi."price" * oi."quantity"), 0)::float AS gross,
-             COALESCE(SUM(p."costPrice" * oi."quantity"), 0)::float AS cogs,
-             COUNT(*) FILTER (WHERE p."costPrice" IS NOT NULL)::bigint AS items_with_cost,
-             COUNT(*)::bigint AS items_total
-           FROM "OrderItem" oi
-           JOIN "Order" o ON o.id = oi."orderId"
-           LEFT JOIN "Product" p ON p.id = oi."productId"
-           WHERE COALESCE(o."purchaseDate", o."createdAt") >= $1 AND COALESCE(o."purchaseDate", o."createdAt") <= $2
-             AND COALESCE(o."currencyCode", 'EUR') = $3`,
-          from,
-          to,
-          primaryCurrency,
-        )
-          .then(
-            (r) =>
-              (r as Array<{
-                gross: number
-                cogs: number
-                items_with_cost: bigint
-                items_total: bigint
-              }>)[0] ?? { gross: 0, cogs: 0, items_with_cost: 0n, items_total: 0n },
-          )
-          .catch(() => ({
-            gross: 0,
-            cogs: 0,
-            items_with_cost: 0n,
-            items_total: 0n,
-          })),
-        prisma.refund
-          .count({
-            where: {
-              createdAt: { gte: from, lte: to },
-              currencyCode: primaryCurrency,
-            },
-          })
-          .catch(() => 0),
-        prisma.$queryRawUnsafe(
-          `SELECT COALESCE(SUM(oi."price" * oi."quantity" * oi."vatRate" / 100), 0)::float AS tax
-           FROM "OrderItem" oi
-           JOIN "Order" o ON o.id = oi."orderId"
-           WHERE COALESCE(o."purchaseDate", o."createdAt") >= $1 AND COALESCE(o."purchaseDate", o."createdAt") <= $2
-             AND COALESCE(o."currencyCode", 'EUR') = $3
-             AND oi."vatRate" IS NOT NULL`,
-          from,
-          to,
-          primaryCurrency,
-        )
-          .then((r) => (r as Array<{ tax: number }>)[0]?.tax ?? 0)
-          .catch(() => 0),
-      ])
-
-      const itemsWithCost = Number(marginRow.items_with_cost)
-      const itemsTotal = Number(marginRow.items_total)
+      const t = sales.current
       const financial = {
-        grossRevenue: marginRow.gross,
-        cogs: marginRow.cogs,
-        margin: marginRow.gross - marginRow.cogs,
-        marginPct:
-          marginRow.gross > 0
-            ? ((marginRow.gross - marginRow.cogs) / marginRow.gross) * 100
-            : 0,
-        // Cost coverage = % of order-items that have a costPrice on
-        // file. Renders as a "n% of items have cost data" caveat so
-        // the operator doesn't trust the margin number more than it
-        // deserves while costPrice rollout is in progress.
-        costCoveragePct:
-          itemsTotal > 0 ? (itemsWithCost / itemsTotal) * 100 : 0,
-        refundCount: refundCountCurrent,
-        taxCollected: taxRow,
+        grossRevenue: inEuro(t.sales),
+        cogs: inEuro(t.goods.eur),
+        margin: inEuro(t.sales - t.notCountedSales - t.goods.eur),
+        marginPct: t.sales - t.notCountedSales > 0 ? ((t.sales - t.notCountedSales - t.goods.eur) / (t.sales - t.notCountedSales)) * 100 : 0,
+        // Pieces whose cost is known; the margin counts only these.
+        costCoveragePct: sales.costKnownPct,
+        refundCount: t.refundedOrders,
+        taxCollected: inEuro(t.vat),
       }
 
       mark('totals+channel')
@@ -1682,7 +1230,6 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         customersNew,
         customersReturning,
         topCustomers,
-        countryRows,
       ] = await Promise.all([
         prisma.customer
           .count({
@@ -1718,23 +1265,6 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
             totalSpentCents: bigint
             lastOrderAt: Date | null
           }>),
-        prisma.$queryRawUnsafe(
-          `SELECT
-             COALESCE("shippingAddress"->>'country', 'Unknown') AS country,
-             COUNT(*)::bigint AS orders,
-             COALESCE(SUM("totalPrice"), 0)::float AS revenue
-           FROM "Order"
-           WHERE "createdAt" >= $1 AND "createdAt" <= $2
-             AND COALESCE("currencyCode", 'EUR') = $3
-           GROUP BY 1
-           ORDER BY orders DESC
-           LIMIT 8`,
-          from,
-          to,
-          primaryCurrency,
-        )
-          .then((r) => r as Array<{ country: string; orders: bigint; revenue: number }>)
-          .catch(() => [] as Array<{ country: string; orders: bigint; revenue: number }>),
       ])
 
       const customers = {
@@ -1748,7 +1278,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
           spentCents: Number(c.totalSpentCents),
           lastOrderAt: c.lastOrderAt ? c.lastOrderAt.toISOString() : null,
         })),
-        byCountry: countryRows.map((r) => ({
+        byCountry: sales.byCountry.map((r) => ({
           country: r.country,
           orders: Number(r.orders),
           revenue: r.revenue,
@@ -1848,13 +1378,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
           // Sorted desc by current-period revenue so the client can
           // render "incl. $X USD" lines in priority order without
           // re-sorting.
-          breakdown: Array.from(byCurrency.entries())
-            .map(([code, totals]) => ({
-              code,
-              current: totals.current,
-              previous: totals.previous,
-            }))
-            .sort((a, b) => b.current - a.current),
+          breakdown: [{ code: 'EUR', current: revenue.current, previous: revenue.previous }],
         },
         totals: {
           revenue: {

@@ -3,7 +3,7 @@
 /** The head of the open chat: who, where, which language, what time it is there, the clock; who answers, snooze, the channel's own page, and "Copy chat for AI". */
 import type { ReactNode } from 'react'
 import { AlarmClock, ChevronLeft, ExternalLink, PanelRightOpen, ShoppingBag } from 'lucide-react'
-import type { ComposerState, ThreadHead as Thread } from '@nexus/shared/messages'
+import type { ComposerState, PersonView, ThreadHead as Thread } from '@nexus/shared/messages'
 import { Listbox, Menu, type MenuItemDef } from '@/design-system/components'
 import { Button, Skeleton, ToolbarButton } from '@/design-system/primitives'
 import { languageLine } from '../_lib/chatModel'
@@ -22,6 +22,8 @@ export interface ThreadHeadProps {
   now: Date
   redBeforeHours: number | null
   me: { id: string; name: string } | null
+  /** The people of the business who may answer. */
+  team: readonly PersonView[]
   /** Why nothing can be changed here; null = it can. */
   held: string | null
   narrow: boolean
@@ -45,13 +47,15 @@ export function snoozeItems(now: Date, snoozedUntil: string | null, held: string
   ]
 }
 
-export function ThreadHead({ known, thread, open, now, redBeforeHours, me, held, narrow, onBack, onShowOrder, onAssign, onSnooze, snoozeOpen, onSnoozeOpen, copyButton, children }: ThreadHeadProps) {
+export function ThreadHead({ known, thread, open, now, redBeforeHours, me, team, held, narrow, onBack, onShowOrder, onAssign, onSnooze, snoozeOpen, onSnoozeOpen, copyButton, children }: ThreadHeadProps) {
   const who = thread ?? known
   const clock = thread ? headClock(thread, now, redBeforeHours) : null
   const assigned = thread?.assignedTo ?? null
   const people = [
     ...(me ? [{ value: me.id, label: 'For: you' }] : []),
-    ...(assigned && assigned.id !== me?.id ? [{ value: assigned.id, label: `For: ${assigned.name}` }] : []),
+    ...team.filter((person) => person.id !== me?.id).map((person) => ({ value: person.id, label: `For: ${person.name}` })),
+    // Somebody who left the team still stands on their old chats.
+    ...(assigned && assigned.id !== me?.id && !team.some((person) => person.id === assigned.id) ? [{ value: assigned.id, label: `For: ${assigned.name}` }] : []),
     { value: '', label: 'For: nobody' },
   ]
   return (

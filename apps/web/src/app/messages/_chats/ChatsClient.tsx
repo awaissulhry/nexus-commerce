@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { ChevronLeft } from 'lucide-react'
-import type { MessageSettingsView, TemplateView, ThreadChange, ThreadRow } from '@nexus/shared/messages'
+import type { MessageSettingsView, PersonView, TemplateView, ThreadChange, ThreadRow } from '@nexus/shared/messages'
 import { Modal, useNarrow, useToast } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -73,10 +73,12 @@ export function ChatsClient() {
   const { detail } = open
   const [templates, setTemplates] = useState<TemplateView[]>([])
   const [settings, setSettings] = useState<MessageSettingsView | null>(null)
+  const [team, setTeam] = useState<PersonView[]>([])
   useEffect(() => {
     if (!authed) return
     void get<{ templates: TemplateView[] }>(messagesPath('/templates')).then((answer) => { if (answer.data) setTemplates(answer.data.templates) })
     void get<{ settings: MessageSettingsView }>(messagesPath('/settings')).then((answer) => { if (answer.data) setSettings(answer.data.settings) })
+    void get<{ people: PersonView[] }>(messagesPath('/people')).then((answer) => { if (answer.data) setTeam(answer.data.people) })
   }, [authed])
   const redBeforeHours = settings?.redBeforeHours ?? null
   const { setCounts } = area
@@ -164,7 +166,7 @@ export function ChatsClient() {
   // ── Changes ──
   const [ticked, setTicked] = useState<string[]>([])
   const lastTick = useRef<string | null>(null)
-  const nameOf = useCallback((id: string) => (id === me?.id ? me.name : 'Somebody'), [me])
+  const nameOf = useCallback((id: string) => (id === me?.id ? me.name : team.find((person) => person.id === id)?.name ?? 'Somebody'), [me, team])
   const changed = useCallback((ids: readonly string[]) => { if (here.current.chat && ids.includes(here.current.chat)) void refreshChat() }, [refreshChat])
   const changes = useChanges({ threads, view: at.view, people: nameOf, onChanged: changed })
   const moveOn = useCallback((leaving: readonly string[]) => {
@@ -306,7 +308,7 @@ export function ChatsClient() {
           )}
           main={(
             <Conversation
-              ref={conversation} id={at.chat} waiting={threads.loading || !!at.order || rows.length > 0} known={known as ThreadRow | null} open={open} box={box} templates={templates} now={now} redBeforeHours={redBeforeHours} me={me} canSend={canSend} narrow={narrow} orderOpen={orderOpen}
+              ref={conversation} id={at.chat} waiting={threads.loading || !!at.order || rows.length > 0} known={known as ThreadRow | null} open={open} box={box} templates={templates} now={now} redBeforeHours={redBeforeHours} me={me} team={team} canSend={canSend} narrow={narrow} orderOpen={orderOpen}
               address={address} presence={writing?.chat === at.chat}
               onBack={() => back({ chat: null, step: 'list' })} onShowOrder={() => (narrow ? go({ step: 'order' }) : showOrder(true))}
               onDone={(how) => changeOpen({ change: how })} onAssign={(userId) => changeOpen({ change: 'assign', userId })} onSnooze={(until) => changeOpen({ change: 'snooze', until })}

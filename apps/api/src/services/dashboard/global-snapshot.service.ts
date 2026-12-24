@@ -9,8 +9,10 @@
  */
 
 import prisma from '../../db.js'
-import { logger } from '../../utils/logger.js'
-import { OPERATOR_TIMEZONE, zonedStartOfDay } from './zoned-time.js'
+import { readBook, tally, total } from '../numbers/numbers.js'
+import { addDays, dayOf, daysOf, periodOf, rangeOfDays, startOf } from '../numbers/period.js'
+import { readingContext } from '../numbers/sales.js'
+import { vatPercentOn } from '../numbers/vat.js'
 
 /** The query the route reads, as it arrives: every field optional and parsed here, as the route parsed it. */
 export interface GlobalSnapshotQuery {
@@ -18,64 +20,28 @@ export interface GlobalSnapshotQuery {
   period?: string
   /** One marketplace code (trimmed, upper-cased); empty or absent means every marketplace. */
   marketplace?: string
-  /** EUR (default: non-EUR sales stay apart as chips) or EUR_EQUIV (folded into the headline at the stored rate). */
+  /** Read no more: the sum is always in euro at the stored rate, as on every other page. */
   baseCurrency?: string
 }
 
 /**
- * Where the two best-effort steps (the sparkline estimate fold, the FX lookup) say they failed. The route passes its
- * own Fastify logger, as before; other callers get the redacting app logger.
+ * GS.1 — the Global Snapshot: sales, the last 7 days and the open orders per market. Sales come from the one book
+ * (services/numbers): without VAT, no cancelled orders, every currency in euro at the stored rate. An order without a price
+ * yet or without a rate stands apart (`pending`, `fx`), never in the sum. The estimate of the prices Amazon holds back is
+ * shown beside the sum, not added to it.
  */
-export interface SnapshotLog {
-  warn: (details: unknown, message: string) => void
-}
-
-const appLog: SnapshotLog = {
-  warn: (details, message) => logger.warn(message, details as Record<string, any>),
-}
-
-/**
- * GS.1 — the Global Snapshot: Sales (gross, Amazon's semantic: cancellations still count), the 7-day sparkline, sales
- * and open orders per marketplace, and the estimate for Amazon orders whose total Amazon withheld (€0 with units).
- */
-export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLog = appLog) {
-  const period = (query.period ?? 'today') as
-    | 'today' | 'yesterday' | '7d' | '30d' | '90d'
-  // SA.3 — optional marketplace scope. When set, every count +
-  // sparkline + byMarketplace row is filtered to this single
-  // marketplace. The byMarketplace array still returns to keep
-  // the response shape stable for the UI.
+export async function globalSnapshot(query: GlobalSnapshotQuery) {
+  const asked = query.period ?? 'today'
+  const period = (['today', 'yesterday', '7d', '30d', '90d'] as const).find((key) => key === asked) ?? 'today'
   const marketplaceFilter = (query.marketplace ?? '').trim().toUpperCase() || null
-  // DA-RT.8b — operator's currency basis choice. 'EUR' (default
-  // legacy behaviour: EUR-only headline + non-EUR as native chips)
-  // OR 'EUR_EQUIV' (DA-RT.8 conversion: non-EUR orders converted
-  // to EUR via the FxRate daily snapshot and folded into the
-  // single headline number). 'EUR' kept as default so legacy
-  // clients see no behaviour change until they opt in.
-  const baseCurrency = (query.baseCurrency ?? 'EUR').toUpperCase()
-  const convertNonEur = baseCurrency === 'EUR_EQUIV'
   const now = new Date()
-  const todayStart = zonedStartOfDay(now, OPERATOR_TIMEZONE)
-  let from: Date
-  let to: Date = now
-  switch (period) {
-    case 'yesterday':
-      from = new Date(todayStart.getTime() - 24 * 60 * 60 * 1000)
-      to = todayStart
-      break
-    case '7d':
-      from = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000)
-      break
-    case '30d':
-      from = new Date(todayStart.getTime() - 30 * 24 * 60 * 60 * 1000)
-      break
-    case '90d':
-      from = new Date(todayStart.getTime() - 90 * 24 * 60 * 60 * 1000)
-      break
-    case 'today':
-    default:
-      from = todayStart
-  }
+  const ctx = await readingContext()
+  const zone = ctx.place.timeZone
+  const range = periodOf({ key: period, compare: 'none' }, zone, now)
+  const { from } = range
+  const to = range.until ?? range.to
+  const today = dayOf(now, zone)
+  const todayStart = startOf(today, zone)
 
   // Region grouping mirrors Amazon Seller Central's home-page
   // table. The "marketplaces Xavia sells on" set lives in
@@ -88,220 +54,21 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
     JP: 'Asia',
   }
 
-  // ── Sales aggregation ────────────────────────────────────────
-  // MS.6 — Amazon Seller Central "Sales" semantic. Amazon's tile
-  // counts the original ordered amount regardless of subsequent
-  // cancellation/refund (refunds appear as their own line in
-  // financials, not as negative sales). This is intentionally
-  // different from the /orders page which excludes
-  // CANCELLED/REFUNDED/RETURNED (OX.17) — that page is the
-  // operator's "what's actionable" view. The snapshot is the
-  // "what would Amazon show me on its home page" view.
-  // SA.3 — optional marketplace scope merged into every WHERE.
-  const salesWhere = {
-    deletedAt: null,
-    purchaseDate: { gte: from, lt: to },
-    ...(marketplaceFilter ? { marketplace: marketplaceFilter } : {}),
-  }
-  const salesByMarketplace = await prisma.order.groupBy({
-    by: ['marketplace', 'currencyCode'],
-    where: salesWhere,
-    _sum: { totalPrice: true },
-    _count: { _all: true },
-  })
-
-  // Per-line units (each OrderItem.quantity summed per order's marketplace).
-  // SA.3: marketplace filter applied via dynamic WHERE fragment.
-  // MS.6: no status exclusion — Amazon "Sales" semantic.
-  const itemUnits = marketplaceFilter
-    ? await prisma.$queryRaw<Array<{ marketplace: string | null; units: bigint }>>`
-        SELECT o."marketplace", COALESCE(SUM(oi."quantity"), 0)::bigint AS units
-          FROM "Order" o
-          JOIN "OrderItem" oi ON oi."orderId" = o.id
-         WHERE o."deletedAt" IS NULL
-           AND o."purchaseDate" >= ${from}
-           AND o."purchaseDate" <  ${to}
-           AND o."marketplace" = ${marketplaceFilter}
-         GROUP BY o."marketplace"
-      `
-    : await prisma.$queryRaw<Array<{ marketplace: string | null; units: bigint }>>`
-        SELECT o."marketplace", COALESCE(SUM(oi."quantity"), 0)::bigint AS units
-          FROM "Order" o
-          JOIN "OrderItem" oi ON oi."orderId" = o.id
-         WHERE o."deletedAt" IS NULL
-           AND o."purchaseDate" >= ${from}
-           AND o."purchaseDate" <  ${to}
-         GROUP BY o."marketplace"
-      `
-  const unitsByMarketplace = new Map(
-    itemUnits.map((r) => [r.marketplace ?? 'UNKNOWN', Number(r.units)]),
-  )
-
-  // 7-day sparkline (always 7 days regardless of `period` so the
-  // tile chart is consistent) — daily totals in primary currency.
-  // SA.3: marketplace filter applied via dynamic WHERE fragment.
-  const sparkStart = new Date(todayStart.getTime() - 6 * 24 * 60 * 60 * 1000)
-  // MS.6: no status exclusion — Amazon "Sales" semantic.
-  const sparkRaw = marketplaceFilter
-    ? await prisma.$queryRaw<Array<{ day: Date; cents: bigint }>>`
-        SELECT date_trunc('day', o."purchaseDate" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome')::date AS day,
-               COALESCE(SUM(ROUND(o."totalPrice" * 100)), 0)::bigint AS cents
-          FROM "Order" o
-         WHERE o."deletedAt" IS NULL
-           AND o."purchaseDate" >= ${sparkStart}
-           AND o."currencyCode" = 'EUR'
-           AND o."marketplace" = ${marketplaceFilter}
-         GROUP BY day
-         ORDER BY day ASC
-      `
-    : await prisma.$queryRaw<Array<{ day: Date; cents: bigint }>>`
-        SELECT date_trunc('day', o."purchaseDate" AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome')::date AS day,
-               COALESCE(SUM(ROUND(o."totalPrice" * 100)), 0)::bigint AS cents
-          FROM "Order" o
-         WHERE o."deletedAt" IS NULL
-           AND o."purchaseDate" >= ${sparkStart}
-           AND o."currencyCode" = 'EUR'
-         GROUP BY day
-         ORDER BY day ASC
-      `
-  // GA-RT.1 — TZ-safe day-key helper. Both sparkMap (from
-  // sparkRaw) and the sparkline loop need to produce the SAME
-  // calendar-date string for the SAME Europe/Rome local day.
-  // Without it, `d.toISOString().slice(0,10)` of a local-midnight
-  // instant returns the UTC date — which is the PREVIOUS day
-  // during CEST (summer time). Result: every sparkline bucket
-  // shows the data of the NEXT day's orders, or zero. Same
-  // helper used in sparkEstimateMap below for the same reason.
-  const isoLocalDay = (d: Date): string =>
-    new Intl.DateTimeFormat('en-CA', {
-      timeZone: OPERATOR_TIMEZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(d)
-
-  const sparkMap = new Map(
-    // Postgres date_trunc(... AT TZ 'Europe/Rome')::date already
-    // produces the right calendar date as a UTC-midnight JS Date,
-    // so r.day.toISOString().slice(0,10) IS the local-tz date
-    // here (since UTC-midnight of date X is "X" in ISO no matter
-    // the zone). Kept identical for the existing rows.
-    sparkRaw.map((r) => [r.day.toISOString().slice(0, 10), Number(r.cents)]),
-  )
-
-  // GS-RT.8 — fold ChannelListing-based estimates into each
-  // sparkline day for €0+units orders. Without this the line
-  // chart silently undercounts on days that have stuck rows
-  // (Amazon-withheld OrderTotal). Same data source as the
-  // headline + per-marketplace estimate, just grouped by day.
-  // Once GS-RT.7 backfill repairs stuck rows their totalPrice
-  // > 0 → they drop from the €0 query → sparkline naturally
-  // shows the real revenue without estimate contamination.
-  //
-  // Window extended back 1 extra day (sparkStart - 1d) so the
-  // "vs same day last week" delta below can also fold its prev
-  // day's estimate — for "today" period prev = todayStart - 7d
-  // which sits 1 day before the sparkline's normal 6d window.
-  const sparkEstimateScanStart = new Date(sparkStart.getTime() - 24 * 60 * 60 * 1000)
-  const sparkEstimateMap = new Map<string, number>()
-  try {
-    const sparkZeroOrders = await prisma.order.findMany({
-      where: {
-        deletedAt: null,
-        channel: 'AMAZON',
-        totalPrice: 0,
-        currencyCode: 'EUR',
-        purchaseDate: { gte: sparkEstimateScanStart, lt: todayStart },
-        status: { notIn: ['CANCELLED'] as any },
-        items: { some: { quantity: { gt: 0 } } },
-        ...(marketplaceFilter ? { marketplace: marketplaceFilter } : {}),
-      },
-      select: {
-        purchaseDate: true,
-        marketplace: true,
-        items: { select: { quantity: true, productId: true } },
-      },
-      take: 500,
-    })
-    if (sparkZeroOrders.length > 0) {
-      // Resolve productId → ChannelListing.price map (per
-      // channel+marketplace) once for the whole sparkline batch
-      // to keep query count bounded.
-      const productIds = Array.from(
-        new Set(
-          sparkZeroOrders.flatMap((o) =>
-            o.items.map((i) => i.productId).filter((p): p is string => !!p),
-          ),
-        ),
-      )
-      const sparkListings = productIds.length > 0
-        ? await prisma.channelListing.findMany({
-            where: {
-              productId: { in: productIds },
-              channel: 'AMAZON',
-              marketplace: { in: ['IT', 'DE', 'FR', 'ES', 'UK', 'NL', 'PL', 'SE', 'BE', 'IE', 'TR', 'AE', 'SA', 'US', 'CA', 'JP'] },
-            },
-            select: { productId: true, marketplace: true, price: true, salePrice: true },
-          })
-        : []
-      const sparkProducts = productIds.length > 0
-        ? await prisma.product.findMany({
-            where: { id: { in: productIds } },
-            select: { id: true, basePrice: true },
-          })
-        : []
-      const sparkBaseByProduct = new Map(sparkProducts.map((p) => [p.id, Number(p.basePrice)]))
-      const sparkPriceByPair = new Map<string, number>()
-      for (const l of sparkListings) {
-        const eff = l.salePrice != null ? Number(l.salePrice) : l.price != null ? Number(l.price) : null
-        if (eff != null && eff > 0) {
-          sparkPriceByPair.set(`${l.productId}|${l.marketplace}`, eff)
-        }
-      }
-      for (const o of sparkZeroOrders) {
-        let cents = 0
-        for (const it of o.items) {
-          if (!it.productId) continue
-          const pairKey = `${it.productId}|${o.marketplace ?? 'DEFAULT'}`
-          const unit = sparkPriceByPair.get(pairKey) ?? sparkBaseByProduct.get(it.productId) ?? 0
-          cents += Math.round(unit * 100) * it.quantity
-        }
-        // Date key in Europe/Rome to match sparkRaw's TZ bucket.
-        const iso = new Intl.DateTimeFormat('en-CA', {
-          timeZone: OPERATOR_TIMEZONE,
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }).format(o.purchaseDate)
-        sparkEstimateMap.set(iso, (sparkEstimateMap.get(iso) ?? 0) + cents)
-      }
-    }
-  } catch (sparkErr) {
-    // Best-effort — sparkline base values still render. Log so
-    // operators can see if estimate folding is failing silently.
-    log.warn(
-      { err: sparkErr },
-      '[dashboard/global-snapshot] sparkline estimate fold failed (line chart will undercount stuck €0 days)',
-    )
-  }
-
-  const sparkline: Array<{ date: string; valueCents: number }> = []
-  for (let i = 6; i >= 0; i--) {
-    const d = new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000)
-    // GA-RT.1 — use the TZ-aware key. `d` is the UTC instant of
-    // local-midnight on day-N-ago in Europe/Rome. Under CEST that
-    // instant's UTC date is the PREVIOUS day, so the old
-    // `d.toISOString().slice(0,10)` returned the wrong calendar
-    // date and the resulting map lookup missed every bucket. The
-    // helper produces the local-tz calendar date that aligns
-    // with sparkMap + sparkEstimateMap keys.
-    const iso = isoLocalDay(d)
-    // GS-RT.8 — combine confirmed + estimated for each day.
-    sparkline.push({
-      date: iso,
-      valueCents: (sparkMap.get(iso) ?? 0) + (sparkEstimateMap.get(iso) ?? 0),
-    })
-  }
+  // ── Sales ─────────────────────────────────────────────────────
+  const filter = { channels: [], markets: marketplaceFilter ? [marketplaceFilter] : [] }
+  const week = rangeOfDays(addDays(today, -6), today, zone)
+  // Today and yesterday stand against the same day a week ago, up to the same time of the day.
+  const weekAgo = period === 'today' || period === 'yesterday'
+    ? { ...rangeOfDays(addDays(range.firstDay, -7), addDays(range.lastDay, -7), zone), to: new Date(to.getTime() - (from.getTime() - startOf(addDays(range.firstDay, -7), zone).getTime())) }
+    : null
+  const [book, weekBook, before] = await Promise.all([
+    readBook({ ...range, to }, filter, { ctx, costs: false, now }),
+    readBook(week, filter, { ctx, costs: false, now }),
+    weekAgo ? readBook(weekAgo, filter, { ctx, costs: false, now }) : null,
+  ])
+  const all = total(book)
+  const perDay = tally(weekBook, (f) => (f.kind === 'SALE' ? f.day : null))
+  const sparkline = daysOf(week.firstDay, week.lastDay).map((date) => ({ date, valueCents: perDay.get(date)?.sales ?? 0 }))
 
   // ── Open Orders aggregation ─────────────────────────────────
   // Cluster the same way the /orders status tabs do (OX.2):
@@ -360,186 +127,40 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
     openTotal += count
   }
 
-  // ── Sales rollup per marketplace (EUR-normalized for the
-  // tile total; per-row preserves native currency). ─────────
-  type SalesRow = {
+  // One row for each market and its money: pounds stay pounds, `eurEquivCents` is what the sum holds.
+  interface SalesRow {
     marketplace: string
     region: string
     currency: string
     valueCents: number
     units: number
     orderCount: number
-    // GS-RT.1 — per-marketplace pending estimate, attached
-    // after the pendingInWindow scan below. Lets the UI render
-    // FR (or any market with PENDING+€0 orders) with the same
-    // estimated total + `*` annotation the tile headline shows.
-    // Optional in the response so old clients still render.
     pendingEstimateCents?: number
     pendingCount?: number
-    // DA-RT.8b — populated only when baseCurrency=EUR_EQUIV AND
-    // the row's currency has a rate in the daily FX snapshot.
-    // The tile total now includes this; the row UI can show
-    // "€X.XX (£Y.YY)" without re-computing on the client.
     eurEquivCents?: number
   }
-  const salesRows: SalesRow[] = []
-  let salesTotalCents = 0
-  let salesUnitsTotal = 0
-  // MS.3 — non-EUR currency rollup. Snapshot headline stays
-  // EUR-only by default (mixing currencies in one figure is
-  // misleading), but we surface a sibling chip per additional
-  // currency so UK GBP / SE SEK / PL PLN / TR TRY orders don't
-  // silently disappear.
-  // DA-RT.8b — when baseCurrency=EUR_EQUIV, pre-fetch FX rates
-  // for the distinct non-EUR currencies + fold each currency's
-  // sum into salesTotalCents via the rate. Surfaces fxMissing
-  // count so the UI can warn when a currency has no rate yet.
-  const distinctNonEurCurrencies = Array.from(
-    new Set(
-      salesByMarketplace
-        .map((g) => g.currencyCode ?? 'EUR')
-        .filter((c) => c !== 'EUR'),
-    ),
-  )
-  let fxLookup: { rates: Map<string, number>; asOf: Date } | null = null
-  if (convertNonEur && distinctNonEurCurrencies.length > 0) {
-    try {
-      const { buildFxLookup } = await import(
-        '../revenue/compute.js'
-      )
-      fxLookup = await buildFxLookup(distinctNonEurCurrencies)
-    } catch (fxErr) {
-      log.warn(
-        { err: fxErr },
-        '[dashboard/global-snapshot] DA-RT.8b FX lookup failed; falling back to EUR-only headline',
-      )
-    }
+  const rowsByMarket = new Map<string, SalesRow & { ids: Set<string> }>()
+  for (const l of book.lines) {
+    const key = `${l.market}|${l.currency}`
+    let row = rowsByMarket.get(key)
+    if (!row) rowsByMarket.set(key, (row = { marketplace: l.market, region: REGION[l.market] ?? 'Other', currency: l.currency, valueCents: 0, units: 0, orderCount: 0, ids: new Set(), ...(l.currency !== 'EUR' && l.apart !== 'NO_RATE' ? { eurEquivCents: 0 } : {}) }))
+    row.valueCents += l.netCents ?? 0
+    if (row.eurEquivCents !== undefined) row.eurEquivCents += l.netEur ?? 0
+    row.units += l.pieces
+    if (l.orderId) row.ids.add(l.orderId); else row.orderCount += l.orders
   }
-  let fxMissingCount = 0
-  const fxMissingCurrencies = new Set<string>()
-  let fxConvertedCents = 0
-
+  const salesRows: SalesRow[] = [...rowsByMarket.values()].map(({ ids, ...row }) => ({ ...row, orderCount: row.orderCount + ids.size }))
   const additionalByCurrency = new Map<string, { valueCents: number; units: number; orderCount: number }>()
-  for (const g of salesByMarketplace) {
-    const mkt = g.marketplace ?? 'UNKNOWN'
-    const cents = Math.round(Number(g._sum?.totalPrice ?? 0) * 100)
-    const cur = g.currencyCode ?? 'EUR'
-    const units = unitsByMarketplace.get(mkt) ?? 0
-    // DA-RT.8b — surface per-row EUR-equivalent so the table can
-    // render a single number even for non-EUR markets. Optional;
-    // legacy clients ignore.
-    let rowEurEquivCents: number | undefined
-    if (convertNonEur && cur !== 'EUR') {
-      const rate = fxLookup?.rates.get(cur)
-      if (rate != null && rate > 0) {
-        rowEurEquivCents = Math.round(cents * rate)
-      }
-    }
-    salesRows.push({
-      marketplace: mkt,
-      region: REGION[mkt] ?? 'Other',
-      currency: cur,
-      valueCents: cents,
-      units,
-      orderCount: g._count?._all ?? 0,
-      ...(rowEurEquivCents != null ? { eurEquivCents: rowEurEquivCents } : {}),
-    })
-    salesUnitsTotal += units
-    if (cur === 'EUR') {
-      salesTotalCents += cents
-    } else if (convertNonEur && rowEurEquivCents != null) {
-      // DA-RT.8b — fold into headline as EUR-equivalent. Chip
-      // still rendered for transparency (native value visible).
-      salesTotalCents += rowEurEquivCents
-      fxConvertedCents += rowEurEquivCents
-      // Also keep in additionalByCurrency for the chip render
-      // — operator sees native + EUR-equivalent side by side.
-      const existing = additionalByCurrency.get(cur) ?? { valueCents: 0, units: 0, orderCount: 0 }
-      existing.valueCents += cents
-      existing.units += units
-      existing.orderCount += g._count?._all ?? 0
-      additionalByCurrency.set(cur, existing)
-    } else {
-      // Either convertNonEur was off OR the FX rate was missing.
-      // Surface as chip + flag missing-rate cases so UI can warn.
-      if (convertNonEur) {
-        fxMissingCount += g._count?._all ?? 0
-        fxMissingCurrencies.add(cur)
-      }
-      const existing = additionalByCurrency.get(cur) ?? { valueCents: 0, units: 0, orderCount: 0 }
-      existing.valueCents += cents
-      existing.units += units
-      existing.orderCount += g._count?._all ?? 0
-      additionalByCurrency.set(cur, existing)
-    }
+  for (const row of salesRows) {
+    if (row.currency === 'EUR') continue
+    const sum = additionalByCurrency.get(row.currency) ?? { valueCents: 0, units: 0, orderCount: 0 }
+    additionalByCurrency.set(row.currency, { valueCents: sum.valueCents + row.valueCents, units: sum.units + row.units, orderCount: sum.orderCount + row.orderCount })
   }
-  const additionalCurrencies = [...additionalByCurrency.entries()].map(
-    ([currency, v]) => ({ currency, ...v }),
-  )
+  const additionalCurrencies = [...additionalByCurrency.entries()].map(([currency, v]) => ({ currency, ...v }))
+  const comparePrevValueCents = before ? total(before).sales : null
+  const compareDeltaPct = comparePrevValueCents !== null && comparePrevValueCents > 0 ? ((all.sales - comparePrevValueCents) / comparePrevValueCents) * 100 : null
 
-  // GS.7 — same-day-last-week comparison for the Sales tile.
-  // Useful at-a-glance signal ("Today vs. same day last week").
-  // Only computed when `period` resolves to a single calendar
-  // day (today / yesterday) so the delta is meaningful.
-  let comparePrevValueCents: number | null = null
-  if (period === 'today' || period === 'yesterday') {
-    const shiftMs = 7 * 24 * 60 * 60 * 1000
-    const prevFrom = new Date(from.getTime() - shiftMs)
-    const prevTo = new Date(to.getTime() - shiftMs)
-    const prev = await prisma.order.aggregate({
-      where: {
-        deletedAt: null,
-        // MS.6 — gross sales semantic
-        purchaseDate: { gte: prevFrom, lt: prevTo },
-        currencyCode: 'EUR',
-        ...(marketplaceFilter ? { marketplace: marketplaceFilter } : {}),
-      },
-      _sum: { totalPrice: true },
-    })
-    comparePrevValueCents = Math.round(Number(prev._sum?.totalPrice ?? 0) * 100)
-
-    // GS-RT.8 — fold the prev-day estimate into comparePrev so
-    // the "vs same day last week" delta compares like-for-like
-    // bases. Without this, last week's confirmed-only number is
-    // compared against this week's confirmed+estimated number,
-    // biasing the delta toward "up" purely from when we
-    // estimate. We reuse the sparkEstimateMap (already covers
-    // sparkStart..todayStart which includes prev windows up to
-    // 7 days back) so no extra DB roundtrip. Falls back to 0
-    // when the previous window is older than 7 days (rare for
-    // today/yesterday periods).
-    if (sparkEstimateMap.size > 0) {
-      let prevEstCents = 0
-      for (const [iso, cents] of sparkEstimateMap.entries()) {
-        const isoMs = new Date(`${iso}T00:00:00Z`).getTime()
-        if (isoMs >= prevFrom.getTime() && isoMs < prevTo.getTime()) {
-          prevEstCents += cents
-        }
-      }
-      comparePrevValueCents += prevEstCents
-    }
-  }
-  const compareDeltaPct =
-    comparePrevValueCents != null && comparePrevValueCents > 0
-      ? ((salesTotalCents - comparePrevValueCents) / comparePrevValueCents) * 100
-      : null
-
-  // SA.1 — pending-order awareness. Even with SA.2's eager
-  // getOrder, Amazon occasionally withholds OrderTotal for
-  // truly-new PENDING orders. The Sales total exists from
-  // confirmed (non-PENDING+€0) rows; we surface the pending
-  // count so operators see why their tile total may lag Amazon
-  // Seller Central by a few orders for a few minutes.
-  //
-  // GS-RT.6 — broadened scope. The 2026-05-23 audit found 13
-  // SHIPPED+€0 orders (months old) where Amazon's getOrder ALSO
-  // withholds OrderTotal — see GS-RT.7 for the real-data fix via
-  // OrderItem.price summation. This estimate path is the UI
-  // safety net while those backfills run: surface ANY €0 order
-  // with units (not just PENDING) so the per-marketplace row +
-  // headline don't lie. Once GS-RT.7 backfill repairs the row's
-  // totalPrice, it drops out of this query naturally (no longer
-  // matches totalPrice=0).
+  // ── Orders Amazon holds the price of back: an estimate from our own prices, beside the sum ──
   const pendingInWindow = await prisma.order.findMany({
     where: {
       deletedAt: null,
@@ -557,6 +178,7 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
       id: true,
       purchaseDate: true,
       marketplace: true,
+      currencyCode: true,
       status: true,
       items: {
         select: {
@@ -583,7 +205,6 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
   // qty × price. Falls back to Product.basePrice when no
   // ChannelListing row exists for the marketplace.
   let pendingEstimateCents = 0
-  const pendingEstimateBreakdown: Array<{ orderId: string; cents: number }> = []
   // GS-RT.1 — per-marketplace rollups for the byMarketplace UI.
   // Populated alongside the global accumulator in the same loop
   // below; emitted on each salesRows entry so the table + the
@@ -629,8 +250,11 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
           const unit = priceByPair.get(pairKey) ?? basePriceByProduct.get(it.productId) ?? 0
           orderCents += Math.round(unit * 100) * it.quantity
         }
+        // Without VAT and in euro, as the sum beside it.
+        const day = dayOf(o.purchaseDate ?? now, zone)
+        const vat = vatPercentOn(ctx.rates, o.marketplace ?? ctx.home, null, day)
+        orderCents = Math.round(orderCents / (1 + (vat.percent ?? vat.usualPercent ?? 0) / 100) / (ctx.perEuro(o.currencyCode ?? 'EUR', day) ?? 1))
         pendingEstimateCents += orderCents
-        if (orderCents > 0) pendingEstimateBreakdown.push({ orderId: o.id, cents: orderCents })
         // GS-RT.1 — per-marketplace pending estimate. Previously
         // the estimate lived as a single global number that the
         // headline used + the table ignored, so the FR row (or
@@ -670,6 +294,7 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
   // SA.3 — distinct list of marketplaces with order activity in
   // the rolling 90 days, so the UI dropdown can show only what
   // the seller actually sells on (not the full 17-marketplace map).
+
   const ninetyDaysAgo = new Date(todayStart.getTime() - 90 * 24 * 60 * 60 * 1000)
   const activeMktRows = await prisma.order.findMany({
     where: {
@@ -686,55 +311,33 @@ export async function globalSnapshot(query: GlobalSnapshotQuery, log: SnapshotLo
     .sort()
 
   return {
-    period: {
-      key: period,
-      from: from.toISOString(),
-      to: to.toISOString(),
-      timezone: OPERATOR_TIMEZONE,
-    },
+    period: { key: period, from: from.toISOString(), to: to.toISOString(), timezone: zone },
     marketplace: marketplaceFilter,
     availableMarketplaces,
     sales: {
       total: {
-        valueCents: salesTotalCents,
+        valueCents: all.sales,
         currency: 'EUR',
-        units: salesUnitsTotal,
-        // GS.7 — vs. same day last week (only for single-day periods)
+        units: all.pieces,
         comparePrevValueCents,
         compareDeltaPct,
-        compareLabel: comparePrevValueCents != null ? 'vs. same day last week' : null,
-        // SA.1 — Amazon-withheld PENDING orders in the window
+        compareLabel: comparePrevValueCents !== null ? 'vs. same day last week' : null,
         pending: {
           count: pendingCount,
           oldestAt: oldestPendingAt,
-          // SR.1 — estimated value of those PENDING orders from
-          // ChannelListing price (falls back to Product.basePrice).
-          // Lets the UI render Amazon-style combined headline.
           estimateCents: pendingEstimateCents,
         },
-        // MS.3 — orders ingested in currencies other than EUR.
-        // Native amounts surface as chips beside the tile total
-        // for transparency. When DA-RT.8b convertNonEur is on,
-        // they're ALSO folded into the headline as EUR-equivalent
-        // (via fx.convertedCents) so the operator sees a single
-        // unified revenue number.
         additionalCurrencies,
-        // DA-RT.8b — currency-conversion telemetry. When
-        // baseCurrency=EUR_EQUIV, this carries the metadata UI
-        // needs to render "Total: €X.XX (incl. €Y.YY converted
-        // from N non-EUR markets · M orders awaiting FX rate)".
         fx: {
-          basis: baseCurrency,
-          convertedCents: convertNonEur ? fxConvertedCents : 0,
-          fxMissingCount: convertNonEur ? fxMissingCount : 0,
-          fxMissingCurrencies: convertNonEur
-            ? [...fxMissingCurrencies].sort()
-            : [],
-          rateAsOf: fxLookup?.asOf?.toISOString() ?? null,
+          basis: 'EUR_EQUIV',
+          convertedCents: salesRows.reduce((sum, row) => sum + (row.eurEquivCents ?? 0), 0),
+          fxMissingCount: all.apart.noRate.reduce((sum, x) => sum + x.orders, 0),
+          fxMissingCurrencies: all.apart.noRate.map((x) => x.currency).sort(),
+          rateAsOf: null,
         },
       },
       sparkline,
-      byMarketplace: salesRows.sort((a, b) => b.valueCents - a.valueCents),
+      byMarketplace: salesRows.sort((a, b) => (b.eurEquivCents ?? b.valueCents) - (a.eurEquivCents ?? a.valueCents)),
     },
     openOrders: {
       total: openTotal,

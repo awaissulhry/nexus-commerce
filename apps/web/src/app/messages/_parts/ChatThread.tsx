@@ -10,7 +10,7 @@ import { Bot, Check, CheckCheck, CircleHelp, Clock3, Copy, FileText, History, Im
 import type { MessageFileView, MessageView } from '@nexus/shared/messages'
 import { READ_BY_BUYER } from '@nexus/shared/messages'
 import { Button, Checkbox, Skeleton } from '@/design-system/primitives'
-import { getBackendUrl } from '@/lib/backend-url'
+import { fileUrl } from '../_lib/api'
 import { byDay } from '../_lib/chatModel'
 import { clockAt } from '../_lib/timeWords'
 import s from './chatThread.module.css'
@@ -41,7 +41,7 @@ function State({ message }: { message: MessageView }) {
 function Photo({ file, onOpen }: { file: MessageFileView; onOpen: (() => void) | null }) {
   const [failed, setFailed] = useState(false)
   if (!file.href || failed) return <span className={s.file} data-gone=""><ImageIcon size={14} aria-hidden />{file.name}<span className={s.fileNote}>{file.href ? 'cannot be shown here yet' : 'deleted by the channel'}</span></span>
-  const src = file.href.startsWith('/api') ? `${getBackendUrl()}${file.href}` : file.href
+  const src = fileUrl(file.href)
   const picture = <img className={s.photo} src={src} alt={file.name} loading="lazy" onError={() => setFailed(true)} />
   return <a className={s.photoLink} href={src} target="_blank" rel="noopener noreferrer" aria-label={`Open the photo ${file.name}`} onClick={(event) => { if (!onOpen || event.metaKey || event.ctrlKey) return; event.preventDefault(); onOpen() }}>{picture}</a>
 }
@@ -49,7 +49,7 @@ function File({ file, onPhoto }: { file: MessageFileView; onPhoto?: (file: Messa
   if (file.mime?.startsWith('image/')) return <Photo file={file} onOpen={onPhoto ? () => onPhoto(file) : null} />
   const name = <><FileText size={14} aria-hidden />{file.name}</>
   if (!file.href) return <span className={s.file} data-gone="">{name}<span className={s.fileNote}>deleted by the channel</span></span>
-  return <a className={s.file} href={file.href.startsWith('/api') ? `${getBackendUrl()}${file.href}` : file.href} target="_blank" rel="noopener noreferrer">{name}</a>
+  return <a className={s.file} href={fileUrl(file.href)} target="_blank" rel="noopener noreferrer">{name}</a>
 }
 
 export function ChatThread({ label, messages, now, ticked, onTick, onCopy, noteOf, onEarlier, loadingEarlier, onPhoto }: ChatThreadProps) {

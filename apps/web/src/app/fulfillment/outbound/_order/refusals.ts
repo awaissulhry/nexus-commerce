@@ -38,6 +38,13 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     // The buyer was asked, or somebody holds it: the server's sentence says why and until when.
     case 'ORDER_WAITS':
       return { tone: 'warning', title: 'The parcel waits', desc: body?.error || 'Release it first, or let the wait end by itself.', reload: true }
+    // A cancel asks eBay first; the server's sentence says what eBay did.
+    case 'EBAY_REFUSED':
+      return { tone: 'warning', title: 'The order is not cancelled', desc: body?.error || 'eBay did not take the cancel. Nothing was cancelled.' }
+    case 'EBAY_ASKED':
+      return { tone: 'info', title: 'eBay is still working on the cancel', desc: body?.error || 'Do not ship it. Look again later.' }
+    case 'EBAY_NOT_SURE':
+      return { tone: 'danger', title: 'Not sure whether eBay cancelled it', desc: body?.error || 'Look at the order on eBay before you do anything else.' }
     case 'LABEL_STATE_UNKNOWN':
       return { tone: 'danger', title: `${carrier} did not answer`, desc: 'The label may have been bought: check with the carrier before buying again.' }
     case 'VOID_IN_SELLER_CENTRAL':

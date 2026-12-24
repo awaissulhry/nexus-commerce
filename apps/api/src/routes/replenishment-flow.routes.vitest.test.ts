@@ -11,9 +11,7 @@ const day = (n: number) => new Date(NOW + n * 86_400_000)
 const s = vi.hoisted(() => ({
   counts: [] as unknown[],
   poWhere: [] as unknown[],
-  drafts: [] as unknown[],
-  sent: [] as unknown[],
-  inTransit: [] as unknown[],
+  orders: [] as unknown[],
   received: [] as unknown[],
   fail: false,
   levels: {} as Record<string, string>,
@@ -37,6 +35,9 @@ vi.mock('../services/replenishment-recommendation.service.js', () => ({
   heldDismissals: vi.fn(async (inputs: Array<{ productId: string }>) => new Map(inputs.slice(0, -3).map((i) => [i.productId, {}]))),
 }))
 
+// The orders and their groups are read and tested in services/buying (order-state, order-list): here only what the strip counts.
+vi.mock('../services/buying/order-list.js', () => ({ allOrders: vi.fn(async (_now: Date, where: unknown) => { if (s.fail) throw new Error('db down'); s.poWhere.push(where); return s.orders }) }))
+
 vi.mock('../db.js', () => ({
   default: {
     replenishmentRecommendation: {
@@ -49,15 +50,7 @@ vi.mock('../db.js', () => ({
         return Array.from({ length: n }, (_, i) => ({ productId: `p${i}` }))
       }),
     },
-    purchaseOrder: {
-      findMany: vi.fn(async ({ where }: { where: { status: { in: string[] } } }) => {
-        s.poWhere.push(where)
-        return where.status.in.includes('DRAFT') ? s.drafts : s.sent
-      }),
-    },
-    inboundShipment: {
-      findMany: vi.fn(async ({ where }: { where: { status?: string } }) => (where.status === 'IN_TRANSIT' ? s.inTransit : s.received)),
-    },
+    inboundShipment: { findMany: vi.fn(async ({ where }: { where: unknown }) => { s.poWhere.push(where); return s.received }) },
     workOrder: { count: vi.fn(async () => 2) },
   },
 }))
@@ -74,33 +67,31 @@ async function get() {
   return res
 }
 
-const po = (currencyCode: string, totalCents: number, expected: Date | null = null) =>
-  ({ status: 'X', currencyCode, totalCents, expectedDeliveryDate: expected })
+const order = (group: string, currencyCode: string, totalCents: number, more: { late?: number; mail?: string; arrives?: Date | null } = {}) =>
+  ({ po: { currencyCode, totalCents }, arrives: more.arrives ?? null, facts: { group, mail: { word: more.mail ?? 'ready' }, due: { date: null, lateDays: more.late ?? 0 } } })
 
 beforeEach(() => {
-  Object.assign(s, { counts: [], poWhere: [], drafts: [], sent: [], inTransit: [], received: [], fail: false, levels: {}, supplyOff: false, supplyFail: false, supplyAsked: [] })
+  Object.assign(s, { counts: [], poWhere: [], orders: [], received: [], fail: false, levels: {}, supplyOff: false, supplyFail: false, supplyAsked: [] })
 })
 
 describe('GET /api/fulfillment/replenishment/flow', () => {
   it('counts each step of the buying flow', async () => {
-    s.drafts = [po('EUR', 1_000_00), po('EUR', 824_000), po('USD', 50_000)]
-    s.sent = [po('EUR', 6_130_000, day(-2)), po('EUR', 0, day(5)), po('eur', 1)]
-    s.inTransit = [
-      { purchaseOrderId: 'p1', expectedAt: day(4) },
-      { purchaseOrderId: 'p1', expectedAt: day(2) },
-      { purchaseOrderId: 'p2', expectedAt: day(-3) },
+    s.orders = [
+      order('to-send', 'EUR', 1_000_00), order('to-send', 'EUR', 824_000, { mail: 'no_address' }), order('to-send', 'USD', 50_000, { mail: 'failed' }),
+      order('with-supplier', 'EUR', 6_130_000, { late: 2 }), order('with-supplier', 'EUR', 0, { mail: 'not_opened' }), order('with-supplier', 'eur', 1),
+      order('on-the-way', 'EUR', 5, { arrives: day(4) }), order('on-the-way', 'EUR', 5, { arrives: day(2) }), order('on-the-way', 'EUR', 5, { arrives: day(-3), late: 3 }),
     ]
-    s.received = [{ purchaseOrderId: 'p9' }, { purchaseOrderId: 'p8' }, { purchaseOrderId: 'p7' }]
+    s.received = [{ purchaseOrderId: 'p9', items: [{ quantityReceived: 4 }] }, { purchaseOrderId: 'p9', items: [{ quantityReceived: 6 }] }, { purchaseOrderId: 'p8', items: [] }]
     const res = await get()
     expect(res.statusCode).toBe(200)
     const body = res.json()
     expect(body.toDecide).toEqual({ count: 47, critical: 12, suppliers: 2 })
-    expect(body.drafts).toEqual({ count: 3, eurCents: 924_000, foreignCount: 1 })
-    expect(body.sent).toEqual({ count: 3, eurCents: 6_130_001, foreignCount: 0, late: 1 })
-    expect(body.onTheWay.count).toBe(2)
+    expect(body.drafts).toEqual({ count: 3, eurCents: 924_000, foreignCount: 1, notSent: 2 })
+    expect(body.sent).toEqual({ count: 3, eurCents: 6_130_001, foreignCount: 0, late: 1, notOpened: 1 })
+    expect(body.onTheWay).toMatchObject({ count: 3, late: 1 })
     // A long-overdue ETA is not "next": the earliest one from yesterday on.
     expect(body.onTheWay.nextExpectedAt).toBe(day(2).toISOString())
-    expect(body.received7d).toEqual({ count: 3 })
+    expect(body.received7d).toEqual({ count: 2, pieces: 10 })
     expect(body.workOrders).toEqual({ count: 2 })
     // 11 dismissed in the last 14 days, 8 still held.
     expect(body.dismissed14d).toEqual({ count: 8 })
@@ -129,15 +120,16 @@ describe('GET /api/fulfillment/replenishment/flow', () => {
     expect(s.counts).toHaveLength(3)
   })
 
-  it('reads live standard POs only; sent excludes a PO with a shipment on the way', async () => {
+  it('reads orders that are not in the bin, and deliveries of such orders', async () => {
     await get()
-    for (const where of s.poWhere) expect(where).toMatchObject({ deletedAt: null, poKind: 'STANDARD' })
-    expect(s.poWhere[1]).toMatchObject({ inboundShipments: { none: { status: 'IN_TRANSIT' } } })
+    expect(s.poWhere).toHaveLength(2)
+    expect(s.poWhere.find((w) => 'arrivedAt' in (w as object))).toMatchObject({ deletedAt: null, purchaseOrder: { deletedAt: null } })
+    expect(s.poWhere.find((w) => 'OR' in (w as object))).toMatchObject({ deletedAt: null })
   })
 
   it('no ETA on the way → next is null', async () => {
-    s.inTransit = [{ purchaseOrderId: 'p1', expectedAt: null }]
-    expect((await get()).json().onTheWay).toEqual({ count: 1, nextExpectedAt: null })
+    s.orders = [order('on-the-way', 'EUR', 1)]
+    expect((await get()).json().onTheWay).toEqual({ count: 1, late: 0, nextExpectedAt: null })
   })
 
   it('a failed read is a 500 with a code, never zeros', async () => {

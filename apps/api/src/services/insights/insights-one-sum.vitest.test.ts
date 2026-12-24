@@ -82,9 +82,10 @@ describe('tax', () => {
     await inShop(async () => {
       const all = await computeFiscalReport(october())
       expect(all.ossByCountry).toEqual([expect.objectContaining({ country: 'DE', orderCount: 1, taxableBase: 100, vatAmount: 19 })])
-      expect(all.ivaByRate.map((r) => [r.ratePct, r.taxableBase, r.vatAmount]).sort()).toEqual([[19, 100, 19], [20, 100, 20], [22, 400, 88]])
+      // Italy: sales 400.00 less refunds 150.00. The VAT goes back with the money.
+      expect(all.ivaByRate.map((r) => [r.ratePct, r.taxableBase, r.vatAmount]).sort()).toEqual([[19, 100, 19], [20, 100, 20], [22, 250, 55]])
       const ebay = await computeFiscalReport(october({ channels: 'EBAY' }))
-      expect(ebay.totals).toMatchObject({ grossRevenue: 122, vatCollected: 22, netRevenue: 100 })
+      expect(ebay.totals).toMatchObject({ grossRevenue: 122, vatCollected: 22, netRevenue: 100, refundsValue: 50 })
     })
   })
 })
