@@ -29,6 +29,7 @@ import {
 import { PackStepper } from '../_lib/PackStepper'
 import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
 import { PO_PAGE, poHref } from '../_orders/ordersParams'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import s from './suggestions.module.css'
 
 export interface BulkDraftModalProps {
@@ -129,7 +130,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
                       </Button>
                     )}
                   </div>
-                ) : <span key="next" className={s.groupMeta}>Work orders: Purchase orders › Work orders</span>,
+                ) : <Link key="next" href={`${SUPPLIERS_PAGE}?view=made`} className="nds-cell-title-link">Suppliers › Made in house</Link>,
               ],
             }
           })}

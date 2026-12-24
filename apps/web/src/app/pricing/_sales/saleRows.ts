@@ -65,3 +65,10 @@ export function endWords(r: SaleRow): string {
   if (r.kind === 'BUY_MORE') return `The offer ends on ${where} for good: eBay cannot start an ended offer again. You can make a new one.`
   return `${many(r.sizes, 'size')} go back to the price before the sale on ${where}. The sale ends on the channel too. We look there and tell you when every price is back.`
 }
+
+/** Twelve sizes with the same trouble are one line with twelve names. */
+export function sameWords(problems: SaleRow['problems']): Array<{ where: string; words: string; skus: string[] }> {
+  const groups = new Map<string, { where: string; words: string; skus: string[] }>()
+  for (const p of problems) { const key = `${p.where}|${p.words}`, g = groups.get(key); if (g) g.skus.push(p.sku); else groups.set(key, { where: p.where, words: p.words, skus: [p.sku] }) }
+  return [...groups.values()].sort((a, b) => b.skus.length - a.skus.length)
+}

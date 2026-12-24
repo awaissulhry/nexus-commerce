@@ -25,16 +25,19 @@ export function signInStateOf(value: unknown): SignInState | null {
 }
 
 /** The Connections page with the sign-in window of this account open. */
-export const repairHref = (accountId: string): string => `/settings/channels?reconnect=${encodeURIComponent(accountId)}`
-export const CONNECTIONS_HREF = '/settings/channels'
+export const repairHref = (accountId: string): string => `/channels?reconnect=${encodeURIComponent(accountId)}`
+export const CONNECTIONS_HREF = '/channels'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const ZONE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
+/** The moment as the clock in the shop shows it, wherever the browser stands. */
+const shopClock = (at: Date): Date => { const p = Object.fromEntries(ZONE.formatToParts(at).map((x) => [x.type, Number(x.value)])); return new Date(p.year, p.month - 1, p.day, p.hour, p.minute) }
 const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 
-/** "today at 08:20", "yesterday at 08:20", "on 1 Dec at 08:20" (the year when it is another one). Local time. */
-export function endedWhen(iso: string, now: Date): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
+/** "today at 08:20", "yesterday at 08:20", "on 1 Dec at 08:20" (the year when it is another one). The shop's clock, as on Channels: the bar and the page name one time. */
+export function endedWhen(iso: string, at: Date): string {
+  if (Number.isNaN(Date.parse(iso))) return ''
+  const d = shopClock(new Date(iso)), now = shopClock(at)
   const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   const days = Math.round((dayStart(now) - dayStart(d)) / 86_400_000)
   if (days <= 0) return `today at ${time}`
@@ -72,5 +75,5 @@ export function signInWords(state: SignInState | null, now: Date): SignInWords |
   if (!state.canRepair) {
     return { title, effect, who: state.whoCan.length ? `${orList(state.whoCan)} can sign in again.` : 'An owner of this business can sign in again.', action: null }
   }
-  return { title, effect, who: null, action: mine.length === 1 ? { label: 'Sign in again', href: repairHref(mine[0].accountId) } : { label: 'Open Connections', href: CONNECTIONS_HREF } }
+  return { title, effect, who: null, action: mine.length === 1 ? { label: 'Sign in again', href: repairHref(mine[0].accountId) } : { label: 'Open Channels', href: CONNECTIONS_HREF } }
 }

@@ -329,7 +329,7 @@ function checkedWords(checked: ReadinessFamiliesPage['checked'] | undefined, now
 function ebayTools(lock: ReadinessLock): Array<{ id: string; label: string; href: string }> {
   const inBusiness = (href: string) => workspaceHref(browserWorkspaceId(), href)
   return [
-    { id: 'markdowns', label: 'Markdowns', href: inBusiness('/listings/ebay/markdowns') },
+    { id: 'markdowns', label: 'Sales and offers', href: inBusiness('/pricing/sales') },
     { id: 'campaigns', label: 'Promoted campaigns', href: inBusiness('/listings/ebay/campaigns') },
     { id: 'gaps', label: 'Gap analysis', href: inBusiness(`/listings/ebay/gaps${lock.marketplace ? `?marketplace=${lock.marketplace}` : ''}`) },
   ]

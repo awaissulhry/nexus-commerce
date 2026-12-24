@@ -6,7 +6,7 @@ import { Banner, Drawer, KeyValue, Thumbnail } from '@/design-system/components'
 import { Button, Pill } from '@/design-system/primitives'
 import type { SaleRow, SaleVerb } from '../_lib/answers'
 import { many, pct } from '../_lib/words'
-import { dayLines, howWords, kindWords, stateLines, TONE, verbWords } from './saleRows'
+import { dayLines, howWords, kindWords, sameWords, stateLines, TONE, verbWords } from './saleRows'
 import s from './sales.module.css'
 
 const ETSY = 'https://www.etsy.com/your/shops/me/sales-discounts'
@@ -31,7 +31,7 @@ export function SaleDetail({ row, touch, held, onRun, onClose }: { row: SaleRow;
           ...(row.stock ? [{ label: 'Stock', value: `${row.stock.here} here, about ${row.stock.needed} needed until its last day` }] : []),
         ]} />
         {row.overlaps.length > 0 && <Banner tone="warning" title="On the same prices and days">{row.overlaps.join(', ')}</Banner>}
-        {row.problems.length > 0 && <Banner tone="danger" title={many(row.problems.length, 'price needs you', 'prices need you')}><ul className={s.steps}>{row.problems.slice(0, 12).map((p, i) => <li key={i}><b>{p.sku}</b>, {p.where}: {p.words}</li>)}</ul>{row.problems.length > 12 && `And ${row.problems.length - 12} more.`}</Banner>}
+        {row.problems.length > 0 && <Banner tone="danger" title={many(row.problems.length, 'price needs you', 'prices need you')}><ul className={s.steps}>{sameWords(row.problems).map((g) => <li key={`${g.where}|${g.words}`}><b>{g.where}</b>: {g.words} <small>{g.skus.join(', ')}</small></li>)}</ul></Banner>}
         <ul className={s.detailProducts} aria-label="Products">
           {row.products.map((p) => <li key={p.key}><Thumbnail src={p.photo} alt="" /><span className={s.stack}><span>{p.name}</span><small>{p.colour}</small></span></li>)}
           {row.productCount > row.products.length && <li>And {row.productCount - row.products.length} more</li>}

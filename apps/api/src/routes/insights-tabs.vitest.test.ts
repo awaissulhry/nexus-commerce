@@ -114,7 +114,9 @@ describe('Tax', () => {
     // The UK is not ours to pay: Amazon does it.
     expect(t.totals).toMatchObject({ sales: 60000, vatToPay: 7400 })
     expect(t.rows[2].vatOwn).toEqual({ currency: 'GBP', cents: 1600 })
-    expect(t.fix.map((f: any) => f.kind)).toEqual(['NO_PRICE', 'NO_FX', 'SENT_FROM'])
+    // The eBay order with 2 pieces stood too high on the pages of Nexus: that comes first.
+    expect(t.fix.map((f: any) => f.kind)).toEqual(['WRONG_PAPERS', 'NO_PRICE', 'NO_FX', 'SENT_FROM'])
+    expect(t.fix[0]).toMatchObject({ title: '1 eBay order showed too much' })
     expect(t.period).toMatchObject({ over: true, dueDay: null })
   })
   it('🔴 a rate that a person sets counts from its day, shows the other one, and moves no price', async () => {
@@ -146,7 +148,7 @@ describe('the ZIP for the accountant', () => {
     const before = await inShop(() => database.client.fiscalInvoice.count())
     const { status, type, zip } = await zipOf(`/tax/export/zip?${OCTOBER}`)
     expect([status, type]).toEqual([200, 'application/zip'])
-    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'read-me.txt', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
+    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-with-a-wrong-sum.csv', 'read-me.txt', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
     const words = await zip.file('read-me.txt')!.async('string')
     expect(words).toContain('- 1 order without a price.')
     expect(words).toContain('Nexus sends nothing to the tax office.')
@@ -165,8 +167,8 @@ describe('the ZIP for the accountant', () => {
       // The country of a day sum is the market, so the return for the EU is not ready either.
       expect(t.papers.find((p: any) => p.file === 'oss')).toMatchObject({ what: '1 country', state: '1 order to check', ready: false })
       expect(t.papers.find((p: any) => p.file === 'orders')).toMatchObject({ what: '0 orders', state: '4 only as day sums', ready: false })
-      expect(t.fix.map((f: any) => [f.kind, f.orders, f.list.length])).toEqual([['NO_COUNTRY', 1, 0], ['DAY_SUMS', 4, 0]])
-      expect(t.fix[0].detail).toBe('€122.00. The day sums of the channel do not say where the buyer is.')
+      expect(t.fix.map((f: any) => [f.kind, f.orders, f.list.length])).toEqual([['WRONG_PAPERS', 1, 0], ['NO_COUNTRY', 1, 0], ['DAY_SUMS', 4, 0]])
+      expect(t.fix[1].detail).toBe('€122.00. The day sums of the channel do not say where the buyer is.')
       const { zip } = await zipOf(`/tax/export/zip?${SEPTEMBER}`)
       expect(await zip.file('read-me.txt')!.async('string')).toContain('4 orders only as day sums. Until 2 September 2026 Nexus has no single orders')
       expect((await zip.file('all-orders_2026-09-01_2026-09-30.csv')!.async('string')).trim().split('\n')).toHaveLength(1)

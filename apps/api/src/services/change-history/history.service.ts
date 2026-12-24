@@ -105,8 +105,8 @@ const REASON: Record<string, string> = {
 }
 const CONN: Record<string, string> = { grant: 'Connected', reconsent: 'Signed in again', adopt: 'Taken over', revoke: 'Sign-in ended', disconnect: 'Disconnected', status_change: 'State', secret_rotated: 'New app key', app_secret_expiry_set: 'End date of the app key', accounts_linked: 'Accounts chosen', app_credentials_set: 'App key set' }
 const SETTINGS: Record<string, [string, string, string]> = {
-  account: ['Company', 'Settings', '/settings/company'], company: ['Company', 'Settings', '/settings/company'], profile: ['My account', 'Settings', '/settings/profile'], 'profile.password': ['Password', 'My account', '/settings/profile'],
-  notifications: ['My alerts', 'My account', '/settings/profile'], 'api-keys': ['API keys', 'Developer', '/settings/developer'], terminology: ['Word list', 'Catalog set-up', '/settings/catalog?tab=words'],
+  account: ['Company', 'Settings', '/settings/company'], company: ['Company', 'Settings', '/settings/company'], profile: ['My account', 'Settings', '/settings/my-account'], 'profile.password': ['Password', 'My account', '/settings/my-account'],
+  notifications: ['My alerts', 'My account', '/settings/my-account'], 'api-keys': ['API keys', 'Developer', '/settings/api-keys'], terminology: ['Word list', 'Catalog set-up', '/settings/terminology'],
   'meta-conversions-api': ['Send sales to Meta', 'Channels', '/channels'], 'meta-customer-lists': ['Customer lists to Meta', 'Channels', '/channels'],
 }
 const PRICE_BY: Record<string, string> = { PROMO_START: 'Sale', PROMO_END: 'End of a sale', FX: 'Exchange rate', MASTER_INHERIT: 'Shared price', CHANNEL_FILE_IMPORT: 'A file of the channel' }
@@ -120,11 +120,11 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
     ids('audit').length ? prisma.auditLog.findMany({ where: { id: { in: ids('audit') } } }) : [],
   ])
   const thing = (type: string) => audits.filter((a) => a.entityType === type).map((a) => a.entityId)
-  const [listings, orders, rules, claude] = await Promise.all([
+  const [listings, orders, rules, claude, papers] = await Promise.all([
     prisma.channelListing.findMany({ where: { id: { in: thing('ChannelListing') } }, select: { id: true, productId: true, channel: true, marketplace: true } }),
     prisma.order.findMany({ where: { id: { in: [...thing('Order'), ...moves.map((m) => m.orderId).filter((id): id is string => !!id)] } }, select: { id: true, channel: true, marketplace: true, channelOrderId: true } }),
     prisma.repricingRule.findMany({ where: { id: { in: prices.map((p) => p.ruleId).filter((id): id is string => !!id) } }, select: { id: true, name: true } }),
-    claudeTimes(raw),
+    claudeTimes(raw), papersOf(thing),
   ])
   const byId = <T extends { id: string }>(rows: readonly T[]) => new Map(rows.map((r) => [r.id, r]))
   const listing = byId(listings), order = byId(orders), rule = byId(rules)
@@ -174,10 +174,32 @@ async function rowsOf(raw: readonly Raw[], viewer: HistoryViewer): Promise<Histo
     const productId = productOfAudit(a)
     if (productId) { const l = listing.get(a.entityId); return [{ ...base, hidden, ...productBits(productId, meta.channel ? placeName(meta.channel, meta.marketplace) : l ? placeName(l.channel, l.marketplace) : null), changes: lines, who: w }] }
     if (a.entityType === 'Order') { const o = order.get(a.entityId); return [{ ...base, hidden, title: `Order ${o?.channelOrderId ?? a.entityId}`, detail: o ? placeName(String(o.channel), o.marketplace) : '', photo: null, productId: null, href: o ? `/orders?order=${o.id}` : null, changes: lines, who: w }] }
+    const paper = papers.get(a.entityId)
+    if (paper) return [{ ...base, hidden, title: paper.title, detail: plainName(a.entityType), photo: null, productId: null, href: paper.href, changes: lines, who: w }]
     const setting = a.entityType === 'Settings' ? SETTINGS[a.entityId] : undefined
     const name = ((a.after ?? a.before) as { name?: unknown; label?: unknown; poNumber?: unknown } | null)
     return [{ ...base, hidden, title: setting?.[0] ?? (typeof name?.name === 'string' ? name.name : typeof name?.poNumber === 'string' ? name.poNumber : plainName(a.entityType)), detail: setting?.[1] ?? (kindOfThing(a.entityType) === 'ads' ? 'Advertising' : plainName(a.entityType)), photo: null, productId: null, href: setting?.[2] ?? null, changes: lines, who: w }]
   })
+}
+
+/** Purchase orders, deliveries, parcels, returns and suppliers by the number or the name that a person knows; one that is gone keeps the word of its kind. */
+async function papersOf(thing: (type: string) => string[]): Promise<Map<string, { title: string; href: string | null }>> {
+  const of = <T>(type: string, read: (ids: string[]) => Promise<T[]>): Promise<T[]> => { const ids = thing(type); return ids.length ? read(ids) : Promise.resolve([]) }
+  const [pos, inbound, parcels, returns, suppliers] = await Promise.all([
+    of('PurchaseOrder', (ids) => prisma.purchaseOrder.findMany({ where: { id: { in: ids } }, select: { id: true, poNumber: true, deletedAt: true } })),
+    of('InboundShipment', (ids) => prisma.inboundShipment.findMany({ where: { id: { in: ids } }, select: { id: true, reference: true, asnNumber: true, deletedAt: true } })),
+    of('Shipment', (ids) => prisma.shipment.findMany({ where: { id: { in: ids } }, select: { id: true, trackingNumber: true, order: { select: { id: true, channelOrderId: true } } } })),
+    of('Return', (ids) => prisma.return.findMany({ where: { id: { in: ids } }, select: { id: true, rmaNumber: true, order: { select: { id: true, channelOrderId: true } } } })),
+    of('Supplier', (ids) => prisma.supplier.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })),
+  ])
+  const order = (o: { id: string } | null) => (o ? `/orders?order=${o.id}` : null)
+  return new Map([
+    ...pos.map((p) => [p.id, { title: p.poNumber, href: p.deletedAt ? null : `/fulfillment/replenishment/purchase-orders?po=${p.id}` }] as const),
+    ...inbound.map((i) => [i.id, { title: `Delivery ${i.reference ?? i.asnNumber ?? i.id.slice(-6)}`, href: i.deletedAt ? null : `/fulfillment/inbound?shipment=${i.id}` }] as const),
+    ...parcels.map((x) => [x.id, { title: x.order ? `Parcel of order ${x.order.channelOrderId}` : `Parcel ${x.trackingNumber ?? x.id.slice(-6)}`, href: order(x.order) }] as const),
+    ...returns.map((x) => [x.id, { title: `Return ${x.rmaNumber ?? (x.order ? `of order ${x.order.channelOrderId}` : x.id.slice(-6))}`, href: order(x.order) }] as const),
+    ...suppliers.map((x) => [x.id, { title: x.name, href: '/fulfillment/replenishment/suppliers' }] as const),
+  ])
 }
 
 /** When Claude changed something for somebody, around these rows: the log of the change itself names only the person. */

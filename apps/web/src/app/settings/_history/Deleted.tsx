@@ -84,6 +84,7 @@ export function Deleted({ onChanged }: { onChanged: () => void }) {
       {narrow ? <><div className={s.phoneTools}>{search}</div>{failedRead || (!page ? <div className={s.state}><Skeleton height={300} /></div> : rows.length === 0 ? <div className={s.state}><EmptyState title={nothing.title} /></div> : <><GridCardList<DeletedRow> label="Deleted" rows={rows} rowId={keyOf} columns={cols} />{footer}</>)}</> : (
         <div className={s.sheet}>
           <GridCard
+            className={s.card}
             toolbar={(
               <GridToolbar count={<b className={s.count}>{picked.length ? `${picked.length} of ${total ?? rows.length} picked` : total === null ? 'Reading…' : `${total} deleted`}</b>} right={picked.length > 0 ? <>
                 <Button size="sm" variant="danger-outline" heldReason={!page?.canPurge ? 'Only an owner or an admin can delete for good' : goes.length === 0 ? 'Orders must stay 7 years' : null} onClick={() => setAsk(picked)}><Trash2 size={13} aria-hidden /> Delete for good</Button>
@@ -120,7 +121,7 @@ function ForGood({ rows, onClose, onDone, onFailed }: { rows: DeletedRow[] | nul
   const held = busy ? 'Deleting…' : !plan ? 'Nexus looks first at what goes' : goes.length === 0 ? 'None of them may go' : typed !== 'DELETE' ? 'Type DELETE first' : null
   const go = async () => {
     setBusy(true)
-    const { data, error: no } = await send<{ purged: number }>('POST', '/deleted/for-good', { items: goes.map((g) => ({ kind: g.kind, id: g.id })), typed })
+    const { data, error: no } = await send<{ purged: number }>('POST', '/deleted/for-good', { items: goes.map((g) => ({ kind: g.kind, id: g.id })), typed }, crypto.randomUUID())
     setBusy(false)
     if (!data) { if (no) setError(no); return }
     if (data.purged === 0) onFailed('Nothing was deleted: somebody was faster.')

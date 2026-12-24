@@ -9,6 +9,7 @@ import { useSearchParams } from 'next/navigation'
 import { ArrowRight, Lock, OctagonX, Plus } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
 import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/grid'
 import { Button, SegmentedControl, Skeleton, Toggle } from '@/design-system/primitives'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { useAnswer } from '../../insights/_lib/useAnswer'
@@ -61,7 +62,7 @@ export function AutoPage() {
       if (out.length) problem(`${many(out.length, 'price')} not changed: ${out[0].words ?? out[0].ask}`)
       if (a.saved && a.changeId) {
         const id = a.changeId, one = rows.length === 1 ? rows[0] : null
-        offer(one ? `${money(one.newCents, one.currency)} goes to ${one.where}, ${many(a.saved, 'size')}.` : `${many(a.saved, 'price')} go out.`, async () => { const wrong = await undoChange(id); refresh(); return wrong })
+        offer(one ? `${money(one.newCents, one.currency)} goes to ${one.where}, ${many(a.saved, 'size')}.` : `${many(a.saved, 'price')} go out.`, async () => { const wrong = await undoChange(id); refresh(); return wrong }, `The old ${one ? 'price is' : 'prices are'} back. ${one ? 'This one is' : 'They are'} not suggested again for 30 days.`)
       } else if (!out.length) problem('These suggestions are not there any more. The prices changed in between.')
       refresh()
       return
@@ -139,7 +140,7 @@ export function AutoPage() {
             <span className={s.grow} />{waiting.length > 1 && <Button size={size} touch={narrow} heldReason={heldEdit} onClick={() => void use(waiting)}>Use all {waiting.length}</Button>}
           </header>
           {waiting.length === 0 ? <p className={s.empty}>{off ? 'Nothing waits: auto-pricing is off.' : data.rules.length === 0 ? 'No rule yet. Make one: it only suggests, you say yes.' : `No suggestion now. The rules look again in ${data.everyMinutes} minutes.`}{!off && data.rules.length === 0 && <> <Button size={size} touch={narrow} variant="primary" heldReason={heldRules} onClick={() => setRule('NEW')}>New rule</Button></>}</p> : (
-            <ul className={s.suggestions}>
+            <GridDensityProvider value="cozy"><ul className={s.suggestions}>
               {waiting.map((w) => (
                 <li key={idOf(w)}>
                   <span className={s.photo}><Thumbnail src={w.photo} alt="" /></span>
@@ -150,7 +151,7 @@ export function AutoPage() {
                   <span className={s.buttons}><Button size={size} touch={narrow} variant="primary" heldReason={heldEdit} onClick={() => void use([w])}>Use this price</Button><Button size={size} touch={narrow} heldReason={heldEdit} aria-label={`No: ${shortTitle(w.name)} on ${w.where} keeps its price`} onClick={() => void no(w)}>No</Button></span>
                 </li>
               ))}
-            </ul>
+            </ul></GridDensityProvider>
           )}
         </section>
 

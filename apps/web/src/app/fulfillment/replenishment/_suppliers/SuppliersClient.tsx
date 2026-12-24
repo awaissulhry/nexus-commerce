@@ -259,7 +259,7 @@ function Suppliers() {
           : <ToOrder plan={plan.data} urgent={urgent} late={new Map((all ?? []).map((r) => [r.id, r.lateByDays]))} fills={fills} narrow={narrow} held={mayOrder} onOrder={(id) => order([id])} onTopUp={topUp} onOpen={open} />)}
         {view === 'all' && allView}
         {view === 'made' && (list.error && !list.data ? <div className={s.stateBox}><ReadError thing="what to make" error={list.error} shown={false} onRetry={list.refetch} reading={list.loading} /></div> : !list.data ? reading
-          : <InHouseView rows={suggested} orders={woRows} ordersFailed={orders.error} windowHref={(sku) => areaWindowHref(SKU_WINDOW, `${SUPPLIERS_PAGE}?${refs.current.query}`, sku, undefined, null)} heldReason={authed && has('replenishment.run') ? null : NO_RUN} onChanged={refresh} />)}
+          : <div className={s.above}><InHouseView rows={suggested} orders={woRows} ordersFailed={orders.error} windowHref={(sku) => areaWindowHref(SKU_WINDOW, `${SUPPLIERS_PAGE}?${refs.current.query}`, sku, undefined, null)} heldReason={authed && has('replenishment.run') ? null : NO_RUN} onChanged={refresh} /></div>)}
         {view === 'new' && <NewProducts narrow={narrow} adding={adding === 'idea'} onAdded={() => setAdding(null)} held={mayManage} onOpen={(id, t) => go(withSupplier(query, { project: id, tab: t === 'overview' ? null : t }))} />}
         {authed && !has('suppliers.view') && <Banner tone="warning" title="You cannot see suppliers">Ask an owner of this business for the right to see them.</Banner>}
       </div>

@@ -49,7 +49,7 @@ export function readOnlyReason(event: { source: string | null; priceActionCount:
 const READ_ONLY_COPY: Record<ReadOnlyReason, string> = {
   PRICING: 'This event sets sale prices. Edit it in Pricing.',
   AUTOMATION: 'An ads rule made this event. Edit it in Pricing.',
-  CALENDAR: 'This is a calendar event. Edit it in Pricing.',
+  CALENDAR: 'This event came with the event list. Make your own event to change it.',
 }
 
 // ── Validation ────────────────────────────────────────────────────

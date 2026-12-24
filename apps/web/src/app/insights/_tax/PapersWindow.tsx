@@ -37,21 +37,27 @@ export function PapersWindow({ fix, heldExport, onClose }: { fix: TaxFix; heldEx
     <Modal open onClose={onClose} size="lg" sheet title={fix.title} subtitle={fix.detail} footer={<><Button onClick={onClose}>Close</Button><Button variant="primary" heldReason={heldExport ?? (saving ? 'Making the file…' : null)} onClick={() => void save()}><Download size={14} aria-hidden /> {saving ? 'Making the file…' : 'Download for the accountant'}</Button></>}>
       <div className={s.orders}>
         {problem && <Banner tone="danger" title="The file was not made">{problem}</Banner>}
-        <p className={s.note}>These papers were made before Nexus counted right. They stay as they are: a paper with a number may not change. Send the list to your accountant, who says what to do.</p>
+        {(!a || a.papers.length > 0) && <p className={s.note}>These papers were made before Nexus counted right. They stay as they are: a paper with a number may not change. Send the list to your accountant, who says what to do.</p>}
         {!a && (read.error ? <Banner tone="danger" title="The list could not be read">{read.error}</Banner> : <p className={s.note} role="status">Reading the papers…</p>)}
         {a && a.papers.length > 0 && (
           <SummaryTable label="Papers with a wrong sum" density={narrow ? 'roomy' : undefined}
-            columns={narrow ? ['Paper', 'On it, and right'] : ['Paper', 'Day', 'Order', 'On the paper', 'Right', 'Too much', 'Why']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right', 'right', 'right', 'left']} widths={narrow ? ['58%'] : ['132px', '92px', '124px', '92px', '92px', '92px', undefined]}
+            columns={narrow ? ['Paper', 'On it, and right'] : ['Paper', 'Day', 'Order', 'On it', 'Right', 'Too much']} align={narrow ? ['left', 'right'] : ['left', 'left', 'left', 'right', 'right', 'right']} widths={narrow ? ['58%'] : [undefined, '88px', '118px', '84px', '84px', '84px']}
             rows={a.papers.slice(0, SHOWN).map((p) => ({
               id: `${p.kind}${p.number}`,
               cells: narrow
                 ? [<span key="p">{kindWords(p)}<br /><span className={f.small}>{dayOf(p.day)}{p.order && <> · {order(p.order)}</>}</span><br /><span className={f.small}>{p.why}</span></span>, <span key="b">{both(p)}</span>]
-                : [kindWords(p), dayOf(p.day), p.order ? <span key="o" className={s.cut}>{order(p.order)}</span> : '', <span key="a">{money(p.onPaper, p.kind === 'DAY' ? 'EUR' : p.currency)}</span>, <b key="r">{money(p.right, p.currency)}</b>, <span key="d">{money(p.difference, p.currency)}</span>, <span key="w" className={f.small}>{p.why}</span>],
+                : [<span key="p">{kindWords(p)}<br /><span className={f.small}>{p.why}</span></span>, dayOf(p.day), p.order ? <span key="o" className={s.cut}>{order(p.order)}</span> : '', <span key="a">{money(p.onPaper, p.kind === 'DAY' ? 'EUR' : p.currency)}</span>, <b key="r">{money(p.right, p.currency)}</b>, <span key="d">{money(p.difference, p.currency)}</span>],
             }))} />
         )}
         {a && a.papers.length > SHOWN && <p className={s.note}>The first {count(SHOWN)} of {count(a.papers.length)}. All of them stand in the file.</p>}
         {a && a.counts.days > 0 && <p className={s.note}>Takings: Nexus did not keep which days you gave to your accountant. Only those days matter.</p>}
-        {a && a.ebayOutsideTakings > 0 && <p className={s.note}><b>eBay is not in the takings.</b> The file of a day holds the orders of your shop and the ones you typed in, never eBay: {plural(a.ebayOutsideTakings, 'eBay order')} to private buyers {a.ebayOutsideTakings === 1 ? 'is' : 'are'} in no day. Ask your accountant who declares them.</p>}
+        {a && a.typedDays.length > 0 && (
+          <>
+            <p className={s.note}><b>Did you add eBay to the takings by hand?</b> The file of a day never holds eBay. If the sums came from these papers, or from the lines on the pages of Nexus, the day can be too high by at most this much. Nexus does not know what was typed.</p>
+            <SummaryTable label="Days that can be too high" density={narrow ? 'roomy' : undefined} columns={narrow ? ['Day of the sale', 'At most too high'] : ['Day of the sale', 'From', 'At most too high']} align={narrow ? ['left', 'right'] : ['left', 'left', 'right']} widths={narrow ? ['58%'] : ['132px', undefined, '132px']}
+              rows={a.typedDays.slice(0, SHOWN).map((d) => { const from = [d.invoices && plural(d.invoices, 'invoice'), d.orders && plural(d.orders, 'order')].filter(Boolean).join(', '), high = <span key="h">{money(d.tooHigh, 'EUR')}</span>; return { id: d.day, cells: narrow ? [<span key="d">{dayOf(d.day)}<br /><span className={f.small}>{from}</span></span>, high] : [dayOf(d.day), from, high] } })} />
+          </>
+        )}
         {a && a.ebayOrders.length > 0 && <p className={s.note}>{plural(a.ebayOrders.length, 'eBay order')} without an invoice showed too much in {a.ebayOrders.length === 1 ? 'its' : 'their'} lines on the pages of Nexus. If somebody copied {a.ebayOrders.length === 1 ? 'it' : 'them'} by hand: old and right sums are in the file.</p>}
       </div>
     </Modal>

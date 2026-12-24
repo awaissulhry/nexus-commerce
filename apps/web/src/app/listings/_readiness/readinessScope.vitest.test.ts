@@ -27,7 +27,7 @@ describe('the path → the page', () => {
   it('is no Listings page anywhere else', () => {
     for (const path of [
       '/listings/legacy', '/listings/legacy/amazon', '/listings/legacy/amazon/it', '/listings/publish-status',
-      '/listings/generate', '/listings/ebay/campaigns', '/listings/ebay/gaps', '/listings/ebay/markdowns',
+      '/listings/generate', '/listings/ebay/campaigns', '/listings/ebay/gaps',
       '/listings/amazon/default', '/listings/shopify/it', '/listings/etsy/it', '/listings/amazon/it/x', '/products',
     ]) expect(readinessLockFromPath(path)).toBeUndefined()
   })

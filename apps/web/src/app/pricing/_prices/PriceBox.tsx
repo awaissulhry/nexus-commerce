@@ -35,8 +35,8 @@ export function NewPriceWords({ list, view, cents, column, armed, onUse, onSend,
     <>
       <dl className={s.popGrid}>
         <dt /><dd>Now</dd><dd>New</dd>
-        <dt>You keep</dt><dd>{say(view.keepNow)}</dd><dd><b>{cents === null ? '' : say(view.keepNew)}</b></dd>
-        <dt>Margin</dt><dd>{view.marginNow === null ? 'Not known' : pct(view.marginNow)}</dd><dd><b data-tone={view.marginNew !== null && view.marginNew < 20 ? 'warn' : undefined}>{cents === null ? '' : view.marginNew === null ? 'Not known' : pct(view.marginNew)}</b></dd>
+        <dt>You keep</dt><dd>{say(view.keepNow)}</dd><dd><b data-tone={view.keepNew !== null && view.keepNew < 0 ? 'bad' : undefined}>{cents === null ? '' : say(view.keepNew)}</b></dd>
+        <dt>Margin</dt><dd>{view.marginNow === null ? 'Not known' : pct(view.marginNow)}</dd><dd><b data-tone={view.marginNew === null ? undefined : view.marginNew < 0 ? 'bad' : view.marginNew < 20 ? 'warn' : undefined}>{cents === null ? '' : view.marginNew === null ? 'Not known' : pct(view.marginNew)}</b></dd>
         {view.box && <><dt>Buy Box</dt><dd>{view.box === 'LOST' ? 'Lost' : 'Won'}</dd><dd><b data-tone={view.boxNew === 'STILL_LOST' ? 'bad' : 'good'}>{view.boxNew === null ? '' : view.boxNew === 'WON' ? 'Won' : view.boxNew === 'SHOULD_WIN' ? 'Should win' : 'Still lost'}</b></dd></>}
       </dl>
       {sale && <p className={s.popNote}>A sale runs{sale.until ? ` until ${shortDay(sale.until)}` : ''}. Buyers pay this price after it.</p>}

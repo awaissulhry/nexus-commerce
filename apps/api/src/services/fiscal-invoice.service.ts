@@ -25,8 +25,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
-import { keptSums, sumsForNumber, type PaperSums } from './fiscal-paper.js'
-import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT } from './orders/line-money.js'
+import { keptSums, noteWords, PAPER_ORDER_SELECT, sumsForNumber, type PaperSums } from './fiscal-paper.js'
 
 export interface FiscalInvoiceAssignment {
   invoiceNumber: string
@@ -88,7 +87,7 @@ export async function assignInvoiceNumber(
 
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { id: true, channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } },
+      select: { id: true, ...PAPER_ORDER_SELECT },
     })
     if (!order) {
       throw new Error(`Order ${orderId} not found`)
@@ -127,6 +126,10 @@ export async function assignInvoiceNumber(
         sums: sums as unknown as Prisma.InputJsonValue,
       },
     })
+
+    // What the channel left open is said on the order, never guessed in silence.
+    const note = noteWords(invoiceNumber, sums)
+    if (note) await tx.orderNote.create({ data: { orderId, body: note } })
 
     // 07 O14 — with the number, in the same transaction: ids and the number only.
     await publishEvent(tx, 'invoice.issued', { kind: 'INVOICE', documentId: created.id, number: created.invoiceNumber, orderId, refundId: null })

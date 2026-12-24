@@ -44,7 +44,6 @@ export function suppliersFrom(body: unknown): SupplierInfo[] | null {
 
 const SHIPS = ['sea', 'air', 'road', 'none'] as const
 type Ship = (typeof SHIPS)[number]
-const list = (raw: string | null) => (raw ?? '').split(',').map(s => s.trim()).filter(Boolean)
 
 export interface SupplierLine extends Pick<DraftLine, 'row' | 'ask' | 'raise'> {
   /** The quantity that goes on the PO: what is still to order, or the person's own. */

@@ -48,7 +48,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
   const [ask, setAsk] = useState<'cancel' | 'heard' | null>(null)
 
   const run = async (name: string, work: () => Promise<void>) => { setBusy(name); try { await work() } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(null); reload() } }
-  const mailWords = (mail: MailResult | null, done: string) => { if (!mail || mail.state === 'SENT') toast(`${done}${mail ? ` ${mail.to} was told.` : ''}`, 'success'); else toast(<span className={s.row}>{done} Not mailed: {mail.reasonWords ?? 'the mail did not go out.'} <Button size="sm" onClick={() => actions.copyLink(w!)}>Copy the link</Button></span>, 'warning', { duration: 15_000 }) }
+  const mailWords = (mail: MailResult | null, done: string) => { if (!mail || mail.state === 'SENT') toast(`${done}${mail ? ` ${mail.to} was told.` : ''}`, 'success'); else toast(<span className={s.row}>{done} {mail.reasonWords ?? 'The mail did not go out.'} <Button size="sm" onClick={() => actions.copyLink(w!)}>Copy the link</Button></span>, 'warning', { duration: 15_000 }) }
   const tell = () => void run('tell', async () => {
     const { mail } = await request<{ mail: MailResult | null }>('POST', `${ORDERS_API}/${id}/change`, changeBody(w!, edit.start!, edit.now!, ''))
     edit.drop(); mailWords(mail, 'The change is saved.')

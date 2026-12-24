@@ -66,6 +66,15 @@ beforeAll(async () => {
 afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
 beforeEach(() => { state.rights = new Set(ALL) })
 
+describe('words of a change', () => {
+  it('money that is kept in cents reads as money; an order that waits is one line', async () => {
+    const { changesOf } = await import('./history-words.js')
+    expect(changesOf({ action: 'update', before: { costCents: 980 }, after: { costCents: 1208 } }, true).changes).toEqual([{ label: 'Cost', from: '9.80', to: '12.08', currency: 'EUR' }])
+    expect(changesOf({ action: 'update', before: { costCents: 980 }, after: { costCents: 1208 } }, false)).toEqual({ changes: [], hidden: 1 })
+    expect(changesOf({ action: 'order.wait', before: null, after: { kind: 'HOLD', until: '2027-01-08T14:00:00.000Z', reason: 'size' } }, true).changes).toEqual([{ label: 'Waits until', from: null, to: '2027-01-08 14:00', currency: null }])
+  })
+})
+
 describe('Activity', () => {
   it('one list of four kinds; each chip counts its rows; a hanging job and a refused price say so', async () => {
     const { body } = await call('GET', '/channel-desk/activity')

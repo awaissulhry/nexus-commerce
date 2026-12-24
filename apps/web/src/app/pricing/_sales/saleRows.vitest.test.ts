@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SaleRow } from '../_lib/answers'
-import { dayLines, endWords, howWords, kindWords, mainVerb, stateLines, verbWords, whereLines } from './saleRows'
+import { dayLines, endWords, howWords, kindWords, mainVerb, sameWords, stateLines, verbWords, whereLines } from './saleRows'
 
 const row = (over: Partial<SaleRow> = {}): SaleRow => ({
   id: 's', kind: 'SALE', when: 'RUNNING', name: 'Winter', products: [{ key: 'a', name: 'Boots', colour: null, photo: null }], productCount: 1, sizes: 6, how: { type: 'PERCENT', value: 15, currency: null },
@@ -28,6 +28,7 @@ describe('a row of Sales and offers', () => {
     expect(mainVerb({ when: 'ENDED', actions: ['AGAIN', 'PUT_BACK'] })).toBe('PUT_BACK')
     expect([mainVerb({ when: 'RUNNING', actions: ['CHANGE', 'END'] }), mainVerb({ when: 'PLANNED', actions: ['END', 'CHANGE'] }), mainVerb({ when: 'ENDED', actions: [] })]).toEqual(['END', 'CHANGE', null])
     expect(stateLines(row({ state: { code: 'NOT_BACK', words: '1 price not back' }, problems: [{ sku: 'a', where: 'eBay IT', words: 'still €59.90' }] }))).toEqual({ pill: '1 price not back', note: 'eBay IT: still €59.90' })
+    expect(sameWords([{ sku: 'a', where: 'eBay IT', words: 'no photo' }, { sku: 'b', where: 'Shopify', words: 'x' }, { sku: 'c', where: 'eBay IT', words: 'no photo' }])).toEqual([{ where: 'eBay IT', words: 'no photo', skus: ['a', 'c'] }, { where: 'Shopify', words: 'x', skus: ['b'] }])
     expect(endWords(row())).toContain('on Amazon IT, eBay IT, Shopify. The sale ends on the channel too')
     expect(endWords(row({ kind: 'BUY_MORE' }))).toContain('for good')
     expect(verbWords('BY_HAND', row({ where: ['ETSY:GLOBAL'] }))).toBe('Open Etsy')

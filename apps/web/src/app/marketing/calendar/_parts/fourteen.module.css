@@ -15,7 +15,7 @@
 .lines i[data-today], .lines i[data-day] { background: color-mix(in srgb, var(--nds-primary-soft) 60%, transparent); }
 .row { position: relative; display: grid; grid-template-columns: var(--cols); align-content: center; flex: 1 0 auto; row-gap: var(--nds-space-3); min-height: 30px; padding: var(--nds-space-3) 0; border-bottom: 1px solid var(--nds-border); }
 .row:last-child { border-bottom: 0; }
-.name { display: flex; align-items: center; gap: var(--nds-space-6); padding: 0 var(--nds-space-8) 0 var(--nds-space-14); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.name { display: flex; align-items: center; gap: var(--nds-space-6); padding: 0 var(--nds-space-6) 0 var(--nds-space-12); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 .name svg { flex: none; color: var(--k); }
 .name small { margin-left: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-regular); }
 .entry.entry { --k: var(--nds-viz-neutral); display: flex; align-items: center; justify-content: flex-start; gap: var(--nds-space-4); min-width: 0; height: 23px; margin: 0 var(--nds-space-3); padding: 0 var(--nds-space-8); border: 0; border-radius: var(--nds-radius-sm); background: color-mix(in srgb, var(--k) 14%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--k); color: var(--nds-text); font: inherit; font-size: var(--nds-font-size-sm); white-space: nowrap; cursor: pointer; }

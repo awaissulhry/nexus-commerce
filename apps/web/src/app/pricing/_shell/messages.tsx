@@ -6,9 +6,9 @@ import { useToast } from '@/design-system/components'
 import { UndoWords } from '../../insights/_parts/UndoWords'
 
 /** "Done. Undo": `undo` answers with a problem in words, or null. */
-export function useOffer(): (words: string, undo?: () => Promise<string | null>) => void {
+export function useOffer(): (words: string, undo?: () => Promise<string | null>, after?: string) => void {
   const { toast } = useToast()
-  return useCallback((words, undo) => toast(undo ? <UndoWords words={words} undo={undo} /> : words, 'success', { duration: undo ? 12_000 : 5_000 }), [toast])
+  return useCallback((words, undo, after) => toast(undo ? <UndoWords words={words} undo={undo} after={after} /> : words, 'success', { duration: undo ? 12_000 : 5_000 }), [toast])
 }
 export function useProblem(): (words: string) => void {
   const { toast } = useToast()

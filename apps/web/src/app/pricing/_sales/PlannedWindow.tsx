@@ -1,7 +1,7 @@
 'use client'
 
 /** "Price change": a new master price that starts on a later day, for one or many products. It stays; it is not a sale. */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { keepOf } from '@nexus/shared/price-keep'
 import { Plus } from 'lucide-react'
 import { CommandKey } from '@/lib/command-key'
@@ -18,11 +18,11 @@ import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './Pro
 import s from './sale.module.css'
 
 type How = 'PRICE' | 'UP' | 'DOWN'
-export interface PlannedStart { products?: PickedProduct[]; day?: string; /** A change that waits already. */ changeIds?: string[]; productIds?: string[]; toCents?: number | null }
+export interface PlannedStart { products?: PickedProduct[]; /** Open the list of products at once. */ pick?: boolean; day?: string; /** A change that waits already. */ changeIds?: string[]; productIds?: string[]; toCents?: number | null }
 /** The next price that ends in .90, never lower than asked. */
 const to90 = (cents: number) => Math.ceil((cents - 90) / 100) * 100 + 90
 
-export function PlannedWindow({ start, onClose, onSent }: { start: PlannedStart; onClose: () => void; onSent: () => void }) {
+export function PlannedWindow({ start, onClose, onSent, kinds }: { start: PlannedStart; onClose: () => void; onSent: () => void; kinds?: ReactNode }) {
   const narrow = useNarrow(), offer = useOffer()
   const read = usePriceRows(0, true), data = read.data
   const [products, setProducts] = useState<PickedProduct[] | null>(start.products ?? (start.productIds ? null : []))
@@ -31,6 +31,8 @@ export function PlannedWindow({ start, onClose, onSent }: { start: PlannedStart;
   const [in90, setIn90] = useState(true)
   const [day, setDay] = useState(start.day && start.day > today() ? start.day : addDays(today(), 1))
   const [picking, setPicking] = useState(false)
+  // No product yet: the list to choose from opens by itself (after this window, so that it stands over it).
+  useEffect(() => { if (start.pick) setPicking(true) }, [start.pick])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const change = start.changeIds
@@ -77,7 +79,7 @@ export function PlannedWindow({ start, onClose, onSent }: { start: PlannedStart;
   const size = narrow ? undefined : 'sm' as const
   const sizes = (products ?? []).reduce((k, p) => k + p.sizes, 0)
   return (
-    <Modal open onClose={onClose} size="xl" title={change ? 'Change the planned price' : 'Price change on a later day'} subtitle="The new price stays. For some days only, make a sale." footer={(
+    <Modal open onClose={onClose} size={kinds ? 'xxl' : 'xl'} headerActions={kinds} title={change ? 'Change the planned price' : 'Price change on a later day'} subtitle="The new price stays. For some days only, make a sale." footer={(
       <>
         <span className={s.sum}>{missing ?? <><b>{go.length}</b> {go.length === 1 ? 'price changes' : 'prices change'} on <b>{longDay(day)}</b></>}</span><span className="grow" />
         {!narrow && <Button size="sm" onClick={onClose}>Cancel</Button>}

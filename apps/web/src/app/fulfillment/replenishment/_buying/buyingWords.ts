@@ -76,6 +76,7 @@ export function answerLines(o: Pick<OrderRow, 'answer' | 'due' | 'group' | 'stat
   if (a.word === 'yes') return { first: `Yes, ${shortDay(a.at, now)}`, second: a.by ? `by ${a.by}` : null, tone: 'success' }
   if (a.word === 'other_date') return { first: `Yes: ${shortDay(a.date, now)}`, second: o.due.date ? `you asked for ${shortDay(o.due.date, now)}` : null, tone: 'warning' }
   if (a.word === 'no') return { first: `No, ${shortDay(a.at, now)}`, second: a.reason ?? 'without a reason', tone: 'danger' }
+  if (o.state === 'confirmed') return { first: 'Yes', second: 'set by hand', tone: 'success' }
   return o.group === 'with-supplier' && o.state === 'sent' ? { first: 'No answer yet', second: null, tone: 'warning' } : { first: 'No answer', second: null, tone: 'neutral' }
 }
 /** Under the due day. */

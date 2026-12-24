@@ -6,6 +6,7 @@
  *   GET  /api/channel-desk/accounts/:id                 the six facts, what waits, the red card of an ended sign-in
  *   GET  /api/channel-desk/accounts/:id/problems        ?state=open|muted|solved
  *   GET  /api/channel-desk/accounts/:id/problem?key=    one group with every product
+ *   GET  /api/channel-desk/accounts/:id/different       the values that the last comparison found different on the channel
  *   GET  /api/channel-desk/accounts/:id/connection      keys (dates only), account, rights, markets, calls
  *   GET  /api/channel-desk/accounts/:id/log             what happened to the connection
  *   POST /api/channel-desk/problems/state               { accountId, key, to: open|muted|solved } → { was }
@@ -28,6 +29,7 @@ import { sessionActor } from '../lib/auth/request-permission.js'
 import { readAccount, readDesk } from '../services/channel-desk/accounts.js'
 import { activityDetail, activityHead, KINDS, listActivity, type ActivityQuery, type Kind } from '../services/channel-desk/activity.js'
 import { activityCsv } from '../services/channel-desk/activity-file.js'
+import { readDifferent } from '../services/channel-desk/different.js'
 import { connectionLog, readConnection } from '../services/channel-desk/connection.js'
 import { ProblemGone, rowsOfProblem, setProblemState, type FaultState } from '../services/channel-desk/faults.js'
 import { fixLook, fixSave, problemOf, problemsOf } from '../services/channel-desk/problems.js'
@@ -64,6 +66,10 @@ const channelDeskRoutes: FastifyPluginAsync = async (app) => {
     return problemsOf(idOf(request), STATES.includes(state) ? state : 'open')
   })
   app.get(`${at}/accounts/:id/problem`, async (request, reply) => found(reply, await problemOf(idOf(request), text((request.query as Query).key)), PROBLEM_GONE))
+  app.get(`${at}/accounts/:id/different`, async (request, reply) => {
+    const account = (await readDesk()).view.accounts.find((a) => a.id === idOf(request))
+    return found(reply, account ? await readDifferent(account) : null)
+  })
   app.get(`${at}/accounts/:id/connection`, async (request, reply) => found(reply, await readConnection(idOf(request))))
   app.get(`${at}/accounts/:id/log`, async (request) => ({ rows: await connectionLog(idOf(request), sessionActor(request) ?? null) }))
 

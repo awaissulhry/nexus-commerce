@@ -114,5 +114,16 @@ export function lineValueSql(o = 'o', i = 'i'): Prisma.Sql {
     ELSE ${I}.price * ${I}.quantity END)`
 }
 
-/** How a paper counted a line until 24 December 2026, on every channel. Only to say what is printed on a paper of before. */
+/**
+ * A first, small repair went live at this moment: from then on a paper counts an eBay line once, but knows no discount and
+ * no shipping yet. A paper without kept sums (services/fiscal-paper.ts) is drawn by the rule of the moment it got its number.
+ */
+export const LINES_ONCE_SINCE = new Date('2026-12-24T12:00:00.000Z')
+/** What a paper without kept sums says for a line: one piece, and all of them. */
+export function unkeptLine(channel: string, item: { quantity: number; price: unknown }, issuedAt: Date): { each: number; all: number } {
+  const each = issuedAt >= LINES_ONCE_SINCE && channel === 'EBAY' && item.quantity > 0 ? Number(item.price) / item.quantity : Number(item.price)
+  return { each, all: each * item.quantity }
+}
+
+/** How the takings, and the pages of Nexus, counted a line until 24 December 2026. */
 export const oldLineAmount = (item: { quantity: number; price: unknown }): number => Number(item.price) * item.quantity

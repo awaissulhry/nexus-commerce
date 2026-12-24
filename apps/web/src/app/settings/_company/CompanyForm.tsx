@@ -94,7 +94,7 @@ export function CompanyForm() {
         </SetCard>
         <SetCard title="Defaults">
           <div id="set-market"><Field label="Main market" hint="New products start here" error={wrong.market}><Listbox ariaLabel="Main market" width="100%" value={draft.market} onChange={(v) => set('market', v)} options={[{ value: '', label: 'None' }, ...(MARKETS.includes(draft.market) || !draft.market ? MARKETS : [draft.market, ...MARKETS]).map((x) => ({ value: x, label: countryLabel(x) }))]} /></Field></div>
-          <div className={s.pair}><NotInUse id="timezone" label="Time zone" value={view.unused.timezone.replace(/^.*\//, '').replace(/_/g, ' ') || 'None'} /><NotInUse id="currency" label="Currency" value={view.unused.currency || 'None'} /></div>
+          <div className={c.approval}><NotInUse id="timezone" label="Time zone" value={view.unused.timezone.replace(/^.*\//, '').replace(/_/g, ' ') || 'None'} /><NotInUse id="currency" label="Currency" value={view.unused.currency || 'None'} /></div>
         </SetCard>
       </div>
       <div className={s.col}>
@@ -119,7 +119,7 @@ export function CompanyForm() {
             <Button size="sm" heldReason={busy === 'logo' ? 'The logo is on its way…' : null} onClick={() => file.current?.click()}><Upload size={13} aria-hidden /> {view.logoUrl ? 'Change' : 'Add'}</Button>
           </div>
           {text('signature', 'Signature')}
-          <div id="set-orderText"><Field label="Text on purchase orders" hint={draft.orderText ? `${count(draft.orderText.length)} letters` : undefined}><Textarea rows={3} value={draft.orderText} onChange={(e) => set('orderText', e.target.value)} /></Field></div>
+          <div id="set-orderText"><Field label="Text on purchase orders" hint={draft.orderText ? `${count(draft.orderText.length)} letters` : undefined}><Textarea rows={3} style={{ minBlockSize: 60 }} value={draft.orderText} onChange={(e) => set('orderText', e.target.value)} /></Field></div>
           {text('sender', 'Sender of supplier e-mails')}
         </SetCard>
       </div>

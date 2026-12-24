@@ -60,10 +60,20 @@ type Account = NonNullable<Awaited<ReturnType<typeof prisma.accountSettings.find
 type Brand = Awaited<ReturnType<typeof ensureBrandSettings>>
 const versionOf = (account: Account | null, brand: Brand) => `${account?.updatedAt.getTime() ?? 0}.${brand.updatedAt.getTime()}`
 
+/** The province stood only in the lines of the documents ("36100 Vicenza VI"): the form has a box of its own for it. */
+function provinceOnDocuments(account: Account | null, brand: Brand): string {
+  if (!account?.postalCode || !account.city) return ''
+  for (const line of brand.addressLines) {
+    const m = /^(\S+)\s+(.+?)[\s,]+\(?([A-Z]{2})\)?$/.exec(line.trim())
+    if (m && m[1] === account.postalCode && m[2].toLowerCase() === account.city.toLowerCase()) return m[3]
+  }
+  return ''
+}
+
 function valuesOf(account: Account | null, brand: Brand): CompanyValues {
   const s = (v: string | null | undefined) => v ?? ''
   return {
-    name: s(account?.businessName) || s(brand.companyName), street: s(account?.addressLine1), street2: s(account?.addressLine2), postcode: s(account?.postalCode), city: s(account?.city), province: s(account?.state), country: s(account?.country) || 'IT',
+    name: s(account?.businessName) || s(brand.companyName), street: s(account?.addressLine1), street2: s(account?.addressLine2), postcode: s(account?.postalCode), city: s(account?.city), province: s(account?.state) || provinceOnDocuments(account, brand), country: s(account?.country) || 'IT',
     email: s(brand.contactEmail), phone: s(brand.contactPhone), website: s(brand.websiteUrl),
     vat: s(brand.piva), taxCode: s(brand.codiceFiscale), sdi: s(brand.sdiCode), pec: s(brand.pecEmail), vatScheme: s(brand.vatScheme), oldTaxNumber: s(brand.taxId),
     signature: s(brand.signatureBlockText), orderText: s(brand.defaultPoNotes), sender: s(brand.factoryEmailFrom),

@@ -240,7 +240,7 @@ describe('events', () => {
     expect(readOnly(ev())).toBe(false)
     expect(readOnly(ev({ editable: false, readOnlyReason: 'PRICING' }))).toBe(true)
     expect(sourceWords(ev())).toBe('from Nexus')
-    expect(sourceWords(ev({ editable: false, readOnlyReason: 'PRICING' }))).toBe('from Pricing › Promotions')
+    expect(sourceWords(ev({ editable: false, readOnlyReason: 'PRICING' }))).toBe('from Pricing › Sales and offers')
     expect(sourceWords(ev({ editable: false, readOnlyReason: 'CALENDAR' }))).toBe('from the calendar')
   })
   it('last day to PO and its tag', () => {

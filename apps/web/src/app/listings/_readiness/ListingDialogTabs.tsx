@@ -188,7 +188,7 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
       hint: lastPush ? [family ? lastPush.sku : null, lastPush.message].filter(Boolean).join(' · ') || undefined : undefined,
     },
   ]
-  if (amazon) status.push({ label: 'Buy Box', value: <Link className={styles.extLink} href={inBusiness('/pricing/buybox')}>Open Buy Box</Link> })
+  if (amazon) status.push({ label: 'Buy Box', value: <Link className={styles.extLink} href={inBusiness('/pricing?need=LOST')}>Open Buy Box</Link> })
   if (summary.duplicates > 0) {
     status.push({ label: 'Twin listings', value: `${count(summary.duplicates)} ${summary.duplicates === 1 ? 'product has' : 'products have'} two listings here`, hint: 'Both are listed below; Nexus does not pick one.' })
   }

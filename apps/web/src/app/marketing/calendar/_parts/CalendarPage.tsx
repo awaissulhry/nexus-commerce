@@ -106,7 +106,7 @@ export function CalendarPage() {
   }, [authed, has])
   const ahead = (d: string) => (d > today ? d : addDays(today, 1))
   const add = (k: AddKind) => {
-    if (k === 'Sale') setSale({ products: [], firstDay: ahead(day), hint: seasonOf(entries, day) })
+    if (k === 'Sale') setSale({ products: [], pick: true, firstDay: ahead(day), hint: seasonOf(entries, day) })
     else if (k === 'Price change') setPrice(ahead(day))
     else if (k === 'Event') setEdit({ id: null, kind: 'EVENT', title: '', from: day, until: '', words: '', lift: '1.2', prep: '30' })
     else setAdding(k)
@@ -167,7 +167,12 @@ export function CalendarPage() {
     const answer = await send<MoveAnswer>('POST', '/calendar/move', { id: e.id, ...to, yes: true })
     if (answer.data === null) { setMine((m) => { const { [e.id]: _gone, ...moved } = m.moved; return { ...m, moved } }); problem(`Not moved: ${answer.error}`); return }
     const undo = answer.data.undo
-    offer(answer.data.words ?? `“${e.title}” is moved.`, undo ? async () => { const back = await send<MoveAnswer>('POST', '/calendar/move', { ...undo, yes: true }); refresh(); return back.error } : undefined)
+    offer(answer.data.words ?? `“${e.title}” is moved.`, undo ? async () => {
+      setMine((m) => ({ ...m, moved: { ...m.moved, [e.id]: { from: undo.from, until: undo.until } } }))
+      const back = await send<MoveAnswer>('POST', '/calendar/move', { ...undo, yes: true })
+      refresh()
+      return back.error
+    } : undefined)
     refresh()
   }
   // Nobody else sees a note or a reminder: it moves at once, with Undo.
@@ -177,7 +182,7 @@ export function CalendarPage() {
     setEditError(null)
     setEdit({ id: e.id, kind: event ? 'EVENT' : e.kind === 'note' ? 'NOTE' : 'REMINDER', title: e.own?.title ?? e.title, from: e.from, until: e.until ?? '', words: e.own?.words ?? '', lift: String(e.own?.lift ?? 1), prep: e.facts.find(([k]) => k === 'Order')?.[1].match(/\d+/)?.[0] ?? '30', updatedAt: e.own?.updatedAt })
   }
-  const pressNeed = (n: Need) => { if ('plan' in n.button) { setSale({ products: [], name: n.button.plan.name, firstDay: n.button.plan.firstDay, lastDay: n.button.plan.lastDay, hint: n.what }); return } setPicked(n.entry) }
+  const pressNeed = (n: Need) => { if ('plan' in n.button) { setSale({ products: [], pick: true, name: n.button.plan.name, firstDay: n.button.plan.firstDay, lastDay: n.button.plan.lastDay, hint: n.what }); return } setPicked(n.entry) }
 
   useKeys({ t: toToday, m: () => setView('month'), l: () => setView('list'), r: () => { if (!held.Reminder) add('Reminder') }, n: () => { if (!held.Note) add('Note') }, ArrowLeft: () => { if (view !== 'list') go(-1) }, ArrowRight: () => { if (view !== 'list') go(1) } })
 
@@ -197,7 +202,7 @@ export function CalendarPage() {
     </div>
   )
   const needs = data?.needs ?? []
-  const visibleNeeds = narrow || allNeeds ? needs : needs.slice(0, needs.length > NEEDS_SHOWN ? NEEDS_SHOWN - 1 : NEEDS_SHOWN)
+  const visibleNeeds = narrow || allNeeds ? needs : needs.slice(0, NEEDS_SHOWN)
   const strip = needs.length > 0 && (
     <section className={s.needs} aria-label="Needs you">
       {!narrow && <h2>Needs you <span>{needs.length}</span></h2>}
@@ -208,7 +213,7 @@ export function CalendarPage() {
           {'href' in n.button ? <Button size={narrow ? undefined : 'xs'} touch={narrow} asChild><Link href={n.button.href}>{n.button.label}</Link></Button> : <Button size={narrow ? undefined : 'xs'} touch={narrow} onClick={() => pressNeed(n)}>{n.button.label}</Button>}
         </div>
       ))}
-      {!narrow && !allNeeds && needs.length > NEEDS_SHOWN && <Button size="sm" variant="link" onClick={() => setAllNeeds(true)}>{needs.length - NEEDS_SHOWN + 1} more</Button>}
+      {!narrow && !allNeeds && needs.length > NEEDS_SHOWN && <Button size="sm" variant="link" onClick={() => setAllNeeds(true)}>{needs.length - NEEDS_SHOWN} more</Button>}
     </section>
   )
   const trouble = (
@@ -221,7 +226,7 @@ export function CalendarPage() {
   const windows = (
     <>
       {sale && <SaleWindow start={sale} onClose={() => setSale(null)} onSent={refresh} />}
-      {price && <PlannedWindow start={{ products: [], day: price }} onClose={() => setPrice(null)} onSent={refresh} />}
+      {price && <PlannedWindow start={{ products: [], pick: true, day: price }} onClose={() => setPrice(null)} onSent={refresh} />}
       {edit && <EditWindow key={edit.id ?? 'new'} start={edit} touch={narrow} error={editError} busy={busy} onClose={() => setEdit(null)} onSave={(d) => void saveDraft(d)} onRemove={(d) => void removeDraft(d)} />}
       {move && <MoveWindow entry={move.entry} days={move.days} today={today} touch={narrow} onClose={() => setMove(null)} onYes={(from_, until_) => void doMove(move.entry, { from: from_, until: until_ })} />}
     </>

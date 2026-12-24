@@ -6,10 +6,10 @@ import { Undo2 } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 import f from './insights.module.css'
 
-export function UndoWords({ words, undo }: { words: string; undo: () => Promise<string | null> }) {
+export function UndoWords({ words, undo, after = 'It is as it was.' }: { words: string; undo: () => Promise<string | null>; /** What stands there once it is undone. */ after?: string }) {
   const [state, setState] = useState<'ready' | 'busy' | 'done'>('ready')
   const [problem, setProblem] = useState<string | null>(null)
-  if (state === 'done') return <>It is as it was.</>
+  if (state === 'done') return <>{after}</>
   const press = async () => {
     setState('busy')
     const wrong = await undo()

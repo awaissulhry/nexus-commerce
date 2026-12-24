@@ -13,7 +13,7 @@ import {
 } from '@/design-system/grid'
 import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
 import { GridToolbar, LiveNote } from '@/design-system/patterns'
-import { Button, FilterChip, Input, Pill, SegmentedControl, Skeleton } from '@/design-system/primitives'
+import { Button, FilterChip, Input, Pill, Skeleton } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { AreaToolbarEnd } from '../../fulfillment/_ui/AreaToolbarEnd'
@@ -26,6 +26,7 @@ import { useOffer, useProblem } from '../_shell/messages'
 import { usePricingArea } from '../_shell/PricingShell'
 import { useQuestion } from '../_shell/useQuestion'
 import { BuyMoreWindow } from './BuyMoreWindow'
+import { OfferWindow, type OfferKind } from './OfferWindow'
 import { PlannedWindow } from './PlannedWindow'
 import { SaleDetail } from './SaleDetail'
 import { dayLines, endWords, howWords, kindWords, mainVerb, productsWords, stateLines, TONE, verbWords, whereLines, WHENS } from './saleRows'
@@ -35,7 +36,7 @@ import s from './sales.module.css'
 type Head = { id: string; head: (typeof WHENS)[number]; count: number }
 type Row = SaleRow | Head
 const isHead = (r: Row): r is Head => 'head' in r
-export type Window = { what: 'sale'; start: SaleStart } | { what: 'more'; row?: SaleRow } | { what: 'planned'; row: SaleRow } | null
+export type Window = { what: 'new'; first?: OfferKind } | { what: 'sale'; start: SaleStart } | { what: 'more'; row: SaleRow } | { what: 'planned'; row: SaleRow } | null
 const KEYS = [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'n', label: 'New sale' }, { keyLabel: 'Enter', label: 'Open the sale' }, { keyLabel: 'e', label: 'End now' }]
 const Verbs = createContext<{ run: (r: SaleRow, verb: SaleVerb) => void; open: (r: SaleRow) => void; held: string | null }>({ run: () => {}, open: () => {}, held: null })
 
@@ -98,7 +99,7 @@ export function SalesPage() {
   const { data } = read
   const [view, setView] = useState<SaleWhen | 'ALL'>('ALL')
   const [search, setSearch] = useState('')
-  const [window_, setWindow] = useState<Window>(() => (params?.get('new') === 'sale' ? { what: 'sale', start: { products: [] } } : params?.get('new') === 'more' ? { what: 'more' } : null))
+  const [window_, setWindow] = useState<Window>(() => ((['sale', 'more', 'planned'] as const).filter((first) => params?.get('new') === first).map((first): Window => ({ what: 'new', first }))[0] ?? null))
   const [open, setOpen] = useState<string | null>(() => params?.get('sale') ?? null)
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [visible, setVisible] = useState<string[]>(ALL)
@@ -155,7 +156,7 @@ export function SalesPage() {
     else offer(`${many(answer.data.ended, 'discount')} ended on eBay.`)
     refresh()
   }
-  const press = () => setWindow({ what: 'sale', start: { products: [] } })
+  const press = () => setWindow({ what: 'new' })
   const focused = () => { const cell = grid.current?.getFocusedCell(); const row = cell ? grid.current?.getDisplayedRowAtIndex(cell.rowIndex)?.data : undefined; return row && !isHead(row) ? row : undefined }
   useKeys({
     '/': () => document.querySelector<HTMLInputElement>('[data-sale-search] input')?.focus(), n: () => { if (!heldEdit) press() },
@@ -189,9 +190,6 @@ export function SalesPage() {
       <Button size="sm" touch={narrow} variant="primary" heldReason={heldEdit} onClick={press}><BadgePercent size={13} aria-hidden /> New sale</Button>
     </span>
   )
-  const kinds = window_ && window_.what !== 'planned' && !(window_.what === 'sale' && window_.start.ask) && !(window_.what === 'more' && window_.row) && data?.channels.some((c) => c.channel === 'EBAY') ? (
-    <SegmentedControl size="sm" ariaLabel="What kind of offer" value={window_.what} onChange={(v) => setWindow(v === 'more' ? { what: 'more' } : { what: 'sale', start: { products: [] } })} options={[{ value: 'sale', label: 'Lower price' }, { value: 'more', label: 'Buy more' }]} />
-  ) : undefined
   const nothing = !data ? (read.noRight ? <EmptyState title="You do not have the right to see sales" description="Ask an owner of this business." /> : read.error ? <EmptyState title="The sales could not be read" description={read.error} action={<Button onClick={read.again}>Try again</Button>} /> : null)
     : data.rows.length === 0 ? <EmptyState title="No sale yet" description="A sale has a first and a last day. Then the old price comes back." action={<Button variant="primary" heldReason={heldEdit} onClick={press}>New sale</Button>} />
       : <EmptyState title="Nothing fits" description="No sale fits this search." action={<Button onClick={() => { setSearch(''); setView('ALL') }}>Show all sales</Button>} />
@@ -204,8 +202,9 @@ export function SalesPage() {
   const windows = (
     <>
       {opened && <SaleDetail row={opened} touch={narrow} held={heldEdit} onRun={(verb) => run(opened, verb)} onClose={() => setOpen(null)} />}
-      {window_?.what === 'sale' && <SaleWindow start={window_.start} kinds={kinds} onClose={() => setWindow(null)} onSent={refresh} />}
-      {window_?.what === 'more' && <BuyMoreWindow row={window_.row} kinds={kinds} onClose={() => setWindow(null)} onSent={refresh} />}
+      {window_?.what === 'new' && <OfferWindow first={window_.first} ebay={!!data?.channels.some((c) => c.channel === 'EBAY')} onClose={() => setWindow(null)} onSent={refresh} />}
+      {window_?.what === 'sale' && <SaleWindow start={window_.start} onClose={() => setWindow(null)} onSent={refresh} />}
+      {window_?.what === 'more' && <BuyMoreWindow row={window_.row} onClose={() => setWindow(null)} onSent={refresh} />}
       {window_?.what === 'planned' && <PlannedWindow start={{ changeIds: window_.row.changeIds, productIds: window_.row.productIds, day: window_.row.firstDay ?? undefined, toCents: window_.row.how.toCents }} onClose={() => setWindow(null)} onSent={refresh} />}
       {question.window}
     </>
@@ -253,7 +252,7 @@ export function SalesPage() {
                     <span className={s.search} data-sale-search=""><Input size="sm" type="search" fieldClassName={s.searchField} aria-label="Search a sale" placeholder="Name of the sale" leadingIcon={<Search size={13} aria-hidden />} value={search} onChange={(e) => setSearch(e.target.value)} /></span>
                   </GridToolbar>
                 )}
-                footer={<GridSheetFooter count={<span>{data ? `${found.length} of ${all.length} · “End now” ends it on the channel too` : 'Reading the sales…'}{data?.channels.some((c) => c.channel === 'EBAY') && <span className={s.later}>{LATER.map((x) => <span key={x}>eBay {x} <Pill tone="neutral" size="sm">Not in use yet</Pill></span>)}</span>}</span>} hints={KEYS} />}>
+                footer={<GridSheetFooter count={<span>{data ? `${found.length} of ${all.length} · “End now” ends it on the channel too` : 'Reading the sales…'}{data?.channels.some((c) => c.channel === 'EBAY') && <span className={s.later}>eBay {LATER.join(' and ')} <Pill tone="neutral" size="sm">Not in use yet</Pill></span>}</span>} hints={KEYS} />}>
                 <NexusGrid<Row> fill rowData={rows} columnDefs={columns} getRowId={(p) => p.data.id} loading={!data && !read.error && !read.noRight} emptyState={nothing}
                   getRowHeight={(p) => (p.data && isHead(p.data) ? 28 : density === 'compact' ? 46 : density === 'cozy' ? 52 : 60)}
                   isFullWidthRow={(p) => !!p.rowNode.data && isHead(p.rowNode.data)} fullWidthCellRenderer={HeadRow}

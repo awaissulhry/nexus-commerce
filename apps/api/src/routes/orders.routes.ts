@@ -15,6 +15,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { logger } from '../utils/logger.js'
 import { ingestMockOrders } from '../services/order-ingestion.service.js'
 import prisma from '../db.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { resolveConnection } from '../services/connection-resolver.service.js'
 import { listOrders, orderDetail, orderFinancials, orderTimeline } from '../services/orders/order-read.service.js'
 import { exportOrders, orderFacets, orderStats } from '../services/orders/order-list-numbers.js'
@@ -28,10 +29,9 @@ import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders
 const ALL_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
 
 
-// Single-tenant: derive a stable userId from the request. When auth lands
-// this becomes req.user.id. Mirrors products-catalog.routes' userIdFor.
-function userIdFor(_req: any): string {
-  return 'default-user'
+// The signed-in person, so that the history can name them. A call without one (a coarse API key) keeps the old neutral word.
+function userIdFor(req: any): string {
+  return sessionActor(req) ?? 'default-user'
 }
 
 export async function ordersRoutes(app: FastifyInstance) {

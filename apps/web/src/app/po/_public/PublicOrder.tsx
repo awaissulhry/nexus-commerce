@@ -2,7 +2,7 @@
 
 /** The parts that the supplier's page and the approver's page share: the sheet, its head, the products with their sizes. */
 import type { CSSProperties, ReactNode } from 'react'
-import { Thumbnail } from '@/design-system/components'
+import { Thumbnail, useNarrow } from '@/design-system/components'
 import { centsWords } from '../../fulfillment/_lib/money'
 import type { PublicCompany, PublicGroup } from './publicTypes'
 import s from './publicOrder.module.css'
@@ -40,10 +40,19 @@ export function numberWords(cells: ReadonlyArray<{ label: string; theirNumber: s
 
 /** One product colour: its sizes with their pieces, then "390 pieces × $14.20 each". */
 export function PublicLine({ group, currency, words }: { group: PublicGroup; currency: string; words: LineWords }) {
+  const narrow = useNarrow()
   const cells = group.cells.filter((c) => c.quantity > 0)
   const perSize = group.eachCents == null && cells.some((c) => c.eachCents != null)
   const number = numberWords(cells, group.sku, words.andSize)
   const notes = cells.filter((c) => c.note)
+  // Every size must be seen: on a phone more than seven columns go on in a second table under the first.
+  const columns = [
+    ...cells.map((c) => ({ id: c.sku, label: c.label, quantity: c.quantity, each: c.eachCents == null ? '—' : centsWords(c.eachCents, currency), number: c.theirNumber ?? '—', all: undefined as string | undefined })),
+    { id: 'all', label: words.total, quantity: group.pieces, each: words.each, number: words.yourNumber, all: s.all },
+  ]
+  const most = narrow ? 7 : 16
+  const cols = Math.min(columns.length, most)
+  const parts = Array.from({ length: Math.ceil(columns.length / most) }, (_, i) => columns.slice(i * most, (i + 1) * most))
   return (
     <section className={s.line} aria-label={[group.name, group.colour].filter(Boolean).join(', ')}>
       <div className={s.who}>
@@ -54,14 +63,14 @@ export function PublicLine({ group, currency, words }: { group: PublicGroup; cur
           {number && <span className={s.sub}>{words.yourNumber}: <span className={s.mono}>{number}</span></span>}
         </span>
       </div>
-      <div className={s.scroll} tabIndex={cells.length > 6 ? 0 : undefined} role={cells.length > 6 ? 'group' : undefined} aria-label={cells.length > 6 ? group.name : undefined}>
-        <div role="table" aria-label={group.name} className={s.sizes} style={{ '--cols': cells.length + 1 } as CSSProperties}>
-          <div role="row" className={s.head}>{cells.map((c) => <span role="columnheader" key={c.sku}>{c.label}</span>)}<span role="columnheader">{words.total}</span></div>
-          <div role="row" className={s.counts}>{cells.map((c) => <span role="cell" key={c.sku}>{c.quantity.toLocaleString('en-GB')}</span>)}<span role="cell" className={s.all}>{group.pieces.toLocaleString('en-GB')}</span></div>
-          {perSize && <div role="row" className={s.small}>{cells.map((c) => <span role="cell" key={c.sku}>{c.eachCents == null ? '—' : centsWords(c.eachCents, currency)}</span>)}<span role="cell" className={s.all}>{words.each}</span></div>}
-          {number === null && <div role="row" className={s.small}>{cells.map((c) => <span role="cell" key={c.sku} className={s.mono}>{c.theirNumber ?? '—'}</span>)}<span role="cell" className={s.all}>{words.yourNumber}</span></div>}
+      {parts.map((part, i) => (
+        <div key={part[0].id} role="table" aria-label={parts.length > 1 ? `${group.name}, ${i + 1} / ${parts.length}` : group.name} className={s.sizes} style={{ '--cols': cols } as CSSProperties}>
+          <div role="row" className={s.head}>{part.map((c) => <span role="columnheader" key={c.id}>{c.label}</span>)}</div>
+          <div role="row" className={s.counts}>{part.map((c) => <span role="cell" key={c.id} className={c.all}>{c.quantity.toLocaleString('en-GB')}</span>)}</div>
+          {perSize && <div role="row" className={s.small}>{part.map((c) => <span role="cell" key={c.id} className={c.all}>{c.each}</span>)}</div>}
+          {number === null && <div role="row" className={s.small}>{part.map((c) => <span role="cell" key={c.id} className={c.all ?? s.mono}>{c.number}</span>)}</div>}
         </div>
-      </div>
+      ))}
       <p className={s.price}>
         <span>{group.pieces.toLocaleString('en-GB')} {words.pieces}{group.eachCents != null && <> × {centsWords(group.eachCents, currency)} {words.each}</>}</span>
         {group.sumCents != null && <b>{centsWords(group.sumCents, currency)}</b>}

@@ -9,7 +9,7 @@ export interface DeskView { accounts: DeskAccount[]; toConnect: Array<{ channel:
 export interface Fact { id: 'signIn' | 'sent' | 'waiting' | 'order' | 'different' | 'calls'; label: string; value: string; at: string | null; sub: string; tone: 'good' | 'bad' | 'plain' }
 export interface Waiting { total: number; stock: number; price: number; other: number; oldestAt: string | null; words: string; stopped: boolean }
 export interface SignInCard { endedAt: string; name: string; why: string; effects: Array<{ what: string; title: string; words: string }>; waiting: number }
-export interface AccountDetail { account: DeskAccount; facts: Fact[]; waiting: Waiting; signIn: SignInCard | null; checkedAt: string | null; lastGoodAt: string | null }
+export interface AccountDetail { account: DeskAccount; facts: Fact[]; waiting: Waiting; signIn: SignInCard | null; checkedAt: string | null; lastGoodAt: string | null; /** Listings with another value on the channel, by the last comparison. */ compared: number }
 
 export type FaultState = 'open' | 'muted' | 'solved'
 export interface ChangeView { label: string; from: string | null; to: string | null; currency: string | null; note?: string | null }
@@ -89,3 +89,10 @@ export interface SizeScale { id: string; label: string; from: string; to: string
 export interface SizeEdit { from: string; to: string; value: string; word: string | null }
 export interface EventRow { id: string; at: string; type: string; words: string; tone: 'plain' | 'good' | 'bad'; title: string; detail: string; photo: string | null; href: string | null; facts: Array<{ label: string; value: string }>; who: Who | null }
 export interface EventsPage { rows: EventRow[]; total: number; page: number; pageSize: number; counts: Array<{ type: string; words: string; count: number }> }
+
+/** "Not the same on eBay": what the last comparison found, value beside value. */
+export interface DifferentRow { listingId: string; productId: string; name: string; detail: string; photo: string | null; place: string; market: string; values: Array<{ label: string; ours: string | null; theirs: string | null; kind: 'stock' | 'price' | 'other'; foundAt: string | null }>; checkedAt: string }
+export interface DifferentView { rows: DifferentRow[]; total: number }
+/** What "Send our value" may send, for each listing (`POST /sync-logs/failing-listings/retry`). */
+export interface SendPlan { lines: Array<{ channelListingId: string; stock: SendPart; price: SendPart }>; totals: { listings: number; stock: number; prices: number; nothing: number } }
+interface SendPart { sends: boolean; value: number | null; currency: string | null; reason: string | null }

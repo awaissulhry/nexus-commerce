@@ -5,6 +5,8 @@
 .who { display: flex; align-items: center; gap: var(--nds-space-10); min-inline-size: 0; }
 .who > span { display: flex; flex-direction: column; min-inline-size: 0; }
 .who small, .value small, .connectWords small, .left small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.name { overflow: hidden; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.name:hover { text-decoration: underline; }
 .quiet { color: var(--nds-text-2); }
 .value { display: flex; flex-direction: column; gap: 1px; }
 .rule { flex: 1; }

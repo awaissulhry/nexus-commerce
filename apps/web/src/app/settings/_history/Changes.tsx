@@ -72,7 +72,7 @@ export function Changes({ only }: { only: HistoryKind | null }) {
       )}
       {narrow ? <><div className={s.phoneTools}>{search}{bar}</div>{failedRead || (!page ? <div className={s.state}><Skeleton height={300} /></div> : rows.length === 0 ? <div className={s.state}><EmptyState title={nothing.title} action={<Button onClick={nothing.action.onClick}>{nothing.action.label}</Button>} /></div> : <><GridCardList<HistoryRow> label="Changes" rows={rows} rowId={(r) => r.id} columns={cols} />{footer}</>)}</> : (
         <div className={s.sheet}>
-          <GridCard toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'change')}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
+          <GridCard className={s.card} toolbar={<GridToolbar count={<b className={s.count}>{total === null ? 'Reading…' : plural(total, 'change')}</b>}><span className={s.search}>{search}</span>{bar}</GridToolbar>} footer={footer}>
             {failedRead || <NexusGrid<HistoryRow> rowData={rows} columnDefs={cols} getRowId={(p) => p.data.id} density="compact" rows="two-line" fill loading={!page} loadingOverlayComponent={GridLoadingOverlay} loadingOverlayComponentParams={LOADING} noRowsOverlayComponent={GridNoRowsOverlay} noRowsOverlayComponentParams={nothing} />}
           </GridCard>
         </div>

@@ -21,9 +21,8 @@
 .line { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow: hidden; }
 .who { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); }
 .who > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
-.scroll { overflow-x: auto; border-block: 1px solid var(--nds-border-subtle); }
-.sizes { font-variant-numeric: tabular-nums; }
-.sizes > [role='row'] { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); min-inline-size: calc(var(--cols) * 48px); }
+.sizes { border-block-start: 1px solid var(--nds-border-subtle); font-variant-numeric: tabular-nums; }
+.sizes > [role='row'] { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
 .sizes > [role='row'] > * { display: grid; place-items: center; min-inline-size: 0; text-align: center; }
 .sizes > [role='row'] > * + * { border-inline-start: 1px solid var(--nds-border-subtle); }
 .head { background: var(--nds-grid-header-bg); color: var(--nds-text-2); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
@@ -33,7 +32,7 @@
 .small { border-block-start: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .small > * { padding: var(--nds-space-5) var(--nds-space-2); overflow-wrap: anywhere; }
 .all { background: var(--nds-surface-sunken); }
-.price { padding: var(--nds-space-10) var(--nds-space-12); }
+.price { padding: var(--nds-space-10) var(--nds-space-12); border-block-start: 1px solid var(--nds-border-subtle); }
 .lineNote { display: flex; flex-direction: column; padding: 0 var(--nds-space-12) var(--nds-space-10); color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
 .total { font-size: var(--nds-font-size-lg); }
 .note { color: var(--nds-text-2); white-space: pre-line; overflow-wrap: anywhere; }

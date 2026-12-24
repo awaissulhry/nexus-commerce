@@ -14,6 +14,8 @@ const { contentRedirects } = require('./src/app/marketing/content/_lib/contentMo
 const { insightsRedirects } = require('./src/app/insights/_lib/insightsMoves.cjs');
 // Channels and Settings 2026-12-24 — Sync Logs, the health pages, Connections, the two logs and the recycle bin.
 const { channelsRedirects } = require('./src/app/channels/_lib/channelsMoves.cjs');
+// Pricing 2026-12-24 — the matrix pages, Repricing, eBay markdowns and Product costs lead to its three tabs.
+const { pricingRedirects } = require('./src/app/pricing/_lib/pricingMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -385,6 +387,9 @@ const nextConfig = {
 
       // ── Insights (2026-12-24) — one page with four tabs; every old report page leads there ──
       ...insightsRedirects(),
+
+      // ── Pricing (2026-12-24) — Prices, Sales and offers, Auto-pricing; every old price page leads there ──
+      ...pricingRedirects(),
 
       // ── Channels and Settings (2026-12-24) — see channelsMoves.cjs: every old address leads to its new place ──
       ...channelsRedirects(),

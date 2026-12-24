@@ -23,17 +23,17 @@ export async function saleEntries(ask: Ask): Promise<Entry[]> {
     const facts: Entry['facts'] = [['Where', r.whereNames.join(', ') || 'Nowhere']]
     if (r.kind === 'PRICE_CHANGE') {
       if (r.when === 'ENDED' && r.state.code !== 'NOT_SENT') return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${money(r.how.toCents, r.how.currency)}`, title: `${products}: ${money(r.how.toCents, r.how.currency)}`, detail: r.state.words, owner: open, lock: 'It has happened', facts })] : []
-      return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${money(r.how.toCents, r.how.currency)}`, title: `${products}: ${money(r.how.fromCents, r.how.currency)} → ${money(r.how.toCents, r.how.currency)}`, detail: `The new price starts at midnight and stays. ${many(r.sizes, 'size')}.`, owner: open, tone: r.state.code === 'NOT_SENT' ? 'now' : null, facts: r.lowest ? [...facts, ['Lowest margin', `${Math.round(r.lowest.margin)} %`]] : facts })] : []
+      return within({ from: r.firstDay, until: null }, ask) ? [line({ id: `price:${r.id}`, kind: 'price', from: r.firstDay, text: `${short(products)} ${money(r.how.toCents, r.how.currency)}`, title: `${products}: ${money(r.how.fromCents, r.how.currency)} → ${money(r.how.toCents, r.how.currency)}`, detail: `The new price starts at midnight and stays. ${many(r.sizes, 'size')}.`, owner: open, tone: r.state.code === 'NOT_SENT' ? 'now' : null, facts: r.lowest ? [...facts, ['Lowest margin', percent(r.lowest.margin)]] : facts })] : []
     }
     // An offer without a last day runs every day: it stands in "Every day", not as a bar without an end.
     if (r.kind === 'BUY_MORE' && !r.lastDay) return []
     const until = r.lastDay && r.lastDay > r.firstDay ? r.lastDay : r.lastDay ? null : r.when === 'ENDED' ? null : addDays(ask.until, 1)
     const notBack = r.state.code === 'NOT_BACK'
     if (r.sold) facts.push(['Sold', `${r.sold.pieces}, before ${r.sold.before}`])
-    if (r.lowest) facts.push(['Lowest margin', `${Math.round(r.lowest.margin)} %${r.productCount > 1 ? `, ${r.lowest.name}` : ''}`])
+    if (r.lowest) facts.push(['Lowest margin', `${percent(r.lowest.margin)}${r.productCount > 1 ? `, ${r.lowest.name}` : ''}`])
     if (r.stock) facts.push(['Stock', r.stock.needed > r.stock.here ? `Short: ${r.stock.here} here, about ${r.stock.needed} needed` : `Enough: ${r.stock.here}`])
     const lock = r.when === 'ENDED' ? 'It is over' : r.kind === 'SALE' ? null : r.kind === 'TYPED' ? 'Typed on the product. Change it there' : r.kind === 'EVENT' ? 'It belongs to an event and starts by itself' : 'eBay cannot move an offer. End it and make a new one'
-    const sale = line({ id: `sale:${r.id}`, kind: 'sale', from: r.firstDay, until, text: `${r.name} ${howWords(r)}${place}`, title: r.name, detail: `${products}, ${many(r.sizes, 'size')} in ${many(r.where.length, 'market')}. ${r.state.words}.`.replace('..', '.'), owner: open, lock, tone: notBack || r.state.code === 'NOT_SENT' ? 'now' : null, facts })
+    const sale = line({ id: `sale:${r.id}`, kind: 'sale', from: r.firstDay, until, text: `${r.kind === 'TYPED' ? short(r.name) : r.name} ${howWords(r)}${place}`, title: r.kind === 'TYPED' ? short(r.name) : r.name, detail: `${products}, ${many(r.sizes, 'size')} in ${many(r.where.length, 'market')}. ${r.state.words}.`.replace('..', '.'), owner: open, lock, tone: notBack || r.state.code === 'NOT_SENT' ? 'now' : null, facts })
     const back = ofShopify(r) && r.lastDay && r.when !== 'ENDED' ? addDays(r.lastDay, 1) : null
     return [
       ...(within(sale, ask) ? [sale] : []),
@@ -48,5 +48,6 @@ export async function endlessOffers(ask: Ask): Promise<string[]> {
 }
 
 const money = (cents: number | null | undefined, currency: string | null) => (cents === null || cents === undefined ? 'a new price' : new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency ?? 'EUR' }).format(cents / 100))
+const percent = (n: number) => `${Math.round(n)} %`.replace('-', '−')
 const short = (name: string) => name.split(/,| [–|-] /)[0].trim()
 const line = (e: Partial<Entry> & Pick<Entry, 'id' | 'kind' | 'from' | 'text' | 'title'>): Entry => ({ until: null, detail: '', owner: null, lock: null, tone: null, facts: [], source: null, ...e })

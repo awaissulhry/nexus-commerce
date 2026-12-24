@@ -362,10 +362,9 @@ function safeNum(v: unknown, fallback?: number): number | undefined {
   return Number.isFinite(n) ? n : fallback
 }
 
-// Single-tenant: derive a stable userId from the request. When auth lands
-// this becomes req.user.id. Mirrors products-catalog.routes' userIdFor.
-function userIdFor(_req: any): string {
-  return 'default-user'
+// The signed-in person, so that the history can name them. A call without one (a coarse API key) keeps the old neutral word.
+function userIdFor(req: any): string {
+  return sessionActor(req) ?? 'default-user'
 }
 
 

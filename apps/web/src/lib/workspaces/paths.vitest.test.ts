@@ -11,7 +11,8 @@ it('keeps business context in copied links but personal and public routes indepe
 })
 it('switches sections without carrying another business’s record ID or account filter', () => {
   expect(paths.workspaceSwitchPath('/w/business_a/products/foreign-id/edit?accountId=foreign')).toBe('/products')
-  expect(paths.workspaceSwitchPath('/w/business_a/settings/channels?connectionId=foreign')).toBe('/settings/channels')
+  expect(paths.workspaceSwitchPath('/w/business_a/channels?account=foreign&part=connection')).toBe('/channels')
+  expect(paths.workspaceSwitchPath('/w/business_a/channels/activity?product=foreign')).toBe('/channels/activity')
   expect(paths.workspaceSwitchPath('/settings/profile')).toBe('/dashboard/overview')
   // Reviews: a rule or a product of the other business is left behind; the Reviews area stays.
   expect(paths.workspaceSwitchPath('/w/business_a/marketing/reviews/requests/rules/foreign-rule')).toBe('/marketing/reviews')

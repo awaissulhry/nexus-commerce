@@ -110,10 +110,9 @@ const PROFILES: Profile[] = [
   },
   {
     match: [
-      '/sync-logs',
+      '/channels',
       '/monitoring',
       '/logs',
-      '/audit-log',
       '/reconciliation',
       '/engine',
     ],

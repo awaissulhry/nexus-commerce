@@ -67,19 +67,19 @@ export const readOnly = (e: Pick<RetailEvent, 'editable'>) => !e.editable
 export const READ_ONLY_WORDS: Record<ReadOnlyReason, string> = {
   PRICING: 'This event sets sale prices. Edit it in Pricing.',
   AUTOMATION: 'An ads rule made this event. Edit it in Pricing.',
-  CALENDAR: 'This is a calendar event. Edit it in Pricing.',
+  CALENDAR: 'It came with the event list. Make your own event to change it.',
 }
 
-/** Where the event came from, under its name (R13): "from Nexus", "from Pricing › Promotions", "from the calendar". */
+/** Where the event came from, under its name (R13): "from Nexus", "from Pricing › Sales and offers", "from the calendar". */
 export function sourceWords(e: Pick<RetailEvent, 'editable' | 'readOnlyReason'>): string {
   if (!readOnly(e)) return 'from Nexus'
   if (e.readOnlyReason === 'CALENDAR') return 'from the calendar'
   if (e.readOnlyReason === 'AUTOMATION') return 'from an ads rule'
-  return 'from Pricing › Promotions'
+  return 'from Pricing › Sales and offers'
 }
 
-/** Pricing's promotions page, where a read-only event is edited. */
-export const PRICING_HREF = '/pricing/promotions'
+/** Where an event that sets sale prices is changed. */
+export const PRICING_HREF = '/pricing/sales'
 
 export const CHANNELS = [
   { value: '', label: 'All channels' },

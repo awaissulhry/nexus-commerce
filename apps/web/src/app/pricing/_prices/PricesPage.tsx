@@ -34,7 +34,8 @@ import { clock, many, money, shortTitle, signOf, today } from '../_lib/words'
 import { useOffer, useProblem } from '../_shell/messages'
 import { usePricingArea } from '../_shell/PricingShell'
 import { useQuestion } from '../_shell/useQuestion'
-import { SaleWindow, type PickedProduct } from '../_sales/SaleWindow'
+import { OfferWindow } from '../_sales/OfferWindow'
+import type { PickedProduct } from '../_sales/ProductPicker'
 import { PricesContext, TypingStore, usePrices, type Limit, type PricesApi } from './ctx'
 import { editSource } from './editSource'
 import { LimitCell, limitKeys } from './LimitCell'
@@ -325,7 +326,7 @@ export function PricesPage() {
           onSendAgain={(ids) => { const c = columnsOf.get(panel.column); if (c) void sendAgain(ids, placeName(c)) }}
           onClose={() => setPanel(null)} />
       )}
-      {sale && <SaleWindow start={{ products: sale }} onClose={() => setSale(null)} onSent={refresh} />}
+      {sale && <OfferWindow products={sale} ebay={!!data?.columns.some((c) => c.channel === 'EBAY')} onClose={() => setSale(null)} onSent={refresh} />}
       <BulkEditDialog open={!!bulk} source={bulk} onClose={() => setBulk(null)} />
       {question.window}
     </>

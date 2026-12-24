@@ -35,6 +35,7 @@ export function heroOf(w: OrderWindow, now = new Date()): { tone: Tone; title: s
     case 'by_hand': return { tone: 'warning', title: 'Approved, but not mailed', why: 'Sending mail is switched off. Copy the link and send it by phone or WhatsApp.' }
     case 'message':
       if (w.answer.word === 'yes') return { tone: 'success', title: `${person(w)} said yes ${near(w.answer.at, now)}`, why: `They promise ${longDay(w.due.date, now)}. Nothing to do now.` }
+      if (w.state === 'confirmed' && w.answer.word === 'none') return { tone: 'success', title: 'Confirmed', why: 'A person here set it by hand. Nothing to do now.' }
       return w.mail.word === 'opened' ? { tone: 'info', title: `${person(w)} opened the order ${near(w.mail.at, now)}`, why: 'No answer yet. Ask them if you want to know.' } : { tone: 'info', title: `Sent ${near(w.sentAt, now) ?? ''}`.trim(), why: 'No answer yet. Nothing to do now.' }
     case 'change': return { tone: 'danger', title: 'The supplier said no', why: `${person(w)}: "${w.answer.reason ?? 'no reason'}" Change the order and send it again, or cancel it.` }
     case 'accept_date': {

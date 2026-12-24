@@ -28,8 +28,8 @@ export function orderColumns(verbs: MutableRefObject<OrderVerbs>): ColDef<OrderR
   const hidden = (key: string): ColDef<OrderRow> => ({ hide: !DEFAULT_COLUMNS.includes(key) })
   return [
     col('po', 'Order', 136, (o) => <span className={s.stack}><Button variant="link" inline onClick={() => verbs.current.open(o.id)}><b>{o.number}</b></Button><span className={s.sub}>{placeOf(o)}</span></span>, { pinned: 'left' }),
-    col('supplier', 'Supplier', 158, (o) => <span className={s.stack}><span className={s.strong} title={o.supplier?.name}>{o.supplier?.name ?? 'No supplier'}</span><span className={s.sub}>{supplierLine(o)}</span></span>, { flex: 1.4 }),
-    col('state', 'State', 146, (o) => <span className={s.stack}><span><StatePill o={o} /></span><InvoiceLine o={o} /></span>),
+    col('supplier', 'Supplier', 152, (o) => <span className={s.stack}><span className={s.strong} title={o.supplier?.name}>{o.supplier?.name ?? 'No supplier'}</span><span className={s.sub}>{supplierLine(o)}</span></span>, { flex: 1.4 }),
+    col('state', 'State', 154, (o) => <span className={s.stack}><span><StatePill o={o} /></span><InvoiceLine o={o} /></span>),
     col('products', 'Products', 106, (o) => <Thumbs products={o.products} count={o.productCount} max={2} />),
     col('pieces', 'Pieces', 78, (o) => <TwoLines right first={o.pieces.toLocaleString('en-GB')} second={plural(o.productCount, 'product')} />, { type: 'rightAligned' }),
     col('total', 'Total', 116, (o) => <TwoLines right hidden={o.totalCents === undefined} first={amount(o.totalCents, o.currency)} second={amount(o.totalCents) === HIDDEN ? null : inEuroWords(o.euroCents, o.currency)} />, { type: 'rightAligned' }),

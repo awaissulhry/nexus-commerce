@@ -13,3 +13,9 @@
   .nds-area-frame:has([data-settings-area]) .nds-detailhdr.dense { padding-inline: var(--nds-space-8); }
 }
 :root:has([data-settings-area]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }
+
+/* A low band without tabs (Settings): "Settings › Company", then the page's one sentence. The sentence gives way first. */
+.nds-area-band-page { display: inline-flex; align-items: baseline; gap: var(--nds-space-16); min-width: 0; max-width: 100%; }
+.nds-area-band-page > span { flex: none; }
+.nds-area-band-page > small { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-normal); letter-spacing: normal; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px) { .nds-area-band-page > small { display: none; } }

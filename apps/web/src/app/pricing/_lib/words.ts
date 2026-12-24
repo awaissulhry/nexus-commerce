@@ -1,4 +1,6 @@
 /** Pricing — how money, percents, days and places are written. */
+import { typedCents as readCents } from '@/lib/typed-money'
+
 export { shortTitle } from '../../insights/_lib/words'
 
 const writers = new Map<string, Intl.NumberFormat>()
@@ -11,16 +13,10 @@ function writer(currency: string): Intl.NumberFormat {
 export const money = (cents: number, currency: string) => writer(currency).format(cents / 100).replace('-', '−')
 export const signOf = (currency: string) => writer(currency).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency
 export const pct = (value: number) => `${Math.round(value)} %`.replace('-', '−')
-/** The number a person types: "159,90", "159.90", "1.159,90" → cents; null = no price. */
+/** The price a person types: "159,90" and "159.90" are the same (`lib/typed-money.ts`). null = no price, or one that reads two ways ("1.159"). */
 export function typedCents(text: string): number | null {
-  const clean = text.replace(/[\s\u00a0'€£$]/g, '')
-  if (!clean || !/^\d[\d.,]*$/.test(clean)) return null
-  const last = Math.max(clean.lastIndexOf(','), clean.lastIndexOf('.'))
-  // The last mark stands before the cents when one or two digits follow it; else every mark parts thousands.
-  const cents = last >= 0 && clean.length - last - 1 <= 2 && clean.length - last - 1 > 0
-  const whole = (cents ? clean.slice(0, last) : clean).replace(/[.,]/g, '')
-  const value = Number(`${whole || '0'}.${cents ? clean.slice(last + 1) : '0'}`)
-  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : null
+  const cents = readCents(text)
+  return typeof cents === 'number' && cents > 0 ? cents : null
 }
 /** What stands in the box when it opens: the plain number, as people type it. */
 export const toType = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2))

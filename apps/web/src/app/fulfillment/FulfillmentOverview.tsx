@@ -240,11 +240,11 @@ export default function FulfillmentOverview() {
 
             <SectionCard
               icon={TrendingUp}
-              title="Repricing"
+              title="Auto-pricing"
               tone="bg-violet-50 text-violet-600"
-              href="/fulfillment/repricing"
+              href="/pricing/auto"
               stats={[]}
-              cta="Buy Box decisions · price history"
+              cta="Buy Box · price suggestions"
             />
 
             <SectionCard

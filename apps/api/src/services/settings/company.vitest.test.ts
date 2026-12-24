@@ -34,6 +34,12 @@ describe('one form over two tables', () => {
     const view = await readCompany(false)
     expect([view.values.name, view.values.city, view.documentAddress, view.documentName, view.lastOrders]).toEqual(['Test Moto', 'Vicenza', null, 'Test Moto Srl', null])
   }))
+  it('a province that stood only on documents fills its own box', () => inShop(async () => {
+    await prisma.accountSettings.updateMany({ data: { state: '' } })
+    const view = await readCompany(false)
+    expect([view.values.province, view.documentAddress]).toEqual(['VI', null])
+    await prisma.accountSettings.updateMany({ data: { state: 'VI' } })
+  }))
   it('one save changes the address on documents and in Nexus, and both changes stand in the history', () => inShop(async () => {
     const answer = await save({ name: 'Test Moto Srl', street: 'Via Nuova 14' })
     expect(answer).toMatchObject({ ok: true, view: { documentAddress: null, documentName: null, values: { street: 'Via Nuova 14' } } })

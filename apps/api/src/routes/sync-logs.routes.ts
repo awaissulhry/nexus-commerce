@@ -1297,7 +1297,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
   // what would go and what would not, and queues nothing: the window's question reads it. A whole colour is not taken:
   // the caller names the listings, so what goes is what was on the screen.
   fastify.post<{
-    Body: { channelListingIds?: unknown; dryRun?: boolean }
+    Body: { channelListingIds?: unknown; dryRun?: boolean; stockOnly?: boolean }
   }>('/sync-logs/failing-listings/retry', async (request, reply) => {
     const ids = request.body?.channelListingIds
     if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== 'string' || !id)) {
@@ -1306,9 +1306,11 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     if (ids.length > SEND_AGAIN_MAX) {
       return reply.status(400).send({ error: `At most ${SEND_AGAIN_MAX} listings at a time.` })
     }
+    // "Not the same on eBay" with only stock numbers sends only stock numbers.
+    const options = { stockOnly: request.body?.stockOnly === true }
     const answer = request.body?.dryRun === true
-      ? await planSendAgain(ids as string[])
-      : await sendListingsAgain(ids as string[], bulkActorOf(request as never) ?? 'operator')
+      ? await planSendAgain(ids as string[], options)
+      : await sendListingsAgain(ids as string[], bulkActorOf(request as never) ?? 'operator', options)
     return reply.send(answer)
   })
 }

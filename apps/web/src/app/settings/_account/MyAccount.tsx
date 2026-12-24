@@ -22,7 +22,7 @@ import { PasswordWindow, SignInLines, TwoStepWindow, type SignInRow, type TwoSte
 import c from './account.module.css'
 
 interface Session { id: string; userAgent: string | null; ipAddress: string | null; ipCity: string | null; ipCountry: string | null; lastSeenAt: string; revokedAt: string | null; current?: boolean }
-const SHOWN_SIGN_INS = 3
+const SHOWN_SIGN_INS = 3, SHOWN_DEVICES = 5
 const KINDS = Object.keys(ALERT_CLASS_META) as AlertClass[]
 
 export function MyAccount({ me }: { me: Me | null }) {
@@ -90,7 +90,7 @@ function Photo({ me, name, onSaved, onFailed }: { me: Me; name: string; onSaved:
 function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) => void; onFailed: (words: string) => void }) {
   const two = useRead<{ enabled: boolean; recoveryCodesRemaining: number }>('/settings/2fa/status')
   const sessions = useRead<{ sessions: Session[] }>('/settings/sessions'), signIns = useRead<{ events: SignInRow[] }>('/settings/login-history')
-  const [ask, setAsk] = useState<TwoStepAsk | null>(null), [password, setPassword] = useState(false), [all, setAll] = useState(false), [everywhere, setEverywhere] = useState(false), [busy, setBusy] = useState<string | null>(null)
+  const [ask, setAsk] = useState<TwoStepAsk | null>(null), [password, setPassword] = useState(false), [all, setAll] = useState(false), [devices, setDevices] = useState(false), [everywhere, setEverywhere] = useState(false), [busy, setBusy] = useState<string | null>(null)
   const now = new Date()
   const open = (sessions.data?.sessions ?? []).filter((x) => !x.revokedAt).sort((a, b) => Number(!!b.current) - Number(!!a.current) || Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
   const events = signIns.data?.events ?? []
@@ -109,7 +109,7 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
   return <>
     <SetCard title="Sign-in and security">
       <ul className={s.lines}>
-        <li id="set-password"><span><b>Password</b><small>{me.hasPassword ? '8 letters or more' : 'not set yet'}</small></span><Button size="sm" onClick={() => setPassword(true)}>{me.hasPassword ? 'Change' : 'Make one'}</Button></li>
+        <li id="set-password"><span><b>Password</b><small>{me.hasPassword ? 'you have one' : 'not set yet'}</small></span><Button size="sm" onClick={() => setPassword(true)}>{me.hasPassword ? 'Change' : 'Make one'}</Button></li>
         <li id="set-two-step"><span><b>Two-step sign-in</b><small>a code from your phone</small></span>{two.error ? <span className={c.none} title={two.error}>Not known</span> : !two.data ? <Skeleton width={60} height={20} /> : two.data.enabled ? <span className={s.row}><Pill tone="success" dot size="sm">On</Pill><Button size="sm" variant="quiet" onClick={() => setAsk('off')}>Switch off</Button></span> : <Button size="sm" variant="primary" onClick={() => setAsk('on')}>Switch on</Button>}</li>
         {two.data?.enabled && <li id="set-codes"><span><b>Recovery codes</b><small>{two.data.recoveryCodesRemaining} left</small></span><Button size="sm" onClick={() => setAsk('codes')}><KeyRound size={13} aria-hidden /> New codes</Button></li>}
       </ul>
@@ -117,11 +117,11 @@ function Security({ me, onDone, onFailed }: { me: Me; onDone: (words: string) =>
       {sessions.error && <Banner tone="danger" title="Could not be read" action={<Button size="sm" onClick={() => void sessions.reload()}>Try again</Button>}>{sessions.error}</Banner>}
       {sessions.loading && !sessions.error && <Skeleton height={90} />}
       <ul className={s.lines}>
-        {open.map((x) => { const d = deviceOf(x.userAgent), Icon = d.phone ? Smartphone : Laptop; return (
+        {(devices ? open : open.slice(0, SHOWN_DEVICES)).map((x) => { const d = deviceOf(x.userAgent), Icon = d.phone ? Smartphone : Laptop; return (
           <li key={x.id}><span><b><Icon size={13} aria-hidden /> {x.current ? 'This device' : d.words}</b><small>{[x.current ? d.words : null, placeOf(x), x.current ? 'now' : agoWords(new Date(x.lastSeenAt), now)].filter(Boolean).join(', ')}</small></span>{!x.current && <Button size="sm" heldReason={busy === x.id ? 'One moment…' : null} aria-label={`Sign out ${d.words}`} onClick={() => void end(x)}>Sign out</Button>}</li>
         ) })}
       </ul>
-      {open.length > 0 && <div className={s.row}><Button size="sm" variant="danger-outline" onClick={() => setEverywhere(true)}>Sign out everywhere</Button></div>}
+      {open.length > 0 && <div className={s.row}>{open.length > SHOWN_DEVICES && <Button size="sm" variant="link" onClick={() => setDevices((v) => !v)}>{devices ? 'Show less' : `and ${open.length - SHOWN_DEVICES} more`}</Button>}<Button size="sm" variant="danger-outline" onClick={() => setEverywhere(true)}>Sign out everywhere</Button></div>}
     </SetCard>
     <SetCard title="Last sign-ins" id="sign-ins" action={events.length > SHOWN_SIGN_INS ? <Button size="sm" variant="quiet" onClick={() => setAll(true)}>All</Button> : undefined}>
       {signIns.error ? <p className={s.note}>{signIns.error}</p> : signIns.loading ? <Skeleton height={90} /> : events.length === 0 ? <p className={s.note}>None is written down yet.</p> : <SignInLines rows={events.slice(0, SHOWN_SIGN_INS)} />}

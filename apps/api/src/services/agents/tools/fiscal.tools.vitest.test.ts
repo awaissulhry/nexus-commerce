@@ -122,6 +122,13 @@ describe('issue-fiscal-document (07 O14)', () => {
     expect((await dryRun({})).error).toMatch(/Name the orders .* or the refunds/)
   })
 
+  it('🔴 an order without a total is refused in the preview, before any number of the list is taken', async () => {
+    const [good, lost] = [await order(), await order(LEGACY_WORKSPACE_ID, { totalPrice: '0.00' })]
+    const count = () => inside(LEGACY_WORKSPACE_ID, () => database.client.fiscalInvoice.count())
+    const before = await count()
+    expect((await dryRun({ orderIds: [good, lost] })).error).toContain('the channel sent no total')
+    expect(await count()).toBe(before)
+  })
   it('always waits for a person in Nexus; cannot be undone', () => {
     expect(getTool('issue-fiscal-document')).toMatchObject({ alwaysAsk: true, maxClaudeTrust: 'ask', reversibility: 'none', openWorld: false })
     expect(getTool('issue-fiscal-document')!.undo).toBeUndefined()

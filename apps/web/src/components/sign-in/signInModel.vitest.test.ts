@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { endedWhen, signInStateOf, signInWords, type EndedSignIn, type SignInState } from './signInModel'
 
-const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(y, mo - 1, d, h, mi)
+/** A winter moment on the shop's clock (UTC + 1). */
+const at = (y: number, mo: number, d: number, h: number, mi: number) => new Date(Date.UTC(y, mo - 1, d, h - 1, mi))
 const NOW = at(2026, 12, 24, 9, 12)
 const ended = (data: Partial<EndedSignIn> = {}): EndedSignIn => ({ accountId: 'a1', channel: 'EBAY', channelName: 'eBay', accountName: 'Main shop', endedAt: at(2026, 12, 24, 8, 20).toISOString(), waiting: 64, ownedElsewhere: false, ...data })
 const state = (rows: EndedSignIn[], data: Partial<SignInState> = {}): SignInState => ({ ended: rows, canRepair: true, whoCan: [], ...data })
@@ -13,7 +14,7 @@ describe('the red bar', () => {
   it('one shop: when, what waits, and one button that opens its sign-in', () => {
     expect(signInWords(state([ended()]), NOW)).toEqual({
       title: 'eBay sign-in ended today at 08:20.', effect: '64 changes wait. New orders do not come in.', who: null,
-      action: { label: 'Sign in again', href: '/settings/channels?reconnect=a1' },
+      action: { label: 'Sign in again', href: '/channels?reconnect=a1' },
     })
   })
   it('one account of two on the same channel: by its name, and only its orders', () => {
@@ -36,7 +37,7 @@ describe('the red bar', () => {
   })
   it('two shops in one bar; two accounts of one channel by their names', () => {
     expect(signInWords(state([ended(), ended({ accountId: 'a2', channel: 'ETSY', channelName: 'Etsy', waiting: 1236 })]), NOW)).toMatchObject({
-      title: '2 sign-ins ended: eBay, Etsy.', effect: '1,300 changes wait. New orders do not come in.', action: { label: 'Open Connections', href: '/settings/channels' },
+      title: '2 sign-ins ended: eBay, Etsy.', effect: '1,300 changes wait. New orders do not come in.', action: { label: 'Open Channels', href: '/channels' },
     })
     expect(signInWords(state([ended(), ended({ accountId: 'a2', accountName: 'Outlet' })]), NOW)?.title).toBe('2 sign-ins ended: eBay (Main shop), eBay (Outlet).')
   })

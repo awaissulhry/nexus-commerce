@@ -18,6 +18,7 @@ import { send, useRead } from '../_lib/api'
 import type { AccountDetail, DeskAccount, Fact, Tone } from '../_lib/types'
 import { accountTitle, agoWords, clock, daysAgo, dayWords, momentWords } from '../_lib/words'
 import { ChannelTile } from '../_parts/ChannelTile'
+import { DifferentWindow } from '../_parts/DifferentWindow'
 import { DESK_EVERY, useDesk } from '../_shell/ChannelsShell'
 import { ProblemsPart } from './ProblemsPart'
 import s from './channels.module.css'
@@ -46,6 +47,7 @@ export function ChannelsClient() {
   const { done, failed } = useUndo()
   const [find, setFind] = useState('')
   const [testing, setTesting] = useState(false)
+  const [different, setDifferent] = useState(false)
 
   const accounts = useMemo(() => desk.data?.accounts ?? [], [desk.data])
   const worst = useMemo(() => [...accounts].filter((a) => a.kind === 'shop').sort((a, b) => WORST[a.state] - WORST[b.state] || b.problems - a.problems)[0] ?? accounts[0], [accounts])
@@ -165,8 +167,11 @@ export function ChannelsClient() {
                 {!narrow && <span className={s.headActions}>{buttons}</span>}
               </header>
               {narrow
-                ? facts && <p className={s.phoneFacts}>{facts.slice(0, 3).map((f) => <span key={f.id}>{f.label} <b data-tone={f.tone}>{factOf(f, now).value}</b></span>)}</p>
-                : <div className={s.facts}>{facts ? <MetricStrip size="sm" minTileWidth={112} metrics={facts.map((f) => { const w = factOf(f, now); return { label: f.label, value: <span data-tone={f.tone} className={s.factValue}>{w.value}</span>, hint: w.sub } })} /> : <Skeleton height={76} />}</div>}
+                ? facts && <p className={s.phoneFacts}>{facts.slice(0, 3).map((f) => <span key={f.id}>{f.label} <b data-tone={f.tone}>{factOf(f, now).value}</b></span>)}
+                  {facts.some((f) => f.id === 'different' && Number(f.value) > 0) && <Button variant="link" touch onClick={() => setDifferent(true)}>{facts.find((f) => f.id === 'different')!.value} not the same on {open.channelName}</Button>}</p>
+                : <div className={s.facts}>{facts ? <MetricStrip size="sm" minTileWidth={112} metrics={facts.map((f) => { const w = factOf(f, now); return { label: f.label, value: <span data-tone={f.tone} className={s.factValue}>{w.value}</span>, hint: w.sub, ...(f.id === 'different' && Number(f.value) > 0 ? { onClick: () => setDifferent(true), title: 'See which, and send our value' } : {}) } })} /> : <Skeleton height={76} />}</div>}
+              <DifferentWindow key={open.id} account={open} open={different} others={Math.max(0, Number(facts?.find((f) => f.id === 'different')?.value ?? 0) - (detail.data?.compared ?? 0))} held={!may.send ? NO_RIGHT : ended ? `Sign in to ${open.channelName} first` : null}
+                onClose={() => setDifferent(false)} onDone={(words) => { done(words); reload() }} onFailed={failed} />
               <div className={s.tabs}>
                 <Tabs ariaLabel="Parts of this channel" size="sm" active={part} onChange={(id) => go({ part: id as Part })} overflow="scroll"
                   tabs={[{ id: 'problems', label: 'Problems', count: open.problems }, { id: 'connection', label: 'Connection' }, { id: 'log', label: 'Log' }]} />

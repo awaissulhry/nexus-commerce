@@ -2,6 +2,7 @@
  * Settings › Change history › Deleted (`services/recycle-bin/`).
  *
  *   GET  /api/deleted            ?kind&q&page&pageSize   every deleted thing this person may see
+ *   GET  /api/deleted/export     the same filter as a file
  *   POST /api/deleted/for-good   { items: [{ kind, id }], look: true } → what goes, what stays and why
  *                                { items, typed: 'DELETE' }            → deletes the named rows; right: admin.purge
  * Bringing back goes through the address of each kind (`/products/bulk-restore`, `/orders/bulk-restore`, …).
@@ -9,16 +10,31 @@
 import type { FastifyPluginAsync } from 'fastify'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
+import { csv } from '../services/pricing/prices/prices-file.js'
 import { listDeleted } from '../services/recycle-bin/deleted-list.service.js'
 import { BIN_PURGE_MAX, isBinKind, planBinPurgeOf, purgeBin, type BinKind } from '../services/recycle-bin/recycle-bin.service.js'
 
 /** The word a person types before anything goes for good. */
 export const TYPED_YES = 'DELETE'
 
+const FILE_ROWS = 10_000
+const KIND_WORDS: Record<BinKind, string> = { product: 'Product', order: 'Order', shipment: 'Outgoing', purchaseOrder: 'Purchase order', inboundShipment: 'Incoming' }
+
 const deletedRoutes: FastifyPluginAsync = async (app) => {
   app.get('/deleted', async (request) => {
     const q = request.query as Record<string, string | undefined>
     return listDeleted({ kind: q.kind, q: q.q?.slice(0, 120), page: Number(q.page) || undefined, pageSize: Number(q.pageSize) || undefined }, await viewerOf(request))
+  })
+  app.get('/deleted/export', async (request, reply) => {
+    const q = request.query as Record<string, string | undefined>, viewer = await viewerOf(request)
+    const lines: Array<Array<string | number | null>> = []
+    for (let page = 1; lines.length < FILE_ROWS; page++) {
+      const { rows, total } = await listDeleted({ kind: q.kind, q: q.q?.slice(0, 120), page, pageSize: 200 }, viewer)
+      for (const r of rows) lines.push([KIND_WORDS[r.kind], r.title, r.detail, r.comesBack, r.usedIn, r.mustStayUntil?.slice(0, 10) ?? null, r.who?.name ?? null, r.at])
+      if (rows.length === 0 || page * 200 >= total) break
+    }
+    return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="deleted-${new Date().toISOString().slice(0, 10)}.csv"`)
+      .send(csv(['Kind', 'What', 'Detail', 'Comes back with', 'Used in', 'Must stay until', 'Deleted by', 'When (UTC)'], lines.slice(0, FILE_ROWS)))
   })
   app.post('/deleted/for-good', async (request, reply) => {
     const { items, look, typed } = (request.body ?? {}) as { items?: unknown; look?: unknown; typed?: unknown }

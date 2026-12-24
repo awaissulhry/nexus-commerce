@@ -161,7 +161,8 @@ export function EventsTab({ ctx, read, upcoming, rows, view, today }: EventsTabP
         )),
     },
     {
-      key: 'action', label: 'Action', width: 150, render: e => (readOnly(e)
+      // An event of the list has no page that changes it: the words say so instead of a link that leads nowhere.
+      key: 'action', label: 'Action', width: 150, render: e => (e.readOnlyReason === 'CALENDAR' ? <span className={s.cellSub} title={READ_ONLY_WORDS.CALENDAR}>From the event list</span> : readOnly(e)
         ? <Button size="sm" variant="link" touch={ctx.narrow} asChild><Link href={PRICING_HREF} title={e.readOnlyReason ? READ_ONLY_WORDS[e.readOnlyReason] : undefined}>Open in Pricing</Link></Button>
         : <Button size="sm" touch={ctx.narrow} heldReason={ctx.heldReason} onClick={() => { setFormError(null); setEditing(e) }}><Pencil size={13} aria-hidden /> Edit</Button>),
     },

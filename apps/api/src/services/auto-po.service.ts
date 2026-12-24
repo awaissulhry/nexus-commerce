@@ -556,7 +556,7 @@ export async function runAutoPoSweep(args: {
           data: {
             kind: 'AUTO_PO_BATCH',
             title: `${counters.posCreated} draft PO${counters.posCreated === 1 ? '' : 's'} created overnight`,
-            body: `${counters.totalUnitsCreated} units, ${(counters.totalCostCentsCreated / 100).toFixed(2)} EUR. Review at /fulfillment/purchase-orders.`,
+            body: `${counters.totalUnitsCreated} units, ${(counters.totalCostCentsCreated / 100).toFixed(2)} EUR. Look at them in Replenishment › Purchase orders › To send.`,
             severity: 'INFO',
           },
         })

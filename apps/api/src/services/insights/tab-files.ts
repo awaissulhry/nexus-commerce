@@ -87,11 +87,12 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
   }
   // Of any day, not only of the chosen ones: a paper is wrong until the accountant has put it right.
   if (file === 'wrong-papers') {
-    const { papers, ebayOrders } = await wrongPapers()
+    const { papers, ebayOrders, typedDays } = await wrongPapers()
     const KIND = { INVOICE: 'Invoice', CREDIT_NOTE: 'Credit note', DAY: 'Takings of the day' }
-    return { name: 'papers-with-a-wrong-sum.csv', body: table(['Paper', 'Number', 'Day', 'Order', 'Channel', 'Currency', 'Sum on the paper', 'Right sum', 'Too much', 'VAT on the paper', 'Right VAT', 'Why'], [
-      ...papers.map((p) => [KIND[p.kind], p.number, p.day, p.order?.number, p.order?.channel, p.currency, euro(p.onPaper), euro(p.right), p.difference === null ? 'not known' : euro(p.difference), euro(p.vatOnPaper), euro(p.vatRight), p.why]),
-      ...ebayOrders.map((o) => ['eBay order without an invoice', '', o.day, o.number, 'EBAY', o.currency, euro(o.shown), euro(o.right), euro(o.difference), '', '', 'no paper: its lines stood too high on the pages of Nexus']),
+    return { name: 'papers-with-a-wrong-sum.csv', body: table(['Paper', 'Number', 'Day', 'Order', 'Channel', 'Currency', 'Sum on the paper', 'Right sum', 'Too much', 'VAT on the paper', 'Right VAT', 'Day of the eBay sale', 'Why'], [
+      ...papers.map((p) => [KIND[p.kind], p.number, p.day, p.order?.number, p.order?.channel, p.currency, euro(p.onPaper), euro(p.right), p.difference === null ? 'not known' : euro(p.difference), euro(p.vatOnPaper), euro(p.vatRight), p.saleDay, p.why]),
+      ...ebayOrders.map((o) => ['eBay order without an invoice', '', o.day, o.number, 'EBAY', o.currency, euro(o.shown), euro(o.right), euro(o.difference), '', '', o.day, 'no paper: its lines stood too high on the pages of Nexus']),
+      ...typedDays.map((d) => ['eBay sums typed by hand', '', d.day, '', 'EBAY', 'EUR', '', '', euro(d.tooHigh), '', '', d.day, `at most this much too high, if they were copied from ${[d.invoices && `${d.invoices} invoice${d.invoices === 1 ? '' : 's'} above`, d.orders && `${d.orders} order${d.orders === 1 ? '' : 's'} above`].filter(Boolean).join(' and ')}. Nexus does not know what was typed`]),
     ]) }
   }
   const tax = await taxTab(ask)

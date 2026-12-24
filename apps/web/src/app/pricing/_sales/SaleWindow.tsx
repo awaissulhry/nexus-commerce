@@ -23,6 +23,8 @@ import s from './sale.module.css'
 export type { PickedProduct } from './ProductPicker'
 export interface SaleStart {
   products?: PickedProduct[]
+  /** Open the list of products at once. */
+  pick?: boolean
   /** Change this sale, or do it again (`saleId` left out). */
   ask?: SaleAsk
   saleId?: string
@@ -38,7 +40,7 @@ const WHERE_KEY = 'nexus-sale-where'
 const lastWhere = (): string[] => { try { return (JSON.parse(window.localStorage.getItem(WHERE_KEY) ?? '[]') as unknown[]).filter((x): x is string => typeof x === 'string') } catch { return [] } }
 const numberOf = (text: string) => { const n = Number(text.replace(',', '.')); return text.trim() && Number.isFinite(n) ? n : null }
 
-export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart; onClose: () => void; onSent: () => void; /** The switch "Price off · Buy more". */ kinds?: ReactNode }) {
+export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart; onClose: () => void; onSent: () => void; /** The switch "Lower price · Buy more · Price on a day". */ kinds?: ReactNode }) {
   const narrow = useNarrow(), offer = useOffer(), problem = useProblem()
   const read = usePriceRows(0, true)
   const ask = start.ask
@@ -52,6 +54,8 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   })
   const set = (change: Partial<SaleForm>) => setForm((f) => ({ ...f, ...change }))
   const [picking, setPicking] = useState(false)
+  // No product yet: the list to choose from opens by itself (after this window, so that it stands over it).
+  useEffect(() => { if (start.pick) setPicking(true) }, [start.pick])
   const [lowToo, setLowToo] = useState(false)
   const [plan, setPlan] = useState<{ data: PlanAnswer; key: string } | null>(null)
   const [error, setError] = useState<string | null>(null)

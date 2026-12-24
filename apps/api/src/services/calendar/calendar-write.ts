@@ -89,10 +89,10 @@ export async function move(viewer: Viewer, ask: MoveAsk, by: string | null, now 
 }
 
 const span = (from: string, until: string | null) => (until && until !== from ? `${longDay(from)} – ${longDay(until)}` : longDay(from))
-/** The public events that the sale covered and does not cover any more, and the other way round. */
+/** The days on which people buy (not the holidays of suppliers, `public:ramadan-…`): those that the sale covered and does not cover any more, and the other way round. */
 async function eventsAround(viewer: Viewer, from: string, until: string, now: Date): Promise<Entry[]> {
   const ask = await askOf(viewer, { from, until }, now)
-  return (await Promise.all(SOURCES.filter((s) => s.id === 'public' || s.id === 'events').map((s) => s.read(ask).catch(() => [])))).flat().filter((e) => e.kind === 'event')
+  return (await Promise.all(SOURCES.filter((s) => s.id === 'public' || s.id === 'events').map((s) => s.read(ask).catch(() => [])))).flat().filter((e) => e.kind === 'event' && !/^public:(ramadan|chinese)/.test(e.id))
 }
 async function moveSale(viewer: Viewer, ask: MoveAsk, id: string, by: string | null, now: Date): Promise<MoveAnswer> {
   need(viewer, 'pricing.edit', 'change a sale')
@@ -111,16 +111,20 @@ async function moveSale(viewer: Viewer, ask: MoveAsk, id: string, by: string | n
     const events = await eventsAround(viewer, a, b, now)
     const covered = (e: Entry, x: string, y: string) => e.from >= x && e.from <= y
     const warnings = events.filter((e) => covered(e, firstDay, lastDay) && !covered(e, from, until)).map((e) => `${until < e.from ? 'It now ends before' : 'It now begins after'} ${e.title} (${longDay(e.from)}).`)
+    if (row.stock && row.stock.needed > row.stock.here) warnings.push(`Stock is short: ${row.stock.here} here, about ${row.stock.needed} needed.`)
     const by = row.where.filter((k) => k.startsWith('ETSY:')).length
     return { moved: false, question: { title: `Move “${row.name}”?`, yes: 'Yes, move it', warnings, words: [
       runs ? `It runs since ${longDay(firstDay)}: only its last day moves, from ${longDay(lastDay)} to ${longDay(until)}.` : `From ${span(firstDay, lastDay)} to ${span(from, until)}.`,
       `${many(row.where.length - by, 'market')} ${row.where.length - by === 1 ? 'gets' : 'get'} the new days: ${row.whereNames.join(', ')}.${by ? ' Etsy you change by hand.' : ''}`,
+      ...(row.stock && row.stock.needed <= row.stock.here ? [`Stock is enough: ${row.stock.here}.`] : []),
     ] } }
   }
   const changed = await changeSale(id, { ...(row.ask as SaleAsk), firstDay: from, lastDay: until }, { by, lowToo: true, now })
   if (!changed) throw new CalendarError(GONE, 404)
   if (!changed.saleId) throw new CalendarError(changed.question ?? changed.refused[0]?.words ?? changed.left[0]?.words ?? 'The sale could not be moved.')
-  return { moved: true, undo: { id: ask.id, from: firstDay, until: lastDay }, words: `“${row.name}” is now on ${span(from, until)}.${changed.left.length ? ` ${many(changed.left.length, 'price is', 'prices are')} left out: ${changed.left[0].words}` : ''}` }
+  // A size that is not on sale there was not in it before either.
+  const left = changed.left.filter((l) => l.no !== 'NOT_ON')
+  return { moved: true, undo: { id: ask.id, from: firstDay, until: lastDay }, words: `“${row.name}” is now on ${span(from, until)}.${left.length ? ` ${many(left.length, 'price is', 'prices are')} left out: ${left[0].words}` : ''}` }
 }
 async function movePrice(viewer: Viewer, ask: MoveAsk, id: string, now: Date): Promise<MoveAnswer> {
   need(viewer, 'pricing.edit', 'change a price')

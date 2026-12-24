@@ -668,6 +668,11 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
     const fba = await db.stockLocation.create({ data: { type: 'AMAZON_FBA', code: `${mark}-FBA-${RUN}`, name: `${canary}-FBA` } })
     const secondWarehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH2-${RUN}`, name: `${canary}-SECOND-WAREHOUSE` } })
     const level = await db.stockLevel.create({ data: { productId: product.id, locationId: warehouse.id, quantity: 7, reserved: 1, available: 6 } })
+    // An order of size 42, and size 43 on the shelf (change-order-size).
+    const boots = await db.product.create({ data: { sku: `${mark}-BOOTS-${RUN}`, name: `${canary}-BOOTS`, basePrice: 0, isParent: true } as never })
+    const [boot42, boot43] = await Promise.all(['42', '43'].map((size) => db.product.create({ data: { sku: `${mark}-BOOTS-${size}-${RUN}`, name: `${canary}-BOOTS-${size}`, basePrice: 0, parentId: boots.id, variantAttributes: { Size: size } } as never })))
+    await db.stockLevel.create({ data: { productId: boot43.id, locationId: secondWarehouse.id, quantity: 3, available: 3 } })
+    const sizedOrder = await db.order.create({ data: { channel: 'EBAY', channelOrderId: `${canary}-ORDER-SIZE`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '0.00', status: 'PROCESSING', customerName: `${canary} Buyer`, customerEmail: `${mark.toLowerCase()}.size@example.test`, shippingAddress: {}, purchaseDate: new Date(), items: { create: [{ sku: boot42.sku, productId: boot42.id, quantity: 1, price: '0.00' }] } } as never })
     await db.stockLevel.create({ data: { productId: product.id, locationId: fba.id, quantity: 3, reserved: 0, available: 3 } })
     const movement = await db.stockMovement.create({
       data: { productId: product.id, locationId: warehouse.id, change: 7, balanceAfter: 7, reason: 'MANUAL_ADJUSTMENT', notes: `${canary}-MOVEMENT` },
@@ -900,6 +905,7 @@ async function seedBusiness(workspaceId: string, mark: 'ALPHA' | 'BRAVO', canary
       transferOrderId: transferOrder.id,
       lotId: lot.id,
       customEventId: customEvent.id,
+      sizedOrderId: sizedOrder.id,
       scenarioId: scenario.id,
       pickBatchId: pickBatch.id,
       mcfShipmentId: mcf.id,
@@ -1232,7 +1238,7 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'update-inbound-shipment': { get shipmentId() { return seeded.b.inboundShipmentId } },
   // 07 O7 — an update names at least one change.
   'update-order': { note: 'MCP.8 probe note' },
-  'change-order-size': { size: '43', takeBack: undefined, sku: undefined },
+  'change-order-size': () => ({ orderId: seeded.b.sizedOrderId, size: '43', takeBack: undefined, sku: undefined }),
   'update-customer': { note: 'MCP.8 probe note' },
   // 07 O12 — its steps are restock or scrap (B_FORMS.returns is update-return's); read after the seeding.
   'dispose-return-items': () => ({ returns: [{ returnId: seeded.b.returnId, action: 'restock' }] }),
@@ -1810,6 +1816,7 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
     vi.stubEnv('NEXUS_OAUTH_API_ORIGIN', API)
     vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
     vi.stubEnv('NEXUS_AI_KILL_SWITCH', '')
+    vi.stubEnv('NEXUS_ENABLE_CHANGE_SIZE', 'true')
     // This file counts what ran, not how often: the per-minute limits have their own suite.
     vi.stubEnv('NEXUS_MCP_RATE_PER_GRANT', '100000')
     vi.stubEnv('NEXUS_MCP_RATE_PER_BUSINESS', '100000')
@@ -1962,8 +1969,8 @@ describe.skipIf(!concurrentDatabaseUrl())('MCP.8 — a Claude connection for one
 
     it('from A: B is not found, the list is empty or the call is refused — never a row of B; a change is refused as not found and nothing is queued', async () => {
       const before = await digest(B)
-      // The digest sees B's rows (control): the seeded products (the product and, I11, a parent), order and approvals.
-      expect(before.Product).toMatch(/^2:/)
+      // The digest sees B's rows (control): the seeded products (the product, I11 a parent, and a pair of boots in two sizes), order and approvals.
+      expect(before.Product).toMatch(/^5:/)
       expect(before.AgentApproval).not.toMatch(/^0:/)
       const approvalsInA = async () =>
         (await rowsOf<{ n: number }>('SELECT count(*)::int AS n FROM "AgentApproval" WHERE "workspaceId" = $1', [A]))[0].n

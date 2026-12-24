@@ -116,3 +116,17 @@ describe('fill in the field for all of them', () => {
     })
   })
 })
+
+describe('not the same on the channel', () => {
+  it('shows what the last comparison found on this account, value beside value, and nothing of another account', async () => {
+    await scoped(async () => {
+      const { readDifferent } = await import('./different.js')
+      const at = new Date().toISOString()
+      await prisma.channelDrift.create({ data: { channelListingId: listing.S, channel: 'AMAZON', marketplace: 'IT', driftCount: 2, lastCheckedAt: new Date(at), driftedFields: [{ field: 'quantity', ours: 4, theirs: 7, checkedAt: at }, { field: 'price', ours: 52.9, theirs: 54.9, checkedAt: at }] } as never })
+      await prisma.channelDrift.create({ data: { channelListingId: listing.M, channel: 'AMAZON', marketplace: 'IT', driftCount: 0, lastCheckedAt: new Date(at), driftedFields: [] } as never })
+      const view = await readDifferent({ id: amazon, channel: 'AMAZON', isMain: true })
+      expect(view).toMatchObject({ total: 1, rows: [{ listingId: listing.S, place: 'Amazon Italy', values: [{ label: 'Stock', kind: 'stock', ours: '4', theirs: '7' }, { label: 'Price', kind: 'price', ours: '52.9', theirs: '54.9' }] }] })
+      expect(await readDifferent({ id: amazon2, channel: 'AMAZON', isMain: false })).toEqual({ rows: [], total: 0 })
+    })
+  })
+})

@@ -38,7 +38,7 @@
 .donePrice > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .done small[data-tone='good'] { color: var(--nds-success-text); }
 .done small[data-tone='bad'] { color: var(--nds-danger-text); }
-.empty { padding: var(--nds-space-16); color: var(--nds-text-2); }
+.page .empty { padding: var(--nds-space-16); color: var(--nds-text-2); }
 .ask { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-10); }
 .ask p { margin: 0; line-height: 1.5; }
 /* A desktop: the page fills the window; the rows share the room, up to 64 px. */

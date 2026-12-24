@@ -53,7 +53,7 @@ export default function PoApproveClient({ token }: { token: string }) {
   const place = o.deliverTo
   return (
     <PublicSheet company={o.company}>
-      <div className={s.title}><div><p className={s.kicker}>This order waits for your yes</p><h1>{o.poNumber}</h1><p className={s.sub}>{o.goesOutAfter ? 'After your yes it goes to the supplier by itself.' : 'After your yes a person sends it to the supplier.'}</p></div></div>
+      <div className={s.title}><div><p className={s.kicker}>{o.state === 'ask' ? 'This order waits for your yes' : 'Purchase order'}</p><h1>{o.poNumber}</h1>{o.state === 'ask' && <p className={s.sub}>{o.goesOutAfter ? 'After your yes it goes to the supplier by itself.' : 'After your yes a person sends it to the supplier.'}</p>}</div></div>
       {failed && <Banner variant="danger" title="Your answer did not arrive. Please press again." />}
       {saysNo && (
         <section className={s.panel} aria-label="Why not?">

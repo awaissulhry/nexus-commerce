@@ -23,8 +23,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
-import { creditSums, keptSums, paperOf, type PaperSums } from './fiscal-paper.js'
-import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT } from './orders/line-money.js'
+import { creditSums, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
 
 export interface CreditNoteAssignment {
   creditNoteNumber: string
@@ -98,7 +97,7 @@ export async function assignCreditNoteNumber(
           select: {
             rmaNumber: true,
             orderId: true,
-            order: { select: { currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } } },
+            order: { select: PAPER_ORDER_SELECT },
           },
         },
       },

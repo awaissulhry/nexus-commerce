@@ -9,3 +9,8 @@
   .nds-area-frame:has([data-calendar-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
   .nds-area-frame:has([data-calendar-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; padding: 0; }
 }
+@media (max-width: 760px) {
+  /* The title and "Add" in one row: this page has no tabs. */
+  .nds-area-frame:has([data-calendar-area]) .nds-detailhdr.dense .nds-detailhdr-title { flex: 1 1 0; min-width: 0; }
+  .nds-area-frame:has([data-calendar-area]) .nds-detailhdr.dense .nds-detailhdr-right { flex: none; width: auto; }
+}

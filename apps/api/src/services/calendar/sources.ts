@@ -168,7 +168,7 @@ async function ownEntries(ask: Ask): Promise<Entry[]> {
 }
 async function supplierReminders(ask: Ask): Promise<Entry[]> {
   const rows = await prisma.supplierFollowUp.findMany({ where: { dueDate: moments(ask), OR: [{ status: 'OPEN' }, { completedAt: { gte: moments(ask).gte } }] }, select: { id: true, title: true, nextAction: true, dueDate: true, status: true, supplier: { select: { id: true, name: true } } }, take: 300 })
-  return rows.map((f) => { const from = dayOf(f.dueDate, ask.timeZone); return entry({ id: `followup:${f.id}`, kind: 'reminder', from, text: f.title, title: f.title, detail: f.nextAction ?? '', tone: f.status === 'OPEN' && from < ask.today ? 'late' : null, owner: { label: `Open ${f.supplier.name}`, href: `/fulfillment/replenishment/suppliers/${f.supplier.id}` }, facts: [['Supplier', f.supplier.name], ...(f.status === 'DONE' ? [['State', 'Done'] as [string, string]] : [])] }) })
+  return rows.map((f) => { const from = dayOf(f.dueDate, ask.timeZone); return entry({ id: `followup:${f.id}`, kind: 'reminder', from, text: f.title, title: f.title, detail: f.nextAction ?? '', tone: f.status === 'OPEN' && from < ask.today ? 'late' : null, owner: { label: 'Open the supplier', href: `/fulfillment/replenishment/suppliers/${f.supplier.id}` }, facts: [['Supplier', f.supplier.name], ...(f.status === 'DONE' ? [['State', 'Done'] as [string, string]] : [])] }) })
 }
 /** Keys that end on a day: without them nothing goes to the channel. */
 async function keys(ask: Ask): Promise<Entry[]> {

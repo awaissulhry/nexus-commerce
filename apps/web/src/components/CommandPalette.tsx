@@ -7,7 +7,6 @@ import {
   Search,
   Package,
   FileText,
-  Inbox,
   Settings as SettingsIcon,
   Tag,
   Layers,
@@ -15,9 +14,7 @@ import {
   Boxes,
   Activity,
   ClipboardList,
-  HeartPulse,
   History,
-  Plug,
   FileEdit,
   Warehouse,
   Keyboard,
@@ -44,7 +41,9 @@ import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes
 import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
 import { messagesCommands } from '@/app/messages/_lib/messagesRoutes'
 import { insightsCommands } from '@/app/insights/_lib/insightsRoutes'
+import { calendarCommands } from '@/app/marketing/calendar/_lib/calendarRoutes'
 import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
+import { pricingCommands } from '@/app/pricing/_lib/pricingRoutes'
 import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
 import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
@@ -116,7 +115,7 @@ export const COMMANDS: Command[] = [
   { id: 'goto-products', label: 'Go to Products', icon: Package, href: '/products', group: 'Navigation', chord: 'g p' },
   { id: 'goto-listings', label: 'Go to Listings', icon: Boxes, href: '/listings', group: 'Navigation', chord: 'g l' },
   { id: 'goto-orders', label: 'Go to Orders', icon: FileText, href: '/orders', group: 'Navigation', chord: 'g o' },
-  { id: 'goto-pricing', label: 'Go to Pricing', icon: Tag, href: '/pricing', group: 'Navigation', chord: 'g r' },
+  ...pricingCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-stock', label: 'Go to Stock', icon: Warehouse, href: '/fulfillment/stock', group: 'Navigation', chord: 'g s' },
   { id: 'goto-pos', label: 'Go to Purchase orders (every order and its next step)', icon: FileEdit, href: '/fulfillment/replenishment/purchase-orders', group: 'Navigation', chord: 'g u', keywords: 'po purchase order ordine acquisto supplier fornitore' },
   // PO.18 — deep navigation into the PO workspace lenses.
@@ -206,6 +205,7 @@ export const COMMANDS: Command[] = [
   },
   // Content — one command per tab of the page, from its route table.
   ...contentCommands().map((c): Command => ({ ...c, group: 'Marketing' })),
+  ...calendarCommands().map((c): Command => ({ ...c, group: 'Marketing' })),
   // The old page of the text rules. It stays until "AI texts for many products, with a check first" has its page.
   { id: 'goto-marketing-automation', label: 'Go to AI text rules (old page)', icon: Sparkles, href: '/marketing/automation', group: 'Marketing', keywords: 'marketing automation rules ai texts write fill missing translate many products run now' },
   { id: 'goto-marketing-automation-history', label: 'AI text rules: what ran', icon: History, href: '/marketing/automation/history', group: 'Marketing', keywords: 'marketing automation history executions runs log' },

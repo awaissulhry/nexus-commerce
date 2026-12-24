@@ -9,6 +9,7 @@ import { durationWords } from '@nexus/shared/message-clock'
 import { placeName } from '@nexus/shared/listing-readiness'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { listingsOfAccount } from './different.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { listAccountRows, type AccountRow } from '../accounts/account-rows.service.js'
 import { listAppSecrets } from '../cx/app-secret-expiry.js'
@@ -127,7 +128,7 @@ export async function readDesk(now = new Date()): Promise<{ view: DeskView; rows
 export interface Fact { id: 'signIn' | 'sent' | 'waiting' | 'order' | 'different' | 'calls'; label: string; value: string; at: string | null; sub: string; tone: 'good' | 'bad' | 'plain' }
 export interface Waiting { total: number; stock: number; price: number; other: number; oldestAt: string | null; words: string; stopped: boolean }
 export interface SignInCard { endedAt: string; name: string; why: string; effects: Array<{ what: string; title: string; words: string }>; waiting: number }
-export interface AccountDetail { account: DeskAccount; facts: Fact[]; waiting: Waiting; signIn: SignInCard | null; checkedAt: string | null; lastGoodAt: string | null }
+export interface AccountDetail { account: DeskAccount; facts: Fact[]; waiting: Waiting; signIn: SignInCard | null; checkedAt: string | null; lastGoodAt: string | null; /** Listings with another value on the channel, by the last comparison only. */ compared: number }
 
 type Of = Pick<DeskAccount, 'id' | 'channel' | 'isMain'>
 /** The changes of an account; one that names no account goes to the main one of its channel. */
@@ -150,8 +151,8 @@ export async function readAccount(id: string, now = new Date()): Promise<Account
     prisma.outboundSyncQueue.groupBy({ by: ['syncType'], where: waitsOf(shop, now), _count: { _all: true } }),
     prisma.outboundSyncQueue.findFirst({ where: waitsOf(shop, now), orderBy: { createdAt: 'asc' }, select: { createdAt: true } }),
     prisma.order.findFirst({ where: { channelConnectionId: id, deletedAt: null }, orderBy: { createdAt: 'desc' }, select: { purchaseDate: true, createdAt: true, marketplace: true } }),
-    prisma.channelDrift.findFirst({ where: { channelListing: { channelConnectionId: id } }, orderBy: { lastCheckedAt: 'desc' }, select: { lastCheckedAt: true } }),
-    prisma.channelDrift.findMany({ where: { channelListing: { channelConnectionId: id, listingStatus: 'ACTIVE' }, driftCount: { gt: 0 } }, select: { channelListingId: true } }),
+    prisma.channelDrift.findFirst({ where: { channelListing: listingsOfAccount(account) }, orderBy: { lastCheckedAt: 'desc' }, select: { lastCheckedAt: true } }),
+    prisma.channelDrift.findMany({ where: { channelListing: listingsOfAccount(account), driftCount: { gt: 0 } }, select: { channelListingId: true } }),
     prisma.outboundApiCallLog.count({ where: { connectionId: id, createdAt: { gte: day } } }),
     prisma.outboundApiCallLog.count({ where: { connectionId: id, createdAt: { gte: day }, success: false } }),
     account.state === 'SIGN_IN_ENDED' ? signInState(true) : null,
@@ -192,7 +193,7 @@ export async function readAccount(id: string, now = new Date()): Promise<Account
   const end = ended?.ended.find((e) => e.accountId === id)
   const waitTitle = (n: number) => (n === 0 ? 'Nothing waits' : `${many(n, 'change')} ${n === 1 ? 'waits' : 'wait'}`)
   return {
-    account, facts, waiting, checkedAt: row.lastHeartbeatAt, lastGoodAt: sent?.syncedAt?.toISOString() ?? null,
+    account, facts, waiting, checkedAt: row.lastHeartbeatAt, lastGoodAt: sent?.syncedAt?.toISOString() ?? null, compared: read,
     signIn: stopped ? {
       endedAt: end?.endedAt ?? row.lastErrorAt ?? now.toISOString(), name, waiting: total,
       why: `${name} ended it. This happens when somebody changes the ${name} password or takes the right away. Nothing goes out and nothing comes in before you sign in.`,

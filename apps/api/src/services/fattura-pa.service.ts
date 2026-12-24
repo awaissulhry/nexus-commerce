@@ -43,8 +43,7 @@ import {
 } from './credit-note.service.js'
 import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
-import { bolloOf, drawOldPaper, drawPaper, PaperRefused, pieceDecimals, type Drawn } from './fiscal-paper.js'
-import { oldLineAmount } from './orders/line-money.js'
+import { bolloOf, drawPaper, drawUnkeptPaper, PaperRefused, pieceDecimals, type Drawn } from './fiscal-paper.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 
@@ -68,12 +67,13 @@ function fmtDecimal(n: number): string {
 
 /**
  * The lines, the sums by VAT rate and the total of an XML. `kept`: the paper has its sums (every number since 24 December
- * 2026). An older one is written as it was then: two decimals for a piece, the VAT worked out from the base.
+ * 2026); a discount stands on its line (ScontoMaggiorazione, for one piece), so that (price − discount) × pieces is the line's
+ * sum. An older one is written as it was then: two decimals for a piece, the VAT worked out from the base.
  */
 function xmlAmounts(paper: Drawn, kept: boolean) {
   const rates = [...paper.byRate.entries()].map(([rate, sum]) => ({ rate, net: sum.net, vat: kept ? sum.vat : (sum.net * rate) / 100 }))
   return {
-    lines: paper.lines.map((l, i) => ({ i: i + 1, name: l.name, qty: l.pieces, unit: kept ? pieceDecimals(l.eachNet) : fmtDecimal(l.eachNet), net: l.net, vatRatePct: l.vatPercent })),
+    lines: paper.lines.map((l, i) => ({ i: i + 1, name: l.name, qty: l.pieces, unit: kept ? pieceDecimals(l.eachNet) : fmtDecimal(l.eachNet), discount: l.eachDiscountNet > 0 ? pieceDecimals(l.eachDiscountNet) : null, net: l.net, vatRatePct: l.vatPercent })),
     rates,
     total: kept ? paper.gross : paper.lines.reduce((s, l) => s + l.net, 0) + rates.reduce((s, r) => s + r.vat, 0),
   }
@@ -146,7 +146,7 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   const shipCountry = ship.countryCode ?? ship.CountryCode ?? ship.country_code ?? 'IT'
 
   // The amounts: kept with the number; a number of before is written as it was then (fiscal-paper.ts).
-  const paper = inv.sums ? drawPaper(inv.sums) : drawOldPaper(order.items)
+  const paper = inv.sums ? drawPaper(inv.sums) : drawUnkeptPaper(order, inv.issuedAt)
   const { lines, rates, total } = xmlAmounts(paper, !!inv.sums)
 
   // FU.4 — bollo virtuale (€2). Italian fiscal law: VAT-exempt
@@ -237,7 +237,10 @@ ${lines
         <Descrizione>${escapeXml(l.name)}</Descrizione>
         <Quantita>${fmtDecimal(l.qty)}</Quantita>
         <PrezzoUnitario>${l.unit}</PrezzoUnitario>
-        <PrezzoTotale>${fmtDecimal(l.net)}</PrezzoTotale>
+${l.discount ? `        <ScontoMaggiorazione>
+          <Tipo>SC</Tipo>
+          <Importo>${l.discount}</Importo>
+        </ScontoMaggiorazione>\n` : ''}        <PrezzoTotale>${fmtDecimal(l.net)}</PrezzoTotale>
         <AliquotaIVA>${fmtDecimal(l.vatRatePct)}</AliquotaIVA>
       </DettaglioLinee>`,
   )
@@ -416,8 +419,7 @@ export async function generateCreditNoteXml(
 
   // The credit note is the refunded amount, shared over the lines as they were paid; kept with its number. A number of
   // before is written as it was then: the refund's part of the old sum of each line.
-  const oldGross = order.items.reduce((s, it) => s + oldLineAmount(it), 0)
-  const paper = cn.sums ? drawPaper(cn.sums) : drawOldPaper(order.items, undefined, oldGross > 0 ? cn.amountCents / 100 / oldGross : 1)
+  const paper = cn.sums ? drawPaper(cn.sums) : drawUnkeptPaper(order, cn.issuedAt, { paidBackCents: cn.amountCents })
   const { lines, rates, total: grandTotal } = xmlAmounts(paper, !!cn.sums)
 
   const issuedAt = cn.issuedAt

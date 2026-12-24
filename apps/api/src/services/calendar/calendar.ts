@@ -86,7 +86,7 @@ export function needsOf(all: readonly Entry[], ask: Pick<Ask, 'today' | 'viewer'
   const tax = all.filter((e) => e.kind === 'tax' && e.tone === 'now').sort((a, b) => a.from.localeCompare(b.from))[0]
   if (tax) out.push({ id: 'tax', when: `${tax.text} by ${longDay(tax.from)}`, what: tax.title, button: tax.owner!, entry: tax.id, tone: 'warning' })
   const mine = all.filter((e) => e.kind === 'reminder' && (e.tone !== null || (e.from === ask.today && !e.own?.done))).sort((a, b) => a.from.localeCompare(b.from))
-  for (const e of mine) out.push({ id: `reminder-${e.id}`, when: e.title, what: e.from < ask.today ? `Since ${longDay(e.from)}` : e.from === ask.today ? 'Today' : longDay(e.from), button: e.owner ?? { label: 'Open', href: `/marketing/calendar?day=${e.from}&open=${encodeURIComponent(e.id)}` }, entry: e.id, tone: e.tone === 'late' ? 'danger' : 'warning' })
+  for (const e of mine) out.push({ id: `reminder-${e.id}`, when: e.title, what: e.from < ask.today ? `Since ${longDay(e.from)}` : e.from === ask.today ? 'Today' : longDay(e.from), button: e.owner ? e.owner : { label: 'Open', href: `/marketing/calendar?day=${e.from}&open=${encodeURIComponent(e.id)}` }, entry: e.id, tone: e.tone === 'late' ? 'danger' : 'warning' })
   return out.sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger'))
 }
 

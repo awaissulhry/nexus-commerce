@@ -75,6 +75,8 @@ interface Seeded {
   customerId: string; reviewId: string
   /** 07 O8 — an order with no shipment yet, a draft shipment, and one with a Sendcloud label. */
   freeOrderId: string; draftShipmentId: string; parcelShipmentId: string; sentShipmentId: string
+  /** An order of a size, and the other size on the shelf. */
+  sizedOrderId: string
   /** 07 O11 — a Shopify order whose buyer may be e-mailed. */
   messageOrderId: string
   /** 07 O12 — a REQUESTED return of the paid order; a shipped order with a line to return; an inspected return. */
@@ -1032,8 +1034,8 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'confirm-shipment': (ids) => ({ shipments: [{ shipmentId: ids.parcelShipmentId }] }),
   // 07 O10 — previews only here.
   'cancel-order': (ids) => ({ orderId: ids.freeOrderId, reason: 'The buyer asked to cancel (money test)' }),
-  // Another size (its switch is off here: refused in words, nothing queued).
-  'change-order-size': (ids) => ({ orderId: ids.freeOrderId, size: '43' }),
+  // Another size (preview only; its switch is on: ENV below).
+  'change-order-size': (ids) => ({ orderId: ids.sizedOrderId, size: '43' }),
   // 07 O12 — returns and refunds (previews only here; the eBay refund is not sent).
   'create-return': (ids) => ({ orderId: ids.returnableOrderId, items: [{ orderItemId: ids.returnableLineId, quantity: 1 }] }),
   'update-return': (ids) => ({ returns: [{ returnId: ids.returnId, action: 'authorize' }] }),
@@ -1150,7 +1152,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
 }
 
 /** A switch a tool's preview reads, set for that tool's runs only (07 O13: an eBay reply is refused while replies are off). */
-const ENV: Record<string, Record<string, string>> = { 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' } }
+const ENV: Record<string, Record<string, string>> = { 'change-order-size': { NEXUS_ENABLE_CHANGE_SIZE: 'true' }, 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' } }
 /** 07 O17 — rows a tool's preview needs live only for its own runs (an active account would reach other tools). */
 const ROWS: Record<string, { on: () => Promise<unknown>; off: () => Promise<unknown> }> = {
   'sync-orders-now': {
@@ -1520,6 +1522,10 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
     // 08 S6 — stock the stock changes act on: two own warehouses, a level, and a count with a counted item.
     const warehouse = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH`, name: `${mark} warehouse` } })
     const second = await db.stockLocation.create({ data: { type: 'WAREHOUSE', code: `${mark}-WH2`, name: `${mark} second warehouse` } })
+    const boots = await db.product.create({ data: { sku: `${mark}-BOOTS`, name: `${mark} boots`, basePrice: 0, isParent: true } as never })
+    const sizes = await Promise.all(['42', '43'].map((size) => db.product.create({ data: { sku: `${mark}-BOOTS-${size}`, name: `${mark} boots ${size}`, basePrice: 0, parentId: boots.id, variantAttributes: { Size: size } } as never })))
+    await db.stockLevel.create({ data: { productId: sizes[1].id, locationId: second.id, quantity: 3, available: 3 } })
+    const sizedOrder = await db.order.create({ data: { channel: 'EBAY', channelOrderId: `${mark}-ORDER-SIZE`, marketplace: 'IT', currencyCode: 'EUR', totalPrice: '0.00', status: 'PROCESSING', customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.size@example.test`, shippingAddress: { city: 'Milano' }, purchaseDate: new Date(), items: { create: [{ sku: sizes[0].sku, productId: sizes[0].id, quantity: 1, price: '0.00' }] } } as never })
     await db.stockLevel.create({ data: { productId: product.id, locationId: warehouse.id, quantity: 7, reserved: 0, available: 7 } })
     const lot = await db.lot.create({ data: { productId: product.id, lotNumber: `${mark}-LOT`, unitsReceived: 5, unitsRemaining: 5 } })
     const count = await db.cycleCount.create({
@@ -1608,7 +1614,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       ruleId: rule.id, alertEventId: alertEvent.id, assetId: asset.id, stageId: reviewStage.id, themeId: theme.id,
       attributeId: attribute.id, productFamilyId: productFamily.id, categoryId: category.id,
       customerId: customer.id, reviewId: review.id,
-      freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
+      sizedOrderId: sizedOrder.id, freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
       returnId: ret.id, returnableOrderId: returnable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
       reviewableOrderId: reviewable.id,
       buyerFeedbackLineId: buyerLine.id,

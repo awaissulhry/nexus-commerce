@@ -281,10 +281,16 @@ describe('the API’s command receipts', () => {
       // the list wizard's new variants and the legacy catalog editor).
       '/api/catalog/products/:parentId/children',
       '/api/categories/schema/download',
+      // Settings › Change history — Undo: one key per press (channels/_parts/UndoAsk.tsx).
+      '/api/change-history/:id/undo',
+      // Channels — "Fix 9": the values and the sending again (channels/_problems/FixWindow.tsx).
+      '/api/channel-desk/problems/fix',
       // C8 / C5 — Undo on Claude's activity page; Claude's Pause and Resume.
       '/api/claude/changes/:id/undo',
       '/api/claude/pause',
       '/api/claude/resume',
+      // Settings › Change history › Deleted — "Delete for good" (settings/_history/Deleted.tsx).
+      '/api/deleted/for-good',
       // ISR v2 S (FW-29) — a box size added (Cartons, the Box select).
       '/api/fba/box-sizes',
       // ISR v2 F (FB-9) — a case pack marked as weighed.

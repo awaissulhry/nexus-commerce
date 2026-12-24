@@ -2,20 +2,20 @@
  * What a paper for the tax office says, line by line: the invoice, its XML, the credit note and the takings of a day. The
  * sums come from @nexus/shared/order-lines (through orders/line-money.ts): what the BUYER PAID.
  *
- *   ITEM      each line of the order as it was paid: its price less its discount. A discount the channel names for a line
- *             stays on that line; one without a line is shared over the lines by their value
+ *   ITEM      each line of the order at its full price, with its discount on the same line. A discount the channel names for
+ *             a line stays on that line; one without a line is shared over the lines by their value
  *   SHIPPING  what was paid for shipping, when the channel says it
  *   OTHER     what was paid on top without a name (eBay's shipping is not stored): the sum is sure, the name is not
  * Shipping follows the VAT rate of the goods it came with, so with two rates it is shared over both.
  *
  * A PAPER WITH A NUMBER NEVER CHANGES. Its sums are kept with the number (`sums`), and every later page and XML is drawn
- * from them. A number without `sums` was given before 24 December 2026: its paper is drawn by the rule of then (price ×
- * pieces on every channel, no discount, no shipping), right or wrong, and Insights › Tax names the wrong ones
- * (insights/wrong-papers.ts).
+ * from them. A number without `sums` is older: its paper is drawn by the rule of the moment it was issued (drawUnkeptPaper),
+ * right or wrong, and Insights › Tax names the wrong ones (insights/wrong-papers.ts).
  */
+import type { Prisma } from '@prisma/client'
 import { share, type PaidNote } from '@nexus/shared/order-lines'
 import { orderedSkuOf } from './orders/change-size/changes.js'
-import { oldLineAmount, paidOf, type MoneyItem, type MoneyOrder } from './orders/line-money.js'
+import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, paidOf, unkeptLine, type MoneyItem, type MoneyOrder } from './orders/line-money.js'
 
 export const DEFAULT_VAT = 22
 export const SHIPPING_WORDS = 'Spese di spedizione'
@@ -27,13 +27,15 @@ export interface PaperLine {
   name: string
   pieces: number
   vatPercent: number
+  /** Before the discount. */
+  fullCents: number
   paidCents: number
 }
 export interface PaperSums {
   rule: 'PAID'
   currency: string
   totalCents: number
-  /** Taken off already: the lines are what was paid. */
+  /** All discounts together; each stands on its line (full − paid). */
   discountCents: number
   lines: PaperLine[]
   notes: PaidNote[]
@@ -44,6 +46,12 @@ export interface PaperOrder extends MoneyOrder {
   items: ReadonlyArray<MoneyItem & { sku: string; orderedSku: string | null; itVatRatePct?: unknown }>
 }
 
+/** What a query must select for a paper; the lines in the order they came. */
+export const PAPER_ORDER_SELECT = {
+  channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT,
+  items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } },
+} satisfies Prisma.OrderSelect
+
 /** A paper cannot be made: the words say why, and what to do. */
 export class PaperRefused extends Error {}
 
@@ -52,11 +60,12 @@ export const vatOfItem = (item: { itVatRatePct?: unknown }, usual = DEFAULT_VAT)
 /** What the buyer paid for this order, as the lines of a paper. */
 export function paperOf(order: PaperOrder, usualVat = DEFAULT_VAT): PaperSums {
   const paid = paidOf(order)
-  const lines: PaperLine[] = order.items.map((item, i) => ({ kind: 'ITEM', name: orderedSkuOf(item), pieces: item.quantity, vatPercent: vatOfItem(item, usualVat), paidCents: paid.lines[i].paid }))
-  const byRate = [...new Set(lines.map((l) => l.vatPercent))]
+  const lines: PaperLine[] = order.items.map((item, i) => ({ kind: 'ITEM', name: orderedSkuOf(item), pieces: item.quantity, vatPercent: vatOfItem(item, usualVat), fullCents: paid.lines[i].value, paidCents: paid.lines[i].paid }))
+  // An order without a line can still have a sum: it stands as one line, with the usual rate.
+  const byRate = lines.length ? [...new Set(lines.map((l) => l.vatPercent))] : [usualVat]
   const weights = byRate.map((rate) => lines.filter((l) => l.vatPercent === rate).reduce((s, l) => s + l.paidCents, 0))
   const extra = (kind: 'SHIPPING' | 'OTHER', name: string, cents: number) => {
-    if (cents > 0) share(cents, weights).forEach((part, i) => { if (part > 0) lines.push({ kind, name, pieces: 1, vatPercent: byRate[i], paidCents: part }) })
+    if (cents > 0) share(cents, weights).forEach((part, i) => { if (part > 0) lines.push({ kind, name, pieces: 1, vatPercent: byRate[i], fullCents: part, paidCents: part }) })
   }
   extra('SHIPPING', SHIPPING_WORDS, paid.shipping)
   extra('OTHER', OTHER_WORDS, paid.other)
@@ -72,16 +81,31 @@ export function sumsForNumber(order: PaperOrder): PaperSums {
   return sums
 }
 
+/**
+ * What a person must know about the sums of a new invoice, as a note on the order: the channel left something open and
+ * Nexus had to put it somewhere. null: nothing was open.
+ */
+export function noteWords(invoiceNumber: string, sums: PaperSums): string | null {
+  const amount = (cents: number) => `${(cents / 100).toFixed(2)} ${sums.currency}`
+  const other = sums.lines.filter((l) => l.kind === 'OTHER').reduce((s, l) => s + l.paidCents, 0)
+  const words = [
+    ...(sums.notes.includes('REST_NOT_NAMED') ? [`The buyer paid ${amount(other)} more than the pieces${sums.lines.some((l) => l.kind === 'SHIPPING') ? ' and the shipping' : ''}. The channel did not say what it is, most often the shipping. On the invoice it stands as "${OTHER_WORDS}".`] : []),
+    ...(sums.notes.includes('DISCOUNT_SHARED') ? [`The buyer got ${amount(sums.discountCents)} off. The channel did not say on which piece, so it is shared over the lines by their price.`] : []),
+  ]
+  return words.length ? `Invoice ${invoiceNumber}: ${words.join(' ')} Check it before you send the invoice.` : null
+}
+
 /** A credit note: the money that goes back, shared over the lines of the paper it belongs to. */
 export function creditSums(paper: Pick<PaperSums, 'lines' | 'currency'>, amountCents: number): PaperSums {
   const parts = share(amountCents, paper.lines.map((l) => l.paidCents))
-  return { rule: 'PAID', currency: paper.currency, totalCents: amountCents, discountCents: 0, lines: paper.lines.map((l, i) => ({ ...l, paidCents: parts[i] })).filter((l) => l.paidCents > 0), notes: [] }
+  return { rule: 'PAID', currency: paper.currency, totalCents: amountCents, discountCents: 0, lines: paper.lines.map((l, i) => ({ ...l, fullCents: parts[i], paidCents: parts[i] })).filter((l) => l.paidCents > 0), notes: [] }
 }
 
 /** The kept sums of a number, or null for a number of before. */
 export const keptSums = (sums: unknown): PaperSums | null => (sums && typeof sums === 'object' && (sums as PaperSums).rule === 'PAID' ? sums as PaperSums : null)
 
-export interface DrawnLine { name: string; pieces: number; vatPercent: number; gross: number; net: number; vat: number; eachGross: number; eachNet: number }
+/** `each…`: one piece before the discount. `discount`: with VAT, of the whole line; `eachDiscountNet`: without VAT, of one piece. */
+export interface DrawnLine { name: string; pieces: number; vatPercent: number; gross: number; net: number; vat: number; eachGross: number; eachNet: number; discount: number; eachDiscountNet: number }
 export interface Drawn { lines: DrawnLine[]; byRate: Map<number, { net: number; vat: number }>; net: number; vat: number; gross: number; discount: number }
 
 /** The amounts to print, in euros. The VAT is worked out once for each rate and shared over its lines, so everything adds up. */
@@ -97,21 +121,32 @@ export function drawPaper(sums: PaperSums): Drawn {
   }
   const total = net.reduce((a, b) => a + b, 0)
   return {
-    lines: sums.lines.map((l, i) => ({ name: l.name, pieces: l.pieces, vatPercent: l.vatPercent, gross: l.paidCents / 100, net: net[i] / 100, vat: (l.paidCents - net[i]) / 100, eachGross: l.paidCents / 100 / (l.pieces || 1), eachNet: net[i] / 100 / (l.pieces || 1) })),
+    lines: sums.lines.map((l, i) => {
+      const pieces = l.pieces || 1, paidEach = net[i] / 100 / pieces, off = l.fullCents - l.paidCents
+      const eachNet = off > 0 ? l.fullCents / 100 / (1 + l.vatPercent / 100) / pieces : paidEach
+      return { name: l.name, pieces: l.pieces, vatPercent: l.vatPercent, gross: l.paidCents / 100, net: net[i] / 100, vat: (l.paidCents - net[i]) / 100, eachGross: l.fullCents / 100 / pieces, eachNet, discount: off / 100, eachDiscountNet: eachNet - paidEach }
+    }),
     byRate, net: total / 100, vat: (sums.totalCents - total) / 100, gross: sums.totalCents / 100, discount: sums.discountCents / 100,
   }
 }
 
-/** The same amounts by the rule of before 24 December 2026, to draw a paper that was numbered then. Never for a new one. */
-export function drawOldPaper(items: PaperOrder['items'], usualVat = DEFAULT_VAT, factor = 1): Drawn {
+/**
+ * The amounts of a paper that has a number but no kept sums, by the rule of the moment it was issued, so that it never
+ * changes: before 24 December 2026, 12:00 UTC, price × pieces on every channel; after it an eBay line once; never a
+ * discount or the shipping. `paidBackCents`: a credit note shares this over the lines.
+ */
+export function drawUnkeptPaper(order: Pick<PaperOrder, 'channel' | 'items'>, issuedAt: Date, { usualVat = DEFAULT_VAT, paidBackCents }: { usualVat?: number; paidBackCents?: number } = {}): Drawn {
+  const said = order.items.map((item) => unkeptLine(order.channel, item, issuedAt))
+  const all = said.reduce((s, l) => s + l.all, 0)
+  const factor = paidBackCents === undefined ? 1 : all > 0 ? paidBackCents / 100 / all : 1
   const byRate = new Map<number, { net: number; vat: number }>()
-  const lines = items.map((item): DrawnLine => {
+  const lines = order.items.map((item, i): DrawnLine => {
     const vatPercent = vatOfItem(item, usualVat)
-    const gross = oldLineAmount(item) * factor
+    const gross = said[i].all * factor
     const net = gross / (1 + vatPercent / 100)
     const slot = byRate.get(vatPercent) ?? { net: 0, vat: 0 }
     byRate.set(vatPercent, { net: slot.net + net, vat: slot.vat + (gross - net) })
-    return { name: orderedSkuOf(item), pieces: item.quantity, vatPercent, gross, net, vat: gross - net, eachGross: Number(item.price), eachNet: item.quantity > 0 ? net / item.quantity : net }
+    return { name: orderedSkuOf(item), pieces: item.quantity, vatPercent, gross, net, vat: gross - net, eachGross: said[i].each, eachNet: item.quantity > 0 ? net / item.quantity : net, discount: 0, eachDiscountNet: 0 }
   })
   const sum = (of: (l: DrawnLine) => number) => lines.reduce((s, l) => s + of(l), 0)
   return { lines, byRate, net: sum((l) => l.net), vat: sum((l) => l.vat), gross: sum((l) => l.net) + sum((l) => l.vat), discount: 0 }

@@ -15,6 +15,9 @@ const PRICING_MOVES = [
   { source: '/fulfillment/repricing', destination: `${TABS}/auto` },
   { source: '/pricing/promotions', destination: `${TABS}/sales` },
   { source: '/pricing/volume-pricing', destination: `${TABS}/sales?new=more` },
+  { source: '/listings/ebay/markdowns', destination: `${TABS}/sales` },
+  // The cost stands on the row, where the margin is; a whole column is pasted in Bulk operations.
+  { source: '/products/costs', destination: `${TABS}?need=NO_COST` },
 ]
 const pricingRedirects = () => PRICING_MOVES.map(move => ({ ...move, permanent: true }))
 module.exports = { PRICING_MOVES, pricingRedirects }

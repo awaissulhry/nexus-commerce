@@ -45,7 +45,7 @@ import prisma from '../db.js'
 import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
-import { bolloOf, DEFAULT_VAT, drawOldPaper, drawPaper, paperOf } from './fiscal-paper.js'
+import { bolloOf, DEFAULT_VAT, drawPaper, drawUnkeptPaper, paperOf } from './fiscal-paper.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
 
 // O3 — the issuer is the business the order belongs to: its ONE company identity (business-identity.service:
@@ -134,7 +134,7 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   // VAT 22 % on Italian orders when a line has no rate (legacy); prices hold the VAT.
   const usualVat = isItalianFiscal ? DEFAULT_VAT : 0
   const sums = inv ? inv.sums : paperOf(order, usualVat)
-  const paper = sums ? drawPaper(sums) : drawOldPaper(order.items, usualVat)
+  const paper = sums ? drawPaper(sums) : drawUnkeptPaper(order, inv!.issuedAt, { usualVat })
   // In the money the buyer paid. A paper of before always said €.
   const money = moneyIn(sums?.currency ?? 'EUR')
   const lines = paper.lines
@@ -201,7 +201,7 @@ export async function invoiceHtml(orderId: string): Promise<string> {
         (l) => `
       <tr>
         <td>${escapeHtml(l.name)}</td>
-        <td>${escapeHtml(l.name)}</td>
+        <td>${escapeHtml(l.name)}${l.discount > 0 ? `<br><small>Sconto: −${money(l.discount)}</small>` : ''}</td>
         <td class="num">${l.pieces}</td>
         <td class="num">${money(l.eachGross)}</td>
         <td class="num">${l.vatPercent}%</td>

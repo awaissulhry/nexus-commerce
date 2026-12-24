@@ -94,7 +94,7 @@ describe('moving a date', () => {
   it('🔴 a sale: one question that says what happens, then the owner moves it, and Undo puts it back', () => scoped(async () => {
     const id = `sale:${sale}`
     const asked = await move(owner, { id, from: day(12) }, 'u')
-    expect(asked).toMatchObject({ moved: false, question: { title: 'Move “Gloves week”?', words: [expect.stringContaining('From '), '1 market gets the new days: Amazon IT.'] } })
+    expect(asked).toMatchObject({ moved: false, question: { title: 'Move “Gloves week”?', words: [expect.stringContaining('From '), '1 market gets the new days: Amazon IT.', expect.stringContaining('Stock is enough: ')] } })
     expect((await find('Gloves week'))!.from).toBe(day(5))
     const done = await move(owner, { id, from: day(12), yes: true }, 'u')
     expect(done).toMatchObject({ moved: true, undo: { id, from: day(5), until: day(9) } })

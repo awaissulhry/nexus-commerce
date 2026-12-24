@@ -25,7 +25,7 @@ export function kindOfThing(entityType: string): HistoryKind {
 
 const FIELD_WORDS: Record<string, string> = {
   basePrice: 'Price', price: 'Price', costPrice: 'Cost', name: 'Title', title: 'Title', description: 'Description', bulletPoints: 'Bullet points', keywords: 'Search words', status: 'State', sku: 'SKU', brand: 'Brand',
-  displayName: 'Name', businessName: 'Company name', companyName: 'Company name', piva: 'VAT number', codiceFiscale: 'Tax code', sdiCode: 'SDI code', pecEmail: 'PEC address', poApprovalThresholdCents: 'Ask over', poApprovalMode: 'When somebody must say yes',
+  displayName: 'Name', businessName: 'Company name', companyName: 'Company name', piva: 'VAT number', codiceFiscale: 'Tax code', sdiCode: 'SDI code', pecEmail: 'PEC address', poApprovalThreshold: 'Ask over', poApprovalMode: 'When somebody must say yes',
   defaultPoNotes: 'Text on purchase orders', signatureBlockText: 'Signature', addressLine1: 'Street', addressLines: 'Address', city: 'City', postalCode: 'Postcode', country: 'Country', email: 'E-mail', phone: 'Phone', website: 'Website', timezone: 'Time zone',
 }
 export function fieldName(field: string): string {
@@ -68,7 +68,9 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
   const skip = /^(id|workspaceId|updatedAt|createdAt|version|deletedAt|.*Id)$/
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !skip.test(k) && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))
   const shown = keys.filter((k) => !SECRET_FIELD.test(k) && (seesMoney || !MONEY_FIELD.test(k)))
-  return { changes: shown.map((k) => ({ label: fieldName(k), from: valueWords(before[k]), to: valueWords(after[k]), currency: null })), hidden: keys.length - shown.length }
+  // An amount kept in cents reads as money: "Cost: €9.80", never "Cost cents: 980".
+  const cents = (k: string, v: unknown) => (typeof v === 'number' ? (v / 100).toFixed(2) : valueWords(v))
+  return { changes: shown.map((k) => (/Cents$/.test(k) ? { label: fieldName(k.replace(/Cents$/, '')), from: cents(k, before[k]), to: cents(k, after[k]), currency: 'EUR' } : { label: fieldName(k), from: valueWords(before[k]), to: valueWords(after[k]), currency: null })), hidden: keys.length - shown.length }
 }
 
 const ACTIONS: Record<string, string> = {

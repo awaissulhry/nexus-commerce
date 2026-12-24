@@ -62,7 +62,6 @@ describe('supplier groups', () => {
     const po = (units: number, supplierId: string | null) => ({ purchaseOrderId: 'po-9', poNumber: 'PO-9', status: 'DRAFT', expectedAt: null, remainingUnits: units, supplierId })
     const gap = { need: 22, held: 1, covered: false, ask: 22, noSupplier: false, arrivalsCover: false, draft: { poId: 'po-9', poNumber: 'PO-9' }, raise: { poId: 'po-9', poNumber: 'PO-9', from: 1, to: 22 } }
     const small = row({ sku: 'BAG', preferredSupplierId: 's2', reorderQuantity: 22, openPurchaseOrders: [po(1, 's2')], orderGap: gap })
-    const other = row({ sku: 'NEW', preferredSupplierId: 's2', reorderQuantity: 10 })
     const one = (list: SuggestionRow[], qty: Record<string, number> = {}) => supplierGroups({ rows: list, suppliers: [casco], qty })[0]
 
     it('is raised to the need', () => {

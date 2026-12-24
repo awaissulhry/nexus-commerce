@@ -26,13 +26,13 @@ export function HistoryPage() {
   const file = async () => {
     setBusy(true)
     const p = Object.fromEntries(params.entries())
-    const no = await download(query('/change-history/export', { kind: tab === 'settings' ? 'settings' : p.kind, q: p.q, person: p.person, channel: p.channel, since: daysOf(p.days) }))
+    const no = await download(tab === 'deleted' ? query('/deleted/export', { kind: p.kind, q: p.q }) : query('/change-history/export', { kind: tab === 'settings' ? 'settings' : p.kind, q: p.q, person: p.person, channel: p.channel, since: daysOf(p.days) }))
     setBusy(false)
     if (no) failed(no)
   }
   return (
     <SettingsPage flush title="Change history" subtitle={tab === 'deleted' ? 'Everything that was deleted. Bring it back with one press.' : 'Who changed what, from what to what. Undo it where that is possible.'}
-      actions={tab === 'all' || tab === 'settings' ? <Button size="sm" heldReason={busy ? 'The file is being made…' : null} onClick={() => void file()}><Download size={13} aria-hidden /> Export</Button> : undefined}>
+      actions={tab !== 'product' ? <Button size="sm" heldReason={busy ? 'The file is being made…' : null} onClick={() => void file()}><Download size={13} aria-hidden /> Export</Button> : undefined}>
       <div className={s.tabs}>
         <Tabs ariaLabel="Parts of change history" size="sm" overflow="scroll" active={tab} onChange={(t) => router.replace(t === 'all' ? pathname : `${pathname}?tab=${t}`, { scroll: false })}
           tabs={[{ id: 'all', label: 'All changes' }, { id: 'settings', label: 'Settings' }, { id: 'product', label: 'Product events' }, { id: 'deleted', label: 'Deleted', count: deleted.data?.counts.all }]} />

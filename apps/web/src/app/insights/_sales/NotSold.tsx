@@ -29,7 +29,7 @@ export function NotSold({ rows, all, chips, searchBox, about, narrow, onAll }: {
             <span className={f.small}>{r.soldIn90Days ? `${r.soldIn90Days} sold in 90 days` : 'none sold in 90 days'}</span>
             <span className={f.num}>{count(r.stock)} in stock</span>
             {money && <span className={f.num}>{r.asleep == null ? <span className={f.unknown}>cost not known</span> : `${euros0(r.asleep)} asleep`}</span>}
-            <Button size="sm" touch={narrow} asChild><Link href="/pricing/promotions">Start a sale</Link></Button>
+            <Button size="sm" touch={narrow} asChild><Link href="/pricing/sales?new=sale">Start a sale</Link></Button>
           </li>
         ))}
         {rows.length > most && <li className={s.notMore}><Button size="sm" touch={narrow} onClick={() => setMost((n) => n + STEP * 3)}>Show more ({count(rows.length - most)} left)</Button></li>}

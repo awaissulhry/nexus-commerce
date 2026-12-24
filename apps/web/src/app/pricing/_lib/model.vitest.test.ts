@@ -96,7 +96,9 @@ it('the price before: the normal price with the sales laid over it, equal steps 
 
 describe('words', () => {
   it('🔴 a comma and a point are the same thing: no price ten or a hundred times too high', () => {
-    expect(['159,90', '159.90', '1.159,90', '1,159.90', '1.159', '159', '€ 159,9', '0', '', 'abc', '12,345'].map(typedCents)).toEqual([15990, 15990, 115990, 115990, 115900, 15900, 15990, null, null, null, 1234500])
+    expect(['159,90', '159.90', '1.159,90', '1,159.90', '159', '€ 159,9', '0', '', 'abc'].map(typedCents)).toEqual([15990, 15990, 115990, 115990, 15900, 15990, null, null, null])
+    // It reads two ways: the box waits for a clear number, it does not guess.
+    expect(typedCents('1.159')).toBeNull()
   })
   it('money, places, moments', () => {
     expect([money(16990, 'EUR'), money(14990, 'GBP'), money(-3306, 'EUR')]).toEqual(['€169.90', '£149.90', '−€33.06'])

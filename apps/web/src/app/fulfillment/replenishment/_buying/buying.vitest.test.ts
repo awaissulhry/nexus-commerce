@@ -78,6 +78,7 @@ describe('words', () => {
     expect(mailLines(o({ mail: { word: 'not_opened', at: null, to: null, reason: null, days: 10 } }), NOW)).toEqual({ first: '28 Dec', second: 'Not opened · 10 days', tone: 'warning' })
     expect(mailLines(o({ sentAt: null, mail: { word: 'failed', at: '2027-01-05T09:00:00Z', to: null, reason: null, days: null } }), NOW)).toMatchObject({ first: 'Tried 5 Jan', second: 'Mail came back', tone: 'danger' })
     expect(answerLines(o({ answer: { word: 'other_date', at: '2026-12-21', by: null, date: '2027-01-26', reason: null } }), NOW)).toEqual({ first: 'Yes: 26 Jan', second: 'you asked for 15 Jan', tone: 'warning' })
+    expect(answerLines(o({ state: 'confirmed' }), NOW)).toEqual({ first: 'Yes', second: 'set by hand', tone: 'success' })
     expect(dueLine(o({ due: { date: '2026-12-28', lateDays: 10, cameLateDays: null, cameAt: null } }))).toEqual({ late: 10, words: '10 days late' })
     expect(dueLine(o({ state: 'partly_received', received: 30 })).words).toBe('30 of 60 came')
     expect(invoiceWords({ state: 'differs', differenceCents: 12_000 }, 'USD')).toEqual({ words: 'Invoice +$120.00', tone: 'bad' })

@@ -16,7 +16,7 @@ vi.mock('../db.js', async () => {
 import { generateCorrispettiviDaily } from './corrispettivi.service.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from './fattura-pa.service.js'
 import { invoiceHtml } from './fiscal-pdf.service.js'
-import { forgetWrongPapers, papersFix, wrongPapers } from './insights/wrong-papers.js'
+import { forgetWrongPapers, papersFix, typedDaysOf, wrongPapers } from './insights/wrong-papers.js'
 
 const inside = <T,>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 const db = () => database.client as any
@@ -81,11 +81,13 @@ describe('an invoice says what the buyer paid', () => {
   })
   it('🔴 a promotion: on its line when the channel names it, else shared by value', async () => {
     const ebay = await order('EBAY', '120.00', [{ quantity: 2, price: '100.00', ebayMetadata: { discountAmount: 10 } }, { quantity: 1, price: '30.00', ebayMetadata: { discountAmount: 0 } }])
-    expect(await htmlOf(ebay.id)).toMatchObject({ total: 120, lines: [{ each: 45, all: 90 }, { all: 30 }] })
+    expect(await htmlOf(ebay.id)).toMatchObject({ total: 120, lines: [{ each: 50, all: 90 }, { all: 30 }] })
     const shop = await order('SHOPIFY', '117.00', [{ quantity: 2, price: '50.00' }, { quantity: 1, price: '30.00' }])
     const paper = await htmlOf(shop.id)
     expect(paper).toMatchObject({ total: 117, lines: [{ all: 90 }, { all: 27 }] })
     expect(paper.html).toContain('Sconto già detratto')
+    expect(paper.html).toContain('<small>Sconto: −10,00\u00a0€</small>')
+    expect(paper.html).toContain('<small>Sconto: −3,00\u00a0€</small>')
     expect((await xmlOf(shop.id)).total).toBe(117)
   })
   it('two VAT rates: each has its own sum, and the shipping is shared over them', async () => {
@@ -103,6 +105,56 @@ describe('an invoice says what the buyer paid', () => {
     expect(html).toContain('100,00\u00a0£')
     expect(html.slice(html.indexOf('<h2>Dettaglio'))).not.toContain('€')
   })
+  it('an order without a line still says its sum', async () => {
+    const { id } = await order('MANUAL', '30.00', [])
+    expect(await htmlOf(id)).toMatchObject({ total: 30, lines: [{ all: 30 }] })
+    expect((await xmlOf(id)).lines).toEqual([24.59])
+  })
+  it('🔴 the XML holds the rules of the exchange: the line, the sum of a rate, the VAT, and the order of the elements', async () => {
+    const shop = { shopifyMetadata: { shipping_lines: [{ price: '7.77' }], line_items: [] } }
+    const orders = [
+      await order('SHOPIFY', '217.76', [{ quantity: 3, price: '33.33' }, { quantity: 7, price: '19.99', itVatRatePct: '10' }], shop),
+      await order('EBAY', '101.03', [{ quantity: 3, price: '100.00', ebayMetadata: { discountAmount: 7.77 } }]),
+      await order('EBAY', '0.99', [{ quantity: 2, price: '0.99' }]), await order('MANUAL', '999.99', [{ quantity: 7, price: '153.11' }]),
+    ]
+    for (const { id } of orders) {
+      const { xml } = await xmlOf(id)
+      const lines = xml.split('<DettaglioLinee>').slice(1).map((l) => l.split('</DettaglioLinee>')[0])
+      const sums = new Map<number, number>()
+      for (const line of lines) {
+        const [pieces, each, all, rate] = ['Quantita', 'PrezzoUnitario', 'PrezzoTotale', 'AliquotaIVA'].map((tag) => numbers(line, tag)[0])
+        const off = numbers(line, 'Importo')[0] ?? 0
+        expect(Math.abs((each - off) * pieces - all)).toBeLessThan(0.0051) // 00423
+        expect(each).toBeGreaterThanOrEqual(off)
+        expect(line).toMatch(/<PrezzoUnitario>\d+\.\d{2,8}<\/PrezzoUnitario>\s*(<ScontoMaggiorazione>\s*<Tipo>SC<\/Tipo>\s*<Importo>\d+\.\d{2,8}<\/Importo>\s*<\/ScontoMaggiorazione>\s*)?<PrezzoTotale>\d+\.\d{2}<\/PrezzoTotale>\s*<AliquotaIVA>/)
+        sums.set(rate, (sums.get(rate) ?? 0) + all)
+      }
+      const riepilogo = xml.split('<DatiRiepilogo>').slice(1)
+      expect(riepilogo.map((r) => numbers(r, 'AliquotaIVA')[0]).sort()).toEqual([...sums.keys()].sort()) // 00443
+      let total = 0
+      for (const r of riepilogo) {
+        const [rate, net, vat] = ['AliquotaIVA', 'ImponibileImporto', 'Imposta'].map((tag) => numbers(r, tag)[0])
+        expect(net).toBeCloseTo(sums.get(rate)!, 6) // 00422
+        expect(Math.abs(vat - Math.round(net * rate) / 100)).toBeLessThan(0.0101) // 00421
+        total += net + vat
+      }
+      expect(numbers(xml, 'ImportoTotaleDocumento')[0]).toBeCloseTo(total, 6)
+    }
+  })
+  it('🔴 what the channel left open stands as a note on the order; when nothing is open there is none', async () => {
+    const notes = (orderId: string) => inside(() => db().orderNote.findMany({ where: { orderId } })) as Promise<Array<{ body: string }>>
+    const ebay = await order('EBAY', '108.90', [{ quantity: 2, price: '100.00' }])
+    await htmlOf(ebay.id); await xmlOf(ebay.id)
+    const [note, ...more] = await notes(ebay.id)
+    expect(more).toEqual([])
+    expect(note.body).toMatch(/^Invoice \d{5}\/\d{4}: The buyer paid 8\.90 EUR more than the pieces\. The channel did not say what it is/)
+    const shop = await order('SHOPIFY', '117.00', [{ quantity: 2, price: '50.00' }, { quantity: 1, price: '30.00' }])
+    await htmlOf(shop.id)
+    expect((await notes(shop.id))[0].body).toContain('The buyer got 13.00 EUR off. The channel did not say on which piece')
+    const plain = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
+    await htmlOf(plain.id)
+    expect(await notes(plain.id)).toEqual([])
+  })
   it('🔴 without a total nothing is guessed: no number is taken', async () => {
     const { id } = await order('EBAY', '0.00', [{ quantity: 2, price: '100.00' }])
     await expect(inside(() => invoiceHtml(id))).rejects.toThrow('sent no total')
@@ -116,6 +168,14 @@ describe('what was issued stays as it is', () => {
     await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 900, invoiceNumber: '00900/2026', issuedAt: new Date('2026-12-01T10:00:00Z') } }))
     expect((await htmlOf(id)).total).toBe(200)
     expect((await xmlOf(id)).total).toBe(200)
+  })
+  it('🔴 one numbered after the small live repair, without kept sums, says what it said then: the eBay line once, no shipping', async () => {
+    const { id } = await order('EBAY', '108.90', [{ quantity: 2, price: '100.00' }])
+    await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 901, invoiceNumber: '00901/2026', issuedAt: new Date('2026-12-24T12:00:00Z') } }))
+    expect(await htmlOf(id)).toMatchObject({ total: 100, lines: [{ each: 50, all: 100 }] })
+    expect((await xmlOf(id)).total).toBe(100)
+    forgetWrongPapers()
+    expect((await inside(() => wrongPapers())).papers.find((p) => p.number === '00901/2026')).toMatchObject({ onPaper: 10000, right: 10890, difference: -890, why: 'the shipping was left out' })
   })
   it('🔴 an invoice of today keeps its sum when the order changes later', async () => {
     const { id, items } = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
@@ -187,6 +247,9 @@ describe('the list for the accountant', () => {
       ['INVOICE', '00914/2026', 16000, null, null, 'a line with 2 or more pieces was counted more than once; the channel sent no total: look at the order there'],
     ])
     expect(papers[0]).toMatchObject({ vatOnPaper: 3607, vatRight: 1803, order: { id: two.id, channel: 'EBAY' } })
+    // Whoever typed the eBay sums of that day from these two invoices typed at most this much too much.
+    expect((await list()).typedDays.find((d) => d.day === '2026-12-10')).toMatchObject({ day: '2026-12-10', invoices: expect.any(Number) })
+    expect(papers.map((p) => p.saleDay)).toEqual(['2026-12-10', '2026-12-10', null, '2026-12-10'])
     // The sum in the list is the sum a new download prints.
     expect((await htmlOf(two.id)).total * 100).toBe(papers[0].onPaper)
   })
@@ -200,8 +263,13 @@ describe('the list for the accountant', () => {
     const answer = await list()
     await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: null } })
     expect(answer.papers.filter((p) => p.kind === 'DAY').map((p) => [p.number, p.onPaper, p.right, p.why])).toEqual([['2026-11-20', 10000, 8000, 'the discount was not taken off']])
-    expect(answer.ebayOutsideTakings).toBe(1)
     expect(answer.ebayOrders.find((o) => o.id === ebay.id)).toMatchObject({ shown: 20000, right: 10000, difference: 10000, paid: 10500 })
+  })
+  it('🔴 by how much a day typed by hand can be too high: per day of the sale, never below zero, only euros', () => {
+    const paper = (saleDay: string | null, difference: number | null) => ({ saleDay, difference }) as never
+    const shown = (day: string, shownCents: number, paid: number | null, currency = 'EUR') => ({ id: '', number: '', day, currency, shown: shownCents, right: 10000, difference: 0, paid })
+    expect(typedDaysOf([paper('2026-10-02', 5000), paper('2026-10-02', -300), paper(null, 900), paper('2026-10-01', null)], [shown('2026-10-02', 20000, 10500), shown('2026-10-03', 20000, null), shown('2026-10-03', 20000, 10000, 'GBP')]))
+      .toEqual([{ day: '2026-10-02', invoices: 1, orders: 1, tooHigh: 14500 }, { day: '2026-10-03', invoices: 0, orders: 1, tooHigh: 10000 }])
   })
   it('an invoice made now never comes into the list, and the line says how many', async () => {
     const before = (await list()).papers.length
@@ -212,6 +280,7 @@ describe('the list for the accountant', () => {
     expect(papersFix(answer)).toMatchObject({ kind: 'WRONG_PAPERS', orders: before, title: expect.stringContaining(`${before} papers show`), detail: expect.stringContaining('Your accountant must see them.') })
     const one = answer.papers.filter((p) => p.number === '00910/2026')
     expect(papersFix({ ...answer, papers: one, tooMuch: 1, counts: { invoices: 1, creditNotes: 0, days: 0 } })).toMatchObject({ title: '1 paper shows too much', detail: '1 invoice. Your accountant must see them.' })
-    expect(papersFix({ ...answer, papers: [] })).toBeNull()
+    expect(papersFix({ ...answer, papers: [], ebayOrders: answer.ebayOrders.slice(0, 1) })).toMatchObject({ kind: 'WRONG_PAPERS', title: '1 eBay order showed too much' })
+    expect(papersFix({ ...answer, papers: [], ebayOrders: [] })).toBeNull()
   })
 })
