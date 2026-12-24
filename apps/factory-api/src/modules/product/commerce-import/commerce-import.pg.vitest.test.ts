@@ -93,6 +93,7 @@ beforeAll(async () => {
   await seedProduct({ db: database, namespace: NS })
   // A list is taken by itself only when its name says nothing that the product does not say.
   await admin(`UPDATE "SizeScale" SET name = 'EU jacket 48-56' WHERE code = 'SEED-EU-JKT'`)
+  await admin(`UPDATE "Size" SET "bodyMeasures" = NULL WHERE "scaleId" IN (SELECT id FROM "SizeScale" WHERE code = 'SEED-EU-JKT')`)
   await admin(
     `INSERT INTO "IntegrationAccount" (id, "tenantId", provider, code, label, mode, "rateLimitPerMinute", "rateLimitBurst") VALUES ($1, $2, 'R2', 'files', 'Files', 'FAKE', 6000, 1000)
      ON CONFLICT DO NOTHING`,
@@ -362,6 +363,16 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     expect(Object.fromEntries(of.map((row) => [row.code, row.list]))).toEqual({ 'MP-ALL': '38 to 46', 'MP-BOOT': 'Boots 36 to 47', 'MP-LADY': '38 to 46, women', 'MP-LADY2': '38 to 46, women', 'MP-MAN': '44 to 60', 'MP-US': 'US 44 to US 46, men' })
     // Only the list for men has measures: a label of the others asks for them.
     expect(await admin(`SELECT DISTINCT s.name FROM "SizeScale" s JOIN "Size" z ON z."scaleId" = s.id JOIN "Style" t ON t."sizeScaleId" = s.id WHERE t.code LIKE 'MP-%' AND z."bodyMeasures" IS NOT NULL`)).toEqual([{ name: '44 to 60' }])
+  })
+
+  it('says which products are not in, and of which not all is in: also when a row is refused by itself', async () => {
+    const sheet = csv(['sku,version,parentSku,name,productType,color,size,ean', 'CAP 1/RED,1,,Cappellino Rosso,caps,Rosso,ONE,', 'T-ALL,1,,Tuta Intera,suit,,,', 'T-ALL-48,1,T-ALL,Tuta Intera,,Nero,48,', 'T-ALL-M,1,T-ALL,Tuta Intera,,Nero,MTM,'])
+    const job = await upload('product', sheet, { companyId: companyA })
+    expect(job, JSON.stringify(job)).toMatchObject({ status: 'PLANNED', errorCount: 2 })
+    expect(job.layout.notes).toContainEqual({ code: 'PRODUCTS', count: 2 })
+    expect(job.layout.notes).toContainEqual({ code: 'REFUSED', count: 1, names: ['Cappellino Rosso'] })
+    expect(job.layout.notes).toContainEqual({ code: 'PARTLY', count: 1, names: ['Tuta Intera'] })
+    expect((await rowsOf('product', job.id)).map((row: Json) => JSON.stringify(row.errors ?? [])).join()).toContain('“MTM” means made to measure')
   })
 
   it('no parent, no colour, no size: products all the same, in one size that is made once', async () => {

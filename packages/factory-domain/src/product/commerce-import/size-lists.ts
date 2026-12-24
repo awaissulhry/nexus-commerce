@@ -1,5 +1,6 @@
 import { foldWord } from '../../imports/cells'
 import { MAX_SCALE_SIZES, SCALE_CODE } from '../sizes/rules'
+import { protectorAt } from '../styles/protects-by-name'
 
 /**
  * The lists of sizes a shop's file needs and the factory has not: women's 40 to 46, jeans 30 to 38, boots 36 to 47, belts in centimetres. No
@@ -104,19 +105,20 @@ const PARTS: readonly (readonly [string, RegExp])[] = [
   ['Gloves', /\b(guant|gloves?\b|gants?\b|sottoguant)|handschuh/],
   ['Helmets', /\b(casc(o|hi|os)\b|helmets?\b|casques?\b|cappell|berrett|caps?\b|hats?\b|beanie|sottocasc|gorr)|helme?\b|mutze/],
   ['Belts', /\b(cintur|belts?\b|ceintur|cinturon)|gurtel|gurt\b/],
-  ['Protectors', /\b(paraschien|parapett|paragomit|paraginocch|ginocchier|gomitier|protettor|protector|protecteur|protecci|dorsal|knee|elbow|back ?protect|chest ?protect)|protektor/],
+  ['Protectors', /panzer|schoner|niere|\b(corazz|pettorin|corpett|plastron|peto\b|armou?r\b|dorsal|fasci[ae] lomb|lombar|lumbar|kidney|renal)/],
 ]
 function partOf(text: string): string {
   const words = wordsOf(text)
-  const found = PARTS.map(([part, pattern]) => ({ part, at: words.search(pattern) })).filter(({ at }) => at >= 0)
+  // What the question of safety calls a protector is one here too: its S is no S of a jacket.
+  const found = [...PARTS.map(([part, pattern]) => ({ part, at: words.search(pattern) })), { part: 'Protectors', at: protectorAt(words) ?? -1 }].filter(({ at }) => at >= 0)
   return found.sort((a, b) => a.at - b.at)[0]?.part ?? ''
 }
 
 export type Person = 'CHILD' | 'WOMAN' | 'MAN' | ''
 const PEOPLE: Readonly<Record<Exclude<Person, ''>, RegExp>> = {
   CHILD: /\b(bambin[oaie]|bimb[oaie]|ragazz[oaie]|neonat[oaie]|kids?|child|childrens?|children|juniors?|jr|youth|boys?|girls?|toddlers?|baby|kinder\w*|jungen|madchen|enfants?|garcons?|filles?|fillettes?|nin[oa]s?|infantil(es)?)\b/,
-  WOMAN: /\b(donn[ae]|wom[ae]ns?|wmns?|lady|ladys|ladies|females?|signor[ae]|dames?|damen\w*|frau|frauen\w*|femmes?|feminine?|mujer(es)?|senoras?|gonn[ae]|skirts?|jupes?|faldas?)\b|\bw$/,
-  MAN: /\b(uomo|uomini|(?<!of )man|mens?|males?|gents?|herren\w*|hommes?|hombres?)\b/,
+  WOMAN: /\b(donn[ae]|wom[ae]ns?|wmns?|lady|ladys|ladies|females?|signor[ae]|dames?|damen\w*|frau|frauen\w*|femmes?|femin\w*|femmin\w*|femenin\w*|fur sie|lei|lds|mujer(es)?|senoras?|gonn[ae]|skirts?|jupes?|faldas?)\b|\bw$/,
+  MAN: /\b(uomo|uomini|(?<!of )man|mens?|males?|gents?|herren\w*|manner\w*|hommes?|hombres?|maschil\w*|masculin\w*)\b/,
 }
 /** Whose body: '' where nobody says it, or it is for all. */
 export function personOf(text: string, sizes: readonly string[] = []): Person {
@@ -231,13 +233,16 @@ const saysMore = (name: string): string[] => wordsOf(name).split(' ').filter((wo
 /**
  * Whether a list that is there already is for the body of this product: the same part of the same people, and its name says nothing that the
  * product does not say. `words`: the list the file proposes, or what the product is called. `men`: its measures are the usual ones for men.
+ * `measured`: it has measures of a body. Where neither the list nor the product says whose, that may be another body: never taken.
  */
-export function sameBody(list: { readonly name: string; readonly sizes: readonly string[]; readonly men?: boolean }, words: string, sizes: readonly string[], said: string = words): boolean {
+export function sameBody(list: { readonly name: string; readonly sizes: readonly string[]; readonly men?: boolean; readonly measured?: boolean }, words: string, sizes: readonly string[], said: string = words): boolean {
   const part = partOf(words)
   const known = wordsOf(`${words} ${said}`).split(' ')
+  const person = personOf(words, sizes)
+  if (person === '' && list.measured) return false
   return (
     partOf(list.name) === part &&
-    (list.men ? 'MAN' : personOf(list.name, list.sizes)) === personOf(words, sizes) &&
+    (list.men ? 'MAN' : personOf(list.name, list.sizes)) === person &&
     (kindOfAll(sizes) !== 'N' || sameSteps(part, sizes, list.sizes)) &&
     // "Jackets" for a jacket.
     saysMore(list.name).every((word) => known.some((own) => own === word || (own.length > 3 && word.length > 3 && (own.startsWith(word) || word.startsWith(own)))))

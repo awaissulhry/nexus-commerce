@@ -380,6 +380,8 @@ export interface ScaleFact {
   readonly sizes: readonly { readonly code: string; readonly label: string | null; readonly seq: number; readonly status: string }[]
   /** The measures of the body behind it are the usual ones for men: never for a product that does not say it is for men. */
   readonly men?: boolean
+  /** It has measures of a body, whoever typed them. */
+  readonly measured?: boolean
 }
 
 export interface BrandFact {
@@ -520,7 +522,7 @@ export function scaleFor(
     const chosen = made && listToMake(made, scales)
     return chosen && holds(chosen) ? { scale: chosen } : { problem: noList }
   }
-  const right = holding.filter((scale) => sameBody({ name: scale.name, men: scale.men ?? false, sizes: scale.sizes.filter((size) => size.status === 'ACTIVE').map((size) => (size.label !== null && sizeCodeOf(size.label) === size.code ? size.label : size.code)) }, made?.name ?? words, sizes, words))
+  const right = holding.filter((scale) => sameBody({ name: scale.name, men: scale.men ?? false, measured: scale.measured ?? false, sizes: scale.sizes.filter((size) => size.status === 'ACTIVE').map((size) => (size.label !== null && sizeCodeOf(size.label) === size.code ? size.label : size.code)) }, made?.name ?? words, sizes, words))
   const proposed = made ?? sizeListsOf([{ key: '', words, kind: '', sizes }]).get('') ?? null
   if (proposed === null) return right.length === 1 ? { scale: right[0]! } : { problem: noList }
   let at = 0
@@ -768,6 +770,26 @@ export function judgeFamilies(rows: readonly CommerceRow[], facts: CommerceFacts
     })
   }
   return { issues, families: passed }
+}
+
+/** Which products do not come (REFUSED), and of which not every SKU comes (PARTLY), by name: a row may be refused by itself, by its family or as a double. */
+export function refusedProducts(rows: readonly { readonly values: RowValues; readonly refused: boolean }[]): { readonly code: 'REFUSED' | 'PARTLY'; readonly count: number; readonly names: readonly string[] }[] {
+  const products = new Map<string, { name: string | null; code: string; in: number; out: number }>()
+  for (const { values, refused } of rows) {
+    const code = styleCodeOf(values) ?? textOf(values.sku)
+    if (code === null) continue
+    const product = products.get(code) ?? { name: null, code, in: 0, out: 0 }
+    // The product's own row names it before its SKUs do; it is no SKU, so it does not say that the product is in.
+    product.name = isFamilyRow(values) ? (textOf(values.name) ?? product.name) : (product.name ?? textOf(values.name))
+    if (refused) product.out += 1
+    else if (!isFamilyRow(values)) product.in += 1
+    products.set(code, product)
+  }
+  const said = (code: 'REFUSED' | 'PARTLY', some: boolean) => {
+    const names = [...products.values()].filter((product) => product.out > 0 && product.in > 0 === some).map((product) => product.name ?? product.code)
+    return names.length > 0 ? [{ code, count: names.length, names: names.slice(0, 12) }] : []
+  }
+  return [...said('REFUSED', false), ...said('PARTLY', true)]
 }
 
 /** The change note of revision 1 of a style a Commerce family started. */

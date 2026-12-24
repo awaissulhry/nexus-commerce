@@ -521,7 +521,9 @@
       "SIZE_LISTS_other": "It also makes {count} lists of sizes that you do not have yet: {names}.",
       "stay": "Products and lists of sizes stay. What you do not want you can put in the archive.",
       "REFUSED_one": "1 product does not come: {names}. Why stands beside its rows.",
-      "REFUSED_other": "{count} products do not come: {names}. Why stands beside their rows."
+      "REFUSED_other": "{count} products do not come: {names}. Why stands beside their rows.",
+      "PARTLY_one": "Of 1 product not every SKU comes: {names}. Why stands beside its rows.",
+      "PARTLY_other": "Of {count} products not every SKU comes: {names}. Why stands beside their rows."
     }
   }
 }

@@ -11,6 +11,7 @@ import {
   judgeFamilies,
   knownRecordValues,
   ONE_SIZE_TO_MAKE,
+  refusedProducts,
   settledRows,
   OPEN_LIFECYCLES,
   startedNote,
@@ -122,7 +123,7 @@ export async function readFacts(client: Reader, rows: readonly { readonly values
     const own = sizes.filter((size) => size.scaleId === row.id)
     // The usual numbers of a man, whether somebody said "right" to them or nobody looked yet.
     const men = usualMeasures || own.some((size) => waitsForALook({ usualMeasures: true }, { code: size.code, bodyMeasures: size.bodyMeasures as BodyMeasures | null }))
-    return { ...row, men, sizes: own }
+    return { ...row, men, measured: own.some((size) => size.bodyMeasures !== null), sizes: own }
   })
 
   const fitting = { OR: [{ companyId: null }, ...(companyId === null ? [] : [{ companyId }])] }
@@ -150,8 +151,6 @@ interface Passed {
   readonly families: ReadonlyMap<string, FamilyPlan>
   /** The style the code of a family found, for a family's own row whose style exists (nothing to write). */
   readonly existing: ReadonlyMap<string, string>
-  /** The products that are refused, by name. */
-  readonly refused: readonly string[]
 }
 const PASSED = new WeakMap<object, Passed>()
 /** What the batch wrote, per family: the style and its new SKUs by code. */
@@ -166,12 +165,7 @@ async function checkRows(client: CommandTx, rows: readonly CheckRow[], { company
     const style = facts.styles.get(styleCodeOf(row.values) ?? '')
     if (style && isFamilyRow(row.values)) existing.set(String(row.values.sku), style.id)
   }
-  const refused = new Map<string, string>()
-  sheet.forEach((row, index) => {
-    const code = styleCodeOf(row.values)
-    if (judged.issues[index]!.length > 0 && code !== null && !refused.has(code)) refused.set(code, text(row.values.name) ?? code)
-  })
-  PASSED.set(client, { families: new Map(judged.families.map((family) => [family.family, family])), existing, refused: [...refused.values()] })
+  PASSED.set(client, { families: new Map(judged.families.map((family) => [family.family, family])), existing })
   return judged.issues.map((list) => [...list])
 }
 
@@ -330,10 +324,9 @@ export const commerceStylesImportAdapter: ImportAdapter = Object.freeze({
   },
 
   /** The lists of sizes that come with the products, and the products that do not come: said before anything is written. */
-  notes(client) {
+  notes(client, rows) {
     const names = [...new Set([...(PASSED.get(client)?.families.values() ?? [])].flatMap((family) => (family.existingStyleId === null && family.newList !== null && family.newList.code !== ONE_SIZE_TO_MAKE.code ? [family.newList.name] : [])))]
-    const refused = PASSED.get(client)?.refused ?? []
-    return [...(names.length > 0 ? [{ code: 'SIZE_LISTS', count: names.length, names }] : []), ...(refused.length > 0 ? [{ code: 'REFUSED', count: refused.length, names: refused.slice(0, 12) }] : [])]
+    return [...(names.length > 0 ? [{ code: 'SIZE_LISTS', count: names.length, names }] : []), ...refusedProducts(rows)]
   },
 
   async write(tools: CommandTools, row, scope) {

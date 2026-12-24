@@ -97,7 +97,7 @@ interface WizardParts {
 
 /** The wizard in a centred dialog (full sheet on a phone); the cancel confirm in its own small one. */
 /** What an import settles by itself, in our words (ShapedSheet `notes`). */
-const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE', 'SIZE_LISTS', 'REFUSED']
+const NOTES: readonly string[] = ['PRODUCTS', 'BRAND', 'NO_PARENT', 'NO_COLOUR', 'SKU_NO_COLOUR', 'ONE_SIZE', 'SIZE_LISTS', 'REFUSED', 'PARTLY']
 
 const namesOf = (note: { readonly count: number; readonly names?: readonly string[] | undefined }): string => `${(note.names ?? []).join(' · ')}${note.count > (note.names ?? []).length ? ' …' : ''}`
 
@@ -675,11 +675,11 @@ function Result({ job, model, duplicates }: { job: ImportJob; model: WizardModel
   const skipped = model.skipped.items ?? []
   // The shop's file counts products: rows say nothing to who brought them.
   const noted = (code: string) => layoutOf(job)?.notes?.find((note) => note.code === code)
-  const [all, out] = [noted('PRODUCTS'), noted('REFUSED')]
+  const [all, out, partly] = [noted('PRODUCTS'), noted('REFUSED'), noted('PARTLY')]
   return (
     <div className="fw-adm-modal-body">
-      <Banner tone={job.skippedCount > 0 || out ? 'warning' : 'success'} title={all && job.skippedCount === 0 ? t('imp.result.products', { count: all.count - (out?.count ?? 0) }) : t('imp.result.title', { count: job.appliedCount })}>
-        {out && <p>{t('imp.notes.REFUSED', { count: out.count, names: namesOf(out) })}</p>}
+      <Banner tone={job.skippedCount > 0 || job.errorCount > 0 ? 'warning' : 'success'} title={all && job.skippedCount === 0 ? t('imp.result.products', { count: all.count - (out?.count ?? 0) }) : t('imp.result.title', { count: job.appliedCount })}>
+        {[out, partly].map((note) => note && <p key={note.code}>{t(`imp.notes.${note.code}`, { count: note.count, names: namesOf(note) })}</p>)}
       </Banner>
       <KeyValue
         columns={3}

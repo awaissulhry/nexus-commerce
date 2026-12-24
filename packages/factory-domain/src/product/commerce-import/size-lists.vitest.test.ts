@@ -23,8 +23,8 @@ describe('a size as the shop writes it', () => {
 
 describe('whose body', () => {
   it('reads who it is for in five languages; nobody or both: not said', () => {
-    for (const words of ['Giacca Donna', 'Lady Race', "Women's jacket", 'Damenjacke', 'Veste femme', 'Chaqueta mujer', 'Race Jacket W', 'Gonna']) expect(personOf(words), words).toBe('WOMAN')
-    for (const words of ['Giacca Uomo', "Men's jacket", 'Herrenjacke', 'Veste homme', 'Chaqueta hombre']) expect(personOf(words), words).toBe('MAN')
+    for (const words of ['Giacca Donna', 'Lady Race', "Women's jacket", 'Damenjacke', 'Veste femme', 'Chaqueta mujer', 'Race Jacket W', 'Gonna', 'Giacca Femminile', 'Chaqueta femenina', 'Jacke für Sie', 'Veste féminine']) expect(personOf(words), words).toBe('WOMAN')
+    for (const words of ['Giacca Uomo', "Men's jacket", 'Herrenjacke', 'Veste homme', 'Chaqueta hombre', 'Giacca maschile', 'Jacke für Männer']) expect(personOf(words), words).toBe('MAN')
     for (const words of ['Giacca Bambino', 'Kids suit', 'Kinderjacke', 'Junior Race', 'Tuta Ragazza', 'Combinaison enfant', 'Traje niño']) expect(personOf(words), words).toBe('CHILD')
     for (const words of ['Giacca Race', 'Uomo/Donna', 'Unisex', 'Isle of Man', 'Race leather w/ stickers']) expect(personOf(words), words).toBe('')
     expect(personOf('Giacca', ['4 anni', '6 anni'])).toBe('CHILD')
