@@ -114,6 +114,8 @@ export const PROBLEM_WORD_CODES = [
   'OLD_VERSION',
   'DESIGN_NO',
   'DRAWING_NOT_PRINTED',
+  'PAGE_BEFORE',
+  'NO_PAGE',
   'DESIGN_WAITS',
   'DESIGN_BEFORE',
   'LEATHER_NOT_FOLLOWED',
@@ -229,6 +231,12 @@ export interface StartPiece {
   readonly codeNumber: string
   /** owr-s3-25 (26A; prototype office.js:163 itemPic, ui.js:289 basketPic): its garment picture; null: none (its design page stands in). */
   readonly picture: { readonly fileId: string; readonly contentType: string } | null
+  /** What its product is called, with the line's number: two lines of one product are told apart by it, and by whose they are. */
+  readonly name: string
+  readonly seq: number
+  readonly who: string | null
+  /** Its page against the approved drawing; null: no page. */
+  readonly at: 'NOW' | 'BEFORE' | 'OWN' | 'OWN_BEFORE' | null
 }
 
 export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
@@ -236,7 +244,7 @@ export function startPiecesOf(pages: PrintPreview['pages']): StartPiece[] {
     const list: StartPage[] = []
     if (piece.fileId) list.push({ key: `${piece.salesOrderLineId}:DESIGN`, salesOrderLineId: piece.salesOrderLineId, kind: 'DESIGN', fileId: piece.fileId, contentType: piece.contentType })
     if (piece.measurement) list.push({ key: `${piece.salesOrderLineId}:MEASUREMENTS`, salesOrderLineId: piece.salesOrderLineId, kind: 'MEASUREMENTS', fileId: piece.measurement.fileId, contentType: piece.measurement.contentType })
-    return [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null }]
+    return [{ salesOrderLineId: piece.salesOrderLineId, label: piece.label, pages: list, codeNumber: piece.codeNumber ?? '', picture: piece.picture ?? null, name: piece.name ?? piece.label, seq: piece.seq ?? 0, who: piece.who ?? null, at: piece.at ?? null }]
   })
 }
 

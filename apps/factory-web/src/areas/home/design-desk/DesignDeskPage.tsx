@@ -56,6 +56,7 @@ function DeskContainer() {
   const [problem, setProblem] = useState<string | null>(null)
   const [linkOnce, setLinkOnce] = useState<string | null>(null) // gh-s1-ask-links (E1): the design ask's link, once
   const [place, setPlace] = useState<string | null>(null)
+  const [pages, setPages] = useState<string | null>(null)
   const [print, setPrint] = useState<string | null>(null) // owb-of-lm1: Print and start the work… (S3's window)
   const [mockup, setMockup] = useState<DeskMockup | null>(null) // owr-s2-5 (O6): the order's picture big
   const [clearing, setClearing] = useState<string | null>(null) // owr-s2-5 (O4): "It is clear now" running
@@ -152,7 +153,7 @@ function DeskContainer() {
   return (
     <>
     <DesignDeskView
-      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer: desk.answer, drafts: desk.drafts, files, fileDoor: door, taking, problem, linkOnce, place, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions), takingBack }}
+      model={{ prefix, companyId: session.company?.id ?? null, read, pictures, mayPlace: mayPlaceCode(session.permissions), mayAnswer: mayAnswerFloor(session.permissions), mayPrint: mayPrintStart(session.permissions), seesPrices: seesPrices(session.permissions) /* gh-b-45 */, answer: desk.answer, drafts: desk.drafts, files, fileDoor: door, taking, problem, linkOnce, place, pages, print, mockup, clearing, relaying, relayAnswer, maySend: maySendDesign(session.permissions), takingBack }}
       actions={{
         onRetry: () => {
           setRead({ status: 'loading' })
@@ -185,6 +186,10 @@ function DeskContainer() {
           void card.files.reduce((before, file) => before.then(() => door.onDownload?.({ ...file, status: 'AVAILABLE' })), Promise.resolve() as Promise<void>).catch(() => setProblem(t('work.downloadFailed')))
         },
         onPlace: (orderId) => setPlace(orderId),
+        onPages: (orderId, saved) => {
+          setPages(orderId)
+          if (saved) void load()
+        },
         onPrint: (orderId) => setPrint(orderId),
         onMockup: (target) => setMockup(target),
         // "It is clear now": the floor's "Design not clear" ask is answered with no words (S5's solve, as Done — tell the worker).

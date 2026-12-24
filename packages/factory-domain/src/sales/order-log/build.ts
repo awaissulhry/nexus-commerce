@@ -49,6 +49,21 @@ export type LogValue =
   /** N22: which of the three private things the designers see (the web says it in words). */
   | { readonly kind: 'PRIVATE'; readonly what: DesignerShareWhat }
 
+export interface SaidInBoth {
+  readonly en: string
+  readonly it: string
+}
+/** The print's row names what a person went past (`after.passed`): which product started without a page, or with an older one. */
+const passedOf = (row: Pick<LogAuditRow, 'action' | 'after'>): SaidInBoth | undefined => {
+  if (row.action !== 'production.printAndStart') return undefined
+  const { passed } = record(row.after)
+  const said = (Array.isArray(passed) ? passed : []).flatMap((one: unknown) => {
+    const { en, it } = record(record(one).said)
+    return typeof en === 'string' && typeof it === 'string' ? [{ en, it }] : []
+  })
+  return said.length > 0 ? { en: said.map((one) => one.en).join(' '), it: said.map((one) => one.it).join(' ') } : undefined
+}
+
 export interface OrderLogRow {
   readonly id: string
   readonly at: string
@@ -59,6 +74,8 @@ export interface OrderLogRow {
   readonly from: LogValue | null
   readonly to: LogValue | null
   readonly reason: string | null
+  /** What was gone past with a press, in both languages: the office's only, left out for everybody else. */
+  readonly said?: SaidInBoth | undefined
 }
 
 export interface OrderLogAnswer {
@@ -344,6 +361,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
       // N16 (D1): the customer reads a step shown to it as a plain "Status" → its word (never "by hand", never the step before it).
       const plainStep = context.door === 'portal' && STEP_ACTIONS.has(row.action)
       if (plainStep) values.from = null
+      const said = context.door === 'office' ? passedOf(row) : undefined
       return {
         id: row.id,
         at: row.at,
@@ -354,6 +372,7 @@ export function buildOrderLog(rows: readonly LogAuditRow[], context: LogContext)
         from: shownValue(values.from, context),
         to: shownValue(values.to, context),
         reason: context.door === 'office' ? row.reason : null,
+        ...(said ? { said } : {}),
       }
     })
 }

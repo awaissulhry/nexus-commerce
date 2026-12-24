@@ -17,11 +17,12 @@ import { StandardLabelAct } from '../../../../../record-panels/standard-label/St
 import { readLineRoutes } from '../../../../products/styles/routing/line/api'
 import { readProblem, writeProblem } from '../../../../warehouse/shipments/model'
 import { keepDrawingPrinted, printAndStart, printStartPreview, readFirstPiece, readPlacements, readPrintMaterials, type FirstPiece, type MaterialsRead, type Placement, type PrintPreview } from './api'
-import { NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
+import { answersAfter, NO_ANSWERS, startBodyOf, startHeldOf, type StartAnswers } from './asks'
 import { PRINT_NS, mayPrintOf, startPiecesOf } from './model'
 import { savedOf } from './place/model'
 import { PlaceScanCodeWindow } from './PlaceScanCodeWindow'
 import { PrintSheet } from './sheet/PrintSheet'
+import { DrawingPagesWindow } from './DrawingPagesWindow'
 import { printableOf } from './print-drawing'
 import { drawKeyOf, useDrawnPages } from './use-drawn-pages'
 import { usePrintUndo } from './use-print-undo'
@@ -106,9 +107,13 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   }, [])
   useEffect(() => sayIt, [sayIt])
 
+  const shown = useRef<PrintPreview | null>(null)
   const load = useCallback(() => {
     printStartPreview(api, orderId)
       .then((value) => {
+        const before = shown.current
+        shown.current = value
+        setAnswers((now) => answersAfter(now, before, value))
         setPreview(value)
         setReadFailed(null)
       })
@@ -226,6 +231,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
 
   /** The approved drawing itself, all its pages: read first, then kept in the history, then printed. What cannot be read is not said to be printed. */
   const [drawingBusy, setDrawingBusy] = useState(false)
+  const [pagesOpen, setPagesOpen] = useState(false)
   const printTheDrawing = async () => {
     const drawing = preview?.drawing
     if (!drawing || drawingBusy) return
@@ -322,10 +328,17 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
           },
           onStart: () => void start(),
           onDrawing: () => void printTheDrawing(),
+          onPages: () => setPagesOpen(true),
           onLeaveNoTeam: setLeaveNoTeam,
           onPlace: (salesOrderLineId, kind) => setPlacing({ salesOrderLineId, kind }),
           labelAct: (styleId) => <StandardLabelAct key={styleId} styleId={styleId} orderId={orderId} onMade={load} />,
           protectionAct: (styleId) => <ProtectionAct key={styleId} styleId={styleId} asked onSaid={load} />,
+        }}
+      />
+      <DrawingPagesWindow open={pagesOpen} orderId={orderId}
+        onClose={(saved) => {
+          setPagesOpen(false)
+          if (saved) load()
         }}
       />
       {placing ? (

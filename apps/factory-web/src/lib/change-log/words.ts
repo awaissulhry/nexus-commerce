@@ -17,6 +17,8 @@ readsLists(CHANGE_LOG_NS)
 
 export interface ChangeLogWords {
   readonly t: Translate
+  /** Which of two languages to read. */
+  readonly locale?: 'en' | 'it' | undefined
   /** A time of a row ("28/11/2026, 09:14"): the log's hover words (and other lists' titles). */
   readonly when: (at: string) => string
   /**
@@ -37,6 +39,7 @@ export function changeLogWordsFor(locale: Locale, reader: Reader = 'office'): Ch
   if (!words) {
     words = Object.freeze({
       t: createTranslator(locale, catalogueFor(locale, CHANGE_LOG_NS, reader)),
+      locale: locale === 'it' ? 'it' : 'en',
       when: (at: string) => formatDateTime(at, { locale }),
       short: (at: string) => formatDayTime(at, { locale }), // owr-b-35 (35.b4)
       day: (value: string) => formatDate(dayValueOf(value), { locale }),

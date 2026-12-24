@@ -2,6 +2,7 @@ import { readsPeople } from '../portal-ordering/people'
 import { hearsWaitsOf } from './money-waits'
 import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
 import { CONFIRM_AGAIN_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
+import { cutPagesOf } from '../../production/print-start/cut-pages'
 import { STANDING_PRINT } from '../../production/print-start/store'
 import { officeStepOf } from './step-read' // N16: the step by hand (the ONE read)
 import type { MinorUnits } from '@nexus/factory-domain/core/money'
@@ -337,6 +338,8 @@ export interface LineArtwork {
   readonly sizeBytes: number
   /** No newer version of it is there: only such a one goes to the customer. */
   readonly current: boolean
+  /** A page that was cut out of the approved drawing (production/print-start/pages.ts). */
+  readonly cutPage: boolean
 }
 
 /**
@@ -354,6 +357,7 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
   const ids = [...new Set(perLine.flatMap((entry) => entry.files.filter((file) => file.status === 'AVAILABLE').map((file) => file.fileId)))]
   if (ids.length === 0) return out
   const companies = new Map((await db.storedFile.findMany({ where: { id: { in: ids }, status: 'AVAILABLE' }, select: { id: true, companyId: true } })).map((file) => [file.id, file.companyId]))
+  const cut = await cutPagesOf(db, [...companies.keys()])
   const opens = (fileId: string) => companies.has(fileId) && can(viewer, FILES_READ, { companyId: companies.get(fileId) ?? null, partyId: order.partyId })
   for (const entry of perLine) {
     const seen = new Set<string>()
@@ -361,7 +365,7 @@ async function artworkFilesOf(db: Reader, order: OrderRow, lines: readonly { rea
     for (const file of entry.files) {
       if (seen.has(file.fileId) || !opens(file.fileId)) continue
       seen.add(file.fileId)
-      files.push({ fileId: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, current: file.current })
+      files.push({ fileId: file.fileId, name: file.name, contentType: file.contentType, sizeBytes: file.sizeBytes, current: file.current, cutPage: cut.has(file.fileId) })
     }
     out.set(entry.lineId, files)
   }

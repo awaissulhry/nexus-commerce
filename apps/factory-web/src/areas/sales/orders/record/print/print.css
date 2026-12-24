@@ -294,3 +294,52 @@ button.fw-print-thumb:focus-visible { outline: 2px solid var(--nds-primary); out
 .fw-pwin .fw-print-pg .nds-fchip.fw-print-pchip[aria-pressed='true'] {
   background: var(--nds-surface);
 }
+
+/* "Which page is which product?": under each product the pages of the approved drawing, one of them chosen. */
+.fw-pages { display: flex; flex-direction: column; gap: var(--nds-space-14); }
+.fw-pages-say, .fw-pages-own, .fw-pages-open { margin: 0; font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-pages-own { color: var(--nds-text-muted); }
+.fw-pages-open { font-weight: var(--nds-font-weight-semibold); }
+.fw-pages-product { margin: 0; padding: 0; border: 0; min-width: 0; }
+.fw-pages-product > legend { padding: 0; margin-bottom: var(--nds-space-6); font-size: var(--nds-font-size-md); overflow-wrap: anywhere; }
+.fw-pages-product > legend > span { color: var(--nds-text-muted); font-size: var(--nds-font-size-sm); }
+.fw-pages-row { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
+.fw-pages-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--nds-space-4);
+  width: 128px;
+  min-height: 44px;
+  padding: var(--nds-space-6);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-md);
+  background: var(--nds-surface);
+  font-size: var(--nds-font-size-sm);
+  cursor: pointer;
+}
+.fw-pages-page > input { position: absolute; inset-block-start: var(--nds-space-6); inset-inline-start: var(--nds-space-6); width: 18px; height: 18px; margin: 0; accent-color: var(--nds-primary); }
+.fw-pages-page > img, .fw-pages-blank { width: 100%; height: 112px; object-fit: contain; background: #fff; }
+.fw-pages-blank { display: grid; place-items: center; background: var(--nds-surface-sunken); }
+.fw-pages-page:has(> input:checked) { border-color: var(--nds-primary); box-shadow: inset 0 0 0 1px var(--nds-primary); font-weight: var(--nds-font-weight-semibold); }
+.fw-pages-page:has(> input:focus-visible) { outline: 3px solid var(--nds-primary); outline-offset: 2px; }
+.fw-pages-page.is-none { justify-content: center; padding-inline-start: 30px; text-align: start; }
+.fw-pages-page > small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-normal); text-align: center; overflow-wrap: anywhere; }
+.fw-pages-page.is-before > span:not(.fw-pages-blank) { text-align: center; }
+.fw-pages-page.is-before:not(:has(> input:checked)) { border-style: dashed; }
+/* The page of each product, open in the print window: a page of another product is seen before the press. */
+.fw-print-each { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.fw-print-each-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); font-size: var(--nds-font-size-base); }
+.fw-print-each > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.fw-print-each li { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-6); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); }
+.fw-print-each li.is-open { border-style: dashed; }
+.fw-print-each li > span:last-child { display: flex; flex-direction: column; min-width: 0; font-size: var(--nds-font-size-sm); overflow-wrap: anywhere; }
+.fw-print-each small { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.fw-print-each li.is-open small.is-said { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fw-print-each-pic { flex: none; width: 72px; height: 96px; border-radius: var(--nds-radius-sm); overflow: hidden; background: var(--nds-surface-sunken); }
+.fw-print-each-pic > img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+@media (max-width: 560px) {
+  .fw-pages-page { width: calc(50% - var(--nds-space-4)); }
+}
