@@ -521,6 +521,28 @@
         "add": "Add type",
         "done": "{code} is added to the routing."
       }
+    },
+    "names": {
+      "title": "Names on the floor",
+      "line": "{site}: when somebody starts or finishes work, what does the floor write down?",
+      "isStation": "The floor writes the station only, no names.",
+      "isNames": "The floor writes the names of the workers.",
+      "back": "Back to the list",
+      "change": "Choose again…",
+      "other": "Back to the two answers",
+      "station": {
+        "title": "The station only, no names",
+        "body": "The floor writes where and when work was done, not by whom. This answer needs no paper. You can choose names later.",
+        "press": "Write the station only"
+      },
+      "names": {
+        "title": "The workers by name",
+        "body": "The law asks for one of these first, with its number and date: an agreement with the union, a yes of the labour inspectorate, or the written opinion of your adviser that neither is needed. Each worker also reads the letter and confirms it.",
+        "bodyLetter": "The workers get the letter first, and each one confirms it. You write down the day they got it. The law of your country may ask for more.",
+        "press": "I have one of them: write names…",
+        "pressLetter": "They have the letter: write names…"
+      },
+      "either": "Either way the letter to the workers and the paper on work data are needed too: they are points of their own on the list."
     }
   }
 }

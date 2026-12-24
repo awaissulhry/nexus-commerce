@@ -250,7 +250,7 @@ describe('the two lists', () => {
 
   it('the two papers of the law open the privacy pages of the company that lacks them', () => {
     expect(point('letter')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&write=WORKER_FLOOR` }, href: `${PREFIX}/admin/privacy?company=${company.id}&view=notices` })
-    expect(point('workData')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&view=dpia` } })
+    expect(point('workData')).toMatchObject({ state: 'open', action: { label: 'open', href: `${PREFIX}/admin/privacy?company=${company.id}&view=dpia&card=paper` } })
     const signed = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: true }, { key: 'dpia', done: false }] }])
     expect(point('letter', { privacy: signed }).state).toBe('done')
     expect(point('workData', { privacy: signed }).state).toBe('open')
@@ -265,7 +265,7 @@ describe('the two lists', () => {
 
   it('the floor of a site waits for the legal basis also after the letter and the paper: the point says so and opens that site', () => {
     const papers = ok([{ company: { id: company.id, name: 'Officina Demo' }, duties: [{ key: 'workerNotice', done: true }, { key: 'dpia', done: true }] }])
-    expect(point('floorNames', { privacy: papers })).toMatchObject({ state: 'open', detail: { key: 'detail.floorNames.open' }, action: { label: 'setUp', href: `${PREFIX}/production/settings?site=${SITES[0]!.id}` } })
+    expect(point('floorNames', { privacy: papers })).toMatchObject({ state: 'open', detail: { key: 'detail.floorNames.open' }, action: { label: 'choose', href: `${PREFIX}/production/settings?site=${SITES[0]!.id}&card=names` } })
     const own = EMPTY_SETUP.floorNames!.sites[0]!
     // Outside Italy it asks one thing in plain words: when did the workers get the letter?
     expect(point('floorNames', setup({ floorNames: { sites: [{ ...own, inItaly: false }] } })).detail.key).toBe('detail.floorNames.letter')

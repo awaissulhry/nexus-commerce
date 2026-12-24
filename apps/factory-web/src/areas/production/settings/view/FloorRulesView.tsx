@@ -18,9 +18,13 @@ import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { BasisKind, NoticeAcks, RulesDetail, ScanSubject, SiteRules } from '../api'
 import { bundleHeld, draftOf, fittingBasis, FLOOR_RULES_NAMESPACES, heldFor, impactOf, letterBasis, letterDayIn, MAX_BUNDLE, planOf, readinessOf, TABS, type FloorRulesCan, type Line, type SwitchDraft, type SwitchPlan, type Tab } from '../model'
-import { PageOnly, RuleCard } from '../../../../lib/one-card/OneCard'
+import { PageOnly, RuleCard, useOneCard } from '../../../../lib/one-card/OneCard'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { NamesQuestion } from './NamesQuestion'
 import '../floor-rules.css'
+
+/** The card of who floor records name, where a page asks only that (`?card=names`). */
+export const NAMES_CARD = 'names'
 
 export interface Part<T> {
   value: T | null
@@ -251,6 +255,9 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const rules = detail.rules
   const saved = useMemo(() => draftOf(rules, detail.inItaly), [rules, detail.inItaly])
   const [draft, setDraft] = useState<SwitchDraft>(model.draft ?? saved)
+  const alone = useOneCard() === NAMES_CARD
+  /** Somebody wants names: the card with what they need. */
+  const [names, setNames] = useState(model.draft !== undefined)
   const [confirm, setConfirm] = useState(!!model.confirmOpen)
   useEffect(() => setConfirm(!!model.confirmOpen), [model.confirmOpen])
   const plan = planOf(rules, draft, detail.inItaly)
@@ -285,9 +292,15 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
   const naming = draft.subject === 'WORKER'
   const basis = rules.legalBasis
 
+  // The question alone ("Get the factory ready"): the simple answer first; the card with the law's papers once somebody wants names.
+  if (alone && !names) {
+    const toStation = { ...saved, subject: 'STATION' as const }
+    return <NamesQuestion prefix={model.prefix} detail={detail} may={editable} busy={busy} onStation={() => actions?.onApplySwitch?.(toStation, planOf(rules, toStation, detail.inItaly))} onNames={() => (setNames(true), set({ subject: 'WORKER' }))} />
+  }
+
   return (
     <div className="fw-fr-grid">
-      <PageOnly>
+      <RuleCard id={NAMES_CARD}>
       <Card padded>
         <section className="fw-fr-section" aria-labelledby="fr-monitor">
           <h2 id="fr-monitor" className="fw-fr-title">
@@ -295,7 +308,7 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           </h2>
           <p className="fw-fr-sub">{t('fr.monitor.intro')}</p>
           <div className="fw-fr-radios" role="radiogroup" aria-label={t('fr.monitor.title')}>
-            {(['WORKER', 'STATION'] as const).map((subject) => (
+            {(['STATION', 'WORKER'] as const).map((subject) => (
               <RadioCard
                 key={subject}
                 name="fr-subject"
@@ -385,9 +398,14 @@ function Rules({ model, actions, detail }: { model: FloorRulesModel; actions?: F
           ) : (
             <p className="fw-fr-sub">{t('fr.viewOnly')}</p>
           )}
+          {alone ? (
+            <Button size="sm" variant="quiet" onClick={() => (setNames(false), setDraft(saved))}>
+              {t('fr.names.other')}
+            </Button>
+          ) : null}
         </section>
       </Card>
-      </PageOnly>
+      </RuleCard>
 
       <div className="fw-fr-stack">
         <PageOnly>
