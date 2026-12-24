@@ -44,6 +44,20 @@ describe('the fibres of a garment label', () => {
     expect(labelFibres([], [{ ...swapped, replacedBy: [line(22, 'LINING', POLYESTER).material] }])).toMatchObject({ composition: [{ part: 'lining' }], missing: [] })
   })
 
+  it('a cotton in place of leather: the garment has a textile part that its list does not know, and the label is not silent about it', () => {
+    const cotton = line(11, 'TEXTILE', [{ fibre: 'cotton', percent: '100' }]).material
+    const swapped = { ...LEATHER, replacedBy: [cotton] }
+    expect(labelFibres([], [swapped])).toMatchObject({ composition: [], missing: ['SHELL'], materials: [{ id: 'm10', by: 'Material 11', part: 'SHELL', lacks: 'SUBSTITUTE', key: 'SHELL|SUBSTITUTE|m10|m11' }] })
+    // Beside a polyester shell: "100 % polyester" is no longer true of the outer fabric; the lining keeps its words.
+    for (const typed of [[], [{ part: 'outer fabric', fibres: POLYESTER }]]) {
+      const said = labelFibres(typed, [swapped, line(20, 'TEXTILE', POLYESTER), line(30, 'LINING', POLYESTER)])
+      expect(said.composition).toEqual([{ part: 'lining', fibres: POLYESTER }])
+      expect(said.missing).toEqual(['SHELL'])
+    }
+    // Leather in place of leather asks nothing.
+    expect(labelFibres([], [{ ...LEATHER, replacedBy: [line(12, 'LEATHER', null).material] }])).toEqual({ composition: [], missing: [], materials: [] })
+  })
+
   it('a part in the words of the writer that nobody here knows: nothing is said missing, and nothing is added', () => {
     const own = [{ part: 'Inserti', fibres: POLYESTER }]
     expect(labelFibres(own, [line(10, 'TEXTILE', null)])).toEqual({ composition: own, missing: [], materials: [] })

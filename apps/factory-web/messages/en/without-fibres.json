@@ -18,5 +18,6 @@
   "weight": "One of its fabrics, {material}, has no weight, so its fibres cannot be worked out.",
   "fillWeight": "Fill in the weight of {material}",
   "forAll": "It is for all labels of this work order. It cannot be taken back.",
+  "forThese": "It is for all labels of {orders}. It cannot be taken back.",
   "substitute": "This work order got {by} in place of {material}: the fibres of {material} would be wrong on it."
 }

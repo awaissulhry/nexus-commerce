@@ -411,22 +411,27 @@ const swapped = (part: Component, lines: readonly LineFacts[]): LacksOnMaterial[
  */
 export function labelFibres(typed: readonly CompositionPart[], lines: readonly LineFacts[]): LabelFibres {
   const used = lines.filter((line) => line.qty !== null)
-  const parts = computeComposition(lines).parts.map((part) => {
-    const own = used.filter((line) => componentOf(line.material) === part.component)
-    return { part, own, swaps: swapped(part.component, own) }
+  const made = computeComposition(lines).parts
+  const parts = COMPONENTS.flatMap((component) => {
+    const own = used.filter((line) => componentOf(line.material) === component)
+    // A fabric that came in place of leather or another thing that is no textile: the garment has a textile part that its list does not know.
+    const came = used.filter((line) => componentOf(line.material) === null).map((line) => ({ ...line, replacedBy: (line.replacedBy ?? []).filter((by) => componentOf(by) === component) }))
+    const swaps = swapped(component, [...own, ...came])
+    const part = made.find((one) => one.component === component) ?? null
+    return part || swaps.length > 0 ? [{ component, part, own, swaps }] : []
   })
   const known = (entry: CompositionPart) => COMPONENTS.find((component) => partMatches(entry.part, component))
   const doubt = parts.filter(({ swaps }) => swaps.length > 0)
   if (doubt.length === 0 && typed.some((entry) => entry.fibres.length > 0 && !known(entry))) return { composition: typed, missing: [], materials: [] }
   // Words that name no part known here may be the swapped one's: they go too.
-  const said = doubt.length === 0 ? typed : typed.filter((entry) => known(entry) && !doubt.some(({ part }) => partMatches(entry.part, part.component)))
-  const open = parts.filter(({ part, swaps }) => swaps.length > 0 || !said.some((entry) => entry.fibres.length > 0 && partMatches(entry.part, part.component)))
-  const read = open.filter(({ part, swaps }) => swaps.length === 0 && part.fibres !== null)
-  const missing = open.filter(({ part, swaps }) => swaps.length > 0 || part.fibres === null)
+  const said = doubt.length === 0 ? typed : typed.filter((entry) => known(entry) && !doubt.some(({ component }) => partMatches(entry.part, component)))
+  const open = parts.filter(({ component, swaps }) => swaps.length > 0 || !said.some((entry) => entry.fibres.length > 0 && partMatches(entry.part, component)))
+  const read = open.flatMap(({ part, swaps }) => (swaps.length === 0 && part?.fibres ? [{ part: part.part, fibres: part.fibres.map(({ fibre, percent }) => ({ fibre, percent })) }] : []))
+  const missing = open.filter(({ part, swaps }) => swaps.length > 0 || !part?.fibres)
   return {
-    composition: [...said, ...read.map(({ part }) => ({ part: part.part, fibres: part.fibres!.map(({ fibre, percent }) => ({ fibre, percent })) }))],
-    missing: missing.map(({ part }) => part.component),
-    materials: missing.flatMap(({ part, own, swaps }) => (swaps.length > 0 ? swaps : lacksOf(part.component, own))),
+    composition: [...said, ...read],
+    missing: missing.map(({ component }) => component),
+    materials: missing.flatMap(({ component, own, swaps }) => (swaps.length > 0 ? swaps : lacksOf(component, own))),
   }
 }
 

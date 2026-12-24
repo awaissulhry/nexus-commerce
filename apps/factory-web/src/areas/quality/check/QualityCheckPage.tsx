@@ -21,7 +21,7 @@ import { isStepUpCancelled, liveMatches, useLive, useStepUp } from '../_shared/h
 import { failedAgain, failedRead, problemKey, qualityCan, ready, reading, type Notice, type Read } from '../_shared/model'
 import { QualityMessages, StepUpDialog } from '../_shared/parts'
 import { passBaskets, readCheckBasket, readChecks, sendBack, undoRelease, type CheckBasket, type Checks } from './api'
-import { aheadOf, allOf, askedPieces, asksSaid, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, orderWaitingFor, outcomeOf, passBody, saidFrom, saidText, SHOW_ALL, stillThere, tabOf, toggled, withoutPapersOf, type Draft, type Outcome, type Show } from './model'
+import { aheadOf, allOf, askedPieces, asksSaid, backMoves, CHECK_EVENTS, CHECK_NS, draftFor, groupsOf, kindOf, labelReasonOf, NEW_DRAFT, orderOf, ordersLacking, orderWaitingFor, outcomeOf, passBody, saidFrom, saidText, SHOW_ALL, stillThere, tabOf, toggled, withoutPapersOf, type Draft, type Outcome, type Show } from './model'
 import type { BackState, NotGoodState, QualityCheckAction } from './view/model'
 import { QualityCheckView } from './view/QualityCheckView'
 
@@ -349,8 +349,11 @@ function QualityCheckContainer() {
               }}
             />
           ),
-          // Said for the work orders of the pieces chosen that wait for it; their pages are read again.
-          fibresAct: (wait) => <WithoutFibres workOrderIds={[...new Set((baskets.value ?? []).filter(({ check }) => (check?.standing?.waits ?? check?.rights?.waits ?? []).some((one) => one.label === 'NO_FIBRES' && one.styleId === wait.styleId)).map(({ basket }) => basket.workOrderId))]} why={wait.labelWhy} onSaid={() => void load()} />,
+          // Said for the work orders whose labels lack just this, each by its number; their pages are read again.
+          fibresAct: (wait) => {
+            const orders = ordersLacking(wait, baskets.value ?? [])
+            return <WithoutFibres key={orders.join('|')} workOrderIds={orders} orders={[...new Set(rows.filter((row) => orders.includes(row.workOrderId)).map((row) => row.workOrderNumber))]} why={wait.labelWhy} onSaid={() => void load()} />
+          },
           mayLabel: { printers: holds.has('print.manage'), sizes: holds.has('product.styles.manage'), labels: holds.has('compliance.labels.manage'), certificates: holds.has('compliance.certificates.manage'), personRecord: holds.has('sales.mtm.record') && holds.has('sales.measurements.view'), personReview: holds.has('sales.mtm.review') && holds.has('sales.measurements.view') },
           can: { orders: holds.has('orders.view') || holds.has('orders.view.own'), workOrders: quality.workOrdersView, bundles: holds.has('production.bundles.view'), record: quality.inspectionsRecord, reverse: quality.garmentsReverse },
         }}

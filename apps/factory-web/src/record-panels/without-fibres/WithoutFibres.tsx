@@ -21,7 +21,7 @@ export const WITHOUT_FIBRES_NS = 'without-fibres'
  * "The label names no fibres for: lining. The law asks for them on textile parts": the place where they are filled in, and "Print without them"
  * with a reason, for who may print labels. One reason is for every garment of the work order; then the page goes on (`onSaid`: it reads again).
  */
-export function WithoutFibres(props: { readonly workOrderIds: readonly string[]; readonly why: FibresWhy | null | undefined; readonly onSaid: () => void }) {
+export function WithoutFibres(props: { readonly workOrderIds: readonly string[]; /** Their numbers, where the page shows more than one work order. */ readonly orders?: readonly string[]; readonly why: FibresWhy | null | undefined; readonly onSaid: () => void }) {
   return (
     <WithMessages namespaces={[WITHOUT_FIBRES_NS]}>
       <Act {...props} />
@@ -29,7 +29,7 @@ export function WithoutFibres(props: { readonly workOrderIds: readonly string[];
   )
 }
 
-function Act({ workOrderIds, why, onSaid }: { readonly workOrderIds: readonly string[]; readonly why: FibresWhy | null | undefined; readonly onSaid: () => void }) {
+function Act({ workOrderIds, orders, why, onSaid }: { readonly workOrderIds: readonly string[]; /** Their numbers, where the page shows more than one work order. */ readonly orders?: readonly string[]; readonly why: FibresWhy | null | undefined; readonly onSaid: () => void }) {
   const api = useOfficeApi()
   const session = useOfficeSession()
   const [open, setOpen] = useState(false)
@@ -56,11 +56,12 @@ function Act({ workOrderIds, why, onSaid }: { readonly workOrderIds: readonly st
     }
   }
   const may = session.permissions
-  return <WithoutFibresView why={why} open={open} busy={busy} failed={failed} prefix={companyPrefix(session.company?.code ?? '')} may={{ fill: may.includes('product.materials.manage'), print: workOrderIds.length > 0 && may.includes('print.labels') }} onOpen={setOpen} onSay={(reason) => void say(reason)} />
+  return <WithoutFibresView why={why} orders={orders} open={open} busy={busy} failed={failed} prefix={companyPrefix(session.company?.code ?? '')} may={{ fill: may.includes('product.materials.manage'), print: workOrderIds.length > 0 && may.includes('print.labels') }} onOpen={setOpen} onSay={(reason) => void say(reason)} />
 }
 
 export interface WithoutFibresModel {
   readonly why: FibresWhy | null | undefined
+  readonly orders?: readonly string[] | undefined
   readonly open: boolean
   readonly busy: boolean
   readonly failed: boolean
@@ -69,7 +70,7 @@ export interface WithoutFibresModel {
 }
 
 /** The words and the two ways. View only. */
-export function WithoutFibresView({ why, open, busy, failed, prefix, may, onOpen, onSay }: WithoutFibresModel & { readonly onOpen: (open: boolean) => void; readonly onSay: (reason: string) => void }) {
+export function WithoutFibresView({ why, orders = [], open, busy, failed, prefix, may, onOpen, onSay }: WithoutFibresModel & { readonly onOpen: (open: boolean) => void; readonly onSay: (reason: string) => void }) {
   const t = useT(WITHOUT_FIBRES_NS)
   const locale = useLocale()
   const [own, setOwn] = useState('')
@@ -99,7 +100,7 @@ export function WithoutFibresView({ why, open, busy, failed, prefix, may, onOpen
       {open && may.print ? (
         <span className="fw-nf" role="group" aria-label={t('why')}>
           <b>{t('why')}</b>
-          <span>{t('forAll')}</span>
+          <span>{orders.length > 0 ? t('forThese', { orders: list(orders) }) : t('forAll')}</span>
           <span className="fw-nf-acts">
             {FIBRE_REASONS.map(({ code, words }) => (
               <Button key={code} size="sm" heldReason={held} onClick={() => onSay(words.en)}>

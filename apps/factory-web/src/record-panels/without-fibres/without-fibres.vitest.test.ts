@@ -27,6 +27,8 @@ describe('a label without fibres', () => {
 
   it('says what the yes is for, and that it stays', () => expect(draw({ open: true })).toContain('It is for all labels of this work order. It cannot be taken back.'))
 
+  it('where the page shows more than one work order, it names those the yes is for', () => expect(draw({ open: true, orders: ['WO-1', 'WO-2'] })).toContain('It is for all labels of WO-1 and WO-2. It cannot be taken back.'))
+
   it('two fabrics with fibres and no weight: the weight is asked, not the fibres', () => {
     const html = draw({ why: { parts: ['SHELL'], materials: [{ id: 'm-2', code: 'T-2', name: 'Canvas', lacks: 'WEIGHT' }] } })
     expect(html).toContain('One of its fabrics, Canvas, has no weight')
