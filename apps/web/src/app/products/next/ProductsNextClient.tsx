@@ -1331,7 +1331,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       offered(facetOptions.stages, filters.workflowStages) && { group: 'product', key: 'workflowStages', label: 'Stage', kind: 'multiselect', options: facetOptions.stages.map(([value, label]) => ({ value, label })), searchable: true, ...page('workflowStages') },
       /* VT.4 — VX §11.4. No `count` on the options: the facet numbers come from the `ReadinessIndex` variation rows (VT.1b), and an
          option labelled with a count nobody measured is worse than one with none. A word of the link that is no value stands here too. */
-      { group: 'product', key: 'variationMapping', label: VARIATION_MAPPING_TITLE, kind: 'multiselect', value: variationMappingRequest, onChange: setVariationMappingFilter,
+      { group: 'product', key: 'variationMapping', label: VARIATION_MAPPING_TITLE, kind: 'multiselect', wide: true, value: variationMappingRequest, onChange: setVariationMappingFilter,
         options: VARIATION_MAPPING_VALUES.map((value) => ({ value, label: VARIATION_MAPPING_LABELS[value] })) },
       { group: 'stock', key: 'stock', label: 'Stock', kind: 'multiselect', options: [{ value: 'in', label: 'In stock' }, { value: 'low', label: 'Low stock' }, { value: 'out', label: 'Out of stock' }], ...page('stock') },
       { group: 'stock', key: 'stockUnits', label: 'Units', kind: 'range', ...unitsRange },

@@ -78,10 +78,10 @@ export function FilterBoxField(part: PartProps) {
   const { host, words, props, pop, clear } = useOpener(part)
   const held = part.filter.kind === 'multiselect' ? part.filter.heldReason : null
   return (
-    <span ref={host} className={styles.field}>
+    <span ref={host} className={part.filter.wide ? `${styles.field} ${styles.wide}` : styles.field}>
       <Button size="sm" block variant={words.on ? 'tonal' : 'secondary'} heldReason={held} {...props}>
         <span className={styles.fieldName}>{words.name}</span>
-        <span className={styles.fieldValue}>{words.value}</span>
+        <span className={styles.fieldValue}>{words.short}</span>
         {/* A yes-or-no filter opens no list: no arrow. */}
         {words.on || part.filter.kind === 'toggle' ? <span className={styles.room} /> : <ChevronDown size={14} aria-hidden />}
       </Button>

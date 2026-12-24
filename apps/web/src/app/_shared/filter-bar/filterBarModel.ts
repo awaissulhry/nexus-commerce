@@ -22,8 +22,10 @@ export interface FilterGroup<G extends string = string> {
 export interface FilterWords {
   name: string
   on: boolean
-  /** What stands beside the name: "All", "eBay", "eBay +2", "€50 to €150". */
+  /** What stands beside the name: "All", "eBay", "eBay, Amazon", "eBay +2", "€50 to €150". */
   value: string
+  /** The same in a field of the open bar, which is narrow: two long names say "In stock +1", never "In stock, L…". */
+  short: string
   /** The whole pick, for the accessible name and on hover: "eBay, Amazon, Shopify". */
   full: string
 }
@@ -35,13 +37,17 @@ export const clearFilter = (filter: BarFilter): void => clearDimension(filter)
 const optionWords = (filter: Extract<BarDimension, { kind: 'multiselect' | 'select' | 'listbox' }>, value: string) =>
   filter.options.find((option) => option.value === value)?.label ?? value
 
-function picked(filter: BarDimension): { value: string; full: string } | null {
-  const same = (words: string) => (words ? { value: words, full: words } : null)
+/** Two names stand side by side in a field up to this many letters. */
+const TWO_NAMES_MAX = 13
+
+function picked(filter: BarDimension): Pick<FilterWords, 'value' | 'short' | 'full'> | null {
+  const same = (words: string) => (words ? { value: words, short: words, full: words } : null)
   switch (filter.kind) {
     case 'multiselect': {
       const names = filter.value.map((value) => optionWords(filter, value))
       if (names.length === 0) return null
-      return { value: names.length > 2 ? `${names[0]} +${names.length - 1}` : names.join(', '), full: names.join(', ') }
+      const full = names.join(', '), first = names.length > 1 ? `${names[0]} +${names.length - 1}` : full
+      return { full, value: names.length > 2 ? first : full, short: names.length > 2 || full.length > TWO_NAMES_MAX ? first : full }
     }
     case 'select':
     case 'listbox':
@@ -69,12 +75,46 @@ function restWords(filter: BarDimension): string {
 export function filterWords(filter: BarFilter): FilterWords {
   const pick = picked(filter)
   const rest = restWords(filter)
-  return { name: filterName(filter), on: pick !== null, value: pick?.value ?? rest, full: pick?.full ?? rest }
+  return { name: filterName(filter), on: pick !== null, value: pick?.value ?? rest, short: pick?.short ?? rest, full: pick?.full ?? rest }
 }
 
 /** The filters in their groups, in the groups' order; a group without a filter is not drawn. */
 export function inGroups(groups: readonly FilterGroup[], filters: readonly BarFilter[]): Array<FilterGroup & { filters: BarFilter[] }> {
   return groups.map((group) => ({ ...group, filters: filters.filter((filter) => filter.group === group.id) })).filter((group) => group.filters.length > 0)
+}
+
+/** The room of the open bar in pixels: the narrowest field, between two fields, between two groups. */
+export const FIELD_MIN = 190
+export const FIELD_GAP = 8
+export const GROUP_GAP = 24
+/** The narrowest field while the groups stand under each other (`.fields` in the stylesheet). */
+const FIELD_MIN_WRAPPED = 168
+
+/** The rows that fields of one or two cells fill, side by side in `columns`. */
+function rowsOf(cells: readonly number[], columns: number): number {
+  let rows = 1, at = 0
+  for (const cell of cells) {
+    const wide = Math.min(cell, columns)
+    if (at + wide > columns) { rows += 1; at = 0 }
+    at += wide
+  }
+  return rows
+}
+
+/**
+ * How many columns each group takes, so that all end at about the same height and the bar is as low as the room allows: the
+ * fewest rows for which the groups still fit side by side. `cells`: for each group the width of its fields (1, or 2 for a
+ * `wide` one). `null`: they do not fit side by side, or stand lower under each other (a heading is about one row); they wrap.
+ */
+export function groupColumns(cells: ReadonlyArray<readonly number[]>, room: number): number[] | null {
+  const across = Math.max(1, Math.floor((room + FIELD_GAP) / (FIELD_MIN_WRAPPED + FIELD_GAP)))
+  const most = Math.min(Math.max(0, ...cells.map((group) => rowsOf(group, 1))), cells.reduce((sum, group) => sum + rowsOf(group, across) + 1, -1))
+  for (let rows = 1; rows <= most; rows += 1) {
+    const columns = cells.map((group) => { let n = 1; while (rowsOf(group, n) > rows) n += 1; return n })
+    const all = columns.reduce((sum, n) => sum + n, 0)
+    if (all * FIELD_MIN + (all - columns.length) * FIELD_GAP + (columns.length - 1) * GROUP_GAP <= room) return columns
+  }
+  return null
 }
 
 /** The filters that are on, in the order in which the open bar shows them. */

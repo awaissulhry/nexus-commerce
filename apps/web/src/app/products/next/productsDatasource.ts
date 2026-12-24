@@ -19,7 +19,11 @@
  *
  * WHAT IT REMEMBERS (2026-12-24), so the page never goes empty under a person's hands:
  *   - the last answer of each root block. A refresh that fails gives those rows again and tells the page (`onError` with
- *     `kept`); a first read that fails gives none, and the page says what failed.
+ *     `kept`); a first read that fails gives none, and the page says what failed. A question asked before (a filter taken off
+ *     again, a search cleared, the sort turned back) shows its rows at once and reads again behind them; a refresh of the
+ *     question on the screen always asks the server.
+ *   - what was read ahead (`readAhead`): the page asks while the pointer rests on a column head or on “Next page”, so the press
+ *     waits for nothing.
  *   - each family's sizes. Opening a family shows them at once and reads them again behind it; `prefetch` reads them when the
  *     pointer or the focus rests on the arrow, so even the first opening waits for nothing. `expectFresh` is the page's
  *     refresh of an OPEN family: that one must come from the server.
@@ -72,13 +76,22 @@ export interface ProductsDatasourceOptions<TRow> {
 
 /** Sizes younger than this are not read again when a family is opened. */
 const FAMILY_FRESH_MS = 10_000
-/** Root answers kept for a refresh that fails: the blocks of the page on screen, and a few more. */
+/** Root answers kept: the blocks of the page on screen, and the questions before it. */
 const KEPT_ANSWERS = 12
+/** A question asked again: an answer younger than the first is the answer; up to the second it is shown while the server is asked. */
+const SURE_MS = 4_000
+const SHOWN_MS = 5 * 60_000
+/** What was read ahead waits this long for its press. */
+const AHEAD_MS = 15_000
 
+interface RootAnswer<TRow> { at: number; text: string; rows: TRow[]; total: number; response: ProductsGridResponse<TRow> }
+type RootAsk = Pick<IServerSideGetRowsParams['request'], 'startRow' | 'endRow' | 'sortModel' | 'groupKeys' | 'filterModel' | 'rowGroupCols' | 'valueCols'>
 interface FamilyAnswer<TRow> { sort: string; at: number; text: string; rows: TRow[]; total: number }
 
 export interface ProductsDatasource<TRow> extends IServerSideDatasource<TRow> {
   prefetch: (parentId: string, sortModel: readonly SortModelItem[]) => void
+  /** Reads the first block (or the one from `startRow` on) for another sort or filter of the rows on screen, before it is asked for. Never fails: the press asks again. */
+  readAhead: (next: { sortModel?: readonly SortModelItem[]; filterModel?: unknown; startRow?: number }) => Promise<void>
   expectFresh: (parentIds: readonly string[]) => void
   /** Lays `values` over the row `id` in every answer; call the returned function when the write is settled. */
   patch: (id: string, values: Partial<TRow>) => () => void
@@ -92,7 +105,13 @@ export function createProductsDatasource<TRow extends { id: string }>({
   onRequest,
 }: ProductsDatasourceOptions<TRow>): ProductsDatasource<TRow> {
   let rootRequest = 0
-  const kept = new Map<string, { rows: TRow[]; total: number }>()
+  const kept = new Map<string, RootAnswer<TRow>>()
+  const ahead = new Map<string, Promise<RootAnswer<TRow>>>()
+  /** Answers that AG is about to ask for (a quiet read, a read ahead), and until when: they are given once, not read again. */
+  const ready = new Map<string, number>()
+  /** The question on the screen, whatever its rows; and the last request, whole. */
+  let shown: string | null = null
+  let lastAsk: RootAsk | null = null
   const families = new Map<string, FamilyAnswer<TRow>>()
   const reading = new Map<string, Promise<FamilyAnswer<TRow>>>()
   const fresh = new Set<string>()
@@ -110,6 +129,21 @@ export function createProductsDatasource<TRow extends { id: string }>({
   }
   const patched = (rows: TRow[]): TRow[] =>
     patches.size === 0 ? rows : rows.map((row) => (patches.has(row.id) ? Object.assign({}, row, ...patches.get(row.id)!) as TRow : row))
+
+  /** One question to the server: its body, the key of its answer, and the question without its rows. */
+  const rootBody = (request: RootAsk) => {
+    const body = buildGridRequest(getContext(), { startRow: request.startRow, endRow: request.endRow, sortModel: request.sortModel, groupKeys: request.groupKeys, filterModel: request.filterModel, rowGroupCols: request.rowGroupCols, valueCols: request.valueCols })
+    return { body, key: JSON.stringify(body), question: JSON.stringify([body.context, { ...body.request, startRow: 0, endRow: 0 }]) }
+  }
+  const readRoot = async (body: unknown, key: string): Promise<RootAnswer<TRow>> => {
+    const response = await ask(body)
+    const rows = response.rows ?? []
+    const answer: RootAnswer<TRow> = { at: Date.now(), text: JSON.stringify([rows, response.rowCount]), rows, total: response.rowCount ?? rows.length, response }
+    kept.delete(key)
+    kept.set(key, answer)
+    if (kept.size > KEPT_ANSWERS) kept.delete(kept.keys().next().value as string)
+    return answer
+  }
 
   const sortKey = (sortModel: readonly SortModelItem[]) => JSON.stringify(sortModel.map((s) => [s.colId, s.sort]))
   /** One read per family and sort at a time: a prefetch and the opening that follows it share it. */
@@ -174,9 +208,20 @@ export function createProductsDatasource<TRow extends { id: string }>({
         const left = (patches.get(id) ?? []).filter((v) => v !== values)
         if (left.length) patches.set(id, left)
         else patches.delete(id)
+        kept.forEach((answer, key) => { if (answer.rows.some((r) => r.id === id)) kept.set(key, { ...answer, text: '', rows: answer.rows.map((r) => (r.id === id ? { ...r, ...values } : r)) }) })
         // An answer kept from before the write must not come back over it.
         families.forEach((answer, parentId) => { if (parentId === id || answer.rows.some((r) => r.id === id)) families.set(parentId, { ...answer, at: 0, rows: answer.rows.map((r) => (r.id === id ? { ...r, ...values } : r)) }) })
       }
+    },
+    readAhead: async (next) => {
+      if (!lastAsk) return
+      const block = (lastAsk.endRow ?? 100) - (lastAsk.startRow ?? 0), startRow = next.startRow ?? 0
+      const { body, key } = rootBody({ ...lastAsk, ...next, startRow, endRow: startRow + block } as RootAsk)
+      const known = kept.get(key)
+      if (ahead.has(key) || (known && Date.now() - known.at < SURE_MS)) return
+      const work = readRoot(body, key).then((answer) => { ready.set(key, Date.now() + AHEAD_MS); return answer }).finally(() => ahead.delete(key))
+      ahead.set(key, work)
+      await work.catch(() => { /* the press asks again and says it */ })
     },
     getRows: async (params: IServerSideGetRowsParams<TRow>) => {
       const { request } = params
@@ -186,23 +231,48 @@ export function createProductsDatasource<TRow extends { id: string }>({
 
       const root = request.groupKeys.length === 0
       const rootVersion = root ? ++rootRequest : null
-      const body = buildGridRequest(getContext(), { startRow: request.startRow, endRow: request.endRow, sortModel: request.sortModel, groupKeys: request.groupKeys, filterModel: request.filterModel, rowGroupCols: request.rowGroupCols, valueCols: request.valueCols })
-      const key = JSON.stringify(body)
-      if (root) onRequest?.()
-      try {
-        const data = await ask(body)
-        const rows = data.rows ?? []
-        const total = data.rowCount ?? rows.length
-        kept.delete(key)
-        kept.set(key, { rows, total })
-        if (kept.size > KEPT_ANSWERS) kept.delete(kept.keys().next().value as string)
+      const { body, key, question } = rootBody(request)
+      const give = (answer: RootAnswer<TRow>) => {
         // Reported on every answer, an empty list included, so a note about a filter that no
         // longer applies clears the moment the request stops carrying it.
-        if (rootVersion === rootRequest) onUnsupported?.(data.unsupported ?? [])
         // The numbers read only the ROOT request: a level inside a grouping reports its own stats, and opening
         // "Brand › Active" must not show 11 of 14 products.
-        if (rootVersion === rootRequest) onTopLevel?.({ total, stats: data.stats, response: data })
-        params.success({ rowData: patched(rows), rowCount: total })
+        if (rootVersion !== null && rootVersion === rootRequest) {
+          onUnsupported?.(answer.response.unsupported ?? [])
+          onTopLevel?.({ total: answer.total, stats: answer.response.stats, response: answer.response })
+        }
+        params.success({ rowData: patched(answer.rows), rowCount: answer.total })
+      }
+      if (root) {
+        const another = shown !== question
+        shown = question
+        lastAsk = request
+        const known = kept.get(key)
+        const waits = (ready.get(key) ?? 0) > Date.now()
+        ready.delete(key)
+        if (known && waits) { give(known); return }
+        const age = known ? Date.now() - known.at : Infinity
+        if (known && another && age < SHOWN_MS) {
+          give(known)
+          if (age < SURE_MS) return
+          onRequest?.()
+          try {
+            const next = await readRoot(body, key)
+            if (shown !== question || rootVersion !== rootRequest || params.api.isDestroyed()) return
+            if (next.text === known.text) { onTopLevel?.({ total: next.total, stats: next.response.stats, response: next.response }); return }
+            // Something changed meanwhile: AG asks again in place and gets the new answer from here.
+            ready.set(key, Date.now() + AHEAD_MS)
+            params.api.refreshServerSide({ purge: false })
+          } catch (err) {
+            if (rootVersion === rootRequest) onError?.(err instanceof Error ? err.message : String(err), true)
+          }
+          return
+        }
+        onRequest?.()
+      }
+      try {
+        give(await (ahead.get(key) ?? readRoot(body, key)))
+        ready.delete(key)
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         const last = kept.get(key)

@@ -17,17 +17,27 @@ export function fittedWidth({ room, others, now, min, max, mine }: { room: numbe
   return next
 }
 
-/** The width of a sorted column whose header word is cut by its arrow, or null when the word is whole. PURE. */
+/** The width of a column whose header word is cut by the signs beside it, or null when the word is whole. PURE. */
 export function wholeHeaderWidth({ width, needs, has }: { width: number; needs: number; has: number }): number | null {
-  return needs - has > 1 ? Math.ceil(width + needs - has + 1) : null
+  return needs - has > 0.1 ? Math.ceil(width + needs - has + 1) : null
 }
 
-/** After a sort: the sorted columns get the room their word needs ("Price", never "P."); the fitted column gives it. */
-function wholeSortedHeaders(api: GridApi<any>, host: HTMLElement | null): void {
+/** What a header word needs and what it has, in parts of a pixel: 0.3 px too little already reads "Stat…". */
+function measureWord(word: HTMLElement): { needs: number; has: number } {
+  const whole = document.createRange()
+  whole.selectNodeContents(word)
+  return { needs: whole.getBoundingClientRect().width, has: word.getBoundingClientRect().width }
+}
+
+/**
+ * One rule for the arrow (sorted), the funnel (filtered) and both: a header with a sign beside its word gets the room the
+ * whole word needs ("Price", never "P."); the fitted column gives it.
+ */
+export function wholeHeaders(api: GridApi<any>, host: HTMLElement | null, measure = measureWord): void {
   if (!host || api.isDestroyed()) return
-  const wider = api.getAllDisplayedColumns().filter((c) => c.getSort()).flatMap((c) => {
+  const wider = api.getAllDisplayedColumns().filter((c) => c.getSort() || c.isFilterActive()).flatMap((c) => {
     const word = host.querySelector<HTMLElement>(`.ag-header-cell[col-id="${CSS.escape(c.getColId())}"] .ag-header-cell-text`)
-    const next = word && wholeHeaderWidth({ width: c.getActualWidth(), needs: word.scrollWidth, has: word.clientWidth })
+    const next = word && wholeHeaderWidth({ width: c.getActualWidth(), ...measure(word) })
     return next ? [{ key: c, newWidth: next }] : []
   })
   if (wider.length) api.setColumnWidths(wider)
@@ -69,23 +79,27 @@ export function useColumnFit(apiRef: RefObject<GridApi<any> | null>, hostRef: Re
   const heard = useRef<GridApi<any> | null>(null)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   return useMemo(() => {
-    const fit = () => {
+    // The arrow and the funnel are drawn a moment after the change: measured then.
+    const heads = () => requestAnimationFrame(() => requestAnimationFrame(() => { if (apiRef.current) wholeHeaders(apiRef.current, hostRef.current) }))
+    const give = () => {
       cancelAnimationFrame(frame.current)
       frame.current = requestAnimationFrame(() => {
         const api = apiRef.current
         if (!api) return
-        // The arrow is drawn a moment after the sort: measured then.
-        if (heard.current !== api) { heard.current = api; api.addEventListener('sortChanged', () => requestAnimationFrame(() => requestAnimationFrame(() => wholeSortedHeaders(api, hostRef.current)))) }
+        if (heard.current !== api) { heard.current = api; api.addEventListener('sortChanged', heads); api.addEventListener('filterChanged', heads) }
         fitColumn(api, hostRef.current, colId, { min, mine: mine.current })
       })
     }
+    // A page that opens sorted or filtered (a link, a view, a reload) has its signs without a change of them.
+    const fit = () => { give(); heads() }
     return {
       fit,
       onColumnResized: (event) => {
         if (!event.finished) return
         // Its own new width is the end of a fit, unless a person dragged it; every other column's new width starts one.
+        // Only the room is given then: a header the person dragged narrow stays as they left it.
         if (event.column?.getColId() === colId) { if (event.source !== 'uiColumnResized') return; mine.current = true }
-        fit()
+        give()
       },
       forget: () => { mine.current = false; fit() },
     }

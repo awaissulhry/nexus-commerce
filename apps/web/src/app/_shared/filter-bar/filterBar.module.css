@@ -54,7 +54,8 @@
 .find { flex: 0 1 230px; min-width: 160px; }
 .note { color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); }
 .grow { flex: 1; }
-/* At most one column per group, so a group keeps its width while "Find a filter" hides another. */
+/* Side by side, each group with the columns it needs (`groupColumns`). Without the room for that they wrap: at most one place
+   per group, so a group keeps its width while "Find a filter" hides another. */
 .groups {
   --gap: var(--nds-space-24);
   display: grid;
@@ -62,10 +63,14 @@
   gap: var(--nds-space-12) var(--gap);
   align-items: start;
 }
+.groups.beside { display: flex; }
 .group { min-width: 0; }
+.beside > .group { flex: none; }
 .groupName { display: block; margin-bottom: var(--nds-space-6); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
 .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: var(--nds-space-6) var(--nds-space-8); }
+.beside .fields { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
 .field { position: relative; display: grid; min-width: 0; }
+.wide { grid-column: span min(2, var(--columns, 1)); }
 .fieldName { flex: none; color: var(--nds-text-2); font-weight: var(--nds-font-weight-normal); }
 .fieldValue { flex: 1 1 auto; overflow: hidden; min-width: 0; line-height: 1.4; text-align: end; text-overflow: ellipsis; }
 

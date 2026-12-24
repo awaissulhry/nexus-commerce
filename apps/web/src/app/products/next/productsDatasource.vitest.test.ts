@@ -115,3 +115,74 @@ describe('a value a person has just set', () => {
     expect(after.rows()).toEqual([{ id: 'a', status: 'ACTIVE' }])
   })
 })
+
+describe('a question that was asked before', () => {
+  const draft = { filterModel: { status: { filterType: 'set', values: ['DRAFT'] } } }
+  const make = () => {
+    refreshServerSide.mockReset()
+    const heard = { totals: [] as number[], requests: 0 }
+    const source = createProductsDatasource<Row>({ getContext: () => context, onTopLevel: ({ total }) => heard.totals.push(total), onRequest: () => { heard.requests += 1 } })
+    return { source, heard }
+  }
+  it('🔴 back to it (a filter off again, a search cleared): the rows and the count at once, then a quiet read', async () => {
+    const { source, heard } = make()
+    fetcher.mockResolvedValueOnce(answer([{ id: 'a' }], 65))
+    await source.getRows(ask().params)
+    fetcher.mockResolvedValueOnce(answer([{ id: 'd' }], 3))
+    await source.getRows(ask([], draft).params)
+    vi.advanceTimersByTime(60_000)
+    let finish!: (r: Response) => void
+    fetcher.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const back = ask()
+    const waiting = source.getRows(back.params)
+    expect(back.success).toHaveBeenCalledWith({ rowData: [{ id: 'a' }], rowCount: 65 })
+    expect(heard.totals).toEqual([65, 3, 65])
+    finish(answer([{ id: 'a' }, { id: 'b' }], 66))
+    await waiting
+    // Something changed meanwhile: AG asks again in place and gets the new answer from here, without a second read.
+    expect(refreshServerSide).toHaveBeenCalledWith({ purge: false })
+    const again = ask()
+    await source.getRows(again.params)
+    expect(again.rows().map((r) => r.id)).toEqual(['a', 'b'])
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(heard.totals.at(-1)).toBe(66)
+  })
+  it('🔴 nothing changed: nothing moves', async () => {
+    const { source } = make()
+    fetcher.mockImplementation(async (_url: string, init: RequestInit) => (String(init.body).includes('DRAFT') ? answer([{ id: 'd' }]) : answer([{ id: 'a' }])))
+    await source.getRows(ask().params); await source.getRows(ask([], draft).params)
+    vi.advanceTimersByTime(60_000)
+    await source.getRows(ask().params)
+    expect(refreshServerSide).not.toHaveBeenCalled()
+  })
+  it('🔴 a refresh of the question on the screen always asks the server; an answer that is too old is not shown', async () => {
+    const { source } = make()
+    fetcher.mockImplementation(async (_url: string, init: RequestInit) => (String(init.body).includes('DRAFT') ? answer([{ id: 'd' }]) : answer([{ id: 'a' }])))
+    await source.getRows(ask().params)
+    await source.getRows(ask().params)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    await source.getRows(ask([], draft).params)
+    vi.advanceTimersByTime(6 * 60_000)
+    const late = ask()
+    const waiting = source.getRows(late.params)
+    expect(late.success).not.toHaveBeenCalled()
+    await waiting
+    expect(late.rows()).toEqual([{ id: 'a' }])
+  })
+  it('🔴 a question read ahead (the pointer rests on a column head) is answered without waiting, and asked once', async () => {
+    const { source } = make()
+    fetcher.mockResolvedValueOnce(answer([{ id: 'a' }]))
+    await source.getRows(ask().params)
+    const sorted = { sortModel: [{ colId: 'price', sort: 'asc' as const }] }
+    let finish!: (r: Response) => void
+    fetcher.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    const ahead = source.readAhead(sorted)
+    const pressed = ask([], sorted)
+    const waiting = source.getRows(pressed.params)
+    finish(answer([{ id: 'z' }], 65))
+    await Promise.all([ahead, waiting])
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(pressed.success).toHaveBeenCalledTimes(1)
+    expect(pressed.rows()).toEqual([{ id: 'z' }])
+  })
+})

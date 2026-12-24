@@ -2,7 +2,7 @@ import { createElement as h, createRef } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 
-import { clearFilter, escapeStep, filterWords, filtersThatAreOn, findFilters, inGroups, isFilterKey, type BarFilter, type FilterGroup } from './filterBarModel'
+import { clearFilter, escapeStep, filterWords, filtersThatAreOn, findFilters, groupColumns, inGroups, isFilterKey, type BarFilter, type FilterGroup } from './filterBarModel'
 import { FiltersButton, FiltersRow } from './FiltersBar'
 import type { FilterBarState } from './useFilterBar'
 
@@ -13,12 +13,16 @@ const price = (min = '', max = ''): BarFilter => ({ group: 'money', key: 'price'
 
 describe('what a filter says', () => {
   it('nothing picked says "All", or the filter\'s own words', () => {
-    expect(filterWords(list('sells', 'c', 'Channel'))).toEqual({ name: 'Channel', on: false, value: 'All', full: 'All' })
+    expect(filterWords(list('sells', 'c', 'Channel'))).toEqual({ name: 'Channel', on: false, value: 'All', short: 'All', full: 'All' })
     expect(filterWords({ group: 'sells', key: 'm', label: 'Market', kind: 'select', value: '', placeholder: 'Every market', options: [], onChange: () => {} }).value).toBe('Every market')
   })
   it('one or two by name; more say the first and how many, and the whole pick stays readable', () => {
     expect(filterWords(list('sells', 'c', 'Channel', ['EBAY', 'AMAZON'])).value).toBe('eBay, Amazon')
     expect(filterWords(list('sells', 'c', 'Channel', ['EBAY', 'AMAZON', 'SHOPIFY']))).toMatchObject({ on: true, value: 'eBay +2', full: 'eBay, Amazon, Shopify' })
+  })
+  it('in a narrow field two long names say the first and one more', () => {
+    expect(filterWords(list('sells', 'c', 'Channel', ['EBAY', 'AMAZON'])).short).toBe('eBay, Amazon')
+    expect(filterWords(list('sells', 'c', 'Channel', ['AMAZON', 'SHOPIFY']))).toMatchObject({ value: 'Amazon, Shopify', short: 'Amazon +1' })
   })
   it('a pick that is not in the list still has words', () => {
     expect(filterWords(list('sells', 'v', 'Variation mapping', ['teleport'])).value).toBe('teleport')
@@ -45,6 +49,26 @@ describe('the groups', () => {
   })
   it('the filters that are on follow the same order', () => {
     expect(filtersThatAreOn(GROUPS, filters).map((filter) => filter.key)).toEqual(['c', 'price'])
+  })
+})
+
+describe('the columns of each group', () => {
+  // The Products page: 3 filters, 7 with one of them wide, 3.
+  const products = [[1, 1, 1], [1, 1, 1, 1, 1, 1, 2], [1, 1, 1]]
+  it('the fewest rows that fit, all groups about equally high', () => {
+    expect(groupColumns(products, 1830)).toEqual([2, 4, 2]) // two rows on a 1920 px screen
+    expect(groupColumns(products, 1350)).toEqual([1, 3, 1]) // three rows on 1440 px
+    expect(groupColumns(products, 1190)).toEqual([1, 3, 1]) // and on 1280 px
+    expect(groupColumns(products, 870)).toEqual([1, 2, 1])
+  })
+  it('without the room for one column each, or when they stand lower under each other, the groups wrap', () => {
+    expect(groupColumns(products, 500)).toBeNull()
+    expect(groupColumns(products, 710)).toBeNull()
+    expect(groupColumns([[1], [1], [1], [1], [1], [1]], 1190)).toBeNull()
+  })
+  it('a wide filter counts for two, and for one where there is one column', () => {
+    expect(groupColumns([[1, 2]], 600)).toEqual([3])
+    expect(groupColumns([[2]], 200)).toEqual([1])
   })
 })
 

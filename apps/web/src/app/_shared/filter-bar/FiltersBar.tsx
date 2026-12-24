@@ -1,14 +1,14 @@
 'use client'
 
 /** What a page draws: the button beside its search field, and the row under its toolbar. */
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, ListFilter, Search } from 'lucide-react'
 
 import { Modal } from '@/design-system/components'
 import { filtersButtonWords } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 
-import { filterName, findFilters, inGroups } from './filterBarModel'
+import { FIELD_GAP, filterName, findFilters, GROUP_GAP, groupColumns, inGroups } from './filterBarModel'
 import { FilterBoxField, FilterOnChip, FilterSheetField } from './FilterParts'
 import { SaveView } from './SaveView'
 import type { FilterBarState } from './useFilterBar'
@@ -74,10 +74,36 @@ function ClosedBar({ bar, lead }: { bar: FilterBarState; lead?: ReactNode }) {
   )
 }
 
+/** The width an element has inside its padding, now and after every change; 0 before the first measure. */
+function useRoom(box: RefObject<HTMLElement | null>): number {
+  const [room, setRoom] = useState(0)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const read = () => setRoom(element.clientWidth)
+    read()
+    const watch = new ResizeObserver(read)
+    watch.observe(element)
+    return () => watch.disconnect()
+  }, [box])
+  return room
+}
+
+/** A group's own columns, all fields of the bar equally wide. A group keeps its width while "Find a filter" hides another. */
+function groupStyle(columns: readonly number[], at: number): CSSProperties {
+  const all = columns.reduce((sum, n) => sum + n, 0), own = columns[at]
+  const gaps = (all - columns.length) * FIELD_GAP + (columns.length - 1) * GROUP_GAP
+  return { '--columns': own, width: `calc((100% - ${gaps}px) * ${own} / ${all} + ${(own - 1) * FIELD_GAP}px)` } as CSSProperties
+}
+
 function OpenBar({ bar, lead }: { bar: FilterBarState; lead?: ReactNode }) {
   const looking = bar.find.trim() !== ''
   const found = findFilters(bar.filters, bar.find)
-  const groups = inGroups(bar.groups, looking ? found : bar.filters)
+  const every = inGroups(bar.groups, bar.filters)
+  const groups = looking ? inGroups(bar.groups, found) : every
+  const box = useRef<HTMLDivElement>(null)
+  const room = useRoom(box)
+  const columns = room > 0 ? groupColumns(every.map((group) => group.filters.map((filter) => (filter.wide ? 2 : 1))), room) : null
   const first = looking ? groups[0]?.filters[0] : undefined
   // While a person types, fields go and come back: the bar keeps its height, so the products under it do not jump.
   const [held, setHeld] = useState<number | undefined>(undefined)
@@ -88,7 +114,7 @@ function OpenBar({ bar, lead }: { bar: FilterBarState; lead?: ReactNode }) {
   }
   return (
     <section ref={bar.panel} id={bar.id} className={styles.panel} aria-label="Filters" onKeyDown={onKeyDown}
-      style={{ '--groups': inGroups(bar.groups, bar.filters).length, minHeight: looking ? held : undefined } as CSSProperties}>
+      style={{ '--groups': every.length, minHeight: looking ? held : undefined } as CSSProperties}>
       <div className={styles.head}>
         <Input ref={bar.findBox} type="search" size="sm" fieldClassName={styles.find} leadingIcon={<Search size={13} aria-hidden />} placeholder="Find a filter" aria-label="Find a filter" value={bar.find}
           onChange={(event) => { if (!looking) setHeld(bar.panel.current?.offsetHeight); bar.setFind(event.target.value) }}
@@ -100,9 +126,9 @@ function OpenBar({ bar, lead }: { bar: FilterBarState; lead?: ReactNode }) {
         {bar.on.length > 0 && bar.saveView && <SaveView view={bar.saveView} />}
         {bar.on.length > 0 && <Button variant="link" size="sm" onClick={() => { bar.onClear(); bar.toButton() }}>Clear all {bar.on.length}</Button>}
       </div>
-      <div className={styles.groups}>
+      <div ref={box} className={columns ? `${styles.groups} ${styles.beside}` : styles.groups}>
         {groups.map((group) => (
-          <div key={group.id} className={styles.group} role="group" aria-labelledby={`${bar.id}-${group.id}`}>
+          <div key={group.id} className={styles.group} style={columns ? groupStyle(columns, every.findIndex((one) => one.id === group.id)) : undefined} role="group" aria-labelledby={`${bar.id}-${group.id}`}>
             <span id={`${bar.id}-${group.id}`} className={styles.groupName}>{group.label}</span>
             <div className={styles.fields}>
               {group.filters.map((filter) => (
