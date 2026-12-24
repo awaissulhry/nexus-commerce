@@ -36,6 +36,7 @@
  * never the Owner's own hourly plans.
  */
 import prisma from '../../../db.js'
+import { isStopped } from '../normal-bid.js'
 import { DEFAULT_STOP_BID_CENTS } from '../ads-strategy/fields.js'
 import type { ClaudeTrust } from '../../agents/tool-types.js'
 import type { AdsActor } from '../ads-mutation.service.js'
@@ -329,12 +330,12 @@ export async function planPhase(args: { market: string; productId?: string; sku?
   const links = await prisma.adsPlaybookLink.findMany({ where: { playbookId: row.id }, select: { kind: true, key: true, refId: true, adGroupId: true, origin: true, updatedBy: true } })
   const slotLinks = links.filter((l) => l.kind === 'slot')
   const slotCampaigns = slotLinks.length
-    ? await prisma.campaign.findMany({ where: { id: { in: slotLinks.map((l) => l.refId) } }, select: { id: true, name: true, status: true, marketplace: true, bidsSuppressedAt: true, bidsSuppressedBy: true, dailyBudget: true, liveBidWritesEnabled: true } })
+    ? await prisma.campaign.findMany({ where: { id: { in: slotLinks.map((l) => l.refId) } }, select: { id: true, name: true, status: true, marketplace: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, dailyBudget: true, liveBidWritesEnabled: true } })
     : []
   const phaseFloorOf = new Map(links.filter((l) => l.kind === PHASE_FLOOR_KIND).map((l) => [l.refId, l.updatedBy]))
   const campaigns = new Map(slotCampaigns.map((c) => [c.id, {
-    campaignId: c.id, name: c.name, status: String(c.status), marketplace: c.marketplace, floored: !!c.bidsSuppressedAt,
-    floorBy: c.bidsSuppressedAt ? c.bidsSuppressedBy ?? null : null, dailyBudgetCents: Math.round(Number(c.dailyBudget ?? 0) * 100),
+    campaignId: c.id, name: c.name, status: String(c.status), marketplace: c.marketplace, floored: isStopped(c),
+    floorBy: isStopped(c) ? c.bidsSuppressedBy ?? null : null, dailyBudgetCents: Math.round(Number(c.dailyBudget ?? 0) * 100),
     liveWrites: c.liveBidWritesEnabled, phaseFloorBy: phaseFloorOf.get(c.id) ?? null,
   } satisfies SlotCampaign]))
   const stops = await stopBidsFor(slotCampaigns.map((c) => ({ id: c.id, marketplace: c.marketplace })), channel)
@@ -485,7 +486,7 @@ export interface PhaseOutcome {
  * rule, and one playbook version (op phase). A part that fails is named; the parts before it stand.
  */
 export async function runPhase(plan: PhasePlan, run: PhaseRun): Promise<PhaseOutcome | { error: string }> {
-  const [{ applyStrategyPlan }, { suppressCampaignBids, restoreCampaignBids }, { applyRankPhase }, { syncHarvestRule }, { recordPlaybookApply }, { playbookHolds }] = await Promise.all([
+  const [{ applyStrategyPlan }, { newGiveBackOut, suppressCampaignBids, restoreCampaignBids }, { applyRankPhase }, { syncHarvestRule }, { recordPlaybookApply }, { playbookHolds }] = await Promise.all([
     import('../ads-strategy/write.js'), import('../ads-bid-suppression.service.js'), import('./rank.js'), import('./harvest-rule.js'), import('./write.js'), import('./held.js'),
   ])
   const raise = plan.strategy.direction === 'raise'
@@ -499,9 +500,9 @@ export async function runPhase(plan: PhasePlan, run: PhaseRun): Promise<PhaseOut
   for (const s of plan.slots) {
     if (!s.campaignId || (s.does !== 'floor' && s.does !== 'restore')) continue
     try {
-      const now = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { bidsSuppressedAt: true, bidsSuppressedBy: true } })
+      const now = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
       if (s.does === 'floor') {
-        if (now?.bidsSuppressedAt) { out.errors.push(`"${s.name}" was floored meanwhile (by ${now.bidsSuppressedBy ?? 'an unrecorded actor'}): left as it is`); continue }
+        if (now?.bidsSuppressedAt && isStopped(now)) { out.errors.push(`"${s.name}" was floored meanwhile (by ${now.bidsSuppressedBy ?? 'an unrecorded actor'}): left as it is`); continue }
         const moved = await suppressCampaignBids(s.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, floorCents: s.floorCents ?? null })
         // The floor is the phase's own: only a later phase (or START) gives it back, and only while its holder holds it.
         await recordPhaseFloor(plan.playbook.id, s.campaignId, run.actor, plan.playbook.version)
@@ -513,9 +514,10 @@ export async function runPhase(plan: PhasePlan, run: PhaseRun): Promise<PhaseOut
         const why = (await playbookHolds([s.campaignId])).get(s.campaignId)
         const live = (await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { liveBidWritesEnabled: true } }))?.liveBidWritesEnabled
         if (why === 'held' || (why === 'built' && !live)) { out.errors.push(`"${s.name}" is now held for a playbook START: left at the floor`); continue }
-        const restored = await restoreCampaignBids(s.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual })
-        const after = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { bidsSuppressedAt: true } })
-        if (after?.bidsSuppressedAt) out.errors.push(`"${s.name}": ${plural(restored, 'bid')} put back, some not; it stays at the floor until all are`)
+        const back = newGiveBackOut()
+        const restored = await restoreCampaignBids(s.campaignId, { actor: run.actor, reason: run.reason, changeSetId: run.changeSetId, manual: run.manual, out: back })
+        const after = await prisma.campaign.findUnique({ where: { id: s.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+        if (back.failed || (after && isStopped(after))) out.errors.push(`"${s.name}": ${plural(restored, 'bid')} put back, some not; it stays at the floor until all are`)
         else await prisma.adsPlaybookLink.deleteMany({ where: { playbookId: plan.playbook.id, kind: PHASE_FLOOR_KIND, refId: s.campaignId } })
         out.restored.push({ slot: s.slot, campaignId: s.campaignId, restored })
       }

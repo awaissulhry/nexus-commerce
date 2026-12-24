@@ -36,7 +36,8 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { done, refused, type ServiceOutcome } from '../automation/service-outcome.js'
 import type { AdsActor } from './ads-mutation.service.js'
-import { restoreCampaignBids, revertBaseBidDelta } from './ads-bid-suppression.service.js'
+import { newGiveBackOut, restoreCampaignBids, revertBaseBidDelta } from './ads-bid-suppression.service.js'
+import { isStopped } from './normal-bid.js'
 import { nothingHeld, openEngineGuard, readEnginePosture, type EngineGuard } from './ads-engine-guard.js'
 import { engineForActor, engineLabel } from './ads-engine-actors.js'
 import type { BidHoldLog } from './ads-strategy/bids.js'
@@ -66,6 +67,7 @@ export const RELEASE_ACTOR: AdsActor = 'automation:rank-defend-release'
 /** At most this many orphaned campaigns are given back per rank-defend run. */
 export const SWEEP_LIMIT = 20
 
+/** `restored`: every bid is back or on its way to Amazon (its memory stays until Amazon took it: low-bid-memory.ts). */
 export type ReleaseOutcome = 'restored' | 'nothing' | 'kept-by-others' | 'failed' | 'deferred'
 export interface CampaignRelease {
   campaignId: string
@@ -104,6 +106,8 @@ interface CampaignState {
   campaignId: string
   name: string
   floored: boolean
+  /** The floor is being lifted: its bids are on their way back, or are asked again. */
+  lifting: boolean
   floorBy: string | null
   floorCents: number | null
   /** Entities holding a remembered pre-floor bid. */
@@ -119,7 +123,7 @@ async function readStates(campaignIds: string[]): Promise<Map<string, CampaignSt
   const ids = [...new Set(campaignIds)]
   if (!ids.length) return out
   const [camps, groups, targets] = await Promise.all([
-    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dynamicBidding: true } }),
+    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dynamicBidding: true } }),
     prisma.adGroup.findMany({ where: { campaignId: { in: ids } }, select: { id: true, campaignId: true, suppressedFromBidCents: true, baseBidFromCents: true } }),
     prisma.adTarget.findMany({
       where: { adGroup: { campaignId: { in: ids } }, OR: [{ suppressedFromBidCents: { not: null } }, { baseBidFromCents: { not: null } }] },
@@ -129,7 +133,7 @@ async function readStates(campaignIds: string[]): Promise<Map<string, CampaignSt
   for (const c of camps) {
     const placement = (p: string) => ((c.dynamicBidding ?? {}) as { placementBidding?: Array<{ placement: string; percentage: number }> }).placementBidding?.find((x) => x.placement === p)?.percentage ?? 0
     out.set(c.id, {
-      campaignId: c.id, name: c.name, floored: !!c.bidsSuppressedAt, floorBy: c.bidsSuppressedBy ?? null, floorCents: c.bidsSuppressedFloorCents ?? null,
+      campaignId: c.id, name: c.name, floored: !!c.bidsSuppressedAt, lifting: !!c.bidsGiveBackAt, floorBy: c.bidsSuppressedBy ?? null, floorCents: c.bidsSuppressedFloorCents ?? null,
       flooredBids: 0, deltaBids: 0,
       placements: { top: placement('PLACEMENT_TOP'), rest: placement('PLACEMENT_REST_OF_SEARCH'), product: placement('PLACEMENT_PRODUCT_PAGE') },
     })
@@ -190,15 +194,18 @@ export async function releaseCampaigns(
       continue
     }
     let writes = 0
+    const back = newGiveBackOut()
+    const delta = newGiveBackOut()
     try {
       const set = opts.changeSetId ? { changeSetId: opts.changeSetId } : {}
-      if (s!.floored) writes += await restoreCampaignBids(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, ...set })
-      const after = await prisma.campaign.findUnique({ where: { id: t.campaignId }, select: { bidsSuppressedAt: true } })
-      if (!after?.bidsSuppressedAt && s!.deltaBids > 0) writes += await revertBaseBidDelta(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, ...set })
+      if (s!.floored) writes += await restoreCampaignBids(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: back, ...set })
+      const after = await prisma.campaign.findUnique({ where: { id: t.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+      if (!(after && isStopped(after)) && !back.failed && s!.deltaBids > 0) writes += await revertBaseBidDelta(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: delta, ...set })
     } catch (e) { logger.warn('[rank-release] give-back threw — kept for the next run', { campaignId: t.campaignId, error: (e as Error).message }) }
     opts.guard!.settle(permit, writes, nothingHeld())
     const left = (await readStates([t.campaignId])).get(t.campaignId)
-    const outcome: ReleaseOutcome = left && (left.floored || left.deltaBids > 0) ? 'failed' : 'restored'
+    // On its way is given back; a bid whose write was not accepted, or a floor nobody is lifting, is not.
+    const outcome: ReleaseOutcome = back.failed || delta.failed || (left && ((left.floored && !left.lifting) || (left.deltaBids > 0 && !delta.waiting))) ? 'failed' : 'restored'
     if (outcome === 'failed') report.failed++
     else report.restored++
     report.writes += writes
@@ -257,6 +264,33 @@ export async function releaseScheduleMembers(members: ScheduleMember[], why: str
     return report
   } catch (e) {
     return couldNotRun(members.length, e)
+  }
+}
+
+/**
+ * A person switched a product rank plan off, or took campaigns out of it: what the plan lowered there comes back at once,
+ * as when a schedule is paused (releaseScheduleMembers). `out` = only these campaigns (taken out); absent, every campaign
+ * that carries this plan's floor, and the base-bid changes in its family. A campaign another plan or schedule holds now is
+ * left to it.
+ */
+export async function releasePlanCampaigns(plan: { id: string; productId: string; marketplace: string }, why: string, out?: readonly string[]): Promise<ReleaseReport> {
+  try {
+    const actor = `automation:rank-plan-${plan.id}` as AdsActor
+    const { held, unknown } = await rankHeldNow()
+    if (unknown) throw new Error('which campaigns the rank plans hold could not be read')
+    const { resolveProductFamily } = await import('./ads-dayparting-refresh.service.js')
+    const [floored, family] = await Promise.all([
+      prisma.campaign.findMany({ where: { bidsSuppressedAt: { not: null }, bidsSuppressedBy: actor }, select: { id: true } }),
+      resolveProductFamily({ parentProductId: plan.productId, marketplace: plan.marketplace }).then((f) => (f.campaigns ?? []).map((c) => c.id), () => [] as string[]),
+    ])
+    const ids = [...new Set([...floored.map((c) => c.id), ...family])].filter((id) => !held.has(id) && (!out || out.includes(id)))
+    const mine = ids.length ? await prisma.campaign.findMany({ where: { id: { in: ids }, OR: [{ bidsSuppressedAt: null }, { bidsSuppressedBy: actor }] }, select: { id: true } }) : []
+    if (!mine.length) return emptyRelease()
+    const waitWhy = await rankSwitchedOff()
+    const guard = waitWhy ? null : await openEngineGuard('rank-defend')
+    return await releaseCampaigns(mine.map((c) => ({ campaignId: c.id, actor })), { reason: `rank release — ${why}`, guard, waitWhy })
+  } catch (e) {
+    return couldNotRun(out?.length ?? 0, e)
   }
 }
 
@@ -350,7 +384,7 @@ async function pickOrphans(held: Set<string>, live: boolean, limit?: number): Pr
  * classic) and each enabled product plan's family, resolved live, its excluded campaigns left out. `unknown` = a
  * family could not be resolved, so the set may be short and nothing may be called an orphan.
  */
-async function rankHeldNow(): Promise<{ held: Set<string>; unknown: boolean }> {
+export async function rankHeldNow(): Promise<{ held: Set<string>; unknown: boolean }> {
   const [schedules, plans] = await Promise.all([
     prisma.adSchedule.findMany({ where: { enabled: true }, select: { campaignId: true } }),
     prisma.productRankPlan.findMany({ where: { enabled: true }, select: { id: true, productId: true, marketplace: true, excludeCampaignIds: true } }),

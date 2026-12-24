@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { seedAdsFixture } from '../../../test-support/ads-fixtures.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 
@@ -50,6 +51,8 @@ import { restoreCampaignBids, suppressAdGroupBids, suppressCampaignBids, restore
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
+/** Amazon takes what waits in the queue: only then does a give-back forget the bids it put back. */
+const landed = () => inside(() => landAdWrites(database.client))
 const person = (userId: string, via: 'claude' | 'app'): UserPrincipal => ({
   kind: 'user', userId, label: `Person ${userId}`, via, workspace: business,
   permissions: { isOwner: false, permissions: new Set([...Object.values(FEATURES), ...Object.values(FIELDS)]) },
@@ -312,11 +315,13 @@ describe('lower-ad-bids-for-stock', () => {
     await inside(() => suppressCampaignBids('c-step2', { actor: 'automation:retail-guard' }))
     expect(await bids('g-c-step2')).toEqual({ group: [2, 40], owner: null, targets: { 't-c-step2-a': [2, 64], 't-c-step2-b': [2, 48] } })
     await inside(() => restoreCampaignBids('c-step2', { actor: 'automation:retail-guard' }))
+    await landed()
     expect(await bids('g-c-step2')).toEqual(stepped)
     // The budget engine's own ad-group floor (a product over its monthly cap).
     await inside(() => suppressAdGroupBids('g-c-step2', { actor: 'automation:budget-manager-cron' }))
     expect(await bids('g-c-step2')).toEqual({ group: [2, 40], owner: 'automation:budget-manager-cron', targets: { 't-c-step2-a': [2, 64], 't-c-step2-b': [2, 48] } })
     await inside(() => restoreAdGroupBids('g-c-step2', { actor: 'automation:budget-manager-cron' }))
+    await landed()
     expect(await bids('g-c-step2')).toEqual(stepped)
   })
 
@@ -349,6 +354,7 @@ describe('restore-ad-bids-after-stock', () => {
     expect(p.effect).toMatch(/their stock back above every restart line\. Spend resumes/)
     const asked = await ask('restore-ad-bids-after-stock', { adGroupIds: ['g-c-low'] })
     expect(await approve(asked.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { gaveBack: 1, bidsRestored: 2 } })
+    await landed()
     // The floor's memory (the stepped bids) and then the step: back to the bids before the stock problem.
     expect(await bids('g-c-low')).toEqual({ group: [50, null], owner: null, targets: { 't-c-low-a': [80, null] } })
     expect(await inside(() => undoRequestFor({ approvalId: asked.approvalId! }))).toMatchObject({ request: { tool: 'lower-ad-bids-for-stock', args: { adGroupIds: ['g-c-low'] } } })

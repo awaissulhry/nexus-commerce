@@ -16,6 +16,10 @@
  * permanent/logic errors (400/404/…); those will never land, so re-pushing them
  * is pointless and would loop forever — we leave them FAILED for the operator.
  *
+ * A bid whose row remembers another is not this sweep's: a stop's low bid or its give-back is asked again by the stop's
+ * owner or the low-bid watch, an hour's base bid by the hour's next tick (low-bid-memory.ts). Its row shows what Amazon
+ * holds, so re-sending that value would only write 2¢ over the give-back on its way.
+ *
  * Bounded (a per-sweep cap) and gated (every push still hits checkAdsWriteGate —
  * env live + production connection + per-campaign allowlist), so it is sandbox-safe
  * and respects the same guardrails as every other write. Ridden by the rank cron.
@@ -84,6 +88,8 @@ export async function reconcileFailedAmazonWrites(
       lastSyncStatus: 'FAILED',
       externalAdGroupId: { not: null },
       lastSyncedAt: { gte: since },
+      suppressedFromBidCents: null,
+      baseBidFromCents: null,
     },
     select: { id: true, defaultBidCents: true, lastSyncError: true },
     take: limit,
@@ -123,6 +129,8 @@ export async function reconcileFailedAmazonWrites(
       isNegative: false,
       bidCents: { gte: 0 },
       lastSyncedAt: { gte: since },
+      suppressedFromBidCents: null,
+      baseBidFromCents: null,
     },
     select: { id: true, bidCents: true, lastSyncError: true },
     take: limit,

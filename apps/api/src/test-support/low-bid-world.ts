@@ -1,0 +1,126 @@
+/**
+ * A small advertising account for the tests of a stop's low bids: Amazon is a map of bids, the write gate answers what the
+ * test says, and one campaign has one ad group and two keywords. The suppression service, the mutation layer, the queue
+ * and the ads worker are the real ones, on PGlite with the production schema. All names and amounts are made up.
+ *
+ * vi.mock is hoisted per file, so each test file mocks the modules itself and hands them the factories below.
+ */
+import { formulaDatabase } from './formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+export interface GateAsk { campaignId?: string | null; isSuppression?: boolean; intendedValueCents?: number | null; actor?: string | null; manual?: boolean }
+export type GateAnswer = { allowed: true; mode: 'live'; profileId: string } | { allowed: false; deniedAt: string; reason: string }
+export const OPEN: GateAnswer = { allowed: true, mode: 'live', profileId: 'P-TEST' }
+export const denied = (deniedAt: string): GateAnswer => ({ allowed: false, deniedAt, reason: `${deniedAt} (test)` })
+/** A halt as the real gate judges it: only a lowering passes. */
+export const HALTED = (ask: GateAsk): GateAnswer => (ask.isSuppression ? OPEN : denied('automation_halted'))
+
+export const world = {
+  database: null as Awaited<ReturnType<typeof formulaDatabase>> | null,
+  /** External id → the bid Amazon holds, in cents. */
+  amazon: new Map<string, number>(),
+  /** The ad groups Amazon has, by external id. */
+  adGroupsAtAmazon: new Map<string, { campaignId: string }>([['X-g', { campaignId: 'X-c' }]]),
+  /** Every bid sent, in order. */
+  sent: [] as Array<{ id: string; cents: number }>,
+  /** The next writes fail with this. */
+  fail: null as string | null,
+  gate: ((_ask: GateAsk) => OPEN) as (ask: GateAsk) => GateAnswer,
+  asked: 0,
+  /** The process ends at its next call of this database operation ('adTarget.findMany'), once. */
+  endsAt: null as string | null,
+}
+export const db = () => world.database!.client
+export const inside = <T>(work: () => Promise<T>) =>
+  withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+
+export async function dbMock() {
+  const { contextualDatabase } = await import('../lib/database-context.js')
+  let wrapped: object | null = null
+  const real = (p: PropertyKey) => Reflect.get((wrapped ??= contextualDatabase(world.database!.client as never)), p)
+  const get = (_t: object, model: PropertyKey) => {
+    if (!world.endsAt?.startsWith(`${String(model)}.`)) return real(model)
+    const operation = world.endsAt.split('.')[1]
+    return new Proxy({}, {
+      get: (_m, p) => (p === operation ? () => { world.endsAt = null; throw new Error('process ended') } : Reflect.get(real(model) as object, p)),
+    })
+  }
+  return { default: new Proxy({}, { get }) }
+}
+export function queueMock() {
+  const queue = { add: async () => ({}), addBulk: async () => [], getJob: async () => null, getJobCounts: async () => ({}) }
+  return {
+    addJobSafely: async () => ({ enqueued: false, skipped: true }),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on() {} }, channelSyncQueueEvents: { on() {} }, getQueueStats: async () => ({}), initializeQueue: async () => true, closeQueue: async () => {},
+    getRedisRuntimeStatus: () => ({ configured: true, status: 'ready' }), resolveRedisTarget: () => null, resetEnqueueCircuitForTests() {}, redis: null,
+  }
+}
+export const destinationMock = async (original: () => Promise<object>) => ({
+  ...(await original()), resolveDestinations: async (_db: unknown, rows: unknown[]) => rows.map(() => ({ connectionId: null, reason: 'NO_ACCOUNT' })),
+})
+export const gateMock = async (original: () => Promise<object>) => ({
+  ...(await original()),
+  checkAdsWriteGate: async (ask: GateAsk) => { world.asked++; return world.gate(ask) },
+  logGateDeny: () => undefined, recordSuccessfulWrite: async () => undefined, recordCampaignLiveWrite: async () => undefined,
+})
+export const amazonMock = async (original: () => Promise<object>) => {
+  const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number }) => {
+    if (world.fail) return { ok: false, rawResponse: null, error: world.fail }
+    const eur = patch.bid ?? patch.defaultBid
+    if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
+    return { ok: true, rawResponse: {} }
+  }
+  return {
+    ...(await original()), adsMode: () => 'live', updateTarget: write, updateAdGroup: write, updateCampaign: write,
+    listAdGroupsV3: async (_ctx: unknown, o: { campaignIds?: string[] }) => [...world.adGroupsAtAmazon].filter(([, g]) => o.campaignIds?.includes(g.campaignId)).map(([adGroupId, g]) => ({ adGroupId, campaignId: g.campaignId, name: adGroupId, state: 'ENABLED', ...(world.amazon.has(adGroupId) ? { defaultBid: world.amazon.get(adGroupId)! / 100 } : {}) })),
+    // The v3 keyword list, as Amazon answers it: the bids it holds now.
+    liveCall: async (call: { path: string }) => {
+      if (call.path === '/sp/keywords/list') {
+        const rows = await db().adTarget.findMany({ where: { kind: 'KEYWORD', isNegative: false, externalTargetId: { not: null } }, include: { adGroup: true } })
+        return { keywords: rows.map((t) => ({ keywordId: t.externalTargetId, adGroupId: t.adGroup.externalAdGroupId, keywordText: t.expressionValue, matchType: t.expressionType, state: 'ENABLED', ...(world.amazon.has(t.externalTargetId!) ? { bid: world.amazon.get(t.externalTargetId!)! / 100 } : {}) })) }
+      }
+      return {}
+    },
+  }
+}
+
+export async function openWorld(): Promise<void> { world.database = await formulaDatabase() }
+export async function closeWorld(): Promise<void> { await world.database?.close() }
+
+/** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
+export async function resetWorld(): Promise<void> {
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.fail = null; world.gate = () => OPEN; world.asked = 0; world.endsAt = null
+  await inside(async () => {
+    const d = db()
+    for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
+    await d.campaign.create({ data: { id: 'c', name: 'Test campaign', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z'), liveBidWritesEnabled: true } as never })
+    await d.adGroup.create({ data: { id: 'g', campaignId: 'c', name: 'Test ad group', externalAdGroupId: 'X-g', defaultBidCents: 40 } as never })
+    for (const [id, bidCents] of [['t1', 35], ['t2', 60]] as const) await d.adTarget.create({ data: { id, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `kw ${id}`, externalTargetId: `X-${id}`, bidCents } as never })
+  })
+  world.amazon.set('X-g', 40); world.amazon.set('X-t1', 35); world.amazon.set('X-t2', 60)
+}
+
+/** What Nexus holds: the campaign's stop, and each bid with what it remembers. */
+export async function nexus() {
+  return inside(async () => {
+    const c = await db().campaign.findUniqueOrThrow({ where: { id: 'c' } })
+    const g = await db().adGroup.findUniqueOrThrow({ where: { id: 'g' } })
+    const t = await db().adTarget.findMany({ orderBy: { id: 'asc' } })
+    return {
+      stop: c.bidsSuppressedAt ? (c.bidsGiveBackAt ? 'lifting' : 'on') : 'none', by: c.bidsSuppressedBy,
+      g: [g.defaultBidCents, g.suppressedFromBidCents], ...Object.fromEntries(t.map((x) => [x.id, [x.bidCents, x.suppressedFromBidCents]])),
+    } as { stop: string; by: string | null; g: [number, number | null]; [id: string]: unknown }
+  })
+}
+export const atAmazon = () => ({ g: world.amazon.get('X-g'), t1: world.amazon.get('X-t1'), t2: world.amazon.get('X-t2') })
+
+/** Every waiting time is over: retries are due, and what was refused or failed is old enough to ask again. */
+export async function later(hours = 7): Promise<void> {
+  await inside(async () => {
+    await db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { nextRetryAt: null, holdUntil: new Date(Date.now() - 1_000) } })
+    for (const m of await db().adMutation.findMany({ where: { state: { in: ['FAILED', 'CANCELLED', 'APPLIED'] } }, select: { id: true, createdAt: true } })) {
+      await db().adMutation.update({ where: { id: m.id }, data: { createdAt: new Date(m.createdAt.getTime() - hours * 3_600_000) } })
+    }
+  })
+}

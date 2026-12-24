@@ -48,6 +48,7 @@
  * `rankGroupCompiler` while it loads, inside the tool registry's import cycle.
  */
 import prisma from '../../../db.js'
+import { isStopped } from '../normal-bid.js'
 import { logger } from '../../../utils/logger.js'
 import type { RankScheduleGroupInput } from '../ads-create.service.js'
 import type { ArtifactCompiler, ArtifactContext, ArtifactExpectation, ArtifactLink, ArtifactPreviewLine } from './artifacts.js'
@@ -146,12 +147,12 @@ const quoted = (names: string[]) => names.map((n) => `"${n}"`).join(', ')
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x))
 
 /** Each campaign's floor, remembered bids, base-bid changes and top-of-search placement (no writes). */
-async function loadBidStates(ids: string[], rows: Array<{ id: string; bidsSuppressedAt: Date | null; bidsSuppressedBy: string | null; dynamicBidding: unknown }>): Promise<Map<string, RankBidState>> {
+async function loadBidStates(ids: string[], rows: Array<{ id: string; bidsSuppressedAt: Date | null; bidsGiveBackAt?: Date | null; bidsSuppressedBy: string | null; dynamicBidding: unknown }>): Promise<Map<string, RankBidState>> {
   const out = new Map<string, RankBidState>()
   if (!ids.length) return out
   for (const c of rows) {
     const top = (obj(c.dynamicBidding).placementBidding as Array<{ placement?: string; percentage?: number }> | undefined)?.find((p) => p?.placement === 'PLACEMENT_TOP')?.percentage
-    out.set(c.id, { floorBy: c.bidsSuppressedAt ? (c.bidsSuppressedBy ?? null) : null, floored: !!c.bidsSuppressedAt, flooredBids: 0, deltaUp: 0, deltaDown: 0, topPct: typeof top === 'number' ? top : 0 })
+    out.set(c.id, { floorBy: isStopped(c) ? (c.bidsSuppressedBy ?? null) : null, floored: isStopped(c), flooredBids: 0, deltaUp: 0, deltaDown: 0, topPct: typeof top === 'number' ? top : 0 })
   }
   const [groups, targets] = await Promise.all([
     prisma.adGroup.findMany({ where: { campaignId: { in: ids }, OR: [{ suppressedFromBidCents: { not: null } }, { baseBidFromCents: { not: null } }] }, select: { campaignId: true, bidsSuppressedAt: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } }),
@@ -198,7 +199,7 @@ export async function loadRankFacts(ctx: ArtifactContext): Promise<RankFacts> {
   const slotIds = [...new Set(ctx.slots.map((s) => s.campaignId))]
   const ids = [...new Set([...slotIds, ...inOwned])]
   const rows = ids.length
-    ? await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, portfolioId: true, bidsSuppressedAt: true, bidsSuppressedBy: true, dynamicBidding: true } })
+    ? await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, status: true, portfolioId: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, dynamicBidding: true } })
     : []
   const campaigns = new Map(rows.map((c) => [c.id, { id: c.id, name: c.name, status: String(c.status) }]))
   const bids = await loadBidStates(ids, rows)
@@ -536,7 +537,7 @@ async function readBack(groupId: string, want: NonNullable<RankStep['expect']>, 
 async function keepRankBids(campaignIds: string[], actor: string): Promise<{ handed: number; keptDown: number }> {
   if (!campaignIds.length) return { handed: 0, keptDown: 0 }
   const handed = (await prisma.campaign.updateMany({
-    where: { id: { in: campaignIds }, bidsSuppressedAt: { not: null }, OR: [{ bidsSuppressedBy: null }, { bidsSuppressedBy: '' }, ...RANK_FLOOR_PREFIXES.map((p) => ({ bidsSuppressedBy: { startsWith: p } }))] },
+    where: { id: { in: campaignIds }, bidsSuppressedAt: { not: null }, bidsGiveBackAt: null, OR: [{ bidsSuppressedBy: null }, { bidsSuppressedBy: '' }, ...RANK_FLOOR_PREFIXES.map((p) => ({ bidsSuppressedBy: { startsWith: p } }))] },
     data: { bidsSuppressedBy: actor },
   })).count
   const free = (await prisma.campaign.findMany({ where: { id: { in: campaignIds }, bidsSuppressedAt: null }, select: { id: true } })).map((c) => c.id)
