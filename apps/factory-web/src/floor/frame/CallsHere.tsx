@@ -56,9 +56,10 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
 
   const { host, over, came, pin } = useOver(strip, covered)
   const low = useLowScreen()
-  /** The cards were opened by a tap in a window that needs its height. */
-  const [tapped, setTapped] = useState(false)
-  if (tapped && (!host || !(pin || low))) setTapped(false)
+  /** The window that needs its height, in which the cards were opened by a tap: another one begins with the line again. */
+  const [tappedIn, setTappedIn] = useState<HTMLElement | null>(null)
+  if (tappedIn && (tappedIn !== host || !(pin || low))) setTappedIn(null)
+  const tapped = tappedIn !== null && tappedIn === host
   const by = (id: string, hand: 'small' | 'open') => {
     const at = Date.now()
     setNow(at)
@@ -69,7 +70,7 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
     if (inWindow && (pin || (low && !shown.some((call) => call.hurt)))) {
       const [first, ...more] = shown
       // Only a tap opens the cards here, never a new ring.
-      if (first && !tapped) return <CallLine call={first} sent={strip.sent[first.id]} more={more.length} onOpen={() => (setTapped(true), shown.forEach((call) => by(call.id, 'open')))} />
+      if (first && !tapped) return <CallLine call={first} sent={strip.sent[first.id]} more={more.length} onOpen={() => (setTappedIn(host), shown.forEach((call) => by(call.id, 'open')))} />
     }
     // On the page the card of a call this person goes to stays whole: it scrolls away with the page, and "I am here" is on it.
     const small = shownCalls(shown, strip.sent, strip.cards).filter((call) => isSmall(followed[call.id], call, Math.max(now, followed[call.id]?.since ?? 0), strip.sent[call.id]) && !call.closed && (inWindow || !mineOf(call, strip.sent[call.id]).comes))
@@ -93,7 +94,7 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
             onBasket={inWindow ? null : strip.onBasket}
           />
         </div>
-        {shrinks.length > 0 ? <MakeSmall onPress={() => (setTapped(false), shrinks.forEach((call) => by(call.id, 'small')))} /> : null}
+        {shrinks.length > 0 ? <MakeSmall onPress={() => (setTappedIn(null), shrinks.forEach((call) => by(call.id, 'small')))} /> : null}
         {small.filter((call) => !call.hurt).map(line)}
       </>
     )
@@ -162,11 +163,12 @@ function InWindow({ came, host, first, shows, children }: { readonly came: strin
   const card = useRef<HTMLDivElement>(null)
   // Where the inside of the window stands before this draw, and after it.
   const stood = placeOf(host)
-  // A window that opened under a call that was there before: nobody knows a place in it yet, so it begins at its first word.
+  // A window that opened under a call that was there before begins at its first word. It may also be the one that lay under a window that closed just
+  // now, and the finger that closed that one may press again: with a card in it, it takes no press for a moment.
   const opened = useRef<HTMLElement | null>(null)
   const isNew = opened.current !== host
   useLayoutEffect(() => {
-    if (!isNew && Math.abs(putBack(host, stood)) > 4) restInside()
+    if (isNew ? shows : Math.abs(putBack(host, stood)) > 4) restInside()
     opened.current = host
   })
   // A card came, went, or got small: the finger was on its way to what stood there before.

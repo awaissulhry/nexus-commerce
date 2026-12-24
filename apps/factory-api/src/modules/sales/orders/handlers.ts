@@ -69,7 +69,7 @@ export function orderHandlers(): EventHandler[] {
     }),
     defineHandler({
       name: 'production.floorDesigns',
-      events: ['file.available', 'file.removed', 'file.put_back', 'file.priced_changed', 'workorder.released', 'sales_order.amended'],
+      events: ['file.available', 'file.removed', 'file.put_back', 'file.priced_changed', 'workorder.released', 'sales_order.amended', 'sales_order.split'],
       attempts: 10,
       async handle(event, { caller }) {
         const payload = event.payload as { recordType?: string; recordId?: string; salesOrderIds?: string[]; orderId?: string }

@@ -13,12 +13,14 @@ describe('what a window says first', () => {
     expect([readsFirst(inside(true)), readsFirst(inside(true, 40)), readsFirst(inside(false)), readsFirst(inside(true, 0, true))]).toEqual([true, false, false, false])
     expect(readFileSync(new URL('./keep-place.ts', import.meta.url), 'utf8')).toContain('canScroll: readsFirst(inside) ? 0 :')
   })
-  it('a window that opens under a call begins at its first word; what moves later takes no press for a moment', () => {
-    expect(here).toMatch(/const isNew = opened\.current !== host\s+useLayoutEffect\(\(\) => \{\s+if \(!isNew && Math\.abs\(putBack\(host, stood\)\) > 4\) restInside\(\)\s+opened\.current = host/)
+  it('a window that opens under a call, or comes back under it, begins at its first word and takes no press for a moment; so does one whose inside moved', () => {
+    expect(here).toMatch(/const isNew = opened\.current !== host\s+useLayoutEffect\(\(\) => \{\s+if \(isNew \? shows : Math\.abs\(putBack\(host, stood\)\) > 4\) restInside\(\)\s+opened\.current = host/)
   })
   it('on a low screen a call is one line in every window until it is tapped, never the card of a person who is hurt', () => {
     expect(here).toContain('if (inWindow && (pin || (low && !shown.some((call) => call.hurt)))) {')
-    expect(here).toContain('if (tapped && (!host || !(pin || low))) setTapped(false)')
+    // Opened by a tap in one window, it is a line again in the next one.
+    expect(here).toContain('if (tappedIn && (tappedIn !== host || !(pin || low))) setTappedIn(null)')
+    expect(here).toContain('const tapped = tappedIn !== null && tappedIn === host')
     // The same height as where the keys of a PIN get lower.
     expect(here).toContain("const LOW_SCREEN = '(max-height: 660px)'")
     expect(css).toContain('@media (max-height: 660px)')
