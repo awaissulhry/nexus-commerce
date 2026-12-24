@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { keepPlace } from './keep-place'
-import { filledIn, groundDoes } from './window-ground'
+import { filledIn, groundDoes, guardGround, restInside } from './window-ground'
 
 describe('the dark ground of a window', () => {
   it('rests after a card was pressed, came or went; then it closes the window, or asks when somebody worked in it', () => {
@@ -26,5 +26,30 @@ describe('what stands in the window keeps its place when a card comes', () => {
     expect(keepPlace({ ...still, by: 200, canScroll: 50, room: 100 })).toEqual({ scroll: 50, up: -100, rest: 50 })
     expect(keepPlace({ ...still, by: 80, canScroll: 500, room: 60 })).toEqual({ scroll: 20, up: -60, rest: 0 })
     expect(keepPlace({ ...still, by: -150, canScrollBack: 50, up: -100 })).toMatchObject({ scroll: -50, up: 0, rest: 0 })
+  })
+})
+
+describe('a window whose inside moved a moment ago', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  /** An element that is what `is` says, in an open window. */
+  class Fake {
+    constructor(private readonly is: string) {}
+    matches = () => false
+    closest = (what: string) => (what === '[role="dialog"]' || what.split(', ').includes(this.is) ? this : null)
+  }
+  const pressed = (is: string, byFinger = true): boolean => {
+    vi.stubGlobal('Element', Fake)
+    const heard = new Map<string, (event: unknown) => void>()
+    const end = guardGround(() => undefined, { addEventListener: (type: string, does: (event: unknown) => void) => heard.set(type, does), removeEventListener: () => undefined } as unknown as Window)
+    let went = true
+    heard.get('click')!({ target: new Fake(is), detail: byFinger ? 1 : 0, preventDefault: () => undefined, stopImmediatePropagation: () => (went = false) })
+    end()
+    return went
+  }
+  it('takes no press for a moment; but the red button for a person who is hurt, the number to call and the keyboard always do', () => {
+    restInside()
+    expect([pressed('.a-reason'), pressed('[data-hurt-button]'), pressed('a[href^="tel:"]'), pressed('.a-reason', false)]).toEqual([false, true, true, true])
+    restInside(Date.now() - 5_000)
+    expect(pressed('.a-reason')).toBe(true)
   })
 })

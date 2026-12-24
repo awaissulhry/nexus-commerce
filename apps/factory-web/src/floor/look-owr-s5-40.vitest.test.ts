@@ -192,6 +192,13 @@ describe('step 2b — the basket page (P/floor.js:48 floorBasket): its words, it
     const html = drawIn('ur', NS, createElement(BasketPageView, { model: pageModel({ fibresSaid: true }), onAction: () => undefined }))
     expect(html).toContain(pair('floor-basket', 'check.withoutFibresSaid'))
     expect(draw('ur')).not.toContain(pair('floor-basket', 'check.withoutFibresSaid'))
+    // No printer can print it: the page says that, and never that it prints later.
+    const model = pageModel({ fibresSaid: true })
+    const wait = { code: 'LABELS', paper: false, people: [], toldAt: null, label: 'NO_PRINTER' }
+    const check = { way: { way: 'TILES' as const, why: null }, rights: { mayPass: true, statementNeeded: false, waits: [wait] }, standing: null }
+    const stuck = drawIn('ur', NS, createElement(BasketPageView, { model: { ...model, view: { ...model.view, check } as typeof model.view }, onAction: () => undefined }))
+    expect(stuck).toContain(esc(ur('floor-basket', 'check.label.NO_PRINTER')))
+    expect(stuck).not.toContain(pair('floor-basket', 'check.withoutFibresSaid'))
   })
 
   it('in Urdu: data stays ONE — the office\'s words, the customer\'s code, the basket\'s name; the step bar keeps one word (P FWt)', () => {

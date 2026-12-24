@@ -302,6 +302,8 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
   // is (the product's name, and the part it carries when it carries one); none known: "Design page" alone.
   const waiting = waitingCheckOf(view.check)
   const ahead = waitsAheadOf(view.check)
+  // Not where the label can not be printed at all: the page says that already, and what to do.
+  const printsLater = model.fibresSaid === true && ![...ahead, ...(waiting?.waits ?? [])].some((wait) => wait.label)
   const designTitle = view.basket.words.label ? tb(ofProduct ? 'page.productTitle' : 'page.designTitle', { name: view.basket.words.label }) : designWord
 
   return (
@@ -349,7 +351,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {waiting ? <CheckCard standing={waiting} busy={model.dock.busy} fresh={model.justPassed ?? false} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onRelease={() => onAction({ type: 'releaseChecked' })} onWithoutLabel={() => onAction({ type: 'labelOpen' })} fibresAct={model.fibresAct} /> : null}
         {/* Not checked yet, and a paper is missing: said before the check, with who adds it */}
         {ahead.length > 0 ? <AheadCard waits={ahead} labelReason={model.label?.reason ?? null} language={model.label?.language ?? 'en'} onWithoutLabel={() => onAction({ type: 'labelOpen' })} fibresAct={model.fibresAct} /> : null}
-        {model.fibresSaid ? (
+        {printsLater ? (
           <div className="fw-bk-needs" data-tone="info" role="status">
             <Printer aria-hidden="true" />
             <div className="fw-bk-needs-text">

@@ -372,14 +372,14 @@ describe('the picture of the order, set after the print', () => {
     const design = async () => (await ok('worker', 'GET', `/production/baskets/${basket!.id}/design`)).design
     expect(await design()).toMatchObject({ fileId: picture, of: 'ORDER' }) // one product, two colours: the order's picture is a picture of it
     expect(await sharing(picture)).toEqual(ON_FLOOR)
-    const changed = () => happened('sales_order.amended', { orderId: order.id })
+    const changed = (how: 'amended' | 'split') => happened(`sales_order.${how}`, { orderId: order.id })
     await replica(`UPDATE "SalesOrderLine" SET "styleId" = (SELECT id FROM "Style" WHERE "tenantId" = $2 AND id <> "SalesOrderLine"."styleId" ORDER BY id LIMIT 1) WHERE id = $1`, [order.black, A.tenant])
     const now = await design()
     expect(now === null || now.of === 'PRODUCT').toBe(true)
     expect(now?.fileId).not.toBe(picture)
     expect((await homePictures()).get(basket!.id)?.picture?.fileId ?? null).not.toBe(picture)
     // The floor gives it back when the order's lines changed.
-    await changed()
+    await changed('amended')
     expect(await sharing(picture)).toEqual(OFFICE_ONLY)
 
     // The window of the print says the same: no line gets the order's picture. And another picture of the order is no new design of a basket.
@@ -397,7 +397,7 @@ describe('the picture of the order, set after the print', () => {
 
     // A charge, or a line that was taken out, is no second product.
     await replica(`UPDATE "SalesOrderLine" SET "takenOut" = true WHERE id = $1`, [order.black])
-    await changed()
+    await changed('split')
     expect(await sharing(second)).toEqual(ON_FLOOR)
     expect(await design()).toMatchObject({ fileId: second, of: 'ORDER' })
     expect(await system.withClient((db) => floorFilesAtPrint(db, order, lines.slice(0, 1)))).toMatchObject([{ fileId: second, of: 'ORDER', lineIds: [order.red] }])
