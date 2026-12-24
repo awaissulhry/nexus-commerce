@@ -42,7 +42,7 @@ function State() {
         </AdsLink>
       )}
       {same && (
-        <AdsLink className={`${styles.fact} ${styles.same}`} data-tone={same.tone} href={`${ADS_ROOT}/trust`}><Same size={14} aria-hidden /><span>{same.text}</span></AdsLink>
+        <AdsLink className={`${styles.fact} ${styles.same}`} data-tone={same.tone} href={`${ADS_ROOT}/trust`} title="Your ads as Nexus holds them, compared with Amazon. Open Trust to see it line by line."><Same size={14} aria-hidden /><span>{same.text}</span></AdsLink>
       )}
       <Button size="xs" className={styles.stop} heldReason={mayStop ? null : 'Stopping needs the ads automation permission'}
         aria-label={on?.stopped ? 'Start again' : 'Stop everything: Amazon, eBay, rules, plans and Claude'} onClick={() => setWindow(on?.stopped ? 'start' : 'stop')}>

@@ -16,7 +16,7 @@
  * headings with a tick of their own. While the list of places is read, or when that failed, the bar says so: the choice
  * itself still counts, because it stands in the address.
  */
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, Grid3x3, Plus } from 'lucide-react'
 import { MultiSelect } from '@/design-system/components/MultiSelect'
 import { Banner } from '@/design-system/components/Banner'
@@ -107,6 +107,12 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const { status, has } = useAuth()
   const mayKeep = status !== 'authed' || has('products.edit')
   const own = useOwnPicks(open)
+  // A cross and "Clear" go away with what they take away: the keyboard goes on from the bar's own button.
+  const root = useRef<HTMLElement>(null)
+  const take = (next: Parameters<typeof where.set>[0]) => {
+    where.set(next)
+    window.setTimeout(() => { if (document.activeElement === document.body) root.current?.querySelector<HTMLElement>('[aria-expanded]')?.focus() }, 50)
+  }
 
   const { choice, list } = where
   const cards = list.answer?.channels ?? []
@@ -136,13 +142,13 @@ export function WhereBar({ split, only }: WhereBarProps) {
     <span className={styles.chips}>
       {choice.places
         ? where.places.length
-          ? chips(where.places.map((p) => ({ id: p.id, label: p.name, mark: <ChannelMark channel={p.channel} size={14} />, off: () => where.set({ places: rest(choice.places!, p.id) }) })), 4)
+          ? chips(where.places.map((p) => ({ id: p.id, label: p.name, mark: <ChannelMark channel={p.channel} size={14} />, off: () => take({ places: rest(choice.places!, p.id) }) })), 4)
           : <b>{list.answer ? 'None of these places has ads' : `${choice.places.length} ${choice.places.length === 1 ? 'place' : 'places'}`}</b>
         : (
           <>
-            {everyChannel ? <b>All channels</b> : chips((picked ?? []).map((c) => ({ id: c, label: name(c), mark: <ChannelMark channel={c} size={14} />, off: () => where.set({ channels: rest(choice.channels!, c) }) })), 3)}
+            {everyChannel ? <b>All channels</b> : chips((picked ?? []).map((c) => ({ id: c, label: name(c), mark: <ChannelMark channel={c} size={14} />, off: () => take({ channels: rest(choice.channels!, c) }) })), 3)}
             <span aria-hidden>·</span>
-            {everyMarket ? <b>All markets</b> : chips(choice.markets!.map((m) => ({ id: m, label: marketName(m), off: () => where.set({ markets: rest(choice.markets!, m) }) })), 3)}
+            {everyMarket ? <b>All markets</b> : chips(choice.markets!.map((m) => ({ id: m, label: marketName(m), off: () => take({ markets: rest(choice.markets!, m) }) })), 3)}
           </>
         )}
     </span>
@@ -181,7 +187,8 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const inChannels = (m: string) => all.filter((p) => p.market === m && (!choice.channels || choice.channels.includes(p.channel.toLowerCase())))
 
   return (
-    <section className={styles.bar} aria-label="Channels and markets">
+    <section ref={root} className={styles.bar} aria-label="Channels and markets">
+      <span className="nds-vh" role="status">{where.words}</span>
       <FilterPanel
         title="Where"
         open={open}
@@ -190,7 +197,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
         summaryShort={whereShort(everything ? { ...choice, channels: null } : choice, where, cards)}
         headEnd={!phone && show}
         presets={presets || undefined}
-        onReset={where.clear}
+        onReset={() => take({ channels: null, markets: null, places: null })}
         resetLabel="Clear"
         resetDisabled={everything}
         labels={{ toggleName: (isOpen) => `${isOpen ? 'Hide' : 'Show'} channels and markets` }}

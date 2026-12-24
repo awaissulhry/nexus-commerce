@@ -11,7 +11,9 @@
 .word { margin-left: var(--nds-space-10); color: var(--nds-topbar-fg-strong); font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); letter-spacing: -0.01em; white-space: nowrap; }
 .context { min-width: 0; }
 .state { display: inline-flex; align-items: center; gap: var(--nds-space-14); min-width: 0; color: var(--nds-topbar-fg); font-size: var(--nds-font-size-sm); white-space: nowrap; }
-.fact { display: inline-flex; align-items: center; gap: var(--nds-space-6); color: inherit; text-decoration: none; }
+.fact { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; color: inherit; text-decoration: none; }
+.fact svg, .state > button { flex: none; }
+.fact span { overflow: hidden; text-overflow: ellipsis; }
 .fact b { font-weight: var(--nds-font-weight-semibold); }
 .fact:hover { text-decoration: underline; }
 .fact:focus-visible { outline: 2px solid var(--nds-topbar-fg-strong); outline-offset: 2px; border-radius: var(--nds-radius-sm); }

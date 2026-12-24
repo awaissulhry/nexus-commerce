@@ -15,10 +15,14 @@ import '@/design-system/styles/primitives.css'
 // conflicts by source order.
 import '@/app/_shared/shared-shell.css'
 import './ads.css'
+import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
 import { AdsFrame } from './_frame/AdsFrame'
 import { AdsMarketplaceProvider } from './_shell/MarketplaceContext'
 import { SendAnywayHost } from './_shared/SendAnywayHost'
+
+/** The two platforms stand in tabs beside each other: the tab says which one it is. */
+export const metadata: Metadata = { title: 'Nexus Advertising' }
 
 export default function AdsLayout({ children }: { children: ReactNode }) {
   return (

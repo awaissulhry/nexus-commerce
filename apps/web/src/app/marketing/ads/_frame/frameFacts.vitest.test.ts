@@ -43,7 +43,10 @@ describe('the same as at Amazon', () => {
   })
   it('what differs, or did not arrive', () => {
     expect(trustWords({ verdict: 'NEEDS_ATTENTION', drift: { needsAttention: 4 } })?.text).toBe('4 are not the same')
-    expect(trustWords({ verdict: 'NEEDS_ATTENTION', drift: { needsAttention: 0 }, writes: { deadLetters: 1 } })?.text).toBe('1 change did not arrive')
+    expect(trustWords({ verdict: 'NEEDS_ATTENTION', drift: { needsAttention: 0 }, writes: { deadLetters: 1 } })?.text).toBe('1 did not arrive')
+    expect(trustWords({ verdict: 'NEEDS_ATTENTION', writes: { campaignsWithFailedWrite: 5, stuckOverADay: 1 } })?.text).toBe('5 did not arrive')
+    expect(trustWords({ verdict: 'NEEDS_ATTENTION', writes: { stuckOverADay: 2 } })?.text).toBe('2 are stuck')
+    expect(trustWords({ verdict: 'NEEDS_ATTENTION' })?.text).toBe('Look at what differs')
     expect(trustWords({ verdict: 'SETTLING' })?.tone).toBe('quiet')
   })
 })

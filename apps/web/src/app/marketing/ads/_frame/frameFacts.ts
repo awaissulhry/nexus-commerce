@@ -62,6 +62,10 @@ export function trustWords(t: TrustAnswer | null, now?: Date): TrustWords | null
   }
   const drift = t.drift?.needsAttention ?? 0
   if (drift > 0) return { tone: 'bad', text: `${drift} ${drift === 1 ? 'is' : 'are'} not the same` }
-  const lost = Math.max(t.writes?.deadLetters ?? 0, t.writes?.stuckOverADay ?? 0, t.writes?.campaignsWithFailedWrite ?? 0)
-  return { tone: 'bad', text: lost > 0 ? `${lost} ${lost === 1 ? 'change' : 'changes'} did not arrive` : 'Look at what differs' }
+  const say = (n: number | undefined, one: string, more: string) => (n ? `${n} ${n === 1 ? one : more}` : '')
+  return {
+    tone: 'bad',
+    text: say(t.writes?.deadLetters, 'did not arrive', 'did not arrive') || say(t.writes?.campaignsWithFailedWrite, 'did not arrive', 'did not arrive')
+      || say(t.writes?.stuckOverADay, 'is stuck', 'are stuck') || 'Look at what differs',
+  }
 }
