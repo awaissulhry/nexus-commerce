@@ -28,6 +28,7 @@ import { workDoor as listWorkDoor } from '../list/doors'
 // ---- F-CP-104 ----
 import { rightRef } from '../../../../lib/i18n/rights'
 import { workAskAddress } from './use-customer-work'
+import { takesOrders } from './band-status'
 // ---- end F-CP-104
 // F-SA-279: the dock follows the row
 import { DOCK_FOLLOW_MS, DOCK_PARAM, DOCK_TABS, dockable, dockAddress, dockFollower, dockKeyOf, dockOnTab, dockTermOf, dockValueOf, draftKeptOf, GENERAL_DOCK, pickOfSummary, scopeOf } from './use-customer-work'
@@ -1091,7 +1092,12 @@ describe('F-CP-104: New order and Import orders on the customer page', () => {
   it('New order is one way: the band and the empty sheet both make the draft of this customer, from every tab; no window here', () => {
     const page = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
     expect(page).toContain("const doors = can.orders ? { onNewOrder: () => void startOrder(), onImport: () => askWork('import') } : {}")
-    expect(page).toContain('onNewOrder={() => void startOrder()}')
+    // The empty sheet asks the band's own rule: an active customer with no hold in force.
+    expect(page).toContain('const newOrderHere = !!record.party && takesOrders(record.party.status, onHold)')
+    expect(page).toContain('{...(newOrderHere ? { onNewOrder: () => void startOrder() } : {})}')
+    expect([takesOrders('ACTIVE', false), takesOrders('ACTIVE', null), takesOrders('ACTIVE', true), takesOrders('PROSPECT', false), takesOrders('BLOCKED', false)]).toEqual([true, true, false, false, false])
+    const t = createTranslator('en', messagesFor('en', ['parties']).parties!)
+    expect(workEmptyOf('all', null, 'Brand Alpha', t, '/all', { mayNew: false })).toEqual({ title: 'Brand Alpha has no order yet.', view: 'all' })
     const tab = readFileSync(new URL('./view/WorkTab.tsx', import.meta.url), 'utf8')
     expect(tab).toContain('onNewOrder: () => onNewOrder?.(),')
     expect(tab).not.toContain('NewOrderEditor')

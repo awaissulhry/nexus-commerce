@@ -72,14 +72,15 @@ describe('New order on a customer’s page', () => {
     expect(lastAsk().refusal!(new Error('else'))).toBeNull()
   })
 
-  it('two quick presses make one draft', async () => {
+  it('two quick presses make one draft, also a press while the draft’s page is on its way', async () => {
     const start = hook()
     await Promise.all([start(), start()])
+    await start()
     expect(seen.posted).toHaveLength(1)
     expect(seen.pushed).toHaveLength(1)
   })
 
-  it('a lost answer: it says so and stays; the next press asks for the SAME draft (one key), the one after it for a new one', async () => {
+  it('a lost answer: it says so and stays; the next press asks for the SAME draft (one key)', async () => {
     const start = hook()
     seen.answer = async () => Promise.reject(new Error('no network'))
     await start()
@@ -87,9 +88,17 @@ describe('New order on a customer’s page', () => {
     expect(seen.pushed).toEqual([])
     seen.answer = async () => ({ request: { id: 'draft-1', version: 1 } })
     await start()
-    await start()
     expect(seen.posted[1]!.key).toBe(seen.posted[0]!.key)
-    expect(seen.posted[2]!.key).not.toBe(seen.posted[0]!.key)
+    expect(seen.pushed).toHaveLength(1)
+  })
+
+  it('the server’s no is said in its words, and the next press asks anew', async () => {
+    const start = hook()
+    seen.answer = async () => Promise.reject(new ApiError('conflict', 409, 'conflict', 'Brand Alpha is on hold.'))
+    await start()
+    expect(seen.said).toEqual([{ words: 'Brand Alpha is on hold.', tone: 'danger' }])
+    await start()
+    expect(seen.posted[1]!.key).not.toBe(seen.posted[0]!.key)
   })
 
   it('without a company, or before the customer is read, nothing is made', async () => {
