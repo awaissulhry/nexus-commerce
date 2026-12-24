@@ -141,6 +141,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/profit',
+    { preHandler: moneyOnly },
     async (request, reply) => {
       const filters = parseInsightsFilters(request)
       try {
@@ -296,6 +297,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/fiscal',
+    { preHandler: moneyOnly },
     async (request, reply) => {
       const filters = parseInsightsFilters(request)
       try {
