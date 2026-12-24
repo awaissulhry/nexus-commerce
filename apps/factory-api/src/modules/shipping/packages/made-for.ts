@@ -4,7 +4,7 @@ import type { CommandCaller } from '../../../core/command'
 import { contentWalledFor } from '../../../platform/files/content-wall'
 import { filePictures } from '../../product/images/small-pictures'
 import { measurementFilesOf } from '../../production/print-start/store'
-import { currentPictures } from '../../sales/orders/floor-picture'
+import { currentPictures, ordersOfOneProduct } from '../../sales/orders/floor-picture'
 import { whoseLinesOf } from '../../sales/portal-ordering/whose-lines'
 import { lineMockupsOf } from '../../sales/portal-orders/line-mockups'
 import { linePicturesFor } from '../../sales/portal-orders/line-pictures'
@@ -50,7 +50,7 @@ export type CustomerPicture = { readonly url: string; readonly expiresAt: string
 
 /**
  * The picture of each piece, by its order line: the newest design of this very line that the customer may open (never a priced file), else the
- * picture of its order, else the product's own. Every file passes the content wall of this customer first.
+ * picture of its order when that is of ONE product (of several, it can show another one), else the product's own. Every file passes the content wall of this customer first.
  */
 export async function customerPicturesOf(
   inTenant: <T>(work: (client: FactoryClient) => Promise<T>) => Promise<T>,
@@ -64,7 +64,8 @@ export async function customerPicturesOf(
     const designs = await lineMockupsOf(client, partyId, lineIds, false)
     const orders = await client.salesOrder.findMany({ where: { id: { in: [...new Set([...names.values()].map((name) => name.orderId))] }, partyId, pictureFileId: { not: null } }, select: { id: true, pictureFileId: true } })
     const current = await currentPictures(client, orders.map((order) => order.pictureFileId!))
-    const chosen = new Map(orders.map((order) => [order.id, current.get(order.pictureFileId!)!]))
+    const ofOne = await ordersOfOneProduct(client, orders.map((order) => order.id))
+    const chosen = new Map(orders.flatMap((order) => (ofOne.has(order.id) ? [[order.id, current.get(order.pictureFileId!)!] as const] : [])))
     const fileOf = new Map(lineIds.flatMap((lineId) => { const fileId = designs.get(lineId)?.fileId ?? chosen.get(names.get(lineId)!.orderId); return fileId ? [[lineId, fileId] as const] : [] }))
     const ids = [...new Set(fileOf.values())].slice(0, FILES_MOST)
     const files = ids.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: ids }, partyId, status: 'AVAILABLE', priced: false, visibility: { has: 'PARTNER' } }, select: { id: true, contentType: true, originalName: true, storeAccountId: true, thumbnailKey: true, storageKey: true, status: true } })

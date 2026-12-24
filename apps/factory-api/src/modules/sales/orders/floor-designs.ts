@@ -7,11 +7,12 @@ import { currentPictures, isOnFloor, mayReachFloor, ordersOfOneProduct, PICTURE_
 import type { Reader } from './log'
 
 /**
- * What the floor gets of an order's files: the design of each line (configurator/artwork `designOf`: the page Print prints) and the order's picture,
- * shared with the floor of the site that makes the line. A floor never gets a file any other way than by this mark on the file.
+ * What the floor gets of an order's files: the design of each line (configurator/artwork `designOf`: the page Print prints) and, in an order of ONE
+ * product, the order's picture, shared with the floor of the site that makes the line. A floor never gets a file any other way than by this mark on the file.
  *
  *   when      at the print, inside its command (`shareDesignsWithFloor`); when the office or the customer chooses another picture, inside theirs;
- *             and after every upload, removal, put-back or price lock of a file and every release of a work order (`production.floorDesigns`)
+ *             and after every upload, removal, put-back or price lock of a file, every release of a work order and every change of the order's
+ *             lines (`production.floorDesigns`)
  *   which     only an order with work on the floor (released, not closed). Never a file of ./floor-picture `mayReachFloor`; never one of the whole factory, of another
  *             company or an older version (the database refuses it: it is left as it is, and the print goes on); a file has ONE floor
  *   taken     an older design of a line, an older picture of the order: what this file shared, it takes away. A file a person shared by hand stays
@@ -64,7 +65,8 @@ export async function floorDesignPlan(db: Reader, orderId: string, when: { reado
     return design !== null && design.fileId !== order.pictureFileId && files.some((file) => file.fileId === order.pictureFileId) && (order.pictureSetAt === null || Date.parse(design.createdAt) > order.pictureSetAt.getTime())
   })
   const pictureId = older ? null : order.pictureFileId
-  // In an order of several products no basket shows it as its piece's design (production/baskets/pictures.ts), so none is told of it.
+  // In an order of several products it can show another one than the piece in the hand: no basket shows it (production/baskets/pictures.ts), none is
+  // told of it, and the floor does not get it.
   const ofLine = pictureId && (await ordersOfOneProduct(db, [orderId])).has(orderId) ? pictureId : null
 
   const wanted = new Map<string, { readonly siteId: string; readonly companyId: string }>()
@@ -74,7 +76,7 @@ export async function floorDesignPlan(db: Reader, orderId: string, when: { reado
     if (fileId && !wanted.has(fileId)) wanted.set(fileId, at)
     return fileId ? [{ lineId, at, fileId, since: design ? null : order.pictureSetAt }] : []
   })
-  if (pictureId && !wanted.has(pictureId)) wanted.set(pictureId, first)
+  if (ofLine && !wanted.has(ofLine)) wanted.set(ofLine, first)
 
   const drawings = [...new Set([...artwork.values()].flatMap((files) => files.map((file) => file.fileId)))]
   const files = new Map(
