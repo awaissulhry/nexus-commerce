@@ -10,7 +10,8 @@
 --   "not before the day of …"    asks the EARLIEST of them   factory_day_earliest(tenant, company, site, at)
 --   "kept until"                 the EARLIEST: nothing kept by law goes while one of the days still asks for it
 --   "that month is closed"       is asked for both           factory_period_refuse_locked_at(tenant, company, at, what)
--- For a company in Italy both are the same day: nothing changes, no word of a refusal changes, no row is read or written again.
+-- For a company in Italy both are the same day: nothing changes, no row is read or written
+-- again, and the refusals keep their words (the DVR signature's no longer names Europe/Rome).
 -- A row that names neither a company nor a site takes the days of every company and site of its tenant.
 --
 -- A company's row is not everybody's to read (a partner reads none), so the question is asked by a function of the owner (SECURITY DEFINER, a
