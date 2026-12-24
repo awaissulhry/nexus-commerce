@@ -167,3 +167,4 @@
   .ads-lpanel .ads-row { min-width: 0; }
   .ads-lpanel .ads-row > * { max-width: 100%; }
 }
+@media (max-width: 760px) { .ads-win > .ads-sub { order: 9; flex: 1 0 100%; } }

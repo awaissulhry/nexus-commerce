@@ -102,7 +102,7 @@ function Hours() {
   // ── what is shown ──
   const markets = useMemo(() => (where.choice.markets === null && where.choice.places === null ? null : [...new Set(where.places.filter((p) => p.channel.toLowerCase() === 'amazon').flatMap((p) => p.market ?? []))]), [where.choice, where.places])
   const inside = useMemo(() => inMarkets(markets), [markets])
-  const plans = useMemo(() => (read ? read.plans.filter(inside.plan) : null), [read, inside]), campaigns = useMemo(() => (read ? read.campaigns.filter((r) => inside.campaign(r.c)) : null), [read, inside])
+  const plans = useMemo(() => (read ? read.plans.filter(inside.plan) : null), [read, inside]), campaigns = useMemo(() => (read ? read.campaigns.filter((r) => inside.campaign(r.c)).sort(planFirst) : null), [read, inside])
   const levels = useMemo(() => rows.map((r) => levelOf(r)), [rows])
   const productOf = useMemo(() => { const m = new Map<string, string[]>(); for (const p of options.data?.productLines ?? []) for (const id of p.campaigns) m.set(id, [...(m.get(id) ?? []), p.id]); return m }, [options.data])
   const money = moneyIn('EUR')
@@ -168,7 +168,7 @@ function Hours() {
     const no = (v: number | null) => (v == null ? '–' : v)
     return [
       { colId: 'name', headerName: 'Campaign', flex: 1, minWidth: 220, valueGetter: (p) => p.data?.c.name, cellRenderer: (p: { data: CampaignRow }) => <AdsLink className="ads-link" href={`/marketing/ads/campaigns/${p.data.id}`}>{p.data.c.name}</AdsLink> },
-      { colId: 'plan', headerName: 'Plan', width: 200, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.name ?? '', cellRenderer: (p: { data: CampaignRow }) => (p.data.plan ? <Button variant="link" inline onClick={() => see.current.open(p.data.plan!)}>{p.data.plan.name}</Button> : <Button size="xs" onClick={() => see.current.put(p.data)}><Plus size={12} aria-hidden /> Add to a plan</Button>) },
+      { colId: 'plan', headerName: 'Plan', width: 200, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.name ?? '', cellRenderer: (p: { data: CampaignRow }) => (p.data.plan ? <AdsLink className="ads-link" href={`${PATH}?view=campaigns&plan=${p.data.plan.id}`} title={p.data.plan.name} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); see.current.open(p.data.plan!) }}>{p.data.plan.name}</AdsLink> : <Button size="xs" onClick={() => see.current.put(p.data)}><Plus size={12} aria-hidden /> Add to a plan</Button>) },
       { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? p.data.level?.name ?? '' : 'Plan is off') : 'Same all day'), cellRenderer: (p: { data: CampaignRow }) => (!p.data.plan ? <span className="ads-muted">Same all day</span> : !p.data.plan.on ? <span className="ads-muted">Plan is off</span> : p.data.level ? <Lv level={p.data.level} /> : null) },
       { colId: 'top', headerName: 'Top · Rest · Prod.', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => placesOf(p.data)[0], cellRenderer: (p: { data: CampaignRow }) => { const x = placesOf(p.data); return x.every((v) => v == null) ? <span className="ads-muted" title="Not read yet">–</span> : <span className="ads-num"><b>{no(x[0]!)}</b> · {no(x[1]!)} · {no(x[2]!)} %</span> } },
       { colId: 'cap', headerName: 'Highest price', width: 146, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.run?.ceiling?.maxCpcCents ?? null, cellRenderer: (p: { data: CampaignRow }) => { const c = p.data.run?.ceiling; return !c ? <span className="ads-muted">None set</span> : c.baseAlone ? <span title={c.label}><Tag tone="warning">Bid is over it</Tag></span> : c.binding ? <span title={c.label}><Tag tone="info">Holds at +{c.capPct ?? 0}%</Tag></span> : <span className="ads-muted" title={c.label}>Not reached</span> } },
@@ -246,7 +246,7 @@ function Hours() {
               <Menu label="Set mode…" triggerProps={{ className: 'nds-btn sm' }} items={STEPS.map((s) => ({ id: s.value, label: s.label, onSelect: () => { for (const l of ticked) if (l.plan) setMode(l.plan, s.value === 'AUTO') } }))} />
               <Button size="sm" onClick={() => setWin({ kind: 'templates', ticked: ticked.map((l) => l.id) })}>Use a template…</Button><Button size="sm" onClick={() => setWin({ kind: 'delete', ids: ticked.map((l) => l.id) })}>Delete…</Button>
             </> : undefined}
-            card={{ works: { role: 'hidden' }, name: { role: 'title', draw: (l) => l.name } }} cardSub={(l) => l.sub} cardMeta={(l) => (l.plan ? <Tag tone={WORKS_TONE[l.plan.works.word]}>{l.plan.works.word}</Tag> : null)} actions={<>{templates}{makeNew}</>} />
+            card={{ works: { role: 'hidden' }, mode: { draw: (l) => (l.mode === 'AUTO' ? 'Auto' : 'Off') }, name: { role: 'title', draw: (l) => l.name } }} cardSub={(l) => l.sub} cardMeta={(l) => (l.plan ? <Tag tone={WORKS_TONE[l.plan.works.word]}>{l.plan.works.word}</Tag> : null)} actions={<>{templates}{makeNew}</>} />
         ) : (
           <ListCard<CampaignRow> key="campaigns" noun="campaigns" remember="hourly-campaigns" rows={shownCampaigns} total={campaigns?.length ?? 0} cols={campCols} views={VIEWS} view={view} onView={onView} nothing={none} searchIn={(r) => `${r.c.name} ${r.plan?.name ?? ''}`} onClear={clearFilters}
             rowMenuName={(r) => `More for ${r.c.name}`} rowMenu={phone ? (r) => [
@@ -256,7 +256,7 @@ function Hours() {
             filters={[multi('plan', 'Plan', [{ value: 'none', label: 'No plan', count: free.length }, ...(plans ?? []).map((p) => ({ value: p.id, label: p.name, count: p.members.length }))]), multi('now', 'Now', levelOptions), multi('portfolio', 'Portfolio', portfolios)]}
             more={[multi('product', 'Product', products), multi('campaign', 'Campaign', (campaigns ?? []).map((r) => ({ value: r.id, label: r.c.name }))), multi('cap', 'Highest click price', [{ value: 'held', label: 'Holds the % down' }, { value: 'over', label: 'The bid alone is over it' }, { value: 'free', label: 'Not reached' }, { value: 'none', label: 'None set' }]), multi('state', 'State now', ['As the plan says', 'Held down', 'At the lowest bid', 'Refused', 'Nexus may not', 'Out of budget', 'Another plan', 'Campaign paused', 'Plan is off', 'No plan'].map((v) => ({ value: v, label: v }))), multi('status', 'Campaign status', [{ value: 'enabled', label: 'Enabled' }, { value: 'paused', label: 'Paused' }])]}
             bulk={may ? (ticked) => <><Button size="sm" variant="primary" onClick={() => setWin({ kind: 'put', ids: ticked.map((r) => r.id) })}>Add {ticked.length} to a plan…</Button><Button size="sm" heldReason={ticked.some((r) => r.plan) ? null : 'None of them is in a plan'} onClick={() => setWin({ kind: 'out', ids: ticked.map((r) => r.id) })}>Take out of the plan…</Button></> : undefined}
-            card={{ plan: { role: 'hidden' } }} cardSub={(r) => r.plan?.name ?? 'No plan'} actions={<>{templates}{makeNew}</>} />
+            card={{ plan: { role: 'hidden' } }} cardSub={(r) => r.plan?.name ?? 'No plan'} />
         )}
       {drafts.length > 0 && <EditModeBar message={<><b>{plural(drafts.length, 'plan')}</b> with a new mode, not saved</>} count={drafts.length} applyLabel="Look and save…" onApply={() => setReview(true)} onDiscard={() => setDraft({})} />}
 
@@ -282,6 +282,9 @@ function Hours() {
 
 /** The mode of a plan; the line of the sums has none. */
 const PlanMode = (x: ICellRendererParams<PlanLine> & ModeCellParams<PlanLine>) => (x.data?.plan ? <ModeCell {...x} /> : null)
+
+/** Campaigns with a plan first, plan by plan; then those without one, biggest spenders first. */
+const planFirst = (a: CampaignRow, b: CampaignRow) => Number(!a.plan) - Number(!b.plan) || (a.plan && b.plan ? a.plan.name.localeCompare(b.plan.name) : (b.c.spendCents ?? 0) - (a.c.spendCents ?? 0)) || a.c.name.localeCompare(b.c.name)
 
 /** One line of the list of plans, or the line with their sums (`plan` null). */
 interface PlanLine { id: string; name: string; sub: string; mode: string; plan: Plan | null; sums: Plan['sums']; size: number; writes: WriteProjection | null; may: boolean }
