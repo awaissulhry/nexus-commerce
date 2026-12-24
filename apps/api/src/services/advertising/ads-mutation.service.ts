@@ -1765,7 +1765,7 @@ export async function updateAdGroupWithSync(args: {
    * (archive too) are sent to its own endpoint (see adProductRefused). Absent: Sponsored Products only, as before.
    */
   allowSbSd?: boolean
-  /** An engine's one-off change (a price that moved): on a row a stop holds low it changes the normal bid, as a person's does (goesToMemory). */
+  /** An engine's one-off change (a price that moved): it changes the normal bid, as a person's does (goesToMemory, setsNormalBid). */
   asNormalBid?: boolean
   /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines only. */
   lowBid?: LowBidWrite | null
@@ -1888,7 +1888,7 @@ export async function updateAdGroupWithSync(args: {
 
   // 1e (CM-9) — a person's bid on an ad group the no-pause floor holds is the bid the restore puts back. The memory it
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
-  const replacesMemory = (kept != null || (person && !args.reversal && !args.force)) && args.patch.defaultBidCents != null
+  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.defaultBidCents != null
     && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.defaultBidCents
   const payloadBefore = {
     name: existing.name,
@@ -1901,7 +1901,7 @@ export async function updateAdGroupWithSync(args: {
   if (kept == null && args.patch.defaultBidCents != null) data.defaultBidCents = args.patch.defaultBidCents
   if (args.patch.status) data.status = args.patch.status
   if (replacesMemory) data.suppressedFromBidCents = args.patch.defaultBidCents
-  Object.assign(data, memoryToSave(args, person, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.defaultBidCents, existing.baseBidFromCents))
+  Object.assign(data, newBaseline(setsNormalBid(args, person), args, args.patch.defaultBidCents, existing.baseBidFromCents), memoryToSave(args, person, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents))
   if (newName) data.name = newName
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
   const local: LocalWrite = async (tx) => {
@@ -2126,7 +2126,7 @@ export async function updateAdTargetWithSync(args: {
    * person (isPersonEdit); anyone else's is refused by the lock as any turn-on.
    */
   releaseKeptPaused?: boolean
-  /** An engine's one-off change (a price that moved): on a row a stop holds low it changes the normal bid, as a person's does (goesToMemory). */
+  /** An engine's one-off change (a price that moved): it changes the normal bid, as a person's does (goesToMemory, setsNormalBid). */
   asNormalBid?: boolean
   /** What this write is to a stop's low bids (EnqueueArgs.lowBid). Set by ads-bid-suppression.service.ts and its engines only. */
   lowBid?: LowBidWrite | null
@@ -2336,7 +2336,7 @@ export async function updateAdTargetWithSync(args: {
 
   // 1e (CM-9) — a person's bid on a target the no-pause floor holds is the bid the restore puts back. The memory it
   // replaces is kept in the action log (both payloads), so an Undo of this edit puts the memory back too.
-  const replacesMemory = (kept != null || (person && !args.reversal && !args.force)) && args.patch.bidCents != null
+  const replacesMemory = (kept != null || (setsNormalBid(args, person) && !args.reversal && !args.force)) && args.patch.bidCents != null
     && existing.suppressedFromBidCents != null && existing.suppressedFromBidCents !== args.patch.bidCents
   const payloadBefore = {
     bidCents: existing.bidCents,
@@ -2348,7 +2348,7 @@ export async function updateAdTargetWithSync(args: {
   if (kept == null && args.patch.bidCents != null) data.bidCents = args.patch.bidCents
   if (args.patch.status) data.status = args.patch.status
   if (replacesMemory) data.suppressedFromBidCents = args.patch.bidCents
-  Object.assign(data, memoryToSave(args, person, existing.bidCents, args.patch.bidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.bidCents, existing.baseBidFromCents))
+  Object.assign(data, newBaseline(setsNormalBid(args, person), args, args.patch.bidCents, existing.baseBidFromCents), memoryToSave(args, person, existing.bidCents, args.patch.bidCents, existing.suppressedFromBidCents))
   // Negative Targeting — the hold is written with the pause it keeps (fresh: this pause is the one that keeps it, so its
   // Undo releases it — also over a hold Amazon's turn-on left standing); a release ends it.
   const keeping = args.keepPaused && args.patch.status === 'PAUSED' ? holdData(args.actor, args.keepPaused) : null
@@ -2464,9 +2464,15 @@ async function keepForAfterStop(
   return { ok: true, outboundQueueId: null, bidHistoryIds: [], actionLogId, error: null, keptForAfterStop: kept }
 }
 
-/** A bid a person sets in an hour with a changed base bid (±%, a fixed bid) is the normal bid: the hour's way back is that bid. */
-function personsBaseline(person: boolean, args: { reversal?: boolean; force?: boolean }, want: number | null | undefined, base: number | null): { baseBidFromCents?: number } {
-  return person && !args.reversal && !args.force && want != null && base != null && want !== base ? { baseBidFromCents: want } : {}
+/**
+ * Is this bid the row's normal bid from now on — a person's, or a one-off change that must not be lost (`asNormalBid`: a price
+ * that moved, a bid set in the Keyword Tracker)? Then every memory of an older one follows it, also while a stop's bids are
+ * still on their way back: the give-back that is asked again puts back this bid, not the one from before it.
+ */
+const setsNormalBid = (args: { asNormalBid?: boolean }, person: boolean): boolean => person || args.asNormalBid === true
+/** A normal bid set in an hour with a changed base bid (±%, a fixed bid): the hour's way back is that bid. The caller's own `remember` wins. */
+function newBaseline(normal: boolean, args: { reversal?: boolean; force?: boolean }, want: number | null | undefined, base: number | null): { baseBidFromCents?: number } {
+  return normal && !args.reversal && !args.force && want != null && base != null && want !== base ? { baseBidFromCents: want } : {}
 }
 
 // ── Bulk target bid update ─────────────────────────────────────────────

@@ -1983,11 +1983,13 @@ ACTION_HANDLERS.scale_bids_for_price_change = async (action, context, meta): Pro
   if (meta.dryRun) return { type: action.type, ok: true, output: { dryRun: true, targets: targets.length, scaleFactor: clamped, oldPriceEur, newPriceEur } }
   const { bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js')
   // A price moves once: a bid a stop holds low is scaled from the bid it comes back to, which changes now and goes to Amazon
-  // when the stop ends (`asNormalBid`). Counted from the stop's 2¢, the change was lost.
-  const entries = targets.map((t) => ({ adTargetId: t.id, bidCents: Math.max(5, Math.round((isHeldLow(t) ? normalBidCents(t) : t.bidCents) * clamped)) }))
+  // when the stop ends, or now when the stop is over already (`asNormalBid`). Counted from the stop's 2¢, the change was
+  // lost. In an hour with its own bids the baseline moves too, or the change was gone with the hour.
+  const scaled = (cents: number) => Math.max(5, Math.round(cents * clamped))
+  const entries = targets.map((t) => ({ adTargetId: t.id, bidCents: scaled(isHeldLow(t) ? normalBidCents(t) : t.bidCents), ...(t.baseBidFromCents != null ? { remember: { baseBidFromCents: scaled(t.baseBidFromCents) } } : {}) }))
   const r = await bulkUpdateAdTargetBids({ entries, asNormalBid: true, ...ruleWrite(meta, `scale_bids_for_price_change ×${clamped.toFixed(2)}`) })
   const later = r?.outcomes?.filter((o) => o.keptForAfterStop).length ?? 0
-  return { type: action.type, ok: true, output: { scaled: entries.length, scaleFactor: clamped, ...(later ? { sentWhenTheStopEnds: later } : {}) } }
+  return { type: action.type, ok: true, output: { scaled: entries.length - (r?.failed ?? 0), ...(r?.failed ? { failed: r.failed } : {}), scaleFactor: clamped, ...(later ? { sentWhenTheStopEnds: later } : {}) } }
 }
 
 // ── enable_campaign ───────────────────────────────────────────────────

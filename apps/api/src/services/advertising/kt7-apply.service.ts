@@ -228,6 +228,8 @@ export async function applyProposal(args: {
         reason,
         applyImmediately: true,
         changeSetId,
+        // The bid this person wants from now on: a give-back still on its way after a stop puts back this one.
+        asNormalBid: true,
         // 🔴 no `force`. force bypasses the 5¢ floor and the change-clamp, and exists for the
         // suppression path's deliberate 2¢ writes. An operator bid change is an ordinary write and
         // must be bound by the same clamps every other engine is.

@@ -198,6 +198,25 @@ describe('an old bid is never lost', () => {
     expect(await nexus()).toMatchObject({ stop: 'lifting', t1: [35, null], t2: [2, 60] })
   })
 
+  it('a price that moved, or a bid set once for good, while the old bids are still on their way back: that is what comes back', async () => {
+    const price = () => inside(() => ACTION_HANDLERS.scale_bids_for_price_change!({ type: 'scale_bids_for_price_change', campaignId: 'c', oldPriceEur: 10, newPriceEur: 12 }, {}, { ruleId: 'c0123456789abcdefghijklmn', dryRun: false }))
+    const open = async () => { await resetWorld(); await stop(BUDGET, { floorCents: 9 }); await drain(); world.gate = (ask) => (ask.isSuppression ? OPEN : denied('connection_writes')); await lift(BUDGET); await drain() }
+    // Sent at once, and again when that is refused.
+    for (const refused of [false, true]) {
+      await open()
+      if (!refused) world.gate = () => OPEN
+      await price(); await drain()
+      world.gate = () => OPEN
+      await hoursPass(7); await finish()
+      expect({ refused, ...atAmazon() }).toEqual({ refused, g: 40, t1: 42, t2: 72 })
+      expect(await nexus()).toEqual({ ...FREE, t1: [42, null], t2: [72, null] })
+    }
+    await open(); world.gate = () => OPEN
+    await inside(() => updateAdTargetWithSync({ adTargetId: 't2', patch: { bidCents: 45 }, actor: PERSON, asNormalBid: true, applyImmediately: true })); await drain()
+    await hoursPass(7); await finish()
+    expect(atAmazon()).toEqual({ ...FULL, t2: 45 })
+  })
+
   it('behind a stop at 9 cents, refused for good, and then a later stop: the bid from before the first one comes back', async () => {
     await stop(BUDGET, { floorCents: 9 }); await drain()
     world.refuses.set('X-t2', ARCHIVED)
