@@ -61,6 +61,7 @@ describe('the export to bring: Catalog import & export, "Edit and re-import"', (
     const kinds = (name: string, type: string) => read(export3({ sku: 'A', name, type }, { sku: 'A-42', parent: 'A', color: 'Nero', size: '42' })).map((row) => [row.productType, row.shopKind])
     expect(kinds('Race Pro 2', 'boots')).toEqual([['OTHER', 'boots'], ['OTHER', 'boots']])
     expect(kinds('Stivali Race', 'boots')).toEqual([['OTHER', undefined], ['OTHER', undefined]])
+    expect(kinds('Race Team', 'mugs')).toEqual([['OTHER', 'mugs'], ['OTHER', 'mugs']])
     expect(kinds('Tazza', 'mugs')).toEqual([['OTHER', undefined], ['OTHER', undefined]])
     expect(kinds('Giacca Race', 'boots')).toEqual([['JACKET', undefined], ['JACKET', undefined]])
   })

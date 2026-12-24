@@ -13,7 +13,7 @@ describe('"does it protect the rider?" for many in one press', () => {
 
   it('"no" with pieces out there: one reason for all of them, three named; without the right for the declarations it stops', () => {
     const sold = ['Tee', 'Polo', 'Cap', 'Scarf', 'Belt'].map((name) => row(name, { outThere: true, mayDeclare: true }))
-    const plan = sayPlan([row('New'), ...sold], false)
+    const plan = sayPlan([row('Socks'), ...sold], false)
     expect(plan.say).toHaveLength(6)
     expect(plan.check).toMatchObject({ code: 'PROTECTION_GOES', overridable: true })
     expect(plan.check!.said).toMatchObject({ en: expect.stringContaining('Tee, Polo, Cap and 2 more'), it: expect.stringContaining('Tee, Polo, Cap e altri 2') })
@@ -33,13 +33,19 @@ describe('"does it protect the rider?" for many in one press', () => {
     expect(sayPlan([jacket], true)).toMatchObject({ left: [], check: null })
   })
 
+  it('what nobody can tell from its name is a declaration too, and is said as that', () => {
+    const plan = sayPlan([row('Race Pro 2', { mayDeclare: true }), row('Mug')], false)
+    expect(plan.check!.said!.en).toMatch(/^The name does not say if these protect: Race Pro 2\. /)
+    expect(sayPlan([row('Race Pro 2')], false)).toMatchObject({ say: [], check: { overridable: false } })
+  })
+
   it('a protector among mugs and stickers is named first, also when everything came from the shop; its "no" is a declaration before the first piece', () => {
     const shop = (name: string, over: Partial<SayRow> = {}) => row(name, { outThere: true, fromShop: true, mayDeclare: true, ...over })
     const plan = sayPlan([shop('Mug'), shop('Sticker'), shop('Protettore spalla livello 2'), shop('Race Pro', { description: 'boots' }), shop('Tee', { fromShop: false })], false)
     expect(plan.check!.said!.en).toMatch(/^These usually protect the rider: Protettore spalla livello 2, Race Pro\. Pieces are ordered, made or sold already: Tee\. They come from the shop, so pieces may be sold already: Mug, Sticker\. /)
     expect(plan.check!.said!.it).toMatch(/^Questi di solito proteggono il pilota: Protettore spalla livello 2, Race Pro\. .*Vengono dal negozio/)
     expect(sayPlan([row('Paraschiena')], false)).toMatchObject({ say: [], check: { overridable: false } })
-    expect(sayPlan([row('Borsa porta tuta')], false)).toMatchObject({ say: [{ name: 'Borsa porta tuta' }], check: null })
+    expect(sayPlan([row('Borsa')], false)).toMatchObject({ say: [{ name: 'Borsa' }], check: null })
   })
 
   it('"Undo" opens the question again; it never makes a protective one "not protective"', () => {

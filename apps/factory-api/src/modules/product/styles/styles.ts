@@ -402,7 +402,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // Asked only when this edit says something about it: a new name on a product nobody spoke about yet takes nothing away.
       // Other goods that become riding clothing, with an answer in the same edit: a first answer, about the type it becomes.
       const anew = turns && next.protectionSaid
-      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
+      const protection = anew || changed.includes('protectionSaid') || changed.includes('ppeCategory') ? await protectionStop(tx, context, { id: styleId, companyId: row.companyId, name: current.name, description: current.description, productType: current.productType === 'OTHER' ? next.productType : current.productType, ppeCategory: current.ppeCategory, protectionSaid: current.protectionSaid && !anew }, next.ppeCategory) : null
       if (protection) checks.push(protection)
       await passChecks(tools, checks, body.override)
       const guarded = await styleRowRefusal(tx, styleId, next, changed)

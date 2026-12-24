@@ -317,16 +317,16 @@ describe('the shop’s products, from the Products page', () => {
     for (const left of all) expect(mayBringShop(all.filter((right) => right !== left)), left).toBe(false)
   })
 
-  it('afterwards riding clothing is asked about first, then protectors and boots, then the rest: no protector stands ticked among mugs', () => {
+  it('afterwards riding clothing is asked about first, then protectors and boots, then what no name tells, then what is harmless: no protector stands ticked among mugs', () => {
     const row = (name: string, productType: ProductRow['productType'] = 'OTHER', more: Partial<ProductRow> = {}) => askedOf({ id: name, code: name, name, productType, ppeCategory: 'CATEGORY_II', ...more } as ProductRow)
-    const all = [row('Tazza Moto'), row('Protettore spalla livello 2'), row('Giacca Race', 'JACKET'), row('Race Pro 2', 'OTHER', { alsoCalled: 'boots' }), row('Adesivi logo'), row('Stivali Tour')]
+    const all = [row('Tazza Moto'), row('Protettore spalla livello 2'), row('Giacca Race', 'JACKET'), row('Race Pro 2', 'OTHER', { alsoCalled: 'boots' }), row('Adesivi logo'), row('Tech-Air 5'), row('Stivali Tour')]
     const windows: string[][] = []
     for (let left = all; left.length > 0; ) {
       const together = askedFirst(left)
       windows.push(together.map((one) => one.name))
       left = left.filter((one) => !together.includes(one))
     }
-    expect(windows).toEqual([['Giacca Race'], ['Protettore spalla livello 2', 'Race Pro 2 (boots)', 'Stivali Tour'], ['Tazza Moto', 'Adesivi logo']])
+    expect(windows).toEqual([['Giacca Race'], ['Protettore spalla livello 2', 'Race Pro 2 (boots)', 'Stivali Tour'], ['Tech-Air 5'], ['Tazza Moto', 'Adesivi logo']])
     expect(askedFirst([])).toEqual([])
   })
 

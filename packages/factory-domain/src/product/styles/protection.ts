@@ -58,16 +58,17 @@ const listed = (names: readonly string[], more: (count: number) => string): stri
 
 /**
  * The first answer of products nobody spoke about yet, where it takes something away: first what usually protects (`usual`: riding clothing,
- * protectors, boots, ./protects-by-name), then what was ordered, made or sold here (`out`), then what came from the shop, where it may have been
+ * protectors, boots, ./protects-by-name), then what nobody can tell from its name (`unsure`), then what was ordered, made or sold here (`out`), then what came from the shop, where it may have been
  * sold (`shop`), each by name. The same right and the same kept reason as for a product that was protective.
  */
-export function answerCheck(facts: { readonly usual: readonly string[]; readonly out: readonly string[]; readonly shop?: readonly string[]; readonly lost: ProtectionLost; readonly mayDeclare: boolean }): CheckResult {
+export function answerCheck(facts: { readonly usual: readonly string[]; readonly unsure?: readonly string[]; readonly out: readonly string[]; readonly shop?: readonly string[]; readonly lost: ProtectionLost; readonly mayDeclare: boolean }): CheckResult {
   const parts = (about: readonly (readonly [readonly string[], string])[], more: (count: number) => string): string =>
     about.flatMap(([names, words]) => (names.length > 0 ? [`${words}: ${listed(names, more)}.`] : [])).join(' ')
   const shop = facts.shop ?? []
+  const unsure = facts.unsure ?? []
   const about = {
-    en: parts([[facts.usual, 'These usually protect the rider'], [facts.out, 'Pieces are ordered, made or sold already'], [shop, 'They come from the shop, so pieces may be sold already']], (count) => `and ${count} more`),
-    it: parts([[facts.usual, 'Questi di solito proteggono il pilota'], [facts.out, 'Ci sono già capi ordinati, fatti o venduti'], [shop, 'Vengono dal negozio: qualche pezzo può essere già venduto']], (count) => `e altri ${count}`),
+    en: parts([[facts.usual, 'These usually protect the rider'], [unsure, 'The name does not say if these protect'], [facts.out, 'Pieces are ordered, made or sold already'], [shop, 'They come from the shop, so pieces may be sold already']], (count) => `and ${count} more`),
+    it: parts([[facts.usual, 'Questi di solito proteggono il pilota'], [unsure, 'Il nome non dice se questi proteggono'], [facts.out, 'Ci sono già capi ordinati, fatti o venduti'], [shop, 'Vengono dal negozio: qualche pezzo può essere già venduto']], (count) => `e altri ${count}`),
   }
   const said = facts.mayDeclare
     ? { en: `${about.en} ${LOST[facts.lost].en} Write how you know it.`, it: `${about.it} ${LOST[facts.lost].it} Scrivi come lo sai.` }

@@ -10,7 +10,7 @@ import { ProtectionQuestion } from './view/ProtectionQuestion'
 const draw = (element: ReactElement, locale: 'en' | 'it' = 'en') => renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, [SAY_PROTECTION_NS]) }, element))
 const t = createTranslator('en', messagesFor('en', [SAY_PROTECTION_NS])[SAY_PROTECTION_NS]!)
 const named = (...names: string[]) => names.map((name) => ({ id: name, code: name.toUpperCase(), name, version: 2 }))
-const asked = (name: string, began = false): AskedProduct => ({ id: name, code: name.toUpperCase(), name, began, group: 'REST' })
+const asked = (name: string, began = false): AskedProduct => ({ id: name, code: name.toUpperCase(), name, began, group: 'HARMLESS' })
 
 describe('"does it protect the rider?"', () => {
   it('has two answers for who may edit products; anybody else reads who answers', () => {
@@ -32,8 +32,8 @@ describe('"does it protect the rider?"', () => {
   })
 
   it('no tick stands by itself on what sounds like protection; one product alone is the question itself', () => {
-    const boots = { id: 'b', group: 'NAMED' as const }
-    expect([...untickedAtFirst([{ id: 'j', group: 'RIDING' }, boots, { id: 'm', group: 'REST' }])]).toEqual(['b'])
+    const boots = { id: 'b', group: 'PROTECTS' as const }
+    expect([...untickedAtFirst([{ id: 'j', group: 'RIDING' }, boots, { id: 'x', group: 'UNSURE' }, { id: 'm', group: 'HARMLESS' }])]).toEqual(['b', 'x'])
     expect(untickedAtFirst([boots]).size).toBe(0)
   })
 

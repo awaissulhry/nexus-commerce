@@ -823,7 +823,7 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
   it('"does it protect the rider?" is answered for many in one press: running work needs who keeps the declarations and a reason; "Undo" opens the question again', async () => {
     const tenantId = (SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>).tenantId
     const [scale] = await admin(`SELECT id FROM "SizeScale" WHERE "tenantId" = $1 LIMIT 1`, [tenantId])
-    const silent = async (code: string) => (await ok('editor', 'POST', '/product/styles', { code, name: `${code} (made up)`, productType: 'OTHER', sizeScaleId: scale!.id, sizes: [] }, 201)).style as Json
+    const silent = async (code: string) => (await ok('editor', 'POST', '/product/styles', { code, name: `T-shirt ${code} (made up)`, productType: 'OTHER', sizeScaleId: scale!.id, sizes: [] }, 201)).style as Json
     const [tee, polo, cap] = [await silent('ASK-01'), await silent('ASK-02'), await silent('ASK-03')]
     const waiting = async () => (await ok('editor', 'GET', '/product/styles?f=ppe%3ANOT_SAID&limit=200')).styles.map((row: Json) => row.code) as string[]
     expect(tee).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: false })
@@ -837,6 +837,11 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
 
     // Who only reads answers nothing.
     expect((await say('viewer', [tee.id], false)).statusCode).toBeGreaterThanOrEqual(403)
+    // What nobody can tell from its name is no quick "no", neither for many nor on its own page.
+    const dark = (await ok('editor', 'POST', '/product/styles', { code: 'ASK-07', name: 'Race Pro 2 (made up)', productType: 'OTHER', sizeScaleId: scale!.id, sizes: [] }, 201)).style as Json
+    expect(body(await say('editor', [dark.id], false)).error.message).toContain('The name does not say if these protect: Race Pro 2 (made up)')
+    expect((await refused('editor', 'PATCH', `/product/styles/${dark.id}`, { version: dark.version, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }, 409)).message).toContain('The name does not say if these protect')
+    expect(body(await say('editor', [dark.id], true)).said).toHaveLength(1)
     // Who edits: the two nobody made; the one in work stays open for who keeps the declarations, and is named.
     const first = await say('editor', [tee.id, polo.id, worked], false)
     expect(first.statusCode, first.body).toBe(200)

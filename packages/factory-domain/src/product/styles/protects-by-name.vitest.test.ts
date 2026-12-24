@@ -1,50 +1,72 @@
 import { describe, expect, it } from 'vitest'
 import { productTypeOf } from '../commerce-import/importer'
-import { alsoCalled, goodsByName, kindKept, protectionGroup, usuallyProtects } from './protects-by-name'
+import { alsoCalled, goodsByName, kindKept, protectionByName, protectionGroup } from './protects-by-name'
 
-/** The words of a product where its type says only "other". When in doubt it is asked with what protects. */
+/** The words of a product where its type says only "other". What nobody knows is looked at by a person: it is never waved through. */
 const other = (name: string, description?: string) => ({ productType: 'OTHER', name, ...(description === undefined ? {} : { description }) })
 /** As the shop's file makes it: its type from its words. */
 const made = (name: string) => protectionGroup({ productType: productTypeOf(name) ?? 'OTHER', name })
+const says = (name: string) => protectionByName(other(name))
+/** The same name as people type it. */
+const typed = (name: string) => [name, name.toUpperCase(), name.normalize('NFD').replace(/[\u0300-\u036f]/g, ''), `AB-120 ${name}`, `${name} nero/rosso XL`]
 
-describe('what protects by its words', () => {
-  it('protectors, boots, airbags, helmets and shoes never stand among the rest', () => {
+const PROTECTIVE = [
+  'Protettore spalla livello 2', 'Paraschiena inserto', 'Inserto schiena livello 2', 'Paracolpi fianchi', 'Ginocchiere cross', 'Corazza moto', 'Armatura', 'Imbottiture CE spalle', 'Piastra schiena', 'Fascia lombare', 'Cintura renale',
+  'Stivali Race', 'Scarpe moto', 'Casco integrale', 'Guanti estivi', 'Giacca Tour', 'Tuta divisibile', 'Gilet airbag', 'Felpa in Kevlar', 'Felpa con protezioni', 'Camicia moto con protettori', 'Leggings moto in aramide', 'Jeans rinforzati', 'Chiodo pelle',
+  'Back protector insert', 'CE level 2 insert', 'EN 1621-1 set', 'D3O insert', 'Knee puck', 'Kidney belt', 'Roost guard', 'Impact shorts', 'Padded shorts', 'Hoodie with armor', 'Hoodie CE level 1', 'Riding shirt', 'Race Pro 2 EN 13634', '2pc leather', 'Hi-vis vest',
+  'Rückenprotektor', 'Rückenpanzer', 'Knieschoner', 'Nierengurt', 'Motorradstiefel', 'Klapphelm', 'Lederkombi', 'Einteiler Leder', 'Zweiteiler', 'Motorradhemd', 'Warnweste',
+  'Dorsale homologuée', 'Protège-dos', 'Pare-pierres cross', 'Coque épaule', 'Ceinture lombaire', 'Bottes racing', 'Gants été', 'Blouson cuir', 'Minerve',
+  'Protector de espalda', 'Hombreras', 'Peto integral', 'Faja lumbar', 'Botas racing', 'Guantes verano', 'Mono de cuero', 'Traje de lluvia',
+  // A bag that holds a protector, a suit that comes with its bag, clothes with armour in them.
+  'Zaino con paraschiena', 'Backpack with back protector', 'Rucksack mit Rückenprotektor', 'Sac à dos avec dorsale', 'Mochila con espaldera', 'Zaino airbag', 'Leather race suit with suit bag', 'Gloves with glove holder', 'Lederkombi mit Kombi Tasche', 'T-shirt protettiva', 'T-shirt airbag',
+]
+
+describe('what the name of a product says about protection', () => {
+  it('a protective word wins, wherever it stands and however it is typed: none of them is ever called harmless', () => {
+    for (const name of PROTECTIVE) for (const variant of typed(name)) expect(says(variant), variant).toBe('PROTECTS')
+    // Too strict is right: a suit on a mug is looked at once more.
+    for (const name of ['Suit bag', 'Helmet stickers', 'T-shirt boots print', 'Tazza con casco', 'Schlüsselanhänger Helm']) expect(says(name), name).toBe('PROTECTS')
+  })
+
+  it('harmless is only what a word says is harmless', () => {
     for (const name of [
-      'Protettore spalla livello 2', 'Protettore ginocchio livello 1', 'Paraschiena inserto', 'Paraschiena per giacca', 'Inserto protettivo spalla', 'Back protector insert', 'Kit paraschiena e spalle',
-      'Stivali Race', 'Stivali Tour', 'Racing Boots', 'Scarpe Urban', 'Casco integrale', 'Ginocchiere cross', 'Neck brace', 'Knee slider', 'Saponette ginocchio', 'Sacca airbag di ricambio', 'Maglia porta protezioni',
-      // German, French, Spanish: an accent or one long word hides nothing.
-      'Rückenprotektor Level 2', 'Schulterprotektoren', 'Knieschutz', 'Motorradstiefel Race', 'Helm Integral', 'Dorsale niveau 2', 'Bottes Racing', 'Casque intégral', 'Genouillères', 'Protector de espalda', 'Botas Racing', 'Casco integral', 'Rodilleras', 'Espaldera nivel 2',
+      'Adesivi logo', 'Tazza', 'Portachiavi', 'Cappellino', 'T-shirt logo', 'Maglietta donna', 'Polo ricamata', 'Felpa con cappuccio', 'Zaino', 'Marsupio', 'Crema per pelle', 'Calendario', 'Calze lunghe', 'Buono regalo', 'Portafoglio in pelle', 'Cintura in pelle',
+      'Stickers', 'Mug', 'Keyring', 'Beanie', 'Hoodie', 'Backpack', 'Leather care cream', 'Umbrella', 'Gift card', 'Socks', 'Aufkleber', 'Tasse', 'Mütze', 'Kapuzenpullover', 'Rucksack', 'Gutschein',
+      'Autocollants', 'Porte-clés', 'Casquette', 'Sweat à capuche', 'Carte cadeau', 'Pegatinas', 'Taza', 'Gorra', 'Camiseta', 'Sudadera', 'Calcetines',
     ])
-      expect(made(name), name).toBe('NAMED')
+      expect(says(name), name).toBe('HARMLESS')
   })
 
-  it('a bag that comes with a protector or an airbag protects; a mug with a helmet on it does not; a T-shirt with boots on it neither', () => {
-    for (const name of ['Zaino con paraschiena', 'Backpack with back protector', 'Rucksack mit Rückenprotektor', 'Sac à dos avec dorsale', 'Mochila con espaldera', 'Zaino airbag', 'T-shirt protettiva', 'Felpa in Kevlar']) expect(made(name), name).toBe('NAMED')
-    for (const name of ['Tazza con casco', 'T-shirt boots print', 'Zaino', 'Boot polish', 'Helmet keyring', 'Schlüsselanhänger Helm', 'Casquette']) expect(made(name), name).toBe('REST')
+  it('a word that nobody knows is no harmless one', () => {
+    for (const name of ['Race Pro 2', 'Tech-Air 5', 'Visiera', 'Maschera cross', 'Sottocasco', 'Impermeabile moto', 'Occhiali moto', 'Estate 2027', 'X1', '—']) expect(says(name), name).toBe('UNSURE')
   })
 
+  it('its kind counts beside the name; a text about the product does not', () => {
+    expect([protectionByName(other('Race Pro 2', 'boots')), protectionByName(other('Estate 2027', 'T-shirt')), protectionByName(other('Tee', 'boots')), protectionByName(other('Stivali', 'T-shirt'))]).toEqual(['PROTECTS', 'HARMLESS', 'PROTECTS', 'PROTECTS'])
+    expect(protectionByName(other('Tee', 'A soft shirt that goes well with your boots'))).toBe('HARMLESS')
+    expect([alsoCalled(other('Race Pro 2', 'boots')), alsoCalled(other('Stivali Race', 'boots')), alsoCalled(other('Tee', 'cotton'))]).toEqual([{ alsoCalled: 'boots' }, {}, {}])
+    // Riding clothing by its type protects, whatever it is called.
+    expect(protectionByName({ productType: 'JACKET', name: 'T-shirt' })).toBe('PROTECTS')
+  })
+
+  it('of the shop\'s kind the part is kept that says something, wherever it stands', () => {
+    const kept = (kind: string, name = 'Race Pro 2') => kindKept(kind, name)
+    expect([kept('Motorcycle > Boots > Men'), kept('Moto/Stivali/Uomo'), kept('Motorcycle boots for men and women'), kept('Clothing > Riding boots'), kept('boots')]).toEqual(['Boots', 'Stivali', 'Motorcycle boots for men', 'Riding boots', 'boots'])
+    expect([kept('Merchandise > T-Shirts'), kept('OUTERWEAR'), kept('boots', 'Stivali Race'), kept('mugs', 'Tazza')]).toEqual(['T-Shirts', '', '', ''])
+  })
+})
+
+describe('the type of a product from its words', () => {
   it('riding clothing keeps its type, whatever it comes with', () => {
-    for (const [name, type] of [['Giacca con borsa', 'JACKET'], ['Giacca protezioni CE', 'JACKET'], ['Patchwork Jacket', 'JACKET'], ['Protective jacket', 'JACKET'], ['Airbag Vest', 'VEST'], ['Tuta intera Race', 'SUIT'], ['Guanti da moto', 'GLOVES'], ['Pantaloni porta protezioni', 'TROUSERS'], ['Baggy jeans', 'TROUSERS'], ['Motorradjacke', 'JACKET'], ['Lederkombi zweiteilig', 'SUIT'], ['Lederhose', 'TROUSERS'], ['Handschuhe Sommer', 'GLOVES'], ['Combinaison cuir', 'SUIT'], ['Gants été', 'GLOVES'], ['Mono de cuero', 'SUIT'], ['Chaqueta moto', 'JACKET']] as const)
+    for (const [name, type] of [
+      ['Giacca con borsa', 'JACKET'], ['Patchwork Jacket', 'JACKET'], ['Protective jacket', 'JACKET'], ['Airbag Vest', 'VEST'], ['Tuta intera Race', 'SUIT'], ['Pantaloni porta protezioni', 'TROUSERS'], ['Motorradjacke', 'JACKET'], ['Lederkombi zweiteilig', 'SUIT'], ['Combinaison cuir', 'SUIT'], ['Gants été', 'GLOVES'], ['Chaqueta moto', 'JACKET'],
+      ['Leather race suit with suit bag', 'SUIT'], ['Race suit + suit cover', 'SUIT'], ['Leather suit, suit hanger included', 'SUIT'], ['Gloves with glove holder', 'GLOVES'], ['Touring jacket, jacket care kit included', 'JACKET'],
+    ] as const)
       expect([productTypeOf(name), made(name)], name).toEqual([type, 'RIDING'])
   })
 
-  it('goods that only name a garment are no garment', () => {
-    for (const name of ['Borsa porta tuta', 'Kit riparazione tuta', 'Suit bag', 'Race suit repair kit', 'Boot spray', 'Portacasco', 'Adesivi casco', 'Tazza Moto', 'Crema cura tute', 'Telo coprimoto', 'Spray protettivo pelle', 'T-shirt Logo', 'Cappellino con visiera', 'Buono regalo', 'Helmtasche', 'Stiefelspray', 'Aufkleber Logo', 'Sac à dos', 'Housse combinaison', 'Pegatinas', 'Camiseta', 'Hosenträger']) {
-      expect(made(name), name).toBe('REST')
-      expect(productTypeOf(name) ?? 'OTHER', name).toBe('OTHER')
-    }
+  it('goods and protectors that only name a garment have not its type', () => {
+    for (const name of ['Borsa porta tuta', 'Kit riparazione tuta', 'Suit bag', 'Race suit repair kit', 'Boot spray', 'Adesivi casco', 'Crema cura tute', 'Helmtasche', 'Glove holder', 'Paraschiena per giacca']) expect(productTypeOf(name) ?? 'OTHER', name).toBe('OTHER')
     expect([goodsByName('Suit bag'), goodsByName('Race suit')]).toEqual([true, false])
-  })
-
-  it('a garment that the shop files under accessories is still asked with what protects', () => {
-    for (const name of ['Giacca Race', 'Completo due pezzi pelle', 'Leathers']) expect(protectionGroup(other(name)), name).toBe('NAMED')
-  })
-
-  it('the shop\'s own word counts where the name is silent, and is said beside it', () => {
-    expect([usuallyProtects(other('Race Pro 2')), usuallyProtects(other('Race Pro 2', 'boots')), usuallyProtects(other('Spray Cura', 'boots'))]).toEqual([false, true, false])
-    expect([alsoCalled(other('Race Pro 2', 'boots')), alsoCalled(other('Stivali Race', 'boots')), alsoCalled(other('Tee', 'cotton'))]).toEqual([{ alsoCalled: 'boots' }, {}, {}])
-    // A text about the product is no kind.
-    expect(usuallyProtects(other('Tee', 'A soft shirt that goes well with your boots'))).toBe(false)
-    expect([kindKept('Clothing > Riding boots'), kindKept('boots')]).toEqual(['Riding boots', 'boots'])
   })
 })

@@ -1,12 +1,12 @@
 import type { CheckResult } from '../../core/overrides'
 import { answerCheck } from './protection'
-import { usuallyProtects } from './protects-by-name'
+import { protectionByName } from './protects-by-name'
 import type { PpeCategory } from './rules'
 
 /**
  * "Does it protect the rider?", said for one product or for many in one press. Yes: it stays kept as category II, and its standard, class
  * and certificate are asked where they are needed. No: it is not protective. Once a piece of it was ordered, made or sold (what came from the
- * shop was), and in any case for what usually protects (riding clothing, protectors, boots: ./protects-by-name), "no" is a declaration (./protection): the right for the declarations of conformity, and a
+ * shop was), and in any case for all that is not surely harmless (./protects-by-name), "no" is a declaration (./protection): the right for the declarations of conformity, and a
  * reason that is kept.
  */
 
@@ -44,7 +44,7 @@ export interface SayPlan<Row extends SayRow> {
 }
 
 export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: boolean): SayPlan<Row> {
-  const declares = (row: Row): boolean => !protects && (row.outThere || usuallyProtects(row))
+  const declares = (row: Row): boolean => !protects && (row.outThere || protectionByName(row) !== 'HARMLESS')
   const because = (row: Row): SayLeft | null =>
     row.protectionSaid ? 'SAID' : !row.open ? 'ARCHIVED' : !row.mayEdit ? 'EDIT' : declares(row) && !row.mayDeclare ? 'DECLARATIONS' : null
   const left = rows.flatMap((row) => {
@@ -56,9 +56,10 @@ export function sayPlan<Row extends SayRow>(rows: readonly Row[], protects: bool
   const check = (rows: readonly Row[], mayDeclare: boolean): CheckResult =>
     // What usually protects is named first, whoever ticked it among the others and wherever it came from.
     answerCheck({
-      usual: rows.filter(usuallyProtects).map((row) => row.name),
-      out: rows.filter((row) => !usuallyProtects(row) && row.outThere && row.fromShop !== true).map((row) => row.name),
-      shop: rows.filter((row) => !usuallyProtects(row) && row.fromShop === true).map((row) => row.name),
+      usual: rows.filter((row) => protectionByName(row) === 'PROTECTS').map((row) => row.name),
+      unsure: rows.filter((row) => protectionByName(row) === 'UNSURE').map((row) => row.name),
+      out: rows.filter((row) => protectionByName(row) === 'HARMLESS' && row.outThere && row.fromShop !== true).map((row) => row.name),
+      shop: rows.filter((row) => protectionByName(row) === 'HARMLESS' && row.fromShop === true).map((row) => row.name),
       lost: 'ALL',
       mayDeclare,
     })

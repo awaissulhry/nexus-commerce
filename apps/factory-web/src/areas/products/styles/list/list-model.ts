@@ -210,8 +210,8 @@ export const askedOf = (row: Pick<ProductRow, 'id' | 'code' | 'name' | 'ppeCateg
   group: protectionGroup({ productType: row.productType, name: row.name, description: row.alsoCalled ?? null }),
 })
 /**
- * Those that are asked together: riding clothing, then protectors, boots and what else protects by its words, then the rest. One answer fits each
- * window, and no protector stands ticked among mugs and stickers.
+ * Those that are asked together: riding clothing, then protectors, boots and what else protects by its words, then what nobody can tell from its
+ * name, and last what is surely harmless. One answer fits each window, and only the harmless ones stand ticked for a "no".
  */
 export const askedFirst = (products: readonly AskedProduct[]): AskedProduct[] =>
   PROTECTION_GROUPS.map((group) => products.filter((product) => product.group === group)).find((together) => together.length > 0) ?? []

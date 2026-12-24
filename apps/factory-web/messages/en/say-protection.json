@@ -2,6 +2,7 @@
   "ask": "Does it protect the rider?",
   "hint": "Riding jackets, trousers, suits, gloves, boots and protectors protect. A T-shirt or a cap does not.",
   "hintNamed": "Protectors, boots, helmets and airbags protect. A spare part or a bag does not.",
+  "hintUnsure": "We do not know these words. Does it lie between the body and the road? Then it protects.",
   "yes": "Yes, it protects",
   "no": "No",
   "busy": "One moment",
@@ -36,6 +37,7 @@
     "title_other": "Do these {count} products protect the rider?",
     "lead": "One answer for all that are ticked. Take the tick away where the answer is another one.",
     "leadNamed": "Tick what gets the same answer, or tick all.",
+    "leadUnsure": "Look at these one by one, and tick what gets the same answer.",
     "tickAll": "Tick all",
     "yes_one": "It protects",
     "yes_other": "These {count} protect",
@@ -43,6 +45,7 @@
     "no_other": "These {count} do not protect",
     "tickFirst": "Tick a product first",
     "began": "ordered or made before",
+    "unknown": "we do not know this word",
     "declare_one": "{count} of them usually protects, or was ordered, made or sold before. Only a person who keeps the declarations of conformity can say that it does not protect, with a reason.",
     "declare_other": "{count} of them usually protect, or were ordered, made or sold before. Only a person who keeps the declarations of conformity can say that they do not protect, with a reason.",
     "declareIt": "It usually protects, or it was ordered, made or sold before. Only a person who keeps the declarations of conformity can say that it does not protect, with a reason."
