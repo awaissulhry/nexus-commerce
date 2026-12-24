@@ -16,7 +16,7 @@
   .fw-pinstep-say { grid-area: say; align-items: flex-start; text-align: start; }
   .fw-pinstep-more { grid-area: more; align-items: flex-start; text-align: start; }
   .fw-pinstep-pad { grid-area: pad; }
-  .fw-pinstep .fw-floor-center-text { text-align: start; }
+  .fw-pinstep .fw-floor-center-text { text-align: start; justify-content: flex-start; }
 }
 
 @media not all and (orientation: landscape) and (min-width: 900px) {
