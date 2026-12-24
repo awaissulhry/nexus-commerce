@@ -10,7 +10,7 @@
  *   windows  each one is its own part of the program and comes when it is opened
  */
 import dynamic from 'next/dynamic'
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bookmark, Clock, Columns3, Download, Info, Link2, Plus, RefreshCw, Rows3, Star, Workflow } from 'lucide-react'
 import type { AdsManagerCampaignLine, AdsManagerGroupLine, AdsManagerKeywordLine, AdsManagerLevel, AdsManagerPortfolioLine, AdsManagerProductLine, AdsManagerSearchLine } from '@nexus/shared/ads-manager'
 import { isAdsTestMode } from '@nexus/shared/ads-places'
@@ -32,7 +32,7 @@ import { LEVELS, levelWords } from './levels'
 import { ManagerList } from './ManagerList'
 import { RowMenu, type MenuAt } from './RowMenu'
 import { MoneyMap } from './MoneyMap'
-import { ageWords, type MetricKey, metricsFromOld, metricsOf, tilesOf, twoLines } from './overview'
+import { ageWords, type MetricKey, metricsFromOld, metricsOf, tilesOf, twoLines, type Tile } from './overview'
 import { Go, NotRead, Reading } from './parts'
 import { getJson, linesPath, useChoices, useCompare, useLines, usePlacesIn, useSteadyQuery, useSummary, useTabs } from './read'
 import { isLine, lineRow, productRows, totalRows, type Opened, type Row } from './rows'
@@ -117,6 +117,11 @@ export function AdManager() {
   // ── the numbers above ──
   const tiles = useMemo(() => (summary.data ? tilesOf(summary.data) : null), [summary.data])
   const onGraph = useMemo(() => (summary.data ? twoLines(metricsOf(summary.data), graphLines).map((m) => m.key) : []), [summary.data, graphLines])
+
+  // These four stay the same function, so that the tiles, the money table and the graph are not drawn again by a filter.
+  const pickLines = useCallback((l: MetricKey[]) => { setGraphLines(l); keepIn(LINES_KEY, l) }, [])
+  const hideGraph = useCallback(() => set({ graph: false }), [set])
+  const pressTile = useCallback((key: MetricKey) => { pickLines(onGraph.includes(key) ? onGraph : [key, onGraph[0]!]); set({ graph: true }) }, [onGraph, pickLines, set])
 
   // ── the lines ──
   const answer = lines.data
@@ -351,13 +356,9 @@ export function AdManager() {
     </div>
     {testMode && <Banner tone="warning" title="Test mode: nothing on this page goes to the shops" action={<Button size="sm" onClick={() => router.push('/settings/advertising')}>Change it in Ads settings</Button>}>You can try every button. Changes stay in Nexus.</Banner>}
     {summary.error && !summary.data ? <NotRead what="The numbers" why={summary.error} again={() => summary.again()} />
-      : tiles ? <MetricStrip minTileWidth={170} metrics={tiles.map((t) => ({
-          label: t.label, value: t.value, accent: t.accent, hint: t.hint, active: view.graph && onGraph.includes(t.key), ...(t.values.length ? { trend: { values: t.values, label: `${t.label}, each day` } } : {}),
-          ...(t.change ? { delta: { value: <Tooltip label={summary.data!.comparison ? `Against the ${summary.data!.comparison.days} days before` : 'Against the days before'} portal><span className={`am-chg${t.change.good == null ? '' : t.change.good ? ' good' : ' bad'}`}>{t.change.by >= 0 ? '↗' : '↘'}{changeWords(t.change.by, t.change.unit)}</span></Tooltip>, tone: 'neutral' as const } } : {}),
-          ...(t.graph ? { title: 'Press to see it in the graph', onClick: () => { const next = onGraph.includes(t.key) ? onGraph : [t.key, onGraph[0]!]; setGraphLines(next); keepIn(LINES_KEY, next); set({ graph: true }) } } : {}),
-        }))} />
+      : tiles ? <Tiles tiles={tiles} days={summary.data!.comparison?.days ?? null} on={view.graph ? onGraph : NONE} onPress={pressTile} />
         : <div className="am-tiles" role="status" aria-label="Reading the numbers">{Array.from({ length: 5 }, (_, i) => <span key={i}><Skeleton width="60%" /><Skeleton width="45%" height={22} /><Skeleton width="80%" /><Skeleton width="100%" height={30} /></span>)}</div>}
-    {view.graph && summary.data ? <ManagerGraph summary={summary.data} lines={graphLines} onLines={(l) => { setGraphLines(l); keepIn(LINES_KEY, l) }} onHide={() => set({ graph: false })} /> : <MoneyMap places={places} summary={summary.data} error={where.list.error ?? own.error} />}
+    {view.graph && summary.data ? <ManagerGraph summary={summary.data} lines={graphLines} onLines={pickLines} onHide={hideGraph} /> : <MoneyMap places={places} summary={summary.data} error={where.list.error ?? own.error} />}
     {onlyEbay && level === 'campaigns' && <p className="am-help"><Clock size={14} aria-hidden /><span>eBay gives no numbers by hour, by place or by portfolio, and no number of today: a budget shows what was used yesterday. Fees can still move for 72 hours.</span></p>}
     {level === 'campaigns' && view.set === 'new' && <p className="am-help"><Info size={14} aria-hidden /><span>Amazon counts new buyers only for Sponsored Brands and Display: people who did not buy from you in the last 12 months.</span></p>}
     {level === 'portfolios' ? <div className="am-docked" data-open={dock || undefined}><div className="main">{list}</div><RuleDock open={dock} onOpen={setDock} onPlace={(rule) => open({ kind: 'where', rule })} /></div> : list}
@@ -371,6 +372,17 @@ export function AdManager() {
   </>
   return page(shown)
 }
+
+const NONE: MetricKey[] = []
+const Tiles = memo(function Tiles({ tiles, days, on, onPress }: { tiles: readonly Tile[]; days: number | null; on: readonly MetricKey[]; onPress: (key: MetricKey) => void }) {
+  return (
+    <MetricStrip minTileWidth={170} metrics={tiles.map((t) => ({
+      label: t.label, value: t.value, accent: t.accent, hint: t.hint, active: on.includes(t.key), ...(t.values.length ? { trend: { values: t.values, label: `${t.label}, each day` } } : {}),
+      ...(t.change ? { delta: { value: <Tooltip label={days ? `Against the ${days} days before` : 'Against the days before'} portal><span className={`am-chg${t.change.good == null ? '' : t.change.good ? ' good' : ' bad'}`}>{t.change.by >= 0 ? '↗' : '↘'}{changeWords(t.change.by, t.change.unit)}</span></Tooltip>, tone: 'neutral' as const } } : {}),
+      ...(t.graph ? { title: 'Press to see it in the graph', onClick: () => onPress(t.key) } : {}),
+    }))} />
+  )
+})
 
 /** Why a list is empty although nothing is filtered: said by the server, never guessed. */
 function emptyWhy(a: NonNullable<ReturnType<typeof useLines>['data']>, noun: string): string {

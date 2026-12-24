@@ -5,7 +5,7 @@
  * the page looks only there; press it again and it looks everywhere. Beside it the days, together or side by side.
  */
 import dynamic from 'next/dynamic'
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { ChevronDown, ChevronUp, Info } from 'lucide-react'
 import type { AdsPlacesAnswer, AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { Button, SegmentedControl, Skeleton, Tooltip } from '@/design-system/primitives'
@@ -21,7 +21,7 @@ const SPLITS: Array<{ value: WhereSplit; label: string }> = [{ value: 'none', la
 const NEAR = 6
 const KEY = 'nexus.ads.manager.map'
 
-export function MoneyMap({ places, summary, error }: { places: AdsPlacesAnswer | null; summary: AdsPlacesSummary | null; error: string | null }) {
+export const MoneyMap = memo(function MoneyMap({ places, summary, error }: { places: AdsPlacesAnswer | null; summary: AdsPlacesSummary | null; error: string | null }) {
   const where = useWhere()
   const [metric, setMetric] = useState<MoneyMetric>('spend')
   const [open, setOpen] = useState(true)
@@ -73,4 +73,4 @@ export function MoneyMap({ places, summary, error }: { places: AdsPlacesAnswer |
       </Card>
     </div>
   )
-}
+})

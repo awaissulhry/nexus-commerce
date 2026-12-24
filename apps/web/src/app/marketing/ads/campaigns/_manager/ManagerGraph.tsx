@@ -4,7 +4,7 @@
  * The graph of the Ad Manager: two lines, six in one picture, or six small ones, with a flag on every day something was
  * changed. A press on a tile opens it with that number. It reads nothing for the numbers: the days come with the tiles.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, Flag, X, Zap } from 'lucide-react'
 import type { AdsPlacesSummary } from '@nexus/shared/ads-places'
 import { HoverCard, Listbox, PerformanceGraph, Sparkline, ToolbarButton } from '@/design-system/components'
@@ -73,7 +73,7 @@ function Marked({ marks, days, height, children }: { marks: Mark[]; days: number
   )
 }
 
-export function ManagerGraph({ summary, lines, onLines, onHide }: { summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
+export const ManagerGraph = memo(function ManagerGraph({ summary, lines, onLines, onHide }: { summary: AdsPlacesSummary; lines: MetricKey[]; onLines: (l: MetricKey[]) => void; onHide: () => void }) {
   const [state, setState] = useState<Required<Omit<Kept, 'six'>> & { six: MetricKey[] | null }>({ mode: 'two', height: 210, middle: false, marks: true, moves: false, six: null })
   useEffect(() => { const k = kept(); setState((s) => ({ ...s, ...k, six: k.six ?? s.six })) }, [])
   const set = (next: Partial<typeof state>) => setState((s) => { const all = { ...s, ...next }; try { window.localStorage.setItem(KEY, JSON.stringify(all)) } catch { /* for this visit */ } return all })
@@ -124,4 +124,4 @@ export function ManagerGraph({ summary, lines, onLines, onHide }: { summary: Ads
       )}
     </section>
   )
-}
+})
