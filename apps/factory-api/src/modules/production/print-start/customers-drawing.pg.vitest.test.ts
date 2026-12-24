@@ -247,7 +247,7 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
     expect(before.drawingPages, 'Choose the pages…').toBe(true)
     // The product whose design it is would print page 1 of it, whichever its page is: asked too, never in silence.
     expect(asksOf(before)).toEqual(design === undefined ? ['DRAWING_NOT_PRINTED'] : ['DRAWING_NOT_PRINTED', 'PAGE_BEFORE'])
-    if (design !== undefined) expect(JSON.stringify(before)).toContain('The design has several pages, and nobody said which one prints: line ')
+    if (design !== undefined) expect(JSON.stringify(before)).toContain('The design has several pages, or they could not be counted, and nobody said which one prints: line ')
     expect(await onPaper(order, lines)).toEqual([0, 1].map((index) => (index === design ? 210 : null)))
     const read = await pagesOf(order)
     // One drawing, for every product, also where it is the design of one of them.

@@ -1045,7 +1045,7 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     const bytes = await pdfOf([300, 500])
     const drawing = await yesTo(order, companyId, bytes)
     const asked = await ok('sales', 'GET', url)
-    expect(asked.files).toEqual([{ fileId: drawing, name: 'suit-and-jacket.pdf', contentType: 'application/pdf', locked: false }])
+    expect(asked.files).toEqual([{ fileId: drawing, name: 'suit-and-jacket.pdf', contentType: 'application/pdf', locked: false, only: null, cameFor: [] }])
     const [first, second] = asked.lines as Json[]
     expect((asked.lines as Json[]).map((line) => [line.own, line.page])).toEqual([[false, null], [false, null]])
     expect(first!.name).toBeTruthy()

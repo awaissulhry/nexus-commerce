@@ -265,9 +265,11 @@ function offeredOf(facts: DesignFacts, stands: DesignStands, shows: ReadonlyMap<
     else if (there.only !== null && !there.only.includes(lineId)) there.only.push(lineId)
   }
   for (const { id } of facts.lines) {
-    for (const fileId of stands.ofLine.get(id)!) offer(id, files.get(fileId)!)
     const line = stands.lines.get(id)!
     const shown = shows.get(id)
+    // It prints a design of its own, and nothing is to be said about it.
+    if (shown?.page === null && line.state === 'FRESH') continue
+    for (const fileId of stands.ofLine.get(id)!) offer(id, files.get(fileId)!)
     // Of a design whose page was chosen, another one can be chosen: the way back.
     const own = !shown ? undefined : line.which ? (line.than === 'WHICH' || mayStay(line) ? shown.fileId : undefined) : isOfOwnDesign(facts, id, shown.page) && (line.state === 'FRESH' || mayStay(line)) ? shown.page!.from : undefined
     if (own !== undefined && files.has(own)) offer(id, files.get(own)!)

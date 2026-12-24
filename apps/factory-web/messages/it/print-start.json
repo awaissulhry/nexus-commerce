@@ -27,14 +27,14 @@
       "NONE": "Nessuna pagina",
       "OWN_BEFORE": "Il suo disegno, di prima dell’ultimo cambiamento",
       "KEPT": "Tenuta, da un altro disegno",
-      "WHICH": "Il suo disegno ha più pagine: quale si stampa?"
+      "WHICH": "Il suo disegno: quale pagina si stampa?"
     },
     "line": "Riga {line} · {name}",
     "keepOwn": "Ce l’ha adesso: il suo file, di prima dell’ultimo cambiamento.",
     "keepDesign": "Tenere questo disegno",
     "shutWhy": "Da qui non si stampa neanche tutto: chiede una password, è protetto contro la stampa o è danneggiato. Chiedetene uno senza protezione e mettetelo di nuovo.",
-    "which": "Il suo disegno ha più pagine. Premete quella che si stampa.",
-    "ownWhich": "{name}: il suo disegno ha più pagine, e adesso qui non se ne può scegliere nessuna."
+    "which": "Ha un disegno suo. Premete la pagina che si stampa.",
+    "ownWhich": "{name}: nessuno ha detto quale pagina del suo disegno si stampa, e adesso qui non se ne può scegliere nessuna."
   },
   "start": {
     "title": "Stampa e avvia il lavoro",

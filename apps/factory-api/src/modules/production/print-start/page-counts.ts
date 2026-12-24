@@ -8,42 +8,45 @@ import { goodsLinesOf } from './store'
 /**
  * How many pages the designs of an order have, for the one rule of the print (factory-domain production/print-start/fresh): of a design of several pages one prints,
  * and a person says which. It stands only in the file itself, so every door of the print looks BEFORE its command (the store is never read inside one). The same
- * bytes have the same pages: a file is looked at once in a process.
+ * file has the same pages: it is looked at once in a process.
  */
-const KNOWN = new Map<string, { readonly pages: number | null; readonly until: number }>()
+const KNOWN = new Map<string, number | null>()
 const KEPT = 5_000
-/** A file that the store does not give now is looked at again after this. It counts as one page: its print, which reads the same file, does not go either. */
-const AGAIN_MS = 60_000
 
-/** null: it is no PDF that anybody can open. A locked one still says how many pages it has. */
-const countOf = async (bytes: Uint8Array): Promise<number | null> =>
-  PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true }).then(
-    (pdf) => pdf.getPageCount(),
-    () => null,
-  )
+/**
+ * null: it opens for somebody, and nobody can count its pages here: a lock over the list of its pages, or a list that is not whole. A locked one with an open list
+ * says how many it has. A file that does not open at all is one page: there is no other to choose, and it is not drawn on the paper either. Never an error: one such
+ * file would shut every door of the print.
+ */
+export async function countOf(bytes: Uint8Array): Promise<number | null> {
+  let opened = Buffer.from(bytes).includes('/Encrypt')
+  try {
+    const pdf = await PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true })
+    // Without one thing in it, it is a PDF by its first word only.
+    opened ||= pdf.context.enumerateIndirectObjects().length > 0
+    return pdf.getPageCount()
+  } catch {
+    return opened ? null : 1
+  }
+}
 
-const known = (fileId: string) => {
-  const one = KNOWN.get(fileId)
-  return one && one.until > Date.now() ? one : undefined
-}
-/** Whether this design has several pages. One that nobody looked at yet, for it came while the door opened, is asked about: never one of its pages in silence. */
-export const hasSeveral = (file: { readonly id: string; readonly contentType: string }): boolean => {
-  if (file.contentType !== 'application/pdf') return false
-  const one = known(file.id)
-  return one === undefined || (one.pages ?? 1) > 1
-}
+/** Whether a person must say which page of this design prints: it has several, or nobody could count them (yet). Never one of its pages in silence. */
+export const hasSeveral = (file: { readonly id: string; readonly contentType: string }): boolean => file.contentType === 'application/pdf' && KNOWN.get(file.id) !== 1
 
 /** Looks at the designs of these orders that nobody looked at yet. Outside a command. */
 export async function lookAtDesigns(caller: CommandCaller, orderIds: readonly string[]): Promise<void> {
   const files = await caller.withClient(async (db: Reader) => {
     const ids = new Set<string>()
-    for (const orderId of new Set(orderIds)) for (const design of (await lineDesigns(db, await goodsLinesOf(db, orderId))).values()) if (design.contentType === 'application/pdf' && !known(design.fileId)) ids.add(design.fileId)
+    for (const orderId of new Set(orderIds)) for (const design of (await lineDesigns(db, await goodsLinesOf(db, orderId))).values()) if (design.contentType === 'application/pdf' && !KNOWN.has(design.fileId)) ids.add(design.fileId)
     return ids.size === 0 ? [] : db.storedFile.findMany({ where: { id: { in: [...ids] } }, select: { id: true, storeAccountId: true, storageKey: true, sizeBytes: true } })
   })
   for (const file of files) {
-    const bytes = await processFiles().storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes).catch(() => null)
+    // The store does not answer now: nothing is kept, so this door asks and the next one looks again.
+    const bytes = await processFiles().storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes).catch(() => undefined)
+    if (bytes === undefined) continue
     if (KNOWN.size >= KEPT) KNOWN.delete(KNOWN.keys().next().value!)
-    KNOWN.set(file.id, bytes ? { pages: await countOf(bytes), until: Number.POSITIVE_INFINITY } : { pages: null, until: Date.now() + AGAIN_MS })
+    // The file is gone from the store: nothing of it prints, so there is nothing to choose.
+    KNOWN.set(file.id, bytes === null ? 1 : await countOf(bytes))
   }
 }
 

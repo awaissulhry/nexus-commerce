@@ -40,7 +40,7 @@ export const keepsOf = (line: Line): Line['has'] => (line.has && (line.has.befor
 /** What stands in the window when it opens (factory-domain filledPages), and whether it was filled in now: then a person looks before they save. */
 export function openingOf(read: DrawingPages, counts: Counts): { readonly choice: PageChoice; readonly filled: boolean } {
   const fileOf = new Map(read.files.map((file) => [file.fileId, file]))
-  const filled = filledPages(counts.map((count) => ({ ...count, only: fileOf.get(count.fileId)?.only ?? undefined, cameFor: fileOf.get(count.fileId)?.cameFor })), read.lines.map((line) => ({ id: line.salesOrderLineId, page: line.page, own: line.own })))
+  const filled = filledPages(counts.map((count) => ({ ...count, only: fileOf.get(count.fileId)?.only ?? undefined, cameFor: fileOf.get(count.fileId)?.cameFor })), read.lines.map((line) => ({ id: line.salesOrderLineId, page: line.page, own: line.own || line.which })))
   const kept = read.lines.flatMap((line) => (keepsOf(line) && !line.has!.before ? [[line.salesOrderLineId, 'KEEP' as const] as const] : []))
   const choice = { ...Object.fromEntries(filled), ...Object.fromEntries(kept) }
   return { choice, filled: read.lines.some((line) => filled.has(line.salesOrderLineId) && choice[line.salesOrderLineId] !== 'KEEP' && !samePage(filled.get(line.salesOrderLineId), line.page)) }

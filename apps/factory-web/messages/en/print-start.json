@@ -27,14 +27,14 @@
       "NONE": "No page",
       "OWN_BEFORE": "Its own design, from before the last change",
       "KEPT": "Kept, from another drawing",
-      "WHICH": "Its own design has several pages: which one prints?"
+      "WHICH": "Its own design: which page prints?"
     },
     "line": "Line {line} · {name}",
     "keepOwn": "It has it now: its own file, from before the last change.",
     "keepDesign": "Keep this design",
     "shutWhy": "It does not print from here either: it asks for a password, is locked against printing, or is damaged. Ask for one without a lock and put it in again.",
-    "which": "Its own design has several pages. Press the one that prints.",
-    "ownWhich": "{name}: its own design has several pages, and none can be chosen here now."
+    "which": "It has a design of its own. Press the page of it that prints.",
+    "ownWhich": "{name}: nobody said which page of its own design prints, and none can be chosen here now."
   },
   "start": {
     "title": "Print and start the work",
