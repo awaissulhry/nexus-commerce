@@ -9,8 +9,8 @@ import { topWindow } from './calls-over'
  *   ask    a window in which something was typed or picked, or that came filled in: the ground and Escape ask first (./LeaveAsk.tsx). Its × and
  *          its own buttons say what is meant
  *
- * And when a card moved what stands in the window all the same (./keep-place.ts), a press in that moment takes nothing; but the red button for a person
- * who is hurt and the number to call always do.
+ * And when a card moved what stands in the window all the same (./keep-place.ts), a press in that moment takes nothing. That is for the
+ * buttons that write work: what helps a person who is hurt (TO_HELP) goes at every moment.
  *
  * One listener for the whole floor (LeaveAsk, in FloorApp), before the window's own.
  */
@@ -21,6 +21,8 @@ const FIELDS = 'textarea, input:not([type="checkbox"], [type="radio"], [type="bu
 const PICKED = '[aria-pressed="true"], [role="radio"][aria-checked="true"], [role="checkbox"][aria-checked="true"], input:checked'
 const CARD = '.fw-calls-over, .fw-calls-page'
 const CLOSE = '.nds-modal-x'
+/** Never held in a window: the number to call, Help, and every red button for a person who is hurt (`data-to-help`: those of a card, that rest after another act at their own place). */
+export const TO_HELP = `${FREE}, [data-to-help]`
 /** A list that is open over the window: Escape is for it. */
 const LISTS = '[role="listbox"], [role="menu"]'
 
@@ -87,7 +89,7 @@ export function guardGround(ask: (close: () => void) => void, target: Window = w
       target.setTimeout(() => cross?.removeAttribute(SHOWN), SHOWN_MS)
       return
     }
-    if (Date.now() < insideUntil && windowOf(element) && !element.closest(FREE) && (event as MouseEvent).detail > 0) return stop(event)
+    if (Date.now() < insideUntil && windowOf(element) && !element.closest(TO_HELP) && (event as MouseEvent).detail > 0) return stop(event)
     if (element.closest(PICKS)) onWork(event)
   }
   const onKey = (event: KeyboardEvent) => {

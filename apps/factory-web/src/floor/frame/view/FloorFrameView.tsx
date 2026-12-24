@@ -278,7 +278,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
     frame.pad && frame.deviceHurt ? (
       <>
         <DeviceHurtSaid hurt={frame.deviceHurt.hurt} onOpen={() => send({ type: 'help', open: true })} />
-        <FloorButton size="sm" variant="danger" icon={<ShieldAlert />} aria-haspopup="dialog" aria-expanded={Boolean(frame.helpOpen)} onClick={() => send({ type: 'help', open: true })}>
+        <FloorButton size="sm" variant="danger" data-help="true" icon={<ShieldAlert />} aria-haspopup="dialog" aria-expanded={Boolean(frame.helpOpen)} onClick={() => send({ type: 'help', open: true })}>
           {t('frame.help')}
         </FloorButton>
       </>
