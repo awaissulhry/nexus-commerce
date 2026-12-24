@@ -97,7 +97,7 @@ export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
       const people = rights === null ? [...(invited ?? [])] : [...new Set([...(invited ?? []), ...(await context.people())])]
       const unread = (await openNotices(tx, record, thread.id)).filter((notice) => !notice.read)
       const told = new Set([...follows, ...unread].map((row) => row.userId).concat(message.mentionedUserIds))
-      const answers = (actor: Parameters<typeof can>[0]) => rights !== null && holds(actor, HOME_VIEW) && [...rights, THREADS_POST].every((right) => can(actor, right, scope))
+      const answers = (actor: Parameters<typeof can>[0]) => rights !== null && holds(actor, HOME_VIEW) && can(actor, THREADS_POST, scope) && rights.every((right) => can(actor, right, scope))
       const anchor = await conversationAnchor(tx, thread, payload.messageId)
       const drafts: Draft[] = []
       for (const userId of people) {
