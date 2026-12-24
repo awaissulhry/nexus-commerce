@@ -268,7 +268,11 @@ async function openShipment(desk: Desk, orderId: string, number: string, section
   }
   await page.waitForURL(/\/warehouse\/shipments\/[^/?]+/, { timeout: 60_000 })
   // The shipment is ONE page now; its parts (lines and boxes, courier and tracking …) are rows of its ⋯.
-  if (section) await chooseFromMenu(page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), page.getByRole('menuitem', { name: SPAGE(`parts.${section}`), exact: true }))
+  if (section) {
+    const part = page.locator(`[data-tab-id="${section}"][aria-current="page"]`) // the part's own page: its tab is the open one
+    await chooseFromMenu(page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), page.getByRole('menuitem', { name: SPAGE(`parts.${section}`), exact: true }), part)
+    await seen(part, 60_000)
+  }
   await seen(section === 'carrier' ? page.getByRole('heading', { name: DEPTH('transport.title'), exact: true }) : page.getByRole('button', { name: SHIP('record.more'), exact: true }).first(), 60_000)
 }
 /** owb-ss-f4: an act of the shipment page's ⋯ (Split…, Move garments to…, Merge into…, travels without a DDT…), its window in place. */
