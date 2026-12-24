@@ -601,7 +601,7 @@
           "MARGIN_FLOOR": "margine sotto il minimo",
           "DISCOUNT_LIMIT": "sconto oltre il limite",
           "AMOUNT_LIMIT": "importo oltre il limite",
-          "SPECIAL_ITEM": "un articolo speciale"
+          "SPECIAL_ITEM": "una riga senza prezzo"
         },
         "duties": {
           "RISK_ASSESSMENT": "il rischio da decidere",

@@ -408,7 +408,7 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
         </div>
       </RecordFrame>
 
-      <QuoteDialogs quote={quote} model={model} actions={actions} />
+      <QuoteDialogs quote={quote} model={model} actions={actions} linesHref={tabHref('lines')} />
       {depth?.overlay}
       {model.duplicate && <DuplicateDialog model={model.duplicate} canManage={model.can.manage} actions={actions} />}
       {model.send && <DocumentSendView open model={model.send} actions={sendActions} parts={sendParts} />}

@@ -124,7 +124,7 @@
     "MARGIN_FLOOR": "The margin is under the floor.",
     "DISCOUNT_LIMIT": "A discount is over the {limit} limit.",
     "AMOUNT_LIMIT": "The amount is over the limit.",
-    "SPECIAL_ITEM": "It holds a special item."
+    "SPECIAL_ITEM": "A line has no price."
   },
   "rejectDialog": {
     "title": "Reject — tell {who} why",

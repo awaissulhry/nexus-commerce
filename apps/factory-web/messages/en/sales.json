@@ -20,13 +20,13 @@
     "MARGIN_FLOOR": "margin under the floor",
     "DISCOUNT_LIMIT": "discount over the limit",
     "AMOUNT_LIMIT": "amount over the limit",
-    "SPECIAL_ITEM": "special item"
+    "SPECIAL_ITEM": "a line without a price"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margin against the floor",
     "DISCOUNT_LIMIT": "Discount against the limit",
     "AMOUNT_LIMIT": "Amount against the limit",
-    "SPECIAL_ITEM": "Special items"
+    "SPECIAL_ITEM": "Lines without a price"
   },
   "severity": {
     "BLOCKS": "Stops",
@@ -668,8 +668,20 @@
       "bodyPlain": "An approver (Finance or the Owner) decides; the lines are frozen until then.",
       "note": "Note to the approver",
       "noteHint": "Why this price makes sense (optional).",
-      "noteSpecial": "Why a line is priced 0 — a free piece or a replacement (needed: the approver reads it).",
       "go": "Send request"
+    },
+    "zero": {
+      "title_one": "Line {lines} has no price",
+      "title_other": "Lines {lines} have no price",
+      "type": "Type the price on the line first. Is it free (a gift, a replacement)? Then write why, below.",
+      "other": "Somebody who sees prices types it: ask them first. Is it free (a gift, a replacement)? Then write why, below.",
+      "press": "Type the price",
+      "why": "Why is it free?",
+      "whyHint": "The approver reads it. The customer pays nothing for it.",
+      "held": "Type the price first, or write why it is free.",
+      "heldOther": "Let the price be typed first, or write why it is free.",
+      "approve": "The customer pays nothing for it. Approve it only if it is free.",
+      "approveWhy": "The customer pays nothing for it. Approve it only if it is free. The note says: “{note}”"
     },
     "withdraw": {
       "title": "Withdraw the approval request?",

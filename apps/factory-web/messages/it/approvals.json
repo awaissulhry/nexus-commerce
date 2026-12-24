@@ -124,7 +124,7 @@
     "MARGIN_FLOOR": "Il margine è sotto la soglia.",
     "DISCOUNT_LIMIT": "Uno sconto supera il limite del {limit}.",
     "AMOUNT_LIMIT": "L'importo supera il limite.",
-    "SPECIAL_ITEM": "Contiene un articolo speciale."
+    "SPECIAL_ITEM": "Una riga non ha un prezzo."
   },
   "rejectDialog": {
     "title": "Rifiuta — spiega a {who} perché",
