@@ -7729,10 +7729,15 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
   // saving would MOVE a campaign out of another schedule (one campaign → one schedule row).
   fastify.get('/advertising/rank-schedule-groups/memberships', async (_request, reply) => {
     reply.header('Cache-Control', 'private, max-age=5')
-    const rows = await prisma.adSchedule.findMany({ where: { groupId: { not: null } }, select: { campaignId: true, group: { select: { id: true, name: true } } } })
+    const rows = await prisma.adSchedule.findMany({ select: { campaignId: true, targetOverrides: true, group: { select: { id: true, name: true } } } })
     const map: Record<string, { groupId: string; groupName: string }> = {}
-    for (const r of rows) { if (r.group) map[r.campaignId] = { groupId: r.group.id, groupName: r.group.name } }
-    return { items: map, count: Object.keys(map).length }
+    // `own`: level values of a campaign's own, which it takes along into another plan. Only the campaigns that have some.
+    const own: Record<string, unknown> = {}
+    for (const r of rows) {
+      if (r.group) map[r.campaignId] = { groupId: r.group.id, groupName: r.group.name }
+      if (r.targetOverrides && Object.keys(r.targetOverrides).length) own[r.campaignId] = r.targetOverrides
+    }
+    return { items: map, count: Object.keys(map).length, own }
   })
   /**
    * 2c (review G.11) — about how many changes a day each hourly bid plan sends to Amazon, from its painted hour table
@@ -7933,8 +7938,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const { id } = request.params as { id: string }
     const group = await prisma.rankScheduleGroup.findUnique({ where: { id } })
     if (!group) { reply.status(404); return { error: 'not found' } }
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { id: true, campaignId: true, name: true, enabled: true } })
-    return { ...group, members, campaignIds: members.map((m) => m.campaignId) }
+    const rows = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { id: true, campaignId: true, name: true, enabled: true, targetOverrides: true } })
+    const members = rows.map(({ targetOverrides: _own, ...m }) => m)
+    // `values`: the level values as the campaigns' rows hold them, which is what the engine reads (hourly-plans/values.ts).
+    return { ...group, members, campaignIds: members.map((m) => m.campaignId), values: keptValues(group.targetOverrides as never, rows) }
   })
   /**
    * E3 — blast radius: what arming this schedule would actually touch.

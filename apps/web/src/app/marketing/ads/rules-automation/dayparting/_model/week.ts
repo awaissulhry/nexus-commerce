@@ -1,0 +1,157 @@
+/**
+ * The week of an hourly plan: 7 days × 24 hours, each hour a level's key or '' ("all other hours"). Pure.
+ *
+ *   stored    `windows: [{ days, startHour, endHour, targetKey }]`, days as the server counts them (0 = Sunday), the end
+ *             hour not included.
+ *   reading   as the engine reads it (apps/api rank-controller.ts `resolveActiveWindow`): the FIRST row that covers an
+ *             hour and names a level holds it, and a row without days means every day. The page that stood here before let the last row win,
+ *             so a plan with two rows on one hour showed another level than the one that ran.
+ *   writing   one row for each run of equal hours, days with the same day together, never two rows on one hour. A week
+ *             nobody changed is written back as it is stored, byte for byte (`windowsToSave`).
+ *
+ * On the page a week begins on Monday: index 0 = Monday … 6 = Sunday.
+ */
+export type Week = string[][]
+export interface PlanWindow { days?: number[]; startHour?: number; endHour?: number; targetKey?: string; [more: string]: unknown }
+
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
+export const DAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const
+export const HOURS = Array.from({ length: 24 }, (_, h) => h)
+/** Page day → the server's day (0 = Sunday), and back. */
+export const dowOf = (day: number) => (day + 1) % 7
+export const dayOf = (dow: number) => (dow + 6) % 7
+export const hh = (h: number) => `${String(h).padStart(2, '0')}:00`
+const two = (h: number) => String(h).padStart(2, '0')
+
+export const emptyWeek = (key = ''): Week => DAYS.map(() => HOURS.map(() => key))
+export const sameWeek = (a: Week, b: Week) => a.every((r, d) => r.every((k, h) => k === b[d]![h]))
+const rowsOf = (windows: unknown): PlanWindow[] => (Array.isArray(windows) ? windows.filter((w): w is PlanWindow => w != null && typeof w === 'object') : [])
+/** A window that names a level: the only kind the plan engine reads. */
+const names = (w: PlanWindow) => typeof w.targetKey === 'string' && w.targetKey !== ''
+const covers = (w: PlanWindow, dow: number, h: number) => (!w.days?.length || w.days.includes(dow)) && h >= (w.startHour ?? 0) && h < (w.endHour ?? 24)
+
+export function weekOf(windows: unknown): Week {
+  const rows = rowsOf(windows).filter(names)
+  return DAYS.map((_, d) => HOURS.map((h) => rows.find((w) => covers(w, dowOf(d), h))?.targetKey ?? ''))
+}
+
+/** Hours that two rows want differently: the upper one holds them, the lower one is never used. */
+export function hiddenHours(windows: unknown): number {
+  const rows = rowsOf(windows).filter(names)
+  let n = 0
+  for (let d = 0; d < 7; d++) for (const h of HOURS) {
+    const on = rows.filter((w) => covers(w, dowOf(d), h))
+    if (on.some((w) => w.targetKey !== on[0]!.targetKey)) n++
+  }
+  return n
+}
+
+export function windowsOf(week: Week): PlanWindow[] {
+  const groups = new Map<string, number[]>()
+  for (let dow = 0; dow < 7; dow++) {
+    const row = week[dayOf(dow)]!.join('\u0000')
+    groups.set(row, [...(groups.get(row) ?? []), dow])
+  }
+  const out: PlanWindow[] = []
+  for (const days of groups.values()) {
+    const row = week[dayOf(days[0]!)]!
+    for (let h = 0; h < 24;) {
+      let end = h
+      while (end < 24 && row[end] === row[h]) end++
+      if (row[h]) out.push({ days: [...days], startHour: h, endHour: end, targetKey: row[h] })
+      h = end
+    }
+  }
+  return out.sort((a, b) => a.days![0]! - b.days![0]! || a.startHour! - b.startHour!)
+}
+
+/** What a save sends: the stored rows themselves while the week is the same, else the week's rows (and rows that name no level, untouched). */
+export function windowsToSave(stored: unknown, week: Week): unknown[] {
+  const kept = Array.isArray(stored) ? stored : []
+  if (sameWeek(weekOf(kept), week)) return kept
+  return [...windowsOf(week), ...kept.filter((w) => w == null || typeof w !== 'object' || !names(w as PlanWindow))]
+}
+
+export const at = (week: Week, rest: string, day: number, hour: number) => week[(day + 7) % 7]![hour] || rest
+export const hoursOf = (week: Week, key: string) => week.reduce((n, r) => n + r.filter((k) => k === key).length, 0)
+export const isPainted = (week: Week) => week.some((r) => r.some(Boolean))
+export const paint = (week: Week, key: string, on: (d: number, h: number) => boolean): Week => week.map((r, d) => r.map((k, h) => (on(d, h) ? key : k)))
+export const copyDay = (week: Week, from: number, to: readonly number[]): Week => week.map((r, d) => (to.includes(d) ? [...week[from]!] : r))
+
+// ── the week as a list ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** One row of the list: page days, from, to (not included, 24 = midnight), level. */
+export interface ListRow { days: number[]; from: number; to: number; key: string }
+
+export function rowsOfWeek(week: Week): ListRow[] {
+  return windowsOf(week).map((w) => ({ days: w.days!.map(dayOf).sort((a, b) => a - b), from: w.startHour!, to: w.endHour!, key: w.targetKey! }))
+    .sort((a, b) => a.days[0]! - b.days[0]! || a.from - b.from)
+}
+/** The rows as a week: of two rows on one hour the lower one wins, so the save has only one answer for each hour. */
+export function weekOfRows(rows: readonly ListRow[]): Week {
+  let week = emptyWeek()
+  for (const r of rows) if (r.key && r.to > r.from) week = paint(week, r.key, (d, h) => r.days.includes(d) && h >= r.from && h < r.to)
+  return week
+}
+
+// ── in words ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export function dayWords(days: readonly number[]): string {
+  if (days.length === 7) return 'Every day'
+  const inARow = days.length > 1 && days[days.length - 1]! - days[0]! === days.length - 1
+  return inARow ? `${DAYS[days[0]!]}–${DAYS[days[days.length - 1]!]}` : days.map((d) => DAYS[d]).join(', ')
+}
+export interface DayGroup { days: string; at: number[]; parts: Array<{ from: number; to: number; words: string; key: string }> }
+/** One line for each group of equal days: "Mon–Thu: min bid 01–06, defend top 12–15". */
+export function weekWords(week: Week): DayGroup[] {
+  const groups = new Map<string, number[]>()
+  week.forEach((r, d) => { const k = r.join('\u0000'); groups.set(k, [...(groups.get(k) ?? []), d]) })
+  return [...groups.values()].map((ds) => {
+    const row = week[ds[0]!]!, parts: DayGroup['parts'] = []
+    for (let h = 0; h < 24;) {
+      let e = h
+      while (e < 24 && row[e] === row[h]) e++
+      if (row[h]) parts.push({ key: row[h]!, from: h, to: e, words: `${two(h)}–${two(e)}` })
+      h = e
+    }
+    return { days: dayWords(ds), at: ds, parts }
+  })
+}
+
+/** Days with more than two starts of a low hour, and the hours the third one loses: a campaign goes down at most twice a day. */
+export function lowTooOften(week: Week, rest: string, isLow: (key: string) => boolean): Array<{ day: number; starts: number; from: number; to: number }> {
+  const low = (d: number, h: number) => { const k = at(week, rest, d, h); return !!k && isLow(k) }
+  return week.flatMap((_, d) => {
+    const starts = HOURS.filter((h) => low(d, h) && !(h ? low(d, h - 1) : low(d - 1, 23)))
+    if (starts.length < 3) return []
+    let to = starts[2]!
+    while (to < 24 && low(d, to)) to++
+    return [{ day: d, starts: starts.length, from: starts[2]!, to }]
+  })
+}
+
+export interface Moment { day: number; hour: number }
+/** Day and hour of the plan's own clock. */
+export function momentIn(timezone: string, now: Date = new Date()): Moment {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: timezone || 'Europe/Rome', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(now)
+  const day = DAYS.indexOf((parts.find((p) => p.type === 'weekday')?.value ?? 'Mon') as (typeof DAYS)[number])
+  return { day: day < 0 ? 0 : day, hour: Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24 }
+}
+/** The next 24 hours, beginning with the hour of now. */
+export const next24 = (week: Week, rest: string, now: Moment) => HOURS.map((i) => {
+  const h = now.hour + i, day = (now.day + Math.floor(h / 24)) % 7
+  return { day, hour: h % 24, key: at(week, rest, day, h % 24) }
+})
+/** When does the level change next, within a week; null when it never does. */
+export function nextChange(week: Week, rest: string, now: Moment): { key: string; day: number; hour: number; inHours: number } | null {
+  const key = at(week, rest, now.day, now.hour)
+  for (let i = 1; i < 168; i++) {
+    const h = now.hour + i, day = (now.day + Math.floor(h / 24)) % 7, k = at(week, rest, day, h % 24)
+    if (k !== key) return { key: k, day, hour: h % 24, inHours: i }
+  }
+  return null
+}
+export function whenWords(now: Moment, to: { day: number; hour: number; inHours: number }): string {
+  const later = now.hour + to.inHours
+  return later < 24 ? hh(to.hour) : later < 48 ? `tomorrow ${hh(to.hour)}` : `${DAYS[to.day]} ${hh(to.hour)}`
+}

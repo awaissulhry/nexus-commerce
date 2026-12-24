@@ -92,7 +92,7 @@ describe('an hourly plan and the values a person gave it', () => {
     const before = await rows(plan)
     const res = await app.inject({ method: 'GET', url: `/api/advertising/rank-schedule-groups/${plan}` })
     const g = res.json() as Record<string, any>
-    const saved = await send('PATCH', `/rank-schedule-groups/${plan}`, { name: g.name, campaignIds: g.campaignIds, windows: g.windows, defaultTargetKey: g.defaultTargetKey, targetOverrides: g.targetOverrides, timezone: g.timezone, portfolioId: g.portfolioId, marketplace: g.marketplace })
+    const saved = await send('PATCH', `/rank-schedule-groups/${plan}`, { name: g.name, campaignIds: g.campaignIds, windows: g.windows, defaultTargetKey: g.defaultTargetKey, targetOverrides: g.values, timezone: g.timezone, portfolioId: g.portfolioId, marketplace: g.marketplace })
     expect(saved.status).toBe(200)
     expect(await rows(plan)).toEqual(before)
   })
@@ -100,6 +100,9 @@ describe('an hourly plan and the values a person gave it', () => {
   it('hours added, a template, an old version and a campaign more leave a campaign’s own value alone', async () => {
     const night = { pause: { floorBidCents: 10, biasPct: 0 } }
     expect((await send('PATCH', `/schedules/${await rowId('hv-a')}`, { targetOverrides: night })).status).toBe(200)
+    // The plan is read with it, and so is what each campaign would take along into another plan.
+    expect((await app.inject({ method: 'GET', url: `/api/advertising/rank-schedule-groups/${plan}` })).json().values).toMatchObject({ 'hv-a': night })
+    expect((await app.inject({ method: 'GET', url: '/api/advertising/rank-schedule-groups/memberships' })).json().own).toEqual({ 'hv-a': night, 'hv-b': { 'own-top': { maxCpcCents: 120, biasPct: 80 } } })
 
     expect((await send('POST', `/rank-schedule-groups/${plan}/merge-windows`, { windows: [{ days: [6], startHour: 9, endHour: 11, targetKey: 'own-top' }] })).status).toBe(200)
     expect(await own('hv-a')).toEqual(night)
@@ -126,7 +129,7 @@ describe('an hourly plan and the values a person gave it', () => {
     // Saved again as it is stored: the same bytes.
     const before = await rows(made.body.id)
     const g = (await app.inject({ method: 'GET', url: `/api/advertising/rank-schedule-groups/${made.body.id}` })).json() as Record<string, any>
-    await send('PATCH', `/rank-schedule-groups/${made.body.id}`, { name: g.name, campaignIds: g.campaignIds, windows: g.windows, defaultTargetKey: g.defaultTargetKey, targetOverrides: g.targetOverrides, timezone: g.timezone, portfolioId: g.portfolioId, marketplace: g.marketplace })
+    await send('PATCH', `/rank-schedule-groups/${made.body.id}`, { name: g.name, campaignIds: g.campaignIds, windows: g.windows, defaultTargetKey: g.defaultTargetKey, targetOverrides: g.values, timezone: g.timezone, portfolioId: g.portfolioId, marketplace: g.marketplace })
     expect(await rows(made.body.id)).toEqual(before)
   })
 })
