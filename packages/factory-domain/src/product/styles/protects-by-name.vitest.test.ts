@@ -52,6 +52,7 @@ describe('what the name of a product says about protection', () => {
     for (const name of [
       'Occhiali moto con custodia', 'Maschera cross con borsa', 'Motorradbrille mit Tasche', 'Lunettes moto avec housse', 'Race leather with bag', 'Smanicato moto con tasche', 'Anfibi moto con lacci', 'Riding shell full zip', 'Bump cap', 'Cap antiurto', 'Zaino idrico', 'T-shirt compressione', 'T-shirt Monza 2025',
       'T-shirt 17092', 'T-shirt 1621', 'Cap 20471', 'Socks 13634', 'Adesivo rifrangente', 'Adesivi catarifrangenti', 'Aufkleber reflektierend', 'Reflektierende Aufkleber', 'Autocollant réfléchissant', 'Adesivo fluorescente', 'Leuchtaufkleber', 'High visibility stickers', 'Riflettori adesivi',
+      'Adesivi retroriflettenti', 'Pegatinas retrorreflectantes', 'Reflexaufkleber', 'Aufkleber Reflex', 'Stickers 3M Scotchlite',
       'Riding skirt', 'Lumbar support belt', 'Nieren-Gürtel', 'Cinturón lumbar', 'Cintura uomo lombare', 'Toe caps',
       // Always: riding clothes are sold under such names.
       'Hoodie', 'Hoodie Crow Pro', 'Felpa logo', 'Sweatshirt', 'Kapuzenpullover', 'Sudadera', 'Portafoglio in pelle', 'Leather belt',
