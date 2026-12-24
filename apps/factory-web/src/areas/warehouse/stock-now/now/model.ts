@@ -221,8 +221,11 @@ export interface MoveDraft {
 export function movable(source: Source, lotId: string | null): string {
   return lotId === null ? source.quantity : (source.lots.find((lot) => lot.id === lotId)?.quantity ?? '0')
 }
+/** "What is on hold", as the place that a move starts from: who looks at the list of it came for that, also when more of it lies on a shelf. */
+export const FROM_HOLD = 'hold'
+/** `wanted`: a source by its key, a place, or FROM_HOLD; else where most of the usable stock lies. */
 export function moveDraft(sources: readonly Source[], comma: boolean, wanted?: string): MoveDraft {
-  const source = sources.find((entry) => entry.key === wanted) ?? sources.find((entry) => entry.placeId === wanted) ?? sources[0]
+  const source = sources.find((entry) => entry.key === wanted) ?? sources.find((entry) => entry.placeId === wanted || (wanted === FROM_HOLD && entry.onHold)) ?? sources[0]
   return { source: source?.key ?? '', lotId: null, to: null, toText: '', amount: source ? typed(source.quantity, comma) : '', hideIds: source?.hides.map((hide) => hide.id) ?? [], which: {} }
 }
 /** The places it can go to: never where it lies, never a blocked one; what is on hold with a lot of its own stays on hold. */

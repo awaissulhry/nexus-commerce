@@ -13,7 +13,7 @@ import { opensStockList, stockRights } from '../model'
 import { stockWordsFor } from '../words'
 import type { Act, Cover, StockNow } from './api'
 import { act, countAct, countRow, countWindow, finishedRow, leatherItem, leatherRow, lyingPart, nowRow, PLACES, stockItem, stockNow } from './fixtures'
-import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, giveBody, giveDraft, giveHeld, groupsOf, isOver, mayAskWhich, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, numberToBuy, placeOf, placesFor, problemOf, soughtRow, sourcesOf, stillToAsk, withOrder } from './model'
+import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, FROM_HOLD, giveBody, giveDraft, giveHeld, groupsOf, isOver, mayAskWhich, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, numberToBuy, placeOf, placesFor, problemOf, soughtRow, sourcesOf, stillToAsk, withOrder } from './model'
 import { sayWith } from './say'
 import { actWho } from './view/Acts'
 import { ActBackWindow } from './view/ActBackWindow'
@@ -216,6 +216,13 @@ describe('"Move…"', () => {
     expect(moveBody(item, sources[0]!, { ...draft, to, amount: '4' }).quantity).toBe('4')
     expect(moveHeld(sources[0], { ...draft, to, amount: '41' })?.key).toBe('move.held.there')
     expect(moveHeld(undefined, draft)?.key).toBe('move.held.nothing')
+  })
+  it('from the list of what is on hold it starts at the hold place; the older list names the place', () => {
+    const part = (id: string, code: string, forHold: boolean, quantity: string) => lyingPart({ place: { id, code, name: code, blocked: false, forHold, away: false }, quantity, ...(forHold ? { hold: { why: 'QUALITY', words: null, note: null } as never } : {}) })
+    const sources = sourcesOf([part('p-f2', 'F2', false, '5.0000'), part('p-hold', 'HOLD', true, '17.0000')])
+    const from = (wanted?: string) => sources.find((source) => source.key === moveDraft(sources, false, wanted).source)!.code
+    expect([from(), from(FROM_HOLD), from('p-hold'), from('p-gone')]).toEqual(['F2', 'HOLD', 'HOLD', 'F2'])
+    expect(sourcesOf([part('p-f2', 'F2', false, '5.0000')]).map((source) => source.key)).toContain(moveDraft(sourcesOf([part('p-f2', 'F2', false, '5.0000')]), false, FROM_HOLD).source)
   })
   it('what is on a lorry or at a workshop is said, and in no number a person could take', () => {
     const lorry = lyingPart({ place: { id: 'p-tr', code: 'A1-TRANSIT', name: 'on the way to B1', blocked: false, forHold: false, away: true }, quantity: '30.0000' })
