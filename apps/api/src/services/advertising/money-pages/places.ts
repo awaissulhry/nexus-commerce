@@ -1,0 +1,140 @@
+/**
+ * What the Placements page reads, and the two writes it sends in one request (routes/advertising-money-pages.routes.ts).
+ *
+ *   placesBoard   one line for each Sponsored Products campaign: what it pays more for the three places, what each place
+ *                 brought (the grid read of before, placement-grid.service.ts), who sets it (an hourly plan, the Brain, a rule,
+ *                 a person, nobody), a lock, its normal bid in the middle, up to which ACoS its product earns.
+ *   placeDays     one campaign day by day.
+ *   setPlaces     many campaigns in one request: each through `updatePlacementBidding`, as PATCH /placements/:id/lane, but only
+ *                 the places a person changed.
+ *   payLess       every bid of a campaign down and the % of its best place up by as much, together. The bids go first: when one
+ *                 of them is refused, the % stays, so no click can cost more than before.
+ */
+import { Prisma } from '@prisma/client'
+import prisma from '../../../db.js'
+import { adsMode } from '../ads-api-client.js'
+import type { AdsActor } from '../ads-mutation.service.js'
+import { contestedLanesByCampaign } from '../ads-placement-autonomy.js'
+import { readLeverHolds } from '../brain/engine-skips.js'
+import { normalBidSql } from '../normal-bid.js'
+import { getPlacementGrid } from '../placement-grid.service.js'
+import { lines, type Line } from './budgets.js'
+import { keepBest, LANE_OF, lowerBid, moverOf, planRange, PLACE_KEYS, type MoverKind, type PlaceKey, type PlaceRange } from './pure.js'
+import { currencyOf, limitAcosOf, moverNames, writeRule } from './shared.js'
+
+const DAY = 86_400_000
+const NORMAL_BID = Prisma.raw(normalBidSql('t'))
+const KEY_OF = { top: 'top', rest: 'rest', product: 'page' } as const
+const n = (v: bigint | number | null | undefined) => Number(v ?? 0)
+
+export async function placesBoard(q: { days: number }, now: Date = new Date()) {
+  const end = new Date(now.getTime() - DAY), start = new Date(end.getTime() - (q.days - 1) * DAY), day = (d: Date) => d.toISOString().slice(0, 10)
+  const weekAgo = new Date(now.getTime() - 7 * DAY), monthAgo = new Date(now.getTime() - 30 * DAY)
+  const [grid, schedules, contested, bids, moves, newest, mayWrite, currency] = await Promise.all([
+    getPlacementGrid({ market: 'all', line: null, portfolio: null, campaign: null, preset: null, start: day(start), end: day(end), lane: 'all', flag: 'all', q: null, sort: null, dir: 'desc' }),
+    prisma.adSchedule.findMany({ where: { enabled: true }, select: { id: true, campaignId: true, groupId: true, name: true, timezone: true, windows: true, defaultTargetKey: true, targetOverrides: true, group: { select: { id: true, name: true } } } }),
+    contestedLanesByCampaign(null),
+    prisma.$queryRaw<Array<{ campaignId: string; middle: number }>>`
+      SELECT g."campaignId", PERCENTILE_DISC(0.5) WITHIN GROUP (ORDER BY ${NORMAL_BID})::int AS middle
+        FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId" WHERE NOT t."isNegative" AND t.status::text = 'ENABLED' AND t."bidCents" > 0 GROUP BY g."campaignId"`,
+    prisma.$queryRaw<Array<{ campaignId: string; actor: string; day: string; week: bigint; month: bigint; last: Date }>>`
+      SELECT "campaignId", "changedBy" AS actor, to_char(("changedAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD') AS day, COUNT(*) FILTER (WHERE "changedAt" >= ${weekAgo})::bigint AS week, COUNT(*)::bigint AS month, MAX("changedAt") AS last
+        FROM "CampaignBidHistory" WHERE field LIKE 'PLACEMENT%' AND "campaignId" IS NOT NULL AND "changedAt" >= ${monthAgo} GROUP BY 1, 2, 3`,
+    prisma.$queryRaw<Array<{ campaignId: string; actor: string; at: Date }>>`
+      SELECT DISTINCT ON ("campaignId") "campaignId", "changedBy" AS actor, "changedAt" AS at FROM "CampaignBidHistory" WHERE field LIKE 'PLACEMENT%' AND "campaignId" IS NOT NULL ORDER BY "campaignId", "changedAt" DESC`,
+    writeRule(), currencyOf(),
+  ])
+  const rows = grid.rows.filter((r) => (r.adProduct ?? 'SPONSORED_PRODUCTS') === 'SPONSORED_PRODUCTS' && r.status !== 'ARCHIVED'), ids = [...new Set(rows.map((r) => r.campaignId))]
+  const [facts, targets, brain, limits, names] = await Promise.all([
+    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, portfolioId: true, liveBidWritesEnabled: true, marketplace: true, targetingType: true, pinPlacement: true, pinBids: true, pinBudget: true, pinnedAt: true, pinnedBy: true, pinNote: true } }),
+    prisma.rankTarget.findMany({ select: { key: true, placement: true, biasPct: true, pause: true, lanes: true } }),
+    readLeverHolds(ids, { actor: 'automation:placement-rule' }, 'placements-page'),
+    limitAcosOf(rows.filter((r) => r.laneKey === 'top').map((r) => ({ id: r.campaignId, marketplace: r.marketplace }))),
+    moverNames([...moves, ...newest].map((m) => moverOf(m.actor))),
+  ])
+  const levels = new Map(targets.map((t) => [t.key, t])), factOf = new Map(facts.map((f) => [f.id, f])), bidOf = new Map(bids.map((b) => [b.campaignId, b.middle])), newestOf = new Map(newest.map((m) => [m.campaignId, m]))
+  const planOf = new Map<string, { id: string | null; name: string; range: PlaceRange }>()
+  for (const s of schedules) {
+    const range = planRange(s, levels), sets = new Set(contested.get(s.campaignId) ?? [])
+    planOf.set(s.campaignId, { id: s.groupId, name: s.group?.name ?? s.name, range: Object.fromEntries(PLACE_KEYS.filter((k) => sets.has(LANE_OF[k])).map((k) => [k, range[k] ?? { from: 0, to: 0 }])) })
+  }
+  const people = await namesOf(facts.map((f) => f.pinnedBy))
+  const by = new Map<string, typeof rows>()
+  for (const r of rows) by.set(r.campaignId, [...(by.get(r.campaignId) ?? []), r])
+  const campaigns = [...by].map(([id, mine]) => {
+    const r = mine[0]!, f = factOf.get(id), last = newestOf.get(id), who = last ? moverOf(last.actor) : null, plan = planOf.get(id) ?? null, top = mine.find((x) => x.laneKey === 'top')
+    const holder = brain.peek(id, 'placements')
+    return {
+      id, name: r.name, marketplace: r.marketplace, currency: currency(r.marketplace), portfolioId: f?.portfolioId ?? null, status: r.status, targeting: f?.targetingType ?? null,
+      middleBidCents: bidOf.get(id) ?? null, limitAcosPct: limits.get(id) ?? null, noWrite: f ? mayWrite(f) : null, brain: holder ? holder.reason : null,
+      lock: f?.pinPlacement || f?.pinBids || f?.pinBudget ? { places: f.pinPlacement, bids: f.pinBids, budget: f.pinBudget, at: f.pinnedAt?.toISOString() ?? null, by: f.pinnedBy ? people.get(f.pinnedBy) ?? null : null, note: f.pinNote } : null,
+      plan, last: last ? { kind: who!.kind, id: who!.id, name: who!.id ? names.get(who!.id) ?? null : null, at: last.at.toISOString() } : null,
+      seenPct: top?.topOfSearchIS == null ? null : Math.round(Number(top.topOfSearchIS) * 1000) / 10,
+      places: Object.fromEntries(mine.map((x) => [KEY_OF[x.laneKey], { pct: x.multiplierPct, spendCents: x.spendCents, salesCents: x.salesCents, clicks: x.clicks, orders: x.orders, views: x.impressions, read: x.hasReportRow }])) as Record<PlaceKey, { pct: number; spendCents: number; salesCents: number; clicks: number; orders: number; views: number; read: boolean }>,
+    }
+  })
+  const engine = moves.filter((m) => moverOf(m.actor).kind === 'plan')
+  return {
+    now: now.toISOString(), test: adsMode() === 'sandbox', days: q.days, from: grid.range.start, to: grid.range.end, dataThrough: grid.dataThrough, campaigns,
+    plans: { changes7d: engine.reduce((a, m) => a + n(m.week), 0), lastAt: engine.reduce<string | null>((a, m) => { const at = m.last.toISOString(); return !a || at > a ? at : a }, null) },
+    changes: moves.map((m) => ({ campaignId: m.campaignId, day: m.day, kind: moverOf(m.actor).kind as MoverKind, week: n(m.week), month: n(m.month) })).filter((m) => m.kind !== 'plan'),
+  }
+}
+async function namesOf(actors: ReadonlyArray<string | null>): Promise<Map<string, string>> {
+  const users = [...new Set(actors.flatMap((a) => (a?.startsWith('user:') ? [a.slice(5)] : [])))]
+  const rows = users.length ? await prisma.userProfile.findMany({ where: { id: { in: users } }, select: { id: true, displayName: true } }) : []
+  return new Map(rows.filter((r) => r.displayName).map((r) => [`user:${r.id}`, r.displayName]))
+}
+
+export async function placeDays(campaignId: string, days: number, now: Date = new Date()) {
+  const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { externalCampaignId: true } })
+  if (!c) return null
+  const { REPORT_TO_BID_KEY } = await import('../placement-grid.service.js')
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - days * DAY)
+  const rows = c.externalCampaignId ? await prisma.amazonAdsPlacementReport.groupBy({ by: ['date', 'placement'], where: { campaignId: c.externalCampaignId, date: { gte: since } }, _sum: { costMicros: true, sales7dCents: true } }) : []
+  const out = new Map<string, { day: string; spend: Record<PlaceKey, { spendCents: number }>; salesCents: number }>()
+  for (const r of rows) {
+    const key = PLACE_KEYS.find((k) => LANE_OF[k] === REPORT_TO_BID_KEY[r.placement]), day = r.date.toISOString().slice(0, 10)
+    const d = out.get(day) ?? { day, spend: { top: { spendCents: 0 }, rest: { spendCents: 0 }, page: { spendCents: 0 } }, salesCents: 0 }
+    if (key) d.spend[key].spendCents += Math.round(n(r._sum.costMicros) / 10_000)
+    d.salesCents += n(r._sum.sales7dCents)
+    out.set(day, d)
+  }
+  return [...out.values()].sort((a, b) => a.day.localeCompare(b.day))
+}
+
+export type PlaceChange = { id: string; reason?: string } & Partial<Record<PlaceKey, number>>
+type SetPlacement = typeof import('../ads-create.service.js')['updatePlacementBidding']
+async function setOne(updatePlacementBidding: SetPlacement, c: PlaceChange, actor: AdsActor, reason: string): Promise<Line> {
+  const adjustments = PLACE_KEYS.flatMap((k) => (typeof c[k] === 'number' ? [{ placement: LANE_OF[k], percentage: c[k]! }] : []))
+  if (!adjustments.length) return { id: c.id, ok: false, error: 'No place was given.' }
+  const r = await updatePlacementBidding({ campaignId: c.id, adjustments, partial: true, actor, reason, manual: true })
+  return r.ok ? { id: c.id, ok: true } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
+}
+export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsActor; reason: string }): Promise<Line[]> {
+  const { updatePlacementBidding } = await import('../ads-create.service.js')
+  return lines(items, (c) => setOne(updatePlacementBidding, c, o.actor, o.reason))
+}
+
+export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey }>, o: { lessPct: number; actor: AdsActor }): Promise<Array<Line & { bids: number; bidsRefused: number }>> {
+  const { bulkUpdateAdTargetBids } = await import('../ads-mutation.service.js')
+  const { updatePlacementBidding } = await import('../ads-create.service.js')
+  const words = `pay ${o.lessPct}% less in the weak places`
+  const out = await lines(items, async (item): Promise<Line & { bids: number; bidsRefused: number }> => {
+    const c = await prisma.campaign.findUnique({ where: { id: item.id }, select: { dynamicBidding: true } })
+    if (!c) return { id: item.id, ok: false, error: 'This campaign is not there any more.', bids: 0, bidsRefused: 0 }
+    const now = ((c.dynamicBidding as { placementBidding?: Array<{ placement: string; percentage: number }> } | null)?.placementBidding ?? []).find((p) => p.placement === LANE_OF[item.best])?.percentage ?? 0
+    const next = keepBest(now, o.lessPct)
+    if (next == null) return { id: item.id, ok: false, error: `The best place would need more than +900%, the most Amazon takes. Nothing was changed.`, bids: 0, bidsRefused: 0 }
+    const bids = await prisma.$queryRaw<Array<{ id: string; cents: number }>>`
+      SELECT t.id, (${NORMAL_BID})::int AS cents FROM "AdTarget" t JOIN "AdGroup" g ON g.id = t."adGroupId"
+       WHERE g."campaignId" = ${item.id} AND NOT t."isNegative" AND t.status::text = 'ENABLED' AND g.status::text = 'ENABLED' AND t."bidCents" > 0`
+    if (!bids.length) return { id: item.id, ok: false, error: 'No keyword of it has a bid of its own, so there is nothing to lower.', bids: 0, bidsRefused: 0 }
+    const r = await bulkUpdateAdTargetBids({ entries: bids.map((b) => ({ adTargetId: b.id, bidCents: lowerBid(b.cents, o.lessPct) })), actor: o.actor, reason: words, applyImmediately: false, manual: true, askGate: true, confirmOwnLimits: false })
+    const bad = r.outcomes.filter((x) => !x.ok), done = bids.length - bad.length
+    if (bad.length) return { id: item.id, ok: false, bids: done, bidsRefused: bad.length, error: `${bad.length} of ${bids.length} bids were refused (${bad[0]!.error ?? bad[0]!.needsConfirmation?.limits[0]?.reason ?? 'no reason'}), so the % of the best place stays as it was.${done ? ` ${done} bids are lower now.` : ''}` }
+    const placed = await setOne(updatePlacementBidding, { id: item.id, [item.best]: next }, o.actor, `${words}: the best place keeps its price`)
+    return placed.ok ? { ...placed, bids: done, bidsRefused: 0 } : { ...placed, bids: done, bidsRefused: 0, error: `The ${done} bids are lower now, but the % of the best place was refused: ${placed.error}` }
+  })
+  return out.map((l) => ({ bids: 0, bidsRefused: 0, ...l }))
+}

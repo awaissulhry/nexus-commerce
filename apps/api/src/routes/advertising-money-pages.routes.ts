@@ -1,0 +1,102 @@
+/**
+ * The pages Budgets, New budget schedule and Placements over HTTP (services/advertising/money-pages/). The schedules, the
+ * rules, one budget, one lock and every yes or no are saved where they always were (/advertising/budget-schedules,
+ * /automation-rules, /autonomy/rules, /campaigns/:id, /suggestions).
+ *
+ *   GET  /advertising/money-pages/budgets                 the Budgets page in one read
+ *   GET  /advertising/money-pages/runs-out?days=14        the campaigns that run out of money, and when
+ *   POST /advertising/money-pages/empty-hours             { campaignIds?, markets?, days, timezone? }: the hours without money
+ *   GET  /advertising/money-pages/schedules/:id/effect    its campaigns before it began and now
+ *   GET  /advertising/money-pages/schedules/:id/history   who changed it
+ *   GET  /advertising/money-pages/places?days=30          the Placements page in one read
+ *   GET  /advertising/money-pages/places/:id/days?days=30 one campaign day by day
+ *   GET  /advertising/money-pages/rules/:kind             the budget rules or the placement rules
+ *   GET  /advertising/money-pages/rules/:kind/:id/days    the campaigns a rule changed, day by day
+ *
+ *   POST /advertising/money-pages/set-budgets    { changes: [{ id, budget, saw }], reason?, confirmOwnLimits? }
+ *   POST /advertising/money-pages/start-values   { values: [{ id, cents | null }] }: stays in Nexus
+ *   POST /advertising/money-pages/set-places     { changes: [{ id, top?, rest?, page? }] }: only the places named
+ *   POST /advertising/money-pages/pay-less       { campaigns: [{ id, best }], lessPct }: bids down, the best place's % up
+ *   POST /advertising/money-pages/rules/:kind/:id/archive | unarchive
+ *
+ * Many campaigns in one request keep the gates of the one-campaign routes: each line is asked, and answered, on its own. No
+ * Prisma here (scripts/check-route-prisma-ratchet.mjs); rights in lib/auth/permissions-manifest.ts; money a person may not
+ * see is taken out of every answer.
+ */
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
+import { financialFilterHookWith } from '../lib/auth/field-filter.js'
+import type { AdsActor } from '../services/advertising/ads-mutation.service.js'
+import { budgetBoard, emptyHours, runsOut, scheduleEffect, scheduleHistory, setBudgets, setStartValues } from '../services/advertising/money-pages/budgets.js'
+import { payLess, placeDays, placesBoard, setPlaces } from '../services/advertising/money-pages/places.js'
+import { listMoneyRules, moneyRuleDays, setMoneyRuleArchived } from '../services/advertising/money-pages/rules.js'
+import { MONEY_PAGES_KEYS } from '../services/advertising/money-pages/shared.js'
+
+const MONEY = Object.fromEntries(MONEY_PAGES_KEYS.map((k) => [k, FIELDS.financialsAdspendView]))
+const ID = z.string().trim().min(1).max(64)
+const KIND = z.enum(['budget', 'placement'])
+const DAYS = (d: number, max = 90) => z.object({ days: z.coerce.number().int().min(7).max(max).default(d) })
+const HOURS = DAYS(60).extend({ campaignIds: z.array(ID).max(2000).nullish(), markets: z.array(z.string().trim().max(6)).max(60).nullish(), timezone: z.string().max(40).optional() })
+const BUDGETS = z.object({ changes: z.array(z.object({ id: ID, budget: z.number().finite().min(1, 'Amazon’s smallest budget a day is 1').max(1_000_000), saw: z.number().finite() })).min(1).max(200), reason: z.string().trim().max(300).optional(), confirmOwnLimits: z.boolean().default(false) })
+const STARTS = z.object({ values: z.array(z.object({ id: ID, cents: z.number().int().min(100, 'Amazon’s smallest budget a day is 1').nullable() })).min(1).max(500) })
+const PCT = z.number().finite().min(0).max(900).optional()
+const PLACES = z.object({ changes: z.array(z.object({ id: ID, top: PCT, rest: PCT, page: PCT })).min(1).max(50), reason: z.string().trim().max(300).optional() })
+const LESS = z.object({ campaigns: z.array(z.object({ id: ID, best: z.enum(['top', 'rest', 'page']) })).min(1).max(20), lessPct: z.number().int().min(5).max(50) })
+const CLOCKS: ReadonlySet<string> = new Set(['Europe/Rome', 'Europe/London', 'Europe/Madrid', 'Europe/Paris', 'Europe/Berlin', 'America/Los_Angeles', 'America/New_York', 'UTC'])
+
+async function answer<Q, T>(reply: FastifyReply, schema: z.ZodType<Q>, asked: unknown, work: (q: Q) => Promise<T>, gone = 'It is not there any more.') {
+  const parsed = schema.safeParse(asked ?? {})
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0]
+    return reply.code(400).send({ error: issue ? `${issue.path.join('.') || 'question'}: ${issue.message}` : 'not a request this route takes' })
+  }
+  const out = await work(parsed.data)
+  return out === null ? reply.code(404).send({ error: gone }) : out
+}
+/** Who presses: the signed-in person, else the header the rule routes read. */
+function person(request: FastifyRequest): AdsActor {
+  const user = (request as { authUser?: { id?: string } }).authUser?.id, header = request.headers['x-actor-id']
+  return (user ? `user:${user}` : typeof header === 'string' && header ? `user:${header}` : 'user:anonymous') as AdsActor
+}
+/** The manifest gives a path one right; bids and a place together need the right to change bids too. */
+function mayBids(request: FastifyRequest): boolean {
+  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
+  const r = request.__rbacResolved
+  return !!r && (r.isOwner || r.permissions.has(F.adsBidsEdit))
+}
+const params = (request: FastifyRequest) => request.params as { id?: string; kind?: string }
+const RULE = z.object({ kind: KIND, id: ID })
+
+const advertisingMoneyPagesRoutes: FastifyPluginAsync = async (app) => {
+  app.addHook('preSerialization', financialFilterHookWith(MONEY))
+  app.addHook('onRequest', async (_request, reply) => { reply.header('Cache-Control', 'no-store') })
+  // The reads other pages keep for some minutes begin again after a write, as after the one-campaign routes.
+  app.addHook('onResponse', async (request, reply) => {
+    if (request.method === 'GET' || reply.statusCode >= 400 || request.url.includes('/empty-hours')) return
+    const { flushAdsCache } = await import('../services/advertising/ads-cache.js')
+    void flushAdsCache()
+  })
+
+  app.get('/advertising/money-pages/budgets', (_request, reply) => answer(reply, z.object({}), {}, () => budgetBoard()))
+  app.get('/advertising/money-pages/runs-out', (request, reply) => answer(reply, DAYS(14, 56), request.query, (q) => runsOut(q)))
+  app.post('/advertising/money-pages/empty-hours', (request, reply) => answer(reply, HOURS, request.body, (q) => emptyHours({ ...q, timezone: CLOCKS.has(q.timezone ?? '') ? q.timezone : undefined })))
+  app.get('/advertising/money-pages/schedules/:id/effect', (request, reply) => answer(reply, ID, params(request).id, (id) => scheduleEffect(id), 'This schedule is not there any more.'))
+  app.get('/advertising/money-pages/schedules/:id/history', (request, reply) => answer(reply, ID, params(request).id, async (id) => ({ items: await scheduleHistory(id) })))
+  app.get('/advertising/money-pages/places', (request, reply) => answer(reply, DAYS(30), request.query, (q) => placesBoard(q)))
+  app.get('/advertising/money-pages/places/:id/days', (request, reply) => answer(reply, DAYS(30).extend({ id: ID }), { ...(request.query as object), id: params(request).id }, async (q) => { const items = await placeDays(q.id, q.days); return items && { items } }, 'This campaign is not there any more.'))
+  app.get('/advertising/money-pages/rules/:kind', (request, reply) => answer(reply, KIND, params(request).kind, (kind) => listMoneyRules(kind)))
+  app.get('/advertising/money-pages/rules/:kind/:id/days', (request, reply) => answer(reply, RULE, params(request), async (q) => { const days = await moneyRuleDays(q.kind, q.id, 28); return days && { days } }, 'This rule is not there any more.'))
+
+  app.post('/advertising/money-pages/set-budgets', { bodyLimit: 1024 * 1024 }, (request, reply) => answer(reply, BUDGETS, request.body, async (q) => ({ lines: await setBudgets(q.changes, { actor: person(request), reason: q.reason ?? 'set on the page Budgets', confirmOwnLimits: q.confirmOwnLimits }) })))
+  app.post('/advertising/money-pages/start-values', { bodyLimit: 1024 * 1024 }, (request, reply) => answer(reply, STARTS, request.body, async (q) => ({ lines: await setStartValues(q.values.map((v) => ({ id: v.id, cents: v.cents ?? null })), person(request)) })))
+  app.post('/advertising/money-pages/set-places', (request, reply) => answer(reply, PLACES, request.body, async (q) => ({ lines: await setPlaces(q.changes, { actor: person(request), reason: q.reason ?? 'set on the page Placements' }) })))
+  app.post('/advertising/money-pages/pay-less', (request, reply) => (mayBids(request)
+    ? answer(reply, LESS, request.body, async (q) => ({ lines: await payLess(q.campaigns, { lessPct: q.lessPct, actor: person(request) }) }))
+    : reply.code(403).send({ error: 'You may not change bids. Ask the owner of the business.' })))
+  const archive = (archived: boolean) => (request: FastifyRequest, reply: FastifyReply) => answer(reply, RULE, params(request), (q) => setMoneyRuleArchived(q.kind, q.id, archived, person(request)), 'This rule is not there any more.')
+  app.post('/advertising/money-pages/rules/:kind/:id/archive', archive(true))
+  app.post('/advertising/money-pages/rules/:kind/:id/unarchive', archive(false))
+}
+
+export default advertisingMoneyPagesRoutes

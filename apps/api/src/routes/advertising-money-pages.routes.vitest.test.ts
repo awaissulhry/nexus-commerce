@@ -1,0 +1,84 @@
+/**
+ * The pages Budgets and Placements over HTTP: who may ask and who may write, what is refused before anything is sent, each
+ * line answered on its own through the function (and so the gates) of the one-campaign route, and no money for a person who
+ * may not see it. What the reads hold: services/advertising/money-pages/.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FEATURES, FIELDS } from '@nexus/shared/permissions'
+import { permissionForRoute } from '../lib/auth/permissions-manifest.js'
+import type { ResolvedPermissions } from '../lib/auth/rbac.js'
+
+const updateCampaign = vi.fn(async (a: { campaignId: string }) => (a.campaignId === 'moved' ? { ok: false, error: 'Changed since: now €9.00', changedSince: { field: 'dailyBudget', now: 9 } } : a.campaignId === 'own' ? { ok: false, error: 'past your limit', needsConfirmation: { limits: [{ limit: 'max_budget', reason: 'over the highest you set' }] } } : { ok: true, error: null, actionLogId: 'log1' }))
+const place = vi.fn(async (a: { campaignId: string }) => (a.campaignId === 'no' ? { ok: false, mode: 'blocked', adjustments: [], reason: 'You locked the places of this campaign.' } : { ok: true, mode: 'live', adjustments: [] }))
+const guardrails = vi.fn(async (id: string, b: { budgetBaselineCents: number | null }) => (id === 'bad' ? { ok: false, status: 400, body: { error: 'over the highest budget' } } : { ok: true, value: b }))
+vi.mock('../services/advertising/ads-mutation.service.js', () => ({ updateCampaignWithSync: (a: never) => updateCampaign(a), bulkUpdateAdTargetBids: vi.fn() }))
+vi.mock('../services/advertising/ads-create.service.js', () => ({ updatePlacementBidding: (a: never) => place(a) }))
+vi.mock('../services/advertising/campaign-guardrail.service.js', () => ({ setCampaignGuardrails: (id: string, b: never) => guardrails(id, b) }))
+vi.mock('../services/advertising/ads-cache.js', async (all) => ({ ...(await all<object>()), flushAdsCache: vi.fn(async () => undefined) }))
+vi.mock('../services/advertising/money-pages/rules.js', () => ({ listMoneyRules: async (kind: string) => ({ kind, rules: [{ id: 'r', effect: { before: { spendCents: 5, acosPct: 20, orders: 2 } } }] }), moneyRuleDays: async () => null, setMoneyRuleArchived: async (kind: string, id: string, archived: boolean, actor: string) => (id === 'gone' ? null : { kind, id, archived, actor }) }))
+
+let app: FastifyInstance
+let permissions: ResolvedPermissions = { isOwner: true, permissions: new Set() }
+beforeAll(async () => {
+  vi.stubEnv('NEXUS_WORKSPACES_ENABLED', '1')
+  app = Fastify()
+  app.addHook('preHandler', (request, _reply, done) => { request.__rbacResolved = permissions; (request as { authUser?: object }).authUser = { id: 'u1' }; done() })
+  await app.register((await import('./advertising-money-pages.routes.js')).default, { prefix: '/api' })
+})
+afterAll(async () => { await app.close(); vi.unstubAllEnvs() })
+beforeEach(() => { vi.clearAllMocks(); permissions = { isOwner: true, permissions: new Set() } })
+const P = '/api/advertising/money-pages'
+const post = (path: string, payload: object = {}) => app.inject({ method: 'POST', url: `${P}/${path}`, payload })
+
+describe('who may', () => {
+  it.each([
+    ['GET', 'budgets', FEATURES.adsView], ['GET', 'runs-out', FEATURES.adsView], ['POST', 'empty-hours', FEATURES.adsView], ['GET', 'schedules/s1/effect', FEATURES.adsView], ['GET', 'schedules/s1/history', FEATURES.adsView],
+    ['GET', 'places', FEATURES.adsView], ['GET', 'places/c1/days', FEATURES.adsView], ['GET', 'rules/budget', FEATURES.adsView], ['GET', 'rules/placement/r1/days', FEATURES.adsView],
+    ['POST', 'set-budgets', FEATURES.adsCampaignsManage], ['POST', 'start-values', FEATURES.adsCampaignsManage], ['POST', 'set-places', FEATURES.adsCampaignsManage], ['POST', 'pay-less', FEATURES.adsCampaignsManage],
+    ['POST', 'rules/budget/r1/archive', FEATURES.adsAutomationManage], ['POST', 'rules/placement/r1/unarchive', FEATURES.adsAutomationManage],
+  ])('%s %s', (method, path, right) => expect(permissionForRoute(method, `${P}/${path}`)).toBe(right))
+
+  it('bids and a place together need the right to change bids too', async () => {
+    permissions = { isOwner: false, permissions: new Set([FEATURES.adsCampaignsManage]) }
+    expect((await post('pay-less', { campaigns: [{ id: 'c', best: 'top' }], lessPct: 20 })).statusCode).toBe(403)
+  })
+})
+
+describe('many campaigns in one request', () => {
+  it('each budget is a person’s own edit, asked at the gate first, against the budget the page showed', async () => {
+    const r = await post('set-budgets', { changes: [{ id: 'a', budget: 12, saw: 8 }, { id: 'moved', budget: 5, saw: 4 }, { id: 'own', budget: 90, saw: 60 }] })
+    expect(updateCampaign).toHaveBeenCalledWith(expect.objectContaining({ campaignId: 'a', patch: { dailyBudget: 12 }, actor: 'user:u1', manual: true, askGate: true, confirmOwnLimits: false, expected: { dailyBudget: 8 } }))
+    expect(r.json().lines).toEqual([{ id: 'a', ok: true, actionLogId: 'log1' }, { id: 'moved', ok: false, error: 'Changed since: now €9.00', changedSince: true }, { id: 'own', ok: false, error: 'past your limit', asks: ['over the highest you set'] }])
+  })
+  it('a budget under 1 is refused before anything is sent', async () => {
+    const r = await post('set-budgets', { changes: [{ id: 'a', budget: 12, saw: 8 }, { id: 'b', budget: 0.5, saw: 8 }] })
+    expect([r.statusCode, updateCampaign.mock.calls.length]).toEqual([400, 0])
+  })
+  it('start values: one refused line does not stop the others, and an empty one takes the value away', async () => {
+    const r = await post('start-values', { values: [{ id: 'a', cents: 800 }, { id: 'bad', cents: 900 }, { id: 'c', cents: null }] })
+    expect(r.json().lines).toEqual([{ id: 'a', ok: true }, { id: 'bad', ok: false, error: 'over the highest budget' }, { id: 'c', ok: true }])
+    expect(guardrails).toHaveBeenCalledWith('c', { budgetBaselineCents: null })
+  })
+  it('places: only the ones that were changed go, and a refusal keeps the words of the gate', async () => {
+    const r = await post('set-places', { changes: [{ id: 'a', top: 60 }, { id: 'no', rest: 0, page: 20 }] })
+    expect(place).toHaveBeenCalledWith(expect.objectContaining({ campaignId: 'a', partial: true, manual: true, adjustments: [{ placement: 'PLACEMENT_TOP', percentage: 60 }] }))
+    expect(r.json().lines).toEqual([{ id: 'a', ok: true }, { id: 'no', ok: false, error: 'You locked the places of this campaign.' }])
+    expect((await post('set-places', { changes: [{ id: 'a', top: 950 }] })).statusCode).toBe(400)
+  })
+})
+
+describe('the answers', () => {
+  it('a rule goes to the archive as the person who pressed; one that is gone is a 404', async () => {
+    expect((await post('rules/budget/r1/archive')).json()).toEqual({ kind: 'budget', id: 'r1', archived: true, actor: 'user:u1' })
+    expect((await post('rules/budget/gone/archive')).statusCode).toBe(404)
+    expect((await app.inject({ url: `${P}/rules/bid` })).statusCode).toBe(400)
+  })
+  it('money leaves them for a person who may not see it, and nothing is kept by a browser', async () => {
+    const seen = await app.inject({ url: `${P}/rules/budget` })
+    expect([seen.headers['cache-control'], seen.json().rules[0].effect.before]).toEqual(['no-store', { spendCents: 5, acosPct: 20, orders: 2 }])
+    permissions = { isOwner: false, permissions: new Set([FEATURES.adsView]) }
+    expect((await app.inject({ url: `${P}/rules/budget` })).json().rules[0].effect.before).toEqual({ orders: 2 })
+    expect(FIELDS.financialsAdspendView).toBeTruthy()
+  })
+})
