@@ -74,6 +74,11 @@ export interface AdsPlace {
   read: AdsRead
   /** The window's numbers of this place. */
   numbers: AdsNumbers
+  /**
+   * The sales its ads made, one amount per currency and by the channel's own rule: never added over two channels. Empty when
+   * no day was read.
+   */
+  sales: Array<{ currency: string; salesCents: number; acos: number | null }>
 }
 
 export interface AdsPlacesAnswer {
