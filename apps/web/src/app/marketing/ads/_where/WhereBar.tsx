@@ -183,7 +183,12 @@ export function WhereBar({ split, only }: WhereBarProps) {
   const foot = whereFoot(where, list.answer?.window.days ?? 30, cards)
   const others = only ? channelsIn(live).filter((c) => !here(c)) : []
   const grouped = hasRegions(markets)
-  const inMarkets = (c: string) => live.filter((p) => p.channel.toLowerCase() === c && (!choice.markets || (p.market !== null && choice.markets.includes(p.market))))
+  const channelNote = (c: string) => {
+    const mine = live.filter((p) => p.channel.toLowerCase() === c)
+    const inMarkets = mine.filter((p) => !choice.markets || (p.market !== null && choice.markets.includes(p.market)))
+    // Its ads cost something, but in no market we could name: that is not "No ads".
+    return !inMarkets.length && mine.some((p) => p.market === null) ? 'Without a market' : costNote(inMarkets)
+  }
   const inChannels = (m: string) => all.filter((p) => p.market === m && (!choice.channels || choice.channels.includes(p.channel.toLowerCase())))
 
   return (
@@ -213,7 +218,7 @@ export function WhereBar({ split, only }: WhereBarProps) {
       >
         <PickList
           label="Channels" all="All channels" held={held}
-          options={channels.map((c) => ({ value: c, words: name(c), note: costNote(inMarkets(c)), label: <span className={styles.mark}><ChannelMark channel={c} />{name(c)}</span> }))}
+          options={channels.map((c) => ({ value: c, words: name(c), note: channelNote(c), label: <span className={styles.mark}><ChannelMark channel={c} />{name(c)}</span> }))}
           value={choice.places || everyChannel ? null : picked}
           words={shortList((picked ?? []).map(name), 2)}
           onChange={(channelsNow) => where.set({ channels: channelsNow })}

@@ -9,11 +9,12 @@
  *   order     channels, markets and places stand as the API lists them (largest ads cost first), never by a list of our own
  *   money     one total for each currency. Two currencies are never added, and no rate is used.
  */
+import { adsMarketName, adsPlaceId, isAdsMarketCode, parseAdsPlaceId, type AdsPlaceSplit } from '@nexus/shared/ads-places'
 import { channelLabel } from '@nexus/shared/channel-label'
 import { formatMoney } from '../_shell/adsMarkets'
 import type { AdsChannel, AdsPlace } from './places'
 
-export type WhereSplit = 'none' | 'channel' | 'market'
+export type WhereSplit = AdsPlaceSplit
 
 export interface WhereChoice {
   /** Channels in small letters ("amazon"); null = every channel. */
@@ -36,24 +37,20 @@ export const WHERE_PARAMS = ['at', 'chs', 'mks', 'side'] as const
 const MAX = 200
 const SIDE: Readonly<Record<string, WhereSplit>> = { ch: 'channel', mk: 'market' }
 
-/** A comma list → its parts: trimmed, once each, in one letter case. */
-function list(raw: string | null, shape: RegExp, each: (part: string) => string): string[] {
+/** A comma list → its parts, each read by `of` (null: it is none), once each. */
+function list(raw: string | null, of: (part: string) => string | null): string[] {
   const out: string[] = []
   for (const part of (raw ?? '').split(',')) {
-    const v = each(part.trim())
-    if (shape.test(v) && !out.includes(v)) out.push(v)
+    const v = of(part.trim())
+    if (v && !out.includes(v)) out.push(v)
     if (out.length >= MAX) break
   }
   return out
 }
-const lower = (v: string) => v.toLowerCase()
-const upper = (v: string) => v.toUpperCase()
-const placeId = (v: string) => { const [channel = '', market] = v.split('-'); return market === undefined ? lower(channel) : `${lower(channel)}-${upper(market)}` }
-
 const isAll = (raw: string | null) => (raw ?? '').trim().toLowerCase() === 'all'
-const channelsOf = (raw: string | null) => list(raw, /^[a-z][a-z0-9]*$/, lower)
-const marketsOf = (raw: string | null) => list(raw, /^[A-Z]{2}$/, upper)
-const placesOf = (raw: string | null) => list(raw, /^[a-z][a-z0-9]*(-[A-Z]{2})?$/, placeId)
+const channelsOf = (raw: string | null) => list(raw, (v) => (/^[a-z][a-z0-9]*$/i.test(v) ? v.toLowerCase() : null))
+const marketsOf = (raw: string | null) => list(raw, (v) => (isAdsMarketCode(v.toUpperCase()) ? v.toUpperCase() : null))
+const placesOf = (raw: string | null) => list(raw, (v) => { const p = parseAdsPlaceId(v); return p && adsPlaceId(p.channel, p.market) })
 
 /** The choice an address holds, or null when it says nothing about it (then the remembered choice counts). */
 export function whereFromAddress(params: URLSearchParams): WhereChoice | null {
@@ -208,14 +205,7 @@ export const listWords = (xs: readonly string[]): string => (xs.length < 2 ? xs[
 /** "Amazon +2": what a closed list says when its names do not fit. */
 export const shortList = (xs: readonly string[], most = 1): string => (xs.length <= most ? xs.join(', ') : `${xs.slice(0, 1).join('')} +${xs.length - 1}`)
 
-/** `IT` → "Italy". Nexus says UK where the list of countries says GB; a code nobody knows stays as it is. */
-export function marketName(market: string): string {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(market === 'UK' ? 'GB' : market) ?? market
-  } catch {
-    return market
-  }
-}
+export const marketName = adsMarketName
 /** `ebay` → "eBay", from the channel's own card; the shared names while the cards are not read. */
 export const channelName = (channel: string, cards: readonly AdsChannel[]): string =>
   cards.find((c) => c.channel.toLowerCase() === channel.toLowerCase())?.label ?? channelLabel(channel)
@@ -261,7 +251,8 @@ export function costOf(places: readonly AdsPlace[]): CostSum {
   for (const p of places) {
     if (!p.numbers.cost.length) notRead.push(p)
     for (const c of p.numbers.cost) {
-      if (typeof c.spendCents === 'number') by.set(c.currency, (by.get(c.currency) ?? 0) + c.spendCents)
+      // Without the right to see ads money the API takes `spendCents` out: that is hidden, not unread and not zero.
+      if (typeof (c.spendCents as number | undefined) === 'number') by.set(c.currency, (by.get(c.currency) ?? 0) + c.spendCents)
       else hidden = true
     }
   }

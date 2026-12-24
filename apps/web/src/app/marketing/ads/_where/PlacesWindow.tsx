@@ -15,8 +15,10 @@ import type { AdsChannel, AdsPlace } from './places'
 import { channelName, channelsIn, costNote, costOf, costWords, marketName, marketsIn } from './whereModel'
 import styles from './where.module.css'
 
-/** Rows without a market: a channel whose numbers do not say one. */
+/** The row of the channels whose numbers do not say a market (one account for all of them: Google, Meta). */
 const NO_MARKET = '-'
+/** Room for a channel's name and its amount; more channels than fit make the table slide, never touch each other. */
+const CHANNEL_PX = 105, MARKET_PX = 140
 
 export function PlacesWindow({ places, cards, days, value, onPick, onClose }: {
   /** The places with ads. */
@@ -28,7 +30,7 @@ export function PlacesWindow({ places, cards, days, value, onPick, onClose }: {
   const phone = useNarrow()
   const channels = channelsIn(places)
   const markets = [...marketsIn(places), ...(places.some((p) => p.market === null) ? [NO_MARKET] : [])]
-  const nameOf = (m: string) => (m === NO_MARKET ? 'No market named' : marketName(m))
+  const nameOf = (m: string) => (m === NO_MARKET ? 'Without a market' : marketName(m))
   const seen = searchOptions(q, markets, nameOf)
   const inRow = (m: string) => places.filter((p) => (p.market ?? NO_MARKET) === m)
   const inColumn = (c: string) => places.filter((p) => p.channel.toLowerCase() === c)
@@ -46,7 +48,19 @@ export function PlacesWindow({ places, cards, days, value, onPick, onClose }: {
   }
   const chosen = places.filter((p) => ticked.includes(p.id))
   const sum = costWords(costOf(chosen))
-  const first = channels.length > 5 ? 15 : 22
+  const first = channels.length > 5 ? 14.5 : 22
+  const rows = [
+    ...(q.trim() ? [] : [{ id: 'all', cells: [tick(places, 'Every place', <b>All markets</b>), ...channels.map((c) => (
+      <span key={c} className={styles.mark}>{tick(inColumn(c), `All of ${channelName(c, cards)}`, <span className={styles.mark}><ChannelMark channel={c} />All</span>)}</span>
+    ))] }]),
+    ...seen.map((m) => ({
+      id: m,
+      cells: [tick(inRow(m), `All of ${nameOf(m)}`, nameOf(m)), ...channels.map((c) => {
+        const p = inRow(m).find((x) => x.channel.toLowerCase() === c)
+        return p ? tick([p], p.name, costNote([p])) : <span className={styles.quiet} aria-label="No ads">–</span>
+      })],
+    })),
+  ]
 
   return (
     <Modal open sheet onClose={onClose} size={channels.length > 5 ? 'xxl' : 'lg'} title="Pick single places"
@@ -73,20 +87,12 @@ export function PlacesWindow({ places, cards, days, value, onPick, onClose }: {
             </div>
           </div>
         )) : (
-          <SummaryTable label="Markets and channels" density={markets.length > 8 ? undefined : 'roomy'} columns={['Market', ...channels.map((c) => channelName(c, cards))]}
-            widths={[`${first}%`, ...channels.map(() => `${(100 - first) / channels.length}%`)]} align={[undefined, ...channels.map(() => 'left' as const)]}
-            rows={[
-              ...(q.trim() ? [] : [{ id: 'all', cells: [tick(places, 'Every place', <b>All markets</b>), ...channels.map((c) => (
-                <span key={c} className={styles.mark}>{tick(inColumn(c), `All of ${channelName(c, cards)}`, <span className={styles.mark}><ChannelMark channel={c} />All</span>)}</span>
-              ))] }]),
-              ...seen.map((m) => ({
-                id: m,
-                cells: [tick(inRow(m), `All of ${nameOf(m)}`, nameOf(m)), ...channels.map((c) => {
-                  const p = inRow(m).find((x) => x.channel.toLowerCase() === c)
-                  return p ? tick([p], p.name, costNote([p])) : <span className={styles.quiet} aria-label="No ads">–</span>
-                })],
-              })),
-            ]} />
+          <div className={styles.slide}>
+            <div style={{ minWidth: MARKET_PX + channels.length * CHANNEL_PX }}>
+              <SummaryTable label="Markets and channels" density={markets.length > 8 ? undefined : 'roomy'} columns={['Market', ...channels.map((c) => channelName(c, cards))]}
+                widths={[`${first}%`, ...channels.map(() => `${(100 - first) / channels.length}%`)]} align={[undefined, ...channels.map(() => 'left' as const)]} rows={rows} />
+            </div>
+          </div>
         )}
       </div>
     </Modal>

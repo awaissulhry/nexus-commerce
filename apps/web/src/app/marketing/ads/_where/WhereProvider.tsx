@@ -16,7 +16,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from '@/lib/workspaces/navigation'
 import { useWorkspaceId } from '@/lib/workspaces/useWorkspace'
-import { readPlaces, type AdsPlace, type PlacesAnswer } from './places'
+import { readPlaces, type AdsPlace, type AdsPlacesAnswer } from './places'
 import {
   WHERE_PARAMS, WHERE_START, hasPlace, parseStoredWhere, plainWhere, resolveWhere, sameWhere, whereFromAddress, whereQuery, whereWords, withWhere,
   type WhereChoice, type WhereNow, type WhereSplit,
@@ -38,7 +38,7 @@ export interface Where extends WhereNow {
   /** Only this one channel is chosen. */
   only: (channel: string) => boolean
   /** The list of places: read, or why not. */
-  list: { state: 'reading' | 'read' | 'failed'; answer: PlacesAnswer | null; error: string | null; retry: () => void }
+  list: { state: 'reading' | 'read' | 'failed'; answer: AdsPlacesAnswer | null; error: string | null; retry: () => void }
   /** Change where, or only the split. A new list of channels or markets ends a pick of single places. */
   set: (next: Partial<WhereChoice>) => void
   /** Everything, everywhere. The split stays. */
@@ -109,7 +109,7 @@ export function WhereProvider({ children }: { children: ReactNode }) {
   const [wanted, setWanted] = useState(0)
   const want = useCallback(() => { setWanted((n) => n + 1); return () => setWanted((n) => n - 1) }, [])
   const [round, setRound] = useState(0)
-  const [read, setRead] = useState<{ workspace: string; answer: PlacesAnswer | null; error: string | null } | null>(null)
+  const [read, setRead] = useState<{ workspace: string; answer: AdsPlacesAnswer | null; error: string | null } | null>(null)
   const list = read?.workspace === workspace ? read : null
   const need = wanted > 0 && list === null
   useEffect(() => {

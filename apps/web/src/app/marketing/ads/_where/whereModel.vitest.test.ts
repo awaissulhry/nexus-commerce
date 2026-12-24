@@ -12,7 +12,8 @@ const place = (id: string, cents: number | null, over: Partial<AdsPlace> = {}): 
   const currency = market === 'UK' ? 'GBP' : market === 'JP' ? 'JPY' : 'EUR'
   return {
     id, channel: channel!.toUpperCase(), market: market ?? null, name: `${names[channel!]}${market ? ` ${marketName(market)}` : ''}`, hasAds: true,
-    numbers: { cost: cents === null ? [] : [{ currency, spendCents: cents }] }, ...over,
+    currency, access: 'write', whyReadOnly: null, lastReadAt: null, readThrough: null, read: { days: cents === null ? 0 : 30, of: 30 },
+    numbers: { cost: cents === null ? [] : [{ currency, spendCents: cents }], clicks: null, views: null, orders: null }, ...over,
   }
 }
 /** Made-up places, in the API's order: Amazon in three markets, eBay in two, Google without a market. */
@@ -185,7 +186,7 @@ describe('money', () => {
     expect(whereFoot(resolveWhere(WHERE_ALL, [place('ebay-IT', null)]), 30, CARDS).text).toBe('the ads cost of the last 30 days is not read yet.')
   })
   it('a person who may not see ads money sees no money, and no "not read"', () => {
-    const p = place('amazon-IT', 1, { numbers: { cost: [{ currency: 'EUR' }] } })
+    const p = place('amazon-IT', 1, { numbers: { cost: [{ currency: 'EUR' } as never], clicks: 1, views: 1, orders: 1 } })
     expect(costOf([p])).toMatchObject({ sums: [], notRead: [], hidden: true })
     expect(costNote([p])).toBe('')
     expect(whereFoot(resolveWhere(WHERE_ALL, [p]), 30, CARDS)).toEqual({ count: '1 place', text: '' })
