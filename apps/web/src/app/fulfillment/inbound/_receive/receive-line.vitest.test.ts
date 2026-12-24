@@ -26,7 +26,8 @@ describe('🔴 the shipment window and the Receive desk both send the total they
   const desk = readFileSync(join(__dirname, 'receiveModel.ts'), 'utf8')
 
   it('each builds its line with the total it showed', () => {
-    expect(window).toContain('...receiveLine(u.line.id, u.line.quantityReceived, u.after)')
+    expect(window).toContain('let at = u.line.quantityReceived')
+    expect(window).toContain('...receiveLine(u.line.id, seen, at)')
     expect(desk).toContain('quantityReceived: at + units, expectedReceived: at')
     expect(desk).toContain('quantityReceived: l.quantityExpected, expectedReceived: l.quantityReceived')
   })
