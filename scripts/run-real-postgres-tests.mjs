@@ -79,6 +79,8 @@
  *     members and non-members, it must name nothing it may not and answer no id the caller does not hold.
  *   · `services/identity/identity-merge-postgres.vitest.test.ts` (MCP full control I11, 2026-10-01) — merging a duplicate
  *     product while a stock writer or an order line reaches it: the merge waits on the product row and then refuses.
+ *   · `amazon-money-records-race-postgres.vitest.test.ts` (24 December 2026) — two reads of Amazon's money records at the
+ *     same moment write each record once.
  *   · `refunds/refund-cap-postgres.vitest.test.ts` (MCP full control 07, 2026-10-02) — two refunds of two returns of one
  *     order at the same moment never exceed what the order paid (forced race on the order's row lock).
  *   · `services/identity/channel-item-claim-postgres.vitest.test.ts` (MCP full control I12, 2026-10-02) — the trigger that
@@ -361,6 +363,7 @@ const SUITES = flag('--suites') ? JSON.parse(flag('--suites')) : [
   { name: 'order cancellation gives back what the order took at ingest, never shipped units (eBay, Amazon FBM/FBA, Shopify; markers, races, re-run, owner notice)', file: 'src/services/order-cancellation/order-cancellation-postgres.vitest.test.ts', expect: 17 },
   { name: 'invoice and credit-note numbers (counter conflict key; sequential, and a forced race gives 1…N with no duplicate or gap; two businesses each number their own series)', file: 'src/services/fiscal-numbering-postgres.vitest.test.ts', expect: 6 },
   { name: 'refund cap under a forced race (two returns of one order: what was paid is never exceeded)', file: 'src/services/refunds/refund-cap-postgres.vitest.test.ts', expect: 2 },
+  { name: 'Amazon money records under a forced race (two reads at once: each record once)', file: 'src/services/amazon-money-records-race-postgres.vitest.test.ts', expect: 1 },
   { name: 'live product sync (AE.4: capture, worker, overrides, images, SKU, variations, listener)', file: 'src/services/assortment/sync.vitest.test.ts', expect: 17 },
   { name: 'shared copy into a business with no marketplace (AE.3)', file: 'src/services/assortment/copy-unknown-market.vitest.test.ts', expect: 3 },
   { name: 'Link copy: variations inherit an attribute with no column in the receiving business (AE.3)', file: 'src/services/assortment/copy-inherited-attribute.vitest.test.ts', expect: 3 },

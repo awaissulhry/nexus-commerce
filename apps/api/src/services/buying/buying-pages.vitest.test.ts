@@ -114,6 +114,8 @@ describe('the Order window', () => {
     expect(changed).toMatchObject({ orderId: ids.draft, pieces: 10, totalCents: 40_000 })
     const [late] = (await good('POST', '/purchase-orders/place', { action: 'draft', blocks: [{ key: ids.draft, orderId: ids.draft, version: draft.version, supplierId: ids.usd, lines: [{ productId: ids.S, quantity: 9 }] }] })).results
     expect(late).toMatchObject({ outcome: 'REFUSED', code: 'VERSION' })
+    // "Order again" is a new order for today, never the old one opened.
+    expect((await good('POST', '/purchase-orders/plan', { orderIds: [ids.sent], again: true })).blocks[0]).toMatchObject({ key: ids.usd, order: null, date: day(30).toISOString().slice(0, 10), rows: [{ cells: [{ quantity: 10 }, { quantity: 30 }, { quantity: 0 }] }] })
   })
   it('one supplier that cannot go does not stop the other', async () => {
     const { results } = await good('POST', '/purchase-orders/place', { action: 'draft', blocks: [{ key: 'x', supplierId: 'not-there', lines: [{ productId: ids.S, quantity: 1 }] }, { key: 'y', supplierId: ids.eur, lines: [{ productId: ids.glove, quantity: 7, unitCostCents: 1000 }] }] }, { 'idempotency-key': 'press-4' })

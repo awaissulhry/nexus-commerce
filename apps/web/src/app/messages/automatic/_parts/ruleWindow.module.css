@@ -38,7 +38,7 @@
   .sentence > li { grid-template-columns: minmax(0, 1fr); }
   .sentence p { grid-column: 1; }
   .word { padding: 0 0 var(--nds-space-4); }
-  .body :global(.nds-listbox-btn), .line :global(.nds-fchip), .line :global(.nds-token), .line :global(.nds-token) button { min-height: 44px; }
-  .line :global(.nds-token) button { min-width: 36px; }
+  .body :global(.nds-listbox-btn), .line :global(.nds-fchip), .line :global(.nds-token), .line :global(.nds-token .x) { min-height: 44px; }
+  .line :global(.nds-token .x) { min-width: 36px; }
   .toggle { min-height: 44px; }
 }

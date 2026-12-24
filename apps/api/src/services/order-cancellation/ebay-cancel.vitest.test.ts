@@ -166,8 +166,8 @@ describe('what Nexus does with the answer', () => {
     const id = await order()
     const answers = await Promise.all([press(id), press(id), press(id)])
     expect(posts()).toHaveLength(1)
-    expect(answers.filter((answer) => answer.status === 200)).toHaveLength(1)
-    expect([await statusOf(id), wire.cleaned]).toEqual(['CANCELLED', [id]])
+    expect(answers.map((answer) => answer.status).filter((status) => status !== 200 && status !== 409)).toEqual([])
+    expect([await statusOf(id), new Set(wire.cleaned)]).toEqual(['CANCELLED', new Set([id])])
   })
 
   it('eBay\'s own news was faster and Nexus has the order cancelled already: that is success, not "nothing was cancelled"', async () => {

@@ -9,7 +9,7 @@ import { Bot, FileText, Languages, PauseCircle, PlayCircle, Plus, Search } from 
 import { languageName } from '@nexus/shared/message-language'
 import { RULE_KIND_WORDS, type RuleView, type TextsRow, type TextsView } from '@nexus/shared/messages'
 import { Banner, Listbox, Modal, Thumbnail, useNarrow, useToast } from '@/design-system/components'
-import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, switchColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, switchColumn, type ColDef, type ICellRendererParams, type RowClickedEvent } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -26,6 +26,8 @@ import { auto, useAutomatic, type Automatic } from './useAutomatic'
 import s from './auto.module.css'
 
 const REVIEWS = '/marketing/reviews'
+const rowId = (p: { data: Row }) => p.data.id
+const textId = (p: { data: TextsRow }) => p.data.targetId || 'general'
 const still = { sortable: false, suppressHeaderMenuButton: true } as const
 /** The request for a review belongs to Reviews; its row only shows it. */
 interface ReviewRow { id: 'review'; name: string; isOn: boolean; sent: number; pending?: boolean }
@@ -87,7 +89,7 @@ function Body({ page, open, setOpen }: { page: Automatic; open: { ruleId: string
       <StateBar page={page} narrow={narrow} />
       {view.state.engineHeld && view.state.mode !== 'OFF' && !view.state.pausedAt && <Banner tone="info" title="Nothing is planned yet.">{view.state.engineHeld}</Banner>}
       {narrow ? <RuleCards rows={rows} held={held} busy={busy} onFlip={flip} onEdit={(id) => setOpen({ ruleId: id })} onNew={() => setOpen({ ruleId: null })} /> : (
-        <GridCard><NexusGrid<Row> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={(p) => p.data.id} columnDefs={columns} suppressCellFocus={false} context={latest} /></GridCard>
+        <GridCard><NexusGrid<Row> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={rowId} columnDefs={columns} suppressCellFocus={false} context={latest} /></GridCard>
       )}
       <div className={s.halves}>
         <Texts rules={view.rules} rule={shownRule} texts={texts} held={held} aiHeld={view.state.aiHeld ?? null} narrow={narrow} onRule={setRuleId} onOpen={setTextOpen} onSaved={saved} />
@@ -181,6 +183,7 @@ function Texts({ rules, rule, texts, held, aiHeld, narrow, onRule, onOpen, onSav
     { ...still, colId: 'sent', headerName: 'Sent', headerTooltip: 'In the last 30 days', type: 'rightAligned', width: 62, valueGetter: (p) => p.data?.sent ?? '–' },
     actionsColumn<TextsRow>({ primary: { label: 'Edit', onClick: (r) => onOpen(r.targetId), ariaLabel: (r) => `Edit the text of ${r.name}` } }),
   ], [onOpen])
+  const rowClicked = useCallback((e: RowClickedEvent<TextsRow>) => { if (!(e.event?.target as HTMLElement).closest('a, button') && e.data) onOpen(e.data.targetId) }, [onOpen])
   const translate = async () => {
     setBusy(true)
     const answer = await send<{ ruleId: string; done: number; left: number }>('POST', auto.translate, { ruleId: view!.ruleId })
@@ -208,8 +211,8 @@ function Texts({ rules, rule, texts, held, aiHeld, narrow, onRule, onOpen, onSav
   return (
     <section aria-label="Texts per product" className={s.panel}>
       <GridCard toolbar={<GridToolbar right={<>{search}{button}</>}><h2 className={s.h}>Texts per product</h2>{pick}{chip}</GridToolbar>} footer={<GridSheetFooter count={`${counted} · “Type” = product type`} hints={[{ keyLabel: 'Enter', label: 'edit the text' }]} />}>
-        <NexusGrid<TextsRow> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={(p) => p.data.targetId || 'general'} columnDefs={columns} suppressCellFocus={false}
-          onRowClicked={(e) => { if (!(e.event?.target as HTMLElement).closest('a, button') && e.data) onOpen(e.data.targetId) }} />
+        <NexusGrid<TextsRow> domLayout="autoHeight" rows="two-line" rowData={rows} getRowId={textId} columnDefs={columns} suppressCellFocus={false}
+          onRowClicked={rowClicked} />
       </GridCard>
     </section>
   )

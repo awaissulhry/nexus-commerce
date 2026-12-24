@@ -83,7 +83,7 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
   return (
     <div className={s.edit}>
       <div className={s.head}>
-        <Input touch={touch} value={draft.name} maxLength={80} readOnly={!!held} onChange={(e) => onDraft((d) => ({ ...d, name: e.target.value }))} aria-label="Name" placeholder="Name of the answer" fieldClassName={s.grow} />
+        <Input touch={touch} value={draft.name} maxLength={80} readOnly={!!held} onChange={(e) => onDraft((d) => ({ ...d, name: e.target.value }))} aria-label="Name" placeholder="Name of the answer" fieldClassName={s.title} />
         <ToolbarButton variant="boxed" icon={<Copy size={15} />} label="Copy the text" disabled={!text.trim()} onClick={() => void copy()} />
         {row && <ToolbarButton variant="boxed" icon={<Trash2 size={15} />} label={held ?? 'Delete'} disabled={!!held} onClick={onDelete} />}
       </div>

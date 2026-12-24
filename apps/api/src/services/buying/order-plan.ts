@@ -27,6 +27,8 @@ export interface PlanInput {
   productIds?: string[]
   supplierIds?: string[]
   orderIds?: string[]
+  /** "Order again": the pieces of these orders for a NEW order, with the prices and the day of today. */
+  again?: boolean
   listId?: string
 }
 const SUPPLIER = {
@@ -64,13 +66,14 @@ async function fromSuggestions(input: PlanInput): Promise<{ wanted: Wanted[]; wi
   return { wanted: [...by.values()], without }
 }
 
-async function fromOrders(ids: string[]): Promise<Wanted[]> {
+async function fromOrders(ids: string[], again = false): Promise<Wanted[]> {
   const orders = await prisma.purchaseOrder.findMany({ where: { id: { in: ids }, deletedAt: null }, include: { items: { orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }] } } })
   return ids.flatMap((id) => {
     const po = orders.find((o) => o.id === id)
     if (!po?.supplierId) return []
     const [quantities, costs] = [new Map<string, number>(), new Map<string, number>()]
-    for (const i of po.items) if (i.productId) { quantities.set(i.productId, (quantities.get(i.productId) ?? 0) + i.quantityOrdered); costs.set(i.productId, i.unitCostCents) }
+    for (const i of po.items) if (i.productId) { quantities.set(i.productId, (quantities.get(i.productId) ?? 0) + i.quantityOrdered); if (!again) costs.set(i.productId, i.unitCostCents) }
+    if (again) return [{ supplierId: po.supplierId, quantities, costs, suggested: new Map(), head: { warehouseId: po.warehouseId, date: null, emailTo: po.emailTo, language: po.language, notes: null, paymentTerms: po.paymentTerms, currency: po.currencyCode } }]
     return [{ supplierId: po.supplierId, quantities, costs, suggested: new Map(), order: { id: po.id, number: po.poNumber, version: po.version, status: po.status }, head: { warehouseId: po.warehouseId, date: po.expectedDeliveryDate, emailTo: po.emailTo, language: po.language, notes: po.notes, paymentTerms: po.paymentTerms, currency: po.currencyCode } }]
   })
 }
@@ -84,7 +87,7 @@ const iso = (at: Date | null) => at?.toISOString().slice(0, 10) ?? null
 
 export async function planOrders(input: PlanInput, options: { mayApprove: boolean; now?: Date }) {
   const now = options.now ?? new Date()
-  const { wanted, without } = input.orderIds?.length ? { wanted: await fromOrders(input.orderIds), without: [] as string[] } : input.listId ? { wanted: await fromList(input.listId), without: [] as string[] } : await fromSuggestions(input)
+  const { wanted, without } = input.orderIds?.length ? { wanted: await fromOrders(input.orderIds, input.again === true), without: [] as string[] } : input.listId ? { wanted: await fromList(input.listId), without: [] as string[] } : await fromSuggestions(input)
   const supplierIds = [...new Set(wanted.map((w) => w.supplierId))]
   const asked = [...new Set(wanted.flatMap((w) => [...w.quantities.keys()]))]
   const [suppliers, offers, warehouses, settings, rule] = await Promise.all([

@@ -321,7 +321,7 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
       await database.client.messageTemplate.create({ data: { name: 'Link', shortcut: 'link', texts: { it: { text: 'Ecco: {product link}' } } } })
       await database.client.messageSource.create({ data: { kind: 'AMAZON_MAIL', sourceKey: 'a', label: 'Amazon IT', address: 'it@in.example.test', lastInAt: new Date(Date.now() - 3 * 86_400_000) } })
     })
-    expect((await call('GET', '/messages/automation')).body).toMatchObject({ state: { mode: 'OFF' }, rules: [{ name: 'Size check', isOn: false, scope: { all: false, types: ['OUTERWEAR'], never: [] } }] })
+    expect((await call('GET', '/messages/automation')).body).toMatchObject({ state: { mode: 'OFF' }, rules: expect.arrayContaining([expect.objectContaining({ name: 'Size check', isOn: false, scope: expect.objectContaining({ all: false, types: ['OUTERWEAR'], never: [] }) })]) })
     expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).body.texts).toEqual([expect.objectContaining({ level: 'ALL', texts: { it: { text: 'La taglia è giusta?' } } })])
     expect((await call('GET', '/messages/templates')).body.templates).toEqual([expect.objectContaining({ name: 'Link', refusedBy: [expect.objectContaining({ channel: 'AMAZON' }), expect.objectContaining({ channel: 'EBAY' })] })])
     expect((await call('GET', '/messages/sources')).body).toMatchObject({ sources: [{ label: 'Amazon IT', health: { tone: 'warning', words: 'Silent: last mail 3 days ago' } }], band: [{ id: 'AMAZON', name: 'Amazon' }] })

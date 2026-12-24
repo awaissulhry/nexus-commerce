@@ -497,7 +497,9 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
   const base = toQueueRow(row as unknown as QueueRowInput, now)
   const openReturn = order.returns.find((r) => ACTIVE_RETURN_STATUSES.includes(r.status)) ?? null
   const lastReturn = order.returns[order.returns.length - 1] ?? null
-  const refund = order.financialTransactions[0] ?? null
+  // An order can be refunded in several parts: the day of the first, the money of all in its currency.
+  const first = order.financialTransactions[0] ?? null
+  const refund = first && { ...first, amount: order.financialTransactions.filter((t) => t.currencyCode === first.currencyCode).reduce((sum, t) => sum + Math.abs(Number(t.amount)), 0) }
   const facts: HeldFacts = {
     ...factsOf(row as unknown as QueueRowInput),
     hasOpenReturn: !!openReturn,
@@ -538,7 +540,7 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
       currency: order.currencyCode,
       lines: order.items.map((i) => ({ sku: i.sku, name: i.product?.name ?? null, productType: i.product?.productType ?? null, quantity: i.quantity, price: Number(i.price) })),
       dates: { ordered: iso(order.purchaseDate), shipped: iso(order.shippedAt), delivered: iso(order.deliveredAt), cancelled: iso(order.cancelledAt) },
-      refund: refund ? { at: iso(refund.transactionDate), amount: Math.abs(Number(refund.amount)), currency: refund.currencyCode } : null,
+      refund: refund ? { at: iso(refund.transactionDate), amount: Math.round(refund.amount * 100) / 100, currency: refund.currencyCode } : null,
       return: lastReturn ? { id: lastReturn.id, rma: lastReturn.rmaNumber, status: lastReturn.status, open: !!openReturn, openedAt: iso(lastReturn.createdAt) } : null,
     },
     window: requestWindow(timelineInput),

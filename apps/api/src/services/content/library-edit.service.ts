@@ -169,7 +169,7 @@ async function photoIn(card: Card, rootId: string): Promise<{ id: string; added:
     const asset = (await prisma.digitalAsset.findFirst({ where: { id: card.assetId } })) ?? refuse(GONE, 404)
     if (asset.storageProvider === 'shopify') { const { attachShopifyMedia } = await import('../shopify/media-library.service.js'); const done = await attachShopifyMedia(rootId, asset, 'ALT', undefined, card.kind === 'video' ? 'video' : 'image'); return { id: done.image.id, added: !done.reused } }
     const image = await prisma.productImage.create({ data: { productId: rootId, url: asset.url, publicId: asset.storageProvider === 'cloudinary' ? asset.storageId : null, type: 'ALT', alt: asset.label, sortOrder, width: card.width, height: card.height, mimeType: asset.mimeType, fileSize: asset.sizeBytes || null, contentHash: asset.contentHash, perceptualHash: asset.perceptualHash, dhash256: asset.dhash256, sourceAssetId: asset.id, mediaType: card.kind === 'video' ? 'VIDEO' : 'IMAGE', posterUrl: card.poster, durationSec: card.seconds, altByLanguage: card.alt, fileName: card.name, folderId: card.folderId, tagIds: card.tagIds }, select: { id: true } })
-    await prisma.assetUsage.create({ data: { assetId: asset.id, scope: 'product', productId: rootId, role: 'alt', sortOrder } }).catch(() => undefined)
+    await prisma.assetUsage.createMany({ data: [{ assetId: asset.id, scope: 'product', productId: rootId, role: 'alt', sortOrder }], skipDuplicates: true })
     return { id: image.id, added: true }
   }
   const { id: _id, productId: _product, createdAt: _made, updatedAt: _changed, workspaceId: _business, isPrimary: _first, derivedFromImageId: _from, sameAsImageId: _same, distinctFromIds: _not, aiNotes: _notes, ...row } = await prisma.productImage.findFirst({ where: { id: card.photos[0].id } }) ?? refuse(GONE, 404)
@@ -306,7 +306,7 @@ export async function deleteForGood(items: ReadonlyArray<{ id: string; productId
 
 /** Takes one change back. */
 export async function undoLibrary(undo: LibraryUndo) {
-  const unplace = async (ids: readonly string[]) => { for (const id of ids) { const row = await prisma.productImage.findFirst({ where: { id }, select: { id: true, product: { select: { id: true, parentId: true } } } }); if (row) await removePhotos(row.product.parentId ?? row.product.id, { ids: [id] }, null).then(r => prisma.mediaPhotoRemoval.deleteMany({ where: { id: r.removalId } })) } }
+  const unplace = async (ids: readonly string[]) => { for (const id of ids) { const row = await prisma.productImage.findFirst({ where: { id }, select: { id: true, productId: true, sourceAssetId: true, product: { select: { id: true, parentId: true } } } }); if (!row) continue; const { removalId } = await removePhotos(row.product.parentId ?? row.product.id, { ids: [id] }, null); await prisma.mediaPhotoRemoval.deleteMany({ where: { id: removalId } }); if (row.sourceAssetId) await prisma.assetUsage.deleteMany({ where: { assetId: row.sourceAssetId, productId: row.productId, scope: 'product' } }) } }
   switch (undo.kind) {
     case 'files': await backToRows(undo.rows); break
     case 'delete': await restoreRemovals(undo.removals); break

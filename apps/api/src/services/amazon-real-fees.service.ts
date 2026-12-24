@@ -55,6 +55,7 @@ export async function getRealAmazonFeeRates(days = 90): Promise<RealFeeRates> {
       order: { channel: 'AMAZON', purchaseDate: { gte: since } },
     },
     select: {
+      orderId: true,
       amazonFee: true,
       fbaFee: true,
       paymentServicesFee: true,
@@ -81,7 +82,11 @@ export async function getRealAmazonFeeRates(days = 90): Promise<RealFeeRates> {
   const byMkt = new Map<string, Acc>()
   const blend = mk()
 
+  // An order can have several records (one for each parcel): it is still one order.
+  const seen = new Set<string>()
   for (const r of rows) {
+    const isNew = !seen.has(r.orderId)
+    seen.add(r.orderId)
     const mkt = r.order?.marketplace ?? 'UNKNOWN'
     if (!byMkt.has(mkt)) byMkt.set(mkt, mk())
     const a = byMkt.get(mkt)!
@@ -91,7 +96,7 @@ export async function getRealAmazonFeeRates(days = 90): Promise<RealFeeRates> {
     const pay = Math.abs(num(r.paymentServicesFee))
     const rev = num(r.grossRevenue)
     for (const acc of [a, blend]) {
-      acc.orders += 1
+      if (isNew) acc.orders += 1
       acc.grossRevenue += rev
       acc.referralAndOther += referral
       acc.fba += fba

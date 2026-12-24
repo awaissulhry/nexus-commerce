@@ -10,7 +10,7 @@ import { AlertTriangle, Check, Plus, Search } from 'lucide-react'
 import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
 import { TOPIC_WORDS, type AutomationView, type TemplateView } from '@nexus/shared/messages'
 import { Banner, EmptyState, Modal, useNarrow, useToast } from '@/design-system/components'
-import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, type ColDef, type ICellRendererParams, type RowClickedEvent } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Kbd, Skeleton, Tag } from '@/design-system/primitives'
@@ -29,6 +29,8 @@ const NEW = 'new'
 const PATH = messagesPath('/templates')
 const one = (id: string, undo = false) => messagesPath(`/templates/${encodeURIComponent(id)}`, undo ? { undo: '1' } : {})
 const LONG = { duration: 7_000 }
+const rowId = (p: { data: ListRow }) => p.data.id
+const rowClass = { [s.on]: (p: { data?: ListRow }) => !!p.data?.isOpen }
 const still = { suppressHeaderMenuButton: true } as const
 /** A row as the list draws it: is it open at the right, and does it have words that are not saved? */
 type ListRow = TemplateView & { isOpen: boolean; unsaved: boolean }
@@ -121,6 +123,9 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
     actionsColumn<ListRow>({ primary: { label: 'Copy', onClick: (r) => void copy(r), ariaLabel: (r) => `Copy ${r.name}` } }),
   ], [copy])
 
+  const rowClicked = useCallback((e: RowClickedEvent<ListRow>) => { if (e.data && !(e.event?.target as HTMLElement).closest('button')) setCurrent(e.data.id) }, [setCurrent])
+  const none = all.length === 0
+  const noRows = useCallback(() => <EmptyState title={none ? 'There is no saved answer yet' : 'No answer fits'} description={none ? 'Press “New answer” and write the first one.' : 'Take a filter away, or search for another word.'} />, [none])
   const chips = topicChips(all)
   const bar = (
     <div className={s.chips} role="group" aria-label="Topic">
@@ -154,10 +159,9 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
         {banner}
         <GridCard dock toolbar={<GridToolbar right={search}>{bar}</GridToolbar>} footer={<GridSheetFooter count={shown.length === all.length ? plural(all.length, 'answer') : `${shown.length} of ${plural(all.length, 'answer')}`} hints={[{ keyLabel: '/word', label: 'puts the answer in a chat' }, { keyLabel: 'Enter', label: 'opens the answer' }]} />}>
           <NexusGrid<ListRow>
-            fill rows="two-line" rowData={list} getRowId={(p) => p.data.id} columnDefs={columns} suppressCellFocus={false} rowClassRules={{ [s.on]: (p) => !!p.data?.isOpen }}
-            onCellKeyDown={(e) => { const key = (e.event as KeyboardEvent | null)?.key; if (key === 'Enter' && e.data && 'colDef' in e && e.colDef.colId !== 'actions') setCurrent(e.data.id) }}
-            onRowClicked={(e) => { if (e.data && !(e.event?.target as HTMLElement).closest('button')) setCurrent(e.data.id) }}
-            noRowsOverlayComponent={() => <EmptyState title={all.length ? 'No answer fits' : 'There is no saved answer yet'} description={all.length ? 'Take a filter away, or search for another word.' : 'Press “New answer” and write the first one.'} />}
+            fill rows="two-line" rowData={list} getRowId={rowId} columnDefs={columns} suppressCellFocus={false} rowClassRules={rowClass}
+            onRowClicked={rowClicked}
+            noRowsOverlayComponent={noRows}
           />
         </GridCard>
       </div>

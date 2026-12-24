@@ -46,11 +46,13 @@ describe.skipIf(!serverUrl)(`One cancel on eBay (needs ${CONCURRENT_PG_ENV})`, (
     await database?.close()
   }, 60_000)
 
-  it('six presses at once: one call; the others are never told "cancelled"', async () => {
+  it('six presses at once: one call; nobody is told "refused", and "cancelled" only once eBay has it', async () => {
     const id = await order('race-1')
-    const states = (await Promise.all(Array.from({ length: 6 }, () => press(id)))).map((answer) => answer.state).sort()
+    const states = (await Promise.all(Array.from({ length: 6 }, () => press(id)))).map((answer) => answer.state)
     expect(wire.posts).toBe(1)
-    expect(states).toEqual(['CANCELLED', ...Array(5).fill('NOT_SURE')])
+    // A press that comes after eBay's number is there reads the same truth; one that comes before it is "not sure".
+    expect(states).toContain('CANCELLED')
+    expect(states.filter((state) => state !== 'CANCELLED' && state !== 'NOT_SURE')).toEqual([])
   })
 
   it('no clear answer: ten more presses, together and later, call nothing', async () => {

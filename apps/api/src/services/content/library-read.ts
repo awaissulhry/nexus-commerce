@@ -112,7 +112,8 @@ export async function loadLibrary(): Promise<Library> {
       // A family without a photo plan shows its whole gallery.
       if (!planned.has(root(p))) { used.add(root(p)); onChannel.get(root(p))?.forEach(c => channels.add(c)) }
     }
-    if (!mine.length) for (const u of file?.usages ?? []) if (u.productId && u.product && !u.product.deletedAt) used.add(u.product.parentId ?? u.productId)
+    // A video or a manual hangs on a product by this record only; a photo is used where a photo set shows it.
+    if (!mine.length && kind !== 'photo') for (const u of file?.usages ?? []) if (u.productId && u.product && !u.product.deletedAt) used.add(u.product.parentId ?? u.productId)
     const documents = new Set([...mine.map(p => `pi_${p.id}`), ...files.map(f => `da_${f.id}`)].flatMap(x => [...(inDocuments.get(x) ?? [])]))
     const width = lead?.width ?? number(meta.width), height = lead?.height ?? number(meta.height), altOne = realAlt(lead?.alt ?? (typeof meta.alt === 'string' ? meta.alt : null), name)
     const card: Card = { id, kind, name, label: readable(name), url, poster: lead?.posterUrl ?? (typeof meta.posterUrl === 'string' ? meta.posterUrl : null), width, height, bytes: lead?.fileSize ?? (file?.sizeBytes || null), mime: lead?.mimeType ?? file?.mimeType ?? null, seconds: lead?.durationSec ?? (typeof meta.durationSeconds === 'number' ? meta.durationSeconds : null),

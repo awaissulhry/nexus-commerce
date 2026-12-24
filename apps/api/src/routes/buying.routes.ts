@@ -37,7 +37,7 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get(`${ORDERS}/price-check`, async (_request, reply) => buying(reply, () => robotPrices()))
   fastify.post(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => {
     const input = body<PlanInput>(request)
-    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), listId: typeof input.listId === 'string' ? input.listId : undefined }, { mayApprove: await mayApproveOrders(request) })
+    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined }, { mayApprove: await mayApproveOrders(request) })
   }))
   fastify.post(`${ORDERS}/place`, async (request, reply) => buying(reply, async () => {
     const input = body<{ action: 'send' | 'draft'; blocks: PlaceBlock[]; source: string }>(request)
