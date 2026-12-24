@@ -185,11 +185,13 @@ export async function productionOverview(caller: CommandCaller, query: OverviewQ
     }
     const rows = query.supervisor === 'me' ? found.filter((row) => markOf(row.id) === 'ME') : found
     const ids = rows.map((row) => row.id)
-    const risk = await riskFactsOf(
-      db,
-      rows.map((row) => ({ id: row.id, status: row.status as WorkOrderStatus, dueDate: dayOrNull(row.dueDate), siteId: row.siteId, timezone: row.site.timezone })),
-      today,
-    )
+    // Each work order on the clock of the plant that makes it: plants in several zones can have two days at once.
+    const risk: Awaited<ReturnType<typeof riskFactsOf>> = new Map()
+    const dayAt = (row: { readonly site: { readonly timezone: string } }): BusinessDate => businessDate(now, row.site.timezone)
+    for (const day of new Set(rows.map(dayAt))) {
+      const ofDay = rows.filter((row) => dayAt(row) === day).map((row) => ({ id: row.id, status: row.status as WorkOrderStatus, dueDate: dayOrNull(row.dueDate), siteId: row.siteId, timezone: row.site.timezone }))
+      for (const [id, known] of await riskFactsOf(db, ofDay, day)) risk.set(id, known)
+    }
     const gates = await gateHoldsOf(db, ids)
     const urgency = await workOrderCustomerUrgency(db, ids)
     const started = rows.filter((row) => row.status === 'IN_PROGRESS')

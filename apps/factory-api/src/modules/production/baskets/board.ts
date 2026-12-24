@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { can, holds, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { boardColumns } from '@nexus/factory-domain/production/baskets/board'
 import { finalWaitOf } from '@nexus/factory-domain/quality/release/final-waits'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -18,7 +18,7 @@ import { workerNames, type Reader } from '../scans/store'
 import { scanSubjectFor } from '../settings/subject'
 import { workOrderWhere } from '../work-orders/scope'
 import { handsNow } from '../now/hands'
-import { boardAsks, boardWhere, keepsBasket } from './board-filter' // N33
+import { boardAsks, boardWhereAt, keepsBasket } from './board-filter' // N33
 import { basketFacts, basketPlacesOf, liveBasketIds, ofSalesOrder, ofTeamOrders, onlyTeamBaskets, type BasketFact } from './board-store'
 import { leadsOf } from './need-to-know'
 import { orderTeamsOf } from './store'
@@ -145,7 +145,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
   const keeps = keepsBasket(asks)
   const leads = context.audience === 'floor' ? await leadsOf(caller, context) : null
   return systemView(caller).withClient(async (db) => {
-    const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhere(asks, businessDate(now))]
+    const filters: Prisma.BundleWhereInput[] = [readerScope(context, right, actor), boardWhereAt(asks, now, asks.size === 0 ? [] : await db.site.findMany({ where: context.audience === 'floor' ? { id: context.siteId } : {}, select: { id: true, timezone: true } }))]
     // The order's own pieces: a garment of it that came back to be mended is none of them (its team leader has it on the phone all the same).
     if (query.salesOrderId) filters.push(ofSalesOrder(query.salesOrderId), NOT_A_REPAIR)
     const scope = query.scope ?? (context.audience === 'floor' ? 'team' : 'floor')
