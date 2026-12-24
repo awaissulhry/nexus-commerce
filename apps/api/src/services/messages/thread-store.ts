@@ -134,14 +134,37 @@ async function ordersOfBuyer(tx: Tx | typeof prisma, who: { channel: string; rep
   return []
 }
 
+const sameWords = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+
+/**
+ * eBay's answer to a FIRST message names no conversation. When our own message comes back in a chat Nexus does not know, it
+ * is looked for in the chats we started. The best proof is the channel's own id of the message, when eBay gave it with the
+ * send; else the same account, the same buyer and the same words in a message without an id. One chat fits → it is that
+ * one. Two fit → none: never a guess.
+ */
+async function startedByUs(tx: Tx, input: IncomingMessage): Promise<string | null> {
+  if (input.from !== 'US') return null
+  const sent = await tx.buyerMessage.findUnique({
+    where: { workspace_externalMessage: { channel: input.channel, externalMessageId: input.externalMessageId } } as never,
+    select: { direction: true, thread: { select: { id: true, threadKey: true, connectionId: true, deletedAt: true } } },
+  })
+  if (sent) return sent.direction === 'OUT' && sent.thread && !sent.thread.deletedAt && sent.thread.threadKey.startsWith(threadKeys.order('')) && sent.thread.connectionId === (input.connectionId ?? null) ? sent.thread.id : null
+  if (!input.replyTo) return null
+  const chats = await tx.buyerThread.findMany({
+    where: { threadKey: { startsWith: threadKeys.order('') }, channel: input.channel, connectionId: input.connectionId ?? null, replyTo: input.replyTo, deletedAt: null },
+    select: { id: true, messages: { where: { direction: 'OUT', externalMessageId: null, deletedAt: null, status: { in: ['SENDING', 'UNKNOWN', 'SENT', 'PENDING'] } }, select: { body: true } } },
+  })
+  const fits = chats.filter((chat) => chat.messages.some((m) => sameWords(m.body, input.body)))
+  return fits.length === 1 ? fits[0].id : null
+}
+
 /** Our own answer read back from the channel: it proves that a message we were not sure about went out. */
 async function settleOwn(tx: Tx, threadId: string, input: IncomingMessage): Promise<string | null> {
-  const same = (text: string) => text.replace(/\s+/g, ' ').trim()
   const rows = await tx.buyerMessage.findMany({
     where: { threadId, direction: 'OUT', externalMessageId: null, status: { in: ['SENDING', 'UNKNOWN', 'SENT', 'PENDING'] }, deletedAt: null },
     orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, body: true, sendingAt: true, createdAt: true },
   })
-  const hit = rows.find((row) => same(row.body) === same(input.body) && input.at.getTime() >= (row.sendingAt ?? row.createdAt).getTime() - 5 * 60_000)
+  const hit = rows.find((row) => sameWords(row.body, input.body) && input.at.getTime() >= (row.sendingAt ?? row.createdAt).getTime() - 5 * 60_000)
   if (!hit) return null
   await tx.buyerMessage.update({ where: { id: hit.id }, data: { status: 'SENT', externalMessageId: input.externalMessageId, channelAt: input.at, sentAt: input.at, error: null, errorCode: null, ...(input.readByBuyerAt ? { readByBuyerAt: input.readByBuyerAt } : {}) } })
   return hit.id
@@ -155,6 +178,11 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
     const settings = await readSettings(tx)
     const known = await tx.buyerThread.findUnique({ where: { threadKey: input.threadKey } as never, select: { id: true } })
     let threadId = known?.id
+    const ours = threadId ? null : await startedByUs(tx, input)
+    if (ours) {
+      await tx.buyerThread.update({ where: { id: ours }, data: { threadKey: input.threadKey, externalThreadId: input.externalThreadId ?? null, ...(input.sourceId ? { sourceId: input.sourceId } : {}) } })
+      threadId = ours
+    }
     if (!threadId) {
       const link = await findOrder(tx, input)
       // A chat we started for this order gets the channel's key: one chat, not two.
@@ -169,7 +197,10 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
           data: [{
             channel: input.channel, threadKey: input.threadKey, externalThreadId: input.externalThreadId ?? null, connectionId: input.connectionId ?? link?.order.channelConnectionId ?? null, sourceId: input.sourceId ?? null,
             marketplace: input.marketplace ?? link?.order.marketplace ?? null, orderId: link?.order.id ?? null, orderBasis: link?.basis ?? null, customerId: link?.order.customerId ?? null,
-            productId: listing?.productId ?? null, externalListingId: input.itemId ?? null, kind, state: kind === 'BUYER' && input.from === 'BUYER' ? 'TO_ANSWER' : 'DONE', lastAt: input.at,
+            productId: listing?.productId ?? null, externalListingId: input.itemId ?? null, subject: input.subject ?? null,
+            // A talk we began on the channel's own page has a buyer too, before they wrote a word.
+            ...(input.from === 'US' ? { buyerName: shownName(input.buyerName), replyTo: input.replyTo ?? null, buyerKey: buyerKeyOf(workspaceId, input.channel, input.buyer ?? input.replyTo ?? input.buyerName) } : {}),
+            kind, state: kind !== 'BUYER' || input.from === 'CHANNEL' ? 'DONE' : input.from === 'US' ? 'WAITING' : 'TO_ANSWER', lastAt: input.at,
           }],
           skipDuplicates: true,
         })

@@ -53,6 +53,23 @@ export async function finishSend(messageId: string, result: SendResult): Promise
   return threadId !== null
 }
 
+/**
+ * The channel refused a message AFTER it had taken it: Amazon says so by a mail ("the sender is not permitted"). "Sent" (or
+ * "not sure") becomes "Not sent" with the channel's words, and the chat stands on top again. Only the reader of incoming
+ * mail calls it, for a mail proven to be the channel's own. False = the message is not one that can be refused any more.
+ */
+export async function refuseSent(messageId: string, words: string): Promise<boolean> {
+  const threadId = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.buyerMessage.updateMany({ where: { id: messageId, direction: 'OUT', status: { in: ['SENT', 'UNKNOWN'] } }, data: { status: 'FAILED', errorCode: 'REFUSED_LATER', error: words.slice(0, 1000), sentAt: null } })
+    if (count === 0) return null
+    const { threadId } = await tx.buyerMessage.findUniqueOrThrow({ where: { id: messageId }, select: { threadId: true } })
+    await settleThread(tx, threadId, 'FAILED', words, new Date())
+    return threadId ?? ''
+  })
+  if (threadId) threadChanged(threadId)
+  return threadId !== null
+}
+
 /** What an outcome means for the chat: answered = it waits for the buyer; not gone = it is on top again. */
 export async function settleThread(tx: Tx, threadId: string | null, outcome: SendOutcome, words: string | null, now: Date): Promise<void> {
   if (!threadId) return

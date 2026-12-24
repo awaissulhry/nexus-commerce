@@ -19,7 +19,7 @@ import { WorkspaceScopeError } from '../pim/workspace-destination.js'
  */
 
 export type PhotoTone = 'live' | 'changed' | 'sending' | 'failed' | 'draft' | 'unknown' | 'neutral'
-export interface PhotoState { tone: PhotoTone; words: string; /** Slots that are not the same as on sale. */ changed: number }
+export interface PhotoState { tone: PhotoTone; words: string; /** Photos that are not the same as on sale (one of a colour counts once, not once for each size). */ changed: number }
 export interface PlaceSummary { key: string; market: string | null; channel: string; name: string; account: string | null; mark: number | null; /** Its first photo. */ photo: string | null; photos: PhotoState; ownPhotos: boolean; canSend: boolean; why: string | null; readAt: string | null }
 export interface PlaceDot { state: ScopeState; summary: string; headline: string }
 export interface LiveSlot { slot: string; url: string | null; width: number | null; height: number | null; match: SlotMatch['state'] | null; words: string | null }
@@ -56,18 +56,23 @@ export function compareRows(ctx: Pick<MediaContext, 'library'>, mine: readonly P
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+/**
+ * How many photos are in this state, as a person counts them: Amazon answers per SKU, and one photo of a colour with six
+ * sizes is one photo, not six. A size that shows another photo in that slot counts by itself.
+ */
+export const photosIn = (rows: ReturnType<typeof compareRows>, state: SlotMatch['state']) => new Set(rows.flatMap(r => r.slots.filter(s => s.match === state).map(s => `${r.value ?? r.row}|${s.slot}|${s.words}`))).size
 
 function photoState(input: { d: Destination; market: string | null; own: boolean; lines: readonly LastLine[]; onChannel: boolean; live: LiveRead | null; rows: ReturnType<typeof compareRows> }): PhotoState {
   // A market with its own photos gets them only by the ZIP: a send of "all markets" says nothing about it.
   const lines = input.market && input.own ? [] : input.lines.filter(l => l.placeKey === input.d.key), of = (...states: LineStatus[]) => lines.filter(l => states.includes(l.status as LineStatus)).length
-  const slots = input.rows.flatMap(r => r.slots), changed = slots.filter(s => s.match === 'DIFFERENT').length, unknown = slots.filter(s => s.match === 'NOT_KNOWN').length
+  const changed = photosIn(input.rows, 'DIFFERENT'), unknown = photosIn(input.rows, 'NOT_KNOWN')
   const open = of('WAITING', 'SENDING')
   if (open) return { tone: 'sending', words: `Sending ${lines.length - open} of ${lines.length}`, changed }
   const failed = of('FAILED', 'UNKNOWN')
   if (failed) return { tone: 'failed', words: input.d.channel === 'AMAZON' ? `${plural(failed, 'SKU')} failed` : 'Send failed', changed }
   if (!input.onChannel) return { tone: 'draft', words: 'Draft', changed: 0 }
   if (!input.live?.readAt) return { tone: 'unknown', words: input.live?.state === 'READING' ? 'Reading what is on sale' : input.live?.state === 'FAILED' ? 'Could not be read' : input.own && input.market ? 'Own photos, by ZIP' : 'Not read yet', changed: 0 }
-  if (changed) return { tone: 'changed', words: input.own && input.market ? `${changed} wait for the ZIP` : `${changed} changed`, changed }
+  if (changed) return { tone: 'changed', words: input.own && input.market ? `${changed} ${changed === 1 ? 'waits' : 'wait'} for the ZIP` : `${changed} changed`, changed }
   return unknown ? { tone: 'unknown', words: `${unknown} not known`, changed: 0 } : { tone: 'live', words: 'Live', changed: 0 }
 }
 
@@ -130,6 +135,6 @@ export async function mediaPlace(productId: string, input: { key: string; market
   const shown = market ?? (d.marketplace === 'GLOBAL' ? d.markets[0] ?? '' : d.marketplace), language = (await marketLanguages(d.channel, shown).catch(() => [] as string[]))[0] ?? d.languages.find(l => l !== 'mul') ?? at.ctx.mainLanguage
   const checks = [...new Map(layout.checks.map(c => [`${c.severity}|${c.message}`, c])).values()]
   return { ...place, revisions: layout.revisions, language, dot: await dotOf(d, shown, language, index), rows, checks,
-    live: { state: live?.state ?? 'NEVER', readAt: live?.readAt ?? null, error: live?.error ?? null, digest: live?.digest ?? null, different: compared.flatMap(r => r.slots).filter(s => s.match === 'DIFFERENT').length, rows: compared },
+    live: { state: live?.state ?? 'NEVER', readAt: live?.readAt ?? null, error: live?.error ?? null, digest: live?.digest ?? null, different: photosIn(compared, 'DIFFERENT'), rows: compared },
     failed: at.lines.filter(l => l.placeKey === d.key && ['FAILED', 'UNKNOWN'].includes(l.status)).map(l => ({ sku: l.sku, status: l.status, message: l.message })) }
 }

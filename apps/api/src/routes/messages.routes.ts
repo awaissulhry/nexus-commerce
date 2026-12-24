@@ -31,6 +31,7 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { publishMessageEvent, replayMessageEventsSince, subscribeMessageEvents } from '../services/message-events.service.js'
 import { composerForThread } from '../services/messages/composer-read.js'
 import { refuse } from '../services/messages/refusal.js'
+import { refreshEbayChatSoon } from '../services/messages/sources/ebay-read.js'
 import { answering, bodyOf, idsOf, notReady, pressKey } from '../services/messages/route-answer.js'
 import { checkText, deleteDraft, queueSend, resolveMessage, saveDraft, sendAgain, undoSend } from '../services/messages/send.service.js'
 import { listSizeTables, saveSizeTable } from '../services/messages/size-stock.js'
@@ -54,7 +55,10 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
   app.get<Id & { Querystring: { before?: string } }>('/messages/threads/:id', async (request, reply) => answering(reply, 'a chat', async () => {
     const viewer = sessionActor(request) ?? null
     const rights = request.authUser ? request.__rbacResolved ?? await resolvePermissions(request.authUser) : null
-    return await threadDetail(request.params.id, { viewer, before: text(request.query.before), canSend: !rights || hasPermission(rights, F.messagesSend) }) ?? refuse('NOT_FOUND')
+    const detail = await threadDetail(request.params.id, { viewer, before: text(request.query.before), canSend: !rights || hasPermission(rights, F.messagesSend) }) ?? refuse('NOT_FOUND')
+    // An open eBay chat is read again soon after the answer; what comes in reaches the page as a live hint.
+    if (detail.thread.channel === 'EBAY') refreshEbayChatSoon(request.params.id)
+    return detail
   }))
 
   app.post<{ Params: { orderId: string } }>('/messages/for-order/:orderId', async (request, reply) => answering(reply, 'the chat of an order', async () => ({ threadId: await ensureThreadForOrder(request.params.orderId) ?? refuse('NOT_FOUND', 'Order not found') })))

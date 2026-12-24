@@ -19,6 +19,8 @@ vi.mock('./amazon-media-client.js', async original => ({ ...await original<objec
   return { asin: item.asin, productType: 'COAT', slots: {}, supported: [], catalog: f.catalog[item.sku] ?? [], catalogError: null }
 } }) }))
 vi.mock('../pim/studio-publication-ebay.js', () => ({ requestLiveItem: async () => ({ ack: 'Success', raw: f.ebay }) }))
+vi.mock('../cloudinary.service.js', async original => ({ ...await original<object>(), isCloudinaryConfigured: () => true, uploadBufferToCloudinary: async () => ({ url: `https://cdn.example/stored-${++f.observed}.jpg`, publicId: `stored-${f.observed}`, width: 1600, height: 1600, bytes: 300_000 }) }))
+vi.mock('../shopify/media-library.service.js', async original => ({ ...await original<object>(), defaultShopifyMediaAccount: async () => null }))
 vi.mock('./photo-derive.service.js', () => ({ derivePhoto: vi.fn(), readPhotoBytes: async (url: string) => { const b = f.files.get(url); if (!b) throw new Error('404'); return b } }))
 
 import prisma from '../../db.js'
@@ -26,7 +28,8 @@ import './amazon-media-client.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 import { makeMediaFamily, type MediaFamilyIds } from '../../test-support/media-family.js'
 import { askLiveRead, refreshLivePlace } from './media-live.service.js'
-import { mediaPlace, mediaPlaces } from './media-place.service.js'
+import { bringInLivePhotos } from './media-bring-in.service.js'
+import { mediaPlace, mediaPlaces, photosIn } from './media-place.service.js'
 import { applyMediaPlanOps } from './media-plan.service.js'
 
 const as = <T>(workspaceId: string, work: () => Promise<T>) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -106,13 +109,31 @@ describe('places and photos on sale', () => {
     expect(rows.map(r => [r.row, r.slots.map(s => s.match)])).toEqual([['common', ['SAME']], ['value:color:black', ['NOT_KNOWN']], ['value:color:yellow', ['SAME']]])
     expect(await words('eBay · IT')).toMatchObject({ tone: 'unknown', words: '1 not known' })
   })
+  it('one photo of a colour is one photo, however many sizes show it; a size that shows another one counts by itself', () => {
+    const slot = (words: string, match = 'DIFFERENT') => ({ slot: 'MAIN', url: 'u', width: null, height: null, match: match as 'SAME', words }), row = (id: string, value: string, s: ReturnType<typeof slot>) => ({ row: id, label: id, productId: id, sku: id, value, error: null, slots: [s] })
+    const rows = [row('sku:a', 'color:black', slot('Old photo: brown')), row('sku:b', 'color:black', slot('Old photo: brown')), row('sku:c', 'color:black', slot('Not on sale yet')), row('sku:d', 'color:yellow', slot('Old photo: brown')), row('sku:e', 'color:yellow', slot('Same', 'SAME'))]
+    expect(photosIn(rows, 'DIFFERENT')).toBe(3)
+    expect(photosIn(rows, 'SAME')).toBe(1)
+  })
   it('a market with its own photos waits for the ZIP; it cannot be sent', async () => {
     await scoped(() => applyMediaPlanOps(ids.root, { address: { layer: 'LISTING', channel: 'AMAZON', marketplace: 'DE', accountId: ids.amazon, marketOnly: true }, ops: [{ op: 'replace', set: 'value:color:black', assetIds: [p.yellow] }] }, null))
     f.catalog['TEST-STORM-BK-L'] = [on('black'), on('brown', 'PT01')]
     await readNow(key(), 'DE')
     const de = (await scoped(() => mediaPlaces(ids.root))).places.find(x => x.name === 'Amazon · DE')!
-    expect(de).toMatchObject({ ownPhotos: true, canSend: false, photos: { tone: 'changed', words: '2 wait for the ZIP' } })
+    expect(de).toMatchObject({ ownPhotos: true, canSend: false, photos: { tone: 'changed', words: '1 waits for the ZIP', changed: 1 } })
     expect(de.why).toContain('get the ZIP')
+  })
+  it('"Bring in live photos": what the library holds is answered, what it lacks is stored once, and nothing is placed', async () => {
+    f.files.set('https://m.media-amazon.example/green.jpg', await jacket('#1f6b3a'))
+    f.catalog = { 'TEST-STORM': [], 'TEST-STORM-BK-M': [on('black'), on('green', 'PT01')], 'TEST-STORM-BK-L': [on('black'), on('green', 'PT01')], 'TEST-STORM-YL-M': [on('yellow')] }
+    await expect(scoped(() => bringInLivePhotos(ids.root, { key: ebayKey().replace(':IT:', ':XX:') }, null))).rejects.toThrow(/not one of the product/)
+    await readNow(key())
+    const plans = () => scoped(() => prisma.productMediaPlan.findMany({ select: { plan: true }, orderBy: { id: 'asc' } })), before = await plans()
+    const answer = await scoped(() => bringInLivePhotos(ids.root, { key: key(), market: 'IT' }, null))
+    expect(answer).toMatchObject({ failed: [], added: [expect.any(String)], photos: { 'https://m.media-amazon.example/black.jpg': p.black, 'https://m.media-amazon.example/yellow.jpg': p.yellow } })
+    expect(answer.photos['https://m.media-amazon.example/green.jpg']).toBe(answer.added[0])
+    expect((await scoped(() => bringInLivePhotos(ids.root, { key: key(), market: 'IT' }, null))).added).toEqual([])
+    expect(await plans()).toEqual(before)
   })
   it('another business sees none of it', async () => {
     const user = await scoped(() => prisma.userProfile.create({ data: { email: 'other@example.test', displayName: 'Other' } as never }))

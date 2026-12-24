@@ -402,6 +402,21 @@ export interface SourceView {
   lastInAt: string | null
   lastReadAt: string | null
   health: HealthView
+  /** "AMAZON", for the channel mark; and the place in words ("Italy", "all markets"). */
+  channel?: string
+  place?: string
+  /** Reading: the short words ("Live", "By mail"), a longer line, and whether it works now. */
+  read?: { words: string; detail: string; live: boolean }
+  /** Answering: the same; `locked` = the channel lets nobody answer from outside. */
+  send?: { words: string; detail: string; locked: boolean }
+  /** What is wrong, in one sentence; null = nothing. */
+  why?: string | null
+  /** What a person (or Nexus) still has to do, in order; `copy` = a value to copy (our address). */
+  steps?: { id: string; words: string; copy: string | null; done: boolean; by: 'PERSON' | 'NEXUS' }[]
+  /** The one button of the row; `held` = why it is grey. */
+  action?: { kind: 'TEST' | 'CONNECT' | 'OPEN'; words: string; url: string | null; held: string | null } | null
+  testAskedAt?: string | null
+  testOkAt?: string | null
 }
 
 // ── Automatic ───────────────────────────────────────────────────────

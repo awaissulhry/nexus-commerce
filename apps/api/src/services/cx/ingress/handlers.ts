@@ -43,6 +43,8 @@ const RECEIPT_REGISTRY: Record<string, Record<string, () => Promise<InboundRecei
     // The same stored-receipt protocol. Held, never claimed and never dead-lettered, unless
     // NEXUS_ENABLE_EBAY_ORDER_NOTICES=1: processEbayInbound and queueEbayReplay both check it first.
     'ORDER_CONFIRMATION': async () => (await import('./ebay-processing.js')).processEbayInbound,
+    // Held the same way unless NEXUS_ENABLE_EBAY_MESSAGE_NOTICES=1. A notice only names a conversation: it is read back.
+    'NEW_MESSAGE': async () => (await import('./ebay-processing.js')).processEbayInbound,
   },
 }
 

@@ -39,9 +39,12 @@ export function readEbayNoticeIdentity(payload: unknown): Readonly<EbayNoticeIde
   if (!topic || !notificationId) throw new EbayNoticeInvalid('envelope_invalid')
   // Each topic names its seller in its own documented place, and only there: ORDER_CONFIRMATION's
   // OrderConfirmationData carries `user.userId`; the account topics carry a flat `userId`.
-  // No fallback from one shape to the other, and never the mutable username.
+  // No fallback from one shape to the other, and never the mutable username. NEW_MESSAGE is the exception: Nexus has not
+  // seen a real one yet, so both places are read. A wrong guess costs nothing: the notice finds no account and waits in
+  // quarantine, or it starts one read of an account with that account's own sign-in; its words are never believed.
   const data = object(notification?.data)
-  const userId = identifier(topic === 'ORDER_CONFIRMATION' ? object(data?.user)?.userId : data?.userId)
+  const nested = object(data?.user)?.userId
+  const userId = identifier(topic === 'ORDER_CONFIRMATION' ? nested : topic === 'NEW_MESSAGE' ? nested ?? data?.userId : data?.userId)
   return Object.freeze({ notificationId, topic, userId })
 }
 

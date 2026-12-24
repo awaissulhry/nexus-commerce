@@ -3,6 +3,7 @@ import type {} from '@fastify/multipart'
 import { z } from 'zod'
 import { MEDIA_LAYERS, mediaOpSchema, setRefSchema } from '@nexus/shared/media-plan'
 import { captureWorkspace, workspaceContext } from '../../lib/workspace-context.js'
+import { bringInLivePhotos } from '../../services/images/media-bring-in.service.js'
 import { askLiveRead } from '../../services/images/media-live.service.js'
 import { removePhotos, replacePhotoEverywhere, restorePhotos, saveAltTexts, undoReplacePhoto, type ReplaceUndo } from '../../services/images/media-library-edit.service.js'
 import { mediaPlace, mediaPlaces } from '../../services/images/media-place.service.js'
@@ -74,6 +75,9 @@ export const mediaPhotosRoutes: FastifyPluginAsync = async app => {
   })
   route(app, 'POST', '/products/:productId/media/photos/remove', 'Choose the photos to delete.', 'The photos could not be deleted. Nothing was changed.', r => removePhotos(r.params.productId, z.object({ ids: z.array(id).min(1).max(100), takeOut: z.boolean().optional() }).strict().parse(r.body), actor(r)))
   route(app, 'POST', '/products/:productId/media/photos/restore', RELOAD, 'The photos could not be put back. Try again.', r => restorePhotos(r.params.productId, z.object({ removalId: id }).strict().parse(r.body).removalId))
+
+  // The photos a place shows on the channel, into the library (from the last read; no channel is called, nothing is placed).
+  route(app, 'POST', '/products/:productId/media/photos/bring-in', 'Choose a place.', 'The photos could not be brought in. Try again.', r => bringInLivePhotos(r.params.productId, z.object({ key, market: market.nullish() }).strict().parse(r.body), actor(r)))
 
   // ── Publish photos ── (the press; the worker sends)
   route(app, 'GET', '/products/:productId/media/publish', RELOAD, 'The sends could not be loaded. Try again.', async r => ({ runs: await listPhotoPublishes(r.params.productId) }))

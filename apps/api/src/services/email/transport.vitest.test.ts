@@ -121,3 +121,28 @@ describe('header names', () => {
     expect(__test.isHeaderName('Prezzo€')).toBe(false)
   })
 })
+
+describe('answers to buyers (Messages)', () => {
+  it('a plain-text mail: no html part, the reply address and the key that sends it only once', async () => {
+    const sent = await sendEmail({ to: 'm@marketplace.example.test', from: 'answers@example.test', replyTo: 'in@example.test', subject: 'Re: Domanda', text: 'Buongiorno', idempotencyKey: 'buyer-message-1' })
+    expect(sent).toMatchObject({ ok: true, dryRun: false })
+    expect(calls[0].body).toEqual({ from: 'answers@example.test', to: ['m@marketplace.example.test'], reply_to: 'in@example.test', subject: 'Re: Domanda', text: 'Buongiorno' })
+    expect(calls[0].headers.get('Idempotency-Key')).toBe('buyer-message-1')
+  })
+
+  it('no text at all is refused before the call', async () => {
+    expect(await sendEmail({ to: 'm@example.test', subject: 'x' })).toMatchObject({ ok: false, error: 'the e-mail has no text' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('no answer and a server error say so (it may have gone out); a refusal does not', async () => {
+    globalThis.fetch = (async () => { throw new Error('socket hang up') }) as typeof fetch
+    expect(await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })).toMatchObject({ ok: false, noAnswer: true })
+    globalThis.fetch = (async () => new Response('{}', { status: 502 })) as typeof fetch
+    expect(await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })).toMatchObject({ ok: false, noAnswer: true })
+    globalThis.fetch = (async () => new Response(JSON.stringify({ message: 'invalid from' }), { status: 422 })) as typeof fetch
+    const refused = await sendEmail({ to: 'm@example.test', subject: 'x', text: 'x' })
+    expect(refused).toMatchObject({ ok: false, error: 'invalid from' })
+    expect(refused.noAnswer).toBeUndefined()
+  })
+})

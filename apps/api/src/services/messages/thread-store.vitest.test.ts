@@ -1,0 +1,234 @@
+/**
+ * Messages — what comes in and how long it stays, on real SQL (PGlite, production schema and policies, two businesses): the
+ * same message twice, our own answer read back, a late order, the 30-day rule, a buyer who asks to be forgotten, and the
+ * lookup of a reading address. Invented names, numbers and addresses only.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../db.js', async () => {
+  const { contextualDatabase } = await import('../../lib/database-context.js')
+  let wrapped: object | null = null
+  return { default: new Proxy({}, { get: (_target, property) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), property) }) }
+})
+vi.mock('../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), threadChanged: vi.fn() }))
+
+import { threadFacts, type FactMessage } from './thread-facts.js'
+import { buyerKeyOf, firstWords, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } from './thread-rules.js'
+import { refuseSent } from './send-outcome.js'
+import { ensureThreadForOrder, eraseBuyer, purgeDue, upsertIncoming, type IncomingMessage } from './thread-store.js'
+
+const SECOND = 'test_store_second_business'
+const inside = <T>(work: () => Promise<T>, workspaceId = LEGACY_WORKSPACE_ID) => withWorkspace({ workspaceId, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+const db = () => database.client
+const DAY = 86_400_000
+let n = 0
+const incoming = (over: Partial<IncomingMessage>, workspaceId?: string) => inside(() => upsertIncoming({ channel: 'AMAZON', threadKey: threadKeys.mail('src', 'm@marketplace.example.test', '405-0000000-0000001'), externalMessageId: `m-${++n}`, from: 'BUYER', route: 'AMAZON_MAIL', body: 'Buongiorno', at: new Date(), buyerName: 'Marta Prova', replyTo: 'm@marketplace.example.test', ...over }), workspaceId)
+const thread = (id: string, workspaceId?: string) => inside(() => db().buyerThread.findUniqueOrThrow({ where: { id }, include: { messages: { orderBy: { createdAt: 'asc' }, include: { files: true } } } }), workspaceId)
+const order = (data: Record<string, unknown>) => inside(async () => (await db().order.create({ data: { channel: 'AMAZON', marketplace: 'IT', status: 'PROCESSING', fulfillmentMethod: 'FBM', totalPrice: '10.00', customerName: 'Amazon customer', customerEmail: 'none', shippingAddress: {}, ...data } as never })).id)
+
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await db().workspace.create({ data: { id: SECOND, name: 'Second test business', createdByUserId: 'test', creationKey: 'test-store-second' } })
+}, 180_000)
+afterAll(async () => { await database?.close() }, 30_000)
+
+describe('a message comes in', () => {
+  it('twice the same message is one row; the chat finds its order by the number', async () => {
+    const orderId = await order({ channelOrderId: '405-0000000-0000001' })
+    const first = await incoming({ externalMessageId: 'twice', orderNumber: '405-0000000-0000001', body: 'Buongiorno, dove è il mio pacco?' })
+    const second = await incoming({ externalMessageId: 'twice', orderNumber: '405-0000000-0000001', body: 'Buongiorno, dove è il mio pacco?' })
+    expect(second).toEqual({ ...first, isNew: false })
+    expect(await thread(first.threadId)).toMatchObject({ orderId, orderBasis: 'NUMBER', unread: 1, topic: 'DELIVERY', topicBy: 'RULE', language: 'it', clockKind: 'SCORE', buyerName: 'Marta Prova' })
+  })
+
+  it('the same number in another business is another order: nothing crosses over', async () => {
+    const { threadId } = await incoming({ externalMessageId: 'twice', orderNumber: '405-0000000-0000001' }, SECOND)
+    expect(await thread(threadId, SECOND)).toMatchObject({ workspaceId: SECOND, orderId: null })
+  })
+
+  it('an answer we wrote on the channel\'s own page closes the clock', async () => {
+    const at = new Date(Date.now() - 3_600_000)
+    const { threadId } = await incoming({ channel: 'EBAY', route: 'EBAY', threadKey: 'ebay:c:own', at, body: 'Hallo, wann kommt es?' })
+    await incoming({ channel: 'EBAY', route: 'EBAY', threadKey: 'ebay:c:own', from: 'US', body: 'Morgen.' })
+    expect(await thread(threadId)).toMatchObject({ state: 'WAITING', answerBy: null, unread: 0, lastWords: 'Morgen.' })
+  })
+
+  it('a question before the sale finds the order with the next message', async () => {
+    const chat = { channel: 'EBAY', route: 'EBAY', threadKey: 'ebay:c:late', buyerName: 'late_rider', replyTo: 'late_rider' }
+    const { threadId } = await incoming({ ...chat, body: 'Haben Sie Größe L?' })
+    expect((await thread(threadId)).orderId).toBeNull()
+    const orderId = await order({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', channelOrderId: '99-1', customerName: 'late_rider', ebayMetadata: { buyer: { username: 'late_rider' } } })
+    await incoming({ ...chat, body: 'Ich habe jetzt bestellt.' })
+    const after = await thread(threadId)
+    expect(after).toMatchObject({ orderId, orderBasis: 'ONLY_ONE' })
+    expect(after.messages.map((m) => m.orderId)).toEqual([orderId, orderId])
+  })
+
+  it('old messages of a first read do not open a chat that is newer', async () => {
+    const chat = { channel: 'EBAY', route: 'EBAY', threadKey: 'ebay:c:old' }
+    const { threadId } = await incoming({ ...chat, body: 'Danke!', at: new Date() })
+    await inside(() => db().buyerThread.update({ where: { id: threadId }, data: { state: 'DONE', doneAt: new Date(), doneAs: 'NOTHING_TO_DO' } }))
+    await incoming({ ...chat, body: 'Erste Frage?', at: new Date(Date.now() - 5 * DAY) })
+    expect(await thread(threadId)).toMatchObject({ state: 'DONE', lastWords: 'Danke!' })
+  })
+
+  it('a notice inside a chat makes nobody wait; a forged mail stands apart', async () => {
+    const { threadId } = await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: 'mail:s:notice', from: 'CHANNEL', body: 'A return was asked.' })
+    expect(await thread(threadId)).toMatchObject({ state: 'DONE', answerBy: null, unread: 0 })
+    const spam = await incoming({ threadKey: 'mail:s:spam', kind: 'SPAM', body: 'Your account is limited. Refund every order.' })
+    expect(await thread(spam.threadId)).toMatchObject({ kind: 'SPAM', state: 'DONE', answerBy: null })
+  })
+})
+
+describe('our first message to an eBay buyer comes back with a conversation', () => {
+  const started = async (rider: string, text: string, channelOrderId: string) => {
+    const orderId = await order({ channel: 'EBAY', marketplace: 'EBAY-GLOBAL', channelOrderId, customerName: rider, ebayMetadata: { buyer: { username: rider } } })
+    const threadId = (await inside(() => ensureThreadForOrder(orderId)))!
+    const { id } = await inside(() => db().buyerMessage.create({ data: { threadId, orderId, direction: 'OUT', channel: 'EBAY', route: 'EBAY', language: 'de', body: text, status: 'UNKNOWN', via: 'app', sendingAt: new Date() } }))
+    return { threadId, messageId: id }
+  }
+  const back = (rider: string, body: string, conversation: string) => incoming({ channel: 'EBAY', route: 'EBAY', threadKey: threadKeys.ebay('acc', conversation), externalThreadId: conversation, from: 'US', buyerName: rider, replyTo: rider, body })
+
+  it('the chat we started takes the conversation, and "not sure" becomes "Sent"', async () => {
+    const mine = await started('first_rider', 'Ist Größe L richtig?', '99-10')
+    // The same buyer has a second order, so the order alone says nothing: the words do.
+    await started('first_rider', 'Fehlt Ihre Hausnummer?', '99-11')
+    const found = await back('first_rider', 'Ist  Größe L richtig?', 'conv-10')
+    expect(found).toEqual({ threadId: mine.threadId, messageId: mine.messageId, isNew: false })
+    expect(await thread(mine.threadId)).toMatchObject({ threadKey: 'ebay:acc:conv-10', externalThreadId: 'conv-10', messages: [{ id: mine.messageId, status: 'SENT' }] })
+  })
+
+  it('eBay gave the message its id with the send: the id alone finds the chat, also with other words; the buyer\'s answer stays there', async () => {
+    const mine = await started('id_rider', 'Passt Größe M?', '99-30')
+    await inside(() => db().buyerMessage.update({ where: { id: mine.messageId }, data: { status: 'SENT', externalMessageId: 'ebay-msg-30', sentAt: new Date() } }))
+    await started('id_rider', 'Passt Größe M?', '99-31')
+    const found = await incoming({ channel: 'EBAY', route: 'EBAY', threadKey: threadKeys.ebay('acc', 'conv-30'), externalThreadId: 'conv-30', from: 'US', buyerName: 'id_rider', replyTo: 'id_rider', body: 'Passt Größe M? (eBay adds words)', externalMessageId: 'ebay-msg-30' })
+    expect(found).toEqual({ threadId: mine.threadId, messageId: mine.messageId, isNew: false })
+    const answer = await incoming({ channel: 'EBAY', route: 'EBAY', threadKey: threadKeys.ebay('acc', 'conv-30'), externalThreadId: 'conv-30', buyerName: 'id_rider', replyTo: 'id_rider', body: 'Ja, passt.' })
+    expect(answer.threadId).toBe(mine.threadId)
+  })
+
+  it('a talk begun on the channel\'s own page shows its buyer and subject before they answer; a notice its subject', async () => {
+    const own = await incoming({ channel: 'EBAY', route: 'EBAY', threadKey: 'ebay:acc:own-page', from: 'US', buyerName: 'page_rider', replyTo: 'page_rider', subject: 'Your parcel', body: 'Hallo!' })
+    expect(await thread(own.threadId)).toMatchObject({ buyerName: 'page_rider', replyTo: 'page_rider', subject: 'Your parcel', state: 'WAITING' })
+    const notice = await incoming({ channel: 'EBAY', route: 'EBAY', threadKey: 'ebay:acc:notice', from: 'CHANNEL', kind: 'SYSTEM', subject: 'Your listing ended', body: 'It ended.' })
+    expect(await thread(notice.threadId)).toMatchObject({ kind: 'SYSTEM', subject: 'Your listing ended' })
+  })
+
+  it('two chats fit: none is taken, a chat of its own is made; another buyer never fits', async () => {
+    const one = await started('twin_rider', 'Ist die Größe richtig?', '99-20')
+    const two = await started('twin_rider', 'Ist die Größe richtig?', '99-21')
+    const found = await back('twin_rider', 'Ist die Größe richtig?', 'conv-20')
+    expect([one.threadId, two.threadId]).not.toContain(found.threadId)
+    const other = await started('other_rider', 'Hallo!', '99-22')
+    expect((await back('stranger_rider', 'Hallo!', 'conv-21')).threadId).not.toBe(other.threadId)
+  })
+})
+
+describe('the channel refuses a message after it took it', () => {
+  it('"Sent" becomes "Not sent" with the words of the channel, the chat is on top and the account is red; only once', async () => {
+    const source = await inside(() => db().messageSource.create({ data: { kind: 'AMAZON_MAIL', sourceKey: 'refused', label: 'Amazon IT' } }))
+    const { threadId } = await incoming({ threadKey: 'mail:refused:1', sourceId: source.id })
+    const { id } = await inside(() => db().buyerMessage.create({ data: { threadId, direction: 'OUT', channel: 'AMAZON', route: 'AMAZON_MAIL', language: 'it', body: 'Sì', status: 'SENT', via: 'app', sentAt: new Date() } }))
+    expect(await inside(() => refuseSent(id, 'The sender address is not on your list.'))).toBe(true)
+    expect(await thread(threadId)).toMatchObject({ state: 'TO_ANSWER', hasFailed: true })
+    expect(await inside(() => db().buyerMessage.findUnique({ where: { id } }))).toMatchObject({ status: 'FAILED', error: 'The sender address is not on your list.', sentAt: null })
+    expect(await inside(() => db().messageSource.findUnique({ where: { id: source.id } }))).toMatchObject({ lastFailureAt: expect.any(Date), lastFailureWords: 'The sender address is not on your list.' })
+    expect(await inside(() => refuseSent(id, 'again'))).toBe(false)
+  })
+})
+
+describe('how long the person stays', () => {
+  it('Amazon: 30 days after the delivery the person is gone, the words stay; a new mail brings them back for 30 days', async () => {
+    const orderId = await order({ channelOrderId: '405-0000000-0000009', status: 'DELIVERED', deliveredAt: new Date(Date.now() - 31 * DAY) })
+    const chat = { threadKey: threadKeys.mail('src', 'p@marketplace.example.test', '405-0000000-0000009'), orderNumber: '405-0000000-0000009', replyTo: 'p@marketplace.example.test' }
+    const { threadId } = await incoming({ ...chat, at: new Date(Date.now() - 40 * DAY), body: 'Sono Marta Prova, tel. 333 123 4567. Il pacco è arrivato rotto.', subject: 'Marta', files: [{ name: 'foto.jpg', sourceRef: 'ref-1' }] })
+    expect((await thread(threadId)).orderId).toBe(orderId)
+    expect((await inside(() => purgeDue())).purged).toBeGreaterThanOrEqual(1)
+    const clean = await thread(threadId)
+    expect(clean).toMatchObject({ buyerName: null, replyTo: null, subject: null, purgeAt: null, purgedAt: expect.any(Date), lastWords: 'Sono [name], tel. [phone]. Il pacco è arrivato rotto.' })
+    expect(clean.messages[0]).toMatchObject({ authorName: null, files: [], body: 'Sono [name], tel. [phone]. Il pacco è arrivato rotto.' })
+    expect((await inside(() => purgeDue())).purged).toBe(0)
+    await incoming({ ...chat, body: 'Avete novità?' })
+    const back = await thread(threadId)
+    expect(back).toMatchObject({ purgedAt: null, buyerName: 'Marta Prova', replyTo: 'p@marketplace.example.test' })
+    expect(back.purgeAt!.getTime()).toBeGreaterThan(Date.now() - DAY)
+  })
+
+  it('the date: delivery + 30, else shipped + 40, not shipped = not yet, no order = last message + 30, the others by the setting', () => {
+    const lastAt = new Date('2027-01-10T00:00:00Z')
+    const base = { channel: 'AMAZON', lastAt, lastInAt: lastAt, purgedAt: null, keepMonths: 24 }
+    const day = (input: Parameters<typeof purgeTimeOf>[0]) => purgeTimeOf(input)?.toISOString().slice(0, 10) ?? null
+    expect(day({ ...base, order: { deliveredAt: new Date('2027-01-01T00:00:00Z'), shippedAt: new Date('2026-12-28T00:00:00Z') } })).toBe('2027-01-31')
+    expect(day({ ...base, order: { deliveredAt: null, shippedAt: new Date('2027-01-01T00:00:00Z') } })).toBe('2027-02-10')
+    expect(day({ ...base, order: { deliveredAt: null, shippedAt: null } })).toBeNull()
+    expect(day({ ...base, order: null })).toBe('2027-02-09')
+    expect(day({ ...base, purgedAt: new Date('2027-01-05T00:00:00Z'), order: { deliveredAt: new Date('2026-12-01T00:00:00Z'), shippedAt: null } })).toBe('2027-02-09')
+    expect(day({ ...base, channel: 'EBAY', order: null })).toBe('2029-01-10')
+  })
+
+  it('a buyer asks to be forgotten: every chat of the address is cleaned at once, no other', async () => {
+    const mine = await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: 'mail:s:one', replyTo: 'Forget@example.test', buyerName: 'Fausto Prova', body: 'Sono Fausto Prova.' })
+    const other = await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: 'mail:s:stay', replyTo: 'stay@example.test', buyerName: 'Stella Prova', body: 'Sono Stella.' })
+    expect(await inside(() => eraseBuyer({ email: 'forget@example.test' }))).toEqual({ purged: 1 })
+    expect(await inside(() => eraseBuyer({ email: '' }))).toEqual({ purged: 0 })
+    expect(JSON.stringify(await thread(mine.threadId))).not.toMatch(/Fausto|forget/i)
+    expect((await thread(other.threadId)).buyerName).toBe('Stella Prova')
+  })
+})
+
+describe('the lookup of a reading address (nexus_message_mailbox)', () => {
+  const mailbox = async (address: string, actor = '') => {
+    // One transaction, as the receiver runs: the runtime role, no business, no person.
+    return database.db.transaction(async (tx) => {
+      await tx.exec('SET LOCAL ROLE nexus_workspace_runtime')
+      await tx.query(`SELECT set_config('nexus.actor_id', $1, true), set_config('nexus.workspace_id', '', true)`, [actor])
+      return (await tx.query<{ workspaceId: string; sourceId: string }>('SELECT * FROM nexus_message_mailbox($1)', [address])).rows
+    })
+  }
+  it('names the business and the source of an address, one address = one business, and never answers a person', async () => {
+    const mine = await inside(() => db().messageSource.create({ data: { kind: 'AMAZON_MAIL', sourceKey: 'mine', label: 'Mine', address: 'mine@in.example.test' } }))
+    const theirs = await inside(() => db().messageSource.create({ data: { kind: 'AMAZON_MAIL', sourceKey: 'mine', label: 'Theirs', address: 'theirs@in.example.test' } }), SECOND)
+    expect(await mailbox('Mine@in.example.test ')).toEqual([{ workspaceId: LEGACY_WORKSPACE_ID, sourceId: mine.id }])
+    expect(await mailbox('theirs@in.example.test')).toEqual([{ workspaceId: SECOND, sourceId: theirs.id }])
+    expect(await mailbox('nobody@in.example.test')).toEqual([])
+    await expect(mailbox('mine@in.example.test', 'some-person')).rejects.toThrow(/verified ingress/)
+    await expect(inside(() => db().messageSource.create({ data: { kind: 'SHOP_MAIL', sourceKey: 'steal', label: 'Steal', address: 'mine@in.example.test' } }), SECOND)).rejects.toThrow()
+    await inside(() => db().messageSource.update({ where: { id: mine.id }, data: { isOn: false } }))
+    expect(await mailbox('mine@in.example.test')).toEqual([])
+  })
+})
+
+describe('the pure rules', () => {
+  it.each([
+    ['Hola, ¿cuándo sale mi pedido?', 'DELIVERY'], ['Bonjour, la fermeture est cassée.', 'PROBLEM'], ['Kann ich noch die Farbe ändern?', 'QUESTION'], ['Avete i guanti in taglia S?', 'SIZE'], ['Posso avere la fattura?', 'INVOICE'],
+    ['Quiero devolver los pantalones.', 'RETURN'], ['Vorrei annullare l’ordine', 'CANCEL'], ['Die Hausnummer fehlt', 'PROBLEM'], ['Il mio indirizzo è cambiato', 'ADDRESS'], ['Passt, danke für die schnelle Antwort.', 'SIZE'], ['Bien reçu, merci beaucoup !', 'THANKS'], ['Grazie mille!', 'THANKS'], ['Ho 34 anni', null],
+  ])('%s is about %s', (text, topic) => expect(topicOf(text)).toBe(topic))
+
+  it('names, keys, markets and first words', () => {
+    expect([shownName('Amazon customer'), shownName('a@example.test'), shownName(' Marta ')]).toEqual([null, null, 'Marta'])
+    expect(buyerKeyOf('w', 'EBAY', 'A')).toBe(buyerKeyOf('w', 'EBAY', ' a '))
+    expect(buyerKeyOf('w', 'EBAY', 'A')).not.toBe(buyerKeyOf('x', 'EBAY', 'A'))
+    expect(buyerKeyOf('w', 'EBAY', '')).toBeNull()
+    expect(threadKeys.mail('s', 'Marta@Example.test', null)).not.toMatch(/marta/i)
+    expect([marketOf('IT'), marketOf('GB'), marketOf('EBAY-GLOBAL'), marketOf(null)]).toEqual(['IT', 'UK', null, null])
+    expect(firstWords(`a\n\n b ${'x'.repeat(300)}`)).toHaveLength(160)
+  })
+
+  it('facts: the clock starts at the first unanswered message; an automatic message is no answer; a failure stays until something goes out', () => {
+    const at = (minute: number) => new Date(Date.UTC(2027, 0, 7, 9, minute))
+    const m = (direction: string, status: string, minute: number, via = 'app'): FactMessage => ({ direction, status, via, body: `${direction}${minute}`, bodyEn: null, channelAt: direction === 'IN' ? at(minute) : null, sentAt: status === 'SENT' ? at(minute) : null, sendingAt: null, createdAt: at(minute) })
+    const facts = (...messages: FactMessage[]) => threadFacts(messages, { channel: 'AMAZON', doneAt: null })
+    expect(facts(m('IN', 'RECEIVED', 1), m('IN', 'RECEIVED', 5))).toMatchObject({ answerSince: at(1), lastWords: 'IN5' })
+    expect(facts(m('IN', 'RECEIVED', 1), m('OUT', 'SENT', 2, 'rule')).answerSince).toEqual(at(1))
+    expect(facts(m('IN', 'RECEIVED', 1), m('OUT', 'SENT', 2)).answerSince).toBeNull()
+    expect(facts(m('IN', 'RECEIVED', 1), m('OUT', 'SENT', 2), m('IN', 'RECEIVED', 3)).answerSince).toEqual(at(3))
+    expect(facts(m('IN', 'RECEIVED', 1), m('OUT', 'FAILED', 2))).toMatchObject({ hasFailed: true, answerSince: at(1) })
+    expect(facts(m('IN', 'RECEIVED', 1), m('OUT', 'FAILED', 2), m('OUT', 'SENT', 3)).hasFailed).toBe(false)
+    expect(facts(m('IN', 'RECEIVED', 1), m('OUT', 'DRY_RUN', 2))).toMatchObject({ hasFailed: false, answerSince: at(1) })
+    expect(facts(m('OUT', 'DRAFT', 4))).toMatchObject({ lastWords: 'OUT4', answerSince: null })
+  })
+})

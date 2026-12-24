@@ -243,7 +243,7 @@ export default async function ebayNotificationRoutes(app: FastifyInstance): Prom
         return reply.status(400).send({ ok: false, error })
       }
       const { sendEbaySellerTestNotice } = await import('../services/cx/connectors/ebay/seller-subscriptions.js')
-      const sellerResult = await sendEbaySellerTestNotice(connectionId, environment)
+      const sellerResult = await sendEbaySellerTestNotice(connectionId, environment, topicId)
       await auditEbayNotificationAction(req, 'ebay.notification.test', environment, {
         outcome: sellerResult.ok ? 'sent' : sellerResult.refused ? `refused_${sellerResult.refused}` : 'failed',
         topics: [topicId], connectionId, subscriptionId: sellerResult.subscriptionId, error: sellerResult.error,

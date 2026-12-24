@@ -11,15 +11,14 @@
  * Every word, name and address is invented. Nothing is sent: no adapter is loaded, and the script sets no switch.
  * Incoming messages go through the real door (thread-store.ts), so clocks, topics and languages are the real ones.
  */
+import { guessLanguage } from '@nexus/shared/message-language'
+import type { IncomingMessage } from '../services/messages/thread-store.js'
+import { threadKeys } from '../services/messages/thread-rules.js'
 import { DEFAULT_WORKSPACE, refuseForeignDatabase } from './seed-messages-guard.js'
 
-refuseForeignDatabase(process.env.DATABASE_URL)
-const { default: prisma } = await import('../db.js')
-const { withWorkspace } = await import('../lib/workspace-context.js')
-const store = await import('../services/messages/thread-store.js')
-const { guessLanguage } = await import('@nexus/shared/message-language')
-const { threadKeys } = await import('../services/messages/thread-rules.js')
-type Incoming = Parameters<typeof store.upsertIncoming>[0]
+// Loaded only after the guard (main, below): importing the database client reads the .env files.
+let prisma: typeof import('../db.js').default
+let store: typeof import('../services/messages/thread-store.js')
 
 const WORKSPACE = process.env.SEED_WORKSPACE || DEFAULT_WORKSPACE
 const NOW = Date.now()
@@ -190,10 +189,10 @@ async function seed() {
         if (status === 'FAILED' && sourceId) await prisma.messageSource.update({ where: { id: sourceId }, data: { lastFailureAt: at, lastFailureWords: fields.error as string } })
         continue
       }
-      const input: Incoming = {
+      const input: IncomingMessage = {
         channel: chat.channel, threadKey: threadId ? (await prisma.buyerThread.findUniqueOrThrow({ where: { id: threadId }, select: { threadKey: true } })).threadKey : threadKey, externalThreadId: conversation, externalMessageId: id(), connectionId, sourceId, marketplace: order?.marketplace ?? null,
         from: who === 'notice' ? 'CHANNEL' : 'BUYER', route: ebay ? 'EBAY' : chat.channel === 'AMAZON' ? 'AMAZON_MAIL' : ['ETSY', 'INSTAGRAM', 'MESSENGER'].includes(chat.channel) ? chat.channel : 'EMAIL', body: words, subject: chat.subject ?? (chat.channel === 'AMAZON' && order ? `Question about order ${order.channelOrderId}` : null), at, buyerName: name, replyTo, buyer: replyTo,
-        orderNumber: chat.unlinked ? null : order?.channelOrderId ?? null, kind: chat.kind ?? 'BUYER', files: (more as { files?: Incoming['files'] }).files,
+        orderNumber: chat.unlinked ? null : order?.channelOrderId ?? null, kind: chat.kind ?? 'BUYER', files: (more as { files?: IncomingMessage['files'] }).files,
       }
       const stored = await store.upsertIncoming(input)
       threadId = stored.threadId
@@ -217,6 +216,12 @@ async function seed() {
   }
 }
 
-await withWorkspace({ workspaceId: WORKSPACE, actorUserId: null, membershipId: null, roleKeys: [] }, seed)
-console.log(`${made} chats made in ${WORKSPACE}.${skipped.length ? ` Left out, no order fits: ${skipped.join(', ')}.` : ''}`)
-process.exit(0)
+async function main() {
+  refuseForeignDatabase(process.env.DATABASE_URL)
+  prisma = (await import('../db.js')).default
+  store = await import('../services/messages/thread-store.js')
+  const { withWorkspace } = await import('../lib/workspace-context.js')
+  await withWorkspace({ workspaceId: WORKSPACE, actorUserId: null, membershipId: null, roleKeys: [] }, seed)
+  console.log(`${made} chats made in ${WORKSPACE}.${skipped.length ? ` Left out, no order fits: ${skipped.join(', ')}.` : ''}`)
+}
+main().then(() => process.exit(0), (error) => { console.error(error); process.exit(1) })

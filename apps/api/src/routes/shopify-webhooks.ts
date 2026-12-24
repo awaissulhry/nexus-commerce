@@ -1003,20 +1003,25 @@ export function privacyTopicHandler(topic: string) {
 /**
  * customers/redact — the one erasure that IS automated (the Owner's word, 2026-10-26): the customer's Shopify marketing
  * consent row is deleted (services/shopify/marketing-consent.service.ts), so the customer can never reach a Meta
- * customer list from it. Every other erasure stays the Owner's own unit, as above, and is logged as such.
+ * customer list from it. And since Messages keeps what buyers write (2026-12-24): the person goes out of every chat of
+ * this e-mail address (services/messages/thread-store.ts, `eraseBuyer`). Every other erasure stays the Owner's own unit, as
+ * above, and is logged as such.
  */
 export async function handleCustomersRedact(
   payload: ShopifyWebhookPayload,
   context?: { connectionId: string | null },
-): Promise<{ consentRowsDeleted: number }> {
+): Promise<{ consentRowsDeleted: number; chatsCleaned: number }> {
   const consentRowsDeleted = await redactShopifyMarketingConsent(payload, context);
-  logger.error(`[ShopifyWebhooks] customers/redact received — acknowledged and recorded; ${consentRowsDeleted} marketing-consent row(s) deleted, other erasure is NOT automated`, {
+  const { eraseBuyer } = await import("../services/messages/thread-store.js");
+  const { purged: chatsCleaned } = await eraseBuyer({ email: (payload as any)?.customer?.email });
+  logger.error(`[ShopifyWebhooks] customers/redact received — acknowledged and recorded; ${consentRowsDeleted} marketing-consent row(s) deleted, ${chatsCleaned} chat(s) cleaned, other erasure is NOT automated`, {
     shopDomain: (payload as any)?.shop_domain ?? null,
     customerId: (payload as any)?.customer?.id ?? null,
     connectionId: context?.connectionId ?? null,
     consentRowsDeleted,
+    chatsCleaned,
   });
-  return { consentRowsDeleted };
+  return { consentRowsDeleted, chatsCleaned };
 }
 
 /**

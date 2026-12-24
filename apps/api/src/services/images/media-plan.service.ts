@@ -95,7 +95,7 @@ export async function loadLibrary(productIds: string[]) {
   const rows = await prisma.productImage.findMany({ where: { productId: { in: productIds } }, orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }], select: {
     id: true, productId: true, url: true, alt: true, type: true, mediaType: true, width: true, height: true, mimeType: true, fileSize: true,
     languageTag: true, versionGroupId: true, isPrimary: true, posterUrl: true, durationSec: true, contentHash: true,
-    sameAsImageId: true, distinctFromIds: true, perceptualHash: true, dhash256: true, altByLanguage: true } })
+    sameAsImageId: true, distinctFromIds: true, perceptualHash: true, dhash256: true, altByLanguage: true, createdAt: true } })
   return rows.map(r => ({ ...r, label: r.alt?.trim() || decodeURIComponent(r.url.split('/').pop()?.split('?')[0] ?? '') || 'Photo' }))
 }
 

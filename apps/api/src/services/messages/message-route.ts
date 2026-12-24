@@ -115,7 +115,8 @@ export function openOnChannel(thread: Pick<RouteThread, 'channel' | 'externalThr
   switch (thread.channel) {
     case 'AMAZON': return { words: 'Open on Amazon', url: `https://sellercentral.amazon.${order?.market ? AMAZON_SITE[order.market] ?? order.market.toLowerCase() : 'it'}/messaging/inbox${order ? `?orderId=${encodeURIComponent(order.number)}` : ''}` }
     case 'EBAY': return order ? { words: 'Open on eBay', url: `https://www.ebay.com/mesh/ord/details?orderid=${encodeURIComponent(order.number)}` } : null
-    case 'ETSY': return { words: 'Open on Etsy', url: 'https://www.etsy.com/messages' }
+    // Only Etsy's own chat number goes into the address: the id came in with a mail.
+    case 'ETSY': return { words: 'Open on Etsy', url: `https://www.etsy.com/messages${/^\d+$/.test(thread.externalThreadId ?? '') ? `/${thread.externalThreadId}` : ''}` }
     case 'SHOPIFY': return order ? { words: 'Open in Shopify', url: `https://admin.shopify.com/orders/${encodeURIComponent(order.number)}` } : null
     case 'INSTAGRAM': return { words: 'Open Instagram', url: 'https://www.instagram.com/direct/inbox/' }
     case 'MESSENGER': return { words: 'Open Messenger', url: 'https://business.facebook.com/latest/inbox' }
