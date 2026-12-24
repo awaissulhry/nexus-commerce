@@ -23,8 +23,8 @@ import { MakerPage } from '../../_parts/MakerPage'
 import { NotRead, ReadingLines } from '../../_parts/states'
 import { currencySymbol } from '../../_shell/adsMarkets'
 import { emitAdsChange } from '../_shared/adsBus'
-import { detectScheduleConflicts } from '../_rank/scheduleConflicts'
-import { notSponsoredSentence, readSaveAnswer } from '../_rank/planSave'
+import { detectScheduleConflicts } from './_model/scheduleConflicts'
+import { notSponsoredSentence, readSaveAnswer } from './_model/planSave'
 import { call, useRead } from './_data/api'
 import { acosOf, cents, engineWords, statusOf } from './_data/board'
 import { pricesOf, type Touch, type Writes } from './_data/plan'
@@ -65,7 +65,7 @@ function useSettled<T>(value: T, ms: number): T {
 interface Start { draft: PlanDraft; specials: SpecialDraft[]; note?: 'classic' }
 
 export function HourlyPlan() {
-  const params = useSearchParams(), planId = params?.get('plan') || params?.get('groupId') || null, copyId = params?.get('copy') || null, classicId = params?.get('scheduleId') || null
+  const params = useSearchParams(), planId = params?.get('plan') || null, copyId = params?.get('copy') || null, classicId = params?.get('scheduleId') || null
   const { board, rows, read, options, levels, again } = useHourly({ runtime: false })
   const events = useRead<{ items: Array<SpecialDraft & { id: string }> }>(planId ?? copyId ? `rank-schedule-groups/${planId ?? copyId}/events` : null)
   const classic = useRead<ClassicSchedule>(classicId ? `automation-rules/${classicId}` : null)

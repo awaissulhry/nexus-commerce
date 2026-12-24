@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterValues, modernAddress } from './address'
+import { filterValues, modernAddress, planAddress } from './address'
 
 const said = (s: string) => Object.fromEntries(new URLSearchParams(modernAddress(s) ?? '?'))
 describe('addresses of the page before', () => {
@@ -11,6 +11,12 @@ describe('addresses of the page before', () => {
     expect(said('?status=active&health=bad,ok&windows=none&mode=holding')).toEqual({ 'f.mode': 'AUTO', 'f.works': 'Refused,Works', bare: '1' })
     expect(said('?ceiling=binding,base-alone&grain=campaigns')).toEqual({ view: 'campaigns', 'f.cap': 'held,over' })
     expect(said('?market=all')).toEqual({})
+  })
+  it('of the builder lead to the page of the plan', () => {
+    const page = '/marketing/ads/rules-automation/dayparting/new'
+    expect(planAddress({})).toBe(page)
+    expect(planAddress({ groupId: 'g 1' })).toBe(`${page}?plan=g+1`)
+    expect(planAddress({ scheduleId: 's1', style: 'classic' })).toBe(`${page}?scheduleId=s1`)
   })
   it('new addresses stay as they are', () => {
     expect(modernAddress('?view=campaigns&plan=g1&tab=did&f.mode=OFF&chs=amazon&mks=DE&from=2026-01-01')).toBeNull()

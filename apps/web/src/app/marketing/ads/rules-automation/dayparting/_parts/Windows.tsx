@@ -7,7 +7,7 @@ import { Banner, EmptyState, Field, Listbox, Modal, SummaryTable } from '@/desig
 import { Button, Checkbox, Input, RadioCard, Skeleton } from '@/design-system/primitives'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { NotRead } from '../../../_parts/states'
-import { notSponsoredSentence, readSaveAnswer } from '../../_rank/planSave'
+import { notSponsoredSentence, readSaveAnswer } from '../_model/planSave'
 import { emitAdsChange } from '../../_shared/adsBus'
 import type { LiveOrphanList, LiveOrphanRelease } from '../_model/lowBids'
 import { call, useRead } from '../_data/api'

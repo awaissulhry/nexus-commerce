@@ -38,3 +38,12 @@ export function modernAddress(search: string): string | null {
   return old ? q.toString() : null
 }
 export const filterValues = (q: URLSearchParams, key: FilterKey) => many(q.get(`f.${key}`))
+
+/** The page of one plan, from the address the builder had: `?groupId=` a plan, `?scheduleId=` a schedule of before the plans. */
+export function planAddress(asked: Record<string, string | string[] | undefined>): string {
+  const one = (k: string) => { const v = asked[k]; return (Array.isArray(v) ? v[0] : v) ?? '' }, q = new URLSearchParams()
+  if (one('groupId')) q.set('plan', one('groupId'))
+  else if (one('scheduleId')) q.set('scheduleId', one('scheduleId'))
+  if (one('campaigns') || one('campaign')) q.set('campaigns', one('campaigns') || one('campaign'))
+  return `/marketing/ads/rules-automation/dayparting/new${q.size ? `?${q}` : ''}`
+}

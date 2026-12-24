@@ -1,8 +1,6 @@
 /**
- * Phase 6 guardrail — one campaign lives in one rank schedule. Saving a group rebinds any campaign
- * that already belongs to ANOTHER group (the backend moves its execution row), which would silently
- * pull it out of that other schedule. This pure helper flags those campaigns so the builder can warn
- * before saving. No React/DB — unit-tested in scheduleConflicts.vitest.test.ts.
+ * A campaign can be in one hourly plan only: a save that names one of another plan moves it here. The page says which ones
+ * before the save. Pure.
  */
 export interface Membership { groupId: string; groupName: string }
 export type MembershipMap = Record<string, Membership>
