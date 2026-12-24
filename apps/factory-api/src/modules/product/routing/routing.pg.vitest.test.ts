@@ -182,7 +182,7 @@ describe('a routing built through the API: cut, sew, finish, inspect (PRD-109, P
         'companyA',
         'POST',
         '/product/styles',
-        { companyId: companyA, code: 'RT-JKT-02', name: 'Routing jacket (made up)', productType: 'JACKET', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] },
+        { companyId: companyA, code: 'RT-JKT-02', name: 'Routing jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', sizeScaleId: scale, sizes: ['50', '52', '54'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] },
         201,
       )
     ).style

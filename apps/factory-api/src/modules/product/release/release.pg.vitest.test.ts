@@ -344,7 +344,7 @@ describe('Release anyway (owr-s4-f10)', () => {
     const say = (said: boolean) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "protectionSaid" = ${said} WHERE id = '${jacket}'; END $$`)
     await say(false)
     expect((await ok('viewer', 'GET', gateUrl(draft.id))).gate.blockers.map((blocker: Json) => blocker.code)).toEqual(['PROTECTION_NOT_SAID'])
-    for (const override of [undefined, { reason: 'We know it (made up).', codes: ['PROTECTION_NOT_SAID'] }]) expect((await no('asIs', 'POST', url, { version: row.version, ...(override ? { override } : {}) }, 409)).issues[0].path).toBe('check/PROTECTION_NOT_SAID')
+    for (const override of [undefined, { reason: 'We know it (made up).', codes: ['PROTECTION_NOT_SAID'] }]) expect((await no('asIs', 'POST', url, { version: row.version, ...(override ? { override } : {}) }, 409)).issues[0].path).toBe('gate/PROTECTION_NOT_SAID')
     await say(true)
     // owr-s4-ea (the override kit): the 409 lists the stop to pass; a reason too short, or a person without product.release.override, is refused.
     const refused = await no('manager', 'POST', url, { version: row.version }, 409)
@@ -365,7 +365,7 @@ describe('Release as is (owr-s4-ea)', () => {
   it('every stop may be passed: refused without a reason (409, each override/…); released with one, the normal route, scanned, the audit keeps it', async () => {
     const seedRow = await one<{ companyId: string | null; sizeScaleId: string }>('SELECT "companyId", "sizeScaleId" FROM "Style" WHERE id = $1', [jacket])
     const created = (
-      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
+      await ok('asIs', 'POST', '/product/styles', { companyId: seedRow.companyId, code: `AS-IS-${run}`.slice(0, 24).toUpperCase(), name: 'As-is jacket (made up)', productType: 'JACKET', ppeCategory: 'NOT_PPE', sizeScaleId: seedRow.sizeScaleId, sizes: ['52'], baseSize: '52', colourways: [{ code: 'BLK', name: 'Black' }] }, 201)
     ).style
     const draft = (await ok('asIs', 'POST', `/product/styles/${created.id}/revisions`, { changeNote: 'As is (made up).' }, 201)).revision
     const { gate } = await ok('viewer', 'GET', `/product/styles/${created.id}/revisions/${draft.id}/release-gate`)
