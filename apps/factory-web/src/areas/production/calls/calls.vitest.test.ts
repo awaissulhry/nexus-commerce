@@ -165,6 +165,8 @@ describe('steps and their reasons', () => {
   it('Acknowledge N reaches the unseen, Solve N the open; a closed row or no right cannot be selected', () => {
     const rows: Call[] = [base, { ...base, id: 'c2', status: 'SEEN' }, { ...base, id: 'c3', status: 'SOLVED', open: false }]
     expect(ackTargets(rows).map((row) => row.id)).toEqual(['c1'])
+    // One for a person hurt is never marked seen among others.
+    expect(ackTargets(rows.map((row) => ({ ...row, type: { ...row.type, code: 'SAFETY' } })))).toEqual([])
     expect(solveTargets(rows).map((row) => row.id)).toEqual(['c1', 'c2'])
     expect(rowHeld(rows[2]!, { answer: true })).toBe('held.closed')
     expect(rowHeld(rows[0]!, { answer: false })).toBe('held.noAnswer')

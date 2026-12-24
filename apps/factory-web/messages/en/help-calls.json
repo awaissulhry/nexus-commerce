@@ -156,8 +156,8 @@
   "bulk": {
     "solve_one": "Mark {count} solved",
     "solve_other": "Mark {count} solved",
-    "hurtAlone_one": "{count} call for a person hurt is closed alone, on its own page.",
-    "hurtAlone_other": "{count} calls for a person hurt are closed one by one, each on its own page."
+    "hurtAlone_one": "{count} call for a person hurt is answered and closed alone, on its own page.",
+    "hurtAlone_other": "{count} calls for a person hurt are answered and closed one by one, each on its own page."
   },
   "keys": {
     "title": "Keys",
