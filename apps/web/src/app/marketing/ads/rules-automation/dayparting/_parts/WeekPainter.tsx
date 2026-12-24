@@ -5,7 +5,8 @@
  *
  *   mouse      click, drag (the whole block between the first hour and this one, so a fast hand leaves no hole; back is
  *              smaller again), press a day or an hour.
- *   keyboard   arrows move, Space or Enter paints, Shift + arrows paint on the way; 1 … 9 choose a level, 0 the rubber.
+ *   keyboard   arrows move, Space or Enter paints, Shift + arrows paint on the way, Ctrl + Space the whole hour, Shift + Space
+ *              the whole day; 1 … 9 choose a level, 0 the rubber.
  *   phone      one day of big tiles at a time.
  *
  * A cell says its level in words or numbers, never by colour alone; the small bar in it is what happened in that hour.
@@ -16,7 +17,7 @@ import { useNarrow } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { levelIn, levelSays, levelShort, priceWords, type Level, type PriceKit } from '../_model/levels'
 import { DAYS, DAYS_LONG, hh, HOURS, paint as paintWeek, type Moment, type Week } from '../_model/week'
-import { colour } from './bits'
+import { colour, moveIn, pressed } from './bits'
 
 /** What the bars show: a height (0 … 1 of the highest) and its words for each hour; the words for a whole day at the right. */
 export interface Bars { of: string; days: string; at: (d: number, h: number) => { v: number; words: string }; hour: (h: number) => number; end?: (d: number) => { words: string; best: boolean } }
@@ -44,16 +45,16 @@ function DayPainter({ week, rest, levels, prices, brush, onChange, onStroke, bar
   return (
     <div className="ads-dayp">
       <div className="days" role="tablist" aria-label="Day">
-        {DAYS.map((name, i) => <button type="button" role="tab" aria-selected={i === d} aria-label={DAYS_LONG[i]} key={name} onClick={() => setD(i)}><b>{name}</b><span className="strip">{week[i]!.map((k, h) => <i key={h} style={{ ...colour(levelIn(levels, k || rest)), opacity: k ? 1 : 0.25 }} />)}</span></button>)}
+        {DAYS.map((name, i) => <div role="tab" tabIndex={i === d ? 0 : -1} aria-selected={i === d} aria-label={DAYS_LONG[i]} key={name} onClick={() => setD(i)} onKeyDown={(e) => { const to = moveIn(e, i, 7); if (to !== null) { setD(to); (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus() } }}><b>{name}</b><span className="strip">{week[i]!.map((k, h) => <i key={h} style={{ ...colour(levelIn(levels, k || rest)), opacity: k ? 1 : 0.25 }} />)}</span></div>)}
       </div>
-      <div className="tiles" role="group" aria-label={DAYS_LONG[d]}>
+      <div className="tiles" role="grid" aria-label={DAYS_LONG[d]} aria-readonly={!onChange}>
         {week[d]!.map((k, h) => {
-          const l = levelIn(levels, k || rest), bar = bars?.at(d, h), price = priceWords(l, prices)
+          const l = levelIn(levels, k || rest), bar = bars?.at(d, h), price = priceWords(l, prices), act = () => { if (onChange) put(paintWeek(week, brush, (a, b) => a === d && b === h)) }
           return (
-            <button type="button" key={h} disabled={!onChange} className={['tile', k ? '' : 'rest', now?.day === d && now.hour === h ? 'now' : ''].filter(Boolean).join(' ')} style={colour(l)} onClick={() => put(paintWeek(week, brush, (a, b) => a === d && b === h))}
+            <div role="gridcell" key={h} tabIndex={0} className={['tile', k ? '' : 'rest', now?.day === d && now.hour === h ? 'now' : ''].filter(Boolean).join(' ')} style={colour(l)} onClick={act} onKeyDown={pressed(act)}
               aria-label={`${hh(h)}: ${l.name}${price ? `, about ${price} a click` : ''}${bar ? `, ${bars!.of} ${bar.words}` : ''}`}>
               <b>{h}</b><em>{levelShort(l, say(prices))}</em>{bar && <i className="sold" style={{ width: `${Math.round(bar.v * 100)}%` }} />}
-            </button>
+            </div>
           )
         })}
       </div>
@@ -96,7 +97,7 @@ function WeekGrid({ week, rest, levels, prices, brush, onChange, onStroke, bars,
       setFocus(to); setAt(to)
       if (e.shiftKey) { one(d, h); one(...to); onStroke?.() }
       root.current?.querySelector<HTMLElement>(`[data-c="${to[0]}-${to[1]}"]`)?.focus()
-    } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); one(d, h); onStroke?.() } else if (e.key === 'Home' || e.key === 'End') {
+    } else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (e.ctrlKey) line((_, b) => b === h); else if (e.shiftKey) line((a) => a === d); else { one(d, h); onStroke?.() } } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault()
       const to: [number, number] = [d, e.key === 'Home' ? 0 : 23]
       setFocus(to); setAt(to); root.current?.querySelector<HTMLElement>(`[data-c="${to[0]}-${to[1]}"]`)?.focus()
@@ -120,26 +121,26 @@ function WeekGrid({ week, rest, levels, prices, brush, onChange, onStroke, bars,
         <span className="day" role="columnheader" aria-label="Day" />
         {HOURS.map((h) => {
           const inside = <>{bars && <i className={h === best ? 'sum best' : 'sum'} style={{ height: `${Math.round(bars.hour(h) * 26)}px` }} />}<span>{h}</span></>, cls = now?.hour === h ? 'hour now' : 'hour'
-          return onChange ? <button type="button" key={h} role="columnheader" className={cls} onClick={() => line((_, b) => b === h)} aria-label={`Paint ${hh(h)} on every day`} title={`Paint ${hh(h)} on every day`}>{inside}</button> : <span key={h} role="columnheader" className={cls} aria-label={hh(h)}>{inside}</span>
+          return <span key={h} role="columnheader" className={cls} aria-label={hh(h)} onClick={onChange && (() => line((_, b) => b === h))} title={onChange && `Paint ${hh(h)} on every day`}>{inside}</span>
         })}
         {bars?.end && <span className="end" role="columnheader">All day</span>}
       </div>
       {week.map((row, d) => (
         <div className="ads-week-row" role="row" key={d}>
-          {onChange ? <button type="button" role="rowheader" className={now?.day === d ? 'day now' : 'day'} onClick={() => line((a) => a === d)} aria-label={`Paint all of ${DAYS_LONG[d]}`} title={`Paint all of ${DAYS_LONG[d]}`}>{DAYS[d]}</button> : <span role="rowheader" className={now?.day === d ? 'day now' : 'day'}>{DAYS[d]}</span>}
+          <span role="rowheader" className={now?.day === d ? 'day now' : 'day'} aria-label={DAYS_LONG[d]} onClick={onChange && (() => line((a) => a === d))} title={onChange && `Paint all of ${DAYS_LONG[d]}`}>{DAYS[d]}</span>
           {row.map((k, h) => {
             const l = levelIn(levels, k || rest), bar = bars?.at(d, h), first = h === 0 || row[h - 1] !== k, last = h === 23 || row[h + 1] !== k, price = priceWords(l, prices)
             let run = 1
             if (first) while (h + run < 24 && row[h + run] === k) run++
             return (
-              <button type="button" key={h} role="gridcell" data-c={`${d}-${h}`} tabIndex={focus[0] === d && focus[1] === h ? 0 : -1} style={colour(l)}
+              <div key={h} role="gridcell" data-c={`${d}-${h}`} tabIndex={focus[0] === d && focus[1] === h ? 0 : -1} style={colour(l)}
                 className={['cell', k ? '' : 'rest', first ? 'first' : '', last ? 'last' : '', now?.day === d && now.hour === h ? 'now' : '', at?.[0] === d && at[1] === h ? 'at' : ''].filter(Boolean).join(' ')}
                 aria-label={`${DAYS_LONG[d]} ${hh(h)}: ${l.name}${k ? '' : ', not painted'}${price ? `, about ${price} a click` : ''}${bar ? `, ${bars!.of} ${bar.words}` : ''}`}
                 onPointerDown={(e) => { if (e.button !== 0) return; e.preventDefault(); (e.target as HTMLElement).releasePointerCapture?.(e.pointerId); (e.currentTarget as HTMLElement).focus({ preventScroll: true }); setFocus([d, h]); if (onChange) { from.current = { d, h, week: latest.current }; block(d, h) } }}
                 onPointerEnter={() => { setAt([d, h]); block(d, h) }} onFocus={() => setAt([d, h])} onBlur={() => setAt(null)} onKeyDown={onKey(d, h)}>
                 {first && k && <span className={run === 1 ? 'words one' : 'words'} style={{ '--run': run } as CSSProperties}>{run >= 3 ? l.name : run === 2 ? levelShort(l, say(prices)) : levels.findIndex((x) => x.key === l.key) + 1 || '–'}</span>}
                 {bar && bar.v > 0 && <i className="sold" style={{ height: `${Math.max(2, Math.round(bar.v * 13))}px` }} />}
-              </button>
+              </div>
             )
           })}
           {bars?.end && <span className="end" role="gridcell">{bars.end(d).best ? <b title="The best day">{bars.end(d).words}</b> : bars.end(d).words}</span>}
@@ -166,10 +167,8 @@ export function LevelPalette({ levels, prices, brush, onBrush, week }: { levels:
   }, [keys])
   const count = (key: string) => week.reduce((n, r) => n + r.filter((k) => k === key).length, 0)
   const move = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
-    if (!step) return
-    e.preventDefault()
-    const order = [...levels.map((l) => l.key), ''], to = (order.indexOf(brush) + step + order.length) % order.length
+    const order = [...levels.map((l) => l.key), ''], to = moveIn(e, order.indexOf(brush), order.length)
+    if (to === null) return
     onBrush(order[to]!)
     e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus()
   }
@@ -178,18 +177,18 @@ export function LevelPalette({ levels, prices, brush, onBrush, week }: { levels:
       {levels.map((l, i) => {
         const price = priceWords(l, prices)
         return (
-          <button type="button" key={l.key} role="radio" aria-checked={brush === l.key} tabIndex={brush === l.key ? 0 : -1} className="ads-level" style={colour(l)} onClick={() => onBrush(l.key)}>
+          <div key={l.key} role="radio" aria-checked={brush === l.key} tabIndex={brush === l.key ? 0 : -1} className="ads-level" style={colour(l)} onClick={() => onBrush(l.key)} onKeyDown={pressed(() => onBrush(l.key))}>
             <span className="top"><i className="sw" /><b>{l.name}</b>{i < 9 && <kbd className="nds-kbd">{i + 1}</kbd>}</span>
             <span className="says">{levelSays(l, say(prices))}</span>
             <span className="cost">{price ? <span><b>{price}</b>{price.startsWith('×') ? ' my bid' : ' a click'}</span> : <span />}<em>{count(l.key)} h</em></span>
-          </button>
+          </div>
         )
       })}
-      <button type="button" role="radio" aria-checked={brush === ''} tabIndex={brush === '' ? 0 : -1} className="ads-level rub" onClick={() => onBrush('')}>
+      <div role="radio" aria-checked={brush === ''} tabIndex={brush === '' ? 0 : -1} className="ads-level rub" onClick={() => onBrush('')} onKeyDown={pressed(() => onBrush(''))}>
         <span className="top"><i className="sw" /><b>Rubber</b><kbd className="nds-kbd">0</kbd></span>
         <span className="says">Take painted hours back</span>
         <span className="cost"><span>{count('')} h not painted</span></span>
-      </button>
+      </div>
     </div>
   )
 }

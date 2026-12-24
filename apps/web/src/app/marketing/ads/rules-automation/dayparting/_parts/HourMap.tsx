@@ -4,7 +4,8 @@
  * When do my ads sell? One number for each hour of the week. The number stands in the cell: colour is never alone.
  *
  * With `onPicked` a person picks hours: drag, or press one; press a day or an hour for a whole line; Ctrl or Shift adds to
- * what is picked. By keyboard: arrows move, Space or Enter picks and drops, Shift + arrows picks on the way.
+ * what is picked. By keyboard: arrows move, Space or Enter picks and drops, Shift + arrows picks on the way, Ctrl + Space
+ * the whole hour, Shift + Space the whole day.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { addUp, bestOf, hourCell, type HourGrid, type HourNumber } from '../_model/hourNumbers'
@@ -33,12 +34,12 @@ export function HourMap({ number, grid, symbol, picked, onPicked, busy, unread }
     onPicked?.(next)
   }
   /** A whole day or hour: picked, and dropped again when all of it is picked. */
-  const line = (on: (d: number, h: number) => boolean) => {
+  const line = (on: (d: number, h: number) => boolean): void => {
     const of = DAYS.flatMap((_, d) => HOURS.filter((h) => on(d, h)).map((h) => spot(d, h))), next = new Set(picked), all = of.every((s) => picked.has(s))
     for (const s of of) if (all) next.delete(s); else next.add(s)
     onPicked?.(next)
   }
-  const onKey = (d: number, h: number) => (e: KeyboardEvent) => {
+  const onKey = (d: number, h: number) => (e: KeyboardEvent): void => {
     const step = STEP[e.key]
     if (step) {
       e.preventDefault()
@@ -48,6 +49,8 @@ export function HourMap({ number, grid, symbol, picked, onPicked, busy, unread }
       if (e.shiftKey) onPicked?.(new Set([...picked, spot(d, h), spot(...to)]))
     } else if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault()
+      if (e.ctrlKey) return line((_, x) => x === h)
+      if (e.shiftKey) return line((x) => x === d)
       const next = new Set(picked), s = spot(d, h)
       if (!next.delete(s)) next.add(s)
       onPicked?.(next)
@@ -59,14 +62,14 @@ export function HourMap({ number, grid, symbol, picked, onPicked, busy, unread }
       <div className="ads-hmap" ref={root} role="grid" aria-label={`${number} by day and hour`} aria-multiselectable={!!onPicked} aria-busy={busy}>
         <div className="r head" role="row">
           <span role="columnheader" aria-label="Day" />
-          {HOURS.map((h) => <button type="button" role="columnheader" key={h} onClick={() => line((_, x) => x === h)} aria-label={`Pick ${hh(h)} on every day`}>{h}</button>)}
+          {HOURS.map((h) => <span role="columnheader" className="h" key={h} onClick={() => line((_, x) => x === h)} aria-label={hh(h)} title={`Pick ${hh(h)} on every day`}>{h}</span>)}
           <span className="sum small" role="columnheader">All day</span>
         </div>
         {cells.map((row, d) => (
           <div className="r" role="row" key={d}>
-            <button type="button" role="rowheader" onClick={() => line((x) => x === d)} aria-label={`Pick all of ${DAYS_LONG[d]}`}>{DAYS[d]}</button>
+            <span role="rowheader" className="d" onClick={() => line((x) => x === d)} aria-label={DAYS_LONG[d]} title={`Pick all of ${DAYS_LONG[d]}`}>{DAYS[d]}</span>
             {row.map((c, h) => (
-              <button type="button" role="gridcell" key={h} data-c={spot(d, h)} aria-selected={picked.has(spot(d, h))} tabIndex={focus[0] === d && focus[1] === h ? 0 : -1} className={c.thin ? `c ${c.thin}` : 'c'}
+              <div role="gridcell" key={h} data-c={spot(d, h)} aria-selected={picked.has(spot(d, h))} tabIndex={focus[0] === d && focus[1] === h ? 0 : -1} className={c.thin ? `c ${c.thin}` : 'c'}
                 style={{ '--p': c.thin ? 0 : Math.round((c.v / top) * 62) } as CSSProperties} aria-label={`${DAYS_LONG[d]} ${hh(h)}, ${number} ${unread ? 'not read yet' : c.words}`} title={unread ? undefined : `${DAYS_LONG[d]} ${hh(h)} · ${number} ${c.words}`}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return
@@ -74,7 +77,7 @@ export function HourMap({ number, grid, symbol, picked, onPicked, busy, unread }
                   base.current = e.shiftKey || e.metaKey || e.ctrlKey ? new Set(picked) : new Set()
                   from.current = [d, h]; setFocus([d, h]); drag(d, h)
                 }}
-                onPointerEnter={() => drag(d, h)} onKeyDown={onKey(d, h)}>{unread ? '' : c.words}</button>
+                onPointerEnter={() => drag(d, h)} onKeyDown={onKey(d, h)}>{unread ? '' : c.words}</div>
             ))}
             <span className="sum" role="gridcell" data-best={d === bestDay}>{unread ? '' : cell(days[d]!).words}</span>
           </div>

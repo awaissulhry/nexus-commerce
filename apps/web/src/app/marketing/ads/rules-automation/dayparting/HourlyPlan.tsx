@@ -31,7 +31,7 @@ import { pricesOf, type Touch, type Writes } from './_data/plan'
 import { useHourly } from './_data/useHourly'
 import { classicDraft, type ClassicSchedule } from './_model/classic'
 import { CLOCKS, clockOf, daySaid, whenSaid } from './_model/clock'
-import { addUp, bestHours, bestOf, ENOUGH_ORDERS, HOUR_NUMBERS, hourCell, hourGrid, isHourNumber, sameDaySales, sureWords, type HourCellWire, type HourGrid, type HourNumber } from './_model/hourNumbers'
+import { addUp, bestHours, bestOf, ENOUGH_ORDERS, HOUR_NUMBERS, hourCell, hourGrid, isHourNumber, needsMoney, sameDaySales, sureWords, type HourCellWire, type HourGrid, type HourNumber } from './_model/hourNumbers'
 import { levelIn, levelOf, levelSays, type LevelRow } from './_model/levels'
 import { draftOf, isDirty, newDraft, planBody, saveHeld, splitValues, type PlanDraft } from './_model/planDraft'
 import { oneLevel, type SpecialDraft } from './_model/special'
@@ -69,22 +69,24 @@ export function HourlyPlan() {
   const params = useSearchParams(), planId = params?.get('plan') || null, copyId = params?.get('copy') || null, classicId = params?.get('scheduleId') || null, templateId = params?.get('template') || null
   const { board, rows, read, options, levels, again } = useHourly({ runtime: false })
   const events = useRead<{ items: Array<SpecialDraft & { id: string }> }>(planId ?? copyId ? `rank-schedule-groups/${planId ?? copyId}/events` : null)
-  const classic = useRead<ClassicSchedule>(classicId ? `automation-rules/${classicId}` : null)
+  const classic = useRead<{ rule: ClassicSchedule }>(classicId ? `automation-rules/${classicId}` : null)
   const templates = useRead<{ items: WeekTemplate[] }>(templateId ? 'rank-templates' : null)
   const stored = board.data?.plans.find((p) => p.id === (planId ?? copyId)) ?? null
-  const start = useRef<Start | null>(null)
+  // What the page began with, for this address: the plan as it was read then. A new answer of the server does not wipe the work.
+  const start = useRef<(Start & { of: string }) | null>(null), of = params?.toString() ?? ''
+  if (start.current && start.current.of !== of) start.current = null
 
   if (!start.current && read && board.data && (!classicId || classic.data) && (!templateId || templates.data) && (!(planId ?? copyId) || events.data)) {
     const rest = rows.some((r) => r.key === 'rest-of-search') ? 'rest-of-search' : ''
     const hours = spotsFromText(params?.get('hours') ?? null), level = params?.get('level') || 'own-top', asked = (params?.get('campaigns') ?? '').split(',').filter((id) => board.data!.campaigns.some((c) => c.id === id))
     const specials = (events.data?.items ?? []).map((e) => ({ id: e.id, name: e.name, startsAt: e.startsAt, endsAt: e.endsAt, windows: e.windows, defaultTargetKey: e.defaultTargetKey, enabled: e.enabled }))
-    if (stored && planId) start.current = { draft: draftOf(stored), specials }
+    if (stored && planId) start.current = { of, draft: draftOf(stored), specials }
     // A campaign can be in one plan only: a copy takes the week and the values, not the campaigns.
-    else if (stored) start.current = { draft: { ...draftOf(stored), name: '', campaignIds: [], campaignOwn: {}, portfolioId: '', auto: false }, specials: specials.filter((s) => new Date(s.endsAt).getTime() > Date.now()).map(({ id: _id, ...s }) => ({ ...s, enabled: false })) }
-    else if (classic.data) start.current = { draft: classicDraft(classic.data, newDraft(rest), new Set(board.data.campaigns.map((c) => c.id))), specials: [], note: 'classic' }
+    else if (stored) start.current = { of, draft: { ...draftOf(stored), name: '', campaignIds: [], campaignOwn: {}, portfolioId: '', auto: false }, specials: specials.filter((s) => new Date(s.endsAt).getTime() > Date.now()).map(({ id: _id, ...s }) => ({ ...s, enabled: false })) }
+    else if (classic.data) start.current = { of, draft: classicDraft(classic.data.rule, newDraft(rest), new Set(board.data.campaigns.map((c) => c.id))), specials: [], note: 'classic' }
     else {
       const d = newDraft(rest), ready = templateId ? [...readyWeeks(new Set(rows.map((r) => r.key))), ...(templates.data?.items ?? [])].find((t) => t.id === templateId) : undefined
-      start.current = { draft: { ...d, week: paintSpots(ready ? weekOf(ready.windows) : d.week, hours, level), rest: ready ? ready.defaultTargetKey ?? '' : d.rest, campaignIds: asked }, specials: [] }
+      start.current = { of, draft: { ...d, week: paintSpots(ready ? weekOf(ready.windows) : d.week, hours, level), rest: ready ? ready.defaultTargetKey ?? '' : d.rest, campaignIds: asked }, specials: [] }
     }
   }
   const missing = !!read && !!(planId ?? copyId) && !stored
@@ -93,11 +95,11 @@ export function HourlyPlan() {
     const failed = (!board.data && board.error) || (!levels.data && levels.error) || (!!(planId ?? copyId) && !events.data && events.error) || (classicId && !classic.data && classic.error) || (templateId && !templates.data && templates.error)
     return <AdsPage title={planId ? 'Change the plan' : 'New hourly bid plan'} subtitle="Decide what your ads pay in every hour of the week. Nexus sets it by itself." crumb={planId ? 'Change the plan' : 'New plan'}>{failed ? <NotRead what={planId ? 'This plan' : 'What a plan needs'} onRetry={() => { void again(); void events.again(); void classic.again(); void templates.again() }}>Nothing is changed. Your plans go on as before.</NotRead> : <ReadingLines rows={8} label="the plan" />}</AdsPage>
   }
-  return <Maker key={planId ?? copyId ?? 'new'} start={start.current} planId={planId} hourly={{ board: board.data, rows, plans: read.plans, campaigns: read.campaigns, options: options.data, optionsError: options.error, again }} backFrom={params?.get('from')} />
+  return <Maker key={of} start={start.current} planId={planId} hourly={{ board: board.data, rows, plans: read.plans, campaigns: read.campaigns, options: options.data, optionsError: options.error, again }} />
 }
 
 interface MakerProps {
-  start: Start; planId: string | null; backFrom?: string | null
+  start: Start; planId: string | null
   hourly: { board: NonNullable<ReturnType<typeof useHourly>['board']['data']>; rows: LevelRow[]; plans: NonNullable<ReturnType<typeof useHourly>['read']>['plans']; campaigns: NonNullable<ReturnType<typeof useHourly>['read']>['campaigns']; options: ReturnType<typeof useHourly>['options']['data']; optionsError: string | null; again: () => Promise<void> }
 }
 function Maker({ start, planId, hourly }: MakerProps) {
@@ -115,7 +117,7 @@ function Maker({ start, planId, hourly }: MakerProps) {
 
   // Somebody else (or Claude, or another tab) saved this plan while it is open here: a save would write over it unseen.
   const live = edit ? board.plans.find((p) => p.id === planId) ?? null : null, moved = !!live && !!stored && live.changedAt !== stored.changedAt && !busy
-  const take = (p: NonNullable<typeof stored>) => { setStored(p); setWas(draftOf(p)); setD(draftOf(p)); setPast([]); setFuture([]) }
+  const take = (p: NonNullable<typeof stored>) => { setStored(p); setWas(draftOf(p)); setD(draftOf(p)); latest.current = draftOf(p).week; stroke.current = null; setPast([]); setFuture([]) }
 
   // ── campaigns: a whole portfolio is always in, as the server saves it ──
   const byId = useMemo(() => new Map(board.campaigns.map((c) => [c.id, c])), [board]), strays = useMemo(() => new Map(board.strays.map((c) => [c.id, c])), [board])
@@ -167,15 +169,18 @@ function Maker({ start, planId, hourly }: MakerProps) {
   const onOwn = (next: OwnState) => setD((x) => ({ ...x, planOwn: next.planOwn, campaignOwn: next.campaignOwn }))
 
   // ── the week: one drag or one button is one step back ──
-  const change = useCallback((next: Week) => setD((x) => { if (sameWeek(x.week, next)) return x; stroke.current ??= x.week; return { ...x, week: next } }), [])
+  // `latest` is the week as it was painted last, known at once: React may draw a fast hand a moment later.
+  const latest = useRef(d.week)
+  const setWeek = useCallback((next: Week) => { latest.current = next; setD((x) => ({ ...x, week: next })) }, [])
+  const change = useCallback((next: Week) => { if (!sameWeek(latest.current, next)) { stroke.current ??= latest.current; setWeek(next) } }, [setWeek])
   // The week between two drags. What is said over the painter follows this one: a line that comes while a person drags would
   // move the hours away under the pointer, and paint another day.
-  const [calm, setCalm] = useState(d.week), latest = useRef(d.week); latest.current = d.week
+  const [calm, setCalm] = useState(d.week)
   useEffect(() => { if (!stroke.current) setCalm(d.week) }, [d.week])
-  const settle = useCallback(() => window.setTimeout(() => { const before = stroke.current; stroke.current = null; setCalm(latest.current); if (before) { setPast((p) => [...p.slice(-99), before]); setFuture([]) } }, 0), [])
+  const settle = useCallback(() => { const before = stroke.current; stroke.current = null; setCalm(latest.current); if (before) { setPast((p) => [...p.slice(-99), before]); setFuture([]) } }, [])
   const step = (next: Week) => { change(next); settle() }
-  const undo = () => { const w = past.at(-1); if (w) { setFuture([d.week, ...future]); setPast(past.slice(0, -1)); setD((x) => ({ ...x, week: w })) } }
-  const redo = () => { const w = future[0]; if (w) { setPast([...past, d.week]); setFuture(future.slice(1)); setD((x) => ({ ...x, week: w })) } }
+  const undo = () => { const w = past.at(-1); if (w) { setFuture([d.week, ...future]); setPast(past.slice(0, -1)); setWeek(w) } }
+  const redo = () => { const w = future[0]; if (w) { setPast([...past, d.week]); setFuture(future.slice(1)); setWeek(w) } }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement | null)?.closest?.('input, textarea, [contenteditable], [role=dialog]')) return
@@ -189,6 +194,8 @@ function Maker({ start, planId, hourly }: MakerProps) {
   const [over, setOver] = useState<HourNumber | 'none'>('Orders'), [days, setDays] = useState(180), [whose, setWhose] = useState('family'), [smooth, setSmooth] = useState(false)
   const first = ids[0] ?? null
   const family = useRead<Family>(first ? `campaigns/${encodeURIComponent(first)}/product-dayparting?windowDays=${days}` : null, { keep: false })
+  // A person who may not see money: the server leaves it out, and the page does not make a 0 of it.
+  const noMoney = !!touch.data && touch.data.middleBidCents === undefined
   const familyHas = !!family.data?.demand?.hasData, onFamily = whose === 'family' && familyHas && (over === 'Orders' || over === 'Sales')
   const adsIds = whose !== 'family' && whose !== 'all' && ids.includes(whose) ? [whose] : ids
   const hours = useRead<{ windowDays: number; daysWithData: number; cells: HourCellWire[] }>(ids.length && over !== 'none' && !onFamily && !family.loading ? 'hourly-plans/hours' : null, { body: { campaignIds: adsIds, timezone: d.timezone, days } })
@@ -318,12 +325,12 @@ function Maker({ start, planId, hourly }: MakerProps) {
       </div>
       {said && <Banner tone="info" onDismiss={() => setSaid('')}>{said}</Banner>}
       {late.map((x) => <Banner key={x.day} tone="warning" title={`${DAYS_LONG[x.day]} has a low bid ${x.starts} times. The third one does not work.`}>Nexus lowers a campaign at most 2 times a day. From {hh(x.from)} to {hh(x.to % 24)} the ads run on with the bid of the hour before. Join two blocks, or take one away.</Banner>)}
-      {view === 'chart' ? (grid ? <SalesChart key={number} grid={grid} first={number} symbol={symbol} familyOnly={onFamily} /> : <p className="ads-sub">{!ids.length ? 'Add campaigns, then you see what sold when.' : over === 'none' ? 'Choose a number under “Bars show”.' : 'Reading what sold when…'}</p>)
+      {view === 'chart' ? (grid ? <SalesChart key={number} grid={grid} first={number} symbol={symbol} familyOnly={onFamily} noMoney={noMoney} /> : <p className="ads-sub">{!ids.length ? 'Add campaigns, then you see what sold when.' : over === 'none' ? 'Choose a number under “Bars show”.' : 'Reading what sold when…'}</p>)
         : view === 'week' ? <WeekPainter week={d.week} onChange={may ? change : undefined} onStroke={settle} brush={brush} rest={d.rest} levels={levels} prices={prices} bars={bars} now={now} />
         : <WeekList week={d.week} levels={levels} prices={prices} brush={brush} onWeek={may ? step : undefined} />}
       <div className="ads-row">
         <span className="ads-sub">Bars show</span>
-        <Listbox size="sm" width={186} ariaLabel="Bars show" value={over} onChange={(v) => { const n = v === 'none' ? 'none' : isHourNumber(v) ? v : 'Orders'; setOver(n); if (whose === 'family' && n !== 'none' && n !== 'Orders' && n !== 'Sales') setWhose('all') }} options={[...HOUR_NUMBERS.map((m) => ({ value: m, label: m })), { value: 'none', label: 'Nothing' }]} />
+        <Listbox size="sm" width={186} ariaLabel="Bars show" value={over} onChange={(v) => { const n = v === 'none' ? 'none' : isHourNumber(v) ? v : 'Orders'; setOver(n); if (whose === 'family' && n !== 'none' && n !== 'Orders' && n !== 'Sales') setWhose('all') }} options={[...HOUR_NUMBERS.filter((m) => !noMoney || !needsMoney(m)).map((m) => ({ value: m, label: m })), { value: 'none', label: 'Nothing' }]} />
         <Listbox size="sm" width={132} ariaLabel="Days read" value={String(days)} onChange={(v) => setDays(Number(v))} options={DAYS_READ.map((v) => ({ value: String(v), label: daysWords(v) }))} />
         <Listbox size="sm" width={218} ariaLabel="Whose numbers" value={whose === 'family' && !familyHas ? 'all' : whose} onChange={(v) => { setWhose(v); if (v === 'family' && over !== 'Orders' && over !== 'Sales') setOver('Orders') }} searchable options={[...(familyHas ? [{ value: 'family', label: `Whole ${family.data?.parentName ?? 'product'} family` }] : []), { value: 'all', label: !ids.length ? 'Your campaigns' : ids.length === 1 ? 'Its campaign' : `All ${plural(ids.length)}` }, ...(ids.length > 1 ? people.map((c) => ({ value: c.id, label: c.name })) : [])]} />
         <Checkbox checked={smooth && onFamily} disabled={!onFamily} onChange={(e) => setSmooth(e.target.checked)} label="Smooth with the market" />

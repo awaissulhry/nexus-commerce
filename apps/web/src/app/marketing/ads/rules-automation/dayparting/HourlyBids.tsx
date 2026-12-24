@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LayoutTemplate, Plus } from 'lucide-react'
 import { Banner, DateRangePicker, EmptyState, Listbox, Menu, MetricStrip, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { EditModeBar, ReviewChangesModal, type FilterDimension } from '@/design-system/patterns'
-import { modeColumn, type ColDef } from '@/design-system/grid'
+import { ModeCell, modeColumn, type ColDef, type ICellRendererParams, type ModeCellParams } from '@/design-system/grid'
 import { Button, InfoTip, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
@@ -106,8 +106,6 @@ function Hours() {
   const levels = useMemo(() => rows.map((r) => levelOf(r)), [rows])
   const productOf = useMemo(() => { const m = new Map<string, string[]>(); for (const p of options.data?.productLines ?? []) for (const id of p.campaigns) m.set(id, [...(m.get(id) ?? []), p.id]); return m }, [options.data])
   const money = moneyIn('EUR')
-  const seen = useRef<string | null>(null), stamp = read?.plans.map((p) => `${p.id}${p.changedAt}`).join() ?? null
-  if (stamp && !seen.current) seen.current = stamp
 
   const hit = <T,>(want: readonly string[], has: T | readonly T[]) => !want.length || (Array.isArray(has) ? has : [has]).some((x) => want.includes(String(x)))
   const shownPlans = useMemo(() => {
@@ -142,7 +140,7 @@ function Hours() {
     return [
       { colId: 'name', headerName: 'Plan', flex: 1, minWidth: 230, valueGetter: (p) => p.data?.name, cellRenderer: (p: { data: PlanLine }) => <span className="ads-two-line"><b>{p.data.name}</b><em>{p.data.sub}</em></span> },
       { colId: 'week', headerName: 'The week', width: 160, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? weekSaid(p.data.plan.week, p.data.plan.rest, p.data.plan.levels) : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return x ? <WeekMini week={x.week} rest={x.rest} levels={x.levels} label={weekSaid(x.week, x.rest, x.levels)} now={x.on ? x.now : null} /> : null } },
-      { width: 146, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (r) => r.id in pending.current, lockReason: (r) => (r.id === TOTALS_ID ? 'All plans together have no mode' : r.may ? null : 'You may look, not change') }) },
+      { width: 146, ...modeColumn<PlanLine>('mode', { header: 'Mode', steps: STEPS, pending: (r) => r.id in pending.current, lockReason: (r) => (r.id === TOTALS_ID ? 'All plans together have no mode' : r.may ? null : 'You may look, not change') }), cellRenderer: PlanMode },
       { colId: 'works', headerName: 'Works?', width: 130, cellClass: 'nds-ag-cell', valueGetter: (p) => p.data?.plan?.works.word ?? '', cellRenderer: (p: { data: PlanLine }) => { const w = p.data.plan?.works; return w ? <span title={w.why}><Tag tone={WORKS_TONE[w.word]}>{w.word}</Tag></span> : null } },
       { colId: 'now', headerName: 'Now', width: 170, cellClass: 'nds-ag-cell', valueGetter: (p) => (p.data?.plan ? (p.data.plan.on ? levelNow(p.data.plan).name : 'Sets nothing') : ''), cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; if (!x) return null; if (!x.on) return <span className="ads-muted">Sets nothing</span>; const l = levelNow(x); return <span className="ads-two-line"><Lv level={l} />{x.middleBid != null && l.key && x.sums.currency ? <em>about {cents(clickCosts(l, x.middleBid), x.sums.currency)} a click</em> : <em>{levelSays(l, moneyIn(x.sums.currency))}</em>}</span> } },
       { colId: 'next', headerName: 'Then', width: 162, sortable: false, cellClass: 'nds-ag-cell', valueGetter: (p) => { const x = p.data?.plan; return x?.on && x.next ? `${levelIn(x.levels, x.next.key).name}, ${whenWords(x.now, x.next)}` : '' }, cellRenderer: (p: { data: PlanLine }) => { const x = p.data.plan; return !x ? null : !x.on || !x.next ? <span className="ads-muted">{x.on ? 'Nothing changes' : 'Nothing'}</span> : <span className="ads-two-line"><Lv level={levelIn(x.levels, x.next.key)} /><em>{whenWords(x.now, x.next)}</em></span> } },
@@ -226,7 +224,7 @@ function Hours() {
       {said && <Banner tone={said.tone} title={said.title} onDismiss={() => setSaid(null)} action={said.again ? <Button size="xs" onClick={() => { const a = said.again!; void switchOne(a.id, true, a.name).then((r) => done(r.said ? { tone: 'success', title: `“${a.name}” is on again`, words: r.said.words } : { tone: 'danger', title: `“${a.name}” is still off`, words: r.res.error })) }}>Turn it on again</Button> : undefined}>{said.words}</Banner>}
       {words && on.length > 0 ? <Banner tone="warning" title="No plan sets anything now">{words}</Banner> : board.data?.test && on.length > 0 && <Banner tone="info" title="Amazon is in test mode">Plans run and are counted here, and nothing goes to Amazon.</Banner>}
       {(board.error || run.error) && read && <Banner tone="warning" title={`These numbers are from ${whenSaid(new Date(board.at ?? Date.now()))}`} action={<Button size="sm" onClick={() => void again()}>Try again</Button>}>Newer ones could not be read. Your plans go on as before.</Banner>}
-      <MapCard markets={markets} plans={plans ?? []} campaigns={campaigns} picked={picked} onPicked={setPicked} brush={brushLevel ?? null} levels={levels} onBrush={setBrush} money={money} may={may} onAdd={() => setWin({ kind: 'add' })} onTemplate={() => setWin({ kind: 'templates', picked: true })} q={q} put={put} />
+      <MapCard ready={where.ready} markets={markets} plans={plans ?? []} campaigns={campaigns} picked={picked} onPicked={setPicked} brush={brushLevel ?? null} levels={levels} onBrush={setBrush} money={money} may={may} onAdd={() => setWin({ kind: 'add' })} onTemplate={() => setWin({ kind: 'templates', picked: true })} q={q} put={put} />
       {failed ? <MetricStrip metrics={['Campaigns with a plan', 'Without a plan', 'Set today', 'Bids still held low'].map((label) => ({ label, value: '–', hint: 'Not read' }))} /> : (
         <MetricStrip metrics={[
           { label: 'Campaigns with a plan', value: campaigns ? `${covered} of ${campaigns.length}` : '…', accent: 'var(--nds-success)', hint: !plans ? 'Reading' : empty ? 'No plan yet' : `${plural(on.length, 'plan')} ${words ? (on.length === 1 ? 'is on' : 'are on') : on.length === 1 ? 'works' : 'work'}.${off ? ` ${off} more are in a plan that is off` : ''}`, onClick: () => put({ view: 'campaigns', 'f.plan': on.map((p) => p.id).join(',') || null }) },
@@ -240,7 +238,6 @@ function Hours() {
         : view === 'plans' ? (
           <ListCard<PlanLine> key="plans" noun="plans" remember="hourly-plans" rows={lines} total={plans?.length ?? 0} cols={planCols} kind="two-line" pager={false} views={VIEWS} view={view} onView={onView} totals={totals} nothing={none}
             searchIn={(l) => `${l.name} ${l.sub} ${l.plan?.members.map((c) => c.name).join(' ') ?? ''}`} rowMenu={planMenu} rowMenuName={(l) => `More for ${l.name}`} onOpen={(l) => l.plan && put({ plan: l.id, tab: null })} hrefOf={(l) => `${PATH}?plan=${l.id}`} onClear={clearFilters}
-            onFresh={stamp && seen.current !== stamp && !win && !openPlan ? () => { seen.current = stamp; void again() } : null}
             handlers={{ onMode: (l: PlanLine, next: string) => l.plan && setMode(l.plan, next === 'AUTO') }}
             filters={[multi('mode', 'Mode', STEPS.map((s) => ({ ...s, count: count((p) => p.on === (s.value === 'AUTO')) }))), multi('works', 'Works?', WORKS_WORDS.map((v) => ({ value: v, label: v, count: count((p) => p.works.word === v) })).filter((o) => o.count || chosen('works').includes(o.value))), multi('portfolio', 'Portfolio', portfolios)]}
             more={[multi('product', 'Product', products), multi('campaign', 'Campaign', (campaigns ?? []).filter((r) => r.plan).map((r) => ({ value: r.id, label: r.c.name }))), { key: 'bare', label: 'No painted hours', kind: 'toggle', value: bare, onChange: (v: boolean) => put({ bare: v ? '1' : null }) }, multi('rest', 'All other hours', levelOptions)]}
@@ -282,18 +279,23 @@ function Hours() {
   )
 }
 
+/** The mode of a plan; the line of the sums has none. */
+const PlanMode = (x: ICellRendererParams<PlanLine> & ModeCellParams<PlanLine>) => (x.data?.plan ? <ModeCell {...x} /> : null)
+
 /** One line of the list of plans, or the line with their sums (`plan` null). */
 interface PlanLine { id: string; name: string; sub: string; mode: string; plan: Plan | null; sums: Plan['sums']; size: number; writes: WriteProjection | null; may: boolean }
 
 /** When do my ads sell? Only this card is drawn again when its number, days or campaigns change. */
-function MapCard({ markets, plans, campaigns, picked, onPicked, brush, levels, onBrush, money, may, onAdd, onTemplate, q, put }: {
-  markets: readonly string[] | null; plans: readonly Plan[]; campaigns: readonly CampaignRow[] | null; picked: Set<string>; onPicked: (s: Set<string>) => void; brush: Level | null; levels: readonly Level[]; onBrush: (k: string) => void
+function MapCard({ ready, markets, plans, campaigns, picked, onPicked, brush, levels, onBrush, money, may, onAdd, onTemplate, q, put }: {
+  /** The choice of the bar "Where" is known: before it nothing is asked. */
+  ready: boolean; markets: readonly string[] | null; plans: readonly Plan[]; campaigns: readonly CampaignRow[] | null; picked: Set<string>; onPicked: (s: Set<string>) => void; brush: Level | null; levels: readonly Level[]; onBrush: (k: string) => void
   money: (c: number) => string; may: boolean; onAdd: () => void; onTemplate: () => void; q: URLSearchParams; put: (next: Record<string, string | null>) => void
 }) {
-  const number: HourNumber = isHourNumber(q.get('number')) ? (q.get('number') as HourNumber) : 'Orders', who = q.get('of') ?? 'all', plan = plans.find((p) => p.id === who) ?? null
+  const noMoney = !!campaigns?.length && campaigns.every((r) => r.c.spendCents === undefined), numbers = HOUR_NUMBERS.filter((m) => !noMoney || !needsMoney(m))
+  const wanted = q.get('number'), number: HourNumber = isHourNumber(wanted) && numbers.includes(wanted) ? wanted : 'Orders', who = q.get('of') ?? 'all', plan = plans.find((p) => p.id === who) ?? null
   const from = q.get('from'), to = q.get('to'), days = from && to ? { from, to } : null
   const ask = new URLSearchParams({ ...(plan ? { groupId: plan.id, tz: plan.timezone } : { scope: 'all' }), ...(days ?? { weeks: String(EIGHT_WEEKS / 7) }), ...(markets?.length ? { marketplace: markets.join(',') } : {}) })
-  const read = useRead<Heatmap>(`dayparting/heatmap?${ask}`), d = read.data, grid = useMemo(() => hourGrid(d?.cells), [d])
+  const read = useRead<Heatmap>(ready ? `dayparting/heatmap?${ask}` : null), d = read.data, grid = useMemo(() => hourGrid(d?.cells), [d])
   // Amounts of two kinds of money are not added up: the page asks for one market.
   const currencies = [...new Set((plan ? plan.members : (campaigns ?? []).map((r) => r.c)).filter((c) => (c.spendCents ?? 0) > 0).map((c) => c.currency))], mixed = needsMoney(number) && currencies.length > 1
   const best = bestHour(number, grid), quiet = quietHours(grid), range = { start: new Date(`${d?.from ?? ymdLocal(new Date(Date.now() - EIGHT_WEEKS * DAY))}T00:00:00`), end: new Date(`${d?.to ?? ymdLocal(new Date(Date.now() - DAY))}T00:00:00`) }
@@ -304,7 +306,7 @@ function MapCard({ markets, plans, campaigns, picked, onPicked, brush, levels, o
       right={<div className="ads-row tight">
         <DateRangePicker value={range} onChange={(r) => put({ from: ymdLocal(r.start), to: ymdLocal(r.end) })} />{days && <Button size="sm" variant="link" onClick={() => put({ from: null, to: null })}>8 full weeks</Button>}
         <Listbox size="sm" width={180} ariaLabel="Whose hours" value={plan ? plan.id : 'all'} onChange={(v) => put({ of: v === 'all' ? null : v })} searchable options={[{ value: 'all', label: 'All campaigns' }, ...plans.map((p) => ({ value: p.id, label: p.name }))]} />
-        <Listbox size="sm" width={172} ariaLabel="Number in the map" value={number} onChange={(v) => put({ number: v === 'Orders' ? null : v })} options={HOUR_NUMBERS.map((m) => ({ value: m, label: m }))} />
+        <Listbox size="sm" width={172} ariaLabel="Number in the map" value={number} onChange={(v) => put({ number: v === 'Orders' ? null : v })} options={numbers.map((m) => ({ value: m, label: m }))} />
       </div>}>
       {!d ? (read.error ? <NotRead what="The hours" onRetry={() => void read.again()} /> : <HourMap number={number} grid={grid} picked={picked} busy unread />)
         : !d.hasData ? <EmptyState title="No hours to show yet" description="Amazon sends numbers by the hour from the day you connect. The first map is ready after 2 full weeks." action={<Button asChild><AdsLink href="/settings/advertising">Look at the connection</AdsLink></Button>} />

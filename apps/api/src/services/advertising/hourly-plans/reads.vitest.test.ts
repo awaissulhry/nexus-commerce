@@ -76,6 +76,11 @@ describe('the reads of the Hourly bids page', () => {
     expect((await inside(() => reads.planTouch({ campaignIds: [] }))).campaigns).toBe(0)
   })
 
+  it('the hours are read over whole weeks, and nothing is read for no campaign', async () => {
+    expect(await inside(() => reads.planHours({ campaignIds: ['hr-a'], days: 30 }))).toMatchObject({ windowDays: 28 })
+    expect(await inside(() => reads.planHours({ campaignIds: [], days: 7 }))).toEqual({ windowDays: 7, daysWithData: 0, cells: [] })
+  })
+
   it('the changes a day of an unsaved week: each low hour block moves every bid down and up', async () => {
     const w = await inside(() => reads.planWrites({ campaignIds: ['hr-a'], windows: NIGHT, defaultTargetKey: 'rest', values: {} }))
     expect(w).toMatchObject({ perDay: 8, byKind: { suppress: 28, restore: 28, placement: 0, base: 0 }, keptServing: 0 })

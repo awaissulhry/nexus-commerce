@@ -23,7 +23,7 @@ export function WeekList({ week, levels, prices, brush, onWeek }: { week: Week; 
         const l = levelIn(levels, r.key), price = priceWords(l, prices)
         return (
           <div className="ads-win" key={i} role="group" aria-label={`Row ${i + 1}`}>
-            <span className="days" role="group" aria-label="Days">{DAYS.map((d, k) => <button type="button" key={d} disabled={!onWeek} aria-pressed={r.days.includes(k)} aria-label={DAYS_LONG[k]} onClick={() => set(i, { days: (r.days.includes(k) ? r.days.filter((x) => x !== k) : [...r.days, k]).sort((a, b) => a - b) })}>{d[0]}</button>)}</span>
+            <span className="days" role="group" aria-label="Days">{DAYS.map((d, k) => <Button size="xs" key={d} className="ads-day" disabled={!onWeek} aria-pressed={r.days.includes(k)} aria-label={DAYS_LONG[k]} onClick={() => set(i, { days: (r.days.includes(k) ? r.days.filter((x) => x !== k) : [...r.days, k]).sort((a, b) => a - b) })}>{d[0]}</Button>)}</span>
             <Select size="sm" aria-label="From" disabled={!onWeek} value={String(r.from)} onChange={(e) => { const from = Number(e.target.value); set(i, { from, to: Math.max(from + 1, r.to) }) }}>{HOURS.map((h) => <option key={h} value={h}>{hh(h)}</option>)}</Select><span className="ads-muted">to</span>
             <Select size="sm" aria-label="To" disabled={!onWeek} value={String(r.to)} onChange={(e) => { const to = Number(e.target.value); set(i, { to, from: Math.min(to - 1, r.from) }) }}>{HOURS.map((h) => <option key={h + 1} value={h + 1}>{hh(h + 1)}</option>)}</Select>
             <ArrowRight size={14} aria-hidden className="ads-muted" />

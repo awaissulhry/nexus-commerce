@@ -9,7 +9,8 @@ import { DAYS_LONG, dayOf, hh, HOURS } from './week'
 
 export interface HourSums { cost: number; sales: number; orders: number; clicks: number; views: number }
 /** `GET /advertising/dayparting/heatmap` → `cells` (0 = Sunday). */
-export interface HourCellWire { dow: number; hour: number; costCents: number; salesCents: number; orders: number; clicks: number; impressions: number }
+/** A person who may not see money gets the cells without the amounts. */
+export interface HourCellWire { dow: number; hour: number; costCents?: number; salesCents?: number; orders: number; clicks: number; impressions: number }
 export type HourGrid = HourSums[][]
 
 export const NO_SUMS: HourSums = { cost: 0, sales: 0, orders: 0, clicks: 0, views: 0 }
@@ -19,7 +20,7 @@ export function hourGrid(cells: readonly HourCellWire[] | null | undefined): Hou
   const grid: HourGrid = Array.from({ length: 7 }, () => HOURS.map(() => NO_SUMS))
   for (const c of cells ?? []) {
     const row = grid[dayOf(c.dow)]
-    if (row?.[c.hour]) row[c.hour] = { cost: c.costCents, sales: c.salesCents, orders: c.orders, clicks: c.clicks, views: c.impressions }
+    if (row?.[c.hour]) row[c.hour] = { cost: c.costCents ?? 0, sales: c.salesCents ?? 0, orders: c.orders, clicks: c.clicks, views: c.impressions }
   }
   return grid
 }

@@ -37,21 +37,19 @@
 
 /* ── the list ── */
 .ads-search { display: inline-flex; flex: none; width: 190px; }
-.ads-search > *, .ads-search input { width: 100%; min-width: 0; }
+.ads-search > * { width: 100%; min-width: 0; }
 .ads-picked { font-size: var(--nds-font-size-sm-plus); }
 .ads-phone-list { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; }
 .ads-phone-bar { display: flex; gap: var(--nds-space-8); overflow-x: auto; }
 .ads-phone-list .nds-cardlist-search { flex: 1; min-width: 0; }
-.ads-phone-list .nds-cardlist-search > *, .ads-phone-list .nds-cardlist-search input { width: 100%; min-width: 0; }
+.ads-phone-list .nds-cardlist-search > * { width: 100%; min-width: 0; }
 .ads-skeleton { display: flex; flex-direction: column; }
 .ads-skeleton > div { display: flex; align-items: center; gap: var(--nds-space-24); min-height: 48px; padding: 0 var(--nds-space-16); border-top: 1px solid var(--nds-border-subtle); }
 .ads-skeleton > div > :first-child { flex: 1; }
-/* The row of totals holds no control of its own. */
-.nds-ag-wrap .ag-row-pinned .nds-cell-mode { display: none; }
 
 /* ── a page that makes or changes one thing ── */
 .ads-maker .nds-builder.page .nds-builder-section { padding: 0; border: 0; background: none; box-shadow: none; }
-.ads-maker .nds-actionbar { margin: 0; }
+.ads-maker .nds-actionbar { position: static; margin: 0; }
 /* The bar stands on the edge of the window, from side to side; the floating "Ask AI" keeps its room at the right end. */
 .ads-maker .nds-builder-footer { position: sticky; bottom: calc(-1 * var(--nds-fab-reserve-block, 0px)); z-index: var(--nds-z-sticky); display: flex; flex-direction: column; gap: var(--nds-space-10); margin-inline: calc(var(--h10-gutter-x) * -1); margin-bottom: calc(-26px - var(--nds-fab-reserve-block, 0px)); }
 .ads-maker .nds-builder-footer > .nds-actionbar { padding-right: calc(var(--nds-fab-reserve-inline, 0px) + var(--nds-space-16)); }
@@ -78,7 +76,7 @@
 .ads-pick-fill { display: grid; place-items: center; height: 100%; min-height: 180px; padding: var(--nds-space-16); }
 .ads-pick-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .ads-pick-foot .per { display: inline-flex; flex: none; align-items: center; gap: var(--nds-space-6); margin-left: auto; white-space: nowrap; }
-.ads-pick-foot .per select { min-width: 58px; }
+.ads-pick-foot .per > * { min-width: 58px; }
 .ads-pick-r { min-width: 0; background: color-mix(in srgb, var(--nds-primary-soft) 35%, var(--nds-surface)); }
 .ads-pick-r .rh { display: flex; align-items: center; justify-content: space-between; min-height: 45px; padding: var(--nds-space-10) var(--nds-space-12); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-base); }
 .ads-picked-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }

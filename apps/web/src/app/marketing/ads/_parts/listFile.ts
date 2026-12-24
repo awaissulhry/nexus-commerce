@@ -2,9 +2,8 @@
  * A list as a file: what stands in the list now (its rows after filter, search and sort), with the columns that are shown or
  * with all of them. CSV holds the words of the cells; Excel holds numbers as numbers, so a person can add them up.
  */
-import type { GridApi } from 'ag-grid-community'
 import { downloadBlob } from '@/design-system/lib/download'
-import { csvFileName, exportGridCsv, gridCsvSourceFromApi } from '@/design-system/grid'
+import { csvFileName, exportGridCsv, gridCsvSourceFromApi, type GridApi } from '@/design-system/grid'
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 

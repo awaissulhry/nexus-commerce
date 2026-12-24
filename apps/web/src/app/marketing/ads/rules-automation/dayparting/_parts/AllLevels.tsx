@@ -14,7 +14,7 @@ import { call } from '../_data/api'
 import { changeOwn, clickCosts, editFields, levelOf, levelSays, withOwn, type LevelEdit, type LevelRow, type Own, type OwnValues, type PriceKit } from '../_model/levels'
 import { setOwn as putOwn } from '../_model/planDraft'
 import type { Week } from '../_model/week'
-import { colour } from './bits'
+import { colour, moveIn } from './bits'
 import { GoesBack, LevelForm, OwnLine } from './LevelForm'
 
 export type LevelScope = 'here' | 'one' | 'all'
@@ -113,7 +113,7 @@ export function AllLevels({ rows, own: own0, campaigns, week, use, prices, symbo
         {error && <Banner tone="danger" title="Not saved">{error}</Banner>}
         <div className="ads-lved">
           <div className="side" role="listbox" aria-label="Levels">
-            {all.map((x) => <button type="button" role="option" aria-selected={x.key === row.key} key={x.key} onClick={() => setKey(x.key)} style={colour(levelOf(x))}><i /><span><b>{x.name || 'New level'}</b><em>{levelSays(levelOf(x, one || here ? own.planOwn[x.key] : null), prices.money ?? ((c) => (c / 100).toFixed(2)))}</em></span></button>)}
+            {all.map((x, i) => <div role="option" tabIndex={x.key === row.key ? 0 : -1} aria-selected={x.key === row.key} key={x.key} onClick={() => setKey(x.key)} onKeyDown={(e) => { const to = moveIn(e, i, all.length); if (to !== null) { setKey(all[to]!.key); (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus() } }} style={colour(levelOf(x))}><i /><span><b>{x.name || 'New level'}</b><em>{levelSays(levelOf(x, one || here ? own.planOwn[x.key] : null), prices.money ?? ((c) => (c / 100).toFixed(2)))}</em></span></div>)}
             {!made && <Button size="sm" block onClick={() => { setMade(newRow(rows)); setKey(NEW) }}><Plus size={13} aria-hidden /> New level</Button>}
           </div>
           <div className="main">

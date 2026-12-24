@@ -16,7 +16,7 @@ import { levelIn, type Level } from '../_model/levels'
 import { draftOf, planBody } from '../_model/planDraft'
 import { readyWeeks, type WeekTemplate } from '../_model/starters'
 import { changedHours, sameWeek, weekOf, weekWords, windowsOf, type Week } from '../_model/week'
-import { WeekMini } from './bits'
+import { moveIn, WeekMini } from './bits'
 
 /** A week with its other hours, as a screen reader hears it and as the hover line says it. */
 export const weekSaid = (week: Week, rest: string, levels: readonly Level[]) =>
@@ -130,11 +130,11 @@ export function TemplatesWindow({ levels, plans, here, ticked = [], saveOf, pick
           : !all.length ? <EmptyState title="No template yet" description="Paint a week and press “Save as template”. Then you can use it in many plans." />
           : (
             <div className="ads-tmpl" role="radiogroup" aria-label="Template">
-              {all.map((x) => { const w = weekOf(x.windows), n = usedIn(x); return (
-                <button type="button" role="radio" aria-checked={x.id === t?.id} key={x.id} onClick={() => { setChosen(x.id); if (doing !== 'save') setDoing(null) }}>
+              {all.map((x, i) => { const choose = (id: string) => { setChosen(id); if (doing !== 'save') setDoing(null) }, w = weekOf(x.windows), n = usedIn(x); return (
+                <div role="radio" tabIndex={x.id === t?.id ? 0 : -1} aria-checked={x.id === t?.id} key={x.id} onClick={() => choose(x.id)} onKeyDown={(e) => { const to = moveIn(e, i, all.length); if (to !== null) { choose(all[to]!.id); (e.currentTarget.parentElement?.children[to] as HTMLElement | undefined)?.focus() } }}>
                   <WeekMini size="lg" week={w} rest={x.defaultTargetKey ?? ''} levels={levels} label={weekSaid(w, x.defaultTargetKey ?? '', levels)} />
                   <b>{x.name}</b><span>{x.ready ? 'From Nexus' : `Yours${n ? ` · used in ${n} ${n === 1 ? 'plan' : 'plans'}` : ''}`}</span>
-                </button>) })}
+                </div>) })}
             </div>
           )}
         {t && <div className="ads-row">
