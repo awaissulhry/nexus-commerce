@@ -1,3 +1,25 @@
+## The slow `:has()` rules are gone from the grid and the page root — 2026-12-24
+
+A table of 100 rows by 51 columns froze its page for half a minute, most of it "which style does each box get": about twenty
+`:has()` selectors made the browser ask the whole table, and in dark mode the whole page, after every small change. Nothing
+looks different; the same facts reach the rules as attributes.
+- **Grid**: every NexusGrid writes on its cells what they hold (`grid/cellMarks.ts`, `hooks/useCellMarks.ts`):
+  `data-nds-plain`, `data-nds-tip`, and around them `data-nds-ticks`, `data-nds-sticky-name`, `data-nds-skeleton`. They mean
+  what `:not(:has(*))`, `:has(.nds-tooltip)` … meant, for any renderer, also after a cell changes. A page's stylesheet may
+  read them; it never writes them.
+- **Ask AI button**: `lib/fabOnPage.ts` — the launcher's `ref` says `data-nds-fab-on-page` on `<html>` while it is on the page.
+  Rules that keep clear of the button read `:root[data-nds-fab-on-page]`, not `:root:has([data-nds-fab])`. The button's own
+  `data-nds-fab` stays, so an old rule still works; it only stays slow.
+- **Body**: `lib/bodyHolds.ts` — the app's shell calls `useBodyHolds()`, and `<body>` says whether the page holds a light-pinned
+  shell (`data-nds-has-h10-shell`), a section that follows the theme (`data-nds-has-theme-responsive`) or an area with a
+  phone bottom bar (`data-nds-has-bottombar`: the Ask AI button rides above it). The generated dark
+  tokens read `.dark body[data-nds-has-theme-responsive]`, not `.dark body:has(.nds-theme-responsive)`: an app that uses
+  `.nds-theme-responsive` must call the hook.
+- **PageHeader**: the block of eyebrow, title and subtitle has a class, `nds-pagehdr-words`; the phone rule for icon actions
+  names it instead of `> div:first-child` (a bare `div` after a `:has()` put every div of the page in question).
+- **Guard**: `scripts/check-css-has-ratchet.mjs` — no new `:has()` on the page root, in the grid's stylesheets, or about any
+  element at all (`*`, `:not()`).
+
 ## ads-frame — the filter panel grows a little: option groups, a head control, a count in words — 2026-12-24
 
 For the advertising pages' "Where" bar (channels and markets): its lists grow with every market. Each part is opt-in; without
