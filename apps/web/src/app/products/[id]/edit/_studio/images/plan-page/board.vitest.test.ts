@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyMediaOps, type MediaOp } from '@nexus/shared/media-plan'
 
-import { boardOf, familyWords, insertOps, liveOps, moveOps, skuRow, type BoardRow } from './board'
+import { boardOf, familyWords, insertOps, liveOps, moveOps, rowView, skuRow, type BoardRow } from './board'
 import { applyLocal, type MediaRead } from './model'
 import { placeId, placeLayouts, viewOf, type LiveRow, type PlaceRef, type PlaceRow } from './places'
 import { AMAZON, AMAZON_DE, EBAY, OUTLET, SHARED_SETS, SHOP, SKUS, ids, languages, testPlace, testRead } from './testRead'
@@ -27,7 +27,11 @@ describe('the slot board', () => {
     expect(de.values[0]).toMatchObject({ mark: 'Own for DE', from: null, reset: { text: 'Reset to shared', view: viewOf(DE) } })
     expect(de.values[1]).toMatchObject({ mark: null, from: 'Same as All markets', reset: null })
     expect(board(own, ALL).values[1].mark).toBe('Own for Amazon')
-    expect(de.safety?.held).toContain('one set for all Amazon markets')
+  })
+  it('safety photos are one set for all Amazon markets: an edit on one market goes to all of them', () => {
+    const own = testRead({ SHARED: SHARED_SETS, [AMAZON]: { safety: ids('care') } }), de = board(own, DE)
+    expect(de.safety).toMatchObject({ mark: 'Own for Amazon', own: 1, reset: { view: viewOf(ALL) } })
+    expect([rowView(DE, de.safety!), rowView(DE, de.values[0])]).toEqual([viewOf(ALL), viewOf(DE)])
   })
   it('eBay and a shop show Common once, not behind each colour; only Amazon has safety slots', () => {
     const ebay = board(read, { key: EBAY, market: null }), shop = board(read, { key: SHOP, market: null })

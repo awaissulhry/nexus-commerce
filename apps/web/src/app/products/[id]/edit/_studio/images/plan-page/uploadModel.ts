@@ -63,7 +63,10 @@ export interface UploadItem extends UploadRow {
   away: boolean
   /** Its place was chosen by hand: the switch "Slot" leaves it alone. */
   byHand: boolean
+  /** What the name said, for the way back to "By file name". */
+  byName: Pick<UploadRow, 'set' | 'position' | 'swatch' | 'goes'>
 }
+export const named = (row: UploadRow): UploadItem['byName'] => ({ set: row.set, position: row.position, swatch: row.swatch, goes: row.goes })
 
 /** The names each value of the picture axis goes by: its label and its dictionary code (`color:black` → "black"). */
 export function fileNameContext(read: MediaRead): FileNameContext {
@@ -96,7 +99,7 @@ export function statusOf(answer: Pick<UploadAnswer, 'state' | 'photo' | 'looksLi
 export function itemFromAnswer(answer: UploadAnswer, context: FileNameContext, placeOf: (target: UploadTarget) => PlaceRef | null): UploadItem {
   const row = rowFromFile(answer.id, answer.fileName, answer.photo?.url ?? answer.looksLike?.url ?? null, context), target = answer.target
   return { ...row, ...(target?.set ? { set: target.set, position: target.position ?? null, goes: 'set' as const, certain: true, swatch: !!target.swatch } : {}), ...(target?.language ? { language: target.language } : {}),
-    status: statusOf(answer), size: answer.fileSize, part: 1, notes: answer.notes, at: target?.set ? placeOf(target) : null, batch: null, away: true, byHand: false }
+    status: statusOf(answer), size: answer.fileSize, part: 1, notes: answer.notes, at: target?.set ? placeOf(target) : null, batch: null, away: true, byHand: false, byName: named(row) }
 }
 
 export const isMoving = (row: Pick<UploadRow, 'status'>) => row.status.kind === 'waiting' || row.status.kind === 'uploading' || row.status.kind === 'saving'

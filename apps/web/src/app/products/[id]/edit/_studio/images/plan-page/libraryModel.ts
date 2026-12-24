@@ -154,10 +154,10 @@ export function useWords(facts: LibraryFacts, id: string): { text: string; none:
   return n ? { text: `${n} place${n === 1 ? '' : 's'}`, none: false } : facts.sets.has(id) ? { text: 'Not shown now', none: true } : { text: 'Not used', none: true }
 }
 
-/** "1.8 MB", "700 KB". */
+/** "1.8 MB", "0.4 MB", "70 KB". */
 export function sizeWords(bytes: number | null | undefined): string {
   if (bytes == null) return ''
-  return bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000)).toLocaleString('en-US')} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`
+  return bytes < 100_000 ? `${Math.max(1, Math.round(bytes / 1000))} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`
 }
 /** "2,000 × 2,000 px". */
 export const pixelWords = (a: Pick<LibraryAsset, 'width' | 'height'>) => a.width && a.height ? `${a.width.toLocaleString('en-US')} × ${a.height.toLocaleString('en-US')} px` : 'size not known'

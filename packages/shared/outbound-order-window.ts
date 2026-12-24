@@ -44,6 +44,7 @@ export type UploadState = 'PENDING' | 'IN_FLIGHT' | 'FAILED' | 'DEAD_LETTER' | '
 
 export type BlockerKind =
   | 'cancelled'
+  | 'waits'
   | 'void_unconfirmed'
   | 'hold'
   | 'snoozed'
@@ -67,6 +68,7 @@ export interface OrderBlocker {
 
 export type NextActionKind =
   | 'check_void'
+  | 'end_wait'
   | 'release'
   | 'wake'
   | 'ship_what_we_have'
@@ -158,6 +160,8 @@ export interface OrderWindowInput {
     deliveredAt: Date | null
     shipSnoozedUntil: Date | null
     shipSnoozedByName: string | null
+    /** The parcel waits now (the buyer was asked, or somebody holds it): no label, no "shipped" until then. */
+    wait?: { until: Date; reason: string } | null
     /** The effective ship-to country (ISO-2), null when the address has none. */
     shipToCountry: string | null
   }
@@ -179,6 +183,7 @@ export interface OrderWindowView {
   steps: OrderSteps
   hold: { shipmentId: string; reason: string | null; heldAt: string | null } | null
   snooze: { until: string; byName: string | null } | null
+  wait: { until: string; reason: string; byName: string | null } | null
   uploads: UploadView[]
   /** Outside the EU only: does every line have an HS code? null inside the EU or without a country. */
   customsReady: boolean | null
@@ -274,13 +279,15 @@ export function orderBlockers(input: OrderWindowInput): OrderBlocker[] {
     add('cancelled', 'The order is cancelled', 'overview', null, order.cancelledAt)
     return out
   }
+  // The parcel of the whole order stands still, whatever its state is. Once every parcel left there is nothing to stop.
+  if (order.wait && (parcels.length === 0 || parcels.some((p) => !gone(p)))) add('waits', order.wait.reason, 'overview')
   for (const p of parcels) {
     if (p.voidUnconfirmed) add('void_unconfirmed', lead(p, 'the label void has no known outcome; check it before shipping'), 'parcels', p.id)
   }
   for (const p of parcels) {
     if (p.status === 'ON_HOLD') add('hold', lead(p, `on hold: ${p.heldReason?.trim() || 'no reason stored'}`), 'parcels', p.id, p.heldAt)
   }
-  const snoozed = order.shipSnoozedUntil && order.shipSnoozedUntil > now && parcels.length === 0
+  const snoozed = !order.wait && order.shipSnoozedUntil && order.shipSnoozedUntil > now && parcels.length === 0
   // The window words the date from `snooze.until` (its own time zone); the sentence names who.
   if (snoozed) add('snoozed', `Snoozed${order.shipSnoozedByName ? ` by ${order.shipSnoozedByName}` : ''}`, 'overview')
   if (stock?.stockState === 'SHORT') add('stock', stockWords(stock.shortLines), 'overview')
@@ -328,6 +335,8 @@ export function nextAction(input: OrderWindowInput, blockers: readonly OrderBloc
     switch (b.kind) {
       case 'cancelled':
         return null
+      case 'waits':
+        return act('end_wait', 'Release')
       case 'void_unconfirmed':
         return act('check_void', 'Check the void', [b.shipmentId!])
       case 'hold':
@@ -362,7 +371,8 @@ export function nextAction(input: OrderWindowInput, blockers: readonly OrderBloc
 export function orderWindow(input: OrderWindowInput): OrderWindowView {
   const parcels = live(input.parcels)
   const held = parcels.filter((p) => p.status === 'ON_HOLD').sort((a, b) => (b.heldAt?.getTime() ?? 0) - (a.heldAt?.getTime() ?? 0))[0]
-  const snoozed = input.order.shipSnoozedUntil && input.order.shipSnoozedUntil > input.now
+  const wait = input.order.wait ?? null
+  const snoozed = !wait && input.order.shipSnoozedUntil && input.order.shipSnoozedUntil > input.now
   const outsideEu = input.order.shipToCountry ? !EU_CUSTOMS_UNION.has(input.order.shipToCountry) : null
   const blockers = orderBlockers(input)
   return {
@@ -372,6 +382,7 @@ export function orderWindow(input: OrderWindowInput): OrderWindowView {
     steps: orderSteps(input),
     hold: held ? { shipmentId: held.id, reason: held.heldReason, heldAt: iso(held.heldAt) } : null,
     snooze: snoozed ? { until: input.order.shipSnoozedUntil!.toISOString(), byName: input.order.shipSnoozedByName } : null,
+    wait: wait ? { until: wait.until.toISOString(), reason: wait.reason, byName: input.order.shipSnoozedByName } : null,
     uploads: input.uploads.map((u) => uploadView(u, input.now)),
     customsReady: outsideEu ? input.linesWithoutHs.length === 0 : null,
     blockers,

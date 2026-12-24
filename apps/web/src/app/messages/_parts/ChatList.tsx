@@ -104,10 +104,11 @@ export function ChatList({ label, rows, current, onOpen, onNear, ticked, onTick,
   const latest = useRef(onEnd)
   useEffect(() => { latest.current = onEnd })
 
+  const there = !!current && rows.some((row) => row.id === current)
   useEffect(() => {
-    if (!current) return
+    if (!current || !there) return
     list.current?.querySelector(`[data-chat="${CSS.escape(current)}"]`)?.scrollIntoView({ block: 'nearest' })
-  }, [current])
+  }, [current, there])
   const watch = !!onEnd && !loading
   useEffect(() => {
     if (!watch || !end.current) return

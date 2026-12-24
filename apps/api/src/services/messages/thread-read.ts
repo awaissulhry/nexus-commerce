@@ -212,6 +212,8 @@ export const COPIED = 'COPIED'
 
 const byOf = (m: MessageSource): MessageView['by'] => m.via === 'rule' || m.run ? { kind: 'RULE', name: m.run?.rule?.name ?? RULE_KIND_WORDS[m.run?.kind as RuleKind] ?? 'Automatic' } : ['claude', 'fleet'].includes(m.via) ? { kind: 'CLAUDE', name: 'Claude' } : { kind: 'PERSON', name: null }
 
+const fileView = (f: MessageSource['files'][number]): MessageView['files'][number] => ({ id: f.id, name: f.name, mime: f.mime, bytes: f.bytes, from: f.origin === 'US' ? 'US' : 'BUYER', href: f.deletedAt || !(f.sourceRef || f.storageKey) ? null : `/api/messages/files/${f.id}` })
+
 export function messageView(m: MessageSource, ctx: { buyer: string; names: Map<string, string | null>; viewer: string | null; now: Date }): MessageView {
   const status = m.status as MessageStatus
   const by = byOf(m)
@@ -225,7 +227,7 @@ export function messageView(m: MessageSource, ctx: { buyer: string; names: Map<s
     author: incoming ? (m.via === NOTICE ? 'Channel' : m.authorName ?? ctx.buyer) : by.kind === 'RULE' ? `Automatic: ${by.name}` : by.kind === 'CLAUDE' ? 'Claude' : person && person === ctx.viewer ? 'You' : ctx.names.get(person ?? '') ?? 'The shop',
     at: messageTime(m).toISOString(), status, state: incoming ? null : m.readByBuyerAt && status === 'SENT' ? { words: READ_BY_BUYER, tone: 'success' } : status === 'DRAFT' && m.errorCode === COPIED ? { words: 'Copied. Did you send it?', tone: 'warning' } : STATUS_WORDS[status] ?? { words: status, tone: 'neutral' },
     body: m.body, bodyEn: m.bodyEn, bodyEnBy: m.bodyEnBy as MessageView['bodyEnBy'], language: m.language === 'und' ? null : m.language, route: m.route as MessageRoute, by,
-    files: m.files.map((f) => ({ id: f.id, name: f.name, mime: f.mime, bytes: f.bytes, from: f.origin === 'US' ? 'US' : 'BUYER', href: f.deletedAt || !(f.sourceRef || f.storageKey) ? null : `/api/messages/files/${f.id}` })),
+    files: m.files.map(fileView),
     undoUntil: undo ? m.sendAfter!.toISOString() : null,
     failed: failed ? { code: m.errorCode, channelWords: m.error, canSendAgain: status === 'FAILED' || status === 'DRY_RUN', needsYesOrNo: unsure } : null,
     action: m.action ? { kind: m.action, words: ACTION_WORDS[m.action as MessageAction] ?? m.action, done: (m.actionState as { done?: boolean } | null)?.done === true } : null,
@@ -239,11 +241,11 @@ export async function readMessage(id: string, viewer: string | null, now = new D
   return row && messageView(row, { buyer: row.thread?.buyerName ?? 'Buyer', names: await userNames([row.sentByUserId, row.savedByUserId]), viewer, now })
 }
 
-type DraftSource = Pick<MessageSource, 'id' | 'body' | 'bodyEn' | 'language' | 'via' | 'run' | 'updatedAt' | 'errorCode' | 'status'>
+type DraftSource = Pick<MessageSource, 'id' | 'body' | 'bodyEn' | 'language' | 'via' | 'run' | 'updatedAt' | 'errorCode' | 'status' | 'files'>
 /** The draft that stands in the write box: the newest one that nobody copied away. */
 function draftOf(messages: readonly DraftSource[]): ComposerDraft | null {
   const draft = messages.filter((m) => m.status === 'DRAFT' && m.errorCode !== COPIED).sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())[0]
-  return draft ? { messageId: draft.id, text: draft.body, textEn: draft.bodyEn, language: draft.language, by: byOf(draft as MessageSource).kind, updatedAt: draft.updatedAt.toISOString() } : null
+  return draft ? { messageId: draft.id, text: draft.body, textEn: draft.bodyEn, language: draft.language, by: byOf(draft as MessageSource).kind, updatedAt: draft.updatedAt.toISOString(), files: draft.files.map(fileView) } : null
 }
 
 /** Whether, how and in which language an answer can go out of this chat now. */

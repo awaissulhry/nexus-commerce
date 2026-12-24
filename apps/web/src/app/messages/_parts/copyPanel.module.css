@@ -8,6 +8,7 @@
 .head { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-10) var(--nds-space-10) var(--nds-space-14); background: var(--nds-success-soft); }
 :global(.dark) .head { background: color-mix(in srgb, var(--nds-success) 18%, transparent); }
 .ok { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: none; border-radius: var(--nds-radius-full); background: var(--nds-success-strong); color: var(--nds-white); }
+:global(.dark) .ok { color: var(--nds-surface); }
 .head[data-failed] { background: var(--nds-pill-warning-bg); }
 .head[data-failed] .ok { background: var(--nds-warning-text); }
 .head[data-failed] .words { color: var(--nds-pill-warning-fg); }

@@ -45,14 +45,16 @@ test('@sheet speed · production load, one edit, compact bytes and horizontal sc
   expect(bytesPerCell, 'compact sheet bytes per populated cell').toBeLessThanOrEqual(48.6)
 
   // A scalar listing field uses the in-place confirmed-save path. Keep this row separate from the sweep's column rows.
+  // The price: a variation's subtitle is read-only, for eBay takes it once, from the main row (EBAY_ITEM_LEVEL_FIELDS).
   const row = decoded.rows.filter((r: { isParent: boolean }) => !r.isParent).at(-1)
   await revealAllColumns(page)
-  const cell = await focusCell(page, row.id, 'subtitle')
+  const cell = await focusCell(page, row.id, 'price')
   await page.keyboard.press('Enter')
   const input = page.locator('.ag-popup-editor input, .ag-popup-editor textarea').first()
   await expect(input).toBeFocused()
-  const value = `speed-${Date.now()}`
-  await input.fill(value)
+  const current = Number(row.values.price.value)
+  const value = current === 13.57 ? 14.68 : 13.57
+  await input.fill(String(value))
   await load.settle()
   const edit = new NetworkMetrics(page, OFFLINE_LATENCY)
   await page.evaluate('window.__sheetRenders.reset()')
@@ -61,7 +63,7 @@ test('@sheet speed · production load, one edit, compact bytes and horizontal sc
   await page.keyboard.press('Enter')
   const response = await responsePromise
   assertSaved({ status: response.status(), answer: await response.json() }, 'speed edit')
-  await expect(cell).toContainText(value)
+  await expect(cell).toContainText(String(value))
   await edit.settle()
   const editSettledMs = Date.now() - committed
   const editRequests = await edit.collect()
@@ -69,7 +71,7 @@ test('@sheet speed · production load, one edit, compact bytes and horizontal sc
   const editRenders = await page.evaluate('window.__sheetRenders.snapshot()') as { total: number; commits: number }
   expect(editRenders.total, 'the render instrument must observe the edit').toBeGreaterThan(0)
   const after = await readSheet(page, scope, seed.workspace)
-  expect(after.rows.find(r => r.id === row.id)?.values.subtitle.value).toBe(value)
+  expect(after.rows.find(r => r.id === row.id)?.values.price.value).toBe(value)
 
   const readiness = editRequests.filter(r => r.url.includes('/readiness'))
   const metrics = { pendingLatencyExclusions: OFFLINE_LATENCY, contention: process.env.SHEET_CONTENTION ?? null, firstRowMs, loadRequests: loadRequests.length, bytesPerCell, editRequests: editRequests.length,

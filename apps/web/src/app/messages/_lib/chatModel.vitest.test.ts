@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest'
+import type { ComposerDraft, MessageView, ThreadDetail } from '@nexus/shared/messages'
+import { byDay, calledAs, calledFirst, chatNotice, firstName, joinMessages, refreshed } from './chatModel'
+import { adoptDraft, fromDraft, STALE_FOR } from './draftModel'
+
+const message = (id: string, at: string, over: Partial<MessageView> = {}) => ({ id, at, side: 'buyer', status: 'RECEIVED', ...over }) as MessageView
+const detail = (id: string, messages: MessageView[], hasEarlier = false) => ({ thread: { id, hasEarlier }, messages, copy: { messages: messages.map((m) => ({ id: m.id })) } }) as unknown as ThreadDetail
+
+describe('names', () => {
+  it('a person has a first name, a shop name stays whole, nobody is "the buyer"', () => {
+    expect([firstName('Test B.'), firstName('curva_prova'), firstName('Buyer')]).toEqual(['Test', null, null])
+    expect([calledAs('Test B.'), calledAs('curva_prova'), calledAs('Amazon customer'), calledFirst('Buyer'), calledFirst('curva_prova')]).toEqual(['Test', 'curva_prova', 'the buyer', 'The buyer', 'curva_prova'])
+  })
+})
+
+describe('messages', () => {
+  const now = new Date('2026-12-24T09:00:00Z')
+  it('stand under their day, by the clock of the shop', () => {
+    const groups = byDay([message('a', '2026-12-22T10:00:00Z'), message('b', '2026-12-23T23:30:00Z'), message('c', '2026-12-24T06:00:00Z')], now)
+    expect(groups.map((g) => [g.words, g.messages.length])).toEqual([['Tuesday 22 December', 1], ['Today', 2]])
+  })
+  it('earlier ones go before; a fresh read keeps them', () => {
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((id, i) => message(id, `2026-12-24T0${i}:00:00Z`))
+    expect(joinMessages([a, b], [b, c]).map((m) => m.id)).toEqual(['a', 'b', 'c'])
+    const next = refreshed(detail('t', [a, b, c]), detail('t', [b, c, d], true))
+    expect(next.messages.map((m) => m.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(next.copy.messages.map((m) => m.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(next.thread.hasEarlier).toBe(false)
+    expect(refreshed(detail('other', [a]), detail('t', [b])).messages).toHaveLength(1)
+  })
+  it('one notice above the box, the most important one', () => {
+    const base = { thread: { deleted: false, kind: 'BUYER', purgedAt: null, snoozedUntil: null, clock: null, state: 'TO_ANSWER' }, composer: { route: 'EBAY', draft: null, held: null } }
+    const notice = (thread: object, composer: object = {}) => chatNotice({ thread: { ...base.thread, ...thread }, composer: { ...base.composer, ...composer } } as never, now, () => 'tomorrow 09:00')
+    expect(notice({})).toBeNull()
+    expect(notice({ snoozedUntil: '2026-12-25T08:00:00Z' })).toMatchObject({ title: 'Snoozed: this chat comes back tomorrow 09:00.', action: 'wake' })
+    expect(notice({ kind: 'SPAM', purgedAt: 'x' })?.tone).toBe('danger')
+    expect(notice({}, { draft: { by: 'RULE' } })?.title).toBe('This automatic message waits for your yes.')
+    expect(notice({}, { route: 'ETSY' })?.title).toBe('Etsy lets nobody answer from outside.')
+  })
+})
+
+describe('the draft in the box', () => {
+  const draft = (text: string, updatedAt: string, messageId = 'd1'): ComposerDraft => ({ messageId, text, textEn: null, language: 'it', by: 'PERSON', updatedAt })
+  const T1 = '2026-12-24T09:00:01.000Z'
+  const T2 = '2026-12-24T09:00:02.000Z'
+  it('words nobody touched here follow the server; words being typed stay', () => {
+    const state = adoptDraft(undefined, draft('one', T1), 'it', 0)
+    expect(state).toMatchObject({ box: { text: 'one', textEn: '' }, draftId: 'd1' })
+    expect(adoptDraft(state, draft('two', T2), 'it', 0).box.text).toBe('two')
+    const typing = { ...state, box: { text: 'one and more', textEn: '' } }
+    expect(adoptDraft(typing, draft('two', T2), 'it', 0)).toBe(typing)
+  })
+  it('an older read never takes back what was just saved', () => {
+    const saved = { ...fromDraft(draft('new words', T2), 'it'), savedAt: 10_000 }
+    expect(adoptDraft(saved, draft('old words', T1), 'it', 10_500)).toBe(saved)
+    expect(adoptDraft(saved, null, 'it', 10_500)).toBe(saved)
+    expect(adoptDraft(saved, null, 'it', 10_001 + STALE_FOR).box.text).toBe('')
+  })
+})

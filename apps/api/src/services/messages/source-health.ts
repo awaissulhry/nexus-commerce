@@ -102,6 +102,8 @@ export interface SourceFacts extends HealthSource {
   pushed?: boolean
   /** Do all locks let an answer of this account out today? */
   sendOn: boolean
+  /** Is there a domain that takes our mails in? Without one no address can be made. */
+  mailReady?: boolean
   /** The sender buyers of the own shop see; null = the business has none yet. */
   shopSender?: string | null
 }
@@ -141,6 +143,7 @@ function stepsOf(facts: SourceFacts, broken: boolean): Step[] {
   }
 }
 
+export const NO_DOMAIN = 'First the server needs a domain that takes mails in (one DNS line at your mail service).'
 /** What is wrong, or why the steps are needed, in one or two sentences; null = nothing to say. */
 function reasonOf(facts: SourceFacts, at: { signedOut: boolean; open: number; troubled: boolean }): string | null {
   const channel = channelName(SOURCE_CHANNEL[facts.kind])
@@ -149,6 +152,9 @@ function reasonOf(facts: SourceFacts, at: { signedOut: boolean; open: number; tr
   if (facts.hasRight === false) return 'This account was connected before eBay had this right. Sign in at eBay one more time. Listings and stock go on.'
   if (facts.lastReadError && at.troubled) return facts.lastReadError
   if (!at.open && !facts.notSetUp) return null
+  return `${needOf(facts) ?? ''}${facts.notSetUp && facts.mailReady === false ? ` ${NO_DOMAIN}` : ''}`.trim() || null
+}
+function needOf(facts: SourceFacts): string | null {
   switch (facts.kind) {
     case 'AMAZON_MAIL': return facts.lastInAt ? 'Mails of buyers come in. Amazon takes an answer only from an address it knows, so step 1 is still to do.' : 'Amazon has no other way: buyer mails must come to us by e-mail. About 5 minutes, one time.'
     case 'ETSY_MAIL': return 'Etsy lets no program read its messages. Its notice mails tell us that somebody wrote.'
@@ -173,7 +179,7 @@ export function sourceView(facts: SourceFacts, now: Date): SourceView {
   const read: SourceView['read'] = mail
     ? { words: facts.lastInAt ? { AMAZON_MAIL: 'By forwarded e-mail', ETSY_MAIL: 'By Etsy’s notice mail', SHOP_MAIL: 'By e-mail' }[facts.kind as 'SHOP_MAIL'] : 'Not yet', detail: lastMail, live: false }
     : broken ? { words: 'Not yet', detail: signedOut ? 'The sign-in ended' : 'The right to read is missing', live: false }
-      : { words: !live ? 'Not now' : facts.pushed ? 'Live' : 'Every 5 minutes', detail: live && facts.pushed ? 'eBay tells us at once' : lastRead, live: live && !!facts.pushed }
+      : { words: !live ? 'Not now' : facts.kind === 'META_API' ? 'From Meta' : facts.pushed ? 'Live' : 'Every 5 minutes', detail: live && facts.pushed ? 'eBay tells us at once' : lastRead, live: live && !!facts.pushed }
 
   const send: SourceView['send'] = {
     AMAZON_MAIL: facts.sendingAddress && steps[0]?.done ? { words: 'By e-mail through Amazon', detail: off ?? 'Text only, no links', locked: false } : { words: 'Not yet', detail: 'Answers need these steps', locked: false },
@@ -188,10 +194,11 @@ export function sourceView(facts: SourceFacts, now: Date): SourceView {
 
   const market = facts.markets.length === 1 ? facts.markets[0] : facts.markets.includes('IT') || !facts.markets.length ? 'IT' : facts.markets[0]
   const readOff = facts.readOn === false ? 'The server switch for reading is off.' : null
+  // OPEN is a link and always works; its `held` speaks for the Test that stands in the steps.
   const action: SourceView['action'] = facts.kind === 'META_API' ? null
     : broken ? { kind: 'CONNECT', words: 'Connect again', url: null, held: null }
-      : mail && facts.notSetUp ? { kind: 'SETUP', words: 'Set up', url: null, held: null }
-        : facts.kind === 'AMAZON_MAIL' && open > 0 ? { kind: 'OPEN', words: `Open Amazon${facts.markets.length === 1 ? ` ${market}` : ''}`, url: `https://sellercentral.amazon.${AMAZON_HOME[market] ?? market.toLowerCase()}/`, held: null }
+      : mail && facts.notSetUp ? { kind: 'SETUP', words: 'Set up', url: null, held: facts.mailReady === false ? NO_DOMAIN : null }
+        : facts.kind === 'AMAZON_MAIL' && open > 0 ? { kind: 'OPEN', words: `Open Amazon${facts.markets.length === 1 ? ` ${market}` : ''}`, url: `https://sellercentral.amazon.${AMAZON_HOME[market] ?? market.toLowerCase()}/`, held: readOff }
           : { kind: 'TEST', words: 'Test', url: null, held: facts.isOn ? readOff : 'This account is switched off.' }
 
   return {

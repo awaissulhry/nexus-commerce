@@ -67,6 +67,8 @@ export interface PickWarehouse {
 export interface PickListAnswer {
   warehouses: PickWarehouse[]
   totals: { warehouses: number; shipments: number; items: number; units: number }
+  /** Parcels left out because they wait (the buyer was asked, or somebody holds the order). */
+  waiting?: number
 }
 
 /** The batch list read (`batchListPath`) — only its per-status counts are read here (the Batches tab's count). */
@@ -364,6 +366,10 @@ export function totalsWords(lines: readonly PickLine[], warehouses: readonly Pic
   const units = lines.reduce((n, l) => n + l.quantity, 0)
   return `${plural(lines.length, 'row', 'rows')} · ${plural(units, 'unit', 'units')} · ${shipmentWord(shipmentCount(warehouses))}`
 }
+
+/** Parcels nobody should pick yet: said on the page, so the list is never short without a word. null = none. */
+export const waitingWords = (answer: Pick<PickListAnswer, 'waiting'> | null | undefined): string | null =>
+  (answer?.waiting ? `${plural(answer.waiting, 'parcel waits', 'parcels wait')} and ${answer.waiting === 1 ? 'is' : 'are'} not in this list` : null)
 
 /** The toolbar count with rows ticked: "Ticked 2 of 8 rows · 1 shipment complete". */
 export function tickedWords(ticked: number, rows: number, complete: number): string {

@@ -113,8 +113,13 @@ for (const mode of modes) test.describe(`@sheet supplemental editors · ${mode.n
         expect(saved.body.units[0].expectedVersion).toBe(expectedVersion)
         expect(saved.body.units[0].changes).toHaveLength(1)
         const wireCell = current.values[key]
+        // The field stamp (@nexus/shared/sheet-stamp): the write names the column and what this cell held when it was read — the
+        // value and where it came from — so a save onto a cell another person changed is refused. Both are the API's own read here.
+        const from = wireCell as { tier?: string; inherited?: boolean; pinned?: boolean; follows?: boolean; layer?: string }
         expect(saved.body.units[0].changes[0]).toEqual(JSON.parse(JSON.stringify({ id: product, field: column!.writeField, value: expected,
-          contentAddress: wireCell.contentAddress, contentVersion: 'contentVersion' in wireCell ? wireCell.contentVersion : undefined })))
+          contentAddress: wireCell.contentAddress, contentVersion: 'contentVersion' in wireCell ? wireCell.contentVersion : undefined,
+          column: key, expected: { value: previous, from: { tier: from.tier ?? null, inherited: from.inherited === true, pinned: from.pinned === true,
+            follows: from.follows ?? null, layer: from.layer ?? null } } })))
         expect(saved.request.headers()['x-nexus-workspace-id']).toBe(seed.workspace)
         expect(saved.body.units[0].marketplaceContexts).toEqual([{ marketplace: 'IT', locale: 'it' }])
         expect((saved.answer as Save['answer'] & { operationId?: string }).operationId).toBe(saved.body.operationId)

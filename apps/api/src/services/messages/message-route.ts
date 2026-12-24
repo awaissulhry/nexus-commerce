@@ -14,6 +14,7 @@ import { ROUTE_WORDS, type ComposerState, type MessageRoute } from '@nexus/share
 import { envEnabled } from '../../utils/env-flag.js'
 import { isAmazonFulfilledOrder } from '../fulfillment/amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
+import { fileStoreProblem } from './file-store.js'
 import { usableEmail } from './thread-store.js'
 
 export const OLD_SWITCH: Record<MessageRoute, string | null> = {
@@ -134,7 +135,7 @@ export function composerOf(input: RouteInput & { market: string | null }): Omit<
   const copyOnly = route === 'ETSY'
   const live = !refusal && !copyOnly && routeIsLive(route)
   return {
-    route, way: ROUTE_WORDS[route], rule: rule.rule, max: rule.max, files: { max: rule.files.max, words: rule.files.words, held: rule.files.max === 0 ? rule.files.words : 'File storage is not set up.' },
+    route, way: ROUTE_WORDS[route], rule: rule.rule, max: rule.max, files: { max: rule.files.max, words: rule.files.words, held: rule.files.max === 0 ? rule.files.words : fileStoreProblem() },
     language, languageName: languageName(language), english: language === 'en', live,
     held: refusal?.words ?? (live || copyOnly ? null : SENDING_OFF), heldCode: refusal?.code ?? (live || copyOnly ? null : 'SENDING_OFF'), copyOnly,
     open: openOnChannel(input.thread, input.order ? { number: input.order.channelOrderId, market: input.market } : null),

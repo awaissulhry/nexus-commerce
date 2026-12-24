@@ -14,7 +14,8 @@
 .name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); line-height: 18px; color: var(--nds-text); }
 .meta { font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
 .price { flex: none; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-bold); font-variant-numeric: tabular-nums; color: var(--nds-text); }
-.facts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-8); }
+/* One line: a state that does not fit beside the ship-by time steps out of sight (the time says the same). */
+.facts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-4) var(--nds-space-8); max-height: 22px; overflow: hidden; }
 .fact { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--nds-space-5); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-2); }
 .fact svg { color: var(--nds-text-3); }
 .fact[data-tone='warning'], .fact[data-tone='warning'] svg { color: var(--nds-warning-text); }

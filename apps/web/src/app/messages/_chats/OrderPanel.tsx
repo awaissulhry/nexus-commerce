@@ -13,6 +13,7 @@ import { Button, Input, Tag, ToolbarButton } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { returnsSearchHref } from '../../fulfillment/_area/links'
 import { get } from '../_lib/api'
+import { calledAs } from '../_lib/chatModel'
 import { hasLeft, lineFacts, money, waitLine } from '../_lib/orderPanelModel'
 import { clockAt, dateWords, momentWords, rowTime, sameDay } from '../_lib/timeWords'
 import { SizeStockTable } from '../_parts/SizeStockTable'
@@ -137,7 +138,7 @@ function NoOrder({ panel, buyer, canLink, busy, onLink }: Pick<OrderPanelProps, 
           <p className={s.quiet}>This chat can be about {panel.candidates.length === 1 ? 'this order' : 'one of these orders'}. Pick the right one.</p>
           <ul className={s.picks}>{panel.candidates.map((one) => pick(one.orderId, one.number, [one.words, one.at && dateWords(one.at)].filter(Boolean).join(' · ')))}</ul>
         </>
-      ) : <p className={s.quiet}>Nexus knows no order of {buyer === 'Buyer' ? 'this buyer' : buyer}. Search one to link it to this chat.</p>}
+      ) : <p className={s.quiet}>Nexus knows no order of {calledAs(buyer) === 'the buyer' ? 'this buyer' : calledAs(buyer)}. Search one to link it to this chat.</p>}
       <Input size="sm" leadingIcon={<Search size={14} />} placeholder="Order number, name or e-mail" aria-label="Find an order" value={q} onChange={(event) => setQ(event.target.value)} />
       {found && (found.error ? <p className={s.quiet} role="alert">{found.error}</p> : found.rows.length === 0 ? <p className={s.quiet} role="status">No order matches “{found.q}”.</p> : <ul className={s.picks} aria-label="Orders found">{found.rows.map((row) => pick(row.id, row.number, row.words))}</ul>)}
     </section>

@@ -20,7 +20,10 @@ export interface OutgoingMessage {
   readingAddress: string | null
   /** The newest incoming mail's own id, so that mail programs keep the thread together. */
   inReplyTo: string | null
+  /** The files that go with it; their bytes stand in the private store (file-store.ts). */
+  files: OutgoingFile[]
 }
+export interface OutgoingFile { name: string; mime: string; storageKey: string }
 export interface ChannelAdapter { route: MessageRoute; send(message: OutgoingMessage): Promise<SendResult> }
 export const failed = (errorCode: string, words: string): SendResult => ({ outcome: 'FAILED', errorCode, words })
 export const unsure = (words: string): SendResult => ({ outcome: 'UNKNOWN', errorCode: 'NO_ANSWER', words })

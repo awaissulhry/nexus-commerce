@@ -10,8 +10,8 @@ describe('the list of places', () => {
   it('stands before the server answers: names, marks and photos from the family read, no invented state', () => {
     const lines = placeLines(read, null, placeLayouts(read, languages))
     expect(lines.map(l => `${l.group}|${l.mark ?? ''}|${l.label}|${l.title}|${l.photo}|${l.state?.words ?? '?'}`)).toEqual([
-      '||Shared photos|Shared photos|chart-it|For every place', 'Amazon||All markets|Amazon · all markets|b1|?', 'Amazon||IT|Amazon · IT|b1|?', 'Amazon||DE|Amazon · DE|b1|?',
-      'eBay|0|IT|eBay · IT|chart-it|?', 'eBay|1|IT · Outlet|eBay · IT · Outlet|chart-it|?', 'Shopify||Online shop|Shopify · Online shop|chart-it|?'])
+      '||Shared photos|Shared photos|b1|For every place', 'Amazon||All markets|Amazon · all markets|b1|?', 'Amazon||IT|Amazon · IT|b1|?', 'Amazon||DE|Amazon · DE|b1|?',
+      'eBay|0|IT|eBay · IT|b1|?', 'eBay|1|IT · Outlet|eBay · IT · Outlet|b1|?', 'Shopify||Online shop|Shopify · Online shop|b1|?'])
   })
   it('takes the state words from the server as they are', () => {
     const said: PlacesRead = { rootId: 'root', shared: { photo: null, words: '' }, canPublish: 3, places: [{ key: AMAZON, market: 'DE', channel: 'AMAZON', name: 'Amazon · DE', account: null, mark: null, photo: null, photos: { tone: 'changed', words: '8 wait for the ZIP', changed: 8 }, ownPhotos: true, canSend: false, why: 'x', readAt: null }] }
@@ -42,7 +42,7 @@ describe('on sale now', () => {
   it('sizes of a colour that show the same are one line; the one that differs stands apart', () => {
     const place = testPlace({ key: AMAZON, market: 'IT', rows, live: rows.map(r => live(r, r.row === 'sku:bk-xl' ? 'DIFFERENT' : r.row === 'sku:yl-l' ? 'NOT_KNOWN' : 'SAME', r.row === 'sku:yl-l' ? 'SKU not found' : null)) })
     expect(saleRows(read, place, layout).map(r => `${r.label}|${r.different}|${r.unknown}|${r.error ?? ''}|${r.slots.map(s => `${s.name} ${s.state?.words}`).join()}`)).toEqual([
-      'Nero|0|0||MAIN Same', 'Nero · XL|1|0||MAIN Italian text', 'Giallo|0|0||MAIN Same', 'Giallo · L|0|1|SKU not found|MAIN Not known'])
+      'Nero|0|0||MAIN Same', 'Giallo|0|0||MAIN Same', 'Nero · XL|1|0||MAIN Italian text', 'Giallo · L|0|1|SKU not found|MAIN Not known'])
   })
   it('never says "Same" about a photo the server did not compare', () => {
     const same = { slot: 'MAIN', url: 'u', match: 'SAME' as const, words: 'Same' }

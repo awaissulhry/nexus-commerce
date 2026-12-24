@@ -5,7 +5,7 @@ import type { FileNameContext } from '@nexus/shared/media-plan-files'
 
 import { closeUploads, openUploads, sendFile, UploadBroke, type UploadAnswer, type UploadTarget } from './imagesApi'
 import { placeOfAddress, type PlaceRef } from './places'
-import { itemFromAnswer, rowFromFile, statusOf, type UploadItem } from './uploadModel'
+import { itemFromAnswer, named, rowFromFile, statusOf, type UploadItem } from './uploadModel'
 import { pool, UPLOADS_AT_ONCE } from './uploadFiles'
 
 /**
@@ -36,7 +36,7 @@ class UploadStore {
       this.files.set(key, file)
       this.targets.set(key, options.target ? { ...options.target, ...(options.target.position ? { position: options.target.position + n } : {}) } : null)
       return { ...row, ...(options.set ? { set: options.set, position: options.position == null ? null : options.position + n, swatch: !!options.swatch, goes: 'set' as const, certain: true } : {}), ...(options.goes ? { goes: options.goes } : {}),
-        size: file.size, part: 0, notes: [], at: options.at ?? null, batch: options.batch ?? null, away: false, byHand: !!options.set }
+        size: file.size, part: 0, notes: [], at: options.at ?? null, batch: options.batch ?? null, away: false, byHand: !!options.set, byName: named(row) }
     })
     this.set([...this.items, ...made])
     for (const item of made) void this.send(item.key)
@@ -74,6 +74,9 @@ class UploadStore {
     }
     this.patch(key, { status, part: 1, notes: answer.notes })
   }
+
+  /** The place these files go to is this one, also when the window later says another. */
+  pin(items: readonly UploadItem[], place: PlaceRef) { const keys = items.map(i => i.key); this.set(this.items.map(i => keys.includes(i.key) ? { ...i, at: items.find(x => x.key === i.key)!.at ?? place } : i)) }
 
   /** Done with these lines (placed, or left out). `tell`: the server forgets them too — a placed photo it closes by itself. */
   drop(keys: readonly string[], tell = false) {

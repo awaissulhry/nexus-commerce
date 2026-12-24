@@ -35,6 +35,9 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
       return { tone: 'info', title: 'This order already has a shipment', desc: 'A teammate or another tab created it a moment ago; no second shipment was made.', reload: true }
     case 'ORDER_CLOSED':
       return { tone: 'warning', title: 'This order is cancelled: it gets no new shipment', desc: 'Close this window; the list drops it on the next refresh.' }
+    // The buyer was asked, or somebody holds it: the server's sentence says why and until when.
+    case 'ORDER_WAITS':
+      return { tone: 'warning', title: 'The parcel waits', desc: body?.error || 'Release it first, or let the wait end by itself.', reload: true }
     case 'LABEL_STATE_UNKNOWN':
       return { tone: 'danger', title: `${carrier} did not answer`, desc: 'The label may have been bought: check with the carrier before buying again.' }
     case 'VOID_IN_SELLER_CENTRAL':

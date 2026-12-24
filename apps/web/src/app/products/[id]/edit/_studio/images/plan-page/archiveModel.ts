@@ -26,7 +26,12 @@ export const archivePreviewSchema = z.object({
   warnings: z.array(z.string()),
   skipped: z.array(z.string()),
   files: z.array(z.object({ name: z.string(), asin: z.string(), slot: z.string(), skus: z.array(z.string()), assetId: z.string(), photo: z.string() })),
+  size: z.object({ bytes: z.number(), exact: z.boolean(), ready: z.number(), photos: z.number(), files: z.number(), limitBytes: z.number(), photoLimitBytes: z.number() }).optional(),
+  photos: z.array(z.object({ assetId: z.string(), photo: z.string(), files: z.number(), slots: z.array(z.string()), state: z.enum(['READY', 'WAITING', 'FAILED']), asIs: z.boolean().nullable(), error: z.string().nullable(),
+    source: z.object({ bytes: z.number().nullable(), width: z.number().nullable(), height: z.number().nullable() }), bytes: z.number().nullable(), width: z.number().nullable(), height: z.number().nullable() })).optional(),
 })
+export type ArchivePhoto = NonNullable<z.infer<typeof archivePreviewSchema>['photos']>[number]
+export type ArchiveSize = NonNullable<z.infer<typeof archivePreviewSchema>['size']>
 export type ArchivePreview = z.infer<typeof archivePreviewSchema>
 
 /** The kinds as the Media page's switch names them: All Amazon markets (what the API sends), Only <market>. */
@@ -101,4 +106,29 @@ export function filesByAsin(files: ArchivePreview['files']): Array<{ asin: strin
     groups.set(file.asin, group)
   }
   return [...groups.values()]
+}
+
+/** What a photo of the ZIP is made for: small enough for every upload, or as big as Amazon takes. */
+export type ArchiveProfile = 'SMALL' | 'MAX'
+
+/** "60 MB", "1 GB". `about` in front while not every photo was measured. */
+export function zipBytes(bytes: number): string {
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_073_741_824).toFixed(bytes % 1_073_741_824 ? 1 : 0)} GB`
+  return bytes >= 1_000_000 ? `${Math.round(bytes / 1_000_000)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`
+}
+export const aboutBytes = (sizes: readonly ArchiveSize[]) => `${sizes.every(s => s.exact) ? '' : 'about '}${zipBytes(sizes.reduce((n, s) => n + s.bytes, 0))}`
+
+/** The photos that are too big for Amazon: a smaller copy of each goes in, the original stays. */
+export const shrunk = (preview: ArchivePreview): ArchivePhoto[] => (preview.photos ?? []).filter(p => p.asIs !== true && (p.source.bytes ?? 0) > (preview.size?.photoLimitBytes ?? 10_485_760))
+
+/** "Black 9 × 6 sizes, Yellow 8 × 6 sizes": how the files come together. `valueOf` = the colour of a SKU. */
+export function filesInWords(files: ArchivePreview['files'], valueOf: (sku: string) => string | null, unit: (n: number) => string): string {
+  const asins = new Map<string, { value: string; count: number }>()
+  for (const f of files) { const known = asins.get(f.asin); asins.set(f.asin, { value: known?.value ?? valueOf(f.skus[0]) ?? '', count: (known?.count ?? 0) + 1 }) }
+  const values = [...new Set([...asins.values()].map(a => a.value))]
+  if (values.length > 4) return `${asins.size} ASINs, up to ${Math.max(...[...asins.values()].map(a => a.count))} photos each`
+  return values.map(value => {
+    const mine = [...asins.values()].filter(a => a.value === value), counts = [...new Set(mine.map(a => a.count))].sort((a, b) => b - a)
+    return `${value ? `${value} ` : 'The product '}${counts.length === 1 ? counts[0] : `${counts.at(-1)} to ${counts[0]}`} × ${mine.length} ${value ? unit(mine.length) : mine.length === 1 ? 'page' : 'pages'}`
+  }).join(', ')
 }

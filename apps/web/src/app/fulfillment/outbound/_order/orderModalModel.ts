@@ -9,7 +9,7 @@
  *   orderTabs(o)              Overview · Parcels (n) · Customs · Activity (n); no counts while reading (O10a)
  */
 import type { FulfilmentInput } from '../_lib/outboundWords'
-import { dayWords } from '../../_lib/whenWords'
+import { dayWords, whenWords } from '../../_lib/whenWords'
 import { statusTone } from '../../_ui/statusTone'
 
 export interface OrderShipment {
@@ -127,6 +127,32 @@ export function orderMenu(o: OutboundOrder): OrderMenu {
     canDeliver: parcels.length > 0 && parcels.every(gone) && !o.deliveredAt && parcels.some((p) => p.status !== 'DELIVERED'),
     cancelHeld: parcels.some(gone) ? CANCEL_HELD : null,
   }
+}
+
+/** A wait is over this long before the ship-by time, whatever anybody says (the server's rule: order-wait.ts). */
+const WAIT_ENDS_BEFORE_MS = 2 * 3_600_000
+
+export interface WaitChoice { id: 'latest' | '4h' | 'tomorrow'; title: string; when: string; until: string }
+/** How long a parcel may wait, longest first; empty = no ship-by time, or it is too near. */
+export function waitChoices(shipByDate: string | null, now: Date): WaitChoice[] {
+  const latest = shipByDate ? Date.parse(shipByDate) - WAIT_ENDS_BEFORE_MS : NaN
+  if (!(latest > now.getTime())) return []
+  const tomorrow = new Date(now)
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  tomorrow.setHours(9, 0, 0, 0)
+  const choice = (id: WaitChoice['id'], title: string, at: number): WaitChoice => ({ id, title, when: whenWords(at, { now: now.getTime() }), until: new Date(at).toISOString() })
+  return [
+    choice('latest', 'As long as it can: 2 hours before ship-by', latest),
+    ...(now.getTime() + 4 * 3_600_000 < latest ? [choice('4h', '4 hours', now.getTime() + 4 * 3_600_000)] : []),
+    ...(tomorrow.getTime() < latest ? [choice('tomorrow', 'Until tomorrow morning', tomorrow.getTime())] : []),
+  ]
+}
+
+/** "Let the parcel wait…" in the menu: null = not offered (it left, it is closed, Amazon ships it, it waits already); `held` = why it is grey. */
+export function waitItem(o: OutboundOrder & { wait?: unknown }, now: Date): { held: string | null } | null {
+  if (o.wait || o.cancelledAt || !['PENDING', 'PROCESSING'].includes(o.status) || liveParcels(o).some(gone) || o.fulfilment === 'FBA' || o.fulfilment === 'MCF') return null
+  if (!o.shipByDate) return { held: 'This order has no ship-by time: Nexus does not know when the wait must end' }
+  return { held: waitChoices(o.shipByDate, now).length ? null : 'It must ship within 2 hours: there is no time left to wait' }
 }
 
 /** Why an order is cancelled: `words` is what the server and the channel read, `title` and `note` what the person reads. */

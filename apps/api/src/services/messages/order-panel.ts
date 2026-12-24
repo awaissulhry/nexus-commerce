@@ -6,6 +6,9 @@ import type { Prisma } from '@prisma/client'
 import type { ActionState, EarlierView, OrderPanelView, OrderView, Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
+import { hiddenUntil, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
+import { holdsUnrecordedLabel } from '../fulfillment/shipment.service.js'
 import { userNames } from '../pim/publication-history/users.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf } from '../supply/inbound-line-product.js'
@@ -14,9 +17,9 @@ import { ebayBuyerOf, orderCandidates } from './thread-store.js'
 import { marketOf } from './thread-rules.js'
 
 export const PANEL_ORDER_SELECT = {
-  id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, shipByDate: true, shippedAt: true, deliveredAt: true, deliveredAtSource: true, cancelledAt: true,
+  id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, shippedAt: true, deliveredAt: true, deliveredAtSource: true, cancelledAt: true,
   fulfillmentMethod: true, customerId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true, ebayMetadata: true,
-  shipSnoozedUntil: true, shipSnoozeKind: true, shipSnoozeReason: true,
+  ...WAIT_SELECT,
   items: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }], select: { id: true, sku: true, quantity: true, productId: true, product: { select: { id: true, name: true, parentId: true, categoryAttributes: true, variantAttributes: true, parent: { select: { name: true } } } } } },
   shipments: { where: { deletedAt: null }, orderBy: { createdAt: 'asc' as const }, select: { status: true, trackingNumber: true, trackingUrl: true, trackingCarrier: true, carrierCode: true, labelPrintedAt: true, labelUrl: true, heldReason: true, shippedAt: true } },
   mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } }, select: { id: true } },
@@ -36,6 +39,7 @@ const LEFT_PARCEL = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
 export const amazonShips = (order: Pick<PanelOrder, 'channel' | 'fulfillmentMethod' | 'mcfShipments'>): boolean => isAmazonFulfilledOrder({ channel: order.channel, fulfillmentMethod: order.fulfillmentMethod }, order.mcfShipments.length)
 export const hasLeft = (order: Pick<PanelOrder, 'status' | 'shipments'>): boolean => LEFT.includes(order.status) || order.shipments.some((s) => LEFT_PARCEL.includes(s.status))
 
+const HOUR = 3_600_000
 /** What each button of the order may do now. Fulfillment's own routes refuse again; these are the words before the press. */
 export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   const free: ActionState = { held: null }
@@ -43,13 +47,21 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   const amazon = amazonShips(order)
   const left = hasLeft(order)
   const live = order.shipments.filter((s) => s.status !== 'CANCELLED')
-  const waits = (order.shipSnoozedUntil && order.shipSnoozedUntil > now) || live.some((s) => s.status === 'ON_HOLD')
+  const onHold = live.filter((s) => s.status === 'ON_HOLD')
+  // Released from a chat are a wait and a person's hold, never these two (releaseForBuyer leaves them alone).
+  const forStock = onHold.some((s) => s.heldReason === WAITING_FOR_STOCK)
+  const badLabel = onHold.some((s) => holdsUnrecordedLabel(s.heldReason))
+  const wait = !!waitOf(order, now)
+  const canRelease = wait || onHold.some((s) => s.heldReason !== WAITING_FOR_STOCK && !holdsUnrecordedLabel(s.heldReason))
+  const waits = wait || onHold.length > 0
+  const noTime = !order.shipByDate ? held('This order has no ship-by time, so Nexus does not know when the wait must end.')
+    : order.shipByDate.getTime() - now.getTime() <= SHIP_BY_MARGIN_HOURS * HOUR ? held('It must ship within 2 hours: there is no time left to wait.') : null
   const closed = order.status === 'CANCELLED' ? held('This order is cancelled.') : left ? held('The parcel has left.') : null
   const label = live.some((s) => s.labelPrintedAt || s.labelUrl)
   const later = held('When the parcel has left.')
   return {
-    hold: closed ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : free),
-    release: closed ?? (waits ? free : held('The parcel does not wait.')),
+    hold: closed ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : noTime ?? free),
+    release: closed ?? (canRelease ? free : badLabel ? held('A paid label is not written down. Settle it in Shipping first.') : forStock ? held('The parcel waits for stock.') : held('The parcel does not wait.')),
     cancel: closed ?? (amazon ? held('Amazon ships this order. Only the buyer can cancel it.') : order.channel === 'ETSY' ? held('Etsy lets nobody cancel from outside. Do it on Etsy.') : free),
     address: closed ?? (order.channel === 'AMAZON' ? held('Amazon keeps the address of the order. A missing house number can go on the label.') : order.channel === 'ETSY' ? held('Etsy lets nobody change the address from outside. Do it on Etsy.') : amazon ? held('Amazon ships this order.') : label ? held('A label is bought already. Void it first.') : free),
     tracking: live.some((s) => s.trackingNumber) ? free : held('There is no tracking number yet.'),
@@ -58,7 +70,6 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   }
 }
 
-const HOUR = 3_600_000
 const iso = (at: Date | null | undefined) => at?.toISOString() ?? null
 const money = (cents: number, currency: string) => { try { return new Intl.NumberFormat('en-IE', { style: 'currency', currency }).format(cents / 100) } catch { return `${(cents / 100).toFixed(2)} ${currency}` } }
 
@@ -71,7 +82,8 @@ function returnNotes(order: PanelOrder): OrderView['notes'] {
 export function orderView(order: PanelOrder, lines: OrderView['lines'], now: Date): OrderView {
   const parcel = order.shipments.filter((s) => s.status !== 'CANCELLED').find((s) => s.trackingNumber) ?? null
   const heldParcel = order.shipments.find((s) => s.status === 'ON_HOLD')
-  const kind = order.shipSnoozeKind
+  const until = hiddenUntil(order, now)
+  const wait = waitOf(order, now)
   const left = hasLeft(order)
   const hours = order.shipByDate ? (order.shipByDate.getTime() - now.getTime()) / HOUR : null
   const amazon = amazonShips(order)
@@ -81,9 +93,7 @@ export function orderView(order: PanelOrder, lines: OrderView['lines'], now: Dat
     shipBy: order.shipByDate && !left && order.status !== 'CANCELLED' ? { at: order.shipByDate.toISOString(), tone: hours! < 4 ? 'danger' : hours! < 28 ? 'warning' : 'neutral' } : null,
     shippedAt: iso(order.shippedAt ?? order.shipments.find((s) => s.shippedAt)?.shippedAt), deliveredAt: order.deliveredAtSource === 'HEURISTIC_FBA_3D' ? null : iso(order.deliveredAt),
     tracking: parcel ? { number: parcel.trackingNumber!, carrier: parcel.trackingCarrier ?? String(parcel.carrierCode), url: parcel.trackingUrl } : null,
-    wait: left ? null : order.shipSnoozedUntil && order.shipSnoozedUntil > now
-      ? { kind, reason: order.shipSnoozeReason ?? (kind && kind !== 'PERSON' ? 'The parcel waits.' : 'Hidden from the Ship queue.'), until: order.shipSnoozedUntil.toISOString(), stopsParcel: !!kind && kind !== 'PERSON' }
-      : null,
+    wait: left || !until ? null : { kind: order.shipSnoozeKind, reason: wait?.reason ?? order.shipSnoozeReason ?? 'Hidden from the Ship queue.', until: until.toISOString(), stopsParcel: !!wait },
     hasLabel: order.shipments.some((s) => s.status !== 'CANCELLED' && (s.labelPrintedAt || s.labelUrl)),
     notes: [...(heldParcel ? [{ words: `On hold: ${heldParcel.heldReason ?? 'no reason written'}`, tone: 'warning' as Tone }] : []), ...returnNotes(order)],
     actions: actionsOf(order, now),

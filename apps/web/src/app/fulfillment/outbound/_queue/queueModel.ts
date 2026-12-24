@@ -62,6 +62,8 @@ export interface QueueOrder {
   shortLines: Array<{ sku: string; productId: string | null; need: number; have: number; reason: 'SHORT' | 'UNLINKED' }>
   snoozedUntil: string | null
   snoozedBy: string | null
+  /** The parcel itself waits (the buyer was asked, or somebody holds it): no shipment until then. */
+  wait?: { kind: string; reason: string }
   /** On hold tab only: the held shipment. */
   hold?: {
     shipmentId: string; heldAt: string | null; reason: string | null
@@ -279,6 +281,7 @@ const SKIP_WORDS: Record<string, string> = {
   REFUSED: 'was refused',
   NOT_OPEN: 'is no longer open',
   NOT_SNOOZED: 'is not snoozed',
+  WAITS: 'was left alone',
 }
 
 export function skipWords(s: Skipped, label?: string): string {

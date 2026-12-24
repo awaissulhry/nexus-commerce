@@ -11,7 +11,6 @@ import { calledAs, calledFirst, firstName } from './chatModel'
 export interface Box { text: string; textEn: string }
 export const EMPTY_BOX: Box = { text: '', textEn: '' }
 export const isEmpty = (box: Box): boolean => !box.text.trim() && !box.textEn.trim()
-export const boxOf = (composer: Pick<ComposerState, 'draft'> | null | undefined): Box => (composer?.draft ? { text: composer.draft.text, textEn: composer.draft.textEn ?? '' } : EMPTY_BOX)
 
 // ── The check line ──────────────────────────────────────────────────
 
@@ -26,6 +25,7 @@ export interface CheckLine {
 }
 const thousands = (n: number) => n.toLocaleString('en-GB')
 export function checkLine(box: Box, composer: ComposerState, proactive: boolean, aiReady: boolean): CheckLine {
+  if (/^\s*\/[\p{L}\d-]*$/u.test(box.text)) return { tone: 'empty', words: 'Pick a saved answer from the list.', short: 'Pick a saved answer.', block: 'Pick a saved answer from the list.' }
   if (!box.text.trim()) {
     const words = box.textEn.trim() && !composer.english ? `Now the ${composer.languageName} words, at the right.` : aiReady ? 'Write an answer, or press “Draft with Claude”.' : 'Write an answer, or type / for a saved one.'
     return { tone: 'empty', words, short: words, block: words }
@@ -68,7 +68,8 @@ export function placePaste(raw: string, box: Box, composer: Pick<ComposerState, 
   if (!text) return null
   const seen = guessLanguage(text)
   if (!composer.english && seen === 'en') return { box: { ...box, textEn: text }, side: 'en', words: `Pasted. This is English: ask for ${composer.languageName}, or write it at the right` }
-  return { box: { ...box, text }, side: 'local', words: seen ? `Pasted. Nexus sees ${languageName(seen)}` : 'Pasted. Read it before you send' }
+  // The English of an older text beside new words would be wrong: it goes.
+  return { box: { text, textEn: '' }, side: 'local', words: seen ? `Pasted. Nexus sees ${languageName(seen)}` : 'Pasted. Read it before you send' }
 }
 /** A paste into the box itself is taken over only when it fills the whole box; else it is an ordinary paste. */
 export const pasteFillsBox = (value: string, from: number, to: number): boolean => !value.trim() || (from === 0 && to >= value.length)
@@ -107,7 +108,7 @@ export function fillText(text: string, detail: Pick<ThreadDetail, 'thread' | 'pa
   const line = detail.panel.order?.lines[0]
   const sizes = detail.panel.sizes
   const facts: Record<string, string | null> = {
-    product: line?.name ?? sizes?.name ?? detail.thread.productName, colour: line?.colour ?? sizes?.colour ?? null, size: line?.size ?? null,
+    product: line?.name ?? sizes?.name ?? detail.thread.productName, colour: line?.colour ?? sizes?.colour ?? null, size: line?.size ?? null, 'new size': sizes?.cells.find((cell) => cell.wanted)?.size ?? null,
     'size help': sizeHelp(sizes, language), 'order number': detail.panel.order?.number ?? null, tracking: detail.panel.order?.tracking?.number ?? null,
   }
   const name = firstName(detail.thread.buyer)
@@ -137,9 +138,21 @@ export function slashAt(text: string, caret: number): { from: number; q: string 
   const match = /(?:^|\s)\/([\p{L}\d-]{0,24})$/u.exec(text.slice(0, caret))
   return match ? { from: caret - match[1].length - 1, q: match[1] } : null
 }
-/** The box after a saved answer was picked with "/": in an empty box it is the text, else it goes where the "/" stood. */
+/** The text after a saved answer was picked in the middle of it: it goes where the "/" stood. */
 export function putAt(text: string, from: number, to: number, words: string): string {
   return text.slice(0, from) + words + text.slice(to)
+}
+
+const wordList = (text: string): string[] => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? []
+/**
+ * A saved answer (or an AI draft) fills both sides. A person who corrects a word keeps the English beside it; one who writes
+ * something else would leave a wrong English line for the team, so it goes. `filled` = what was filled in; null = by hand.
+ */
+export function dropOldEnglish(next: Box, filled: Box | null): Box {
+  if (!filled || !next.textEn || next.textEn !== filled.textEn || !next.text.trim()) return next
+  const before = new Set(wordList(filled.text))
+  const now = wordList(next.text)
+  return now.filter((word) => before.has(word)).length * 2 >= now.length ? next : { ...next, textEn: '' }
 }
 
 // ── The 10 seconds ──────────────────────────────────────────────────

@@ -2,7 +2,7 @@
  * Outbound B1 — pick batches (waves). Plan: docs/fulfillment-redesign/outbound/notes/P4-removals-batches-plan.md §B.
  * Words, limits and the pure rules: @nexus/shared/pick-batch. Schema: PickBatch + Shipment.pickBatchId.
  *
- *   create    up to 500 shipments of ONE warehouse that are DRAFT / READY_TO_PICK, not held, not binned, without a label
+ *   create    up to 500 shipments of ONE warehouse that are DRAFT / READY_TO_PICK, not held, not waiting, not binned, without a label
  *             and in no open batch. The shipment rows are locked first (one ordered statement), so two creates naming
  *             the same shipment never both take it: the second sees it taken and is refused. Any refused shipment
  *             refuses the whole create (409 NOT_ELIGIBLE { refused: [{ shipmentId, reason, why }] }); nothing is written.
@@ -43,6 +43,7 @@ import { publishEvent } from '../../lib/events/publish.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { canTransition } from './shipment-state.js'
 import { loadPickShipments, pickRows } from './pick-lines.js'
+import { waitOf, WAIT_SELECT } from './order-wait.js'
 
 /** A batch change refused before anything was written; `status` is the HTTP answer. */
 export class PickBatchRefusal extends Error {
@@ -68,6 +69,7 @@ const SHIPMENT_FIELDS = {
   id: true, status: true, warehouseId: true, heldAt: true, deletedAt: true, labelUrl: true, sendcloudParcelId: true,
   carrierShipmentId: true, labelAttemptId: true, pickBatchId: true,
   pickBatch: { select: { status: true } },
+  order: { select: WAIT_SELECT },
   _count: { select: { items: true } },
 } satisfies Prisma.ShipmentSelect
 
@@ -309,7 +311,7 @@ export async function createPickBatch(input: { warehouseId?: unknown; shipmentId
         const refused: Array<{ shipmentId: string; reason: PickBatchRefusalReason; why: string }> = []
         for (const shipmentId of ids) {
           const row = byId.get(shipmentId)
-          const reason = pickBatchRefusal(row ? { ...row, pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouseId)
+          const reason = pickBatchRefusal(row ? { ...row, waits: !!row.order && !!waitOf(row.order), pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouseId)
           if (reason) refused.push({ shipmentId, reason, why: PICK_BATCH_REFUSAL_WORDS[reason] })
         }
         if (refused.length) {

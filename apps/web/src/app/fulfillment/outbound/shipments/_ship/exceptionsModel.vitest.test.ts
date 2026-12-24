@@ -137,7 +137,8 @@ describe('Contact buyer (R8: the order page’s draft modal)', () => {
     expect(contactDraft(row({ exceptionReason: 'DELIVERY_ATTEMPTED' }))).toMatch(/is delayed with the carrier/)
     // Lead L10: the language is named once (the subtitle); the hint names it only where the words are not in it yet.
     expect(contactHint({ marketplace: 'IT' })).toBe('These words are in English: change them to Italian before it is sent.')
-    expect(contactHint({ marketplace: 'DE' })).toBe('Ready-made words: change them before it is sent if needed.')
+    expect(contactHint({ marketplace: 'DE' })).toBe('These words are in English: change them to German before it is sent.')
+    expect(contactHint({ marketplace: 'UK' })).toBe('Ready-made words: change them before it is sent if needed.')
     expect(contactHint({ marketplace: null })).not.toMatch(/English|language/)
   })
   it('the order the draft is about; none without an order', () => {

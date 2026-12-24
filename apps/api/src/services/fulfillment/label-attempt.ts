@@ -3,7 +3,8 @@
  *
  * print-label CLAIMS the shipment before any carrier call: a conditional update sets `labelAttemptId` (a fresh id) and
  * `labelAttemptAt` only while the shipment is in DRAFT…PACKED, has no label and no running attempt. Of two
- * simultaneous clicks one wins; the other is refused (409 LABEL_IN_PROGRESS). Then, still before the charge, an
+ * simultaneous clicks one wins; the other is refused (409 LABEL_IN_PROGRESS). The claim holds the order's row, so a wait
+ * that starts at the same moment (order-wait.ts) either refuses it (409 ORDER_WAITS) or sees the running purchase. Then, still before the charge, an
  * AWAITED audit row `label-purchase-started {attemptId, carrier}` is written — a purchase is never made without one.
  *
  * Outcome of the carrier call:
@@ -25,6 +26,7 @@ import { randomUUID } from 'node:crypto'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { trackingCarrierFrom } from './tracking-carrier.js'
+import { waitRefusal, WAIT_SELECT, type OrderWaitsBody } from './order-wait.js'
 import { PRINTABLE_STATUSES, printLabelRefusal, shipmentStateRefusal } from './shipment-state.js'
 
 /** A claim younger than this is a purchase that may still be running; an older one is checked with the carrier. */
@@ -53,7 +55,7 @@ type ShipmentRow = {
 
 export type ClaimResult =
   | { ok: true; attemptId: string; refusal?: undefined }
-  | { ok: false; attemptId?: undefined; refusal: LabelAttemptRefusal | ReturnType<typeof shipmentStateRefusal> }
+  | { ok: false; attemptId?: undefined; refusal: LabelAttemptRefusal | OrderWaitsBody | ReturnType<typeof shipmentStateRefusal> }
 
 function isStale(at: Date | null | undefined, now = Date.now()): boolean {
   return !at || now - new Date(at).getTime() >= LABEL_ATTEMPT_STALE_MS
@@ -68,21 +70,29 @@ export function inProgress(at: Date | null | undefined): LabelAttemptRefusal {
   }
 }
 
-async function tryClaim(id: string, attemptId: string, expectedVersion?: number): Promise<boolean> {
-  const { count } = await prisma.shipment.updateMany({
-    where: {
-      id, status: { in: [...PRINTABLE_STATUSES] as never }, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null,
-      ...(expectedVersion === undefined ? {} : { version: expectedVersion }),
-    },
-    data: { labelAttemptId: attemptId, labelAttemptAt: new Date() },
+/** true = claimed; false = the shipment is not free; a refusal = its order waits. */
+async function tryClaim(id: string, attemptId: string, expectedVersion?: number): Promise<boolean | OrderWaitsBody> {
+  return prisma.$transaction(async (tx) => {
+    // FOR SHARE waits for a wait that is being written (setOrderWait locks the same row); the read after it sees it.
+    await tx.$queryRaw`SELECT o.id FROM "Order" o JOIN "Shipment" s ON s."orderId" = o.id WHERE s.id = ${id} FOR SHARE OF o`
+    const shipment = await tx.shipment.findUnique({ where: { id }, select: { order: { select: WAIT_SELECT } } })
+    const waits = shipment?.order ? waitRefusal(shipment.order) : null
+    if (waits) return waits.body
+    const { count } = await tx.shipment.updateMany({
+      where: {
+        id, status: { in: [...PRINTABLE_STATUSES] as never }, labelUrl: null, sendcloudParcelId: null, labelAttemptId: null,
+        ...(expectedVersion === undefined ? {} : { version: expectedVersion }),
+      },
+      data: { labelAttemptId: attemptId, labelAttemptAt: new Date() },
+    })
+    return count === 1
   })
-  return count === 1
 }
 
 /**
  * Claims the shipment for one label purchase, then writes the awaited audit row. Refuses with 409 LABEL_IN_PROGRESS
  * (an attempt is running), SHIPMENT_STATE (T1: labelled / wrong status) or LABEL_STATE_UNKNOWN (an old attempt that
- * the carrier cannot be asked about). An attempt older than 15 minutes is first checked with the carrier
+ * the carrier cannot be asked about), ORDER_WAITS (the parcel waits). An attempt older than 15 minutes is first checked with the carrier
  * (`reconcileLabelAttempt`): a label found is recorded and the click refused; none found → the claim is taken.
  * `expectedVersion` (the shipment version print-label read with the address): an edit of the ship-to address bumps the
  * version, so a purchase that read the old address is refused ("changed while buying its label; reload").
@@ -90,6 +100,7 @@ async function tryClaim(id: string, attemptId: string, expectedVersion?: number)
 export async function claimLabelAttempt(id: string, carrier: string, log?: { warn: (...a: any[]) => void }, expectedVersion?: number): Promise<ClaimResult> {
   const attemptId = randomUUID()
   let claimed = await tryClaim(id, attemptId, expectedVersion)
+  if (typeof claimed === 'object') return { ok: false, refusal: claimed }
   if (!claimed) {
     const row = await prisma.shipment.findUnique({ where: { id } }) as ShipmentRow | null
     if (!row) return { ok: false, refusal: shipmentStateRefusal('UNKNOWN', 'LABEL_PRINTED', 'Shipment not found.') }
@@ -113,6 +124,7 @@ export async function claimLabelAttempt(id: string, carrier: string, log?: { war
       }
       if (outcome === 'kept') return { ok: false, refusal: { error: 'Could not check an earlier label purchase with the carrier. Try again in a few minutes.', code: 'LABEL_STATE_UNKNOWN', attemptAt: row.labelAttemptAt ? new Date(row.labelAttemptAt).toISOString() : null } }
       claimed = await tryClaim(id, attemptId, expectedVersion)
+      if (typeof claimed === 'object') return { ok: false, refusal: claimed }
     }
     if (!claimed) {
       const again = await prisma.shipment.findUnique({ where: { id } }) as ShipmentRow | null

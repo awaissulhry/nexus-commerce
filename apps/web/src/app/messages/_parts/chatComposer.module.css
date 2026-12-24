@@ -47,5 +47,7 @@
 }
 @media (max-width: 760px) {
   .box { --pane-h: 96px; padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-12); }
-  .area { max-height: 26dvh; }
+  /* Small while a person reads the chat; it grows with the words while they write. */
+  .area { max-height: var(--pane-h); }
+  .area:focus { max-height: 26dvh; }
 }

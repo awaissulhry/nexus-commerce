@@ -30,7 +30,7 @@ import { ExcTrashActions } from './ExcTrashActions'
 import { DUE_BAR_WORDS } from '../../../_lib/ageWords'
 import { LaterTabActions } from './LaterTabActions'
 import { GiveWay, Keep, SubLine } from './SubLine'
-import { READING_RATE, exceptionWords, shipRowView, tabColumns, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
+import { READING_RATE, exceptionWords, shipRowView, tabColumns, waitHeld, type RateRead, type ShipRow, type ShipTab } from './shipmentsModel'
 import { costView, problemView, stageSteps, uploadPillTone } from './stageModel'
 import s from './shipments.module.css'
 
@@ -240,6 +240,7 @@ function ActionCell({ data, context }: Cell) {
   const amount = rate?.state === 'read' ? { value: rate.rate.priceEur, currency: 'EUR' } : null
   const held = ctx.heldReason
     ?? ctx.blocked[data.id]
+    ?? waitHeld(data)
     ?? (rate?.state === 'none' ? rate.reason : rate?.state === 'read' ? null : READING_RATE)
   return (
     <span className={s.actions}>

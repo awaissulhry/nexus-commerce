@@ -21,6 +21,7 @@ import prisma from '../../db.js'
 import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
+import { doesNotWaitWhere, hiddenUntil, hiddenWhere, notHiddenWhere, waitOf, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
@@ -106,7 +107,10 @@ export async function pendingOrdersQueue(q: any) {
   const pageSize = Math.min(200, safeNum(q.pageSize, 50) ?? 50)
   const sort = (q.sort as string) || 'ship-by-asc'
 
-  const { where, now, t24, t48, t7d } = pendingOrdersWhere(q)
+  const { where: filtered, now, t24, t48, t7d } = pendingOrdersWhere(q)
+  // A parcel that waits is not to ship: this answer has no word for it, so it leaves the order out.
+  const free = doesNotWaitWhere(now)
+  const where: any = { AND: [filtered, free] }
 
   // Sort. Postgres sorts NULLs last for ASC by default in Prisma 5+.
   let orderBy: any = [{ shipByDate: 'asc' }, { purchaseDate: 'asc' }]
@@ -166,19 +170,20 @@ export async function pendingOrdersQueue(q: any) {
   // Counts — cheap aggregate queries against the same base where
   // (minus the urgency filter so the count chips reflect "of all
   // pending orders matching channel/search, how many overdue?").
-  const baseWhere: any = { ...where }
-  delete baseWhere.AND
-  delete baseWhere.OR
+  const base: any = { ...filtered }
+  delete base.AND
+  delete base.OR
   // Re-apply non-urgency clauses
   if (q.search?.trim()) {
     const s = q.search.trim()
-    baseWhere.OR = [
+    base.OR = [
       { channelOrderId: { contains: s, mode: 'insensitive' } },
       { customerName: { contains: s, mode: 'insensitive' } },
       { customerEmail: { contains: s, mode: 'insensitive' } },
       { items: { some: { sku: { contains: s, mode: 'insensitive' } } } },
     ]
   }
+  const baseWhere: any = { AND: [base, free] }
 
   const [overdue, today, tomorrow, thisWeek, later, unknown, byChannelRows] =
     await Promise.all([
@@ -226,15 +231,13 @@ export function parseShipQueueTab(value: unknown): ShipQueueTab | null {
   return 'ready'
 }
 
-const notSnoozed = (now: Date) => ({ OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }] })
-
 /**
  * Outbound T6 — the Outbound nav badge (GET /sidebar/counts → operations.shipQueue): the orders on the Ready and
  * Waiting for stock tabs, one count. Ready and Waiting split the not-snoozed queue by stock, so together they are the
  * queue's base (no filters) minus the snoozed: one COUNT, no readiness read. On hold and Snoozed are left out.
  */
 export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
-  return prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notSnoozed(now)] } })
+  return prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now)] } })
 }
 
 /**
@@ -243,7 +246,7 @@ export function shipQueueToShipCount(now: Date = new Date()): Promise<number> {
  *   ready    no live shipment, not snoozed, stock covers every line
  *   waiting  no live shipment, not snoozed, stock short (or a line with no product link)
  *   held     the order's shipment is ON_HOLD (release it to ship)
- *   snoozed  no live shipment, shipSnoozedUntil in the future
+ *   snoozed  no live shipment, hidden until later, or its parcel waits (order-wait.ts; `wait` says why)
  * `counts.tabs` follows every filter (urgency too); the urgency / channel counts are for the chosen tab, without the
  * urgency filter, as in the legacy answer. READ ONLY.
  */
@@ -268,9 +271,9 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
 
   // Held orders have a shipment, so they are never in the other three (whose base is "no live shipment").
   const tabClause = {
-    ready: { AND: [notSnoozed(now), { id: { in: readyIds } }] },
-    waiting: { AND: [notSnoozed(now), { id: { in: shortIds } }] },
-    snoozed: { shipSnoozedUntil: { gt: now } },
+    ready: { AND: [notHiddenWhere(now), { id: { in: readyIds } }] },
+    waiting: { AND: [notHiddenWhere(now), { id: { in: shortIds } }] },
+    snoozed: hiddenWhere(now),
   }
   const where = tab === 'held' ? heldFiltered : { AND: [filtered.where, tabClause[tab]] }
   const countBase = tab === 'held' ? heldBase : { AND: [queueBase, tabClause[tab]] }
@@ -307,6 +310,8 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
         createdAt: true,
         shipSnoozedUntil: true,
         shipSnoozedBy: true,
+        shipSnoozeKind: true,
+        shipSnoozeReason: true,
         items: {
           select: { id: true, sku: true, quantity: true, productId: true, price: true },
         },
@@ -334,8 +339,9 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const decorated = items.map((o: any) => {
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
-    const { shipments, shipSnoozedUntil, shipSnoozedBy, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
-    const snoozedNow = shipSnoozedUntil != null && shipSnoozedUntil.getTime() > now.getTime()
+    const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
+    const snoozedUntil = hiddenUntil(o, now)
+    const wait = waitOf(o, now)
     const { fulfilment, isBusinessOrder } = display.flags(o)
     return {
       ...rest,
@@ -351,8 +357,10 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       stockState: r.stockState,
       shortUnits: r.shortUnits,
       shortLines: r.shortLines,
-      snoozedUntil: snoozedNow ? shipSnoozedUntil : null,
-      snoozedBy: snoozedNow ? shipSnoozedBy : null,
+      snoozedUntil,
+      snoozedBy: snoozedUntil ? shipSnoozedBy : null,
+      // The parcel itself waits (the buyer was asked, or somebody holds it): no shipment, no label until then.
+      ...(wait ? { wait: { kind: wait.kind, reason: wait.reason } } : {}),
       ...(tab === 'held'
         ? { hold: shipments?.[0] ? { shipmentId: shipments[0].id, heldAt: shipments[0].heldAt, reason: shipments[0].heldReason, warehouseCode: shipments[0].warehouse?.code ?? null } : null }
         : {}),
@@ -668,7 +676,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       include: {
         items: true,
         warehouse: { select: { code: true, name: true } },
-        order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...ORDER_FLAG_SELECT } },
+        order: { select: { id: true, marketplace: true, channelOrderId: true, customerName: true, ...WAIT_SELECT, ...ORDER_FLAG_SELECT } },
         trackingMessageLogs: { select: TRACKING_UPLOAD_SELECT, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 1 },
       },
       orderBy,
@@ -694,7 +702,8 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       exceptionReason: exceptionReasonOf(s, now),
       trackingUpload: trackingMessageLogs[0] ?? null,
       items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
-      order: s.order ? { ...withoutOrderMetadata(s.order), ...pickFlags(display.flags(s.order)) } : null,
+      ...waitField(s.order, now),
+      order: s.order ? { ...withoutWaitColumns(withoutOrderMetadata(s.order)), ...pickFlags(display.flags(s.order)) } : null,
     })),
     total,
     page,
@@ -725,6 +734,15 @@ export async function binnedByNames(shipmentIds: readonly string[]): Promise<Map
   return new Map([...newest].map(([id, userId]) => [id, userId ? names.get(userId) ?? null : null]))
 }
 
+/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits; nothing on any other. */
+function waitField(order: WaitRow | null | undefined, now = new Date()): { wait?: { until: string; reason: string } } {
+  const wait = order ? waitOf(order, now) : null
+  return wait ? { wait: { until: wait.until.toISOString(), reason: wait.reason } } : {}
+}
+function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, ...order }: T) {
+  return order
+}
+
 /** The tags a shipment row shows for its order (isPrime is already the order's own column). */
 function pickFlags(flags: { fulfilment: string; isBusinessOrder: boolean }) {
   return { fulfilment: flags.fulfilment, isBusinessOrder: flags.isBusinessOrder }
@@ -738,16 +756,17 @@ function pickFlags(flags: { fulfilment: string; isBusinessOrder: boolean }) {
 export async function shipmentById(id: string) {
   const shipment = await prisma.shipment.findUnique({
     where: { id },
-    include: { items: true, warehouse: true },
+    include: { items: true, warehouse: true, order: { select: WAIT_SELECT } },
   })
   if (!shipment) return null
+  const { order, ...parcel } = shipment
   const productIds = shipment.items.map((it) => it.productId)
   const [display, weights] = await Promise.all([rowDisplay({ productIds, orderIds: [] }), productWeightGrams(productIds)])
   const items = shipment.items.map((it) => ({ ...it, ...display.line(it.productId), unitWeightGrams: (it.productId && weights.get(it.productId)) ?? null }))
   const suggestedWeightGrams = items.length > 0 && items.every((it) => it.unitWeightGrams != null)
     ? items.reduce((sum, it) => sum + it.unitWeightGrams! * it.quantity, 0)
     : null
-  return { ...shipment, items, suggestedWeightGrams }
+  return { ...parcel, items, suggestedWeightGrams, ...waitField(order) }
 }
 
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */

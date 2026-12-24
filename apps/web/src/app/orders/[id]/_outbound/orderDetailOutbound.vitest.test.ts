@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
-  ADD_TAG_HELD, buyerName, contactHeld, contactView, customerFacts, dueWords, financialsView, headerView, invoiceView, issueAnswer,
+  ADD_TAG_HELD, buyerName, contactHeld, buyerTemplates, contactView, customerFacts, dueWords, financialsView, headerView, invoiceView, issueAnswer,
   itemsView, ordersWithUs, outboundHref, parcelsView, returnsView, reviewHeld, ROUTING_EMPTY, ROUTING_LINK, routingView, tagsView,
   timelineSteps, trashWords, ISSUE_CONFIRM, type DetailOrder,
   channelMessagesLink, deliveryFacts, ebayMessages, feeRows, feedbackView, paymentMethod, reviewCard, shipByImpact, shopifyPromotions,
@@ -243,7 +243,12 @@ describe('returns, timeline, tags, actions', () => {
   it('Trash words name the channel; Contact buyer saves a draft, Amazon needs a kind of message', () => {
     expect(trashWords(order()).sub).toBe('It leaves every list. Nothing is sent to Amazon.')
     expect(contactView(order())).toMatchObject({ title: 'Message to Officina Esempio S.r.l.', sub: 'Amazon buyer messaging · Italian · saved as a draft', templateRequired: true })
-    expect(contactView(order({ channel: 'SHOPIFY', marketplace: 'DE', customerName: 'x@y.z' }))).toMatchObject({ title: 'Message to the buyer', sub: 'E-mail · English · saved as a draft', templateRequired: false })
+    expect(contactView(order({ channel: 'SHOPIFY', marketplace: 'DE', customerName: 'x@y.z' }))).toMatchObject({ title: 'Message to the buyer', sub: 'E-mail · German · saved as a draft', templateRequired: false })
+    expect(contactView(order({ channel: 'SHOPIFY', marketplace: null })).sub).toBe('E-mail · the buyer’s language · saved as a draft')
+    // Amazon refuses two of the three kinds: they stay in the list, grey, with the reason.
+    expect(buyerTemplates('AMAZON').filter((t) => !t.held).map((t) => t.id)).toEqual(['address-check'])
+    expect(buyerTemplates('AMAZON')[0].label).toContain('Amazon forbids shipping news')
+    expect(buyerTemplates('EBAY').every((t) => !t.held)).toBe(true)
     expect(contactHeld({ amazon: true, template: '', text: 'Ciao', saving: false })).toMatch(/^Pick a kind of message first/)
     expect(contactHeld({ amazon: false, template: '', text: ' ', saving: false })).toMatch(/^Write a message/)
     expect(contactHeld({ amazon: false, template: '', text: 'Ciao', saving: false })).toBeNull()

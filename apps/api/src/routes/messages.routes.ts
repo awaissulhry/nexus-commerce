@@ -15,13 +15,14 @@
  *   DELETE /api/messages/threads · POST …/restore · …/delete-for-good
  *   GET, PUT /api/messages/size-tables            body sizes of a product, line, family or type
  *   GET    /api/messages/events                   live hints (SSE), ids only
- *   GET    /api/messages/files/:id                a file the buyer sent, fetched now (services/messages/sources/open-file.ts)
- *   Not ready yet, 501: …/draft-ai, …/translate, …/size, POST /files
+ *   POST   /api/messages/files?threadId=&draftId= one file for the write box; it hangs on the draft (message-files.ts)
+ *   GET, DELETE /api/messages/files/:id           a file of either side; take ours off a draft
+ *   Not ready yet, 501: …/draft-ai, …/translate, …/size
  *
  * Rights (permissions-manifest.ts): messages.view reads, messages.send writes to buyers and changes chats, messages.manage
  * deletes. No answer of a write repeats the words of a message: receipts (lib/command-idempotency.ts) keep answers.
  */
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import { guessLanguage } from '@nexus/shared/message-language'
 import { cleanPaste } from '@nexus/shared/message-check'
@@ -31,9 +32,10 @@ import { requestUserId, sessionActor } from '../lib/auth/request-permission.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import { publishMessageEvent, replayMessageEventsSince, subscribeMessageEvents } from '../services/message-events.service.js'
 import { composerForThread } from '../services/messages/composer-read.js'
+import { fileStoreProblem } from '../services/messages/file-store.js'
+import { attachFile, detachFile, FILE_MAX_BYTES, openFile } from '../services/messages/message-files.js'
 import { refuse } from '../services/messages/refusal.js'
 import { refreshEbayChatSoon } from '../services/messages/sources/ebay-read.js'
-import { openBuyerFile } from '../services/messages/sources/open-file.js'
 import { answering, bodyOf, idsOf, notReady, pressKey } from '../services/messages/route-answer.js'
 import { checkText, deleteDraft, queueSend, resolveMessage, saveDraft, sendAgain, undoSend } from '../services/messages/send.service.js'
 import { listSizeTables, saveSizeTable } from '../services/messages/size-stock.js'
@@ -42,6 +44,20 @@ import { listThreads, threadCounts, threadDetail, weekNumbers } from '../service
 
 type Id = { Params: { id: string } }
 const text = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null)
+
+/** The one file of a form, at most 10 MB. Without a store nothing is read at all. */
+async function uploadedFile(request: FastifyRequest): Promise<{ bytes: Buffer; name: string }> {
+  const problem = fileStoreProblem()
+  if (problem) refuse('STORAGE_OFF', problem)
+  if (!request.isMultipart()) refuse('BAD_INPUT', 'Send one file.')
+  const part = await request.file({ limits: { fileSize: FILE_MAX_BYTES, files: 1 } }) ?? refuse('BAD_INPUT', 'Send one file.')
+  try {
+    return { bytes: await part.toBuffer(), name: part.filename ?? '' }
+  } catch (error) {
+    if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') refuse('TOO_BIG')
+    throw error
+  }
+}
 
 const messagesRoutes: FastifyPluginAsync = async (app) => {
   // ── Reads ─────────────────────────────────────────────────────────
@@ -116,10 +132,16 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
   app.post<Id>('/messages/threads/:id/draft-ai', async (_request, reply) => notReady(reply))
   app.post<Id>('/messages/threads/:id/translate', async (_request, reply) => notReady(reply))
   app.post<Id>('/messages/threads/:id/size', async (_request, reply) => notReady(reply))
-  app.post('/messages/files', async (_request, reply) => notReady(reply))
-  // A buyer's file is fetched when it is opened, and never stored. Our own files come with the file storage.
+  // One file for the write box of a chat: `?threadId=` (and `draftId=` when the box has a draft). It hangs on the draft.
+  app.post<{ Querystring: { threadId?: string; draftId?: string } }>('/messages/files', async (request, reply) => answering(reply, 'adding a file', async () => {
+    const actor = requestUserId(request)
+    const threadId = text(request.query.threadId) ?? refuse('BAD_INPUT', 'Say which chat the file is for.')
+    return attachFile(threadId, await uploadedFile(request), { draftId: text(request.query.draftId), actor })
+  }))
+  app.delete<Id>('/messages/files/:id', async (request, reply) => answering(reply, 'taking a file off', async () => { requestUserId(request); return detachFile(request.params.id) }))
+  // A buyer's file is fetched when it is opened, and never stored; ours comes out of the private store.
   app.get<Id>('/messages/files/:id', async (request, reply) => answering(reply, 'a file', async () => {
-    const { body, headers } = await openBuyerFile(request.params.id)
+    const { body, headers } = await openFile(request.params.id)
     return reply.headers(headers).send(body)
   }))
 

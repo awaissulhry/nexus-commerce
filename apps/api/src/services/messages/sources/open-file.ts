@@ -55,15 +55,16 @@ export async function openBuyerFile(id: string): Promise<{ body: Buffer; headers
     if (url.protocol !== 'https:' || url.port || url.username || !EBAY_FILES.test(url.hostname)) return refuse('NOT_FOUND', 'This file does not stand with eBay. Open the chat on eBay.')
     body = await bytesOf(url)
   }
-  // What the file IS decides, not what its name or its sender says.
+  return { body, headers: fileHeaders(body, file.name) }
+}
+
+/** How a file of a chat is answered. What the file IS decides, not what its name or its sender says. */
+export function fileHeaders(body: Buffer, fileName: string): Record<string, string> {
   const start = body.subarray(0, 16).toString('latin1')
   const kind = Object.entries(SHOWN).find(([, sign]) => sign.test(start))?.[0]
-  const name = file.name.replace(/[^\p{L}\p{N}. _-]/gu, '_').slice(0, 120) || 'file'
+  const name = fileName.replace(/[^\p{L}\p{N}. _-]/gu, '_').slice(0, 120) || 'file'
   return {
-    body,
-    headers: {
-      'Content-Type': kind ?? 'application/octet-stream', 'Content-Disposition': `${kind ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
-      'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-site',
-    },
+    'Content-Type': kind ?? 'application/octet-stream', 'Content-Disposition': `${kind ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-site',
   }
 }

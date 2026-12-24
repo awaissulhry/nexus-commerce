@@ -66,6 +66,7 @@ import {
 import { CustomsCard, ItemIdentity, LabelCard, LineCells, MoveControl, PackEndView, ScanHero, ScanLog, SoundSwitch, WeightGauge, type LastScan } from './PackStationParts'
 import s from './pack.module.css'
 import { readFailedTitle } from '../../_lib/readErrorWords'
+import { whenInSentence } from '../../_lib/whenWords'
 
 const PACK_HOME = outboundHref('pack')
 const api = (path: string) => `${getBackendUrl()}/api${path}`
@@ -237,7 +238,7 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const unrecorded = shipment && readUnrecorded()[shipment.id] ? NOT_RECORDED : null
   const holdInput = { status, heldReason: shipment?.heldReason, items, counts, weight: form.weight, busy: busy !== null, canManage }
   const packHeld = shipment ? packOnlyHeld(holdInput) : 'Reading…'
-  const printHeld = shipment ? printHeldReason({ ...holdInput, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
+  const printHeld = shipment ? printHeldReason({ ...holdInput, wait: shipment.wait, rate, customs, customsError: customs ? null : customsError, unrecorded }) : 'Reading…'
 
   const pack = useCallback(async (): Promise<boolean> => {
     const res = await readJson<ShipmentRefusalBody>(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack`, {
@@ -411,6 +412,34 @@ function Station({ shipmentId }: { shipmentId: string }) {
     }
   }, [reason, note, shipmentId, toast, ref, load])
 
+  // ── The parcel waits (the buyer was asked, or somebody holds the order) ──
+  const [freeing, setFreeing] = useState(false)
+  const orderId = shipment?.orderId ?? null
+  const release = useCallback(async () => {
+    if (!orderId) return
+    setFreeing(true)
+    try {
+      const res = await readJson<ShipmentRefusalBody & { skipped?: Array<{ detail?: string }> }>('/fulfillment/outbound/orders/release', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ orderIds: [orderId] }) })
+      if (!res.ok) { setResult({ tone: 'danger', title: 'Not released', desc: res.status == null ? 'No answer from Nexus: reload to see whether it waits.' : refusalWords(res.status, res.body, 'release it') }); return }
+      setResult(null)
+      toast(`${ref} released: you can print its label.`, 'success')
+      emitInvalidation({ type: 'shipment.updated', id: shipmentId })
+      await load(false)
+      // The button that had the focus is gone.
+      scanRef.current?.focus()
+    } finally {
+      setFreeing(false)
+    }
+  }, [orderId, toast, ref, shipmentId, load])
+  // The wait ends by itself: the page reads the parcel again at that moment, nobody has to reload.
+  const waitUntil = shipment?.wait?.until ?? null
+  useEffect(() => {
+    if (!waitUntil) return
+    const ms = Math.min(Math.max(1_000, Date.parse(waitUntil) - Date.now() + 1_000), 2 ** 31 - 1)
+    const t = window.setTimeout(() => void load(false), ms)
+    return () => window.clearTimeout(t)
+  }, [waitUntil, load])
+
   const printSlip = useCallback(() => {
     window.open(api(`/fulfillment/shipments/${encodeURIComponent(shipmentId)}/pack-slip.html`), '_blank', 'noopener')
   }, [shipmentId])
@@ -524,8 +553,15 @@ function Station({ shipmentId }: { shipmentId: string }) {
       onOpenOrder={orderLink ? () => router.push(orderLink) : null}
     />
   ) : null
+  const wait = !blocked && !end ? shipment.wait : undefined
   const banners = (
     <>
+      {wait && (
+        <Banner tone="warning" title={`This parcel waits until ${whenInSentence(wait.until)}`}
+          action={<Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button>}>
+          {wait.reason.replace(/[.!?]+$/, '')}. Pack it if you like, but print no label yet. After that time it ships as ordered.
+        </Banner>
+      )}
       {blocked && !end && (
         <Banner tone="warning" title="Not packable now" action={status === 'ON_HOLD' ? <Button size="sm" asChild><Link href={outboundHref('shipQueue', { tab: 'held' })}>Problem shelf</Link></Button> : undefined}>
           {blocked}

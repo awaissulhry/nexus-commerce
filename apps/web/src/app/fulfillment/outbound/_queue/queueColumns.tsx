@@ -210,9 +210,9 @@ function ActionCell({ data, verbs }: Cell) {
   const createHeld = held ?? v.createHeld ?? undefined
   return (
     <span>
-      <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button>
+      {act.create ? <Button size="sm" variant="primary" onClick={() => v.create(data.id)} heldReason={createHeld} aria-label={words.label} title={createHeld ? undefined : words.label}>{words.word}</Button> : null}
       {act.partShip ? <> <Button size="sm" onClick={() => v.partShip(data.id)} heldReason={held}>{PART_SHIP_LABEL}</Button></> : null}
-      {act.wake ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>Wake</Button></> : null}
+      {act.wake ? <> <Button size="sm" onClick={() => v.wake(data.id)} heldReason={held}>{data.wait ? 'Release' : 'Wake'}</Button></> : null}
     </span>
   )
 }
@@ -224,16 +224,20 @@ export function rowHeld(v: Pick<RowVerbs, 'heldReason' | 'busy'>, id: string): s
 
 /**
  * The row's own buttons, for the Action column and the phone card alike: On hold → Release alone; else Create shipment,
- * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one.
+ * "Ship what we have" for a short order (every tab but On hold) and Wake for a snoozed one; a parcel that waits → Release
+ * alone.
  */
-export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState'>, tab: ShipQueueTab): { create: boolean; partShip: boolean; wake: boolean; release: boolean } {
+export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'wait'>, tab: ShipQueueTab): { create: boolean; partShip: boolean; wake: boolean; release: boolean } {
   if (row.hold !== undefined) return { create: false, partShip: false, wake: false, release: true }
+  // The server makes no shipment while the parcel waits: the one button is the way out.
+  if (row.wait) return { create: false, partShip: false, wake: true, release: false }
   return { create: true, partShip: partShipShown(row, tab), wake: !!row.snoozedUntil, release: false }
 }
 
 /** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
-export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits'>): string {
+export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits' | 'wait'>): string {
   if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
+  if (row.wait) return `Waits until ${whenInSentence(row.snoozedUntil)}: ${row.wait.reason}`
   if (row.snoozedUntil) return `Snoozed until ${whenInSentence(row.snoozedUntil)}`
   return stockWords(row).detail
 }

@@ -316,7 +316,7 @@ describe('Messages › Settings: the accounts', () => {
     expect(await call('POST', '', {})).toMatchObject({ status: 400 })
     expect(await call('POST', '', { kind: 'AMAZON_MAIL', connectionId: 'not-mine' })).toMatchObject({ status: 404 })
     vi.stubEnv('NEXUS_MESSAGES_MAIL_DOMAIN', '')
-    expect(await call('POST', '', { kind: 'AMAZON_MAIL', connectionId: 'acc-amazon', markets: ['FR'] })).toMatchObject({ status: 409, body: { code: 'SWITCH_OFF', error: expect.stringContaining('receiving domain') } })
+    expect(await call('POST', '', { kind: 'AMAZON_MAIL', connectionId: 'acc-amazon', markets: ['FR'] })).toMatchObject({ status: 409, body: { code: 'SWITCH_OFF', error: expect.stringContaining('takes mails in') } })
     expect((await call('PATCH', '/amazon', { sendingAddress: 'not an address' })).body.error).toBe('This is not a whole e-mail address.')
     expect((await call('PATCH', '/amazon', { isOn: false }, { 'x-test-permissions': F.messagesView })).status).toBe(403)
   })

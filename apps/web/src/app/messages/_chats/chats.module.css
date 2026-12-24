@@ -5,9 +5,16 @@
 .whoTop { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 20px; }
 .buyer { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); line-height: 20px; color: var(--nds-text); }
 .whoSub { display: flex; align-items: center; gap: var(--nds-space-10); min-height: 16px; overflow: hidden; font-size: var(--nds-font-size-sm); font-variant-numeric: tabular-nums; line-height: 16px; color: var(--nds-text-muted); white-space: nowrap; }
+.whoSub > span { flex: none; }
+.whoSub > .place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .answerBy[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-bold); }
 .answerBy[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-bold); }
 .grow { flex: 1; }
+
+/* A 28 px button with a finger's 44 px around it. */
+.hit { display: inline-flex; }
+.hit :global(.nds-tbtn) { position: relative; }
+.hit :global(.nds-tbtn)::after { content: ''; position: absolute; inset: -8px; }
 
 .streamWrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stream { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

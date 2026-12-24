@@ -53,10 +53,10 @@ export function refreshed(before: ThreadDetail | null, next: ThreadDetail): Thre
 export const leaving = (messages: readonly MessageView[]): MessageView | null => messages.find((message) => message.status === 'QUEUED' && message.undoUntil) ?? null
 
 /** What a person reads about the chat above its messages; the most important one only. */
-export interface ChatNotice { tone: 'info' | 'warning' | 'danger'; title: string; words: string; action: 'wake' | 'open' | null }
+export interface ChatNotice { tone: 'info' | 'warning' | 'danger'; title: string; words: string; action: 'wake' | 'restore' | null }
 export function chatNotice(detail: Pick<ThreadDetail, 'thread' | 'composer'>, now: Date, until: (iso: string) => string): ChatNotice | null {
   const { thread, composer } = detail
-  if (thread.deleted) return { tone: 'warning', title: 'This chat is deleted.', words: 'It stays in All › Deleted until somebody deletes it for good.', action: null }
+  if (thread.deleted) return { tone: 'warning', title: 'This chat is deleted.', words: 'It stays in All › Deleted until somebody deletes it for good.', action: 'restore' }
   if (thread.kind === 'SPAM') return { tone: 'danger', title: 'Nexus does not trust this mail.', words: 'It looks like the channel, but it does not come from there. Open no link of it.', action: null }
   if (thread.kind === 'SYSTEM') return { tone: 'info', title: 'This comes from the channel itself, not from a buyer.', words: 'Nobody waits for an answer.', action: null }
   if (thread.purgedAt) return { tone: 'info', title: 'Name and address of this buyer are deleted.', words: 'Amazon asks for that 30 days after the delivery. The words of the chat stay.', action: null }

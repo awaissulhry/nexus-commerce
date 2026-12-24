@@ -29,6 +29,13 @@ vi.mock('../services/message-events.service.js', async (original) => {
   return { ...real, publishMessageEvent, threadChanged: (threadId: string) => publishMessageEvent({ type: 'message.thread.changed', threadId } as never) }
 })
 
+const store = vi.hoisted(() => ({ on: false, put: [] as { key: string; mime: string }[] }))
+vi.mock('../services/messages/file-store.js', () => ({
+  fileStoreProblem: () => (store.on ? null : 'File storage is not set up on this server.'), putFile: async (key: string, _bytes: Buffer, mime: string) => { store.put.push({ key, mime }) },
+  getFile: async () => null, removeFiles: async () => {}, fileLink: async () => '',
+}))
+
+import multipart from '@fastify/multipart'
 import { rbacHook } from '../lib/auth/rbac-hook.js'
 import { registerCommandIdempotency } from '../lib/command-idempotency.js'
 import { adoptOldMessages, upsertIncoming } from '../services/messages/thread-store.js'
@@ -84,6 +91,8 @@ beforeAll(async () => {
   })
   app.addHook('preHandler', rbacHook)
   registerCommandIdempotency(app)
+  // As index.ts registers it: 50 MB for the server, 10 MB for this route.
+  await app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024, files: 1 } })
   for (const file of ['messages', 'message-sources', 'message-templates', 'message-automation', 'mail-inbound']) await app.register((await import(`./${file}.routes.ts`)).default, { prefix: '/api' })
   await app.ready()
   const first = await inside(() => upsertIncoming(mail({ id: 'mail-1', body: 'Buongiorno, sono Testa Persona, Via Inventata 12, tel. 333 123 4567. Quando arriva il mio pacco?', orderNumber: 'TEST-1' })))
@@ -252,7 +261,10 @@ describe('the check, drafts and a send with everything switched off', () => {
     const seenMessageId = await seen()
     expect((await send({ text: 'Un buono sconto per la sua recensione', seenMessageId }))).toMatchObject({ status: 422, body: { code: 'CHECK', issues: [expect.objectContaining({ code: 'REVIEW_REWARD' })] } })
     expect((await send({ text: 'Buongiorno', seenMessageId: 'an-older-one' }))).toMatchObject({ status: 409, body: { code: 'NEW_MESSAGE' } })
-    expect((await send({ text: 'Buongiorno', seenMessageId, fileIds: ['f'] })).body.code).toBe('STORAGE_OFF')
+    expect((await send({ text: 'Buongiorno', seenMessageId, fileIds: ['f'] })).body.code).toBe('BAD_INPUT')
+    // No store on this server: the button says so before the press, and the upload is refused without reading the file.
+    expect((await call('GET', `/messages/threads/${ids.thread}`)).body.composer.files).toMatchObject({ max: 5, held: 'File storage is not set up on this server.' })
+    expect(await call('POST', `/messages/files?threadId=${ids.thread}`, {})).toMatchObject({ status: 503, body: { code: 'STORAGE_OFF' } })
     expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CANCEL_ORDER' })).body.code).toBe('NOT_READY')
     expect((await send({ text: 'Buongiorno' }, undefined)).body.code).toBe('NEW_MESSAGE')
   })
@@ -298,8 +310,33 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
     expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).body.texts).toEqual([expect.objectContaining({ level: 'ALL', texts: { it: { text: 'La taglia è giusta?' } } })])
     expect((await call('GET', '/messages/templates')).body.templates).toEqual([expect.objectContaining({ name: 'Link', refusedBy: [expect.objectContaining({ channel: 'AMAZON' }), expect.objectContaining({ channel: 'EBAY' })] })])
     expect((await call('GET', '/messages/sources')).body).toMatchObject({ sources: [{ label: 'Amazon IT', health: { tone: 'warning', words: 'Silent: last mail 3 days ago' } }], band: [{ id: 'AMAZON', name: 'Amazon' }] })
-    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', '/messages/files'], ['POST', `/messages/threads/${ids.thread}/draft-ai`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
+    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', `/messages/threads/${ids.thread}/draft-ai`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
     expect((await call('POST', '/webhooks/mail/resend', {}, { 'x-test-permissions': '' })).status).toBe(503)
+  })
+})
+
+describe('a file for the write box', () => {
+  it('goes up as a form, hangs on the draft, comes off again; a person who only reads cannot; more than 10 MB is refused', async () => {
+    store.on = true
+    try {
+      const { threadId } = await inside(() => upsertIncoming(mail({ id: 'upload-1', body: 'Avete la tabella?', threadKey: 'mail:upload:1' })))
+      const up = async (bytes: Buffer, rights = ALL) => {
+        const form = new FormData()
+        form.append('file', new Blob([new Uint8Array(bytes)], { type: 'text/html' }), 'Tabella taglie.pdf')
+        const request = new Request('http://local/', { method: 'POST', body: form })
+        return app.inject({ method: 'POST', url: `/api/messages/files?threadId=${threadId}`, payload: Buffer.from(await request.arrayBuffer()), headers: { 'content-type': request.headers.get('content-type')!, 'x-test-permissions': rights } })
+      }
+      const answer = await up(Buffer.from('%PDF-1.4 test'))
+      expect(answer.statusCode).toBe(200)
+      const { draftId, file } = answer.json()
+      expect(file).toMatchObject({ name: 'Tabella taglie.pdf', mime: 'application/pdf', from: 'US' })
+      expect(store.put).toEqual([{ key: expect.stringMatching(new RegExp(`^messages/${LEGACY_WORKSPACE_ID}/[0-9a-f-]+\\.pdf$`)), mime: 'application/pdf' }])
+      expect((await call('GET', `/messages/threads/${threadId}`)).body.composer.draft).toMatchObject({ messageId: draftId, files: [{ id: file.id }] })
+      expect((await up(Buffer.from('%PDF-1.4 test'), F.messagesView)).statusCode).toBe(403)
+      expect((await up(Buffer.concat([Buffer.from('%PDF-1.4'), Buffer.alloc(11 * 1024 * 1024)]))).json()).toMatchObject({ code: 'TOO_BIG' })
+      expect((await up(Buffer.from('<html>'))).statusCode).toBe(415)
+      expect((await call('DELETE', `/messages/files/${file.id}`)).body).toEqual({ draftId: null })
+    } finally { store.on = false }
   })
 })
 

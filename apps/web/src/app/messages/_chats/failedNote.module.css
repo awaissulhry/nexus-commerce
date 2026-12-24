@@ -15,4 +15,4 @@
 .acts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--nds-space-8); }
 .left { margin-inline-start: auto; font-size: var(--nds-font-size-sm); color: var(--nds-text-muted); }
 .left b { color: var(--nds-text); }
-@media (max-width: 760px) { .box { width: 100%; } .left { margin-inline-start: 0; } }
+@media (max-width: 760px) { .held { display: none; } .box { width: 100%; } .left { margin-inline-start: 0; } }

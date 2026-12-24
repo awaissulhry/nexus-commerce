@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Ajv2019 } from 'ajv/dist/2019.js'
 import addFormats from 'ajv-formats'
 import type { ValidateFunction } from 'ajv'
@@ -10,8 +11,14 @@ import { offListMessage } from '@nexus/shared/off-list-message'
 
 type Node = Record<string, any>
 const serializedValue = (value: unknown) => !isBlankValue(value)
-const validators = new WeakMap<object, ValidateFunction>()
-const schemaEngines = new WeakMap<object, Ajv2019>()
+interface SchemaEngine { validate: ValidateFunction; ajv: Ajv2019 }
+/** The engine of a schema object already met; and the engines themselves, by the schema's CONTENT. Every read parses the
+ *  category's schema anew, so an engine kept by object alone was compiled again for every read. A schema that cannot be
+ *  compiled keeps its reason: it was tried again for EVERY row, 8 of the 10 seconds a person waited for the Amazon sheet of
+ *  150 rows (measured 2026-12-24). The least recently used one goes first. */
+const engineOf = new WeakMap<object, SchemaEngine | Error>()
+const engines = new Map<string, SchemaEngine | Error>()
+const ENGINES_KEPT = 12
 const specs = new WeakMap<object, ChannelSpec>()
 export function registerCatalogueSchema(catalogue: object, spec: ChannelSpec | null | undefined) {
   if (spec?.validationSchema) specs.set(catalogue, spec)
@@ -73,21 +80,33 @@ export function attributesFromCells(spec: ChannelSpec, values: Record<string, un
   return output
 }
 
-function validator(schema: Node) {
-  let validate = validators.get(schema)
-  if (!validate) {
+function compiledEngine(schema: Node): SchemaEngine | Error {
+  try {
     // Amazon extends draft 2019-09 with presentation annotations. Core conditional
     // semantics stay intact; no coercion, defaults, removal or network schema loads.
     const ajv = new Ajv2019({ strict: false, allErrors: true, validateSchema: false })
     addFormats(ajv)
     addAmazonVocabulary(ajv)
-    const { $schema: _meta, $id: _id, ...local } = schema
-    ajv.addSchema(local, 'information')
-    validate = ajv.getSchema('information')!
-    validators.set(schema, validate)
-    schemaEngines.set(schema, ajv)
+    ajv.addSchema(schema, 'information')
+    return { validate: ajv.getSchema('information')!, ajv }
+  } catch (error) {
+    return error instanceof Error ? error : new Error('Schema requirements could not be evaluated')
   }
-  return validate
+}
+
+function schemaEngine(schema: Node): SchemaEngine {
+  let engine = engineOf.get(schema)
+  if (!engine) {
+    const { $schema: _meta, $id: _id, ...local } = schema
+    const key = createHash('sha256').update(JSON.stringify(local)).digest('hex')
+    engine = engines.get(key) ?? compiledEngine(local)
+    engines.delete(key)
+    engines.set(key, engine)
+    if (engines.size > ENGINES_KEPT) engines.delete(engines.keys().next().value!)
+    engineOf.set(schema, engine)
+  }
+  if (engine instanceof Error) throw engine
+  return engine
 }
 
 function attributeDefinition(spec: ChannelSpec, attribute: string) {
@@ -125,7 +144,7 @@ export function attributeDeleteValue(spec: ChannelSpec, attribute: string, insta
  * existing optional attribute; they do not make that attribute mandatory. */
 function applicableRequiredFields(spec: ChannelSpec, attributes: Record<string, unknown>): string[] {
   const root = spec.validationSchema as Node
-  const ajv = schemaEngines.get(root)!
+  const { ajv } = schemaEngine(root)
   const escape = (key: string) => key.replace(/~/g, '~0').replace(/\//g, '~1')
   const matches = (pointer: string) => ajv.getSchema(`information${pointer}`)?.(attributes) === true
   const visit = (node: Node, pointer: string, depth = 0): Set<string> => {
@@ -165,7 +184,7 @@ export interface RequirementIssue { fieldKey: string; message: string; required:
 /** Validate the completed envelope, including values supplied by listing owners. */
 export function validateSchemaAttributes(spec: ChannelSpec, attributes: Record<string, unknown>): string[] {
   if (!spec.validationSchema) throw new Error('The category validation schema is unavailable.')
-  const validate = validator(spec.validationSchema)
+  const validate = schemaEngine(spec.validationSchema).validate
   validate(attributes)
   return (validate.errors ?? []).map(error => `${error.instancePath || '/'} ${error.message ?? error.keyword}`)
 }
@@ -191,7 +210,7 @@ export function evaluateSchemaRequirements(catalogue: object, values: Record<str
   if (!spec?.validationSchema) return { issues: [] }
   try {
     const attributes = attributesFromCells(spec, values)
-    const validate = validator(spec.validationSchema)
+    const validate = schemaEngine(spec.validationSchema).validate
     validate(attributes)
     const issues: RequirementIssue[] = []
     // The full schema also owns constraints narrowed by conditions, such as an

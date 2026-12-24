@@ -23,7 +23,7 @@ export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onC
   const cancel = async () => {
     setBusy(true)
     setProblem(null)
-    const answer = await send(`POST`, `/orders/${encodeURIComponent(order.id)}/cancel`, { reason: reasons.find((reason) => reason.id === why)?.words })
+    const answer = await send('POST', `/orders/${encodeURIComponent(order.id)}/cancel`, { reason: reasons.find((reason) => reason.id === why)?.words })
     setBusy(false)
     if (answer.error) setProblem(answer.status === 0 ? 'Nexus did not get an answer. Close this window and look at the order before you press again.' : answer.error)
     else onDone()

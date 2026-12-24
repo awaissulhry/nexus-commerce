@@ -14,6 +14,7 @@ import type { SourceKind } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
 import { isOwnConnection, listActiveConnections, type ConnectionRow } from '../../connection-resolver.service.js'
 import { refuse } from '../refusal.js'
+import { NO_DOMAIN } from '../source-health.js'
 import { usableEmail } from '../thread-store.js'
 
 export const sourceKeyOf = (kind: SourceKind, connectionId: string | null, markets: readonly string[] = []): string =>
@@ -78,7 +79,7 @@ export async function setUpMailSource(input: Record<string, unknown>, sendingAdd
   if (typeof input.connectionId !== 'string' || !Object.values(MAIL_KIND).includes(kind)) return refuse('BAD_INPUT')
   const account = (await listActiveConnections()).filter(isOwnConnection).find((row) => row.id === input.connectionId && MAIL_KIND[row.channelType] === kind)
   if (!account) return refuse('NOT_FOUND', 'This account is not connected here.')
-  const domain = mailDomain() ?? refuse('SWITCH_OFF', 'Nexus has no receiving domain for mails yet. Set it up at the mail service first (one DNS line), then press again.')
+  const domain = mailDomain() ?? refuse('SWITCH_OFF', NO_DOMAIN)
   const sourceKey = sourceKeyOf(kind, account.id, markets)
   return prisma.$transaction(async (tx) => {
     const { count } = await tx.messageSource.createMany({ skipDuplicates: true, data: [{ kind, connectionId: account.id, sourceKey, label: accountName(account, 'Main'), markets: [...markets].sort(), address: newAddress(kind, markets, domain), sendingAddress: kind === 'AMAZON_MAIL' ? sendingAddress : null }] })

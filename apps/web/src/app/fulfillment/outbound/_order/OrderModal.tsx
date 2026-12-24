@@ -6,7 +6,7 @@
  * `OrderModalHost` mounts it from `?order=&parcel=&section=`.
  *
  *   header   order number · "buyer · channel · total" (said ONCE) · fulfilment, Prime, Business, order tags
- *            Pack slip · ⋯ (Hold · Release · Mark delivered · Opens Orders in Nexus · Cancel the order…) · ▲ n of m ▼
+ *            Pack slip · ⋯ (Hold · Let it wait · Release · Mark delivered · Opens Orders in Nexus · Cancel the order…) · ▲ n of m ▼
  *   hero     the ONE next step on every tab (DS NextStepHero): one sentence, why, the DueCell bar of the ship-by, and ONE
  *            button (windowModel `heroOf`, from the API's blockers + nextAction). No footer: the hero is the one place.
  *   tabs     Overview · Parcels (n) · Customs · Activity (n), a ⚠ flag on a tab that holds a blocker; ←/→ between them,
@@ -28,13 +28,14 @@ import { Button, RadioCard, Skeleton, Tag } from '@/design-system/primitives'
 import { fromRowWords, orderListRow, useOrderList } from '../_lib/orderList'
 import { CHANNEL_LABEL } from '../_lib/outboundWords'
 import { answerWords, readFailedTitle } from '../../_lib/readErrorWords'
-import { cancelReasons, liveParcels, orderMenu, orderTabs, startTab, type OrderTabId } from './orderModalModel'
+import { cancelReasons, liveParcels, orderMenu, orderTabs, startTab, waitItem, type OrderTabId } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
 import { ParcelsTab, PriceChangedModal, sendKeyed, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
 import { OverviewTab } from './OverviewTab'
 import { CustomsTab } from './CustomsTab'
 import { ActivityTab } from './ActivityTab'
 import type { OverviewOrder } from './overviewModel'
+import { WaitModal } from './WaitModal'
 import { moneyButtonHeld } from '../_ui/moneyButtonWords'
 import { moneyWords } from '../../_lib/money'
 import { crossLinkHref } from '../../_area/links'
@@ -92,6 +93,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const [busy, setBusy] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [askCancel, setAskCancel] = useState(false)
+  const [askWait, setAskWait] = useState(false)
   const [why, setWhy] = useState<string | null>(null)
   const [askAnyway, setAskAnyway] = useState<'create_anyway' | 'ship_what_we_have' | null>(null)
   const [editAddress, setEditAddress] = useState(0)
@@ -120,6 +122,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     setFlash(null)
     setMenuOpen(false)
     setAskCancel(false)
+    setAskWait(false)
     setAskAnyway(null)
     void load()
     return () => abort.current?.abort()
@@ -170,6 +173,19 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     return hold
       ? { tone: 'warning', title: 'Order held', desc: 'It leaves Ready to ship and waits in On hold.' }
       : { tone: 'success', title: 'Order released', desc: 'Its parcels go back to Not packed: pack them again before the label.' }
+  })
+  const letWait = (reason: string, until: string) => run(async () => {
+    const r = await post('/fulfillment/outbound/orders/snooze', { orderIds: [orderId], hold: true, reason, until })
+    if (!r.ok) return refused(r.status, r.body)
+    setAskWait(false)
+    const skipped = r.body?.skipped?.[0]
+    if (skipped) return { tone: 'warning', title: 'The parcel does not wait', desc: skipped.detail ?? 'Nothing was changed.' }
+    return { tone: 'success', title: 'The parcel waits', desc: 'No label is printed until then. Release ends it earlier.' }
+  })
+  const endWait = () => run(async () => {
+    const r = await post('/fulfillment/outbound/orders/release', { orderIds: [orderId] })
+    if (!r.ok) return refused(r.status, r.body)
+    return { tone: 'success', title: 'The parcel waits no longer', desc: 'It can ship now.' }
   })
   const wake = () => run(async () => {
     const r = await post('/fulfillment/outbound/orders/wake', { orderIds: [orderId] })
@@ -235,6 +251,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       case 'create_anyway': case 'ship_what_we_have': return setAskAnyway(a.kind)
       case 'release': return void holdOrRelease(false)
       case 'wake': return void wake()
+      case 'end_wait': return void endWait()
       case 'deliver': return void deliver()
       case 'ship': return markShipped(a.ids)
       case 'send_missing': return sendMissing(a.shipmentIds)
@@ -268,6 +285,8 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
 
   const menuItems: MenuItemDef[] = []
   if (menu?.canHold) menuItems.push({ id: 'hold', label: 'Hold the order', onSelect: () => void holdOrRelease(true) })
+  const waiting = data ? waitItem(data, new Date()) : null
+  if (waiting) menuItems.push({ id: 'wait', label: 'Let the parcel wait…', ...(waiting.held ? { disabled: true, description: waiting.held } : {}), onSelect: () => setAskWait(true) })
   if (menu?.canRelease) menuItems.push({ id: 'release', label: 'Release the order', onSelect: () => void holdOrRelease(false) })
   if (menu?.canDeliver) menuItems.push({ id: 'deliver', label: 'Mark the order delivered', onSelect: () => void deliver() })
   menuItems.push({ id: 'orders', label: 'Opens Orders in Nexus', href: workspaceHref(browserWorkspaceId(), ordersHref) })
@@ -386,6 +405,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
         {body}
       </DetailModal>
       <PriceChangedModal ctl={parcelsCtl} busy={busy} />
+      {data && askWait && <WaitModal order={data} open busy={busy} onClose={() => setAskWait(false)} onWait={(reason, until) => void letWait(reason, until)} />}
       {data && (
         <Modal open={askCancel} onClose={() => setAskCancel(false)} size="md" title={`Cancel order ${data.channelOrderId}?`}
           subtitle={`Nexus cancels it now; ${channelName} is told only when its cancel switch is on.`}

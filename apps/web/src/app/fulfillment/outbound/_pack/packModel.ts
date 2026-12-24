@@ -50,6 +50,8 @@ export interface PackShipment {
   heightCm: number | string | null
   items: PackItem[]
   suggestedWeightGrams?: number | null
+  /** The parcel waits (the buyer was asked, or somebody holds the order): it may be packed, but it gets no label. */
+  wait?: { until: string; reason: string }
 }
 
 /** The part of GET /fulfillment/outbound/orders/:id the header reads. */
@@ -298,6 +300,7 @@ export function phoneHeld(reason: string | null): string | null {
 
 /** A buy of this parcel got "bought, not recorded" earlier: never bought again from here. */
 export interface PrintInput extends HoldInput {
+  wait?: PackShipment['wait']
   rate: RateRead | undefined
   customs: CustomsPreflight | null
   /** The customs check could not be read: a label is never bought blind on an international parcel. */
@@ -308,6 +311,8 @@ export interface PrintInput extends HoldInput {
 
 /** Why "Pack + print label · €" waits; the pack reasons first, then the label's own. */
 export function printHeld(o: PrintInput): string | null {
+  // Said first: scanning and weighing do not change it.
+  if (o.canManage && o.wait) return `The parcel waits until ${whenInSentence(o.wait.until)}: release it first`
   const pack = packOnlyHeld(o)
   if (pack) return pack
   if (o.unrecorded) return o.unrecorded

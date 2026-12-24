@@ -31,14 +31,30 @@ type Tx = Prisma.TransactionClient
 const OLD_ROUTES = ['EMAIL', 'AMAZON', 'EBAY']
 const OLD_OUTCOMES = ['SENT', 'DRY_RUN', 'SUPPRESSED', 'FAILED']
 
+/**
+ * The channel's id for this message, when it is free. A read of the chat can bring our own message back a moment before the
+ * send is written down: then that second row goes, in the same chat. In another chat it stays, and this row has no id.
+ * A message that surely went out must never end as "not sure" because of its number.
+ */
+async function freeOf(tx: Tx, messageId: string, externalMessageId: string | null): Promise<string | null> {
+  if (!externalMessageId) return null
+  const mine = await tx.buyerMessage.findUnique({ where: { id: messageId }, select: { threadId: true, channel: true } })
+  const twin = mine && await tx.buyerMessage.findUnique({ where: { workspace_externalMessage: { channel: mine.channel, externalMessageId } } as never, select: { id: true, threadId: true, direction: true, sendKey: true } })
+  if (!twin || twin.id === messageId) return externalMessageId
+  if (twin.threadId !== mine!.threadId || twin.direction !== 'OUT' || twin.sendKey) return null
+  await tx.buyerMessage.delete({ where: { id: twin.id } })
+  return externalMessageId
+}
+
 export async function finishSend(messageId: string, result: SendResult): Promise<boolean> {
   const threadId = await prisma.$transaction(async (tx) => {
     const now = new Date()
+    const externalMessageId = await freeOf(tx, messageId, result.externalMessageId ?? null)
     const { count } = await tx.buyerMessage.updateMany({
       where: { id: messageId, status: { in: ['SENDING', 'UNKNOWN'] } },
       data: {
         status: result.outcome, providerRef: result.providerRef ?? null, error: result.words ?? null, errorCode: result.errorCode ?? null,
-        ...(result.externalMessageId ? { externalMessageId: result.externalMessageId } : {}), ...(result.outcome === 'SENT' || result.outcome === 'DRY_RUN' ? { sentAt: now } : {}),
+        ...(externalMessageId ? { externalMessageId } : {}), ...(result.outcome === 'SENT' || result.outcome === 'DRY_RUN' ? { sentAt: now } : {}),
       },
     })
     if (count === 0) return null

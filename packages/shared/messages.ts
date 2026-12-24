@@ -207,7 +207,7 @@ export interface MessageView {
   isDraft: boolean
 }
 
-export interface ComposerDraft { messageId: string; text: string; textEn: string | null; language: string; by: 'PERSON' | 'RULE' | 'CLAUDE'; updatedAt: string }
+export interface ComposerDraft { messageId: string; text: string; textEn: string | null; language: string; by: 'PERSON' | 'RULE' | 'CLAUDE'; updatedAt: string; files?: MessageFileView[] }
 
 export interface ComposerState {
   route: MessageRoute

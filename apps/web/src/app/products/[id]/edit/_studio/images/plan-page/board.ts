@@ -125,18 +125,19 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
   }
   const from = (row: SetRow) => !d ? null : row.source === 'SHARED' || row.source === null ? 'Same as Shared' : market && row.source === 'LISTING' ? 'Same as All markets' : null
   const others = read.family.axes.filter(a => a.code !== axis.axis && read.family.variants.some(v => v.values[a.code]))
-  const make = (row: SetRow): BoardRow => {
+  // Safety photos are ONE set for all Amazon markets: on one market alone the row is still the row of all of them.
+  const make = (row: SetRow, only: string | null = row.kind === 'safety' ? null : market): BoardRow => {
     const limit = channel ? LIMIT[channel][row.kind === 'common' ? 'common' : 'value'] : Number.POSITIVE_INFINITY
-    const tiles = row.kind === 'safety' ? row.items.map((id, i) => ({ id, ...show(id), index: i, slot: i < AMAZON_SAFETY_SLOTS.length ? `PS${i + 1}` : null, sale: null }))
+    const tiles = row.kind === 'safety' ? row.items.map((id, i) => ({ id, ...show(id), exact: true, index: i, slot: i < AMAZON_SAFETY_SLOTS.length ? `PS${i + 1}` : null, sale: null }))
       : tilesOf(row.ref, row.items, row.kind === 'value' && follows ? common.items : [])
-    const filled = tiles.filter(t => t.slot).length, mark = markOf(read, row, d, market), reset = mark && d ? rowReset(read, view, row, d) : null
+    const filled = tiles.filter(t => t.slot).length, mark = markOf(read, row, d, only), reset = mark && d ? rowReset(read, only ? view : viewOf({ key: d.key, market: null }), row, d) : null
     const capacity = row.kind === 'safety' ? AMAZON_SAFETY_SLOTS.length : limit
     return { ref: row.ref, kind: row.kind, label: row.kind === 'safety' ? 'Safety' : row.label, value: row.ref.startsWith('value:') ? row.ref.slice(6) : null, tiles, own: row.items.length, capacity,
       line: row.kind === 'common' ? axis.info ? `Every ${axisWord(axis.info)}` : 'For every size' : row.kind === 'safety' ? 'Labels, warnings' : others.length === 1 ? plural(row.skus.length, axisWord(others[0]), axisWord(others[0], 2)) : plural(row.skus.length, 'SKU'),
       count: Number.isFinite(capacity) ? `${filled} of ${capacity} slots` : plural(filled, 'photo'), mark, reset, from: mark ? null : from(row),
-      held: row.kind === 'safety' && market ? 'Safety photos are one set for all Amazon markets. Change them in “All markets”.' : null }
+      held: null }
   }
-  const values = rows.filter(r => r.kind === 'value').map(make)
+  const values = rows.filter(r => r.kind === 'value').map(row => make(row))
   const longest = Math.max(0, ...values.map(v => v.own))
   // The Common photos stand in the columns where buyers get them; many of them need the room more than that.
   const commonStart = !values.length ? 0 : follows ? Math.max(0, Math.min(longest, COLUMNS - Math.max(1, common.items.length))) : 0
@@ -154,6 +155,9 @@ export function boardOf(read: MediaRead, at: PlaceLayout | null, place: PlaceRea
   skus.sort((a, b) => { const x = order(a.productId), y = order(b.productId); for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0 })
   return { at: at?.at ?? { key: null, market: null }, channel, axis: axis.info ? { code: axis.info.code, word: axisWord(axis.info) } : null, common: make(common), values, safety: safety && (channel === null || channel === 'AMAZON') ? make(safety as SetRow) : null, commonStart, swatches, skus }
 }
+
+/** The layer an edit of a row goes to: safety photos are one set for all Amazon markets, whatever market is on the page. */
+export const rowView = (at: PlaceRef, row: Pick<BoardRow, 'kind'>): LayerView => viewOf(row.kind === 'safety' ? { ...at, market: null } : at)
 
 /** The row of ONE SKU: its own photos, or its colour's until somebody changes it here. */
 export function skuRow(read: MediaRead, at: PlaceLayout | null, board: Board, productId: string, place: PlaceRead | null = null): BoardRow | null {

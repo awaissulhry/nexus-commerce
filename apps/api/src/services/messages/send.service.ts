@@ -20,7 +20,8 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { threadChanged } from '../message-events.service.js'
 import { ADAPTERS } from './adapters/index.js'
-import type { OutgoingMessage } from './adapters/types.js'
+import type { OutgoingFile, OutgoingMessage } from './adapters/types.js'
+import { forgetFiles } from './message-files.js'
 import { routeIsLive } from './message-route.js'
 import { loadPanelOrder, type PanelOrder } from './order-panel.js'
 import { MessageRefusal, refuse } from './refusal.js'
@@ -50,18 +51,22 @@ function readRequest(input: Record<string, unknown>): SendRequest {
   const optional = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
   const action = input.action == null ? null : (['RELEASE', 'CANCEL_ORDER', 'CHANGE_SIZE'] as const).find((a) => a === input.action) ?? refuse('BAD_INPUT')
   if (action && !ACTIONS_READY.includes(action)) refuse('NOT_READY', 'Nexus cannot do this with a message yet. Do it on the order, then send the message.')
-  if (Array.isArray(input.fileIds) && input.fileIds.length) refuse('STORAGE_OFF')
-  return { text, textEn: optional(input.textEn), language: optional(input.language)?.slice(0, 8) ?? 'und', seenMessageId: optional(input.seenMessageId), templateId: optional(input.templateId), action, draftId: optional(input.draftId), copied: input.copied === true }
+  // Not said = every file on the draft goes; a list = exactly these, the others are taken off.
+  const fileIds = Array.isArray(input.fileIds) ? [...new Set(input.fileIds.filter((id): id is string => typeof id === 'string'))] : undefined
+  return { ...(fileIds ? { fileIds } : {}), text, textEn: optional(input.textEn), language: optional(input.language)?.slice(0, 8) ?? 'und', seenMessageId: optional(input.seenMessageId), templateId: optional(input.templateId), action, draftId: optional(input.draftId), copied: input.copied === true }
 }
 
 /** What stops this text on this route, as the page's check line says it. */
-export function checkText(input: { text: string; route: MessageRoute; language: string | null; proactive: boolean }): CheckIssue[] {
-  return checkMessage({ text: input.text, route: input.route, language: input.language === 'und' ? null : input.language, proactive: input.proactive })
+export function checkText(input: { text: string; route: MessageRoute; language: string | null; proactive: boolean; files?: number }): CheckIssue[] {
+  return checkMessage({ files: input.files, text: input.text, route: input.route, language: input.language === 'und' ? null : input.language, proactive: input.proactive })
 }
 function mustPass(issues: CheckIssue[]): void {
   const blocks = issues.filter((issue) => issue.level === 'block')
   if (blocks.length) refuse('CHECK', blocks[0].words, { issues })
 }
+
+/** Our files on one message. */
+const filesOf = (db: Tx | typeof prisma, messageId: string | null | undefined) => (messageId ? db.buyerMessageFile.findMany({ where: { messageId, origin: 'US', deletedAt: null }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, mime: true, storageKey: true } }) : Promise.resolve([]))
 
 /** Puts the job on the send queue; without Redis or workers the minute tick carries the row (jobs/messages-tick.job.ts). */
 async function enqueue(messageId: string, sendAfter: Date): Promise<void> {
@@ -93,12 +98,16 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
   const composer = await composerFor(thread!, order, new Date())
   const copied = request.copied || composer.copyOnly
   if (!copied && composer.heldCode && composer.heldCode !== 'SENDING_OFF') refuse(composer.heldCode === 'PURGED' ? 'PURGED' : 'HELD', composer.held ?? undefined, { heldCode: composer.heldCode })
-  mustPass(checkText({ text: request.text, route: composer.route, language: composer.language, proactive: !thread!.lastInAt }))
+  const onDraft = await filesOf(prisma, request.draftId)
+  const going = request.fileIds ?? onDraft.map((file) => file.id)
+  if (going.some((id) => !onDraft.some((file) => file.id === id))) refuse('BAD_INPUT', 'A file is not on this message any more. Add it again.')
+  if (going.length && composer.files.max && composer.files.held) refuse('STORAGE_OFF', composer.files.held)
+  mustPass(checkText({ text: request.text, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files: going.length }))
 
   const queued = await prisma.$transaction(async (tx) => {
     await lock(tx, threadId)
     const again = await tx.buyerMessage.findUnique({ where: { sendKey: ctx.sendKey } as never, select: { id: true, status: true, sendAfter: true } })
-    if (again) return { ...again, isNew: false }
+    if (again) return { ...again, isNew: false, dropped: [] as string[] }
     const newest = await newestIncoming(tx, threadId)
     if (newest && request.seenMessageId !== newest.id) refuse('NEW_MESSAGE', undefined, { newestMessageId: newest.id })
     if (await tx.buyerMessage.findFirst({ where: { threadId, direction: 'OUT', status: { in: ['QUEUED', 'SENDING'] } }, select: { id: true } })) refuse('SENDING_ALREADY')
@@ -114,11 +123,17 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
     // An automatic draft that a person sends stays the rule's message in the log.
     const row = draft ? await tx.buyerMessage.update({ where: { id: draft.id }, data: { ...data, runId: draft.runId ?? data.runId, via: draft.runId ? 'rule' : data.via }, select: { id: true, status: true, sendAfter: true } })
       : await tx.buyerMessage.create({ data, select: { id: true, status: true, sendAfter: true } })
+    // The files stand on the draft that leaves; what the page took off goes away. Read again: another tab may have changed it.
+    const files = draft ? await filesOf(tx, draft.id) : []
+    if (going.some((id) => !files.some((file) => file.id === id))) refuse('BAD_INPUT', 'A file is not on this message any more. Add it again.')
+    const off = files.filter((file) => !going.includes(file.id))
+    if (off.length) await tx.buyerMessageFile.deleteMany({ where: { id: { in: off.map((file) => file.id) } } })
     if (template) await tx.messageTemplate.update({ where: { id: template.id }, data: { usedCount: { increment: 1 }, lastUsedAt: new Date() } })
     await recount(tx, threadId, { unread: 0 })
-    return { ...row, isNew: true }
+    return { ...row, isNew: true, dropped: off.flatMap((file) => file.storageKey ?? []) }
   })
   if (queued.isNew) {
+    await forgetFiles(queued.dropped)
     threadChanged(threadId)
     if (queued.status === 'QUEUED' && queued.sendAfter) await enqueue(queued.id, queued.sendAfter)
   }
@@ -158,11 +173,11 @@ async function handBack(message: Claimed, code: string, words: string): Promise<
   if (message.threadId) threadChanged(message.threadId)
 }
 
-function outgoing(message: { id: string; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null): OutgoingMessage {
+function outgoing(message: { id: string; body: string; subject: string | null; language: string; orderId: string | null; connectionId: string | null }, thread: NonNullable<Awaited<ReturnType<typeof readThreadRow>>>, order: PanelOrder | null, source: { sendingAddress: string | null; address: string | null } | null, inReplyTo: string | null, files: OutgoingFile[]): OutgoingMessage {
   const mail = !['AMAZON', 'EBAY'].includes(thread.channel)
   return {
     ...message, connectionId: message.connectionId ?? thread.connectionId, order: order ? { number: order.channelOrderId, marketplace: order.marketplace } : null, to: mail ? usableEmail(thread.replyTo) ?? usableEmail(order?.customerEmail) : thread.replyTo,
-    externalThreadId: thread.externalThreadId, externalListingId: thread.externalListingId, sendingAddress: source?.sendingAddress ?? null, readingAddress: source?.address ?? null, inReplyTo,
+    externalThreadId: thread.externalThreadId, externalListingId: thread.externalListingId, sendingAddress: source?.sendingAddress ?? null, readingAddress: source?.address ?? null, inReplyTo, files,
   }
 }
 
@@ -170,13 +185,11 @@ function outgoing(message: { id: string; body: string; subject: string | null; l
 async function runAction(message: Claimed, thread: { orderId: string | null }, actor: string | null): Promise<string | null> {
   if (!message.action || message.actionState?.done) return null
   if (message.action !== 'RELEASE' || !thread.orderId) return 'Nexus cannot do this with a message yet.'
-  const { releaseOrders, wakeOrders } = await import('../fulfillment/ship-queue-actions.service.js')
-  const body = { orderIds: [thread.orderId] }
-  const [released, woken] = [await releaseOrders(body, actor ?? 'system'), await wakeOrders(body)]
-  if (released.status !== 200 || woken.status !== 200) return 'The parcel could not be released.'
-  // Nothing to release is fine (the wait ended by itself); a parcel that refused to move is not.
-  const refused = released.body.skipped.find((skip) => skip.reason === 'REFUSED')
-  if (refused) return refused.detail ?? 'The parcel could not be released.'
+  // Ends the wait and frees a parcel a person held. Never one that waits for stock, or whose paid label is not written down
+  // (a second label could be bought). Nothing to release is fine: the wait may have ended by itself.
+  const { releaseForBuyer } = await import('../fulfillment/ship-queue-actions.service.js')
+  const released = await releaseForBuyer(thread.orderId, actor ?? 'system')
+  if (released.ok === false) return released.words
   await prisma.buyerMessage.update({ where: { id: message.id }, data: { actionState: { done: true, at: new Date().toISOString() } } })
   return null
 }
@@ -208,8 +221,9 @@ export async function deliver(messageId: string): Promise<'handled' | 'not-mine'
       message.route === 'AMAZON_MAIL' || message.route === 'EMAIL' ? prisma.buyerMessage.findFirst({ where: { threadId: thread.id, direction: 'IN', externalMessageId: { startsWith: '<' } }, orderBy: { createdAt: 'desc' }, select: { externalMessageId: true } }) : null,
     ])
     const { sentByUserId: _who, ...words } = row
+    const files = (await filesOf(prisma, messageId)).map((file) => ({ name: file.name, mime: file.mime ?? 'application/octet-stream', storageKey: file.storageKey ?? '' }))
     called = true
-    await finishSend(messageId, await adapter.send(outgoing(words, thread, order, source, lastIn?.externalMessageId ?? null)))
+    await finishSend(messageId, await adapter.send(outgoing(words, thread, order, source, lastIn?.externalMessageId ?? null, files)))
   } catch (error) {
     const words = error instanceof Error ? error.message : String(error)
     logger.error('messages: a send broke', { messageId, called, error: words })
@@ -231,7 +245,9 @@ export async function sendAgain(messageId: string, input: { seenMessageId?: stri
   if (!thread || thread.deletedAt) refuse('NOT_FOUND')
   const composer = await composerFor(thread!, await loadPanelOrder(thread!.orderId), new Date())
   if (composer.heldCode && composer.heldCode !== 'SENDING_OFF') refuse(composer.heldCode === 'PURGED' ? 'PURGED' : 'HELD', composer.held ?? undefined, { heldCode: composer.heldCode })
-  mustPass(checkText({ text: message!.body, route: composer.route, language: composer.language, proactive: !thread!.lastInAt }))
+  const files = (await filesOf(prisma, messageId)).length
+  if (files && composer.files.max && composer.files.held) refuse('STORAGE_OFF', composer.files.held)
+  mustPass(checkText({ text: message!.body, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files }))
   const queued = await prisma.$transaction(async (tx) => {
     await lock(tx, threadId)
     const newest = await newestIncoming(tx, threadId)
@@ -290,7 +306,8 @@ export async function saveDraft(threadId: string, input: Record<string, unknown>
     const old = draftId ? await tx.buyerMessage.findFirst({ where: { id: draftId, threadId }, select: { id: true, status: true, updatedAt: true, runId: true } }) : null
     if (draftId && (!old || old.status !== 'DRAFT')) refuse('VERSION', 'This draft was sent or deleted in the meantime.')
     if (old && typeof input.updatedAt === 'string' && new Date(input.updatedAt).getTime() !== old.updatedAt.getTime()) refuse('VERSION')
-    if (!text.trim() && !textEn) {
+    // A box without words but with a file is still a draft.
+    if (!text.trim() && !textEn && !(await filesOf(tx, old?.id)).length) {
       if (old) await dropDraft(tx, old)
       await recount(tx, threadId)
       return { messageId: null, updatedAt: null }
@@ -307,19 +324,23 @@ export async function saveDraft(threadId: string, input: Record<string, unknown>
 }
 
 /** An automatic draft that is thrown away keeps its run in the log ("you stopped it"): the order is never asked again. */
-async function dropDraft(tx: Tx, draft: { id: string; runId: string | null }): Promise<void> {
+async function dropDraft(tx: Tx, draft: { id: string; runId: string | null }): Promise<string[]> {
+  const files = await filesOf(tx, draft.id)
   if (draft.runId) await tx.messageRuleRun.updateMany({ where: { id: draft.runId, state: 'DRAFT' }, data: { state: 'SKIPPED', reason: 'STOPPED', reasonWords: 'You stopped it.' } })
   await tx.buyerMessage.delete({ where: { id: draft.id } })
+  return files.flatMap((file) => file.storageKey ?? [])
 }
 
 export async function deleteDraft(threadId: string, draftId: string | null): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+  const gone = await prisma.$transaction(async (tx) => {
     await lock(tx, threadId)
     const draft = await tx.buyerMessage.findFirst({ where: { threadId, status: 'DRAFT', ...(draftId ? { id: draftId } : {}) }, orderBy: { updatedAt: 'desc' }, select: { id: true, runId: true } })
     if (!draft) refuse('NOT_FOUND', 'There is no draft.')
-    await dropDraft(tx, draft!)
+    const keys = await dropDraft(tx, draft!)
     await recount(tx, threadId)
+    return keys
   })
+  await forgetFiles(gone)
   threadChanged(threadId)
 }
 

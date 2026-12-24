@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { MediaPlan } from '@nexus/shared/media-plan'
 
 import type { LibraryAsset, MediaRead } from './model'
-import { fileNameContext, goesWords, itemFromAnswer, libraryUpdate, needsWord, placementOps, plannedSlots, rowFromFile, settledBatches, uploadOrder, uploadView, type UploadItem, type UploadRow, type UploadStatus } from './uploadModel'
+import { fileNameContext, goesWords, itemFromAnswer, libraryUpdate, named, needsWord, placementOps, plannedSlots, rowFromFile, settledBatches, uploadOrder, uploadView, type UploadItem, type UploadRow, type UploadStatus } from './uploadModel'
 
 const ids = (...list: string[]) => list.map(assetId => ({ assetId }))
 const asset = (id: string, extra: Partial<LibraryAsset> = {}): LibraryAsset => ({ id, productId: 'root', url: `https://cdn.test/${id}.jpg`, alt: null, mediaType: 'IMAGE',
@@ -69,7 +69,7 @@ describe('upload dialog', () => {
 })
 
 describe('the upload window', () => {
-  const item = (name: string, status: UploadStatus, extra: Partial<UploadItem> = {}): UploadItem => ({ ...row(name, status), size: 1, part: 1, notes: [], at: null, batch: null, away: false, byHand: false, ...extra })
+  const item = (name: string, status: UploadStatus, extra: Partial<UploadItem> = {}): UploadItem => ({ ...row(name, status), size: 1, part: 1, notes: [], at: null, batch: null, away: false, byHand: false, byName: named(row(name, status)), ...extra })
   const SHARED_AT = { key: null, market: null }
   it('a name that says nothing asks for a place; it never goes to Common by itself', () => {
     const camera = item('IMG_4471.jpg', { kind: 'new', assetId: 'z' })

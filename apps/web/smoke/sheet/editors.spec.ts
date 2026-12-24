@@ -25,6 +25,7 @@
  * Why this exists: the 2026-09-29 defects (Enter and Tab kept the old value, the chevron did nothing, the first typed key
  * was lost, an open list refused a typed value) all live between the key and the wire, where no test looked.
  */
+import { isDeepStrictEqual } from 'node:util'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixture'
 import { DRIVERS, NETWORK_STUBS, PATHS, editorOf, labelledCodes, pickFor, type EditorId, type Path } from './drivers'
@@ -48,8 +49,9 @@ const PART = (() => {
   return { index: index - 1, total }
 })()
 const inPart = (chunk: number, scope: number) => !PART || (chunk * SCOPES.length + scope) % PART.total === PART.index
-/** Columns the grid builds itself, beside the contract's. */
-const CLIENT_ONLY = [/^progress:/, /^__/, /^productMedia$/, /^slots:/]
+/** Columns the grid builds itself, beside the contract's. Status, Action and Last publish (`publish:*`) tell and choose what a
+ *  publish does with the row: the channel has no such field, and they are written through a door of their own. */
+const CLIENT_ONLY = [/^progress:/, /^__/, /^productMedia$/, /^slots:/, /^publish:(scope|status|action)$/]
 
 const seed = sheetSeed()
 
@@ -283,7 +285,8 @@ for (const [scopeIndex, scopeName] of SCOPES.entries()) {
           const got = after.rows.find((r) => r.id === row)?.values?.[key]?.value
           return { cell: `${row} · ${key}`, key, editor, got: stripped(got), want: stripped(value) }
         })
-        const unstored = stored.filter((s) => JSON.stringify(s.got) !== JSON.stringify(s.want)).map(({ cell, got, want }) => ({ cell, got, want }))
+        // Deep equality: a stored record keeps no order of its keys (PostgreSQL sorts them), and says the same thing in any order.
+        const unstored = stored.filter((s) => !isDeepStrictEqual(s.got, s.want)).map(({ cell, got, want }) => ({ cell, got, want }))
         test.info().annotations.push({ type: 'commits', description: results.join('\n') })
         console.log(results.join('\n'))
         expect(failures, 'commits that failed').toEqual([])

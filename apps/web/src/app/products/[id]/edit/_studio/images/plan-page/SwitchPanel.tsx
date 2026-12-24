@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChannelMediaLayout, MediaAsset, MediaCheck } from '@nexus/shared/media-plan-channels'
 
 import { Banner, MediaStrip } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Spinner } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 
 import { apiGet, apiSend } from '../api'
 import { CHANNEL_LABEL, checkCounts, layoutSummary, type MediaChannel } from './model'
@@ -47,14 +48,9 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
   // Someone else switched it meanwhile: show the page.
   useEffect(() => { if (state.status === 'ready' && state.preview.switched) onSwitched() }, [state, onSwitched])
 
-  if (state.status === 'loading') return <section className={styles.switch} aria-busy="true"><Spinner size={14} /> Building the preview…</section>
-  if (state.status === 'error') return <Banner tone="danger" title="The photo plan preview could not be built" action={<Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}>{state.message}</Banner>
-  const preview = state.preview
-  if (preview.switched) return null
-
-  const start = async () => {
+  const start = useCallback(async (revision: string) => {
     setBusy(true); setError(null)
-    const res = await apiSend<{ layers: number; imported: number; report: string[] }>(`/api/products/${encodeURIComponent(productId)}/media/switch`, 'POST', { revision: preview.revision })
+    const res = await apiSend<{ layers: number; imported: number; report: string[] }>(`/api/products/${encodeURIComponent(productId)}/media/switch`, 'POST', { revision })
     setBusy(false)
     if (!res.ok) {
       setError(res.message)
@@ -63,7 +59,16 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
       return
     }
     onSwitched()
-  }
+  }, [load, onSwitched, productId])
+  // Nothing to read first: the product starts by itself. It writes the photo plan only; no channel hears of it.
+  const canEdit = usePermission('products.images.edit'), started = useRef(false)
+  const calm = state.status === 'ready' && !state.preview.switched && !state.preview.report.length ? state.preview.revision : null
+  useEffect(() => { if (calm && canEdit && !started.current) { started.current = true; void start(calm) } }, [calm, canEdit, start])
+
+  if (state.status === 'loading' || (calm && busy)) return <section className={styles.switch} aria-busy="true"><span className={styles.muted}><Spinner size={14} /> Getting the photos of this product ready…</span></section>
+  if (state.status === 'error') return <Banner tone="danger" title="The photo plan preview could not be built" action={<Button size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}>{state.message}</Banner>
+  const preview = state.preview
+  if (preview.switched) return null
 
   const url = (id: string) => preview.assets[id]?.url ?? null
   const columns: Array<Column<PreviewDestination>> = [
@@ -80,9 +85,8 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
   ]
 
   return <section className={styles.switch} aria-label="Start using the photo plan">
-    <Banner tone="info" title="This product does not use the photo plan yet">
-      With the photo plan you place each photo once and every channel, market and listing follows it. Below is what each
-      destination would get. Starting changes no listing: nothing is sent to any channel, and publishing stays a separate step.
+    <Banner tone="info" title="This product moves to the new photo page">
+      You place each photo once and every place follows it. Below is what each place will get. Nothing is sent to any channel.
     </Banner>
     <p>Shared photos would come from: <strong>{preview.sharedSource}</strong>. Layers written: {preview.layers.map(l => `${l.label} (${l.source})`).join(', ')}.
       {preview.imports > 0 && ` ${preview.imports} photo${preview.imports > 1 ? 's' : ''} from older listings will be added to the library (the same file is reused, never copied twice).`}</p>
@@ -91,7 +95,7 @@ export function SwitchPanel({ productId, onSwitched }: { productId: string; onSw
       emptyState={<span className={styles.muted}>This product has no listings yet. The plan starts from the library order.</span>} />
     {error && <Banner tone="danger" title="Not started">{error}</Banner>}
     <div className={styles.switchActions}>
-      <Button variant="primary" disabled={busy} onClick={() => void start()}>{busy ? 'Starting…' : 'Start using the photo plan'}</Button>
+      <Button variant="primary" disabled={busy} onClick={() => void start(preview.revision)}>{busy ? 'Starting…' : 'Start'}</Button>
       <Button variant="ghost" onClick={() => void load()} disabled={busy}>Refresh the preview</Button>
     </div>
   </section>

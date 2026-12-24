@@ -20,25 +20,38 @@ vi.mock('../../lib/queue.js', () => ({
   addJobSafely: vi.fn(async (_queue: unknown, _name: string, data: Record<string, unknown>, options: Record<string, unknown>) => { jobs.added.push({ data, options }); return { enqueued: true } }),
 }))
 vi.mock('../message-events.service.js', () => ({ publishMessageEvent: vi.fn(), threadChanged: vi.fn() }))
+const store = vi.hoisted(() => ({ files: new Map<string, Buffer>(), down: false, problem: null as string | null }))
+vi.mock('./file-store.js', () => {
+  const up = () => { if (store.down) throw new Error('the store is down') }
+  return {
+    fileStoreProblem: () => store.problem,
+    putFile: async (key: string, bytes: Buffer) => { up(); store.files.set(key, bytes) },
+    getFile: async (key: string) => { up(); return store.files.get(key) ?? null },
+    removeFiles: async (keys: string[]) => { if (keys.length) up(); for (const key of keys) store.files.delete(key) },
+    fileLink: async (key: string) => { up(); return `https://store.example.test/${key.split('/').pop()}?ends=7d` },
+  }
+})
 const wire = vi.hoisted(() => ({
   mails: [] as Record<string, unknown>[], mailAnswer: null as null | (() => unknown),
-  ebay: [] as { url: string; kind?: string; operation?: string; body: Record<string, unknown> }[], ebayAnswer: null as null | (() => Response),
+  sent: 0, ebay: [] as { url: string; kind?: string; operation?: string; body: Record<string, unknown> }[], ebayAnswer: null as null | (() => Response),
   amazon: [] as { method?: string; path: string; body?: unknown }[],
 }))
 vi.mock('../email/transport.js', () => ({
   sendEmail: vi.fn(async (mail: Record<string, unknown>) => { wire.mails.push(mail); return wire.mailAnswer ? wire.mailAnswer() : { ok: true, provider: 'resend', dryRun: false, messageId: `mail-${wire.mails.length}` } }),
   defaultFrom: () => 'Test shop <ship@example.test>', __test: { isReal: () => true },
 }))
-vi.mock('../gateway/ebay.js', async (original) => ({ ...(await original<object>()), ebayGatewayFetch: vi.fn(async (input: { url: string; body: string; kind?: string; operation?: string }) => { wire.ebay.push({ url: input.url, kind: input.kind, operation: input.operation, body: JSON.parse(input.body) }); return wire.ebayAnswer ? wire.ebayAnswer() : new Response(JSON.stringify({ messageId: `ebay-${wire.ebay.length}` }), { status: 201 }) }) }))
+vi.mock('../gateway/ebay.js', async (original) => ({ ...(await original<object>()), ebayGatewayFetch: vi.fn(async (input: { url: string; body: string; kind?: string; operation?: string }) => { wire.ebay.push({ url: input.url, kind: input.kind, operation: input.operation, body: JSON.parse(input.body) }); return wire.ebayAnswer ? wire.ebayAnswer() : new Response(JSON.stringify({ messageId: `ebay-${++wire.sent}` }), { status: 201 }) }) }))
 vi.mock('../gateway/amazon-sdk.js', async (original) => ({ ...(await original<object>()), amazonSellerFetch: vi.fn(async (input: { method?: string; path: string; body?: unknown }) => { wire.amazon.push(input); return (input.method ?? 'GET') === 'GET' ? new Response(JSON.stringify({ _links: { actions: [{ name: 'confirmOrderDetails' }] } })) : new Response('', { status: 201, headers: { 'x-amzn-requestid': 'req-1' } }) }) }))
 vi.mock('../connection-resolver.service.js', async (original) => ({ ...(await original<object>()), tryResolveConnection: vi.fn(async () => ({ id: 'conn-amazon' })) }))
 vi.mock('../business-identity.service.js', async (original) => ({ ...(await original<object>()), resolveBusinessIdentity: vi.fn(async () => ({ ok: true, identity: { brandName: 'Test shop', emailFrom: 'Test shop <hello@example.test>', supportEmail: 'help@example.test' } })) }))
 
 import { GatewayNoAnswer } from '../gateway/gateway.js'
-import { deliver, messagesTick, queueSend, resolveMessage, sendAgain, undoSend } from './send.service.js'
+import sharp from 'sharp'
+import { attachFile, detachFile, fileKind, fileName, openFile } from './message-files.js'
+import { deleteDraft, deliver, messagesTick, queueSend, saveDraft, resolveMessage, sendAgain, undoSend } from './send.service.js'
 import { threadDetail } from './thread-read.js'
 import { threadKeys } from './thread-rules.js'
-import { ensureThreadForOrder, upsertIncoming, type IncomingMessage } from './thread-store.js'
+import { ensureThreadForOrder, purgeThread, upsertIncoming, type IncomingMessage } from './thread-store.js'
 
 const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
 const db = () => database.client
@@ -86,7 +99,11 @@ beforeAll(async () => {
     ids.heldOrder = await order({ channel: 'SHOPIFY', channelOrderId: '1002', customerName: 'Testa Persona', customerEmail: 'testa2@example.test', fulfillmentMethod: null, shipSnoozedUntil: new Date(Date.now() + 3_600_000), shipSnoozeKind: 'HOLD' })
   })
 }, 180_000)
-beforeEach(() => { vi.unstubAllEnvs(); wire.mails.length = 0; wire.ebay.length = 0; wire.amazon.length = 0; jobs.added.length = 0; wire.mailAnswer = null; wire.ebayAnswer = null })
+beforeEach(async () => {
+  // What an earlier test left in its 10 seconds must not leave now (a slow machine).
+  await inside(() => db().buyerMessage.updateMany({ where: { status: 'QUEUED' }, data: { status: 'DRAFT', sendAfter: null } }))
+  vi.unstubAllEnvs(); wire.mails.length = 0; wire.ebay.length = 0; wire.amazon.length = 0; jobs.added.length = 0; wire.mailAnswer = null; wire.ebayAnswer = null; store.files.clear(); store.down = false; store.problem = null
+})
 afterAll(async () => { vi.unstubAllEnvs(); await database?.close() }, 30_000)
 
 describe('the locks: each of them alone keeps every message here', () => {
@@ -235,6 +252,97 @@ describe('what each way out hands to the channel', () => {
   })
 })
 
+describe('files we send', () => {
+  const PDF = Buffer.from('%PDF-1.4 test')
+  const photo = () => sharp({ create: { width: 8, height: 4, channels: 3, background: 'red' } }).withExif({ IFD3: { GPSLatitude: '45/1 0/1 0/1' }, IFD0: { Model: 'Secret Phone' } }).jpeg().toBuffer()
+  const attach = (threadId: string, bytes: Buffer, name: string, draftId?: string) => inside(() => attachFile(threadId, { bytes, name }, { draftId, actor: ACTOR }))
+  const shopChat = async (to: string) => (await incoming({ channel: 'SHOPIFY', route: 'EMAIL', threadKey: threadKeys.mail(ids.shopSource, to), sourceId: ids.shopSource, replyTo: to, body: 'Buongiorno, avete una foto?' })).threadId
+  const draft = async (threadId: string) => (await inside(() => threadDetail(threadId, { viewer: ACTOR })))!.composer.draft
+
+  it('what a file is comes from its bytes; the name gets the right ending', () => {
+    const kind = (bytes: string | Buffer, name: string) => fileKind(Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes, 'latin1'), name)?.mime ?? null
+    expect([kind('%PDF-1.7', 'a.exe'), kind('\x89PNG\r\n\x1a\n..', 'a'), kind('Ciao, è pronto', 'nota.txt') === null, kind(Buffer.from('Ciao, è pronto'), 'nota.txt')]).toEqual(['application/pdf', 'image/png', true, 'text/plain'])
+    for (const [bytes, name] of [['MZ\x90\0', 'photo.jpg'], ['<svg onload=x>', 'a.svg'], ['<html>', 'a.html'], ['PK\x03\x04 xl/workbook.xml', 'a.docx'], ['PK\x03\x04 word/document.xml word/vbaProject.bin', 'a.docx'], ['a\0b', 'a.txt'], ['', 'a.txt']]) expect(kind(bytes, name), name).toBeNull()
+    expect(kind('PK\x03\x04 word/document.xml', 'a.DOCX')).toMatch(/wordprocessingml/)
+    const jpg = { mime: 'image/jpeg', ext: 'jpg', picture: true }
+    expect([fileName('C:\\Users\\x\\foto<1>.exe', jpg), fileName('../..', jpg), fileName('', jpg)]).toEqual(['foto_1_.jpg', 'file.jpg', 'file.jpg'])
+  })
+
+  it('hangs on the draft, survives a reload and an empty box; a photo loses its place and camera; the same file twice is one', async () => {
+    const chat = await shopChat('files1@example.test')
+    const one = await attach(chat, await photo(), 'IMG_1.JPG')
+    expect(await draft(chat)).toMatchObject({ messageId: one.draftId, text: '', files: [{ id: one.file.id, name: 'IMG_1.jpg', mime: 'image/jpeg', from: 'US' }] })
+    expect((await attach(chat, await photo(), 'again.jpg', one.draftId)).file.id).toBe(one.file.id)
+    expect(store.files.size).toBe(1)
+    const stored = await sharp([...store.files.values()][0]).metadata()
+    expect([stored.format, stored.width, stored.exif]).toEqual(['jpeg', 8, undefined])
+    await inside(() => saveDraft(chat, { text: '', draftId: one.draftId }, ACTOR))
+    expect((await draft(chat))?.files).toHaveLength(1)
+    expect((await inside(() => openFile(one.file.id))).headers).toMatchObject({ 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff' })
+    expect(await inside(() => detachFile(one.file.id))).toEqual({ draftId: null })
+    expect([await draft(chat), store.files.size]).toEqual([null, 0])
+  })
+
+  it('refuses at the door: a wrong kind, a broken picture, too many, too big, a channel that takes none', async () => {
+    const chat = await shopChat('files2@example.test')
+    const code = async (work: Promise<unknown>) => work.then(() => 'taken', (error: { code: string }) => error.code)
+    expect(await code(attach(chat, Buffer.from('MZ'), 'a.jpg'))).toBe('FILE_KIND')
+    expect(await code(attach(chat, Buffer.from('\xff\xd8\xff no picture', 'latin1'), 'a.jpg'))).toBe('FILE_KIND')
+    expect(await code(attach(chat, Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]), 'a.pdf'))).toBe('TOO_BIG')
+    for (let i = 0; i < 5; i++) await attach(chat, Buffer.from(`%PDF-1.4 ${i}`), `${i}.pdf`)
+    expect(await code(attach(chat, PDF, 'six.pdf'))).toBe('CHECK')
+    const amazon = (await incoming({ channel: 'AMAZON', route: 'AMAZON_MAIL', threadKey: 'mail:files:amazon', sourceId: ids.amazonSource, replyTo: 'f@marketplace.example.test' })).threadId
+    expect(await code(attach(amazon, PDF, 'a.pdf'))).toBe('HELD')
+    store.problem = 'File storage is not set up on this server.'
+    expect(await code(attach(await shopChat('files3@example.test'), PDF, 'a.pdf'))).toBe('STORAGE_OFF')
+    expect(store.files.size).toBe(5)
+  })
+
+  it('a mail takes exactly the files the page names; what was taken off is gone from the store too', async () => {
+    open('EMAIL')
+    const chat = await shopChat('files4@example.test')
+    const keep = await attach(chat, PDF, 'taglie.pdf')
+    await attach(chat, Buffer.from('%PDF-1.4 other'), 'altro.pdf', keep.draftId)
+    const sent = await sendNow(chat, { text: 'Ecco la tabella.', language: 'it', draftId: keep.draftId, fileIds: [keep.file.id] })
+    expect(sent.status).toBe('SENT')
+    expect(wire.mails[0].attachments).toEqual([{ filename: 'taglie.pdf', content: PDF, contentType: 'application/pdf' }])
+    expect(store.files.size).toBe(1)
+    await expect(inside(() => detachFile(keep.file.id))).rejects.toMatchObject({ code: 'TOO_LATE' })
+    // The person is erased: our file for them goes too; while the store is down nothing is half erased.
+    store.down = true
+    await expect(inside(() => purgeThread(chat))).rejects.toThrow()
+    expect((await thread(chat)).purgedAt).toBeNull()
+    store.down = false
+    await inside(() => purgeThread(chat))
+    expect([store.files.size, (await thread(chat)).purgedAt]).toEqual([0, expect.any(Date)])
+  })
+
+  it('eBay gets a link that ends; a store that does not answer means: nothing left', async () => {
+    open('EBAY')
+    const chat = await ebayChat()
+    const { draftId } = await attach(chat, PDF, 'taglie.pdf')
+    // No list = all files of the draft.
+    expect(await sendNow(chat, { draftId })).toMatchObject({ status: 'SENT', errorCode: null })
+    expect(wire.ebay[0].body.messageMedia).toEqual([{ mediaName: 'taglie.pdf', mediaType: 'PDF', mediaUrl: expect.stringMatching(/^https:\/\/store\.example\.test\/.+\.pdf\?ends=7d$/) }])
+    const second = await ebayChat()
+    const other = await attach(second, PDF, 'taglie.pdf')
+    const { messageId } = await queue(second, { draftId: other.draftId })
+    await due(messageId)
+    store.down = true
+    await inside(() => deliver(messageId))
+    expect(await row(messageId)).toMatchObject({ status: 'FAILED', errorCode: 'FILE_GONE' })
+    expect(wire.ebay).toHaveLength(1)
+  })
+
+  it('a draft that is thrown away takes its files with it; a file of another chat never goes along', async () => {
+    const [one, two] = [await shopChat('files5@example.test'), await shopChat('files6@example.test')]
+    const mine = await attach(one, PDF, 'a.pdf')
+    await expect(queue(two, { text: 'Ecco.', language: 'it', fileIds: [mine.file.id] })).rejects.toMatchObject({ code: 'BAD_INPUT' })
+    await inside(() => deleteDraft(one, mine.draftId))
+    expect(store.files.size).toBe(0)
+  })
+})
+
 describe('how it can end', () => {
   it('the channel says no: "Not sent" with its words, the chat on top; "Send again" sends the same row once more', async () => {
     open('EBAY')
@@ -278,6 +386,20 @@ describe('how it can end', () => {
     const { threadKey, externalThreadId } = await thread(chat)
     await incoming({ threadKey, externalThreadId, from: 'US', externalMessageId: 'ebay-own-1', body: lost.body.replace('. ', '.  '), at: new Date() })
     expect(await row(lost.id)).toMatchObject({ status: 'SENT', externalMessageId: 'ebay-own-1' })
+    expect(await inside(() => db().buyerMessage.count({ where: { threadId: chat, direction: 'OUT' } }))).toBe(1)
+  })
+
+  it('the read brings our own message back a moment before the send is written down: one row, and it is "Sent"', async () => {
+    open('EBAY')
+    const chat = await ebayChat()
+    const { threadKey, externalThreadId } = await thread(chat)
+    const { messageId } = await queue(chat)
+    // The same words stand in no sending row (eBay changed them), so the read cannot settle ours: it makes a row of its own.
+    await incoming({ threadKey, externalThreadId, from: 'US', externalMessageId: 'ebay-early', body: 'Hallo &amp; bis bald' })
+    wire.ebayAnswer = () => new Response(JSON.stringify({ messageId: 'ebay-early' }), { status: 201 })
+    await due(messageId)
+    await inside(() => deliver(messageId))
+    expect(await row(messageId)).toMatchObject({ status: 'SENT', externalMessageId: 'ebay-early' })
     expect(await inside(() => db().buyerMessage.count({ where: { threadId: chat, direction: 'OUT' } }))).toBe(1)
   })
 

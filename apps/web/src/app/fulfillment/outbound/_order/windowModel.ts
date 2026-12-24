@@ -46,6 +46,8 @@ export interface WindowOrder extends OutboundOrder {
   steps?: OrderSteps
   hold?: { shipmentId: string; reason: string | null; heldAt: string | null } | null
   snooze?: { until: string; byName: string | null } | null
+  /** The parcel stands still: the buyer was asked, or somebody holds it. Ends by itself at `until`. */
+  wait?: { until: string; reason: string; byName: string | null } | null
   uploads?: UploadView[]
   customsReady?: boolean | null
   blockers?: OrderBlocker[]
@@ -61,6 +63,7 @@ export type HeroAction =
   | { kind: 'create_anyway' }
   | { kind: 'ship_what_we_have' }
   | { kind: 'release' }
+  | { kind: 'end_wait' }
   | { kind: 'wake' }
   | { kind: 'buy'; shipmentId: string; n: number; of: number }
   | { kind: 'tracking'; shipmentId: string }
@@ -137,6 +140,15 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
 
   if (o.cancelledAt || o.status === 'CANCELLED') {
     return { tone: 'neutral', icon: 'ok', title: 'Cancelled', desc: 'The order is cancelled: nothing to ship.', action: null, label: null }
+  }
+
+  if (first?.kind === 'waits') {
+    const until = o.wait?.until ? whenInSentence(o.wait.until, { now }) : null
+    return {
+      tone: 'warning', icon: 'pause', title: `The parcel waits${until ? ` until ${until}` : ''}`,
+      desc: `${(o.wait?.reason ?? first.words).replace(/[.!?]+$/, '')}. No label and no "shipped" before that. Then it ships as ordered, by itself${urgent ? ` (${lower(urgent)})` : ''}.`,
+      action: { kind: 'end_wait' }, label: 'Release',
+    }
   }
 
   if (first?.kind === 'void_unconfirmed') {

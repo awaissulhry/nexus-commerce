@@ -15,10 +15,10 @@ import { Lightbox } from '@/design-system/patterns'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { paths, send } from '../_lib/api'
+import { moreWords, paths, send } from '../_lib/api'
 import { calledAs, calledFirst, chatNotice, leaving } from '../_lib/chatModel'
 import { copyWords } from '../_lib/clipboard'
-import { answerThere, checkLine, goesTo, isEmpty, placePaste, putAt, refusedWords, secondsLeft, sendButton, templateBox, templatesFor, type Box } from '../_lib/composerModel'
+import { answerThere, checkLine, dropOldEnglish, goesTo, isEmpty, placePaste, putAt, refusedWords, secondsLeft, sendButton, templateBox, templatesFor, type Box } from '../_lib/composerModel'
 import { messagesHref } from '../_lib/messagesRoutes'
 import { headClock } from '../_lib/listModel'
 import { READY } from '../_lib/ready'
@@ -64,6 +64,8 @@ export interface ConversationProps {
   onSnooze: (until: string | null) => void
   onSent: () => void
   onTyping: () => void
+  /** A deleted chat comes back; null = this person may not. */
+  onRestore: (() => void) | null
   ref?: Ref<ConversationHandle>
 }
 
@@ -77,7 +79,7 @@ function leavingMessage(detail: ThreadDetail, sent: Sent, text: Box): MessageVie
 }
 
 export function Conversation(props: ConversationProps) {
-  const { id, waiting, known, open, box, templates, now, redBeforeHours, me, canSend, narrow, orderOpen, address, presence, onBack, onShowOrder, onDone, onAssign, onSnooze, onSent, onTyping, ref } = props
+  const { id, waiting, known, open, box, templates, now, redBeforeHours, me, canSend, narrow, orderOpen, address, presence, onBack, onShowOrder, onDone, onAssign, onSnooze, onSent, onTyping, onRestore, ref } = props
   const { detail } = open
   const { toast } = useToast()
   const router = useRouter()
@@ -93,7 +95,6 @@ export function Conversation(props: ConversationProps) {
   const composer = detail?.composer ?? null
   const messages = useMemo(() => detail?.messages ?? [], [detail])
   const buyer = thread?.buyer ?? known?.buyer ?? 'the buyer'
-  const who = calledAs(buyer)
 
   useEffect(() => { setTicked([]); setPanel(null); setSnoozeOpen(false); setPhoto(null); setStep(null) }, [id])
 
@@ -164,7 +165,9 @@ export function Conversation(props: ConversationProps) {
   const line = composer ? checkLine(words, composer, proactive, READY.draftAi === null) : null
   const button = composer && line ? sendButton(composer, line, pickedStep, canSend) : null
   const held = canSend ? null : NO_RIGHT
-  const setBox = (next: Box, more?: Parameters<ChatBox['set']>[1]) => { box.set(next, more); onTyping() }
+  /** What a saved answer or the AI put in, per chat: the English beside it belongs to these words. */
+  const filledIn = useRef(new Map<string, Box>())
+  const setBox = (next: Box, more?: Parameters<ChatBox['set']>[1]) => { if (more && id) filledIn.current.set(id, next); box.set(next, more); onTyping() }
 
   const openChannel = () => { if (composer?.open) window.open(composer.open.url, '_blank', 'noopener,noreferrer') }
   const after = useCallback(async (answer: Awaited<ReturnType<ChatBox['submit']>>, text: Box) => {
@@ -181,7 +184,8 @@ export function Conversation(props: ConversationProps) {
   }, [id, open, toast, buyer, refresh, onSent])
 
   const sendNow = () => {
-    if (!composer || !button || button.held || box.busy || out || flying || isEmpty(words)) return
+    if (!composer || !button || box.busy) return
+    if (button.held || out || flying) { toast(button.held ?? 'A message is on its way. One moment.', 'info'); return }
     const text = words
     if (button.copies) { void copyAndOpen(text); return }
     void box.submit({ action: pickedStep?.action ?? null }, composer.seenMessageId).then((answer) => after(answer, text))
@@ -322,7 +326,7 @@ export function Conversation(props: ConversationProps) {
       >
         {copyPanel}
       </ThreadHead>
-      {open.error && detail && <div className={s.stale} role="alert"><TriangleAlert size={14} aria-hidden /><span>This chat could not be read again. {open.error.words}</span><Button size="xs" onClick={() => void refresh()}><RotateCw size={12} aria-hidden />Try again</Button></div>}
+      {open.error && detail && <div className={s.stale} role="alert"><TriangleAlert size={14} aria-hidden /><span>This chat could not be read again.{moreWords(open.error.words)}</span><Button size="xs" onClick={() => void refresh()}><RotateCw size={12} aria-hidden />Try again</Button></div>}
       {sizeCard && !narrow && <div className={s.pin}>{sizeCard}</div>}
       <div className={s.streamWrap}>
         <div className={s.stream} ref={stream} onScroll={onScroll} tabIndex={0} role="region" aria-label={`Messages with ${buyer}`}>
@@ -332,7 +336,7 @@ export function Conversation(props: ConversationProps) {
             {detail && (
               <>
                 {messages.length === 0
-                  ? <EmptyState icon={<MessageSquare size={22} />} title="Nobody wrote yet" description={composer?.held && composer.heldCode !== 'SENDING_OFF' ? composer.held : 'Write the first message below.'} />
+                  ? <EmptyState icon={<MessageSquare size={22} />} title="Nobody wrote yet" description={composer?.draft ? 'The draft below would be the first message.' : composer?.held && composer.heldCode !== 'SENDING_OFF' ? composer.held : 'Write the first message below.'} />
                   : (
                     <ChatThread
                       label={`Messages with ${buyer}`} messages={messages} now={now} ticked={ticked} onTick={(one) => setTicked((old) => (old.includes(one) ? old.filter((x) => x !== one) : [...old, one]))} onCopy={copyOne}
@@ -344,12 +348,16 @@ export function Conversation(props: ConversationProps) {
                           onOutside={() => void copyAndOpen({ text: message.body, textEn: message.bodyEn ?? '' }, true)}
                           onEdit={() => { setBox({ text: message.body, textEn: message.bodyEn ?? '' }, { prepared: 'The text that did not go out', templateId: null }); composerRef.current?.focus('local') }}
                           onCopyAddress={(mail) => void copyWords(mail).then((copied) => toast(copied ? `Copied: ${mail}` : mail, copied ? 'success' : 'warning'))}
-                          onAnswer={(went) => void act(() => send('POST', paths.message(message.id, 'resolve'), { went }), went ? 'Good. The chat waits for the buyer.' : message.isDraft ? 'The text is in the box again.' : 'The chat stays with you. You can send it again.')}
+                          onAnswer={(went) => void act(async () => {
+                            const answer = await send('POST', paths.message(message.id, 'resolve'), { went })
+                            if (!answer.error && !went && message.isDraft && isEmpty(words)) box.restore(id, { text: message.body, textEn: message.bodyEn ?? '' }, message.id)
+                            return answer
+                          }, went ? 'Good. The chat waits for the buyer.' : message.isDraft ? 'The text is in the box again.' : 'The chat stays with you. You can send it again.')}
                         />
                       ) : null)}
                     />
                   )}
-                {notice && <Banner tone={notice.tone} title={notice.title} action={notice.action === 'wake' ? <Button size="sm" heldReason={held} onClick={() => onSnooze(null)}>Bring it back now</Button> : undefined}>{notice.words}</Banner>}
+                {notice && <Banner tone={notice.tone} title={notice.title} action={notice.action === 'wake' ? <Button size="sm" heldReason={held} onClick={() => onSnooze(null)}>Bring it back now</Button> : notice.action === 'restore' && onRestore ? <Button size="sm" onClick={onRestore}>Bring back</Button> : undefined}>{notice.words}</Banner>}
                 {narrow && sizeCard}
                 {fitting.length > 0 && isEmpty(words) && thread?.state === 'TO_ANSWER' && !silent && !card && canSend && !out && (
                   <div className={s.quick}><span>Fits this message:</span>{fitting.map((template) => <Button key={template.id} size="sm" variant="tonal" onClick={() => fillWith(template)}>{template.name}</Button>)}</div>
@@ -364,7 +372,7 @@ export function Conversation(props: ConversationProps) {
       {detail && composer && line && button && !silent && (
         <ChatComposer
           ref={composerRef} label={`Answer to ${buyer}`} gets={`${calledFirst(buyer)} gets`} language={composer.languageName === 'Not known' ? 'their language' : composer.languageName} languageCode={composer.language} english={composer.english}
-          box={words} onBox={(next) => setBox(next)} readOnly={!canSend} onSend={sendNow}
+          box={words} onBox={(next, side) => setBox(side === 'local' ? dropOldEnglish(next, filledIn.current.get(id) ?? null) : next)} readOnly={!canSend} onSend={sendNow}
           placeholder={{ en: READY.translate ? `Your words in English, for you and your team. ${READY.translate}` : 'Write in English. Nexus puts it in the buyer’s language.', local: composer.english ? 'Write your answer, or type / for a saved one.' : `Write or paste the ${composer.languageName} answer here. Type / for a saved one.` }}
           prepared={state?.saveProblem ?? state?.prepared ?? (state?.draftId && !isEmpty(words) ? 'Draft kept' : null)} check={state?.problem ? { ...line, tone: 'bad', words: state.problem, short: state.problem } : line} presence={presence ? 'Somebody else writes an answer now' : null}
           suggest={(q) => templatesFor(templates, thread!.topic, thread!.channel, q).map((template) => ({ id: template.id, name: template.name, hint: `${template.shortcut ? `/${template.shortcut} · ` : ''}${template.texts[composer.language as keyof TemplateView['texts']]?.text ?? template.texts.en?.text ?? 'No text yet'}` }))}
@@ -388,7 +396,7 @@ export function Conversation(props: ConversationProps) {
             </>
           )}
           reason={button.reason}
-          reasonActions={(
+          reasonActions={narrow && !words.text.trim() ? undefined : (
             <>
               <Button size="sm" heldReason={words.text.trim() ? null : 'There is no text to copy yet.'} onClick={() => void copyWords(words.text).then((copied) => toast(copied ? 'Copied.' : 'Your browser did not let Nexus copy. Pick the text and press Ctrl C.', copied ? 'success' : 'warning'))}>Copy</Button>
               {composer.open && (words.text.trim() && canSend

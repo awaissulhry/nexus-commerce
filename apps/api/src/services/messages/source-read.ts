@@ -17,7 +17,7 @@ import { routeIsLive } from './message-route.js'
 import { bandHealth, isMailSource, sourceView, type SourceFacts } from './source-health.js'
 import { ebayReadOn } from './sources/ebay-read.js'
 import { INBOUND_MAIL_SWITCH, MAIL_EVENT } from './sources/mail/mail-event.js'
-import { accountName, missingMailSources, newSourceId } from './sources/source-store.js'
+import { accountName, mailDomain, missingMailSources, newSourceId } from './sources/source-store.js'
 
 const DAY = 86_400_000
 const SEND_ROUTE = { AMAZON_MAIL: 'AMAZON_MAIL', EBAY_API: 'EBAY', SHOP_MAIL: 'EMAIL', ETSY_MAIL: 'ETSY', META_API: 'INSTAGRAM' } as const satisfies Record<SourceKind, string>
@@ -52,7 +52,7 @@ async function pushedAccounts(now: Date): Promise<Set<string>> {
 export async function senderOfTheBusiness(): Promise<string | null> {
   try {
     const found = await resolveBusinessIdentity()
-    return found.ok ? bare(found.identity.emailFrom ?? defaultFrom()) : null
+    return found.ok === false ? null : bare(found.identity.emailFrom ?? defaultFrom())
   } catch (error) {
     logger.warn('messages: the shop address could not be read', { kind: error instanceof Error ? error.name : 'unknown' })
     return null
@@ -83,7 +83,7 @@ export async function readSourceFacts(now = new Date()): Promise<SourceFacts[]> 
   const empty = (kind: SourceKind, account: ConnectionRow, markets: string[], label: string): SourceFacts => ({
     ...common(kind), id: newSourceId(kind, account.id, markets), kind, label, isOn: true, lastInAt: null, lastReadAt: null, lastReadError: null, lastFailureAt: null, lastFailureWords: null, silentAfterHours: 48,
     connectionId: account.id, markets, address: null, sendingAddress: null, testAskedAt: null, testOkAt: null, stepsDone: {}, connectionStatus: account.authStatus, signInName: account.ebaySignInName ?? null,
-    ...(kind === 'EBAY_API' ? { hasRight: account.grantedScopes.includes(EBAY_MESSAGE_SCOPE) } : { notSetUp: true }),
+    ...(kind === 'EBAY_API' ? { hasRight: account.grantedScopes.includes(EBAY_MESSAGE_SCOPE) } : { notSetUp: true, mailReady: mailDomain() !== null }),
   })
   const read = new Set(rows.filter((row) => row.kind === 'EBAY_API').map((row) => row.connectionId))
   return [

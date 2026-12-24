@@ -12,6 +12,7 @@
 
 import prisma from '../../db.js'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
+import { waitRefusal } from './order-wait.js'
 import { recordRoutingDecision, resolveWarehouseForOrder, type RouteOrderResult } from '../order-routing.service.js'
 import { trackingCarrierFrom } from './tracking-carrier.js'
 import { shipToCountryOf, shipToOf } from '../orders/ship-to.js'
@@ -48,7 +49,7 @@ import { publishEvent } from '../../lib/events/publish.js'
 // Every shipment row is born in createOrderShipmentInTx: the Outbound single create, bulk create (page, Orders page,
 // Claude), Amazon Buy Shipping and the split. Under a per-order advisory lock it refuses a second ROOT shipment (a
 // shipment that is not a split child, not CANCELLED, not deleted), an order that is closed (cancelled, shipped,
-// delivered, refunded, returned) and an order Amazon ships (07 O1). The partial unique index
+// delivered, refunded, returned), an order whose parcel waits (order-wait.ts) and an order Amazon ships (07 O1). The partial unique index
 // "Shipment_one_root_per_order" (migration 20261209k_shipment_one_root) holds the same rule in the database.
 
 /** Order statuses that never get a new shipment. */
@@ -57,10 +58,10 @@ export const CLOSED_ORDER_STATUSES = ['CANCELLED', 'SHIPPED', 'DELIVERED', 'REFU
 /** Which path created a shipment (the `source` of `shipment.created`). */
 export type ShipmentCreateSource = 'outbound' | 'bulk' | 'buy-shipping' | 'split' | 'ship' | 'part-ship'
 
-export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'SHIPMENT_EXISTS'
+export type ShipmentCreateRefusalCode = 'ORDER_NOT_FOUND' | 'AMAZON_FULFILLED' | 'ORDER_CLOSED' | 'ORDER_WAITS' | 'SHIPMENT_EXISTS'
 export interface ShipmentCreateRefusal {
   status: number
-  body: { error: string; code: ShipmentCreateRefusalCode; orderStatus?: string; shipmentId?: string }
+  body: { error: string; code: ShipmentCreateRefusalCode; orderStatus?: string; shipmentId?: string; until?: string }
 }
 
 export type ShipmentWarehouseSource = 'EXPLICIT_OVERRIDE' | 'HOLD_WAREHOUSE' | 'SHARED_STOCK' | 'RULE_MATCH' | 'DEFAULT' | string
@@ -156,6 +157,9 @@ export async function createOrderShipmentInTx(tx: Db, args: {
     if ((CLOSED_ORDER_STATUSES as readonly string[]).includes(order.status)) {
       return { ok: false, refusal: { status: 409, body: { error: `This order is ${order.status}: it gets no new shipment.`, code: 'ORDER_CLOSED', orderStatus: order.status } } }
     }
+    // The buyer was asked, or somebody holds it: no parcel until the wait ends (by itself, by the time).
+    const waits = waitRefusal(order)
+    if (waits) return { ok: false, refusal: waits }
     const root = await tx.shipment.findFirst({
       where: { orderId: order.id, splitFromShipmentId: null, status: { not: 'CANCELLED' }, deletedAt: null },
       select: { id: true },
@@ -277,6 +281,9 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     // 07 O1 — no carrier label for an order Amazon ships (FBA, MCF; fail closed), before any carrier call.
     const amazonShips = await amazonFulfilledRefusal(prisma, order)
     if (amazonShips) return reply.code(400).send(amazonShips)
+    // The parcel waits: no label on any carrier, MANUAL too. The claim below asks again under the order's lock.
+    const waits = waitRefusal(order)
+    if (waits) return reply.code(waits.status).send(waits.body)
 
     // CR.4: shared inputs that every carrier branch needs. Pulled
     // out of the Sendcloud-specific path so AMAZON_BUY_SHIPPING +

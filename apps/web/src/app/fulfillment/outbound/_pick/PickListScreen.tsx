@@ -59,7 +59,7 @@ import {
   MARK_ALL_TITLE, PICK_BATCH_COUNT_QUERY, PICK_GESTURE_HINTS, PICK_LIMIT, PICK_POLL_MS, PICK_TABS, allShipments, isTruncated,
   markAllHeldReason, markAllWord, markHeldReason, markResultWords, markWord, parsePickParams, phoneTitle, pickApiQuery, pickLines,
   pickTabDef, pickTabs, readErrorWords, scanTick, searchLines, serializePickParams, shipmentsToMark, showsWarehouse, tickedWords,
-  lineStamp, liveTicks, ticksToKeep, totalsWords, visibleWarehouses, warehouseChoices,
+  lineStamp, liveTicks, ticksToKeep, totalsWords, visibleWarehouses, waitingWords, warehouseChoices,
   type PickBatchCountsAnswer, type PickLine, type PickListAnswer, type PickParams, type PickShipment, type PickTab,
 } from './pickModel'
 import s from './pick.module.css'
@@ -421,6 +421,7 @@ function PickList() {
   }), [])
 
   const truncated = isTruncated(answer)
+  const waiting = onToPick ? waitingWords(answer) : null
   const notices = (
     <>
       {/* R-V1: data shown → one warning banner "Could not refresh the pick list" · Try again. */}
@@ -433,6 +434,11 @@ function PickList() {
           action={<Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipQueue')}>Open the ship queue</Link></Button>}
         >
           {markRefused.lines.map((l) => <div key={l}>{l}</div>)}
+        </Banner>
+      )}
+      {waiting && (
+        <Banner tone="info" title={waiting} action={<Button asChild size="sm" touch={narrow}><Link href={outboundHref('shipments', { tab: 'label_to_buy' })}>Show them</Link></Button>}>
+          The buyer was asked something, or somebody holds the order. They come back by themselves.
         </Banner>
       )}
       {truncated && (
@@ -501,7 +507,7 @@ function PickList() {
     return (
       <OutboundFrame kind="sheet" title="Pick lists">
         <div className={s.phone}>
-          {(current.error && answer) || truncated || markRefused ? <div className={s.phoneNotices}>{notices}</div> : null}
+          {(current.error && answer) || truncated || waiting || markRefused ? <div className={s.phoneNotices}>{notices}</div> : null}
           {failed ? <div className={s.phoneNotices}>{errorCard}</div> : !answer ? <div className={s.phoneNotices}>{loadingCard}</div> : allRows.length === 0 ? (
             <div className={s.phoneNotices}>
               {/* Same data, same answer as the desktop (audit V): picked today earns the all-clear and its way to Pack. */}

@@ -14,8 +14,11 @@
 .title { margin: 0; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-bold); line-height: 20px; color: var(--nds-text); }
 .stock { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
 .wrong { margin-inline-start: auto; flex: none; }
+.whyRow { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); }
+.stacked .whyRow { flex-wrap: wrap; }
 .why { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); }
 .steps { gap: var(--nds-space-8) !important; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr) !important; }
+.steps:has(> :only-child) { grid-template-columns: minmax(0, 1fr) !important; }
 .stacked .steps { grid-template-columns: minmax(0, 1fr) !important; }
 .card :global(.nds-selcard) { padding: var(--nds-space-10) var(--nds-space-12); gap: var(--nds-space-4); font-size: var(--nds-font-size-base); line-height: 18px; }
 /* The picked step already has its frame, its ground and its reply below: the "Selected" line would only add height. */

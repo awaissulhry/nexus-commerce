@@ -394,6 +394,11 @@ describe('the API’s command receipts', () => {
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',
       '/api/listings/:id/channel-id/unlink',
+      // Messages — Send and "Send again" in a chat (messages/_lib/useChatBox.ts, messages/_chats/Conversation.tsx: one key per
+      // chat, one per message); an automatic draft sent from the Automatic page comes with that page.
+      '/api/messages/automation/runs/:id/send',
+      '/api/messages/messages/:id/again',
+      '/api/messages/threads/:id/messages',
       // Outbound v2 — "Save draft" in Contact buyer (orders/[id]/_outbound/ContactBuyerModal.tsx, through sendCommand).
       '/api/orders/:id/buyer-messages/draft',
       // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore

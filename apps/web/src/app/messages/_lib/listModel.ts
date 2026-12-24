@@ -30,7 +30,7 @@ export function rowClock(row: ThreadRow, view: ThreadView, now: Date, redBeforeH
 /** "Answer: 23 h left" in the chat's head; a closing window says so itself. */
 export function headClock(row: ThreadRow, now: Date, redBeforeHours: number | null): RowClock | null {
   if (row.snoozedUntil && new Date(row.snoozedUntil) > now) return { words: `Back ${momentWords(row.snoozedUntil, now)}`, tone: 'neutral', icon: 'snooze' }
-  if (!row.clock || row.state !== 'TO_ANSWER') return row.state === 'DONE' ? { words: 'Done', tone: 'neutral', icon: null } : row.state === 'WAITING' ? { words: 'Waits for the buyer', tone: 'neutral', icon: null } : null
+  if (!row.clock || row.state !== 'TO_ANSWER') return row.state === 'DONE' ? { words: 'Done', tone: 'neutral', icon: null } : row.state === 'WAITING' ? { words: row.hasDraft ? 'A draft waits for your yes' : 'Waits for the buyer', tone: 'neutral', icon: null } : null
   const clock = clockWords({ answerBy: new Date(row.clock.answerBy), kind: row.clock.kind }, now, redBeforeHours)
   return { words: row.clock.kind === 'WINDOW' ? clock.words : `Answer: ${clock.words}`, tone: clock.tone, icon: null }
 }

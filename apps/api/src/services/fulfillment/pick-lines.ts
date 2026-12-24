@@ -9,11 +9,12 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { doesNotWaitWhere, waitOf, waitsWhere, WAIT_SELECT } from './order-wait.js'
 import { ORDER_FLAG_SELECT, rowDisplay, type RowDisplay } from './row-display.js'
 
 const SHIPMENT_INCLUDE = {
   warehouse: { select: { id: true, code: true, name: true } },
-  order: { select: { id: true, channelOrderId: true, customerName: true, marketplace: true, shipByDate: true, ...ORDER_FLAG_SELECT } },
+  order: { select: { id: true, channelOrderId: true, customerName: true, marketplace: true, ...WAIT_SELECT, ...ORDER_FLAG_SELECT } },
   pickBatch: { select: { id: true, code: true } },
   items: true,
 } satisfies Prisma.ShipmentInclude
@@ -100,6 +101,7 @@ type LineContext = Awaited<ReturnType<typeof lineContext>>
 
 /** One shipment as the pick list shows it, its items joined to products and stock, sorted for the walk. */
 function shipmentPickRow(s: PickShipment, ctx: LineContext) {
+  const wait = s.order ? waitOf(s.order) : null
   return {
     shipmentId: s.id,
     status: s.status,
@@ -114,6 +116,8 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     // Outbound v2 (api-batch-reads) — held now: Mark picked skips it (HELD), so the screen says so before the press.
     held: s.heldAt != null,
     heldReason: s.heldAt != null ? (s.heldReason ?? null) : null,
+    // The buyer was asked, or somebody holds it: no label until then.
+    ...(wait ? { waits: { until: wait.until.toISOString(), reason: wait.reason } } : {}),
     createdAt: s.createdAt,
     // Outbound visual pass (O11, O15a) — the order's ship-by (the Ship by bar) and when the parcel was picked (Pack's wait).
     shipByDate: s.order?.shipByDate ?? null,
@@ -165,6 +169,19 @@ export type PickShipmentRow = ReturnType<typeof shipmentPickRow>
 export async function pickRows(shipments: PickShipment[]): Promise<PickShipmentRow[]> {
   const ctx = await lineContext(shipments)
   return shipments.map((s) => shipmentPickRow(s, ctx))
+}
+
+const PICKED_FROM = ['DRAFT', 'READY_TO_PICK'] as const
+/**
+ * Nobody walks for a parcel that waits: it is left out while it is not picked yet (a picked one stays on its list, with
+ * the reason). `waiting` = how many are left out, so the page can say it.
+ */
+export async function buildPickListWithoutWaiting(where: Prisma.ShipmentWhereInput, take: number, now = new Date()) {
+  const [list, waiting] = await Promise.all([
+    buildPickList({ AND: [where, { OR: [{ status: { notIn: [...PICKED_FROM] } }, { orderId: null }, { order: doesNotWaitWhere(now) }] }] }, take),
+    prisma.shipment.count({ where: { AND: [where, { status: { in: [...PICKED_FROM] }, order: waitsWhere(now) }] } }),
+  ])
+  return { ...list, waiting }
 }
 
 /** GET /fulfillment/pick-list's body (without `success` / `statusFilter`): shipments grouped by warehouse, and totals. */

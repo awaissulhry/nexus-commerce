@@ -1,0 +1,68 @@
+/* Messages › Settings: the accounts at the left, four small cards at the right; one column under 1100 px and on a phone. */
+.page { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: var(--nds-space-12); align-items: start; font-size: var(--nds-font-size-base); }
+.card { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xl); background: var(--nds-surface); min-width: 0; }
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-10); min-height: 40px; padding: 0 var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm-plus); color: var(--nds-text-muted); }
+.cardHead h2 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text); }
+.banner { padding: var(--nds-space-10) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
+.waiting { display: flex; flex-direction: column; gap: var(--nds-space-14); padding: var(--nds-space-14); }
+
+.cols, .line { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.96fr) minmax(0, 1.16fr) minmax(112px, 0.76fr) 184px; gap: var(--nds-space-12); align-items: center; padding: 0 var(--nds-space-14); }
+.cols { height: 30px; background: var(--nds-surface-raised); border-bottom: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); }
+.account { border-bottom: 1px solid var(--nds-border-subtle); }
+.account:last-child { border-bottom: 0; }
+.account[data-open] { background: color-mix(in srgb, var(--nds-pill-warning-bg) 32%, transparent); }
+.account[data-tone='danger'] { background: color-mix(in srgb, var(--nds-pill-danger-bg) 32%, transparent); }
+.line { min-height: 58px; }
+.who { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }
+.who > :first-child { min-width: 68px; justify-content: center; }
+.two { display: flex; flex-direction: column; min-width: 0; font-size: var(--nds-font-size-sm); line-height: 17px; color: var(--nds-text-muted); }
+.two > *, .main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.two b, .main { font-size: var(--nds-font-size-base); line-height: 18px; color: var(--nds-text); }
+.main { display: flex; align-items: center; gap: var(--nds-space-4); font-weight: var(--nds-font-weight-medium); }
+.main svg { flex: none; color: var(--nds-text-3); }
+/* The column's title, said to a screen reader; a phone, which has no title row, shows it. */
+.two > .label, .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.state { display: inline-flex; align-items: center; gap: var(--nds-space-5); min-width: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); line-height: 17px; color: var(--nds-text-2); }
+.state svg { flex: none; }
+.state[data-tone='success'] { color: var(--nds-success-text); }
+.state[data-tone='warning'] { color: var(--nds-warning-text); }
+.state[data-tone='danger'] { color: var(--nds-danger-text); }
+.act { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-4); }
+
+.steps { display: flex; flex-direction: column; gap: var(--nds-space-8); padding: 0 var(--nds-space-14) var(--nds-space-12) calc(var(--nds-space-14) + 78px); }
+.steps p { margin: 0; font-size: var(--nds-font-size-sm-plus); line-height: 18px; color: var(--nds-text-2); overflow-wrap: anywhere; }
+.steps ol { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding: 0; list-style: none; }
+.steps li { display: flex; align-items: flex-start; gap: var(--nds-space-8); font-size: var(--nds-font-size-base); line-height: 18px; color: var(--nds-text); }
+.step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; min-height: 20px; }
+.num { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; border: 1px solid var(--nds-border-strong); border-radius: var(--nds-radius-full); background: var(--nds-surface); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); }
+.num[data-done] { border-color: transparent; background: var(--nds-success-soft); color: var(--nds-success-text); }
+.steps .waits { display: flex; align-items: center; gap: var(--nds-space-6); font-weight: var(--nds-font-weight-medium); color: var(--nds-text); }
+.waits svg { flex: none; }
+.undo { display: inline-flex; align-items: center; gap: var(--nds-space-8); }
+
+.side { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
+.rows > div { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 34px; padding: var(--nds-space-3) var(--nds-space-14); border-bottom: 1px solid var(--nds-border-subtle); }
+.rows > div:last-child { border-bottom: 0; }
+.markCol { width: 76px; flex: none; }
+.rule { flex: 1; min-width: 0; font-size: var(--nds-font-size-sm-plus); line-height: 17px; color: var(--nds-text-2); }
+.rule b { color: var(--nds-text); }
+.locked { display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: none; font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); color: var(--nds-text-muted); }
+.pad { display: flex; flex-direction: column; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-14); }
+.pad p { margin: 0; font-size: var(--nds-font-size-sm); line-height: 16px; color: var(--nds-text-muted); }
+
+@media (max-width: 1100px) { .page { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .cols { display: none; }
+  .cardHead { padding-block: var(--nds-space-6); }
+  .cardHead > span { text-align: end; }
+  /* Who; then read and send side by side; then the state and its button, which takes its own line when both do not fit. */
+  .line { display: flex; flex-wrap: wrap; padding-block: var(--nds-space-10); gap: var(--nds-space-8) var(--nds-space-12); }
+  .line > .who { flex: 1 1 100%; }
+  .line > .two { flex: 1 1 calc(50% - var(--nds-space-6)); justify-content: flex-start; align-self: flex-start; }
+  .line > .state { flex: 1 1 auto; }
+  .line > .act { flex: none; margin-inline-start: auto; }
+  .two > .label { position: static; width: auto; height: auto; clip-path: none; font-size: var(--nds-font-size-xs-plus); font-weight: var(--nds-font-weight-semibold); }
+  .two > *, .main > span { white-space: normal; overflow-wrap: anywhere; }
+  .steps { padding-inline-start: var(--nds-space-14); }
+  .rows > div { min-height: 48px; }
+}

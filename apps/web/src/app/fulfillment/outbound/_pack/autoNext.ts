@@ -3,7 +3,7 @@
  * parcel is next, and when it opens by itself. Pure (no React, no fetch); the page reads and navigates.
  *
  *   nextParcel       the next picked parcel: the Picked read Pack home's "Next to pack" uses (GET /pick-list?status=
- *                    PICKED, oldest first, held ones left out), this parcel skipped
+ *                    PICKED, oldest first, held ones and ones that wait left out), this parcel skipped
  *   autoNextStatus   whether the next parcel opens in 3 s, and the line that says so ("Opening it in 3 seconds…",
  *                    "Staying on this parcel.", none picked, the read failed)
  *   boughtHead       "Packed, label printed" body: "<ref> · <service> via <via> · €5.92 · tracking"
@@ -25,7 +25,8 @@ export type NextRead =
 
 /** The oldest picked parcel that is not this one (the read may still hold this parcel when it raced the pack). */
 export function nextParcel(answer: PickListAnswer | null, currentId: string): NextRead {
-  const row = nextToPack(answer).find((r) => r.id !== currentId)
+  // A parcel that waits gets no label: nobody is sent to it by itself.
+  const row = nextToPack(answer).find((r) => r.id !== currentId && !r.waits)
   return row ? { state: 'found', row } : { state: 'none' }
 }
 

@@ -1,18 +1,23 @@
 'use client'
 
 /**
- * Outbound v2 (U18) — "Contact buyer…" on the order page (board O35OrderDetail `mContact`): writes a DRAFT, never sends.
+ * "Contact buyer…" on the order page and in Shipments › Exceptions. A person who may write to buyers goes straight to the
+ * order's chat in Messages, with the starting words in the write box. For everybody else this window stays (Outbound v2
+ * U18, board O35OrderDetail `mContact`): it writes a DRAFT, never sends.
  * Save draft → POST /api/orders/:id/buyer-messages/draft { template?, message? }, keyed per opening of the window
  * (sendCommand): an unknown answer keeps the key, so pressing again cannot save a second draft. The API's refusal (an
  * Amazon order needs a kind of message, an opted-out buyer, no e-mail on file, words Amazon or eBay refuse) shows here
- * in its own sentence. A person sends the draft from Messages. Shipments › Exceptions opens this same modal (R8).
+ * in its own sentence. A person sends the draft from Messages.
  */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Banner, Field, Modal, useNarrow } from '@/design-system/components'
 import { Button, Select, Textarea } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
-import { BUYER_TEMPLATES, OPENER_HINT, contactHeld, contactView, type ContactOrder } from './orderDetailOutbound'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { chatOfOrderHref, leaveStart } from '../../../messages/_lib/params'
+import { OPENER_HINT, buyerTemplates, contactHeld, contactView, type ContactOrder } from './orderDetailOutbound'
 import styles from './orderDetail.module.css'
 
 export interface ContactBuyerModalProps {
@@ -25,7 +30,26 @@ export interface ContactBuyerModalProps {
   hint?: string
 }
 
-export function ContactBuyerModal({ order, onClose, onSaved, draft, hint }: ContactBuyerModalProps) {
+export function ContactBuyerModal(props: ContactBuyerModalProps) {
+  const { has } = useAuth()
+  return has('messages.send') ? <OpenChat order={props.order} draft={props.draft} onClose={props.onClose} /> : <DraftWindow {...props} />
+}
+
+/** Opens the chat of the order in Messages (it finds the chat, or makes one). */
+function OpenChat({ order, draft, onClose }: Pick<ContactBuyerModalProps, 'order' | 'draft' | 'onClose'>) {
+  const router = useRouter()
+  const gone = useRef(false)
+  useEffect(() => {
+    if (gone.current) return
+    gone.current = true
+    leaveStart(order.id, draft ?? '')
+    router.push(chatOfOrderHref(order.id))
+    onClose()
+  }, [order.id, draft, router, onClose])
+  return null
+}
+
+function DraftWindow({ order, onClose, onSaved, draft, hint }: ContactBuyerModalProps) {
   const v = contactView(order)
   const touch = useNarrow() // R9: 44 px select on a phone
   const [template, setTemplate] = useState('')
@@ -72,7 +96,7 @@ export function ContactBuyerModal({ order, onClose, onSaved, draft, hint }: Cont
         <Field label="Kind of message" hint={v.templateRequired ? 'Amazon allows only its own kinds of message; your words are added below it.' : OPENER_HINT}>
           <Select touch={touch} value={template} onChange={(e) => setTemplate(e.target.value)}>
             <option value="">{v.templateRequired ? 'Pick one…' : 'Only my own words'}</option>
-            {BUYER_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+            {buyerTemplates(order.channel).map((t) => <option key={t.id} value={t.id} disabled={t.held}>{t.label}</option>)}
           </Select>
         </Field>
         <Field label="Message" hint={hint ?? v.hint}>

@@ -56,14 +56,14 @@ export function ThreadHead({ known, thread, open, now, redBeforeHours, me, held,
   ]
   return (
     <header className={s.chatHead}>
-      {narrow && <ToolbarButton icon={<ChevronLeft size={20} />} label="Back to the chats" onClick={onBack} />}
+      {narrow && <span className={s.hit}><ToolbarButton icon={<ChevronLeft size={20} />} label="Back to the chats" onClick={onBack} /></span>}
       <div className={s.who}>
         <div className={s.whoTop}>{who ? <><h2 className={s.buyer} title={who.buyer}>{who.buyer}</h2><ChannelMark channel={who.channel} market={who.market} /></> : <Skeleton width={140} height={16} />}</div>
         <div className={s.whoSub}>
           {thread ? (
             <>
               <span>{languageLine(thread)}</span>
-              {!narrow && thread.place && <span>{clockAt(now, thread.place.timeZone)} in {thread.place.words}</span>}
+              {!narrow && thread.place && <span className={s.place}>{clockAt(now, thread.place.timeZone)} in {thread.place.words}</span>}
               {clock && <span className={s.answerBy} data-tone={clock.tone}>{clock.words}</span>}
             </>
           ) : <Skeleton width={180} height={11} />}
@@ -81,7 +81,7 @@ export function ThreadHead({ known, thread, open, now, redBeforeHours, me, held,
         </>
       )}
       {!narrow && copyButton}
-      {onShowOrder && (narrow ? <ToolbarButton variant="boxed" icon={<ShoppingBag size={18} />} label="Show the order" tooltipAlign="end" onClick={onShowOrder} /> : <ToolbarButton variant="boxed" icon={<PanelRightOpen size={15} />} label="Show the order" tooltipAlign="end" onClick={onShowOrder} />)}
+      {onShowOrder && (narrow ? <span className={s.hit}><ToolbarButton variant="boxed" icon={<ShoppingBag size={18} />} label="Show the order" tooltipAlign="end" onClick={onShowOrder} /></span> : <ToolbarButton variant="boxed" icon={<PanelRightOpen size={15} />} label="Show the order" tooltipAlign="end" onClick={onShowOrder} />)}
       {children}
     </header>
   )

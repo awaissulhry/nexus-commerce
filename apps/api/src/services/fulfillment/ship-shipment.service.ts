@@ -7,6 +7,8 @@
  *   · the Orders page's bulk (POST /api/orders/bulk-mark-shipped: the order's labelled shipments);
  *   · the Sendcloud webhook's first scan that says the parcel left.
  *
+ * A parcel that waits (order-wait.ts) is refused 409 ORDER_WAITS; a carrier's scan is not: it proves the parcel left.
+ *
  * One shipment per transaction: the order's row is locked (FOR NO KEY UPDATE) and the shipment re-read under it, so
  * a second Mark shipped of the same shipment waits, sees it left and is skipped: no second take, no second tracking
  * row. The status moves through the state table (shipment-state.ts moveShipment, T1): from LABEL_PRINTED, or — a shipment
@@ -33,6 +35,7 @@ import { logger } from '../../utils/logger.js'
 import { afterOrderHoldsCommit, nothingAfter, owedToOrder, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from '../stock-level.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
+import { waitRefusal, WAIT_SELECT } from './order-wait.js'
 import { isVoidUnconfirmed, voidUnconfirmedRefusal } from './void-unconfirmed.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
@@ -134,6 +137,10 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
   const shipment = await tx.shipment.findFirst({ where: { id: input.id, deletedAt: null } })
   if (!shipment) return { result: { outcome: 'not_found' }, after }
   if (LEFT.includes(shipment.status)) return { result: { outcome: 'skipped', shipment }, after }
+  if (head.orderId && input.source !== 'carrier-scan') {
+    const waits = waitRefusal((await tx.order.findUnique({ where: { id: head.orderId }, select: WAIT_SELECT })) ?? {})
+    if (waits) return { result: { outcome: 'refused', status: waits.status, refusal: waits.body }, after }
+  }
   // A void of this label has no known outcome: the label may be cancelled at the carrier, so a person checks it there
   // first (void-unconfirmed.ts). A carrier scan is not held: it proves the parcel travels.
   if (input.source !== 'carrier-scan' && shipment.status === 'LABEL_PRINTED' && await isVoidUnconfirmed(tx, shipment)) {

@@ -70,13 +70,13 @@ export function placeLayouts(read: MediaRead, languagesOf: (channel: string, mar
   return out
 }
 
-/** The first photo a buyer of this place sees. */
+/** The photo a place is known by in the list: the main photo of its first colour, else the first one of its gallery. */
 export function firstPhoto(layout: ChannelMediaLayout | undefined): string | null {
   if (!layout) return null
   if ('items' in layout) return layout.items.find(i => i.slots.MAIN)?.slots.MAIN ?? layout.parent?.slots.MAIN ?? null
-  if ('gallery' in layout) return layout.gallery[0] ?? layout.sets.find(s => s.items.length)?.items[0] ?? null
-  if ('media' in layout) return layout.media[0] ?? layout.products?.find(p => p.media.length)?.media[0] ?? null
-  return layout.images[0] ?? null
+  if ('gallery' in layout) return layout.sets.find(s => s.items.length)?.items[0] ?? layout.gallery[0] ?? null
+  if ('media' in layout) return Object.values(layout.variantImages).find(Boolean) ?? layout.media[0] ?? layout.products?.find(p => p.media.length)?.media[0] ?? null
+  return layout.variationImages[0]?.assetId ?? layout.images[0] ?? null
 }
 
 // ── The list on the left ────────────────────────────────────────────────────────────────────────────────────────
@@ -97,9 +97,10 @@ const CHANNELS: MediaChannel[] = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']
 /** Every place in the order of the list. The names and photos stand at once; the states follow when the server answers. */
 export function placeLines(read: MediaRead, places: PlacesRead | null, layouts: ReadonlyMap<string, PlaceLayout>): PlaceLine[] {
   const said = new Map(places?.places.map(p => [placeId({ key: p.key, market: p.market }), p]))
-  const shared = read.layers.find(l => l.key === 'SHARED')?.plan.sets
+  const shared = read.layers.find(l => l.key === 'SHARED')?.plan.sets, values = shared?.values ?? {}
+  const first = Object.values(read.family.valueOrder).flat().map(key => values[key]?.[0]).find(Boolean) ?? Object.values(values).find(v => v.length)?.[0] ?? shared?.common?.[0]
   const lines: PlaceLine[] = [{ id: 'shared', at: SHARED_PLACE, d: null, channel: null, group: '', label: 'Shared photos', title: 'Shared photos', mark: null, indent: false,
-    photo: shared?.common?.[0]?.assetId ?? Object.values(shared?.values ?? {}).find(v => v.length)?.[0]?.assetId ?? null, state: { tone: 'neutral', words: 'For every place' }, summary: null }]
+    photo: first?.assetId ?? null, state: { tone: 'neutral', words: 'For every place' }, summary: null }]
   for (const channel of CHANNELS) {
     const rows = read.destinations.filter(d => d.channel === channel)
     const accounts = new Set(rows.map(d => d.accountId)).size
@@ -194,10 +195,10 @@ export function saleRows(read: MediaRead, place: PlaceRead, at: PlaceLayout): Sa
   const out: SaleRow[] = []
   const make = (group: typeof lines, label: string, detail: string): SaleRow => ({ id: group[0].row.row, members: group.map(l => l.row.row), label, detail, value: group[0].row.value, error: group[0].row.error, different: size(group[0].slots, 'DIFFERENT'), unknown: size(group[0].slots, 'NOT_KNOWN'), slots: group[0].slots })
   if (at.d.channel !== 'AMAZON') {
-    for (const line of lines.filter(l => !l.row.row.startsWith('sku:'))) out.push(make([line], line.row.row === 'common' ? 'Common' : line.row.row === 'gallery' ? 'Gallery' : line.row.label, ''))
+    for (const line of lines.filter(l => !l.row.row.startsWith('sku:'))) out.push(make([line], line.row.row === 'common' ? 'Common' : line.row.row === 'gallery' ? 'Gallery' : line.row.value ? read.family.valueLabels[line.row.value] ?? line.row.label : line.row.label, ''))
     return out
   }
-  const values = [...new Set(lines.map(l => l.row.value))]
+  const values = [...new Set(lines.map(l => l.row.value))], apart = new Set<SaleRow>()
   for (const value of values) {
     const members = lines.filter(l => l.row.value === value)
     const groups = [...new Set(members.map(l => l.sign))].map(sign => members.filter(l => l.sign === sign)).sort((a, b) => b.length - a.length)
@@ -205,11 +206,14 @@ export function saleRows(read: MediaRead, place: PlaceRead, at: PlaceLayout): Sa
       const parent = group.length === 1 && group[0].row.row === 'common'
       const colour = value ? read.family.valueLabels[value] ?? value : null
       const names = group.map(l => l.row.sku ?? l.row.label)
-      out.push(make(group, parent ? 'The product itself' : colour ? i === 0 ? colour : `${colour} · ${group.length === 1 ? shortSku(read, group[0].row) : `${group.length} SKUs`}` : names[0], groups.length > 1 && i > 0 ? names.slice(0, 3).join(', ') : ''))
+      const line = make(group, parent ? 'The product itself' : colour ? i === 0 ? colour : `${colour} · ${group.length === 1 ? shortSku(read, group[0].row) : `${group.length} SKUs`}` : names[0], group.length > 1 && i > 0 ? names.slice(0, 3).join(', ') : '')
+      if (colour && i > 0) apart.add(line)
+      out.push(line)
     }
   }
-  // Colours first, then the parent page that no buyer opens.
-  return [...out.filter(r => r.id !== 'common'), ...out.filter(r => r.id === 'common')]
+  // The colours first, then the sizes that differ from their colour, then the parent page that no buyer opens.
+  const rank = (r: SaleRow) => r.id === 'common' ? 2 : apart.has(r) ? 1 : 0
+  return out.sort((a, b) => rank(a) - rank(b))
 }
 
 /** "3XL" for a size of a colour, else its SKU. */

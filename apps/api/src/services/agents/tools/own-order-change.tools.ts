@@ -13,6 +13,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import { PICK_BATCH_MODE_WORDS, PICK_BATCH_MODES, PICK_BATCH_REFUSAL_WORDS, PICKABLE_SHIPMENT_STATUSES, defaultPickMode, isOpenPickBatch, pickBatchRefusal, pickBatchSkipReason, type PickBatchMode } from '@nexus/shared/pick-batch'
 import prisma from '../../../db.js'
 import { cancelPickBatch, createPickBatch, listPickers, markPickBatchPicked, NOTES_MAX, PickBatchRefusal, removeFromPickBatch, updatePickBatch, type PickBatchView } from '../../fulfillment/pick-batch.service.js'
+import { waitOf, waitTime, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { holdOrders, releaseOrders, SNOOZE_MAX_DAYS, snoozeOrders, wakeOrders, type MoveOptions } from '../../fulfillment/ship-queue-actions.service.js'
 import { holdsUnrecordedLabel } from '../../fulfillment/shipment.service.js'
 import { canTransition } from '../../fulfillment/shipment-state.js'
@@ -81,7 +82,7 @@ async function pickerName(pickerId: string | null | undefined): Promise<string |
 }
 const shipmentFacts = {
   id: true, status: true, warehouseId: true, heldAt: true, deletedAt: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, labelAttemptId: true,
-  pickBatch: { select: { status: true } }, order: { select: { channelOrderId: true } }, items: { select: { quantity: true } },
+  pickBatch: { select: { status: true } }, order: { select: { channelOrderId: true, ...WAIT_SELECT } }, items: { select: { quantity: true } },
 } as const
 
 async function planBatch(a: BatchArgs): Promise<{ version: number | null; preview: Record<string, unknown> }> {
@@ -98,7 +99,7 @@ async function planBatch(a: BatchArgs): Promise<{ version: number | null; previe
     if (!warehouse) throw new Wrong('Warehouse not found.')
     const refused = a.shipmentIds.flatMap((shipmentId) => {
       const row = rows.find((r) => r.id === shipmentId)
-      const why = pickBatchRefusal(row ? { ...row, pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouse.id)
+      const why = pickBatchRefusal(row ? { ...row, waits: !!row.order && !!waitOf(row.order), pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouse.id)
       return why ? [{ shipmentId, why: PICK_BATCH_REFUSAL_WORDS[why] }] : []
     })
     if (refused.length) throw new Wrong(`These shipments cannot go in the batch. ${named(refused)}`)
@@ -260,7 +261,7 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
   const orders = await prisma.order.findMany({
     where: { id: { in: a.orderIds }, deletedAt: null },
     select: {
-      id: true, channelOrderId: true, status: true, shipSnoozedUntil: true,
+      id: true, channelOrderId: true, status: true, ...WAIT_SELECT,
       shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, orderBy: { id: 'asc' }, select: { id: true, status: true, heldReason: true, pickBatchId: true } },
     },
   })
@@ -294,6 +295,9 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
     if (a.untils && (a.untils.length !== a.orderIds.length || a.orderIds.some((id) => !a.untils!.some((u) => u.orderId === id)))) throw new Wrong('untils needs each order of orderIds once.')
     const running = (value: Date | null) => (value && value.getTime() > now.getTime() ? value.toISOString() : null)
     for (const order of list) {
+      // The buyer was asked, or somebody holds it: only a person ends that, in Nexus, where the reason and the chat stand.
+      const wait = waitOf(order, now)
+      if (wait) { plan.skipped.push({ orderId: order.id, reason: `its parcel waits until ${waitTime(wait.until)} (${wait.reason}): a person releases it in Nexus` }); continue }
       const from = running(order.shipSnoozedUntil)
       const asked = a.action === 'wake' ? null : a.until ?? a.untils!.find((u) => u.orderId === order.id)!.until
       if (a.until && Date.parse(a.until) <= now.getTime()) throw new Wrong('until must be in the future.')
@@ -352,7 +356,7 @@ const holdOrdersTool: AgentTool = {
   maxClaudeTrust: 'confirm',
   description:
     'Hold or release the shipments of whole orders (release frees EVERY held shipment of an order, also one that waits for stock), or snooze orders so they leave the queue '
-    + 'until a time, and wake them. An order without a shipment can only be snoozed. Nothing is told to a carrier, a channel or the buyer, and the ship-by date stays. '
+    + 'until a time, and wake them. An order without a shipment can only be snoozed. An order whose parcel waits for the buyer\'s answer is left to a person. Nothing is told to a carrier, a channel or the buyer, and the ship-by date stays. '
     + 'Undo puts back the hold with its reason, or the old snooze; not for hold-started. '
     + 'Waits for a person: approved in Nexus, or confirmed in Claude with the asker\'s authenticator code when the business set it so.',
   undo: {
@@ -388,7 +392,7 @@ const holdOrdersTool: AgentTool = {
       await (a.action === 'release' ? releaseOrders({ orderIds }, actor, options) : holdOrders({ orderIds, reason: a.reason }, actor, options))
     } else {
       const wake = plan.orders.filter((o) => !o.to).map((o) => o.orderId)
-      if (wake.length) await wakeOrders({ orderIds: wake })
+      if (wake.length) await wakeOrders({ orderIds: wake }, actor)
       for (const until of new Set(plan.orders.flatMap((o) => (o.to ? [o.to] : [])))) {
         const out = await snoozeOrders({ orderIds: plan.orders.filter((o) => o.to === until).map((o) => o.orderId), until }, actor)
         if (out.status !== 200) throw new Wrong((out.body as { error: string }).error)

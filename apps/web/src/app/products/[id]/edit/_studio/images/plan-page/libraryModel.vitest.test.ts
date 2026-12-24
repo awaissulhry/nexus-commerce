@@ -40,7 +40,7 @@ describe('the library', () => {
     expect(versionStrip(read, read.library.find(a => a.id === 'b1')!)).toEqual([])
   })
   it('writes sizes a person reads', () => {
-    expect([sizeWords(812_345), sizeWords(12_373_196), sizeWords(null), pixelWords({ width: 2000, height: 1500 }), pixelWords({ width: null, height: 5 })]).toEqual(['812 KB', '12.4 MB', '', '2,000 × 1,500 px', 'size not known'])
+    expect([sizeWords(812_345), sizeWords(12_373_196), sizeWords(null), pixelWords({ width: 2000, height: 1500 }), pixelWords({ width: null, height: 5 })]).toEqual(['0.8 MB', '12.4 MB', '', '2,000 × 1,500 px', 'size not known'])
   })
   it('leaves out the words every photo begins with', () => {
     const list = ['Storm Touring Jacket Black front', 'storm touring jacket Yellow 2', 'Storm Touring Jacket', 'Size chart'].map((label, i) => ({ id: String(i), label }))

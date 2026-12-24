@@ -10,6 +10,7 @@ import type { SourceView, ThreadChange, ThreadCounts, ThreadRow, ThreadSort, Thr
 import { EmptyState, Listbox, Menu } from '@/design-system/components'
 import { GridKeyHint } from '@/design-system/grid'
 import { Button, Checkbox, FilterChip, Input, SegmentedControl, Tag, ToolbarButton } from '@/design-system/primitives'
+import { moreWords } from '../_lib/api'
 import { KEY_HINTS } from '../_lib/keys'
 import { emptyWords, footWords, howMany, mainView, placeOptions, rowClock, rowName, secondLine, VIEW_TITLES, type MainView } from '../_lib/listModel'
 import { sortOf, type ChatsAddress } from '../_lib/params'
@@ -22,7 +23,7 @@ import s from './listPane.module.css'
 const TABS: { id: MainView; label: string }[] = [{ id: 'answer', label: 'To answer' }, { id: 'waiting', label: 'Waiting' }, { id: 'drafts', label: 'Drafts' }, { id: 'done', label: 'Done' }, { id: 'all', label: 'All' }]
 const SORTS: { value: ThreadSort; label: string }[] = [{ value: 'urgent', label: 'Most urgent first' }, { value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }]
 
-export type BulkAct = ThreadChange | { change: 'delete' | 'restore' | 'erase' }
+export type BulkAct = ThreadChange | { change: 'delete' } | { change: 'restore' } | { change: 'erase' }
 
 export interface ListPaneProps {
   at: ChatsAddress
@@ -137,7 +138,7 @@ export function ListPane(props: ListPaneProps) {
       {error && (
         <div className={s.error} role="alert">
           <TriangleAlert size={14} aria-hidden />
-          <span>Messages could not be read. {error}{threads.readAt ? ` Last read ${clockAt(threads.readAt)}.` : ''}</span>
+          <span>Messages could not be read.{moreWords(error)}{threads.readAt ? ` Last read ${clockAt(threads.readAt)}.` : ''}</span>
           <Button size="xs" onClick={() => void threads.refresh()}><RotateCw size={12} aria-hidden />Try again</Button>
         </div>
       )}

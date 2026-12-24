@@ -44,6 +44,7 @@ import {
 import { InsufficientStockError } from './stock-movement.service.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
 import { shipToOf } from './orders/ship-to.js'
+import { NO_WAIT, waitRefusal } from './fulfillment/order-wait.js'
 import { ORDER_FLAG_SELECT, rowDisplay, type OrderFlags } from './fulfillment/row-display.js'
 import { amazonAccountIdFor, amazonMarketCode, amazonSkusInMarket, type AmazonSkuInMarket } from './listings/reported-sku.js'
 
@@ -160,6 +161,9 @@ export async function createMCFShipment(
       status: existingActive.status,
     }
   }
+  // The buyer was asked, or somebody holds it: Amazon must not ship it meanwhile either. Before any hold on the stock.
+  const waits = waitRefusal(order)
+  if (waits) throw new Error(waits.body.error)
 
   // Resolve item productIds + reserve at AMAZON-EU-FBA.
   const itemsToShip: Array<{ sku: string; quantity: number; productId?: string | null }> = (args.items && args.items.length > 0
@@ -285,10 +289,10 @@ export async function createMCFShipment(
     },
     select: { id: true, amazonFulfillmentOrderId: true, status: true },
   })
-  // Mark the source order as MCF-fulfilled.
+  // Mark the source order as MCF-fulfilled. Amazon ships it now: a wait that began meanwhile means nothing any more.
   await prisma.order.update({
     where: { id: orderId },
-    data: { fulfillmentMethod: 'MCF' },
+    data: { fulfillmentMethod: 'MCF', ...NO_WAIT },
   })
 
   logger.info('amazon-mcf: shipment created', {

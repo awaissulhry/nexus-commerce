@@ -14,6 +14,10 @@ export const UNREACHABLE = 'Nexus could not be reached. Check your connection an
 const object = (value: unknown): Record<string, unknown> | null => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null)
 const sentence = (value: unknown): string | null => (typeof value === 'string' && /\s/.test(value.trim()) ? value.trim() : null)
 
+const GENERIC = 'Nexus could not do this. Try again.'
+/** The part of an error that tells more than "it did not work"; '' = nothing more is known. */
+export const moreWords = (error: string): string => (error === GENERIC ? '' : ` ${error}`)
+
 /** What a failed answer means, in words: the server's own sentence when it wrote one, else words for the status. */
 export function failureWords(status: number, body: unknown): string {
   const own = sentence(object(body)?.error) ?? sentence(object(body)?.message)
@@ -23,7 +27,7 @@ export function failureWords(status: number, body: unknown): string {
   if (status === 404) return 'This chat is not here. It may be deleted, or it belongs to another business.'
   if (status === 409) return 'Somebody changed this in the meantime. It is read again now.'
   if (status === 429) return 'Too many requests at once. Wait a minute, then try again.'
-  return 'Nexus could not do this. Try again.'
+  return GENERIC
 }
 
 export const failure = (status: number, body: unknown): Failure => {

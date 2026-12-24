@@ -22,6 +22,7 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { publishMessageEvent, threadChanged } from '../message-events.service.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
+import { removeFiles } from './file-store.js'
 import { refuse } from './refusal.js'
 import { readSettings } from './settings-store.js'
 import { NOTICE, threadFacts } from './thread-facts.js'
@@ -483,6 +484,7 @@ export async function restoreThreads(ids: readonly string[], actor: string): Pro
 /** Only a chat that lies in "Deleted" already. Its automatic run stays (it holds no buyer data), so nobody is asked twice. */
 export async function deleteForGood(ids: readonly string[], actor: string): Promise<{ done: number }> {
   const rows = await prisma.buyerThread.findMany({ where: { id: { in: [...ids] }, deletedAt: { not: null } }, select: { id: true } })
+  await removeStoredFiles(rows.map((r) => r.id))
   await prisma.$transaction(async (tx) => {
     await audit(tx, actor, 'message-thread.delete-for-good', rows.map((r) => r.id))
     await tx.buyerThread.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } })
@@ -490,8 +492,15 @@ export async function deleteForGood(ids: readonly string[], actor: string): Prom
   return { done: rows.length }
 }
 
+/** The bytes of our files go first: a store that does not answer stops the delete, and it is tried again. */
+async function removeStoredFiles(threadIds: string[]): Promise<void> {
+  const files = await prisma.buyerMessageFile.findMany({ where: { storageKey: { not: null }, message: { threadId: { in: threadIds } } }, select: { storageKey: true } })
+  await removeFiles(files.flatMap((file) => file.storageKey ?? []))
+}
+
 /** Takes the person out of one chat: name, address, subject and files go; the words stay without them. */
 export async function purgeThread(threadId: string, now = new Date()): Promise<void> {
+  await removeStoredFiles([threadId])
   await prisma.$transaction(async (tx) => {
     const thread = await lockThread(tx, threadId)
     if (!thread || (thread.purgedAt && thread.lastInAt && thread.purgedAt >= thread.lastInAt)) return

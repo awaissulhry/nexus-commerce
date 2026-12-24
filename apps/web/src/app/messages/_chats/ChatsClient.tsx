@@ -236,9 +236,11 @@ export function ChatsClient() {
   useEffect(() => {
     let kept: string | null = null
     try { kept = window.localStorage.getItem(ORDER_OPEN) } catch { /* as if nobody chose */ }
-    setOrderOpen(kept === null || window.innerWidth <= 1100 ? window.innerWidth > 1100 : kept === '1')
+    // In a small window it lies over the chat (columnsFrame.module.css), so it waits for a press.
+    const room = window.innerWidth > 1240
+    setOrderOpen(kept === null || !room ? room : kept === '1')
   }, [])
-  const showOrder = (on: boolean) => { setOrderOpen(on); try { window.localStorage.setItem(ORDER_OPEN, on ? '1' : '0') } catch { /* only this visit then */ } }
+  const showOrder = (on: boolean) => { setOrderOpen(on); if (window.innerWidth <= 1240) return; try { window.localStorage.setItem(ORDER_OPEN, on ? '1' : '0') } catch { /* only this visit then */ } }
 
   // ── Back on a phone: the browser's own way when we came from the list, so its Back button stays right ──
   const back = (to: Partial<ChatsAddress>) => { if (pushed.current > 0) { pushed.current -= 1; window.history.back() } else go(to, 'replace') }
@@ -299,7 +301,7 @@ export function ChatsClient() {
               at={at} threads={threads} sources={area.sources} now={now} redBeforeHours={redBeforeHours} current={at.chat} hrefOf={hrefOf} search={typed} onSearch={setTyped} searchRef={searchRef}
               onAt={(change) => go('view' in change && change.view !== at.view ? { ...change, chat: null, step: 'list' } : change, 'replace')}
               onOpen={(id) => openChat(id, id === at.chat && !narrow ? 'replace' : 'push')} onNear={prefetch}
-              ticked={ticked} onTick={(id, shift) => { setTicked((old) => tick(rows, old, id, lastTick.current, shift)); lastTick.current = id }} onTickAll={setTicked} onBulk={bulk} me={myId} canChange={canSend} canDelete={canManage}
+              ticked={ticked} onTick={(id, shift) => { const from = lastTick.current; lastTick.current = id; setTicked((old) => tick(rows, old, id, from, shift)) }} onTickAll={setTicked} onBulk={bulk} me={myId} canChange={canSend} canDelete={canManage}
             />
           )}
           main={(
@@ -308,7 +310,7 @@ export function ChatsClient() {
               address={address} presence={writing?.chat === at.chat}
               onBack={() => back({ chat: null, step: 'list' })} onShowOrder={() => (narrow ? go({ step: 'order' }) : showOrder(true))}
               onDone={(how) => changeOpen({ change: how })} onAssign={(userId) => changeOpen({ change: 'assign', userId })} onSnooze={(until) => changeOpen({ change: 'snooze', until })}
-              onSent={refreshList} onTyping={typing}
+              onSent={refreshList} onTyping={typing} onRestore={canManage && known ? () => void changes.remove([known as ThreadRow], 'restore') : null}
             />
           )}
           end={(

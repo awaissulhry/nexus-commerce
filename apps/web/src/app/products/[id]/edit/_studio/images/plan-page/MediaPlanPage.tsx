@@ -1,47 +1,64 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
-import { MoreHorizontal, PanelLeftOpen, Redo2, Undo2 } from 'lucide-react'
-import type { MediaOp } from '@nexus/shared/media-plan'
-import type { AmazonArchiveKind } from '@nexus/shared/media-plan-archive'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react'
+import { ArrowLeft, ArrowRight, Columns2, FileArchive, Hand, Images, Maximize2, Redo2, Star, Trash2, Undo2, Upload, X } from 'lucide-react'
+import type { MediaOp, MediaSetRef } from '@nexus/shared/media-plan'
 
-import { Banner, Drawer, Field, Listbox, MediaPreview, Menu, Modal, useToast, type MenuItemDef } from '@/design-system/components'
-import { Button, SegmentedControl, Select, ToolbarButton } from '@/design-system/primitives'
-import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { Banner, Drawer, FileDropzone, Listbox, Menu, useNarrow, useToast, type MenuItemDef } from '@/design-system/components'
+import { AliasMark, Button, SegmentedControl, ToolbarButton, ToolbarDivider } from '@/design-system/primitives'
+import { usePermission } from '@/lib/auth/AuthProvider'
 
 import { MASTER_SCOPE } from '../../types'
 import { useStudioScope } from '../../contracts'
 import { useScopeGate } from '../../ScopeGate'
-import { languageLabel } from '../../scopes'
-import { LibraryPanel } from './LibraryPanel'
-import { LibraryManager } from './LibraryManager'
-import { PhotoGrid, type AddTarget } from './PhotoGrid'
-import { SidePanel } from './SidePanel'
-import { ListingChips } from './ListingChips'
-import { DestinationName } from './destinationName'
-import { CompareDialog } from './CompareDialog'
-import { UploadDialog } from './UploadDialog'
-import { PublishPhotosDialog } from './PublishPhotosDialog'
-import { SamePhotoDialog } from './SamePhotoDialog'
-import { AmazonZipDialog } from './AmazonZipDialog'
+import { LifestyleGenerator } from '../ai/LifestyleGenerator'
+import { DamPicker } from '../dam/DamPicker'
+import { BelowBoard, type BelowTab } from './BelowBoard'
+import { BringInWindow } from './BringInWindow'
+import { boardOf, capital, axisWord, familyWords, holds, insertOps, liveOps, moveOps, ownFirst, photoLabel, photoOf, rowView, skuRow, type BoardRow, type BoardTile } from './board'
+import { chooseFiles } from './chooseFiles'
+import { CompareWindow } from './CompareWindow'
+import { bringIn } from './imagesApi'
+import { EVERYTHING, findPhotos, libraryFacts, type LibraryQuery } from './libraryModel'
+import { LibraryRoom } from './LibraryRoom'
+import { CHANNEL_LABEL, copyFromOps, followAllOps, valueLabel, viewAddress, viewAxis, viewStack, type LayerView, type MediaRead } from './model'
+import { PhotoLibrary, type AddTarget } from './PhotoLibrary'
+import { PhotoWindow } from './PhotoWindow'
 import { setPhotoPublish } from './photoPublish'
-import { joinVersions, leaveVersions, markDistinct, markSame, separate, undoSame, undoVersions, type SamePhotoUndo, type VersionsUndo } from './lookalikeApi'
-import {
-  CHANNEL_LABEL, amazonMarketLayout, amazonOwnMarkets, assetMap, cardOf, computeLayouts, copyFromOps, destinationLabel, destinationNameParts, followAllOps, libraryUsage, listingName,
-  ownedSkuSets, scopeDestinationKey, setRows, siblingListings, swatchRows, viewAxis, viewKey, viewStack, withReadableNames, wordList, languageName, versionLanguages, versionsOf,
-  type LayerView, type LibraryAsset, type MediaChannel, type MediaDestinationRow, type MediaRead,
-} from './model'
-import { apiSend } from '../api'
-import type { ActionEntry, MediaPlanState } from './useMediaPlan'
-import styles from './planPage.module.css'
+import { PickPhotoWindow, type PickAsk } from './PickPhotoWindow'
+import { PlaceList, PlaceNote } from './PlaceList'
+import { placeNote } from './placeNote'
+import { placeId, placeLayouts, placeLines, saleRows, samePlace, viewOf, type PlaceLine, type PlaceRef } from './places'
+import { PublishWindow } from './PublishWindow'
+import { SamePhotoDialog } from './SamePhotoDialog'
+import { runWords } from './sent'
+import { withShortNames } from './shortNames'
+import { SlotBoard, type Carry, type Coming } from './SlotBoard'
+import { sortFiles } from './uploadFiles'
+import { fileNameContext, isMoving } from './uploadModel'
+import { uploadStoreOf, useUploads } from './uploadStore'
+import { UploadWindow } from './UploadWindow'
+import type { MediaPlanState } from './useMediaPlan'
+import { usePhotoActions } from './usePhotoActions'
+import { usePlaceChoice } from './usePlaceChoice'
+import { usePlaces } from './usePlaces'
+import { usePlacing } from './usePlacing'
+import { usePublish } from './usePublish'
+import { useZip } from './useZip'
+import { VideosWindow } from './VideosWindow'
+import { ZipWindow } from './ZipWindow'
+import page from './planPage.module.css'
+import s from './mediaPage.module.css'
 
-const WIDE = 1180
-const LIBRARY_KEY = 'nexus:media:library-beside'
+type Win = 'upload' | 'publish' | 'compare' | 'bring' | 'scene' | 'nexus' | 'videos' | null
+/** Below this width the library opens in a drawer; below the second one the page is the phone's. */
+const WIDE = 1120, NARROW = 780
+/** One edit holds at most 50 steps (the server's limit). */
+const STEPS = 50
 
-/** The page's width decides where the library and the side panel live: beside the grid, or in a drawer and below it. */
-function useWide() {
+function useWidth(narrowScreen: boolean) {
   const ref = useRef<HTMLDivElement | null>(null)
-  const [width, setWidth] = useState(WIDE)
+  const [width, setWidth] = useState<number | null>(null)
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -51,367 +68,277 @@ function useWide() {
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
-  return [ref, width >= WIDE] as const
-}
-
-function readLibraryPref(): boolean {
-  try { return window.localStorage.getItem(LIBRARY_KEY) !== 'off' } catch { return true }
-}
-function writeLibraryPref(on: boolean) {
-  try { window.localStorage.setItem(LIBRARY_KEY, on ? 'on' : 'off') } catch { /* a browser that blocks storage keeps the default */ }
+  const known = width ?? (narrowScreen ? 0 : WIDE)
+  return [ref, known < NARROW, known >= WIDE] as const
 }
 
 /**
- * The Media page of a family on the photo plan — redesign 2026-09-29 (Owner: "simple and fast to use").
- *
- * The studio's scope selector (Editing: Shared product, or a channel · market · account · listing — the same selector as
- * the Information page) chooses what the page edits: the Shared photos, or one destination's own photos. One photo grid
- * (rows = sets, columns = slots) shows it; a row a destination changed is marked there with "Reset to shared". The
- * library folds away on the left; the side panel shows the destination's buyer preview and checks, or every destination
- * on the Shared product. The header's Publish opens "Publish photos" for what the page shows.
- *
- * Amazon (2026-09-29, the Owner's option 3): "All Amazon markets" edits the account's photos, the one set its API sends;
- * "Only DE" edits Amazon DE's own photos, below them — they reach Amazon only through the DE ZIP.
+ * Studio › Images (2026-12-24): one page for all photos of a product and all places that show them. Left the places, in the
+ * middle the slots of the chosen place with what is on sale beneath, right the library. Everything is computed from one read of
+ * the family, so another place stands at once; every edit is shown at once, saved by itself, and has an Undo.
  */
 export function MediaPlanPage({ read: raw, plan }: { read: MediaRead; plan: MediaPlanState }) {
-  const { scope, market, destination: studioDestination, marketplaces, setListing } = useStudioScope()
-  const gate = useScopeGate()
-  const router = useRouter()
-  const pathname = usePathname()
-  const search = useSearchParams()
-  const { toast } = useToast()
-  const [box, wide] = useWide()
-  // Readable names for photos named by a storage code: every part of the page shows them (not saved anywhere).
-  const read = useMemo(() => withReadableNames(raw), [raw])
-  const [showSkus, setShowSkus] = useState(false)
-  const [pendingAny, setPending] = useState<{ view: LayerView; target: AddTarget } | null>(null)
-  const [libraryBeside, setLibraryBeside] = useState(readLibraryPref)
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [managing, setManaging] = useState(false)
-  const [viewing, setViewing] = useState<string | null>(null)
-  const [comparing, setComparing] = useState(false)
-  // The ZIP window: closed, or open on a market and a kind ("Only DE" opens on the DE ZIP).
-  const [zip, setZip] = useState<{ market: string | null; kind: AmazonArchiveKind } | null>(null)
-  // Amazon: the switch "All Amazon markets | Only <market>" (default All; kept while the page is open).
-  // It belongs to one place: another market opens on "All", so an edit never lands in a market the person did not choose.
-  const [amazonOnlyAt, setAmazonOnlyAt] = useState<string | null>(null)
-  // P4b — the upload dialog, with the files dropped on the page (if any).
-  const [uploading, setUploading] = useState<File[] | null>(null)
-  const [dropping, setDropping] = useState(false)
-  // Publish photos: false = closed, 'all' = every destination, else what the page shows (one destination, or every
-  // listing of one eBay account and market).
-  const [publishing, setPublishing] = useState<false | 'all' | string | string[]>(false)
-  // W4a — two library photos that look the same ("Same photo?").
-  const [lookalike, setLookalike] = useState<{ a: string; b: string; kind?: 'same' | 'versions' } | null>(null)
+  const { marketplaces, setTab } = useStudioScope(), gate = useScopeGate(), { toast } = useToast()
+  const canEdit = usePermission('products.images.edit'), canPublish = usePermission('products.publish')
+  const editHeld = canEdit ? null : 'Your role can look at photos, but not change them.'
+  const read = useMemo(() => withShortNames(raw), [raw]), rootId = read.rootId
+  const [box, narrow, wide] = useWidth(useNarrow())
 
-  const assets = useMemo(() => assetMap(read), [read])
-  const usage = useMemo(() => libraryUsage(read), [read])
-  const layouts = useMemo(() => computeLayouts(read), [read])
-  const shared: LayerView = { layer: 'SHARED' }
+  // ── The places ──
+  const languagesOf = useCallback((channel: string, market: string) => marketplaces.find(m => m.channel === channel && m.code === market)?.languages ?? [], [marketplaces])
+  const layouts = useMemo(() => placeLayouts(read, languagesOf), [read, languagesOf]), facts = useMemo(() => libraryFacts(read, layouts), [read, layouts])
+  const { here, missing, pick } = usePlaceChoice(read)
+  const saved = useMemo(() => JSON.stringify([read.layers.map(l => [l.key, l.revision]), read.library.map(a => [a.id, a.versionGroupId, a.languageTag])]), [read])
+  const places = usePlaces(rootId, here, saved)
+  const lines = useMemo(() => placeLines(read, places.places, layouts), [read, places.places, layouts])
+  const line = lines.find(l => l.id === placeId(here)) ?? lines[0], at = layouts.get(line.id) ?? null, place = places.of(line.at), view: LayerView = viewOf(line.at), d = line.d
+  const board = useMemo(() => {
+    const made = boardOf(read, at, place), hold = (row: BoardRow): BoardRow => editHeld ? { ...row, held: row.held ?? editHeld, reset: null } : row
+    return { ...made, common: hold(made.common), values: made.values.map(hold), safety: made.safety && hold(made.safety) }
+  }, [read, at, place, editHeld])
 
-  // What the scope selector points at: the Shared product, or one destination (null while it resolves or has none).
-  const channelScope = scope !== MASTER_SCOPE
-  const scopeKey = channelScope && studioDestination.status === 'ready' ? scopeDestinationKey(studioDestination.data) : null
-  const d = scopeKey ? read.destinations.find(x => x.key === scopeKey) ?? null : null
-  // "Only DE": an Amazon market the account lists the product on; the page then edits that market's own layer.
-  const amazonMarket = d?.channel === 'AMAZON' && market && d.markets.includes(market) ? market : null
-  const placeKey = `${scopeKey ?? ''}|${market ?? ''}`
-  const onlyMarket = amazonOnlyAt === placeKey ? amazonMarket : null
-  // "Adding to X" ends when the place changes.
-  const view: LayerView = d ? { layer: 'LISTING', destination: d.key, ...(onlyMarket ? { market: onlyMarket } : {}) } : shared
-  const pending = pendingAny && viewKey(pendingAny.view) === viewKey(view) ? pendingAny : null
-  // A market sees its own language versions (eBay IT the Italian size chart, Amazon DE the German one in its ZIP). All
-  // Amazon markets shows the versions Publish photos sends to every market (the account's first market's language).
-  const marketLanguages = d ? marketplaces.find(m => m.channel === d.channel && m.code === market)?.languages ?? [] : []
-  const languages = d ? (marketLanguages.length && (d.channel !== 'AMAZON' || onlyMarket) ? marketLanguages : d.languages) : null
-  const ownMarkets = d ? amazonOwnMarkets(read, d) : []
-  const marketView = d && onlyMarket ? { code: onlyMarket, layout: amazonMarketLayout(read, d, onlyMarket, languages ?? d.languages) } : null
+  // ── What is open ──
+  const [win, setWin] = useState<Win>(null), [photoId, setPhotoId] = useState<string | null>(null), [pickAsk, setPickAsk] = useState<PickAsk | null>(null), [pair, setPair] = useState<{ a: string; b: string; kind?: 'same' | 'versions' } | null>(null)
+  const [tab, setBelow] = useState<BelowTab>('live'), [allSkus, setAllSkus] = useState(false), [openSku, setOpenSku] = useState<string | null>(null), [drawer, setDrawer] = useState(false), [room, setRoom] = useState(false)
+  const [query, setQuery] = useState<LibraryQuery>(EVERYTHING), [pickedRaw, setPicked] = useState<string[]>([]), [target, setTarget] = useState('')
+  const [carry, setCarry] = useState<Carry | null>(null), [dropping, setDropping] = useState(false), [left, setLeft] = useState<string[]>([]), [uploadPlace, setUploadPlace] = useState<PlaceRef>(line.at)
+  const picked = useMemo(() => pickedRaw.filter(id => read.library.some(a => a.id === id)), [pickedRaw, read.library])
+  useEffect(() => { setCarry(null); setOpenSku(null) }, [line.id])
+  const sku = useMemo(() => { const row = openSku ? skuRow(read, at, board, openSku, place) : null; return row && editHeld ? { ...row, held: editHeld, reset: null } : row }, [read, at, board, openSku, place, editHeld])
+  const rows = useMemo(() => [board.common, ...board.values, ...(sku ? [sku] : []), ...(board.safety ? [board.safety] : [])], [board, sku])
+  const colourOf = (row: BoardRow | null) => row?.kind === 'sku' ? board.values.find(v => v.value === row.value) ?? board.common : null
 
-  // The one Publish button: the studio header's, while this page is open. On an eBay account and market with aliases it
-  // offers every listing there, the one shown and its aliases (each is its own line and its own revision).
-  const siblings = d && d.channel !== 'AMAZON' ? siblingListings(read, d) : []
-  const publishKeys = d ? (siblings.length > 1 ? siblings.filter(x => x.targetable).map(x => x.key) : [d.key]) : null
-  const publishKey = publishKeys?.join('|') ?? null
-  useEffect(() => {
-    setPhotoPublish({ open: () => setPublishing(publishKey ? publishKey.split('|') : 'all') })
-    return () => setPhotoPublish(null)
-  }, [publishKey])
-
-  const edit = useCallback((target: LayerView, ops: MediaOp[], label: string) => {
-    void plan.edit(target, ops, label).then(outcome => {
-      if (!outcome.ok) return
-      toast(<span className={styles.toast}>{label}. <Button size="xs" variant="secondary" onClick={() => plan.undoEdit(outcome.entry)}>Undo</Button></span>, 'success', { duration: 6000 })
-    })
-  }, [plan, toast])
-
-  /** Point the studio's scope selector at a destination (one URL write, as the Editing menu does). */
-  const openDestination = (x: MediaDestinationRow) => {
-    const next = new URLSearchParams(search.toString())
-    const patch: Record<string, string | undefined> = {
-      scope: x.channel, market: x.marketplace === 'GLOBAL' ? (market && x.markets.includes(market) ? market : x.markets[0]) : x.marketplace,
-      account: x.accountId, listing: x.alias?.id, tab: 'images', locale: undefined, locales: undefined, rec: undefined, cell: undefined, chip: undefined,
+  // ── Edits ──
+  const actions = usePhotoActions(read, facts, plan), { edit } = actions
+  const forHere = line.d ? ` for ${line.title}` : ''
+  const there = (label: string, row: BoardRow) => toast(`${label} is in ${row.label} already.`, 'info')
+  const putPhotos = (row: BoardRow, index: number, carried: Carry, copy: boolean) => {
+    if (row.held) { toast(row.held, 'info'); return }
+    const from = carried.from && !copy ? rows.find(r => r.ref === carried.from) ?? null : null
+    if (from && (from.kind === 'safety') !== (row.kind === 'safety') && line.at.market) {
+      // The two rows belong to two layers (all markets, this market): in there, then out here.
+      const { ops } = insertOps(read, row, carried.ids, index, colourOf(row))
+      if (!ops.length) { there(carried.label, row); return }
+      void edit(rowView(line.at, row), ops, `Move ${carried.label} to ${row.label}`).then(ok => { if (ok) void edit(rowView(line.at, from), [...ownFirst(from, colourOf(from)), { op: 'remove', set: from.ref, assetId: carried.ids[0] }], `Take ${carried.label} out of ${from.label}`) })
+      return
     }
-    for (const [key, value] of Object.entries(patch)) { if (value === undefined) next.delete(key); else next.set(key, value) }
-    router.push(`${pathname}?${next.toString()}`)
-  }
-
-  const openAsset = (id: string) => { setDrawerOpen(false); setViewing(id) }
-  // W4a/W4b — library answers go into the page's Undo/Redo (⌘Z, ⌘⇧Z), like plan edits; the message's Undo is the same entry.
-  const sameEntry = (keep: LibraryAsset, drop: LibraryAsset, undo: SamePhotoUndo): ActionEntry => ({ label: `Same photo: ${drop.label} and ${keep.label}`,
-    run: async () => {
-      await undoSame(read.rootId, undo)
-      toast(`${drop.label} is its own photo again.`, 'success')
-      return { label: `Same photo: ${drop.label} and ${keep.label}`, run: async () => sameEntry(keep, drop, (await markSame(read.rootId, keep.id, drop.id)).undo) }
-    } })
-  const versionsEntry = (a: LibraryAsset, b: LibraryAsset, versionLangs: Record<string, string>, undo: VersionsUndo): ActionEntry => ({ label: `Language versions: ${a.label} and ${b.label}`,
-    run: async () => {
-      await undoVersions(read.rootId, undo)
-      toast(`${a.label} and ${b.label} are two photos again.`, 'success')
-      return { label: `Language versions: ${a.label} and ${b.label}`, run: async () => versionsEntry(a, b, versionLangs, (await joinVersions(read.rootId, [a.id, b.id], versionLangs)).undo) }
-    } })
-  const distinctEntry = (a: LibraryAsset, b: LibraryAsset): ActionEntry => ({ label: `Not the same: ${a.label} and ${b.label}`,
-    run: async () => {
-      await markDistinct(read.rootId, a.id, b.id, true)
-      return { label: `Not the same: ${a.label} and ${b.label}`, run: async () => { await markDistinct(read.rootId, a.id, b.id); return distinctEntry(a, b) } }
-    } })
-  const done = (entry: ActionEntry, text: string) => {
-    plan.record(entry)
-    void plan.reload(true)
-    toast(<span className={styles.toast}>{text}{' '}<Button size="xs" variant="secondary" onClick={() => void plan.undoAction(entry)}>Undo</Button></span>, 'success', { duration: 10000 })
-  }
-  const layersText = (n: number) => n ? ` (${n} photo layer${n === 1 ? '' : 's'} changed)` : ''
-  const markSamePhoto = async (keep: LibraryAsset, drop: LibraryAsset) => {
-    const answer = await markSame(read.rootId, keep.id, drop.id)
-    done(sameEntry(keep, drop, answer.undo), `${drop.label} is now a copy of ${keep.label}${layersText(answer.layersChanged)}. Undo is also in the toolbar (⌘Z).`)
-  }
-  const markNotSame = async (a: LibraryAsset, b: LibraryAsset) => {
-    await markDistinct(read.rootId, a.id, b.id)
-    done(distinctEntry(a, b), `${a.label} and ${b.label} are marked as different photos.`)
-  }
-  const makeVersions = async (a: LibraryAsset, b: LibraryAsset, versionLangs: Record<string, string>) => {
-    const answer = await joinVersions(read.rootId, [a.id, b.id], versionLangs)
-    done(versionsEntry(a, b, versionLangs, answer.undo), `${a.label} and ${b.label} are language versions of one photo${layersText(answer.layersChanged)}. Undo is also in the toolbar (⌘Z).`)
-  }
-  const setPhotoLanguage = async (asset: LibraryAsset, languageTag: string) => {
-    const res = await apiSend<unknown>(`/api/products/${encodeURIComponent(read.rootId)}/media/library`, 'PATCH', { languages: [{ id: asset.id, languageTag }], groups: [] })
-    if (!res.ok) { toast(res.message, 'danger'); return }
-    void plan.reload(true)
-    toast(`${asset.label}: ${languageName(languageTag)}.`, 'success')
-  }
-
-  const showLibrary = () => {
-    if (wide) { setLibraryBeside(true); writeLibraryPref(true) } else setDrawerOpen(true)
-  }
-  const hideLibrary = () => { setLibraryBeside(false); writeLibraryPref(false) }
-  // An empty slot (or a row's add) asks for photos: the library opens on "Adding to …".
-  const requestAdd = (target: AddTarget) => {
-    setPending({ view, target })
-    if (!wide || !libraryBeside) showLibrary()
-  }
-  // "Add to" goes to the layer the page edits: the destination's own, or Shared.
-  const addView = pending?.view ?? view
-  const targets: AddTarget[] = [
-    ...setRows(read, addView, { skus: showSkus }).filter(r => r.kind !== 'safety' || !d || d.channel === 'AMAZON').map(r => ({ id: r.ref, label: r.label, group: 'Sets' as const })),
-    ...(!d || d.channel === 'AMAZON' ? swatchRows(read, addView).map(s => ({ id: `swatch:${s.value}`, label: `${s.label} swatch`, group: 'Swatches' as const, one: true })) : []),
-  ]
-  const addTo = (target: AddTarget, ids: string[]) => {
-    const into = pending?.view ?? view
-    if (target.group === 'Swatches') edit(into, [{ op: 'swatch', value: target.id.slice('swatch:'.length), assetId: ids[0] }], `Set the ${target.label}`)
-    else edit(into, [{ op: 'insert', set: target.id as `value:${string}`, assetIds: ids }], `Add ${ids.length} photo${ids.length > 1 ? 's' : ''} to ${target.label}`)
-    if (!wide) setDrawerOpen(false)
-  }
-
-  const axis = viewAxis(read, viewStack(read, shared))
-  const skuCount = ownedSkuSets(read, shared)
-  const comparable = read.destinations.filter(x => x.targetable)
-  const compareStart = d?.targetable
-    ? [d.key, ...comparable.filter(x => x.key !== d.key && x.channel === d.channel).map(x => x.key)].slice(0, 3)
-    : comparable.slice(0, 3).map(x => x.key)
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement
-    if (target.closest('input, textarea, [contenteditable="true"]')) return
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
-      event.preventDefault()
-      if (event.shiftKey) plan.redo(); else plan.undo()
+    if (from) {
+      const ops = moveOps(read, from, carried.ids[0], row, index, { from: colourOf(from), to: colourOf(row) })
+      if (ops.length) void edit(rowView(line.at, row), ops, from.ref === row.ref ? `Move ${carried.label}` : `Move ${carried.label} to ${row.label}`, from.ref === row.ref ? `${carried.label} is in its new slot${forHere}.` : `${carried.label} is in ${row.label}${forHere}.`)
+      else if (from.ref !== row.ref) there(carried.label, row)
+      return
     }
-    // U opens "Upload photos" (PLAN.md §5.2) — never from inside a control that owns the key.
-    if (event.key.toLowerCase() === 'u' && !event.metaKey && !event.ctrlKey && !event.altKey && !target.closest('select, [role="listbox"], [role="menu"], [role="dialog"]')) {
-      event.preventDefault()
-      setUploading([])
-    }
+    const { ops, added } = insertOps(read, row, carried.ids, index, colourOf(row))
+    if (!ops.length) { there(carried.label, row); return }
+    void edit(rowView(line.at, row), ops, `Add ${added.length === 1 ? photoLabel(read, added[0]) : `${added.length} photos`} to ${row.label}`, `${added.length === 1 ? `${photoLabel(read, added[0])} is` : `${added.length} photos are`} in ${row.label}${forHere}.`)
   }
-  // Files dropped anywhere on the page open the upload dialog with them (a library photo dragged onto a slot is not a file).
-  const hasFiles = (event: DragEvent<HTMLDivElement>) => [...event.dataTransfer.types].includes('Files')
-  // The outline goes when the files stop moving over the page: a drag that ends elsewhere (Escape, another window)
-  // sends no dragleave to the page, and the outline stayed (2026-09-29).
+  const takeOut = (row: BoardRow, tile: BoardTile) => void edit(rowView(line.at, row), [...ownFirst(row, colourOf(row)), { op: 'remove', set: row.ref, assetId: tile.id }], `Take ${photoLabel(read, tile.shown)} out of ${row.label}`, `${photoLabel(read, tile.shown)} is out of the slot. It stays in the library.`)
+  const reset = (row: BoardRow) => { if (row.reset) void edit(row.reset.view, [{ op: 'follow', set: row.ref }], `Reset ${row.label}`, row.kind === 'sku' ? `${row.label} shows the photos of its colour again.` : `${row.label} shows ${row.reset.text.includes('all Amazon') ? 'the photos of all markets' : 'the shared photos'} again${forHere}.`) }
+  const setSwatch = (value: string, id: string | null) => void edit(view, [{ op: 'swatch', value, assetId: id ?? (d ? null : undefined) }], `Swatch of ${valueLabel(read, value)}`, id ? `${photoLabel(read, id)} is the swatch of ${valueLabel(read, value)}${forHere}.` : `${valueLabel(read, value)} has no swatch now${forHere}.`)
+
+  /** Another place that can hold the same photo: Shared, a listing, or an Amazon market with photos of its own. */
+  const holders = lines.filter(l => !samePlace(l.at, line.at) && (!l.d || l.d.targetable) && (!l.at.market || l.summary?.ownPhotos))
+  const holderName = (l: PlaceLine) => !l.d ? 'Shared photos' : l.channel === 'AMAZON' ? `Amazon${l.at.market ? ` ${l.at.market}` : ', all markets'}` : l.title.replace(' · ', ' ')
+  const menuOf = (row: BoardRow, tile: BoardTile): MenuItemDef[] => {
+    const label = photoLabel(read, tile.shown), index = tile.index!, move = (to: number) => putPhotos(row, to, { ids: [tile.id], from: row.ref, label }, false)
+    const also = (id: string, ref: MediaSetRef, name: string, words: string, ref_: PlaceRef): MenuItemDef => { const held = holds(read, ref_, ref, tile.id), on = held !== null
+      return { id, label: words, checked: on, onSelect: () => void edit(viewOf(ref_), on ? [{ op: 'remove', set: ref, assetId: held }] : [{ op: 'insert', set: ref, assetIds: [tile.id] }], `${on ? 'Take' : 'Put'} ${label} ${on ? 'out of' : 'in'} ${name}`, `${label} is ${on ? 'out of' : 'also in'} ${name}.`) } }
+    return [
+      { id: 'h', heading: true, label: `${label} · ${row.label} ${tile.slot ?? ''}`.trim() },
+      { id: 'open', label: 'Open the photo', icon: <Maximize2 size={14} aria-hidden />, onSelect: () => setPhotoId(photoOf(read, tile.shown)?.id ?? null) },
+      ...(row.held ? [] : [
+        ...(index > 0 ? [{ id: 'main', label: row.kind === 'value' || row.kind === 'sku' ? 'Make it the MAIN photo' : 'Make it the first one', icon: <Star size={14} aria-hidden />, onSelect: () => move(0) }] : []),
+        // With a mouse a photo is dragged; by touch the menu moves it.
+        ...(narrow ? [...(index > 0 ? [{ id: 'left', label: 'Move left', icon: <ArrowLeft size={14} aria-hidden />, onSelect: () => move(index - 1) }] : []), ...(index < row.own - 1 ? [{ id: 'right', label: 'Move right', icon: <ArrowRight size={14} aria-hidden />, onSelect: () => move(index + 1) }] : []),
+          { id: 'carry', label: 'Move to another slot', icon: <Hand size={14} aria-hidden />, onSelect: () => setCarry({ ids: [tile.id], from: row.ref, label }) }] : []),
+        ...(row.kind === 'safety' || row.kind === 'sku' ? [] : [{ id: 's1', separator: true }, { id: 'h1', heading: true, label: 'Also use in …' },
+          ...[board.common, ...board.values].filter(r => r.ref !== row.ref).map(r => also(`here:${r.ref}`, r.ref, `${r.label}${forHere}`, r.kind === 'common' ? `Common: every ${board.axis?.word ?? 'size'}` : r.label, line.at)),
+          ...holders.map(l => also(`there:${l.id}`, row.ref, `${row.label} for ${l.title}`, `${row.label} · ${holderName(l)}`, l.at))]),
+        { id: 's2', separator: true }, { id: 'out', label: 'Take it out of the slot', icon: <X size={14} aria-hidden />, onSelect: () => takeOut(row, tile) }]),
+    ]
+  }
+
+  // ── Uploads ──
+  const store = useMemo(() => uploadStoreOf(rootId), [rootId]), items = useUploads(store), context = useMemo(() => fileNameContext(read), [read])
+  store.languageOf = id => photoOf(read, id)?.languageTag ?? 'zxx'
+  useEffect(() => { void store.restore(context) }, [store, context])
+  const openUpload = useCallback((where: PlaceRef = line.at) => { setUploadPlace(where); setWin('upload'); setDrawer(false) }, [line.at])
+  const take = useCallback((files: readonly File[]) => { const sorted = sortFiles(files); if (sorted.left.length) setLeft(list => [...list, ...sorted.left]); return sorted }, [])
+  const addFiles = useCallback((files: File[]) => { const { take: good } = take(files); if (good.length) store.add(good, context) }, [context, store, take])
+  /** Files on a slot: they go into it by themselves, nobody presses anything more. */
+  const filesTo = (row: BoardRow, index: number, files: File[]) => {
+    if (row.held) { toast(row.held, 'info'); return }
+    const { take: good, left: out } = take(files)
+    if (out.length) openUpload()
+    if (good.length) store.add(good, context, { at: line.at, set: row.ref, position: index + 1, batch: crypto.randomUUID(), target: { address: viewAddress(read, rowView(line.at, row)), set: row.ref, position: index + 1 } })
+  }
+  const filesToLibrary = (files: File[]) => { const { take: good, left: out } = take(files); if (out.length) openUpload(); if (good.length) store.add(good, context, { goes: 'library', batch: crypto.randomUUID() }) }
+  const placing = usePlacing({ read, plan, store, items, place: uploadPlace, layouts, onLook: () => openUpload(uploadPlace), say: actions.say, refuse: actions.refuse, steps: STEPS })
+  const swatchFiles = (value: string, files: File[]) => { const { take: good } = take(files); if (good[0]) store.add([good[0]], context, { at: line.at, set: `value:${value}`, swatch: true, batch: crypto.randomUUID(), target: { address: viewAddress(read, view), set: `value:${value}`, swatch: true } }) }
+  const coming = useMemo((): Coming[] => items.filter(i => i.batch && i.goes === 'set' && !i.swatch && isMoving(i) && samePlace(i.at ?? uploadPlace, line.at)).map(i => ({ row: i.set, index: (i.position ?? 1) - 1, part: i.part, name: i.fileName })), [items, line.at, uploadPlace])
+  const moving = items.filter(isMoving).length, waiting = items.filter(i => !i.batch).length
+
+  // ── Publish, ZIP ──
+  const publishing = usePublish(rootId, run => { const said = runWords(run); toast(said.text, said.tone, { duration: 9000 }); places.refresh() })
+  const publishHeld = canPublish ? null : 'Your role cannot publish. Ask an owner of this business to do it.', sending = publishing.open
+  const publishWords = sending ? `Sending ${sending.total - sending.counts.WAITING - sending.counts.SENDING} of ${sending.total}` : places.places?.canPublish ? `Publish photos · ${places.places.canPublish}` : 'Publish photos'
+  useEffect(() => { setPhotoPublish({ words: publishWords, open: () => { setPhotoId(null); setRoom(false); setWin('publish') } }) }, [publishWords])
+  useEffect(() => () => setPhotoPublish(null), [])
+  const amazon = d?.channel === 'AMAZON' ? d : read.destinations.find(x => x.channel === 'AMAZON' && x.targetable && x.markets.length) ?? null
+  const zip = useZip({ read, amazon, here: line.at, saved, say: actions.say, refuse: actions.refuse })
+  const readNow = (where: PlaceLine) => void places.readAgain(where.at).catch((e: Error) => actions.refuse(e.message))
+  const act = (what: 'zip' | 'publish' | 'read') => { if (what === 'publish') setWin('publish'); else if (what === 'read') readNow(line); else zip.open(line.at.market) }
+
+  // ── Library ──
+  const targets = useMemo((): AddTarget[] => [...rows.filter(r => !r.held).map(r => ({ value: r.ref as string, label: r.label })), ...(editHeld ? [] : board.swatches.map(x => ({ value: `swatch:${x.value}`, label: `${valueLabel(read, x.value)} swatch`, one: true })))], [rows, board.swatches, read, editHeld])
+  const into = targets.some(t => t.value === target) ? target : board.values.find(v => !v.held)?.ref ?? targets[0]?.value ?? ''
+  const addTo = (to: AddTarget, idsToAdd: string[]) => {
+    if (to.value.startsWith('swatch:')) setSwatch(to.value.slice(7), idsToAdd[0])
+    else { const row = rows.find(r => r.ref === to.value); if (row) putPhotos(row, row.own, { ids: idsToAdd, from: null, label: idsToAdd.length === 1 ? photoLabel(read, idsToAdd[0]) : `${idsToAdd.length} photos` }, false) }
+    setPicked([]); setDrawer(false)
+  }
+  const removePhotos = (list: string[]) => { if (editHeld) { toast(editHeld, 'info'); return } setPicked(p => p.filter(id => !list.includes(id))); setPhotoId(id => id && list.includes(id) ? null : id); void actions.remove(list) }
+  const replacePhoto = (id: string) => {
+    const from = read.library.find(a => a.id === id)
+    if (!from) return
+    if (editHeld) { toast(editHeld, 'info'); return }
+    setPhotoId(null); setDrawer(false)
+    setPickAsk({ title: `Replace ${from.label} everywhere`, subtitle: 'Choose the new photo. It goes into every slot of the old one.', not: id, onPick: to => actions.replace(from, to), onFile: (file, progress) => actions.replaceWithFile(from, file, progress) })
+  }
+  const swatchMenu = (value: string): MenuItemDef[] => {
+    const now = board.swatches.find(x => x.value === value)?.assetId ?? null, name = valueLabel(read, value), one = picked.length === 1 ? picked[0] : null
+    return [{ id: 'h', heading: true, label: `Swatch of ${name}` }, ...(now ? [{ id: 'open', label: 'Open the photo', icon: <Maximize2 size={14} aria-hidden />, onSelect: () => setPhotoId(now) }] : []),
+      ...(editHeld ? [] : [...(one ? [{ id: 'one', label: `Use ${photoLabel(read, one)}`, onSelect: () => setSwatch(value, one) }] : []),
+        { id: 'pick', label: 'Choose it from the library', icon: <Images size={14} aria-hidden />, onSelect: () => setPickAsk({ title: `Swatch of ${name}`, subtitle: 'The small round photo a buyer presses to choose this one.', files: false, onPick: async photo => setSwatch(value, photo.id) }) },
+        { id: 'file', label: 'Upload a swatch', icon: <Upload size={14} aria-hidden />, onSelect: () => void chooseFiles().then(files => { if (files[0]) swatchFiles(value, files) }) },
+        ...(now ? [{ id: 's', separator: true }, { id: 'out', label: 'Take it out', icon: <Trash2 size={14} aria-hidden />, onSelect: () => setSwatch(value, null) }] : [])])]
+  }
+  const library = <PhotoLibrary read={read} facts={facts} query={query} onQuery={setQuery} picked={picked} onPicked={setPicked} targets={targets} target={into} onTarget={setTarget} onAdd={addTo}
+    onCarry={wide ? undefined : ids => { setCarry({ ids, from: null, label: ids.length === 1 ? photoLabel(read, ids[0]) : `${ids.length} photos` }); setPicked([]); setDrawer(false) }}
+    onOpen={id => setPhotoId(id)} onReplace={replacePhoto} onDelete={removePhotos} onPair={(a, b) => { setDrawer(false); setPair({ a, b }) }} onFiles={filesToLibrary} onManage={() => { setDrawer(false); setRoom(true) }} onDragging={plan.hold} />
+  const step = (by: 1 | -1) => { const list = findPhotos(read, facts, query), i = list.findIndex(a => a.id === photoId), next = list[i + by]; if (next) setPhotoId(next.id) }
+
+  // ── Copy, reset, bring in ──
+  const run = async (target_: LayerView, ops: MediaOp[], label: string, text: string) => { for (let i = 0; i < ops.length; i += STEPS) if (!(await edit(target_, ops.slice(i, i + STEPS), label, text))) return false; return true }
+  const resetOps = d ? followAllOps(read, view) : []
+  const copyMenu: MenuItemDef[] = d && !editHeld ? [{ id: 'h', heading: true, label: `Copy photos to ${line.title} from` },
+    ...lines.filter(l => l.d?.targetable && !l.at.market && !samePlace(l.at, line.at)).map(l => ({ id: l.id, label: l.title, icon: l.mark !== null ? <AliasMark position={l.mark} /> : undefined, onSelect: () => {
+      const ops = copyFromOps(read, l.d!, { layer: 'LISTING', destination: d.key, ...(line.at.market ? { market: line.at.market } : {}) }).filter(op => !line.at.market || !('set' in op) || op.set !== 'safety')
+      if (ops.length) void run(view, ops, `Copy photos from ${l.title}`, `${line.title} shows the photos of ${l.title}.`); else toast(`${line.title} shows the photos of ${l.title} already.`, 'info') } })),
+    { id: 's', separator: true }, { id: 'reset', label: line.at.market ? 'Reset all rows: as all markets' : 'Reset all rows: as Shared', disabled: !resetOps.length, description: resetOps.length ? undefined : 'No row of this place was changed.', onSelect: () => void run(view, resetOps, `Reset ${line.title}`, `${line.title} shows ${line.at.market ? 'the photos of all markets' : 'the shared photos'} again.`) }]
+    : [{ id: 'none', label: editHeld ? 'Copy photos' : 'Pick a place first', disabled: true, description: editHeld ?? 'The Shared photos are the ones every place starts from.' }]
+  const bringHeld = editHeld ?? (!d ? 'Pick a place first: each one shows its own photos to buyers.' : !d.targetable ? d.refusal : line.channel === 'ETSY' ? 'Nexus does not read the photos of Etsy yet.' : line.state?.tone === 'draft' ? `Nothing is on ${CHANNEL_LABEL[d.channel]} yet.` : null)
+  const startBring = () => { if (!place?.live.readAt) { toast('Nexus reads the photos first. Press it again when they are here.', 'info'); setBelow('live'); readNow(line) } else setWin('bring') }
+  const bring = async (use: boolean) => {
+    const answer = await bringIn(rootId, line.at)
+    const fresh = await plan.reload(true) ?? raw
+    const missed = answer.failed.length ? ` ${answer.failed.length} could not be read.` : '', brought = `${answer.added.length ? `${answer.added.length} new photo${answer.added.length === 1 ? ' is' : 's are'} in the library.` : 'Your library had all of them.'}${missed}`
+    if (!use) { actions.say(brought); return }
+    const now = placeLayouts(fresh, languagesOf).get(line.id)
+    if (now && place) await run(view, liveOps(fresh, now, place, url => answer.photos[url] ?? null), `Bring in the photos of ${line.title}`, `${line.title} has the photos that are on sale. ${brought}`)
+  }
+
+  // ── Keys and drops for the whole page ──
+  const keys = useRef<(event: globalThis.KeyboardEvent) => void>(() => undefined)
+  keys.current = event => {
+    const on = event.target instanceof HTMLElement ? event.target : null
+    if (event.defaultPrevented || on?.closest('input, textarea, select, [contenteditable="true"], [role="listbox"], [role="menu"]') || document.querySelector('[aria-modal="true"]')) return
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) plan.redo(); else plan.undo() }
+    else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') { event.preventDefault(); plan.redo() }
+    else if (event.key.toLowerCase() === 'u' && !event.metaKey && !event.ctrlKey && !event.altKey) { event.preventDefault(); openUpload() }
+  }
+  useEffect(() => { const listen = (event: globalThis.KeyboardEvent) => keys.current(event); document.addEventListener('keydown', listen); return () => document.removeEventListener('keydown', listen) }, [])
+  // The frame goes when the files stop moving over the page: a drag that ends elsewhere tells the page nothing.
   const dropTimer = useRef<number | null>(null)
   useEffect(() => () => { if (dropTimer.current) window.clearTimeout(dropTimer.current) }, [])
-  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasFiles(event)) return
-    event.preventDefault()
-    if (!dropping) setDropping(true)
-    if (dropTimer.current) window.clearTimeout(dropTimer.current)
-    dropTimer.current = window.setTimeout(() => setDropping(false), 300)
-  }
-  const onDragLeave = (event: DragEvent<HTMLDivElement>) => { if (event.currentTarget === event.target) setDropping(false) }
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    if (!hasFiles(event)) return
-    event.preventDefault(); setDropping(false)
-    setUploading([...event.dataTransfer.files])
-  }
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files')
+  const onDragOver = (event: DragEvent) => { if (!hasFiles(event)) return; event.preventDefault(); if (!dropping) setDropping(true); if (dropTimer.current) window.clearTimeout(dropTimer.current); dropTimer.current = window.setTimeout(() => setDropping(false), 300) }
+  const onDrop = (event: DragEvent) => { if (!hasFiles(event) || event.defaultPrevented) return; event.preventDefault(); setDropping(false); openUpload(); addFiles([...event.dataTransfer.files]) }
 
-  const beside = wide && libraryBeside
-  const library = <LibraryPanel read={read} usage={usage} targets={targets} pendingTarget={pending?.target ?? null} onClearPending={() => setPending(null)}
-    onAdd={addTo} onOpen={asset => openAsset(asset.id)} onManage={() => { setDrawerOpen(false); setManaging(true) }} onUpload={() => setUploading([])}
-    onCollapse={beside ? hideLibrary : undefined} onDragging={plan.hold} draggable={beside}
-    onSkip={() => { setDrawerOpen(false); const grid = box.current; (grid?.querySelector<HTMLElement>('.nds-media-board-thumb[tabindex="0"]') ?? grid?.querySelector<HTMLElement>('.nds-media-board-add'))?.focus() }}
-    onLookalike={(a, b, kind) => { setDrawerOpen(false); setViewing(null); setLookalike({ a, b, kind }) }} />
-  // A plan may point at another SKU's copy of a picture: the preview opens its library card.
-  const viewingAsset = viewing ? read.library.find(a => a.id === cardOf(read)(viewing)) ?? null : null
-  // Copies of the same picture on other SKUs; the photos marked the same (W4a) are listed apart, each with "Separate it".
-  const skuCopies = (viewingAsset?.copies ?? []).filter(id => !viewingAsset?.merged?.some(m => m.id === id)).length
+  // ── The parts of the page ──
+  const axis = viewAxis(read, viewStack(read, view)), axisView: LayerView = axis.source === 'SHARED' || axis.source === null ? { layer: 'SHARED' } : axis.source === 'CHANNEL' ? { layer: 'CHANNEL', channel: d!.channel } : axis.source === 'LISTING' ? { layer: 'LISTING', destination: d!.key } : view
+  const varyBy = read.family.axes.length > 0 && <span className={s.vary}><span>Photos vary by</span><Listbox size="sm" width="auto" ariaLabel="Photos vary by" disabled={!!editHeld} value={axis.axis ?? ''}
+    onChange={value => void edit(axisView, [{ op: 'axis', axis: value || null }], 'Photos vary by', value ? `Photos vary by ${axisWord(read.family.axes.find(a => a.code === value)!)}${axisView.layer === 'SHARED' ? '' : forHere}.` : `Every ${axis.info ? axisWord(axis.info) : 'size'} shows the same photos${axisView.layer === 'SHARED' ? '' : forHere}.`)}
+    options={[...read.family.axes.map(a => ({ value: a.code, label: capital(axisWord(a)) })), { value: '', label: 'Nothing: same photos' }]} /></span>
+  const undo = <span className={s.undo}>
+    <ToolbarButton icon={<Undo2 size={15} />} label={plan.undoLabel ? `Undo: ${plan.undoLabel}` : 'Undo'} shortcut="Ctrl+Z" disabled={!plan.canUndo} onClick={plan.undo} />
+    <ToolbarButton icon={<Redo2 size={15} />} label={plan.redoLabel ? `Redo: ${plan.redoLabel}` : 'Redo'} shortcut="Ctrl+Shift+Z" disabled={!plan.canRedo} onClick={plan.redo} />
+  </span>
+  const more = <>
+    <Button size="sm" variant="secondary" touch={narrow} heldReason={lines.length < 3 ? 'There is only one place to look at.' : null} onClick={() => setWin('compare')}><Columns2 size={14} aria-hidden />Compare</Button>
+    {amazon && <Button size="sm" variant="secondary" touch={narrow} onClick={() => zip.open(line.at.market)}><FileArchive size={14} aria-hidden />Export ZIP{zip.about ? ` · ${zip.about}` : ''}</Button>}
+  </>
+  const uploadLabel = moving ? `Upload · ${items.length - moving} of ${items.length}` : waiting ? `Upload · ${waiting}` : 'Upload'
+  const note = placeNote(line, place, places.error), choice = lines.map(l => ({ value: l.id, label: l.title, trailing: l.state?.words, ...(l.mark !== null ? { leading: <AliasMark position={l.mark} /> } : {}) }))
+  const pickLine = (id: string) => { const next = lines.find(l => l.id === id); if (next) pick(next) }
+  const market = d?.channel === 'AMAZON' && d.markets.length ? line.at.market ?? (d.markets.includes(zip.market ?? '') ? zip.market! : d.markets[0]) : null
+  const alerts = [
+    plan.writeError && <Banner key="write" tone="danger" title="Not saved" onDismiss={plan.clearWriteError} action={plan.writeError.retry ? <Button size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>,
+    plan.notice && <Banner key="notice" tone="warning" onDismiss={plan.clearNotice}>{plan.notice}</Banner>,
+    d?.targetable && !d.accountActive && <Banner key="paused" tone="warning" title="This account is paused">You can set its photos. Connect the account again to publish them.</Banner>,
+    waiting > 0 && !moving && win !== 'upload' && <Banner key="waiting" tone="info" title={`${waiting} photo${waiting === 1 ? '' : 's'} came in and wait${waiting === 1 ? 's' : ''} for a place`} action={<Button size="sm" variant="secondary" onClick={() => openUpload()}>Choose a place</Button>}>They are in the library already.</Banner>,
+  ].filter(Boolean)
 
-  if (managing) return <div ref={box} className={styles.page}><LibraryManager productId={read.productId} onClose={() => { setManaging(false); void plan.reload(true) }} /></div>
+  const opened = photoId ? read.library.find(a => a.id === photoId) ?? null : null
+  const windows = <>
+    <UploadWindow read={read} lines={lines} board={uploadBoard(read, layouts, uploadPlace)} store={store} items={items} open={win === 'upload'} onClose={() => setWin(null)} place={uploadPlace} onPlace={setUploadPlace} onFiles={addFiles} left={left} onLeft={() => setLeft([])} onPut={() => { placing.put(items.filter(i => !i.batch)); setWin(null) }} />
+    <PhotoWindow read={read} facts={facts} lines={lines} layouts={layouts} places={places} photo={opened} held={editHeld} onClose={() => setPhotoId(null)} onOpen={setPhotoId} onStep={step} onDelete={photo => removePhotos([photo.id])} onReplace={photo => replacePhoto(photo.id)}
+      onChange={async (photo, change, everywhere) => { const made = await actions.change(photo, change, everywhere); await plan.reload(true); setPhotoId(made) }} onAlt={actions.alt} onLanguage={actions.language} onEdit={actions.editPhoto} onVersionFile={actions.version}
+      onVersionPick={photo => { setPhotoId(null); setPickAsk({ title: `Another language of ${photo.label}`, subtitle: 'Choose the photo that is the same picture with other words.', not: photo.id, files: false, onPick: async other => setPair({ a: photo.id, b: other.id, kind: 'versions' }) }) }}
+      onLeaveVersions={photo => void actions.leaveVersions(photo)} onSeparate={(id, label) => void actions.separate(id, label)} onLookalike={(a, b, kind) => { setPhotoId(null); setPair({ a, b, kind }) }} onDistinct={actions.distinct} onScene={() => { setPhotoId(null); setWin('scene') }} onToLibrary={photo => void actions.toLibrary(photo)} />
+    <PublishWindow read={read} lines={lines} layouts={layouts} places={places} publishing={publishing} open={win === 'publish'} onClose={() => setWin(null)} held={publishHeld} onZip={l => { setWin(null); zip.open(l.at.market) }} onReadAgain={readNow} onError={actions.refuse} />
+    <ZipWindow read={read} ask={zip.ask} onAsk={zip.setAsk} onClose={zip.close} job={zip.job} onDownload={zip.download} />
+    <CompareWindow read={read} lines={lines} layouts={layouts} board={board} open={win === 'compare'} start="shared" onClose={() => setWin(null)} onPick={l => { pick(l); setWin(null) }} />
+    {d && at && <BringInWindow line={line} place={place} rows={place ? saleRows(read, place, at) : []} open={win === 'bring'} onClose={() => setWin(null)} onBring={bring} />}
+    <PickPhotoWindow read={read} facts={facts} ask={pickAsk} onClose={() => setPickAsk(null)} />
+    <SamePhotoDialog read={read} pair={pair} onClose={() => setPair(null)} onSame={actions.same} onVersions={actions.versions} onDistinct={actions.distinct} />
+    <LifestyleGenerator open={win === 'scene'} productId={rootId} productName={read.name} onClose={() => setWin(null)} onGenerated={() => { void plan.reload(true); actions.say('The scene is in the library.') }} write={(_subject, work) => work()} />
+    <DamPicker open={win === 'nexus'} productId={rootId} brand={null} productType={null} onClose={() => { setWin(null); void plan.reload(true) }} onImported={() => { void plan.reload(true); actions.say('The photo is in the library.') }} write={(_subject, work) => work()} />
+    {win === 'videos' && <VideosWindow productId={rootId} onClose={() => { setWin(null); void plan.reload(true) }} />}
+    {(!wide || room) && <Drawer open={drawer && !room} onClose={() => setDrawer(false)} title={`Library · ${read.library.length}`} width="min(390px, 100vw)"><div className={s.libPhone}>{library}</div></Drawer>}
+  </>
 
-  // "Copy photos from": this account and market's other listings first (its aliases), then the channel, then the rest.
-  const closeness = (x: MediaDestinationRow) => !d ? 0 : siblings.some(y => y.key === x.key) ? 2 : x.channel === d.channel ? 1 : 0
-  const others = d ? read.destinations.filter(x => x.key !== d.key && x.targetable).sort((a, b) => closeness(b) - closeness(a)) : []
-  const followAll = d ? followAllOps(read, view) : []
-  // What the page edits, in words: "Amazon DE · Test Amazon" on "Only DE", else the destination.
-  const editing = d ? onlyMarket ? `Amazon ${onlyMarket} · ${d.accountLabel ?? 'Unknown account'}` : destinationLabel(d) : 'Shared photos'
-  const resetAll = onlyMarket ? 'Reset all to All Amazon markets' : 'Reset all to shared'
-  const destinationMenu: MenuItemDef[] = d ? [
-    { id: 'reset-all', label: resetAll, disabled: !followAll.length, onSelect: () => edit(view, followAll, `${resetAll}: ${editing}`) },
-    ...(others.length ? [{ id: 'copy-heading', heading: true, label: 'Copy photos from' }, ...others.map(o => ({ id: `copy:${o.key}`, label: destinationLabel(o), onSelect: () => {
-      const ops = copyFromOps(read, o, { layer: 'LISTING', destination: d.key, ...(onlyMarket ? { market: onlyMarket } : {}) })
-      if (ops.length) edit(view, ops, `Copy photos from ${destinationLabel(o)}`)
-      else toast(`${editing} already shows the photos of ${destinationLabel(o)}.`, 'info')
-    } }))] : []),
-  ] : []
-  const marketLanguage = marketLanguages[0] ?? d?.languages.find(l => l !== 'mul') ?? null
-  const apiLanguage = d?.languages.find(l => l !== 'mul') ?? null
+  if (room) return <div ref={box} className={page.page}><div className={s.shell} data-narrow={narrow || undefined} onDragOver={onDragOver} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>
+    <LibraryRoom read={read} facts={facts} lines={lines} held={editHeld} narrow={narrow} onBack={ids => { setRoom(false); if (ids) { setPicked(ids); if (!wide) setDrawer(true) } }} onOpen={setPhotoId} onDelete={removePhotos} onReplace={replacePhoto} onPair={(a, b) => setPair({ a, b })} onFiles={filesToLibrary} onNexus={() => setWin('nexus')} onScene={() => setWin('scene')} onVideos={() => setWin('videos')} />
+  </div>{windows}</div>
 
-  // Focusable (not a Tab stop): a click on the page keeps its shortcuts (U, ⌘Z) and lets PageDown scroll it.
-  return <div ref={box} className={styles.page} tabIndex={-1} onKeyDown={onKeyDown} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} data-dropping={dropping || undefined}>
-    <header className={styles.toolbar}>
-      <h2 className={styles.pageTitle}>Media · {read.sku} · {read.family.variants.length} variant{read.family.variants.length === 1 ? '' : 's'}</h2>
-      <label className={styles.control}><span>Photos vary by</span>
-        <Listbox size="sm" ariaLabel="Photos vary by" value={axis.axis ?? ''}
-          onChange={value => edit(shared, [{ op: 'axis', axis: value || null }], value ? `Photos vary by ${read.family.axes.find(a => a.code === value)?.label ?? value}` : 'One gallery for every variant')}
-          options={[...read.family.axes.map(a => ({ value: a.code, label: a.label })), { value: '', label: 'Nothing — one gallery' }]} />
-      </label>
-      <span className={styles.spacer} />
-      <ToolbarButton icon={<Undo2 size={16} />} label={plan.undoLabel ? `Undo: ${plan.undoLabel}` : 'Undo'} shortcut="⌘Z" disabled={!plan.canUndo} onClick={() => plan.undo()} />
-      <ToolbarButton icon={<Redo2 size={16} />} label={plan.redoLabel ? `Redo: ${plan.redoLabel}` : 'Redo'} shortcut="⌘⇧Z" disabled={!plan.canRedo} onClick={() => plan.redo()} />
-      <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" triggerProps={{ className: 'nds-btn sm', 'aria-label': 'More actions', title: 'More actions' }} items={[
-        { id: 'upload', label: 'Upload photos… (U)', onSelect: () => setUploading([]) },
-        { id: 'compare', label: 'Compare destinations…', disabled: comparable.length < 2, description: comparable.length < 2 ? 'Compare needs two or more destinations.' : undefined, onSelect: () => setComparing(true) },
-      ]} />
-      {!beside && <Button size="sm" variant="secondary" onClick={showLibrary}><PanelLeftOpen size={14} aria-hidden />Library · {read.library.length}</Button>}
-    </header>
-
-    {plan.writeError && <Banner tone="danger" title="Not saved" onDismiss={plan.clearWriteError}
-      action={plan.writeError.retry ? <Button size="sm" variant="secondary" onClick={plan.writeError.retry}>Try again</Button> : undefined}>{plan.writeError.message}</Banner>}
-    {plan.notice && <Banner tone="warning" onDismiss={plan.clearNotice}>{plan.notice}</Banner>}
-    {read.family.unmapped.length > 0 && <Banner tone="warning" title="Some option values are not in the attribute dictionary">
-      {read.family.unmapped.map(k => read.family.valueLabels[k] ?? k).join(', ')} — their photos cannot reach eBay until they are mapped in the variation theme.
-    </Banner>}
-
-    <div className={styles.layout} data-wide={wide || undefined} data-library={beside || undefined}>
-      {beside && <aside className={styles.libraryColumn}>{library}</aside>}
-      <section className={styles.main} aria-labelledby="media-grid-title">
-        <header className={styles.gridHead}>
-          {d ? <>
-            <h3 id="media-grid-title" className={styles.sectionTitle}>{d.channel === 'AMAZON' ? destinationNameParts(d).head : <DestinationName d={d} />}</h3>
-            {amazonMarket && <SegmentedControl ariaLabel="Which Amazon photos to edit" size="sm" wrap value={onlyMarket ? 'market' : 'all'}
-              onChange={value => setAmazonOnlyAt(value === 'market' ? placeKey : null)}
-              options={[{ value: 'all', label: 'All Amazon markets' }, { value: 'market', label: `Only ${amazonMarket}` }]} />}
-            <span className={styles.spacer} />
-            {d.channel === 'AMAZON' && <Button size="sm" variant="secondary" disabled={!layouts[d.key] || !d.markets.length}
-              onClick={() => setZip({ market, kind: onlyMarket ? 'country' : 'slots' })}>Export ZIP per marketplace</Button>}
-            {destinationMenu.length > 0 && <Menu label={<MoreHorizontal size={16} aria-hidden />} align="right" items={destinationMenu}
-              triggerProps={{ className: 'nds-btn sm', 'aria-label': `More actions for ${destinationLabel(d)}`, title: 'More actions' }} />}
-          </> : <h3 id="media-grid-title" className={styles.sectionTitle}>{channelScope ? `${CHANNEL_LABEL[scope as MediaChannel] ?? scope}${market ? ` ${market}` : ''}` : 'Shared photos'}</h3>}
-        </header>
-        {d && <ListingChips read={read} destination={d} layouts={layouts} onPick={x => setListing(x.alias?.id)} />}
-        {(!channelScope || d) && <p className={styles.muted}>{!channelScope
-          ? 'Every channel shows these photos unless a row is changed for it. To change a channel\'s or a market\'s photos, choose it in Editing above. Nothing is sent until you publish.'
-          : d?.channel === 'AMAZON' && onlyMarket
-            ? `What Amazon ${onlyMarket} shows${marketLanguage ? `, in its ${languageLabel(marketLanguage)} versions` : ''}. Rows without a mark show the All Amazon markets photos. A change here is for Amazon ${onlyMarket} only: it reaches Amazon only through the ${onlyMarket} ZIP. Safety images are one set for all markets.`
-          : d?.channel === 'AMAZON'
-            ? `What Publish photos sends to ${wordList(d.markets)}${apiLanguage ? `, in the ${languageLabel(apiLanguage)} versions` : ''}: Amazon keeps one photo set per ASIN. Rows without a mark show the Shared photos.${amazonMarket ? ` To change Amazon ${amazonMarket} alone, choose Only ${amazonMarket}.` : ''}`
-            : d ? `Rows without a mark show the Shared photos. A change here gives ${d.alias || siblings.length > 1 ? listingName(d) : `${CHANNEL_LABEL[d.channel]}${d.marketplace === 'GLOBAL' ? '' : ` ${d.marketplace}`}`} its own photos for that row.` : ''}</p>}
-        {ownMarkets.map(m => <Banner key={m} tone="info" title={`Amazon ${m} has own photos`}
-          action={<Button size="sm" variant="secondary" onClick={() => setZip({ market: m, kind: 'country' })}>Export the {m} ZIP</Button>}>
-          They reach Amazon only through the {m} ZIP (Seller Central → Image Manager → Country-Specific Upload). Publish photos sends the All Amazon markets photos.
-        </Banner>)}
-
-        {channelScope && !d ? gate && studioDestination.status !== 'loading' ? gate : <ScopeState status={studioDestination.status} message={studioDestination.status === 'error' ? studioDestination.message : null}
-          retry={studioDestination.status === 'error' ? studioDestination.retry : undefined} channel={scope} market={market} />
-          : <PhotoGrid read={read} view={view} destination={d} assets={assets} languages={languages} showSkus={!d && showSkus}
-            edit={edit} onAddRequest={requestAdd} onOpen={openAsset} />}
-
-        {!d && !channelScope && (read.family.variants.length > 0 ? <span className={styles.skuToggle}>
-          <Button size="sm" variant="ghost" aria-expanded={showSkus} onClick={() => setShowSkus(v => !v)}>
-            {showSkus ? '▾' : '▸'} Photos for one SKU only ({skuCount})
-          </Button>
-          {showSkus && <span className={styles.muted}>Amazon and Shopify use a SKU's own photos; eBay shows photos per {axis.info?.label ?? 'value'}.</span>}
-        </span> : <span className={styles.muted}>This product has no options — one gallery for every channel.</span>)}
-      </section>
-      <SidePanel read={read} destination={d} layouts={layouts} market={marketView} assets={assets} onOpenDestination={openDestination} />
-    </div>
-
-    <Drawer open={!beside && drawerOpen} onClose={() => { setDrawerOpen(false); setPending(null) }} title="Photo library" width="min(520px, 100vw)">
-      {library}
-    </Drawer>
-    <UploadDialog read={read} plan={plan} open={uploading !== null} files={uploading ?? []} start={view} onClose={() => setUploading(null)} onReview={() => setPublishing(publishKeys ?? 'all')} />
-    <PublishPhotosDialog read={read} open={publishing !== false} only={publishing === 'all' || publishing === false ? null : publishing} onClose={() => setPublishing(false)} />
-    <CompareDialog read={read} assets={assets} open={comparing} initial={compareStart} onClose={() => setComparing(false)}
-      onOpenDestination={key => { const x = read.destinations.find(y => y.key === key); if (x) openDestination(x) }} />
-    <SamePhotoDialog read={read} pair={lookalike} onClose={() => setLookalike(null)} onSame={markSamePhoto} onVersions={makeVersions} onDistinct={markNotSame} />
-    {d?.channel === 'AMAZON' && <AmazonZipDialog key={d.key} read={read} destination={d} assets={assets} open={!!zip} initialMarket={zip?.market ?? market} initialKind={zip?.kind}
-      onClose={() => setZip(null)} />}
-    <Modal open={!!viewingAsset} onClose={() => setViewing(null)} title={viewingAsset?.label} size="lg">
-      {viewingAsset && <MediaPreview type={viewingAsset.mediaType} url={viewingAsset.url} label={viewingAsset.label} />}
-      {viewingAsset && <p className={styles.muted}>{viewingAsset.width && viewingAsset.height ? `${viewingAsset.width} × ${viewingAsset.height} px · ` : ''}{usage.get(viewingAsset.id)?.join(' · ') || 'Not in any set'}</p>}
-      {skuCopies ? <p className={styles.muted}>The same picture is stored {skuCopies} more time{skuCopies === 1 ? '' : 's'} (copies on other SKUs). The library shows it once.</p> : null}
-      {viewingAsset?.merged?.map(copy => <p key={copy.id} className={styles.muted}>{copy.label} was marked the same photo as this one, so the library shows it here.{' '}
-        <Button size="xs" variant="link" onClick={() => void separate(read.rootId, copy.id).then(() => { void plan.reload(true); toast(`${copy.label} is its own photo again. Photo sets did not change.`, 'success') },
-          (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'danger'))}>Separate it</Button></p>)}
-      {viewingAsset?.lookalikes?.map(other => <p key={other.id} className={styles.muted}>
-        {other.kind === 'versions' ? 'Similar to' : 'Looks like'} {read.library.find(x => x.id === other.id)?.label ?? 'another photo'}{other.kind === 'versions' ? ' — maybe another language of this photo.' : ', at another address.'}{' '}
-        <Button size="xs" variant="link" onClick={() => { setViewing(null); setLookalike({ a: viewingAsset.id, b: other.id, kind: other.kind }) }}>Compare them</Button></p>)}
-      {viewingAsset && viewingAsset.mediaType === 'IMAGE' && <div className={styles.photoLanguage}>
-        <Field label="Language of the text in this photo">
-          <Select size="sm" value={viewingAsset.languageTag} onChange={e => void setPhotoLanguage(viewingAsset, e.target.value)}>
-            <option value="zxx">No text</option>
-            <option value="mul">Several languages</option>
-            {[...new Set([...versionLanguages(read), viewingAsset.languageTag])].filter(t => t !== 'zxx' && t !== 'mul').map(tag => <option key={tag} value={tag}>{languageName(tag)}</option>)}
-          </Select>
-        </Field>
-        {versionsOf(read, viewingAsset.id).length > 1 && <p className={styles.muted}>
-          Versions: {versionsOf(read, viewingAsset.id).map(v => `${v.label} (${languageName(v.languageTag)})`).join('; ')}.{' '}
-          <Button size="xs" variant="link" onClick={() => void leaveVersions(read.rootId, viewingAsset.id).then(() => { void plan.reload(true); toast(`${viewingAsset.label} is its own photo again. Photo sets did not change.`, 'success') },
-            (e: unknown) => toast(e instanceof Error ? e.message : String(e), 'danger'))}>Leave its versions</Button></p>}
-        <Field label="Add a language version of this photo">
-          <Select size="sm" value="" onChange={e => { const other = e.target.value; if (other) { setViewing(null); setLookalike({ a: viewingAsset.id, b: other, kind: 'versions' }) } }}>
-            <option value="">Choose a photo</option>
-            {read.library.filter(x => x.mediaType === 'IMAGE' && x.id !== viewingAsset.id && !versionsOf(read, viewingAsset.id).some(v => v.id === x.id)).map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-          </Select>
-        </Field>
+  return <div ref={box} className={page.page} tabIndex={-1} data-dropping={dropping || undefined} onDragOver={onDragOver} onDrop={onDrop}>
+    <div className={s.shell} data-narrow={narrow || undefined}>
+      {narrow ? <div className={s.phoneTop} role="toolbar" aria-label="Photo tools">
+        <div><Listbox size="md" width="100%" ariaLabel="Place" value={line.id} onChange={pickLine} options={choice} /><PlaceNote short note={note} onAct={act} /></div>
+        <div><Button size="sm" variant="secondary" touch onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button><Button size="sm" variant="secondary" touch heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>{undo}</div>
+      </div> : <div className={s.tools} role="toolbar" aria-label="Photo tools">
+        <h2 className={s.toolsTitle}>Media</h2><span className={s.toolsSub}>{familyWords(read)}</span>{varyBy}<span className={s.grow} />{undo}<ToolbarDivider />{more}
+        {!wide && <Button size="sm" variant="secondary" onClick={() => setDrawer(true)}><Images size={14} aria-hidden />Library · {read.library.length}</Button>}
+        <Button size="sm" variant="tonal" heldReason={editHeld} onClick={() => openUpload()}><Upload size={14} aria-hidden />{uploadLabel}</Button>
       </div>}
-    </Modal>
+      {alerts.length > 0 && <div className={s.banners}>{alerts}</div>}
+      <div className={s.columns} data-library={wide ? undefined : 'drawer'}>
+        {!narrow && <PlaceList read={read} lines={lines} active={missing ? '' : line.id} onPick={pick} copyMenu={copyMenu} onBringIn={startBring} bringInHeld={bringHeld} failed={places.places ? null : places.error} onRetry={places.refresh} />}
+        <section className={s.middle} aria-label={`Photos of ${line.title}`}>
+          {missing ? <div className={s.banners}>{gate ?? <Banner tone="neutral" title="This product is not listed there">Photos are set for each listing. Pick one of the places, or list the product first.</Banner>}</div> : <>
+            {!narrow && <div className={s.placeHead}>
+              <h2 title={d ? `${line.title} · ${d.accountLabel ?? ''}` : undefined}>{line.title}</h2>
+              {market && <SegmentedControl size="sm" ariaLabel="Photos for" value={line.at.market ? 'one' : 'all'} onChange={v => pickLine(placeId({ key: d!.key, market: v === 'all' ? null : market }))} options={[{ value: 'all', label: 'All markets' }, { value: 'one', label: `Only ${market}` }]} />}
+              <PlaceNote note={note} onAct={act} />
+            </div>}
+            {narrow && (note.strong || note.text) && <p className={s.phoneNote}>{note.strong && <b>{note.strong} </b>}{note.text}</p>}
+            {!read.library.length && !editHeld && <div className={s.banners}><FileDropzone multiple onFiles={files => { openUpload(); addFiles(files) }} hint="Drop all photos of this product here. Names like “black_1.jpg” find their slots by themselves." /></div>}
+            <SlotBoard read={read} board={board} sku={sku} allSkus={allSkus} narrow={narrow} carry={carry} coming={coming} onCarry={setCarry} onAllSkus={setAllSkus} onSku={setOpenSku} onOpen={setPhotoId} onPut={putPhotos} onRemove={takeOut} onReset={reset} onFiles={filesTo} menuOf={menuOf} swatchMenu={swatchMenu} onDragging={plan.hold}
+              onSwatch={(value, drop) => { if (editHeld) toast(editHeld, 'info'); else if (drop.files) swatchFiles(value, drop.files); else if (drop.ids) setSwatch(value, drop.ids[0]) }} />
+            {carry && <div className={s.carry} role="region" aria-label="Moving a photo"><Hand size={15} aria-hidden /><span><b>{carry.label}</b> · press a slot</span><Button size="sm" variant="secondary" touch={narrow} onClick={() => setCarry(null)}>Stop</Button></div>}
+            {narrow && <div className={s.phoneMore}>{varyBy}{more}<Menu items={copyMenu} touch label="Copy from a place" triggerProps={{ className: `nds-btn sm ${s.pressed}` }} /><Button size="sm" variant="secondary" touch heldReason={bringHeld} onClick={startBring}>Bring in live photos</Button></div>}
+            <BelowBoard narrow={narrow} read={read} line={line} board={board} at={at} place={place} failure={places.failure(line.at)} tab={tab} onTab={setBelow} publishing={publishing} onOpen={id => setPhotoId(photoOf(read, id)?.id ?? null)} onReadAgain={() => readNow(line)}
+              onRetry={(runId, lineIds) => { if (publishHeld) { toast(publishHeld, 'info'); return } void publishing.retry(runId, lineIds).then(() => setWin('publish'), (e: Error) => actions.refuse(e.message)) }}
+              onShopify={next => setTab(next, 'SHOPIFY')} onSheet={() => setTab('sheet', d?.channel ?? MASTER_SCOPE)} />
+          </>}
+        </section>
+        {wide && <aside className={s.library} aria-label="Library" onDragOver={event => { if (hasFiles(event)) { event.preventDefault() } }} onDrop={event => { if (!hasFiles(event)) return; event.preventDefault(); event.stopPropagation(); setDropping(false); filesToLibrary([...event.dataTransfer.files]) }}>{library}</aside>}
+      </div>
+    </div>
+    {windows}
   </div>
 }
 
-/** A channel scope with no destination on the page: still resolving, failed, or this product has no listing there. */
-function ScopeState({ status, message, retry, channel, market }: { status: string; message: string | null; retry?: () => void; channel: string; market: string | null }) {
-  const where = `${CHANNEL_LABEL[channel as MediaChannel] ?? channel}${market ? ` ${market}` : ''}`
-  if (status === 'loading') return <p className={styles.muted} aria-busy="true">Finding the {where} listing…</p>
-  if (status === 'error') return <Banner tone="danger" title={`The ${where} listing could not be read`} action={retry ? <Button size="sm" variant="secondary" onClick={retry}>Try again</Button> : undefined}>{message}</Banner>
-  if (status === 'idle') return <Banner tone="neutral">Choose a market in Editing above to see its photos.</Banner>
-  return <Banner tone="neutral" title={`No ${where} listing for this product on this account`}>
-    Photos are set per listing, so there is nothing to change here yet. When a listing exists, it starts with the Shared photos.
-  </Banner>
-}
+/** The rows of the place the upload window writes to. */
+const uploadBoard = (read: MediaRead, layouts: ReturnType<typeof placeLayouts>, place: PlaceRef) => boardOf(read, layouts.get(placeId(place)) ?? null, null)

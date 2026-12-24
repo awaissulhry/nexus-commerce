@@ -183,12 +183,12 @@ export const CONTACT_NO_ORDER = 'This parcel has no order to write about'
 
 /**
  * The Message hint over the exception's starting words, which are English (no translation here; lead ruling 12-11). The
- * draft's language is named once, in the modal's subtitle (lead L10): an English draft needs no word on it; an Italian
- * one says its starting words are not Italian yet.
+ * draft's language is named once, in the modal's subtitle (lead L10): an English draft needs no word on it; another one
+ * (the market's language) says its starting words are not in it yet.
  */
 export function contactHint(o: Pick<ContactOrder, 'marketplace'>): string {
   const lang = draftLanguage(o)
-  return lang === 'English'
+  return lang === 'English' || !o.marketplace
     ? 'Ready-made words: change them before it is sent if needed.'
     : `These words are in English: change them to ${lang} before it is sent.`
 }

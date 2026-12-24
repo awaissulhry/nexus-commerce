@@ -3,21 +3,24 @@
  *
  *   holdOrders(ids, reason, actor)     POST /fulfillment/outbound/orders/hold     — each live shipment → ON_HOLD
  *   releaseOrders(ids, actor)          POST /fulfillment/outbound/orders/release  — each ON_HOLD shipment → DRAFT
- *   snoozeOrders(ids, until, actor)    POST /fulfillment/outbound/orders/snooze   — Order.shipSnoozedUntil/By
- *   wakeOrders(ids)                    POST /fulfillment/outbound/orders/wake     — clears them
+ *                                                                                  and the end of the order's wait
+ *   snoozeOrders(ids, until, actor)    POST /fulfillment/outbound/orders/snooze   — "hide until": out of the queue
+ *     … { hold: true, reason, until? }                                            — the parcel WAITS (order-wait.ts)
+ *   wakeOrders(ids, actor)             POST /fulfillment/outbound/orders/wake     — ends either
  *
  * Hold and release move shipments only through the state table (shipment-state.ts moveShipment), a row at a time,
  * only if it is still in the status read. An order with no live shipment is reported per id in `skipped` (create the
- * shipment first). Snooze touches only the two snooze columns of open orders. `actor` = the signed-in user (the route
+ * shipment first; or let the order wait, which needs none). `actor` = the signed-in user (the route
  * passes requestUserId); it goes on the audit rows and on shipSnoozedBy. Nothing here touches stock.
  */
 import prisma from '../../db.js'
+import { doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, setOrderWait, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
 import { canTransition, moveShipment } from './shipment-state.js'
 
 export const SHIP_QUEUE_ACTION_MAX = 200
 export const SNOOZE_MAX_DAYS = 30
 
-export type SkipReason = 'NOT_FOUND' | 'NO_SHIPMENT' | 'ALREADY_HELD' | 'NOT_HELD' | 'REFUSED' | 'NOT_OPEN' | 'NOT_SNOOZED'
+export type SkipReason = 'NOT_FOUND' | 'NO_SHIPMENT' | 'ALREADY_HELD' | 'NOT_HELD' | 'REFUSED' | 'NOT_OPEN' | 'NOT_SNOOZED' | 'WAITS'
 export interface Skipped { orderId: string; reason: SkipReason; detail?: string }
 
 type Answer<T> = { status: 200; body: T } | { status: 400; body: { error: string } }
@@ -116,9 +119,15 @@ export async function releaseOrders(body: unknown, actor: string, options: MoveO
   for (const orderId of ids) {
     if (!found.has(orderId)) { skipped.push({ orderId, reason: 'NOT_FOUND' }); continue }
     const list = byOrder.get(orderId) ?? []
-    if (list.length === 0) { skipped.push({ orderId, reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' }); continue }
+    // Claude's release names shipments it read (`expect`): it ends no wait it did not show.
+    const ended = !options.expect && await prisma.$transaction((tx) => endOrderWait(tx, { orderId, actor, why: 'released' }))
     const onHold = list.filter((s) => s.status === 'ON_HOLD' && (!options.expect || options.expect.has(s.id)))
-    if (onHold.length === 0) { skipped.push({ orderId, reason: 'NOT_HELD' }); continue }
+    if (onHold.length === 0) {
+      if (ended) releasedOrders++
+      else if (list.length === 0) skipped.push({ orderId, reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' })
+      else skipped.push({ orderId, reason: 'NOT_HELD' })
+      continue
+    }
     let movedHere = 0
     let refusal: string | undefined
     for (const s of onHold) {
@@ -137,38 +146,76 @@ export async function releaseOrders(body: unknown, actor: string, options: MoveO
 
 const OPEN_ORDER = { status: { in: ['PENDING', 'PROCESSING'] as any[] }, deletedAt: null }
 
-export async function snoozeOrders(body: unknown, actor: string, now = new Date()): Promise<Answer<{ snoozed: number; until: string; skipped: Skipped[] }>> {
+/**
+ * "Hide until" (the order leaves the Ship queue, nothing is stopped), or with `hold: true` a real wait: no parcel, no
+ * label, no "shipped" until it is released, until `until`, or until 2 hours before ship-by, whatever comes first.
+ */
+export async function snoozeOrders(body: unknown, actor: string, now = new Date()): Promise<Answer<{ snoozed: number; until: string | null; skipped: Skipped[] }>> {
   const ids = readOrderIds(body)
   if (!Array.isArray(ids)) return { status: 400, body: ids }
-  const rawUntil = (body as { until?: unknown }).until
-  const until = typeof rawUntil === 'string' ? new Date(rawUntil) : null
+  const input = body as { until?: unknown; hold?: unknown; reason?: unknown }
+  const until = typeof input.until === 'string' ? new Date(input.until) : null
+  if (input.hold === true) return holdUntil(ids, { until: until && !Number.isNaN(until.getTime()) ? until : null, asked: input.until != null, reason: typeof input.reason === 'string' ? input.reason.trim() : '' }, actor, now)
   if (!until || Number.isNaN(until.getTime())) return { status: 400, body: { error: 'until (ISO date-time) required' } }
   if (until.getTime() <= now.getTime()) return { status: 400, body: { error: 'until must be in the future' } }
   if (until.getTime() > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000) return { status: 400, body: { error: `until may be at most ${SNOOZE_MAX_DAYS} days ahead` } }
 
-  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, deletedAt: true } })
-  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null).map((r) => r.id))
-  const skipped: Skipped[] = ids
-    .filter((id) => !open.has(id))
-    .map((orderId) => ({ orderId, reason: rows.some((r) => r.id === orderId) ? 'NOT_OPEN' as const : 'NOT_FOUND' as const }))
+  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, deletedAt: true, ...WAIT_SELECT } })
+  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !waitOf(r, now)).map((r) => r.id))
+  const skipped: Skipped[] = ids.filter((id) => !open.has(id)).map((orderId) => {
+    const row = rows.find((r) => r.id === orderId)
+    const wait = row && waitOf(row, now)
+    // Hiding it would end the wait without a word, and the parcel could leave before the buyer answered.
+    return wait ? { orderId, reason: 'WAITS' as const, detail: `Its parcel waits until ${waitTime(wait.until)}: release it first.` } : { orderId, reason: row ? 'NOT_OPEN' as const : 'NOT_FOUND' as const }
+  })
   const { count } = open.size
-    ? await prisma.order.updateMany({ where: { id: { in: [...open] }, ...OPEN_ORDER }, data: { shipSnoozedUntil: until, shipSnoozedBy: actor } })
+    ? await prisma.order.updateMany({ where: { AND: [{ id: { in: [...open] }, ...OPEN_ORDER }, doesNotWaitWhere(now)] }, data: { ...NO_WAIT, shipSnoozedUntil: until, shipSnoozedBy: actor, shipSnoozeKind: 'PERSON' } })
     : { count: 0 }
   return { status: 200, body: { snoozed: count, until: until.toISOString(), skipped } }
 }
 
-export async function wakeOrders(body: unknown, now = new Date()): Promise<Answer<{ woken: number; skipped: Skipped[] }>> {
+async function holdUntil(ids: string[], input: { until: Date | null; asked: boolean; reason: string }, actor: string, now: Date): Promise<Answer<{ snoozed: number; until: string | null; skipped: Skipped[] }>> {
+  if (!input.reason) return { status: 400, body: { error: 'Write why the parcel waits, so the next person knows.' } }
+  if (input.asked && !input.until) return { status: 400, body: { error: 'until must be a date and time' } }
+  if (input.until && input.until.getTime() <= now.getTime()) return { status: 400, body: { error: 'until must be in the future' } }
+  const skipped: Skipped[] = []
+  let last: Date | null = null
+  let held = 0
+  for (const orderId of ids) {
+    const answer = await prisma.$transaction((tx) => setOrderWait(tx, { orderId, kind: 'HOLD', reason: input.reason, until: input.until, actor, now }))
+    if (answer.ok === true) { held++; last = !last || answer.until > last ? answer.until : last }
+    else skipped.push({ orderId, reason: answer.code === 'NOT_FOUND' ? 'NOT_FOUND' : answer.code === 'NOT_OPEN' || answer.code === 'HAS_LEFT' ? 'NOT_OPEN' : 'REFUSED', detail: answer.words })
+  }
+  return { status: 200, body: { snoozed: held, until: last?.toISOString() ?? null, skipped } }
+}
+
+export async function wakeOrders(body: unknown, actor: string, now = new Date()): Promise<Answer<{ woken: number; skipped: Skipped[] }>> {
   const ids = readOrderIds(body)
   if (!Array.isArray(ids)) return { status: 400, body: ids }
-  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, shipSnoozedUntil: true } })
-  const snoozed = new Set(rows.filter((r) => r.shipSnoozedUntil && r.shipSnoozedUntil.getTime() > now.getTime()).map((r) => r.id))
+  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, ...WAIT_SELECT } })
+  const snoozed = new Set(rows.filter((r) => hiddenUntil(r, now)).map((r) => r.id))
   const skipped: Skipped[] = ids
     .filter((id) => !snoozed.has(id))
     .map((orderId) => ({ orderId, reason: rows.some((r) => r.id === orderId) ? 'NOT_SNOOZED' as const : 'NOT_FOUND' as const }))
+  // A wait ends with a line in the history: it said why the parcel stood still.
+  for (const row of rows) if (waitOf(row, now)) await prisma.$transaction((tx) => endOrderWait(tx, { orderId: row.id, actor, why: 'woken', now }))
   // Clears every row asked for that carries a snooze (an expired one too), so nothing stale stays behind.
-  await prisma.order.updateMany({
-    where: { id: { in: ids }, shipSnoozedUntil: { not: null } },
-    data: { shipSnoozedUntil: null, shipSnoozedBy: null },
-  })
+  await prisma.order.updateMany({ where: { id: { in: ids }, shipSnoozedUntil: { not: null } }, data: { ...NO_WAIT } })
   return { status: 200, body: { woken: snoozed.size, skipped } }
+}
+
+/**
+ * "Release" from a chat (the size is right): ends the wait and frees a parcel somebody put on hold. A parcel that stands
+ * still for another reason stays: one that waits for stock, or one whose paid label Nexus could not write down.
+ */
+export async function releaseForBuyer(orderId: string, actor: string): Promise<{ ok: true } | { ok: false; words: string }> {
+  await prisma.$transaction((tx) => endOrderWait(tx, { orderId, actor, why: 'the buyer answered' }))
+  const parcels = await prisma.shipment.findMany({ where: { orderId, status: 'ON_HOLD', deletedAt: null }, select: { id: true, status: true, heldReason: true, pickBatchId: true } })
+  const { holdsUnrecordedLabel } = await import('./shipment.service.js')
+  const { WAITING_FOR_STOCK } = await import('./part-shipment.service.js')
+  const free = parcels.filter((p) => p.heldReason !== WAITING_FOR_STOCK && !holdsUnrecordedLabel(p.heldReason))
+  if (!free.length) return { ok: true }
+  const answer = await releaseOrders({ orderIds: [orderId] }, actor, { expect: new Map(free.map((p) => [p.id, { status: String(p.status), pickBatchId: p.pickBatchId }])) })
+  const refused = 'skipped' in answer.body ? answer.body.skipped.find((skip) => skip.reason === 'REFUSED') : null
+  return refused ? { ok: false, words: refused.detail ?? 'The parcel could not be released.' } : { ok: true }
 }

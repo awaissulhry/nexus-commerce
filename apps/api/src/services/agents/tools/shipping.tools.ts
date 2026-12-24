@@ -17,6 +17,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { logger } from '../../../utils/logger.js'
 import { amazonFulfilledRefusal } from '../../fulfillment/amazon-fulfilled-order.js'
+import { waitRefusal, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { chosenServiceRate, pendingOrdersWhere, shipmentRates } from '../../fulfillment/shipment-read.service.js'
 import {
   bulkCreateShipments,
@@ -92,7 +93,7 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
   if (!unique(a.orderIds)) return { ok: false, error: 'An order is named twice. Nothing was queued.' }
   const orders = await prisma.order.findMany({
     where: { id: { in: a.orderIds }, deletedAt: null },
-    select: { id: true, channel: true, channelOrderId: true, status: true, fulfillmentMethod: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } } },
+    select: { id: true, channel: true, channelOrderId: true, status: true, fulfillmentMethod: true, ...WAIT_SELECT, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } } },
   })
   if (!orders.length) return { ok: false, error: 'Order not found' }
   const create: Array<{ orderId: string; channel: string; channelOrderId: string; status: string }> = []
@@ -104,6 +105,8 @@ async function previewCreate(a: CreateArgs): Promise<ToolResult> {
     const amazon = await amazonFulfilledRefusal(prisma, order)
     if (amazon) { skipped.push({ orderId: id, reason: amazon.error }); continue }
     if (!['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED'].includes(order.status)) { skipped.push({ orderId: id, reason: `it is ${order.status}` }); continue }
+    const waits = waitRefusal(order)
+    if (waits) { skipped.push({ orderId: id, reason: waits.body.error }); continue }
     create.push({ orderId: id, channel: order.channel, channelOrderId: order.channelOrderId, status: order.status })
   }
   if (!create.length) return { ok: false, error: `No shipment to make: ${skipped.map((s) => `${s.orderId} (${s.reason})`).join('; ')}. Nothing was queued.` }
@@ -131,7 +134,7 @@ async function previewPart(a: CreateArgs, ctx: ToolContext): Promise<ToolResult>
   if (a.warehouseId || a.carrierCode) return no('warehouseId and carrierCode are not for action part: the routing rules choose.')
   const orders = await prisma.order.findMany({
     where: { id: { in: a.orderIds }, deletedAt: null },
-    select: { id: true, channel: true, channelOrderId: true, status: true, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } }, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
+    select: { id: true, channel: true, channelOrderId: true, status: true, ...WAIT_SELECT, shipments: { where: { status: { not: 'CANCELLED' }, deletedAt: null }, select: { id: true } }, items: { select: { id: true, productId: true, sku: true, quantity: true }, orderBy: { id: 'asc' } } },
   })
   if (!orders.length) return { ok: false, error: 'Order not found' }
   const { readiness } = await loadShipReadiness(pendingOrdersWhere({}).where, pendingOrdersWhere({}, { shipments: 'onHold' }).where, new Date())
@@ -142,6 +145,8 @@ async function previewPart(a: CreateArgs, ctx: ToolContext): Promise<ToolResult>
     const skip = (reason: string) => skipped.push({ orderId: id, reason })
     if (!order) { skip('order not found'); continue }
     if (order.shipments.length) { skip('it already has a shipment'); continue }
+    const waits = waitRefusal(order)
+    if (waits) { skip(waits.body.error); continue }
     const ready = readiness.get(id)
     if (!ready) { skip('it does not wait for stock in the Ship queue (it is closed, or Amazon ships it)'); continue }
     const plan = planPartShipment(order.items, ready.stockState === 'READY' ? [] : ready.shortLines)
@@ -569,7 +574,7 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
         where: { id: { in: shipmentIds }, deletedAt: null },
         select: {
           id: true, status: true, carrierCode: true, serviceCode: true, serviceName: true, labelUrl: true, labelAttemptId: true, warehouseId: true, weightGrams: true,
-          order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, marketplace: true } },
+          order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, marketplace: true, ...WAIT_SELECT } },
         },
       })
     : []
@@ -581,6 +586,8 @@ async function previewBuy(a: BuyArgs, ctx: ToolContext): Promise<ToolResult> {
     const row = rows.find((r) => r.id === id)!
     if (!row.order) return { ok: false, error: `Shipment ${id} has no order. Nothing was queued.` }
     if (await amazonFulfilledRefusal(prisma, row.order)) return { ok: false, error: `Shipment ${id}: Amazon ships this order (FBA or Multi-Channel Fulfilment): Nexus buys no label for it. Nothing was queued.` }
+    const waits = waitRefusal(row.order)
+    if (waits) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): ${waits.body.error} Nothing was queued.` }
     if (!(LABEL_STATUSES as readonly string[]).includes(row.status) || row.labelUrl) return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}) is ${row.status}${row.labelUrl ? ' with a label' : ''}: no label is bought for it. Nothing was queued.` }
     if (row.labelAttemptId || unclear.has(id)) {
       return { ok: false, error: `Shipment ${id} (order ${row.order.channelOrderId}): an earlier label purchase has no clear answer from the carrier, so a label may be paid already. Nexus checks Sendcloud by itself within 25 minutes. For Amazon Buy Shipping a person looks in Seller Central, then buys the label in Nexus. Nothing was queued.` }
@@ -888,7 +895,7 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
   if (!unique(named)) return { ok: false, error: 'A shipment is named twice. Nothing was queued.' }
   const rows = await prisma.shipment.findMany({
     where: { id: { in: named }, deletedAt: null },
-    select: { id: true, status: true, carrierCode: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true } } },
+    select: { id: true, status: true, carrierCode: true, trackingNumber: true, labelUrl: true, sendcloudParcelId: true, carrierShipmentId: true, order: { select: { id: true, channel: true, channelOrderId: true, fulfillmentMethod: true, ...WAIT_SELECT } } },
   })
   const missing = named.filter((id) => !rows.some((r) => r.id === id))
   if (missing.length) return { ok: false, error: `Shipment not found: ${missing.join(', ')}. Nothing was queued.` }
@@ -898,6 +905,8 @@ async function previewConfirm(a: ConfirmArgs): Promise<ToolResult> {
     const which = `Shipment ${row.id}${row.order ? ` (order ${row.order.channelOrderId})` : ''}`
     if (!row.order) return { ok: false, error: `${which} has no order. Nothing was queued.` }
     if (await amazonFulfilledRefusal(prisma, row.order)) return { ok: false, error: `${which}: Amazon ships this order (FBA or Multi-Channel Fulfilment); Nexus confirms nothing for it. Nothing was queued.` }
+    const waits = waitRefusal(row.order)
+    if (waits) return { ok: false, error: `${which}: ${waits.body.error} Nothing was queued.` }
     // K5 — as the one writer ships (ship-shipment.service.ts): a labelled shipment, or one with no paid label that is
     // MANUAL or has a tracking number (DRAFT…PACKED).
     if (row.status !== 'LABEL_PRINTED' && !shipsWithoutLabel({ ...row, trackingNumber: item.trackingNumber ?? row.trackingNumber })) {

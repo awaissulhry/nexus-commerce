@@ -220,6 +220,8 @@ export interface ShipRow {
   trackingPushedAt?: string | null
   trackingPushError?: string | null
   splitFromShipmentId?: string | null
+  /** The parcel waits (the buyer was asked, or somebody holds the order): no label, no Mark shipped until then. */
+  wait?: { until: string; reason: string }
   warehouse?: { code: string; name: string } | null
   items: Array<{ sku: string; quantity: number; title?: string | null; variant?: string | null; thumbnailUrl?: string | null }>
   order?: {
@@ -472,9 +474,9 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
     prime: !!o?.isPrime,
     business: !!o?.isBusinessOrder,
     lines: rowLines(row),
-    stTone: exc ? exc.tone : stTone,
-    stText: exc ? exc.text : stWord,
-    stSub: exc ? exc.sub : tab === 'trash' ? `Was ${stWord.toLowerCase()}` : row.warehouse?.code ?? 'No warehouse',
+    stTone: exc ? exc.tone : row.wait ? 'warning' : stTone,
+    stText: exc ? exc.text : row.wait ? 'Waits' : stWord,
+    stSub: exc ? exc.sub : row.wait ? `until ${whenInSentence(row.wait.until, { now })}` : tab === 'trash' ? `Was ${stWord.toLowerCase()}` : row.warehouse?.code ?? 'No warehouse',
     carrier: carrierWord(carrierCode),
     service: serviceText,
     tracking,
@@ -582,6 +584,10 @@ export function stepHeldReason(ticked: readonly ShipRow[], blocked: Blocked): st
   return 'A ticked parcel’s last label buy is not settled: reload or open its order first'
 }
 
+/** The grey reason on Buy, Mark shipped and Reprint while the parcel waits; null = it does not. */
+export const waitHeld = (row: Pick<ShipRow, 'wait'>): string | null =>
+  (row.wait ? `The parcel waits until ${whenInSentence(row.wait.until)}: ${row.wait.reason}. Open the order to release it` : null)
+
 export interface BuyItem {
   id: string
   orderRef: string
@@ -604,9 +610,11 @@ export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, r
   let unknown = 0
   let busy = 0
   let unrecorded = 0
+  let waits = 0
   for (const row of rows) {
     if (!ticked.has(row.id)) continue
     if (row.carrierCode === 'MANUAL') { manual += 1; continue }
+    if (row.wait) { waits += 1; continue }
     if (blocked[row.id] === NOT_RECORDED) { unrecorded += 1; continue }
     if (blocked[row.id]) { busy += 1; continue }
     const r = rates[row.id]
@@ -614,13 +622,14 @@ export function buyPlan(rows: readonly ShipRow[], ticked: ReadonlySet<string>, r
     items.push({ id: row.id, orderRef: row.order?.channelOrderId || 'No order', line: lineWords(row), rate: r.rate })
   }
   const total = Math.round(items.reduce((sum, it) => sum + it.rate.priceEur, 0) * 100) / 100
-  return { items, total, manual, unknown, busy, unrecorded }
+  return { items, total, manual, unknown, busy, unrecorded, waits }
 }
 
 /** Why "Buy labels" is held when nothing ticked can be bought. */
-export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number }, running = false): string | null {
+export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number; waits?: number }, running = false): string | null {
   if (running) return 'Labels are being bought: wait for the run to finish'
   if (plan.items.length > 0) return null
+  if (plan.waits && !plan.busy && !plan.unrecorded && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels wait: release their orders first'
   if (plan.unrecorded && !plan.busy && plan.unknown === 0 && plan.manual === 0) return NOT_RECORDED
   if (plan.busy && plan.unknown === 0 && plan.manual === 0) return 'The ticked parcels are being bought or wait for a reload'
   if (plan.manual > 0 && plan.unknown === 0 && !plan.busy) return MANUAL_NO_LABEL
@@ -631,13 +640,14 @@ export function buyHeldReason(plan: { items: unknown[]; manual: number; unknown:
  * The ticked parcels "Buy n labels" leaves out, in words (audit r2: "Buy 1 label" with 2 ticked said nothing about the
  * other), or null when it takes every ticked parcel (or none: the held reason says why).
  */
-export function buyLeftOutWords(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number }): string | null {
+export function buyLeftOutWords(plan: { items: unknown[]; manual: number; unknown: number; busy?: number; unrecorded?: number; waits?: number }): string | null {
   if (plan.items.length === 0) return null
   const parts = [
     plan.manual ? `${plan.manual} with a manual carrier (Enter tracking)` : '',
     plan.unknown ? `${plan.unknown} with no price read yet` : '',
     plan.busy ? `${plan.busy} being bought` : '',
     plan.unrecorded ? `${plan.unrecorded} not settled yet` : '',
+    plan.waits ? `${plan.waits} that ${plan.waits === 1 ? 'waits' : 'wait'}` : '',
   ].filter(Boolean)
   return parts.length ? `Leaves out ${parts.join(', ')}` : null
 }

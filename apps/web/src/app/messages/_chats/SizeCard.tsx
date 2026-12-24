@@ -4,9 +4,9 @@
  * On top of a chat when the buyer's answer about a size is understood: what they want, is it here, and the steps THIS
  * channel lets us do. The best step is picked already. A person always presses; the card alone changes nothing.
  */
-import { AlertTriangle, ArrowRight, Check, X } from 'lucide-react'
+import { useId, useState } from 'react'
+import { AlertTriangle, ArrowRight, Check, ChevronDown, X } from 'lucide-react'
 import type { SizeCardView } from '@nexus/shared/messages'
-import { Disclosure } from '@/design-system/components'
 import { SelectableCardGroup } from '@/design-system/components/SelectableCard'
 import { Button, Tag } from '@/design-system/primitives'
 import { calledAs, calledFirst } from '../_lib/chatModel'
@@ -36,6 +36,8 @@ export function SizeCard({ card, buyer, picked, onPick, onWrong, wrongHeld, stac
 }) {
   const { ordered, wanted, here } = card
   const step = card.steps.find((one) => one.id === picked)
+  const [showAfter, setShowAfter] = useState(false)
+  const afterId = useId()
   return (
     <section className={stacked ? `${s.card} ${s.stacked}` : s.card} aria-label={titleOf(card, buyer)}>
       <div className={s.head}>
@@ -43,9 +45,12 @@ export function SizeCard({ card, buyer, picked, onPick, onWrong, wrongHeld, stac
         <h3 className={s.title}>{titleOf(card, buyer)}</h3>
         {wanted && here !== null && <Tag tone={here > 0 ? 'success' : 'danger'}><span className={s.stock}>{here > 0 ? <Check size={12} aria-hidden /> : <X size={12} aria-hidden />}{here > 0 ? `${wanted} is in stock: ${here} here` : `${wanted} is not here`}</span></Tag>}
         {card.by === 'AI' && <Tag tone="neutral">Claude read this</Tag>}
-        <Button size="xs" variant="quiet" className={s.wrong} heldReason={wrongHeld} onClick={onWrong}><X size={13} aria-hidden />Not right</Button>
+        <span className={s.wrong}><Button size="xs" variant="quiet" heldReason={wrongHeld} onClick={onWrong}><X size={13} aria-hidden />Not right</Button></span>
       </div>
-      <p className={s.why}>{card.why}{!stacked && card.steps.length > 1 && ' Pick what to do.'}</p>
+      <div className={s.whyRow}>
+        <p className={s.why}>{card.why}{!stacked && card.steps.length > 1 && ' Pick what to do.'}</p>
+        {step && step.after.length > 0 && <Button size="xs" variant="quiet" aria-expanded={showAfter} aria-controls={afterId} onClick={() => setShowAfter(!showAfter)}>What happens then<ChevronDown size={13} aria-hidden /></Button>}
+      </div>
       {card.steps.length > 0 && (
         <SelectableCardGroup
           label="What to do" mode="single" value={picked} onChange={(id) => { if (id) onPick(id as SizeStepId) }} minCardWidth={stacked ? '100%' : '9rem'} className={s.steps}
@@ -61,11 +66,11 @@ export function SizeCard({ card, buyer, picked, onPick, onWrong, wrongHeld, stac
           }))}
         />
       )}
-      {step && step.after.length > 0 && (
-        <Disclosure summary="What happens then">
+      {step && showAfter && (
+        <div id={afterId}>
           <ol className={s.after}>{step.after.map((line, i) => <li key={line}><span aria-hidden>{i + 1}</span>{line}</li>)}</ol>
           <p className={s.effect}>{card.effect}</p>
-        </Disclosure>
+        </div>
       )}
     </section>
   )

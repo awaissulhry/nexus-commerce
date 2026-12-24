@@ -11,7 +11,8 @@
  * - one family per scope — `master`, `EBAY` (IT), `AMAZON` (IT), `ETSY` (GLOBAL) — each a parent and `--rows` variations
  *   (default 150: the sweep gives every (column × gesture) its own row, so a commit always changes a known value). A
  *   channel family's rows each carry one DRAFT listing on that channel: no external id, never published;
- * - a separate eBay speed family of the same size, with a stored subtitle, so the commit sweep cannot change its scenario;
+ * - a separate eBay speed family of the same size, with a stored subtitle and a price of its own on every variation, so the
+ *   commit sweep cannot change its scenario;
  * - a scoped default warehouse and its active StockLocation link when missing; an existing default is kept;
  * - the cached schemas those listings point at, under made-up codes that no channel uses (each code has a twin with the
  *   same contract, so the sweep can change a row's category without changing its columns):
@@ -206,9 +207,12 @@ try {
          price, a start and an end together, so one of the three cells can only be changed where the other two are filled. */
       if (f.channel === 'AMAZON') await client.query(`UPDATE "ChannelListing" SET "salePrice" = 9.5, "salePriceStart" = current_date + 1, "salePriceEnd" = current_date + 120
         WHERE "workspaceId" = $2 AND "productId" = ANY($1::text[])`, [ids, workspace])
+      // Speed: a price of its own on every variation, the cell the speed and latency specs edit and put back.
+      if (f.scope === 'speed') await client.query(`UPDATE "ChannelListing" SET price = 12, "priceOverride" = 12, "followMasterPrice" = false
+        WHERE "workspaceId" = $2 AND "productId" = ANY($1::text[])`, [ids, workspace])
       // A counted number per variation: "Pinned" keeps the number a listing has, and is refused where nobody counted any
-      // (`matrix-write.service.ts`, NO_NUMBER_TO_PIN) — a fixed 0 is never made up.
-      await client.query(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, available, "lastUpdatedAt")
+      // (`matrix-write.service.ts`, NO_NUMBER_TO_PIN) — a fixed 0 is never made up. The speed family stays as it was measured.
+      if (f.scope !== 'speed') await client.query(`INSERT INTO "StockLevel" (id, "workspaceId", "locationId", "productId", quantity, available, "lastUpdatedAt")
         SELECT 'e2e_stock_' || id, $2, $3, id, 25, 25, now() FROM unnest($1::text[]) AS id`, [ids, workspace, stockLocation.rows[0].id])
     }
     seeded[f.scope] = {

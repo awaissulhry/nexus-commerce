@@ -11,6 +11,7 @@
  *   invoiceView / financialsView / returnsView / timelineSteps / tagsView
  *   reviewHeld · contactHeld · issueAnswer · TRASH words
  */
+import { languageName, languageOfPlace } from '@nexus/shared/message-language'
 import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
 import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/_area/links'
 import { outboundHref as outboundRouteHref } from '../../../fulfillment/outbound/_lib/outboundRoutes'
@@ -461,18 +462,23 @@ export function trashWords(o: DetailOrder) {
  * Contact buyer — the draft's templates (the API's MESSAGE_TEMPLATES ids and labels; NEED: an API read of them). Amazon
  * allows only its own message kinds, so an Amazon draft needs one; a person's own words are added below it.
  */
-export const BUYER_TEMPLATES: ReadonlyArray<{ id: string; label: string }> = [
-  { id: 'shipping-update', label: 'Your order is on its way soon' },
-  { id: 'delay-apology', label: 'Sorry, a short delay' },
+export const BUYER_TEMPLATES: ReadonlyArray<{ id: string; label: string; /** Why Amazon refuses this kind (the API answers the same). */ notOnAmazon?: string }> = [
+  { id: 'shipping-update', label: 'Your order is on its way soon', notOnAmazon: 'Amazon forbids shipping news' },
+  { id: 'delay-apology', label: 'Sorry, a short delay', notOnAmazon: 'Amazon has no such message' },
   { id: 'address-check', label: 'Please confirm your address' },
 ]
+/** The kinds of message for an order's channel: one that Amazon refuses stays in the list, grey, with its reason. */
+export function buyerTemplates(channel: string): Array<{ id: string; label: string; held: boolean }> {
+  return BUYER_TEMPLATES.map((t) => (channel === 'AMAZON' && t.notOnAmazon ? { id: t.id, label: `${t.label} (${t.notOnAmazon})`, held: true } : { id: t.id, label: t.label, held: false }))
+}
 
 /** What Contact buyer… needs of an order: the order page and Shipments › Exceptions open the same draft (R8). */
 export type ContactOrder = Pick<DetailOrder, 'id' | 'channel' | 'marketplace' | 'customerName'>
 
-/** The draft's language: the API's languageFor (Italian for an Italian market, English elsewhere); its opener follows it. */
-export function draftLanguage(o: Pick<ContactOrder, 'marketplace'>): 'Italian' | 'English' {
-  return (o.marketplace ?? '').toUpperCase() === 'IT' ? 'Italian' : 'English'
+/** The draft's language, as the API picks it: the market's; without a market the country of the parcel decides, so no name is said. */
+export function draftLanguage(o: Pick<ContactOrder, 'marketplace'>): string {
+  const market = (o.marketplace ?? '').toUpperCase().split(/[^A-Z]+/).find((part) => part.length === 2)
+  return market ? languageName(languageOfPlace(market)) : 'the buyer’s language'
 }
 
 /** The Kind of message hint: the opener follows the draft's language, named once in the subtitle (lead L10). */

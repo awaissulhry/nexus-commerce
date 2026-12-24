@@ -54,6 +54,8 @@ describe('mail', () => {
   })
   it('Etsy is read only; nothing set up yet has one button', () => {
     expect(sourceView(facts({ kind: 'ETSY_MAIL', address: 'etsy-1@in.example.test', lastInAt: ago(90) }), NOW)).toMatchObject({ health: { tone: 'locked' }, send: { words: 'Only inside Etsy', locked: true } })
-    expect(sourceView(facts({ kind: 'SHOP_MAIL', notSetUp: true, lastReadAt: null }), NOW)).toMatchObject({ health: { words: 'Not set up yet' }, steps: [], action: { kind: 'SETUP', words: 'Set up' } })
+    expect(sourceView(facts({ kind: 'SHOP_MAIL', notSetUp: true, lastReadAt: null }), NOW)).toMatchObject({ health: { words: 'Not set up yet' }, steps: [], action: { kind: 'SETUP', words: 'Set up', held: null } })
+    // Without a receiving domain the button is grey, and the row says why before the press.
+    expect(sourceView(facts({ kind: 'SHOP_MAIL', notSetUp: true, mailReady: false }), NOW)).toMatchObject({ why: expect.stringContaining('one DNS line'), action: { held: expect.stringContaining('one DNS line') } })
   })
 })

@@ -1,0 +1,42 @@
+import { readTime, TONE, type PlaceLine, type PlaceRead } from './places'
+import { CHANNEL_LABEL } from './model'
+
+/** One line above the board (2026-12-24): what is true for this place, and the one button that solves it. Pure. */
+export interface PlaceNote {
+  pill: { tone: 'success' | 'warning' | 'danger' | 'info' | 'neutral'; words: string } | null
+  /** Said first and bold: the SKU that failed. */
+  strong: string | null
+  text: string
+  tip: string | null
+  act: { do: 'zip' | 'publish' | 'read'; words: string; short: string } | null
+}
+const country = (market: string) => { const code = market === 'UK' ? 'GB' : market; try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? market } catch { return market } }
+export const zipTip = (market: string) => `Make the ZIP here. In Seller Central open Image Manager → Country-Specific Upload, pick ${country(market)} and add the ZIP. Amazon gives Nexus no other way for one market.`
+
+export function placeNote(line: PlaceLine, place: PlaceRead | null, failure: string | null = null): PlaceNote {
+  const none: PlaceNote = { pill: null, strong: null, text: '', tip: null, act: null }
+  if (!line.d) return { ...none, text: 'Every place shows these photos. A place can have its own.' }
+  if (!line.d.targetable) return { ...none, text: line.d.refusal ?? 'This place cannot receive photos.' }
+  const said = line.summary, channel = CHANNEL_LABEL[line.d.channel]
+  if (!said || !line.state) return { ...none, text: failure ?? '' }
+  const pill = { tone: TONE[line.state.tone], words: line.state.words }, market = line.at.market, zip = !!market && said.ownPhotos, n = said.photos.changed
+  const publish = { do: 'publish' as const, words: `Publish ${n}`, short: `Publish ${n}` }
+  switch (line.state.tone) {
+    case 'failed': {
+      const bad = place?.failed[0]
+      return { ...none, pill, strong: bad?.sku ?? null, text: bad ? bad.message ?? 'The channel did not take the photos.' : 'Look at what the channel said, then try again.', act: { do: 'publish', words: 'Try again', short: 'Try again' } }
+    }
+    case 'sending': return { ...none, pill, text: 'You can leave this page, it goes on by itself.', act: { do: 'publish', words: 'Show', short: 'Show' } }
+    case 'draft': return { ...none, pill, text: `Not on ${channel} yet. The photos go with the first publish of the listing.` }
+    case 'changed': return zip ? { ...none, pill, text: 'Amazon takes photos of one market only by hand.', tip: zipTip(market), act: { do: 'zip', words: 'Get the ZIP', short: `Get the ZIP · ${n}` } }
+      : said.canSend ? { ...none, pill, text: market ? 'It shows the photos of all markets. Buyers see the old ones until you publish.' : 'Buyers see the old photos until you publish.', act: publish }
+      : { ...none, pill, text: said.why ?? '' }
+    case 'live': return { ...none, pill, text: `${line.title} shows these photos.${said.readAt ? ` Read ${readTime(said.readAt)}.` : ''}` }
+    default: {
+      if (place?.live.state === 'READING') return { ...none, pill: { tone: 'info', words: 'Reading' }, text: `Nexus reads what is on sale on ${channel} now.` }
+      const read = { do: 'read' as const, words: said.readAt ? 'Read again' : 'Read now', short: said.readAt ? 'Read again' : 'Read now' }
+      if (zip && !said.readAt) return { ...none, pill, text: 'Amazon takes photos of one market only by hand.', tip: zipTip(market), act: { do: 'zip', words: 'Get the ZIP', short: 'Get the ZIP' } }
+      return { ...none, pill, text: said.readAt ? 'Nexus could not compare every photo.' : 'Nexus did not see yet what buyers see here.', act: read }
+    }
+  }
+}

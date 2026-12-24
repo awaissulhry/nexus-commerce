@@ -73,9 +73,9 @@ function CardActions({ row, verbs: v }: { row: QueueOrder; verbs: RowVerbs }) {
   const createHeld = held ?? v.createHeld ?? undefined
   return (
     <>
-      <Button variant="primary" onClick={() => v.create(row.id)} heldReason={createHeld} aria-label={words.label}>{words.word}</Button>
+      {act.create && <Button variant="primary" onClick={() => v.create(row.id)} heldReason={createHeld} aria-label={words.label}>{words.word}</Button>}
       {act.partShip && <Button onClick={() => v.partShip(row.id)} heldReason={held}>{PART_SHIP_LABEL}</Button>}
-      {act.wake && <Button onClick={() => v.wake(row.id)} heldReason={held}>{WAKE_NOW}</Button>}
+      {act.wake && <Button onClick={() => v.wake(row.id)} heldReason={held}>{row.wait ? 'Release' : WAKE_NOW}</Button>}
     </>
   )
 }

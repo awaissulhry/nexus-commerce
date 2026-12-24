@@ -289,7 +289,7 @@ export default function PackHome() {
   const now = Date.now()
   const oldest = oldestWait(rows, now)
   const ctxRef = useRef<HomeGridContext>({ rates, firstId: null, now, oldest })
-  ctxRef.current = { rates, firstId: rows[0]?.id ?? null, now, oldest }
+  ctxRef.current = { rates, firstId: rows.find((r) => !r.waits)?.id ?? null, now, oldest }
   const context = useMemo(() => ({ ref: ctxRef }), [])
   useEffect(() => { liveApi()?.refreshCells({ columns: ['label', 'order'], force: true }) }, [rates, rows, liveApi])
   const moveFocus = useCallback((by: number) => {

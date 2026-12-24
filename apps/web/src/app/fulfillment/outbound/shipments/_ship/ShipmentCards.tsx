@@ -31,7 +31,7 @@ import { CardLine } from './CardLine'
 import { CARD_SORT_CHOICES, cardAction, cardCarrierLine, cardSortOf, shipSortOf } from './phoneModel'
 import { PRINTED_HELD } from './printedModel'
 import type { ShipGridContext } from './shipmentColumns'
-import { READING_RATE, shipRowView, type ShipRow, type ShipSort } from './shipmentsModel'
+import { READING_RATE, shipRowView, waitHeld, type ShipRow, type ShipSort } from './shipmentsModel'
 import { stageSteps } from './stageModel'
 import s from './shipments.module.css'
 
@@ -71,6 +71,7 @@ function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
     const amount = rate?.state === 'read' ? { value: rate.rate.priceEur, currency: 'EUR' } : null
     const held = ctx.heldReason
       ?? ctx.blocked[row.id]
+      ?? waitHeld(row)
       ?? (rate?.state === 'none' ? rate.reason : rate?.state === 'read' ? null : READING_RATE)
     return (
       <span className={s.phoneActions}>
@@ -82,7 +83,7 @@ function CardButton({ row, ctx }: { row: ShipRow; ctx: ShipGridContext }) {
   }
   if (action === 'ship') {
     // Its own reason first (being worked on, a void with no known outcome …), then "a step is running" on the page.
-    const held = ctx.heldReason ?? ctx.blocked[row.id] ?? (ctx.running ? PRINTED_HELD.running : null)
+    const held = ctx.heldReason ?? ctx.blocked[row.id] ?? waitHeld(row) ?? (ctx.running ? PRINTED_HELD.running : null)
     return (
       <span className={s.phoneActions}>
         <Button variant="primary" onClick={() => ctx.ship(row)} heldReason={held}>

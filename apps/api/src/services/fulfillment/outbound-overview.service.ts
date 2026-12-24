@@ -15,6 +15,7 @@
 import prisma from '../../db.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { romeDayKey, romeDayStart, romeHour, romeTodayStart, SHIP_BY_TIME_ZONE } from './ship-by-urgency.js'
+import { hiddenWhere, notHiddenWhere } from './order-wait.js'
 import { loadShipReadiness, ShipQueueTooLargeError } from './ship-readiness.js'
 import {
   EXCEPTION_REASONS, exceptionReasonOf, pendingOrdersWhere, shipmentTabWhere, shipQueueToShipCount, type ExceptionReason,
@@ -89,8 +90,6 @@ export interface OutboundPipeline {
   carrierScan: { byCode: Record<string, number>; noScan: number }
 }
 
-const notSnoozed = (now: Date) => ({ OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }] })
-
 /** GET /fulfillment/outbound/pipeline — 14 small reads in parallel (plus the readiness read). */
 export async function outboundPipeline(now: Date = new Date()): Promise<OutboundPipeline> {
   const queueBase = pendingOrdersWhere({}).where
@@ -109,11 +108,11 @@ export async function outboundPipeline(now: Date = new Date()): Promise<Outbound
     toShip, queueLate, held, heldParcelsAlone, snoozed, split, parcelRows, lateRows, tabCounts, labelPrintedLate, exceptionRows, delivered, tracking, trackingWaiting, scanRows,
   ] = await Promise.all([
     shipQueueToShipCount(now),
-    prisma.order.count({ where: { AND: [queueBase, notSnoozed(now), { shipByDate: { lt: now } }] } }),
+    prisma.order.count({ where: { AND: [queueBase, notHiddenWhere(now), { shipByDate: { lt: now } }] } }),
     prisma.order.count({ where: heldBase }),
     // A held parcel of a held order is that order's hold: count it once, on the order.
     prisma.shipment.count({ where: { deletedAt: null, status: 'ON_HOLD', OR: [{ orderId: null }, { NOT: { order: heldBase } }] } }),
-    prisma.order.count({ where: { AND: [queueBase, { shipSnoozedUntil: { gt: now } }] } }),
+    prisma.order.count({ where: { AND: [queueBase, hiddenWhere(now)] } }),
     readinessRead,
     prisma.shipment.groupBy({ by: ['status'], where: { deletedAt: null, status: { not: 'CANCELLED' } }, _count: { _all: true } }),
     prisma.shipment.groupBy({

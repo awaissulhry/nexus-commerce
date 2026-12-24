@@ -10,6 +10,7 @@
 import { sendEmail } from '../../email/transport.js'
 import { resolveBusinessIdentity } from '../../business-identity.service.js'
 import { isEmailSuppressed } from '../../reviews/email-suppression.service.js'
+import { getFile } from '../file-store.js'
 import type { SendResult } from '../send-outcome.js'
 import { readSettings } from '../settings-store.js'
 import { failed, unsure, type ChannelAdapter, type OutgoingMessage } from './types.js'
@@ -40,11 +41,17 @@ export const mailAdapter: ChannelAdapter = {
     const [identity, suppressed, settings] = await Promise.all([resolveBusinessIdentity(), isEmailSuppressed(message.to, SUPPRESSION_CHANNEL), readSettings()])
     if (suppressed.suppressed) return { outcome: 'SUPPRESSED', errorCode: 'OPTED_OUT', words: 'This buyer wants no mails.' }
     if (identity.ok === false) return failed('NO_IDENTITY', identity.reason)
+    const attachments: { filename: string; content: Buffer; contentType: string }[] = []
+    for (const file of message.files) {
+      const content = await getFile(file.storageKey).catch(() => null)
+      if (!content) return failed('FILE_GONE', `The file "${file.name}" could not be read. Add it again. Nothing left.`)
+      attachments.push({ filename: file.name, content, contentType: file.mime })
+    }
     const signature = settings.signatureOn && settings.signature ? `\n\n${settings.signature}` : ''
     return deliver({
       to: message.to, ...(identity.identity.emailFrom ? { from: identity.identity.emailFrom } : {}), replyTo: message.readingAddress ?? identity.identity.supportEmail,
       subject: answerSubject(message.subject, message.order ? `${identity.identity.brandName}: ${message.order.number}` : identity.identity.brandName), text: `${message.body}${signature}`,
-      headers: threadHeaders(message.inReplyTo), idempotencyKey: keyOf(message), tag: 'buyer-message',
+      headers: threadHeaders(message.inReplyTo), idempotencyKey: keyOf(message), tag: 'buyer-message', ...(attachments.length ? { attachments } : {}),
     })
   },
 }

@@ -140,7 +140,7 @@ async function queueTab(a: QueueArgs, tab: ShipQueueTab, ctx: ToolContext): Prom
     lines: o.itemCount, units: o.totalQuantity, skus: o.items.slice(0, 5).map((it: { sku: string }) => it.sku),
     ...(tab === 'waiting' ? { waitsFor: { units: o.shortUnits, lines: o.shortLines } } : {}),
     ...(tab === 'held' ? { hold: o.hold && { ...o.hold, heldAt: iso(o.hold.heldAt) } } : {}),
-    ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy } : {}),
+    ...(tab === 'snoozed' ? { snoozedUntil: iso(o.snoozedUntil), snoozedBy: o.snoozedBy, ...('wait' in o ? { wait: o.wait } : {}) } : {}),
   })), ctx)
   const { tabs, ...counts } = out.counts
   return {

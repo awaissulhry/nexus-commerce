@@ -150,6 +150,8 @@ export interface StudioScopeValue {
   /** The same fault with the one step out of it (`scopeProblem.ts`); `solve` takes it. */
   scopeProblem?: (ScopeProblem & { solve: (() => void) | null }) | null
   setListing(id?: string): void
+  /** The list of places on the Images page: channel, market, account and listing in ONE step (one URL write, no history). */
+  setPlace?(place: { scope: StudioScopeId; market?: string; account?: string; listing?: string }): void
   setAccount(id: string): void
   accounts: NonNullable<MarketplaceLite['accounts']>
   /** `'master'` or a channel key. */
@@ -1033,6 +1035,9 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
   const scopeFault = useMemo(() => problem && { ...problem, solve: problem.fix ? () => push(problem.fix!.patch) : null }, [problem, push])
   const setAccount = useCallback((id: string) => push({ account: id, listing: undefined, [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined, [URL_KEYS.chip]: undefined }), [push])
   const setListing = useCallback((id?: string) => push({ account: accountId, listing: id, [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined, [URL_KEYS.chip]: undefined }), [push, accountId])
+  const setPlace = useCallback((place: { scope: StudioScopeId; market?: string; account?: string; listing?: string }) => push({
+    [URL_KEYS.scope]: place.scope === MASTER_SCOPE ? undefined : place.scope, ...(place.market ? { [URL_KEYS.market]: place.market } : {}), account: place.account, listing: place.listing,
+    [URL_KEYS.locale]: undefined, locales: undefined, [URL_KEYS.record]: undefined, [URL_KEYS.cell]: undefined, [URL_KEYS.chip]: undefined }), [push])
   const setLocales = useCallback((codes: string[] | null) => push({ locales: codes?.join(',') }), [push])
   const setLanguages = useCallback((codes: string[]) => {
     const ordered = supportedLanguages.filter((code) => codes.includes(code))
@@ -1071,7 +1076,7 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
 
   const scopeValue = useMemo<StudioScopeValue>(
     () => ({
-      accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, placeHeld, registerShopifyLocales, listingId, destination, scopeError, scopeProblem: scopeFault, setListing,
+      accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, placeHeld, registerShopifyLocales, listingId, destination, scopeError, scopeProblem: scopeFault, setListing, setPlace,
       scope,
       market,
       locale,
@@ -1087,7 +1092,7 @@ export function StudioStateProvider({ product, family = null, marketplaces, mark
       setTab,
       showDotRows,
     }),
-    [accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, placeHeld, registerShopifyLocales, listingId, destination, scopeError, scopeFault, setListing, scope, market, locale, primaryLanguage, locales, setLocales, setLanguages, tab, coordinate, options, marketplaces, setScope, setMarket, setLocale, setTab, showDotRows],
+    [accountId, accounts, setAccount, registerScopeChangeGuard, canChangeEditor, placeHeld, registerShopifyLocales, listingId, destination, scopeError, scopeFault, setListing, setPlace, scope, market, locale, primaryLanguage, locales, setLocales, setLanguages, tab, coordinate, options, marketplaces, setScope, setMarket, setLocale, setTab, showDotRows],
   )
 
   const rowId = search.get(URL_KEYS.record)

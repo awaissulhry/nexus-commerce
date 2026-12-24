@@ -1,13 +1,12 @@
 'use client'
 
-/** What the server knows today of the three pages that are being built: the channels, the saved answers, the rules. Read only. */
+/** What the server knows today of the pages that are being built: the saved answers, the rules. Read only. */
 import { useEffect, useState } from 'react'
 import { channelName, RULE_KIND_WORDS, TOPIC_WORDS, type AutomationView, type TemplateView } from '@nexus/shared/messages'
 import { SummaryTable } from '@/design-system/components'
 import { Skeleton, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { get, messagesPath } from '../_lib/api'
-import { useMessagesArea } from './MessagesShell'
 import s from './beingBuilt.module.css'
 
 type Read<T> = { data: T | null; error: string | null }
@@ -21,17 +20,6 @@ function useRead<T>(path: string): Read<T> {
   return read
 }
 const Waiting = ({ error }: { error: string | null }) => (error ? <p className={s.note} role="alert">{error}</p> : <Skeleton height={96} radius={8} />)
-
-export function ChannelsToday() {
-  const { sources } = useMessagesArea()
-  if (sources.length === 0) return <p className={s.note}>No channel is set up for messages yet.</p>
-  return (
-    <SummaryTable
-      label="Channels that Nexus reads" density="roomy" stackOnPhone align={['left', 'left', 'left']} columns={['Account', 'State', 'Our reading address']}
-      rows={sources.map((source) => ({ id: source.id, cells: [<b key="name">{source.label}</b>, <Tag key="state" tone={source.health.tone === 'locked' ? 'neutral' : source.health.tone}>{source.health.words}</Tag>, source.address ?? 'Not needed'] }))}
-    />
-  )
-}
 
 export function TemplatesToday() {
   const { data, error } = useRead<{ templates: TemplateView[] }>('/templates')
