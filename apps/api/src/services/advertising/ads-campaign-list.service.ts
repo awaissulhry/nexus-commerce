@@ -32,6 +32,48 @@ export interface AmazonCampaignListQuery {
   fresh?: string
 }
 
+/**
+ * Average budget use of each campaign: the mean of each day's spend out of THAT day's budget, over the days with a report. The why is
+ * at its use below; the Ad Manager's lists (manager/) read it too.
+ */
+export async function averageBudgetUse(ids: string[], since: Date, until: Date): Promise<Array<{ cid: string; util: number | null; days: bigint }>> {
+  if (!ids.length) return []
+  return prisma.$queryRaw<Array<{ cid: string; util: number | null; days: bigint }>>`
+          WITH d AS (
+            SELECT "localEntityId" AS cid, "date",
+                   SUM("costMicros") / 10000.0     AS spend_cents,
+                   MAX("campaignBudgetCents")::int AS budget_cents
+            FROM "AmazonAdsDailyPerformance"
+            WHERE "entityType" = 'CAMPAIGN'
+              AND "localEntityId" IN (${Prisma.join(ids)})
+              AND "date" >= ${since} AND "date" <= ${until}
+            GROUP BY 1, 2
+          )
+          SELECT cid,
+                 AVG(spend_cents / NULLIF(budget_cents, 0))::float8 AS util,
+                 COUNT(*) FILTER (WHERE budget_cents > 0)           AS days
+          FROM d GROUP BY cid
+        `
+}
+
+/** The top-of-search shares Amazon reported for each campaign (by Amazon's id), a day each, with the views that weigh them. */
+export async function topOfSearchPoints(extIds: string[], date: { gte: Date; lte: Date }): Promise<Map<string, Array<{ value: number; weight: number }>>> {
+  const rows = extIds.length
+    ? await prisma.amazonAdsPlacementReport.findMany({
+        where: { campaignId: { in: extIds }, date, topOfSearchIS: { not: null } },
+        select: { campaignId: true, impressions: true, topOfSearchIS: true },
+      })
+    : []
+  const out = new Map<string, Array<{ value: number; weight: number }>>()
+  for (const r of rows) {
+    if (r.topOfSearchIS == null) continue
+    const pts = out.get(r.campaignId) ?? []
+    pts.push({ value: Number(r.topOfSearchIS), weight: r.impressions ?? 0 })
+    out.set(r.campaignId, pts)
+  }
+  return out
+}
+
 /** The Amazon campaign list (cached 300 s per business and query, as the route always was). */
 export async function listAmazonCampaigns(q: AmazonCampaignListQuery) {
   const where: Record<string, unknown> = {}
@@ -219,24 +261,7 @@ export async function listAmazonCampaigns(q: AmazonCampaignListQuery) {
      * that is really there. That also keeps this free of a dependency on another session's
      * unlanded work — which is how the original of this query came to be lost.
      */
-    const avgUtilRows = ids.length
-      ? await prisma.$queryRaw<Array<{ cid: string; util: number | null; days: bigint }>>`
-          WITH d AS (
-            SELECT "localEntityId" AS cid, "date",
-                   SUM("costMicros") / 10000.0     AS spend_cents,
-                   MAX("campaignBudgetCents")::int AS budget_cents
-            FROM "AmazonAdsDailyPerformance"
-            WHERE "entityType" = 'CAMPAIGN'
-              AND "localEntityId" IN (${Prisma.join(ids)})
-              AND "date" >= ${range.since} AND "date" <= ${range.until}
-            GROUP BY 1, 2
-          )
-          SELECT cid,
-                 AVG(spend_cents / NULLIF(budget_cents, 0))::float8 AS util,
-                 COUNT(*) FILTER (WHERE budget_cents > 0)           AS days
-          FROM d GROUP BY cid
-        `
-      : []
+    const avgUtilRows = await averageBudgetUse(ids, range.since, range.until)
     const avgUtilById = new Map(avgUtilRows.map((r) => [r.cid, r]))
 
     /**
@@ -260,19 +285,7 @@ export async function listAmazonCampaigns(q: AmazonCampaignListQuery) {
      * operator picked and the days Amazon actually reported are different numbers.
      */
     const { weightedIS } = await import('./placement-grid.service.js')
-    const tosRows = extIds.length
-      ? await prisma.amazonAdsPlacementReport.findMany({
-          where: { campaignId: { in: extIds }, date: dateFilter, topOfSearchIS: { not: null } },
-          select: { campaignId: true, impressions: true, topOfSearchIS: true },
-        })
-      : []
-    const tosByExt = new Map<string, Array<{ value: number; weight: number }>>()
-    for (const r of tosRows) {
-      if (r.topOfSearchIS == null) continue
-      const pts = tosByExt.get(r.campaignId) ?? []
-      pts.push({ value: Number(r.topOfSearchIS), weight: r.impressions ?? 0 })
-      tosByExt.set(r.campaignId, pts)
-    }
+    const tosByExt = await topOfSearchPoints(extIds, dateFilter)
 
     /**
      * ADM-P6 — Current Budget Utilization, and the two hour columns beside it.

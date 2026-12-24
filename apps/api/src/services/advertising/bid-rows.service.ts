@@ -314,7 +314,7 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
 
 // ── The owner facts ────────────────────────────────────────────────────────────────────────────────────────────────
 
-type TargetRow = {
+export type TargetRow = {
   id: string
   status: string
   adGroup: {
@@ -337,7 +337,7 @@ interface RuleRow {
   scopeProductId: string | null
 }
 
-async function loadOwnerFacts(targets: readonly TargetRow[], campaignIds: string[], adGroupIds: string[], now: Date): Promise<{ of: (t: TargetRow) => BidOwnerFacts; autoUndoPin: (t: TargetRow) => boolean }> {
+export async function loadOwnerFacts(targets: readonly TargetRow[], campaignIds: string[], adGroupIds: string[], now: Date): Promise<{ of: (t: TargetRow) => BidOwnerFacts; autoUndoPin: (t: TargetRow) => boolean }> {
   const { isGoalMode } = await import('../../jobs/ad-rank-defend.job.js')
   const { RUNNING_AUTOPILOT_PLANS } = await import('../../jobs/ad-autopilot.job.js')
   const none = !campaignIds.length
