@@ -808,7 +808,9 @@ describe('B-W2b-19: a carrier-returned shipment back into finished goods (the B-
     const undone = await ok('adjuster', 'POST', '/inventory/now/move', chosen, 201)
     await ok('adjuster', 'POST', `/inventory/now/acts/${undone.actId}/back`, { note: null })
     expect(await ok('adjuster', 'GET', `/inventory/now/which?siteId=${siteId}&itemId=${itemId}&locationId=${holdId}`)).toEqual(wait)
-    await ok('adjuster', 'POST', '/inventory/now/move', chosen, 201)
+    // Two people name the same garment at the same moment: it goes once, and the other one hears that it is not there any more.
+    const both = await Promise.all([call('adjuster', 'POST', '/inventory/now/move', chosen, key()), call('adjuster', 'POST', '/inventory/now/move', chosen, key())])
+    expect(both.map((answer) => answer.statusCode).sort()).toEqual([201, 409])
     expect(await admin(`SELECT "garmentSerial", "ofMoveId" FROM "StockMove" WHERE reason = 'TRANSFER' AND "itemId" = $1 ORDER BY "createdAt" DESC LIMIT 1`, [itemId])).toEqual([{ garmentSerial: 'SEED-SN-0003', ofMoveId: wait.garments[1].moveId }])
     // The card of the basket takes the good one, never the one that waits; nor does the packer by its number.
     const next = (await ok('warehouse', 'POST', '/shipping/shipments', { salesOrderId: cell!.orderId, lines: [{ workOrderSizeId: cellId, quantity: 1 }] }, 201)).shipment

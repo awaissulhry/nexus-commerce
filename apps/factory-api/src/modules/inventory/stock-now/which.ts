@@ -64,6 +64,8 @@ const refused = (words: string, path: string): DomainError => new DomainError('c
  * that cannot ask leaves it open, and then all that could be meant wait on.
  */
 export async function whichParts(tx: CommandTx, at: { readonly siteId: string; readonly itemId: string; readonly locationId: string }, pieces: number, which: readonly Which[] | null | undefined, options: { readonly asks: boolean; readonly path: string }): Promise<WhichPart[]> {
+  // Two people who name the same garment at the same moment: the second one reads what the first one did.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.which-garment', current_setting('factory.tenant_id', true), ${at.siteId}::uuid, ${at.itemId}::uuid), 0))`
   const waits = await waitingAt(tx, at)
   const part = (garment: (typeof waits.garments)[number], quantity: number): WhichPart => ({ quantity, ofMoveId: garment.moveId, garmentSerial: quantity === 1 ? garment.number : null })
   if (!which || which.length === 0) {
