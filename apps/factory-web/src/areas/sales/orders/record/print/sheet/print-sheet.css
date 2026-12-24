@@ -69,6 +69,12 @@
 @media screen and (max-width: 840px) {
   .fw-psheet-paper { max-width: none; zoom: var(--fw-psheet-scale, 1); }
 }
+/* A browser that cannot draw it smaller: the sheet stands in its own size, and is moved sideways. */
+@supports not (zoom: 1) {
+  @media screen and (max-width: 840px) {
+    .fw-psheet-paper-list { align-items: flex-start; overflow-x: auto; }
+  }
+}
 
 /* A design page: the mockup page whole (an upright page keeps its shape), the code on top of it at its place. owb-ss4b: the frame is
    the design page's own box, centred on the paper (its per cents come from sheet/model.ts frameOf); the code sits in it in per cent of

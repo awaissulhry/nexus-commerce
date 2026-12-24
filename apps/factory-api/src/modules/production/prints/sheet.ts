@@ -6,6 +6,7 @@ import { floorCustomer } from '@nexus/factory-domain/production/floor-customer'
 import { pageCodesOf } from '@nexus/factory-domain/production/print-start/page-code'
 import { cardPrintNo, cardShipped, keepsKinds, pageKindOf, pagePrintNo } from '@nexus/factory-domain/production/print-start/prints'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
+import { secondNameOf } from '@nexus/factory-domain/production/departments/card-names'
 import { routeOfLine } from '@nexus/factory-domain/product/routing/route-of-line'
 import { SALES_MEASUREMENTS_VIEW } from '@nexus/factory-domain/sales/measure-link/permissions'
 import type { CommandCaller, CommandTx } from '../../../core/command'
@@ -16,7 +17,6 @@ import { toMeasureOf } from '../baskets/to-measure'
 import { designFilesOf, goodsLinesOf, measurementFilesOf, printOrder, printsOf, workOrdersOf } from '../print-start/store'
 import { printBasketsOf } from './again'
 import { measurementPlacementsOf, placeKey, placementsOf } from './placements' // owb-ss2b; owr-s3-6: a measurement page's place
-import { secondNameOf } from './step-names'
 
 /**
  * GET /production/orders/:orderId/print-sheet?printId= (production.print.start; owb- order workflow, S3 ss2 step 2.3; settles L7,
