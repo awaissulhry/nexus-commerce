@@ -46,6 +46,8 @@ import {
   computeFiscalReport,
   fiscalReportToCsv,
 } from '../services/insights/insights-fiscal.service.js'
+import { moneyOnly } from '../lib/auth/sees-money.js'
+import { wrongPapers, wrongPapersCsv } from '../services/orders/wrong-papers.js'
 import { computeAnomalies } from '../services/insights/insights-anomalies.service.js'
 import { computeExecutiveBrief } from '../services/insights/insights-brief.service.js'
 import {
@@ -276,6 +278,21 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       }
     },
   )
+
+  // The invoices that say another sum than the buyer paid, for the accountant (?format=csv: the file). All money: for a
+  // person with the right to see it.
+  fastify.get<{ Querystring: { format?: string } }>('/insights/fiscal/wrong-papers', { preHandler: moneyOnly }, async (request, reply) => {
+    try {
+      const list = await wrongPapers()
+      reply.header('Cache-Control', 'private, no-store')
+      if (request.query.format !== 'csv') return list
+      reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="papers-with-a-wrong-sum.csv"')
+      return wrongPapersCsv(list)
+    } catch (err) {
+      request.log.error({ err }, 'insights.fiscal.wrong-papers failed')
+      return reply.code(500).send({ error: 'The list could not be read. Try again.' })
+    }
+  })
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/fiscal',
