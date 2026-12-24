@@ -1,3 +1,4 @@
+import { draftsKept, withoutOurEmpty } from './empty-drafts'
 import { offersOf } from './offers'
 import { namedFor } from '../../../platform/portal/product-name'
 import { countedPrices, type CountedOrder } from '../order-price/counted'
@@ -708,7 +709,7 @@ async function outcomeOf(writer: DraftWriter, row: Pick<RequestRow, 'salesOrderI
 }
 
 export async function listRequests(writer: DraftWriter, query: { readonly status: RequestStatus | 'ALL' }) {
-  const rows = await writer.scoped((client) =>
+  const read = await writer.scoped((client) =>
     client.portalOrderRequest.findMany({
       where: { companyId: writer.companyId, partyId: writer.partyId, ...(writer.door === 'portal' ? { discardAt: null } : {}), ...(query.status === 'ALL' ? {} : { status: query.status }) },
       select: REQUEST_COLUMNS,
@@ -716,6 +717,8 @@ export async function listRequests(writer: DraftWriter, query: { readonly status
       take: LIST_MAX,
     }),
   )
+  // A draft that we started and that holds nothing yet is not told to the customer.
+  const rows = writer.door === 'portal' ? await withoutOurEmpty(writer, read) : read
   const ordered = [...rows.filter((row) => row.status === 'DRAFT'), ...rows.filter((row) => row.status !== 'DRAFT')]
   const lines = await writer.scoped((client) => readLines(client, ordered.map((row) => row.id)))
   const people = await writer.scoped((client) => readPeople(client, ordered.map((row) => row.id))) // B-CP-075: a by-person line's pieces are its people
@@ -825,7 +828,7 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   // od-s s.2 (W1): the cap counts this customer's drafts (the office scope would count every customer's). owr-s2-ov1a (BLOCKS A5; P
   // core.js:530 has no cap): the portal's door only — the office starts a busy customer's 21st order (it may delete a draft too, A4).
   if (writer.door === 'portal') {
-    const drafts = await writer.scoped((client) => client.portalOrderRequest.count({ where: { companyId: writer.companyId, partyId: writer.partyId, status: 'DRAFT', discardAt: null } }))
+    const drafts = await draftsKept(writer)
     if (drafts >= ORDERING_LIMITS.drafts) {
       const words = `You keep ${drafts} drafts already: send or discard one first.`
       throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
