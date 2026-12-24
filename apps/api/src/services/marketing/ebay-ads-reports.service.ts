@@ -421,6 +421,10 @@ async function moveFactsToTheirMarket(): Promise<void> {
         WHERE q."workspaceId" = p."workspaceId" AND q.marketplace = c.marketplace AND q."fundingModel" = p."fundingModel"
           AND q."entityType" = p."entityType" AND q."entityId" = p."entityId" AND q.date = p.date)`)
   const moved = await prisma.$executeRawUnsafe(`UPDATE "EbayAdsDailyPerformance" p SET marketplace = c.marketplace FROM "EbayCampaign" c WHERE ${wrong}`)
+  // The rollup of all channels has one row per campaign and day, so there a row only changes its market.
+  await prisma.$executeRawUnsafe(`
+    UPDATE "CampaignMetric" m SET marketplace = c.marketplace FROM "EbayCampaign" c
+     WHERE m.channel = 'EBAY' AND m."entityType" = 'CAMPAIGN' AND c."workspaceId" = m."workspaceId" AND c."externalCampaignId" = m."entityId" AND c.marketplace <> m.marketplace`)
   if (moved || dropped) logger.warn('[E2][ebay-ads] numbers moved to the market of their campaign', { moved, dropped })
 }
 
