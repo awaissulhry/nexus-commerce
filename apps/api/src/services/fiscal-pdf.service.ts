@@ -45,6 +45,7 @@ import prisma from '../db.js'
 import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
+import { issuedWithOldSums, pieceWorth } from './orders/line-worth.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
 
 // O3 — the issuer is the business the order belongs to: its ONE company identity (business-identity.service:
@@ -134,17 +135,19 @@ export async function invoiceHtml(orderId: string): Promise<string> {
   let invoiceLabel = 'PRO FORMA'
   let invoiceNumber = ''
   let issuedAtItalian = fmtItDate(new Date())
+  let oldSums = false
   if (isItalianFiscal) {
     const inv = (await getInvoiceForOrder(orderId)) ?? (await assignInvoiceNumber(orderId))
     invoiceNumber = inv.invoiceNumber
     invoiceLabel = `Fattura n. ${inv.invoiceNumber}`
     issuedAtItalian = fmtItDate(inv.issuedAt)
+    oldSums = issuedWithOldSums(inv.issuedAt)
   }
 
   // Compute per-line + totals. Default VAT 22% on Italian orders
   // when itVatRatePct is NULL (legacy).
   const lines: InvoiceLine[] = order.items.map((it) => {
-    const unitPrice = Number(it.price)
+    const unitPrice = oldSums ? Number(it.price) : pieceWorth(order, it)
     const qty = it.quantity
     const totalEur = unitPrice * qty
     const vatRatePct =
