@@ -25,6 +25,9 @@ export interface FilterBarOptions {
   host: RefObject<HTMLElement | null>
 }
 
+/** How long the app waits for the second key after G (`CommandPalette`, "g f" = Outbound). */
+const AFTER_G_MS = 1500
+
 const inGrid = (target: EventTarget | null): boolean => target instanceof Element && target.closest('[role="grid"], [role="treegrid"]') !== null
 
 export function useFilterBar({ groups, filters, open, onOpenChange, onClear, saveView, host }: FilterBarOptions) {
@@ -72,9 +75,12 @@ export function useFilterBar({ groups, filters, open, onOpenChange, onClear, sav
   const press = useRef(toggle)
   press.current = toggle
   useEffect(() => {
+    let gAt = -AFTER_G_MS
     const onKeyDown = (event: KeyboardEvent) => {
       const el = host.current
-      if (!el || !isFilterKey(event, el, { onPage: focusOnPage(event.target), modalOpen: modalOutside(el) })) return
+      const afterG = event.timeStamp - gAt < AFTER_G_MS
+      gAt = event.key.toLowerCase() === 'g' ? event.timeStamp : -AFTER_G_MS
+      if (!el || !isFilterKey(event, el, { onPage: focusOnPage(event.target), modalOpen: modalOutside(el), afterG })) return
       event.preventDefault()
       press.current(true)
     }

@@ -34,6 +34,7 @@ import {
 import { cn } from '@/lib/utils'
 import { Kbd } from '@/design-system/primitives/Kbd'
 import { Modal } from '@/design-system/components'
+import { PageShortcuts } from './PageShortcuts'
 import styles from './CommandPalette.module.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
@@ -1085,26 +1086,6 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
     { keys: '/', label: 'Focus the page search' },
     { keys: 'Esc', label: 'Close any overlay' },
   ]
-  // P.15 — page-specific shortcuts surfaced here so operators
-  // discover them through `?` instead of by trial. Per-page entries
-  // are scoped by pathname; pages that don't match render nothing.
-  // Adding a new page's shortcuts is one entry below — no event-bus
-  // contract needed because the help overlay is global anyway.
-  const pageShortcuts = (() => {
-    const path = typeof window !== 'undefined' ? window.location.pathname : ''
-    if (path === '/products' || path.startsWith('/products?')) {
-      return {
-        title: '/products',
-        items: [
-          { keys: 'n', label: 'New product (open the create wizard)' },
-          { keys: 'f', label: 'Toggle the filter panel' },
-          { keys: 'r', label: 'Refresh the grid' },
-        ],
-      }
-    }
-    return null
-  })()
-
   return (
     <Modal open onClose={onClose} title="Keyboard shortcuts" size="md">
       <div className={styles.helpBody}>
@@ -1120,19 +1101,7 @@ function ShortcutHelp({ onClose }: { onClose: () => void }) {
           </ul>
         </section>
 
-        {pageShortcuts && (
-          <section>
-            <div className={styles.helpSectionLabel}>On {pageShortcuts.title}</div>
-            <ul className={styles.helpList}>
-              {pageShortcuts.items.map((s) => (
-                <li key={s.keys} className={styles.helpItem}>
-                  <span>{s.label}</span>
-                  <Kbd>{s.keys}</Kbd>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <PageShortcuts />
 
         <section>
           <div className={styles.helpSectionLabel}>

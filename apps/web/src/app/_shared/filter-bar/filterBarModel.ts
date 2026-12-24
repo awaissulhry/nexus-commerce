@@ -142,9 +142,10 @@ const GRID_ROW = '.ag-row, [role="gridcell"]'
 
 /**
  * Whether this key press opens or closes the bar: F, while no field, no cell and no window has the focus. `onPage`: nothing
- * has the focus (or only the page itself).
+ * has the focus (or only the page itself). `afterG`: the key before was G, and the two together go to another page.
  */
-export function isFilterKey(event: ShortcutKeyEvent, host: ShortcutContainer, { onPage, modalOpen }: { onPage: boolean; modalOpen: boolean }): boolean {
+export function isFilterKey(event: ShortcutKeyEvent, host: ShortcutContainer, { onPage, modalOpen, afterG = false }: { onPage: boolean; modalOpen: boolean; afterG?: boolean }): boolean {
+  if (afterG) return false
   const target = onPage ? host : event.target
   if ((target as { closest?: (selector: string) => unknown } | null)?.closest?.(GRID_ROW)) return false
   const press: ShortcutKeyEvent = {

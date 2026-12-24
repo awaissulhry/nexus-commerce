@@ -17,6 +17,7 @@ import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printe
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { readFailure, readTime } from '@/components/no-answer/noAnswerWords'
+import { usePageKeys } from '@/lib/page-keys'
 import { useTypedRange } from '@/lib/typed-range'
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -83,6 +84,7 @@ import { fetchAllRowsForExport } from './productsExport'
 import { ProductTreeCell, type ProductTreeCellParams } from './ProductTreeCell'
 import { BULK_MAX } from './quickChangeModel'
 import { useProductChanges } from './useProductChanges'
+import { useReadAhead } from './readAhead'
 import { ProductCellActionsContext, type ProductCellActions } from './cells/cellActions'
 import { ProductCard, CARD_HEIGHT, FAMILY_CARD_HEIGHT } from './ProductCard'
 import { ProductPhotos } from './ProductPhotos'
@@ -386,6 +388,8 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const [listError, setListError] = useState<{ message: string; kept: boolean } | null>(null)
   const [readAt, setReadAt] = useState<number | null>(null)
   const [reading, setReading] = useState(false)
+  /** The rows on screen belong to the question before this one: they stand paler until the new ones are read. */
+  const [oldRows, setOldRows] = useState(false)
   // Things the request could not express (a tag with no id, a sort the server lacks). Shown,
   // never swallowed: a filter that silently stops filtering widens the result behind the
   // operator's back.
@@ -844,23 +848,26 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         onTopLevel: ({ total, stats, response }) => {
           setListError(null)
           setReading(false)
+          setOldRows(false)
           setReadAt(Date.now())
           // A later block does not count again what products lack: the numbers of the first one stay.
           setListMeta((prev) => ({ total, stats: stats && { ...stats, missing: stats.missing ?? prev?.stats?.missing }, salesUnattributed: response.salesUnattributed ?? null }))
         },
         onUnsupported: (items) => setUnsupported((prev) => (prev.join('|') === items.join('|') ? prev : items)),
-        onError: (message, kept) => { setListError({ message, kept }); setReading(false) },
+        onError: (message, kept) => { setListError({ message, kept }); setReading(false); setOldRows(false) },
       }),
     [],
   )
 
   datasourceRef.current = datasource
+  useReadAhead(hostRef, gridApi, datasourceRef, BLOCK_SIZE)
 
   /**
-   * A NEW QUERY purges the cache and re-asks. What counts as a new query is decided by the
+   * A NEW QUERY re-asks from the first page. The rows of before stay (paler: `data-old`) until the new ones are read: a purge
+   * put a screen of grey rows between two filters. What counts as a new query is decided by the
    * contract itself — the effect keys on the context the datasource would send, not on the
    * inputs that feed it. Keying on the inputs was a real bug: facets and tags arrive one to
-   * three seconds after load and used to purge the grid — collapsing every expanded family —
+   * three seconds after load and used to re-ask the grid — collapsing every expanded family —
    * exactly when an operator had just expanded one.
    */
   const querySignature = useMemo(
@@ -880,8 +887,9 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     if (isFirst) return // the grid's own first load already asked with this query
     setUnsupported([])
     if (gridApi.isDestroyed()) return
-    gridApi.refreshServerSide({ purge: true })
-    greyRows(gridApi)
+    setOldRows(true)
+    gridApi.refreshServerSide({ purge: false })
+    gridApi.paginationGoToFirstPage()
   }, [gridApi, querySignature])
 
   // Row height is a grid option; when the density changes AG must re-measure the rows it holds.
@@ -1199,14 +1207,27 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   /**
    * One column filter, written into AG's model. AG then re-asks the server, fires
    * `filterChanged`, and the mirror above follows — the accordion never holds its own copy.
+   *
+   * AG empties the grid the moment its model changes, so the new rows are read first and the model follows them: the old rows
+   * stay meanwhile, and the control shows its new value at once. A second press before the answer adds to the first.
    */
+  const wantedFilters = useRef<GridFilterModel | null>(null)
   const setColumnFilter = useCallback(
     (colId: string, entry: GridFilterModelEntry | null) => {
       if (!gridApi) return
-      const next = { ...(gridApi.getFilterModel() as GridFilterModel) }
+      const next = { ...(wantedFilters.current ?? (gridApi.getFilterModel() as GridFilterModel)) }
       if (entry) next[colId] = entry
       else delete next[colId]
-      gridApi.setFilterModel(next)
+      if (JSON.stringify(next) === JSON.stringify(gridApi.getFilterModel())) { wantedFilters.current = null; setFilterModelState(next); return }
+      wantedFilters.current = next
+      setFilterModelState(next)
+      setReading(true)
+      setOldRows(true)
+      void (datasourceRef.current?.readAhead({ filterModel: next }) ?? Promise.resolve()).then(() => {
+        if (wantedFilters.current !== next) return
+        wantedFilters.current = null
+        if (!gridApi.isDestroyed()) gridApi.setFilterModel(next)
+      })
     },
     [gridApi],
   )
@@ -1347,6 +1368,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     setVariationMappingFilter([])
     // Column filters clear too; the search box is not one of them and stays.
     const keep = gridApi?.getFilterModel()?.[AG_AUTO_COL]
+    wantedFilters.current = null
     gridApi?.setFilterModel(keep ? { [AG_AUTO_COL]: keep } : null)
   }, [gridApi, setVariationMappingFilter])
   const bar = useFilterBar({
@@ -1359,6 +1381,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     setActiveTile(null)
     searchDirty.current = false
     setSearchDraft('')
+    wantedFilters.current = null
     gridApi?.setFilterModel(null)
   }, [clearFilters, gridApi])
 
@@ -1463,6 +1486,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     { key: 'Escape', label: 'Close the filters, clear the ticks', run: (e) => { if (!escapeBar(e.target)) clearSelection() } },
   ], [refetch, clearSelection, escapeBar])
   useGridShortcuts(hostRef, shortcuts, { fromPage: true })
+  usePageKeys(KEY_HINTS)
 
   // A phone turns: the same rows become cards, or rows again.
   useEffect(() => { if (gridApi && !gridApi.isDestroyed()) { gridApi.resetRowHeights(); gridApi.redrawRows() } }, [gridApi, phone])
@@ -1650,7 +1674,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   return (
     <ProductCellActionsContext.Provider value={cellActions}>
     <SheetPage band={familyId ? band : <div className={tabsBand.band}>{band}</div>} notices={notices}>
-      <div ref={hostRef} className={styles.host}>
+      <div ref={hostRef} className={styles.host} data-old={oldRows || undefined}>
         <GridSheet
           className={[sheetStyles.sheet, density === 'spacious' ? styles.tall : '', bar.open ? sheetStyles.withFilters : ''].filter(Boolean).join(' ')}
           density={density}
@@ -1682,7 +1706,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
           {!layoutBootstrapped ? (
             <LoadingSheet row={phone ? CARD_HEIGHT : SHEET_ROW[density].row} header={phone ? 0 : SHEET_ROW[density].header} />
           ) : (
-            <div className={sheetStyles.body}>
+            <div className={`${sheetStyles.body} ${styles.rows}`}>
             <NexusGrid<ProductRow>
               className={sheetStyles.cards}
               fill

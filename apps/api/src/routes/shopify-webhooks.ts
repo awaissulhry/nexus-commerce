@@ -16,9 +16,11 @@ import { registerShopifySchemaWebhook } from '../services/shopify/schema-sync.se
 import type { FastifyInstance } from "fastify";
 import prisma from "../db.js";
 import { WebhookValidator, registerRawJsonParser } from "../utils/webhook.js";
-import { InboundDeferred, inboundNotRecorded, recordInbound } from "../services/cx/ingress/ledger.js";
+import { digestOf, InboundDeferred, inboundNotRecorded, recordInbound } from "../services/cx/ingress/ledger.js";
 import { claimInbound, runWithInboundClaim } from '../services/cx/ingress/claims.js';
-import { legacyIngress, verifiedChannelWorkspace, withIngressWorkspace } from "../lib/workspace-ingress.js";
+import { legacyIngress, withIngressWorkspace } from "../lib/workspace-ingress.js";
+import { businessThatHadShop, shopNamesOfConnection, shopOfMessage, type ShopRoute } from "../services/shopify/shop-of-message.js";
+import { shopifyShopDomain } from "../services/cx/connectors/shopify/auth.js";
 import { inboundHandlerFor } from "../services/cx/ingress/handlers.js";
 import type { RawBodyRequest } from "../utils/webhook.js";
 import { publishListingEvent } from "../services/listing-events.service.js";
@@ -967,22 +969,42 @@ export async function handleAppUninstalled(
   // failure this programme exists to end, so introducing one inside it was the wrong
   // shortcut however narrow the write looked.
   //
-  // The connection is the one the receiver already routed to by shop domain (P2.1's
-  // `inboundAliases`), so no lookup is needed and none is made: a revoke that has to
-  // work out WHICH account it means is how the wrong shop is cut off the day a second
-  // one is connected.
+  // Only the connection that keeps the name of the shop that says it, and that name is in the signed body: never the
+  // connection a message merely came to. Until 24 December 2026 a shop that was switched off in Nexus cut the one other
+  // connected shop off when its app was removed.
+  const connectionId = context?.connectionId ?? null;
+  const shop = shopifyShopDomain((payload as any)?.myshopify_domain);
+  const names = connectionId ? await shopNamesOfConnection(connectionId) : null;
+  if (!connectionId || !shop || !names?.includes(shop)) {
+    logger.error("[ShopifyWebhooks] app/uninstalled — nothing was switched off: this connection is not known as that shop", { domain, connectionId, connected: names });
+    if (connectionId && names?.length === 0) await askToCheckSignIn(connectionId, shop);
+    return;
+  }
   const { revokeChannelConnection } = await import("../services/cx/account-lifecycle.service.js");
   const outcome = await revokeChannelConnection(
-    context?.connectionId ?? "",
-    `The app was uninstalled from ${domain || "this shop"}.`,
+    connectionId,
+    `The app was uninstalled from ${shop}.`,
     "shopify_app_uninstalled",
   );
   // The account's marketing-consent rows go too (the Owner's word, 2026-10-26). After the revoke, so a failed delete
   // never delays it; a retry of this delivery skips the revoke done and deletes again.
-  const consentRowsDeleted = await purgeShopifyMarketingConsent(context?.connectionId);
+  const consentRowsDeleted = await purgeShopifyMarketingConsent(connectionId);
   logger.error("[ShopifyWebhooks] app/uninstalled — the account is revoked and writes are held", {
-    domain, connectionId: context?.connectionId ?? null, outcome: outcome.skipped ?? "revoked", consentRowsDeleted,
+    domain, connectionId, outcome: outcome.skipped ?? "revoked", consentRowsDeleted,
   });
+}
+
+/**
+ * An unnamed connection may or may not be the shop that removed the app. Nothing is cut off: Channels says "degraded" with these
+ * words, and the next check of the sign-in finds out (a good answer clears it, a refused one asks for a new sign-in).
+ */
+async function askToCheckSignIn(connectionId: string, shop: string | null): Promise<void> {
+  const words = `Shopify says that the app was removed from ${shop ?? "a shop"}. Nexus does not know the name of the shop of this connection, so nothing was switched off. Check the sign-in: connect the shop again.`;
+  const row = await prisma.channelConnection.findUnique({ where: { id: connectionId }, select: { id: true, channelType: true, authStatus: true, displayName: true } });
+  if (!row) return;
+  const { transition } = await import("../services/cx/token.service.js");
+  if (row.authStatus === "connected") await transition(row, "degraded", words);
+  await prisma.channelConnection.updateMany({ where: { id: connectionId }, data: { lastError: words, lastErrorAt: new Date() } });
 }
 
 export async function handleScopesUpdate(payload: ShopifyWebhookPayload): Promise<void> {
@@ -1069,34 +1091,6 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
   registerShopifySchemaWebhook(app);
 
   /**
-   * Which connected shop a verified webhook belongs to.
-   *
-   * The first choice is the shop domain Shopify stamps on the request, matched against
-   * the routing index's `inboundAliases`. That is the only answer that stays correct
-   * once a second Shopify account is connected.
-   *
-   * The fallback exists because the alias is backfilled from the connection's stored
-   * identity, and a connection saved before that identity was captured has no alias to
-   * match. Asking the index for the channel alone answers only when exactly ONE active
-   * Shopify route exists — with two it raises, because guessing between two businesses
-   * is the one failure this whole programme is about. So the fallback cannot leak: it
-   * can only recover the single-account case that worked before this change.
-   */
-  async function resolveShopifyRoute(shopDomain?: string) {
-    if (!shopDomain) return verifiedChannelWorkspace("SHOPIFY");
-    try {
-      return await verifiedChannelWorkspace("SHOPIFY", shopDomain);
-    } catch (error) {
-      const route = await verifiedChannelWorkspace("SHOPIFY");
-      logger.warn("[ShopifyWebhooks] routed by the only connected shop; its domain alias is missing", {
-        shopDomain,
-        connectionId: route.connectionId,
-      });
-      return route;
-    }
-  }
-
-  /**
    * The secret Shopify signs webhooks with.
    *
    * Read per request rather than captured at boot: `getChannelApp` caches for its own
@@ -1179,88 +1173,52 @@ export async function shopifyWebhookRoutes(app: FastifyInstance) {
 
       const validation = WebhookValidator.validateShopifySignature(body, signature, appSecret);
       if (!validation.isValid) {
-        // `externalId: null` on purpose. Nothing about an unverified body is
-        // trustworthy, and `(channel, externalId)` is UNIQUE: a forged delivery id
-        // naming a real one would occupy that slot and make the genuine delivery look
-        // like a duplicate, suppressing it. Null keys the row on the body digest,
-        // which nobody can use to collide with a verified event.
+        // Who sent it is not proven, so not one word of it is kept (until 24 December 2026 the whole body was, a buyer's
+        // name included, and in the first business whatever shop it claimed): the time, the topic, the shop it claims and a
+        // fingerprint. The fingerprint is the key, never the delivery id it claims: `(channel, externalId)` is UNIQUE, and a
+        // forged id naming a real one would make the genuine delivery look like a duplicate.
         await legacyIngress(() =>
           recordInbound({
             channel: "SHOPIFY",
             eventType,
-            externalId: null,
-            rawBody: body ?? null,
-            payload: payload ?? {},
+            externalId: body ? `refused:${digestOf(body)}` : null,
+            rawBody: null,
+            payload: {},
             signatureOk: false,
             verifiedBy: "shopify_hmac",
             status: "failed",
-            lastError: `signature rejected: ${validation.error ?? "invalid"}${shopDomain ? ` (claimed shop ${String(shopDomain).slice(0, 80)})` : ""}`,
+            lastError: `Wrong signature${shopDomain ? ` (claimed shop ${String(shopDomain).slice(0, 80)})` : ""}`,
           }),
         );
         logger.warn("[ShopifyWebhooks] signature rejected", { eventType, shopDomain });
         return reply.status(401).send({ success: false, error: validation.error });
       }
 
-      let route: { workspaceId: string; connectionId: string };
+      let route: ShopRoute;
       try {
-        route = await resolveShopifyRoute(shopDomain);
-      } catch (error) {
-        // P2.4 — a lifecycle or privacy topic must be answered even when no connected
-        // shop matches, and for two of them that is the NORMAL case: `shop/redact`
-        // arrives about 48 hours AFTER the uninstall, by which time `app/uninstalled`
-        // has set the connection inactive and the database trigger has deleted its
-        // routing row. Refusing it would mean Shopify retrying a mandatory privacy
-        // notice until it flags the app. Handled in the platform's own workspace, which
-        // is the honest home for a notification no connected business owns.
-        if (options.lifecycle) {
-          logger.warn("[ShopifyWebhooks] lifecycle topic for a shop that no longer routes — handled as the platform", { eventType, shopDomain });
-          return await legacyIngress(async () => {
-            const written = await recordInbound({
-              channel: "SHOPIFY", eventType, externalId: deliveryId ?? null, rawBody: body ?? null,
-              payload: payload ?? {}, signatureOk: true, verifiedBy: "shopify_hmac",
-              providerTimestamp: parseShopifyTriggeredAt(request), status: "pending",
-              headers: request.headers,
-            });
-            if (!written.id) {
-              logger.error(`[ShopifyWebhooks] webhook not acked: ${inboundNotRecorded(written)}`, { eventType });
-              return reply.status(503).send({ success: false, error: `Not recorded: ${inboundNotRecorded(written)}.` });
-            }
-            if (written.duplicate && written.existingStatus === 'done') return reply.send({ success: true });
-            const claim = await claimInbound(written.id);
-            if (!claim) return reply.send({ success: true, queued: true });
-            try {
-              // No connected shop routes here — that is the normal case for
-              // `shop/redact`. The handler is told so explicitly rather than left to
-              // guess an account.
-              await runWithInboundClaim(claim, stored => handle(stored.payload as ShopifyWebhookPayload, { connectionId: stored.connectionId }));
-            } catch (handlerError) {
-              const message = handlerError instanceof Error ? handlerError.message : String(handlerError);
-              logger.error(`[ShopifyWebhooks] ${eventType} failed`, { error: message });
-            }
-            // 200 regardless: the notice is recorded, and Shopify measures us on the
-            // answer, not on what we did with it.
-            return reply.send({ success: true });
-          });
+        const shop = await shopOfMessage(shopDomain);
+        if ("refused" in shop) {
+          // "App uninstalled" and the requests about a buyer's data come after a shop was switched off, too: they belong to
+          // the business that had it, and to nobody else.
+          const had = options.lifecycle ? await businessThatHadShop(shopDomain) : null;
+          if (!had) {
+            // One line, no word of the message, nothing written. 200: Shopify sends everything else again for hours and
+            // then takes the subscription away, and sending it again finds no shop either. Two connections with one name
+            // are a fault a person can mend while Shopify still tries: 503.
+            logger.warn("[ShopifyWebhooks] refused, nothing written: no connection is this shop", { eventType, shopDomain: shopDomain ?? null, reason: shop.refused, connected: shop.connected });
+            return shop.refused === "shop_connected_twice"
+              ? reply.status(503).send({ success: false, error: "This shop is connected twice." })
+              : reply.send({ success: true, ignored: shop.refused });
+          }
+          route = had;
+        } else {
+          route = shop;
+          if (shop.unnamed) logger.warn("[ShopifyWebhooks] taken by the only connected shop, whose name was never kept", { eventType, shopDomain, connectionId: shop.connectionId });
         }
-        // The signature passed, so the body is genuinely Shopify's — we simply do not
-        // know whose shop it is. Record it before answering, so the event exists even
-        // though nothing can act on it, then let Shopify retry.
-        await legacyIngress(() =>
-          recordInbound({
-            channel: "SHOPIFY",
-            eventType,
-            externalId: deliveryId ?? null,
-            rawBody: body ?? null,
-            payload: payload ?? {},
-            signatureOk: true,
-            verifiedBy: "shopify_hmac",
-            providerTimestamp: parseShopifyTriggeredAt(request),
-            status: "failed",
-            lastError: `no connected shop matches ${shopDomain ?? "(no shop domain header)"}: ${error instanceof Error ? error.message : String(error)}`,
-          }),
-        );
-        logger.error("[ShopifyWebhooks] verified webhook needs account routing", { eventType, shopDomain });
-        return reply.status(503).send({ success: false, error: "The shop on this webhook is not connected." });
+      } catch (error) {
+        // The database could not say whose shop it is: nothing is written, and Shopify sends it again.
+        logger.error("[ShopifyWebhooks] the shop of a message could not be looked up", { eventType, shopDomain, error: error instanceof Error ? error.message : String(error) });
+        return reply.status(503).send({ success: false, error: "The shop on this webhook could not be looked up." });
       }
 
       return withIngressWorkspace(route.workspaceId, async () => {

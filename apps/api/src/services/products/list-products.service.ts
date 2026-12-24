@@ -898,6 +898,13 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
   // U.29 / PN.1 — when sorting by completeness or sales, the page slice already
   // resolved into preorderedIds; the findMany targets
   // those ids directly (no take/skip; the slice owned that).
+  // The rows of this page first, by their ids alone, then what each row shows. In one query PostgreSQL counted photos, listings
+  // and sizes of the WHOLE table once for every row that a filter admits: a price from 20 to 60 took 35 seconds with 5,000
+  // products (measured 24 December 2026). The id decides between two equal values, so no product stands on two pages.
+  if (preorderedIds === null && !useCache) {
+    const order = multiOrderBy.length > 0 ? multiOrderBy : [orderBy]
+    preorderedIds = (await prisma.product.findMany({ where, orderBy: [...order, { id: 'asc' }], take: limit, skip: (page - 1) * limit, select: { id: true } })).map((row) => row.id)
+  }
   const preordered = preorderedIds !== null
   const effectiveWhere: any = preordered
     ? { id: { in: preorderedIds } }

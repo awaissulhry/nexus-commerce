@@ -111,6 +111,10 @@ describe('the F key', () => {
     expect(works(page, { defaultPrevented: true })).toBe(false)
     expect(works(page, { key: 'g' })).toBe(false)
   })
+  it('G then F is the app\'s own way to another page, not the bar', () => {
+    expect(works(page, {}, { onPage: true, afterG: true })).toBe(false)
+    expect(works(page, {}, { onPage: true, afterG: false })).toBe(true)
+  })
 })
 
 describe('Escape', () => {

@@ -52,6 +52,7 @@ import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { WORKSPACES_ENABLED, browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { getBackendUrl } from '@/lib/backend-url'
+import { usePageKeys } from '@/lib/page-keys'
 import { readFailure, readTime } from '@/components/no-answer/noAnswerWords'
 import { useInvalidationChannel, type InvalidationEvent, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
@@ -1063,6 +1064,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   ], [refetch, clearSelection])
   // Bound once the address is read: before that the page draws its loading frame and there is no host yet.
   useGridShortcuts(hostRef, shortcuts, { fromPage: true, enabled: query !== null })
+  usePageKeys(KEY_HINTS)
   // A phone turns: the same rows become cards, or rows again.
   useEffect(() => { if (gridApi && !gridApi.isDestroyed()) gridApi.redrawRows() }, [gridApi, phone])
 

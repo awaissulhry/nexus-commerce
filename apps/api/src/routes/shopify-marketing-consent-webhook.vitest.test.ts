@@ -35,6 +35,7 @@ vi.mock('../services/cx/ingress/ledger.js', () => {
   }
   return {
     InboundDeferred,
+    digestOf: () => 'digest',
     recordInbound: vi.fn(async (rec: any) => { m.recorded.push(rec); return { id: `row-${m.recorded.length}`, duplicate: false } }),
     inboundNotRecorded: () => 'the inbound ledger is unavailable',
   }

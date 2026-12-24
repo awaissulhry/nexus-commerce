@@ -15,7 +15,6 @@ const recorded: any[] = []
 const completed: any[] = []
 const handled: any[] = []
 let nextWrite: any = { id: 'row-1', duplicate: false }
-let routeThrowsFor: string | null = null
 let handlerThrows = false
 const storedRecords = new Map<string, any>()
 const activeClaims = new Set<string>()
@@ -30,6 +29,7 @@ vi.mock('../services/cx/ingress/ledger.js', () => ({
     return nextWrite
   }),
   completeInbound: vi.fn(async (id: any, ok: boolean, error?: string) => { completed.push({ id, ok, error }) }),
+  digestOf: (body: Buffer) => crypto.createHash('sha256').update(body).digest('hex'),
   inboundNotRecorded: (result: { conflict?: string }) => result.conflict === 'identity_mismatch' ? 'the delivery ID is already bound to another account, event type or trust verdict' : 'the inbound ledger is unavailable',
   // The receiver tells a hold (Shopify order import switched off) from a failure by this class.
   InboundDeferred: class InboundDeferred extends Error {},
@@ -57,12 +57,22 @@ vi.mock('../services/cx/ingress/claims.js', () => ({
 vi.mock('../lib/workspace-ingress.js', () => ({
   legacyIngress: (work: any) => work(),
   withIngressWorkspace: (_id: string, work: any) => work(),
-  verifiedChannelWorkspace: vi.fn(async (_channel: string, id?: string) => {
-    if (routeThrowsFor !== null && id === routeThrowsFor) throw new Error('ingress_account_ambiguous')
-    if (routeThrowsFor === '*') throw new Error('ingress_account_ambiguous')
-    return { workspaceId: 'ws-1', connectionId: 'conn-1' }
-  }),
 }))
+// Which business a shop belongs to is covered on a real database with two businesses (shopify-webhooks-two-shops.vitest.test.ts).
+const SHOP_NAMES = ['a-shop.myshopify.com']
+let shop: 'connected' | 'unnamed' | 'refused' | 'unreadable' = 'connected'
+let shopOnceOf: { workspaceId: string; connectionId: string } | null = null
+vi.mock('../services/shopify/shop-of-message.js', () => ({
+  shopOfMessage: vi.fn(async () => {
+    if (shop === 'unreadable') throw new Error('the database is away')
+    if (shop === 'refused') return { refused: 'shop_not_connected', connected: ['another-shop.myshopify.com'] }
+    return { workspaceId: 'ws-1', connectionId: 'conn-1', ...(shop === 'unnamed' ? { unnamed: true } : {}) }
+  }),
+  businessThatHadShop: vi.fn(async () => shopOnceOf),
+  shopNamesOfConnection: vi.fn(async () => (shop === 'unnamed' ? [] : SHOP_NAMES)),
+}))
+const states: string[] = []
+vi.mock('../services/cx/token.service.js', () => ({ transition: async (row: { id: string }, next: string) => { states.push(`${row.id} ${next}`) } }))
 // P2.4 — the receiver reads the connected app's client secret, which is what Shopify
 // actually signs with. It used to read process.env.SHOPIFY_WEBHOOK_SECRET through
 // ConfigManager, and production has no SHOPIFY_* variable at all, so every webhook was
@@ -110,6 +120,7 @@ vi.mock('../db.js', () => ({
       get: (_m, method: string) => async (args: any) => {
         dbCalls.push({ model, method, args })
         // deleteMany: app/uninstalled deletes the account's marketing-consent rows (2026-10-26).
+        if (model === 'channelConnection' && method === 'findUnique') return { id: args.where.id, channelType: 'SHOPIFY', authStatus: 'connected', displayName: null }
         return method === 'updateMany' ? { count: updateManyCount } : method === 'deleteMany' ? { count: 0 } : null
       },
     }),
@@ -147,7 +158,9 @@ beforeEach(() => {
   completed.length = 0
   handled.length = 0
   nextWrite = { id: 'row-1', duplicate: false }
-  routeThrowsFor = null
+  shop = 'connected'
+  shopOnceOf = null
+  states.length = 0
   handlerThrows = false
   storedRecords.clear()
   activeClaims.clear()
@@ -211,8 +224,10 @@ describe('a REJECTED Shopify webhook is recorded too', () => {
     expect(recorded[0].status).toBe('failed')
     // An unverified body must not be allowed to name itself: the claimed delivery id
     // would occupy the unique slot and suppress the genuine delivery as a duplicate.
-    expect(recorded[0].externalId).toBeNull()
-    expect(recorded[0].lastError).toContain('signature rejected')
+    expect(recorded[0].externalId).toMatch(/^refused:[0-9a-f]{64}$/)
+    expect(recorded[0].lastError).toBe('Wrong signature (claimed shop a-shop.myshopify.com)')
+    // And not one word of it is kept: who sent it is not proven.
+    expect([recorded[0].payload, recorded[0].rawBody]).toEqual([{}, null])
     // Nothing was handled.
     expect(handled).toHaveLength(0)
     await app.close()
@@ -298,30 +313,31 @@ describe('when the ledger or the routing is unavailable', () => {
     await app.close()
   })
 
-  it('falls back to the only connected shop when the domain matches no alias', async () => {
-    routeThrowsFor = 'a-shop.myshopify.com'
+  it('takes the messages of the only connected shop when its name was never kept', async () => {
+    shop = 'unnamed'
     const app = await buildApp()
     const res = await app.inject({ method: 'POST', url: PATH, headers: headers(), payload: BODY })
-    // The channel-only lookup answers only when exactly one Shopify route exists, so
-    // this recovers a connection saved before its domain was captured, and cannot
-    // guess between two businesses.
     expect(res.statusCode).toBe(200)
     expect(handled).toEqual(['555'])
     await app.close()
   })
 
-  it('records the event and refuses to ack when NO shop can be resolved', async () => {
-    routeThrowsFor = '*'
+  it('a shop that is not connected: answered 200, and nothing is written', async () => {
+    shop = 'refused'
+    const app = await buildApp()
+    const res = await app.inject({ method: 'POST', url: PATH, headers: headers(), payload: BODY })
+    // Verified, so it is genuinely Shopify's, but of a shop nobody here has. Anything but 200 is sent again for hours.
+    expect([res.statusCode, res.json()]).toEqual([200, { success: true, ignored: 'shop_not_connected' }])
+    expect([recorded, handled]).toEqual([[], []])
+    await app.close()
+  })
+
+  it('does NOT ack a webhook whose shop could not be looked up', async () => {
+    shop = 'unreadable'
     const app = await buildApp()
     const res = await app.inject({ method: 'POST', url: PATH, headers: headers(), payload: BODY })
     expect(res.statusCode).toBe(503)
-    // Verified, so it is genuinely Shopify's. It exists in the ledger even though
-    // nothing could act on it.
-    expect(recorded).toHaveLength(1)
-    expect(recorded[0].signatureOk).toBe(true)
-    expect(recorded[0].status).toBe('failed')
-    expect(recorded[0].lastError).toContain('no connected shop')
-    expect(handled).toHaveLength(0)
+    expect([recorded, handled]).toEqual([[], []])
     await app.close()
   })
 })
@@ -352,18 +368,25 @@ describe('P2.4 — the app lifecycle and privacy topics', () => {
     return res
   }
 
-  it('answers a privacy topic 200 even when NO connected shop routes', async () => {
+  it('answers a privacy topic 200 and notes it in the business that had the shop, also after it was switched off', async () => {
     // `shop/redact` arrives about 48 hours AFTER the uninstall, by which time the
     // connection is inactive and the database trigger has deleted its routing row. So
     // "no shop matches" is the NORMAL case for it, not an error — and refusing a
     // mandatory privacy notice makes Shopify retry until it flags the app.
-    routeThrowsFor = '*'
+    shop = 'refused'
+    shopOnceOf = { workspaceId: 'ws-2', connectionId: 'conn-off' }
     const body = JSON.stringify({ shop_id: 1, shop_domain: 'a-shop.myshopify.com' })
     const res = await lifecycle('/webhooks/shopify/shop/redact', body)()
     expect(res.statusCode).toBe(200)
-    // Recorded even though nothing routed.
     expect(recorded).toHaveLength(1)
-    expect(recorded[0].eventType).toBe('shop/redact')
+    expect(recorded[0]).toMatchObject({ eventType: 'shop/redact', connectionId: 'conn-off' })
+  })
+
+  it('a lifecycle topic of a shop nobody ever had is answered 200, and nothing is written', async () => {
+    shop = 'refused'
+    const res = await lifecycle('/webhooks/shopify/shop/redact', JSON.stringify({ shop_id: 1, shop_domain: 'a-shop.myshopify.com' }))()
+    expect(res.statusCode).toBe(200)
+    expect(recorded).toHaveLength(0)
   })
 
   it('app/uninstalled revokes the connection the receiver ROUTED to', async () => {
@@ -382,7 +405,7 @@ describe('P2.4 — the app lifecycle and privacy topics', () => {
   })
 
   it('uses the persisted account when a due lifecycle delivery is repeated', async () => {
-    storedRecords.set('row-1', { channel: 'SHOPIFY', eventType: 'app/uninstalled', payload: { id: 1 }, connectionId: 'stored-account' })
+    storedRecords.set('row-1', { channel: 'SHOPIFY', eventType: 'app/uninstalled', payload: { id: 1, myshopify_domain: 'a-shop.myshopify.com' }, connectionId: 'stored-account' })
     nextWrite = { id: 'row-1', duplicate: true, existingStatus: 'failed' }
     const res = await lifecycle('/webhooks/shopify/app/uninstalled', JSON.stringify({ id: 2 }))()
     expect(res.statusCode).toBe(200)
@@ -391,8 +414,9 @@ describe('P2.4 — the app lifecycle and privacy topics', () => {
     expect(dbCalls.filter((c) => c.model === 'shopifyMarketingConsent')).toEqual([{ model: 'shopifyMarketingConsent', method: 'deleteMany', args: { where: { connectionId: 'stored-account' } } }])
   })
 
-  it('refuses a no-route lifecycle notice when the ledger cannot persist it', async () => {
-    routeThrowsFor = '*'
+  it('refuses a lifecycle notice of a switched-off shop when the ledger cannot persist it', async () => {
+    shop = 'refused'
+    shopOnceOf = { workspaceId: 'ws-2', connectionId: 'conn-off' }
     nextWrite = { id: null, duplicate: false }
     const res = await lifecycle('/webhooks/shopify/app/uninstalled', JSON.stringify({ id: 1 }))()
     expect(res.statusCode).toBe(503)
@@ -401,14 +425,22 @@ describe('P2.4 — the app lifecycle and privacy topics', () => {
     expect(completed).toHaveLength(0)
   })
 
-  it('hands the revoke NO account when no shop routed, rather than guessing one', async () => {
-    routeThrowsFor = '*'
-    const body = JSON.stringify({ id: 1, myshopify_domain: 'a-shop.myshopify.com' })
-    const res = await lifecycle('/webhooks/shopify/app/uninstalled', body)()
-    expect(res.statusCode).toBe(200)
-    // An empty id is refused by the lifecycle as `not_found` and logged. Passing an
-    // account it worked out for itself would be the ambient resolution the MAP.3
-    // ratchet forbids — in the one place where getting it wrong cuts off a live shop.
-    expect(revoked).toEqual([{ connectionId: '', source: 'shopify_app_uninstalled' }])
+  it('revokes nobody when no connection is that shop, whether refused, unnamed or named another way', async () => {
+    const of = (myshopify_domain: string) => lifecycle('/webhooks/shopify/app/uninstalled', JSON.stringify({ id: 1, myshopify_domain }))()
+    shop = 'refused'
+    expect((await of('a-shop.myshopify.com')).statusCode).toBe(200)
+    shop = 'connected'
+    // The header brought it here, the signed body names another shop: the body is right.
+    expect((await of('another-shop.myshopify.com')).statusCode).toBe(200)
+    storedRecords.clear()
+    shop = 'unnamed'
+    expect((await of('a-shop.myshopify.com')).statusCode).toBe(200)
+    expect(revoked).toEqual([])
+    expect(dbCalls.filter((c) => c.model === 'shopifyMarketingConsent')).toEqual([])
+    // Only the unnamed one gets a word for a person: it may be the shop.
+    const asked = dbCalls.filter((c) => c.model === 'channelConnection' && c.method === 'updateMany')
+    expect(asked).toHaveLength(1)
+    expect(asked[0].args.data.lastError).toMatch(/Check the sign-in/)
+    expect(states).toEqual(['conn-1 degraded'])
   })
 })
