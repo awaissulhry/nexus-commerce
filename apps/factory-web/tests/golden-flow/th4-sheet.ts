@@ -260,7 +260,7 @@ export default defineStage({
         '/product/styles',
         {
           code: 'TH4UI-BETA-01',
-          name: 'Made-up Beta team jacket (UI flow)',
+          name: 'Made-up Beta team mug (UI flow)',
           productType: 'OTHER',
           season: 'FW27',
           brandPartyId: betaId,

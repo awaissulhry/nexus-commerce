@@ -104,7 +104,7 @@ export function printStartPreview(api: ApiClient, orderId: string, signal?: Abor
 const drawingPagesSchema = z.object({
   /** The state these answers are about: the save sends it back. */
   seen: z.string().default(''),
-  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), /** No page can be taken out of it. */ locked: z.boolean().default(false), /** For these products alone; null: for all of the order. */ only: z.array(z.string()).nullable().default(null), /** The products it came for. */ cameFor: z.array(z.string()).default([]) })),
+  files: z.array(z.object({ fileId: z.string(), name: z.string(), contentType: z.string(), /** No page can be taken out of it. */ locked: z.boolean().default(false), /** When the customer said yes to it; null: a product's own design. */ yesAt: z.string().nullable().default(null), /** The products that can get a page of it. */ for: z.array(z.string()).default([]), /** A newer drawing has their yes for these. */ olderFor: z.array(z.string()).default([]), /** Its one page is filled in for these. */ fillFor: z.array(z.string()).default([]) })),
   lines: z.array(
     z.object({
       salesOrderLineId: z.string(),
@@ -120,6 +120,8 @@ const drawingPagesSchema = z.object({
       page: z.object({ fileId: z.string(), page: z.number() }).nullable(),
       /** What it prints now; `before`: something could have changed it since. */
       has: z.object({ fileId: z.string(), contentType: z.string(), before: z.boolean() }).nullable().default(null),
+      /** The last word of a person was that it has no page; `SAID`: and nothing changed since. */
+      none: z.enum(['SAID', 'BEFORE']).nullable().default(null),
     }),
   ),
 })
@@ -131,6 +133,8 @@ export interface SaidPages {
   readonly pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[]
   readonly keep: readonly string[]
   readonly none: readonly string[]
+  /** For these the page of an older drawing is right, though a newer one has the customer's yes. */
+  readonly older: readonly string[]
 }
 export const saveDrawingPages = (api: ApiClient, orderId: string, said: SaidPages, idempotencyKey: string): Promise<DrawingPages> =>
   api.request('PUT', `/production/orders/${enc(orderId)}/drawing-pages`, { body: said, schema: drawingPagesSchema, idempotencyKey })

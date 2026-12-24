@@ -34,7 +34,14 @@
     "keepDesign": "Keep this design",
     "shutWhy": "It does not print from here either: it asks for a password, is locked against printing, or is damaged. Ask for one without a lock and put it in again.",
     "which": "It has a design of its own. Press the page of it that prints.",
-    "ownWhich": "{name}: nobody said which page of its own design prints, and none can be chosen here now."
+    "ownWhich": "{name}: nobody said which page of its own design prints, and none can be chosen here now.",
+    "nothing": "{name}: there is no page to choose for it here.",
+    "lockedOwn": "Ask for one without a lock, and put it on the product again.",
+    "yesAt": "Their yes: {when}",
+    "older": "Older: their yes of {when}",
+    "olderOwn": "From before their last yes",
+    "olderSay": "A newer drawing has the customer’s yes. For {names} the older page is right.",
+    "olderHeld": "Tick that the older page is right, or choose the newer one."
   },
   "start": {
     "title": "Print and start the work",

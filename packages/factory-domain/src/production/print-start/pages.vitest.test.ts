@@ -6,29 +6,24 @@ const at = (page: number, fileId = 'a'): PageOf => ({ fileId, page })
 const filled = (...args: Parameters<typeof filledPages>) => Object.fromEntries(filledPages(...args))
 
 describe('which page is which product', () => {
-  it('only the one page of an order of one product is filled in', () => {
-    expect(filled([{ fileId: 'a', pages: 1 }], [line('suit')])).toEqual({ suit: at(1) })
-    expect(filled([{ fileId: 'a', pages: 2 }], [line('suit')])).toEqual({})
-    expect(filled([{ fileId: 'a', pages: 1 }], [line('suit', null, true)])).toEqual({})
+  it('only the one page of what may be filled in for a product is filled in', () => {
+    const suit = { fileId: 'a', pages: 1, fillFor: ['suit'] }
+    expect(filled([suit], [line('suit')])).toEqual({ suit: at(1) })
+    expect(filled([{ ...suit, pages: 2 }], [line('suit')])).toEqual({})
+    expect(filled([suit, { ...suit, fileId: 'b' }], [line('suit')])).toEqual({})
+    // Two drawings, each for its own product.
+    expect(filled([suit, { fileId: 'b', pages: 1, fillFor: ['jacket'] }], [line('suit'), line('jacket')])).toEqual({ suit: at(1), jacket: at(1, 'b') })
+    // It has a design of its own, or a person said that it has no page.
+    expect(filled([suit], [line('suit', null, true)])).toEqual({})
+    expect(filled([suit], [{ ...line('suit'), none: true }])).toEqual({})
   })
-  it('two products or more: nothing by itself, also with as many pages as products: they can lie in another order', () => {
+  it('nothing by itself from any other drawing, also with as many pages as products: they can lie in another order, or be older', () => {
+    expect(filled([{ fileId: 'a', pages: 1 }], [line('suit')])).toEqual({})
     expect(filled([{ fileId: 'a', pages: 2 }], [line('suit'), line('jacket')])).toEqual({})
-    expect(filled([{ fileId: 'a', pages: 1 }, { fileId: 'b', pages: 1 }], [line('suit'), line('jacket')])).toEqual({})
-    // One page for several: it can be the new drawing of one of them alone, also when it was said for one.
+    expect(filled([{ fileId: 'a', pages: 1, fillFor: ['suit'] }], [line('jacket')])).toEqual({})
+    // What a person chose of it stays.
     expect(filled([{ fileId: 'a', pages: 1 }], [line('suit'), line('jacket', at(1))])).toEqual({ jacket: at(1) })
-    expect(filled([{ fileId: 'a', pages: 2 }], [line('suit', null, true), line('jacket')])).toEqual({})
     expect(allPages([{ fileId: 'a', pages: 2 }, { fileId: 'b', pages: 1 }])).toEqual([at(1), at(2), at(1, 'b')])
-  })
-  it('the one page of what came for a product is its page; of several pages, or of a design it has already, nothing by itself', () => {
-    const lines = [line('suit'), line('jacket')]
-    const suit = { fileId: 'a', pages: 1, only: ['suit'], cameFor: ['suit'] }
-    // Two drawings, each approved apart: the first is offered to its own product alone, the second one is the order's too.
-    expect(filled([suit, { fileId: 'b', pages: 1, cameFor: ['jacket'] }], lines)).toEqual({ suit: at(1), jacket: at(1, 'b') })
-    expect(filled([{ ...suit, pages: 2 }], lines)).toEqual({})
-    expect(filled([suit], [line('suit', null, true), line('jacket')])).toEqual({})
-    // What was said stays, also of a file for one product alone; a design of its own with one more page fills nothing in for the other.
-    expect(filled([{ ...suit, pages: 2 }], [line('suit', at(2)), line('jacket')])).toEqual({ suit: at(2) })
-    expect(filled([{ fileId: 'a', pages: 1, only: ['suit'] }], [line('jacket')])).toEqual({})
   })
   it('what was said before stays, and a page that is not there any more is asked again', () => {
     expect(filled([{ fileId: 'a', pages: 2 }], [line('suit', at(2)), line('jacket', at(1))])).toEqual({ suit: at(2), jacket: at(1) })

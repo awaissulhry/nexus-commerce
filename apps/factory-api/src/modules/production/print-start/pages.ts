@@ -1,4 +1,5 @@
 import type { FastifyRequest } from 'fastify'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { ConflictError, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { DRAWING_PAGES_ACTION, pageFileName, pagesSaid } from '@nexus/factory-domain/production/print-start/pages'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -30,8 +31,11 @@ import { namesFor } from './whose'
  * drawing. A design put on by hand is never taken off here; that it stays can be said, or a page is put over it.
  */
 export interface DrawingPages {
-  /** `locked`: no page can be taken out of it (a password, or damaged). `only`: for these products alone; null: for all. `cameFor`: the products it came for. */
-  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean; readonly only: string[] | null; readonly cameFor: string[] }[]
+  /**
+   * `locked`: no page can be taken out of it (a password, or damaged). `yesAt`: when the customer said yes to it; null: a product's own design, which nobody asked about.
+   * `for`: the products that can get a page of it. `olderFor`: a newer drawing has their yes for these. `fillFor`: its one page is filled in for these.
+   */
+  readonly files: { readonly fileId: string; readonly name: string; readonly contentType: string; readonly locked: boolean; readonly yesAt: string | null; readonly for: string[]; readonly olderFor: string[]; readonly fillFor: string[] }[]
   readonly seen: string
   readonly lines: {
     readonly salesOrderLineId: string
@@ -45,6 +49,8 @@ export interface DrawingPages {
     readonly which: boolean
     readonly page: { readonly fileId: string; readonly page: number } | null
     readonly has: { readonly fileId: string; readonly contentType: string; readonly before: boolean } | null
+    /** The last word of a person was that it has no page. `SAID`: and nothing changed since. */
+    readonly none: 'SAID' | 'BEFORE' | null
   }[]
 }
 export interface SaidPages {
@@ -52,6 +58,8 @@ export interface SaidPages {
   readonly pages: readonly { readonly salesOrderLineId: string; readonly fileId: string; readonly page: number }[]
   readonly keep?: readonly string[] | undefined
   readonly none?: readonly string[] | undefined
+  /** For these products a person said: yes, the page of the OLDER drawing, though a newer one has the customer's yes. */
+  readonly older?: readonly string[] | undefined
 }
 
 /**
@@ -90,16 +98,17 @@ async function drawingPages(caller: CommandCaller, orderId: string): Promise<Dra
     const wanted = new Set((await goodsLinesOf(db, order.id, true)).map((line) => line.id))
     const lines = read.lines.filter((line) => wanted.has(line.id))
     const whose = await namesFor(db, context, order, lines)
+    const nones = await noneSaidOf(db, order.id)
     return {
-      files: read.offered.map(({ file, only, cameFor }) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false, only: only === null ? null : [...only], cameFor: [...cameFor] })),
+      files: read.offered.map((one) => ({ fileId: one.file.id, name: one.file.originalName, contentType: one.file.contentType, locked: false, yesAt: one.yesAt === null ? null : toUtcIso(new Date(one.yesAt)), for: [...one.for], olderFor: [...one.olderFor], fillFor: [...one.fillFor] })),
       seen: seenState(read),
       lines: lines.map((line) => {
         const shown = read.shows.get(line.id)
         const at = standsOf(read, line.id)
         const page = shown?.page ?? null
         const state = read.stands.lines.get(line.id)!
-        const from = state.state === 'FRESH' && page ? read.offered.find(({ file, only }) => isPageOf(page, file) && (only === null || only.includes(line.id)))?.file : undefined
-        const which = state.which || isOfOwnDesign(read.facts, line.id, page)
+        const from = state.state === 'FRESH' && page ? read.offered.find((one) => isPageOf(page, one.file) && one.for.includes(line.id))?.file : undefined
+        const which = state.which || isOfOwnDesign(read.facts, line.id)
         return {
           salesOrderLineId: line.id,
           seq: line.seq,
@@ -111,10 +120,23 @@ async function drawingPages(caller: CommandCaller, orderId: string): Promise<Dra
           which,
           page: page && from ? { fileId: from.id, page: page.page } : null,
           has: shown && at !== 'OWN' && !state.which ? { fileId: shown.fileId, contentType: shown.contentType, before: mayKeep(state) } : null,
+          none: shown || !nones.has(line.id) ? null : nones.get(line.id) === state.token ? 'SAID' : 'BEFORE',
         }
       }),
     }
   })
+}
+
+/** The products whose last word was "no page", each with the state in which it was said; null: from before the state was kept. */
+async function noneSaidOf(db: Parameters<typeof readDesigns>[0], orderId: string): Promise<Map<string, string | null>> {
+  const rows = await db.auditLog.findMany({ where: { action: DRAWING_PAGES_ACTION, recordType: 'SalesOrder', recordId: orderId }, select: { after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
+  const last = new Map<string, { readonly none: boolean; readonly seen: string | null }>()
+  for (const { after } of rows) {
+    const { pages = [], kept = [], none = [], noneSeen = {} } = (after ?? {}) as { pages?: readonly { lineId: string }[]; kept?: readonly string[]; none?: readonly string[]; noneSeen?: Readonly<Record<string, string>> }
+    for (const id of [...pages.map((page) => page.lineId), ...kept]) if (!last.has(id)) last.set(id, { none: false, seen: null })
+    for (const id of none) if (!last.has(id)) last.set(id, { none: true, seen: noneSeen[id] ?? null })
+  }
+  return new Map([...last].flatMap(([id, word]) => (word.none ? [[id, word.seen] as const] : [])))
 }
 
 const OWN = { en: 'A product has a design of its own now: it keeps it. Close this window and open it again.', it: 'Un prodotto ora ha un disegno suo: lo tiene. Chiudete questa finestra e riapritela.' }
@@ -122,6 +144,11 @@ const refusal = (code: string, words: { readonly en: string; readonly it: string
 
 const LOCKED = { en: 'This PDF is locked or damaged: no page can be taken out of it. Ask for one without a password, or print the whole drawing.', it: 'Questo PDF è protetto o danneggiato: non si può prendere una pagina. Chiedetene uno senza password, o stampate tutto il disegno.' }
 const MOVED = { en: 'Something changed since this window opened: the drawing, the picture of the order, or its products. Look at it, then say it again.', it: 'Qualcosa è cambiato da quando si è aperta questa finestra: il disegno, l’immagine dell’ordine o i suoi prodotti. Guardate, poi ditelo di nuovo.' }
+
+const olderWords = (lines: readonly { readonly seq: number; readonly name: string }[]) => ({
+  en: `A newer drawing has the customer’s yes. Say that the older page is right for ${lines.map((line) => `line ${line.seq} · ${line.name}`).join(', ')}, or choose the newer one.`,
+  it: `Un disegno più nuovo ha il sì del cliente. Dite che la pagina più vecchia va bene per ${lines.map((line) => `riga ${line.seq} · ${line.name}`).join(', ')}, o scegliete quella nuova.`,
+})
 
 interface ToCut {
   readonly lineId: string
@@ -188,6 +215,7 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   await lookAtDesigns(caller, [order.id])
   const now = await drawingPages(caller, order.id)
   const read = await caller.withClient((db) => readDesigns(db, order.id))
+  const offerOf = (state: DesignRead, page: { readonly fileId: string; readonly salesOrderLineId: string }) => state.offered.find((one) => one.file.id === page.fileId && one.for.includes(page.salesOrderLineId))
   const lineOf = (id: string) => now.lines.find((line) => line.salesOrderLineId === id)
   const named = [...pages.map((page) => page.salesOrderLineId), ...keep, ...none]
   const problems: Issue[] = named.flatMap((id) => (lineOf(id) ? [] : [{ path: 'body', message: 'Not a product of this order.' }]))
@@ -195,11 +223,15 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems)
   /** What does not fit what stands now: asked before anything is cut, and again inside the command. What a person said is about what they saw, and about nothing newer. */
   const check = (state: DesignRead): void => {
-    if (seenState(state) !== said.seen || pages.some((page) => !state.offered.some(({ file, only }) => file.id === page.fileId && (only === null || only.includes(page.salesOrderLineId))))) throw refusal('DRAWING_MOVED', MOVED)
+    if (seenState(state) !== said.seen) throw refusal('DRAWING_MOVED', MOVED)
     const byHand = (id: string) => state.shows.has(id) && state.shows.get(id)!.page === null
     const which = (id: string) => state.stands.lines.get(id)!.which
     // A page takes the place of a design that something could have changed since, or of one with several pages; that one stays under it, and nobody takes it off here.
-    if (none.some((id) => byHand(id) || isOfOwnDesign(state.facts, id, state.shows.get(id)?.page ?? null)) || pages.some((page) => byHand(page.salesOrderLineId) && !which(page.salesOrderLineId) && !mayKeep(state.stands.lines.get(page.salesOrderLineId)!))) throw refusal('OWN_DESIGN', OWN)
+    if (none.some((id) => byHand(id) || isOfOwnDesign(state.facts, id)) || pages.some((page) => byHand(page.salesOrderLineId) && !which(page.salesOrderLineId) && !mayKeep(state.stands.lines.get(page.salesOrderLineId)!))) throw refusal('OWN_DESIGN', OWN)
+    if (pages.some((page) => !offerOf(state, page))) throw refusal('DRAWING_MOVED', MOVED)
+    // An older drawing is a person's own word, never a slip: said for each product.
+    const older = pages.filter((page) => offerOf(state, page)!.olderFor.includes(page.salesOrderLineId) && said.older?.includes(page.salesOrderLineId) !== true)
+    if (older.length > 0) throw refusal('OLDER_PAGE', olderWords(older.map((page) => lineOf(page.salesOrderLineId)!)))
     if (keep.some((id) => !state.shows.has(id) || (state.stands.lines.get(id)!.state === 'OLD' && !mayKeep(state.stands.lines.get(id)!)))) throw refusal('NO_PAGE_TO_KEEP', NO_PAGE_TO_KEEP)
   }
   check(read)
@@ -211,7 +243,9 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   })
   const kept = keep.filter((id) => read.stands.lines.get(id)!.state === 'OLD')
   const gone = none.filter((id) => read.shows.has(id))
-  if (wanted.length + kept.length + gone.length === 0) return now
+  // It had none already: the word itself is kept, so that nothing is filled in for it the next time.
+  const without = none.filter((id) => !read.shows.has(id) && lineOf(id)!.none !== 'SAID')
+  if (wanted.length + kept.length + gone.length + without.length === 0) return now
   const cut = await cutAll(system, order, wanted)
   await command(caller, { name: DRAWING_PAGES_ACTION, idempotencyKey, input: { orderId: order.id, seen: said.seen, pages: pages.map((page) => ({ ...page })), keep: [...keep], none: [...none] } }, async (tools) => {
     const current = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { number: true, status: true } })
@@ -234,13 +268,14 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
       if (old) await takeOff(tools, old.fileId, order, 'A person said that this product has no page.')
     }
     const named = (id: string) => ({ line: lineOf(id)!.seq, name: lineOf(id)!.name })
-    const drawings = now.files.flatMap((file) => (file.only === null ? [file.fileId] : []))
+    // Of a product's own design no number is said: it is the only one.
+    const drawings = now.files.flatMap((file) => (file.yesAt === null ? [] : [file.fileId]))
     const sentence = pagesSaid({
       pages: filed.map(({ lineId, from, page }) => ({ ...named(lineId), page, drawing: drawings.length > 1 && drawings.includes(from) ? drawings.indexOf(from) + 1 : null })),
       kept: kept.map(named),
-      none: gone.map(named),
+      none: [...gone, ...without].map(named),
     })
-    tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { pages: filed, kept, none: gone, said: sentence } })
+    tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { pages: filed, kept, none: [...gone, ...without], noneSeen: Object.fromEntries([...gone, ...without].map((id) => [id, fresh.stands.lines.get(id)!.token])), said: sentence } })
     return { filed, kept, gone }
   })
   return drawingPages(caller, order.id)

@@ -57,7 +57,8 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
   const copied = [...new Set(versions.flatMap((version) => (version.sourceFileId ? [version.sourceFileId] : [])))]
   // A page that was taken out of the drawing they said yes to is that drawing: nothing new (production/print-start/pages.ts).
   const cutFrom = await cutPagesOf(client, named)
-  const sources = copied.length > 0 ? await client.storedFile.findMany({ where: { id: { in: copied } }, select: { id: true, recordType: true, recordId: true, createdAt: true } }) : []
+  const came = [...copied, ...[...cutFrom.values()].map((page) => page.from)]
+  const sources = came.length > 0 ? await client.storedFile.findMany({ where: { id: { in: came } }, select: { id: true, recordType: true, recordId: true, createdAt: true } }) : []
 
   for (const ask of designs) {
     const asked = copies.filter((copy) => copy.recordId === ask.id)
@@ -74,7 +75,9 @@ export async function askedAboutBefore(client: Client, asks: readonly AskedRow[]
       // One drawing for several lines: the copy on the second line is as old as the one it was made of, on this same order. A copy of a file from
       // somewhere else (another order's) is new here.
       const source = sources.find((one) => one.id === same.sourceFileId && own.has(`${one.recordType}:${one.recordId}`))
-      const cameAt = source && source.createdAt < same.createdAt ? source.createdAt : same.createdAt
+      // A page is as old as the drawing it was taken out of: that somebody chose it today is no new picture.
+      const drawing = sources.find((one) => one.id === cutFrom.get(now.id)?.from)
+      const cameAt = drawing ? drawing.createdAt : source && source.createdAt < same.createdAt ? source.createdAt : same.createdAt
       return Math.max(cameAt.getTime(), since?.getTime() ?? 0) > ask.createdAt.getTime()
     }
     // What the question showed and the order does not show any more: another picture of the order, or another drawing on the same line.
