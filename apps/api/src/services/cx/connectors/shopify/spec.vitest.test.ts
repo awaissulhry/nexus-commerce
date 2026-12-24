@@ -92,6 +92,17 @@ describe('Shopify identity and heartbeat', () => {
     expect((init.headers as Record<string, string>)['X-Shopify-Access-Token']).toBe('shopify-access-token')
   })
 
+  it('the shop with the known id under another name is that shop; another id under that name is not', async () => {
+    const known = { ...handle(), identity: { userId: 'gid://shopify/Shop/42' } }
+    const renamed = async (id: string) => { const data = await shopResponse().json(); data.data.shop.id = id; data.data.shop.myshopifyDomain = 'renamed-shop.myshopify.com'; return new Response(JSON.stringify(data)) }
+    fetchMock.mockImplementation(async () => renamed('gid://shopify/Shop/42'))
+    await expect(shopifySpec.heartbeat(known)).resolves.toMatchObject({ ok: true, identity: { userId: 'gid://shopify/Shop/42', extra: { myshopifyDomain: 'renamed-shop.myshopify.com' } } })
+    // At the first sign-in no id is known: the shop must be the one that was asked for.
+    await expect(shopifySpec.identity(handle())).resolves.toBeNull()
+    fetchMock.mockImplementation(async () => renamed('gid://shopify/Shop/43'))
+    await expect(shopifySpec.heartbeat(known)).resolves.toMatchObject({ ok: false })
+  })
+
   it('classifies revoked credentials and rejects an invalid stored domain before any request', async () => {
     fetchMock.mockImplementation(async () => shopResponse(401))
     await expect(shopifySpec.heartbeat(handle())).resolves.toMatchObject({ ok: false, errorClass: 'auth_revoked' })
