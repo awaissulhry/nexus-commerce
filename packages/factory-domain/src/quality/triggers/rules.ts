@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import { CHIP_KIND_WORDS, chipsMatch, chipsProblems, FREQUENCIES, PLAN_LIMITS, type Chip, type ChipFacts, type ChipKind, type Frequency, type PlanStage } from '../plans/rules'
+import { unitShort } from '../../product/units/words'
 
 /**
  * Inspection triggers (B-W2b-101; QHS-010 plan assignment and triggers, QHS-011 inspection frequency; design quality.plans
@@ -460,8 +461,8 @@ export function skipWords(reason: SkipReason, facts: { readonly subject: string;
       return w(`L'azienda non ha la serie dei numeri delle ispezioni in arrivo: nessuna ispezione aperta per ${facts.subject}. Un amministratore la imposta in Numerazione.`, `The company has no incoming inspection number series: no inspection opened for ${facts.subject}. An admin sets it up under numbering.`)
     case 'LOT_NOT_COUNTED':
       return w(
-        `${facts.subject} è in ${facts.uom ?? '?'}: un campione AQL conta unità (pelli, rotoli, pezzi). Date al piano un campione fisso.`,
-        `${facts.subject} is in ${facts.uom ?? '?'}: an AQL sample counts units (hides, rolls, pieces). Give the plan a fixed sample.`,
+        `${facts.subject} è in ${unitShort(facts.uom, 'it') || '?'}: un campione AQL conta unità (pelli, rotoli, pezzi). Date al piano un campione fisso.`,
+        `${facts.subject} is in ${unitShort(facts.uom, 'en') || '?'}: an AQL sample counts units (hides, rolls, pieces). Give the plan a fixed sample.`,
       )
     case 'LOT_EMPTY':
       return w(`${facts.subject} non ha quantità da ispezionare.`, `${facts.subject} has nothing to inspect.`)

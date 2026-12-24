@@ -29,8 +29,8 @@ describe('what a row holds up', () => {
     expect(block.words.en).toBe('Holds the run of WO-1 at 30 Sewing: the other bundles wait for this first piece.')
   })
   it('a lot in quarantine: work orders that need it before stock nobody needs; a released lot holds nothing', () => {
-    expect(blockOf({ kind: 'INCOMING', lot: 'LA-1', lotStatus: 'QUARANTINE', units: '12 hides', neededBy: { workOrders: 2, earliest: '2026-11-10' } }, today)).toMatchObject({ what: 'WORK_ORDERS', rank: 1, needBy: '2026-11-10', count: 2 })
-    expect(blockOf({ kind: 'INCOMING', lot: 'LA-1', lotStatus: 'QUARANTINE', units: '12 hides', neededBy: { workOrders: 0, earliest: null } }, today)).toMatchObject({ what: 'STOCK', rank: 2, words: { en: 'Lot LA-1 (12 hides) waits in quarantine.' } })
+    expect(blockOf({ kind: 'INCOMING', lot: 'LA-1', lotStatus: 'QUARANTINE', units: { it: '12 pelli', en: '12 hides' }, neededBy: { workOrders: 2, earliest: '2026-11-10' } }, today)).toMatchObject({ what: 'WORK_ORDERS', rank: 1, needBy: '2026-11-10', count: 2 })
+    expect(blockOf({ kind: 'INCOMING', lot: 'LA-1', lotStatus: 'QUARANTINE', units: { it: '12 pelli', en: '12 hides' }, neededBy: { workOrders: 0, earliest: null } }, today)).toMatchObject({ what: 'STOCK', rank: 2, words: { en: 'Lot LA-1 (12 hides) waits in quarantine.' } })
     expect(blockOf({ kind: 'INCOMING', lot: 'LA-1', lotStatus: 'RELEASED', units: null, neededBy: { workOrders: 3, earliest: null } }, today)).toMatchObject({ what: 'NONE', rank: 3 })
   })
   it('garments due to ship within a week are as urgent as a lot work waits for; later ones after', () => {

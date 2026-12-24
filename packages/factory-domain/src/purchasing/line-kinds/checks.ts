@@ -5,6 +5,7 @@ import { Dec } from '../../tax/decimal'
 import { certificateWords, endsBefore, type LineCertificateCheck, type NamedCertificate } from './certificates'
 import type { LineKindCheck } from './codes'
 import { rollsQuantity, rollsWords, type Rolls } from './rolls'
+import { withUnit } from '../../product/units/words'
 
 /**
  * What a send checks of the lines by kind (B-W2b-328; SCM-076, SCM-077, SCM-186), and what the supplier reads of them on the
@@ -43,7 +44,7 @@ export function lineKindChecks(lines: readonly KindCheckLine[], sample: boolean)
           code: 'ROLLS_NOT_THE_QUANTITY',
           severity: 'BLOCKS',
           path: `${at}/rolls`,
-          message: `Line ${line.seq} (${line.itemCode}) is ${rollsWords(line.rolls)} = ${new Dec(made).toString()} ${line.uom}, but asks for ${new Dec(line.quantity).toString()} ${line.uom}: change its rolls or clear them.`,
+          message: `Line ${line.seq} (${line.itemCode}) is ${rollsWords(line.rolls)} = ${withUnit(new Dec(made).toString(), line.uom, 'en')}, but asks for ${withUnit(new Dec(line.quantity).toString(), line.uom, 'en')}: change its rolls or clear them.`,
         })
       }
     }

@@ -3,6 +3,7 @@ import type { Permission } from '../../core/permissions'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import { isGarmentZone, type DefectClass, type DispositionFollowUp, type DispositionMove, type DispositionOutcome, type QualityStage } from '../defects/rules'
 import { acceptedDecisionProblem } from '../defects/severity'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Nonconformances (B-W2a-47; QHS-080 raised from anywhere, QHS-081 content, QHS-082 containment actions, QHS-083
@@ -157,8 +158,7 @@ export function decidedOf(facts: Pick<NcrFacts, 'quantityAffected' | 'uom' | 'de
   const affected = new Dec(facts.quantityAffected)
   const decided = facts.decisions.reduce((sum, decision) => sum.plus(decision.quantity), ZERO)
   const left = affected.minus(decided)
-  const unit = facts.uom
-  const words = left.lte(0) ? `All ${text(affected)} ${unit} decided` : `${text(decided)} of ${text(affected)} ${unit} decided · ${text(left)} left`
+  const words = left.lte(0) ? `All ${withUnit(text(affected), facts.uom, 'en')} decided` : `${text(decided)} of ${withUnit(text(affected), facts.uom, 'en')} decided · ${text(left)} left`
   return { affected, decided, left: left.lt(0) ? ZERO : left, words }
 }
 
@@ -344,7 +344,7 @@ export function decisionProblems(input: { readonly quantity: string; readonly le
   const problems: Issue[] = []
   const quantity = quantityProblem(input.quantity, 'quantity', true)
   if (quantity) problems.push(quantity)
-  else if (new Dec(input.quantity).gt(input.left)) problems.push({ path: 'quantity', message: input.left.lte(0) ? 'The whole quantity is decided already: change or remove a decision first.' : `Only ${text(input.left)} ${input.uom} ${input.left.eq(1) ? 'is' : 'are'} left to decide.` })
+  else if (new Dec(input.quantity).gt(input.left)) problems.push({ path: 'quantity', message: input.left.lte(0) ? 'The whole quantity is decided already: change or remove a decision first.' : `Only ${withUnit(text(input.left), input.uom, 'en')} ${input.left.eq(1) ? 'is' : 'are'} left to decide.` })
   const accepted = acceptedDecisionProblem(input.outcome, input.severity)
   if (accepted) problems.push({ path: 'dispositionCodeId', message: accepted })
   if ((input.note ?? '').length > NCR_LIMITS.note) problems.push({ path: 'note', message: `At most ${NCR_LIMITS.note} characters.` })

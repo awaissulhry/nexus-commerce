@@ -198,7 +198,7 @@ describe('a cost that arrives after the close waits for a reopen (B-W2b-F46)', (
       expect.objectContaining({ sourceType: 'StockMove', sourceId: returnId, event: 'RETURN', quantity: '-0.5', entries: 1, amount: -155, item: expect.objectContaining({ id: lining }) }),
     ])
     expect(check.afterClose.lines[0].words).toMatch(new RegExp(`^${words.replace(/[()]/g, '\\$&')}`))
-    expect(check.afterClose.lines[0].words).toMatch(/: 0\.5 M of \S+, on \d{4}-\d{2}-\d{2}\.$/)
+    expect(check.afterClose.lines[0].words).toMatch(/: 0\.5 m of \S+, on \d{4}-\d{2}-\d{2}\.$/)
     expect(check.words).toMatch(/1 cost arrived after the close — reopen the work order to post it\.$/)
     // The production manager (no cost grain): the same line and words, never the amount.
     const blind = await ok('manager', 'GET', `${url}/close-check`)

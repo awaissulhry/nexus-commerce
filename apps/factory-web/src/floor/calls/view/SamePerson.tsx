@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CircleAlert, MapPin, RotateCcw, UserCheck, UserPlus } from 'lucide-react'
+import { ArrowLeft, CircleAlert, MapPin, RotateCcw, UserCheck, UserPlus } from 'lucide-react'
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { Modal } from '../../../lib/i18n/ds-parts'
@@ -25,7 +25,7 @@ export function SamePerson({ model, online, number, now = Date.now() }: { readon
   const [, setLeft] = useState<string | null>(null)
   const [same, setSame] = useState<string | null>(null)
   const over = question !== null && !question.quiet && !isLeft(question)
-  const answers = <SameAnswers model={model} online={online} now={now} where={asked !== null && same === asked} onSame={() => setSame(asked)} />
+  const answers = <SameAnswers model={model} online={online} now={now} where={asked !== null && same === asked} onSame={() => setSame(asked)} onBack={() => setSame(null)} />
   // It comes under a finger that may be pressing the red button still; and its second half under the one that said yes.
   useEffect(() => {
     if (over || same !== null) restInside()
@@ -59,8 +59,9 @@ export function SamePerson({ model, online, number, now = Date.now() }: { readon
 }
 
 /** The question and its answers; the one that closes nothing stands first. `where`: they said that it is the same person, and are asked where that is. */
-export function SameAnswers({ model, online, where, onSame, now = Date.now() }: { readonly model: SamePersonModel; readonly online: boolean; readonly where: boolean; readonly onSame: () => void; readonly now?: number }) {
+export function SameAnswers({ model, online, where, onSame, onBack, now = Date.now() }: { readonly model: SamePersonModel; readonly online: boolean; readonly where: boolean; readonly onSame: () => void; /** A wrong tap on "Yes": the first question again; nothing was said to anybody. */ readonly onBack: () => void; readonly now?: number }) {
   const t = useT('floor-calls')
+  const page = useFloorWords('floor')
   const fw = useFloorWords('floor-calls')
   const { question, closed, state } = model
   const held = question?.rang ? null : !online ? t('same.offline') : state === 'busy' ? t('same.busy') : null
@@ -90,6 +91,9 @@ export function SameAnswers({ model, online, where, onSame, now = Date.now() }: 
               )}
               <FloorButton size="lg" variant="secondary" block icon={<MapPin />} heldReason={held} onClick={() => model.onAnswer('STILL_THERE')}>
                 {t(question.place === null ? 'same.stillBefore' : 'same.stillThere', { place })}
+              </FloorButton>
+              <FloorButton size="md" variant="quiet" block icon={<ArrowLeft />} heldReason={state === 'busy' ? t('same.busy') : null} onClick={onBack}>
+                {page('nav.back')}
               </FloorButton>
             </>
           ) : (

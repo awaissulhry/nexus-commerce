@@ -55,3 +55,11 @@ export function unitShort(uom: string | null | undefined, locale: string, quanti
   const language = locale === 'it' ? 'it' : 'en'
   return ((isOne(quantity) ? ONE[known] : undefined) ?? unit)[language]
 }
+
+/** A quantity with its unit, for a sentence: "28 pcs", "1 hide", "3.5 ft²". The number stays as it is given. */
+export const withUnit = (quantity: { toString(): string } | string | number, uom: string | null | undefined, locale: string): string => {
+  const number = String(quantity)
+  return `${number} ${unitShort(uom, locale, number)}`.trimEnd()
+}
+/** The units a message lists: "pcs, ft², m²". */
+export const unitList = (uoms: readonly string[], locale: string): string => uoms.map((uom) => unitShort(uom, locale)).join(', ')

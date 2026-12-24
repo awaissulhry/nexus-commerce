@@ -1,5 +1,6 @@
 import { Decimal } from 'decimal.js'
 import { ValidationError, type Issue } from '../../core/errors'
+import { unitList, unitShort, withUnit } from './words'
 
 /**
  * Units of measure and their conversions (plan A1 §2.1 "Quantities", PLAN Q13; feature PRD-030), pure.
@@ -171,8 +172,8 @@ export function unconvertibleUnits(units: Iterable<Uom>, item: ItemUnits): Uom[]
 function factorOrThrow(unit: Uom, item: ItemUnits, path: string): Decimal {
   const factor = baseFactor(unit, item)
   if (factor === null) {
-    throw new ValidationError(`This material does not convert ${unit} to its base unit ${item.baseUom}.`, [
-      { path, message: `Use ${convertibleUnits(item).join(', ')}.` },
+    throw new ValidationError(`This material does not convert ${unitShort(unit, 'en')} to its base unit ${unitShort(item.baseUom, 'en')}.`, [
+      { path, message: `Use ${unitList(convertibleUnits(item), 'en')}.` },
     ])
   }
   return factor
@@ -235,7 +236,7 @@ export function factorProblem(value: string): string | null {
 
 /** The factor a unit has for this base unit: '1', the derived fixed one, or the typed one (checked). */
 function resolveFactor(unit: Uom, base: Uom, given: string | null | undefined, path: string, issues: Issue[]): string {
-  const name = (uom: Uom) => UNITS[uom].symbol
+  const name = (uom: Uom) => unitShort(uom, 'en', '1')
   if (unit === base) {
     if (given !== null && given !== undefined && !(factorProblem(given) === null && new U(given).eq(1))) {
       issues.push({ path, message: `One ${name(unit)} is one ${name(base)}: the factor is 1.` })
@@ -248,13 +249,13 @@ function resolveFactor(unit: Uom, base: Uom, given: string | null | undefined, p
     if (new U(derived).lte(0)) {
       issues.push({ path, message: `One ${name(unit)} is too small a part of one ${name(base)}; choose a smaller base unit.` })
     } else if (given !== null && given !== undefined && (factorProblem(given) !== null || !new U(given).eq(derived))) {
-      issues.push({ path, message: `One ${name(unit)} is ${derived} ${name(base)}: the factor is fixed; leave it out.` })
+      issues.push({ path, message: `One ${name(unit)} is ${withUnit(derived, base, 'en')}: the factor is fixed; leave it out.` })
     }
     return derived
   }
   if (given === null || given === undefined) {
     const hint = unit === 'HIDE' || unit === 'SIDE' ? ' (its average area)' : ''
-    issues.push({ path, message: `Say how many ${name(base)} one ${name(unit)} holds${hint}.` })
+    issues.push({ path, message: `Say how many ${unitShort(base, 'en')} one ${name(unit)} holds${hint}.` })
     return ''
   }
   const problem = factorProblem(given)
@@ -280,7 +281,7 @@ export function resolveItemUnits(input: ItemUnitsInput): UnitsResolution {
     fixedRatio(purchaseUom, baseUom) === null &&
     !new U(purchaseFactor).eq(consumptionFactor)
   ) {
-    issues.push({ path: 'consumptionFactor', message: `The purchase and consumption units are both ${UNITS[purchaseUom].symbol}: they hold the same number of ${UNITS[baseUom].symbol}.` })
+    issues.push({ path: 'consumptionFactor', message: `The purchase and consumption units are both ${unitShort(purchaseUom, 'en')}: they hold the same number of ${unitShort(baseUom, 'en')}.` })
   }
   if (issues.length > 0) return { ok: false, issues }
   return { ok: true, units: { baseUom, purchaseUom, purchaseFactor, consumptionUom, consumptionFactor } }

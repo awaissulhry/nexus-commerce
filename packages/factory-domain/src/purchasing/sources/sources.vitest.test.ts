@@ -78,7 +78,7 @@ describe('what a source may say', () => {
       'body/orderMultiple',
       'body/leadTimeDays',
     ])
-    expect(sourceProblems(fields({ purchaseUom: 'ROLL' }), { units: PIECES })[0]!.message).toBe("The material converts PCS, PAIR: the supplier's unit must be one of them.")
+    expect(sourceProblems(fields({ purchaseUom: 'ROLL' }), { units: PIECES })[0]!.message).toBe("The material converts pcs, pairs: the supplier's unit must be one of them.")
     expect(sourceProblems(fields({ supplierArticleCode: 'x'.repeat(61), note: 'n'.repeat(1001) }), { units: LEATHER }).map((issue) => issue.path)).toEqual(['body/supplierArticleCode', 'body/note'])
   })
 

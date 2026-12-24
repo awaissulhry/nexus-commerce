@@ -1,6 +1,7 @@
 import type { Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalOf, QUANTITY_SCALE } from '../../product/units/units'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The material balance per job (B-W2b-331; SCM-143, SCM-144, follow-up TZ1:01; design purchasing.subcontracting record tab
@@ -97,12 +98,12 @@ export function lineBalanceOf(line: LineFacts, order: OrderBackFacts): LineBalan
   const back = decimalOf(line.back)
   const flags: { flag: BalanceFlag; words: string }[] = []
   const short = line.checked !== null && decimalOf(line.checked).lessThan(sent) ? decimalOf(line.checked).minus(sent) : null
-  if (short) flags.push({ flag: 'SHORT_AT_WORKSHOP', words: `The workshop counted ${q(decimalOf(line.checked!))} ${line.uom} of the ${q(sent)} sent: ${q(short.negated())} short on arrival.` })
+  if (short) flags.push({ flag: 'SHORT_AT_WORKSHOP', words: `The workshop counted ${withUnit(q(decimalOf(line.checked!)), line.uom, 'en')} of the ${q(sent)} sent: ${q(short.negated())} short on arrival.` })
   const declared = line.rows.some((row) => row.kind === 'DECLARED')
   if (!declared && order.someBack) flags.push({ flag: 'NOT_DECLARED', words: 'Goods came back, but the workshop has not declared what it used of this material yet.' })
-  if (sums.returned.greaterThan(back)) flags.push({ flag: 'RETURN_NOT_BACK', words: `Declared returned ${q(sums.returned)} ${line.uom}; ${q(back)} came back into our places so far.` })
-  if (back.greaterThan(sums.returned)) flags.push({ flag: 'BACK_NOT_DECLARED', words: `${q(back)} ${line.uom} came back into our places; the workshop declared ${q(sums.returned)} returned.` })
-  if (order.allBack && open.greaterThan(0)) flags.push({ flag: 'OPEN_AFTER_BACK', words: `Every piece is back and ${q(open)} ${line.uom} is still out: book it as used, returned or scrapped (a loss).` })
+  if (sums.returned.greaterThan(back)) flags.push({ flag: 'RETURN_NOT_BACK', words: `Declared returned ${withUnit(q(sums.returned), line.uom, 'en')}; ${q(back)} came back into our places so far.` })
+  if (back.greaterThan(sums.returned)) flags.push({ flag: 'BACK_NOT_DECLARED', words: `${withUnit(q(back), line.uom, 'en')} came back into our places; the workshop declared ${q(sums.returned)} returned.` })
+  if (order.allBack && open.greaterThan(0)) flags.push({ flag: 'OPEN_AFTER_BACK', words: `Every piece is back and ${withUnit(q(open), line.uom, 'en')} is still out: book it as used, returned or scrapped (a loss).` })
   return { sent: q(sent), used: q(sums.used), returned: q(sums.returned), scrapped: q(sums.scrapped), open: q(open), short: short ? q(short) : null, flags }
 }
 
@@ -139,7 +140,7 @@ export function declarationProblems(at: string, line: LineFacts, input: Quantiti
   const open = openOf(decimalOf(line.sent), sumsOf(line.rows))
   const asked = used.plus(returned).plus(scrapped)
   if (problems.length === 0 && asked.greaterThan(open)) {
-    problems.push({ path: `${at}/used`, message: `Only ${q(open)} ${line.uom} of the ${q(decimalOf(line.sent))} sent is still open; the declaration says ${q(asked)}.` })
+    problems.push({ path: `${at}/used`, message: `Only ${withUnit(q(open), line.uom, 'en')} of the ${q(decimalOf(line.sent))} sent is still open; the declaration says ${q(asked)}.` })
   }
   return [...problems, ...reasonProblems(at, input.reasonCode, input.reason, false)]
 }
@@ -161,11 +162,11 @@ export function adjustmentProblems(at: string, line: LineFacts, change: Quantiti
   const sums = sumsOf(line.rows)
   const after = { used: sums.used.plus(used), returned: sums.returned.plus(returned), scrapped: sums.scrapped.plus(scrapped) }
   for (const [field, value] of Object.entries(after)) {
-    if (value.lessThan(0)) problems.push({ path: `${at}/${field}`, message: `The ${field} quantity would go below 0 (it is ${q(sums[field as keyof Sums])} ${line.uom}).` })
+    if (value.lessThan(0)) problems.push({ path: `${at}/${field}`, message: `The ${field} quantity would go below 0 (it is ${withUnit(q(sums[field as keyof Sums]), line.uom, 'en')}).` })
   }
   const sent = decimalOf(line.sent)
   if (after.used.plus(after.returned).plus(after.scrapped).greaterThan(sent)) {
-    problems.push({ path: `${at}/used`, message: `Used, returned and scrapped would pass the ${q(sent)} ${line.uom} sent.` })
+    problems.push({ path: `${at}/used`, message: `Used, returned and scrapped would pass the ${withUnit(q(sent), line.uom, 'en')} sent.` })
   }
   return [...problems, ...reasonProblems(at, change.reasonCode, change.reason, true)]
 }

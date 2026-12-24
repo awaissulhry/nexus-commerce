@@ -3,6 +3,7 @@ import type { Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, QUANTITY, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { suggestionFor, type SupplyRules, type Suggestion } from '../../planning/buy'
 import { baseFactor, convertibleUnits, COST_SCALE, decimalOf, roundTo, type DecimalInput, type ItemUnits, type Uom } from '../../product/units/units'
+import { unitList } from '../../product/units/words'
 
 /**
  * Approved sources (SCM-005; design purchasing.suppliers › Items & prices "Approved sources", Products › material
@@ -90,7 +91,7 @@ const positive = (value: string): boolean => fitsDecimal(value, QUANTITY.precisi
 export function sourceProblems(fields: SourceFields, material: { readonly units: ItemUnits }): Issue[] {
   const problems: Issue[] = []
   if (baseFactor(fields.purchaseUom, material.units) === null) {
-    problems.push({ path: 'body/purchaseUom', message: `The material converts ${convertibleUnits(material.units).join(', ')}: the supplier's unit must be one of them.` })
+    problems.push({ path: 'body/purchaseUom', message: `The material converts ${unitList(convertibleUnits(material.units), 'en')}: the supplier's unit must be one of them.` })
   }
   if (fields.unitPrice !== null && (!fitsDecimal(fields.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || decimalOf(fields.unitPrice, 'unitPrice').lt(0))) {
     problems.push({ path: 'body/unitPrice', message: 'A price of 0 or more, at most six decimals.' })

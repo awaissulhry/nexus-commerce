@@ -8,6 +8,7 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandTools } from '../../../core/command'
 import { postMoves, type MoveDraft } from '../../../modules/inventory/ledger/post-moves'
 import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from './kind'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * STOCK_ADJUSTMENT (B-W2b-314; SCM-192 "adjustments above a value wait for approval"; design warehouse.settings ws-adjust,
@@ -188,7 +189,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     companyId: site.companyId,
     siteId: site.id,
     label: `${what} · ${location.code}`,
-    summary: `Adjustment ${sign}${new Dec(adjustment.quantity).toFixed()} ${adjustment.uom} of ${what} at ${site.code} ${location.code}: ${adjustment.note}`.slice(0, 500),
+    summary: `Adjustment ${sign}${withUnit(new Dec(adjustment.quantity).toFixed(), adjustment.uom, 'en')} of ${what} at ${site.code} ${location.code}: ${adjustment.note}`.slice(0, 500),
     facts: {
       adjustmentValue: source.value,
       direction: adjustment.direction,

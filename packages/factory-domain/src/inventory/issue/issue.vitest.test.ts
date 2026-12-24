@@ -90,7 +90,7 @@ describe('issue (SCM-215): only usable stock of the work order, up to what it st
     const lining = { ...base, label: 'LINING GRY', baseUom: 'M', hide: null, lot: null, onHand: '40', line: { planned: '12.5', issued: '10' } }
     const refused = issueDecision({ ...lining, requested: '3' })
     expect(refused).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
-    expect(!refused.ok && refused.refusal.message).toBe('Work order WO-00001 still needs 2.5000 M of LINING GRY; the issue is 3.0000. More is an over-issue: the office issues it with a reason.')
+    expect(!refused.ok && refused.refusal.message).toBe('Work order WO-00001 still needs 2.5000 m of LINING GRY; the issue is 3.0000. More is an over-issue: the office issues it with a reason.')
     expect(issueDecision({ ...lining, requested: '3', overIssueReason: '  ' })).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
     expect(issueDecision({ ...lining, requested: '3', overIssueReason: 'Recut of two sleeves' })).toMatchObject({ ok: true, baseQuantity: '3.0000', overIssue: true })
     // Nothing left to issue: the default is nothing, so an over-issue names its quantity.
@@ -195,7 +195,7 @@ describe('undo and reversal: one mirror move per move', () => {
   it('never brings back more than the work still holds', () => {
     const short = { label: 'ZIP-60', atWorkOrder: '6', giving: '10', baseUom: 'PCS' }
     const zips: PickedMove = { ...issue, hideId: null, baseQuantity: '10' }
-    expect(reversalRefusal([zips], { reversed: false, workOrderNumber: 'WO-1', short })).toMatchObject({ code: 'MORE_THAN_AT_WORK_ORDER', message: expect.stringMatching(/holds 6\.0000 PCS of ZIP-60; this gave it 10\.0000/) })
+    expect(reversalRefusal([zips], { reversed: false, workOrderNumber: 'WO-1', short })).toMatchObject({ code: 'MORE_THAN_AT_WORK_ORDER', message: expect.stringMatching(/holds 6\.0000 pcs of ZIP-60; this gave it 10\.0000/) })
     // The way back of a return gives it to the work again: nothing to hold.
     expect(reversalRefusal([{ ...zips, reason: 'RETURN' }], { reversed: false, workOrderNumber: 'WO-1', short })).toBeNull()
   })
@@ -290,7 +290,7 @@ describe('owr-ov-ffloor (BLOCKS F28): an over-issue on the floor is a warning it
     expect(issueDecision(lot)).toMatchObject({ ok: false, refusal: { code: 'OVER_ISSUE' } })
     const passed = issueDecision({ ...lot, passable: { overIssue: true } })
     expect(passed).toMatchObject({ ok: true, baseQuantity: '5.0000', overIssue: true })
-    expect(passed.ok && passed.warnings).toEqual([{ code: 'OVER_ISSUE', words: 'Work order WO-00001 still needs 2.0000 FT2 of LEATHER BLK; the issue is 5.0000. More is an over-issue, issued with a reason.', overridable: true }])
+    expect(passed.ok && passed.warnings).toEqual([{ code: 'OVER_ISSUE', words: 'Work order WO-00001 still needs 2.0000 ft² of LEATHER BLK; the issue is 5.0000. More is an over-issue, issued with a reason.', overridable: true }])
   })
   it('a hide when nothing is left to issue: the same warning; nothing asked of a covered line stays a refusal', () => {
     expect(issueDecision({ ...base, line: { planned: '110', issued: '110' }, passable: { overIssue: true } })).toMatchObject({ ok: true, overIssue: true, warnings: [{ code: 'OVER_ISSUE' }] })

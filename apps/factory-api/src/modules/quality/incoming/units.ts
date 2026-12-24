@@ -12,6 +12,7 @@ import { invalid, recorded, writable } from './record'
 import { lockIncoming, lotOf, takeOver } from './store'
 import { viewOf } from './views'
 import { asTenantSystem } from '../../production/bundles/codes'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Rolls, components and the defect counter of an incoming inspection (B-W2b-111; QHS-032, QHS-033; design floor.incoming
@@ -50,7 +51,7 @@ export async function putRoll(caller: CommandCaller, inspectionId: string, body:
   const found = await writable(caller, inspectionId)
   const { row: seen, context } = found
   const lot = lotOf(seen, found, 'fabric rolls')
-  if (!isRollLot(seen.uom)) throw new ConflictError(`Incoming inspection ${seen.number} counts ${seen.uom}: fabric rolls are inspected on a lot counted in a length (m, cm, mm).`)
+  if (!isRollLot(seen.uom)) throw new ConflictError(`Incoming inspection ${seen.number} counts ${unitShort(seen.uom, 'en')}: fabric rolls are inspected on a lot counted in a length (m, cm, mm).`)
   const shape = rollDraftProblems(body)
   if (!body.rollId && !body.rollRef?.trim()) shape.push({ path: 'rollRef', message: "Name the roll: scan its tag or type the supplier's roll number." })
   if (body.rollId && !isUuid(body.rollId)) shape.push({ path: 'rollId', message: 'Not a roll of this lot.' })

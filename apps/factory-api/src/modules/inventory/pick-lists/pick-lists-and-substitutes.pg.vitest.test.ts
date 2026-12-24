@@ -268,7 +268,7 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     expect(paths(await no('picker', 'POST', '/inventory/substitutions', ask({ bomLineId: W.line20, toItemId: I.liningAlt, toLotId: L.altLiningQuarantine, quantity: '2' }), 409))).toEqual(['refusal/LOT_NOT_USABLE'])
     // 13.23 m still to issue, 8 m standing (the seed's waiting and approved substitutes): at most 5.23 m.
     const tooMuch = await no('picker', 'POST', '/inventory/substitutions', ask({ bomLineId: W.line20, toItemId: I.liningAlt, quantity: '6' }), 409)
-    expect(tooMuch.issues[0]).toMatchObject({ path: 'refusal/TOO_MUCH', message: expect.stringContaining('at most 5.2300 M') })
+    expect(tooMuch.issues[0]).toMatchObject({ path: 'refusal/TOO_MUCH', message: expect.stringContaining('at most 5.2300 m') })
     // Another lot of the own material needs a person: no rule switched on, nobody could decide it.
     expect(paths(await no('picker', 'POST', '/inventory/substitutions', ask({ bomLineId: W.line20, toItemId: I.lining, toLotId: L.altLining, quantity: '1' }), 400))).toEqual(['body/toLotId'])
     const ownLot = (await one<Json>(`SELECT id FROM "Lot" WHERE "tenantId" = $1 AND code = 'SEED-LOT-LIN-W36'`, [A.tenant])).id

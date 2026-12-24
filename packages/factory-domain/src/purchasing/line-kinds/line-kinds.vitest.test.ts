@@ -119,7 +119,7 @@ describe('the send and the PDF', () => {
   it('rolls that no longer make the quantity, a missing or failing certificate, an unusable variant', () => {
     expect(lineKindChecks([{ ...base, rolls: { count: 2, lengthM: '50', widthCm: null } }], false)).toEqual([])
     expect(lineKindChecks([{ ...base, quantity: '90', rolls: { count: 2, lengthM: '50', widthCm: null } }], false)).toEqual([
-      { code: 'ROLLS_NOT_THE_QUANTITY', severity: 'BLOCKS', path: 'lines/10/rolls', message: 'Line 10 (TX-01) is 2 rolls × 50 m = 100 M, but asks for 90 M: change its rolls or clear them.' },
+      { code: 'ROLLS_NOT_THE_QUANTITY', severity: 'BLOCKS', path: 'lines/10/rolls', message: 'Line 10 (TX-01) is 2 rolls × 50 m = 100 m, but asks for 90 m: change its rolls or clear them.' },
     ])
     const ppe = { ...base, itemCode: 'PRO-1', uom: 'PCS' as const, ppe: true }
     expect(lineKindChecks([{ ...ppe, coverable: true }], false).map((check) => [check.code, check.severity])).toEqual([['PPE_NO_CERTIFICATE', 'BLOCKS']])

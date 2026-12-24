@@ -1,9 +1,10 @@
 import type { Issue } from '../../core/errors'
-import { dimensionOf, UNITS, type Uom } from '../../product/units/units'
+import { dimensionOf, type Uom } from '../../product/units/units'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '../../purchasing/orders'
 import { Dec, HUNDRED, parseDecimal, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { COST_SCALE } from '../ledger/valuation'
 import { QUANTITY_SCALE, type ItemTracking } from '../ledger/moves'
+import { unitShort } from '../../product/units/words'
 
 /**
  * Goods receipts against a purchase order (B-W1-32; SCM-113, SCM-116, SCM-117, SCM-121, SCM-187, SCM-232, SCM-233,
@@ -52,7 +53,7 @@ export const receivesGoods = (order: { readonly status: PurchaseOrderStatus; rea
 export const RECEIPT_LIMITS = Object.freeze({ lines: 100, lotsPerLine: 50, hidesPerLot: 500, moves: 500, text: 500, code: 60 })
 
 const plain = (value: DecimalInput): string => new Dec(value).toDecimalPlaces(QUANTITY_SCALE).toString()
-const unitText = (uom: Uom): string => UNITS[uom].symbol
+const unitText = (uom: Uom): string => unitShort(uom, 'en')
 const quantityText = (value: DecimalInput): string => new Dec(value).toFixed(QUANTITY_SCALE)
 
 // ---- the order ---------------------------------------------------------------------------------------------------------------

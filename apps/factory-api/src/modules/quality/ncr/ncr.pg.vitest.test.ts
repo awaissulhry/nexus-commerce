@@ -18,8 +18,8 @@ import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type T
  * Nonconformances (B-W2a-47; QHS-080 from anywhere, QHS-081 content, QHS-082 containment, QHS-083 disposition by
  * quantity, QHS-089 board, QHS-090 closure rules, QHS-091 rework order) on the local stack with the app's real routes: a
  * throwaway PostgreSQL 17 database from the migrations (the runtime login: row-level security and the
- * …_quality_plant_w2a_guards triggers are real), tenant A from EVERY seed (the lining lot SEED-LOT-LIN-01 120 M at
- * A1-STORE-01, the hide SEED-HIDE-0002 on hold decided in SEED-NCR-0002 (CONTAINED, its SCRAP of 12 FT2 not carried
+ * …_quality_plant_w2a_guards triggers are real), tenant A from EVERY seed (the lining lot SEED-LOT-LIN-01 120 m at
+ * A1-STORE-01, the hide SEED-HIDE-0002 on hold decided in SEED-NCR-0002 (CONTAINED, its SCRAP of 12 ft² not carried
  * out), SEED-WO-0001 in progress with its bundles, the open inspection SEED-INS-0002 of the PPE style SEED-JKT-02, the
  * standard disposition codes). Closing is an e-signature: a quality inspector signed in through the harness's real
  * sign-in with two-factor (step-up); the other calls use test sessions. Every name and number is made up.
@@ -146,7 +146,7 @@ describe('raising an NCR from anywhere (QHS-080, QHS-081)', () => {
     const { prefill } = await ok('qa', 'GET', `/quality/ncr/prefill?recordType=Lot&recordId=${lining.id}`)
     expect(prefill).toMatchObject({ fromType: 'Lot', label: 'Lot SEED-LOT-LIN-01', siteId: A.siteA1, companyId: A.companyA, source: 'SUPPLIER', foundAt: 'STOCK', quantityAffected: '120.0000', uom: 'M', itemId: lining.itemId, lotId: lining.id, problem: null })
     const { record } = await ok('qa', 'POST', '/quality/ncr', { from: { recordType: 'Lot', recordId: lining.id }, title: 'Shading across the lining roll', quantityAffected: '20', severity: 'MAJOR' }, 201)
-    expect(record.ncr).toMatchObject({ number: expect.stringMatching(/^NCR-\d{4}-\d{4}$/), stage: 'OPEN', source: 'SUPPLIER', sourceType: 'Lot', sourceId: lining.id, quantityAffected: '20', uom: 'M', lot: { code: 'SEED-LOT-LIN-01' }, decided: { words: '0 of 20 M decided · 20 left' } })
+    expect(record.ncr).toMatchObject({ number: expect.stringMatching(/^NCR-\d{4}-\d{4}$/), stage: 'OPEN', source: 'SUPPLIER', sourceType: 'Lot', sourceId: lining.id, quantityAffected: '20', uom: 'M', lot: { code: 'SEED-LOT-LIN-01' }, decided: { words: '0 of 20 m decided · 20 left' } })
     expect(record.ncr.containmentDueAt).not.toBeNull()
     expect(record.links.map((link: Json) => [link.recordType, link.label])).toEqual([['Lot', 'Lot SEED-LOT-LIN-01']])
     expect(record.next).toMatchObject({ stage: 'CONTAINED', ready: false })
@@ -200,10 +200,10 @@ describe('containment, decisions by quantity, carrying out and closing (QHS-082,
   it('splits the quantity across dispositions: never more than is left, never "use as is" on a critical NCR', async () => {
     expect(paths(await refused('qa', 'POST', `${url()}/decisions`, { version: ncr.ncr.version, dispositionCodeId: codes.USE_AS_IS, quantity: '1' }, 400))).toEqual(['body/dispositionCodeId'])
     const over = await refused('qa', 'POST', `${url()}/decisions`, { version: ncr.ncr.version, dispositionCodeId: codes.SCRAP, quantity: '25' }, 400)
-    expect(over.message).toBe('Only 20 M are left to decide.')
+    expect(over.message).toBe('Only 20 m are left to decide.')
     ;({ record: ncr } = await ok('qa', 'POST', `${url()}/decisions`, { version: ncr.ncr.version, dispositionCodeId: codes.SCRAP, quantity: '5', note: 'The shrunk end of the roll' }, 201))
     const decided = await refused('qa', 'POST', `${url()}/stage`, { version: ncr.ncr.version, to: 'DECIDED' }, 409)
-    expect(decided.message).toBe('5 of 20 M decided · 15 left: decide the rest first.')
+    expect(decided.message).toBe('5 of 20 m decided · 15 left: decide the rest first.')
     // B-W2b-113 (B-W2b-90's safety rule): a critical NCR is never regraded to second quality either; the rest goes to quarantine.
     expect(paths(await refused('qa', 'POST', `${url()}/decisions`, { version: ncr.ncr.version, dispositionCodeId: codes.REGRADE, quantity: '15' }, 400))).toEqual(['body/dispositionCodeId'])
     ;({ record: ncr } = await ok('qa', 'POST', `${url()}/decisions`, { version: ncr.ncr.version, dispositionCodeId: codes.QUARANTINE, quantity: '15' }, 201))
@@ -228,14 +228,14 @@ describe('containment, decisions by quantity, carrying out and closing (QHS-082,
     ;({ record: ncr } = await ok('qa2', 'POST', `${url()}/decisions/${ncr.decisions[0].id}/approve`, { version: ncr.decisions[0].version }))
     expect(ncr.decisions[0]).toMatchObject({ state: 'TO_CARRY_OUT', approvedById: (SESSIONS.qa2 as { actorId: string }).actorId })
     ;({ record: ncr } = await ok('qa', 'POST', `${url()}/stage`, { version: ncr.ncr.version, to: 'DECIDED' }))
-    expect(ncr.ncr).toMatchObject({ stage: 'DECIDED', decided: { words: 'All 20 M decided' } })
+    expect(ncr.ncr).toMatchObject({ stage: 'DECIDED', decided: { words: 'All 20 m decided' } })
     expect((await refused('qa', 'PATCH', url(), { version: ncr.ncr.version, title: 'Another title' }, 409)).message).toBe('The NCR is decided: its problem is read-only now (only its owner and containment due time change).')
   })
 
   it('carries a decision out with its stock move: the moves add up to the decision; then closes with the e-signature', async () => {
     const scrap = ncr.decisions[0]
     const short = await refused('qa', 'POST', `${url()}/decisions/${scrap.id}/carry-out`, { version: scrap.version, stock: { lines: [{ lotId: lining.id, itemId: lining.itemId, fromLocationId: places['A1-STORE-01'], quantity: '4' }] } }, 400)
-    expect(short.message).toBe('The moves take 4.0000 M; the decision is 5.0000 M: move exactly that, or change the decision first.')
+    expect(short.message).toBe('The moves take 4.0000 m; the decision is 5.0000 m: move exactly that, or change the decision first.')
     let answer = await ok('qa', 'POST', `${url()}/decisions/${scrap.id}/carry-out`, { version: scrap.version, stock: { lines: [{ lotId: lining.id, itemId: lining.itemId, fromLocationId: places['A1-STORE-01'], quantity: '5' }] } })
     expect(answer.stockMoveIds).toHaveLength(1)
     const [move] = await admin<Json>(`SELECT reason::text, quantity::text, reference FROM "StockMove" WHERE id = $1`, [answer.stockMoveIds[0]])
@@ -287,7 +287,7 @@ describe('from a hold, a rework order from the NCR (QHS-091), the board (QHS-089
     expect(card.next).toEqual({ stage: 'CLOSED', ready: false, words: '1 decision waits for its stock move or follow-up record: carry it out first.' })
     expect(lanes[3].cards.length).toBeGreaterThan(0)
     const seeded = lanes[1].cards.find((row: Json) => row.number === 'SEED-NCR-0002')
-    expect(seeded.next.words).toBe('12 of 51.8 FT2 decided · 39.8 left: decide the rest first.')
+    expect(seeded.next.words).toBe('12 of 51.8 ft² decided · 39.8 left: decide the rest first.')
     const { items } = await ok('viewer', 'GET', `/quality/ncr?recordType=Lot&recordId=${lining.id}&open=false`)
     expect(items.length).toBe(2)
     const { counts } = await ok('viewer', 'GET', '/quality/ncr/counts')
@@ -324,7 +324,7 @@ describe('a supplier claim from the decision, links, change and cancel', () => {
     const [claim] = await admin<Json>(`SELECT status::text, "internalNote" FROM "SupplierClaim" WHERE id = $1`, [answer.followUp.id])
     expect(claim).toEqual({ status: 'DRAFT', internalNote: 'NCR SEED-NCR-0002: Grain crack on hide SEED-HIDE-0002' })
     record = answer.record
-    // The seeded SCRAP of 12 FT2 of the hide, cut out of it; then decided and closed: the hide's hold is closed with it.
+    // The seeded SCRAP of 12 ft² of the hide, cut out of it; then decided and closed: the hide's hold is closed with it.
     const scrap = record.decisions.find((row: Json) => row.disposition.code === 'SCRAP')
     ;({ record } = await ok('qa', 'POST', `/quality/ncr/${A.seedNcr2}/decisions/${scrap.id}/carry-out`, { version: scrap.version, stock: { lines: [{ hideId: A.hideH2, fromLocationId: places['A1-STORE-01'], quantity: '12' }] } }))
     ;({ record } = await ok('qa', 'POST', `/quality/ncr/${A.seedNcr2}/stage`, { version: record.ncr.version, to: 'DECIDED' }))
