@@ -66,6 +66,10 @@
       "types": "./dist/business-price.d.ts",
       "default": "./dist/business-price.js"
     },
+    "./price-keep": {
+      "types": "./dist/price-keep.d.ts",
+      "default": "./dist/price-keep.js"
+    },
     "./listing-price": {
       "types": "./dist/listing-price.d.ts",
       "default": "./dist/listing-price.js"

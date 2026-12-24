@@ -75,8 +75,8 @@ export interface InsightsPageProps<T extends { period: PeriodView }> {
   /** The page's word in "Profit could not be read." */
   name: string
   tax?: boolean
-  /** The file of what is on the screen: its address and its name. */
-  file: { path: string; name: string }
+  /** The file of what is on the screen: its address and its name; `make`: the page writes it itself. */
+  file: { path: string; name: string; make?: () => void }
   className?: string
   /** Extra keys of the page beside E (Export). */
   keys?: Record<string, () => void>
@@ -104,6 +104,7 @@ export function InsightsPage<T extends { period: PeriodView }>({ read, name, tax
   const held = !mayExport ? 'You do not have the right to export. Ask an owner.' : saving ? 'Making the file…' : read.noRight ? 'You cannot see these numbers' : null
   const save = async () => {
     if (held) return
+    if (file.make) { file.make(); return }
     setSaving(true)
     const problem = await saveFile(file.path, file.name)
     setSaving(false)

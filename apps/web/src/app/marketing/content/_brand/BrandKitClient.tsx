@@ -95,7 +95,8 @@ export function BrandKitClient() {
               <div className={s.row}>{kit.brain.on && <Button size="sm" touch={narrow} variant="secondary" heldReason={reading ? 'Reading…' : null} onClick={() => void readAgain()}><RefreshCw size={14} aria-hidden />Read again</Button>}<Button size="sm" touch={narrow} variant="secondary" heldReason={kit.voiceTest} onClick={() => void flush().then(() => setOpen({ what: 'voice' }))}><FlaskConical size={14} aria-hidden />Test</Button></div></div></section>
           <section><h2>Does our content follow it?</h2>
             {!follow ? <Skeleton height={140} radius={8} /> : follow.length ? <ul className={s.checkList}>{follow.map(l => <li key={l.id}>{l.tone === 'ok' ? <CheckCircle2 size={16} data-tone="ok" aria-label="Fine" /> : <Pill tone={l.tone === 'bad' ? 'warning' : 'neutral'} dot>{l.count}</Pill>}<span><b>{l.title}</b><span className={s.clamp}>{l.words}</span></span>{l.link && (l.link.kind === 'here' || l.items.length > 1 ? <Button className={touch.finger} size="xs" variant="secondary" onClick={() => show(l)}>Show</Button> : <Button className={touch.finger} asChild size="xs" variant="secondary"><Link href={followHref(l.link)!}>Show</Link></Button>)}</li>)}</ul> : <p className={s.muted}>There is no content of this brand to check yet.</p>}</section>
-          <section><h2>Where it is used</h2><p className={s.muted}>AI texts · A+ editor · Brand Story · answers to buyers · “Make a version” with your logo in the Library.</p></section>
+          <section><h2>Where it is used</h2><p className={s.muted}>AI texts · A+ editor · Brand Story · answers to buyers · “Make a version” with your logo in the Library.</p>
+            <p className={s.muted}>Rules that write texts for many products stand on their old page. They start only when somebody presses “Run now”. <Link href="/marketing/automation">Open the rules</Link></p></section>
         </div>
       </div>}
     </div>

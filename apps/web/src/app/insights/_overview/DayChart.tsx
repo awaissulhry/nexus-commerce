@@ -12,7 +12,7 @@ import type { DayNote, OverviewAnswer } from '../_lib/answers'
 import { tabPath } from '../_lib/api'
 import { chartPoints } from '../_lib/model'
 import { useAnswer } from '../_lib/useAnswer'
-import { clockWords, euros0, rangeWords } from '../_lib/words'
+import { clockWords, euros0, plural, rangeWords } from '../_lib/words'
 import { About } from '../_parts/About'
 import { Box } from '../_parts/parts'
 import { useInsights } from '../_shell/InsightsShell'
@@ -55,7 +55,7 @@ export function DayChart({ o, query, canWrite }: { o: OverviewAnswer; query: Rec
   const title = o.money ? `Sales and profit per ${per}` : `Sales per ${per}`
   const before = chart.points.some((p) => p.before > 0)
   const words = [rangeWords(chart.first, chart.last), o.period.until ? `today until ${clockWords(o.period.until, o.period.timeZone)}` : null].filter(Boolean).join(', ')
-  const points = chart.points.map((p) => ({ key: p.key, day: p.day, now: p.now, before: p.before, ...(p.profit === null ? {} : { profit: p.profit }) }))
+  const points = chart.points.map((p) => ({ key: p.key, day: p.day, now: p.now, before: p.before, orders: p.orders, ...(p.profit === null ? {} : { profit: p.profit }) }))
   const shown = notes.data?.notes ?? []
   const parts = [{ key: 'now', label: 'Sales, this period', color: 'var(--nds-viz-cat-1)' }, ...(before ? [{ key: 'before', label: 'Sales, days before', color: 'var(--nds-viz-seq-2)' }] : [])]
   return (
@@ -64,11 +64,11 @@ export function DayChart({ o, query, canWrite }: { o: OverviewAnswer; query: Rec
       <div ref={ref}>
         <DayNotes notes={shown} chart={chart} width={width} height={height}>
           <PerformanceGraph data={points} xKey="day" height={height}
-            left={{ key: 'sales', label: 'Sales', color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v) => euros0(v * 100), stack: parts }}
+            left={{ key: 'sales', label: 'Sales', ...(o.money ? {} : { axisLabel: 'Sales, euro' }), color: 'var(--nds-viz-cat-1)', axis: 'left', shape: 'bar', format: (v) => euros0(v * 100), stack: parts }}
             right={o.money
               ? { key: 'profit', label: 'Profit', color: 'var(--nds-viz-cat-2)', axis: 'left', shape: 'line', format: (v) => euros0(v * 100) }
-              // Without the right for money there is no second line; the part wants two series, so the bars stand for both.
-              : { key: 'none', label: '', color: 'transparent', axis: 'left', shape: 'bar', stack: [] }} />
+              // Without the right for money: the orders, on their own axis.
+              : { key: 'orders', label: 'Orders', axisLabel: 'Orders', color: 'var(--nds-viz-cat-2)', axis: 'right', shape: 'line', format: (v) => plural(v, 'order') }} />
         </DayNotes>
       </div>
       {open && <NotesWindow notes={shown} last={o.period.lastDay} canWrite={canWrite} onClose={() => setOpen(false)} onChanged={() => setChanged((n) => n + 1)} />}

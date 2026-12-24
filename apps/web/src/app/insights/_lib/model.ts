@@ -5,7 +5,7 @@ import { dayWords, weekday } from './words'
 
 // ── the chart ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface ChartPoint { key: string; day: string; now: number; before: number; profit: number | null }
+export interface ChartPoint { key: string; day: string; now: number; before: number; orders: number; profit: number | null }
 /** More bars than this are too thin to read: then one bar is a week. */
 export const MOST_BARS = 62
 export const PHONE_BARS = 14
@@ -19,9 +19,10 @@ export function chartPoints(days: readonly DayPoint[], options: { phone?: boolea
   const points = new Map<string, ChartPoint>()
   for (const d of wanted) {
     const key = byWeek ? monday(d.day) : d.day
-    const p = points.get(key) ?? { key, day: label(key, d.part), now: 0, before: 0, profit: null }
+    const p = points.get(key) ?? { key, day: label(key, d.part), now: 0, before: 0, orders: 0, profit: null }
     if (d.part === 'NOW') p.now += d.sales / 100
     else p.before += d.sales / 100
+    p.orders += d.orders
     if (d.profit !== null && d.profit !== undefined) p.profit = (p.profit ?? 0) + d.profit / 100
     points.set(key, p)
   }

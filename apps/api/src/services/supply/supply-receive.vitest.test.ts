@@ -128,7 +128,8 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     expect(await send('PATCH', '/api/fulfillment/inbound/nope/costs', { shippingCostCents: 1 })).toEqual({ status: 404, body: { error: 'Inbound shipment not found', code: 'NOT_FOUND' } })
   })
 
-  // Inbound A3: the units are received on the PO's expected shipment (no new shipment); its paperwork fills what is empty.
+  // Inbound A3: the units are received on the PO's expected shipment (no new shipment); its paperwork fills what is empty. The number
+  // of the delivery note takes the place of the words "Expected from …", which Nexus wrote itself (it was typed and lost).
   it('the one-shot PO receive: on the expected shipment, the units in stock, the PO partly received; no lines is a 400', async () => {
     events.po.length = 0
     events.inbound.length = 0
@@ -140,7 +141,7 @@ describe('08 S10 — the inbound and PO receive routes answer as before', () => 
     expect(received.body).toMatchObject({ ok: true })
     expect(await level(ids.jacket)).toBe(6)
     const shipment = await inside(() => database.client.inboundShipment.findUniqueOrThrow({ where: { id: received.body.inboundShipmentId }, include: { items: { orderBy: { sku: 'asc' } } } }))
-    expect(shipment).toMatchObject({ type: 'SUPPLIER', status: 'PARTIALLY_RECEIVED', reference: 'Expected from TEST-PO-S10-1', carrierCode: 'TEST-CARRIER', purchaseOrderId: ids.po })
+    expect(shipment).toMatchObject({ type: 'SUPPLIER', status: 'PARTIALLY_RECEIVED', reference: 'TEST delivery note', carrierCode: 'TEST-CARRIER', purchaseOrderId: ids.po })
     expect(await inside(() => database.client.inboundShipment.count({ where: { purchaseOrderId: ids.po } }))).toBe(1)
     expect(shipment.items.map((i) => [i.sku, i.quantityExpected, i.quantityReceived])).toEqual([['TEST-SKU-S10-GLOVES', 4, 0], ['TEST-SKU-S10-JACKET', 10, 6]])
     expect(await inside(() => database.client.purchaseOrder.findUniqueOrThrow({ where: { id: ids.po }, select: { status: true } }))).toEqual({ status: 'PARTIAL' })
@@ -242,7 +243,7 @@ describe('08 S10 — the receiving, inbound, cost and replenishment tools', () =
     expect(ran, ran.error).toMatchObject({ ok: true, data: { unitsToStock: 1 } })
     expect(await level(ids.jacket)).toBe(10)
     expect(await inside(() => db().inboundShipment.findUniqueOrThrow({ where: { id: (ran.data as { shipmentId: string }).shipmentId }, select: { reference: true, status: true } })))
-      .toEqual({ reference: 'Expected from TEST-PO-S10-1', status: 'RECEIVED' })
+      .toEqual({ reference: 'TEST delivery note', status: 'RECEIVED' })
     expect((ran.data as { shipmentId: string }).shipmentId).toBe(ship.partial)
     expect(await inside(() => db().purchaseOrder.findUniqueOrThrow({ where: { id: ids.po }, select: { status: true } }))).toEqual({ status: 'RECEIVED' })
     const fba = await inside(() => db().inboundShipment.create({ data: { type: 'FBA', status: 'IN_TRANSIT', reference: 'TEST-FBA', items: { create: [{ productId: ids.jacket, sku: 'TEST-SKU-S10-JACKET', quantityExpected: 2 }] } } }))

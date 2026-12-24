@@ -21,9 +21,7 @@ const CONTENT_MOVES = [
   { source: '/marketing/templates', destination: CONTENT },
   { source: '/marketing/content/analytics', destination: `${CONTENT}?show=storage` },
   { source: '/settings/dam', destination: CONTENT },
-  // Rules that never ran a photo job; their list stands in Automations. Photos are published from a product's Images page.
-  { source: '/marketing/automation', destination: CONTENT },
-  { source: '/marketing/automation/history', destination: CONTENT },
+  // Photos are published from a product's Images page. (`/marketing/automation` stays: its three AI text actions have no new page yet.)
   { source: '/marketing/content/publish', destination: CONTENT },
   // These two never were content: attribute mapping, and the file for Google.
   { source: '/marketing/content/mapping', destination: '/channels/mapping' },

@@ -203,6 +203,9 @@ export const COMMANDS: Command[] = [
   },
   // Content — one command per tab of the page, from its route table.
   ...contentCommands().map((c): Command => ({ ...c, group: 'Marketing' })),
+  // The old page of the text rules. It stays until "AI texts for many products, with a check first" has its page.
+  { id: 'goto-marketing-automation', label: 'Go to AI text rules (old page)', icon: Sparkles, href: '/marketing/automation', group: 'Marketing', keywords: 'marketing automation rules ai texts write fill missing translate many products run now' },
+  { id: 'goto-marketing-automation-history', label: 'AI text rules: what ran', icon: History, href: '/marketing/automation/history', group: 'Marketing', keywords: 'marketing automation history executions runs log' },
 
   // System
   { id: 'connections', label: 'Manage channel connections', icon: Plug, href: '/settings/channels', group: 'System' },

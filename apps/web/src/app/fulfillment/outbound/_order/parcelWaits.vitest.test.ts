@@ -11,7 +11,7 @@ import { rowActionsOf, stockDetailOf } from '../_queue/queueColumns'
 import { skipWords } from '../_queue/queueModel'
 import { buyHeldReason, buyLeftOutWords, buyPlan, waitHeld, type ShipRow } from '../shipments/_ship/shipmentsModel'
 import { stageSteps } from '../shipments/_ship/stageModel'
-import { waitChoices, waitItem, type OutboundOrder } from './orderModalModel'
+import { orderMenu, waitChoices, waitItem, type OutboundOrder } from './orderModalModel'
 import { refusalBanner } from './refusals'
 import { heroOf, type WindowOrder } from './windowModel'
 
@@ -61,6 +61,34 @@ describe('the order window', () => {
   })
   it('a refused step shows the server\'s sentence', () => {
     expect(refusalBanner(409, { code: 'ORDER_WAITS', error: 'This parcel waits until Fri.' })).toMatchObject({ tone: 'warning', title: 'The parcel waits', desc: 'This parcel waits until Fri.' })
+  })
+})
+
+describe('a cancel is asked at the channel: the parcel stands still without an end time', () => {
+  const CANCEL = { state: 'ASKED' as const, reason: 'A cancel of this order is asked at the channel, and the answer is not there yet' }
+  const input = (state: 'ASKED' | 'NOT_SURE'): OrderWindowInput => ({
+    now: NOW, channelName: 'Amazon', stock: null, linesWithoutHs: [], uploads: [], parcels: [],
+    order: { status: 'PROCESSING', cancelledAt: null, purchaseDate: null, paidAt: null, deliveredAt: null, shipSnoozedUntil: null, shipSnoozedByName: null, shipToCountry: 'IT', cancel: { ...CANCEL, state } },
+  })
+  const hero = (state: 'ASKED' | 'NOT_SURE') => { const view = orderWindow(input(state)); return heroOf(order({ channel: 'AMAZON', cancel: view.cancel, blockers: view.blockers, nextAction: view.nextAction }), { now: NOW.getTime(), channel: 'Amazon' }) }
+  it('asked: it says so first, and there is nothing to press; not sure: a person says what the channel shows', () => {
+    expect(hero('ASKED')).toMatchObject({ title: 'Amazon works on the cancel', action: null, label: null, desc: expect.stringMatching(/^Do not ship it/) })
+    expect(orderWindow(input('ASKED')).nextAction).toBeNull()
+    expect(hero('NOT_SURE')).toMatchObject({ title: 'Not sure if Amazon cancelled it', action: { kind: 'settle_cancel' }, label: 'Say what you saw' })
+  })
+  it('the lists: no Release, no label, and the reason without a made-up time', () => {
+    const queued = { stockState: 'READY' as const, snoozedUntil: null, shortLines: [], shortUnits: 0, wait: { kind: 'CANCEL', reason: CANCEL.reason } }
+    expect(rowActionsOf(queued, 'snoozed')).toEqual({ create: false, partShip: false, wake: false, release: false })
+    expect(stockDetailOf(queued)).toBe(`Stands still: ${CANCEL.reason}`)
+    expect(waitHeld({ wait: { until: null, reason: CANCEL.reason } } as ShipRow)).toBe(`Do not ship it. ${CANCEL.reason}`)
+    expect(printHeld({ canManage: true, wait: { until: null, reason: CANCEL.reason } } as never)).toMatch(/^Do not ship it/)
+    expect(waitItem(order({ cancel: CANCEL }) as OutboundOrder, NOW)).toBeNull()
+  })
+  it('the menu holds "Cancel" with the reason while one is open; every channel\'s answer has its words', () => {
+    expect(orderMenu(order({ cancel: CANCEL }))).toMatchObject({ canHold: false, cancelHeld: `${CANCEL.reason}.` })
+    expect(refusalBanner(409, { code: 'AMAZON_REFUSED', error: 'Amazon refused the cancel: No.' }, { channel: 'Amazon' })).toMatchObject({ title: 'The order is not cancelled', desc: 'Amazon refused the cancel: No.' })
+    expect(refusalBanner(409, { code: 'SHOPIFY_NOT_SURE' }, { channel: 'Shopify' })).toMatchObject({ tone: 'danger', title: 'Not sure whether Shopify cancelled it' })
+    expect(refusalBanner(409, { code: 'CANCEL_OPEN', error: 'Do not ship it.' })).toMatchObject({ title: 'Do not ship this parcel' })
   })
 })
 
