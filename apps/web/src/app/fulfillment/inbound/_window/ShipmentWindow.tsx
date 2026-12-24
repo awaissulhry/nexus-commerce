@@ -338,9 +338,9 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     return outcome
   }, [run, shipmentId])
 
-  // IN-4 — I10 Cancel: transition CANCELLED (no version or reason on the route yet: NEED backend S).
-  const doCancel = () => void run(async () => {
-    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'CANCELLED' })
+  // IN-4 — I10 Cancel: transition CANCELLED with its reason (kept on the history row).
+  const doCancel = (reason: string) => void run(async () => {
+    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'CANCELLED', reason })
     setDialog(null)
     if (!r.ok) {
       if (r.status === 409) { setConflict(refusalWords(r.body, r.status)); return null }

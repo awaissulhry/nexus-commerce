@@ -15,6 +15,7 @@ import { channelLabel } from '../../pim/matrix-cells.js'
 import { goodsWhere, MONEY_JOB, moneyWhere } from '../return-facts.js'
 import { claimCounts } from './claims-count.js'
 import { returnCosts } from './costs.js'
+import { englishSoon } from './english.js'
 import { deskContext, readDesk, type Desk, type DeskContext } from './facts.js'
 import { endsToday, nextMonday, NEVER_CAME_DAYS } from './steps.js'
 
@@ -82,6 +83,7 @@ export async function returnsToDo(viewer: Viewer, q: { step?: string; chip?: str
   const monday = nextMonday(now, timeZone)
   const search = q.q?.trim().toLowerCase().replace(/^#/, '') ?? ''
   const open = desks.filter((d) => isToDo(d.step))
+  englishSoon(open)
   const rows = open.map((d) => d.row)
   const ends = (r: ReturnRow) => (r.clock ? new Date(r.clock.at) : null)
   const today = (r: ReturnRow) => { const at = ends(r); return !!at && endsToday(at, now, timeZone) }

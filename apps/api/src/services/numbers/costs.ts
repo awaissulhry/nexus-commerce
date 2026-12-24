@@ -160,7 +160,7 @@ export async function readGoodsBack(span: Span, orderIds?: readonly string[]): P
     where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
     select: { id: true, orderId: true, channel: true, isFbaReturn: true, restockedAt: true, receivedAt: true, items: { select: { sku: true, productId: true, quantity: true, conditionGrade: true, disposition: true } } },
   })
-  const swaps = await prisma.returnSwap.findMany({ where: { state: 'SENT', sentAt: { gte: span.from, lt: span.to }, ...(orderIds ? { return: { orderId: { in: [...orderIds] } } } : {}) }, select: { returnId: true, sentAt: true, toSku: true, toProductId: true, quantity: true, return: { select: { orderId: true, channel: true } } } })
+  const swaps = await prisma.returnSwap.findMany({ where: { sentAt: { gte: span.from, lt: span.to }, ...(orderIds ? { return: { orderId: { in: [...orderIds] } } } : {}) }, select: { returnId: true, sentAt: true, toSku: true, toProductId: true, quantity: true, return: { select: { orderId: true, channel: true } } } })
   return [
     ...rows.flatMap((r) => r.items.filter((i) => i.productId && (r.isFbaReturn || notForStock(i) === null))
       .map((i) => ({ returnId: r.id, orderId: r.orderId, at: (r.isFbaReturn ? r.receivedAt : r.restockedAt)!, channel: r.channel, sku: i.sku, productId: i.productId!, pieces: i.quantity }))),

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Printer, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -94,6 +94,7 @@ import { ProductsTabs } from '../_tabs/TabsBand'
 import tabsBand from '../_tabs/band.module.css'
 import { UnfinishedClient } from '../_unfinished/UnfinishedClient'
 import { DensityControl, FilterChipRow, NumberChips, type NumberChip } from './_shell/SheetControls'
+import { openPrintSheets } from '../_print/printSheets'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { GridViewsMenu } from './GridViewsMenu'
 import { FamilyFooter } from './FamilyFooter'
@@ -1587,6 +1588,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
           <Button size="sm" heldReason={publishHeld ?? working} title="Publish…" onClick={() => { const rows = reviewed('publish', BULK_MAX); if (rows) publishRows(rows) }}><Send size={13} /> <SelectionLabel>Publish…</SelectionLabel></Button>
           <Button size="sm" heldReason={editHeld ?? working} title="Tag" onClick={() => { const rows = reviewed('tag'); if (rows) setTagging(rows) }}><TagIcon size={13} /> <SelectionLabel>Tag</SelectionLabel></Button>
           <Button size="sm" heldReason={working} title="Check listing readiness" onClick={() => { const rows = reviewed('check', BULK_MAX); if (rows) router.push(`/listings?${new URLSearchParams({ productIds: rows.map((r) => r.id).join(',') })}`) }}><ListChecks size={13} /> <SelectionLabel>Check readiness</SelectionLabel></Button>
+          <Button size="sm" heldReason={working} title="Print sheets" onClick={() => { const rows = reviewed('print', BULK_MAX); if (rows) openPrintSheets(rows.map((r) => r.id)) }}><Printer size={13} /> <SelectionLabel>Print sheets</SelectionLabel></Button>
           <Button size="sm" heldReason={editHeld ?? working} title="Duplicate" onClick={() => { const rows = reviewed('copy', BULK_MAX); if (rows) void changes.duplicateBulk(rows) }}><Copy size={13} /> <SelectionLabel>Duplicate</SelectionLabel></Button>
           <Button size="sm" heldReason={editHeld ?? working} title="Delete" onClick={() => { const rows = reviewed('delete'); if (rows) setDeleting(rows) }}><Trash2 size={13} /> <SelectionLabel>Delete</SelectionLabel></Button>
         </GridSelectionActions>

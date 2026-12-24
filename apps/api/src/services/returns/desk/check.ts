@@ -29,7 +29,7 @@ import { deskById, type Desk, type DeskContext } from './facts.js'
 import { noteLanguage, noteState, noteText, sendNote } from './note.js'
 import { factsToCopy, NO_REFUND_RIGHT, payHeld, payPage, payReturn } from './pay.js'
 import { cash } from './steps.js'
-import { swapMoves } from './swap.js'
+import { newSizeCameBack, swapMoves } from './swap.js'
 
 /** From this grade on a photo is the proof: Amazon and every claim ask for it. */
 const PHOTO_FROM: readonly GradeId[] = ['GOOD', 'DAMAGED', 'UNUSABLE']
@@ -183,7 +183,8 @@ async function writeGoods(desk: Desk, parts: readonly Part[], body: CheckRequest
     await tx.return.update({
       where: { id: ret.id },
       data: {
-        // A return that was refused, and whose goods came all the same, is open again.
+        // A return that was refused or closed, and whose goods came all the same, is open again: its money must be decided.
+        ...(ret.closedAt ? { closedAt: null, closedBy: null, closedWhy: null } : {}),
         status: statusAfterGoods(ret.status, 'INSPECTING'), inspectedAt: now, checkedBy: who.userId, receivedAt: ret.receivedAt ?? now, authorizedAt: ret.authorizedAt ?? now, arrivalFrom: 'US', offPercent: Number.isInteger(body.offPercent) && body.offPercent! >= 0 && body.offPercent! <= 100 ? body.offPercent : null,
         conditionGrade: parts.find((p) => p.grade)?.grade ?? null, version: { increment: 1 },
       },
@@ -248,6 +249,9 @@ export async function checkReturn(id: string, body: CheckRequest, viewer: Viewer
     const moved = odd ? null : await swapMoves(id, who.userId)
     done.push({ part: 'swap', ok: !!moved?.ok, words: moved?.words ?? (odd ? `Size ${desk.facts.swap.toSize} stays here: the wrong thing came back.` : `Size ${desk.facts.swap.toSize} is still kept.`) })
   }
+
+  const first = desk.ret.order?.replacesReturnId
+  if (first && !odd && (await newSizeCameBack(first, who))) done.push({ part: 'swap', ok: true, words: 'The new size came back too. The first return waits for its money now.' })
 
   let paid = false
   if (body.pay === 'NOW') {

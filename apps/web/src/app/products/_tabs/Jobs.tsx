@@ -17,7 +17,7 @@ export function Jobs({ label, jobs, at, onAt }: { label: string; jobs: readonly 
     <div className={s.jobs} role="group" aria-label={label} style={{ ['--n' as string]: jobs.length }}>
       {jobs.map((j) => (
         <div className={s.job} key={j.id} data-on={at === j.id || undefined} data-good={(j.primary && !!j.n) || undefined}>
-          <button type="button" className={s.words} aria-pressed={at === j.id} title={at === j.id ? 'Show all' : 'Show only these'} onClick={() => onAt(at === j.id ? null : j.id)}><b>{j.n ?? '…'}</b><span><span>{j.what}</span><small title={j.small}>{j.small}</small></span></button>
+          <Button variant="quiet" inline className={s.words} aria-pressed={at === j.id} title={at === j.id ? 'Show all' : 'Show only these'} onClick={() => onAt(at === j.id ? null : j.id)}><b>{j.n ?? '…'}</b><span><span>{j.what}</span><small title={j.small}>{j.small}</small></span></Button>
           <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant={j.primary ? 'primary' : 'secondary'} heldReason={j.n === null ? 'Still reading.' : !j.n ? 'Nothing to do here.' : j.held ?? null} onClick={j.onDo ?? (() => onAt(j.id))}>{j.button}</Button>
         </div>
       ))}

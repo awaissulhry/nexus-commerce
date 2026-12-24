@@ -134,6 +134,7 @@ import { startPriceSalesCron } from '../jobs/price-sales.job.js';
 import { startChannelCancelLookCron } from "../jobs/channel-cancel-look.job.js";
 import { startMessagesTickCron } from "../jobs/messages-tick.job.js";
 import { startMessagesRetentionCron } from "../jobs/messages-retention.job.js";
+import { startAiTextsRetentionCron } from "../jobs/ai-texts-retention.job.js";
 import { startMessagesEbayReadCron } from "../jobs/messages-ebay-read.job.js";
 import { startMessagesAutomationCron } from "../jobs/messages-automation.job.js";
 import { envEnabled } from "../utils/env-flag.js";
@@ -590,6 +591,8 @@ export async function startScheduler(): Promise<void> {
   }
   if (envEnabled('NEXUS_ENABLE_EBAY_MESSAGES_READ')) startMessagesEbayReadCron();
   if (envEnabled('NEXUS_ENABLE_MESSAGE_AUTOMATION')) startMessagesAutomationCron();
+  // Drafts of AI texts are kept 30 days. It touches no channel and no product.
+  startAiTextsRetentionCron();
   startReservationReconcileCron();
   // RT.0 — OutboundSyncQueue janitor: reclaims crashed IN_PROGRESS rows,
   // expires stale PENDING, dead-letters invisible terminal failures.

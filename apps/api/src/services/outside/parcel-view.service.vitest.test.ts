@@ -52,7 +52,8 @@ it('🔴 a proof fits one number of one business, and without a key of the serve
   expect(await inside(async () => parcelIsProven('PARCEL-0002', proof))).toBe(false)
   expect(await inside(async () => parcelIsProven('PARCEL-0001', proof), SECOND)).toBe(false)
   for (const wrong of [undefined, null, '', 'x', ['a'], `${proof}x`]) expect(await inside(async () => parcelIsProven('PARCEL-0001', wrong))).toBe(false)
-  vi.stubEnv('NEXUS_PUBLIC_LINK_SECRET', ''); vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', '')
+  // The key of the unsubscribe links is no key here: mails of the first kind of those links carried the start of it.
+  vi.stubEnv('NEXUS_PUBLIC_LINK_SECRET', ''); vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only')
   expect(await inside(async () => [parcelProof('PARCEL-0001'), parcelIsProven('PARCEL-0001', proof)])).toEqual([null, false])
   expect(new URL((await inside(async () => parcelPageUrl('PARCEL-0001', 'it')))!).searchParams.has('k')).toBe(false)
 })

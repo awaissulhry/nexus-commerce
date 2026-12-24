@@ -393,6 +393,11 @@
   background: var(--nds-surface-sunken);
   border-bottom-left-radius: var(--nds-radius-lg);
   border-bottom-right-radius: var(--nds-radius-lg);
+  /* Save stays in reach while the page is longer than the screen. */
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  border-top: 1px solid var(--nds-border);
 }
 
 .saveLine {

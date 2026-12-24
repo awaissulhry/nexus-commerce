@@ -256,6 +256,15 @@ describe('yes, no, and a swap', () => {
       expect((await get<ReturnWindow>(`/${b.id}`)).told[0]).toMatchObject({ tone: 'danger', words: expect.stringContaining('Not possible now') })
     } finally { delete process.env.NEXUS_ENABLE_EBAY_RETURN_ACTIONS }
   })
+  it('🔴 "keep it for €20": no parcel, exactly that amount, and Undo forgets it', async () => {
+    const { id } = await jacketReturn('SHOPIFY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, arrivalFrom: null })
+    expect((await post(`/${id}/approve`, { keep: { cents: 20000 } })).status).toBe(400)
+    expect((await post(`/${id}/approve`, { keep: { cents: 1999 } })).status).toBe(200)
+    expect((await get<ReturnWindow>(`/${id}`)).row).toMatchObject({ step: 'pay', goods: { words: 'The buyer keeps it' }, toPay: { cents: 1999 } })
+    expect((await post(`/${id}/pay-question`, {}, null)).body).toMatchObject({ now: 1999, warn: null })
+    expect((await post(`/${id}/decision/undo`, {}, null)).status).toBe(200)
+    expect((await get<ReturnWindow>(`/${id}`)).row).toMatchObject({ step: 'answer', toPay: { cents: 10000 } })
+  })
   it('🔴 broken goods cannot be refused, and a no needs OUR reason', async () => {
     const { id } = await jacketReturn('EBAY', { status: 'REQUESTED', receivedAt: null, authorizedAt: null, reason: 'arrived damaged' })
     expect(await post(`/${id}/decline`, { reason: 'x' })).toMatchObject({ status: 409, body: { code: 'HELD' } })
@@ -287,6 +296,14 @@ describe('yes, no, and a swap', () => {
     const { readSales, readingContext } = await import('../services/numbers/sales.js')
     const lines = await inside(async () => readSales({ from: hours(48), to: new Date(Date.now() + 60_000) }, await readingContext()))
     expect(lines.some((l) => l.orderId === made.id)).toBe(false)
+    // L does not fit either: it comes back, and the first return waits for its money again.
+    const l = made.items[0]
+    const second = await post('/from-order', { orderId: made.id, items: [{ orderItemId: l.id, quantity: 1 }], here: true })
+    expect(second.status, JSON.stringify(second.body)).toBe(200)
+    const item = (await shop.row(second.body.id)).items[0]
+    expect((await post(`/${second.body.id}/check`, oneGrade(item.id, 'NEW'))).body.row).toMatchObject({ step: 'done', money: { words: 'Nothing to pay' } })
+    expect((await stockOf('L')).quantity).toBe(before.quantity + 1)
+    expect((await get<ReturnWindow>(`/${id}`)).row).toMatchObject({ step: 'way', money: { words: 'Not paid back' } })
     // The two jobs at once make no second parcel.
     await Promise.all([1, 2].map(() => inside(() => swapsTick())))
     expect(await inside(() => shop.db.order.count({ where: { replacesReturnId: id } }))).toBe(1)
@@ -302,6 +319,8 @@ describe('yes, no, and a swap', () => {
     expect((await post(`/${a.id}/swap/stop`, {}, null)).status).toBe(200)
     expect(await stockOf('L')).toEqual(before)
     expect((await get<ReturnWindow>(`/${a.id}`)).swap).toBeNull()
+    // The free way back went with the swap: a refund follows the rule again.
+    expect((await shop.row(a.id)).labelPaidBy).toBeNull()
   })
   it('Amazon has no swap, another product is no size', async () => {
     const a = await jacketReturn('AMAZON', { status: 'REQUESTED', receivedAt: null, authorizedAt: null }, { fulfillmentMethod: 'MFN' })

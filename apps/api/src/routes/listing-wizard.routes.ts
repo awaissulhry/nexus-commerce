@@ -4744,6 +4744,7 @@ const listingWizardRoutes: FastifyPluginAsync = async (fastify) => {
           hazmatClass: true,
           hazmatUnNumber: true,
           certificates: {
+            where: { deletedAt: null, replacedAt: null },
             select: {
               id: true,
               certType: true,

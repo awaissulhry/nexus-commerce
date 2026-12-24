@@ -12,7 +12,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { publicTokenBody, scopePublicToken } from '../../lib/workspace-public-links.js'
 import { buyerContact } from '../business-identity.service.js'
-import { addSuppression, emailFromUnsubscribeToken, languageOfLastMail, verifyUnsubscribeToken } from '../reviews/email-suppression.service.js'
+import { addSuppression, emailFromUnsubscribeToken, languageOfLastMail, unsubscribeTokenIsKeyed, verifyUnsubscribeToken } from '../reviews/email-suppression.service.js'
 import { askedLanguage } from './buyer-language.js'
 import { proofOf, proves } from './public-proof.js'
 
@@ -59,7 +59,7 @@ export async function stopReviewMails(input: StopInput): Promise<{ channel: stri
   const channel = typeof input.channel === 'string' && input.channel ? input.channel : null
   const { id } = await addSuppression({ email, channel, source: 'UNSUBSCRIBE_LINK', ipAddress: input.ip, userAgent: input.userAgent })
   const language = askedLanguage(input.lang) ?? await languageOfLastMail(email, channel).catch(() => null)
-  return { channel, language, ticket: id ? ticketOf(id) : null }
+  return { channel, language, ticket: id && unsubscribeTokenIsKeyed(email, token) ? ticketOf(id) : null }
 }
 
 /** The page after the link, on our web: in the language of the mail, with the business of the mail. */

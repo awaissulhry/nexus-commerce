@@ -5,7 +5,7 @@ import { expandPermissions, isValidPermission, FEATURES } from '@nexus/shared/pe
 import { WorkspaceError, withWorkspace, type WorkspaceContext } from '../lib/workspace-context.js'
 import { marketCatalogueRows } from './pim/market-catalogue.js'
 import { starterDictionaryRows } from './pim/attribute-concepts-rows.js'
-import { roleSummary } from './team/role-summary.js'
+import { roleNamesOf, roleSummary } from './team/role-summary.js'
 
 const membershipSelect = {
   id: true, status: true, version: true, userId: true, createdAt: true,
@@ -17,7 +17,7 @@ const membershipSelect = {
 type MembershipRow = Prisma.WorkspaceMembershipGetPayload<{ select: typeof membershipSelect }>
 function profileSummary(row: MembershipRow) {
   return {
-    ...row.workspace, membershipId: row.id, roleNames: row.roles.map(({ role }) => role.name),
+    ...row.workspace, membershipId: row.id, roleNames: roleNamesOf(row.roles),
     isOwner: row.roles.some(({ role }) => role.key === 'OWNER'),
     canConnectAccounts: row.roles.some(({ role }) => role.key === 'OWNER') || expandPermissions(row.roles.flatMap(({ role }) => role.permissions)).has(FEATURES.channelsConnect),
   }

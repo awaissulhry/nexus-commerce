@@ -12,7 +12,7 @@ import { change, EMPTY_TOTALS, NO_ROW, readBook, readPair, skuKey, tally, total,
 import { addDays, businessPlace, COMPARES, daysBetween, daysOf, periodOf, PeriodError, PERIODS, rangeOfDays, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
 import { compareSizes } from '../reviews/review-fit.js'
 import { sharedSku, type ProductInfo } from '../numbers/products.js'
-import { COUNTS, orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
+import { orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
 import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
@@ -80,7 +80,7 @@ async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
   const t = total(book)
   const inChannels = ask.filter.channels.length ? Prisma.sql`AND o.channel::text IN (${Prisma.join([...ask.filter.channels])})` : Prisma.empty
   const [cancelled, rates] = await Promise.all([
-    prisma.$queryRaw<Array<{ orders: number }>>`SELECT COUNT(*)::int AS orders FROM "Order" o WHERE NOT (${COUNTS}) AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
+    prisma.$queryRaw<Array<{ orders: number }>>`SELECT COUNT(*)::int AS orders FROM "Order" o WHERE o.status = 'CANCELLED' AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
     readRates(),
   ])
   const orders = (of: (l: Book['lines'][number], i: number) => boolean) => new Set(book.lines.filter((l, i) => l.orderId && of(l, i)).map((l) => l.orderId)).size

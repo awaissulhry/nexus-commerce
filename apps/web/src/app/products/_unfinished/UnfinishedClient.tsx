@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, CircleCheck, ImagePlus, Plus, Printer, Search, Sparkles, Tag as TagIcon, Trash2, TriangleAlert } from 'lucide-react'
 import { Banner, EmptyState, Modal, ProgressBar, useNarrow } from '@/design-system/components'
-import { GridCard, GridDensityProvider, GridSearchSlot, GridSelectionActions, GridSheetFooter, IdentityCell, NexusGrid, SelectionLabel, actionsColumn, gridSelection, type ColDef, type ICellRendererParams } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, GridSearchSlot, GridSelectionActions, GridSheetFooter, IdentityCell, NexusGrid, SelectionLabel, actionsColumn, gridSelection, type ColDef, type GridReadyEvent, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
@@ -29,6 +29,7 @@ import { setTabCounts } from '../_tabs/tabCounts'
 import { ProductsTabs, TabsBand } from '../_tabs/TabsBand'
 import { TabsPage } from '../_tabs/TabsPage'
 import { useSay } from '../_tabs/useUndoBar'
+import { openPrintSheets } from '../_print/printSheets'
 import { AskAmazon } from './AskAmazon'
 import { FactButton, type SaveFact } from './FactButton'
 import { FACTS, inChip, inJob, kindWord, shownRows, without, type Chip, type Job, type UnfinishedPage, type UnfinishedRow } from './model'
@@ -40,6 +41,8 @@ const cell = (C: (p: { row: UnfinishedRow }) => ReactNode) => ({ data }: ICellRe
 const tone = (n: number) => (n === 100 ? 'complete' as const : n >= 50 ? 'partial' as const : 'missing' as const)
 const sub = (r: UnfinishedRow) => [r.colours.length > 2 ? plural(r.colours.length, 'colour') : r.colours.join(', '), plural(r.sizes, 'size')].filter(Boolean).join(' · ')
 type Undo = Record<string, unknown> | null
+
+const rowId = ({ data }: { data: UnfinishedRow }) => data.id, SELECTION = gridSelection<UnfinishedRow>({ selectAll: 'currentPage' })
 
 export function UnfinishedClient() {
   const narrow = useNarrow(), router = useRouter(), say = useSay(), { status, has } = useAuth()
@@ -108,7 +111,7 @@ export function UnfinishedClient() {
     patch(row.id, (r) => ({ ...r, wizard: null })); say.done(`The listing that was started for ${row.name || row.sku} is thrown away. The product stays.`)
     void load()
   }, [say, patch, load])
-  const print = useCallback((ids: readonly string[]) => router.push(`/products/datasheet?ids=${ids.join(',')}`), [router])
+  const print = useCallback((ids: readonly string[]) => openPrintSheets(ids), [])
 
   const all = useMemo(() => page?.rows ?? [], [page]), rows = useMemo(() => (page ? shownRows(page, { job, chip, q }) : []), [page, job, chip, q])
   const Fact = useCallback(({ row, fact, touch }: { row: UnfinishedRow; fact: (typeof FACTS)[number]['id']; touch?: boolean }) => (page ? <FactButton row={row} fact={fact} page={page} touch={touch} held={held} priceHeld={priceHeld} onSave={saveFact} onAmazon={setAmazon} /> : null), [page, held, priceHeld, saveFact])
@@ -116,6 +119,7 @@ export function UnfinishedClient() {
     ? <IdentityCell noImage title={<span className={s.line} title={row.live.map((l) => placeWord(l.channel, l.market)).join(', ')}><ChannelMark channel={row.live[0].channel} market={row.live[0].market} />{row.live.length > 1 && <span className={s.quiet}>+{row.live.length - 1}</span>}</span>} sub={<span className={`${s.line} ${s.warn}`} title="The word “Draft” is only in Nexus. Buyers can buy it on the channel now."><TriangleAlert size={11} aria-hidden /> on sale already</span>} />
     : row.wizard ? <IdentityCell noImage title={<span className={s.quiet}>Not listed</span>} sub={<span>listing started, step {row.wizard.step}</span>} /> : <span className={s.quiet}>Not listed</span>), [])
 
+  const onReady = useCallback((e: GridReadyEvent<UnfinishedRow>) => { grid.current = e.api }, []), onSelect = useCallback((e: { api: GridReadyEvent<UnfinishedRow>['api'] }) => setPicked(e.api.getSelectedRows().map((r) => r.id)), [])
   const columns = useMemo<ColDef<UnfinishedRow>[]>(() => [
     { ...still, colId: 'item', headerName: 'Product', flex: 1, minWidth: 260, cellRenderer: cell(({ row }) => <IdentityCell image={row.photo} title={<span className={`${s.cut} ${s.strong}`} title={row.name || 'No name yet'}>{row.name || <span className={s.warn}>No name yet</span>}</span>} sub={<span className={s.line}><span className={s.cut}>{sub(row)}</span><span className={s.mono}>{row.sku}</span></span>} />) },
     { ...still, colId: 'done', headerName: 'Finished', width: 128, cellRenderer: cell(({ row }) => <ProgressBar value={row.percent} tone={tone(row.percent)} showValue height={6} ariaLabel={`${row.percent} percent of ${row.sku}`} />) },
@@ -200,8 +204,8 @@ export function UnfinishedClient() {
           ) : (
             <GridCard dock toolbar={picked.length ? bulk : <GridToolbar right={<GridSearchSlot compact>{search}</GridSearchSlot>}>{chips}</GridToolbar>}
               footer={<GridSheetFooter count={!page ? '…' : rows.length === all.length && !filtered ? `${plural(all.length, 'product')} not finished · ${plural(all.reduce((k, r) => k + r.sizes, 0), 'size')}` : `${rows.length} of ${plural(all.length, 'product')}`} hints={[{ keyLabel: 'Enter', label: 'open the missing fact' }, { keyLabel: 'Space', label: 'tick the row' }]} />}>
-              <NexusGrid<UnfinishedRow> fill rows="media" rowData={rows} getRowId={(p) => p.data.id} columnDefs={columns} rowSelection={gridSelection<UnfinishedRow>({ selectAll: 'currentPage' })} suppressCellFocus={false} noRowsOverlayComponent={() => empty}
-                onGridReady={(e) => { grid.current = e.api }} onSelectionChanged={(e) => setPicked(e.api.getSelectedRows().map((r) => r.id))} />
+              <NexusGrid<UnfinishedRow> fill rows="media" rowData={rows} getRowId={rowId} columnDefs={columns} rowSelection={SELECTION} suppressCellFocus={false} noRowsOverlayComponent={() => empty}
+                onGridReady={onReady} onSelectionChanged={onSelect} />
             </GridCard>
           )}
         </div>

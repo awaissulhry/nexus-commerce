@@ -65,7 +65,7 @@ export function useCostsDraft(shipment: CostShipment | null): CostsDraftState | 
   return { draft: state.draft, base: state.base, set, dirty, reset, resetOnNext }
 }
 
-export const COSTS_FOOT = 'Saves header costs, rate and line costs in one go · version-checked'
+export const COSTS_FOOT = 'Saves all costs on this page at once'
 
 /** The window footer's Save costs: one PATCH, the version shown. */
 export async function saveCosts(state: CostsDraftState, send: WindowSend): Promise<string | null> {

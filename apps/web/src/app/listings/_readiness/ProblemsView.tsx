@@ -20,7 +20,7 @@ import { Banner, EmptyState } from '@/design-system/components'
 import { NexusGrid, actionsColumn, numericColumn, type ColDef, type GridDensity, type ICellRendererParams } from '@/design-system/grid'
 
 import { transferApi } from '@/app/products/catalog-transfer/transferApi'
-import { plainMessage } from './plainMessage'
+import { plainField, plainMessage } from './plainMessage'
 import styles from './ProblemsView.module.css'
 import {
   NO_PROBLEMS, PROBLEMS_PATH, cappedWords, listingsUnit, problemChipText, problemFallbackText, problemTag, problemsParams, showProductsLabel,
@@ -69,7 +69,7 @@ function ProblemCell(p: CellParams) {
   const tag = problemTag(row)
   return (
     <div className={styles.problem}>
-      <span className={styles.label}>{row.label}</span>
+      <span className={styles.label}>{plainField(row.label)}</span>
       <span className={styles.tags}>
         <Tag tone={tag.tone}>{tag.text}</Tag>
         {row.code ? <Tag title="The channel's own code">{row.code}</Tag> : null}

@@ -107,7 +107,7 @@ export async function approve(id: string, body: ApproveBody, who: ReturnWho, opt
   const now = new Date()
   const done = await prisma.$transaction(async (tx) => {
     await lock(tx, id)
-    const { count } = await tx.return.updateMany({ where: { id, status: 'REQUESTED', authorizedAt: null, closedAt: null }, data: { status: 'AUTHORIZED', authorizedAt: now, version: { increment: 1 }, ...(body.wayBack ? { labelPaidBy: wayBack } : {}), ...(body.keep ? { buyerKeeps: true, ...(row.paid ? { offPercent: Math.round(100 - (body.keep.cents * 100) / row.paid.cents) } : {}) } : {}) } })
+    const { count } = await tx.return.updateMany({ where: { id, status: 'REQUESTED', authorizedAt: null, closedAt: null }, data: { status: 'AUTHORIZED', authorizedAt: now, version: { increment: 1 }, ...(body.wayBack ? { labelPaidBy: wayBack } : {}), ...(body.keep ? { buyerKeeps: true, refundCents: body.keep.cents, ...(row.paid ? { offPercent: Math.round(100 - (body.keep.cents * 100) / row.paid.cents) } : {}) } : {}) } })
     if (!count) return null
     const step = body.done && typeof tell === 'string' ? await tx.returnChannelStep.create({ data: { returnId: id, channel: row.channel, kind: 'YES', state: 'DONE', askedBy: who.userId, doneAt: now, doneBy: who.userId ?? 'system' }, select: { id: true, kind: true, state: true } }).then((s): StepRow => ({ ...s, undoUntil: null }))
       : await addStep(tx, { returnId: id, channel: row.channel, kind: body.keep ? 'KEEP' : 'YES', tell: body.keep ? null : tell, payload: { label: wantsLabel, labelPaidBy: wayBack, note }, actor: who.userId, now })
@@ -149,13 +149,13 @@ export async function decline(id: string, body: { reason?: string; note?: boolea
 export async function undoDecision(id: string, stepId: string | null, who: ReturnWho): Promise<Answer> {
   return prisma.$transaction(async (tx) => {
     await lock(tx, id)
-    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, inTransitAt: true, receivedAt: true, returnLabelUrl: true, refunds: { select: { id: true } }, channelSteps: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, state: true } } } })
+    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, buyerKeeps: true, inTransitAt: true, receivedAt: true, returnLabelUrl: true, refunds: { select: { id: true } }, channelSteps: { orderBy: { createdAt: 'desc' }, take: 1, select: { id: true, state: true } } } })
     if (!ret) return NOT_HERE
     if (!['AUTHORIZED', 'REJECTED'].includes(ret.status) || ret.inTransitAt || ret.receivedAt || ret.refunds.length || ret.returnLabelUrl) return no('TOO_LATE', 'This return went on already. It cannot be taken back.')
     const last = ret.channelSteps[0]
     if (last && stepId && last.id !== stepId) return no('CHANGED', 'Somebody changed this return a moment ago. Look again.')
     if (last && !['TAKEN_BACK'].includes(last.state) && !(await takeBack(tx, last.id))) return no('TOO_LATE', 'The channel has heard it already. It cannot be taken back.')
-    await tx.return.update({ where: { id }, data: { status: 'REQUESTED', authorizedAt: null, buyerKeeps: false, offPercent: null, version: { increment: 1 } } })
+    await tx.return.update({ where: { id }, data: { status: 'REQUESTED', authorizedAt: null, ...(ret.buyerKeeps ? { buyerKeeps: false, offPercent: null, refundCents: null } : {}), version: { increment: 1 } } })
     await audit(tx, who, id, 'decision-undo', { from: ret.status })
     return { ok: true, body: { id } } as Answer
   })
@@ -188,20 +188,24 @@ export async function closeReturn(id: string, body: { why?: string }, who: Retur
   if (!why) return no('REASON_REQUIRED', 'Say why no money goes back. The team reads it later.', 400)
   return prisma.$transaction(async (tx) => {
     await lock(tx, id)
-    const ret = await tx.return.findUnique({ where: { id }, select: { isFbaReturn: true, closedAt: true, refunds: { where: { channelStatus: { in: ['PENDING', 'POSTED', 'MANUAL_REQUIRED', 'UNKNOWN'] } }, select: { channelStatus: true } }, swaps: { where: { state: { in: ['KEPT', 'SENT'] } }, select: { id: true } } } })
+    const ret = await tx.return.findUnique({ where: { id }, select: { status: true, receivedAt: true, inspectedAt: true, isFbaReturn: true, closedAt: true, refunds: { where: { channelStatus: { in: ['PENDING', 'POSTED', 'MANUAL_REQUIRED', 'UNKNOWN'] } }, select: { channelStatus: true } }, swaps: { where: { state: { in: ['KEPT', 'SENT'] } }, select: { id: true } } } })
     if (!ret) return NOT_HERE
     if (ret.isFbaReturn) return no('HELD', 'Amazon does this return.')
     if (ret.closedAt) return no('CHANGED', 'This return is closed already.')
     if (ret.refunds.length) return no('HELD', ret.refunds.some((r) => r.channelStatus === 'POSTED') ? 'The money went back already.' : 'A payment is open. Compare it, or say that it is paid, first.')
     if (ret.swaps.length) return no('HELD', 'Another size is kept for this buyer. Stop the swap first.')
-    await tx.return.update({ where: { id }, data: { closedAt: new Date(), closedBy: who.userId, closedWhy: why, version: { increment: 1 } } })
-    await audit(tx, who, id, 'close', { why })
+    // Nothing came: REJECTED, so that no number of Insights says that these pieces came back.
+    const nothingCame = !ret.receivedAt && !ret.inspectedAt && ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT'].includes(ret.status)
+    await tx.return.update({ where: { id }, data: { closedAt: new Date(), closedBy: who.userId, closedWhy: why, ...(nothingCame ? { status: 'REJECTED' } : {}), version: { increment: 1 } } })
+    await audit(tx, who, id, 'close', { why }, { status: ret.status })
     return { ok: true, body: { id } } as Answer
   })
 }
 export async function reopenReturn(id: string, who: ReturnWho): Promise<Answer> {
   return prisma.$transaction(async (tx) => {
-    const { count } = await tx.return.updateMany({ where: { id, closedAt: { not: null } }, data: { closedAt: null, closedBy: null, closedWhy: null, version: { increment: 1 } } })
+    const ret = await tx.return.findFirst({ where: { id, closedAt: { not: null } }, select: { status: true, authorizedAt: true, inTransitAt: true, receivedAt: true, inspectedAt: true } })
+    const status = ret?.status !== 'REJECTED' ? ret?.status : ret.inspectedAt ? 'INSPECTING' : ret.receivedAt ? 'RECEIVED' : ret.inTransitAt ? 'IN_TRANSIT' : ret.authorizedAt ? 'AUTHORIZED' : 'REQUESTED'
+    const { count } = await tx.return.updateMany({ where: { id, closedAt: { not: null } }, data: { status, closedAt: null, closedBy: null, closedWhy: null, version: { increment: 1 } } })
     if (!count) return no('CHANGED', 'This return is open already.')
     await audit(tx, who, id, 'reopen', {})
     return { ok: true, body: { id } } as Answer

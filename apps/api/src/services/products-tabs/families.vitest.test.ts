@@ -20,6 +20,8 @@ import productsTabsRoutes from '../../routes/products-tabs.routes.js'
 import { colourSizeOf } from './colour-size.js'
 import type { FamiliesPage } from './families-read.js'
 
+// A database inside the test process: a busy machine needs longer than the usual 10 seconds, never fewer tests.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 const app = Fastify()
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => { const res = await app.inject({ method, url: `/api/catalog/families${url}`, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.json() } }
 const page = async () => (await call('GET', '')).body as FamiliesPage

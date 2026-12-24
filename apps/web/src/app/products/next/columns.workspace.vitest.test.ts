@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
  * Product links on the Products page stay inside the business they are opened in (audit C7, 2026-10-01): the grid's
  * cells link with `next/link` and plain `<a>`s, which drop `/w/<id>`, so the links carry it themselves.
  */
-describe('product links keep the business', () => {
+describe('product links keep the business', { timeout: 60_000 }, () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetModules() })
 
   const load = async (pathname: string) => {

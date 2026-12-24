@@ -5,6 +5,14 @@ export type RoleCan = 'everything' | 'pack' | 'stock' | 'products' | 'listings' 
 export type RoleCannot = 'change' | 'money' | 'settings'
 export interface RoleSummary { can: RoleCan[]; cannot: RoleCannot[] }
 
+/** The role that holds the rights one person asked for, one by one (right-requests.service.ts). */
+export const EXTRA_ROLE = 'extra_'
+/** The roles as a person knows them. The extra rights stand beside a role and are none themselves; Settings › Team shows them. */
+export function roleNamesOf(roles: ReadonlyArray<{ role: { key: string; name: string } }>): string[] {
+  const own = roles.filter(({ role }) => !role.key.startsWith(EXTRA_ROLE))
+  return (own.length ? own : roles).map(({ role }) => role.name)
+}
+
 export function roleSummary(roles: ReadonlyArray<{ key: string; permissions: string[] }>): RoleSummary {
   if (roles.some((role) => role.key === OWNER_ROLE_KEY)) return { can: ['everything'], cannot: [] }
   const has = expandPermissions(roles.flatMap((role) => role.permissions))

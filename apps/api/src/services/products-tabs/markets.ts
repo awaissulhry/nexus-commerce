@@ -8,7 +8,8 @@ import { countryName } from '../numbers/vat.js'
 import { productCategoryContext } from '../pim/product-category-context.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { missingAt } from './missing.js'
-import { papersFor, type PaperCell } from './papers-need.js'
+import { openRows, paperRows, papersFor, type PaperCell } from './papers-need.js'
+import { needOf } from './papers.js'
 import { placesOf, readSpots } from './places.js'
 import { ReadyError } from './ready.js'
 import { contentRows, unitStanding } from './texts-read.js'
@@ -36,13 +37,12 @@ export async function marketsOf(id: string): Promise<MarketsView> {
   const unit: Unit | undefined = direct?.kind === 'loose' ? (await readUnits()).find((u) => u.sizes.some((s) => s.id === id)) : direct
   if (!unit) throw new ReadyError('This product is not here any more.', 404)
   const ids = [...new Set([unit.id, ...unit.sizes.map((s) => s.id)])], root = unit.kind === 'family' ? unit.id : unit.sizes[0].id
-  const [spots, rows, index, never, product, certificates] = await Promise.all([
+  const [spots, rows, index, never, need] = await Promise.all([
     readSpots(), contentRows(ids),
     prisma.readinessIndex.findMany({ where: { productId: { in: ids }, channel: { not: null }, aliasId: null }, select: { productId: true, channel: true, market: true, accountId: true, requiredFilled: true, requiredTotal: true, missing: true, standing: true } }),
-    prisma.productPlaceNo.findMany({ where: { productId: unit.id } }), prisma.product.findUniqueOrThrow({ where: { id: root }, select: { hsCode: true, ppeCategory: true, garmentClass: true, productType: true, impactProtectors: true } }),
-    prisma.productCertificate.findMany({ where: { productId: { in: ids } } }),
+    prisma.productPlaceNo.findMany({ where: { productId: unit.id } }), needOf(unit),
   ])
-  const paper = papersFor({ product, type: unit.type, certificates, now: new Date() })
+  const { product } = need, paper = papersFor(need.input)
   const contexts = await Promise.all(spots.map((s) => (s.channel === 'SHOPIFY' ? null : productCategoryContext([root], s.channel, s.market, s.accountId).catch(() => null))))
   const all: UnitListing[] = [...unit.listings, ...unit.sizes.flatMap((s) => s.listings)].filter((l) => !l.aliasKey)
   const view = spots.map((spot, i): MarketRow => {
@@ -78,7 +78,7 @@ export async function marketsOf(id: string): Promise<MarketsView> {
   const count = (words: readonly string[]) => view.filter((r) => words.includes(r.state.word)).length
   return {
     id: unit.id, name: unit.name.trim(), sku: unit.sku, brand: unit.brand, photo: unit.photo, colours: coloursOf(unit).filter((c) => c.name).length, sizes: unit.sizes.length, rows: view,
-    counts: { live: count(['Live', 'Partly shown']), stuck: count(['Cannot go out']), notListed: count(['Ready', 'Not listed']) }, paper: paper.lead, papers: paper.open, at: new Date().toISOString(), productIds: unit.kind === 'family' ? [unit.id] : unit.sizes.map((s) => s.id),
+    counts: { live: count(['Live', 'Partly shown']), stuck: count(['Cannot go out']), notListed: count(['Ready', 'Not listed']) }, paper: paper.lead, papers: openRows(paperRows(need.input)), at: new Date().toISOString(), productIds: unit.kind === 'family' ? [unit.id] : unit.sizes.map((s) => s.id),
   }
 }
 const paperCell = (cell: PaperCell, market: string): Cell => (cell.tone === 'warn' && market === 'UK' ? { ...cell, sub: 'it counts in the UK too' } : cell)

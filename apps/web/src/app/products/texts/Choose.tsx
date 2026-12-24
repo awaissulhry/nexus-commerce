@@ -1,7 +1,7 @@
 'use client'
 
 /** AI texts, step 1: products against places. A number says how many texts are empty there; press tiles, rows or languages to mark them. */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { Check, ImageOff, Languages, Lock, Search, Sparkles } from 'lucide-react'
 import { EmptyState, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, FilterChip, Input, RadioCard } from '@/design-system/primitives'
@@ -31,7 +31,7 @@ export function Choose({ page, asked, marks, onMarks, kinds, onKinds, mode, onMo
     if (r.held) return phone ? null : <span className={s.tile} title={r.held}><Lock size={12} aria-hidden /></span>
     const words = phone && <small>{placeWord(p.channel, p.market)}{marketWord(p.market) ? '' : ` ${p.language.toUpperCase()}`}</small>
     if (n === 0 && mode === 'EMPTY') return phone ? null : <span className={s.tile} data-n="full" title={of === 1 ? 'The text is there' : `All ${of} texts are there`}><Check size={15} aria-label="All there" /></span>
-    return <button type="button" className={s.tile} data-n={n ? 'some' : 'full'} aria-pressed={is} aria-label={n ? `${name}: ${n} empty` : `${name}: all there, write new ones`} title={n ? `${n} of ${of} texts are empty` : 'All texts are there. Press to write new ones next to them'} onClick={() => flip([key])}>{words}{is && !phone && <Check size={12} aria-hidden />}{n || (is ? of : <Check size={15} aria-hidden />)}</button>
+    return <Button variant="quiet" inline className={s.tile} data-n={n ? 'some' : 'full'} aria-pressed={is} aria-label={n ? `${name}: ${n} empty` : `${name}: all there, write new ones`} title={n ? `${n} of ${of} texts are empty` : 'All texts are there. Press to write new ones next to them'} onClick={() => flip([key])}>{words}{is && !phone && <Check size={12} aria-hidden />}{n || (is ? of : <Check size={15} aria-hidden />)}</Button>
   }
   const chip = (id: typeof only, label: string) => <FilterChip pressed={only === id} count={page.rows.filter((r) => fits(r, id)).length} onClick={() => { setOnly(id); setShown(STEP) }}>{label}</FilterChip>
   const empty = <EmptyState title={page.rows.length ? 'Nothing matches' : 'Every product has its texts'} description={page.rows.length ? undefined : 'A new product or a new market comes here by itself.'} action={page.rows.length ? <Button size="sm" onClick={() => { setQ(''); setOnly('all') }}>Show all</Button> : undefined} />
@@ -56,18 +56,16 @@ export function Choose({ page, asked, marks, onMarks, kinds, onKinds, mode, onMo
           </>
         ) : (
           <div className={s.scroll}>
-            <table className={s.table}>
-              <thead>
-                <tr><th />{channels.map((c) => <th key={c} colSpan={places.filter((p) => p.channel === c).length} data-first="">{CHANNEL_NAME[c] ?? c}</th>)}</tr>
-                <tr><th>Product</th>{places.map((p, i) => { const k = colKeys(i); return <th key={p.key} data-first={first(i) ? '' : undefined}><button type="button" className={s.head} aria-pressed={all(k)} title={k.length ? `Mark every ${mode === 'EMPTY' ? 'empty ' : ''}text in ${p.languageName}` : 'No text is empty there'} onClick={() => flip(k)}>{head(p)}<small>{p.languageName}</small></button></th> })}</tr>
-              </thead>
-              <tbody>{rows.slice(0, shown).map((r) => (
-                <tr key={r.id}>
-                  <td><span className={s.prod}><Checkbox aria-label={`All places of ${r.name || 'the product without a name'}`} disabled={!!r.held || !rowKeys(r).length} checked={all(rowKeys(r))} onChange={() => flip(rowKeys(r))} /><Pic src={r.photo} /><span><b title={r.name}>{r.name || 'No name yet'}</b><small title={r.held ?? undefined}>{r.held ?? (r.colours || r.sku)}</small></span></span></td>
-                  {places.map((p, i) => <td key={p.key} data-first={first(i) ? '' : undefined}>{tile(r, p, i)}</td>)}
-                </tr>
-              ))}</tbody>
-            </table>
+            <div role="table" aria-label="Where texts are empty" className={s.table} style={{ '--n': places.length } as CSSProperties}>
+              <div role="row" aria-hidden className={s.over}><span />{channels.map((c) => { const wide = places.filter((p) => p.channel === c).length; return <span key={c} data-first="" style={{ gridColumn: `span ${wide}` }}>{wide === 1 ? (CHANNEL_NAME[c] ?? c).slice(0, 8) : CHANNEL_NAME[c] ?? c}</span> })}</div>
+              <div role="row" className={s.heads}><span role="columnheader">Product</span>{places.map((p, i) => { const k = colKeys(i); return <span role="columnheader" key={p.key} data-first={first(i) ? '' : undefined}><Button variant="quiet" inline className={s.head} aria-pressed={all(k)} title={k.length ? `Mark every ${mode === 'EMPTY' ? 'empty ' : ''}text in ${p.languageName}` : 'No text is empty there'} onClick={() => flip(k)}>{head(p)}<small>{p.languageName}</small></Button></span> })}</div>
+              {rows.slice(0, shown).map((r) => (
+                <div role="row" className={s.row} key={r.id}>
+                  <span role="rowheader"><span className={s.prod}><Checkbox aria-label={`All places of ${r.name || 'the product without a name'}`} disabled={!!r.held || !rowKeys(r).length} checked={all(rowKeys(r))} onChange={() => flip(rowKeys(r))} /><Pic src={r.photo} /><span><b title={r.name}>{r.name || 'No name yet'}</b><small title={r.held ?? undefined}>{r.held ?? (r.colours || r.sku)}</small></span></span></span>
+                  {places.map((p, i) => <span role="cell" key={p.key} data-first={first(i) ? '' : undefined}>{tile(r, p, i)}</span>)}
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {rows.length > shown && <div className={s.more}><Button size="sm" onClick={() => setShown((n) => n + STEP)}>Show {Math.min(STEP, rows.length - shown)} more of {rows.length}</Button></div>}

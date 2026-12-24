@@ -4,6 +4,8 @@
  *
  *   POST /post-order/v2/return/{id}/decide            { decision: APPROVE | DECLINE, comments: { content } }
  *   POST /post-order/v2/return/{id}/mark_as_received  no body
+ *   POST /post-order/v2/return/{id}/issue_refund      the money of an open return, behind NEXUS_ENABLE_EBAY_RETURN_REFUND (off): while a
+ *                                                     return is open on eBay, eBay's help says that the refund of the order is not there
  *
  * Checked on 24 December 2026 with a web search on developer.ebay.com: both calls and the words APPROVE and DECLINE stand in eBay's
  * reference (DecisionEnum, DecideReturnRequest, Mark Return Received). The API is alive (its version 2.10.0 is of autumn 2026).
@@ -16,8 +18,9 @@ import { gatewayFetch } from '../gateway/gateway.js'
 
 const RETURNS = 'https://api.ebay.com/post-order/v2/return'
 export type ChannelAnswer = { state: 'DONE' | 'REFUSED' | 'NOT_SURE'; words: string | null }
+export const ebayReturnRefundOn = (): boolean => process.env.NEXUS_ENABLE_EBAY_RETURN_REFUND === 'true'
 
-async function post(connectionId: string, returnId: string, action: 'decide' | 'mark_as_received', body: object | null, orderId: string | null): Promise<ChannelAnswer> {
+async function post(connectionId: string, returnId: string, action: 'decide' | 'mark_as_received' | 'issue_refund', body: object | null, orderId: string | null): Promise<ChannelAnswer> {
   let token: string
   try { token = await ebayAuthService.getValidToken(connectionId) } catch { return { state: 'REFUSED', words: 'The sign-in of the eBay account did not work. Nothing was sent.' } }
   const response = await gatewayFetch({
@@ -35,3 +38,8 @@ async function post(connectionId: string, returnId: string, action: 'decide' | '
 export const ebayApprove = (connectionId: string, returnId: string, orderId: string | null) => post(connectionId, returnId, 'decide', { decision: 'APPROVE' }, orderId)
 export const ebayDecline = (connectionId: string, returnId: string, reason: string, orderId: string | null) => post(connectionId, returnId, 'decide', { decision: 'DECLINE', comments: { content: reason.slice(0, 500) } }, orderId)
 export const ebayReceived = (connectionId: string, returnId: string, orderId: string | null) => post(connectionId, returnId, 'mark_as_received', null, orderId)
+/** The money of a return that is open on eBay, in the money of the order. Not run against a real return yet. */
+export const ebayRefundOfReturn = (connectionId: string, returnId: string, money: { cents: number; currency: string }, comment: string, orderId: string | null) => {
+  const amount = { value: (money.cents / 100).toFixed(2), currency: money.currency }
+  return post(connectionId, returnId, 'issue_refund', { comments: { content: comment }, refundDetail: { itemizedRefundDetail: [{ refundAmount: amount, refundFeeType: 'PURCHASE_PRICE' }], totalAmount: amount } }, orderId)
+}

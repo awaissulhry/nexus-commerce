@@ -43,6 +43,7 @@ vi.mock('../cx/apps.service.js', () => ({
 
 vi.mock('../ebay-orders.service.js', () => ({ fetchEbayOrderById: async () => h.order }))
 
+import { ebayApprove, ebayDecline, ebayRefundOfReturn, ebayReturnRefundOn } from '../ebay-returns/actions.js'
 import { ebayDoor } from '../order-cancellation/ebay-cancel.js'
 import { publishRefundToChannel } from './refund-publisher.service.js'
 
@@ -169,6 +170,31 @@ describe('the seller\u2019s cancel on eBay is signed too: the real cancel door t
   })
 })
 
+describe('the seller\u2019s answer to an eBay return is signed too: returns/desk \u2192 ebay-returns/actions.ts through the real gateway', () => {
+  it('yes, no with our reason: one request each, eBay\u2019s sign-in word, a signature over the body', async () => {
+    answer = () => new Response('{}', { status: 200 })
+    expect(await ebayApprove('conn-ebay-it', '5001', null)).toEqual({ state: 'DONE', words: null })
+    expect(await ebayDecline('conn-ebay-it', '5002', 'Worn', null)).toEqual({ state: 'DONE', words: null })
+    expect(sent.map((request) => [request.url, request.method])).toEqual([['https://api.ebay.com/post-order/v2/return/5001/decide', 'POST'], ['https://api.ebay.com/post-order/v2/return/5002/decide', 'POST']])
+    for (const request of sent) { expect(request.headers).toMatchObject({ Authorization: 'IAF user-token', 'x-ebay-signature-key': JWE }); expect(signedRight(request)).toBe(true) }
+    expect(JSON.parse(sent[1].body)).toEqual({ decision: 'DECLINE', comments: { content: 'Worn' } })
+  })
+  it('the money of an open return: signed, in the money of the order; off until somebody opens its switch', async () => {
+    expect(ebayReturnRefundOn()).toBe(false)
+    answer = () => new Response('{}', { status: 200 })
+    expect(await ebayRefundOfReturn('conn-ebay-it', '5001', { cents: 7990, currency: 'GBP' }, 'Thank you', null)).toMatchObject({ state: 'DONE' })
+    expect(sent[0].url).toBe('https://api.ebay.com/post-order/v2/return/5001/issue_refund')
+    expect(signedRight(sent[0])).toBe(true)
+    expect(JSON.parse(sent[0].body).refundDetail).toEqual({ itemizedRefundDetail: [{ refundAmount: { value: '79.90', currency: 'GBP' }, refundFeeType: 'PURCHASE_PRICE' }], totalAmount: { value: '79.90', currency: 'GBP' } })
+  })
+  it('eBay says no in its words; a 5xx is "nobody knows"', async () => {
+    answer = () => new Response(JSON.stringify({ error: [{ errorId: 1700, longMessage: { value: 'The return is closed.' } }] }), { status: 400 })
+    expect(await ebayApprove('conn-ebay-it', '5001', null)).toEqual({ state: 'REFUSED', words: 'The return is closed.' })
+    answer = () => new Response('', { status: 503 })
+    expect(await ebayApprove('conn-ebay-it', '5001', null)).toMatchObject({ state: 'NOT_SURE' })
+  })
+})
+
 // ── Part 2: census ──────────────────────────────────────────────────────────────────────────────
 
 const SRC = fileURLToPath(new URL('../../', import.meta.url))
@@ -179,7 +205,7 @@ const CONNECTOR_DIR = 'services/cx/connectors/ebay/'
  * (the Post-Order API takes the sign-in word `IAF`, not `Bearer`). The gateway signs every path on eBay's list by itself; each
  * file here is driven above, down to its signature. A new one gets such a test first, then its line.
  */
-const PROVEN_THROUGH_THE_GATEWAY = ['services/order-cancellation/ebay-cancel.ts']
+const PROVEN_THROUGH_THE_GATEWAY = ['services/order-cancellation/ebay-cancel.ts', 'services/ebay-returns/actions.ts']
 const MUST_SIGN = [
   /issue_refund/,
   /\/sell\/finances\//,

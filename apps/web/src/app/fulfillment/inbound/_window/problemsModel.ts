@@ -35,6 +35,7 @@ export interface WindowProblem {
   status: string
   reportedAt: string
   reportedBy?: string | null
+  reportedByName?: string | null
   acknowledgedAt?: string | null
   resolvedAt?: string | null
   resolutionNotes?: string | null
@@ -158,7 +159,7 @@ export function problemsOf(s: WindowShipment & { discrepancies?: WindowProblem[]
         line: p.inboundShipmentItemId ? byLine.get(p.inboundShipmentItemId) ?? null : null,
         qty: qtyWords(p.reasonCode, p.quantityImpact),
         money: p.costImpactCents == null ? null : moneyPair(p.costImpactCents, s),
-        who: actorWords(p.reportedBy, meId),
+        who: actorWords(p.reportedBy, meId, p.reportedByName),
         when: whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''),
         text: text || 'No note.',
         resolution: p.resolutionNotes?.trim() || null,

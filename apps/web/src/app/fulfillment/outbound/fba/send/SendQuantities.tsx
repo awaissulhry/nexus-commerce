@@ -77,6 +77,8 @@ async function readBody(path: string, signal: AbortSignal): Promise<{ status: nu
 export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts: SendQuantitiesParts; now: number }) {
   const { draft, form, summary, disabled, onForm, need } = parts
   const { facts, error: factsError } = need
+  /** "…" while the forecast numbers are read; "—" only when there is no number. */
+  const needReading = !facts && !factsError
   const from = draft.from?.code ?? null
 
   /* ── the Supply column (GET /api/fulfillment/supply?ids=…) ────────────────────────────────────── */
@@ -151,9 +153,9 @@ export function SendQuantities({ plan, parts, now }: { plan: FbaPlanView; parts:
     },
     {
       key: 'supply', label: QTY_COPY.columns.supply, width: 150,
-      render: (r) => (r.supply ? <span className={s.line}><SupplyLevelPill level={r.supply.level} /> {r.supply.words}</span> : '—'),
+      render: (r) => (r.supply ? <span className={s.line}><SupplyLevelPill level={r.supply.level} /> {r.supply.words}</span> : needReading ? '…' : '—'),
     },
-    { key: 'need', label: QTY_COPY.columns.need, width: 80, numeric: true, render: (r) => (r.need === null ? '—' : n0(r.need)) },
+    { key: 'need', label: QTY_COPY.columns.need, width: 80, numeric: true, render: (r) => (r.need !== null ? n0(r.need) : needReading ? '…' : '—') },
     {
       key: 'send', label: QTY_COPY.columns.send, width: 200,
       render: (r) => {

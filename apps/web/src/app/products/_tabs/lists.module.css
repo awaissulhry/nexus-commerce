@@ -3,7 +3,6 @@
 /* The sheet is exactly what the screen has left under the band, the cards and the chips, whatever their height. */
 .docked { flex: none; block-size: calc(100dvh - var(--nds-grid-sheet-dock, 0px) - var(--nds-grid-sheet-dock-end, 0px)); min-block-size: 420px; }
 .docked > :last-child { flex: 1 1 0; block-size: auto; min-block-size: 0; }
-.page :global(.ag-body-vertical-scroll.ag-scrollbar-invisible) { opacity: 0; }
 .above { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .cards { padding: 0 var(--nds-space-16) var(--nds-space-16); }

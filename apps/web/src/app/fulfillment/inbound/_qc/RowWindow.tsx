@@ -239,7 +239,7 @@ function DecidePane({ paneId, sku, row, decided, onProblem, onBack, held, onPass
     <section id={paneId} tabIndex={-1} className={s.pane} aria-label={`Decide ${sku}`}>
       <header className={s.paneHead}>
         <h3 className={s.winHead}>{sku} · decide</h3>
-        <span className={s.muted}>Sends the count you see; 409 if it moved</span>
+        <span className={s.muted}>If somebody changed the count meanwhile, nothing happens and you see why</span>
       </header>
       {note && (
         <Banner tone={note.tone} title={note.title} onDismiss={onDismissNote}

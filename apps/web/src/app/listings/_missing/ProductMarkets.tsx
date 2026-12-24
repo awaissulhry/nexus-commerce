@@ -15,19 +15,21 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { saveFile } from '../../insights/_lib/api'
+import { openPrintSheets } from '../../products/_print/printSheets'
 import { read, send } from '../../products/_tabs/api'
 import { ChannelMark } from '../../products/_tabs/ChannelMark'
 import { placeWord, plural, studio } from '../../products/_tabs/places'
 import { useSay } from '../../products/_tabs/useUndoBar'
 import { publishStartKey } from '../_readiness/listingDialogModel'
 import { MakeReady } from './MakeReady'
+import { Papers } from './Papers'
 import { CELLS, studioAt, type Cell, type MarketRow, type MarketsView } from './model'
 import s from './listings.module.css'
 
 /** The key of a place in the publish window. */
 export const startKeys = (spots: ReadonlyArray<{ spot: string; accountId: string }>) => spots.map((x) => publishStartKey({ channel: x.spot.split(':')[0], marketplace: x.spot.split(':')[1], accountId: x.accountId, aliasKey: '' })).filter((k): k is string => !!k)
 
-const Fact = ({ f }: { f: Cell }) => <td data-tone={f.tone}>{f.tone === 'ok' ? <span className={s.tick}><Check size={13} aria-hidden /> {f.t}</span> : f.t}{f.sub && <small className={f.tone === 'ok' ? s.under : undefined} title={f.sub}>{f.sub}</small>}</td>
+const Fact = ({ f }: { f: Cell }) => <span role="cell" data-tone={f.tone}>{f.tone === 'ok' ? <span className={s.tick}><Check size={13} aria-hidden /> {f.t}</span> : f.t}{f.sub && <small className={f.tone === 'ok' ? s.under : undefined} title={f.sub}>{f.sub}</small>}</span>
 
 export function ProductMarkets({ id, ids, from, startTab = 'markets', onGo, onClose }: { id: string; ids: readonly string[]; from: string; startTab?: 'markets' | 'papers'; onGo: (id: string) => void; onClose: () => void }) {
   const narrow = useNarrow(), router = useRouter(), say = useSay(), { status, has } = useAuth(), held = status === 'authed' && !has('products.edit') ? 'You do not have the right to change products. Ask an owner.' : null
@@ -50,12 +52,12 @@ export function ProductMarkets({ id, ids, from, startTab = 'markets', onGo, onCl
       <DetailModal
         open onClose={onClose} fixedHeight title={view?.name ?? 'One moment…'} subtitle={view ? [view.sku, view.colours ? plural(view.colours, 'colour') : '', plural(view.sizes, 'size'), view.brand].filter(Boolean).join(' · ') : undefined}
         meta={c && <>{c.live > 0 && <Pill tone="success" dot size="sm">{c.live} live</Pill>}{c.stuck > 0 && <Pill tone="danger" dot size="sm">{c.stuck} cannot go out</Pill>}{c.notListed > 0 && <Pill tone="neutral" dot size="sm">{c.notListed} not listed</Pill>}<Tag tone="neutral">Read now</Tag></>}
-        actions={<><Button asChild size="sm"><Link href={`/products/datasheet?ids=${id}`}><Printer size={13} aria-hidden /> Print sheet</Link></Button><Button size="sm" title="Everything of this window as a file (JSON)" onClick={() => void saveFile(`/products-tabs/markets/${id}`, `${view?.sku ?? 'product'}.json`).then((no) => { if (no) say.failed(no) })}><Download size={13} aria-hidden /> Download</Button><Button asChild size="sm" variant="primary"><Link href={studio(id)}>Open in the studio <ExternalLink size={12} aria-hidden /></Link></Button></>}
+        actions={<><Button size="sm" onClick={() => openPrintSheets([id], 'SHEET')}><Printer size={13} aria-hidden /> Print sheet</Button><Button size="sm" title="Everything of this window as a file (JSON)" onClick={() => void saveFile(`/products-tabs/markets/${id}`, `${view?.sku ?? 'product'}.json`).then((no) => { if (no) say.failed(no) })}><Download size={13} aria-hidden /> Download</Button><Button asChild size="sm" variant="primary"><Link href={studio(id)}>Open in the studio <ExternalLink size={12} aria-hidden /></Link></Button></>}
         nav={ids.length > 1 ? { ids: [...ids], current: id, onGo, noun: 'product', listLabel: from } : undefined}
-        tabs={[{ id: 'markets', label: 'Ready per market' }]} activeTab={tab} onTabChange={setTab} tabsLabel="Product in all markets"
-        lead={view?.paper && tab === 'markets' ? <NextStepHero tone={view.paper.tone} title={view.paper.words} description={view.paper.more} /> : undefined}
+        tabs={[{ id: 'markets', label: 'Ready per market' }, { id: 'papers', label: 'Papers', count: view?.papers || undefined }]} activeTab={tab} onTabChange={setTab} tabsLabel="Product in all markets"
+        lead={view?.paper && tab === 'markets' ? <NextStepHero tone={view.paper.tone} title={view.paper.words} description={view.paper.more} action={<Button variant="primary" touch={narrow} onClick={() => setTab('papers')}>{/missing|has no/.test(view.paper.words) ? 'Put in the paper' : 'Put in the new paper'}</Button>} /> : undefined}
       >
-        {!view ? (problem ? <EmptyState title="Nexus could not read this product" description={problem} action={<Button size="sm" onClick={() => void load()}>Try again</Button>} /> : <div className={s.col} aria-busy="true">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height={40} />)}</div>)
+        {tab === 'papers' ? <Papers id={id} held={held} onGo={onGo} onChanged={() => void load()} /> : !view ? (problem ? <EmptyState title="Nexus could not read this product" description={problem} action={<Button size="sm" onClick={() => void load()}>Try again</Button>} /> : <div className={s.col} aria-busy="true">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height={40} />)}</div>)
           : !view.rows.length ? <EmptyState title="No place is connected yet" description="Connect a channel in Channels first." />
             : narrow ? (
               <div className={s.col}>
@@ -70,17 +72,17 @@ export function ProductMarkets({ id, ids, from, startTab = 'markets', onGo, onCl
               </div>
             ) : (
               <div className={s.tableBox}>
-                <table className={s.table}>
-                  <thead><tr>{['Place', 'State', ...CELLS.map(([label]) => label)].map((h) => <th key={h} scope="col">{h}</th>)}<th scope="col"><span className={s.hidden}>What to do</span></th></tr></thead>
-                  <tbody>{view.rows.map((m) => (
-                    <tr key={m.spot}>
-                      <td><span className={s.place}><ChannelMark channel={m.channel} market={m.market} /><small>{m.name}</small></span></td>
-                      <td><Pill tone={m.state.tone} dot size="sm">{m.state.word}</Pill><small>{m.state.sub}</small></td>
+                <div role="table" aria-label="Ready per market" className={s.table}>
+                  <div role="row">{['Place', 'State', ...CELLS.map(([label]) => label)].map((h) => <span role="columnheader" key={h}>{h}</span>)}<span role="columnheader"><span className={s.hidden}>What to do</span></span></div>
+                  {view.rows.map((m) => (
+                    <div role="row" key={m.spot}>
+                      <span role="cell"><span className={s.place}><ChannelMark channel={m.channel} market={m.market} /><small>{m.name}</small></span></span>
+                      <span role="cell"><Pill tone={m.state.tone} dot size="sm">{m.state.word}</Pill><small>{m.state.sub}</small></span>
                       {CELLS.map(([, k]) => <Fact key={k} f={m[k]} />)}
-                      <td>{row(m)}</td>
-                    </tr>
-                  ))}</tbody>
-                </table>
+                      <span role="cell">{row(m)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
       </DetailModal>

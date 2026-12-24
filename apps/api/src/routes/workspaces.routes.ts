@@ -29,7 +29,7 @@ const workspacesRoutes: FastifyPluginAsync = async app => {
   app.get<{ Params: { id: string } }>('/workspaces/:id', async request => {
     const access = await service.membership(request.authUser!.id, request.params.id)
     return {
-      workspace: service.profileSummary(access), roleNames: access.roles.map(({ role }) => role.name),
+      workspace: service.profileSummary(access), roleNames: service.profileSummary(access).roleNames,
       isOwner: access.isOwner, permissions: [...access.permissions],
     }
   })

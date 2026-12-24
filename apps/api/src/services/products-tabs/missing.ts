@@ -122,13 +122,13 @@ const ORDER = ['EBAY', 'AMAZON', 'ETSY', 'SHOPIFY']
 /** eBay first (one listing for a family), and there the place where most is missing. */
 const sorted = <T extends { channel: string; n: number }>(spots: T[]) => [...spots].sort((a, b) => ORDER.indexOf(a.channel) - ORDER.indexOf(b.channel) || b.n - a.n)
 
-/** The number on the tab: the place that opens first. */
-export async function countMissing(): Promise<number> {
-  const g = await gaps()
-  return sorted(g.spots.map((s) => ({ ...s, n: g.missing(s).length }))).find((s) => s.n)?.n ?? 0
+/** The number on the tab: the place that opens first. On a store page only the places of that store count. */
+export async function countMissing(scope: { channel: string | null; market: string | null } = { channel: null, market: null }): Promise<number> {
+  const g = await gaps(), spots = g.spots.filter((s) => (!scope.channel || s.channel === scope.channel) && (!scope.market || s.market === scope.market))
+  return sorted(spots.map((s) => ({ ...s, n: g.missing(s).length }))).find((s) => s.n)?.n ?? 0
 }
-export async function missingPage(wanted: string | null): Promise<MissingPage> {
-  const g = await gaps(), spots = sorted(g.spots.map((s) => ({ ...s, n: g.missing(s).length })))
+export async function missingPage(wanted: string | null, channel: string | null = null): Promise<MissingPage> {
+  const g = await gaps(), spots = sorted(g.spots.filter((s) => !channel || s.channel === channel).map((s) => ({ ...s, n: g.missing(s).length })))
   const spot = spots.find((s) => s.key === wanted) ?? spots.find((s) => s.n) ?? spots[0] ?? null
   if (!spot) return { spots: [], spot: null, rows: [], never: [], at: new Date().toISOString() }
   const list = g.missing(spot), [sold, book, context] = await Promise.all([soldBy(), priceBook().catch(() => null), productCategoryContext(list.map((u) => u.id), spot.channel, spot.market, spot.accountId).catch(() => null)])

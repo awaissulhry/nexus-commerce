@@ -3,7 +3,7 @@ import type { ReadinessChip, ReadinessDestination, ReadinessFamilyRow, Readiness
 import { canConfirmAction } from '@/design-system/components/ActionConfirm'
 import {
   BULK_LISTINGS_MAX, BUSY_REASON, PRICE_PERMISSION_REASON, bulkSelection, chipLinks, destinationsInScope, followHeld, followMasterConfirm,
-  isSelectableRow, jobFinished, jobOutcome, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, priceText, publishHeld,
+  isSelectableRow, jobFinished, jobOutcome, undoProblem, jobProgress, jobStillRunning, menuDestination, placeWords, priceDestinations, priceText, publishHeld,
   publishKeys, reachBody, reachCurrency, reachWords, rowMenuItems, selectionKey, setPriceConfirm, setPriceHeld, translateSelectedScope,
   type ListingReach, type ReachState,
 } from './listingsBulk'
@@ -134,6 +134,8 @@ describe('why an action is held', () => {
     expect(publishHeld({ productIds: [], count: 200, families: 200 }, false)).toBeNull()
     expect(publishHeld({ productIds: [], count: 201, families: 201 }, false)).toBe('Select 200 or fewer products to publish.')
     expect(publishHeld({ productIds: [], count: 1, families: 1 }, true)).toBe(BUSY_REASON)
+    // Without the right the window would open, check for minutes and end in a refusal: the button says it first.
+    expect(publishHeld({ productIds: [], count: 1, families: 1 }, false, 'You need the Publish products permission.')).toBe('You need the Publish products permission.')
   })
   it('Translate selected: a language, and at most 200 products with their variations', () => {
     expect(translateSelectedScope(counted(), 'de')).toEqual({ ok: true, query: { productIds: 'p1,p2', language: 'de' } })
@@ -191,6 +193,10 @@ describe('the job, as the bar reports it', () => {
     const job = { status: 'COMPLETED', total: 3, processed: 3, succeeded: 3, failed: 0, errors: [] }
     expect(jobOutcome('set-price', job)).toEqual({ tone: 'success', text: 'Price set on 3 listings. Nexus sends the prices after a 30-second hold.' })
     expect(jobOutcome('unfollow-master', job)).toEqual({ tone: 'success', text: 'Stopped following the master on 3 listings.' })
+    // The Undo of it: silent when all is back, else how many are not and why.
+    expect(undoProblem(job)).toBeNull()
+    expect(undoProblem({ ...job, status: 'PARTIALLY_COMPLETED', succeeded: 2, failed: 1, errors: [{ listingId: 'l1', reason: 'Listing not found' }] })).toBe('1 of 3 listings is not back: Listing not found.')
+    expect(undoProblem(null)).toBe('No answer yet. Look at the listings in a minute.')
     const mixed = {
       status: 'PARTIALLY_COMPLETED', total: 3, processed: 3, succeeded: 2, failed: 1,
       errors: [{ listingId: 'l3', reason: 'Below the floor price (20.00)' }, { listingId: 'l2', reason: 'Quantity not changed: Amazon manages this quantity (FBA)' }],
@@ -212,6 +218,11 @@ describe('one row’s menu (⋯ and right-click read the same list)', () => {
   const deps = () => ({
     destination: (k: string) => ALL.find((d) => d.key === k) ?? SHARED,
     openListing: vi.fn(), edit: vi.fn(), publish: vi.fn(), copy: vi.fn(),
+  })
+  it('Publish… stays in the menu, grey with its reason, for a person who may not publish', () => {
+    const item = rowMenuItems(withLive, AMZ_DE.key, { ...deps(), publishHeld: 'You need the Publish products permission.' }).find((i) => i.id === 'publish')
+    expect(item).toMatchObject({ disabled: true, description: 'You need the Publish products permission.' })
+    expect(item?.onSelect).toBeUndefined()
   })
   it('Open listing · Edit in studio · Open on Amazon · Publish… · Copy SKU · Copy Parent ASIN', () => {
     const d = deps()

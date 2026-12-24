@@ -38,10 +38,14 @@ export interface WindowReceipt {
   notes?: string | null
   stockMovementId?: string | null
   receivedBy?: string | null
+  /** The person's name when `receivedBy` is a user id. */
+  receivedByName?: string | null
   receivedAt: string
   lotNumber?: string | null
   expiresAt?: string | null
   binCode?: string | null
+  /** The save it came from: `<save>:pass`, `<save>:hold`, `<save>:fail`. */
+  idempotencyKey?: string | null
 }
 
 export interface WindowLine extends ArrivalLine {
@@ -103,14 +107,14 @@ export function canReceive(s: Pick<WindowShipment, 'status' | 'type' | 'deletedA
 }
 
 /**
- * Who did it, in words. New rows keep the signed-in person's user id (the server takes it from the session, IB-1c) and
- * the read does not send a name yet: the person themself reads "You", another id "A Nexus user"; older rows keep the
- * name that was typed. NEED (backend): send the name with uploadedBy / reportedBy.
+ * Who did it, in words. New rows keep the signed-in person's user id and the read sends the name beside it (IB-6): the
+ * person themself reads "You", a user that is gone "A Nexus user"; older rows keep the name that was typed.
  */
-export function actorWords(raw: string | null | undefined, meId?: string | null): string {
+export function actorWords(raw: string | null | undefined, meId?: string | null, name?: string | null): string {
   const v = raw?.trim()
   if (!v) return 'Not recorded'
   if (meId && v === meId) return 'You'
+  if (name?.trim()) return name.trim()
   if (/^[a-z]+_[0-9a-f]{8}-[0-9a-f-]{20,}$/i.test(v) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{20,}$/i.test(v) || /^c[a-z0-9]{20,}$/.test(v)) return 'A Nexus user'
   return v
 }
@@ -286,12 +290,12 @@ export function heroOf(s: WindowShipment, now: number = Date.now()): WindowHero 
   if (RECEIVING.has(s.status) || s.status === 'RECEIVED') {
     if (decide && u.notHere > 0) {
       return {
-        tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} wait for a quality decision · ${plural(u.notHere, 'unit')} not here yet`,
+        tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} ${u.toDecide === 1 ? 'waits' : 'wait'} for a quality decision · ${plural(u.notHere, 'unit')} not here yet`,
         desc: `${got} Pass or scrap the held and failed units; then receive the rest or close it short.`, action: decide,
       }
     }
     if (decide) {
-      return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} wait for a quality decision`, desc: `${got} Pass or scrap the held and failed units.`, action: decide }
+      return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} ${u.toDecide === 1 ? 'waits' : 'wait'} for a quality decision`, desc: `${got} Pass or scrap the held and failed units.`, action: decide }
     }
     if (u.received === 0) {
       return { tone: 'info', icon: 'go', title: 'At the door · nothing counted yet', desc: `${plural(u.expected, 'unit')} on ${plural(s.items.length, 'line')}. Count them in.`, action: { kind: 'receive', label: 'Receive' } }
@@ -302,7 +306,7 @@ export function heroOf(s: WindowShipment, now: number = Date.now()): WindowHero 
     return { tone: 'success', icon: 'ok', title: 'Everything is here', desc: `${got} Every unit is counted and decided.`, action: null }
   }
   // RECONCILED, CLOSED
-  if (decide) return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} still wait for a quality decision`, desc: got, action: decide }
+  if (decide) return { tone: 'warning', icon: 'alert', title: `${plural(u.toDecide, 'unit')} still ${u.toDecide === 1 ? 'waits' : 'wait'} for a quality decision`, desc: got, action: decide }
   const short = Math.max(0, u.expected - u.received)
   return {
     tone: 'success', icon: 'ok', title: s.status === 'CLOSED' ? (short ? `Closed short · ${plural(short, 'unit')} never came` : 'Closed') : statusWords(s.status).label,
@@ -470,7 +474,7 @@ export function receiptRows(s: WindowShipment, now: number = Date.now()): Receip
       id: r.id,
       itemId: line.id,
       when: whenWords(r.receivedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, ''),
-      who: r.receivedBy?.trim() || 'Not recorded',
+      who: actorWords(r.receivedBy, null, r.receivedByName),
       sku: line.sku,
       title: lineTitle(line),
       variant: line.product?.variant ?? null,
@@ -489,7 +493,10 @@ export function receiptRows(s: WindowShipment, now: number = Date.now()): Receip
 }
 
 export interface UndoView {
+  /** The newest receipt. */
   receipt: WindowReceipt
+  /** Everything its save booked on this line: good, held, failed. One press undoes them all. */
+  parts: WindowReceipt[]
   line: WindowLine
   /** Why it cannot be undone here; null = it can. */
   held: string | null
@@ -499,34 +506,50 @@ export interface UndoView {
   words: string
 }
 
-/** "Undo last receipt…": the newest receipt, booked back as a lower total through the same receive route (409-safe). */
+const UNDO_ORDER: Record<QcBucket, number> = { good: 0, held: 1, failed: 2, correction: 3 }
+/** `rcv-1:hold` → `rcv-1`: the save a receipt belongs to; null without a key of a split save. */
+const saveOf = (r: WindowReceipt): string | null => /^(.+):(?:pass|hold|fail)$/.exec(r.idempotencyKey ?? '')?.[1] ?? null
+
+/** "Undo last receipt…": the newest save (one receipt, or its good, held and failed parts), booked back as a lower total through the same receive route (409-safe). */
 export function undoOf(s: WindowShipment, now: number = Date.now()): UndoView | null {
   const all = sortedReceipts(s)
   const last = all[0]
   if (!last) return null
   const { r, line } = last
   const bucket = bucketOf(r)
-  const after = Math.max(0, line.quantityReceived - r.quantity)
-  const words = `${whenWords(r.receivedAt, { ...WHEN, now })} · ${r.receivedBy?.trim() || 'Not recorded'} · ${line.sku} ${r.quantity > 0 ? '+' : ''}${r.quantity} ${QC_TAG[bucket].word.toLowerCase()}`
+  const save = saveOf(r)
+  const parts = bucket === 'correction' ? [r] : all
+    .filter((x) => x.line.id === line.id && x.r.quantity > 0 && (x.r.id === r.id || (save ? saveOf(x.r) === save : x.r.receivedAt === r.receivedAt)))
+    .map((x) => x.r).sort((a, b) => UNDO_ORDER[bucketOf(a)] - UNDO_ORDER[bucketOf(b)])
+  const unitsIn = (b: QcBucket) => parts.reduce((n, p) => n + (bucketOf(p) === b ? p.quantity : 0), 0)
+  const after = Math.max(0, line.quantityReceived - parts.reduce((n, p) => n + p.quantity, 0))
+  const words = `${whenWords(r.receivedAt, { ...WHEN, now })} · ${actorWords(r.receivedBy, null, r.receivedByName)} · ${line.sku} ${r.quantity > 0 ? '+' : ''}${parts.map((p) => `${p.quantity} ${QC_TAG[bucketOf(p)].word.toLowerCase()}`).join(' · ')}`
   let held: string | null = null
   if (!canReceive(s)) held = s.deletedAt ? 'In Trash. Restore it first.' : "Closed shipments can't be changed."
   else if (bucket === 'correction') held = 'The last receipt is already a correction.'
-  else if (all.some((x) => x.r.id !== r.id && x.line.id === line.id && x.r.receivedAt === r.receivedAt)) {
-    held = 'Coming later: a receipt that was split into good + held cannot be undone here yet.'
-  } else if (bucket === 'held' && (line.quantityHeld ?? 0) < r.quantity) held = `Only ${line.quantityHeld ?? 0} of these units are still held: decide them in Quality check.`
-  else if (bucket === 'failed' && (line.quantityFailed ?? 0) < r.quantity) held = `Only ${line.quantityFailed ?? 0} of these units are still failed: decide them in Quality check.`
-  return { receipt: r, line, held, after, words }
+  else if ((line.quantityHeld ?? 0) < unitsIn('held')) held = `Only ${line.quantityHeld ?? 0} of these units are still held: decide them in Quality check.`
+  else if ((line.quantityFailed ?? 0) < unitsIn('failed')) held = `Only ${line.quantityFailed ?? 0} of these units are still failed: decide them in Quality check.`
+  return { receipt: r, parts, line, held, after, words }
 }
 
-/** The receive body of an undo: the line back to its total before the receipt, from the total the screen saw. */
+/**
+ * The receive body of an undo: the line back to its total before the save, from the total the screen saw. A split save
+ * goes back part by part, each a running total under the one before. Good goes first: it is the only part the server can
+ * refuse (the units left the shelf), and then nothing of the save is undone.
+ */
 export function undoBody(u: UndoView): { items: Array<Record<string, unknown>> } {
+  let at = u.line.quantityReceived
   return {
-    items: [{
-      ...receiveLine(u.line.id, u.line.quantityReceived, u.after),
-      qcStatus: u.receipt.qcStatus ?? 'PASS',
-      idempotencyKey: `undo:${u.receipt.id}`,
-      notes: `Undo of the receipt of ${whenWords(u.receipt.receivedAt, WHEN)}`,
-    }],
+    items: u.parts.map((part) => {
+      const seen = at
+      at = Math.max(0, at - part.quantity)
+      return {
+        ...receiveLine(u.line.id, seen, at),
+        qcStatus: part.qcStatus ?? 'PASS',
+        idempotencyKey: `undo:${part.id}`,
+        notes: `Undo of the receipt of ${whenWords(part.receivedAt, WHEN)}`,
+      }
+    }),
   }
 }
 
@@ -606,7 +629,7 @@ export function liveReceiptWords(before: WindowShipment, after: WindowShipment):
   const seen = new Set(sortedReceipts(before).map((x) => x.r.id))
   const fresh = sortedReceipts(after).find((x) => !seen.has(x.r.id))
   if (!fresh) return null
-  const who = fresh.r.receivedBy?.trim() || 'Someone'
+  const who = fresh.r.receivedBy?.trim() ? actorWords(fresh.r.receivedBy, null, fresh.r.receivedByName) : 'Someone'
   const verb = fresh.r.quantity < 0 ? `took back ${-fresh.r.quantity}` : `received ${fresh.r.quantity}`
   return `${who} ${verb} × ${fresh.line.sku} at ${clockWords(fresh.r.receivedAt, WHEN)}`
 }

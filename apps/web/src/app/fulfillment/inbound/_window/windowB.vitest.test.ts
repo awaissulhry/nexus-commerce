@@ -163,11 +163,11 @@ describe('Costs (I15)', () => {
     expect(landedFormat(d)(87.5)).toBe('€87.50 ($95.01)')
     expect(landedSteps({ ...d, rate: '' }, s)).toBeNull()
   })
-  it('the split: by value per product, by quantity per unit', () => {
+  it('the split: by value per line cost (named by SKU: the last word of a real title is "ml" or "L"), by quantity per unit', () => {
     const v = splitOf(costsDraftOf(po0412()), po0412())!
     expect(v.pct).toBe(22)
-    expect(v.byValue.map((x) => x.name)).toEqual(['jacket', 'gloves', 'helmet'])
-    expect(v.byValue[0].cents).toBe(934)
+    expect(v.byValue[0]).toEqual({ name: 'GALE-JKT-BLK-S +3 more', cents: 934 })
+    expect(v.byValue.map((x) => x.name)).toEqual(['GALE-JKT-BLK-S +3 more', 'XAVIA-GLV-RED-L', 'AIREON-HLM-WHT-58'])
     expect(v.perUnit).toBe(912)
     expect(v.units).toBe(60)
   })
@@ -239,6 +239,8 @@ describe('who did it', () => {
     expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other')).toBe('A Nexus user')
     expect(actorWords('Sara Conti')).toBe('Sara Conti')
     expect(actorWords(null)).toBe('Not recorded')
+    // The server sends the name beside the id: the name is what a person reads.
+    expect(actorWords('smoke_f7254710-f152-4c11-833b-b62d440655bc', 'other', 'Sara Conti')).toBe('Sara Conti')
   })
 })
 

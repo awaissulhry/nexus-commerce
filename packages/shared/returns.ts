@@ -67,7 +67,7 @@ const BY_MESSAGE = 'Send it in the chat.'
 export const RETURN_CAN: Record<string, ChannelCan> = {
   AMAZON: { page: 'Seller Central', yes: 'Amazon lets no tool do this. Do it in Seller Central.', label: 'Amazon sends its own label.', here: 'Amazon has no “it is here”. We note it here only.', pay: 'Amazon lets no tool pay. Pay it in Seller Central, then press “I have paid it”.', swap: 'Amazon has no swap. Take the return, and the buyer orders the new size.', write: 'Amazon allows no note for this.', offMax: 100, offWords: 'Amazon takes a lower amount only with the grade and a photo.' },
   EBAY: { page: 'eBay', yes: true, label: 'eBay takes a label only on its own page. Add it there.', here: true, pay: true, swap: true, write: true, offMax: 50, offWords: 'eBay allows up to 50 %, when our seller level is good.' },
-  SHOPIFY: { page: 'Shopify', yes: true, label: true, here: true, pay: true, swap: true, write: true, offMax: 100, offWords: 'Only for use that goes further than trying it on.' },
+  SHOPIFY: { page: 'Shopify', yes: true, label: true, here: 'Shopify has no “it is here”. We note it here only.', pay: true, swap: true, write: true, offMax: 100, offWords: 'Only for use that goes further than trying it on.' },
   ETSY: { page: 'Etsy', yes: 'Etsy lets no tool do this. Do it on Etsy.', label: `Etsy takes no label from us. ${BY_MESSAGE}`, here: 'Etsy has no “it is here”. We note it here only.', pay: 'Etsy lets no tool pay. Pay it on Etsy, then press “I have paid it”.', swap: true, write: 'Etsy lets no tool write. Copy the text.', offMax: 100, offWords: 'Only for use that goes further than trying it on.' },
 }
 const OTHER: ChannelCan = { page: 'the shop', yes: 'Nexus cannot do this there. Do it in the shop.', label: `Send the label yourself. ${BY_MESSAGE}`, here: 'We note it here only.', pay: 'Nexus cannot pay there. Pay it in the shop, then press “I have paid it”.', swap: true, write: 'Copy the text.', offMax: 100, offWords: 'Only for use that goes further than trying it on.' }
@@ -203,6 +203,12 @@ export interface PayQuestion {
   held: string | null
   title: string
   currency: string
+  /** The page of the channel: a person can always pay there, then press "It was paid somewhere else". */
+  page: { url: string; words: string } | null
+  /** The words of the channel when it refused the last try. */
+  failed: string | null
+  /** The goods are not here, or not checked: said, not forbidden. */
+  warn: string | null
   pieces: PayPiece[]
   offPercent: number
   offChoices: number[]
@@ -412,6 +418,10 @@ export interface WhyView {
   /** Why the list of buyers is not there; null = it is. */
   buyersHeld: string | null
   helped: Array<{ id: string; words: string; name: string; image: string | null; at: string; before: number | null; after: number | null }>
+  /** How these returns ended: money back, store credit, another size, nothing. Returns that are open are in none. */
+  mix: Array<{ id: 'MONEY' | 'CREDIT' | 'SWAP' | 'NOTHING'; name: string; returns: number }>
+  /** Middle number of days from the request to the money; null = fewer than three. */
+  daysToMoney: number | null
   types: string[]
   tabs: ReturnTabs
 }

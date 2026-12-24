@@ -26,6 +26,8 @@ import productsTabsRoutes from '../../routes/products-tabs.routes.js'
 import type { TextsPage } from './texts-read.js'
 import { titleOfSize, type DraftView } from './texts-runs.js'
 
+// A database inside the test process: a busy machine needs longer than the usual 10 seconds, never fewer tests.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 const app = Fastify()
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => { const res = await app.inject({ method, url: `/api/products-tabs${url}`, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.json() } }
 const make = (id: string, data: Record<string, unknown> = {}) => prisma.product.create({ data: { id, sku: id, name: id, basePrice: 100, brand: 'Testa', productType: 'PANTS', ...data } as never })

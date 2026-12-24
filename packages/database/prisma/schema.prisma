@@ -7928,6 +7928,12 @@ model BrandSettings {
   // (buildAmazonComplianceMediaColumns). Null = no manuals hosted yet.
   userManualUrls Json?
 
+  // Law papers (24 December 2026): how many days before a paper ends Nexus tells people, whom (empty = the owners), and
+  // whether by e-mail too. In the bell always.
+  paperWarnDays    Int      @default(60)
+  paperWarnUserIds String[] @default([])
+  paperWarnMail    Boolean  @default(true)
+
   // R-14 — our own FBA send quantity (R08 "Ours" and Outbound's FBA automation), one set per business.
   // Defaults are the board numbers; the maths is @nexus/shared/fba-send-qty. fbaSafetyDays is NOT
   // ReplenishmentRule.safetyStockDays (Owner N4). fbaRounding 'UP' | 'DOWN' | 'NEAREST';
@@ -17351,6 +17357,28 @@ model ProductCertificate {
   fileUrl     String?
   notes       String?
 
+  // Papers of a product (24 December 2026): Listings › one product in all markets › Papers.
+  /// Class (EN 17092: AAA … C) or level (EN 1621: 1, 2), as the paper says it.
+  level         String?
+  /// For which colours and sizes; empty = all.
+  colours       String[]  @default([])
+  sizes         String[]  @default([])
+  /// One paper for several products: their rows share this key.
+  paperKey      String?
+  /// The file in the private store (`messages/file-store.ts`), with its name, size and pages.
+  fileKey       String?
+  fileName      String?
+  fileBytes     Int?
+  filePages     Int?
+  /// A newer paper took its place: it stays in the history and counts no more.
+  replacedAt    DateTime?
+  /// "Delete": gone from every list, back with Undo, really gone after 30 days.
+  deletedAt     DateTime?
+  createdById   String?
+  createdByName String?
+  /// When people were told that it ends soon. One time for each paper.
+  toldAt        DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -17358,6 +17386,7 @@ model ProductCertificate {
   @@index([productId, certType])
   @@index([expiresAt])
   @@index([workspaceId])
+  @@index([paperKey])
 }
 
 // ── C.6: Channel publish audit log ────────────────────────────────────

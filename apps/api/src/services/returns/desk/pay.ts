@@ -22,7 +22,7 @@ import { issueRefund, type RefundBody } from '../../refunds/issue-refund.service
 import { refundDryRunMessage } from '../../refunds/refund-publisher.service.js'
 import { confirmRefundPaid } from '../../refunds/settle-refund.service.js'
 import type { ReturnWho } from '../return-actions.service.js'
-import { workOut, type Amount } from './amount.js'
+import { agreedAmount, workOut, type Amount } from './amount.js'
 import { deskById, type Desk, type DeskContext } from './facts.js'
 import { noteLanguage, type NoteLanguage } from './note.js'
 import { cash, isOdd } from './steps.js'
@@ -55,10 +55,13 @@ const chosenOf = (desk: Desk, body: Partial<PayRequest>): Chosen => ({
 /** The refund that waits is part of "went back already": it is this same money. */
 const waitingCents = (desk: Desk) => (['to_be_paid', 'unknown'].includes(desk.facts.money) ? desk.facts.toPay?.cents ?? 0 : 0)
 export function amountFor(desk: Desk, c: Chosen): Amount {
-  return workOut({
+  const leftCents = desk.left ? desk.left.leftCents + waitingCents(desk) : null
+  // "Keep it for €20": that amount, until a person chooses another one here.
+  const agreed = desk.ret.buyerKeeps && !c.typed.size && c.offPercent === desk.start.offPercent ? desk.ret.refundCents : null
+  return agreedAmount(workOut({
     pieces: desk.row.pieces.map((p) => ({ itemId: p.id, paidCents: p.odd ? 0 : p.paid?.cents ?? null, typedCents: c.typed.get(p.id) ?? null })), offPercent: c.offPercent,
-    firstShipping: { cents: desk.start.firstShippingCents, on: c.firstShipping }, wayBack: { cents: desk.start.wayBackCents, by: c.wayBack }, feePercent: desk.start.feePercent, leftCents: desk.left ? desk.left.leftCents + waitingCents(desk) : null,
-  })
+    firstShipping: { cents: desk.start.firstShippingCents, on: c.firstShipping }, wayBack: { cents: desk.start.wayBackCents, by: c.wayBack }, feePercent: desk.start.feePercent, leftCents,
+  }), agreed, leftCents)
 }
 
 const GRADE_WORDS: Record<NoteLanguage, Record<string, string>> = {
@@ -83,6 +86,9 @@ export const payPage = (desk: Desk): { url: string; words: string } | null => {
   if (row.channel === 'AMAZON') return { url: `${sellerCentral(row.market)}/orders-v3/order/${encodeURIComponent(row.order.number)}`, words: 'Open Seller Central' }
   return orderOnChannel({ channel: row.channel, marketplace: row.market, number: row.order.number })
 }
+
+/** Money before the goods: allowed, and a person should know it. */
+const earlyWords = ({ facts }: Desk): string | null => (facts.buyerKeeps || ['graded', 'in_stock', 'written_off'].includes(facts.goods) ? null : facts.goods === 'arrived' ? 'The goods are here, but nobody checked them yet.' : 'The goods are not here yet. The law lets you wait until they come, or until the buyer proves that they were sent.')
 
 function happensOf(desk: Desk, where: 'HERE' | 'THERE', how: PayHow, test: string | null, invoice: boolean): Happens[] {
   const { row } = desk
@@ -116,7 +122,7 @@ export async function payQuestionOf(desk: Desk, viewer: Viewer, body: Partial<Pa
   const money = (cents: number) => cash({ cents, currency })
   const ship = desk.start.firstShippingCents
   return {
-    returnId: row.id, where, held, currency, title: where === 'HERE' ? `Pay ${money(now)} back to ${row.buyer ?? 'the buyer'}?` : `Pay ${money(now)} back in ${can.page}`,
+    returnId: row.id, where, held, currency, page: payPage(desk), failed: facts.money === 'failed' ? facts.refund?.error?.replace(/^eBay rejected refund: /, '').slice(0, 300) || `${row.channelName} said no.` : null, warn: earlyWords(desk), title: where === 'HERE' ? `Pay ${money(now)} back to ${row.buyer ?? 'the buyer'}?` : `Pay ${money(now)} back in ${can.page}`,
     pieces: row.pieces.map((p, i) => ({ itemId: p.id, name: p.name, size: p.size, image: p.image, quantity: p.quantity, grade: p.grade, paid: p.paid, to: { cents: amount.pieces[i].cents, currency } })),
     offPercent: c.offPercent, offChoices: OFF_CHOICES.filter((n) => n <= can.offMax), offWords: OUR_FAULT.includes(desk.reason) ? 'The goods were not right: nothing is taken off by itself.' : can.offWords,
     firstShipping: { cents: ship, on: c.firstShipping && !!ship, words: ship === null ? `${row.channelName} does not say what the shipping cost.` : ship === 0 ? 'The buyer paid no shipping.' : desk.start.firstShipping ? 'The law: the cheapest shipping goes back too.' : 'Only a part of the order comes back.' },

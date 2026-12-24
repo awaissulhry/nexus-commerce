@@ -595,7 +595,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
         else {
           const mine = answer.conflicts.find((c) => c.itemId === p.lineId) ?? { itemId: p.lineId, sku: line.sku, quantityReceived: freshLine?.quantityReceived ?? p.base }
           setConflict({ title: movedTitle(mine), detail: movedDetail(p.count, false), now: mine.quantityReceived, was: p.base })
-          addRow(refusedRow({ key: p.key, at, shipmentId, line, words: `line moved ${p.base} → ${mine.quantityReceived}`, tag: 'Refused · 409' }))
+          addRow(refusedRow({ key: p.key, at, shipmentId, line, words: `line moved ${p.base} → ${mine.quantityReceived}`, tag: 'Refused' }))
           setRetrySave(null)
           feedback('bad')
           return false
@@ -1409,8 +1409,8 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
             )}
           </div>
         </div>
-        {cartonMode && <p className={s.foot}>Over expected inside a carton asks first, line by line (I22). A carton save that hits a 409 books the other lines and keeps the moved one in the carton.</p>}
-        <p className={s.foot}>Every save carries its own key: a double scan, a retry or a lost answer books once.</p>
+        {cartonMode && <p className={s.foot}>More units than expected in a carton: Nexus asks first, line by line. If somebody changed a line meanwhile, the other lines are booked and that one stays in the carton.</p>}
+        <p className={s.foot}>A double scan, a second try or a lost answer is counted only once.</p>
       </div>
       )}
 

@@ -73,6 +73,9 @@ it('🔴 one Yes opens the page for this one person, and nobody else; they hear 
   const next = (await questions(paola.id, id)).find((row) => row.id !== question.id)!
   await inside(paola.id, id, () => rights.answerRequest(paola.id, id, next.id, true))
   expect((await service.membership(marco.id, id)).roles.map((r) => r.role.name).sort()).toEqual(['Extra rights: Marco', 'Warehouse'])
+  // The person is still "Warehouse": the extra rights are not a role somebody would know.
+  expect(await inside(marco.id, id, () => rights.lookAtRight(marco.id, id, 'pages.settings'))).toMatchObject({ roleNames: ['Warehouse'], has: false })
+  expect((await service.list(marco.id)).find((profile: { id: string }) => profile.id === id)?.roleNames).toEqual(['Warehouse'])
 })
 it('No changes nothing, and says so to the person', async () => {
   const { paola, marco, id } = await team()

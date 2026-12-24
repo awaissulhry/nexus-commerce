@@ -82,7 +82,7 @@ export function MakeReady({ id, spot, name, held, onClose, onChanged, onPublish 
                   {seek === null ? <Button variant="link" size="sm" onClick={() => setSeek('')}>Look for {options.length ? 'another' : 'a'} category</Button> : (
                     <div className={s.seek}>
                       <Input size={size} touch={narrow} autoFocus type="search" leadingIcon={<Search size={13} aria-hidden />} aria-label="Look for a category" placeholder={view.channel === 'EBAY' && view.market === 'DE' ? 'Motorradhose…' : 'What is it?'} value={seek} onChange={(e) => setSeek(e.target.value)} />
-                      {hits && (hits.items.length ? <ul>{hits.items.map((h) => <li key={h.id}><button type="button" onClick={() => { setCat({ id: h.id, name: h.name, path: h.path, like: 0, of: 0 }); setSeek(null) }}><b>{h.name}</b><small>{h.path}</small></button></li>)}</ul> : <span className={s.quiet}>{hits.known ? 'Nothing matches.' : `The categories of ${view.place} are not downloaded yet. Do it in Channels, Field mapping.`}</span>)}
+                      {hits && (hits.items.length ? <ul>{hits.items.map((h) => <li key={h.id}><Button variant="quiet" block wrap className={s.hit} onClick={() => { setCat({ id: h.id, name: h.name, path: h.path, like: 0, of: 0 }); setSeek(null) }}><b>{h.name}</b><small>{h.path}</small></Button></li>)}</ul> : <span className={s.quiet}>{hits.known ? 'Nothing matches.' : `The categories of ${view.place} are not downloaded yet. Do it in Channels, Field mapping.`}</span>)}
                     </div>
                   )}
                   {view.facts.length > 0 && <>

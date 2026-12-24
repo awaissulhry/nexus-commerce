@@ -19,7 +19,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { ConflictBanner } from '../../_ui/AreaStates'
 import { carrierOptions, ownLinkHint } from '../_create/createModel'
 import {
-  CANCEL_REASONS, CANCEL_REASON_HELD, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
+  CANCEL_REASONS, poQty, cancelWords, editDraftOf, editPlanOf, editProblemsWords,
   type EditDraft, type EditPlan,
 } from './editModel'
 import { Product } from './linesTab'
@@ -192,7 +192,7 @@ export interface CancelDialogProps {
   busy: boolean
   held: string | null
   onKeep: () => void
-  onCancel: () => void
+  onCancel: (reason: string) => void
   /** "Close it short instead": THE Close short dialog (IN-9). */
   onCloseShort: () => void
 }
@@ -213,7 +213,7 @@ export function CancelDialog({ shipment, name, subtitle, refused, busy, held, on
         <>
           <span className="grow" />
           <Button touch={narrow} onClick={onKeep} heldReason={busy ? 'Cancelling…' : null}>Keep it</Button>
-          <Button variant="danger" touch={narrow} onClick={onCancel} heldReason={held ?? refused ?? (busy ? 'Cancelling…' : null)}>
+          <Button variant="danger" touch={narrow} onClick={() => onCancel(reason)} heldReason={held ?? refused ?? (busy ? 'Cancelling…' : null)}>
             <Ban size={14} aria-hidden /> Cancel the shipment
           </Button>
         </>
@@ -228,8 +228,8 @@ export function CancelDialog({ shipment, name, subtitle, refused, busy, held, on
         ) : (
           <p className={s.para}>{cancelWords(shipment)}</p>
         )}
-        <Field label="Reason (shown in the history)" hint={CANCEL_REASON_HELD}>
-          <Select size="sm" value={reason} disabled onChange={(e) => setReason(e.target.value)} aria-description={CANCEL_REASON_HELD}>
+        <Field label="Reason (shown in the history)">
+          <Select size="sm" value={reason} onChange={(e) => setReason(e.target.value)}>
             {CANCEL_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}
           </Select>
         </Field>

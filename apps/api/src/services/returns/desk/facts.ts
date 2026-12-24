@@ -25,7 +25,7 @@ import { partCents } from '@nexus/shared/order-lines'
 import { ACTIVE_REFUND_STATUSES } from '../../refunds/refundable.js'
 import { returnClocks } from '../return-clock.js'
 import { goodsOf, labelIsTest, moneyOf } from '../return-facts.js'
-import { offOf, wayBackBy, workOut, type Amount } from './amount.js'
+import { agreedAmount, offOf, wayBackBy, workOut, type Amount } from './amount.js'
 import { reasonOf } from './reasons.js'
 import { daysOfRequest, feeOf, ruleBook, type AppliedRule, type RuleBook } from './rules.js'
 import { canBeLost, clockView, goodsFact, moneyFact, PROOF_DAYS, stepOf, verbOf, type StepFacts } from './steps.js'
@@ -42,7 +42,7 @@ export const DESK_SELECT = {
   items: { orderBy: { id: 'asc' as const }, select: { id: true, orderItemId: true, productId: true, sku: true, quantity: true, conditionGrade: true, disposition: true, notes: true, photoUrls: true, inspectionChecklist: true, scrapReason: true, oddKind: true, foundProductId: true } },
   refunds: { orderBy: { createdAt: 'desc' as const }, select: { id: true, amountCents: true, currencyCode: true, channelStatus: true, channelError: true, channelPostedAt: true, confirmedHow: true, confirmedAt: true, kind: true, notes: true, createdAt: true, breakdown: true, attempts: { orderBy: { attemptedAt: 'desc' as const }, select: { outcome: true, rawResponse: true, attemptedAt: true } } } },
   swaps: { orderBy: { createdAt: 'desc' as const }, select: { id: true, state: true, fromSize: true, fromSku: true, toSize: true, toSku: true, leaves: true, keptUntil: true, newOrderId: true, sentAt: true } },
-  order: { select: { id: true, channelOrderId: true, marketplace: true, customerName: true, customerId: true, currencyCode: true, purchaseDate: true, createdAt: true, deliveredAt: true, fulfillmentMethod: true, fiscalKind: true, partitaIva: true, amazonMetadata: true, ebayMetadata: true, shippingAddress: true, shippingAddressOverride: true, ...MONEY_ORDER_SELECT, items: { orderBy: { id: 'asc' as const }, select: { id: true, sku: true, orderedSku: true, productId: true, ...MONEY_ITEM_SELECT } } } },
+  order: { select: { id: true, replacesReturnId: true, channelOrderId: true, marketplace: true, customerName: true, customerId: true, currencyCode: true, purchaseDate: true, createdAt: true, deliveredAt: true, fulfillmentMethod: true, fiscalKind: true, partitaIva: true, amazonMetadata: true, ebayMetadata: true, shippingAddress: true, shippingAddressOverride: true, ...MONEY_ORDER_SELECT, items: { orderBy: { id: 'asc' as const }, select: { id: true, sku: true, orderedSku: true, productId: true, ...MONEY_ITEM_SELECT } } } },
 } satisfies Prisma.ReturnSelect
 export type DeskReturn = Prisma.ReturnGetPayload<{ select: typeof DESK_SELECT }>
 
@@ -207,13 +207,16 @@ export async function deskOf(rets: readonly DeskReturn[], context: DeskContext):
     const ourLabel = !!ret.returnLabelGeneratedAt && !labelIsTest(ret) && ret.labelCostCents !== null
     const wayBackCents = ourLabel && ret.currencyCode === 'EUR' ? ret.labelCostCents : null
     const start = { offPercent, firstShipping: whole && (firstShippingCents ?? 0) > 0 && !ret.buyerKeeps, firstShippingCents, wayBack, wayBackCents, feePercent: feeOf(rule, days, company) }
-    const money = moneyOf(ret)
+    // The new size of a swap comes back: for this parcel nobody paid. The money waits on the first return (swap.ts, newSizeCameBack).
+    const own = moneyOf(ret)
+    const money = order?.replacesReturnId && own === 'open' ? 'none' : own
     const stands = left.get(order?.id ?? '') ?? null
     const waiting = ret.refunds.find((r) => ['MANUAL_REQUIRED', 'NOT_IMPLEMENTED', 'UNKNOWN', 'PENDING'].includes(r.channelStatus))
-    const amount = workOut({
+    const leftCents = stands ? stands.leftCents + (waiting?.amountCents ?? 0) : null
+    const amount = agreedAmount(workOut({
       pieces: pieces.map((p) => ({ itemId: p.id, paidCents: p.odd ? 0 : p.paid?.cents ?? null })), offPercent, firstShipping: { cents: firstShippingCents, on: start.firstShipping }, wayBack: { cents: wayBackCents, by: wayBack }, feePercent: start.feePercent,
-      leftCents: stands ? stands.leftCents + (waiting?.amountCents ?? 0) : null,
-    })
+      leftCents,
+    }), ret.buyerKeeps ? ret.refundCents : null, leftCents)
     const toPay = waiting ? { cents: waiting.amountCents, currency: waiting.currencyCode } : amount.cents !== null && amount.cents > 0 && ['open', 'failed'].includes(money) ? { cents: amount.cents, currency } : null
 
     const swap = ret.swaps.find((s) => s.state === 'KEPT' || s.state === 'SENT') ?? null
@@ -235,7 +238,7 @@ export async function deskOf(rets: readonly DeskReturn[], context: DeskContext):
     const row: ReturnRow = {
       id: ret.id, number: ret.rmaNumber ?? ret.id.slice(-8).toUpperCase(), channel: ret.channel, channelName: ret.channel === 'UNKNOWN' ? 'Not known' : channelLabel(ret.channel), market: marketOf(ret.marketplace ?? order?.marketplace), country: country === 'GB' ? 'UK' : country, city: to?.city ?? null,
       buyer: buyerName(order), order: order ? { id: order.id, number: order.channelOrderId } : null, askedAt: askedAt.toISOString(), ships: facts.ships, pieces, count: pieces.reduce((n, p) => n + p.quantity, 0),
-      reason: { id: reason, words: REASONS[reason] }, says: ret.buyerComment?.trim() ? { own: ret.buyerComment.trim(), en: ret.buyerCommentEn?.trim() || null } : null,
+      reason: { id: reason, words: REASONS[reason] }, says: ret.buyerComment?.trim() ? { own: ret.buyerComment.trim(), en: ret.buyerCommentEn?.trim() && ret.buyerCommentEn.trim() !== ret.buyerComment.trim() ? ret.buyerCommentEn.trim() : null } : null,
       step, goods: goodsFact(facts, now, timeZone), money: moneyFact(facts), paid: paidAll, back, toPay: ['paid', 'none', 'swapped'].includes(money) ? null : toPay, clock, verb: verbOf(facts, step, now), wants: facts.wants, loseEur: lose && perEuro ? Math.round(lose.cents / perEuro) : null,
     }
     return { ret, facts, step, row, rule, days, amount, start, left: stands, reason, company, country }

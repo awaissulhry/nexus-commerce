@@ -18,6 +18,7 @@ import { logger } from '../../utils/logger.js'
 import { listActiveConnections } from '../connection-resolver.service.js'
 import { lineBySku } from '../orders/change-size/changes.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
+import { MONEY_JOB, moneyWhere } from '../returns/return-facts.js'
 import { shopifyAdminReader, type ShopifyReadGraphql } from '../shopify/admin-client.js'
 
 export const SHOPIFY_RETURNS_READ = 'NEXUS_ENABLE_SHOPIFY_RETURNS_READ'
@@ -100,4 +101,11 @@ export async function readShopifyReturns(options: { read?: (accountId: string) =
     } catch (error) { sum.failed++; logger.warn('shopify returns: a shop could not be read', { shop: shop.id, error: error instanceof Error ? error.message : String(error) }) }
   }
   return sum
+}
+
+/** The one open return of this order that holds these pieces and whose buyer has no money yet; two that fit, or none: null. */
+export async function openReturnOf(orderId: string, skus: string[]): Promise<string | null> {
+  const open = await prisma.return.findMany({ where: { AND: [{ orderId }, moneyWhere(...MONEY_JOB)] }, select: { id: true, items: { select: { sku: true } } } })
+  const fits = open.filter((r) => skus.every((sku) => r.items.some((i) => i.sku === sku)))
+  return fits.length === 1 ? fits[0].id : null
 }

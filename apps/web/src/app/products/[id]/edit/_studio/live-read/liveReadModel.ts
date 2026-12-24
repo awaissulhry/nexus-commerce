@@ -170,6 +170,49 @@ export function contentRows(live: LiveRead, nexus: Record<string, unknown>, labe
   })
 }
 
+/** One cell of the sheet and the value it would take. */
+export interface TakeCell { colId: string; value: string | string[] | number | boolean | null }
+
+/** Amazon wraps a value in a list of one object with its market and language; a plain value or a list of plain values comes out. Undefined: it has parts (a number and its unit), and a person types it. */
+function plainValue(value: unknown): string | number | boolean | string[] | undefined {
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value
+  if (Array.isArray(value)) {
+    const parts = value.map(plainValue)
+    if (!parts.length || parts.some(part => part === undefined || Array.isArray(part))) return undefined
+    return parts.map(String)
+  }
+  if (value && typeof value === 'object') {
+    const parts = Object.entries(value as Record<string, unknown>).filter(([key, part]) => !WRAPPER_KEYS.has(key) && part != null)
+    return parts.length === 1 && parts[0][0] === 'value' ? plainValue(parts[0][1]) : undefined
+  }
+  return undefined
+}
+
+/**
+ * "Take over" (2026-12-24): the cells of the sheet that one different live field would fill, in the shape the sheet holds.
+ * Empty: this field cannot be taken over here — photos go through Images, a number with a unit has two columns, and the sheet has
+ * no column for it. Prices, stock and the variations are never taken over here: they have pages of their own.
+ */
+export function takeCells(live: LiveRead, field: string, nexus: Record<string, unknown>): TakeCell[] {
+  const value = live.content[field], etsy = live.source === 'etsy-listing'
+  if (value?.state !== 'value' || field === 'pictures' || (etsy && ETSY_NOT_COMPARED.has(field))) return []
+  const plain = plainValue(value.value), root = parseField(field).root, key = sheetKey(field, nexus, etsy)
+  if (plain === undefined || key === 'imageUrls') return []
+  if (key === undefined) {
+    if (root !== 'bullet_point') return []
+    const slots = Object.keys(nexus).filter(k => BULLET.test(k)).sort((a, b) => Number(BULLET.exec(a)![1]) - Number(BULLET.exec(b)![1])), list = Array.isArray(plain) ? plain : [String(plain)]
+    // More bullets than the sheet has places: taking some of them would change the listing at the next Publish.
+    if (!slots.length || list.length > slots.length) return []
+    return slots.map((colId, i) => ({ colId, value: list[i] ?? null })).filter(cell => text(cell.value).trim() !== text(nexus[cell.colId]).trim() && !(cell.value === null && !nexus[cell.colId]))
+  }
+  const mine = nexus[key]
+  // Amazon's search keywords are one line of words; the sheet keeps a list.
+  if (Array.isArray(mine) && root === 'generic_keyword') return [{ colId: key, value: [plain].flat().join(' ').split(/[\s,;]+/).filter(Boolean) }]
+  if (Array.isArray(mine) && !Array.isArray(plain)) return [{ colId: key, value: String(plain).split(/\s*,\s*/).filter(Boolean) }]
+  if (!Array.isArray(mine) && Array.isArray(plain)) return plain.length === 1 ? [{ colId: key, value: plain[0] }] : []
+  return [{ colId: key, value: plain }]
+}
+
 /** One line over the whole comparison. It counts only what was really compared, so an empty comparison never reads "no differences". */
 export function comparisonSummary(variants: readonly LiveVariantRow[], content: readonly LiveContentRow[]): string {
   const comparedVariants = variants.filter(v => v.state !== 'live' || v.cells.some(c => c.live != null && c.nexus != null))

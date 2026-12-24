@@ -207,6 +207,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "shipSnoozeRunId": null,
   "cancelOpen": null,
   "changeOpen": null,
+  "replacesReturnId": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -380,6 +381,18 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "returnLabelGeneratedAt": null,
       "returnLabelEmailedAt": null,
       "returnLabelIsTest": false,
+      "labelPaidBy": null,
+      "labelCostCents": null,
+      "lastScanAt": null,
+      "reasonId": null,
+      "buyerCommentEn": null,
+      "arrivalFrom": null,
+      "buyerKeeps": false,
+      "offPercent": null,
+      "checkedBy": null,
+      "closedAt": null,
+      "closedBy": null,
+      "closedWhy": null,
       "notes": null,
       "version": 1,
       "sendcloudParcelId": null,
@@ -542,6 +555,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "shipSnoozeRunId": null,
   "cancelOpen": null,
   "changeOpen": null,
+  "replacesReturnId": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -678,6 +692,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "shipSnoozeRunId": null,
   "cancelOpen": null,
   "changeOpen": null,
+  "replacesReturnId": null,
   "channelConnectionId": null,
   "items": [
     {

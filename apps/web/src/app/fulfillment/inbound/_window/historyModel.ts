@@ -11,7 +11,7 @@
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
 import { shortDay, statusWords } from '../_arrivals/arrivalsModel'
-import type { WindowHistoryRow, WindowShipment } from './windowModel'
+import { actorWords, type WindowHistoryRow, type WindowShipment } from './windowModel'
 
 const WHEN = { timeZone: 'Europe/Rome' } as const
 
@@ -153,7 +153,7 @@ const QC_WORD: Record<string, string> = { PASS: 'good', HOLD: 'held', FAIL: 'fai
 
 function receiptRows(s: WindowShipment, now: number): HistoryRow[] {
   return s.items.flatMap((l) => (l.receipts ?? []).map((r): HistoryRow => {
-    const by = r.receivedBy?.trim() || null
+    const by = r.receivedBy?.trim() ? actorWords(r.receivedBy, null, r.receivedByName) : null
     const qc = (r.qcStatus ?? 'PASS').toUpperCase()
     const undo = r.quantity < 0
     const title = undo

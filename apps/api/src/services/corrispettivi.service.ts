@@ -97,6 +97,8 @@ export const RESPONSIBLE_CHANNELS = ['SHOPIFY', 'MANUAL'] as const
 export const TAKINGS_ORDERS = {
   channel: { in: [...RESPONSIBLE_CHANNELS] },
   status: { notIn: ['CANCELLED', 'REFUNDED'] },
+  // The parcel of a swap (another size in place of one that comes back) is no sale: nobody pays for it.
+  replacesReturnId: null,
   // IT-marketplace orders without an explicit fiscalKind default to B2C (B2B requires partita IVA which we'd have
   // captured via FU.3, flipping fiscalKind='B2B').
   OR: [{ fiscalKind: 'B2C' }, { marketplace: 'IT', fiscalKind: null }],

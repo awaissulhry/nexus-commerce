@@ -445,6 +445,8 @@ export async function resolveComplianceById(productId: string): Promise<Complian
         garmentClass: true, notifiedBodyNumber: true, notifiedBodyName: true,
         declarationOfConformityUrl: true, impactProtectors: true,
         certificates: {
+          // A paper that a newer one replaced, or that somebody deleted, is no paper of today.
+          where: { deletedAt: null, replacedAt: null },
           select: { certType: true, certNumber: true, standard: true, issuingBody: true, issuedAt: true, expiresAt: true, fileUrl: true },
         },
       },
@@ -472,6 +474,8 @@ export async function resolveComplianceForSkus(skus: string[]): Promise<Map<stri
         garmentClass: true, notifiedBodyNumber: true, notifiedBodyName: true,
         declarationOfConformityUrl: true, impactProtectors: true,
         certificates: {
+          // A paper that a newer one replaced, or that somebody deleted, is no paper of today.
+          where: { deletedAt: null, replacedAt: null },
           select: { certType: true, certNumber: true, standard: true, issuingBody: true, issuedAt: true, expiresAt: true, fileUrl: true },
         },
       },

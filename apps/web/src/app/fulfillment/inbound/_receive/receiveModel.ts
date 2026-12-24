@@ -546,7 +546,7 @@ export function overChoices(o: OverReceipt): Array<{ id: OverChoice; title: stri
   return [
     {
       id: 'report', title: `Receive ${o.counted} and report an over-shipment`,
-      description: `Stock +${o.counted}. An Over-shipment problem for ${u(o.over)} goes to Problems for the supplier claim.`,
+      description: `${o.counted === 1 ? 'The unit is' : `All ${o.counted} are`} booked. Problems gets “${u(o.over)} too many”, so that you can claim it from the supplier.`,
       button: `Receive ${o.counted} · report ${o.over} over`,
     },
     {

@@ -7,12 +7,15 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { doFamilyMoves, FamilyMovesError, undoFamilyMoves, type FamilyMove, type NewFamily } from '../services/pim/family-moves.service.js'
 import { ProductRelationshipError } from '../services/pim/product-relationship.service.js'
 import { WorkspaceScopeError } from '../services/pim/workspace-destination.js'
+import { FEATURES } from '@nexus/shared/permissions'
 import { assertRequestPermission } from '../lib/auth/request-permission.js'
+import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { seesMoney } from '../lib/auth/sees-money.js'
 import { FACTS, unfinishedPage, type FactId } from '../services/products-tabs/facts-read.js'
 import { FactError, saveFact, undoFact, type FactUndo } from '../services/products-tabs/facts-write.js'
 import { TEXT_KINDS, type TextKind } from '../services/products-tabs/places.js'
 import { tabCounts } from '../services/products-tabs/counts.js'
+import { copyDo, CopyError, copyPlan, copyUndo, proposeWords, type CopyUndo, type CopyWrite, type WordAsk } from '../services/products-tabs/copy-markets.js'
 import { marketsOf } from '../services/products-tabs/markets.js'
 import { missingPage, sayNeverHere } from '../services/products-tabs/missing.js'
 import { findCategories, readReady, ReadyError, saveReady, undoReady, type ReadyUndo } from '../services/products-tabs/ready.js'
@@ -30,7 +33,7 @@ function answer(reply: FastifyReply, error: unknown) {
   if (error instanceof FactError) return reply.code(error.statusCode).send({ error: error.message, rows: error.rows })
   if (error instanceof TextsError) return reply.code(error.statusCode).send({ error: error.message, claims: error.claims })
   if (error instanceof FamilyMovesError) return reply.code(error.statusCode).send({ error: error.message, problems: error.problems })
-  if (error instanceof ProductRelationshipError || error instanceof WorkspaceScopeError || error instanceof ReadyError) return reply.code(error.statusCode).send({ error: error.message })
+  if (error instanceof ProductRelationshipError || error instanceof WorkspaceScopeError || error instanceof ReadyError || error instanceof CopyError) return reply.code(error.statusCode).send({ error: error.message })
   throw error
 }
 
@@ -46,6 +49,8 @@ const makesOf = (value: unknown): NewFamily[] => (Array.isArray(value) ? value :
 const kindsOf = (value: unknown): TextKind[] => TEXT_KINDS.filter((k) => Array.isArray(value) && value.includes(k))
 /** The texts of a page, by kind. */
 const textsOf = (value: unknown): Partial<Record<TextKind, string>> => Object.fromEntries(Object.entries((value ?? {}) as Record<string, unknown>).filter((e): e is [TextKind, string] => TEXT_KINDS.includes(e[0] as TextKind) && typeof e[1] === 'string').map(([k, v]) => [k, v.slice(0, 20_000)]))
+/** A store or a market in an address: letters only, else nothing. */
+const scopeWord = (value: unknown) => { const w = text(value).toUpperCase(); return /^[A-Z]{2,12}$/.test(w) ? w : null }
 const person = (request: FastifyRequest) => ({ ...actor(request), ip: request.ip })
 
 export default async function productsTabsRoutes(fastify: FastifyInstance) {
@@ -67,7 +72,7 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
   })
 
   // ── The numbers on the tabs ────────────────────────────────────────────────────────────────────
-  fastify.get('/products-tabs/counts', async () => tabCounts())
+  fastify.get<{ Querystring: { channel?: string; market?: string } }>('/products-tabs/counts', async (request) => tabCounts({ channel: scopeWord(request.query.channel), market: scopeWord(request.query.market), live: permissionCheckerFor(request)(FEATURES.listingsView) }))
 
   // ── Not finished ───────────────────────────────────────────────────────────────────────────────
   fastify.get('/products-tabs/unfinished', async (request) => {
@@ -121,8 +126,8 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
   fastify.post('/products-tabs/texts/fact/undo', async (request, reply) => { try { await setFeatures(text(body(request).productId), body(request).features ?? null, person(request)); return { ok: true } } catch (error) { return answer(reply, error) } })
 
   // ── Listings › Not listed yet ──────────────────────────────────────────────────────────────────
-  fastify.get<{ Querystring: { place?: string } }>('/products-tabs/missing', async (request) => {
-    const page = await missingPage(text(request.query.place).toUpperCase() || null)
+  fastify.get<{ Querystring: { place?: string; channel?: string } }>('/products-tabs/missing', async (request) => {
+    const page = await missingPage(text(request.query.place).toUpperCase() || null, scopeWord(request.query.channel))
     return seesMoney(request) ? page : { ...page, rows: page.rows.map((r) => ({ ...r, keepCents: null })), hidden: true }
   })
   fastify.post('/products-tabs/missing/never', async (request) => {
@@ -148,4 +153,10 @@ export default async function productsTabsRoutes(fastify: FastifyInstance) {
 
   // ── One product in all its markets ─────────────────────────────────────────────────────────────
   fastify.get<{ Params: { id: string } }>('/products-tabs/markets/:id', async (request, reply) => { try { return await marketsOf(request.params.id) } catch (error) { return answer(reply, error) } })
+
+  // ── Copy to other markets (a window of the studio's sheet) ─────────────────────────────────────
+  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/plan', async (request, reply) => { const b = body(request); try { return await copyPlan(request.params.id, { from: text(b.from), to: texts(b.to, 30), facts: Array.isArray(b.facts) ? texts(b.facts, 300) : undefined, onlyEmpty: b.onlyEmpty !== false, productIds: texts(b.productIds) }) } catch (error) { return answer(reply, error) } })
+  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/words', async (request, reply) => { try { return { words: await proposeWords(request.params.id, (Array.isArray(body(request).items) ? body(request).items : []) as WordAsk[]) } } catch (error) { return answer(reply, error) } })
+  fastify.post<{ Params: { id: string } }>('/products-tabs/copy/:id/do', async (request, reply) => { try { return await copyDo(request.params.id, ((Array.isArray(body(request).writes) ? body(request).writes : []) as CopyWrite[]).map((w) => ({ spot: text(w?.spot), fact: text(w?.fact), productIds: texts(w?.productIds), value: typeof w?.value === 'string' ? w.value : '', was: typeof w?.was === 'string' ? w.was : '' })), person(request)) } catch (error) { return answer(reply, error) } })
+  fastify.post('/products-tabs/copy/undo', async (request, reply) => { try { await copyUndo(body(request).undo as CopyUndo, person(request)); return { ok: true } } catch (error) { return answer(reply, error) } })
 }

@@ -68,8 +68,8 @@ async function choicesOf(orders: readonly FoundOrder[], context: DeskContext, pr
     const fba = /^(FBA|AFN)$/i.test(o.fulfillmentMethod?.trim() ?? '')
     return {
       id: o.id, number: o.channelOrderId, channel: o.channel, channelName: channelLabel(o.channel), buyer: buyerName(o as never), city: shipToOf(o)?.city ?? null, image: first?.photo ?? null,
-      words: [`${o.deliveredAt ? 'delivered' : o.shippedAt ? 'sent' : 'ordered'} ${dayWords(at ?? o.purchaseDate ?? o.createdAt, timeZone)}`, first ? `${first.name}${first.size ? ` ${first.size}` : ''}` : null, mine.length > 1 ? `and ${mine.length - 1} more` : null].filter(Boolean).join(' · '),
-      held: o.replacesReturnId ? 'This is the parcel of a swap. Take the first order.' : fba ? 'Amazon ships this order. Its returns go to Amazon.' : o.status === 'CANCELLED' ? 'This order was cancelled.' : left ? null : 'All its pieces are in a return already.',
+      words: [`${o.deliveredAt ? 'delivered' : o.shippedAt ? 'sent' : 'ordered'} ${dayWords(at ?? o.purchaseDate ?? o.createdAt, timeZone)}`, first ? `${first.name}${first.size ? ` ${first.size}` : ''}` : null, mine.length > 1 ? `and ${mine.length - 1} more` : null, o.replacesReturnId ? 'the new size of a swap' : null].filter(Boolean).join(' · '),
+      held: fba ? 'Amazon ships this order. Its returns go to Amazon.' : o.status === 'CANCELLED' ? 'This order was cancelled.' : left ? null : 'All its pieces are in a return already.',
     }
   })
 }
@@ -102,7 +102,7 @@ export async function findByCode(raw: unknown, viewer: Viewer, now = new Date())
     const [products, waiting, from] = await Promise.all([
       readProducts(productIds),
       rows({ AND: [goodsWhere('requested', 'approved', 'on_the_way', 'arrived'), { isFbaReturn: false, closedAt: null, items: { some: { productId: { in: productIds } } } }] }),
-      prisma.order.findMany({ where: { deletedAt: null, replacesReturnId: null, status: { in: ['SHIPPED', 'DELIVERED', 'PARTIALLY_SHIPPED'] as never }, items: { some: { productId: { in: productIds } } }, OR: [{ purchaseDate: { gte: new Date(now.getTime() - BACK_DAYS * DAY) } }, { purchaseDate: null, createdAt: { gte: new Date(now.getTime() - BACK_DAYS * DAY) } }] }, orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], select: ORDER, take: 60 }),
+      prisma.order.findMany({ where: { deletedAt: null, status: { in: ['SHIPPED', 'DELIVERED', 'PARTIALLY_SHIPPED'] as never }, items: { some: { productId: { in: productIds } } }, OR: [{ purchaseDate: { gte: new Date(now.getTime() - BACK_DAYS * DAY) } }, { purchaseDate: null, createdAt: { gte: new Date(now.getTime() - BACK_DAYS * DAY) } }] }, orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], select: ORDER, take: 60 }),
     ])
     const p = products.get(productIds[0])
     const choices = (await choicesOf(from, context, productIds)).filter((o) => !o.held).slice(0, MANY)
@@ -122,7 +122,7 @@ export async function ordersFor(returnId: string, search: string, now = new Date
   const like = { contains: likeEscaped(text), mode: 'insensitive' as const }
   const from = new Date(now.getTime() - BACK_DAYS * DAY)
   const orders = await prisma.order.findMany({
-    where: { deletedAt: null, replacesReturnId: null, AND: [{ OR: [{ purchaseDate: { gte: from } }, { purchaseDate: null, createdAt: { gte: from } }] }, text ? { OR: [{ channelOrderId: like }, { customerName: like }, { shipments: { some: { trackingNumber: like } } }] } : { items: { some: { productId: { in: productIds } } }, status: { in: ['SHIPPED', 'DELIVERED', 'PARTIALLY_SHIPPED'] as never } }] },
+    where: { deletedAt: null, AND: [{ OR: [{ purchaseDate: { gte: from } }, { purchaseDate: null, createdAt: { gte: from } }] }, text ? { OR: [{ channelOrderId: like }, { customerName: like }, { shipments: { some: { trackingNumber: like } } }] } : { items: { some: { productId: { in: productIds } } }, status: { in: ['SHIPPED', 'DELIVERED', 'PARTIALLY_SHIPPED'] as never } }] },
     orderBy: [{ purchaseDate: 'desc' }, { id: 'desc' }], select: ORDER, take: 60,
   })
   // A product that is in none of these orders is no reason to hide them: the wrong thing may have come back.
@@ -134,8 +134,7 @@ export async function returnFromOrder(body: { orderId?: string; items?: Array<{ 
   if (!body.orderId) return no('BAD_INPUT', 'Choose the order first.', 400)
   const lines = (Array.isArray(body.items) ? body.items : []).filter((i) => i && typeof i.orderItemId === 'string')
   if (!lines.length) return no('BAD_INPUT', 'Tick what comes back.', 400)
-  const order = await prisma.order.findFirst({ where: { id: body.orderId }, select: { channel: true, replacesReturnId: true } })
-  if (order?.replacesReturnId) return no('SWAP_PARCEL', 'This is the parcel of a swap. Make the return from the first order.')
+  const order = await prisma.order.findFirst({ where: { id: body.orderId }, select: { channel: true } })
   const answer = await createReturn({ orderId: body.orderId, channel: order?.channel ?? '', ...(body.requestedAt ? { requestedAt: body.requestedAt } : {}), items: lines.map((l) => ({ orderItemId: l.orderItemId, sku: '', quantity: l.quantity })) }, key, who, log)
   const made = answer.body as { id?: string; error?: string; code?: string; isFbaReturn?: boolean; receivedAt?: Date | null }
   if (!answer.ok || !made.id) return no(made.code ?? 'NOT_MADE', made.error ?? 'The return could not be made.', answer.status)
@@ -189,8 +188,9 @@ export async function matchOrder(id: string, orderId: unknown, who: ReturnWho): 
   const waiting = productIds.length ? await prisma.return.findFirst({ where: { AND: [{ orderId: order.id, id: { not: id }, closedAt: null, isFbaReturn: false }, goodsWhere('requested', 'approved', 'on_the_way'), { items: { some: { productId: { in: productIds } } } }] }, select: { id: true, status: true, authorizedAt: true, rmaNumber: true } }) : null
   if (waiting) {
     await prisma.$transaction(async (tx) => {
+      // REJECTED: its pieces came back once, on the other return, and no number counts them two times.
       await tx.return.update({ where: { id: waiting.id }, data: { status: statusAfterGoods(waiting.status, 'RECEIVED'), receivedAt: ret.receivedAt ?? new Date(), authorizedAt: waiting.authorizedAt ?? new Date(), arrivalFrom: 'US', version: { increment: 1 } } })
-      await tx.return.update({ where: { id }, data: { closedAt: new Date(), closedBy: who.userId, closedWhy: `It is the parcel of ${waiting.rmaNumber}.`, version: { increment: 1 } } })
+      await tx.return.update({ where: { id }, data: { status: 'REJECTED', closedAt: new Date(), closedBy: who.userId, closedWhy: `It is the parcel of ${waiting.rmaNumber}.`, version: { increment: 1 } } })
       await tx.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: waiting.id, action: 'receive', after: { fromParcel: id } } })
       await tx.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: id, action: 'close', after: { why: 'It is the parcel of another return', returnId: waiting.id } } })
     })

@@ -18,6 +18,7 @@ import { PAGES as P, FEATURES as F } from '@nexus/shared/permissions'
 import { WorkspaceError } from '../../lib/workspace-context.js'
 import { sendEmail } from '../email/transport.js'
 import type { createWorkspaceService } from '../workspace.service.js'
+import { EXTRA_ROLE, roleNamesOf } from './role-summary.js'
 
 /** What can be asked for: the right a page asks (web: lib/auth/nav-permissions.ts) → what its Yes gives. */
 export const ASKABLE: Record<string, readonly string[]> = {
@@ -35,7 +36,6 @@ const DAY = 86_400_000
 const WEEK = 7 * DAY
 /** Questions one person may send in one day: an owner's bell is not a place to knock all day. */
 export const ASK_PER_DAY = 5
-const EXTRA = 'extra_'
 
 type Service = ReturnType<typeof createWorkspaceService>
 interface Meta { membershipId: string; right: string; page: string | null }
@@ -61,7 +61,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
     const asks = isAskable(right)
     const [who, asked] = await Promise.all([owners(workspaceId), asks ? open(access.id, right) : null])
     return {
-      business: access.workspace.name, roleNames: access.roles.map(({ role }) => role.name), permissions: access.isOwner ? ['*'] : [...access.permissions], askable: asks,
+      business: access.workspace.name, roleNames: roleNamesOf(access.roles), permissions: access.isOwner ? ['*'] : [...access.permissions], askable: asks,
       has: access.isOwner || (typeof right === 'string' && access.permissions.has(right)), who: who.map((owner) => owner.user.displayName), asked: !!asked,
     }
   }
@@ -100,7 +100,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
   async function readRequest(userId: string, workspaceId: string, id: string) {
     const { business, note, meta, person, gives, has } = await find(userId, workspaceId, id)
     return {
-      business, right: meta.right, page: meta.page, gives, askedAt: note.createdAt, person: person ? { name: person.user.displayName, email: person.user.email, roleNames: person.roles.map(({ role }) => role.name) } : null,
+      business, right: meta.right, page: meta.page, gives, askedAt: note.createdAt, person: person ? { name: person.user.displayName, email: person.user.email, roleNames: roleNamesOf(person.roles) } : null,
       state: !person ? 'GONE' as const : has ? 'GIVEN' as const : note.readAt ? 'ANSWERED' as const : 'OPEN' as const,
     }
   }
@@ -115,7 +115,7 @@ export function createRightRequests(db: PrismaClient, service: Service) {
         await tx.$queryRaw`SELECT id FROM "Workspace" WHERE id = ${workspaceId} FOR UPDATE`
         const actor = await tx.workspaceMembership.findFirst({ where: { workspaceId, userId, status: 'active', user: { status: 'active' }, workspace: { status: 'active' }, roles: { some: { role: { key: 'OWNER' } } } } })
         if (!actor) throw new WorkspaceError('workspace_owner_required', 'Owner access has changed. Refresh this profile.')
-        const key = `${EXTRA}${person.id}`
+        const key = `${EXTRA_ROLE}${person.id}`
         const extra = await tx.role.findFirst({ where: { workspaceId, key }, select: { id: true, permissions: true } })
         const permissions = [...new Set([...(extra?.permissions ?? []), ...gives])]
         const role = extra ? await tx.role.update({ where: { id: extra.id }, data: { permissions, version: { increment: 1 } }, select: { id: true } })

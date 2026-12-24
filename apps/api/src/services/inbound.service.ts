@@ -319,6 +319,9 @@ export async function receiveItems(args: ReceiveArgs) {
   const sign = shipment.type === 'FBA' ? -1 : 1
   const conflicts: ReceiveConflictError['conflicts'] = []
   const costEstimated: string[] = []
+  // A lower total than the screen saw (an undo): only then may a status go back. Read from the request, not from what
+  // moved, so an undo that is sent again after a lost answer still puts the status right.
+  let correction = false
 
   for (const upd of items) {
     const orig = shipment.items.find((it) => it.id === upd.itemId)
@@ -328,6 +331,7 @@ export async function receiveItems(args: ReceiveArgs) {
     if (!Number.isFinite(target) || target < 0) continue
     // An unreadable seen total is a mismatch (NaN equals nothing): refused, never booked blind.
     const expected = upd.expectedReceived == null ? null : Number(upd.expectedReceived)
+    if (target < (expected ?? orig.quantityReceived)) correction = true
 
     // MCP full control 08 S10 — the line is locked while its received count is read and the stock moved, in one
     // transaction. Before, two identical receives of "5 received" (a double-click, a retried request) both read 0,
@@ -499,10 +503,10 @@ export async function receiveItems(args: ReceiveArgs) {
   })
 
   // PO propagation (H.0a)
-  await syncPoState(shipmentId)
+  await syncPoState(shipmentId, { correction })
 
   // Auto-transition (RECEIVING → PARTIALLY_RECEIVED → RECEIVED → RECONCILED)
-  await maybeAutoTransition(shipmentId)
+  await maybeAutoTransition(shipmentId, { correction })
   // FBA v3 FB-4 — supply.status_changed for the shipment's SKUs (debounced; never throws).
   recheckSupply(shipment.items.map((it) => it.productId), 'receive')
 
@@ -588,7 +592,9 @@ async function recordCostEstimateInTx(tx: Prisma.TransactionClient, shipmentId: 
 
 // The PO line counts are written inside each receive line's transaction (receiveItems); this only moves the PO status.
 // FB-2 — a status it moves publishes po.transitioned (as every other PO move does); nothing when nothing moved.
-export async function syncPoState(shipmentId: string) {
+// `correction` (an undone receipt): the PO goes back too. Left at RECEIVED, its missing units would no longer count as on
+// order, and Replenishment would ask to buy them again.
+export async function syncPoState(shipmentId: string, opts: { correction?: boolean } = {}) {
   const items = await prisma.inboundShipmentItem.findMany({
     where: { inboundShipmentId: shipmentId, purchaseOrderItemId: { not: null } },
     select: { purchaseOrderItemId: true },
@@ -618,7 +624,8 @@ export async function syncPoState(shipmentId: string) {
       totalReceived += it.quantityReceived ?? 0
       totalCancelled += it.quantityCancelled ?? 0
     }
-    if (totalReceived === 0) continue
+    const goesBack = !!opts.correction && (po.status === 'RECEIVED' || po.status === 'PARTIAL')
+    if (totalReceived === 0 && !goesBack) continue
     // PO.10 — auto-close tolerance. When the cumulative shortfall is
     // within the operator-configured band, treat the PO as fully
     // received. Default 0 = exact match required, matching the
@@ -630,9 +637,9 @@ export async function syncPoState(shipmentId: string) {
       Number(process.env.NEXUS_PO_AUTO_CLOSE_TOLERANCE_UNITS) || 0,
     )
     const shortfall = totalOrdered - totalReceived - totalCancelled
-    const next: 'PARTIAL' | 'RECEIVED' =
-      shortfall <= tolerance ? 'RECEIVED' : 'PARTIAL'
-    if (ORDER[next] <= ORDER[po.status]) continue
+    const next: 'SUBMITTED' | 'PARTIAL' | 'RECEIVED' =
+      totalReceived === 0 ? 'SUBMITTED' : shortfall <= tolerance ? 'RECEIVED' : 'PARTIAL'
+    if (next === po.status || (ORDER[next] <= ORDER[po.status] && !goesBack)) continue
     await prisma.purchaseOrder.update({
       where: { id: poId },
       data: { status: next, version: { increment: 1 } },
@@ -649,7 +656,7 @@ const STATUS_ORDER: Record<string, number> = {
   RECONCILED: 7, CLOSED: 8, CANCELLED: -1,
 }
 
-export async function maybeAutoTransition(shipmentId: string) {
+export async function maybeAutoTransition(shipmentId: string, opts: { correction?: boolean } = {}) {
   const ship = await prisma.inboundShipment.findUnique({
     where: { id: shipmentId },
     include: {
@@ -674,11 +681,13 @@ export async function maybeAutoTransition(shipmentId: string) {
     next = openDiscrepancies || ship.discrepancies.length === 0 ? 'RECEIVED' : 'RECONCILED'
   } else if (totalReceived > 0) {
     next = 'PARTIALLY_RECEIVED'
+  } else if (opts.correction && ['PARTIALLY_RECEIVED', 'RECEIVED', 'RECONCILED'].includes(ship.status)) {
+    next = 'ARRIVED'
   }
 
   if (!next || next === ship.status) return
-  // No-downgrade.
-  if (STATUS_ORDER[next] <= STATUS_ORDER[ship.status]) return
+  // Never back on its own: only a correction (an undone receipt) takes a status back.
+  if (STATUS_ORDER[next] <= STATUS_ORDER[ship.status] && !opts.correction) return
 
   // Inbound A4 — the move and its history row in one transaction; the status is re-checked under the write, so two
   // auto moves at once log one change, not two.

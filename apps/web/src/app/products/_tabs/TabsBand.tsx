@@ -8,8 +8,9 @@ import { useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'rea
 import { Tabs, useNarrow, type TabLinkComponent } from '@/design-system/components'
 import { DetailHeader } from '@/design-system/patterns'
 import Link from '@/lib/workspaces/Link'
+import { PrintHost } from '../_print/PrintHost'
 import { FAMILIES, LISTINGS, PRODUCTS, TEXTS, UNFINISHED } from './places'
-import { useTabCounts } from './tabCounts'
+import { useTabCounts, type CountScope } from './tabCounts'
 import s from './band.module.css'
 
 export type ProductsTab = 'all' | 'unfinished' | 'families' | 'texts'
@@ -35,18 +36,18 @@ function Strip({ label, active, tabs, onStay }: { label: string; active: string;
 }
 export function ProductsTabs({ active }: { active: ProductsTab }) {
   const n = useTabCounts()
-  return <Strip label="Products pages" active={active} tabs={[
+  return <><Strip label="Products pages" active={active} tabs={[
     { id: 'all', label: 'All products', href: PRODUCTS }, { id: 'unfinished', label: 'Not finished', href: UNFINISHED, count: n.unfinished ?? null },
     { id: 'families', label: 'Families', href: FAMILIES }, { id: 'texts', label: 'AI texts', href: TEXTS },
-  ]} />
+  ]} /><PrintHost /></>
 }
-/** `base`: the page is locked to a store (`/listings/amazon/it`): its tabs stay there. */
-export function ListingsTabs({ active, base = LISTINGS, problems, onStay }: { active: ListingsTab; base?: string; problems?: number | null; onStay?: (id: string) => boolean }) {
-  const n = useTabCounts()
-  return <Strip label="Listings pages" active={active} onStay={onStay} tabs={[
+/** `base` and `scope`: the page is locked to a store (`/listings/amazon/it`): its tabs stay there and count that store alone. */
+export function ListingsTabs({ active, base = LISTINGS, scope, problems, onStay }: { active: ListingsTab; base?: string; scope?: CountScope | null; problems?: number | null; onStay?: (id: string) => boolean }) {
+  const n = useTabCounts(scope)
+  return <><Strip label="Listings pages" active={active} onStay={onStay} tabs={[
     { id: 'products', label: 'Products', href: base }, { id: 'problems', label: 'Problems', href: `${base}?view=problems`, count: problems ?? n.problems ?? null },
     { id: 'missing', label: 'Not listed yet', href: `${base}?view=missing`, count: n.missing ?? null },
-  ]} />
+  ]} /><PrintHost /></>
 }
 
 export function TabsBand({ title, tabs, status, actions, phoneActions }: { title: string; tabs: ReactNode; status?: ReactNode; actions?: ReactNode; phoneActions?: ReactNode }) {

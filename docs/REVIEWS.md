@@ -53,8 +53,8 @@ Branch on linked sentimentCheck:
   ├── no diversion → fire Amazon Solicitations OR send eBay/Shopify email
   ├── NONE (not yet sent) → send "How was it?" email, defer +5d
   ├── NONE (5d elapsed) → fallback: fire Solicitations
-  ├── POSITIVE → fire Solicitations now
-  └── NEGATIVE → SKIPPED (already routed to support inbox)
+  └── answered, happy or not → own shop: SKIPPED, `ANSWERED_ON_PAGE` (the page showed the link to a public review)
+                               Amazon: fire Solicitations, the same for every buyer
     ↓
 Result: status=SENT | FAILED | SKIPPED
 ```
@@ -70,7 +70,7 @@ Result: status=SENT | FAILED | SKIPPED
 | SENT       | Amazon Solicitations API returned 2xx (or non-Amazon email sent). |
 | FAILED     | Send failed transiently. Will be retried up to 3 times with 4h/8h/16h backoff. |
 | SUPPRESSED | Eligibility check failed (active return, refund, outside window). |
-| SKIPPED    | Permanent no-send (already solicited, diverted negative, env dry-run). |
+| SKIPPED    | Permanent no-send (already solicited, answered on the page, env dry-run). |
 
 **Common `providerResponseCode` values:**
 
@@ -131,16 +131,16 @@ Multi-select on `/orders` → **Request reviews** in the bulk action bar. After 
 
 ---
 
-## 6. Negative-feedback diversion (review funnel)
+## 6. "How was it?" first
 
-The headline rating-lift feature. When a rule has **Use negative-feedback diversion** enabled, instead of firing the Amazon Solicitations API immediately, the pipeline:
+When a rule has this switch on, the pipeline asks how it was before it asks for a review:
 
 1. At `deliveredAt + minDays`, sends a branded bilingual "How was it?" email with two buttons:
-   - 😊 **Adoro** / **I love it** → opens `/r/[token]/positive`, records POSITIVE, then fires the normal Solicitations call.
-   - 😕 **Qualcosa non va** / **Something's wrong** → opens `/r/[token]/negative` with a feedback form, records NEGATIVE, emails the support inbox.
+   - 😊 **Adoro** / **I love it** → opens `/r/[token]/positive`, a thank-you. POSITIVE is recorded when the buyer presses the link to the public review, never by opening the page.
+   - 😕 **Qualcosa non va** / **Something's wrong** → opens `/r/[token]/negative`: what went wrong, what would help. The answer is a message in the buyer's chat, and a mail to the business's own address when it has one.
 2. If the customer doesn't click within 5 days, falls back to direct Solicitations (no diversion).
 
-Unhappy customers get routed to support **before** they leave a public 1-star review. Industry-standard rating-lift technique used by major sellers — expected +0.2 to +0.5 star average rating effect.
+Happy and unhappy buyers get the **same** link to a public review. Asking only the happy ones is review gating, which the marketplaces and consumer law forbid.
 
 The **Sentiment funnel** tile on the dashboard shows pending / positive / negative counts.
 
@@ -160,8 +160,9 @@ The **Sentiment funnel** tile on the dashboard shows pending / positive / negati
 | `NEXUS_REVIEW_DELIVERY_OVERDUE_DAYS` (optional) | How many calendar days post-ship counts as "overdue" with no `deliveredAt` (RRL.3) | Defaults to `6` (weekend-proof vs the 3-business-day estimate). |
 | `NEXUS_REVIEW_SCHEDULING_BACKLOG_ALERT` (optional) | # of delivered-but-unscheduled orders (4–30d window) that trips the scheduling-stall alert | Defaults to `15`. |
 | `NEXUS_ENABLE_DELIVERED_REPORT_FETCH=1` (optional) | Also fetch the real Amazon all-orders report for authoritative Delivered dates in the daily backfill | Off — heuristic-only (the report returns ~0 Delivered rows for FBA and is slow). |
-| `NEXUS_ALERT_EMAIL` (optional) | Where the seeded reliability alerts (review starvation + stopped crons, RRL.7) email | Falls back to `NEXUS_SUPPORT_INBOX` → `support@xavia.it`. |
-| `NEXUS_SUPPORT_INBOX=support@xavia.it` | Where negative-feedback diversion emails route | Defaults to `support@xavia.it`. |
+| `NEXUS_ALERT_EMAIL` (optional) | Where the seeded reliability alerts (review starvation + stopped crons, RRL.7) email | Falls back to `NEXUS_SUPPORT_INBOX`, then to a fixed address in `alert-evaluator.service.ts`. |
+| `NEXUS_SUPPORT_INBOX` (optional) | Where the first business gets the mail about a "what went wrong?" answer | Each business's own reply address (Settings › Company). No address: no mail, the answer stands in Messages. |
+| `NEXUS_PUBLIC_LINK_SECRET` | Signs parcel links (goods) and "send them again" after an unsubscribe. Its own long random text | Empty: no goods on the parcel page, no way back after a stop. |
 | `NEXUS_WEB_URL` (optional) | Base URL for `/r/[token]/*` landing pages | Defaults to `https://nexus-commerce-three.vercel.app`. |
 | `SHOPIFY_REVIEW_DOMAIN` (optional) | Shopify review landing | Field blank in email. |
 
@@ -177,7 +178,7 @@ The **Sentiment funnel** tile on the dashboard shows pending / positive / negati
 | All Solicitations land as SKIPPED with NOT_IMPLEMENTED | `NEXUS_ENABLE_AMAZON_SOLICITATIONS` is not set or `!= "true"` in Railway env. | Set it to `true` and redeploy. |
 | Many FAILED rows showing HTTP 403 | These are Amazon's "already solicited" duplicate-protection — should auto-classify as SKIPPED. If not, the classifier regex isn't matching. | Check the row's `errorMessage` content — should contain "already". |
 | Sentiment emails not sending | `NEXUS_ENABLE_OUTBOUND_EMAILS=true` not set, OR `RESEND_API_KEY` missing. | Set both. |
-| `/r/[token]/positive` shows "Couldn't record" | The token doesn't exist (typo, expired, or never created), or the API is down. | Check `Order` link from the dashboard; verify the token in the DB. |
+| `/r/[token]/…` shows "This link does not work any more" | The token doesn't exist (typo, expired, or never created), or the API is down. | Check `Order` link from the dashboard; verify the token in the DB. |
 | Conversion rate analytics shows 0% | No `Review` rows ingested yet — review-ingest cron may not be enabled or may have nothing to ingest. | Check that `review-ingest` cron has run; verify some Amazon orders have ASINs that match products in your catalog. |
 
 ---

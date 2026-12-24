@@ -18,6 +18,7 @@ export interface WindowFile {
   contentType?: string | null
   sizeBytes?: number | null
   uploadedBy?: string | null
+  uploadedByName?: string | null
   uploadedAt: string
 }
 
@@ -84,7 +85,7 @@ export function fileRows(s: FileShipment, now: number = Date.now(), meId?: strin
       name: nameOf(f),
       url: f.url,
       shortUrl: shortUrl(f.url),
-      added: [actorWords(f.uploadedBy, meId), shortDay(f.uploadedAt, now)].join(' · '),
+      added: [actorWords(f.uploadedBy, meId, f.uploadedByName), shortDay(f.uploadedAt, now)].join(' · '),
       fromReceive: false,
     }))
   const known = new Set(own.map((f) => f.url))

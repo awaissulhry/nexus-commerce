@@ -140,6 +140,22 @@ async function buyersOf(desks: readonly Desk[], perEuro: (currency: string, day:
   })
 }
 
+const MIX = { MONEY: 'Money back', CREDIT: 'Store credit', SWAP: 'Another size', NOTHING: 'No money' } as const
+function mixOf(desks: readonly Desk[]): WhyView['mix'] {
+  const count = { MONEY: 0, CREDIT: 0, SWAP: 0, NOTHING: 0 }
+  for (const { facts, ret } of desks) {
+    const kind = ret.refunds.find((r) => r.channelStatus === 'POSTED')?.kind
+    if (facts.money === 'swapped' || kind === 'EXCHANGE') count.SWAP++
+    else if (facts.money === 'paid') count[kind === 'STORE_CREDIT' ? 'CREDIT' : 'MONEY']++
+    else if (facts.closed) count.NOTHING++
+  }
+  return (Object.keys(MIX) as Array<keyof typeof MIX>).flatMap((id) => (count[id] ? [{ id, name: MIX[id], returns: count[id] }] : []))
+}
+function daysToMoney(desks: readonly Desk[]): number | null {
+  const days = desks.flatMap(({ facts, row }) => (row.ships === 'US' && facts.refund?.paidAt ? [Math.max(0, (facts.refund.paidAt.getTime() - new Date(row.askedAt).getTime()) / DAY)] : [])).sort((a, b) => a - b)
+  return days.length < 3 ? null : Math.round(days[Math.floor(days.length / 2)] * 10) / 10
+}
+
 type Query = Record<string, unknown>
 const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
 
@@ -189,7 +205,7 @@ export async function whyView(viewer: Viewer, q: Query, now = new Date()): Promi
     reasons: REASON_IDS.flatMap((id) => { const pieces = all.get(id) ?? 0; return pieces ? [{ id, label: REASONS[id], pieces, percent: whole(pieces, [...all.values()].reduce((a, b) => a + b, 0)) }] : [] }).sort((a, b) => b.pieces - a.pieces),
     ...(costs ? { costs: [...group((d) => d.row.channel)].map(([id, list]) => ({ id, name: channelLabel(id), returns: list.length, there: mean(list, 'there'), back: mean(list, 'back'), fees: list.some((k) => k.c.fees !== null) ? mean(list, 'fees') : null, feesNotKnown: list.filter((k) => k.c.fees === null).length, lost: mean(list, 'lost'), each: mean(list, 'total') })).sort((a, b) => b.each - a.each) } : {}),
     countries: [...countries].map(([id, returns]) => ({ id, name: countryName(id), returns, ...(costs ? { eachEur: countryCosts.get(id)?.length ? mean(countryCosts.get(id)!, 'total') : null } : {}) })).sort((a, b) => b.returns - a.returns || a.name.localeCompare(b.name)),
-    buyers: buyers.map(({ boughtEur, ...b }) => ({ ...b, ...(viewer.seesMoney ? { boughtEur } : {}) })), buyersHeld: people ? null : 'You need the right: see customers.', helped, types, tabs,
+    buyers: buyers.map(({ boughtEur, ...b }) => ({ ...b, ...(viewer.seesMoney ? { boughtEur } : {}) })), buyersHeld: people ? null : 'You need the right: see customers.', helped, mix: mixOf(desks), daysToMoney: daysToMoney(desks), types, tabs,
   }
 }
 

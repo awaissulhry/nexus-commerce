@@ -63,26 +63,29 @@ export function OutsideSheet({ who, lang, aside, wide, children }: OutsideSheetP
   const { ref, script } = useOutsideTheme()
   const name = who === 'nexus' ? 'Nexus' : who?.name
   const logo = who === 'nexus' ? null : who?.logoUrl
+  // The theme stands on a layer without a look of its own, and is set before the first thing that has one.
   return (
-    <div ref={ref} className={s.screen} lang={lang} data-who={who === 'nexus' && !wide ? 'nexus' : undefined} suppressHydrationWarning>
+    <div ref={ref} className={s.theme} suppressHydrationWarning>
       {script}
       {/* Lists and windows that open over the page get rows for a thumb on a phone. */}
       <PhoneTouchProvider value>
-      <div className={s.sheet}>
-        <header className={s.top}>
-          {name || logo ? (
-            <span className={s.shop}>
-              {logo
-                /* eslint-disable-next-line @next/next/no-img-element -- the business's own logo, from its own address */
-                ? <img src={logo} alt="" className={s.logoPicture} />
-                : <span className={s.logo} data-who={who === 'nexus' ? 'nexus' : undefined} aria-hidden>{name?.trim()[0]?.toUpperCase()}</span>}
-              {name && <b>{name}</b>}
-            </span>
-          ) : <span />}
-          {aside}
-        </header>
-        {children}
-      </div>
+        <div className={s.screen} lang={lang} data-who={who === 'nexus' && !wide ? 'nexus' : undefined}>
+          <div className={s.sheet}>
+            <header className={s.top}>
+              {name || logo ? (
+                <span className={s.shop}>
+                  {logo
+                    /* eslint-disable-next-line @next/next/no-img-element -- the business's own logo, from its own address */
+                    ? <img src={logo} alt="" className={s.logoPicture} />
+                    : <span className={s.logo} data-who={who === 'nexus' ? 'nexus' : undefined} aria-hidden>{name?.trim()[0]?.toUpperCase()}</span>}
+                  {name && <b>{name}</b>}
+                </span>
+              ) : <span />}
+              {aside}
+            </header>
+            {children}
+          </div>
+        </div>
       </PhoneTouchProvider>
     </div>
   )

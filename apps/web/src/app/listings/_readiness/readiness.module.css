@@ -25,16 +25,20 @@
 /* ── Product cell: the variation count is the link to the family's page (Products' `.varCount`) ── */
 .varCount {
   display: inline-flex;
+  /* Without room for the word it falls to a second line that is not shown: "150", never "150 varia…". */
+  flex-wrap: wrap;
+  height: 1.5em;
   min-width: 0;
   overflow: hidden;
   align-items: center;
+  align-content: flex-start;
   gap: 3px;
   color: var(--nds-text-muted);
+  line-height: 1.5;
   white-space: nowrap;
   text-decoration: none;
 }
 .varCount > svg { flex: none; }
-.varWords { overflow: hidden; text-overflow: ellipsis; }
 .varCount:hover {
   color: var(--nds-text);
   text-decoration: underline;

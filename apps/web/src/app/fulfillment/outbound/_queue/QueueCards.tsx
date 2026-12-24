@@ -100,7 +100,7 @@ function cardFields(v: RowVerbs, now: number) {
       role: 'field' as const,
       draw: (r: QueueOrder) => { const cc = shipToCountryOfRow(r); return `${r.customerName || 'No name'}${cc ? ` · ${cc}` : ''}` },
     },
-    stock: { role: 'field' as const, draw: (r: QueueOrder) => (r.snoozedUntil && !r.hold ? stockDetailOf(r) : null) },
+    stock: { role: 'field' as const, draw: (r: QueueOrder) => (r.snoozedUntil || r.hold ? stockDetailOf(r) : null) },
     value: { role: 'field' as const, draw: (r: QueueOrder) => moneyWords(r.totalPrice, r.currencyCode) },
     action: { role: 'footer' as const, draw: (r: QueueOrder) => <CardActions row={r} verbs={v} /> },
   }

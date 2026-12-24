@@ -3,13 +3,13 @@
 /**
  * ISR v2 IN-8 — I44 "Wrong item": a scanned SKU that is not on the shipment, reported as a Wrong item problem on it
  * (the discrepancy route; nothing goes into stock). "Add as a line" waits for a route that adds a line to an open
- * shipment (backend S) and is drawn Coming later, as on the board.
+ * shipment: the window says what to do instead.
  */
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, Camera } from 'lucide-react'
 import { Banner, Field, Modal, Thumbnail } from '@/design-system/components'
 import { PhotoCapture, type CapturedPhoto } from '@/design-system/components/PhotoCapture'
-import { Button, Input, Select, Tag } from '@/design-system/primitives'
+import { Button, Input, Select } from '@/design-system/primitives'
 import { findProduct, postPhoto, postProblem } from './receiveApi'
 import { countProblem, typedCount } from '@/lib/typed-count'
 import { createAttempt, type CreateAttempt } from '../_create/createModel'
@@ -17,7 +17,6 @@ import { newTapKey, toGo, type ReceiveLine } from './receiveModel'
 import { catalogueWords, wrongItemBody, wrongItemHeld } from './scanEdges'
 import s from './receive.module.css'
 
-const ADD_LINE_LATER = 'Coming later: receiving it on this shipment as a new line the server cannot add a line to an open shipment yet.'
 
 export interface WrongItemProps {
   sku: string
@@ -102,7 +101,6 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
         <>
           <Button variant="quiet" onClick={onClose}>Put aside, no report</Button>
           <span className="grow" />
-          <Button heldReason={ADD_LINE_LATER}>Add as a line</Button>
           <Button variant="primary" onClick={() => void report()} heldReason={why}><AlertTriangle size={14} aria-hidden /> Report wrong item · {n}</Button>
         </>
       )}
@@ -146,7 +144,7 @@ export function WrongItemModal({ sku, shipmentId, shipmentName, lines, openLineI
             <li>Nothing goes into stock. The {n} {n === 1 ? 'unit waits' : 'units wait'} aside until the supplier answers.</li>
           </ul>
         </div>
-        <p className={s.info}><Tag tone="neutral">Coming later</Tag> <b>Receive it on this shipment as a new line</b>: the server cannot add a line to an open shipment yet. Until then: report it here, or receive it as a manual inbound.</p>
+        <p className={s.info}><b>You want to keep it?</b> Nexus cannot add a new line to this shipment. Report it here, and make a new inbound for it.</p>
       </div>
     </Modal>
   )

@@ -6,11 +6,11 @@
  * expiresAt is within NEXUS_CERT_EXPIRY_HORIZON_DAYS (default 90 — matching the
  * compliance rule's 90-day CE warn) OR already expired.
  *
- * Observability-only for now: counts + a top-5 sample go into the cron
- * observability log (so the operator's morning dashboard shows "3 certificates
- * expiring this quarter, 1 expired"). getCertExpiryAlertStatus() exposes the
- * last run for a status surface. The compliance-status endpoint + ComplianceTab
- * badges already flag expiry per-product on demand; this is the proactive sweep.
+ * Counts + a top-5 sample go into the cron observability log; getCertExpiryAlertStatus()
+ * exposes the last run. Since 24 December 2026 it also TELLS people (`tellPapers`): one
+ * notice in the bell for each chosen person, and a mail when the business wants one, as
+ * many days before the end as the business chose (60), one time for each paper. It also
+ * removes papers that were deleted 30 days ago (`forgetDeletedPapers`).
  *
  * Default-on; opt out via NEXUS_ENABLE_CERT_EXPIRY_ALERT_CRON=0.
  */
@@ -19,6 +19,7 @@ import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { forgetDeletedPapers, tellPapers } from '../services/products-tabs/papers.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -37,7 +38,7 @@ export async function runCertExpiryAlertOnce(targetWithinDays?: number): Promise
   try {
     await recordCronRun('cert-expiry-alert', async () => {
       const certs = await prisma.productCertificate.findMany({
-        where: { expiresAt: { not: null, lte: cutoff } },
+        where: { deletedAt: null, replacedAt: null, expiresAt: { not: null, lte: cutoff } },
         orderBy: { expiresAt: 'asc' },
         select: {
           id: true, certType: true, certNumber: true, expiresAt: true,
@@ -68,7 +69,10 @@ export async function runCertExpiryAlertOnce(targetWithinDays?: number): Promise
       } else {
         logger.info('cert-expiry-alert cron: no certificates expiring within horizon', { horizonDays: horizon })
       }
-      return `horizon=${horizon}d certs=${certs.length} expired=${expired} expiring=${expiring}`
+      // The people the business chose (Papers › "Nexus tells you 60 days before"): the bell, and a mail when they want one.
+      const told = await tellPapers(now)
+      const gone = await forgetDeletedPapers(now)
+      return `horizon=${horizon}d certs=${certs.length} expired=${expired} expiring=${expiring} told=${told.papers}x${told.people} deleted=${gone}`
     })
   } catch (err) {
     logger.error('cert-expiry-alert cron: failure', {

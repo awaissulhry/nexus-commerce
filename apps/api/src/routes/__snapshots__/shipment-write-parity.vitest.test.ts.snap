@@ -1,5 +1,126 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`07 O8 — shipment writes: the routes answer exactly as before the move > bulk create lists { orderId, shipmentId } per shipment it made; an order that had one is not listed 1`] = `
+[
+  {
+    "body": {
+      "error": "orderId is required",
+    },
+    "status": 400,
+  },
+  {
+    "body": {
+      "error": "Order not found",
+    },
+    "status": 404,
+  },
+  {
+    "body": {
+      "cancelledAt": null,
+      "carrierCode": "MANUAL",
+      "carrierShipmentId": null,
+      "costCents": null,
+      "costSource": null,
+      "createdAt": "<made>",
+      "currencyCode": "EUR",
+      "deletedAt": null,
+      "deliveredAt": null,
+      "heightCm": null,
+      "heldAt": "<made>",
+      "heldReason": null,
+      "id": "<made>",
+      "items": [
+        {
+          "id": "<made>",
+          "orderItemId": "<made>",
+          "productId": null,
+          "quantity": 1,
+          "shipmentId": "<made>",
+          "sku": "TEST-SKU-single",
+          "workspaceId": "<made>",
+        },
+      ],
+      "labelAttemptAt": null,
+      "labelAttemptId": null,
+      "labelPrintedAt": "<made>",
+      "labelUrl": null,
+      "lastTrackingAt": null,
+      "lastTrackingCode": null,
+      "lengthCm": null,
+      "notes": null,
+      "orderId": "test-order-single",
+      "packedAt": null,
+      "packedBy": null,
+      "pickBatchId": null,
+      "pickedAt": null,
+      "pickedBy": null,
+      "sendcloudParcelId": null,
+      "serviceCode": null,
+      "serviceName": null,
+      "shippedAt": null,
+      "splitFromShipmentId": null,
+      "status": "DRAFT",
+      "trackingCarrier": null,
+      "trackingNumber": null,
+      "trackingPushError": null,
+      "trackingPushedAt": null,
+      "trackingUrl": null,
+      "updatedAt": "<made>",
+      "version": 1,
+      "warehouseId": "test-wh",
+      "weightGrams": null,
+      "widthCm": null,
+      "workspaceId": "<made>",
+    },
+    "status": 200,
+  },
+  {
+    "body": {
+      "error": "orderIds[] required",
+    },
+    "status": 400,
+  },
+  {
+    "body": {
+      "created": 1,
+      "errors": [
+        {
+          "orderId": "test-order-bulk1",
+          "reason": "
+Invalid \`prisma.shipment.findFirst()\` invocation:
+
+
+Transaction API error: A query cannot be executed on an expired transaction. The timeout for this transaction was 5000 ms, however 7887 ms passed since the start of the transaction. Consider increasing the interactive transaction timeout or doing less work in the transaction.",
+        },
+        {
+          "orderId": "test-order-single",
+          "reason": "shipment already exists",
+        },
+        {
+          "orderId": "test-order-none",
+          "reason": "order not found",
+        },
+      ],
+      "routing": {
+        "test-order-bulk2": {
+          "ruleName": null,
+          "source": "EXPLICIT_OVERRIDE",
+          "warehouseId": "test-wh",
+        },
+      },
+      "shipments": [
+        {
+          "orderId": "test-order-bulk2",
+          "shipmentId": "<made>",
+        },
+      ],
+    },
+    "status": 200,
+  },
+  [],
+]
+`;
+
 exports[`07 O8 — shipment writes: the routes answer exactly as before the move > create one, bulk create, and their refusals 1`] = `
 [
   {
@@ -664,8 +785,11 @@ exports[`07 O8 — shipment writes: the routes answer exactly as before the move
     "body": {
       "dryRun": true,
       "return": {
+        "arrivalFrom": null,
         "authorizedAt": null,
         "buyerComment": null,
+        "buyerCommentEn": null,
+        "buyerKeeps": false,
         "channel": "EBAY",
         "channelData": null,
         "channelDisposition": null,
@@ -675,6 +799,10 @@ exports[`07 O8 — shipment writes: the routes answer exactly as before the move
         "channelRespondBy": null,
         "channelReturnId": null,
         "channelState": null,
+        "checkedBy": null,
+        "closedAt": null,
+        "closedBy": null,
+        "closedWhy": null,
         "conditionGrade": null,
         "createdAt": "<made>",
         "currencyCode": "EUR",
@@ -684,11 +812,16 @@ exports[`07 O8 — shipment writes: the routes answer exactly as before the move
         "inTransitAt": null,
         "inspectedAt": null,
         "isFbaReturn": false,
+        "labelCostCents": null,
+        "labelPaidBy": null,
+        "lastScanAt": null,
         "manufacturerRef": null,
         "marketplace": null,
         "notes": null,
+        "offPercent": null,
         "orderId": "test-order-returned",
         "reason": null,
+        "reasonId": null,
         "receivedAt": null,
         "refundCents": null,
         "refundStatus": "PENDING",
@@ -733,13 +866,19 @@ exports[`07 O8 — shipment writes: the routes answer exactly as before the move
   },
   [
     {
-      "address": "Via Test 1",
+      "address": "Via Magazzino 1",
       "city": "Testville",
       "country": "IT",
-      "email": "buyer@example.test",
       "external_reference": "<made>",
+      "from_address_1": "Via Test",
+      "from_city": "Testville",
+      "from_country": "IT",
+      "from_email": "buyer@example.test",
+      "from_house_number": "1",
+      "from_name": "Test Buyer",
+      "from_postal_code": "00100",
       "is_return": true,
-      "name": "Test Buyer",
+      "name": "Test warehouse",
       "order_number": "TEST-RMA-1",
       "parcel_items": [
         {

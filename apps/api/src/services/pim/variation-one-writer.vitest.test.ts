@@ -309,6 +309,9 @@ const NOT_A_WRITE: Array<[string, string, string]> = [
   ['scripts/fill-variation-store.ts', 'data: { variantAttributes: entry.variantAttributes === null', '2.6d --revert restores the recorded before-state'],
   ['routes/catalog-organize.routes.ts', 'variantAttributes: product.variantAttributes ?? null, variations: store ?? null', 'builds the undo snapshot object (stored in fromVariantAttributes), not a column write (R-25)'],
   ['routes/catalog-organize.routes.ts', 'variantAttributes: (before.legacy as any) ?? null,', 'organize undo restores the exact before-state (R-25)'],
+  // The Families tab (2026-12-24) keeps and restores the same before-state as the old Organize page.
+  ['services/pim/family-moves.service.ts', 'variantAttributes: product.variantAttributes ?? null, variations: store ?? null', 'builds the undo snapshot object, not a column write'],
+  ['services/pim/family-moves.service.ts', 'variantAttributes: (before.legacy as never) ?? undefined', 'Undo restores the exact before-state'],
 ]
 const FLAT_FILE_ASSIGNMENTS = ['services/amazon/flat-file.service.ts', 'services/ebay-flat-file-create.logic.ts']
 

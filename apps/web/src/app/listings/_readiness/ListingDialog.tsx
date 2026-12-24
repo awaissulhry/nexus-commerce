@@ -36,6 +36,8 @@ import {
   detailPath, emptyWords, inBusiness, initialFocus, listingTotal, listingWords, moreWords, problemKindLabel, productTitle, publishStartKey,
   requiredByWords, salesHref, shownTab, stateLine, syncActivityHref, syncedWords, tabCount, tabLabel, windowTabs, windowTitle, type ListingTab,
 } from './listingDialogModel'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { PUBLISH_PERMISSION_REASON } from './listingsBulk'
 import { plainMessage } from './plainMessage'
 import { ChannelTab, HistoryTab, PriceTab } from './ListingDialogTabs'
 import { channelLabel, destinationLines, stateWord } from './marketChips'
@@ -77,6 +79,7 @@ export function ListingDialog({
   const [read, setRead] = useState<Read | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [publishing, setPublishing] = useState(false)
+  const noPublish = !usePermission('products.publish')
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { if (!open) setRead(null) }, [open])
 
@@ -146,7 +149,7 @@ export function ListingDialog({
       )}
       <span className="grow" />
       <Button onClick={onClose}>Close</Button>
-      {detail && startKey && <Button onClick={() => setPublishing(true)}>Publish…</Button>}
+      {detail && startKey && <Button onClick={() => setPublishing(true)} heldReason={noPublish ? PUBLISH_PERMISSION_REASON : null}>Publish…</Button>}
       {detail && <Button asChild variant="primary"><Link href={inBusiness(detail.editorHref)}>Open in studio</Link></Button>}
     </>
   )

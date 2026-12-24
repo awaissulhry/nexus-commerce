@@ -50,6 +50,7 @@
  *    OAuth-managed eBay ChannelConnection exists.)
  */
 
+import { ebayRefundOfReturn, ebayReturnRefundOn } from '../ebay-returns/actions.js'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { recordApiCall } from '../outbound-api-call-log.service.js'
@@ -334,6 +335,19 @@ async function publishEbayRefund(
   const reasonForRefund = ebayRefundReason(ret.reason)
   // The buyer can read this. Never our own notes. eBay takes 100 characters.
   const comment = (input.reasonText?.trim() || 'Refund issued via Nexus Commerce').slice(0, 100)
+
+  // A return the buyer opened on eBay has a door of its own for its money (ebay-returns/actions.ts); its switch is off at the start.
+  if (ret.channelReturnId && ebayReturnRefundOn()) {
+    try {
+      const answer = await ebayRefundOfReturn(connection.id, ret.channelReturnId, { cents: ret.refundCents, currency: refundCurrency }, comment, order.id)
+      if (answer.state === 'DONE') return { outcome: 'OK', channelMessage: `eBay refund for ${totalAmount} ${refundCurrency} issued on its return.` }
+      if (answer.state === 'REFUSED') return { outcome: 'FAILED', error: `eBay rejected refund: ${answer.words ?? ''}`.trim() }
+      return { outcome: 'UNKNOWN', error: NO_ANSWER_WORDS('eBay'), moneyPage: moneyPageOf(ret) }
+    } catch (err) {
+      if (err instanceof GatewayRefusal) return { outcome: 'FAILED', error: err.message }
+      return { outcome: 'UNKNOWN', error: NO_ANSWER_WORDS('eBay'), moneyPage: moneyPageOf(ret) }
+    }
+  }
 
   // An order-level refund of exactly ret.refundCents (07 O12: before, the amount was computed and never sent, and
   // eBay takes either orderLevelRefundAmount or refundItems[]). Per-line refunds need refundItems[] with eBay

@@ -194,6 +194,17 @@ describe('the Receipts table and Undo', () => {
     expect(rows[rows.length - 1].id).toBe('r1')
   })
 
+  it('names the person of a receipt: the name the server sends, never the stored id', () => {
+    const s = po0412()
+    const id = 'smoke_f7254710-f152-4c11-833b-b62d440655bc'
+    s.items = [{ ...s.items[3], receipts: [{ ...rc('r7', 'l4', 6, 'PASS', '2026-12-14T09:41:00.000Z'), receivedBy: id, receivedByName: 'Luca Bianchi' }] }]
+    expect(receiptRows(s, NOW)[0].who).toBe('Luca Bianchi')
+    expect(undoOf(s, NOW)?.words).toContain('Luca Bianchi')
+    expect(liveReceiptWords({ ...s, items: [{ ...s.items[0], receipts: [] }] }, s)).toMatch(/^Luca Bianchi received 6 /)
+    s.items[0].receipts![0].receivedByName = null
+    expect(receiptRows(s, NOW)[0].who).toBe('A Nexus user')
+  })
+
   it('undoes the newest receipt as a lower total from the total the screen saw', () => {
     const u = undoOf(po0412(), NOW)
     expect(u?.held).toBeNull()
@@ -202,13 +213,29 @@ describe('the Receipts table and Undo', () => {
     expect(undoBody(u!).items[0]).toMatchObject({ itemId: 'l4', quantityReceived: 0, expectedReceived: 6, qcStatus: 'PASS', idempotencyKey: 'undo:r7' })
   })
 
-  it('holds the undo of a split receipt, a correction, a closed shipment', () => {
+  it('undoes a save that was split into good, held and failed in one press: good first, then the rest, as running totals', () => {
     const s = po0412()
-    s.items[3].receipts = []
-    s.items[5].receipts = []
-    s.items[4].receipts = []
-    // The newest is now the 09:03 split (held 2 + failed 1 on BLK-L).
-    expect(undoOf(s, NOW)?.held).toMatch(/^Coming later: a receipt that was split/)
+    s.items = [{ ...s.items[3], quantityExpected: 12, quantityReceived: 8, quantityHeld: 2, quantityFailed: 1, quantityScrapped: 0, receipts: [
+      { ...rc('p0', 'l4', 1, 'PASS', '2026-12-14T09:00:00.000Z'), idempotencyKey: 'rcv-0:pass' },
+      { ...rc('p1', 'l4', 4, 'PASS', '2026-12-14T09:44:00.000Z'), idempotencyKey: 'rcv-1:pass' },
+      { ...rc('p2', 'l4', 2, 'HOLD', '2026-12-14T09:44:00.050Z'), idempotencyKey: 'rcv-1:hold' },
+      { ...rc('p3', 'l4', 1, 'FAIL', '2026-12-14T09:44:00.090Z'), idempotencyKey: 'rcv-1:fail' },
+    ] }]
+    const u = undoOf(s, NOW)!
+    expect(u.held).toBeNull()
+    expect(u.after).toBe(1)
+    expect(u.words).toMatch(/ \+4 good · 2 held · 1 failed$/)
+    expect(undoBody(u).items).toMatchObject([
+      { expectedReceived: 8, quantityReceived: 4, qcStatus: 'PASS', idempotencyKey: 'undo:p1' },
+      { expectedReceived: 4, quantityReceived: 2, qcStatus: 'HOLD', idempotencyKey: 'undo:p2' },
+      { expectedReceived: 2, quantityReceived: 1, qcStatus: 'FAIL', idempotencyKey: 'undo:p3' },
+    ])
+    // One held unit was decided meanwhile: nothing is undone, and it says why.
+    s.items[0].quantityHeld = 1
+    expect(undoOf(s, NOW)?.held).toBe('Only 1 of these units are still held: decide them in Quality check.')
+  })
+
+  it('holds the undo of a correction and of a closed shipment', () => {
     const c = po0412()
     c.items[3].receipts = [rc('rx', 'l4', -6, 'PASS', '2026-12-14T09:44:00.000Z')]
     expect(undoOf(c, NOW)?.held).toBe('The last receipt is already a correction.')

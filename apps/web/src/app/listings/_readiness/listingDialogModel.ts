@@ -28,6 +28,7 @@ import { SELLING_STATE_WORD } from '@/design-system/grid/renderers/sellingStatus
 import type { Tone } from '@/design-system/primitives/tone'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
 import { liveMark, liveTotals, problemParts, stateParts as liveStateParts } from './liveMarks'
+import { amountError, typedAmount } from '@/lib/typed-money'
 import { channelLabel, stateWord, worstChip } from './marketChips'
 import { relativeTime } from './relativeTime'
 import type { ReadinessDataRow } from './readinessRows'
@@ -403,10 +404,11 @@ export function priceWords(live: Pick<ReadinessLive, 'price' | 'salePrice' | 'cu
 
 /** "Pin price…": what the person typed, as a price, or the sentence that says why not. */
 export function parsePinPrice(text: string): { ok: true; value: number } | { ok: false; reason: string } {
-  const cleaned = text.trim().replace(/\s/g, '').replace(',', '.')
-  if (!cleaned) return { ok: false, reason: 'Type a price.' }
-  if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return { ok: false, reason: 'Type a price like 49.90 (two decimals at most).' }
-  const value = Number(cleaned)
+  const otherwise = 'Type a price like 49.90 (two decimals at most).'
+  const value = typedAmount(text.replace(/\s/g, ''))
+  if (value === null) return { ok: false, reason: 'Type a price.' }
+  if (value === undefined) return { ok: false, reason: amountError(text, otherwise) ?? otherwise }
+  if (Math.abs(value * 100 - Math.round(value * 100)) > 1e-6) return { ok: false, reason: otherwise }
   // The price door refuses 0 too.
   if (!(value > 0)) return { ok: false, reason: 'The price must be above 0.' }
   return { ok: true, value }

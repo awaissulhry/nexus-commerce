@@ -3,8 +3,9 @@
 /**
  * Read live (Owner, 2026-09-26: "the ability to read whatever is currently live on the channel").
  *
- * Reads ONE destination (channel × market × account × listing alias) from the channel now — read only, nothing is stored and
- * nothing is sent — and shows it beside what this sheet holds. The route and the shape are the publish review's own
+ * Reads ONE destination (channel × market × account × listing alias) from the channel now — nothing is sent — and shows it beside
+ * what this sheet holds. Since 2026-12-24 each different text and fact has a tick: "Take 3 over" writes the live values into the
+ * sheet like typed ones (the same checks, the same question before a shared text changes, one step of Undo). The route and the shape are the publish review's own
  * (`GET /api/products/:id/live-read`, `@nexus/shared/live-read`), so the sheet and the review can never disagree.
  */
 import { when } from '@/design-system/grid/renderers/format'
@@ -14,7 +15,7 @@ import { Banner, Drawer } from '@/design-system/components'
 import { DataGrid, type Column } from '@/design-system/grid/datagrid'
 import { Button, Pill, Spinner } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { comparisonSummary, contentRows, errorGroups, readableReason, variationRows, type AxisLink, type LiveContentRow, type LiveVariantRow, type NexusVariant } from './liveReadModel'
+import { comparisonSummary, contentRows, errorGroups, readableReason, takeCells, variationRows, type AxisLink, type LiveContentRow, type LiveVariantRow, type NexusVariant, type TakeCell } from './liveReadModel'
 import styles from './live-read.module.css'
 
 export interface LiveReadTarget { productId: string; channel: string; channelLabel: string; marketplace: string; accountId: string; aliasKey: string }
@@ -33,7 +34,7 @@ export function liveReadUrl(target: LiveReadTarget): string {
   return `${getBackendUrl()}/api/products/${encodeURIComponent(target.productId)}/live-read?${params}`
 }
 
-export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent, labels }: {
+export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, nexusContent, labels, takeOver, held = null, onUndo }: {
   open: boolean
   onClose: () => void
   target: LiveReadTarget
@@ -42,10 +43,15 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
   nexusContent: Record<string, unknown>
   /** The sheet's column names by key, for the fields both sides hold. */
   labels?: Readonly<Record<string, string>>
+  /** Writes cells into the sheet; answers the columns it could not write. Absent: this sheet cannot take over. */
+  takeOver?: (cells: readonly TakeCell[]) => string[]
+  held?: string | null
+  onUndo?: () => void
 }) {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set()), [took, setTook] = useState<{ words: string; refused: string[] } | null>(null)
   const read = useCallback(async () => {
-    setLoad({ status: 'loading' })
+    setLoad({ status: 'loading' }); setPicked(new Set()); setTook(null)
     try {
       const response = await fetch(liveReadUrl(target), { credentials: 'include', cache: 'no-store', signal: AbortSignal.timeout(60_000) })
       const body = await response.json().catch(() => null)
@@ -61,6 +67,14 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
   const variants = useMemo(() => ready ? variationRows(ready, links, nexusVariants) : [], [ready, links, nexusVariants])
   const content = useMemo(() => ready ? contentRows(ready, nexusContent, labels) : [], [ready, nexusContent, labels])
   const axes = ready?.variations?.axes ?? []
+  /** What each different field would write; a field that writes nothing has no tick. */
+  const takes = useMemo(() => new Map(ready && takeOver ? content.flatMap(row => { const cells = row.state === 'differs' ? takeCells(ready, row.field, nexusContent) : []; return cells.length ? [[row.field, cells] as const] : [] }) : []), [ready, takeOver, content, nexusContent])
+  const chosen = [...takes].filter(([field]) => picked.has(field)), count = chosen.length
+  const take = () => {
+    if (!takeOver) return
+    const refused = takeOver(chosen.flatMap(([, cells]) => cells)), names = [...new Set(refused.map(colId => labels?.[colId] ?? colId))]
+    setTook({ words: `${count} ${count === 1 ? 'value' : 'values'} went into the sheet. Nothing was sent.`, refused: names }); setPicked(new Set())
+  }
 
   const variantColumns: Array<Column<LiveVariantRow>> = [
     { key: 'sku', label: 'SKU', render: row => row.sku },
@@ -86,8 +100,11 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
   return (
     <Drawer open={open} onClose={onClose} side="right" width={760} resizable
       title={`Live on ${target.channelLabel}`}
-      subtitle={ready ? `Read ${when(ready.readAt)} · read only, nothing was changed` : 'Read only, nothing is changed'}
-      footer={<Button variant="secondary" size="sm" onClick={() => void read()} disabled={load.status === 'loading'}>Read again</Button>}>
+      subtitle={ready ? `Read ${when(ready.readAt)} · nothing was sent` : 'Nothing is sent'}
+      footer={<>
+        <Button variant="secondary" size="sm" onClick={() => void read()} disabled={load.status === 'loading'}>Read again</Button>
+        {takes.size > 0 && <Button variant="primary" size="sm" heldReason={held ?? (count ? null : 'Tick what is right on the channel.')} onClick={take}>{count ? `Take ${count} over` : 'Take over'}</Button>}
+      </>}>
       <div className={styles.body}>
         {load.status === 'loading' && <div className={styles.loading}><Spinner /> Reading the listing from the channel…</div>}
         {load.status === 'error' && <Banner tone="danger" title="The channel could not be read">{readableReason(load.message)} Nothing was changed.</Banner>}
@@ -95,14 +112,18 @@ export function LiveReadDrawer({ open, onClose, target, links, nexusVariants, ne
           {ready.errors.length > 0 && <Banner tone="warning" title={`${ready.errors.length} ${ready.errors.length === 1 ? 'part' : 'parts'} could not be read`}>
             <ul className={styles.errors}>{errorGroups(ready.errors).map((g, i) => <li key={i}>{g.label}: {g.reason}{g.names.length > 0 && <span className={styles.names}>{g.names.join(', ')}</span>}</li>)}</ul>
           </Banner>}
-          <p className={styles.meta}>{comparisonSummary(variants, content)}</p>
+          {took && <Banner tone={took.refused.length ? 'warning' : 'success'} title={took.words} action={onUndo && <Button size="sm" onClick={() => { onUndo(); setTook(null) }}>Undo</Button>}>
+            {took.refused.length ? `Locked in the sheet, so not taken: ${took.refused.join(', ')}.` : 'Look at them in the sheet. “Publish” sends them when you say so.'}
+          </Banner>}
+          <p className={styles.meta}>{comparisonSummary(variants, content)}{takes.size > 0 && ' Tick what is right on the channel, and it goes into Nexus.'}</p>
           {ready.variations && <section className={styles.section} aria-labelledby="live-read-variations">
             <h3 id="live-read-variations" className={styles.heading}>Variations</h3>
             <DataGrid ariaLabel="Live variations" columns={variantColumns} rows={variants} rowKey={row => row.sku} />
           </section>}
           {content.length > 0 && <section className={styles.section} aria-labelledby="live-read-content">
             <h3 id="live-read-content" className={styles.heading}>Content</h3>
-            <DataGrid ariaLabel="Live content" columns={contentColumns} rows={content} rowKey={row => row.field} />
+            <DataGrid ariaLabel="Live content" columns={contentColumns} rows={content} rowKey={row => row.field}
+              {...(takes.size ? { selectable: true, selected: picked as Set<string>, onSelectedChange: setPicked, rowSelectable: (row: LiveContentRow) => takes.has(row.field) } : {})} />
           </section>}
         </>}
       </div>

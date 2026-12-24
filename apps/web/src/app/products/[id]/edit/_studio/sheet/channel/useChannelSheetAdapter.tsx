@@ -87,6 +87,7 @@ import { SheetTransfer } from '../../transfer/SheetTransfer';
 import { readinessMeta } from '@/design-system/grid/renderers/readiness';
 import { getBackendUrl } from '@/lib/backend-url';
 import { useLiveRead } from '../../live-read/useLiveRead';
+import type { TakeCell } from '../../live-read/liveReadModel';
 import { channelSurfaceKey } from './persistence';
 import { exportGridCsv, GridExportRefused } from '@/design-system/grid/export/exportGrid';
 import { useLanguageChips } from '../useLanguageChips';
@@ -246,7 +247,10 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     /* The grid's skeleton rows only before the first read, as on the master sheet. */
     const firstLoad = loading && !reloading;
     // Read live (Owner, 2026-09-26) — one ⋯ item and its drawer; everything else lives in _studio/live-read.
-    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows, columns: data?.columns });
+    // "Take over" writes like typing does: the grid's own cell edit, one save and one step of Undo (built below, read when pressed).
+    const takeOverRef = useRef<(rowId: string, cells: readonly TakeCell[]) => string[]>(() => []), undoLastRef = useRef<() => void>(() => { }), { has: mayEdit } = useAuth();
+    const liveRead = useLiveRead({ productId, channel, channelLabel: placeName, marketplace, accountId, aliasKey: selectedAlias, rows, columns: data?.columns,
+        takeOver: (rowId, cells) => takeOverRef.current(rowId, cells), held: mayEdit('products.edit') ? null : 'You do not have the right to change products. Ask an owner.', onUndo: () => undoLastRef.current() });
     const channelRefusal = (key: string, row: ChannelSheetRow): string | null => {
         if (key === IDENTITY_SKU_COLUMN)
             return identitySkuEditability({ kind: 'channel', channel, marketplace }, row).reason;
@@ -429,6 +433,14 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     }, [getGridApi, writer, tracker]);
     /* ⌘Z undoes a whole operation (a fill, a paste) in one step and one save, and still works after the sheet re-reads. */
     const undo = useSheetUndo(writer, getGridApi, { tracker, resetCell: resetCellBack });
+    takeOverRef.current = (rowId, cells) => {
+        const node = getGridApi()?.getRowNode(rowId), row = rowsRef.current.find(r => r.rowId === rowId);
+        if (!node || !row) return cells.map(cell => cell.colId);
+        const open = cells.filter(cell => refusalReason.current(cell.colId, row) === null);
+        undo.operation(() => { for (const cell of open) node.setDataValue(cell.colId, cell.value, 'takeOver'); });
+        return cells.filter(cell => !open.includes(cell)).map(cell => cell.colId);
+    };
+    undoLastRef.current = () => { undo.onKeyDown(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })); };
     recordEditRef.current = undo.edit;
     /* S11 — the first column's SKU is THIS listing's own (`../identitySkuColumn.tsx`, rules in `../identitySkuEdit.ts`). */
     /* Add rows (R2, R3) — empty rows in page memory; the SKU typed into one creates a draft variation, or a new listing

@@ -3805,6 +3805,9 @@ CREATE TABLE "BrandSettings" (
     "poApprovalApproverEmail" TEXT,
     "cashOnHandCents" INTEGER,
     "userManualUrls" JSONB,
+    "paperWarnDays" INTEGER NOT NULL DEFAULT 60,
+    "paperWarnUserIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "paperWarnMail" BOOLEAN NOT NULL DEFAULT true,
     "fbaDaysToAmazon" INTEGER NOT NULL DEFAULT 9,
     "fbaSafetyDays" INTEGER NOT NULL DEFAULT 7,
     "fbaTargetCoverDays" INTEGER NOT NULL DEFAULT 35,
@@ -8292,6 +8295,19 @@ CREATE TABLE "ProductCertificate" (
     "expiresAt" TIMESTAMP(3),
     "fileUrl" TEXT,
     "notes" TEXT,
+    "level" TEXT,
+    "colours" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "sizes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "paperKey" TEXT,
+    "fileKey" TEXT,
+    "fileName" TEXT,
+    "fileBytes" INTEGER,
+    "filePages" INTEGER,
+    "replacedAt" TIMESTAMP(3),
+    "deletedAt" TIMESTAMP(3),
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "toldAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -17544,6 +17560,9 @@ CREATE INDEX "ProductCertificate_expiresAt_idx" ON "ProductCertificate"("expires
 
 -- CreateIndex
 CREATE INDEX "ProductCertificate_workspaceId_idx" ON "ProductCertificate"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ProductCertificate_paperKey_idx" ON "ProductCertificate"("paperKey");
 
 -- CreateIndex
 CREATE INDEX "ChannelPublishAttempt_channel_marketplace_attemptedAt_idx" ON "ChannelPublishAttempt"("channel", "marketplace", "attemptedAt");

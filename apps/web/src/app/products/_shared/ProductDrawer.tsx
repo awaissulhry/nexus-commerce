@@ -1537,7 +1537,7 @@ function ListingsTab({
     <div className="p-5 space-y-4">
       <div className="flex justify-end">
         <a
-          href={`/products/${productId}/recover`}
+          href={`/products/${productId}/edit/studio?tab=activity`}
           className="inline-flex items-center gap-1 h-7 px-2.5 text-base font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-md hover:bg-amber-100 transition-colors"
         >
           {t('products.drawer.listings.recover')}

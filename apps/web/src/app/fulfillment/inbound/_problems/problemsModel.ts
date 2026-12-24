@@ -129,6 +129,7 @@ export interface ProblemItem {
   status: string
   reportedAt: string
   reportedBy?: string | null
+  reportedByName?: string | null
   acknowledgedAt?: string | null
   resolvedAt?: string | null
   resolutionNotes?: string | null
@@ -266,7 +267,7 @@ export function problemRow(p: ProblemItem, rates: Rates, now: number = Date.now(
     euroCents: euroCentsOf(p, rates),
     pill: statusPill(p.status),
     since: p.status === 'REPORTED' ? `${age} d open` : sinceAt ? `since ${dayWords(sinceAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')}` : '',
-    reported: `${whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')} · ${actorWords(p.reportedBy, meId)}`,
+    reported: `${whenWords(p.reportedAt, { ...WHEN, now }).replace(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) /, '')} · ${actorWords(p.reportedBy, meId, p.reportedByName)}`,
     note: p.resolutionNotes?.trim() || null,
   }
 }

@@ -64,7 +64,6 @@ import {
   AG_AUTO_COL,
   GRID_DENSITIES,
   GridDensityProvider,
-  GridDensityToggle,
   GridSearchSlot,
   GridSheet,
   GridSheetFooter,
@@ -93,12 +92,13 @@ import { DEFAULT_DENSITY, SHEET_ROW, type DensityMode } from '@/app/products/nex
 import { useColumnFit } from '@/app/products/next/_shell/fitColumn'
 import { SheetPage } from '@/app/products/next/_shell/SheetPage'
 import { LoadingRow, LoadingSheet } from '@/app/products/next/_shell/LoadingRow'
-import { FilterChipRow, NumberChips, type NumberChip } from '@/app/products/next/_shell/SheetControls'
+import { DensityControl, FilterChipRow, NumberChips, type NumberChip } from '@/app/products/next/_shell/SheetControls'
 import sheetStyles from '@/app/products/next/_shell/sheetPage.module.css'
 import { LISTING_CARD_HEIGHT, LISTING_FAMILY_CARD_HEIGHT, ListingFullWidthRow } from './ListingCard'
 import { ListingDialog } from './ListingDialog'
 import { destinationForRow, navIds, openDestination, tabForChip, type ListingTab, type ViewRow } from './listingDialogModel'
-import { EMPTY_SELECTION, bulkSelection, destinationsInScope, isSelectableRow, menuDestination, publishKeys, rowMenuItems } from './listingsBulk'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { EMPTY_SELECTION, PUBLISH_PERMISSION_REASON, TRANSLATE_PERMISSION_REASON, bulkSelection, destinationsInScope, isSelectableRow, menuDestination, publishKeys, rowMenuItems } from './listingsBulk'
 import { useListingsBulk } from './useListingsBulk'
 import styles from './readiness.module.css'
 import { readinessColumns, readinessTreeColumn, type ReadinessGridContext } from './readinessColumns'
@@ -987,7 +987,8 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // ── Translate ─────────────────────────────────────────────────
   const [translateOpen, setTranslateOpen] = useState(false)
   const translate = query ? translateScope(query) : null
-  const translateHeld = !translate ? 'Loading…' : !translate.ok ? translate.reason : families && families.total === 0 ? 'No products match these filters.' : null
+  const noTranslate = !usePermission('ai.run'), noPublish = !usePermission('products.publish')
+  const translateHeld = noTranslate ? TRANSLATE_PERMISSION_REASON : !translate ? 'Loading…' : !translate.ok ? translate.reason : families && families.total === 0 ? 'No products match these filters.' : null
 
   // ── The bulk bar (step 6): the destinations in scope, the bar, the row menu ──
   /** The page's destinations. One family's page reads members, which carry keys only: those seen this visit and the ticked rows' chips. */
@@ -1019,6 +1020,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
     edit: (r) => router.push(r.editorHref),
     // One row: the Publish window on that product, starting on the chip's destination.
     publish: (r, key) => publishRow([r.id], 1, key ? publishKeys([lookupRef.current(key)]) : []),
+    publishHeld: noPublish ? PUBLISH_PERMISSION_REASON : null,
     copy: copyText,
   })
 
@@ -1104,7 +1106,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   // Products | Problems | Not listed yet (2026-12-24): the pages of Listings as tabs in the band; one family's own page has none.
   // The first two are two views of this page, so their query stays; the third is `../_missing/MissingClient.tsx`.
   const pageTabs = !query.parent && (
-    <ListingsTabs active={query.view === 'problems' ? 'problems' : 'products'} base={lock ? readinessPath(lock) : '/listings'}
+    <ListingsTabs scope={lock} active={query.view === 'problems' ? 'problems' : 'products'} base={lock ? readinessPath(lock) : '/listings'}
       onStay={(id) => { if (id !== 'products' && id !== 'problems') return false; switchView(id); return true }} />
   )
   const viewsMenu = <GridViewsMenu views={gridViews} />
@@ -1158,7 +1160,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   )
   const viewTools = (
     <>
-      {!phone && <GridDensityToggle value={density} onChange={setDensity} />}
+      {!phone && <DensityControl value={density} onChange={setDensity} />}
       {!phone && (
         <Button size="sm" onClick={openCustomise} heldReason={problemsShown ? 'Customise sets the Products columns. Switch to Products first.' : gridApi ? null : 'The grid is still loading.'}>
           <SlidersHorizontal size={13} /> Customise

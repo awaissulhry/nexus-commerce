@@ -28,6 +28,7 @@ import { Field, Menu, Modal, useActionConfirm, useToast, type MenuItemDef } from
 import { GridSelectionActions, SelectionLabel, SelectionNote } from '@/design-system/grid'
 import { languageLabel } from '@/app/products/[id]/edit/_studio/scopes'
 import { TranslateDialog } from '@/app/products/next/TranslateDialog'
+import { UndoMessage } from '@/app/products/next/UndoMessage'
 import { ProductsPublishDialog } from '@/app/products/_publication/dialog/ProductsPublishDialog'
 
 import { bulkUndoBody, bulkUndoTargets } from '../bulk-undo'
@@ -35,6 +36,8 @@ import { listingCall } from './listingCall'
 import { errorText, parsePinPrice, refusalText } from './listingDialogModel'
 import {
   BULK_REACH_MAX,
+  PUBLISH_PERMISSION_REASON,
+  TRANSLATE_PERMISSION_REASON,
   followHeld,
   followMasterConfirm,
   jobFinished,
@@ -52,6 +55,7 @@ import {
   setPriceConfirm,
   setPriceHeld,
   translateSelectedScope,
+  undoProblem,
   type BulkJob,
   type BulkPriceAction,
   type BulkSelection,
@@ -108,7 +112,10 @@ export interface ListingsBulk {
 export function useListingsBulk({ selection, scope, lock, language, narrowed, clear }: ListingsBulkInput): ListingsBulk {
   const { toast } = useToast()
   const confirm = useActionConfirm()
-  const canEditPrice = usePermission('products.price.edit')
+  // The route of the price actions asks for `listings.publish`, the price itself for `products.price.edit`.
+  const canEditPrice = [usePermission('products.price.edit'), usePermission('listings.publish')].every(Boolean)
+  const noPublish = usePermission('products.publish') ? null : PUBLISH_PERMISSION_REASON
+  const noTranslate = usePermission('ai.run') ? null : TRANSLATE_PERMISSION_REASON
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -143,7 +150,7 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
   const busyRef = useRef(false)
 
   /** Watch a job until it finishes, or for a minute. */
-  const watch = useCallback(async (action: BulkPriceAction, jobId: string): Promise<BulkJob | null> => {
+  const watch = useCallback(async (action: BulkPriceAction, jobId: string, onBar = true): Promise<BulkJob | null> => {
     const start = Date.now()
     let last: BulkJob | null = null
     while (alive.current && Date.now() - start < WATCH_MS) {
@@ -151,21 +158,22 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
       const answer = await listingCall<BulkJob>(`listings/bulk-action/${encodeURIComponent(jobId)}`).catch(() => null)
       if (!answer?.ok) break
       last = answer.json
-      if (alive.current) setBusy({ action, job: last })
+      if (onBar && alive.current) setBusy({ action, job: last })
       if (jobFinished(last)) break
     }
     return last
   }, [])
 
   /** The Undo of a Stop following master: only what that job changed, each flag back to what it was. */
-  const undo = useCallback(async (jobId: string, ids: string[]) => {
-    const answer = await listingCall<{ total?: number }>('listings/bulk-action', { body: bulkUndoBody(jobId, ids) }).catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } }))
-    if (!answer.ok) { toast(`Undo failed: ${refusal(answer)}`, 'danger', { duration: 10_000 }); return }
+  const undo = useCallback(async (jobId: string, ids: string[]): Promise<string | null> => {
+    const answer = await listingCall<{ jobId?: string }>('listings/bulk-action', { body: bulkUndoBody(jobId, ids) }).catch((e: unknown) => ({ ok: false, status: 0, json: { error: message(e) } }))
+    if (!answer.ok) return refusal(answer)
+    const backId = (answer.json as { jobId?: unknown }).jobId
+    const back = typeof backId === 'string' ? await watch('unfollow-master', backId, false) : null
     emitInvalidation({ type: 'listing.updated', meta: { action: 'undo', count: ids.length, listingIds: ids, source: 'listings-bulk-undo' } })
     emitInvalidation({ type: 'bulk-job.completed', meta: { action: 'undo', listingIds: ids } })
-    const total = typeof (answer.json as { total?: unknown }).total === 'number' ? (answer.json as { total: number }).total : ids.length
-    toast(`Putting back ${plural(total, 'listing')} as they were.`, 'success')
-  }, [toast])
+    return undoProblem(back)
+  }, [watch])
 
   /** One bulk change: the reach read again, its hold, its confirm, the existing route, its job, its outcome. */
   const run = useCallback(async (action: BulkPriceAction, payload?: { price: number }) => {
@@ -195,12 +203,8 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
       const outcome = jobOutcome(action, job)
       const undoIds = bulkUndoTargets(action, job)
       if (undoIds) {
-        let used = false
         toast(
-          <span className={styles.toastLine}>
-            {outcome.text} Undo within 30 seconds.
-            <Button size="xs" variant="link" onClick={() => { if (used) return; used = true; void undo(jobId, undoIds) }}>Undo</Button>
-          </span>,
+          <span className={styles.toastLine}><UndoMessage words={outcome.text} done={`${undoIds.length === 1 ? 'It is' : 'They are'} back as before.`} onUndo={() => undo(jobId, undoIds)} /></span>,
           outcome.tone,
           { duration: UNDO_MS },
         )
@@ -233,9 +237,9 @@ export function useListingsBulk({ selection, scope, lock, language, narrowed, cl
   const hold = { state, destinations: stores, canEditPrice, busy: busy !== null }
   const priceHeld = setPriceHeld({ ...hold, lock })
   const followReason = followHeld(hold)
-  const publishReason = publishHeld(selection, busy !== null)
+  const publishReason = publishHeld(selection, busy !== null, noPublish)
   const translate = translateSelectedScope(state, language, narrowed)
-  const translateReason = busy ? 'Wait for the last bulk action to finish.' : translate.ok ? null : translate.reason
+  const translateReason = noTranslate ? noTranslate : busy ? 'Wait for the last bulk action to finish.' : translate.ok ? null : translate.reason
   const currency = reachCurrency(state)
 
   const note = busy ? jobProgress(busy.action, busy.job) : state ? reachWords(state, scope) : null

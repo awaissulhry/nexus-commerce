@@ -111,7 +111,7 @@ function StockCell({ data, verbs }: Cell) {
           )}
         </span>
       )}
-      sub={snoozed ? <SubLine text={snoozed} /> : extraShortLine(data)}
+      sub={data.hold ? <SubLine text={data.hold.reason ?? 'No reason given'} /> : snoozed ? <SubLine text={snoozed} /> : extraShortLine(data)}
     />
   )
 }
@@ -305,9 +305,9 @@ export function rateWidthToSet(tab: ShipQueueTab, current: number): number | nul
  * hold Pill, 120 px; Snoozed adds "Snoozed until Sat 12 Dec 00:37" under the mark, 184 px. A width a person or a saved view
  * set is kept.
  */
-export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 120, snoozed: 184 } as const
+export const STOCK_WIDTH = { ready: 64, waiting: 260, held: 200, snoozed: 184 } as const
 /** Defaults an earlier page set (Waiting 220 cut the SKU to "MOSS-BO…"): still a default. */
-const OLD_STOCK_DEFAULTS = [220]
+const OLD_STOCK_DEFAULTS = [120, 220]
 export function stockWidthToSet(tab: ShipQueueTab, current: number): number | null {
   const isDefault = [...Object.values(STOCK_WIDTH), ...OLD_STOCK_DEFAULTS].some((w) => Math.abs(w - current) < 1)
   const next = STOCK_WIDTH[tab]
@@ -326,7 +326,7 @@ export function shipQueueColumns(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>
 function queueColumnList(verbs: RefObject<RowVerbs>): ColDef<QueueOrder>[] {
   // Widths at 1440 (board O02, visual pass 2026-12-14): the grid has 1372 px, the tick 43. Fixed where a word must stay
   // whole — Order 196 ("Amazon DE · FBM · Business"), Ship by 176 ("Today, 3h left" + the 48 px DueCell bar), Value 96
-  // ("€1,347.00"). Stock follows the tab (STOCK_WIDTH: 64 a check, 220 Waiting, 120 On hold, 184 Snoozed), the rate too
+  // ("€1,347.00"). Stock follows the tab (STOCK_WIDTH: 64 a check, 260 Waiting, 200 On hold with its reason, 184 Snoozed), the rate too
   // (RATE_WIDTH: 100 a dimmed "—", 195 On hold), Action as well (actionWidthFor). Items and Buyer share what is left (flex
   // 1 : 0.6), ~293 / 176 on Ready. Their minimums 240 / 150 keep a product name, its SKU and an e-mail whole (fix batch V,
   // board O03): on Waiting for stock, where Stock and Action are wide, the grid scrolls sideways rather than cut them.

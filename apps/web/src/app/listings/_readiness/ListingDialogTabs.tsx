@@ -39,6 +39,8 @@ import {
   quantityNote, refreshFailureTone, refreshHeldReason, refusalText, resolveConfirm, sentOnlyNote, statusSentence, syncAttemptRows,
   type AmazonNow, type PublishAttemptRow, type SyncAttemptRow,
 } from './listingDialogModel'
+import { usePermission } from '@/lib/auth/AuthProvider'
+import { EDIT_PERMISSION_REASON, PRICE_PERMISSION_REASON } from './listingsBulk'
 import { channelLabel } from './marketChips'
 import { absoluteTime } from './relativeTime'
 import styles from './ListingDialog.module.css'
@@ -98,7 +100,10 @@ export function ChannelTab({ channel, destination, family, onChanged, now, focus
   const [diagnoses, setDiagnoses] = useState<Record<string, DiagnoseState>>({})
   const [resolving, setResolving] = useState<string | null>(null)
   // The API's own refusal (403), per kind of write: the buttons of that kind are held with it.
-  const [refused, setRefused] = useState<{ diagnose?: string; resolve?: string; refresh?: string }>({})
+  const [said, setRefused] = useState<{ diagnose?: string; resolve?: string; refresh?: string }>({})
+  // The three write to the listing: without the right they say so at once, not after a press.
+  const noEdit = usePermission('listings.edit') ? undefined : EDIT_PERMISSION_REASON
+  const refused = { diagnose: said.diagnose ?? noEdit, resolve: said.resolve ?? noEdit, refresh: said.refresh ?? noEdit }
   const [amazonRead, setAmazonRead] = useState<AmazonReadState | null>(null)
   const place = destination.label
   const focused = listings.find((listing) => listing.live.listingId === focus) ?? null
@@ -396,7 +401,9 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
   const focusRef = useRef(focus)
   focusRef.current = focus
   const [writeError, setWriteError] = useState<string | null>(null)
-  const [refused, setRefused] = useState<string | null>(null)
+  const [said, setRefused] = useState<string | null>(null)
+  const mayPrice = [usePermission('products.price.edit'), usePermission('listings.publish')].every(Boolean)
+  const refused = said ?? (mayPrice ? null : PRICE_PERMISSION_REASON)
   const [busy, setBusy] = useState<'pin' | 'follow' | null>(null)
   const [pinOpen, setPinOpen] = useState(false)
   const [pinText, setPinText] = useState('')

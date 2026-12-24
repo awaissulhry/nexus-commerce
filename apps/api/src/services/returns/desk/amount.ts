@@ -37,6 +37,9 @@ export function workOut(input: AmountInput): Amount {
   return { pieces, offCents, firstShippingCents, wayBackCents, feeCents, cents: known ? (capped ? input.leftCents! : sum) : null, capped }
 }
 
+/** The buyer keeps the goods for an amount a person offered: that amount, never more than is left. */
+export const agreedAmount = (amount: Amount, agreedCents: number | null, leftCents: number | null): Amount => (agreedCents === null ? amount : { ...amount, cents: leftCents === null ? agreedCents : Math.min(agreedCents, leftCents), capped: leftCents !== null && agreedCents > leftCents })
+
 /** Nothing is taken off when the goods were not right: that is our fault, not wear. */
 export const offOf = (reason: ReasonId, gradePercent: number): number => (OUR_FAULT.includes(reason) ? 0 : gradePercent)
 /** Who pays the way back: we do when the goods were not right, else the rule of the channel decides. */

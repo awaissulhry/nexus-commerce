@@ -180,6 +180,14 @@ export function verifyUnsubscribeToken(email: string, token: string): boolean {
   try { return equals(unsubscribeTokenFor(email)) } catch { return false }
 }
 
+/**
+ * Did we make this link with the key? The old kind is the start of `address|key` in plain base64: a long address fills it alone, so
+ * anybody can write one. It still stops the mails (it stands in mails that were sent), but it proves nobody, so it gives no way back.
+ */
+export function unsubscribeTokenIsKeyed(email: string, token: string): boolean {
+  return !!process.env.NEXUS_UNSUBSCRIBE_SECRET && token !== legacyUnsubscribeToken(email) && verifyUnsubscribeToken(email, token)
+}
+
 export function emailFromUnsubscribeToken(token: string, candidates: string[]): string | null {
   // Token isn't directly reversible — caller must give us candidate
   // emails (recent recipients) to match against. In practice the

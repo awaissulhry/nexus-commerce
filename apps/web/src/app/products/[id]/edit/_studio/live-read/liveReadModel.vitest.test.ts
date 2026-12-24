@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { LiveRead } from '@nexus/shared/live-read'
-import { comparisonSummary, contentRows, errorGroups, formatLiveValue, variationRows, type NexusVariant } from './liveReadModel'
+import { comparisonSummary, contentRows, errorGroups, formatLiveValue, takeCells, variationRows, type NexusVariant } from './liveReadModel'
 
 const read = (over: Partial<LiveRead> = {}): LiveRead => ({
   readAt: '2026-09-26T21:05:00.000Z', source: 'ebay-trading-item', revision: 'r1',
@@ -221,5 +221,23 @@ describe('contentRows — Etsy (E5): the review\'s own comparison', () => {
       description: { state: 'value', value: 'x\r\ny' },
     } }), { keywords: ['a', 'b'], materials: ['a', 'B'], description: 'x\ny' })
     expect(rows.map(r => [r.field, r.state])).toEqual([['description', 'differs'], ['materials', 'differs'], ['tags', 'not-compared']])
+  })
+})
+
+describe('take over', () => {
+  const at = (content: LiveRead['content'], source: LiveRead['source'] = 'ebay-trading-item') => read({ content, source })
+  const v = (value: unknown) => ({ state: 'value' as const, value })
+  it('🔴 fills the cell the sheet has for it, in the shape the sheet holds', () => {
+    const nexus = { name: 'Old', description: 'D', keywords: ['a'], bulletPoints_1: 'One', bulletPoints_2: 'Two', bulletPoints_3: 'Three' }
+    const live = at({ title: v('New'), 'generic_keyword:["M","it_IT"]': v([{ value: 'moto giacca', language_tag: 'it_IT', marketplace_id: 'M' }]), 'bullet_point:["M","it_IT"]': v([{ value: 'One' }, { value: 'Other' }]) })
+    expect(takeCells(live, 'title', nexus)).toEqual([{ colId: 'name', value: 'New' }])
+    expect(takeCells(live, 'generic_keyword:["M","it_IT"]', nexus)).toEqual([{ colId: 'keywords', value: ['moto', 'giacca'] }])
+    // Only the places that differ; a bullet that is not on the channel leaves the sheet too.
+    expect(takeCells(live, 'bullet_point:["M","it_IT"]', nexus)).toEqual([{ colId: 'bulletPoints_2', value: 'Other' }, { colId: 'bulletPoints_3', value: null }])
+  })
+  it('🔴 takes nothing it would have to guess: photos, a number with a unit, an unread value, a field without a column', () => {
+    const nexus = { imageUrls: ['x'], weight: 2, name: 'Old', bulletPoints_1: 'One' }
+    const live = at({ pictures: v(['y']), weight: v({ value: 3, unit: 'kg' }), title: { state: 'unread', reason: 'no' }, colour: v('Red'), bullet_point: v(['a', 'b']) })
+    expect(['pictures', 'weight', 'title', 'colour', 'bullet_point'].map((field) => takeCells(live, field, nexus))).toEqual([[], [], [], [], []])
   })
 })

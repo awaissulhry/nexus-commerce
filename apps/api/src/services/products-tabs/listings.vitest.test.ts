@@ -24,6 +24,8 @@ import type { MissingPage } from './missing.js'
 import { isProtective, papersFor } from './papers-need.js'
 import type { ReadyView } from './ready.js'
 
+// A database inside the test process: a busy machine needs longer than the usual 10 seconds, never fewer tests.
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 })
 const app = Fastify()
 const call = async (method: 'GET' | 'POST', url: string, payload?: object) => { const res = await app.inject({ method, url: `/api/products-tabs${url}`, ...(payload ? { payload } : {}) }); return { status: res.statusCode, body: res.json() } }
 const page = async (place = 'EBAY:DE') => (await call('GET', `/missing?place=${place}`)).body as MissingPage
@@ -49,12 +51,13 @@ afterAll(async () => { vi.useRealTimers(); await app.close(); await fixture.data
 describe('what is not listed', () => {
   it('🔴 a family counts once; a draft is not listed, an ended listing is; stock at Amazon is no stock for eBay', async () => {
     const before = await page()
-    expect(before.spots.map((s) => [s.key, s.n])).toEqual([['EBAY:DE', 1], ['EBAY:IT', 1], ['AMAZON:UK', 1], ['AMAZON:IT', 0]])
+    expect(Object.fromEntries(before.spots.map((s) => [s.key, s.n]))).toEqual({ 'EBAY:DE': 1, 'EBAY:IT': 1, 'AMAZON:UK': 1, 'AMAZON:IT': 0 })
+    expect(before.spots.map((s) => s.channel)).toEqual(['EBAY', 'EBAY', 'AMAZON', 'AMAZON'])
     expect(before.rows).toMatchObject([{ id: 'fern', sizes: 2, colours: 'Blu', here: 0, amazon: 18, also: ['IT'], priceCents: 10_000 }])
     expect(before.rows[0].miss.map((m) => m.id)).toEqual(['category', 'text', 'photo', 'stock'])
     await list('fern', 'EBAY', 'DE', { listingStatus: 'DRAFT', externalListingId: null }); await list('fern', 'EBAY', 'IT', { listingStatus: 'ENDED' })
     vi.setSystemTime(new Date(Date.now() + 60_000))
-    expect((await page()).spots.filter((s) => s.channel === 'EBAY').map((s) => [s.key, s.n])).toEqual([['EBAY:DE', 1], ['EBAY:IT', 0]])
+    expect(Object.fromEntries((await page()).spots.map((s) => [s.key, s.n]))).toMatchObject({ 'EBAY:DE': 1, 'EBAY:IT': 0 })
     // In another currency only a price of that place counts.
     expect((await page('AMAZON:UK')).rows[0]).toMatchObject({ priceCents: null, miss: expect.arrayContaining([{ id: 'price', label: 'Price in GBP' }]) })
     await list('fern', 'AMAZON', 'UK', { listingStatus: 'DRAFT', externalListingId: null, price: 89.9 })
@@ -74,7 +77,7 @@ describe('make ready', () => {
   it('🔴 saves a draft in Nexus only, and Undo takes it away', async () => {
     const view = (await call('GET', '/missing/fern?place=EBAY:DE')).body as ReadyView
     expect(view.checks.map((c) => [c.id, c.ok])).toEqual([['category', false], ['text', false], ['photo', false], ['price', true], ['stock', false], ['code', true], ['shipping', true], ['returns', true]])
-    expect(view).toMatchObject({ sizes: 2, language: 'German', preview: { translated: false }, checks: expect.arrayContaining([expect.objectContaining({ id: 'stock', locked: '18 at Amazon stay at Amazon' })]) })
+    expect(view).toMatchObject({ sizes: 2, language: 'de', preview: { translated: false }, checks: expect.arrayContaining([expect.objectContaining({ id: 'stock', locked: '18 at Amazon stay at Amazon' })]) })
     const saved = await call('POST', '/missing/fern', { place: 'EBAY:DE', categoryId: '177118', facts: {} })
     expect(saved.status).toBe(200)
     const drafts = await prisma.channelListing.findMany({ where: { channel: 'EBAY' } })

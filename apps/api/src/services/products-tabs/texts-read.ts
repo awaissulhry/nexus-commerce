@@ -166,7 +166,7 @@ const valueText = (value: unknown): string => {
   return String(value).trim()
 }
 export async function factsOf(unit: Unit): Promise<{ facts: Fact[]; /** Everything the product says about itself: a claim is looked up here. */ said: string }> {
-  const p = await prisma.product.findUniqueOrThrow({ where: { id: unit.id }, include: { certificates: true, family: { select: { label: true } } } })
+  const p = await prisma.product.findUniqueOrThrow({ where: { id: unit.id }, include: { certificates: { where: { deletedAt: null, replacedAt: null } }, family: { select: { label: true } } } })
   const attributes = (p.categoryAttributes ?? {}) as Record<string, unknown>, facts: Fact[] = []
   const add = (key: string, name: string, value: unknown) => { const v = valueText(value); if (v && !facts.some((f) => f.key === key)) facts.push({ key, label: name, value: v.length > 300 ? `${v.slice(0, 299)}…` : v }) }
   add('brand', 'Brand', unit.brand); add('kind', 'Kind', unit.type ? label(unit.type) : null)

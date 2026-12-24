@@ -11,8 +11,7 @@ const TABS_MOVES = [
   { source: '/catalog/drafts', destination: UNFINISHED },
   // Products › AI texts.
   { source: '/listings/generate', destination: '/products/texts' },
-  // Listings › Not listed yet. A link that names a market opens that market.
-  { source: '/listings/ebay/gaps', has: [{ type: 'query', key: 'marketplace', value: '(?<market>[A-Za-z]{2})' }], destination: `${MISSING}&place=EBAY\\::market` },
+  // Listings › Not listed yet. Next passes `?marketplace=DE` on: the page opens eBay of that market.
   { source: '/listings/ebay/gaps', destination: MISSING },
   { source: '/products/stranded', destination: MISSING },
   { source: '/inventory/stranded', destination: MISSING },

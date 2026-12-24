@@ -47,7 +47,7 @@ import {
   type ICellRendererParams,
 } from '@/design-system/grid'
 
-import { plainMessage } from './plainMessage'
+import { plainField, plainMessage } from './plainMessage'
 import styles from './readiness.module.css'
 import { chipGlyph, LIVE_COLUMN, onChannelWords, type ChipGlyph } from './liveMarks'
 import { CHANNEL_STATE_OPTIONS } from './liveFilters'
@@ -68,7 +68,7 @@ import {
   type ListingFacts,
   type PageScope,
 } from './listingColumns'
-import { chipAriaLabel, chipLines, chipText, foldNotListed, nextStepPlace, orderedChips, plural, type PlacedChip } from './marketChips'
+import { chipAriaLabel, chipLines, chipText, foldNotListed, nextStepPlace, orderedChips, type PlacedChip } from './marketChips'
 import { openDestination, openHeldReason, tabForChip, type ListingTab } from './listingDialogModel'
 import { MARKETS_MIN_WIDTH } from './marketsWidth'
 import { absoluteTime, relativeTime } from './relativeTime'
@@ -145,13 +145,15 @@ export function ReadinessTreeCell(p: CellParams & { card?: boolean }) {
           {variants > 0 && (
             <Link
               className={styles.varCount}
+              // The cell keeps its parts whole; this one gives way first.
+              style={{ flex: '0 1 auto' }}
               href={ctx.familyHref(data.id)}
               target="_blank"
               rel="noopener noreferrer"
               title="Open this family as its own page (new tab)"
               onClick={(e) => e.stopPropagation()}
             >
-              <span className={styles.varWords}>{plural(variants, 'variation')}</span> <ExternalLink size={10} aria-hidden />
+              <ExternalLink size={10} aria-hidden /> <span>{variants}</span> <span>{variants === 1 ? 'variation' : 'variations'}</span>
             </Link>
           )}
         </>
@@ -338,8 +340,8 @@ export function NextStepCell(p: CellParams) {
   const place = nextStepPlace(step, contextOf(p).destinationOf(step.destinationKey).label)
   return (
     <div className={styles.step}>
-      <Link className={styles.stepLabel} href={inBusiness(step.href)} title={`Open ${step.label} for ${data.sku} in the studio`} onClick={(e) => e.stopPropagation()}>
-        {step.label}
+      <Link className={styles.stepLabel} href={inBusiness(step.href)} title={`Open ${plainField(step.label)} for ${data.sku} in the studio`} onClick={(e) => e.stopPropagation()}>
+        {plainField(step.label)}
       </Link>
       {/* Compact rows hold two lines; the message stays in the link's hover title there. */}
       {density !== 'compact' && step.message && <span className={styles.stepMessage} title={plainMessage(step.message)}>{plainMessage(step.message)}</span>}
@@ -407,7 +409,7 @@ export function readinessTreeColumn({ sortable = false }: { sortable?: boolean }
   return {
     headerName: 'Product',
     // Products' own minimum: the photo, the name and the SKU fit; Markets gets the rest of the width.
-    width: 284,
+    width: 330,
     minWidth: 260,
     pinned: 'left',
     lockPinned: true,

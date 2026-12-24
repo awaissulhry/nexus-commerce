@@ -297,6 +297,9 @@ describe('Price & stock', () => {
   it('Pin price… takes a price above 0 with at most two decimals, a comma too', () => {
     expect(parsePinPrice('49.90')).toEqual({ ok: true, value: 49.9 })
     expect(parsePinPrice(' 49,9 ')).toEqual({ ok: true, value: 49.9 })
+    expect(parsePinPrice('1.299,90')).toEqual({ ok: true, value: 1299.9 })
+    expect(parsePinPrice('1.200')).toEqual({ ok: false, reason: '1.200 can be 1200 or 1,2. Type 1200 or 1,2.' })
+    expect(parsePinPrice('49.905')).toMatchObject({ ok: false })
     expect(parsePinPrice('')).toEqual({ ok: false, reason: 'Type a price.' })
     expect(parsePinPrice('0')).toEqual({ ok: false, reason: 'The price must be above 0.' })
     expect(parsePinPrice('12.345').ok).toBe(false)

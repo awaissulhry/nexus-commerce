@@ -68,8 +68,6 @@ export const CANCEL_REASONS = [
   'Other',
 ] as const
 
-/** NEED (backend S): the transition takes no reason yet, so the reason cannot reach the history. */
-export const CANCEL_REASON_HELD = 'Coming later: the reason is not kept yet.'
 /** Close short… in the window footer (I12, IN-9): it opens THE Close short dialog (`_closeShort`), which says any refusal. */
 export function closeShortShown(s: Pick<WindowShipment, 'status' | 'deletedAt' | 'items' | 'type'>): boolean {
   return !s.deletedAt && s.type !== 'FBA' && ['ARRIVED', 'RECEIVING', 'PARTIALLY_RECEIVED', 'RECEIVED', 'RECONCILED'].includes(s.status) && received(s) > 0

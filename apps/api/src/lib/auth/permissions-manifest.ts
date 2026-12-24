@@ -785,7 +785,9 @@ export const ENTRIES: Entry[] = [
   // 08 S12 — a scheduled price change whose run died: "retry" sets a master price again, so it is a price edit.
   P(F.productsPriceEdit, (m, p) => m === 'POST' && /^\/api\/products\/scheduled-changes\/[^/]+\/resolve$/.test(p)),
   // The tabs of Products and Listings: writing texts with AI spends money; taking them over changes the product.
-  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
+  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/copy\/[^/]+\/words$/.test(p) || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
+  // Drawing the pages of a price list, and the same pages as a PDF: a read with a long question.
+  P(F.productsView, (m, p) => m === 'POST' && (p === '/api/products-tabs/sheets' || p === '/api/products-tabs/sheets/pdf' || /^\/api\/products-tabs\/copy\/[^/]+\/plan$/.test(p))),
   RW(F.productsView, F.productsEdit, pfx('/api/products-tabs')),
   RW(F.productsView, F.productsEdit, pfx('/api/products')),
 

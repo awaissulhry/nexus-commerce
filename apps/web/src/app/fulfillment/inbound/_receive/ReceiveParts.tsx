@@ -213,7 +213,7 @@ export function SessionLog({ rows, onUndo, undoHeld }: { rows: SessionRow[]; onU
             )}
             <span className={s.logTags}>
               <LineTagList tags={r.results} />
-              {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}{r.movementId ? ` · ${r.movementId}` : ''}</span> : null}
+              {r.refused ? <span>{r.refused}</span> : r.detail ? <span>{r.detail}</span> : r.stock ? <span>Stock +{r.stock}</span> : null}
             </span>
             {!r.refused && (r.who || r.lot || r.bin) && (
               <span className={s.muted}>{[r.who, r.lot ? `lot ${r.lot}` : '', r.bin ? `bin ${r.bin}` : ''].filter(Boolean).join(' · ')}</span>
@@ -278,7 +278,6 @@ export function OverReceiptModal({ sku, over, busy, onChoose, onClose }: {
             />
           ))}
         </div>
-        <p className={s.info}>The desk asks every time. Claude and PO quick-receive never book above expected. A server cap is not needed for this screen.</p>
       </div>
     </Modal>
   )

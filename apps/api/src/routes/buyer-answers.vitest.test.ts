@@ -196,7 +196,7 @@ describe('what stands in the chat', () => {
 describe('no more review mails', () => {
   const stop = (token: string, channel: string) => app.inject({ method: 'GET', url: `/api/email/unsubscribe?token=${encodeURIComponent(token)}&channel=${channel}&lang=de` })
   it('🔴 stopping one of our two review mails stops both; the page can take it back; a bounce stays', async () => {
-    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only')
+    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only'); vi.stubEnv('NEXUS_PUBLIC_LINK_SECRET', 'another-key')
     const { isEmailSuppressed, unsubscribeTokenFor, addSuppression } = await import('../services/reviews/email-suppression.service.js')
     const { orderId } = await asked()
     const { customerEmail: email } = await inside(() => db().order.findUniqueOrThrow({ where: { id: orderId } }))
@@ -224,7 +224,7 @@ describe('no more review mails', () => {
     expect((await inside(() => isEmailSuppressed(email!, 'review-request'))).suppressed).toBe(true)
   })
   it('🔴 one stop holds for the mails that are queued already, whichever of the two the link came from; another business\'s mails go on', async () => {
-    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only')
+    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only'); vi.stubEnv('NEXUS_PUBLIC_LINK_SECRET', 'another-key')
     const { unsubscribeTokenFor } = await import('../services/reviews/email-suppression.service.js')
     const { sendReviewRequestEmail } = await import('../services/reviews/review-request-email.service.js')
     const { sendSentimentCheckEmail } = await import('../services/reviews/sentiment-check-email.service.js')
@@ -245,8 +245,20 @@ describe('no more review mails', () => {
     }
     await inside(() => db().brandSettings.deleteMany({}), SECOND)
   })
+  it('🔴 a link of the old kind still stops the mails, but offers no way back: for a long address it holds no secret, so anybody can write one', async () => {
+    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only'); vi.stubEnv('NEXUS_PUBLIC_LINK_SECRET', 'another-key')
+    const { isEmailSuppressed } = await import('../services/reviews/email-suppression.service.js')
+    const { orderId } = await asked()
+    const email = 'somebody.with.a.long.address@buyer.example.test'
+    await inside(() => db().order.update({ where: { id: orderId }, data: { customerEmail: email } }))
+    const old = Buffer.from(email).toString('base64url').slice(0, 32)
+    const page = new URL((await stop(old, 'review-request')).headers.location as string)
+    expect(page.searchParams.get('failed')).toBeNull()
+    expect((await inside(() => isEmailSuppressed(email, 'review-request'))).suppressed).toBe(true)
+    expect(page.searchParams.get('t')).toBeNull()
+  })
   it('a buyer of long ago is found too: everybody who ever got one of these mails', async () => {
-    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only')
+    vi.stubEnv('NEXUS_UNSUBSCRIBE_SECRET', 'test-only'); vi.stubEnv('NEXUS_PUBLIC_LINK_SECRET', 'another-key')
     const { unsubscribeTokenFor } = await import('../services/reviews/email-suppression.service.js')
     const { orderId } = await asked()
     await inside(() => db().order.update({ where: { id: orderId }, data: { createdAt: new Date('2020-01-01') } }))

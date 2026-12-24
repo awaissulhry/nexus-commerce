@@ -12,6 +12,7 @@
  */
 import type { ReadinessChip, ReadinessDestination } from '@nexus/shared/listing-readiness'
 import type { MenuItemDef } from '@/design-system/components/Menu'
+import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { channelIdLabel, openHeldReason, publishStartKey } from './listingDialogModel'
 import { channelLabel, plural } from './marketChips'
 import { marketCount, type ReadinessLock } from './readinessScope'
@@ -166,8 +167,11 @@ export function reachWords(state: ReachState, destinations: readonly ReadinessDe
 
 /* ── Why an action is held ──────────────────────────────────────────────────────────────────────────────────────── */
 
-/** The API's own words for a person without `products.price.edit` (the legacy page holds its price controls with them). */
-export const PRICE_PERMISSION_REASON = 'You do not have permission to change prices (products.price.edit)'
+/** What a person without the right reads beside the grey button (the API refuses each of these without it). */
+export const PRICE_PERMISSION_REASON = needsPermission('Change prices', 'change a price here')
+export const PUBLISH_PERMISSION_REASON = needsPermission('Publish products', 'send products to a channel')
+export const EDIT_PERMISSION_REASON = needsPermission('Edit listings', 'change a listing')
+export const TRANSLATE_PERMISSION_REASON = needsPermission('Run AI', 'translate products')
 export const BUSY_REASON = 'Wait for the last bulk action to finish.'
 
 export interface PriceHoldInput {
@@ -215,7 +219,8 @@ export function reachCurrency(state: ReachState | null): string | null {
 }
 
 /** Publish…: the window's own review and gates do the rest; it takes 200 products at once. */
-export function publishHeld(selection: BulkSelection, busy: boolean): string | null {
+export function publishHeld(selection: BulkSelection, busy: boolean, noRight: string | null = null): string | null {
+  if (noRight) return noRight
   if (busy) return BUSY_REASON
   if (selection.count > BULK_PUBLISH_MAX) return `Select ${BULK_PUBLISH_MAX} or fewer products to publish.`
   return null
@@ -335,6 +340,14 @@ export function jobOutcome(action: BulkPriceAction, job: BulkJob): { tone: 'succ
   return { tone, text: `${parts.join(' · ')}.${sent}` }
 }
 
+/** The Undo of a bulk change: null when every listing is back, else what the person must know. */
+export function undoProblem(job: BulkJob | null): string | null {
+  if (!job || !jobFinished(job)) return 'No answer yet. Look at the listings in a minute.'
+  if (job.failed === 0) return null
+  const why = job.errors?.find((e) => e.reason && !NOTE.test(e.reason))?.reason
+  return `${job.failed} of ${plural(job.total, 'listing')} ${job.failed === 1 ? 'is' : 'are'} not back${why ? `: ${why}` : ''}.`
+}
+
 /** The bar stopped watching a job that is still running. */
 export function jobStillRunning(action: BulkPriceAction, job: Pick<BulkJob, 'processed' | 'total'> | null): string {
   return `${jobProgress(action, job)} — still running after a minute. The page updates when it finishes.`
@@ -363,6 +376,8 @@ export interface RowMenuDeps {
   /** Same-tab navigation to a studio path (the page adds the business). */
   edit: (row: ReadinessDataRow) => void
   publish: (row: ReadinessDataRow, key: string | null) => void
+  /** Why this person may not publish; null when they may. */
+  publishHeld?: string | null
   copy: (text: string, what: string) => void
 }
 
@@ -383,7 +398,7 @@ export function rowMenuItems(row: ReadinessDataRow, key: string | null, deps: Ro
     { id: 'edit', label: 'Edit in studio', onSelect: () => deps.edit(row) },
   ]
   if (store && url) items.push({ id: 'channel', label: `Open on ${channelLabel(store.channel)}`, href: url, target: '_blank' })
-  items.push({ id: 'publish', label: 'Publish…', onSelect: () => deps.publish(row, key) })
+  items.push({ id: 'publish', label: 'Publish…', ...(deps.publishHeld ? { disabled: true, description: deps.publishHeld } : { onSelect: () => deps.publish(row, key) }) })
   items.push({ id: 'copy-sku', label: 'Copy SKU', onSelect: () => deps.copy(row.sku, 'SKU') })
   if (store && externalId) {
     const what = channelIdLabel(store.channel, isFamilyRow(row) && row.isParent)

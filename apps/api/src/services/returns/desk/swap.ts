@@ -6,7 +6,8 @@
  *   SENT      its parcel is in Outbound: an order of its own (channel MANUAL, price 0, `replacesReturnId`), so the pick list, the
  *             label, the stock and the tracking are Outbound's own ways. It is no sale (services/numbers/sales.ts leaves it out)
  *             and the first order on the channel is not touched: no second tracking number goes there
- *   STOPPED   a person took it back      OVER   the buyer never posted the old one in time
+ *   STOPPED   a person took it back      OVER   the buyer never posted the old one in time, or the new size came back too: then the
+ *             first return waits for its money again
  *
  * While a swap stands no refund can leave (refunds/issue-refund.service.ts, SWAP_STANDS), and the other way round. Shopify's own
  * exchange (exchange items in a return) is NOT used yet: the order in Shopify keeps the old size, and the window says so.
@@ -168,8 +169,9 @@ export async function sendSwap(swapId: string, actor: string | null): Promise<{ 
       const used = await tx.order.count({ where: { channel: 'MANUAL', channelOrderId: { startsWith: number } } })
       const order = await tx.order.create({
         data: {
-          channel: 'MANUAL', channelOrderId: used ? `${number}-${used + 1}` : number, status: 'PROCESSING', totalPrice: 0, currencyCode: ret.order.currencyCode ?? 'EUR', customerName: ret.order.customerName, customerEmail: ret.order.customerEmail, shippingAddress: ret.order.shippingAddress as Prisma.InputJsonValue,
-          ...(ret.order.shippingAddressOverride ? { shippingAddressOverride: ret.order.shippingAddressOverride as Prisma.InputJsonValue } : {}), purchaseDate: now, paidAt: now, shipByDate: shipBy(now, timeZone), fulfillmentMethod: 'FBM', replacesReturnId: returnId,
+          channel: 'MANUAL', channelOrderId: used ? `${number}-${used + 1}` : number, status: 'PROCESSING', totalPrice: 0, currencyCode: ret.order.currencyCode ?? 'EUR', customerName: ret.order.customerName, customerEmail: ret.order.customerEmail,
+          // Where the first order really went: the address a person corrected, else the channel's (orders/ship-to.ts reads both spellings).
+          shippingAddress: (ret.order.shippingAddressOverride ?? ret.order.shippingAddress) as Prisma.InputJsonValue, purchaseDate: now, paidAt: now, shipByDate: shipBy(now, timeZone), fulfillmentMethod: 'FBM', replacesReturnId: returnId,
           items: { create: [{ sku: swap.toSku, productId: swap.toProductId, quantity: swap.quantity, price: 0 }] },
         },
         include: { items: true },
@@ -215,14 +217,27 @@ export async function stopSwap(id: string, who: ReturnWho): Promise<Answer> {
       const order = swap.newOrderId ? await tx.order.findUnique({ where: { id: swap.newOrderId }, select: { status: true, channelOrderId: true } }) : null
       if (order && order.status !== 'CANCELLED') return no('HELD', `Its parcel is in Outbound. Cancel the order ${order.channelOrderId} first, then stop the swap.`)
     }
+    // Its parcel was cancelled: the piece never left.
     if (swap.reservationId) { const open = await tx.stockReservation.count({ where: { id: swap.reservationId, releasedAt: null, consumedAt: null } }); if (open) { await releaseReservationInTx(tx, swap.reservationId, { actor: who.userId ?? 'system', reason: 'The swap was stopped' }); released.push(swap.toProductId) } }
-    await tx.returnSwap.update({ where: { id: swap.id }, data: { state: 'STOPPED', openReturnId: null, reservationId: null, endedAt: new Date(), endedWhy: 'A person stopped it' } })
-    await tx.return.update({ where: { id }, data: { version: { increment: 1 } } })
+    await tx.returnSwap.update({ where: { id: swap.id }, data: { state: 'STOPPED', openReturnId: null, reservationId: null, sentAt: null, endedAt: new Date(), endedWhy: 'A person stopped it' } })
+    // The free way back belonged to the swap. A label that is with the buyer already stays ours.
+    const { returnLabelGeneratedAt } = await tx.return.findUniqueOrThrow({ where: { id }, select: { returnLabelGeneratedAt: true } })
+    await tx.return.update({ where: { id }, data: { ...(returnLabelGeneratedAt ? {} : { labelPaidBy: null }), version: { increment: 1 } } })
     await tx.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: id, action: 'swap-stop', after: { swapId: swap.id, size: swap.toSize } } })
     return { ok: true, body: { id, words: `Size ${swap.toSize ?? swap.toSku} can be sold again.` } }
   }, TX)
   if (released.length) recascadeHeldProducts(released, { reason: 'MANUAL_ADJUSTMENT', referenceId: id, actor: who.userId ?? undefined })
   return answer
+}
+
+/** The new size came back too, and was checked: the swap is over, and the first return waits for its money. A person pays it. */
+export async function newSizeCameBack(firstReturnId: string, who: ReturnWho): Promise<boolean> {
+  const { count } = await prisma.returnSwap.updateMany({ where: { returnId: firstReturnId, state: 'SENT' }, data: { state: 'OVER', openReturnId: null, endedAt: new Date(), endedWhy: 'The new size came back too' } })
+  if (count) {
+    await prisma.return.update({ where: { id: firstReturnId }, data: { version: { increment: 1 } } })
+    await prisma.auditLog.create({ data: { userId: who.userId, ip: who.ip, entityType: 'Return', entityId: firstReturnId, action: 'swap-back', after: {} } })
+  }
+  return count > 0
 }
 
 /** The job: kept pieces whose old size moved, and those whose time is over. */

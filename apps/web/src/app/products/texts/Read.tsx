@@ -95,7 +95,7 @@ export function Read({ run, onPatch, writeHeld, takeHeld, onBack, onTaken }: { r
           {groups.map((g) => (
             <div className={s.group} key={g[0].productId}>
               <span className={s.prod}><Pic src={g[0].photo} /><span><b title={g[0].name}>{g[0].name}</b></span></span>
-              {g.map((x) => <button type="button" key={x.id} className={s.where} aria-current={d?.id === x.id ? 'true' : undefined} onClick={() => go(x.id)}>{icon(x)}<span>{place(x)}</span><small>{small(x)}</small></button>)}
+              {g.map((x) => <Button variant="quiet" inline key={x.id} className={s.where} aria-current={d?.id === x.id ? 'true' : undefined} onClick={() => go(x.id)}>{icon(x)}<span>{place(x)}</span><small>{small(x)}</small></Button>)}
             </div>
           ))}
         </div>

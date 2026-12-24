@@ -1,5 +1,6 @@
 /* The pages outside the app: one column, thumb first; on a big screen the column is a card. Colours and sizes are the design system's.
    The picker, the fields and the small buttons are the shared controls as they are; the one big button of a page is 48 px high. */
+.theme { display: contents; }
 .screen { box-sizing: border-box; block-size: 100dvh; overflow: auto; background: var(--nds-surface-sunken); color: var(--nds-text); font-family: var(--nds-font-sans); font-size: var(--nds-font-size-md); line-height: 1.45; }
 .sheet { box-sizing: border-box; max-inline-size: 640px; min-block-size: 100%; margin-inline: auto; padding: var(--nds-space-14) var(--nds-space-16) max(var(--nds-space-24), env(safe-area-inset-bottom)); background: var(--nds-surface); display: flex; flex-direction: column; gap: var(--nds-space-14); }
 .sheet > * { flex: none; }
@@ -77,19 +78,21 @@
 .quiet b { color: var(--nds-text); }
 .middle { text-align: center; }
 .link { align-self: center; }
-.screen .sheet .big { box-sizing: border-box; inline-size: 100%; justify-content: center; min-block-size: 48px; font-size: var(--nds-font-size-md); white-space: normal; }
+:is(.screen .sheet, .inside) .big { box-sizing: border-box; inline-size: 100%; justify-content: center; min-block-size: 48px; font-size: var(--nds-font-size-md); white-space: normal; }
 
 /* What went wrong: big answers with a sign. */
 .reasons, .wants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }
 .screen .sheet .reason { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--nds-space-6); block-size: auto; min-block-size: 78px; padding: var(--nds-space-10) var(--nds-space-12); text-align: start; white-space: normal; line-height: 1.25; font-size: var(--nds-font-size-md-minus); }
 .reason svg { flex: none; color: var(--nds-primary); }
 .screen .sheet .want { white-space: normal; }
-.screen .sheet :is(.reason, .want)[aria-checked='true'] { border-color: var(--nds-primary); background: var(--nds-primary-soft); color: var(--nds-text-link); box-shadow: inset 0 0 0 1px var(--nds-primary); }
+.screen .sheet :is(.reason, .want)[aria-checked='true'] { border-color: var(--nds-primary); background: var(--nds-primary-soft); box-shadow: inset 0 0 0 1px var(--nds-primary); }
+.screen .sheet .want[aria-checked='true'] { color: var(--nds-text-link); }
 .photos { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
 .photo { position: relative; inline-size: 64px; block-size: 64px; border-radius: var(--nds-radius-lg); overflow: hidden; background: var(--nds-surface-sunken); }
 .photo img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .hiddenFile { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-.onlyPhone { display: contents; }
+/* The bar's button is the page's one big button: 48 px, as on the other pages. */
+.onlyPhone { display: contents; --nds-density-control-h-primary: var(--nds-space-48); }
 .onlyWide { display: none; }
 
 /* Choose a business: one press on the row opens it. */
@@ -116,9 +119,12 @@
 .waitLow { block-size: 48px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); }
 
 @media (max-width: 760px) {
-  /* The picker keeps its small look; a thumb gets 44 px of it. */
-  .picker > button { position: relative; }
-  .picker > button::after { content: ''; position: absolute; inset: -8px 0; }
+  /* These keep their small look; a thumb gets 44 px of them: the picker, a tick, a link in a sentence. */
+  .tick { position: relative; }
+  .tick::after { content: ''; position: absolute; inset: calc(var(--nds-space-14) * -1) 0; }
+  .quiet a { display: inline-block; padding-block: var(--nds-space-12); margin-block: calc(var(--nds-space-12) * -1); }
+  .picker > :global(.nds-listbox-btn) { position: relative; }
+  .picker > :global(.nds-listbox-btn)::after { content: ''; position: absolute; inset: -8px 0; }
 }
 @media (min-width: 720px) {
   .onlyPhone { display: none; }

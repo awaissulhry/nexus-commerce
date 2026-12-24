@@ -134,6 +134,29 @@ describe('runReviewMailerOnce', () => {
     }
   })
 
+  it('answered "How was it?", happy or not: our own review mail ends the same way; Amazon asks every buyer the same', async () => {
+    const answered = (response: string) => ({ sentimentCheck: { id: `c-${response}`, token: 'TOKEN', response, sentimentEmailSentAt: new Date(Date.now() - DAY) } })
+    db.reviewRequest.findMany.mockResolvedValue([
+      due('happy', 'SHOPIFY', null, 12, answered('POSITIVE')), due('sad', 'SHOPIFY', null, 12, answered('NEGATIVE')),
+      due('a-happy', 'AMAZON', 'IT', 12, answered('POSITIVE')), due('a-sad', 'AMAZON', 'IT', 12, answered('NEGATIVE')),
+    ])
+    spies.sendAmazonSolicitation.mockResolvedValue({ ok: true, status: 'sent' })
+    await runReviewMailerOnce({ onlyIds: ['happy', 'sad', 'a-happy', 'a-sad'] })
+    expect(spies.sendReviewRequestEmail).not.toHaveBeenCalled()
+    expect(spies.sendAmazonSolicitation).toHaveBeenCalledTimes(2)
+    const ends = (id: string) => { const { status, providerResponseCode, suppressedReason } = db.reviewRequest.update.mock.calls.filter(([arg]) => arg.where.id === id).at(-1)![0].data; return { status, providerResponseCode, suppressedReason } }
+    expect(ends('happy')).toMatchObject({ status: 'SKIPPED', providerResponseCode: 'ANSWERED_ON_PAGE' })
+    expect(ends('sad')).toEqual(ends('happy'))
+    expect(ends('a-sad')).toEqual(ends('a-happy'))
+  })
+
+  it('"How was it?" goes out in the language of the buyer\'s country, the one its page speaks', async () => {
+    db.reviewRequest.findMany.mockResolvedValue([due('fr1', 'SHOPIFY', null, 12, { sentimentCheck: { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null } })].map((row) => ({ ...row, order: { ...row.order, shippingAddress: { country_code: 'FR' } } })))
+    spies.sendSentimentCheckEmail.mockResolvedValue({ ok: true, dryRun: false })
+    await runReviewMailerOnce({ onlyIds: ['fr1'] })
+    expect(spies.sendSentimentCheckEmail.mock.calls[0][0]).toMatchObject({ locale: 'fr' })
+  })
+
   it('eBay: never e-mailed (Owner, 2026-10-27) — a waiting eBay request ends not asked, before any e-mail, the "How was it?" check included', async () => {
     const check = { id: 'c1', token: 'TOKEN', response: 'NONE', sentimentEmailSentAt: null }
     db.reviewRequest.findMany.mockResolvedValue([due('e1', 'EBAY', 'DE', 12), due('e2', 'EBAY', 'IT', 12, { sentimentCheck: check })])

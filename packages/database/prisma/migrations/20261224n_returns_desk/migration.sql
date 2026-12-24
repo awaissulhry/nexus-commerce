@@ -239,6 +239,13 @@ ALTER TABLE "ReturnClaim" ADD CONSTRAINT "ReturnClaim_returnId_fkey" FOREIGN KEY
 -- AddForeignKey
 ALTER TABLE "ReturnNote" ADD CONSTRAINT "ReturnNote_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ReturnException" TO nexus_workspace_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ReturnSettings" TO nexus_workspace_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ReturnSwap" TO nexus_workspace_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ReturnChannelStep" TO nexus_workspace_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ReturnClaim" TO nexus_workspace_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "ReturnNote" TO nexus_workspace_runtime;
+
 ALTER TABLE "ReturnException" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "ReturnException" FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS nexus_workspace_isolation ON "ReturnException";

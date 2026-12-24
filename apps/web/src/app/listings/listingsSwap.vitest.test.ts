@@ -34,7 +34,9 @@ describe('the Listings page', () => {
 
   it('/listings renders the new page; the readiness folder has no page left; the old page is gone', () => {
     expect(readFileSync(join(APP, 'listings', 'page.tsx'), 'utf8')).toContain('<ReadinessPage lock={null} />')
-    expect(readFileSync(join(APP, 'listings', '_readiness', 'ReadinessPage.tsx'), 'utf8')).toContain('<ListingReadinessClient lock={lock} />')
+    // Since 2026-12-24 a switch stands between: the products and problems, or "Not listed yet" (`?view=missing`).
+    expect(readFileSync(join(APP, 'listings', '_readiness', 'ReadinessPage.tsx'), 'utf8')).toContain('<ListingsSwitch lock={lock} />')
+    expect(readFileSync(join(APP, 'listings', '_missing', 'ListingsSwitch.tsx'), 'utf8')).toContain('<ListingReadinessClient lock={lock} />')
     expect(existsSync(join(APP, 'listings', '_readiness', 'page.tsx'))).toBe(false)
     expect(existsSync(join(APP, 'products', 'listing-readiness'))).toBe(false)
     expect(existsSync(join(APP, 'listings', 'legacy'))).toBe(false)
@@ -84,7 +86,7 @@ describe('the Listings page', () => {
 /**
  * 2026-10-24 — the store pages (docs/listings/LISTINGS-STORE-PAGES-2026-10-24.md). `/listings/amazon[/<market>]`,
  * `/listings/ebay[/<market>]`, `/listings/shopify` and `/listings/etsy` are the Listings page with a lock; their old
- * clients are gone with the legacy exit. The eBay tool pages stay.
+ * clients are gone with the legacy exit. The eBay tool pages went on 2026-12-24 (`products/_tabs/tabsMoves.cjs`).
  */
 const STORE_PAGES = [
   { path: ['amazon'], lock: "{ channel: 'AMAZON', marketplace: '' }" },
@@ -106,14 +108,14 @@ describe('the store pages', () => {
     for (const client of ['amazon/AmazonListingsClient.tsx', 'ebay/EbayListingsClient.tsx', 'shopify/ShopifyListingsClient.tsx']) {
       expect(existsSync(join(APP, 'listings', client))).toBe(false)
     }
-    for (const tool of ['campaigns', 'gaps']) expect(existsSync(join(APP, 'listings', 'ebay', tool, 'page.tsx'))).toBe(true)
+    for (const tool of ['campaigns', 'gaps', 'markdowns']) expect(existsSync(join(APP, 'listings', 'ebay', tool, 'page.tsx'))).toBe(false)
   })
 
-  it('no redirect takes a store page or the eBay tool pages', async () => {
-    const redirects = await loadRedirects()
-    // eBay markdowns are sales now (Pricing › Sales): that one old address leads there.
-    expect(redirects.filter((r) => r.source !== '/listings/ebay/markdowns' && /^\/listings\/(amazon|ebay|shopify|etsy)/.test(r.source))).toEqual([])
-    expect(redirects.find((r) => r.source === '/listings/ebay/markdowns')?.destination).toMatch(/^\/pricing/)
+  it('🔴 no redirect takes a store page; the three old eBay tool pages lead to the page that does the job now', async () => {
+    const redirects = await loadRedirects(), taken = redirects.filter((r) => /^\/listings\/(amazon|ebay|shopify|etsy)/.test(r.source))
+    expect(taken.map((r) => [r.source, r.destination]).sort()).toEqual([
+      ['/listings/ebay/campaigns', '/marketing/ads/ebay/campaigns'], ['/listings/ebay/gaps', '/listings?view=missing'], ['/listings/ebay/markdowns', '/pricing/sales'],
+    ])
   })
 
   it('the app frame gives every store page the Listings page’s own rail', () => {

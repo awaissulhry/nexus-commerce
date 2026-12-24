@@ -66,6 +66,7 @@ import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
 import productsTabsRoutes from "./routes/products-tabs.routes.js";
+import productsPapersRoutes from "./routes/products-papers.routes.js";
 import healthRoutes from "./routes/health.js";
 import amazonRoutes from "./routes/amazon.routes.js";
 import amazonFlatFileRoutes from "./routes/amazon-flat-file.routes.js";
@@ -671,6 +672,7 @@ app.register(catalogRoutes, { prefix: '/api/catalog' });
 registerProductGraph(app);
 app.register(catalogOrganizeRoutes, { prefix: '/api/catalog' });
 app.register(productsTabsRoutes, { prefix: '/api' });
+app.register(productsPapersRoutes, { prefix: '/api' });
 // S.0 / C-2 — listing-health.routes declares full /api/catalog/... paths
 // internally, so register without a prefix. See DEVELOPMENT.md "Health
 // endpoint conventions" for why /api/listings/health and

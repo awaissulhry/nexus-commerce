@@ -13,7 +13,7 @@
 import { amountError, typedCents, typedRate } from '@/lib/typed-money'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { shortDay } from '../_arrivals/arrivalsModel'
-import { lineTitle, type WindowHistoryRow, type WindowLine, type WindowShipment } from './windowModel'
+import { type WindowHistoryRow, type WindowLine, type WindowShipment } from './windowModel'
 
 export const CURRENCIES = [
   { code: 'EUR', name: 'Euro' },
@@ -200,17 +200,11 @@ export type SplitMode = 'value' | 'quantity'
 export interface SplitView {
   /** "+22 %" by value: extras ÷ goods. */
   pct: number | null
-  /** By value: euro cents per unit for each product (the title's first word: "jacket", "gloves", "helmet"). */
+  /** By value: euro cents per unit, one entry per line cost ("GALE-JKT-BLK-S +3 more"). */
   byValue: Array<{ name: string; cents: number }>
   /** By quantity: euro cents per unit, every unit the same. */
   perUnit: number | null
   units: number
-}
-
-const short = (l: WindowLine) => {
-  const t = lineTitle(l).toLowerCase()
-  const words = t.split(/\s+/)
-  return words[words.length - 1] || t
 }
 
 export function splitOf(d: CostsDraft, s: WindowShipment): SplitView | null {
@@ -220,17 +214,16 @@ export function splitOf(d: CostsDraft, s: WindowShipment): SplitView | null {
   const goods = s.items.reduce((n, l) => n + (centsOf(d.lines[l.id] ?? '') ?? 0) * l.quantityExpected, 0)
   const units = s.items.reduce((n, l) => n + l.quantityExpected, 0)
   const pct = goods > 0 ? extras / goods : null
-  const byName = new Map<string, number>()
+  const byCost = new Map<number, WindowLine[]>()
   if (pct != null) {
     for (const l of s.items) {
       const unit = centsOf(d.lines[l.id] ?? '') ?? 0
-      const name = short(l)
-      if (!byName.has(name)) byName.set(name, Math.round(unit * pct * r))
+      byCost.set(unit, [...(byCost.get(unit) ?? []), l])
     }
   }
   return {
     pct: pct == null ? null : Math.round(pct * 100),
-    byValue: Array.from(byName, ([name, cents]) => ({ name, cents })),
+    byValue: Array.from(byCost, ([unit, same]) => ({ name: `${same[0].sku}${same.length > 1 ? ` +${same.length - 1} more` : ''}`, cents: Math.round(unit * (pct ?? 0) * r) })),
     perUnit: units > 0 ? Math.round((extras * r) / units) : null,
     units,
   }

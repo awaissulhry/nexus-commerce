@@ -15,6 +15,7 @@ import { claimState } from './claims-count.js'
 import { claimTitle } from './claim-texts.js'
 import { returnCosts } from './costs.js'
 import { approveHeld, declineHeld, labelHeld } from './decide.js'
+import { englishSoon } from './english.js'
 import { carrierOf, deskById, type Desk } from './facts.js'
 import { NO_REFUND_RIGHT, payHeld } from './pay.js'
 import { forViewer } from './read.js'
@@ -123,6 +124,7 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
   if (!read) return null
   const { desk, context } = read
   const { ret, row } = desk
+  englishSoon([desk])
   const { timeZone } = context.ctx.place
   const notRead: string[] = []
   const customerId = ret.order?.customerId ?? null
@@ -161,7 +163,7 @@ export async function returnWindow(id: string, viewer: Viewer): Promise<ReturnWi
     label: ret.returnLabelUrl || ret.returnTrackingNumber || ret.returnLabelCarrier ? { carrier: carrierOf(ret), tracking: test ? null : ret.returnTrackingNumber, url: ret.returnLabelUrl, test, paidBy: ret.labelPaidBy as 'US' | 'BUYER' | null, costEur: test ? null : ret.labelCostCents, sentAt: ret.returnLabelEmailedAt?.toISOString() ?? null, lastScanAt: ret.lastScanAt?.toISOString() ?? null } : null,
     papers: { barcode: row.number, withdrawalForm: !!row.order, creditNoteNeeded: invoice ? null : 'There is no invoice for this order, so no credit note is needed.' },
     guarantee: { type: (ret.returnType === 'WARRANTY' || ret.returnType === 'DEFECT' ? ret.returnType : 'STANDARD'), status: ret.warrantyStatus, result: ret.warrantyResolution, makerNumber: ret.manufacturerRef },
-    swap: swapNow ? { id: swapNow.id, state: swapNow.state, words: swapNow.state === 'SENT' ? `Size ${swapNow.toSize ?? swapNow.toSku} is in Outbound since ${swapNow.sentAt ? dayWords(swapNow.sentAt, timeZone) : 'now'}.` : `One ${swapNow.toSize ?? swapNow.toSku} is kept until ${dayWords(swapNow.keptUntil, timeZone)}.`, order: swapOrder ? { id: swapOrder.id, number: swapOrder.channelOrderId } : null, canStop: !viewer.can('returns.process') ? RIGHT : swapNow.state === 'KEPT' || !swapOrder || swapOrder.status === 'CANCELLED' ? null : `Its parcel is in Outbound. Cancel the order ${swapOrder.channelOrderId} first.` } : swap && swap.state === 'OVER' ? { id: swap.id, state: 'OVER', words: `The swap to ${swap.toSize ?? swap.toSku} is over: the old one was not posted in time.`, order: null, canStop: 'It is over already.' } : null,
+    swap: swapNow ? { id: swapNow.id, state: swapNow.state, words: swapNow.state === 'SENT' ? `Size ${swapNow.toSize ?? swapNow.toSku} is in Outbound since ${swapNow.sentAt ? dayWords(swapNow.sentAt, timeZone) : 'now'}.` : `One ${swapNow.toSize ?? swapNow.toSku} is kept until ${dayWords(swapNow.keptUntil, timeZone)}.`, order: swapOrder ? { id: swapOrder.id, number: swapOrder.channelOrderId } : null, canStop: !viewer.can('returns.process') ? RIGHT : swapNow.state === 'KEPT' || !swapOrder || swapOrder.status === 'CANCELLED' ? null : `Its parcel is in Outbound. Cancel the order ${swapOrder.channelOrderId} first.` } : swap && swap.state === 'OVER' ? { id: swap.id, state: 'OVER', words: swap.sentAt ? `The ${swap.toSize ?? swap.toSku} came back too. The swap is over.` : `The swap to ${swap.toSize ?? swap.toSku} is over: the old one was not posted in time.`, order: null, canStop: 'It is over already.' } : null,
     told: steps.map((s) => { const said = stepWords(s, row.channelName); return { id: s.id, kind: s.kind, words: said.words, tone: said.tone, at: (s.doneAt ?? s.createdAt).toISOString(), undoUntil: s.state === 'WAITS' && s.sendAfter && s.sendAfter.getTime() > now ? s.sendAfter.toISOString() : null } }),
     buyer: { orders, returns, threadId: thread?.id ?? null, messages: thread?._count.messages ?? null },
     claims: (claims ?? []).flatMap((c) => { const state = claimState(c, context.now); return state ? [{ id: c.id, words: `${claimTitle(c.cause)}${c.amountCents === null ? '' : ` · ${cash({ cents: c.amountCents, currency: c.currencyCode })}`}`, tone: (state === 'paid' ? 'success' : state === 'no' ? 'neutral' : state === 'send' ? 'warning' : 'info') as Tone }] : [] }),
@@ -198,13 +200,14 @@ export function eventWords(action: string, before: Bag, after: Bag, meta: Bag): 
       return { words: `Checked${words ? `: ${words.toLowerCase()}` : ''}`, sub: [...new Set(pieces.map((p) => placeOf(text(p.place))?.short).filter(Boolean))].join(', ') || null, tone: 'success' }
     }
     case 'check-undo': return { words: 'The check was taken back', sub: more.takenOut ? 'the pieces are out of stock again' : null, tone: 'neutral' }
-    case 'restock': return { words: 'Back in stock', sub: Array.isArray(more.restockedItems) ? `${(more.restockedItems as Array<{ qty?: number }>).reduce((n, i) => n + (i.qty ?? 0), 0)} pieces` : null, tone: 'success' }
+    case 'restock': return { words: 'Back in stock', sub: Array.isArray(more.restockedItems) ? ((n: number) => `${n} ${n === 1 ? 'piece' : 'pieces'}`)((more.restockedItems as Array<{ qty?: number }>).reduce((n, i) => n + (i.qty ?? 0), 0)) : null, tone: 'success' }
     case 'scrap': return { words: 'Written off', tone: 'neutral' }
     case 'refund-confirmed': return { words: 'A person said: the money is paid', tone: 'success' }
     case 'refund-sure': return { words: 'Said again: the money is paid', tone: 'success' }
     case 'swap': return { words: `Swap: ${text(more.from) ?? 'the old size'} for ${text(more.to) ?? 'another size'}`, tone: 'success' }
     case 'swap-sent': return { words: `Size ${text(more.size) ?? ''} went to Outbound`.replace('  ', ' '), sub: text(more.number), tone: 'success' }
     case 'swap-stop': return { words: 'The swap was stopped', tone: 'neutral' }
+    case 'swap-back': return { words: 'The new size came back too: the money waits again', tone: 'warning' }
     case 'swap-over': return { words: 'The swap is over: the old size was not posted in time', tone: 'warning' }
     case 'close': return { words: 'Closed without money', sub: text(more.why), tone: 'neutral' }
     case 'reopen': return { words: 'Opened again', tone: 'info' }

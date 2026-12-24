@@ -16,7 +16,8 @@
  *   DELETE /api/products/:id/certificates/:certId
  *     → { deleted: true }
  *
- * certType values: CE | EN_13595 | EN_22_05 | REACH | ROHS | WEEE | ATEX | OTHER
+ * certType values: CE | EU_DECLARATION | EN_17092 | EN_13594 | EN_13634 | EN_1621 | EN_13595 | EN_22_05 | REACH | ROHS | WEEE | ATEX | OTHER.
+ * The page of the papers uses `/api/products-tabs/papers` (24 December 2026): files, history, one paper for several products.
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -24,6 +25,8 @@ import prisma from '../db.js';
 
 const VALID_CERT_TYPES = new Set([
   'CE', 'EN_13595', 'EN_22_05', 'REACH', 'ROHS', 'WEEE', 'ATEX', 'OTHER',
+  // 24 December 2026, the tab Papers: `level` (class) and `standard` say the rest.
+  'EU_DECLARATION', 'EN_17092', 'EN_13594', 'EN_13634', 'EN_1621',
 ]);
 
 export default async function productCertificatesRoutes(app: FastifyInstance) {
@@ -34,7 +37,7 @@ export default async function productCertificatesRoutes(app: FastifyInstance) {
       const { id } = req.params;
 
       const certs = await prisma.productCertificate.findMany({
-        where: { productId: id },
+        where: { productId: id, deletedAt: null },
         orderBy: { createdAt: 'desc' },
       });
 
@@ -112,7 +115,7 @@ export default async function productCertificatesRoutes(app: FastifyInstance) {
     }
 
     const existing = await prisma.productCertificate.findFirst({
-      where: { id: certId, productId: id },
+      where: { id: certId, productId: id, deletedAt: null },
     });
     if (!existing) return reply.status(404).send({ error: 'CERT_NOT_FOUND' });
 
@@ -144,11 +147,12 @@ export default async function productCertificatesRoutes(app: FastifyInstance) {
       const { id, certId } = req.params;
 
       const existing = await prisma.productCertificate.findFirst({
-        where: { id: certId, productId: id },
+        where: { id: certId, productId: id, deletedAt: null },
       });
       if (!existing) return reply.status(404).send({ error: 'CERT_NOT_FOUND' });
 
-      await prisma.productCertificate.delete({ where: { id: certId } });
+      // Into "deleted", as on the page: it can come back, and goes for good after 30 days.
+      await prisma.productCertificate.update({ where: { id: certId }, data: { deletedAt: new Date() } });
       return reply.send({ deleted: true });
     },
   );

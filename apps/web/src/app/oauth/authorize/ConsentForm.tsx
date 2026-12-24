@@ -11,7 +11,7 @@
  * set to run by rule (auto, inside its limits) without a person. It needs "ask for changes".
  */
 import { useId, type FormEvent } from 'react'
-import { Plug } from 'lucide-react'
+import { Check, Plug } from 'lucide-react'
 import { Banner, Field, KeyValue } from '@/design-system/components'
 import { CodeInput } from '@/design-system/components/CodeInput'
 import { Button, Checkbox, Select, Spinner } from '@/design-system/primitives'
@@ -91,10 +91,11 @@ export function ConsentForm(props: ConsentFormProps) {
             )}
             <div role="group" aria-labelledby={scopesLabel} className={`${s.block} ${s.pad} ${s.form}`}>
               <h2 id={scopesLabel} className={s.h}>{say(words.may)}</h2>
-              <Checkbox checked disabled readOnly label={words.read} />
-              {view.scopes.includes('nexus.write') && <Checkbox checked={props.allowWrite} onChange={(event) => props.onAllowWrite(event.target.checked)} disabled={props.busy} label={words.write} />}
+              {/* Always so: said, not a grey tick that nobody can take away. */}
+              <ul className={s.lines}><li><Check size={17} className={s.yes} aria-hidden /><span>{words.read}</span></li></ul>
+              {view.scopes.includes('nexus.write') && <Checkbox className={s.tick} checked={props.allowWrite} onChange={(event) => props.onAllowWrite(event.target.checked)} disabled={props.busy} label={words.write} />}
               {view.scopes.includes('nexus.run') && view.scopes.includes('nexus.write') && (
-                <Checkbox checked={props.allowWrite && props.allowRun} onChange={(event) => props.onAllowRun(event.target.checked)} disabled={props.busy || !props.allowWrite} label={words.run} />
+                <Checkbox className={s.tick} checked={props.allowWrite && props.allowRun} onChange={(event) => props.onAllowRun(event.target.checked)} disabled={props.busy || !props.allowWrite} label={words.run} />
               )}
             </div>
             {/* The last number does not connect by itself: this page asks for a clear yes. */}

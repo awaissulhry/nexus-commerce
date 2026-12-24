@@ -36,7 +36,6 @@ export interface Invited {
 }
 const STORAGE_KEY = 'nexus.pending-workspace-invitation'
 const PASSWORD_MIN = 12
-const listOf = (words: string[], and: string) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${and} ${words[words.length - 1]}`)
 const said = <K extends string>(words: Record<K, string>, keys: string[] | undefined) => (keys ?? []).flatMap((key) => (key in words ? [words[key as K]] : []))
 
 export function Invitation({ lang: first, kind }: { lang: TeamLang; kind: 'business' | 'login' }) {
@@ -146,14 +145,16 @@ export function Invitation({ lang: first, kind }: { lang: TeamLang; kind: 'busin
 const until = (at: string, lang: TeamLang) => dayWords(dayOf(at, Intl.DateTimeFormat().resolvedOptions().timeZone), lang)
 
 function WillBe({ invited, w }: { invited: Invited; w: TeamWords }) {
-  const can = said(w.invite.can, invited.can), cannot = said(w.invite.no, invited.cannot?.slice(0, 2))
+  const closed = invited.cannot ?? []
+  // The settings are worth a line only when nothing bigger is closed.
+  const can = said(w.invite.can, invited.can), cannot = said(w.invite.no, closed.includes('money') ? closed.filter((key) => key !== 'settings') : closed)
   return (
     <section className={`${s.block} ${s.pad} ${s.form}`}>
       <h2 className={s.h}>{fill(w.invite.you, { role: invited.roleNames.join(' · ') })}</h2>
       {(can.length > 0 || cannot.length > 0) && (
         <ul className={s.lines}>
           {can.map((words) => <li key={words}><Check size={17} className={s.yes} aria-hidden /><span>{words}</span></li>)}
-          {cannot.length > 0 && <li><X size={17} className={s.no} aria-hidden /><span>{fill(w.invite.cannot, { list: listOf(cannot, w.invite.and) })}</span></li>}
+          {cannot.map((words) => <li key={words}><X size={17} className={s.no} aria-hidden /><span>{fill(w.invite.cannot, { what: words })}</span></li>)}
         </ul>
       )}
     </section>

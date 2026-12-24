@@ -87,7 +87,7 @@ export function SignIn({ lang: first, next, newPassword }: { lang: TeamLang; nex
         {newPassword && !answer && <Banner tone="success">{w.in.done}</Banner>}
         <Field label={w.in.mail} error={missing.email ? w.in.needMail : undefined}><Input touch type="email" name="email" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} defaultValue={typed?.email} required /></Field>
         <Field label={w.in.pass} error={missing.password ? w.in.needPass : undefined}><PasswordInput touch name="password" autoComplete="current-password" labels={{ show: w.in.show }} required /></Field>
-        <Checkbox name="remember" defaultChecked={typed?.remember ?? true} label={w.in.keep} />
+        <Checkbox className={s.tick} name="remember" defaultChecked={typed?.remember ?? true} label={w.in.keep} />
         <Button type="submit" variant="primary" size="lg" touch className={s.big} heldReason={busy ? w.in.busy : null}>{busy && <Spinner size={16} />}{busy ? w.in.busy : w.in.title}</Button>
         <Button asChild variant="link" touch className={s.link}><a href="/forgot-password">{w.in.forgot}</a></Button>
       </form>

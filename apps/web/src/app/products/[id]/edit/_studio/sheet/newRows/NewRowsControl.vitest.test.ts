@@ -21,7 +21,7 @@ describe('the footer control', () => {
     expect(html).toContain(`<span class="${GRID_SHEET_STATUS_WIDE}"><span id=`)
     expect(html).toContain('>Rows to add</span>')
     const input = html.match(/<input[^>]*>/)?.[0] ?? ''
-    for (const attribute of ['type="number"', 'value="3"', 'min="1"', 'max="50"']) expect(input).toContain(attribute)
+    for (const attribute of ['role="spinbutton"', 'value="3"', 'min="1"', 'max="50"']) expect(input).toContain(attribute)
     const labelId = html.match(/<span id="([^"]+)">Rows to add<\/span>/)?.[1]
     expect(labelId).toBeTruthy()
     expect(input).toContain(`aria-labelledby="${labelId}"`)
