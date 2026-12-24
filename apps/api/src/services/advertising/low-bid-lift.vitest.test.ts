@@ -261,4 +261,16 @@ describe('an old bid is never lost', () => {
     await inside(() => db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: 2, suppressedFromBidCents: 40 } }))
     expect(await inside(() => flooredNow('c'))).toContain('not back at Amazon yet')
   })
+
+  it('an archived keyword, or one gone from Amazon, keeps its memory and keeps the campaign out of nothing', async () => {
+    const { flooredNow } = await import('./bid-brain/enrollment.js')
+    const { flooredKeywords } = await import('./brain/bidding-mode-load.js')
+    await inside(() => db().adTarget.update({ where: { id: 't2' }, data: { bidCents: 2, suppressedFromBidCents: 60 } }))
+    expect([await inside(() => flooredNow('c')), await inside(() => flooredKeywords(['c']))]).toEqual([expect.stringContaining('not back at Amazon yet'), new Map([['c', 1]])])
+    for (const gone of [{ status: 'ARCHIVED' as const, orphanedAt: null }, { status: 'ENABLED' as const, orphanedAt: new Date() }]) {
+      await inside(() => db().adTarget.update({ where: { id: 't2' }, data: gone }))
+      expect([await inside(() => flooredNow('c')), await inside(() => flooredKeywords(['c']))]).toEqual([null, new Map()])
+      expect((await nexus()).t2).toEqual([2, 60])
+    }
+  })
 })
