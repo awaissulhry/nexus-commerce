@@ -41,6 +41,7 @@ import type { ReactNode } from 'react'
 import '@/app/_shared/shared-shell.css'
 import '@/app/_shared/app-topbar.css'
 import { AppTopBar } from '@/app/_shared/AppTopBar'
+import { useBodyHolds } from '@/design-system/lib'
 import isrShell from './isr-area-shell.module.css'
 
 /**
@@ -93,6 +94,8 @@ export default function AppShell({
   overlays: ReactNode
   children: ReactNode
 }) {
+  // The light pin and the theme-following sections, said on <body> for the token rules (shared-shell.css, tokens-global.css).
+  useBodyHolds()
   const pathname = usePathname() || ''
   const { status, has } = useAuth()
   const noChrome = NO_CHROME_PREFIXES.some((p) => pathname.startsWith(p))
