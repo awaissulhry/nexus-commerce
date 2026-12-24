@@ -26,7 +26,7 @@ import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-
 import { LEFT_STATUSES, MISSING_DEFAULT_DAYS, RETRYABLE_STATUSES } from '../fulfillment/tracking-upload-read.service.js'
 import { TRACKING_UPLOAD_CHANNELS } from '../fulfillment/tracking-upload.service.js'
 import { exceptionReasonOf } from '../fulfillment/shipment-read.service.js'
-import { hiddenUntil } from '../fulfillment/order-wait.js'
+import { isHidden } from '../fulfillment/order-wait.js'
 
 export type OutboundStage =
   | 'amazon' | 'mcf' | 'trackingFailed' | 'labelToBuy' | 'trackingMissing' | 'exceptions' | 'labelPrinted' | 'inTransit'
@@ -106,7 +106,7 @@ const exceptionRow = (s: StageShipment) => ({
  * that waits on the queue.
  *
  *   held      a live parcel ON_HOLD (the On hold tab)
- *   snoozed   hidden until a later time, or its parcel waits (the Snoozed tab)
+ *   snoozed   hidden until a later time, its parcel waits, or a cancel is open at the channel (the Snoozed tab)
  *   ready     the queue's stock read finds every line covered (the Ready tab)
  *   waiting   the queue's stock read finds a line short (Waiting for stock)
  *   null      not on the queue, or the stock read has no word for it (too large a queue, an order outside its base)
@@ -116,14 +116,14 @@ const exceptionRow = (s: StageShipment) => ({
 export type QueueState = 'ready' | 'waiting' | 'snoozed' | 'held'
 
 export function queueStateOf(
-  o: { id: string; shipByDate?: Date | string | null; shipSnoozedUntil?: Date | string | null; shipSnoozeKind?: string | null; shipments: ReadonlyArray<{ status: string }> },
+  o: { id: string; shipByDate?: Date | string | null; shipSnoozedUntil?: Date | string | null; shipSnoozeKind?: string | null; cancelOpen?: string | null; shipments: ReadonlyArray<{ status: string }> },
   stage: OutboundStage,
   readiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string> } | null,
   now: Date = new Date(),
 ): QueueState | null {
   if (stage !== 'shipQueue') return null
   if (o.shipments.some((s) => s.status === 'ON_HOLD')) return 'held'
-  if (hiddenUntil({ shipByDate: date(o.shipByDate), shipSnoozedUntil: date(o.shipSnoozedUntil), shipSnoozeKind: o.shipSnoozeKind }, now)) return 'snoozed'
+  if (isHidden({ shipByDate: date(o.shipByDate), shipSnoozedUntil: date(o.shipSnoozedUntil), shipSnoozeKind: o.shipSnoozeKind, cancelOpen: o.cancelOpen }, now)) return 'snoozed'
   if (!readiness) return null
   if (readiness.readyIds.has(o.id)) return 'ready'
   if (readiness.shortIds.has(o.id)) return 'waiting'

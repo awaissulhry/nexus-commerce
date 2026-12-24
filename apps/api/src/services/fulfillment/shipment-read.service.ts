@@ -21,7 +21,7 @@ import prisma from '../../db.js'
 import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
-import { doesNotWaitWhere, hiddenUntil, hiddenWhere, notHiddenWhere, waitOf, WAIT_SELECT, type WaitRow } from './order-wait.js'
+import { doesNotWaitWhere, hiddenUntil, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
@@ -312,6 +312,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
         shipSnoozedBy: true,
         shipSnoozeKind: true,
         shipSnoozeReason: true,
+        cancelOpen: true,
         items: {
           select: { id: true, sku: true, quantity: true, productId: true, price: true },
         },
@@ -339,9 +340,9 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const decorated = items.map((o: any) => {
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
-    const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
+    const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
     const snoozedUntil = hiddenUntil(o, now)
-    const wait = waitOf(o, now)
+    const wait = standsStill(o, now)
     const { fulfilment, isBusinessOrder } = display.flags(o)
     return {
       ...rest,
@@ -734,12 +735,12 @@ export async function binnedByNames(shipmentIds: readonly string[]): Promise<Map
   return new Map([...newest].map(([id, userId]) => [id, userId ? names.get(userId) ?? null : null]))
 }
 
-/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits; nothing on any other. */
-function waitField(order: WaitRow | null | undefined, now = new Date()): { wait?: { until: string; reason: string } } {
-  const wait = order ? waitOf(order, now) : null
-  return wait ? { wait: { until: wait.until.toISOString(), reason: wait.reason } } : {}
+/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits or a cancel is open (`until` null: it has no end time); nothing on any other. */
+function waitField(order: WaitRow | null | undefined, now = new Date()): { wait?: { until: string | null; reason: string } } {
+  const wait = order ? standsStill(order, now) : null
+  return wait ? { wait: { until: wait.until?.toISOString() ?? null, reason: wait.reason } } : {}
 }
-function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, ...order }: T) {
+function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, ...order }: T) {
   return order
 }
 

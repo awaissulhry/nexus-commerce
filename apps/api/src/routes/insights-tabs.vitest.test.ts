@@ -42,6 +42,7 @@ beforeAll(async () => {
     withWorkspace({ workspaceId: 'nexus_legacy_workspace', actorUserId: null, membershipId: null, roleKeys: [] }, done)
   })
   await app.register((await import('./insights-tabs.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('./insights.routes.js')).default, { prefix: '/api' })
 }, 180_000)
 afterAll(async () => { await app?.close(); await database?.close(); vi.unstubAllEnvs() }, 60_000)
 beforeEach(() => { vi.stubEnv('NEXUS_RBAC_MODE', 'enforce'); rights = new Set([FIELDS.financialsView]); ai.on = true; ai.off = false })
@@ -66,6 +67,12 @@ describe('Overview', () => {
     expect(JSON.stringify(o)).not.toMatch(/"(profit|margin|ads|goods|fees|stockEur|asleep)"/)
     expect(JSON.stringify(await get(`/sizes?${OCTOBER}`))).not.toMatch(/"(stockEur|costKnown)"/)
     expect(JSON.stringify(await get(`/sales?${OCTOBER}`))).not.toMatch(/"asleep"/)
+  })
+  it('🔴 profit and tax are closed to them, also the old addresses, the files and the rates', async () => {
+    rights = new Set()
+    for (const url of ['/profit', '/tax', '/profit/export', '/tax/export/orders']) expect((await call('GET', url)).status, url).toBe(403)
+    expect((await call('PUT', '/tax/rate', { country: 'LU', percent: 17, fromDay: '2026-01-01' })).status).toBe(403)
+    for (const url of ['/api/insights/profit', '/api/insights/fiscal', '/api/insights/profit?format=csv']) expect((await app.inject({ method: 'GET', url })).statusCode, url).toBe(403)
   })
   it('says what is wrong with a question', async () => {
     expect(await call('GET', '/overview?period=custom&first=2026-10-31&last=2026-10-01')).toMatchObject({ status: 400, body: { error: 'The first day must not be after the last day.' } })

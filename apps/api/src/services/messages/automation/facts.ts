@@ -113,7 +113,7 @@ export function baseFacts(order: FactOrder, now: Date): OrderFacts {
     amazonShips, left: ['PARTIALLY_SHIPPED', 'SHIPPED', 'DELIVERED'].includes(order.status) || order.shipments.some((s) => LEFT.includes(s.status)),
     hasLabel: order.shipments.some((s) => s.labelUrl || s.sendcloudParcelId || s.labelPrintedAt || s.labelAttemptId || s.status === 'LABEL_PRINTED'),
     wrote: order.buyerThreads.some((t) => t.lastInAt) ? 'BUYER' : order.buyerMessages.length ? 'SHOP' : null,
-    putAside: (!!hidden && !(ASKED_KINDS as readonly string[]).includes(order.shipSnoozeKind ?? '')) || order.shipments.some((s) => s.status === 'ON_HOLD'),
+    putAside: (!!hidden && !(ASKED_KINDS as readonly string[]).includes(order.shipSnoozeKind ?? '')) || order.shipments.some((s) => s.status === 'ON_HOLD'), cancelOpen: !!order.cancelOpen,
     optedOut: false, noWay: refusal && refusal.code !== 'OPTED_OUT' ? refusal.words : null,
     company: order.fiscalKind === 'B2B' || !!order.partitaIva?.trim() || isBusinessOrder(order.amazonMetadata),
     boughtBefore: new Set(), addressGap: addressGapOf(order),

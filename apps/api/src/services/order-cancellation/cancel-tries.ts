@@ -1,0 +1,94 @@
+/**
+ * Every try to cancel an order at its channel, kept as a row (`ChannelCancel`): why, what was asked, what the channel said.
+ *
+ *   - At most ONE try is open per order: the order's row is locked, and `openOrderId` is unique in the database.
+ *   - While it is open, `Order.cancelOpen` (ASKED | NOT_SURE) stops the parcel at every door of the wait
+ *     (fulfillment/order-wait.ts): no label, no "shipped", no batch, no automatic message. Written here only, and always in
+ *     the transaction that writes the row.
+ *   - A refused try stays and is over: the next press may ask again, with another reason, as a new row.
+ *   - ASKING is a press that is calling the channel right now. A process that dies in the middle leaves it behind: after
+ *     `ASKING_DEAD_MS` nobody knows what happened, and it becomes NOT_SURE (cancel-look.service.ts). It is never asked twice.
+ */
+import type { Prisma } from '@prisma/client'
+import { workspaceKey } from '@nexus/database/workspace-context'
+import prisma from '../../db.js'
+
+export type CancelState = 'CANCELLED' | 'REFUSED' | 'ASKED' | 'NOT_SURE'
+export type CancelChannel = 'AMAZON' | 'EBAY' | 'SHOPIFY'
+/** What is known for sure, and what a person reads. `ref` = the channel's number. */
+export interface CancelAnswer { state: CancelState; ref: string | null; words: string | null }
+
+/** A press never needs this long: its calls end after a minute each. */
+export const ASKING_DEAD_MS = 5 * 60_000
+const MINUTE = 60_000
+/** Minutes until the next look, one after the other; the last one repeats until the try is a week old. */
+const LOOKS: Record<'ASKED' | 'NOT_SURE', readonly number[]> = { ASKED: [1, 1, 1, 2, 2, 3, 5, 5, 10, 10, 15, 30, 60], NOT_SURE: [5, 10, 15, 30, 60, 180] }
+const LOOK_FOR_MS = 7 * 24 * 60 * MINUTE
+export function nextLook(state: 'ASKED' | 'NOT_SURE', looks: number, askedAt: Date, now: Date): Date | null {
+  if (now.getTime() - askedAt.getTime() > LOOK_FOR_MS) return null
+  const plan = LOOKS[state]
+  return new Date(now.getTime() + plan[Math.min(looks, plan.length - 1)] * MINUTE)
+}
+
+export const TRY_SELECT = { id: true, orderId: true, channel: true, state: true, reason: true, channelReason: true, channelRef: true, channelWords: true, askedBy: true, askedAt: true, lookedAt: true, looks: true, settledAt: true, settledBy: true } as const
+export type CancelTry = Prisma.ChannelCancelGetPayload<{ select: typeof TRY_SELECT }>
+
+/** An order nobody cancels any more. */
+export const CLOSED_FOR_CANCEL: readonly string[] = ['CANCELLED', 'PARTIALLY_SHIPPED', 'SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED']
+const LEFT: readonly string[] = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
+
+export type Claim = { kind: 'MINE'; id: string } | { kind: 'OPEN'; open: CancelTry } | { kind: 'NO'; words: string }
+
+export const openTry = (orderId: string): Promise<CancelTry | null> => prisma.channelCancel.findUnique({ where: { workspace_openOrderId: workspaceKey({ openOrderId: orderId }) }, select: TRY_SELECT })
+
+/**
+ * This press may ask the channel now (MINE), or a try is open already, or it may not be asked at all. The label claim takes
+ * the same row lock (label-attempt.ts): either the label is being bought and this answers no, or the label is refused.
+ */
+export async function claimTry(input: { orderId: string; channel: CancelChannel; reason: string; channelReason: string | null; actor: string | null }): Promise<Claim> {
+  return prisma.$transaction(async (tx): Promise<Claim> => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR NO KEY UPDATE`
+    const open = await tx.channelCancel.findUnique({ where: { workspace_openOrderId: workspaceKey({ openOrderId: input.orderId }) }, select: TRY_SELECT })
+    if (open) return { kind: 'OPEN', open }
+    const order = await tx.order.findUnique({ where: { id: input.orderId }, select: { status: true, shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelAttemptId: true } } } })
+    if (!order || CLOSED_FOR_CANCEL.includes(order.status)) return { kind: 'NO', words: 'The order changed in the meantime. Load it again and look' }
+    if (order.shipments.some((s) => LEFT.includes(s.status))) return { kind: 'NO', words: 'A parcel of this order has left' }
+    if (order.shipments.some((s) => s.labelAttemptId)) return { kind: 'NO', words: 'A label is being bought for this order right now. Wait a moment, then try again' }
+    const { id } = await tx.channelCancel.create({ data: { orderId: input.orderId, openOrderId: input.orderId, channel: input.channel, reason: input.reason.slice(0, 300), channelReason: input.channelReason, askedBy: input.actor }, select: { id: true } })
+    await tx.order.update({ where: { id: input.orderId }, data: { cancelOpen: 'ASKED' } })
+    return { kind: 'MINE', id }
+  })
+}
+
+/** Writes down what the channel (or a person: `by`) said. False = the try was over already, and nothing is written. */
+export async function noteTry(id: string, answer: CancelAnswer, more: { by?: string | null; looked?: boolean; now?: Date } = {}): Promise<boolean> {
+  const now = more.now ?? new Date()
+  return prisma.$transaction(async (tx) => {
+    const seen = await tx.channelCancel.findUnique({ where: { id }, select: { orderId: true } })
+    if (!seen) return false
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${seen.orderId} FOR NO KEY UPDATE`
+    // Read under the lock: two looks at the same moment count one after the other.
+    const row = await tx.channelCancel.findUniqueOrThrow({ where: { id }, select: { looks: true, askedAt: true, state: true } })
+    const over = answer.state === 'CANCELLED' || answer.state === 'REFUSED'
+    // A new state starts its own row of looks.
+    const looks = more.looked ? row.looks + 1 : row.state === answer.state ? row.looks : 0
+    const { count } = await tx.channelCancel.updateMany({
+      where: { id, openOrderId: { not: null } },
+      data: {
+        state: answer.state, ...(answer.ref ? { channelRef: answer.ref } : {}), channelWords: answer.words?.slice(0, 500) ?? null, looks, ...(more.looked ? { lookedAt: now } : {}),
+        lookAgainAt: over ? null : nextLook(answer.state as 'ASKED' | 'NOT_SURE', looks, row.askedAt, now), ...(over ? { openOrderId: null, settledAt: now, settledBy: more.by ?? null } : {}),
+      },
+    })
+    if (count === 1) await tx.order.update({ where: { id: seen.orderId }, data: { cancelOpen: over ? null : answer.state } })
+    return count === 1
+  })
+}
+
+/** The order is cancelled in Nexus, by whatever way it came: a try that is still open is answered by that. */
+export async function closeTryOfCancelled(orderId: string): Promise<void> {
+  const open = await openTry(orderId)
+  if (open) await noteTry(open.id, { state: 'CANCELLED', ref: null, words: null })
+}
+
+/** Every try of an order, the newest first, for its history and its window. */
+export const triesOf = (orderId: string): Promise<CancelTry[]> => prisma.channelCancel.findMany({ where: { orderId }, orderBy: [{ askedAt: 'desc' }, { id: 'desc' }], take: 20, select: TRY_SELECT })

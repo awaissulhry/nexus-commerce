@@ -17,7 +17,7 @@ import { ASKED_KINDS, endOrderWait, waitOf, WAIT_SELECT } from '../../fulfillmen
 import { sizeOfVariant } from '../../reviews/review-fit.js'
 import { NOTICE } from '../thread-facts.js'
 import { recount } from '../thread-store.js'
-import type { NoReason } from './decide.js'
+import { CANCEL_ASKED_WORDS, type NoReason } from './decide.js'
 
 type Tx = Prisma.TransactionClient
 export const ENGINE = 'message-rules'
@@ -135,6 +135,9 @@ export async function settleRuns(now = new Date()): Promise<{ sent: number; refu
   }
   // 5. Somebody released the parcel while the question was still a draft: "answer until …" is not true any more.
   const drafts = await prisma.messageRuleRun.findMany({ where: { state: { in: ['PLANNED', 'DRAFT'] }, waitUntil: { gt: now } }, take: 1000, select: { id: true, order: { select: { ...WAIT_SELECT, shipSnoozeRunId: true } } } })
+  // A cancel is asked: the buyer must not get a question about an order that may be gone. (Any kind, also one without a wait.)
+  const gone = await prisma.messageRuleRun.findMany({ where: { state: { in: ['PLANNED', 'DRAFT'] }, order: { cancelOpen: { not: null } } }, take: 1000, select: { id: true } })
+  for (const run of gone) await stopRun(run.id, { reason: 'CANCEL_OPEN', words: CANCEL_ASKED_WORDS, actor: ENGINE })
   for (const run of drafts) if (run.order.shipSnoozeRunId !== run.id || !waitOf(run.order, now)) await stopRun(run.id, { reason: 'PUT_ASIDE', words: RELEASED, actor: ENGINE })
   // 6. The safety net: a wait whose question is gone holds no parcel.
   const waiting = await prisma.order.findMany({ where: { shipSnoozeKind: { in: [...ASKED_KINDS] }, shipSnoozedUntil: { gt: now }, shipSnoozeRunId: { not: null } }, take: 1000, select: { id: true, shipSnoozeRunId: true } })

@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client'
 import type { ActionState, EarlierView, OrderPanelView, OrderView, Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { hiddenUntil, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { cancelOf, hiddenUntil, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { holdsUnrecordedLabel } from '../fulfillment/shipment.service.js'
 import { userNames } from '../pim/publication-history/users.js'
@@ -54,16 +54,19 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   const wait = !!waitOf(order, now)
   const canRelease = wait || onHold.some((s) => s.heldReason !== WAITING_FOR_STOCK && !holdsUnrecordedLabel(s.heldReason))
   const waits = wait || onHold.length > 0
+  // A cancel is open at the channel: only its answer ends that, no button here.
+  const open = cancelOf(order)
+  const asked = open && held(`${open.reason}.${open.state === 'NOT_SURE' ? ' Look on the channel, then say in the order what you saw.' : ''}`)
   const noTime = !order.shipByDate ? held('This order has no ship-by time, so Nexus does not know when the wait must end.')
     : order.shipByDate.getTime() - now.getTime() <= SHIP_BY_MARGIN_HOURS * HOUR ? held('It must ship within 2 hours: there is no time left to wait.') : null
   const closed = order.status === 'CANCELLED' ? held('This order is cancelled.') : left ? held('The parcel has left.') : null
   const label = live.some((s) => s.labelPrintedAt || s.labelUrl)
   const later = held('When the parcel has left.')
   return {
-    hold: closed ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : noTime ?? free),
-    release: closed ?? (canRelease ? free : badLabel ? held('A paid label is not written down. Settle it in Shipping first.') : forStock ? held('The parcel waits for stock.') : held('The parcel does not wait.')),
-    cancel: closed ?? (amazon ? held('Amazon ships this order. Only the buyer can cancel it.') : order.channel === 'ETSY' ? held('Etsy lets nobody cancel from outside. Do it on Etsy.') : free),
-    address: closed ?? (order.channel === 'AMAZON' ? held('Amazon keeps the address of the order. A missing house number can go on the label.') : order.channel === 'ETSY' ? held('Etsy lets nobody change the address from outside. Do it on Etsy.') : amazon ? held('Amazon ships this order.') : label ? held('A label is bought already. Void it first.') : free),
+    hold: closed ?? asked ?? (amazon ? held('Amazon ships this order: nobody can hold it.') : waits ? held('The parcel waits already.') : noTime ?? free),
+    release: closed ?? asked ?? (canRelease ? free : badLabel ? held('A paid label is not written down. Settle it in Shipping first.') : forStock ? held('The parcel waits for stock.') : held('The parcel does not wait.')),
+    cancel: closed ?? asked ?? (amazon ? held('Amazon ships this order. Only the buyer can cancel it.') : order.channel === 'ETSY' ? held('Etsy lets nobody cancel from outside. Do it on Etsy.') : free),
+    address: closed ?? asked ?? (order.channel === 'AMAZON' ? held('Amazon keeps the address of the order. A missing house number can go on the label.') : order.channel === 'ETSY' ? held('Etsy lets nobody change the address from outside. Do it on Etsy.') : amazon ? held('Amazon ships this order.') : label ? held('A label is bought already. Void it first.') : free),
     tracking: live.some((s) => s.trackingNumber) ? free : held('There is no tracking number yet.'),
     refund: left ? free : later,
     return: left ? free : later,
@@ -95,7 +98,7 @@ export function orderView(order: PanelOrder, lines: OrderView['lines'], now: Dat
     tracking: parcel ? { number: parcel.trackingNumber!, carrier: parcel.trackingCarrier ?? String(parcel.carrierCode), url: parcel.trackingUrl } : null,
     wait: left || !until ? null : { kind: order.shipSnoozeKind, reason: wait?.reason ?? order.shipSnoozeReason ?? 'Hidden from the Ship queue.', until: until.toISOString(), stopsParcel: !!wait },
     hasLabel: order.shipments.some((s) => s.status !== 'CANCELLED' && (s.labelPrintedAt || s.labelUrl)),
-    notes: [...(heldParcel ? [{ words: `On hold: ${heldParcel.heldReason ?? 'no reason written'}`, tone: 'warning' as Tone }] : []), ...returnNotes(order)],
+    notes: [...(cancelOf(order) && !left ? [{ words: cancelOf(order)!.reason, tone: 'warning' as Tone }] : []), ...(heldParcel ? [{ words: `On hold: ${heldParcel.heldReason ?? 'no reason written'}`, tone: 'warning' as Tone }] : []), ...returnNotes(order)],
     actions: actionsOf(order, now),
   }
 }

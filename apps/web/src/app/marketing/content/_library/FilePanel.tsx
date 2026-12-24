@@ -87,7 +87,7 @@ function Sizes({ assetId, strips: first, languages, onFailed }: { assetId: strin
     setStrips(all => [...all.filter(x => x.locale.slice(0, 2) !== language), ...(value ? [{ locale: language, text: value, position: 'south', color: 'white', bgColor: null, enabled: true }] : [])]); setTurn(n => n + 1); toast(value ? 'The strip stands on the sizes below.' : 'The strip is gone.', 'success')
   }
   const ready = sizes?.filter(x => x.url) ?? []
-  return <Disclosure summary="Sizes for channels" onToggle={setOpen}>
+  return <Disclosure summary="Sizes for channels" onToggle={event => setOpen((event.currentTarget as HTMLDetailsElement).open)}>
     <div className={s.sizes}>
       <div className={s.sizeRow}><Listbox size="sm" width="auto" ariaLabel="Language of the strip" value={language} onChange={setLanguage} options={languages.map(l => ({ value: l, label: l.toUpperCase() }))} /><Textarea rows={1} honourRows aria-label="Text on the picture" placeholder="Text on the picture, if you want one" value={text} onChange={e => setText(e.target.value)} onBlur={() => { if (text.trim() !== (strip?.text ?? '')) void keep(text.trim()) }} /></div>
       {sizes === null ? <Skeleton height={60} radius={8} /> : ready.length ? <ul>{ready.map(x => <li key={x.id}><span>{x.label}<small>{x.width} × {x.height}</small></span><ToolbarButton icon={<ExternalLink size={13} />} label={`Open ${x.label}`} onClick={() => window.open(x.url!, '_blank', 'noopener')} /><ToolbarButton icon={<Copy size={13} />} label={`Copy the address of ${x.label}`} onClick={() => void navigator.clipboard.writeText(x.url!).then(() => toast('The address is copied.', 'success'), () => onFailed('The address could not be copied.'))} /></li>)}</ul>

@@ -25,7 +25,7 @@ const at = (h: number) => new Date(NOW.getTime() + h * HOUR)
 const line = (over: Partial<LineFacts> = {}): LineFacts => ({ itemId: 'i1', sku: 'T-M', productId: 'p-m', lineId: 'line-1', familyId: 'fam', type: 'OUTERWEAR', name: 'Test jacket', size: 'M', colour: 'Nero', quantity: 1, ...over })
 const order = (over: Partial<OrderFacts> = {}): OrderFacts => ({
   id: 'o1', channel: 'SHOPIFY', market: 'IT', route: 'EMAIL', language: 'it', timeZone: 'Europe/Rome', status: 'PROCESSING', paidAt: NOW, importedAt: NOW, shipByDate: at(26), deliveredAt: null, amazonShips: false, left: false, hasLabel: false, wrote: null,
-  putAside: false, optedOut: false, noWay: null, company: false, boughtBefore: new Set(), addressGap: null, problemOpen: false, lines: [line()], ...over,
+  putAside: false, cancelOpen: false, optedOut: false, noWay: null, company: false, boughtBefore: new Set(), addressGap: null, problemOpen: false, lines: [line()], ...over,
 })
 const scope = { all: false, types: ['OUTERWEAR'], familyIds: [], lineIds: [], productIds: [], never: [] }
 const rule = (over: Partial<RuleFacts> = {}): RuleFacts => ({ ...DEFAULT_RULES.SIZE_CHECK, id: 'r1', scope, texts: [{ level: 'ALL', targetId: '', texts: DEFAULT_TEXTS.SIZE_CHECK, never: false }], ...over })
@@ -38,7 +38,7 @@ describe('decide: every reason', () => {
   })
   it.each([
     ['AMAZON_SHIPS', { channel: 'AMAZON', amazonShips: true }], ['AMAZON_SHIPS', { channel: 'EBAY', amazonShips: true }], ['CLOSED', { status: 'CANCELLED' }], ['HAS_LEFT', { left: true }], ['HAS_LABEL', { hasLabel: true }],
-    ['WROTE_ALREADY', { wrote: 'BUYER' as const }], ['WROTE_ALREADY', { wrote: 'SHOP' as const }], ['PUT_ASIDE', { putAside: true }], ['OPTED_OUT', { optedOut: true }], ['NO_WAY', { noWay: 'No eBay account is linked.' }],
+    ['WROTE_ALREADY', { wrote: 'BUYER' as const }], ['WROTE_ALREADY', { wrote: 'SHOP' as const }], ['PUT_ASIDE', { putAside: true }], ['CANCEL_OPEN', { cancelOpen: true }], ['OPTED_OUT', { optedOut: true }], ['NO_WAY', { noWay: 'No eBay account is linked.' }],
     ['SIZE_BEFORE', { boughtBefore: new Set(['line-1:M']) }], ['NO_SHIP_BY', { shipByDate: null }], ['TOO_LATE', { shipByDate: at(3) }], ['TOO_LATE', { shipByDate: at(-1) }],
   ])('%s', (reason, facts) => { expect(no(facts as Partial<OrderFacts>)).toBe(reason) })
   it('company only when it is ticked; an own text "never" and a product on the "never" list are not asked', () => {
@@ -143,7 +143,7 @@ describe('the words', () => {
     expect(sizeHelp(table, ['m'], 'it')).toBe('La m è per 97–102 cm di torace e 172–179 cm di altezza.')
     expect(sizeHelp(table, ['M', 'L', 'XL'], 'en')).toBe('Size M is for 97–102 cm chest and 172–179 cm height. Size L is for 103–108 cm chest.')
     expect(sizeHelp(null, ['M'], 'it')).toBe('')
-    expect(shortName('Giacca moto Storm da uomo, impermeabile, con protezioni CE')).toBe('Giacca moto Storm da uomo')
+    expect(shortName('Giacca moto Prova da uomo, impermeabile, con protezioni CE')).toBe('Giacca moto Prova da uomo')
   })
 })
 

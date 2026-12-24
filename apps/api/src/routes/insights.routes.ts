@@ -13,6 +13,7 @@
  */
 
 import type { FastifyPluginAsync } from 'fastify'
+import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
 import { insightsFilters } from '../services/insights/index.js'
 import { computeInsightsSummary } from '../services/insights/insights-summary.service.js'
 import { computeInsightsBreakdown } from '../services/insights/insights-breakdown.service.js'
@@ -139,6 +140,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/profit',
+    { preHandler: moneyOnly },
     async (request, reply) => {
       const filters = await insightsFilters(request)
       try {
@@ -279,6 +281,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get<{ Querystring: { format?: string } }>(
     '/insights/fiscal',
+    { preHandler: moneyOnly },
     async (request, reply) => {
       const filters = await insightsFilters(request)
       try {
@@ -312,7 +315,7 @@ const insightsRoutes: FastifyPluginAsync = async (fastify) => {
       const filters = await insightsFilters(request)
       const language = request.query.language === 'en' ? 'en' : 'it'
       try {
-        return await computeExecutiveBrief(filters, { language })
+        return await computeExecutiveBrief(filters, { language, money: seesMoney(request) })
       } catch (err) {
         request.log.error({ err }, 'insights.brief failed')
         reply.code(500)

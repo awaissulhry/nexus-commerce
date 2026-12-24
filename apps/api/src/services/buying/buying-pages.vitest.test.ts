@@ -278,7 +278,8 @@ describe('money', () => {
       const text = JSON.stringify(partial)
       for (const n of amounts) {
         const words = [String(n), (n / 100).toFixed(2), (n / 100).toLocaleString('en', { minimumFractionDigits: 2 }), (n / 100).toLocaleString('de', { minimumFractionDigits: 2 })]
-        for (const w of words) if (new RegExp(`(?<![\\d.,])${w.replace(/[.]/g, '\\.')}(?![\\d])`).test(text) && !(name === 'products' && w === '12200')) problems.push(`${name}: the amount ${w} stands in the answer`)
+        // Standing alone: an id may hold the same digits.
+        for (const w of words) if (new RegExp(`(?<![\\w.,-])${w.replace(/[.]/g, '\\.')}(?![\\w-])`).test(text) && !(name === 'products' && w === '12200')) problems.push(`${name}: the amount ${w} stands in the answer`)
       }
       const stripped = JSON.parse(JSON.stringify(full, (key, value) => (key && hidden(key) ? undefined : value)))
       const same = (value: Json): Json => JSON.parse(JSON.stringify(value, (key, v) => (['readAt', 'at', 'id', 'orderId', 'number', 'version', 'title', 'messageId', 'link', 'until'].includes(key) ? undefined : v)))

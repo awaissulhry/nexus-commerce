@@ -60,7 +60,7 @@ interface PromptContext {
   breakdown: Awaited<ReturnType<typeof computeInsightsBreakdown>>
   whatChanged: Awaited<ReturnType<typeof computeWhatChanged>>
   anomalies: Awaited<ReturnType<typeof computeAnomalies>>
-  profit: { sales: number; refunds: number; fees: number; shipping: number; ads: number; productCost: number; notCountedNoCost: number; profit: number | null; marginPct: number | null }
+  profit: { sales: number; refunds: number; fees: number; shipping: number; ads: number; productCost: number; notCountedNoCost: number; profit: number | null; marginPct: number | null } | null
   business: string
 }
 
@@ -146,7 +146,7 @@ interface ClaudeBriefShape {
 
 export async function computeExecutiveBrief(
   filters: InsightsFilters,
-  options: { language?: 'it' | 'en' } = {},
+  options: { language?: 'it' | 'en'; money?: boolean } = {},
 ): Promise<ExecutiveBrief> {
   const language: 'it' | 'en' = options.language ?? 'it'
 
@@ -160,7 +160,9 @@ export async function computeExecutiveBrief(
     ])
 
   // One paid text for the same days and language in a day: until 24 December 2026 every opening and every new order paid for one.
-  const key = JSON.stringify([language, summary.window.from.slice(0, 10), new Date().toISOString().slice(0, 10), filters.channels, filters.markets, filters.brands])
+  // A person without the right for money gets a text that never saw the profit.
+  const money = options.money !== false
+  const key = JSON.stringify([language, money, summary.window.from.slice(0, 10), new Date().toISOString().slice(0, 10), filters.channels, filters.markets, filters.brands])
   const held = briefs.get(key)
   if (held) return held
 
@@ -169,7 +171,7 @@ export async function computeExecutiveBrief(
   const prompt = buildPrompt(
     {
       summary, breakdown, whatChanged, anomalies, business: settings?.businessName?.trim() || 'an online shop',
-      profit: { sales: euro(t.sales), refunds: euro(t.refunds), fees: euro(t.fees.eur), shipping: euro(t.shipping.eur), ads: euro(t.ads.eur), productCost: euro(t.goods.eur), notCountedNoCost: euro(t.notCounted), profit: t.profit === null ? null : euro(t.profit), marginPct: t.margin },
+      profit: !money ? null : { sales: euro(t.sales), refunds: euro(t.refunds), fees: euro(t.fees.eur), shipping: euro(t.shipping.eur), ads: euro(t.ads.eur), productCost: euro(t.goods.eur), notCountedNoCost: euro(t.notCounted), profit: t.profit === null ? null : euro(t.profit), marginPct: t.margin },
     },
     language,
   )

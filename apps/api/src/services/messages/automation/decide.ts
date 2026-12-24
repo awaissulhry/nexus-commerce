@@ -64,6 +64,8 @@ export interface OrderFacts {
   /** Who wrote about this order already. */
   wrote: 'BUYER' | 'SHOP' | null
   putAside: boolean
+  /** A cancel is open at the channel, not answered yet. */
+  cancelOpen: boolean
   optedOut: boolean
   /** Why the channel's way to this buyer is closed (no address, not connected); null = it is open. */
   noWay: string | null
@@ -77,7 +79,7 @@ export interface OrderFacts {
 }
 
 export type NoReason =
-  | 'AMAZON_SHIPS' | 'CHANNEL_FORBIDS' | 'CLOSED' | 'HAS_LEFT' | 'HAS_LABEL' | 'WROTE_ALREADY' | 'PUT_ASIDE' | 'OPTED_OUT' | 'NO_WAY' | 'NO_PRODUCT' | 'SIZE_BEFORE' | 'COMPANY' | 'PROBLEM_OPEN' | 'NO_TEXT' | 'NO_SHIP_BY' | 'TOO_LATE'
+  | 'AMAZON_SHIPS' | 'CHANNEL_FORBIDS' | 'CLOSED' | 'HAS_LEFT' | 'HAS_LABEL' | 'CANCEL_OPEN' | 'WROTE_ALREADY' | 'PUT_ASIDE' | 'OPTED_OUT' | 'NO_WAY' | 'NO_PRODUCT' | 'SIZE_BEFORE' | 'COMPANY' | 'PROBLEM_OPEN' | 'NO_TEXT' | 'NO_SHIP_BY' | 'TOO_LATE'
   // Found only when it is written down (planner.ts, runner.ts).
   | 'ASKED_ALREADY' | 'TEXT_REFUSED' | 'LIMIT' | 'RULE_OFF' | 'CHANGED' | 'STOPPED' | 'PAUSED' | 'NOT_SENT_IN_TIME' | 'SENDING_OFF' | 'REFUSED'
 export type Decision =
@@ -121,6 +123,9 @@ function lineFor(rule: RuleFacts, order: OrderFacts, now: Date): { line: LineFac
   return { kind: 'NOT_MINE', words: wantsSize && known.some((l) => inScope(rule.scope, l)) ? `${first.name} has no size.` : `${first.name} is not in the list.` }
 }
 
+/** For the log: why this buyer gets no message, or why a ready one was taken away. */
+export const CANCEL_ASKED_WORDS = 'A cancel of this order is asked at the channel.'
+
 export function decide(rule: RuleFacts, order: OrderFacts, now: Date): Decision {
   const no = (reason: NoReason, words: string): Decision => ({ kind: 'NO', reason, words })
   const channel = channelName(order.channel)
@@ -140,6 +145,7 @@ export function decide(rule: RuleFacts, order: OrderFacts, now: Date): Decision 
   if (!delivered) {
     if (['CANCELLED', 'REFUNDED', 'RETURNED'].includes(order.status)) return no('CLOSED', 'The order was cancelled.')
     if (order.left) return no('HAS_LEFT', 'The parcel has left already.')
+    if (order.cancelOpen) return no('CANCEL_OPEN', CANCEL_ASKED_WORDS)
     if (rule.kind !== 'ORDER_RECEIVED' && order.hasLabel) return no('HAS_LABEL', 'The label is printed already.')
   } else if (order.problemOpen) return no('PROBLEM_OPEN', 'A return or a problem is open for this order.')
   if (order.wrote && !delivered) return no('WROTE_ALREADY', order.wrote === 'BUYER' ? 'The buyer wrote already: a person answers.' : 'Somebody wrote to this buyer already.')

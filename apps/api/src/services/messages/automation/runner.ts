@@ -17,7 +17,7 @@ import { routeOf } from '../message-route.js'
 import { checkText } from '../send.service.js'
 import { ensureThreadForOrder, recount } from '../thread-store.js'
 import { compose } from './compose.js'
-import { decide, MIN_ANSWER_MS, type NoReason } from './decide.js'
+import { CANCEL_ASKED_WORDS, decide, MIN_ANSWER_MS, type NoReason } from './decide.js'
 import { ORDER_FACTS_SELECT, orderFacts } from './facts.js'
 import { dayStart, nextMoment } from './hours.js'
 import { textFor } from './rule-text.js'
@@ -71,6 +71,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
       // The wait stands since the plan. When it is gone a person released the parcel: then there is nothing to ask any more.
       const row = await tx.order.findUniqueOrThrow({ where: { id: order.id }, select: { ...WAIT_SELECT, shipSnoozeRunId: true } })
       if (!waitOf(row, now) || row.shipSnoozeRunId !== run.id) throw new Released()
+      if (row.cancelOpen) throw new CancelAsked()
     }
     const thread = await tx.buyerThread.findUniqueOrThrow({ where: { id: threadId }, select: { channel: true, connectionId: true, subject: true, replyTo: true, lastInAt: true } })
     const message = await tx.buyerMessage.create({
@@ -83,7 +84,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
     await tx.messageRuleRun.update({ where: { id: run.id }, data: { messageId: message.id } })
     await recount(tx, threadId)
     return { outcome: 'draft', threadId }
-  }).catch((error: unknown): Made => { if (error instanceof Released) return { outcome: 'none', stop: ['PUT_ASIDE', RELEASED] }; throw error })
+  }).catch((error: unknown): Made => { if (error instanceof Released) return { outcome: 'none', stop: ['PUT_ASIDE', RELEASED] }; if (error instanceof CancelAsked) return { outcome: 'none', stop: ['CANCEL_OPEN', CANCEL_ASKED_WORDS] }; throw error })
   if (made.stop) return stop(...made.stop)
   // A question needs an hour for its answer; another message only its last moment.
   if (made.later) return made.later.getTime() + (decision.waitUntil ? MIN_ANSWER_MS : 0) > (decision.lastMoment?.getTime() ?? Infinity) ? stop('LIMIT', `Today’s limit of ${rule.dailyCap} is reached, and tomorrow is too late.`) : later(made.later)
@@ -91,6 +92,7 @@ async function runOne(run: DueRun, rule: EngineRule | null, now: Date): Promise<
   return made.outcome
 }
 class Released extends Error {}
+class CancelAsked extends Error {}
 
 /** Every run that is due now, the oldest first. One that breaks does not stop the others. */
 export async function runDue(now = new Date()): Promise<{ drafts: number; no: number; later: number }> {

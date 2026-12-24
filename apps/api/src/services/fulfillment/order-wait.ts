@@ -13,6 +13,10 @@
  * The doors that ask `waitRefusal` (409 ORDER_WAITS): shipment.service.ts (create, print, reprint), label-attempt.ts (the
  * claim, under the order's lock), amazon-buy-shipping.service.ts, ship-shipment.service.ts (not a carrier's scan: that is a
  * fact), amazon-mcf.service.ts, and the pick batch. A new way to make a parcel, buy a label or ship must ask it too.
+ *
+ * A CANCEL that is open at the channel stops the parcel at the same doors (409 CANCEL_OPEN): `Order.cancelOpen`, written only
+ * by order-cancellation/cancel-tries.ts. It has no end time: it is over when the channel has answered, or when a person says
+ * what they saw on the channel ("not sure"). Nothing here clears it: no release, no wake, no end of a wait.
  */
 import type { Prisma } from '@prisma/client'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
@@ -31,12 +35,13 @@ const WAIT_WORDS: Record<WaitKind, string> = {
 }
 
 /** The columns `waitOf` reads. Select them wherever a door loads its order. */
-export const WAIT_SELECT = { shipByDate: true, shipSnoozedUntil: true, shipSnoozeKind: true, shipSnoozeReason: true } as const
+export const WAIT_SELECT = { shipByDate: true, shipSnoozedUntil: true, shipSnoozeKind: true, shipSnoozeReason: true, cancelOpen: true } as const
 export interface WaitRow {
   shipByDate?: Date | null
   shipSnoozedUntil?: Date | null
   shipSnoozeKind?: string | null
   shipSnoozeReason?: string | null
+  cancelOpen?: string | null
 }
 /** Every column of the wait, empty. Clearing one alone would leave a wait without a reason, or a reason without a wait. */
 export const NO_WAIT = { shipSnoozedUntil: null, shipSnoozedBy: null, shipSnoozeKind: null, shipSnoozeReason: null, shipSnoozeRunId: null } as const
@@ -59,36 +64,63 @@ export function waitOf(order: WaitRow, now: Date = new Date()): OrderWait | null
   return until ? { until, kind: order.shipSnoozeKind, reason: order.shipSnoozeReason?.trim() || WAIT_WORDS[order.shipSnoozeKind] } : null
 }
 
+export type CancelOpen = 'ASKED' | 'NOT_SURE'
+const CANCEL_WORDS: Record<CancelOpen, string> = {
+  ASKED: 'A cancel of this order is asked at the channel, and the answer is not there yet',
+  NOT_SURE: 'Nobody knows if the channel took the cancel of this order',
+}
+/** The cancel that stops the parcel until the channel, or a person, has answered; null = none is open. */
+export function cancelOf(order: WaitRow): { state: CancelOpen; reason: string } | null {
+  if (!order.cancelOpen) return null
+  const state: CancelOpen = order.cancelOpen === 'NOT_SURE' ? 'NOT_SURE' : 'ASKED'
+  return { state, reason: CANCEL_WORDS[state] }
+}
+/** Nothing may be done with the parcel now: it waits, or a cancel is open. */
+export const stopsParcel = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!waitOf(order, now)
+/** What a list shows beside a parcel that stands still. A cancel has no end time. */
+export function standsStill(order: WaitRow, now: Date = new Date()): { kind: WaitKind | 'CANCEL'; until: Date | null; reason: string } | null {
+  const cancel = cancelOf(order)
+  return cancel ? { kind: 'CANCEL', until: null, reason: cancel.reason } : waitOf(order, now)
+}
+
 /** "Fri 25 Dec, 10:00", on the clock of the warehouse. */
 export const waitTime = (at: Date): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(at)
 
-export interface OrderWaitsBody { error: string; code: 'ORDER_WAITS'; until: string; reason: string }
-/** What a door answers while the parcel waits; null = go on. */
+export interface OrderWaitsBody { error: string; code: 'ORDER_WAITS' | 'CANCEL_OPEN'; until: string | null; reason: string }
+/** What a door answers while the parcel waits, or while a cancel is open; null = go on. */
 export function waitRefusal(order: WaitRow, now: Date = new Date()): { status: 409; body: OrderWaitsBody } | null {
+  const cancel = cancelOf(order)
+  if (cancel) return { status: 409, body: { error: `${cancel.reason}. Do not ship it. ${cancel.state === 'ASKED' ? 'Nexus reads the answer by itself.' : 'Look on the channel, then say in the order what you saw.'}`, code: 'CANCEL_OPEN', until: null, reason: cancel.reason } }
   const wait = waitOf(order, now)
   return wait && { status: 409, body: { error: `This parcel waits until ${waitTime(wait.until)}. ${wait.reason}. Release it first, or let the wait end by itself.`, code: 'ORDER_WAITS', until: wait.until.toISOString(), reason: wait.reason } }
 }
 
-/** `waitOf` as a `where`: the parcel of this order is stopped now. */
+/** A cancel is open: the parcel stands still, whatever the time says. (`not: null` and `null` are both safe for empty columns.) */
+const CANCEL_OPEN: Prisma.OrderWhereInput = { cancelOpen: { not: null } }
+const NO_CANCEL: Prisma.OrderWhereInput = { cancelOpen: null }
+
+/** `stopsParcel` as a `where`: the parcel of this order is stopped now. */
 export const waitsWhere = (now: Date): Prisma.OrderWhereInput => ({
-  shipSnoozeKind: { in: [...WAIT_KINDS] }, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }],
+  OR: [CANCEL_OPEN, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 /** The exact opposite, safe for empty columns. */
 export const doesNotWaitWhere = (now: Date): Prisma.OrderWhereInput => ({
-  OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }],
+  AND: [NO_CANCEL, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
-/** `hiddenUntil` as a `where`: out of the Ship queue now, because it waits or because somebody hid it. */
+/** Out of the Ship queue now: it waits, somebody hid it (`hiddenUntil`), or a cancel is open. */
 export const hiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
-  shipSnoozedUntil: { gt: now }, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }],
+  OR: [CANCEL_OPEN, { shipSnoozedUntil: { gt: now }, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 export const notHiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
-  OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }],
+  AND: [NO_CANCEL, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
+/** `hiddenWhere` for one order. */
+export const isHidden = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!hiddenUntil(order, now)
 
 // ── Setting and ending it ───────────────────────────────────────────
 
 type Tx = Prisma.TransactionClient
-export type WaitProblem = 'NOT_FOUND' | 'NOT_OPEN' | 'AMAZON_SHIPS' | 'HAS_LEFT' | 'LABEL_BUYING' | 'HAS_LABEL' | 'NO_SHIP_BY' | 'TOO_LATE' | 'PUT_ASIDE'
+export type WaitProblem = 'NOT_FOUND' | 'NOT_OPEN' | 'AMAZON_SHIPS' | 'HAS_LEFT' | 'LABEL_BUYING' | 'HAS_LABEL' | 'NO_SHIP_BY' | 'TOO_LATE' | 'PUT_ASIDE' | 'CANCEL_OPEN'
 export type SetWaitAnswer = { ok: true; until: Date } | { ok: false; code: WaitProblem; words: string }
 
 const LEFT = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
@@ -113,6 +145,8 @@ export async function setOrderWait(tx: Tx, input: { orderId: string; kind: WaitK
   if (await amazonFulfilledRefusal(tx, order)) return no('AMAZON_SHIPS', 'Amazon ships this order: nobody can hold it.')
   if (order.shipments.some((s) => LEFT.includes(s.status))) return no('HAS_LEFT', 'The parcel has left.')
   if (!['PENDING', 'PROCESSING'].includes(order.status)) return no('NOT_OPEN', `This order is ${order.status.toLowerCase().replace(/_/g, ' ')}: its parcel cannot wait.`)
+  const cancel = cancelOf(order)
+  if (cancel) return no('CANCEL_OPEN', `${cancel.reason}.`)
   if (order.shipments.some((s) => s.labelAttemptId)) return no('LABEL_BUYING', 'A label is being bought for this order right now.')
   const asks = ASKED_KINDS.includes(input.kind)
   // A person may still stop a parcel with a label before it leaves; a question by itself comes too late for it.

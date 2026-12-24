@@ -103,9 +103,8 @@ export const RESTRICTED_FIELD_NAMES = new Set(Object.keys(RESTRICTED_FIELDS))
 /**
  * Route prefixes whose responses are financial top-to-bottom and carry
  * generic-named money fields (SettlementReport.totalAmount)
- * that a name-based strip can't safely target. Under enforce, a caller
- * without `financials.view` is blocked from these entirely. Tracked as the
- * companion to the field-name strip.
+ * that a name-based strip can't safely target. This list is a RECORD of them: nothing reads it (found 24 December 2026).
+ * A route is closed only when it uses `moneyOnly` (sees-money.ts), as the Insights routes do.
  */
 export const FINANCIAL_ONLY_ROUTE_PREFIXES: string[] = [
   '/api/insights/profit',

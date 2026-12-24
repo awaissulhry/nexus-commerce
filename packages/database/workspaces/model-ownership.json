@@ -593,6 +593,7 @@
     "InsightsDayText",
     "AplusSend",
     "AplusRead",
-    "LibraryRemoval"
+    "LibraryRemoval",
+    "ChannelCancel"
   ]
 }

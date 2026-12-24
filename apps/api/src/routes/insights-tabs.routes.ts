@@ -1,10 +1,9 @@
 /**
  * Insights, the four tabs: Overview, Sales, Profit, Tax. Each route reads one set of numbers (services/numbers) and asks no
- * channel. Who may not see money gets sales, orders and pieces; profit and tax are closed to them
- * (lib/auth/financial-fields.ts).
+ * channel. Who may not see money gets sales, orders and pieces; profit and tax are closed to them (lib/auth/sees-money.ts).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { FIELDS } from '@nexus/shared/permissions'
+import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
 import { addNote, hideNote, readNotes } from '../services/insights/day-notes.js'
 import { LANGUAGES, readDayText, writeDayText, type Language } from '../services/insights/day-text.js'
 import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../services/insights/tab-files.js'
@@ -15,12 +14,6 @@ import { readSizeMap } from '../services/numbers/sizes.js'
 
 type Ask = { Querystring: TabQuery & { by?: string; language?: string; tab?: string } }
 
-/** The person may see all money: the same switch as the filter of the answers (lib/auth/field-filter.ts). */
-function seesMoney(request: FastifyRequest): boolean {
-  if (process.env.NEXUS_RBAC_MODE !== 'enforce' && process.env.NEXUS_WORKSPACES_ENABLED !== '1') return true
-  const rights = request.__rbacResolved
-  return !!rights && (rights.isOwner || rights.permissions.has(FIELDS.financialsView))
-}
 const who = (request: FastifyRequest) => request.authUser?.id ?? null
 const languageOf = (value: string | undefined): Language => LANGUAGES.find((l) => l === value) ?? 'en'
 const groupOf = (value: string | undefined): SalesGroup => {
@@ -42,6 +35,7 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
       return reply.code(500).send({ error: 'The numbers could not be read.' })
     }
   }
+  const money = { preHandler: moneyOnly }
   const file = (reply: FastifyReply, { name, body }: TabFile) => {
     reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}"`)
     return body
@@ -53,8 +47,8 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
     return seesMoney(request) ? sales : withoutCosts(sales)
   }))
   app.get<Ask>('/insights/tabs/sizes', (request, reply) => answer(request, reply, async () => sizesTab(await asked(request.query), seesMoney(request))))
-  app.get<Ask>('/insights/tabs/profit', (request, reply) => answer(request, reply, async () => profitTab(await asked(request.query))))
-  app.get<Ask>('/insights/tabs/tax', (request, reply) => answer(request, reply, async () => taxTab(await asked({ period: 'last_quarter', ...request.query }))))
+  app.get<Ask>('/insights/tabs/profit', money, (request, reply) => answer(request, reply, async () => profitTab(await asked(request.query))))
+  app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => taxTab(await asked({ period: 'last_quarter', ...request.query }))))
 
   // Files. The page fetches them and saves the answer: a plain link does not say which business it is for.
   app.get<Ask>('/insights/tabs/export', (request, reply) => answer(request, reply, async () => {
@@ -63,20 +57,20 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
     if (request.query.tab === 'sales') return file(reply, await salesFile(ask, groupOf(request.query.by)))
     throw new PeriodError('Export: overview or sales here; profit and tax have their own address.')
   }))
-  app.get<Ask>('/insights/tabs/profit/export', (request, reply) => answer(request, reply, async () => file(reply, await profitFile(await asked(request.query)))))
-  app.get<Ask & { Params: { file: string } }>('/insights/tabs/tax/export/:file', (request, reply) => answer(request, reply, async () => {
+  app.get<Ask>('/insights/tabs/profit/export', money, (request, reply) => answer(request, reply, async () => file(reply, await profitFile(await asked(request.query)))))
+  app.get<Ask & { Params: { file: string } }>('/insights/tabs/tax/export/:file', money, (request, reply) => answer(request, reply, async () => {
     const wanted = TAX_FILES.find((f) => f === request.params.file) as TaxFile | undefined
     if (!wanted) throw new PeriodError(`Files: ${TAX_FILES.join(', ')}.`)
     return file(reply, await taxFile(await asked({ period: 'last_quarter', ...request.query }), wanted))
   }))
 
   // VAT rates a person sets.
-  app.put<{ Body: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown } }>('/insights/tabs/tax/rate', (request, reply) => answer(request, reply, async () => {
+  app.put<{ Body: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown } }>('/insights/tabs/tax/rate', money, (request, reply) => answer(request, reply, async () => {
     const rate = await setVatPercent(request.body ?? {}, who(request))
     forgetNumbers()
     return rate
   }))
-  app.delete<{ Querystring: { country?: string; area?: string; fromDay?: string } }>('/insights/tabs/tax/rate', (request, reply) => answer(request, reply, async () => {
+  app.delete<{ Querystring: { country?: string; area?: string; fromDay?: string } }>('/insights/tabs/tax/rate', money, (request, reply) => answer(request, reply, async () => {
     const removed = await dropVatPercent(request.query)
     forgetNumbers()
     return { removed }

@@ -1741,7 +1741,18 @@
       "email": "workspace_email"
     },
     "compound": {},
-    "relations": []
+    "relations": [
+      {
+        "field": "joinedInto",
+        "model": "Customer",
+        "from": [
+          "joinedIntoId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
   },
   "CustomerSegment": {
     "scalar": {
@@ -8094,5 +8105,23 @@
     "scalar": {},
     "compound": {},
     "relations": []
+  },
+  "ChannelCancel": {
+    "scalar": {
+      "openOrderId": "workspace_openOrderId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
   }
 }

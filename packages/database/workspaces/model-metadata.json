@@ -2456,6 +2456,12 @@
           "relationFromFields": []
         },
         {
+          "name": "channelCancels",
+          "kind": "object",
+          "type": "ChannelCancel",
+          "relationFromFields": []
+        },
+        {
           "name": "fiscalInvoice",
           "kind": "object",
           "type": "FiscalInvoice",
@@ -2527,6 +2533,21 @@
           "name": "threads",
           "kind": "object",
           "type": "BuyerThread",
+          "relationFromFields": []
+        },
+        {
+          "name": "joinedInto",
+          "kind": "object",
+          "type": "Customer",
+          "relationFromFields": [
+            "joinedIntoId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "joined",
+          "kind": "object",
+          "type": "Customer",
           "relationFromFields": []
         }
       ]
@@ -2847,6 +2868,20 @@
     },
     {
       "name": "OrderNote",
+      "fields": [
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "ChannelCancel",
       "fields": [
         {
           "name": "order",

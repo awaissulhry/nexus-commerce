@@ -18,7 +18,7 @@ const MISSING_PART: Record<'NUMBER' | 'PHONE', Record<MessageLanguage, string>> 
   PHONE: { it: 'il numero di telefono per il corriere', de: 'die Telefonnummer für den Fahrer', fr: 'le numéro de téléphone pour le livreur', es: 'el número de teléfono para el repartidor', en: 'the phone number for the driver' },
 }
 
-/** A long shop title inside a sentence reads badly: only its first part stays ("Giacca moto Storm Touring da uomo"). */
+/** A long shop title inside a sentence reads badly: only its first part stays ("Giacca moto Prova da uomo"). */
 export function shortName(name: string): string {
   if (name.length <= 45) return name.trim()
   const first = name.split(/\s*[,|(–—:]\s*|\s-\s/)[0].trim()

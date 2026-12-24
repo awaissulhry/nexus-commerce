@@ -9,7 +9,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { doesNotWaitWhere, waitOf, waitsWhere, WAIT_SELECT } from './order-wait.js'
+import { doesNotWaitWhere, standsStill, waitsWhere, WAIT_SELECT } from './order-wait.js'
 import { ORDER_FLAG_SELECT, rowDisplay, type RowDisplay } from './row-display.js'
 
 const SHIPMENT_INCLUDE = {
@@ -101,7 +101,7 @@ type LineContext = Awaited<ReturnType<typeof lineContext>>
 
 /** One shipment as the pick list shows it, its items joined to products and stock, sorted for the walk. */
 function shipmentPickRow(s: PickShipment, ctx: LineContext) {
-  const wait = s.order ? waitOf(s.order) : null
+  const wait = s.order ? standsStill(s.order) : null
   return {
     shipmentId: s.id,
     status: s.status,
@@ -117,7 +117,7 @@ function shipmentPickRow(s: PickShipment, ctx: LineContext) {
     held: s.heldAt != null,
     heldReason: s.heldAt != null ? (s.heldReason ?? null) : null,
     // The buyer was asked, or somebody holds it: no label until then.
-    ...(wait ? { waits: { until: wait.until.toISOString(), reason: wait.reason } } : {}),
+    ...(wait ? { waits: { until: wait.until?.toISOString() ?? null, reason: wait.reason } } : {}),
     createdAt: s.createdAt,
     // Outbound visual pass (O11, O15a) — the order's ship-by (the Ship by bar) and when the parcel was picked (Pack's wait).
     shipByDate: s.order?.shipByDate ?? null,

@@ -56,7 +56,7 @@ async function write(order: FactOrder, rule: EngineRule, decision: Extract<Decis
     if (await tx.messageRuleRun.findFirst({ where: { orderId: order.id, id: { not: run.id }, kind: { in: [...ASKS] }, state: { in: ['PLANNED', 'DRAFT', 'SENT'] } }, select: { id: true } })) return skip('ASKED_ALREADY', 'This buyer gets another question already. One question per order.')
     if (!ask.waitUntil) return 'planned'
     const wait = await setOrderWait(tx, { orderId: order.id, kind: rule.kind as WaitKind, reason: WAIT_REASON[rule.kind].draft, until: ask.waitUntil, runId: run.id, actor: ENGINE, now })
-    return wait.ok === false ? skip(wait.code === 'TOO_LATE' || wait.code === 'NO_SHIP_BY' || wait.code === 'AMAZON_SHIPS' || wait.code === 'HAS_LEFT' || wait.code === 'PUT_ASIDE' ? wait.code : wait.code === 'NOT_OPEN' ? 'CLOSED' : 'HAS_LABEL', wait.words) : 'planned'
+    return wait.ok === false ? skip(wait.code === 'TOO_LATE' || wait.code === 'NO_SHIP_BY' || wait.code === 'AMAZON_SHIPS' || wait.code === 'HAS_LEFT' || wait.code === 'PUT_ASIDE' || wait.code === 'CANCEL_OPEN' ? wait.code : wait.code === 'NOT_OPEN' ? 'CLOSED' : 'HAS_LABEL', wait.words) : 'planned'
   })
 }
 

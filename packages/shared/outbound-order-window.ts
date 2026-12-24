@@ -44,6 +44,7 @@ export type UploadState = 'PENDING' | 'IN_FLIGHT' | 'FAILED' | 'DEAD_LETTER' | '
 
 export type BlockerKind =
   | 'cancelled'
+  | 'cancel_open'
   | 'waits'
   | 'void_unconfirmed'
   | 'hold'
@@ -68,6 +69,7 @@ export interface OrderBlocker {
 
 export type NextActionKind =
   | 'check_void'
+  | 'settle_cancel'
   | 'end_wait'
   | 'release'
   | 'wake'
@@ -162,6 +164,8 @@ export interface OrderWindowInput {
     shipSnoozedByName: string | null
     /** The parcel waits now (the buyer was asked, or somebody holds it): no label, no "shipped" until then. */
     wait?: { until: Date; reason: string } | null
+    /** A cancel is open at the channel: nothing goes on until the channel, or a person, has answered. */
+    cancel?: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
     /** The effective ship-to country (ISO-2), null when the address has none. */
     shipToCountry: string | null
   }
@@ -184,6 +188,7 @@ export interface OrderWindowView {
   hold: { shipmentId: string; reason: string | null; heldAt: string | null } | null
   snooze: { until: string; byName: string | null } | null
   wait: { until: string; reason: string; byName: string | null } | null
+  cancel: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
   uploads: UploadView[]
   /** Outside the EU only: does every line have an HS code? null inside the EU or without a country. */
   customsReady: boolean | null
@@ -279,6 +284,7 @@ export function orderBlockers(input: OrderWindowInput): OrderBlocker[] {
     add('cancelled', 'The order is cancelled', 'overview', null, order.cancelledAt)
     return out
   }
+  if (order.cancel) add('cancel_open', order.cancel.reason, 'overview')
   // The parcel of the whole order stands still, whatever its state is. Once every parcel left there is nothing to stop.
   if (order.wait && (parcels.length === 0 || parcels.some((p) => !gone(p)))) add('waits', order.wait.reason, 'overview')
   for (const p of parcels) {
@@ -335,6 +341,9 @@ export function nextAction(input: OrderWindowInput, blockers: readonly OrderBloc
     switch (b.kind) {
       case 'cancelled':
         return null
+      case 'cancel_open':
+        // Asked: Nexus reads the answer by itself, there is nothing to press. Not sure: a person says what the channel shows.
+        return input.order.cancel?.state === 'NOT_SURE' ? act('settle_cancel', `Look on ${input.channelName}`) : null
       case 'waits':
         return act('end_wait', 'Release')
       case 'void_unconfirmed':
@@ -383,6 +392,7 @@ export function orderWindow(input: OrderWindowInput): OrderWindowView {
     hold: held ? { shipmentId: held.id, reason: held.heldReason, heldAt: iso(held.heldAt) } : null,
     snooze: snoozed ? { until: input.order.shipSnoozedUntil!.toISOString(), byName: input.order.shipSnoozedByName } : null,
     wait: wait ? { until: wait.until.toISOString(), reason: wait.reason, byName: input.order.shipSnoozedByName } : null,
+    cancel: input.order.cancel ?? null,
     uploads: input.uploads.map((u) => uploadView(u, input.now)),
     customsReady: outsideEu ? input.linesWithoutHs.length === 0 : null,
     blockers,

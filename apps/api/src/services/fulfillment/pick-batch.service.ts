@@ -43,7 +43,7 @@ import { publishEvent } from '../../lib/events/publish.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { canTransition } from './shipment-state.js'
 import { loadPickShipments, pickRows } from './pick-lines.js'
-import { waitOf, WAIT_SELECT } from './order-wait.js'
+import { stopsParcel, WAIT_SELECT } from './order-wait.js'
 
 /** A batch change refused before anything was written; `status` is the HTTP answer. */
 export class PickBatchRefusal extends Error {
@@ -311,7 +311,7 @@ export async function createPickBatch(input: { warehouseId?: unknown; shipmentId
         const refused: Array<{ shipmentId: string; reason: PickBatchRefusalReason; why: string }> = []
         for (const shipmentId of ids) {
           const row = byId.get(shipmentId)
-          const reason = pickBatchRefusal(row ? { ...row, waits: !!row.order && !!waitOf(row.order), pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouseId)
+          const reason = pickBatchRefusal(row ? { ...row, waits: !!row.order && stopsParcel(row.order), pickBatchStatus: row.pickBatch?.status ?? null } : null, warehouseId)
           if (reason) refused.push({ shipmentId, reason, why: PICK_BATCH_REFUSAL_WORDS[reason] })
         }
         if (refused.length) {

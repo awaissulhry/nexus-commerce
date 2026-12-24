@@ -26,7 +26,7 @@
  * indexed). Everything runs through the request's workspace-scoped client, so row-level security applies.
  */
 import prisma from '../../db.js'
-import { hiddenUntil, WAIT_SELECT } from './order-wait.js'
+import { isHidden, WAIT_SELECT } from './order-wait.js'
 
 export const SHIP_READINESS_CAP = 5_000
 
@@ -119,7 +119,7 @@ const HELD_READINESS_SELECT = {
   },
 } as const
 
-type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; shipSnoozeKind: string | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
+type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; shipSnoozeKind: string | null; cancelOpen?: string | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
 
 /**
  * Part shipments — what an ON_HOLD order still has to ship: with several live parcels, the held parcels' items, and per
@@ -167,7 +167,7 @@ export async function loadShipReadiness(queueWhere: any, heldWhere: any, now: Da
     }
   }
 
-  const isSnoozed = (o: HeldRow) => hiddenUntil(o, now) !== null
+  const isSnoozed = (o: HeldRow) => isHidden(o, now)
   const active = queue.filter((o) => !isSnoozed(o))
   const snoozed = queue.filter(isSnoozed)
 

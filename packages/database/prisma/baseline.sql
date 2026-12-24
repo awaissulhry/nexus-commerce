@@ -3096,6 +3096,7 @@ CREATE TABLE "Order" (
     "shipSnoozeKind" TEXT,
     "shipSnoozeReason" TEXT,
     "shipSnoozeRunId" TEXT,
+    "cancelOpen" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -3124,6 +3125,9 @@ CREATE TABLE "Customer" (
     "rfmScore" TEXT,
     "rfmLabel" TEXT,
     "rfmComputedAt" TIMESTAMP(3),
+    "joinedIntoId" TEXT,
+    "joinedAt" TIMESTAMP(3),
+    "joinedBy" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -3531,6 +3535,31 @@ CREATE TABLE "OrderNote" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "OrderNote_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ChannelCancel" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "openOrderId" TEXT,
+    "channel" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'ASKING',
+    "reason" TEXT NOT NULL,
+    "channelReason" TEXT,
+    "channelRef" TEXT,
+    "channelWords" TEXT,
+    "askedBy" TEXT,
+    "askedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "lookedAt" TIMESTAMP(3),
+    "lookAgainAt" TIMESTAMP(3),
+    "looks" INTEGER NOT NULL DEFAULT 0,
+    "settledAt" TIMESTAMP(3),
+    "settledBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ChannelCancel_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -14454,6 +14483,9 @@ CREATE INDEX "Customer_fiscalKind_idx" ON "Customer"("fiscalKind");
 CREATE INDEX "Customer_rfmLabel_idx" ON "Customer"("rfmLabel");
 
 -- CreateIndex
+CREATE INDEX "Customer_joinedIntoId_idx" ON "Customer"("joinedIntoId");
+
+-- CreateIndex
 CREATE INDEX "Customer_workspaceId_idx" ON "Customer"("workspaceId");
 
 -- CreateIndex
@@ -14671,6 +14703,18 @@ CREATE INDEX "OrderNote_createdAt_idx" ON "OrderNote"("createdAt");
 
 -- CreateIndex
 CREATE INDEX "OrderNote_workspaceId_idx" ON "OrderNote"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ChannelCancel_orderId_askedAt_idx" ON "ChannelCancel"("orderId", "askedAt");
+
+-- CreateIndex
+CREATE INDEX "ChannelCancel_state_lookAgainAt_idx" ON "ChannelCancel"("state", "lookAgainAt");
+
+-- CreateIndex
+CREATE INDEX "ChannelCancel_workspaceId_idx" ON "ChannelCancel"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ChannelCancel_workspace_openOrderId_key" ON "ChannelCancel"("workspaceId", "openOrderId");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "OrderRiskScore_orderId_key" ON "OrderRiskScore"("orderId");
@@ -19635,6 +19679,9 @@ ALTER TABLE "Order" ADD CONSTRAINT "Order_customerId_fkey" FOREIGN KEY ("custome
 ALTER TABLE "Order" ADD CONSTRAINT "Order_channelConnectionId_fkey" FOREIGN KEY ("channelConnectionId") REFERENCES "ChannelConnection"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "Customer" ADD CONSTRAINT "Customer_joinedIntoId_fkey" FOREIGN KEY ("joinedIntoId") REFERENCES "Customer"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "CustomerAddress" ADD CONSTRAINT "CustomerAddress_customerId_fkey" FOREIGN KEY ("customerId") REFERENCES "Customer"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -19696,6 +19743,9 @@ ALTER TABLE "MessageRuleRun" ADD CONSTRAINT "MessageRuleRun_threadId_fkey" FOREI
 
 -- AddForeignKey
 ALTER TABLE "OrderNote" ADD CONSTRAINT "OrderNote_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ChannelCancel" ADD CONSTRAINT "ChannelCancel_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "OrderRiskScore" ADD CONSTRAINT "OrderRiskScore_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;

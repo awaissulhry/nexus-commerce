@@ -6516,6 +6516,7 @@ model Order {
   tags                  OrderTag[]
   mcfShipments          MCFShipment[] // S.24
   riskScore             OrderRiskScore? // O.22 — at most one per order
+  channelCancels        ChannelCancel[] // Orders — every try to cancel it at its channel
   fiscalInvoice         FiscalInvoice? // F.2 — at most one IT invoice per order
   notes                 OrderNote[] // AU.5 — per-order operator notes
   buyerMessages         BuyerMessage[] // MCP full control 07 O11 — messages to the buyer
@@ -6548,6 +6549,10 @@ model Order {
   shipSnoozeReason String?
   /// Messages — the MessageRuleRun that set the wait; null when a person did.
   shipSnoozeRunId  String?
+  /// Orders — a cancel is open at the channel: ASKED (it has it, not done yet) or NOT_SURE (nobody knows). Stops the parcel
+  /// at every door of the wait; null again when the channel or a person has answered. Written only together with its
+  /// ChannelCancel row (services/order-cancellation/cancel-tries.ts).
+  cancelOpen       String?
 
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
@@ -6636,6 +6641,14 @@ model Customer {
   notes     CustomerNote[]
   threads   BuyerThread[] // Messages: this buyer's chats
 
+  /// Orders › Buyers — a person joined this buyer into another one (undo = empty again). No order changes: every read
+  /// takes a buyer together with the ones joined into it, and so does a request to delete a buyer.
+  joinedInto   Customer?  @relation("CustomerJoin", fields: [joinedIntoId], references: [id], onDelete: SetNull)
+  joinedIntoId String?
+  joinedAt     DateTime?
+  joinedBy     String?
+  joined       Customer[] @relation("CustomerJoin")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -6645,6 +6658,7 @@ model Customer {
   @@index([riskFlag])
   @@index([fiscalKind]) // F.1 — drives B2B/B2C filtering on /customers
   @@index([rfmLabel]) // CI.1 — segment filter + distribution query
+  @@index([joinedIntoId])
   @@index([workspaceId])
 }
 
@@ -7299,6 +7313,45 @@ model OrderNote {
 
   @@index([orderId])
   @@index([createdAt])
+  @@index([workspaceId])
+}
+
+// ── Orders: a cancel asked at the channel ────────────────────────────
+/// One row per TRY to cancel an order at its channel: why, what was asked, and what the channel said. A refused try stays,
+/// and the next one is a new row. At most ONE is open per order (openOrderId, unique). Nexus cancels the order only when the
+/// channel has cancelled it (services/order-cancellation/cancel-tries.ts, jobs/channel-cancel-look.job.ts).
+model ChannelCancel {
+  workspaceId String  @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String  @id @default(cuid())
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId     String
+  /// The order's id while this try is open (ASKING, ASKED, NOT_SURE), else null.
+  openOrderId String?
+  channel     String
+  /// ASKING (a press calls the channel right now) · ASKED (it has it) · NOT_SURE · REFUSED · CANCELLED
+  state         String    @default("ASKING")
+  /// The reason in the words of the person, and the channel's own word that went out.
+  reason        String
+  channelReason String?
+  /// The channel's number: eBay's cancel id, Amazon's feed id, Shopify's job id.
+  channelRef    String?
+  /// What the channel said when it refused, or why nobody knows.
+  channelWords  String?
+  askedBy       String?
+  askedAt       DateTime  @default(now())
+  /// When Nexus read the answer last, and when it reads it again (null: no more).
+  lookedAt      DateTime?
+  lookAgainAt   DateTime?
+  looks         Int       @default(0)
+  settledAt     DateTime?
+  /// The person who said Yes or No to "not sure"; null = the channel answered.
+  settledBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, openOrderId], name: "workspace_openOrderId", map: "ChannelCancel_workspace_openOrderId_key")
+  @@index([orderId, askedAt])
+  @@index([state, lookAgainAt])
   @@index([workspaceId])
 }
 

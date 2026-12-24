@@ -38,6 +38,8 @@ export const RECEIPT_WINDOW_MS = 10 * 60_000
 
 /** POST routes whose Idempotency-Key is honoured, keyed by Fastify route URL. */
 const COMMAND_SCOPES: Record<string, string> = {
+  // Insights: a note on a day of the chart, once for one press.
+  '/api/insights/tabs/notes': 'insights-note',
   '/api/pim/attach-to-parent': 'pim-attach',
   '/api/pim/promote-to-parent': 'pim-promote',
   '/api/listing-wizard/:id/submit': 'wizard-submit',

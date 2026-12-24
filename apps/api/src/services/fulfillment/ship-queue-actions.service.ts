@@ -14,7 +14,7 @@
  * passes requestUserId); it goes on the audit rows and on shipSnoozedBy. Nothing here touches stock.
  */
 import prisma from '../../db.js'
-import { doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, setOrderWait, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
+import { cancelOf, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, setOrderWait, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
 import { canTransition, moveShipment } from './shipment-state.js'
 
 export const SHIP_QUEUE_ACTION_MAX = 200
@@ -161,9 +161,11 @@ export async function snoozeOrders(body: unknown, actor: string, now = new Date(
   if (until.getTime() > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000) return { status: 400, body: { error: `until may be at most ${SNOOZE_MAX_DAYS} days ahead` } }
 
   const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, deletedAt: true, ...WAIT_SELECT } })
-  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !waitOf(r, now)).map((r) => r.id))
+  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !cancelOf(r) && !waitOf(r, now)).map((r) => r.id))
   const skipped: Skipped[] = ids.filter((id) => !open.has(id)).map((orderId) => {
     const row = rows.find((r) => r.id === orderId)
+    const cancel = row && cancelOf(row)
+    if (cancel) return { orderId, reason: 'WAITS' as const, detail: `${cancel.reason}. Do not ship it.` }
     const wait = row && waitOf(row, now)
     // Hiding it would end the wait without a word, and the parcel could leave before the buyer answered.
     return wait ? { orderId, reason: 'WAITS' as const, detail: `Its parcel waits until ${waitTime(wait.until)}: release it first.` } : { orderId, reason: row ? 'NOT_OPEN' as const : 'NOT_FOUND' as const }
