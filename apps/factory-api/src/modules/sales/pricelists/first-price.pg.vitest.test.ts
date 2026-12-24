@@ -249,6 +249,21 @@ describe('the way back', () => {
     expect(await found(coat)).toBe('600')
   })
 
+  it('a price of a season that is over holds nothing up: the wrong price goes again', async () => {
+    const [list] = await listsOf()
+    const bag = await product('T-BAG')
+    const ended = newId()
+    for (const table of ['PriceListVersion', 'PriceListEntry']) await admin(`ALTER TABLE "${table}" DISABLE TRIGGER USER`)
+    await admin(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision, status, "validFrom", "validTo", "activatedAt", "activatedById") VALUES ($1, $2, $3, 99, 'ACTIVE', $4, $5, now(), $6)`, [ended, tenant, list!.id, addDays(TODAY, -60), addDays(TODAY, -1), newId()])
+    await admin(`INSERT INTO "PriceListEntry" (id, "tenantId", "versionId", "styleId", "unitPrice") VALUES ($1, $2, $3, $4, 50)`, [newId(), tenant, ended, bag])
+    for (const table of ['PriceListVersion', 'PriceListEntry']) await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
+    const made = await ok('writer', 'POST', '/sales/first-price', price(bag, '5'), 201)
+    expect(await found(bag)).toBe('5')
+    expect(await ok('writer', 'POST', `/sales/first-price/${made.entryId}/take-back`)).toEqual({ undone: true })
+    expect(await found(bag)).toBeNull()
+    expect((await entriesOf(list!.id)).filter((row) => row.styleId === bag).map((row) => row.versionId)).toEqual([ended])
+  })
+
   it('never takes away a price that this window did not write', async () => {
     const [list] = await listsOf()
     const [typed] = await admin(`SELECT e.id FROM "PriceListEntry" e JOIN "PriceListVersion" v ON v.id = e."versionId" WHERE v."listId" = $1 AND v.revision = 2 LIMIT 1`, [list!.id])

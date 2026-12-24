@@ -291,7 +291,8 @@ async function join(tools: CommandTools, list: ListRow, styleId: string, price: 
     first = target
   } else await put(first)
   const after = facts.filter((version) => version.id !== first.id && (version.status === 'DRAFT' || (version.validFrom !== null && version.validFrom > today)))
-  const there = await tx.priceListEntry.findMany({ where: { versionId: { in: after.map((version) => version.id) }, styleId }, select: { id: true, versionId: true } })
+  // Every price it has in this list already, of a version whose days are over too: none of them came from this press.
+  const there = await tx.priceListEntry.findMany({ where: { listVersion: { listId: list.id }, styleId, id: { notIn: entries.map((entry) => entry.id) } }, select: { id: true, versionId: true } })
   for (const version of after) if (!there.some((entry) => entry.versionId === version.id)) await put(version)
   return { entryId: entries[0]!.id, until: next ? null : (running?.validTo ?? null), entries, there: there.map((entry) => entry.id) }
 }
