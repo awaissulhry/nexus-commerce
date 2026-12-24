@@ -212,7 +212,8 @@ export function SignInView({ model, onAction, onFrame, camera }: SignInViewProps
             </div>
             <div className="fw-pinstep-pad">
               <PinPad
-                key="sign-in"
+                // Another person's phone now: no digit of the one before stays on the pad.
+                key={own ? `own-${own}` : 'sign-in'}
                 label={t('signIn.pin.label')}
                 hideLabel
                 enteredLabel={(entered, total) => t('signIn.pin.entered', { entered, total })}

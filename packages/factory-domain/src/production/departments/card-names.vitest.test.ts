@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { secondNameOf } from './step-names'
+import { secondNameOf } from './card-names'
 
 /** What stands under the short name of a department on a basket card. */
 describe('secondNameOf', () => {

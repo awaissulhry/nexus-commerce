@@ -13,7 +13,8 @@ import { fetchTabletClock } from '../tasks/clock/api'
 import { useWedgeScans } from '../tasks/scans/wedge'
 import { crewAnywayOf } from './crew-anyway'
 import { afterFirstPin, goesBackAlone, scanTurns, whenLeftAlone } from './first-pin'
-import { useFreshNames } from './fresh-names'
+import { mayPickName, namesMoved, useFreshNames } from './fresh-names'
+import { afterOwnPerson } from './own-person'
 import { SignInView, type ChangeProblem, type SignInAction, type SignInProblem, type SignInStep } from './view/SignInView'
 import { FloorWelcome } from './Welcome'
 
@@ -99,7 +100,31 @@ function SignInScreen() {
     }
   }, [crewStep])
 
-  useFreshNames({ api: store.api, device, names: step.kind === 'names', online: store.online, take: store.setDevice })
+  /** When the names on the screen changed last: a finger on its way may land on another one. */
+  const movedAt = useRef(0)
+  useFreshNames({
+    api: store.api,
+    device,
+    names: step.kind === 'names',
+    online: store.online,
+    take: (next) => {
+      if (namesMoved(device, next)) movedAt.current = Date.now()
+      store.setDevice(next)
+    },
+  })
+
+  // The phone belongs to somebody else since a moment ago: the PIN of the new person goes out with their own name, never with the old one.
+  const owner = ownPersonOf(device)
+  const ownerWas = useRef(owner?.id ?? null)
+  useEffect(() => {
+    if (me || crewStep) return
+    const does = afterOwnPerson(ownerWas.current, owner, { kind: step.kind, workerId: held.current.workerId, badgeCode: held.current.badgeCode })
+    ownerWas.current = owner?.id ?? null
+    if (does === null) return
+    held.current = does === 'greet' && owner ? { workerId: owner.id, name: owner.name } : {}
+    setProblem(null)
+    setStep(does === 'greet' && owner ? { kind: 'pin', forName: owner.name } : { kind: 'badge' })
+  }, [owner?.id, me, crewStep])
 
   // B-W2b-67: whether the site clocks at all, so the kiosk's button says why it waits.
   const anyone = device?.rules?.signIn === 'ANYONE'
@@ -235,6 +260,7 @@ function SignInScreen() {
       case 'letter':
         return setStep({ kind: 'names', letter: action.letter })
       case 'name': {
+        if (!mayPickName(movedAt.current, Date.now())) return
         const worker = device?.roster.find((entry) => entry.id === action.workerId)
         held.current = { workerId: action.workerId, name: worker?.displayName }
         setProblem(null)

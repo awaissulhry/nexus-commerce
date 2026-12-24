@@ -97,10 +97,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   // owr-s3-fin2 (audit row 48): every line's route (its departments' numbers), not only the first: where the baskets start
   const [routes, setRoutes] = useState<ReadonlyMap<string, readonly number[]>>(new Map())
   const [placing, setPlacing] = useState<{ readonly salesOrderLineId: string; readonly kind: 'DESIGN' | 'MEASUREMENTS' } | null>(null)
-  const { departments } = useDepartments(api)
-  // The paper speaks the factory's own words and the floor's second language, never the language of this page.
-  const { departments: ownDepartments } = useDepartments(api, { locale: 'en' })
-  const { departments: italianDepartments } = useDepartments(api, { locale: 'it' })
+  const { departments, rows: departmentRows } = useDepartments(api)
   const said = usePrintUndo(onChanged)
   /** Started: what is still to be said, "Printed … Undo". It is said once, also when somebody else closes this window with its own. */
   const owed = useRef(false)
@@ -175,7 +172,8 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
   }, [api, orderId, firstLine])
   const routeNos = useMemo(() => (firstLine ? (routes.get(firstLine) ?? []) : []), [routes, firstLine])
   const floorLanguages = preview?.card?.floorLanguages
-  const sampleSteps = useMemo(() => sampleStepsOf(routeNos, ownDepartments, italianDepartments, floorLanguages ?? []), [routeNos, ownDepartments, italianDepartments, floorLanguages])
+  // The paper speaks the factory's own words and the floor's second language, never the language of this page.
+  const sampleSteps = useMemo(() => sampleStepsOf(routeNos, departmentRows ?? [], floorLanguages ?? []), [routeNos, departmentRows, floorLanguages])
   // owr-s3-fin2 (audit row 48; app.js:166 `basketsOf(arg).map(b => STG(routeStages(b)[0]).en)`): the department each line's baskets start
   // at, once each, in the lines' order
   const startsAt = useMemo(() => {

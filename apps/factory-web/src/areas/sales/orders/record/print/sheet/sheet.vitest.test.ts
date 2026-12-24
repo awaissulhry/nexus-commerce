@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import type { DepartmentAnswer } from '../../../../../../lib/department/model'
 import type { PrintSheetAnswer, SheetCard } from '../api'
 import { A4, CARD_MM, CARDS_PER_SHEET, cardSheetsOf, codeBoxOf, codePlaceOf, frameOf, isPdf, printMarkOf, qrTextsOf, sampleStepsOf, sheetPagesOf, sheetTitleOf, stepDepartmentOf } from './model'
 import { paperScaleOf } from './paper-scale'
@@ -116,16 +117,21 @@ describe('the basket cards', () => {
     expect(stepDepartmentOf(step)).toMatchObject({ shortName: 'Quality', nameIt: 'Qualità' })
     expect(stepDepartmentOf({ ...step, name: 'Final look' })).toMatchObject({ nameIt: 'Controllo qualità' })
     expect(stepDepartmentOf({ ...step, nameUr: 'کوالٹی چیک' })).not.toHaveProperty('nameIt')
+    // The same word is printed once, also when only the short Italian name is the same.
+    expect(stepDepartmentOf({ ...step, departmentNumber: 7, shortName: 'Design', name: 'Product design', nameIt: 'Progettazione prodotto' })).not.toHaveProperty('nameIt')
+    expect(stepDepartmentOf({ ...step, shortName: 'Qualità' })).not.toHaveProperty('nameIt')
   })
 
   it('the sample in the window speaks as the paper will: only a language that is on where it is sewn, and never the language of this page', () => {
-    const own = [{ no: 2, tone: 'orange' as const, icon: 'scissors', name: 'Cutting', shortName: 'Cutting', nameUr: 'کٹنگ' }, { no: 7, tone: 'indigo' as const, icon: 'pencil', name: 'Product design', shortName: 'Design' }]
-    const italian = [{ ...own[0]!, name: 'Taglio', shortName: 'Taglio' }, { ...own[1]!, name: 'Design del prodotto', shortName: 'Design' }]
-    const said = (languages: string[]) => sampleStepsOf([2, 7, 2, 99], own, italian, languages).map((step) => [step.shortName, step.nameUr ?? step.nameIt ?? null])
-    expect(said(['it', 'en', 'ur'])).toEqual([['Cutting', 'کٹنگ'], ['Design', null]])
-    expect(said(['it', 'en'])).toEqual([['Cutting', 'Taglio'], ['Design', null]])
-    expect(said(['en'])).toEqual([['Cutting', null], ['Design', null]])
-    expect(said([])).toEqual([['Cutting', null], ['Design', null]])
+    const rows: DepartmentAnswer[] = [
+      { id: 'a', number: 2, name: 'Cutting', shortName: 'Cut', nameI18n: { it: 'Taglio', ur: 'کٹنگ' }, tone: 'orange', icon: 'scissors' },
+      { id: 'b', number: 7, name: 'Product design', shortName: 'Design', nameI18n: { it: 'Progettazione prodotto' }, tone: 'indigo', icon: 'pencil' },
+    ]
+    const said = (languages: string[]) => sampleStepsOf([2, 7, 2, 99], rows, languages).map((step) => [step.shortName, step.nameUr ?? step.nameIt ?? null])
+    expect(said(['it', 'en', 'ur'])).toEqual([['Cut', 'کٹنگ'], ['Design', null]])
+    expect(said(['it', 'en'])).toEqual([['Cut', 'Taglio'], ['Design', null]])
+    expect(said(['en'])).toEqual([['Cut', null], ['Design', null]])
+    expect(said([])).toEqual([['Cut', null], ['Design', null]])
   })
 
   it('on a phone the whole sheet is drawn smaller, never a narrower sheet of the same words; on paper nothing is scaled', () => {

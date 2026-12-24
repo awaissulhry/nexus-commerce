@@ -20,6 +20,12 @@ const GIVE_UP_MS = 15_000
 /** How long until the names are read again by themselves; null: they are not. */
 export const looksAgainAfter = (page: { readonly names: boolean; readonly people: number; readonly online: boolean }): number | null => (page.names && page.people === 0 && page.online ? NAMES_LOOK_MS : null)
 
+/** Other names than before stand on the screen, or in another order. */
+export const namesMoved = (was: Pick<DeviceInfo, 'roster'> | null, now: Pick<DeviceInfo, 'roster'>): boolean => JSON.stringify((was?.roster ?? []).map((one) => one.id)) !== JSON.stringify(now.roster.map((one) => one.id))
+const REST_MS = 600
+/** A press on a name right after they moved was meant for another one: it takes nothing (as in a window whose inside moved, ../frame/window-ground.ts). */
+export const mayPickName = (movedAt: number, now: number): boolean => now - movedAt >= REST_MS
+
 /** One quiet read. `take` gets the answer only when something in it is new: the page is not drawn again for nothing. */
 export async function readNames(api: ApiClient, known: DeviceInfo | null, take: (device: DeviceInfo) => void): Promise<void> {
   const answer = await fetchDevice(api)
