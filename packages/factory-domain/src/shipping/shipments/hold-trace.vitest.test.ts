@@ -89,6 +89,21 @@ describe('which garment waits for Quality', () => {
     expect([good(4), good(5), good(6)]).toEqual([2, 0, 0])
   })
 
+  it('what a hand took before a garment came is not that garment: scrapped or still waiting, it holds back none that came later', () => {
+    const came = (...then: Omit<TraceMove, 'id' | 'reversalOfId'>[]) => {
+      const moves = [{ pieces: 2, from: 'good', to: 'hold', of: null, named: false }, ...then]
+      const trace = traceHold(moves.map((move, index) => ({ ...move, id: `m${index}`, reversalOfId: null })), areaOf)
+      const parcel = `m${moves.findIndex((move) => move.named)}`
+      return [trace.good(parcel), trace.scrapped(parcel)]
+    }
+    const [scrap, parcel, good] = [{ pieces: 2, from: 'hold', to: null, of: null, named: false }, { pieces: 2, from: null, to: 'hold', of: null, named: true }, { pieces: 2, from: 'hold', to: 'good', of: null, named: false }]
+    expect(came(scrap, parcel, good)).toEqual([2, 0])
+    // The first two still lie there, and Quality named the parcel.
+    expect(came(parcel, { ...good, of: 'm1' })).toEqual([2, 0])
+    // Nobody named it: it can be the parcel that still lies there. In doubt, it is held.
+    expect(came(parcel, good)).toEqual([0, 0])
+  })
+
   it('says what is sure: good, or scrapped; of two of which one was scrapped without a word, neither is', () => {
     const sure = (steps: string[], ...came: number[]) => {
       const trace = traceHold(story(...steps), areaOf)
@@ -272,7 +287,7 @@ describe('against the truth', () => {
     }
   })
 
-  it('ordinary garments among them, that a hand took off the shelf: as many are held as are not good, as far as there are any that count', () => {
+  it('ordinary garments among them, that a hand took off the shelf: never fewer are held than of those that came are not good, and never more than are not good', () => {
     for (let seed = 1; seed <= 12_000; seed++) {
       const random = rng(seed)
       const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!
@@ -299,7 +314,9 @@ describe('against the truth', () => {
       const story = JSON.stringify(moves.map((move) => [move.id, move.from, move.to, move.of]))
       const came = garments.flatMap((garment) => garment.id ?? [])
       const held = came.reduce((sum, id) => sum + 1 - trace.good(id), 0)
-      expect(held, story).toBe(Math.min(came.length, garments.filter((garment) => garment.at !== 'good').length))
+      const notGood = garments.filter((garment) => garment.at !== 'good')
+      expect(held, story).toBeGreaterThanOrEqual(notGood.filter((garment) => garment.id).length)
+      expect(held, story).toBeLessThanOrEqual(notGood.length)
       for (const garment of garments) if (garment.id && garment.at === 'hold') expect(trace.waits(garment.id), `${garment.id} in ${story}`).toBe(true)
     }
   })

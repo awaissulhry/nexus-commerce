@@ -150,15 +150,16 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     }
   }
 
-  // A good garment that a hand put on a hold place, and that is not good again: so many less of those that count are good, first of those that it can be. It
-  // may be one that never came back, and then the number is right, too: as many of the size are not ready to ship.
+  // A good garment that a hand put on a hold place, and that is not good again: so many less of those that count are good, first of those that were good
+  // then. One that came later is not the one that the hand took, except when they are in doubt together since.
+  const since = new Map(origins.map((origin, index) => [origin, index]))
   const lent = new Map(origins.map((origin) => [origin, { waits: 0, scrapped: 0 }]))
   const lentOf = (origin: Origin): number => lent.get(origin)!.waits + lent.get(origin)!.scrapped
   for (const hand of origins.filter((origin) => origin.offShelf)) {
     const scrapped = count(hand, GONE)
     for (const [way, wanted] of [['scrapped', scrapped], ['waits', hand.pieces - count(hand, GOOD) - scrapped]] as const) {
       let left = wanted
-      for (const lender of [...hand.lenders, ...origins].filter(isHere)) {
+      for (const lender of [...hand.lenders, ...origins.filter((other) => since.get(other)! < since.get(hand)! || hand.doubt.has(other))].filter(isHere)) {
         const pieces = Math.min(left, count(lender, GOOD) - lentOf(lender))
         if (pieces <= 0) continue
         lent.get(lender)![way] += pieces
