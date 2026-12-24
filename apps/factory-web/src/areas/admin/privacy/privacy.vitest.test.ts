@@ -303,8 +303,10 @@ describe('the paper on work data, asked alone ("Get the factory ready")', () => 
   })
 
   it('names the company whose paper it is, before anybody uploads', () => {
-    expect(alone('paper-first')).toMatch(/The paper of [^<{]+\./)
-    expect(alone('paper-first', 'it')).toMatch(/Il documento di [^<{]+\./)
+    expect(alone('paper-first')).toMatch(/Company: [^<{]+</)
+    expect(alone('paper-first', 'it')).toMatch(/Società: [^<{]+</)
+    // Not said where no company could be read.
+    expect(alone('paper-unread')).not.toContain('Company: ')
   })
 
   it('who may not keep it uploads nothing, and the page itself is as it was', () => {

@@ -250,7 +250,7 @@
     "workPaper": {
       "title": "Documento sui dati del lavoro",
       "line": "La legge vuole un documento firmato che dice quali dati del lavoro tiene il programma, perché, e come sono protetti. Il testo è già scritto.",
-      "of": "Il documento di {name}.",
+      "of": "Società: {name}",
       "step1": "1. Stampalo",
       "sample": "È un esempio. Compila le righe e fallo leggere al tuo consulente prima di firmare.",
       "print": "Stampa da firmare",
