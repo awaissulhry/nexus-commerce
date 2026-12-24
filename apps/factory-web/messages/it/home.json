@@ -745,6 +745,8 @@
       "why.DESIGNER_WAITS.threads_groups_manage": "Decidi tu cosa va a questo cliente.",
       "PRODUCT_PROTECTION.OPEN_one": "{count} prodotto: protegge chi lo indossa?",
       "PRODUCT_PROTECTION.OPEN_other": "{count} prodotti: proteggono chi li indossa?",
+      "PRODUCT_PROTECTION.OF_COMPANY_one": "{count} prodotto di {company}: protegge chi lo indossa?",
+      "PRODUCT_PROTECTION.OF_COMPANY_other": "{count} prodotti di {company}: proteggono chi li indossa?",
       "PRODUCT_PROTECTION.blocks": "La prima stampa e il rilascio aspettano la risposta.",
       "SUPPLIER_INVOICES.OPEN_one": "{count} fattura di un fornitore di {company} da guardare.",
       "SUPPLIER_INVOICES.OPEN_other": "{count} fatture dei fornitori di {company} da guardare.",

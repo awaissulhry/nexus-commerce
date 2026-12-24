@@ -166,6 +166,8 @@ export function BasketPage({ code }: { readonly code: string }) {
   const [accessAskedAt, setAccessAskedAt] = useState<number | null>(null)
   // owr-s5-17 (look row W-82 (3)): the design window over this page (the instructions screen as the floor's window).
   const [designOpen, setDesignOpen] = useState(false)
+  /** The basket whose label prints without the fibres since a moment ago: the page says when it prints. */
+  const [fibresSaid, setFibresSaid] = useState<string | null>(null)
   const [photo, setPhoto] = useState<{ readonly code: string; readonly words: string } | null>(null)
   // owr-s5-ov-c1 (C47): the Help: take it window, open when the take answered that a skill warning needs the worker's reason.
   const [takeAnyway, setTakeAnyway] = useState(false)
@@ -1046,7 +1048,8 @@ export function BasketPage({ code }: { readonly code: string }) {
         qc: view && quality && (dock.kind === 'working' || (dock.kind === 'start' && view.quality?.atQuality === true && passesHere(view.check))) && view.quality ? { steps: tiles, progress: quality, tiles: steps.some((step) => step.ticked !== undefined), packing: view.quality.atQuality === false && steps.some((step) => (step.points ?? []).length > 0), onItsPage: checkedOnItsPage(view.check) ? { opens: me.permissions.includes('quality.inspections.view') } : null, back: back && dock.kind === 'working' && dock.notGood !== true ? { dept: deptOf(back.department, locale), name: back.name } : null, busy, noPhoto: noPhotoStepsOf(steps, view.can, online) } : null,
         // Released: its labels were printed with that press, and somebody looks at them once they are sewn in.
         labels: view && ready && load.read.check?.standing?.release ? <LabelsOwedFloor api={api} on={{ bundleId: view.basket.id }} language={locale} version={load.at} /> : null,
-        fibresAct: view && me.permissions.includes('print.labels') ? <WithoutFibresFloor api={api} workOrderId={view.basket.workOrderId} language={locale} onSaid={() => void read(false, true)} /> : null,
+        fibresAct: view && me.permissions.includes('print.labels') ? <WithoutFibresFloor api={api} workOrderId={view.basket.workOrderId} language={locale} onSaid={() => (setFibresSaid(view.basket.id), void read(false, true))} /> : null,
+        fibresSaid: view !== null && fibresSaid === view.basket.id && !view.check?.standing?.release,
         stepsOpen,
         askOpen,
         design: designOpen && view && ready && load.read.designPageHref ? { code: view.basket.code } : null,

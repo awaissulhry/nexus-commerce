@@ -91,9 +91,12 @@ async function worker(paymentId: string): Promise<void> {
   const [row] = await admin(`SELECT id, payload, source FROM "OutboxEvent" WHERE type = 'payment.allocated' AND payload->>'paymentId' = $1`, [paymentId])
   await allocatedDepositInvoiceHandler().handle({ eventId: row!.id, type: 'payment.allocated', payload: row!.payload, source: row!.source } as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 } as never)
 }
-async function ship(shipmentId: string): Promise<Json> {
+/** Packed, its delivery note made, gone. `open`: a deposit of the order still waits for its money, which is asked before the goods leave. */
+async function ship(shipmentId: string, open = false): Promise<Json> {
   expect((await wall('warehouse', 'POST', `/shipping/packing/${shipmentId}/pack`, {})).shipment.status).toBe('PACKED')
-  const left = await wall('warehouse', 'POST', `/shipping/shipments/${shipmentId}/ddt`, { ship: true, carrier: { name: 'Seed Express' } }, 201)
+  const leaving = { ship: true, carrier: { name: 'Seed Express' } }
+  if (open) expect((await wall('warehouse', 'POST', `/shipping/shipments/${shipmentId}/ddt`, leaving, 409)).error.issues.map((issue: Json) => issue.path)).toEqual(['warning/PAYMENT_DUE_AT_SHIP'])
+  const left = await wall('warehouse', 'POST', `/shipping/shipments/${shipmentId}/ddt`, { ...leaving, ...(open ? { overrides: ['PAYMENT_DUE_AT_SHIP'] } : {}) }, 201)
   expect(left.shipment.status).toBe('SHIPPED')
   return left.ddt
 }
@@ -219,7 +222,7 @@ describe('paid and shipped within the ten minutes, invoiced later', () => {
     const { shipment } = await wall('warehouse', 'POST', '/shipping/shipments', { salesOrderId: production.salesOrderId, lines: [{ workOrderSizeId: production.cellIds['BLK-52'], quantity: 1 }] }, 201)
     const { parcelId } = await wall('warehouse', 'POST', `/shipping/packing/${shipment.id}/parcels`, { grossWeightKg: '2.5' }, 201)
     await wall('warehouse', 'PUT', `/shipping/packing/${shipment.id}/lines/${shipment.lines[0].id}/parcel`, { parcelId })
-    ddt = await ship(shipment.id)
+    ddt = await ship(shipment.id, true)
     ofOne = ddt
     expect(await depositInvoices(ids.one)).toEqual([])
     await worker(payment)

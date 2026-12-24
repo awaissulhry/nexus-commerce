@@ -101,6 +101,19 @@ describe('what the customer reads of a piece and of the transport', { timeout: S
     const order = await fileOn('SalesOrder', world.orders.so2, 5)
     await world.force('UPDATE "SalesOrder" SET "pictureFileId" = $2 WHERE id = $1', [world.orders.so2, order.id])
     expect(keyOf((await pieceOf(world.lines.so2.BLK, '52')).picture.url)).toBe(order.key)
+    // With a second product in that order, its one picture can show the other one: no piece shows it.
+    const other = world.lines.so2.RED
+    const [own] = await world.admin<{ styleId: string; colourwayId: string }>(`SELECT "styleId"::text AS "styleId", "colourwayId"::text AS "colourwayId" FROM "SalesOrderLine" WHERE id = $1`, [other])
+    const [second] = await world.admin<{ styleId: string; colourwayId: string }>(
+      `SELECT s.id::text AS "styleId", c.id::text AS "colourwayId" FROM "Style" s JOIN "Colourway" c ON c."styleId" = s.id WHERE s."tenantId" = $1 AND s.id <> $2 ORDER BY (s."companyId" IS NOT DISTINCT FROM (SELECT "companyId" FROM "Style" WHERE id = $2)) DESC, s.id, c.id LIMIT 1`,
+      [world.tenantId, own!.styleId],
+    )
+    const makes = (product: { styleId: string; colourwayId: string }) => world.force(`UPDATE "SalesOrderLine" SET "styleId" = $2, "colourwayId" = $3 WHERE id = $1`, [other, product.styleId, product.colourwayId])
+    await makes(second!)
+    const mixed = (await pieceOf(world.lines.so2.BLK, '52')).picture
+    expect(mixed === null || keyOf(mixed.url) !== order.key).toBe(true)
+    await makes(own!)
+    expect(keyOf((await pieceOf(world.lines.so2.BLK, '52')).picture.url)).toBe(order.key)
     await world.force(`UPDATE "StoredFile" SET visibility = '{OFFICE}' WHERE id = $1`, [order.id])
     const picture = (await pieceOf(world.lines.so2.BLK, '52')).picture
     expect(picture === null || keyOf(picture.url) !== order.key).toBe(true)

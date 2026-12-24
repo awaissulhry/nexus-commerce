@@ -82,6 +82,9 @@ export function heldOf(form: NewForm, offer: Offer | null, empty: { readonly kin
 export const protectionOf = (protects: boolean, kind: Pick<TypeChip, 'says'> | undefined): { readonly ppeCategory: NonNullable<TypeChip['says']>; readonly ppeStandard?: null; readonly ppeClass?: null } =>
   protects && kind?.says && kind.says !== 'NOT_PPE' ? { ppeCategory: kind.says } : { ppeCategory: protects ? 'CATEGORY_II' : 'NOT_PPE', ppeStandard: null, ppeClass: null }
 
+/** What the empty product is made with: the person's answer, or (`later`) that they leave the question open: said aloud, or the kind's own word would answer. */
+export const answerOf = (protects: boolean, kind: Pick<TypeChip, 'says'> | undefined, later: boolean): ReturnType<typeof protectionOf> | { readonly protectionSaid: false } => (later ? { protectionSaid: false } : protectionOf(protects, kind))
+
 /** A "no" of riding clothing that did not go through: STOP, this person keeps no declarations; ASK, the reason was not given; null: another refusal. */
 export function declarationStopOf(error: unknown): 'STOP' | 'ASK' | null {
   if (!(error instanceof ApiError)) return null

@@ -180,6 +180,27 @@ describe('step 2b — the basket page (P/floor.js:48 floorBasket): its words, it
     for (const key of ['state.WAITING', 'page.designPage', 'needs.changed', 'needs.seeDesign', 'needs.gotIt']) expect(html, key).toContain(pair('floor-basket', key))
   })
 
+  it('the picture is the product\'s own: the button says so, and promises no design', () => {
+    const model = pageModel()
+    const read = { ...model.read, picture: { fileId: 'f', src: '/p.png', of: 'PRODUCT' as const } } as typeof model.read
+    const html = drawIn('ur', NS, createElement(BasketPageView, { model: { ...model, read }, onAction: () => undefined }))
+    expect(html).toContain(pair('floor-basket', 'page.productPicture'))
+    expect(html).not.toContain(pair('floor-basket', 'page.designPage'))
+  })
+
+  it('"Print without them" was said: the page says that nothing is printed yet, and when it is', () => {
+    const html = drawIn('ur', NS, createElement(BasketPageView, { model: pageModel({ fibresSaid: true }), onAction: () => undefined }))
+    expect(html).toContain(pair('floor-basket', 'check.withoutFibresSaid'))
+    expect(draw('ur')).not.toContain(pair('floor-basket', 'check.withoutFibresSaid'))
+    // No printer can print it: the page says that, and never that it prints later.
+    const model = pageModel({ fibresSaid: true })
+    const wait = { code: 'LABELS', paper: false, people: [], toldAt: null, label: 'NO_PRINTER' }
+    const check = { way: { way: 'TILES' as const, why: null }, rights: { mayPass: true, statementNeeded: false, waits: [wait] }, standing: null }
+    const stuck = drawIn('ur', NS, createElement(BasketPageView, { model: { ...model, view: { ...model.view, check } as typeof model.view }, onAction: () => undefined }))
+    expect(stuck).toContain(esc(ur('floor-basket', 'check.label.NO_PRINTER')))
+    expect(stuck).not.toContain(pair('floor-basket', 'check.withoutFibresSaid'))
+  })
+
   it('in Urdu: data stays ONE — the office\'s words, the customer\'s code, the basket\'s name; the step bar keeps one word (P FWt)', () => {
     const html = draw('ur')
     expect(times(html, CHANGE)).toBe(1)

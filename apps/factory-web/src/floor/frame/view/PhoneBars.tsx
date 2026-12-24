@@ -112,7 +112,7 @@ export function PhoneHead({ nav, department, all = false, warehouse = false, per
       </FloorButton>
       <span className="fw-fhead-grow" />
       {/* One door for trouble, on every page: a page that knows more (a basket) answers it itself (frame/help-door.ts). */}
-      <FloorButton size="sm" variant="secondary" className="fw-fhead-help" icon={<TriangleAlert />} onClick={onHelp}>
+      <FloorButton size="sm" variant="secondary" className="fw-fhead-help" data-help="true" icon={<TriangleAlert />} onClick={onHelp}>
         {fw('frame.help')}
       </FloorButton>
       {face}
