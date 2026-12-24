@@ -417,7 +417,9 @@
     ]
   },
   "RepricingRule": {
-    "scalar": {},
+    "scalar": {
+      "copiedFrom": "workspace_copiedFrom"
+    },
     "compound": {
       "productId_channel_marketplace": [
         "productId",
@@ -439,7 +441,9 @@
     ]
   },
   "RepricingDecision": {
-    "scalar": {},
+    "scalar": {
+      "waitsFor": "workspace_waitsFor"
+    },
     "compound": {},
     "relations": [
       {
@@ -447,6 +451,16 @@
         "model": "RepricingRule",
         "from": [
           "ruleId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "channelListing",
+        "model": "ChannelListing",
+        "from": [
+          "channelListingId"
         ],
         "to": [
           "id"
@@ -8117,6 +8131,50 @@
         "model": "Order",
         "from": [
           "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "PriceSale": {
+    "scalar": {
+      "madeFrom": "workspace_madeFrom"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "event",
+        "model": "RetailEvent",
+        "from": [
+          "eventId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "PriceSaleLine": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "sale",
+        "model": "PriceSale",
+        "from": [
+          "saleId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "channelListing",
+        "model": "ChannelListing",
+        "from": [
+          "channelListingId"
         ],
         "to": [
           "id"

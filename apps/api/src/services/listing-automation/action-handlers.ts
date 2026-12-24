@@ -9,11 +9,11 @@ import { marketLanguages } from '../pim/market-languages.js'
  * the evaluator job, so registration fires before any rule evaluates.
  *
  * Actions:
- *   sync_price_to_marketplaces      — enqueue PRICE_UPDATE to a product's
- *                                     eligible listings (currency-guarded)
+ *   sync_price_to_marketplaces      — bring a product's listings to one price
+ *                                     through the price door (30 s to undo)
  *   sync_inventory_to_marketplaces  — enqueue QUANTITY_UPDATE
  *
- * Both go through OutboundSyncQueue with a 5-minute holdUntil grace
+ * The quantity goes through OutboundSyncQueue with a 5-minute holdUntil grace
  * window (so the operator can cancel before it pushes) and honour the
  * engine's dryRun flag — a dry run reports exactly what it WOULD enqueue
  * without writing a single row. `notify` / `log_only` (engine built-ins)
@@ -26,6 +26,8 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { currencyForMarket } from './triggers.js'
 import { allMarketCurrencyRows } from '../pim/market-currency.js'
+import { writeChannelPrices } from '../pim/channel-price-write.service.js'
+import { masterCurrency } from '../fx-rate.service.js'
 import { translateProductCopy } from '../ai/translate.service.js'
 
 const GRACE_MS = 5 * 60 * 1000 // 5-minute undo window before the worker pushes
@@ -70,11 +72,13 @@ async function eligibleListings(
 }
 
 /**
- * sync_price_to_marketplaces — push a reference price to a product's
- * listings. referencePrice: 'master' (default, = Product.basePrice) |
- * 'min' | 'max' (from the diverged-price context). Currency-guarded:
- * by default only same-currency-as-reference (EUR) coordinates receive
- * the push; non-EUR markets are skipped (copying €→£ is wrong).
+ * sync_price_to_marketplaces — bring a product's listings to one price. referencePrice: 'master' (default) hands a listing
+ * back to the master price; 'min' | 'max' (from the diverged-price context) makes that number the listing's own price.
+ *
+ * Through the ONE price door since 24 December 2026. It queued a row of its own on every run of the rule: past the floor
+ * and the ceiling, again and again while the prices differed, and Nexus kept another price than the channel had. The door
+ * stores what it sends, sends once, and answers with a reason when it does not. A market in another currency is never
+ * sent the number, whatever `onlySameCurrency` says: 20 € is not 20 £.
  */
 ACTION_HANDLERS.sync_price_to_marketplaces = async (action, context, meta): Promise<ActionResult> => {
   const productId = productIdFrom(action as Record<string, unknown>, context)
@@ -89,16 +93,11 @@ ACTION_HANDLERS.sync_price_to_marketplaces = async (action, context, meta): Prom
     return { type: action.type, ok: false, error: `No usable reference price (${ref})` }
   }
 
-  const onlySameCurrency = action.onlySameCurrency !== false // default true
-  const refCurrency = 'EUR' // master price is EUR
   const listings = await eligibleListings(productId, action as Record<string, unknown>)
-  // P4.4a — an unconfigured market returns null, so it never matches EUR and is
-  // counted as skipped. What this replaced read PLN, SEK and TRY markets as EUR
-  // and pushed a euro price into them.
+  // P4.4a — an unconfigured market has no currency, so it never matches and is counted as skipped.
   const currencyRows = await allMarketCurrencyRows()
-  const targets = listings.filter((l) => !onlySameCurrency || currencyForMarket(l.marketplace, currencyRows) === refCurrency)
+  const targets = listings.filter((l) => currencyForMarket(l.marketplace, currencyRows) === masterCurrency())
   const skippedCurrency = listings.length - targets.length
-
   if (targets.length === 0) {
     return { type: action.type, ok: true, output: { enqueued: 0, skippedCurrency, note: 'no eligible coordinates' } }
   }
@@ -108,24 +107,14 @@ ACTION_HANDLERS.sync_price_to_marketplaces = async (action, context, meta): Prom
     return { type: action.type, ok: true, output: { dryRun: true, wouldEnqueue: targets.length, price, skippedCurrency, coordinates } }
   }
 
-  await createOutboundRows(prisma, {
-    data: targets.map((l) => ({
-      productId: l.productId ?? productId,
-      channelListingId: l.id,
-      targetChannel: l.channel as never,
-      targetRegion: l.region ?? l.marketplace ?? undefined,
-      syncType: 'PRICE_UPDATE' as const,
-      syncStatus: 'PENDING' as const,
-      payload: { price, source: `AUTOMATION:${meta.ruleId}` } as never,
-      externalListingId: l.externalListingId ?? undefined,
-      retryCount: 0,
-      maxRetries: 3,
-      holdUntil: new Date(Date.now() + GRACE_MS),
-    })) as never,
-    skipDuplicates: true,
+  const written = await writeChannelPrices({
+    targets: targets.map((l) => ({ listingId: l.id, ...(ref === 'master' ? { follow: true } : { price: price! }), unguardedReason: 'automation' as const })),
+    actor: `automation:${meta.ruleId}`, source: 'CHANNEL_RULE', reason: `Automation: ${ref === 'master' ? 'back to the master price' : `the ${ref === 'min' ? 'lowest' : 'highest'} price of the markets`}`,
   })
-  logger.info('[listing-automation] sync_price enqueued', { ruleId: meta.ruleId, productId, count: targets.length, price })
-  return { type: action.type, ok: true, output: { enqueued: targets.length, price, skippedCurrency, coordinates } }
+  const refused = written.results.filter((r) => r.outcome === 'refused').map((r) => r.reason ?? 'Not changed.')
+  const enqueued = written.results.filter((r) => r.queueId).length
+  logger.info('[listing-automation] sync_price through the price door', { ruleId: meta.ruleId, productId, enqueued, refused: refused.length, price })
+  return { type: action.type, ok: true, output: { enqueued, price, skippedCurrency, coordinates, ...(refused.length ? { refused } : {}) } }
 }
 
 /**

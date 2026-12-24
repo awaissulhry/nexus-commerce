@@ -49,7 +49,7 @@ export async function readEbayPromotionPushControls(payload: unknown) {
     target.push(...values)
   }
   if (Array.isArray(input.selectedInventoryDiscounts)) {
-    for (const discount of input.selectedInventoryDiscounts) add(externalIds, discount?.discountSpecification?.listingIds)
+    for (const discount of input.selectedInventoryDiscounts) add(externalIds, discount?.inventoryCriterion?.listingIds)
   } else if (input.inventoryCriterion?.inventoryCriterionType === 'INVENTORY_BY_VALUE') {
     const items = input.inventoryCriterion.inventoryItems
     if (!Array.isArray(items) || items.some(item => item?.inventoryReferenceType !== 'INVENTORY_ITEM')) throw unavailable()
@@ -65,7 +65,7 @@ export async function readEbayPromotionPushControls(payload: unknown) {
 
 /**
  * POST a payload to an eBay Sell Marketing API resource — e.g.
- * '/sell/marketing/v1/item_price_markdown_promotion' (markdown) or
+ * '/sell/marketing/v1/item_price_markdown' (markdown) or
  * '/sell/marketing/v1/item_promotion' (volume pricing) — using the active eBay
  * ChannelConnection's OAuth token. On 201 the new promotion id is read from the
  * Location header. eBay error bodies ({ errors: [{ errorId, message }] }) are
@@ -84,6 +84,18 @@ export async function postEbayMarketing(
   } catch (error) {
     return { ok: false, status: 409, errorMessage: (error as Error).message }
   }
+  return sendEbayMarketing('POST', path, payload)
+}
+
+/**
+ * Change (PUT) or take away (DELETE) an offer that stands on eBay already: the way every "End now" goes. The push lock is
+ * not asked: a paused listing must be able to lose its discount.
+ */
+export function changeEbayMarketing(method: 'PUT' | 'DELETE', path: string, payload?: unknown): Promise<EbayMarketingPostResult> {
+  return sendEbayMarketing(method, path, payload)
+}
+
+async function sendEbayMarketing(method: 'POST' | 'PUT' | 'DELETE', path: string, payload: unknown): Promise<EbayMarketingPostResult> {
   // MAP.3 — DECLARED. A generic POST helper takes a path and a payload; there is
   // no row here to derive an account from. 🔴 MAP.7: callers that DO know their
   // account should pass it through rather than letting this pick.
@@ -102,13 +114,13 @@ export async function postEbayMarketing(
   let res: Response
   try {
     res = await ebaySend(conn.id, `${API_BASE}${path}`, {
-      method: 'POST',
+      method,
       headers: {
         Authorization: `Bearer ${token}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify(payload),
+      ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
     })
   } catch (e) {
     return { ok: false, status: 0, errorMessage: `fetch: ${(e as Error).message}` }
@@ -133,7 +145,8 @@ export async function postEbayMarketing(
     /* non-JSON error response */
   }
   const first = errBody?.errors?.[0]
-  logger.warn('[VP.0][ebay-marketing] POST failed', {
+  logger.warn('[VP.0][ebay-marketing] call failed', {
+    method,
     path,
     status: res.status,
     errorId: first?.errorId,

@@ -54,6 +54,24 @@ export async function profitFile(ask: Asked): Promise<TabFile> {
 const GROUPS: Record<string, string> = { HOME: 'Home country', EU: 'EU buyers (OSS)', COMPANY: 'EU companies', UK: 'United Kingdom', OUTSIDE: 'Outside EU VAT', NO_COUNTRY: 'No country' }
 const PAYS: Record<string, string> = { US: 'you', CHANNEL: 'the channel', COMPANY: 'the buying company', NOBODY: 'no VAT' }
 
+const VAT_HEAD = ['Group', 'Country', 'VAT %', 'Orders', 'Sales without VAT', 'Refunds without VAT', 'VAT', 'Who pays it']
+type Tax = Awaited<ReturnType<typeof taxTab>>
+/** The same table for the CSV and for Excel: whole euros and cents as numbers, "not known" as words. */
+export const vatRows = (rows: Tax['rows']): Cell[][] => rows.map((r) => [GROUPS[r.group], r.name, r.ratePercent ?? 'not known', r.orders, r.sales / 100, r.refunds / 100, r.vat === null ? 'not known' : r.vat / 100, PAYS[r.paidBy]])
+
+/** VAT by country and rate as an Excel file. */
+export async function vatWorkbook(tax: Tax): Promise<Buffer> {
+  const { default: ExcelJS } = await import('exceljs')
+  const book = new ExcelJS.Workbook()
+  const sheet = book.addWorksheet('VAT by country', { views: [{ state: 'frozen', ySplit: 1 }] })
+  sheet.addRow(VAT_HEAD).font = { bold: true }
+  for (const row of vatRows(tax.rows)) sheet.addRow(row as Array<string | number>)
+  sheet.addRow(['All', '', '', tax.totals.orders, tax.totals.sales / 100, tax.totals.refunds / 100, tax.totals.vatToPay / 100, 'you, without the countries that have no rate']).font = { bold: true }
+  for (const [i, width] of [20, 22, 10, 10, 18, 20, 14, 44].entries()) sheet.getColumn(i + 1).width = width
+  for (const column of [5, 6, 7]) sheet.getColumn(column).numFmt = '#,##0.00'
+  return Buffer.from(await book.xlsx.writeBuffer())
+}
+
 export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
   const name = `insights-tax-${file}_${days(ask)}.csv`
   if (file === 'orders') {
@@ -70,5 +88,5 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
   if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Company', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State'], tax.invoices.map((i) => [i.number, i.day, i.company, i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state])) }
   if (file === 'credit-notes') return { name, body: table(['Number', 'Day', 'Order', 'Why', 'Currency', 'Without VAT', 'State'], tax.creditNotes.map((n) => [n.number, n.day, n.orderNo, n.why, n.currency, euro(n.net), n.state])) }
   const rows = file === 'oss' ? tax.rows.filter((r) => r.group === 'EU') : tax.rows
-  return { name, body: table(['Group', 'Country', 'VAT %', 'Orders', 'Sales without VAT', 'Refunds without VAT', 'VAT', 'Who pays it'], rows.map((r) => [GROUPS[r.group], r.name, r.ratePercent ?? 'not known', r.orders, euro(r.sales), euro(r.refunds), euro(r.vat), PAYS[r.paidBy]])) }
+  return { name, body: table(VAT_HEAD, rows.map((r) => [GROUPS[r.group], r.name, r.ratePercent ?? 'not known', r.orders, euro(r.sales), euro(r.refunds), euro(r.vat), PAYS[r.paidBy]])) }
 }

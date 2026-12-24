@@ -6,9 +6,10 @@
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { WorkspaceCache } from '../../lib/workspace-cache.js'
+import { marketOf } from '../numbers/definition.js'
 import { channelName, lookAt, shortName } from '../numbers/look-at.js'
-import { change, EMPTY_TOTALS, NO_ROW, readPair, skuKey, tally, total, withoutCost, type Book, type Fact, type NumbersFilter, type Part, type Totals } from '../numbers/numbers.js'
-import { businessPlace, COMPARES, daysOf, periodOf, PeriodError, PERIODS, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
+import { change, EMPTY_TOTALS, NO_ROW, readBook, readPair, skuKey, tally, total, withoutCost, type Book, type Fact, type NumbersFilter, type Part, type Totals } from '../numbers/numbers.js'
+import { addDays, businessPlace, COMPARES, daysBetween, daysOf, periodOf, PeriodError, PERIODS, rangeOfDays, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
 import { sharedSku, type ProductInfo } from '../numbers/products.js'
 import { COUNTS, orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
 import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
@@ -48,9 +49,19 @@ function shared<T>(cache: WorkspaceCache<string, Held<T>>, key: string, fresh: b
   return next.read
 }
 /** After a change of a rate or a cost: the next question reads again. */
-export function forgetNumbers(): void { pairs.clear(); maps.clear() }
+export function forgetNumbers(): void { pairs.clear(); maps.clear(); gaps.clear() }
 const pairOf = ({ period, filter, fresh }: Asked, costs: boolean) =>
   shared(pairs, JSON.stringify([period.key, period.firstDay, period.lastDay, period.compare?.key, filter, costs]), fresh, () => readPair(period, filter, { costs }))
+const gaps = new WorkspaceCache<string, Held<Book>>(6)
+/** The days between the two sides ("same days last month"): a chart without them would jump. They are in no sum. */
+async function daysBetweenSides(ask: Asked, costs: boolean, ctx: Reading): Promise<{ days: string[]; book: Book } | null> {
+  const { period, filter, fresh } = ask
+  if (!period.compare || period.compare.key === 'year') return null
+  const [first, last] = [addDays(period.compare.lastDay, 1), addDays(period.firstDay, -1)]
+  if (first > last || daysBetween(first, last) > 31) return null
+  const book = await shared(gaps, JSON.stringify([first, last, filter, costs]), fresh, () => readBook(rangeOfDays(first, last, period.timeZone), filter, { ctx, costs }))
+  return { days: daysOf(first, last), book }
+}
 const sizesOf = ({ filter, fresh }: Asked) => shared(maps, JSON.stringify([filter.channels, filter.markets]), fresh, () => readSizeMap({ filter }))
 
 const periodView = (p: Period) => ({
@@ -147,6 +158,24 @@ function lineOf(days: readonly string[], of: (day: string) => number): number[] 
   return days.length <= 45 ? values : Array.from({ length: Math.ceil(days.length / 7) }, (_, i) => values.slice(i * 7, i * 7 + 7).reduce((a, b) => a + b, 0))
 }
 
+// ── the choices on top ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** The channels and markets that sold in the last 13 months: the two lists on top of the page. */
+export async function choicesTab(now: Date = new Date()) {
+  const rows = await prisma.$queryRaw<Array<{ channel: string; market: string | null; country: string | null; orders: number }>>`
+    SELECT o.channel::text AS channel, o.marketplace AS market, UPPER(COALESCE(o."shippingAddress"->>'countryCode', o."shippingAddress"->>'CountryCode', o."shippingAddress"->>'country_code')) AS country, COUNT(*)::int AS orders
+      FROM "Order" o WHERE o."deletedAt" IS NULL AND COALESCE(o."purchaseDate", o."createdAt") >= ${new Date(now.getTime() - 400 * 86_400_000)} GROUP BY 1, 2, 3`
+  const sums = (of: (r: (typeof rows)[number]) => string) => {
+    const out = new Map<string, number>()
+    for (const r of rows) out.set(of(r), (out.get(of(r)) ?? 0) + r.orders)
+    return [...out].sort((a, b) => b[1] - a[1]).map(([key]) => key)
+  }
+  return {
+    channels: sums((r) => r.channel).map((channel) => ({ channel, name: channelName(channel) })),
+    markets: sums((r) => marketOf(r.market, r.country === 'GB' ? 'UK' : r.country)).filter((m) => m !== 'OTHER').map((market) => ({ market, name: marketName(market) })),
+  }
+}
+
 // ── Overview ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export async function overviewTab(ask: Asked, money: boolean) {
@@ -156,7 +185,9 @@ export async function overviewTab(ask: Asked, money: boolean) {
   const tile = (value: number | null, was: number | null | undefined) => ({ now: value, before: was ?? null, change: change(value, was) })
   const days = tally(current, (f) => f.day, 'days')
   const daysBefore = before ? tally(before, (f) => f.day, 'days') : new Map<string, Totals>()
-  const point = (day: string, part: 'NOW' | 'BEFORE', t: Totals = EMPTY_TOTALS) => ({ day, part, sales: t.sales, orders: t.orders, pieces: t.pieces, refunds: t.refunds, ...(money ? { ads: t.ads.eur, profit: t === EMPTY_TOTALS ? 0 : t.profit } : {}) })
+  const between = await daysBetweenSides(ask, money, ctx)
+  const daysBetweenThem = between ? tally(between.book, (f) => f.day, 'days') : new Map<string, Totals>()
+  const point = (day: string, part: 'NOW' | 'BEFORE' | 'BETWEEN', t: Totals = EMPTY_TOTALS) => ({ day, part, sales: t.sales, orders: t.orders, pieces: t.pieces, refunds: t.refunds, ...(money ? { ads: t.ads.eur, profit: t === EMPTY_TOTALS ? 0 : t.profit } : {}) })
 
   const own = new Map<string, Map<string, number>>()
   for (const l of current.lines) {
@@ -181,6 +212,7 @@ export async function overviewTab(ask: Asked, money: boolean) {
     },
     days: [
       ...(ask.period.compare ? daysOf(ask.period.compare.firstDay, ask.period.compare.lastDay).map((d) => point(d, 'BEFORE', daysBefore.get(d))) : []),
+      ...(between?.days ?? []).map((d) => point(d, 'BETWEEN', daysBetweenThem.get(d))),
       ...periodDays.map((d) => point(d, 'NOW', days.get(d))),
     ],
     lookAt: lookAt({ book: current, before, sizes, costs: money }).slice(0, 6),
@@ -222,6 +254,8 @@ export async function salesTab(ask: Asked, by: SalesGroup) {
     const sum = own.reduce((s, c) => ({ sold: s.sold + c.sold, stock: s.stock + c.stock, long: s.long + c.soldLong, back: s.back + c.back }), { sold: 0, stock: 0, long: 0, back: 0 })
     return { stock: sum.stock, stockDays: sum.sold ? Math.floor(sum.stock / (sum.sold / 30)) : null, soonGone: own.filter((c) => c.soonGone).map((c) => c.size ?? c.sku), sentBackPercent: sum.long >= 8 ? percent(sum.back, sum.long) : null }
   }
+  const together = by === 'product' ? boughtTogether(current) : new Map<string, Array<{ key: string; orders: number }>>()
+  const togetherOf = (k: string) => (together.get(k) ?? []).map((x) => { const face = faceOf('product', x.key, pair, bySize); return { name: shortName(face.name, face.sub), orders: x.orders } })
   const [all, then] = [total(current), before ? total(before) : null]
   const long = [...cells.values()].reduce((s, c) => ({ sold: s.sold + c.soldLong, back: s.back + c.back }), { sold: 0, back: 0 })
 
@@ -235,7 +269,7 @@ export async function salesTab(ask: Asked, by: SalesGroup) {
     totals: { sales: all.sales, orders: all.orders, pieces: all.pieces, perOrder: perOrder(all), sentBackPercent: long.sold ? percent(long.back, long.sold) : null, change: change(all.sales, then?.sales) },
     rows: [...rows].map(([k, t]) => ({
       key: k, ...faceOf(by, k, pair, bySize), sales: t.sales, change: change(t.sales, rowsBefore.get(k)?.sales), orders: t.orders, pieces: t.pieces, perPiece: t.pieces && t.sales ? Math.round(t.sales / t.pieces) : null,
-      share: percent(t.sales, all.sales), ...stockOf(k), line: inTime ? [] : lineOf(days, (d) => perDay.get(`${k}|${d}`)?.sales ?? 0),
+      share: percent(t.sales, all.sales), ...stockOf(k), together: togetherOf(k), line: inTime ? [] : lineOf(days, (d) => perDay.get(`${k}|${d}`)?.sales ?? 0),
     })).sort((a, b) => (inTime ? a.key.localeCompare(b.key) : b.sales - a.sales || a.name.localeCompare(b.name))),
     notSold: sizes.rows.flatMap((r) => r.cells.filter((c) => c.sold === 0 && c.stock > 0).map((c) => ({ productId: c.productId, groupId: r.groupId, name: shortName(r.name, r.colour), size: c.size, sku: c.sku, photo: r.photo, stock: c.stock, asleep: c.stockEur, soldIn90Days: c.soldLong })))
       .sort((a, b) => (b.asleep ?? -1) - (a.asleep ?? -1)),
@@ -243,6 +277,20 @@ export async function salesTab(ask: Asked, by: SalesGroup) {
     channels: [...matrix].map(([k, t]) => { const [channel, market] = k.split('|'); return { channel, channelName: channelName(channel), market, marketName: marketName(market), sales: t.sales, orders: t.orders } }),
     about: await aboutOf(ask, current, ctx, false),
   }
+}
+/** Which products stood in the same order, the three most often. A count only: money of two products belongs to neither. */
+function boughtTogether(book: Book): Map<string, Array<{ key: string; orders: number }>> {
+  const inOrder = new Map<string, Set<string>>()
+  for (const l of book.lines) {
+    const group = l.orderId ? groupOf(book, l) : null
+    if (group) inOrder.set(l.orderId, (inOrder.get(l.orderId) ?? new Set<string>()).add(group))
+  }
+  const pairsOf = new Map<string, Map<string, number>>()
+  for (const groups of inOrder.values()) for (const a of groups) for (const b of groups) if (a !== b) {
+    const row = pairsOf.get(a) ?? new Map<string, number>()
+    pairsOf.set(a, row.set(b, (row.get(b) ?? 0) + 1))
+  }
+  return new Map([...pairsOf].map(([key, row]) => [key, [...row].map(([other, orders]) => ({ key: other, orders })).sort((x, y) => y.orders - x.orders).slice(0, 3)]))
 }
 /** Orders that stand apart have no money in the sum: they are in no average. */
 const perOrder = (t: Totals) => { const n = t.orders - t.apart.noPrice - t.apart.noRate.reduce((s, x) => s + x.orders, 0); return n > 0 ? Math.round(t.sales / n) : null }
@@ -340,10 +388,12 @@ export async function taxTab(ask: Asked) {
   const state = (names: string[]) => (!names.length ? 'Ready' : names.length > 2 ? `${names.length} rates missing` : `${names.join(', ')} missing`)
   const toCheck = papers.invoices.filter((i) => i.state === 'Refused' || i.state === 'Not sent').length
   const paper = (file: TaxFile | null, name: string, what: string, words: string, ready: boolean) => ({ file, name, what, state: words, ready })
+  const orderOf = new Map<string, { id: string; number: string; day: string; channel: string; country: string | null; paid: number | null; currency: string }>()
+  for (const l of current.lines) if (l.orderId) { const o = orderOf.get(l.orderId); orderOf.set(l.orderId, { id: l.orderId, number: l.orderNo, day: l.day, channel: channelName(l.channel), country: l.country, currency: l.currency, paid: l.paidCents === null ? null : (o?.paid ?? 0) + l.paidCents }) }
   const places = new Map(current.lines.filter((l) => l.country && !l.apart).map((l) => [`${l.country}|${l.area ?? ''}`, { country: l.country!, area: l.area }]))
   return {
     period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(),
-    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: tax.fix, months: tax.months,
+    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) })), months: tax.months,
     papers: [
       paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), state(missing), !missing.length),
       paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing), !tax.oss.missing.length),

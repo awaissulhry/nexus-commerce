@@ -36,7 +36,7 @@ import {
   computeTiers,
   type VolumeTier,
 } from '../services/ebay-volume-pricing.service.js'
-import { pushVolumePromotion } from '../services/ebay-volume-pricing-push.service.js'
+import { endVolumePromotion, pushVolumePromotion } from '../services/ebay-volume-pricing-push.service.js'
 import {
   resolveSkusByRule,
   type ResolveSkusRule,
@@ -171,6 +171,11 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
     })
     if (!existing) {
       return reply.code(404).send({ error: 'volume promotion not found' })
+    }
+    // An offer that is on eBay ends there first; its row stays, ended. Only a draft goes away.
+    if (existing.externalPromotionId) {
+      const ended = await endVolumePromotion(prisma, existing.id)
+      return ended.ok ? reply.send({ ok: true, ended: true }) : reply.code(ended.status).send({ error: ended.error })
     }
     await prisma.ebayVolumePromotion.delete({ where: { id: request.params.id } })
     return reply.send({ ok: true })

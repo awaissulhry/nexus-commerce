@@ -136,3 +136,43 @@ describe('the bulk bar of Pricing (POST /pricing/bulk-override)', () => {
     expect(Number((await now(it_.id)).price)).toBe(18)
   }))
 })
+
+describe('the list of the old Pricing page', () => {
+  it('🔴 the market filter "AMAZON_IT" finds the prices of Italy, and Italy is the main market', () => scoped(async () => {
+    await product('dr-list')
+    for (const [m, price] of [['DE', 21], ['IT', 20]] as const) await prisma.pricingSnapshot.create({ data: { sku: 'DR-LIST', channel: 'AMAZON', marketplace: m, currency: 'EUR', computedPrice: price, source: 'MASTER_INHERIT' } })
+    const flat = (await app.inject({ url: '/pricing/matrix?marketplace=AMAZON_IT&search=DR-LIST' })).json()
+    expect(flat.rows.map((r: any) => r.marketplace)).toEqual(['IT'])
+    const sizes = (await app.inject({ url: '/pricing/matrix?hierarchy=children&parentId=dr-list' })).json()
+    expect(sizes.rows[0].primary).toMatchObject({ marketplace: 'IT', computedPrice: '20' })
+  }))
+})
+
+/** The old files of Amazon and eBay send the typed price straight to the channel: the same yes or no counts there. */
+describe('the old flat files', () => {
+  it('🔴 a price under the floor, over the ceiling or 0 is left out with its reason; "25,90" is 25.90', () => scoped(async () => {
+    const { flatFilePriceProblems } = await import('./flat-file-prices.js')
+    await product('dr-file', { minPrice: 15, maxPrice: 40 })
+    const problems = (value: unknown, market = 'IT') => flatFilePriceProblems('AMAZON', market, [{ sku: 'DR-FILE', price: value }])
+    expect(await problems('25,90')).toEqual([])
+    expect(await problems('')).toEqual([])
+    expect(await problems('12.50')).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('12.50 is below its pricing floor of 15.00') }])
+    expect(await problems('2590')).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('above its pricing ceiling of 40.00') }])
+    expect(await problems('0')).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('a price must be above 0') }])
+    // £12.50 is not under a floor of 15 €.
+    expect(await problems('12.50', 'UK')).toEqual([])
+  }))
+  it('🔴 the Amazon file: a row with such a price does not go into the file', () => scoped(async () => {
+    const { rowsToSend } = await import('../amazon/flat-file-sheet-texts.js')
+    const { sendable, held } = await rowsToSend([{ item_sku: 'DR-FILE', purchasable_offer__our_price: '9.90' }, { item_sku: 'DR-OFF', purchasable_offer__our_price: '9.90' }], 'IT')
+    expect(sendable.map((r) => r.item_sku)).toEqual(['DR-OFF'])
+    expect(held).toEqual([{ sku: 'DR-FILE', error: expect.stringContaining('below its pricing floor') }])
+  }))
+  it('🔴 the Amazon file: a typed price is the listing\'s own price in both columns, so a later "send again" sends this one', () => scoped(async () => {
+    const { AmazonFlatFileService } = await import('../amazon/flat-file.service.js')
+    await product('dr-row')
+    const l = await listing('dr-row', 'IT', { priceOverride: 22, price: 22, followMasterPrice: false })
+    await new AmazonFlatFileService(prisma as never, {} as never).syncRowsToPlatform([{ item_sku: 'DR-ROW', purchasable_offer__our_price: '24,50' }], 'IT', {})
+    expect([Number((await now(l.id)).price), Number((await now(l.id)).priceOverride)]).toEqual([24.5, 24.5])
+  }))
+})

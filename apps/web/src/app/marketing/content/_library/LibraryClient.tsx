@@ -3,7 +3,7 @@
 /** Content › Library: every photo, video and file of the business. Folders left, files in the middle, one file at the right. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Bookmark, Download, Folder as FolderIcon, FolderInput, FolderPlus, HardDrive, Images, Inbox, LayoutGrid, List, Pencil, Plus, Search, ShoppingBag, Sparkles, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
+import { Bookmark, Download, Folder as FolderIcon, FolderInput, FolderPlus, HardDrive, Images, Inbox, LayoutGrid, List, Pencil, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
 import type { MediaSourcesResponse, ShopifyMediaSource } from '@nexus/shared/shopify-media'
 import { Banner, Listbox, useNarrow } from '@/design-system/components'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, ToolbarButton } from '@/design-system/primitives'
@@ -37,6 +37,7 @@ export function LibraryClient() {
   const [file, setFile] = useState<string | null>(params?.get('file') ?? null), [picked, setPicked] = useState<string[]>([]), [last, setLast] = useState<string | null>(null)
   const [open, setOpen] = useState<Open>(params?.get('show') === 'storage' ? { what: 'storage' } : params?.get('show') === 'upload' ? { what: 'upload' } : null), [view, setView] = useState<'grid' | 'list'>('grid')
   const [stores, setStores] = useState<ShopifyMediaSource[]>([]), [views, setViews] = useState<SavedView[]>([]), [viewName, setViewName] = useState<string | null>(null), [over, setOver] = useState<string | null>(null)
+  const [wide, setWide] = useState(!!(filters.tag || filters.since !== 'any' || filters.sort !== 'new')), extra = Number(!!filters.tag) + Number(filters.since !== 'any') + Number(filters.sort !== 'new')
   const search = useRef<HTMLInputElement>(null), asked = useRef(0)
   const bin = filters.folder === 'bin', shop = stores.find(x => `shop:${x.accountId}` === filters.folder), change = useCallback((next: Partial<Filters>) => setFilters(f => ({ ...f, ...next })), [])
   const reload = useCallback(() => setTurn(n => n + 1), [])
@@ -80,7 +81,8 @@ export function LibraryClient() {
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
       if (event.key === '/') { event.preventDefault(); search.current?.focus() } else if (event.key === 'u') { event.preventDefault(); setOpen({ what: 'upload' }) } else if (event.key === 'g') setView('grid'); else if (event.key === 'l') setView('list')
     }
-    window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey)
+    // First (capture): a window that closes with Esc must not also clear the ticks behind it.
+    window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true)
   }, [picked.length])
 
   const tree = useMemo(() => folderTree(read?.folders ?? []), [read?.folders]), items = read?.items ?? [], noun = nounOf(filters.kind)
@@ -144,11 +146,15 @@ export function LibraryClient() {
                   <SegmentedControl size="sm" touch={narrow} ariaLabel="Kind" value={filters.kind} onChange={v => { change({ kind: v as Kind, problem: null }); setPicked([]) }} options={(['photo', 'video', 'file'] as Kind[]).map(k => ({ value: k, label: `${nounOf(k).replace(/^./, c => c.toUpperCase())} ${read?.kinds[k] ?? ''}`.trim() }))} />
                   <Input ref={search} size="sm" type="search" fieldClassName={s.search} aria-label="Find a file" placeholder="Find by name, product, tag …" leadingIcon={<Search size={14} aria-hidden />} value={text} onChange={e => setText(e.target.value)} />
                   <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Product" value={filters.product} onChange={v => change({ product: v })} className={s.product} options={[{ value: '', label: 'Every product' }, ...(read?.products ?? []).map(p => ({ value: p.id, label: p.name }))]} />
-                  {(read?.tags.length ?? 0) > 0 && <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Tag" value={filters.tag} onChange={v => change({ tag: v })} options={[{ value: '', label: 'Every tag' }, ...read!.tags.map(t => ({ value: t.id, label: t.name, trailing: t.count }))]} />}
-                  <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Added" value={filters.since} onChange={v => change({ since: v as Filters['since'] })} options={[{ value: 'any', label: 'Any day' }, { value: 'day', label: 'Last 24 hours' }, { value: 'week', label: 'Last 7 days' }, { value: 'month', label: 'Last 30 days' }]} />
+                  <Button size={narrow ? 'md' : 'sm'} variant={extra ? 'tonal' : 'quiet'} aria-expanded={wide} onClick={() => setWide(w => !w)}><SlidersHorizontal size={14} aria-hidden />{extra ? `${plural(extra, 'filter')} more` : 'More'}</Button>
                   <span className={s.grow} />
                   {!narrow && <SegmentedControl size="sm" ariaLabel="Look" value={view} onChange={v => setView(v as typeof view)} options={[{ value: 'grid', label: <LayoutGrid size={14} aria-label="Grid" /> }, { value: 'list', label: <List size={14} aria-label="List" /> }]} />}
                 </div>
+                {wide && <div className={s.moreFilters}>
+                  <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Tag" value={filters.tag} onChange={v => change({ tag: v })} options={[{ value: '', label: read?.tags.length ? 'Every tag' : 'No tag yet' }, ...(read?.tags ?? []).map(t => ({ value: t.id, label: t.name, trailing: t.count }))]} />
+                  <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Added" value={filters.since} onChange={v => change({ since: v as Filters['since'] })} options={[{ value: 'any', label: 'Added any day' }, { value: 'day', label: 'Last 24 hours' }, { value: 'week', label: 'Last 7 days' }, { value: 'month', label: 'Last 30 days' }]} />
+                  <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Order" value={filters.sort} onChange={v => change({ sort: v as Filters['sort'] })} options={[{ value: 'new', label: 'Newest first' }, { value: 'name', label: 'By name' }, { value: 'size', label: 'Biggest first' }]} />
+                </div>}
                 <div className={s.chips}>
                   <span>Needs work</span>
                   {PROBLEMS.filter(p => filters.kind === 'photo' || p.id === 'unused').map(p => <FilterChip key={p.id} className={touch.finger} pressed={filters.problem === p.id} count={read?.problems[p.id] ?? 0} onClick={() => change({ problem: filters.problem === p.id ? null : p.id })}>{p.label}</FilterChip>)}
@@ -163,7 +169,7 @@ export function LibraryClient() {
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => download(picked)}><Download size={14} aria-hidden />Download</Button>
                   <Button size="sm" touch={narrow} variant="danger-outline" onClick={() => setOpen({ what: 'delete', ids: picked })}><Trash2 size={14} aria-hidden />Delete</Button>
                   <span className={s.grow} />
-                  {picked.length < items.length && <Button size="sm" touch={narrow} variant="quiet" onClick={() => setPicked(items.map(i => i.id))}>All {items.length}</Button>}
+                  {picked.length < items.length && (!file || narrow) && <Button size="sm" touch={narrow} variant="quiet" onClick={() => setPicked(items.map(i => i.id))}>All {items.length}</Button>}
                   <Button size="sm" touch={narrow} variant="quiet" onClick={() => setPicked([])}>Clear</Button>
                 </div>}
                 {error && <Banner tone="danger" title="The library could not be read." action={<Button size="sm" onClick={reload}>Try again</Button>}>{error}</Banner>}

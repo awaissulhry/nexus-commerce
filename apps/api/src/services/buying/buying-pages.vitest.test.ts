@@ -164,7 +164,8 @@ describe('costs and invoice', () => {
   })
   it('"Use the new cost" gives it to Profit, Pricing and Replenishment, with what it was before', async () => {
     const shipment = await inside(() => db().inboundShipment.findFirstOrThrow({ where: { purchaseOrderId: ids.sent } }))
-    await inside(() => db().stockCostLayer.create({ data: { productId: ids.M, unitCost: 25, unitsReceived: 30, unitsRemaining: 30, receivedAt: new Date(), inboundShipmentId: shipment.id } as never }))
+    // Booked at the product's old cost, 30.00 €: there was no rate at the door.
+    await inside(() => db().stockCostLayer.create({ data: { productId: ids.M, unitCost: 30, unitsReceived: 30, unitsRemaining: 30, receivedAt: new Date(), inboundShipmentId: shipment.id } as never }))
     await inside(() => db().replenishmentRecommendation.create({ data: { productId: ids.S, sku: 'TJ-BK-S', status: 'ACTIVE', needsReorder: false, urgency: 'LOW', reorderQuantity: 0, reorderPoint: 1, velocity: 1, velocitySource: 'TRAILING_VELOCITY', leadTimeDays: 30, leadTimeSource: 'SUPPLIER_DEFAULT', safetyDays: 7, totalAvailable: 9, inboundWithinLeadTime: 0, effectiveStock: 9, preferredSupplierId: ids.usd } as never }))
     const { used } = await good('PUT', `/purchase-orders/${ids.sent}/costs`, { use: true })
     expect(used).toMatchObject({ products: 2, changed: 2 })
@@ -307,5 +308,33 @@ describe('money', () => {
     const some = await good('GET', `/purchase-orders/${ids.sent}/window`)
     expect(some.totalCents).toBe(168_000); expect(some.costs).not.toHaveProperty('piece')
     expect(some.changes[0]).toMatchObject({ fromCents: 160_000, toCents: 168_000, reason: 'One more of each', lines: [{ sku: 'TJ-BK-S', piecesFrom: 10, piecesTo: 11 }, { sku: 'TJ-BK-M', piecesFrom: 30, piecesTo: 31 }] })
+  })
+})
+
+describe('the pieces that came', () => {
+  it('🔴 cost the real cost from then on: what a sale takes out, the average and the value of the stock', async () => {
+    const [order] = (await good('POST', '/purchase-orders/place', { action: 'send', blocks: [{ key: 'g', supplierId: ids.eur, lines: [{ productId: ids.glove, quantity: 10, unitCostCents: 1000 }] }] }, { 'idempotency-key': 'press-goods' })).results
+    expect(order.outcome).toBe('SENT')
+    const { receiveItems } = await import('../inbound.service.js')
+    const { applyStockMovement } = await import('../stock-movement.service.js')
+    const { computeYearEndValuation } = await import('../year-end-snapshot.service.js')
+    const glove = () => inside(() => db().product.findUniqueOrThrow({ where: { id: ids.glove } }))
+    const sell = (orderId: string) => inside(() => applyStockMovement({ productId: ids.glove, warehouseId: ids.main, change: -2, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: orderId, actor: 'test' } as never))
+    const sold = (orderId: string) => inside(async () => (await db().stockMovement.findFirstOrThrow({ where: { referenceId: orderId } })).cogsCents)
+    await inside(async () => {
+      await db().stockLocation.upsert({ where: { workspace_code: { workspaceId: LEGACY_WORKSPACE_ID, code: 'TST' } } as never, create: { code: 'TST', name: 'Main', type: 'WAREHOUSE', warehouseId: ids.main } as never, update: {} }).catch(() => undefined)
+      const shipment = await db().inboundShipment.findFirstOrThrow({ where: { purchaseOrderId: order.orderId }, include: { items: true } })
+      await receiveItems({ shipmentId: shipment.id, items: [{ itemId: shipment.items[0].id, quantityReceived: 10 }], actor: 'test' } as never)
+    })
+    await sell('sold-before')
+    expect(await sold('sold-before')).toBe(2000)
+    const { costs } = await good('PUT', `/purchase-orders/${order.orderId}/costs`, { shipping: 5000 })
+    expect(costs).toMatchObject({ counted: 'received', piece: { goods: 1000, shipping: 500, total: 1500 }, piecesAtOldCost: 8 })
+    expect((await good('PUT', `/purchase-orders/${order.orderId}/costs`, { use: true })).costs.piecesAtOldCost).toBe(0)
+    expect(await glove()).toMatchObject({ weightedAvgCostCents: 1500 })
+    await sell('sold-after')
+    // What was sold before keeps its cost: an old month never moves.
+    expect([await sold('sold-before'), await sold('sold-after')]).toEqual([2000, 3000])
+    expect((await inside(() => computeYearEndValuation({ year: 2026, asOf: new Date() }))).total.valueEurCents).toBe(6 * 1500 + 30 * 3700)
   })
 })

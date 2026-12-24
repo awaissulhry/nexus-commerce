@@ -3735,7 +3735,8 @@ export class AmazonFlatFileService {
           ...(row.item_name        ? { title: String(row.item_name), followMasterTitle: false }               : {}),
           ...(row.product_description ? { description: String(row.product_description), followMasterDescription: false } : {}),
           ...(bullets.length       ? { bulletPointsOverride: bullets, followMasterBulletPoints: false }       : {}),
-          ...(price !== null && !isNaN(price)         ? { price, followMasterPrice: false }      : {}),
+          // An own price stands in both columns: with the old one left in `priceOverride`, "send again" sent the old price.
+          ...(price !== null && !isNaN(price)         ? { price, priceOverride: price, followMasterPrice: false } : {}),
           ...(salePrice !== null && !isNaN(salePrice) ? { salePrice }                            : {}),
           // FM Phase 2b — the Follow column owns the follow/pin flag. When the row
           // carries it, write the quantity but DON'T force-pin here: the follow-apply

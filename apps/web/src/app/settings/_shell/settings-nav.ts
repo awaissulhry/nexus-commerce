@@ -217,15 +217,6 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         keywords: ['share', 'sharing', 'assortment', 'copy', 'business profiles', 'link products', 'other business'],
         status: 'live',
       },
-      {
-        href: '/settings/dam',
-        label: 'DAM library',
-        icon: ImageIcon,
-        description:
-          'Digital asset management — bulk upload, dedup, quality retry.',
-        keywords: ['images', 'assets', 'dam', 'media', 'photos'],
-        status: 'live',
-      },
     ],
   },
   {

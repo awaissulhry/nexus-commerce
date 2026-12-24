@@ -104,7 +104,7 @@ describe('08 S13 — set-ebay-price-promotion', () => {
     vi.stubEnv('NEXUS_EBAY_MARKDOWN_LIVE', '1')
     const ran = await run('set-ebay-price-promotion', { listingIds: [ids.glovesListing], discountValue: 10, startDate: '2099-01-01' }, 'execute')
     expect(ran, ran.error).toMatchObject({ ok: true, data: { live: true } })
-    expect(dispatch.posts).toEqual([expect.objectContaining({ path: '/sell/marketing/v1/item_price_markdown_promotion', payload: expect.objectContaining({ marketplaceId: 'EBAY_IT', selectedInventoryDiscounts: [expect.objectContaining({ discountBenefit: { percentageOffItem: '10' }, discountSpecification: { listingIds: ['TEST-ITEM-2'] } })] }) })])
+    expect(dispatch.posts).toEqual([expect.objectContaining({ path: '/sell/marketing/v1/item_price_markdown', payload: expect.objectContaining({ marketplaceId: 'EBAY_IT', selectedInventoryDiscounts: [expect.objectContaining({ discountBenefit: { percentageOffItem: '10' }, inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', listingIds: ['TEST-ITEM-2'] } })] }) })])
     expect(await inside(() => database.client.ebayMarkdown.findFirstOrThrow({ where: { channelListingId: ids.glovesListing }, select: { status: true, externalPromotionId: true } }))).toEqual({ status: 'SCHEDULED', externalPromotionId: 'TEST-PROMO-1' })
   })
 

@@ -217,5 +217,5 @@ export async function storageReport() {
   const known = library.cards.filter(c => c.bytes !== null), tags = new Map<string, string>()
   return { ...await storageNow(library), files: library.cards.length, average: known.length ? Math.round(known.reduce((n, c) => n + c.bytes!, 0) / known.length) : null, kinds: by(c => c.kind), formats: by(c => extension(c) || '?').slice(0, 10), added: { week: since(7), month: since(30), quarter: since(90) },
     unused: library.cards.filter(c => c.problems.includes('unused')).length, unusedBytes: library.cards.filter(c => c.problems.includes('unused')).reduce((n, c) => n + (c.bytes ?? 0), 0),
-    biggest: [...known].sort((a, b) => b.bytes! - a.bytes!).slice(0, 10).map(c => tile(c, library, tags)), mostUsed: [...library.cards].filter(c => c.products.length > 1).sort((a, b) => b.products.length - a.products.length).slice(0, 10).map(c => tile(c, library, tags)) }
+    biggest: [...known].sort((a, b) => b.bytes! - a.bytes!).slice(0, 10).map(c => tile(c, library, tags)), mostUsed: [...library.cards].filter(c => c.products.length > 1).sort((a, b) => b.products.length - a.products.length).slice(0, 10).map(c => ({ ...tile(c, library, tags), uses: c.products.length })) }
 }

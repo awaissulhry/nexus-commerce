@@ -11,6 +11,7 @@
 .unknown { margin: 0; padding: 14px 18px; font-size: 13px; color: var(--quiet); }
 .mod { position: relative; margin: 0 18px; padding: 10px 0; }
 .mod[data-on]::before { content: ''; position: absolute; inset: 0 -8px; border: 2px solid var(--nds-primary); border-radius: 6px; pointer-events: none; z-index: 1; }
+.mod[data-new] { margin-block: 12px; }
 .mod[data-new]::before { content: ''; position: absolute; inset: 0 -10px; border: 5px solid var(--nds-warning); border-radius: 10px; pointer-events: none; z-index: 1; }
 .modTools { position: absolute; top: -2px; right: -8px; z-index: 3; display: flex; gap: 4px; padding: 4px; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); box-shadow: var(--nds-shadow-menu); color: var(--nds-text); }
 .body { display: grid; gap: 10px; min-width: 0; }

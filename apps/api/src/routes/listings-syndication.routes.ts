@@ -1,4 +1,6 @@
 import { resolveContent } from '../services/pim/content-resolver.js'
+import { writeChannelPrices } from '../services/pim/channel-price-write.service.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { marketCurrency } from '../services/pim/market-currency.js'
 import { createOutboundRow } from '../services/outbound-rows.js'
 import { contentListing } from '../services/pim/content-read.js'
@@ -37,6 +39,7 @@ import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULE_REFUSAL } from '@nexus/shared/listing-price'
 import { connectionLabel, connectionLabelDirectory } from '../services/connection-label.js'
 import { ebayMarkdownBenefit } from '../services/ebay-markdown-benefit.js'
+import { endMarkdownOnEbay } from '../services/ebay-markdown.service.js'
 import { NOT_STORE_PHOTO } from '../services/images/store-photos.js'
 import { listingUrlFor } from '@nexus/shared/listing-url'
 
@@ -1456,6 +1459,13 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           })
         }
 
+        // "Cancel" and "End now" end it on eBay too; when eBay does not take it, the row stays as it is.
+        if (body.status === 'ENDED' || body.status === 'CANCELLED') {
+          const ended = await endMarkdownOnEbay(prisma, id, body.status)
+          if (!ended.ok) return reply.code(ended.status).send({ error: ended.error })
+          return { markdown: await prisma.ebayMarkdown.findUnique({ where: { id } }) }
+        }
+
         const data: any = {}
         if (body.status) data.status = body.status
         if (body.endDate !== undefined) {
@@ -2823,14 +2833,12 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
 
         // Build update — field values + mark followMaster=false for each pushed field
         const updateData: Record<string, unknown> = {}
-        if ('price' in valueMap) { updateData.price = valueMap.price; updateData.followMasterPrice = false }
         if ('title' in valueMap) { updateData.title = valueMap.title; updateData.followMasterTitle = false }
         if ('description' in valueMap) { updateData.description = valueMap.description; updateData.followMasterDescription = false }
         if ('quantity' in valueMap) { updateData.quantity = valueMap.quantity; updateData.followMasterQuantity = false }
         if ('bulletPoints' in valueMap) { updateData.bulletPointsOverride = valueMap.bulletPoints; updateData.followMasterBulletPoints = false }
 
         let listingId: string
-        const prevPrice = existing?.price != null ? Number(existing.price) : null
         const prevQty = existing?.quantity ?? null
 
         // Step 7 — a sibling with no listing here gets an inert Nexus draft from the one draft rule, on the source
@@ -2851,24 +2859,17 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           }
           stillDraft = true
         }
-        await prisma.channelListing.update({ where: { id: listingId }, data: updateData as any })
-
-        // Enqueue outbound sync for price/qty changes (RT.2 — instant lane)
-        const currency = await marketCurrency('AMAZON', mp) // P4.4a — the Marketplace row
-        if (!stillDraft && 'price' in valueMap && valueMap.price != null && prevPrice !== valueMap.price) {
-          const qRow = await createOutboundRow(prisma, {
-            select: { id: true, productId: true, syncType: true, holdUntil: true },
-            data: {
-              channelListingId: listingId,
-              targetChannel: ch as any,
-              targetRegion: region,
-              syncStatus: 'PENDING' as any,
-              syncType: 'PRICE_UPDATE',
-              holdUntil: null,
-              payload: { price: valueMap.price, currency, source: 'CASCADE' },
-            } as any,
-          })
-          void fireOutboundJobs([qRow], { source: 'CASCADE' })
+        if (Object.keys(updateData).length) await prisma.channelListing.update({ where: { id: listingId }, data: updateData as any })
+        // The price goes through the ONE price door: both price columns, the floor and the ceiling, the history, the 30
+        // seconds to undo, and one row to send. Here stood a row of its own that knew none of these.
+        if (typeof valueMap.price === 'number') {
+          const [written] = (await writeChannelPrices({
+            targets: [{ listingId, price: valueMap.price, unguardedReason: 'copy-to-sizes' }], actor: sessionActor(request) ?? 'cascade', source: 'MANUAL_OVERRIDE', reason: `Copied from ${source.sku}`,
+          })).results
+          if (written?.outcome === 'refused') {
+            skipped.push({ productId: sibling.id, sku: sibling.sku, reason: written.reason ?? 'The price was not changed.' })
+            if (validFields.length === 1) continue
+          }
         }
         if (!stillDraft && 'quantity' in valueMap && valueMap.quantity != null && prevQty !== valueMap.quantity) {
           const qRow = await createOutboundRow(prisma, {

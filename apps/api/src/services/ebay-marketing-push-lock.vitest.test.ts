@@ -22,7 +22,7 @@ const prisma = {
 } as any
 const locks = [{ syncPaused: true }, { offerClosedAt: new Date('2026-09-13') },
   ...['HELD', 'WITHDRAWN', 'ENDED', 'DISCONTINUED', 'RELEASED'].map(presenceIntent => ({ presenceIntent }))]
-const markdownPayload = { selectedInventoryDiscounts: [{ discountSpecification: { listingIds: ['listing'] } }] }
+const markdownPayload = { selectedInventoryDiscounts: [{ inventoryCriterion: { listingIds: ['listing'] } }] }
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('fetch', s.send)
@@ -98,12 +98,12 @@ it('refuses inventory-wide promotion with no observable controls', async () => {
 })
 it('does not let one known item hide another unresolvable target', async () => {
   s.read.mockResolvedValueOnce([{}]).mockRejectedValueOnce(new Error('PUSH_CONTROL_UNAVAILABLE'))
-  const payload = { selectedInventoryDiscounts: [{ discountSpecification: { listingIds: ['known', 'unknown'] } }] }
-  expect(await postEbayMarketing('/sell/marketing/v1/item_price_markdown_promotion', payload)).toMatchObject({ ok: false, status: 409 })
+  const payload = { selectedInventoryDiscounts: [{ inventoryCriterion: { listingIds: ['known', 'unknown'] } }] }
+  expect(await postEbayMarketing('/sell/marketing/v1/item_price_markdown', payload)).toMatchObject({ ok: false, status: 409 })
   expect(s.read).toHaveBeenNthCalledWith(2, { channel: 'EBAY', externalIds: ['unknown'] })
   expect(s.send).not.toHaveBeenCalled()
 })
-it.each([null, {}, { selectedInventoryDiscounts: [] }, { selectedInventoryDiscounts: [{ discountSpecification: { listingIds: [''] } }] },
+it.each([null, {}, { selectedInventoryDiscounts: [] }, { selectedInventoryDiscounts: [{ inventoryCriterion: { listingIds: [''] } }] },
   { inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE', inventoryItems: [{ inventoryReferenceId: 'SKU', inventoryReferenceType: 'UNSUPPORTED' }] } },
 ])('refuses malformed inventory %j', async payload => {
   expect(await postEbayMarketing('/sell/marketing/v1/item_promotion', payload)).toMatchObject({ ok: false, status: 409 })

@@ -924,6 +924,58 @@
             "ruleId"
           ],
           "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "channelListing",
+          "kind": "object",
+          "type": "ChannelListing",
+          "relationFromFields": [
+            "channelListingId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "PriceSale",
+      "fields": [
+        {
+          "name": "event",
+          "kind": "object",
+          "type": "RetailEvent",
+          "relationFromFields": [
+            "eventId"
+          ],
+          "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "lines",
+          "kind": "object",
+          "type": "PriceSaleLine",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "PriceSaleLine",
+      "fields": [
+        {
+          "name": "sale",
+          "kind": "object",
+          "type": "PriceSale",
+          "relationFromFields": [
+            "saleId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "channelListing",
+          "kind": "object",
+          "type": "ChannelListing",
+          "relationFromFields": [
+            "channelListingId"
+          ],
+          "relationOnDelete": "SetNull"
         }
       ]
     },
@@ -1132,6 +1184,18 @@
           "name": "ebayMarkdowns",
           "kind": "object",
           "type": "EbayMarkdown",
+          "relationFromFields": []
+        },
+        {
+          "name": "priceSuggestions",
+          "kind": "object",
+          "type": "RepricingDecision",
+          "relationFromFields": []
+        },
+        {
+          "name": "saleLines",
+          "kind": "object",
+          "type": "PriceSaleLine",
           "relationFromFields": []
         },
         {
@@ -2958,6 +3022,12 @@
           "name": "priceActions",
           "kind": "object",
           "type": "RetailEventPriceAction",
+          "relationFromFields": []
+        },
+        {
+          "name": "sales",
+          "kind": "object",
+          "type": "PriceSale",
           "relationFromFields": []
         }
       ]

@@ -1,0 +1,101 @@
+/** Insights — the sums and places that the pages work out themselves, as pure functions. The numbers come from the API; nothing here makes a second truth. */
+import type { DayNote, DayPoint, LookLine, ProfitNumbers } from './answers'
+import type { Choice } from './choice'
+import { dayWords, weekday } from './words'
+
+// ── the chart ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface ChartPoint { key: string; day: string; now: number; before: number; profit: number | null }
+/** More bars than this are too thin to read: then one bar is a week. */
+export const MOST_BARS = 62
+export const PHONE_BARS = 14
+
+const monday = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - weekday(day) * 86_400_000).toISOString().slice(0, 10)
+
+export function chartPoints(days: readonly DayPoint[], options: { phone?: boolean; withYear?: boolean } = {}): { by: 'DAY' | 'WEEK'; points: ChartPoint[]; first: string; last: string } {
+  const wanted = options.phone && days.length <= MOST_BARS ? days.slice(-PHONE_BARS) : days
+  const byWeek = wanted.length > MOST_BARS
+  const label = (day: string, part: DayPoint['part']) => (options.withYear && part === 'BEFORE' ? `${dayWords(day)} ${day.slice(2, 4)}` : dayWords(day))
+  const points = new Map<string, ChartPoint>()
+  for (const d of wanted) {
+    const key = byWeek ? monday(d.day) : d.day
+    const p = points.get(key) ?? { key, day: label(key, d.part), now: 0, before: 0, profit: null }
+    if (d.part === 'NOW') p.now += d.sales / 100
+    else p.before += d.sales / 100
+    if (d.profit !== null && d.profit !== undefined) p.profit = (p.profit ?? 0) + d.profit / 100
+    points.set(key, p)
+  }
+  const all = [...points.values()]
+  return { by: byWeek ? 'WEEK' : 'DAY', points: options.phone ? all.slice(-PHONE_BARS) : all, first: wanted[0]?.day ?? '', last: wanted[wanted.length - 1]?.day ?? '' }
+}
+
+export interface PlacedNote extends DayNote { index: number; lane: 0 | 1 | null; side: 'start' | 'end'; words: string }
+const SIGN = 6.1
+
+/**
+ * Where each note stands above the chart: two lanes, so that two notes near each other never lie on each other. A note
+ * without room keeps its line and its words in the tip (`lane: null`). `width` = the drawing area in px.
+ */
+export function placeNotes(notes: readonly DayNote[], points: readonly ChartPoint[], by: 'DAY' | 'WEEK', width: number): PlacedNote[] {
+  const taken: { from: number; to: number }[][] = [[], []]
+  const step = width / Math.max(1, points.length)
+  const free = (lane: number, from: number, to: number) => from >= -40 && to <= width + 50 && taken[lane].every((t) => to + 8 < t.from || from > t.to + 8)
+  return notes.flatMap((n): PlacedNote[] => {
+    const index = points.findIndex((p) => p.key === (by === 'WEEK' ? monday(n.day) : n.day))
+    if (index < 0) return []
+    const at = (index + 0.5) * step, long = (dayWords(n.day).length + n.text.length + 1) * SIGN + 12
+    for (const lane of [0, 1] as const) for (const side of ['start', 'end'] as const) {
+      const [from, to] = side === 'start' ? [at, at + long] : [at - long, at]
+      if (!free(lane, from, to)) continue
+      taken[lane].push({ from, to })
+      return [{ ...n, index, lane, side, words: n.text }]
+    }
+    return [{ ...n, index, lane: null, side: 'start', words: n.text }]
+  })
+}
+
+// ── "What to look at" ───────────────────────────────────────────────────────────────────────────────────────────
+
+/** Where the button of a line goes, and what it picks on top. */
+export function lookTarget(to: LookLine['to']): { href: string; choice?: Partial<Choice> } {
+  switch (to.place) {
+    case 'SALES': return { href: '/insights/sales', choice: { channel: to.channel ?? '', market: to.market ?? '' } }
+    case 'PROFIT': return { href: `/insights/profit?show=${to.show === 'NO_COST' ? 'nocost' : 'loss'}` }
+    case 'SIZES': return { href: `/insights/sales?show=back&size=${encodeURIComponent(to.productId ?? '')}#sizes` }
+    case 'PURCHASE_ORDER': return { href: `/fulfillment/purchase-orders/${encodeURIComponent(to.id ?? '')}` }
+    case 'REPLENISHMENT': return { href: to.sku ? `/fulfillment/replenishment?sku=${encodeURIComponent(to.sku)}` : '/fulfillment/replenishment' }
+  }
+}
+
+// ── "What if" ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface WhatIfInput { price: number; pieces: number; ads: number; cost: number }
+export const NO_CHANGE: WhatIfInput = { price: 0, pieces: 0, ads: 0, cost: 0 }
+export interface WhatIfBase extends Pick<ProfitNumbers, 'pieces' | 'sales' | 'refunds' | 'fees' | 'shipping' | 'ads' | 'goods' | 'profit' | 'margin'> { notCounted: number; notCountedSales: number }
+
+/**
+ * The same profit with other prices, pieces, ads and costs, in percent. Fees and refunds follow the money; labels and goods
+ * follow the pieces. What is not counted today (sizes without a cost) stays out. Null: the profit is not known.
+ */
+export function whatIf(base: WhatIfBase, v: WhatIfInput): { profit: number; margin: number | null; perPiece: number | null } | null {
+  if (base.profit === null || base.goods === null) return null
+  const pieces = 1 + v.pieces / 100, money = (1 + v.price / 100) * pieces
+  const profit = Math.round((base.sales - base.refunds - base.fees - base.notCounted) * money - base.shipping * pieces - base.ads * (1 + v.ads / 100) - base.goods * (1 + v.cost / 100) * pieces)
+  const counted = (base.sales - base.notCountedSales) * money
+  return { profit, margin: counted > 0 ? Math.round((profit / counted) * 1000) / 10 : null, perPiece: base.pieces * pieces > 0 ? Math.round(profit / (base.pieces * pieces)) : null }
+}
+
+// ── small things ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** good, bad or neither, for a change; `good` says which way is good. */
+export type ChangeTone = 'positive' | 'negative' | 'neutral'
+export const changeTone = (value: number | null, good: 'up' | 'down' | null): ChangeTone => (value === null || good === null || Math.abs(value) < 0.05 ? 'neutral' : value > 0 === (good === 'up') ? 'positive' : 'negative')
+
+/** The shade of a size, 0 (nothing sold) to 4 (the best size of its product). */
+export const soldShade = (sold: number, best: number) => (sold <= 0 ? 0 : Math.max(1, Math.ceil((sold / Math.max(1, best)) * 4)))
+
+/** Does a row match what was typed? Every word must stand in it. */
+export const matches = (typed: string, ...texts: (string | null | undefined)[]): boolean => {
+  const all = texts.filter(Boolean).join(' ').toLowerCase()
+  return typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => all.includes(word))
+}

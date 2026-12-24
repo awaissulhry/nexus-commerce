@@ -2,6 +2,7 @@
  * The four tabs of Insights, asked as the page asks them, on the October of test-support/numbers-shop.ts. Real SQL (PGlite,
  * production schema), real routes; the AI is a mock that counts how often it is paid.
  */
+import JSZip from 'jszip'
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIELDS } from '@nexus/shared/permissions'
@@ -19,6 +20,8 @@ vi.mock('../services/ai/model-resolver.service.js', () => ({
   getProviderForFeature: async () => (ai.on && !ai.off ? { name: 'test', generate: async () => ({ text: `{"text":"Text ${++ai.asked}"}`, usage: { inputTokens: 1, outputTokens: 1, costUSD: 0.01, model: 'test-model' } }) } : null),
 }))
 vi.mock('../services/ai/budget.service.js', () => ({ checkBudget: async () => ({ allowed: true }), estimateCallCostUSD: () => 0.01 }))
+const mail = vi.hoisted(() => ({ sent: [] as any[] }))
+vi.mock('../services/email/transport.js', () => ({ sendEmail: async (m: any) => { mail.sent.push(m); return { ok: true, provider: 'mock', dryRun: false, messageId: 'test' } }, defaultFrom: () => 'Test <test@example.test>' }))
 vi.mock('../services/ai/usage-logger.service.js', () => ({ logUsage: vi.fn() }))
 
 let app: FastifyInstance
@@ -134,6 +137,51 @@ describe('Tax', () => {
     expect(rows).toHaveLength(7)
     expect(rows).toContain('2026-10-10,TEST-A4,AMAZON,UK,UK,20,GBP,96.00,80.00,16.00,100.00')
     expect(String((await call('GET', `/tax/export/oss?${OCTOBER}`)).body)).toContain('EU buyers (OSS),Germany,19,1,100.00,0.00,19.00,you')
+  })
+})
+
+describe('the ZIP for the accountant', () => {
+  const zipOf = async (url: string) => { const r = await app.inject({ method: 'GET', url: `/api/insights/tabs${url}` }); return { status: r.statusCode, type: r.headers['content-type'], zip: await JSZip.loadAsync(r.rawPayload) } }
+  it('holds the tables and says what is missing; making it gives no invoice a number', async () => {
+    const before = await inShop(() => database.client.fiscalInvoice.count())
+    const { status, type, zip } = await zipOf(`/tax/export/zip?${OCTOBER}`)
+    expect([status, type]).toEqual([200, 'application/zip'])
+    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'read-me.txt', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
+    const words = await zip.file('read-me.txt')!.async('string')
+    expect(words).toContain('- 1 order without a price.')
+    expect(words).toContain('Nexus sends nothing to the tax office.')
+    expect(await inShop(() => database.client.fiscalInvoice.count())).toBe(before)
+  })
+  it('🔴 sends no mail while the switch is off, and says so', async () => {
+    expect((await get(`/tax?${OCTOBER}`)).mail).toMatchObject({ on: false })
+    expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body).toMatchObject({ sent: false, state: 'OFF', why: expect.stringContaining('switched off') })
+    // The general switch alone is not enough.
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true')
+    expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body.state).toBe('OFF')
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', '')
+    expect(mail.sent).toEqual([])
+  })
+  it('with both switches on one mail goes out, with the ZIP and the words that the person read', async () => {
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', 'true'); vi.stubEnv('NEXUS_ENABLE_ACCOUNTANT_MAIL', '1')
+    expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'not an address', message: 'Hello' })).body.error).toContain('one address')
+    expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello, here it is.' })).body).toMatchObject({ sent: true, state: 'SENT' })
+    expect(mail.sent).toEqual([expect.objectContaining({ to: 'accountant@example.test', text: 'Hello, here it is.', attachments: [expect.objectContaining({ filename: 'tax_2026-10-01_2026-10-31.zip' })] })])
+    vi.stubEnv('NEXUS_ENABLE_OUTBOUND_EMAILS', ''); vi.stubEnv('NEXUS_ENABLE_ACCOUNTANT_MAIL', '')
+  })
+})
+
+describe('the choices on top', () => {
+  it('names the channels and markets that sold', async () => {
+    const c = await get('/choices')
+    expect(c.channels.map((x: any) => x.channel)).toContain('AMAZON')
+    expect(c.markets.map((x: any) => x.name)).toEqual(expect.arrayContaining(['Italy', 'Germany', 'United Kingdom']))
+  })
+  it('fills the days between "same days last month" and this month, and keeps them out of the sums', async () => {
+    const o = await get('/overview?period=custom&first=2026-10-05&last=2026-10-10&compare=month')
+    const part = (p: string) => o.days.filter((d: any) => d.part === p)
+    expect([part('BEFORE').length, part('BETWEEN').length, part('NOW').length]).toEqual([6, 24, 6])
+    expect([o.days[6].day, o.days[29].day]).toEqual(['2026-09-11', '2026-10-04'])
+    expect(part('NOW').reduce((s: number, d: any) => s + d.sales, 0)).toBe(o.tiles.sales.now)
   })
 })
 

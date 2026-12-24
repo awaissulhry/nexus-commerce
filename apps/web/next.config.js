@@ -8,6 +8,8 @@ const { backendRewrites } = require('./src/lib/workspaces/backendRewrite.cjs');
 const { oauthRewrites, oauthHeaders } = require('./src/lib/oauth/oauthRoutes.cjs');
 // Outbound v2 (P1 §2g) — pages that move into the Outbound area; only the moves a unit flipped live redirect.
 const { fulfillmentRedirects } = require('./src/app/fulfillment/_area/moves.cjs');
+// Content 2026-12-24 — the old addresses of the library, A+ content, Brand Story and the brand kit.
+const { contentRedirects } = require('./src/app/marketing/content/_lib/contentMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -286,7 +288,7 @@ const nextConfig = {
       { source: '/marketing/advertising/storage-age', destination: '/fulfillment/replenishment', permanent: true },
 
       // Never an ads surface — Google/Meta catalogue exports (ACR.6/R11).
-      { source: '/marketing/advertising/feeds', destination: '/marketing/content/feeds', permanent: true },
+      { source: '/marketing/advertising/feeds', destination: '/marketing/ads/google', permanent: true },
 
       // ── NAF.SB.7 — the Agent Fleet left the ads console for /fleet ─────────
       //
@@ -373,6 +375,9 @@ const nextConfig = {
       // ── Outbound v2 (2026-12-10) — Carriers, routing, FNSKU labels and MCF move under /fulfillment/outbound ──
       // One entry per move in fulfillment/_area/moves.cjs; each unit flips its own entry live with the PR that deletes the old page.
       ...fulfillmentRedirects(),
+
+      // ── Content (2026-12-24) — one page with four tabs; every old address of it leads there ──
+      ...contentRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

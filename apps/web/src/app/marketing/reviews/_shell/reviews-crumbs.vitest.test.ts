@@ -23,13 +23,12 @@ const nav = (...crumbs: string[]) =>
   `<div><nav aria-label="Breadcrumb" class="nds-breadcrumbs">${crumbs.map((c, i) => `<span>${i > 0 ? sep : ''}${c}</span>`).join('')}</nav></div>`
 
 describe('reviews crumbs — the DS Breadcrumbs, unchanged on screen', () => {
-  it('the overview: Marketing › Reviews, Reviews current', () => {
-    expect(html('/w/business_a/marketing/reviews')).toBe(nav(link('/marketing', 'Marketing'), link('/marketing/reviews', 'Reviews', true)))
+  it('the overview: Reviews, Reviews current', () => {
+    expect(html('/w/business_a/marketing/reviews')).toBe(nav(link('/marketing/reviews', 'Reviews', true)))
   })
 
-  it('a page in a group: Marketing › Reviews › Requests › Rules, the page current', () => {
+  it('a page in a group: Reviews › Requests › Rules, the page current', () => {
     expect(html('/w/business_a/marketing/reviews/requests/rules')).toBe(nav(
-      link('/marketing', 'Marketing'),
       link('/marketing/reviews', 'Reviews'),
       link('/marketing/reviews/requests', 'Requests'),
       link('/marketing/reviews/requests/rules', 'Rules', true),
@@ -38,7 +37,6 @@ describe('reviews crumbs — the DS Breadcrumbs, unchanged on screen', () => {
 
   it('a record under a page ends on that page as a link, nothing current', () => {
     expect(html('/w/business_a/marketing/reviews/requests/rules/r1')).toBe(nav(
-      link('/marketing', 'Marketing'),
       link('/marketing/reviews', 'Reviews'),
       link('/marketing/reviews/requests', 'Requests'),
       link('/marketing/reviews/requests/rules', 'Rules'),
@@ -47,7 +45,6 @@ describe('reviews crumbs — the DS Breadcrumbs, unchanged on screen', () => {
 
   it('a channel market page: … › Amazon › Italy, the market current', () => {
     expect(html('/w/business_a/marketing/reviews/amazon/it')).toBe(nav(
-      link('/marketing', 'Marketing'),
       link('/marketing/reviews', 'Reviews'),
       link('/marketing/reviews/amazon', 'Amazon'),
       link('/marketing/reviews/amazon/it', 'Italy', true),

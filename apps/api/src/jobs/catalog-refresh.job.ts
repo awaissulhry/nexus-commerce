@@ -60,7 +60,9 @@ async function runCatalogRefresh(): Promise<void> {
           where: { workspace_sku: workspaceKey({ sku: item.sku }) },
           update: {
             name: item.title || item.sku,
-            basePrice: item.price || 0,
+            // Amazon's report leaves the price out of a line now and then: then the master price stays. It became 0, and
+            // every market that follows it would have been next.
+            ...(item.price && item.price > 0 ? { basePrice: item.price } : {}),
             amazonAsin: item.asin,
             status: 'ACTIVE',
             ...(item.parentAsin ? { parentAsin: item.parentAsin } : {}),

@@ -25,13 +25,14 @@ const FAVOURITES: Record<AplusKind, string[]> = { aplus: ['STANDARD_IMAGE_TEXT_O
 export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onChanged }: { kind: AplusKind; id: string; ai: AiState; first?: 'versions' | 'send' | null; onClose(): void; onOpen(id: string): void; onTranslate(from: string, market: string, into: { id: string; revision: number } | null): void; onChanged(): void }) {
   const open = useDoc(kind, id), { doc, draft, change, pictures } = open, narrow = useNarrow(), { done, failed, say } = useUndo(false)
   const [kinds, setKinds] = useState<Kinds | null>(null), [on, setOn] = useState<number | null>(null), [device, setDevice] = useState<'desk' | 'phone'>(narrow ? 'phone' : 'desk'), [english, setEnglish] = useState(true), [lines, setLines] = useState<Record<string, string>>({}), [show, setShow] = useState<Open>(first ? { what: first } : null), [part, setPart] = useState<'page' | 'modules' | 'checks'>('page'), [lifted, setLifted] = useState('')
-  const stage = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null), story = kind === 'story', touched = useRef(false)
+  const latest = useRef<DocView['modules']>([]), stage = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null), story = kind === 'story', touched = useRef(false)
   useEffect(() => { void get<Kinds>(`${open.base}/kinds`).then(a => { if (a.data) setKinds(a.data) }) }, [open.base])
   const kindOf = useCallback((type: string): Kind | undefined => kinds?.kinds.find(k => k.type === type), [kinds]), modules = draft?.modules ?? [], checks = doc?.checks ?? [], bad = checks.filter(c => c.tone === 'bad')
+  latest.current = modules
 
   const put = useCallback((next: (d: Draft) => Draft, tag: string | null = null) => { touched.current = true; change(next, tag) }, [change])
   const see = (module: number) => { setOn(module); if (narrow) setPart('page'); window.setTimeout(() => stage.current?.querySelector(`[data-module="${module}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30) }
-  const drop = (module: number) => { put(d => ({ ...d, modules: d.modules.filter((_, i) => i !== module) })); setOn(null); done('The module is out.', async () => { open.back(); return null }) }
+  const drop = (module: number) => { const was = modules[module]; put(d => ({ ...d, modules: d.modules.filter((_, i) => i !== module) })); setOn(null); done('The module is out.', async () => { put(d => ({ ...d, modules: [...d.modules.slice(0, module), was, ...d.modules.slice(module)] })); return null }) }
   const add = (type: string, at?: number) => { const k = kindOf(type); if (!k) return; const to = at ?? modules.length; put(d => ({ ...d, modules: [...d.modules.slice(0, to), { type, payload: structuredClone(k.empty) }, ...d.modules.slice(to)] })); setShow(null); see(to) }
   const tier = modules.map(m => kindOf(m.type)?.tier).find(t => t && t !== 'BRAND_STORY') ?? (story ? 'BRAND_STORY' : 'STANDARD'), most = kinds?.most[tier] ?? (story ? 20 : 7), full = modules.length >= most ? `Amazon takes ${most} modules at most. Take one out first.` : null
   const tools: Tools = {
@@ -41,8 +42,13 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
   }
   const sort = useSortableDrag({ onMove: (from, to) => { put(d => ({ ...d, modules: moved(d.modules, from, to) })); see(to) }, onDragState: d => setLifted(d ? `Module ${d.from + 1} goes to place ${d.to + 1}.` : '') })
 
-  /** "Use robuste": the word is changed in its place, like the word around it (big or small first letter). */
-  const useWord = (c: Check) => { if (c.fix?.kind !== 'word' || c.module === null || !c.path) return; const { from, to } = c.fix, at = c.module, path = c.path; put(d => ({ ...d, modules: d.modules.map((m, i) => { if (i !== at) return m; const text = readAt(m.payload, path); return typeof text === 'string' ? { ...m, payload: writeAt(m.payload, path, text.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'), hit => (hit[0] === hit[0].toUpperCase() && hit[0] !== hit[0].toLowerCase() ? to.replace(/^./, x => x.toUpperCase()) : to))) } : m }) })); done(`“${from}” is now “${to}”.`, async () => { open.back(); return null }) }
+  /** "Use robuste": the word is changed in its place, like the word around it (big or small first letter). Its Undo puts back this text only. */
+  const useWord = (c: Check) => {
+    if (c.fix?.kind !== 'word' || c.module === null || !c.path) return
+    const { from, to } = c.fix, at = c.module, path = c.path, was = readAt(modules[at]?.payload, path); if (typeof was !== 'string') return
+    const now = was.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu'), hit => (hit[0] === hit[0].toUpperCase() && hit[0] !== hit[0].toLowerCase() ? to.replace(/^./, x => x.toUpperCase()) : to)), write = (text: string) => put(d => ({ ...d, modules: d.modules.map((m, i) => (i === at ? { ...m, payload: writeAt(m.payload, path, text) } : m)) }))
+    write(now); done(`“${from}” is now “${to}”.`, async () => { if (readAt(latest.current[at]?.payload, path) !== now) return 'this text was changed since then.'; write(was); return null })
+  }
   const repair = (c: Check) => (c.fix?.kind === 'word' ? <Button className={touch.finger} size="xs" variant="secondary" onClick={() => useWord(c)}>Use “{c.fix.to}”</Button> : c.fix?.kind === 'alt' && c.module !== null && c.path ? <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setShow({ what: 'picture', module: c.module!, path: c.path! })}>Write it</Button> : c.fix?.kind === 'products' ? <Button className={touch.finger} size="xs" variant="secondary" onClick={() => setShow({ what: 'products' })}>Choose</Button> : c.module !== null ? <Button className={touch.finger} size="xs" variant="secondary" onClick={() => see(c.module!)}>Show</Button> : null)
 
   const close = async () => { const good = await open.flush(); if (!good && open.state === 'failed') return; if (touched.current) onChanged(); onClose() }
@@ -72,9 +78,9 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
   const goMarket = (market: string) => { const c = doc!.countries.find(x => x.market === market)!; if (c.id === id) return; void open.flush().then(good => { if (!good) return; if (touched.current) onChanged(); if (c.id) onOpen(c.id); else onTranslate(id, market, null) }) }
   const actions = doc && <>
     {narrow || doc.countries.length > 5 ? <Listbox size={narrow ? 'md' : 'sm'} width="auto" ariaLabel="Country" value={doc.market} onChange={goMarket} options={doc.countries.map(c => ({ value: c.market, label: `${c.market} · ${c.state ? STATES[c.state].short : 'Missing'}` }))} /> : <SegmentedControl size="sm" ariaLabel="Country" value={doc.market} onChange={goMarket} options={doc.countries.map(c => ({ value: c.market, label: `${c.market} · ${c.state ? STATES[c.state].short : 'Missing'}` }))} />}
-    <ToolbarButton icon={<Undo2 size={15} />} label="Undo" shortcut="⌘Z" disabled={!open.canUndo} onClick={open.back} /><ToolbarButton icon={<Redo2 size={15} />} label="Redo" shortcut="⇧⌘Z" disabled={!open.canRedo} onClick={open.again} />
+    <ToolbarButton className={touch.finger} icon={<Undo2 size={15} />} label="Undo" shortcut="⌘Z" disabled={!open.canUndo} onClick={open.back} /><ToolbarButton className={touch.finger} icon={<Redo2 size={15} />} label="Redo" shortcut="⇧⌘Z" disabled={!open.canRedo} onClick={open.again} />
     {source?.id && <Button variant="secondary" touch={narrow} heldReason={ai.translate} onClick={() => void open.flush().then(good => { if (good) onTranslate(source.id!, doc.market, { id: doc.id, revision: open.doc!.revision }) })}><Languages size={15} aria-hidden />Translate from {from}</Button>}
-    <Button variant="primary" touch={narrow} heldReason={cell?.state === 'sending' ? 'It is on its way to Amazon already.' : null} onClick={() => void ask()}><Send size={15} aria-hidden />Send to Amazon</Button>
+    <Button variant="primary" touch={narrow} heldReason={cell?.state === 'sending' ? 'It is on its way to Amazon already.' : doc.changedAt || open.canUndo ? null : cell?.state === 'checking' ? 'Amazon still checks this version. Wait for its answer.' : cell?.state === 'live' || cell?.state === 'approved' ? 'Amazon has this version already. Change something first.' : null} onClick={() => void ask()}><Send size={15} aria-hidden />Send to Amazon</Button>
   </>
 
   const left = <div className={s.left} data-part={part === 'modules' || undefined}>
@@ -91,7 +97,7 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
     <h3>Checks {bad.length ? <Pill tone="warning" dot>{bad.length} to repair</Pill> : <Pill tone="success" dot>All good</Pill>}</h3>
     <ul className={s.checkList}>{checks.map(c => <li key={c.id}>{c.tone === 'ok' ? <CheckCircle2 size={16} data-tone="ok" aria-label="Fine" /> : c.tone === 'note' ? <CircleHelp size={16} aria-label="Not known" /> : <AlertTriangle size={16} data-tone="bad" aria-label="To repair" />}<span><b>{c.title}</b>{c.words}</span>{c.tone === 'bad' && repair(c)}</li>)}</ul>
     <h3>Shown on <Tag>{plural(draft.asins.length, 'ASIN')}</Tag></h3>
-    {doc.shownOn.map(p => <div className={s.asins} key={p.productId ?? p.name}><span className={s.asinShot}><Picture source={{ url: p.photo }} px={64} /></span><span className={s.asinWords}><b title={p.name}>{p.name}</b><small>{plural(p.asins.length, 'ASIN')} on Amazon.{doc.host.replace(/^amazon\./, '')}</small></span><ToolbarButton icon={<X size={13} />} label={`Take ${p.name} off`} onClick={() => { put(d => ({ ...d, asins: d.asins.filter(a => !p.asins.includes(a)) })); done(`${p.name} does not show it any more, once it is sent.`, async () => { open.back(); return null }) }} /></div>)}
+    {doc.shownOn.map(p => <div className={s.asins} key={p.productId ?? p.name}><span className={s.asinShot}><Picture source={{ url: p.photo }} px={64} /></span><span className={s.asinWords}><b title={p.name}>{p.name}</b><small>{plural(p.asins.length, 'ASIN')} on Amazon.{doc.host.replace(/^amazon\./, '')}</small></span><ToolbarButton className={touch.finger} icon={<X size={13} />} label={`Take ${p.name} off`} onClick={() => { put(d => ({ ...d, asins: d.asins.filter(a => !p.asins.includes(a)) })); done(`${p.name} does not show it any more, once it is sent.`, async () => { put(d => ({ ...d, asins: [...new Set([...d.asins, ...p.asins])] })); return null }) }} /></div>)}
     <Button size="sm" touch={narrow} variant="secondary" block onClick={() => void open.flush().then(() => setShow({ what: 'products' }))}><Plus size={14} aria-hidden />Add products</Button>
     <div className={s.rightBlock}>
       <h3>What happens after “Send”</h3>

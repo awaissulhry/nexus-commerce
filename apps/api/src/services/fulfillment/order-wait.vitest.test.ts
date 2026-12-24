@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import Fastify, { type FastifyInstance } from 'fastify'
 import { formulaDatabase } from '../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
-import { doesNotWaitWhere, endOrderWait, hiddenUntil, hiddenWhere, notHiddenWhere, setOrderWait, waitOf, waitRefusal, waitsWhere, type WaitKind } from './order-wait.js'
+import { doesNotWaitWhere, endOrderWait, hiddenUntil, hiddenWhere, notHiddenWhere, setOrderWait, waitOf, waitRefusal, waitsWhere, isHidden, stopsParcel, type WaitKind } from './order-wait.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
@@ -150,17 +150,75 @@ describe('on the database', () => {
     })
     it('the four `where`s say exactly what the pure rules say, also with empty columns', async () => {
       const marks: Record<string, unknown>[] = []
-      for (const kind of [null, 'PERSON', 'HOLD', 'SIZE_CHECK']) for (const until of [null, hours(-1), hours(3)]) for (const by of [null, hours(1), hours(26)]) marks.push({ shipSnoozeKind: kind, shipSnoozedUntil: until, shipByDate: by })
+      for (const kind of [null, 'PERSON', 'HOLD', 'SIZE_CHECK']) for (const until of [null, hours(-1), hours(3)]) for (const by of [null, hours(1), hours(26)]) for (const cancelOpen of [null, 'ASKED', 'NOT_SURE']) marks.push({ shipSnoozeKind: kind, shipSnoozedUntil: until, shipByDate: by, cancelOpen })
       const ids: string[] = []
       for (const mark of marks) ids.push(await order(mark))
       const rows = await inside(() => db().order.findMany({ where: { id: { in: ids } } }))
       const hits = async (where: object) => (await inside(() => db().order.findMany({ where: { AND: [{ id: { in: ids } }, where] }, select: { id: true } }))).map((r) => r.id).sort()
       const should = (test: (row: (typeof rows)[number]) => boolean) => rows.filter(test).map((r) => r.id).sort()
-      expect(await hits(waitsWhere(NOW))).toEqual(should((r) => !!waitOf(r, NOW)))
-      expect(await hits(doesNotWaitWhere(NOW))).toEqual(should((r) => !waitOf(r, NOW)))
-      expect(await hits(hiddenWhere(NOW))).toEqual(should((r) => !!hiddenUntil(r, NOW)))
-      expect(await hits(notHiddenWhere(NOW))).toEqual(should((r) => !hiddenUntil(r, NOW)))
+      expect(await hits(waitsWhere(NOW))).toEqual(should((r) => stopsParcel(r, NOW)))
+      expect(await hits(doesNotWaitWhere(NOW))).toEqual(should((r) => !stopsParcel(r, NOW)))
+      expect(await hits(hiddenWhere(NOW))).toEqual(should((r) => isHidden(r, NOW)))
+      expect(await hits(notHiddenWhere(NOW))).toEqual(should((r) => !isHidden(r, NOW)))
       await inside(() => db().order.deleteMany({ where: { id: { in: ids } } }))
+    })
+  })
+
+  describe('🔴 a cancel that is open at the channel stops the parcel at the same doors, whatever the time says', () => {
+    const shipments = (id: string) => inside(() => db().shipment.count({ where: { orderId: id } }))
+    const open = (id: string, cancelOpen: string | null = 'ASKED') => inside(() => db().order.update({ where: { id }, data: { cancelOpen } }))
+    const no = { status: 409, body: { code: 'CANCEL_OPEN', until: null, error: expect.stringMatching(/Do not ship it/) } }
+    it('no parcel, no label, no "shipped", no batch, no Amazon order; the ship-by time does not open it; the answer does', async () => {
+      const bare = await order({ status: 'PENDING' })
+      const packed = await order({}, {})
+      const manual = await order({}, { carrierCode: 'MANUAL', trackingNumber: 'TEST-TRACK' })
+      for (const id of [bare, packed, manual]) await open(id)
+      const doors = async () => {
+        expect(await call('POST', '/fulfillment/shipments', { orderId: bare })).toMatchObject(no)
+        expect((await call('POST', '/fulfillment/shipments/bulk-create', { orderIds: [bare] })).body).toMatchObject({ created: 0 })
+        expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [bare] })).body).toMatchObject({ shipped: 0 })
+        expect(await call('POST', `/fulfillment/shipments/${packed}-s/print-label`, {})).toMatchObject(no)
+        expect(await call('POST', `/fulfillment/shipments/${manual}-s/mark-shipped`, {})).toMatchObject(no)
+        const { claimLabelAttempt } = await import('./label-attempt.js')
+        expect(await inside(() => claimLabelAttempt(`${packed}-s`, 'SENDCLOUD'))).toMatchObject({ ok: false, refusal: { code: 'CANCEL_OPEN' } })
+      }
+      await doors()
+      vi.setSystemTime(hours(40)) // long after ship-by: a wait would be over
+      await doors()
+      expect([await shipments(bare), carrier.labels]).toEqual([0, 0])
+      for (const id of [bare, packed]) await open(id, null)
+      expect((await call('POST', '/fulfillment/shipments', { orderId: bare })).status).toBe(200)
+      const { claimLabelAttempt } = await import('./label-attempt.js')
+      expect(await inside(() => claimLabelAttempt(`${packed}-s`, 'SENDCLOUD'))).toMatchObject({ ok: true })
+    })
+    it('a carrier\'s scan passes: the parcel is on its way', async () => {
+      const id = await order({}, { status: 'LABEL_PRINTED', trackingNumber: 'TEST-SCAN' })
+      await open(id)
+      const { shipShipment } = await import('./ship-shipment.service.js')
+      expect((await inside(() => shipShipment({ id: `${id}-s`, source: 'carrier-scan', to: 'IN_TRANSIT' }))).outcome).toBe('shipped')
+    })
+    it('Release, Wake, the end of a wait and a "hide until" do not clear it; it takes no wait either', async () => {
+      const id = await order({ shipSnoozedUntil: hours(5), shipSnoozeKind: 'HOLD' }, { status: 'ON_HOLD', heldReason: 'Checked by hand' })
+      await open(id, 'NOT_SURE')
+      await call('POST', '/fulfillment/outbound/orders/release', { orderIds: [id] })
+      await call('POST', '/fulfillment/outbound/orders/wake', { orderIds: [id] })
+      const { releaseForBuyer } = await import('./ship-queue-actions.service.js')
+      await inside(() => releaseForBuyer(id, USER))
+      expect((await call('POST', '/fulfillment/outbound/orders/snooze', { orderIds: [id], until: hours(9).toISOString() })).body).toMatchObject({ snoozed: 0, skipped: [{ reason: 'WAITS', detail: expect.stringMatching(/Do not ship it/) }] })
+      expect((await read(id)).cancelOpen).toBe('NOT_SURE')
+      expect(await wait(await order({ cancelOpen: 'ASKED' }))).toMatchObject({ ok: false, code: 'CANCEL_OPEN' })
+      expect(await call('POST', `/fulfillment/shipments/${id}-s/print-label`, {})).toMatchObject(no)
+    })
+    it('the Ship queue: out of Ready, under Snoozed with the reason and no end time, and not in the badge', async () => {
+      const id = await order()
+      const { shipQueueToShipCount } = await import('./shipment-read.service.js')
+      const before = await inside(() => shipQueueToShipCount(NOW))
+      const tab = async (name: string) => (await call('GET', `/fulfillment/outbound/pending-orders?tab=${name}&pageSize=200&search=TEST-${id}`)).body.items as Array<{ id: string; wait?: unknown; snoozedUntil: unknown }>
+      expect((await tab('ready')).map((o) => o.id)).toEqual([id])
+      await open(id)
+      expect(await tab('ready')).toEqual([])
+      expect(await tab('snoozed')).toEqual([expect.objectContaining({ id, snoozedUntil: null, wait: { kind: 'CANCEL', reason: expect.stringMatching(/A cancel of this order is asked/) } })])
+      expect(await inside(() => shipQueueToShipCount(NOW))).toBe(before - 1)
     })
   })
 

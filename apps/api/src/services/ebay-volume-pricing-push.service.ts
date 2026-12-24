@@ -39,7 +39,8 @@
 import type { PrismaClient } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
-import { postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
+import { changeEbayMarketing, postEbayMarketing, readEbayPromotionPushControls, type EbayMarketingPostResult } from './ebay-marketing-dispatch.service.js'
+import { endsNow, type EndOnEbay } from './ebay-markdown.service.js'
 import { validateVolumeTiers, type VolumeTier } from './ebay-volume-pricing.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 
@@ -54,6 +55,72 @@ export interface PushVolumePromotionResult {
 }
 
 const MAX_SKUS = 500
+
+function volumePayload(promo: { name: string; marketplace: string; startDate: Date | null; endDate: Date | null }, tiers: readonly VolumeTier[], skus: readonly string[]) {
+  const sortedTiers = [...tiers].sort((a, b) => a.minQty - b.minQty)
+
+  // Build the payload. eBay's Marketing API createItemPromotion
+  // (VOLUME_DISCOUNT) shape:
+  //   { name, marketplaceId, promotionStatus: 'SCHEDULED',
+  //     promotionType: 'VOLUME_DISCOUNT', applyDiscountToSingleItemOnly,
+  //     startDate, endDate?, inventoryCriterion, discountRules: [...] }
+  // The first discountRule is the required baseline: minQuantity 1 / 0% off.
+  return {
+    name: promo.name,
+    marketplaceId: ebayMarketplaceId(promo.marketplace), // UK is eBay's EBAY_GB
+    promotionStatus: 'SCHEDULED' as const,
+    promotionType: 'VOLUME_DISCOUNT' as const,
+    applyDiscountToSingleItemOnly: true, // multiples of the SAME SKU
+    startDate: (promo.startDate ?? new Date()).toISOString(),
+    ...(promo.endDate ? { endDate: promo.endDate.toISOString() } : {}),
+    inventoryCriterion: skus.length
+      ? {
+          inventoryCriterionType: 'INVENTORY_BY_VALUE' as const,
+          inventoryItems: skus.map((sku) => ({
+            inventoryReferenceId: sku,
+            inventoryReferenceType: 'INVENTORY_ITEM' as const,
+          })),
+        }
+      : { inventoryCriterionType: 'INVENTORY_ANY' as const },
+    discountRules: [
+      {
+        discountSpecification: { minQuantity: 1 },
+        discountBenefit: { percentageOffOrder: '0' },
+        ruleOrder: 1,
+      },
+      ...sortedTiers.map((t, i) => ({
+        discountSpecification: { minQuantity: t.minQty },
+        discountBenefit: { percentageOffOrder: String(t.percentOff) },
+        ruleOrder: i + 2,
+      })),
+    ],
+  }
+}
+
+/**
+ * End a "buy more" offer, on eBay too. Until 24 December 2026 "Delete" took away the row in Nexus and buyers kept the
+ * discount. The same two ways as a markdown (`endMarkdownOnEbay`): not begun = deleted there, running = its last moment is now.
+ */
+export async function endVolumePromotion(prisma: PrismaClient, id: string, now = new Date()): Promise<EndOnEbay> {
+  const promo = await prisma.ebayVolumePromotion.findUnique({ where: { id } })
+  if (!promo) return { ok: false, status: 404, error: 'volume promotion not found' }
+  if (promo.status === 'ENDED') return { ok: true, onEbay: false }
+  if (promo.externalPromotionId) {
+    if (process.env.NEXUS_EBAY_VOLUME_LIVE !== '1') return { ok: false, status: 409, error: 'This offer is on eBay, and sending offers to eBay is switched off here (NEXUS_EBAY_VOLUME_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
+    const path = `/sell/marketing/v1/item_promotion/${encodeURIComponent(promo.externalPromotionId)}`
+    const over = promo.endDate !== null && promo.endDate <= now
+    const sent: EbayMarketingPostResult = over ? { ok: true, status: 200 }
+      : promo.startDate !== null && promo.startDate > now ? await changeEbayMarketing('DELETE', path)
+        : await changeEbayMarketing('PUT', path, volumePayload({ ...promo, endDate: endsNow(now) }, (promo.tiers ?? []) as unknown as VolumeTier[], (Array.isArray(promo.skus) ? promo.skus : []) as string[]))
+    if (!sent.ok) {
+      const words = `${sent.errorId ?? sent.status}: ${sent.errorMessage ?? 'eBay did not answer'}`
+      await prisma.ebayVolumePromotion.update({ where: { id }, data: { lastSyncStatus: 'FAILED', lastSyncedAt: now, lastSyncError: words } })
+      return { ok: false, status: 502, error: `eBay did not end it (${words}). Buyers still get this offer.` }
+    }
+  }
+  await prisma.ebayVolumePromotion.update({ where: { id }, data: { status: 'ENDED', endDate: now, ...(promo.externalPromotionId ? { lastSyncStatus: 'SUCCESS', lastSyncedAt: now, lastSyncError: null } : {}) } })
+  return { ok: true, onEbay: !!promo.externalPromotionId }
+}
 
 export async function pushVolumePromotion(
   prisma: PrismaClient,
@@ -118,44 +185,7 @@ export async function pushVolumePromotion(
     }
   }
 
-  const sortedTiers = [...tiers].sort((a, b) => a.minQty - b.minQty)
-
-  // Build the payload. eBay's Marketing API createItemPromotion
-  // (VOLUME_DISCOUNT) shape:
-  //   { name, marketplaceId, promotionStatus: 'SCHEDULED',
-  //     promotionType: 'VOLUME_DISCOUNT', applyDiscountToSingleItemOnly,
-  //     startDate, endDate?, inventoryCriterion, discountRules: [...] }
-  // The first discountRule is the required baseline: minQuantity 1 / 0% off.
-  const payload = {
-    name: promo.name,
-    marketplaceId: ebayMarketplaceId(promo.marketplace), // UK is eBay's EBAY_GB
-    promotionStatus: 'SCHEDULED' as const,
-    promotionType: 'VOLUME_DISCOUNT' as const,
-    applyDiscountToSingleItemOnly: true, // multiples of the SAME SKU
-    startDate: (promo.startDate ?? new Date()).toISOString(),
-    ...(promo.endDate ? { endDate: promo.endDate.toISOString() } : {}),
-    inventoryCriterion: skus.length
-      ? {
-          inventoryCriterionType: 'INVENTORY_BY_VALUE' as const,
-          inventoryItems: skus.map((sku) => ({
-            inventoryReferenceId: sku,
-            inventoryReferenceType: 'INVENTORY_ITEM' as const,
-          })),
-        }
-      : { inventoryCriterionType: 'INVENTORY_ANY' as const },
-    discountRules: [
-      {
-        discountSpecification: { minQuantity: 1 },
-        discountBenefit: { percentageOffOrder: '0' },
-        ruleOrder: 1,
-      },
-      ...sortedTiers.map((t, i) => ({
-        discountSpecification: { minQuantity: t.minQty },
-        discountBenefit: { percentageOffOrder: String(t.percentOff) },
-        ruleOrder: i + 2,
-      })),
-    ],
-  }
+  const payload = volumePayload(promo, tiers, skus)
 
   if (!liveMode) {
     logger.info('VP.2 eBay volume-pricing dry-run: would push', {

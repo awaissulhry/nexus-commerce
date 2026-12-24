@@ -171,33 +171,33 @@ describe('reviews navigation', () => {
 describe('reviews crumbs', () => {
   const trail = (path: string) => model.reviewsCrumbTrail(path).map(c => `${c.label}${c.current ? '*' : ''}`).join(' › ')
 
-  it('reads Marketing › Reviews › [group] › page, with the page shown marked', () => {
-    expect(trail('/marketing/reviews')).toBe('Marketing › Reviews*')
-    expect(trail('/marketing/reviews/inbox')).toBe('Marketing › Reviews › Inbox*')
-    expect(trail('/marketing/reviews/requests')).toBe('Marketing › Reviews › Requests › Queue*')
-    expect(trail('/marketing/reviews/insights/themes')).toBe('Marketing › Reviews › Insights › Themes*')
-    expect(trail('/marketing/reviews/settings')).toBe('Marketing › Reviews › Settings*')
+  it('reads Reviews › [group] › page, with the page shown marked', () => {
+    expect(trail('/marketing/reviews')).toBe('Reviews*')
+    expect(trail('/marketing/reviews/inbox')).toBe('Reviews › Inbox*')
+    expect(trail('/marketing/reviews/requests')).toBe('Reviews › Requests › Queue*')
+    expect(trail('/marketing/reviews/insights/themes')).toBe('Reviews › Insights › Themes*')
+    expect(trail('/marketing/reviews/settings')).toBe('Reviews › Settings*')
   })
 
   it('ends a record page on its list, as a link', () => {
-    expect(trail('/marketing/reviews/requests/rules/rule-id')).toBe('Marketing › Reviews › Requests › Rules')
+    expect(trail('/marketing/reviews/requests/rules/rule-id')).toBe('Reviews › Requests › Rules')
   })
 
   it('Shopify and Etsy are one page each: their row is current there, crumbs end on the channel (PR I)', () => {
-    expect(trail('/marketing/reviews/etsy')).toBe('Marketing › Reviews › Etsy*')
-    expect(trail('/marketing/reviews/shopify')).toBe('Marketing › Reviews › Shopify*')
+    expect(trail('/marketing/reviews/etsy')).toBe('Reviews › Etsy*')
+    expect(trail('/marketing/reviews/shopify')).toBe('Reviews › Shopify*')
     expect(model.findReviewsNavItem('/marketing/reviews/etsy')?.label).toBe('Etsy')
   })
 
-  it('a channel page reads Marketing › Reviews › Amazon › Italy (no "Channels" crumb)', () => {
-    expect(trail('/marketing/reviews/amazon')).toBe('Marketing › Reviews › Amazon*')
-    expect(trail('/marketing/reviews/amazon/it')).toBe('Marketing › Reviews › Amazon › Italy*')
-    expect(trail('/marketing/reviews/ebay/gb')).toBe('Marketing › Reviews › eBay › United Kingdom*')
-    expect(model.reviewsCrumbTrail('/marketing/reviews/ebay/de').map(c => c.href)).toEqual(['/marketing', '/marketing/reviews', '/marketing/reviews/ebay', '/marketing/reviews/ebay/de'])
+  it('a channel page reads Reviews › Amazon › Italy (no "Channels" crumb)', () => {
+    expect(trail('/marketing/reviews/amazon')).toBe('Reviews › Amazon*')
+    expect(trail('/marketing/reviews/amazon/it')).toBe('Reviews › Amazon › Italy*')
+    expect(trail('/marketing/reviews/ebay/gb')).toBe('Reviews › eBay › United Kingdom*')
+    expect(model.reviewsCrumbTrail('/marketing/reviews/ebay/de').map(c => c.href)).toEqual(['/marketing/reviews', '/marketing/reviews/ebay', '/marketing/reviews/ebay/de'])
   })
 
   it('sends a group crumb to the group’s first page', () => {
     const crumbs = model.reviewsCrumbTrail('/marketing/reviews/insights/alerts')
-    expect(crumbs.map(c => c.href)).toEqual(['/marketing', '/marketing/reviews', '/marketing/reviews/insights/themes', '/marketing/reviews/insights/alerts'])
+    expect(crumbs.map(c => c.href)).toEqual(['/marketing/reviews', '/marketing/reviews/insights/themes', '/marketing/reviews/insights/alerts'])
   })
 })

@@ -1,0 +1,12 @@
+/*
+ * Insights — the frame. Desktop: the low band in one row. On a phone the four choices stand in two rows under the title, then the tabs
+ * (the band's own parts become the row's children, so the order is free).
+ */
+.nds-area-frame:has([data-insights-tab]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-insights-tab]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+.nds-area-frame:has([data-insights-tab]) .nds-detailhdr-right { flex: none; }
+
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-insights-tab]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-right,
+  .nds-area-frame:has([data-insights-tab]) .nds-detailhdr.dense.has-tabs .nds-pagehdr-actions { display: contents; }
+}

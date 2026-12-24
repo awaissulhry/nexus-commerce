@@ -110,7 +110,8 @@ export function buildSizeMap(input: { products: readonly ProductInfo[]; lines: r
   return { rows, scales: scalesOf(rows) }
 }
 
-const MAX_COLUMNS = 14
+/** One head holds at most this many sizes; a product with more of its own stands under a head of its own. */
+const MAX_COLUMNS = 8
 /** Rows with mostly the same sizes share one head: S to 3XL, 48 to 58, 40 to 45. */
 export function scalesOf(rows: readonly SizeRow[]): SizeMap['scales'] {
   const scales: Array<{ keys: Map<string, string>; groupIds: string[] }> = []
@@ -119,7 +120,7 @@ export function scalesOf(rows: readonly SizeRow[]): SizeMap['scales'] {
     if (!own.size) continue
     const fits = scales.find(({ keys }) => {
       const same = [...own.keys()].filter((k) => keys.has(k)).length
-      return same * 2 >= Math.min(own.size, keys.size) && keys.size + own.size - same <= MAX_COLUMNS
+      return same * 2 >= Math.min(own.size, keys.size) && keys.size + own.size - same <= Math.max(MAX_COLUMNS, keys.size, own.size)
     })
     if (fits) { for (const [k, v] of own) if (!fits.keys.has(k)) fits.keys.set(k, v); fits.groupIds.push(row.groupId) }
     else scales.push({ keys: own, groupIds: [row.groupId] })

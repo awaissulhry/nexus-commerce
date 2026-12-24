@@ -41,7 +41,8 @@ import {
   detectWorkbookFamilyKey,
 } from '../services/amazon/template-vault.service.js'
 import { stampPendingSync } from '../services/flat-file/pending-sync-stamp.js'
-import { rowsToSend, rowsWithOldTexts } from '../services/amazon/flat-file-sheet-texts.js'
+import { rowsToSend, rowsWithOldTexts, typedPriceOf } from '../services/amazon/flat-file-sheet-texts.js'
+import { flatFilePriceProblems } from '../services/pricing/flat-file-prices.js'
 import { logger } from '../utils/logger.js'
 import { clampFollowingQtyRowsForFeed } from '../services/available-to-publish.service.js'
 import { verifySkusAgainstLive } from '../services/amazon/flat-file-verify-live.service.js'
@@ -1551,7 +1552,8 @@ export default async function amazonFlatFileRoutes(fastify: FastifyInstance) {
       const mp = (marketplace ?? 'IT').toUpperCase()
       // A save from a page that was opened before a newer text came into the product sheet would write the old one over it.
       // (After a feed the row is what Amazon took: it is recorded with the marks it was loaded with, never as a newer text.)
-      const oldTexts = isPublished ? [] : await rowsWithOldTexts(rows, mp)
+      // Nor a price the price door would refuse (0, under the floor, over the ceiling).
+      const oldTexts = isPublished ? [] : [...await rowsWithOldTexts(rows, mp), ...await flatFilePriceProblems('AMAZON', mp, rows.map(typedPriceOf))]
       const old = new Set(oldTexts.map((r) => r.sku))
       const saved = old.size ? rows.filter((r: { item_sku?: unknown }) => !old.has(String(r.item_sku ?? '').trim())) : rows
       const result = saved.length ? await flatFileService.syncRowsToPlatform(saved, mp, expandedFields, { isPublished })

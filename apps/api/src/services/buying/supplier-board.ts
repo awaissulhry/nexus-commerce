@@ -142,7 +142,7 @@ export async function saveSupplierCosts(supplierId: string, rows: readonly CostR
   return prisma.$transaction(async (tx) => {
     const undo: CostRow[] = []
     for (const row of rows) {
-      const productIds = [...new Set(Array.isArray(row?.productIds) ? row.productIds : [])]
+      const productIds = [...new Set<string>(Array.isArray(row?.productIds) ? row.productIds : [])]
       const clean = sanitizeSupplierProductInput({ costCents: row.costCents, supplierSku: row.supplierSku, moq: row.moq, casePack: row.casePack, leadTimeDaysOverride: row.leadTimeDaysOverride, isPrimary: row.isPrimary })
       if ('error' in clean) throw new BuyingError('BAD_INPUT', 'One of the values is not a number. Nothing was saved.', 400, { detail: clean.error })
       const fields = Object.keys(clean.data)

@@ -45,9 +45,9 @@
 import type { PrismaClient } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
-import { postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
+import { changeEbayMarketing, postEbayMarketing, readEbayPromotionPushControls, type EbayMarketingPostResult } from './ebay-marketing-dispatch.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
-import { ebayMarkdownBenefit } from './ebay-markdown-benefit.js'
+import { ebayMarkdownBenefit, type EbayMarkdownBenefit } from './ebay-markdown-benefit.js'
 
 export interface PushMarkdownResult {
   ok: boolean
@@ -58,6 +58,64 @@ export interface PushMarkdownResult {
   error?: string
   durationMs: number
 }
+
+/**
+ * eBay's address of a markdown (createItemPriceMarkdownPromotion). It was `item_price_markdown_promotion`, which is the
+ * name of the call and not its address, so no markdown could ever arrive.
+ */
+const MARKDOWN_PATH = '/sell/marketing/v1/item_price_markdown'
+
+/** What eBay takes for a markdown: `promotionStatus` and `inventoryCriterion`, as its other offers have them. */
+function markdownPayload(
+  markdown: { id: string; startDate: Date; endDate: Date | null; channelListing: { marketplace: string; externalListingId: string | null } },
+  benefit: EbayMarkdownBenefit,
+) {
+  return {
+    name: `Markdown ${markdown.id}`,
+    marketplaceId: ebayMarketplaceId(markdown.channelListing.marketplace),
+    promotionStatus: 'SCHEDULED' as const,
+    startDate: markdown.startDate.toISOString(),
+    endDate: markdown.endDate?.toISOString() ?? null,
+    selectedInventoryDiscounts: [{
+      ruleOrder: 1,
+      discountBenefit: benefit,
+      inventoryCriterion: { inventoryCriterionType: 'INVENTORY_BY_VALUE' as const, listingIds: [markdown.channelListing.externalListingId] },
+    }],
+  }
+}
+
+export type EndOnEbay = { ok: true; onEbay: boolean } | { ok: false; status: 404 | 409 | 502; error: string }
+
+/**
+ * End a markdown, on eBay too. Until 24 December 2026 "End now" and "Cancel" changed only the row in Nexus, and buyers kept
+ * the discount. One that waits for its first day is deleted at eBay; a running one gets "now" as its last moment. When
+ * eBay does not take it, the row stays as it is and says eBay's words: a discount that runs is never shown as ended.
+ */
+export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status: 'ENDED' | 'CANCELLED' = 'ENDED', now = new Date()): Promise<EndOnEbay> {
+  const markdown = await prisma.ebayMarkdown.findUnique({ where: { id }, include: { channelListing: { select: { marketplace: true, externalListingId: true, price: true } } } })
+  if (!markdown) return { ok: false, status: 404, error: 'markdown not found' }
+  if (['ENDED', 'CANCELLED'].includes(markdown.status)) return { ok: true, onEbay: false }
+  if (markdown.externalPromotionId) {
+    if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'This discount is on eBay, and sending markdowns to eBay is switched off here (NEXUS_EBAY_MARKDOWN_LIVE). Nothing was ended. End it in the eBay Seller Hub.' }
+    const path = `${MARKDOWN_PATH}/${encodeURIComponent(markdown.externalPromotionId)}`
+    const over = markdown.endDate !== null && markdown.endDate <= now
+    const benefit = ebayMarkdownBenefit({ discountType: markdown.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: Number(markdown.discountValue), price: Number(markdown.originalPrice), currency: markdown.currency })
+    if (!over && markdown.startDate <= now && !benefit.ok) return { ok: false, status: 409, error: `eBay was not asked: ${benefit.reason}. End it in the eBay Seller Hub.` }
+    const sent = over ? { ok: true as const }
+      : markdown.startDate > now ? await changeEbayMarketing('DELETE', path)
+        : await changeEbayMarketing('PUT', path, markdownPayload({ ...markdown, endDate: endsNow(now) }, benefit.benefit!))
+    if (!sent.ok) {
+      const { errorId, status: code, errorMessage } = sent as EbayMarketingPostResult
+      const words = `${errorId ?? code}: ${errorMessage ?? 'eBay did not answer'}`
+      await prisma.ebayMarkdown.update({ where: { id }, data: { lastSyncStatus: 'FAILED', lastSyncedAt: now, lastSyncError: words } })
+      return { ok: false, status: 502, error: `eBay did not end it (${words}). Buyers still get this price.` }
+    }
+  }
+  await prisma.ebayMarkdown.update({ where: { id }, data: { status, ...(markdown.startDate <= now ? { endDate: now } : {}), ...(markdown.externalPromotionId ? { lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } : {}) } })
+  return { ok: true, onEbay: !!markdown.externalPromotionId }
+}
+/** eBay takes no moment that is over when the call arrives. */
+export const endsNow = (now: Date) => new Date(now.getTime() + 60_000)
 
 export async function pushMarkdownToEbay(
   prisma: PrismaClient,
@@ -154,28 +212,7 @@ export async function pushMarkdownToEbay(
     return { ok: false, markdownId, liveMode, warnings, error, durationMs: Date.now() - startedAt }
   }
 
-  // Build the payload. eBay's Marketing API
-  // (createItemPriceMarkdownPromotion) shape:
-  //   { name, description, marketplaceId, status: 'SCHEDULED',
-  //     promotionImageUrl?, startDate, endDate, selectedInventoryDiscounts: [
-  //       { ruleOrder, discountBenefit: { percentageOffItem | amountOffItem },
-  //         discountSpecification: { listingIds: [...] } } ] }
-  const payload = {
-    name: `Markdown ${markdown.id}`,
-    marketplaceId: ebayMarketplaceId(markdown.channelListing.marketplace),
-    status: 'SCHEDULED' as const,
-    startDate: markdown.startDate.toISOString(),
-    endDate: markdown.endDate?.toISOString() ?? null,
-    selectedInventoryDiscounts: [
-      {
-        ruleOrder: 1,
-        discountBenefit: discount.benefit,
-        discountSpecification: {
-          listingIds: [markdown.channelListing.externalListingId],
-        },
-      },
-    ],
-  }
+  const payload = markdownPayload(markdown, discount.benefit)
 
   if (!liveMode) {
     logger.info('E.3 eBay markdown dry-run: would push', {
@@ -217,7 +254,7 @@ export async function pushMarkdownToEbay(
 
   // Live path — dispatch via the connection-aware Sell-Marketing client (VP.0).
   const result = await postEbayMarketing(
-    '/sell/marketing/v1/item_price_markdown_promotion',
+    MARKDOWN_PATH,
     payload,
   )
   if (!result.ok) {

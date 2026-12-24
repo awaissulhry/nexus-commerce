@@ -1280,10 +1280,29 @@ model AssetUsage {
 /// hours" is the canonical use case.
 model RepricingRule {
   // Business ownership comes from verified database context.
-  workspaceId String  @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
-  id          String  @id @default(cuid())
-  productId   String
-  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  workspaceId String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// The one product of a rule from before; null for a rule with a target set (`markets` … `productIds`).
+  productId   String?
+  product     Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  /// Auto-pricing (24 December 2026) — a rule for many prices: its name, its markets ("AMAZON:IT"), and for which products
+  /// (types and chosen products; both empty = all). Such a rule has the channel "MANY" and no range of its own: the floor
+  /// and the ceiling of each price count. `place`: two rules want one price, the lower number wins.
+  name         String?
+  markets      String[]  @default([])
+  productTypes String[]  @default([])
+  productIds   String[]  @default([])
+  /// What its strategy needs: { amount, percent, days, everyDays }.
+  params       Json?
+  place        Int       @default(100)
+  /// What the last look found, in numbers: { prices, wait }.
+  lastLook     Json?
+  createdBy    String?
+  /// Taken away by a person (Undo = empty again). Its suggestions stay as history.
+  removedAt    DateTime?
+  /// The id of the row in PricingRule it was copied from (services/pricing/old-rules.ts), once.
+  copiedFrom   String?
 
   channel     String // 'AMAZON' | 'EBAY' | 'SHOPIFY'
   marketplace String? // 'IT' | 'DE' | etc. (null = all marketplaces under the channel)
@@ -1291,8 +1310,8 @@ model RepricingRule {
   enabled Boolean @default(true)
 
   // Hard floor + ceiling. Every strategy clamps to this range.
-  minPrice Decimal @db.Decimal(10, 2)
-  maxPrice Decimal @db.Decimal(10, 2)
+  minPrice Decimal? @db.Decimal(10, 2)
+  maxPrice Decimal? @db.Decimal(10, 2)
 
   // Strategy. See file header for the enum-as-string list.
   strategy String
@@ -1327,6 +1346,7 @@ model RepricingRule {
   // marketplaces under the same channel, create separate rows
   // (with explicit marketplace values rather than null).
   @@unique([workspaceId, productId, channel, marketplace], name: "productId_channel_marketplace", map: "RepricingRule_productId_channel_marketplace_key")
+  @@unique([workspaceId, copiedFrom], name: "workspace_copiedFrom", map: "RepricingRule_workspace_copiedFrom_key")
   @@index([productId])
   @@index([channel, marketplace])
   @@index([enabled])
@@ -1364,9 +1384,107 @@ model RepricingDecision {
   applied Boolean
   capped  String? // 'floor' | 'ceiling' | null
 
+  /// Auto-pricing (24 December 2026) — the row as a suggestion that a person answers. A rule never changes a price itself.
+  /// WAITS · USED ("Use this price") · NO · GONE (the reason went away, or the rule was stopped). null = a log line from
+  /// before. `waitsFor` is the listing's id while it waits, else null: at most one waits for each price.
+  state            String?
+  channelListing   ChannelListing? @relation(fields: [channelListingId], references: [id], onDelete: Cascade)
+  channelListingId String?
+  waitsFor         String?
+  currency         String?
+  /// What stands behind the reason: { kind, seller, sellers, days … } (services/pricing/auto/rules.ts).
+  facts            Json?
+  /// The last look that still found it right.
+  seenAt           DateTime?
+  decidedAt        DateTime?
+  decidedBy        String?
+  /// The price change that "Use this price" made (AuditLog.id): its Undo.
+  changeId         String?
+
   createdAt DateTime @default(now())
 
+  @@unique([workspaceId, waitsFor], name: "workspace_waitsFor", map: "RepricingDecision_workspace_waitsFor_key")
+  @@index([channelListingId])
+  @@index([state, createdAt])
   @@index([ruleId, createdAt])
+  @@index([workspaceId])
+}
+
+/// Pricing › Sales and offers: ONE sale on any number of channels, with chosen products and days (24 December 2026). Both
+/// days are in the sale, in the time of each market. How each channel does it stands on its lines. Written only by
+/// services/pricing/sales/sale-write.ts. It is not a RetailEvent: an event raises the buying urgency of every product in its
+/// scope and knows no chosen products. A sale may belong to an event, and an event's price action becomes one when it starts.
+model PriceSale {
+  workspaceId String       @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String       @id @default(cuid())
+  name        String
+  /// PERCENT (value 20 = 20 % off) · AMOUNT (value off) · PRICE (value is the new price); AMOUNT and PRICE in `currency`.
+  how         String
+  value       Decimal      @db.Decimal(10, 2)
+  currency    String?
+  /// "End in .90": the price goes down to the next .90.
+  endsIn90    Boolean      @default(false)
+  firstDay    DateTime     @db.Date
+  /// null = no last day (a price that stays until somebody ends it).
+  lastDay     DateTime?    @db.Date
+  /// PERSON · EVENT (a price action of an event) · CLAUDE · BEFORE (a discount from before this table)
+  source      String       @default("PERSON")
+  event       RetailEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  eventId     String?
+  /// The RetailEventPriceAction or the EbayMarkdown it was made from: made once.
+  madeFrom    String?
+  createdBy   String?
+  endedAt     DateTime?
+  endedBy     String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  lines PriceSaleLine[]
+
+  @@unique([workspaceId, madeFrom], name: "workspace_madeFrom", map: "PriceSale_workspace_madeFrom_key")
+  @@index([firstDay, lastDay])
+  @@index([eventId])
+  @@index([workspaceId])
+}
+
+/// One price in a sale: what it was, what it becomes, how its channel does it, and what the channel said. SKU, market and
+/// currency stay when the listing goes away: the sale keeps its history.
+model PriceSaleLine {
+  workspaceId      String          @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id               String          @id @default(cuid())
+  sale             PriceSale       @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  saleId           String
+  channelListing   ChannelListing? @relation(fields: [channelListingId], references: [id], onDelete: SetNull)
+  channelListingId String?
+  productId        String?
+  sku              String
+  channel          String
+  marketplace      String
+  currency         String
+  /// AMAZON (its own sale price with days) · EBAY (a markdown) · SHOPIFY (Nexus puts the price in and takes it back) ·
+  /// BY_HAND (the channel lets no app do it: Nexus reminds you)
+  way              String
+  wasPrice         Decimal         @db.Decimal(10, 2)
+  salePrice        Decimal         @db.Decimal(10, 2)
+  /// The lowest price of the 30 days before the sale: the old price a buyer may see (EU rule). null = not known.
+  lowestBefore     Decimal?        @db.Decimal(10, 2)
+  /// PLANNED (Nexus acts on the first day) · SENT (the channel has it and starts and ends it by itself) · ON (Nexus put the
+  /// price in) · REFUSED · ENDED · NOT_BACK (it is over and the old price is not back)
+  state            String          @default("PLANNED")
+  /// What the channel or the price door said.
+  words            String?
+  /// Shopify: what to put back { price, override, follow, compareAt }.
+  putBack          Json?
+  /// eBay's mirror of the listing's discount (EbayMarkdown.id); the sizes of one eBay listing share it.
+  markdownId       String?
+  startedAt        DateTime?
+  endedAt          DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([saleId])
+  @@index([channelListingId, state])
+  @@index([state])
   @@index([workspaceId])
 }
 
@@ -1849,6 +1967,9 @@ model ChannelListing {
   // are discrete sale events with start/end windows.
   ebayWatcherStats EbayWatcherStats[]
   ebayMarkdowns    EbayMarkdown[]
+
+  priceSuggestions RepricingDecision[] // Auto-pricing — what a rule would set, and what a person said
+  saleLines        PriceSaleLine[] // Pricing — this listing in each sale
 
   // NN.1 — optimistic concurrency on per-channel listing edits.
   version Int @default(1)
@@ -7818,6 +7939,7 @@ model RetailEvent {
   // scheduler materializes ChannelListing.salePrice for the event window
   // and clears it after.
   priceActions RetailEventPriceAction[]
+  sales        PriceSale[] // Pricing — the sale made for this event
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

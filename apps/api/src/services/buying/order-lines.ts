@@ -41,7 +41,7 @@ export async function familyRows(productIds: readonly string[], options: { whole
   if (!ids.length) return []
   const own = await prisma.product.findMany({ where: { id: { in: ids } }, select: SELECT })
   const parentIds = [...new Set(own.flatMap((p) => (p.parentId ? [p.parentId] : [])))]
-  const [parents, siblings] = await Promise.all([
+  const [parents, siblings]: [Row[], Row[]] = await Promise.all([
     parentIds.length ? prisma.product.findMany({ where: { id: { in: parentIds } }, select: SELECT }) : [],
     options.whole && parentIds.length ? prisma.product.findMany({ where: { parentId: { in: parentIds }, deletedAt: null, id: { notIn: ids } }, select: SELECT }) : [],
   ])

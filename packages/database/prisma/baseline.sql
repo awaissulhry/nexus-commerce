@@ -515,12 +515,22 @@ CREATE TABLE "AssetUsage" (
 CREATE TABLE "RepricingRule" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
-    "productId" TEXT NOT NULL,
+    "productId" TEXT,
+    "name" TEXT,
+    "markets" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productTypes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "params" JSONB,
+    "place" INTEGER NOT NULL DEFAULT 100,
+    "lastLook" JSONB,
+    "createdBy" TEXT,
+    "removedAt" TIMESTAMP(3),
+    "copiedFrom" TEXT,
     "channel" TEXT NOT NULL,
     "marketplace" TEXT,
     "enabled" BOOLEAN NOT NULL DEFAULT true,
-    "minPrice" DECIMAL(10,2) NOT NULL,
-    "maxPrice" DECIMAL(10,2) NOT NULL,
+    "minPrice" DECIMAL(10,2),
+    "maxPrice" DECIMAL(10,2),
     "strategy" TEXT NOT NULL,
     "beatPct" DECIMAL(5,2),
     "beatAmount" DECIMAL(10,2),
@@ -550,9 +560,68 @@ CREATE TABLE "RepricingDecision" (
     "competitorCount" INTEGER,
     "applied" BOOLEAN NOT NULL,
     "capped" TEXT,
+    "state" TEXT,
+    "channelListingId" TEXT,
+    "waitsFor" TEXT,
+    "currency" TEXT,
+    "facts" JSONB,
+    "seenAt" TIMESTAMP(3),
+    "decidedAt" TIMESTAMP(3),
+    "decidedBy" TEXT,
+    "changeId" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "RepricingDecision_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PriceSale" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "how" TEXT NOT NULL,
+    "value" DECIMAL(10,2) NOT NULL,
+    "currency" TEXT,
+    "endsIn90" BOOLEAN NOT NULL DEFAULT false,
+    "firstDay" DATE NOT NULL,
+    "lastDay" DATE,
+    "source" TEXT NOT NULL DEFAULT 'PERSON',
+    "eventId" TEXT,
+    "madeFrom" TEXT,
+    "createdBy" TEXT,
+    "endedAt" TIMESTAMP(3),
+    "endedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PriceSale_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "PriceSaleLine" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "saleId" TEXT NOT NULL,
+    "channelListingId" TEXT,
+    "productId" TEXT,
+    "sku" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "currency" TEXT NOT NULL,
+    "way" TEXT NOT NULL,
+    "wasPrice" DECIMAL(10,2) NOT NULL,
+    "salePrice" DECIMAL(10,2) NOT NULL,
+    "lowestBefore" DECIMAL(10,2),
+    "state" TEXT NOT NULL DEFAULT 'PLANNED',
+    "words" TEXT,
+    "putBack" JSONB,
+    "markdownId" TEXT,
+    "startedAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "PriceSaleLine_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -13205,10 +13274,46 @@ CREATE INDEX "RepricingRule_workspaceId_idx" ON "RepricingRule"("workspaceId");
 CREATE UNIQUE INDEX "RepricingRule_productId_channel_marketplace_key" ON "RepricingRule"("workspaceId", "productId", "channel", "marketplace");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "RepricingRule_workspace_copiedFrom_key" ON "RepricingRule"("workspaceId", "copiedFrom");
+
+-- CreateIndex
+CREATE INDEX "RepricingDecision_channelListingId_idx" ON "RepricingDecision"("channelListingId");
+
+-- CreateIndex
+CREATE INDEX "RepricingDecision_state_createdAt_idx" ON "RepricingDecision"("state", "createdAt");
+
+-- CreateIndex
 CREATE INDEX "RepricingDecision_ruleId_createdAt_idx" ON "RepricingDecision"("ruleId", "createdAt");
 
 -- CreateIndex
 CREATE INDEX "RepricingDecision_workspaceId_idx" ON "RepricingDecision"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "RepricingDecision_workspace_waitsFor_key" ON "RepricingDecision"("workspaceId", "waitsFor");
+
+-- CreateIndex
+CREATE INDEX "PriceSale_firstDay_lastDay_idx" ON "PriceSale"("firstDay", "lastDay");
+
+-- CreateIndex
+CREATE INDEX "PriceSale_eventId_idx" ON "PriceSale"("eventId");
+
+-- CreateIndex
+CREATE INDEX "PriceSale_workspaceId_idx" ON "PriceSale"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PriceSale_workspace_madeFrom_key" ON "PriceSale"("workspaceId", "madeFrom");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_saleId_idx" ON "PriceSaleLine"("saleId");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_channelListingId_state_idx" ON "PriceSaleLine"("channelListingId", "state");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_state_idx" ON "PriceSaleLine"("state");
+
+-- CreateIndex
+CREATE INDEX "PriceSaleLine_workspaceId_idx" ON "PriceSaleLine"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "ProductVariation_productId_idx" ON "ProductVariation"("productId");
@@ -19470,6 +19575,18 @@ ALTER TABLE "RepricingRule" ADD CONSTRAINT "RepricingRule_productId_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "RepricingDecision" ADD CONSTRAINT "RepricingDecision_ruleId_fkey" FOREIGN KEY ("ruleId") REFERENCES "RepricingRule"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "RepricingDecision" ADD CONSTRAINT "RepricingDecision_channelListingId_fkey" FOREIGN KEY ("channelListingId") REFERENCES "ChannelListing"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PriceSale" ADD CONSTRAINT "PriceSale_eventId_fkey" FOREIGN KEY ("eventId") REFERENCES "RetailEvent"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PriceSaleLine" ADD CONSTRAINT "PriceSaleLine_saleId_fkey" FOREIGN KEY ("saleId") REFERENCES "PriceSale"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PriceSaleLine" ADD CONSTRAINT "PriceSaleLine_channelListingId_fkey" FOREIGN KEY ("channelListingId") REFERENCES "ChannelListing"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "ProductVariation" ADD CONSTRAINT "ProductVariation_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;

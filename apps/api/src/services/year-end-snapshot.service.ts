@@ -21,6 +21,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * Same shape either way so the UI doesn't branch.
  */
 
+import { layerCents } from './cost-layers.service.js'
 import prisma from '../db.js'
 
 export interface YearEndValuation {
@@ -81,7 +82,7 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
     },
     select: {
       id: true, productId: true, locationId: true,
-      unitsRemaining: true, unitCost: true,
+      unitsRemaining: true, unitCost: true, freightCents: true, dutyCents: true, insuranceCents: true, brokerCents: true,
       costCurrency: true, exchangeRateOnReceive: true,
       unitCostVatExcluded: true, vatRate: true,
       product: { select: { id: true, sku: true, name: true, costingMethod: true } },
@@ -111,7 +112,8 @@ export async function computeYearEndValuation(opts: ComputeOpts): Promise<YearEn
   }
 
   for (const layer of layers) {
-    const unitCostNum = Number(layer.unitCost)
+    // With what came on top (transport, duty), as the average cost of the stock counts it.
+    const unitCostNum = layerCents(layer) / 100
     const valueEurNum = unitCostNum * layer.unitsRemaining
     const valueEurCents = Math.round(valueEurNum * 100)
     totalUnits += layer.unitsRemaining

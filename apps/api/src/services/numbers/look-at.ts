@@ -16,7 +16,7 @@ export type LookPlace =
   | { place: 'PROFIT'; show: 'LOSS' | 'NO_COST' }
   | { place: 'SIZES'; groupId: string; productId: string }
   | { place: 'PURCHASE_ORDER'; id: string }
-  | { place: 'REPLENISHMENT'; productId: string }
+  | { place: 'REPLENISHMENT'; productId: string; sku: string }
 export interface LookAt {
   kind: 'MARKET_DOWN' | 'LOSS' | 'NO_COST' | 'SOON_GONE' | 'COMES_BACK' | 'CHANNEL_UP'
   tone: 'bad' | 'warn' | 'good'
@@ -103,7 +103,7 @@ export function lookAt(input: { book: Book; before: Book | null; sizes: SizeMap 
     const { coming } = cell
     const order = coming?.order
     out.push({
-      kind: 'SOON_GONE', tone: cell.stock === 0 ? 'bad' : 'warn', eur, button: order ? 'Open order' : 'Reorder', to: order ? { place: 'PURCHASE_ORDER', id: order.id } : { place: 'REPLENISHMENT', productId: cell.productId },
+      kind: 'SOON_GONE', tone: cell.stock === 0 ? 'bad' : 'warn', eur, button: order ? 'Open order' : 'Reorder', to: order ? { place: 'PURCHASE_ORDER', id: order.id } : { place: 'REPLENISHMENT', productId: cell.productId, sku: cell.sku },
       title: cell.stock === 0 ? `${cellName(row, cell)} is sold out` : `${cellName(row, cell)} ${cell.stockDays === 1 ? 'lasts 1 day' : `last ${cell.stockDays} days`}`,
       detail: !coming ? `${plural(cell.sold, 'piece')} sold in 30 days. None are on the way.`
         : coming.lateDays ? `${coming.pieces} are on the way, but ${order ? order.number : 'the delivery'} is ${plural(coming.lateDays, 'day')} late.`

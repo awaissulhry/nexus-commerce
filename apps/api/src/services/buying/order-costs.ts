@@ -7,12 +7,14 @@
  * A price in another currency needs the rate of the day: the delivery's own, else the stored one. Without a rate the real
  * cost is "not known": never 1:1.
  *
- * "Use the new cost" gives it to: Profit (Product.costPrice), Pricing (the floor reads the newest cost layer: its transport,
- * duty and insurance are filled in) and Replenishment (lastLandedCostCents). No price changes by itself.
+ * "Use the new cost" gives it to the stock of this order (its cost layers: from then on a sold piece costs the real cost, and
+ * the price floor reads the newest layer), to the product (Product.costPrice) and to Replenishment (lastLandedCostCents).
+ * No price changes by itself, and pieces that were sold before keep the cost they had.
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { storedFxRate } from '../fx-rate.service.js'
+import { recomputeWacInTx } from '../cost-layers.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { normalizeWeightToGrams } from '../container-pack.service.js'
 import { InboundEditError } from '../supply/inbound-edit.js'
@@ -83,6 +85,7 @@ export async function readOrderCosts(orderId: string) {
   if (!rate.perEuro) missing.add(code)
   const known = !missing.size && !(split === 'weight' && noWeight.length)
   const pieces = lines.reduce((n, l) => n + l.pieces, 0)
+  const layers = await layersOf(prisma, po.inboundShipments.map((s) => s.id))
   const costs = known && pieces > 0 ? pieceCosts(lines, extras, rate.perEuro!, split) : null
   const mean = (pick: (c: PieceCost) => number) => (costs ? Math.round(costs.reduce((sum, c) => sum + pick(c) * c.pieces, 0) / pieces) : null)
   const families = await familyRows(ids)
@@ -99,9 +102,17 @@ export async function readOrderCosts(orderId: string) {
     currency: code, split, noWeight, rate: { ...rate, missing: [...missing] }, extrasEuroCents: Object.fromEntries(EXTRAS.map((e) => [e, Math.round(extras[e])])) as Record<Extra, number>, pieces, counted: here ? ('received' as const) : ('ordered' as const),
     piece: costs ? { goods: mean((c) => c.goods)!, shipping: mean((c) => c.extras.shipping)!, customs: mean((c) => c.extras.customs)!, duties: mean((c) => c.extras.duties)!, insurance: mean((c) => c.extras.insurance)!, total: mean((c) => c.total)! } : null,
     changes, usedAt: po.costUsedAt,
+    /** Pieces of this order that are here and still count at the price alone: "Use the new cost" has work to do. */
+    piecesAtOldCost: EXTRAS.some((e) => extras[e] > 0) ? layers.filter((l) => l.freightCents == null).reduce((n, l) => n + l.unitsRemaining, 0) : 0,
     arrivals: po.inboundShipments.map((s) => ({ id: s.id, reference: s.reference, status: s.status, version: s.version, expectedAt: s.expectedAt, arrivedAt: s.arrivedAt, carrier: s.carrierCode, tracking: s.trackingNumber, trackingUrl: s.trackingUrl, expected: s.items.reduce((n, i) => n + i.quantityExpected, 0), received: s.items.reduce((n, i) => n + i.quantityReceived, 0) })),
     pieceCosts: costs,
   }
+}
+/** The cost layers that the pieces of these deliveries made: through their stock movement (a receive writes no delivery on them). */
+async function layersOf(db: Pick<Prisma.TransactionClient, 'stockMovement' | 'stockCostLayer'>, shipmentIds: string[]) {
+  if (!shipmentIds.length) return []
+  const moves = await db.stockMovement.findMany({ where: { referenceType: 'InboundShipment', referenceId: { in: shipmentIds }, change: { gt: 0 } }, select: { id: true } })
+  return db.stockCostLayer.findMany({ where: { OR: [{ stockMovementId: { in: moves.map((m) => m.id) } }, { inboundShipmentId: { in: shipmentIds } }] }, select: { id: true, productId: true, unitsRemaining: true, freightCents: true } })
 }
 const gramsOf = (p: { weightValue: unknown; weightUnit: string | null } | undefined) => (p?.weightValue == null ? null : normalizeWeightToGrams({ value: Number(p.weightValue), unit: p.weightUnit }))
 const afterCost = (e: Earnings | undefined, now: number | null, next: number | null) => ({ priceCents: e?.priceCents ?? null, profitNowCents: e && e.beforeCostCents != null && now != null ? e.beforeCostCents - now : null, profitNewCents: e && e.beforeCostCents != null && next != null ? e.beforeCostCents - next : null })
@@ -161,6 +172,7 @@ async function useCosts(orderId: string, actor: string | null) {
   const lines = costs.pieceCosts.filter((l): l is PieceCost & { productId: string } => !!l.productId && l.pieces > 0 && l.goods > 0)
   const at = new Date()
   return prisma.$transaction(async (tx) => {
+    const layers = await layersOf(tx, po.inboundShipments.map((s) => s.id))
     const before = new Map((await tx.product.findMany({ where: { id: { in: lines.map((l) => l.productId) } }, select: { id: true, costPrice: true } })).map((p) => [p.id, p.costPrice == null ? null : Number(p.costPrice)]))
     const changed: Array<{ productId: string; sku: string; fromCents: number | null; toCents: number }> = []
     for (const l of lines) {
@@ -182,10 +194,12 @@ async function useCosts(orderId: string, actor: string | null) {
       }
       // The open suggestion too: a new cost alone does not write it again (replenishment/landed-cost.ts reads it next time).
       await tx.replenishmentRecommendation.updateMany({ where: { productId: l.productId, status: 'ACTIVE', preferredSupplierId: po.supplierId }, data: { landedCostPerUnitCents: cents } })
-      await tx.stockCostLayer.updateMany({
-        where: { productId: l.productId, inboundShipmentId: { in: po.inboundShipments.map((s) => s.id) } },
-        data: { freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) },
-      })
+      const mine = layers.filter((x) => x.productId === l.productId).map((x) => x.id)
+      if (mine.length) {
+        // The price too: without a rate at the door a layer was booked at the product's old cost, which has transport in it.
+        await tx.stockCostLayer.updateMany({ where: { id: { in: mine } }, data: { unitCost: (l.goods / 100).toFixed(4), freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) } })
+        await recomputeWacInTx(tx, l.productId)
+      }
     }
     if (changed.length) await tx.auditLog.createMany({ data: changed.map((c) => ({ userId: actor, entityType: 'Product', entityId: c.productId, action: 'cost', before: { costCents: c.fromCents }, after: { costCents: c.toCents }, metadata: { source: 'purchase-order', orderId, poNumber: po.poNumber, sku: c.sku } })) })
     await tx.purchaseOrder.update({ where: { id: orderId }, data: { costUsedAt: at } })

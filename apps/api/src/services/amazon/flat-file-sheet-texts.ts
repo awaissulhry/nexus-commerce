@@ -10,6 +10,7 @@
  * What the flat file itself writes into the listing (`title`, `description`, `bulletPointsOverride`, no longer following) is
  * no text of the sheet: its mark is `own`, and `own` never wins over the copy it was saved with.
  */
+import { flatFilePriceProblems } from '../pricing/flat-file-prices.js'
 import prisma from '../../db.js'
 import { contentHash } from '../pim/content-locale.js'
 import { contentListing } from '../pim/content-read.js'
@@ -115,7 +116,7 @@ export async function rowsWithOldTexts(rows: readonly Row[], marketplace: string
 
 /**
  * Which rows of the old flat file may go to Amazon: not one whose offer is closed in that market (the feed would open it
- * again), and not one with an older text than the product sheet's. Every other row is held with its reason. It throws when it
+ * again), not one with an older text than the product sheet's, and not one with a price under the floor. Every other row is held with its reason. It throws when it
  * cannot read: "not known" is not "open", so the caller sends nothing then.
  */
 export async function rowsToSend<T extends Row>(rows: readonly T[], marketplace: string): Promise<{ sendable: T[]; held: StaleTextRow[] }> {
@@ -130,5 +131,11 @@ export async function rowsToSend<T extends Row>(rows: readonly T[], marketplace:
   const open = rows.filter((r) => !closed.has(textOf(r.item_sku)))
   const old = await rowsWithOldTexts(open, market)
   const oldSkus = new Set(old.map((r) => r.sku))
-  return { sendable: open.filter((r) => !oldSkus.has(textOf(r.item_sku))), held: [...held, ...old] }
+  const current = open.filter((r) => !oldSkus.has(textOf(r.item_sku)))
+  const wrongPrices = await flatFilePriceProblems('AMAZON', market, current.map(typedPriceOf))
+  const wrong = new Set(wrongPrices.map((r) => r.sku))
+  return { sendable: current.filter((r) => !wrong.has(textOf(r.item_sku))), held: [...held, ...old, ...wrongPrices] }
 }
+
+/** The price cell of a row, in either of its two names. */
+export const typedPriceOf = (row: Row) => ({ sku: textOf(row.item_sku), price: row.purchasable_offer__our_price ?? row.standard_price })

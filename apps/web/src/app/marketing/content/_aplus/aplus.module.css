@@ -12,6 +12,7 @@
 .list .bannerLine { padding: 0 var(--nds-space-16) var(--nds-space-10); }
 .listTop { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); padding: var(--nds-space-10) var(--nds-space-16); }
 .search { width: 260px; margin-right: var(--nds-space-6); }
+.states { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .table { min-width: calc(404px + var(--markets) * 168px); border-top: 1px solid var(--nds-border); border-bottom: 1px solid var(--nds-border); background: var(--nds-surface); }
 .head, .doc { display: grid; grid-template-columns: minmax(300px, 1.5fr) repeat(var(--markets), minmax(0, 1fr)) 104px; }
@@ -168,6 +169,8 @@
   .listTop { padding: var(--nds-space-10) var(--nds-space-12); }
   .listTop > button:first-child { width: 100%; }
   .search { width: 100%; margin: 0; }
+  .listTop .states { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .states > * { flex: none; }
   .scroll { overflow: visible; padding-bottom: 80px; }
   .head { display: none; }
   .table { display: grid; gap: var(--nds-space-10); min-width: 0; padding: 0 var(--nds-space-12); border: 0; background: none; }
@@ -178,6 +181,9 @@
   .cell[data-state='refused'] { grid-column: 1 / -1; }
   .cell::before { content: attr(data-market); font-size: var(--nds-font-size-xs); font-weight: 650; color: var(--nds-text-3); }
   .docAct { justify-items: stretch; padding: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); }
+  .window :global(.nds-modal-h) { flex-wrap: nowrap; }
+  .window :global(.nds-modal-hl) { flex: 1; min-width: 0; }
+  .window :global(.nds-modal-hl) > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editor { grid-template-columns: minmax(0, 1fr); }
   .left, .right, .stage { display: none; border: 0; }
   .left[data-part], .right[data-part] { display: flex; }

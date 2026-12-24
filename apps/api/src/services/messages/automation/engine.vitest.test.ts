@@ -167,6 +167,21 @@ describe('from the order to the draft', () => {
     expect((await Promise.all(Object.values(ids).map((id) => run(id)))).map((r) => [r!.state, r!.reason, r!.messages.length])).toEqual([['SKIPPED', 'CLOSED', 0], ['SKIPPED', 'HAS_LABEL', 0], ['SKIPPED', 'WROTE_ALREADY', 0], ['SKIPPED', 'PUT_ASIDE', 0]])
     for (const id of Object.values(ids)) expect(await waits(id, at(0.3))).toBeNull()
   })
+  it('🔴 a cancel is asked at the channel: no question is written, and a ready draft is taken away, each with its own reason', async () => {
+    const cancel = (id: string) => inside(() => db().order.update({ where: { id }, data: { cancelOpen: 'ASKED' } }))
+    const planned = await order()
+    const drafted = await order({ paidAt: at(-1) })
+    await tick(NOW)
+    expect((await run(drafted))!.state).toBe('DRAFT')
+    const { sendRun } = await import('./run-actions.js')
+    await cancel(drafted)
+    const id = (await run(drafted))!.id
+    await expect(inside(() => sendRun(id, { actor: USER, sendKey: 'k-cancel' }))).rejects.toMatchObject({ code: 'HELD' })
+    await cancel(planned)
+    const late = await order({ cancelOpen: 'NOT_SURE' })
+    await tick(at(0.3))
+    for (const o of [planned, drafted, late]) expect(await run(o)).toMatchObject({ state: 'SKIPPED', reason: 'CANCEL_OPEN', reasonWords: 'A cancel of this order is asked at the channel.' })
+  })
   it('the daily limit: the first ones today; the rest tomorrow, or never when tomorrow is too late', async () => {
     const rule = await size()
     await inside(() => saveRule(rule.id, { version: rule.version, dailyCap: 1 }, USER))

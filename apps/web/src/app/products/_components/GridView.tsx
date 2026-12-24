@@ -1078,7 +1078,7 @@ function EditSplitButton({
         {
           id: 'create-ad',
           label: 'Create ad',
-          href: `/marketing/content?productId=${product.id}`,
+          href: '/marketing/ads/campaign-builder',
           dividerBefore: true,
         },
         deleteItem,
@@ -1117,7 +1117,7 @@ function EditSplitButton({
       {
         id: 'create-ad',
         label: 'Create ad',
-        href: `/marketing/content?productId=${product.id}`,
+        href: '/marketing/ads/campaign-builder',
         dividerBefore: true,
       },
       {

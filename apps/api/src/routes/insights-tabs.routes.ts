@@ -7,7 +7,8 @@ import { moneyOnly, seesMoney } from '../lib/auth/sees-money.js'
 import { addNote, hideNote, readNotes } from '../services/insights/day-notes.js'
 import { LANGUAGES, readDayText, writeDayText, type Language } from '../services/insights/day-text.js'
 import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../services/insights/tab-files.js'
-import { asked, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
+import { asked, choicesTab, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
+import { mailState, sendTaxPack, taxPack } from '../services/insights/tax-pack.js'
 import { dropVatPercent, setVatPercent } from '../services/insights/vat-rates.js'
 import { PeriodError } from '../services/numbers/period.js'
 import { readSizeMap } from '../services/numbers/sizes.js'
@@ -21,6 +22,9 @@ const groupOf = (value: string | undefined): SalesGroup => {
   if (!by) throw new PeriodError(`Group by: ${SALES_GROUPS.join(', ')}.`)
   return by
 }
+
+/** A tax office wants whole quarters: that is where the tab starts. */
+const askedTax = (query: TabQuery) => asked({ ...query, period: query.period || 'last_quarter' })
 
 export default async function insightsTabsRoutes(app: FastifyInstance) {
   /** A question that cannot be answered says why (400); anything else is logged and named without its inside (500). */
@@ -41,6 +45,7 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
     return body
   }
 
+  app.get('/insights/tabs/choices', (request, reply) => answer(request, reply, () => choicesTab()))
   app.get<Ask>('/insights/tabs/overview', (request, reply) => answer(request, reply, async () => overviewTab(await asked(request.query), seesMoney(request))))
   app.get<Ask>('/insights/tabs/sales', (request, reply) => answer(request, reply, async () => {
     const sales = await salesTab(await asked(request.query), groupOf(request.query.by))
@@ -48,7 +53,7 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   }))
   app.get<Ask>('/insights/tabs/sizes', (request, reply) => answer(request, reply, async () => sizesTab(await asked(request.query), seesMoney(request))))
   app.get<Ask>('/insights/tabs/profit', money, (request, reply) => answer(request, reply, async () => profitTab(await asked(request.query))))
-  app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => taxTab(await asked({ period: 'last_quarter', ...request.query }))))
+  app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => ({ ...(await taxTab(await askedTax(request.query))), mail: mailState() })))
 
   // Files. The page fetches them and saves the answer: a plain link does not say which business it is for.
   app.get<Ask>('/insights/tabs/export', (request, reply) => answer(request, reply, async () => {
@@ -61,8 +66,16 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   app.get<Ask & { Params: { file: string } }>('/insights/tabs/tax/export/:file', money, (request, reply) => answer(request, reply, async () => {
     const wanted = TAX_FILES.find((f) => f === request.params.file) as TaxFile | undefined
     if (!wanted) throw new PeriodError(`Files: ${TAX_FILES.join(', ')}.`)
-    return file(reply, await taxFile(await asked({ period: 'last_quarter', ...request.query }), wanted))
+    return file(reply, await taxFile(await askedTax(request.query), wanted))
   }))
+
+  app.get<Ask>('/insights/tabs/tax/export/zip', money, (request, reply) => answer(request, reply, async () => {
+    const pack = await taxPack(await askedTax(request.query))
+    reply.header('Content-Type', 'application/zip').header('Content-Disposition', `attachment; filename="${pack.name}"`)
+    return pack.content
+  }))
+  // The mail goes only when a person presses "Send now"; the switch for it is off by default (tax-pack.ts).
+  app.post<Ask & { Body: { to?: unknown; message?: unknown } }>('/insights/tabs/tax/export/send', money, (request, reply) => answer(request, reply, async () => sendTaxPack(await askedTax(request.query), request.body ?? {}, who(request))))
 
   // VAT rates a person sets.
   app.put<{ Body: { country?: unknown; area?: unknown; percent?: unknown; fromDay?: unknown } }>('/insights/tabs/tax/rate', money, (request, reply) => answer(request, reply, async () => {

@@ -66,7 +66,7 @@ export function AplusClient({ kind }: { kind: AplusKind }) {
       <div className={s.listTop}>
         {narrow && newButton}
         <Input size="sm" type="search" fieldClassName={s.search} aria-label="Find a document" placeholder="Find by product or name …" leadingIcon={<Search size={14} aria-hidden />} value={text} onChange={event => setText(event.target.value)} />
-        {FILTERS.filter(f => !f.rare || counts[f.id] > 0 || filter === f.id).map(f => <FilterChip key={f.id} className={touch.finger} pressed={filter === f.id} count={counts[f.id]} onClick={() => setFilter(x => (x === f.id ? null : f.id))}>{f.label}</FilterChip>)}
+        <div className={s.states}>{FILTERS.filter(f => !f.rare || counts[f.id] > 0 || filter === f.id).map(f => <FilterChip key={f.id} className={touch.finger} pressed={filter === f.id} count={counts[f.id]} onClick={() => setFilter(x => (x === f.id ? null : f.id))}>{f.label}</FilterChip>)}</div>
         <span className={s.grow} />
         <span className={s.muted} role="status">{!list ? 'Reading…' : `${plural(docs.length, 'document')} · ${plural(markets.length, 'market')} · ${reading ? 'reading Amazon …' : lastRead ? `read from Amazon ${readWords(lastRead)}` : 'Amazon is not read yet'}`}</span>
         <Button size="sm" touch={narrow} variant="ghost" heldReason={!list || reading ? 'Reading…' : !markets.length ? 'No Amazon account is connected.' : null} onClick={() => void readAgain()}><RefreshCw size={14} aria-hidden />Read again</Button>

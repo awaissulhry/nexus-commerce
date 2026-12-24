@@ -30,12 +30,13 @@ import {
   refreshCompetitivePricing,
 } from '../services/sp-api-pricing.service.js'
 import { pushPriceUpdate } from '../services/pricing-outbound.service.js'
-import { writeChannelPrices } from '../services/pim/channel-price-write.service.js'
+import { bulkOverride } from '../services/pricing/bulk-override.service.js'
 import { runPromotionScheduler } from '../services/promotion-scheduler.service.js'
 import { Prisma } from '@prisma/client'
 import { readRepricerStatus } from '../services/pricing/pricing-rule.service.js'
 import { createPromotion, endPromotion, listPromotions, PromotionError, type PromotionInput } from '../services/pricing/promotion.service.js'
 import { readPriceHistory } from '../services/pricing/pricing-read.service.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 
 const pricingRoutes: FastifyPluginAsync = async (fastify) => {
   // B.1 + F.1.b — KPI strip on /pricing index. Single endpoint serves the
@@ -360,7 +361,10 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const q = request.query as Record<string, string | undefined>
       const channel = q.channel?.toUpperCase()
-      const marketplace = q.marketplace?.toUpperCase()
+      // The page asks for "AMAZON_IT"; a price is stored under the channel AMAZON and the market IT. The filter found
+      // nothing, and the "main market" was never found either, so the first market of the alphabet was shown as the price.
+      const marketOnly = (value: string | undefined) => value?.toUpperCase().replace(/^(AMAZON|EBAY|SHOPIFY|ETSY|WOOCOMMERCE)_/, '')
+      const marketplace = marketOnly(q.marketplace)
       const sourceFilter = q.source
       const isClampedFilter = q.isClamped === 'true' ? true : q.isClamped === 'false' ? false : undefined
       const search = q.search?.trim()
@@ -369,7 +373,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
       const hierarchy = (q.hierarchy ?? 'flat').toLowerCase() as 'flat' | 'parents' | 'children'
       const parentIdFilter = q.parentId?.trim() || undefined
       const primaryChannel = (q.primaryChannel ?? 'AMAZON').toUpperCase()
-      const primaryMarketplace = (q.primaryMarketplace ?? 'AMAZON_IT').toUpperCase()
+      const primaryMarketplace = marketOnly(q.primaryMarketplace ?? 'IT')
       const primaryFulfillmentMethod = (q.primaryFulfillmentMethod ?? 'FBA').toUpperCase()
 
       const snapshotWhere: any = {}
@@ -609,7 +613,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
             s.channel === primaryChannel &&
             s.marketplace === primaryMarketplace &&
             (s.fulfillmentMethod ?? 'FBM') === primaryFulfillmentMethod,
-          ) ?? snaps[0]
+          ) ?? snaps.find((s) => s.channel === primaryChannel && s.marketplace === primaryMarketplace) ?? snaps[0]
 
           const channelChips = snaps
             .filter((s) => s.id !== primary.id)
@@ -1020,6 +1024,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
         snapshotIds?: string[]
         mode?: 'SET_FIXED' | 'SET_PERCENT_DISCOUNT' | 'CLEAR'
         value?: number
+        currency?: string
       }
       if (!body.snapshotIds?.length) {
         return reply.code(400).send({ error: 'snapshotIds required' })
@@ -1037,77 +1042,8 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
         }
       }
 
-      const snapshots = await prisma.pricingSnapshot.findMany({
-        where: { id: { in: body.snapshotIds } },
-      })
-
-      const skus = [...new Set(snapshots.map((s) => s.sku))]
-      const [variants, products] = await Promise.all([
-        prisma.productVariation.findMany({
-          where: { sku: { in: skus } },
-          select: { sku: true, productId: true },
-        }),
-        prisma.product.findMany({
-          where: { sku: { in: skus } },
-          select: { sku: true, id: true },
-        }),
-      ])
-      const productIdBySku = new Map<string, string>()
-      for (const v of variants) productIdBySku.set(v.sku, v.productId)
-      for (const p of products) productIdBySku.set(p.sku, p.id)
-
-      // A.4 — Audit-trail reason describes the operation.
-      const reasonForMode =
-        body.mode === 'CLEAR'
-          ? 'bulk-override CLEAR'
-          : body.mode === 'SET_FIXED'
-          ? `bulk-override SET_FIXED ${Number(body.value).toFixed(2)}`
-          : `bulk-override SET_PERCENT_DISCOUNT ${body.value}%`
-
-      // MX.1 / Add 4(b) — the write is the ONE channel price write (`channel-price-write.service.ts`). Before, this
-      // route set `priceOverride` WITHOUT `followMasterPrice = false`, so the engine's CHANNEL_OVERRIDE layer never
-      // read it and `updated: N` reported a change the resolved price did not reflect (report 25 §5.3). Now every
-      // applied row carries `price` + `priceOverride` + `followMasterPrice = false` (CLEAR hands the listing back to the
-      // master price), the override audit row and the PriceChangeEvent the service writes, and ONE PRICE_UPDATE row.
-      const targets: Array<{ listingId: string; price: number | null; sku: string }> = []
-      for (const snap of snapshots) {
-        const productId = productIdBySku.get(snap.sku)
-        if (!productId) continue
-        const listing = await prisma.channelListing.findFirst({
-          where: { productId, channel: snap.channel, marketplace: snap.marketplace },
-          select: { id: true },
-        })
-        if (!listing) continue
-        let price: number | null
-        if (body.mode === 'CLEAR') price = null
-        else if (body.mode === 'SET_FIXED') price = Number(Number(body.value).toFixed(2))
-        else {
-          // SET_PERCENT_DISCOUNT — apply % off the current snapshot price
-          const base = Number(snap.computedPrice)
-          if (base <= 0) continue
-          price = Number((base * (1 - Number(body.value) / 100)).toFixed(2))
-        }
-        targets.push({ listingId: listing.id, price, sku: snap.sku })
-      }
-      // 🔴 Step 2.2 — this run works from price SNAPSHOTS. No per-row `ChannelListing.version` was
-      // ever shown to the operator, so there is nothing to compare against and inventing one by
-      // re-reading the row would be a compare-and-set that always succeeds. It names why instead,
-      // and every outcome comes back `guarded: false`.
-      const written = await writeChannelPrices({
-        targets: targets.map(({ listingId, price }) => ({ listingId, price, unguardedReason: 'bulk-override-snapshot' as const })),
-        actor: 'bulk-override', source: 'BULK_OVERRIDE', reason: reasonForMode,
-      })
-      const updated = written.applied
-      const skusTouched = new Set<string>()
-      for (const [i, o] of written.results.entries()) if (o.outcome === 'applied') skusTouched.add(targets[i]!.sku)
-
-      let snapshotsRefreshed = 0
-      if (skusTouched.size > 0) {
-        const result = await refreshSnapshotsForSkus(prisma, [...skusTouched])
-        snapshotsRefreshed = result.rowsRefreshed
-      }
-
-      return { ok: true, updated, snapshotsRefreshed }
+      const answer = await bulkOverride({ snapshotIds: body.snapshotIds, mode: body.mode, value: body.value, currency: body.currency, actor: sessionActor(request) })
+      return answer.ok ? answer : reply.code(400).send(answer)
     } catch (error: any) {
       fastify.log.error({ err: error }, '[pricing/bulk-override] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })

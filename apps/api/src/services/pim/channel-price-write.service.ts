@@ -112,6 +112,10 @@ export type PriceWriteUnguardedReason =
   | 'pricing-push'
   /** The promotion scheduler and the promotion delete: an event's sale, set and ended by the calendar, no version seen. */
   | 'promotion'
+  /** A rule of Products › Automation ("Sync price to marketplaces"): a machine step a person switched on, no version seen. */
+  | 'automation'
+  /** `POST /api/listings/cascade`: "copy this price to the other sizes" names a product, not the version of each size. */
+  | 'copy-to-sizes'
   /** `sendHeldPrices`: a price change kept in Nexus while the listing was paused or a draft, sent on resume or publish. */
   | 'held-price'
   /**

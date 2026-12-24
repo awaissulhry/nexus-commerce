@@ -3,6 +3,7 @@
  * act on (the server writes it). An aborted read throws; everything else answers.
  */
 import { getBackendUrl } from '@/lib/backend-url'
+import { xhrUpload } from './xhr-upload'
 
 export type Answer<T> = { data: T; error: null; status: number } | { data: null; error: string; status: number }
 export const UNREACHABLE = 'Nexus could not be reached. Check your connection and try again.'
@@ -37,17 +38,12 @@ export async function picture(path: string, body: unknown, signal?: AbortSignal)
   } catch (error) { if (error instanceof DOMException && error.name === 'AbortError') throw error; return { data: null, error: UNREACHABLE, status: 0 } }
 }
 /** One file with its progress: fetch says nothing about the bytes that have left. */
-export function upload<T>(path: string, file: File, onPart: (part: number) => void, signal?: AbortSignal): Promise<Answer<T>> {
-  return new Promise(resolve => {
-    const xhr = new XMLHttpRequest(), form = new FormData()
-    form.append('file', file)
-    xhr.open('POST', url(path)); xhr.withCredentials = true
-    xhr.upload.onprogress = event => { if (event.lengthComputable) onPart(event.loaded / event.total) }
-    const end = () => { const body: unknown = (() => { try { return JSON.parse(xhr.responseText) } catch { return null } })(); resolve(xhr.status >= 200 && xhr.status < 300 ? { data: body as T, error: null, status: xhr.status } : { data: null, error: xhr.status ? failureWords(xhr.status, body) : UNREACHABLE, status: xhr.status }) }
-    xhr.onload = end; xhr.onerror = end; xhr.onabort = () => resolve({ data: null, error: 'Stopped.', status: 0 })
-    signal?.addEventListener('abort', () => xhr.abort())
-    xhr.send(form)
-  })
+export async function upload<T>(path: string, file: File, onPart: (part: number) => void, signal?: AbortSignal): Promise<Answer<T>> {
+  const form = new FormData(); form.append('file', file)
+  try {
+    const r = await xhrUpload({ url: url(path), body: form, onProgress: pct => onPart(pct / 100), signal })
+    return r.ok ? { data: r.body as T, error: null, status: r.status } : { data: null, error: failureWords(r.status, r.body), status: r.status }
+  } catch { return { data: null, error: signal?.aborted ? 'Stopped.' : UNREACHABLE, status: 0 } }
 }
 export const query = (path: string, params: Record<string, string | number | null | undefined>) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(params)) if (v !== null && v !== undefined && v !== '') q.set(k, String(v)); const text = q.toString(); return text ? `${path}?${text}` : path }
 const id = encodeURIComponent
