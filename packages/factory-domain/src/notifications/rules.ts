@@ -3,6 +3,7 @@ import type { Issue } from '../core/errors'
 import { fromMinorUnits, minorPlaces } from '../core/money'
 import { isMarkedJson } from '../money/marked'
 import { Dec } from '../tax/decimal'
+import { plainFacts } from './facts'
 
 /**
  * The notification centre's rules (B-W2a-20; PLT-138 in-app notification centre, PLT-142 quiet defaults, PLT-152 text
@@ -331,8 +332,8 @@ export const MESSAGE_TEMPLATES = {
   'notifications.orders.cameWithoutPrice': { en: '{customer} sent {record}: it has no price yet, you set it', it: '{customer} ha inviato {record}: manca il prezzo, lo indichi tu' },
   'notifications.orders.remindPrice': { en: '{record} of {customer} waits for its price', it: '{record} di {customer} aspetta il prezzo' },
   'notifications.orders.remindDesign': { en: '{record} of {customer} waits for its design', it: '{record} di {customer} aspetta il design' },
-  'notifications.returns.here': { en: '{customer}: the goods of return {record} are here ({pieces})', it: '{customer}: la merce del reso {record} è arrivata ({pieces})' },
-  'notifications.returns.notHere': { en: '{customer}: a mistake, the goods of return {record} are not here ({pieces})', it: '{customer}: un errore, la merce del reso {record} non è arrivata ({pieces})' },
+  'notifications.returns.here': { en: '{customer}: the goods of return {record} are here (pieces: {pieces})', it: '{customer}: la merce del reso {record} è arrivata (pezzi: {pieces})' },
+  'notifications.returns.notHere': { en: '{customer}: a mistake, the goods of return {record} are not here (pieces: {pieces})', it: '{customer}: un errore, la merce del reso {record} non è arrivata (pezzi: {pieces})' },
   'notifications.returns.customerAsks': { en: '{customer} wants to send something back: {record}', it: '{customer} vuole restituire qualcosa: {record}' },
   'notifications.returns.customerSent': { en: '{customer} sent the goods back: {record} is on its way', it: '{customer} ha rispedito la merce: {record} è in viaggio' },
   'notifications.orders.customerAcceptedPrice': { en: '{customer} accepted the price of {record}', it: '{customer} ha accettato il prezzo di {record}' },
@@ -436,6 +437,9 @@ export type MessageKey = keyof typeof MESSAGE_TEMPLATES
 export const MESSAGE_KEYS = Object.freeze(Object.keys(MESSAGE_TEMPLATES)) as readonly MessageKey[]
 export const isMessageKey = (value: unknown): value is MessageKey => typeof value === 'string' && Object.hasOwn(MESSAGE_TEMPLATES, value)
 
+/** Every {name} the sentences of a key use, in both languages. */
+export const factsOf = (key: MessageKey): readonly string[] => [...new Set([...`${MESSAGE_TEMPLATES[key].en} ${MESSAGE_TEMPLATES[key].it}`.matchAll(/\{(\w+)\}/g)].map((found) => found[1]!))]
+
 export const DIGEST_LOCALES = ['en', 'it'] as const
 export type DigestLocale = (typeof DIGEST_LOCALES)[number]
 
@@ -472,24 +476,12 @@ export function sentenceOf(
   const actorId = typeof params.actorId === 'string' ? params.actorId : notification.actorId
   const status = typeof params.status === 'string' && Object.hasOwn(CODE_WORDS.status, params.status) ? CODE_WORDS.status[params.status as keyof typeof CODE_WORDS.status][locale] : String(params.status ?? '')
   const values: Record<string, string> = {
+    ...plainFacts(params, String),
     actor: actorId ? (names.get(actorId) ?? someone) : locale === 'it' ? 'Il sistema' : 'The system',
     record: notification.recordLabel,
-    title: typeof params.title === 'string' ? params.title : '',
     kind: typeof params.kindLabel === 'string' ? params.kindLabel : String(params.kind ?? ''),
     status,
     figure: figureText(params, locale),
-    // B-W2b-385: the counts of a followed saved view.
-    count: typeof params.count === 'number' ? String(params.count) : '',
-    entered: typeof params.entered === 'number' ? String(params.entered) : '',
-    left: typeof params.left === 'number' ? String(params.left) : '',
-    // F-PR-05b: the customer of an issue's task (told only to a person who reads that customer's record).
-    customer: typeof params.customer === 'string' ? params.customer : '',
-    supplier: typeof params.supplier === 'string' ? params.supplier : '',
-    // B-SA-051: what changed on a sales order, and the order's number on a work order's face.
-    what: typeof params.what === 'string' ? params.what : '',
-    number: typeof params.number === 'string' ? params.number : '',
-    // When a help call that came late was pressed.
-    time: typeof params.time === 'string' ? params.time : '',
   }
   return template.replace(/\{(\w+)\}/g, (_, name: string) => values[name] ?? '')
 }

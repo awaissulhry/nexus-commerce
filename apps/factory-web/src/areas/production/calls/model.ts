@@ -1,5 +1,5 @@
-import { SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
-import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, OPEN_CALL_STATUSES, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
+import { isPerPersonCode, SAFETY_CODE } from '@nexus/factory-domain/production/calls/place'
+import { CALL_KINDS, CALL_LIMITS, CALL_TILES, CALL_VIEWS, OPEN_CALL_STATUSES, HURT_RESOLUTIONS, RESOLUTION_CODE, type CallKind, type CallStatus, type CallTile, type CallView } from '@nexus/factory-domain/production/calls/rules'
 // N33: the filter bar above the list.
 import { CALL_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { addressBar, termOfAddress, valuesIn, withoutField } from '../../../list-frame/filters/model'
@@ -190,8 +190,12 @@ export function rowHeld(call: Pick<Call, 'open'>, can: Pick<CallsCan, 'answer'>)
 
 /** The calls Acknowledge N reaches: open, nobody saw them yet. */
 export const ackTargets = <T extends Pick<Call, 'status'>>(calls: readonly T[]): T[] => calls.filter((call) => call.status === 'SENT')
-/** The calls Solve N reaches: open. */
-export const solveTargets = <T extends Pick<Call, 'open'>>(calls: readonly T[]): T[] => calls.filter((call) => call.open)
+/** A call for a person hurt. */
+export const isHurt = (call: { readonly type: Pick<CallType, 'code'> } | null): boolean => call !== null && isPerPersonCode(call.type.code)
+/** The calls Solve N reaches: open. One for a person hurt is closed alone, on its own page: the words of several calls are the same for each, and what happened to a person is not for the others. */
+export const solveTargets = <T extends Pick<Call, 'open' | 'type'>>(calls: readonly T[]): T[] => calls.filter((call) => call.open && !isHurt(call))
+/** The open calls for a person hurt that Solve N leaves out: the page says how many, beside the button and as why it is held. */
+export const leftAlone = (calls: readonly Pick<Call, 'open' | 'type'>[]): number => calls.filter((call) => call.open && isHurt(call)).length
 
 export interface StepState {
   canAnswer: boolean
@@ -239,7 +243,7 @@ export const offersJob = (call: Pick<Call, 'type'>): boolean => call.type.kind =
 
 /** How a call is solved: codes the page offers (free codes in the API, RESOLUTION_CODE), each with its words. */
 export const RESOLUTIONS = ['FIXED', 'BROUGHT', 'ADJUSTED', 'EXPLAINED', 'REPLACED', 'NOT_NEEDED'] as const
-export type Resolution = (typeof RESOLUTIONS)[number]
+export type Resolution = (typeof RESOLUTIONS)[number] | (typeof HURT_RESOLUTIONS)[number]
 
 export interface SolveDraft {
   code: Resolution | ''
