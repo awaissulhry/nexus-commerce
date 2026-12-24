@@ -103,3 +103,41 @@ describe('the engine\'s own numbers are suggestions, labelled', () => {
     expect(r).toMatchObject({ price: 12.2, source: 'MASTER_INHERIT' })
   })
 })
+
+/**
+ * A sale is the price only on its days, by the clock of its market. Before (until 2026-12-24) the engine looked at "a
+ * sale price is there" and nothing else: an ended sale stayed "the price" for ever, and a planned one was it too early.
+ */
+describe('a sale counts on its days, in the time of its market', () => {
+  const onSale = (start: string | null, end: string | null, at: string, marketplace = 'IT') => {
+    const db = fake({ listing: listing({ salePrice: 8 }) })
+    db.$queryRawUnsafe = vi.fn(async (sql: string) => (sql.includes('information_schema') ? [{ n: 2 }] : [{ id: 'L-A', start, end }]))
+    return resolvePrice(db, { sku: 'A', channel: 'AMAZON', marketplace, asOf: new Date(at) })
+  }
+
+  it('🔴 a sale that ended yesterday is not the price: the listing is back at 10, and it says so', async () => {
+    const r = await onSale('2026-12-01', '2026-12-20', '2026-12-21T09:00:00Z')
+    expect(r).toMatchObject({ price: 10, source: 'MASTER_INHERIT' })
+    expect(r.warnings.join(' ')).toContain('The sale 8.00 ended on 2026-12-20')
+  })
+
+  it('🔴 a sale of next week is not the price yet', async () => {
+    expect(await onSale('2026-12-28', '2026-12-31', '2026-12-21T09:00:00Z')).toMatchObject({ price: 10, source: 'MASTER_INHERIT' })
+  })
+
+  it('the last day is in the sale until midnight in Italy, not until midnight UTC', async () => {
+    expect(await onSale('2026-12-01', '2026-12-20', '2026-12-20T22:30:00Z')).toMatchObject({ price: 8, source: 'SCHEDULED_SALE' })
+    expect(await onSale('2026-12-01', '2026-12-20', '2026-12-20T23:30:00Z')).toMatchObject({ price: 10 })
+  })
+
+  it('London starts its day an hour after Rome', async () => {
+    expect(await onSale('2026-12-21', '2026-12-31', '2026-12-20T23:30:00Z', 'IT')).toMatchObject({ price: 8 })
+    expect((await onSale('2026-12-21', '2026-12-31', '2026-12-20T23:30:00Z', 'UK')).source).toBe('LISTING_PRICE')
+  })
+
+  it('🔴 a sale price without days is on no channel (none is sent), so it is not the price', async () => {
+    const r = await onSale(null, null, '2026-12-21T09:00:00Z')
+    expect(r).toMatchObject({ price: 10, source: 'MASTER_INHERIT' })
+    expect(r.warnings.join(' ')).toContain('has no days')
+  })
+})

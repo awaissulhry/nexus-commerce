@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FolderInput, Plus, Search, Sparkles, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { Field, Listbox, Modal, useNarrow } from '@/design-system/components'
-import { Button, Checkbox, Input, Skeleton, Tag, TagInput, Textarea } from '@/design-system/primitives'
+import { Button, Checkbox, Input, Skeleton, Tag, TagInput } from '@/design-system/primitives'
 import { get, query, send } from '../_lib/api'
 import { languageName, pixelWords, plural, sizeWords } from '../_lib/words'
 import { Picture, Press } from '../_parts/Press'

@@ -84,6 +84,8 @@ export const CHANNEL_ALERT_KINDS = [
   'channel-authorization-revoked',
   // 2026-12-24: a shop account needs a new sign-in (cx/sign-in-ended.service.ts). Once per ending; closed when it works again.
   'channel-sign-in-ended',
+  // 2026-12-24: a cancel the channel refused, or nobody knows (order-cancellation/cancel-look.service.ts). One per answer.
+  'channel-cancel-answer',
   'channel-notification-unresolved',
   'channel-privacy-review',
   'channel-order-stock-shortfall',

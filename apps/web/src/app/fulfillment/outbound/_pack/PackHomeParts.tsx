@@ -15,7 +15,8 @@ import Link from '@/lib/workspaces/Link'
 import { orderHref } from '../_lib/orderParam'
 import { outboundHref } from '../_lib/outboundRoutes'
 import { OrderTags } from '../_ui/OrderTags'
-import { whenInSentence, whenWords } from '../../_lib/whenWords'
+import { standsLine } from '../../_lib/standsStill'
+import { whenWords } from '../../_lib/whenWords'
 import { OPEN_UNLISTED, SHELF_TITLE, heldWords, hitWords, labelWords, waitMinutes, waitRowSegments, whoWords, type PackRow, type RateRead, type ScanKind } from './packHomeModel'
 import s from './packHome.module.css'
 import { waitWords } from '../../_lib/ageWords'
@@ -36,7 +37,7 @@ export type Notice =
   | { kind: 'looking'; code: string }
 
 /** Why a picked parcel gets no label yet. */
-const waitsWords = (w: NonNullable<PackRow['waits']>) => `Waits until ${whenInSentence(w.until)}: ${w.reason}`
+const waitsWords = (w: NonNullable<PackRow['waits']>) => standsLine(w)
 
 function RowTags({ row }: { row: PackRow }) {
   return row.channel ? <OrderTags channel={row.channel} fulfilment={row.fulfilment} prime={row.prime} business={row.business} hideChannel /> : null

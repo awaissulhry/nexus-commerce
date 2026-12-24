@@ -47,7 +47,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // ── Rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** A pick-list shipment as the Picked read answers it (the pick row, plus the hold the API adds). */
-type PickedShipment = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean; heldReason?: string | null; waits?: { until: string; reason: string } }
+type PickedShipment = PickListAnswer['warehouses'][number]['shipments'][number] & { held?: boolean; heldReason?: string | null; waits?: { until: string | null; reason: string } }
 
 export interface PackRow {
   id: string
@@ -67,7 +67,7 @@ export interface PackRow {
   /** When it was marked picked (its wait starts here); null from an older API. */
   pickedAt: string | null
   /** No label until then: the buyer was asked, or somebody holds the order. */
-  waits?: { until: string; reason: string }
+  waits?: { until: string | null; reason: string }
 }
 
 /** A picked parcel on hold: on the Problem shelf, never on the list; a scan of it says so. */

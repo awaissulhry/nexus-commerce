@@ -30,6 +30,7 @@ import { CHANNEL_LABEL } from '../_lib/outboundWords'
 import { answerWords, readFailedTitle } from '../../_lib/readErrorWords'
 import { cancelReasons, liveParcels, orderMenu, orderTabs, startTab, waitItem, type OrderTabId } from './orderModalModel'
 import { refusalBanner, type RefusalBody } from './refusals'
+import { CancelAnswer } from './CancelAnswer'
 import { useCancelInfo } from './useCancelInfo'
 import { ParcelsTab, PriceChangedModal, sendKeyed, useParcels, type Flash, type ParcelOrder } from './ParcelsTab'
 import { OverviewTab } from './OverviewTab'
@@ -95,6 +96,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
   const [menuOpen, setMenuOpen] = useState(false)
   const [askCancel, setAskCancel] = useState(false)
   const [askWait, setAskWait] = useState(false)
+  const [askAnswer, setAskAnswer] = useState(false)
   const [why, setWhy] = useState<string | null>(null)
   const [askAnyway, setAskAnyway] = useState<'create_anyway' | 'ship_what_we_have' | null>(null)
   const [editAddress, setEditAddress] = useState(0)
@@ -124,6 +126,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     setMenuOpen(false)
     setAskCancel(false)
     setAskWait(false)
+    setAskAnswer(false)
     setAskAnyway(null)
     void load()
     return () => abort.current?.abort()
@@ -205,9 +208,20 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     setAskCancel(false)
     const r = await post(`/orders/${encodeURIComponent(orderId)}/cancel`, { reason: cancelReasons(data?.channel ?? '').find((c) => c.id === why)?.words })
     if (!r.ok) return refused(r.status, r.body)
+    // The channel has the cancel and answers later: the order stands here until then.
+    if (r.status === 202) return { tone: 'info', title: `${channelName} has the cancel`, desc: r.body?.words ?? 'Do not ship it. Nexus reads the answer by itself.' }
     emitInvalidation({ type: 'shipment.deleted', meta: { orderId } })
     onClose()
     return null
+  })
+  const answerCancel = (cancelled: boolean) => run(async () => {
+    const r = await post(`/orders/${encodeURIComponent(orderId)}/cancel/answer`, { cancelled })
+    setAskAnswer(false)
+    if (!r.ok) return refused(r.status, r.body)
+    emitInvalidation({ type: 'shipment.deleted', meta: { orderId } })
+    return cancelled
+      ? { tone: 'success', title: 'The order is cancelled', desc: 'Its parcels are voided and the stock is back.' }
+      : { tone: 'success', title: 'The order stands', desc: 'Its parcel may ship. You can cancel it once more.' }
   })
 
   const createShipment = () => void run(async () => {
@@ -254,6 +268,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       case 'release': return void holdOrRelease(false)
       case 'wake': return void wake()
       case 'end_wait': return void endWait()
+      case 'settle_cancel': return setAskAnswer(true)
       case 'deliver': return void deliver()
       case 'ship': return markShipped(a.ids)
       case 'send_missing': return sendMissing(a.shipmentIds)
@@ -407,6 +422,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
         {body}
       </DetailModal>
       <PriceChangedModal ctl={parcelsCtl} busy={busy} />
+      {data && <CancelAnswer number={data.channelOrderId} channel={channelName ?? data.channel} open={askAnswer} busy={busy} onClose={() => setAskAnswer(false)} onAnswer={(cancelled) => void answerCancel(cancelled)} />}
       {data && askWait && <WaitModal order={data} open busy={busy} onClose={() => setAskWait(false)} onWait={(reason, until) => void letWait(reason, until)} />}
       {data && (
         <Modal open={askCancel} onClose={() => setAskCancel(false)} size="md" title={`Cancel order ${data.channelOrderId}?`}

@@ -129,6 +129,7 @@ import { startScheduledPoCron } from "../jobs/scheduled-po.job.js";
 import { startObservabilityRetentionCron } from "../jobs/observability-retention.job.js";
 import { startAlertEvaluatorCron } from "../jobs/alert-evaluator.job.js";
 import { startRepricingEvaluatorCron } from "../jobs/repricing-evaluator.job.js";
+import { startChannelCancelLookCron } from "../jobs/channel-cancel-look.job.js";
 import { startMessagesTickCron } from "../jobs/messages-tick.job.js";
 import { startMessagesRetentionCron } from "../jobs/messages-retention.job.js";
 import { startMessagesEbayReadCron } from "../jobs/messages-ebay-read.job.js";
@@ -572,6 +573,9 @@ export async function startScheduler(): Promise<void> {
   if (process.env.NEXUS_ENABLE_RESERVATION_SWEEP_CRON !== '0') {
     startReservationSweepCron();
   }
+  // The answers of cancels that a channel has not given yet. Always on: it looks only at orders somebody cancelled while the
+  // channel's switch (NEXUS_ENABLE_<CHANNEL>_ORDER_CANCEL) was on, and reads only; without one it asks no channel.
+  startChannelCancelLookCron();
   // Messages with buyers (default OFF, each on its own): the minute tick and the nightly clean of personal data, reading
   // eBay's chats, planning automatic messages. None of them can reach a buyer while NEXUS_MESSAGES_LIVE_ROUTES is empty.
   if (envEnabled('NEXUS_ENABLE_MESSAGES')) {

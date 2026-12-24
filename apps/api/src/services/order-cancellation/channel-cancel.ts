@@ -1,219 +1,70 @@
-import { getAmazonSellerId } from '../../lib/amazon-sp-client.js'
-import { EBAY_REASON_NEEDED, mapReasonToEbay } from './ebay-cancel-reason.js'
-import { amazonSpClient } from '../../lib/amazon-sp-client.js'
 /**
- * O.50 — Channel-side cancellation pushback.
+ * O.50 — is the channel told about a cancel, and the one door to ask it. Each channel has its own switch, all off by default:
  *
- * When operator cancels an order in Nexus (O.48), tell the channel
- * about it so the marketplace updates its side + the customer is
- * notified per the marketplace's own cancellation flow. Per
- * project_active_channels: Amazon + eBay + Shopify only.
+ *   NEXUS_ENABLE_AMAZON_ORDER_CANCEL · NEXUS_ENABLE_EBAY_ORDER_CANCEL · NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL   = "true" opens it
  *
- * Same dryRun-default pattern as Wave 4 channel pushback (O.9-O.11):
- *   NEXUS_ENABLE_AMAZON_ORDER_CANCEL=true|false   default 'false'
- *   NEXUS_ENABLE_EBAY_ORDER_CANCEL=true|false     default 'false'
- *   NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL=true|false  default 'false'
- *
- * In dryRun every function returns a structurally-identical mock
- * acknowledgement so the manual-cancel endpoint can wire fully
- * end-to-end without real API calls. Operator flips per-channel
- * flags one at a time after sandbox testing.
- *
- * Method per channel:
- * - Amazon: SP-API Feeds with feedType=POST_ORDER_ACKNOWLEDGEMENT_DATA
- *   and StatusCode=Failure (StatusReason=NoInventory or other from a
- *   small enum). Async — returns feedId; ack lands when polled.
- * - eBay:   Post-Order API POST /post-order/v2/cancellation, asked
- *           BEFORE Nexus cancels anything (ebay-cancel.ts).
- * - Shopify: Admin GraphQL `orderCancel` mutation with reason +
- *            refund flag. Synchronous.
+ * Off: nothing leaves this server, Nexus cancels the order only here, and the window says so before the press.
+ * On (2026-12-24, for all three): the channel is asked FIRST and its answer decides (cancel-ask.ts); Nexus cancels the order,
+ * and puts the goods back, only when the channel has cancelled it.
  */
+import prisma from '../../db.js'
+import { resolveConnection } from '../connection-resolver.service.js'
+import { shopifyOrderAccount } from '../shopify/order-actions.service.js'
+import { amazonDoor } from './amazon-cancel.js'
+import { askChannel, refusedAnswer, type CancelDoor } from './cancel-ask.js'
+import { mapReasonToAmazon, mapReasonToShopify } from './cancel-reasons.js'
+import type { CancelAnswer, CancelChannel, CancelState } from './cancel-tries.js'
+import { ebayDoor } from './ebay-cancel.js'
+import { mapReasonToEbay } from './ebay-cancel-reason.js'
+import { shopifyDoor } from './shopify-cancel.js'
+
+const SWITCH: Record<CancelChannel, string> = { AMAZON: 'NEXUS_ENABLE_AMAZON_ORDER_CANCEL', EBAY: 'NEXUS_ENABLE_EBAY_ORDER_CANCEL', SHOPIFY: 'NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL' }
+export const isCancelChannel = (channel: string): channel is CancelChannel => channel in SWITCH
+export const cancelSwitchOf = (channel: CancelChannel): string => SWITCH[channel]
+/** Is this channel asked when an order is cancelled in Nexus? */
+export const cancelIsOn = (channel: string): boolean => isCancelChannel(channel) && process.env[SWITCH[channel]] === 'true'
 
 export interface ChannelCancelResult {
   ok: boolean
-  channel: 'AMAZON' | 'EBAY' | 'SHOPIFY'
+  channel: CancelChannel
   channelOrderId: string
-  /** Reference id from the channel's response (feedId / cancellationId
-   *  / mutation id). Null on dryRun mocks since nothing real ran. */
+  /** The channel's number: eBay's cancel id, Amazon's file, Shopify's job. */
   ackRef: string | null
-  /** True when NEXUS_ENABLE_*_ORDER_CANCEL=false. */
+  /** The switch is off: the channel was not told. */
   dryRun: boolean
-  /** eBay only: what is known for sure. */
-  state?: 'CANCELLED' | 'REFUSED' | 'ASKED' | 'NOT_SURE'
+  /** What is known for sure; not there in a dry run. */
+  state?: CancelState
+  /** What a person reads when it is not cancelled. */
   error?: string
 }
 
-// ── Reason mapping per channel. Operator's free-form reason from O.48
-// gets normalized to the channel's expected enum where possible.
-type ChannelReasonAmazon = 'NoInventory' | 'GeneralAdjustment' | 'CustomerExchange' | 'BuyerCanceled' | 'CarrierCreditDecision'
+export interface OrderAtChannel { id: string; channel: CancelChannel; channelOrderId: string; marketplace: string | null }
 
-function mapReasonToAmazon(reason: string | undefined): ChannelReasonAmazon {
-  const r = (reason ?? '').toLowerCase()
-  if (r.includes('out of stock') || r.includes('inventory')) return 'NoInventory'
-  if (r.includes('buyer') || r.includes('customer')) return 'BuyerCanceled'
-  if (r.includes('carrier')) return 'CarrierCreditDecision'
-  if (r.includes('exchange')) return 'CustomerExchange'
-  return 'GeneralAdjustment'
+/** The channel's door for one order. Throws, in words for people, when Nexus cannot tell where to ask. */
+export async function doorOf(order: OrderAtChannel, reason: string): Promise<CancelDoor> {
+  if (order.channel === 'SHOPIFY') return shopifyDoor({ shopifyOrderId: order.channelOrderId, accountId: await shopifyOrderAccount({ orderId: order.id }), reason: mapReasonToShopify(reason), note: reason })
+  const account = await resolveConnection({ orderId: order.id }).catch(() => null)
+  if (!account?.id) throw new Error(`Nexus does not know the ${order.channel === 'EBAY' ? 'eBay' : 'Amazon'} account of this order`)
+  if (order.channel === 'EBAY') return ebayDoor({ orderId: order.id, ebayOrderId: order.channelOrderId, reason: mapReasonToEbay(reason), connectionId: account.id })
+  const { amazonMarketplaceIdFor } = await import('../reviews/amazon-solicitations.service.js')
+  const marketplaceId = amazonMarketplaceIdFor(order.marketplace)
+  if (!marketplaceId) throw new Error(`Nexus does not know the Amazon marketplace id of market "${order.marketplace ?? 'none'}"`)
+  const items = await prisma.orderItem.findMany({ where: { orderId: order.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { externalLineItemId: true } })
+  // A line Amazon's number is missing for: then not one line is named, and the door refuses. Half an order is never cancelled.
+  const itemIds = items.every((item) => item.externalLineItemId) ? items.map((item) => item.externalLineItemId!) : []
+  return amazonDoor({ orderId: order.id, amazonOrderId: order.channelOrderId, marketplaceId, itemIds, reason: mapReasonToAmazon(reason), accountId: account.id })
 }
 
-// ── Amazon ─────────────────────────────────────────────────────────────
-function isAmazonReal() {
-  return process.env.NEXUS_ENABLE_AMAZON_ORDER_CANCEL === 'true'
-}
-
-export async function cancelOnAmazon(
-  amazonOrderId: string,
-  reason: string | undefined,
-  marketplaceIds: string[],
-): Promise<ChannelCancelResult> {
-  if (!isAmazonReal()) {
-    return {
-      ok: true,
-      channel: 'AMAZON',
-      channelOrderId: amazonOrderId,
-      ackRef: null,
-      dryRun: true,
-    }
-  }
+/** Asks the channel to cancel the order; with its switch off, nothing leaves this server. Never throws. */
+export async function cancelAtChannel(order: OrderAtChannel, reason: string, actor: string | null): Promise<ChannelCancelResult> {
+  const about = { channel: order.channel, channelOrderId: order.channelOrderId }
+  if (!cancelIsOn(order.channel)) return { ok: true, ...about, ackRef: null, dryRun: true }
+  let answer: CancelAnswer
   try {
-    const account = await (await import('../connection-resolver.service.js')).resolveConnection({ channel: 'AMAZON', channelOrderId: amazonOrderId })
-    const merchantToken = await (await import('../../lib/amazon-sp-client.js')).getAmazonSellerId(account.id)
-    const sp: any = await (await import('../../lib/amazon-sp-client.js')).getAmazonSpClient(account.id)
-
-    const reasonCode = mapReasonToAmazon(reason)
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<AmazonEnvelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="amzn-envelope.xsd">
-  <Header><DocumentVersion>1.01</DocumentVersion><MerchantIdentifier>${merchantToken}</MerchantIdentifier></Header>
-  <MessageType>OrderAcknowledgement</MessageType>
-  <Message>
-    <MessageID>1</MessageID>
-    <OrderAcknowledgement>
-      <AmazonOrderID>${amazonOrderId}</AmazonOrderID>
-      <StatusCode>Failure</StatusCode>
-      <Item><AmazonOrderItemCode>0</AmazonOrderItemCode><CancelReason>${reasonCode}</CancelReason></Item>
-    </OrderAcknowledgement>
-  </Message>
-</AmazonEnvelope>`
-
-    const docRes: any = await sp.callAPI({
-      operation: 'createFeedDocument',
-      endpoint: 'feeds',
-      body: { contentType: 'text/xml; charset=UTF-8' },
-    })
-    // gateway-exempt: pre-signed feed-document upload to Amazon's storage; the feed itself goes through the gateway
-    const upload = await fetch(docRes.url, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'text/xml; charset=UTF-8' },
-      body: xml,
-    })
-    if (!upload.ok) throw new Error(`feed upload HTTP ${upload.status}`)
-
-    const feedRes: any = await sp.callAPI({
-      operation: 'createFeed',
-      endpoint: 'feeds',
-      body: {
-        feedType: 'POST_ORDER_ACKNOWLEDGEMENT_DATA',
-        marketplaceIds,
-        inputFeedDocumentId: docRes.feedDocumentId,
-      },
-    })
-    return {
-      ok: true,
-      channel: 'AMAZON',
-      channelOrderId: amazonOrderId,
-      ackRef: feedRes.feedId,
-      dryRun: false,
-    }
-  } catch (err: any) {
-    return {
-      ok: false,
-      channel: 'AMAZON',
-      channelOrderId: amazonOrderId,
-      ackRef: null,
-      dryRun: false,
-      error: err?.message ?? String(err),
-    }
+    answer = await askChannel(await doorOf(order, reason), { orderId: order.id, reason, actor })
+  } catch (error) {
+    // Only `doorOf` throws: the channel was never reached.
+    answer = refusedAnswer(error instanceof Error ? error.message : String(error))
   }
+  return { ok: answer.state === 'CANCELLED', ...about, ackRef: answer.ref, dryRun: false, state: answer.state, ...(answer.words ? { error: answer.words } : {}) }
 }
-
-// ── eBay ───────────────────────────────────────────────────────────────
-function isEbayReal() {
-  return process.env.NEXUS_ENABLE_EBAY_ORDER_CANCEL === 'true'
-}
-
-/** eBay is asked, and its answer decides (ebay-cancel.ts). `ok` only when eBay really has the order cancelled. */
-export async function cancelOnEbay(
-  ebayOrderId: string,
-  reason: string | undefined,
-  connectionId: string,
-  orderId: string,
-): Promise<ChannelCancelResult> {
-  if (!isEbayReal()) {
-    return {
-      ok: true,
-      channel: 'EBAY',
-      channelOrderId: ebayOrderId,
-      ackRef: null,
-      dryRun: true,
-    }
-  }
-  const cancelReason = mapReasonToEbay(reason)
-  if (!cancelReason) return { ok: false, channel: 'EBAY', channelOrderId: ebayOrderId, ackRef: null, dryRun: false, state: 'REFUSED', error: EBAY_REASON_NEEDED }
-  const { cancelEbayOrder } = await import('./ebay-cancel.js')
-  const { state, cancelId, words } = await cancelEbayOrder({ orderId, ebayOrderId, reason: cancelReason, connectionId })
-  return { ok: state === 'CANCELLED', channel: 'EBAY', channelOrderId: ebayOrderId, ackRef: cancelId, dryRun: false, state, ...(words ? { error: words } : {}) }
-}
-
-// ── Shopify ────────────────────────────────────────────────────────────
-function isShopifyReal() {
-  return process.env.NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL === 'true'
-}
-
-/**
- * P1.4b — the order's own Shopify account on the 2026-07 GraphQL client (services/shopify/
- * order-actions.service.ts), not the env credentials. The old `orderCancel(input:)` form no longer
- * exists on the API. No refund (the operator refunds separately), no restock (Nexus already restocked).
- */
-export async function cancelOnShopify(
-  shopifyOrderId: string,
-  reason: string | undefined,
-  orderId?: string,
-): Promise<ChannelCancelResult> {
-  if (!isShopifyReal()) {
-    return {
-      ok: true,
-      channel: 'SHOPIFY',
-      channelOrderId: shopifyOrderId,
-      ackRef: null,
-      dryRun: true,
-    }
-  }
-  try {
-    const { shopifyOrderAccount, cancelShopifyOrder } = await import('../shopify/order-actions.service.js')
-    const accountId = await shopifyOrderAccount(orderId ? { orderId } : { channelOrderId: shopifyOrderId })
-    const reasonEnum =
-      reason && /inventory|stock/i.test(reason) ? 'INVENTORY'
-      : reason && /fraud/i.test(reason) ? 'FRAUD'
-      : reason && /customer|buyer/i.test(reason) ? 'CUSTOMER'
-      : 'OTHER'
-    const { jobId } = await cancelShopifyOrder({ accountId, channelOrderId: shopifyOrderId, reason: reasonEnum, staffNote: reason ?? 'Cancelled via Nexus' })
-    return {
-      ok: true,
-      channel: 'SHOPIFY',
-      channelOrderId: shopifyOrderId,
-      ackRef: jobId,
-      dryRun: false,
-    }
-  } catch (err: any) {
-    return {
-      ok: false,
-      channel: 'SHOPIFY',
-      channelOrderId: shopifyOrderId,
-      ackRef: null,
-      dryRun: false,
-      error: err?.message ?? String(err),
-    }
-  }
-}
-
-export const __test = { mapReasonToAmazon, mapReasonToEbay, isAmazonReal, isEbayReal, isShopifyReal }

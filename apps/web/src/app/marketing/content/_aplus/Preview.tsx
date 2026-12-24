@@ -11,7 +11,7 @@ import { Listbox } from '@/design-system/components'
 import { Button, Input, SegmentedControl, ToolbarButton } from '@/design-system/primitives'
 import { Picture, Press } from '../_parts/Press'
 import { EditText } from './EditText'
-import { CHOICES, compareOf, fieldWords, layoutOf, numbered, PAGE_TITLE, paragraphOf, paragraphText, pictureUrl, readAt, STORY_TITLE, withProduct, withRow, writeAt, type Check, type Field, type Json, type Kind, type Module, type PictureInfo } from './model'
+import { CHOICES, compareOf, fieldWords, layoutOf, moduleTitle, numbered, PAGE_TITLE, paragraphOf, paragraphText, pictureKey, picturesOf, pictureUrl, readAt, STORY_TITLE, withProduct, withRow, writeAt, type Field, type Json, type Kind, type Module, type PictureInfo } from './model'
 import s from './preview.module.css'
 
 export interface Tools {
@@ -29,15 +29,15 @@ const Spot = createContext<Here | null>(null)
 const useSpot = () => useContext(Spot)!
 const join = (base: string, name: string) => (base && name ? `${base}.${name}` : base || name)
 
-export function AmazonPage({ kinds, modules, pictures, language, phone = false, english = null, tools = null, changed, story = false, checks = [] }: {
-  kinds: readonly Kind[]; modules: readonly Module[]; pictures: Record<string, PictureInfo>; language: string; phone?: boolean; /** English below a text, by the text; null = off. */ english?: Record<string, string> | null; tools?: Tools | null; changed?: readonly number[]; story?: boolean; checks?: readonly Check[]
+export function AmazonPage({ kinds, modules, pictures, language, phone = false, english = null, tools = null, changed, story = false }: {
+  kinds: readonly Kind[]; modules: readonly Module[]; pictures: Record<string, PictureInfo>; language: string; phone?: boolean; /** English below a text, by the text; null = off. */ english?: Record<string, string> | null; tools?: Tools | null; changed?: readonly number[]; story?: boolean
 }) {
   return <div className={s.amazon} data-phone={phone || undefined} lang={language}>
     <h4>{(story ? STORY_TITLE : PAGE_TITLE)[language] ?? (story ? STORY_TITLE.en : PAGE_TITLE.en)}</h4>
     {modules.map((m, i) => {
       const kind = kinds.find(k => k.type === m.type), on = tools?.on === i, choice = (name: string) => { const v = readAt(m.payload, name); return typeof v === 'string' ? v : undefined }
       return <Spot.Provider key={i} value={{ payload: m.payload, module: i, phone, on, lang: language, pictures, english, tools }}>
-        <section className={s.mod} data-on={on || undefined} data-new={changed?.includes(i) || undefined} data-module={i} aria-label={`Module ${i + 1}: ${kind?.name ?? m.type}`} onClick={tools ? () => tools.select(i) : undefined} onFocusCapture={tools ? () => tools.select(i) : undefined}>
+        <section className={s.mod} data-on={on || undefined} data-new={changed?.includes(i) || undefined} data-blank={(kind && moduleTitle(kind, m.payload) === kind.name && !picturesOf(kind.fields, m.payload).some(p => pictureKey(p.value))) || undefined} data-module={i} aria-label={`Module ${i + 1}: ${kind?.name ?? m.type}`} onClick={tools ? () => tools.select(i) : undefined} onFocusCapture={tools ? () => tools.select(i) : undefined}>
           {on && tools && <div className={s.modTools} onFocusCapture={event => event.stopPropagation()}>
             <ToolbarButton icon={<ArrowUp size={14} />} label="Move up" disabled={i === 0} onClick={() => tools.move(i, -1)} /><ToolbarButton icon={<ArrowDown size={14} />} label="Move down" disabled={i === modules.length - 1} onClick={() => tools.move(i, 1)} />
             <ToolbarButton icon={<ImagePlus size={14} />} label="Change the pictures" disabled={!hasPicture(kind?.fields ?? [])} onClick={() => tools.picture(i, '')} /><ToolbarButton icon={<Copy size={14} />} label="Copy the module" onClick={() => tools.copy(i)} /><ToolbarButton icon={<Trash2 size={14} />} label="Take the module out" onClick={() => tools.drop(i)} />
@@ -46,7 +46,6 @@ export function AmazonPage({ kinds, modules, pictures, language, phone = false, 
             {!kind ? <p className={s.unknown}>Nexus does not know this kind of module ({m.type}). It stays as it is.</p> : compareOf(m.type, m.payload) ? <CompareTable type={m.type} fields={kind.fields} /> : <Block fields={kind.fields} base="" root />}
           </div>
           {on && tools && <Settings fields={kind?.fields ?? []} />}
-          {checks.some(c => c.module === i && c.fix?.kind === 'alt') && !kind && <span className={s.flag}>No alt text</span>}
         </section>
       </Spot.Provider>
     })}

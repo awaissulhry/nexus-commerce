@@ -14,7 +14,7 @@ import { send } from '../_lib/api'
 import { cancelCost } from '../_lib/orderPanelModel'
 import s from './cancelWindow.module.css'
 
-export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onClose: () => void; onDone: () => void }) {
+export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onClose: () => void; onDone: (asked: string | null) => void }) {
   const [why, setWhy] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -28,7 +28,8 @@ export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onC
     const answer = await send('POST', `/orders/${encodeURIComponent(order.id)}/cancel`, { reason: reasons.find((reason) => reason.id === why)?.words })
     setBusy(false)
     if (answer.error) setProblem(answer.status === 0 ? 'Nexus did not get an answer. Close this window and look at the order before you press again.' : answer.error)
-    else onDone()
+    // 202: the channel has it and answers later; its words say so.
+    else onDone(answer.status === 202 ? (answer.data as { words?: string } | null)?.words ?? `${channel} has the cancel. Do not ship it.` : null)
   }
   return (
     <Modal

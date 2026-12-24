@@ -14,7 +14,8 @@
  * operator set afterwards.
  *
  * Two phases per tick:
- *   1. ENTER — events that started in the last 12h: each listing in scope is put on sale ONCE per event
+ *   1. ENTER — events that started in the last 12h, or that were made in the last 12h for days that run already: each
+ *              listing in scope is put on sale ONCE per event; one that has a sale of its own keeps it
  *   2. EXIT  — events whose (inclusive) end day is over, and this promotion's sale still on the listing;
  *              clear salePrice and refresh snapshots so the engine reverts
  *
@@ -34,6 +35,8 @@ import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '
 import { refreshSnapshotsForSkus } from './pricing-snapshot.service.js'
 import { isPriceRefusal, resolvePrice } from './pricing-engine.service.js'
 import { recordPriceChange } from './price-history.service.js'
+import { readSaleWindows } from './pim/sale-window.js'
+import { saleWhen, todayIn } from './pricing/sale-days.js'
 
 interface PromotionTickResult {
   enteredEvents: number
@@ -82,13 +85,18 @@ export async function runPromotionScheduler(
   const windowEnd = new Date(now.getTime() + 12 * 60 * 60 * 1000)
 
   // ── ENTER: events whose start window has begun ──────────────────
+  // Also a promotion MADE in the last 12 hours for days that run already ("today", made after midday): it was outside the
+  // start window from its birth and never started. An older one that missed its start stays off: no buyer gets a sale
+  // that nobody asked for today.
+  const firstDayNow = new Date(`${isoDay(now)}T00:00:00Z`)
   const enteringActions = await prisma.retailEventPriceAction.findMany({
     where: {
       isActive: true,
-      event: {
-        isActive: true,
-        startDate: { gte: windowStart, lte: windowEnd },
-      },
+      event: { isActive: true },
+      OR: [
+        { event: { startDate: { gte: windowStart, lte: windowEnd } } },
+        { createdAt: { gte: windowStart }, event: { startDate: { lte: windowEnd }, endDate: { gte: firstDayNow } } },
+      ],
     },
     include: { event: true },
   })
@@ -137,6 +145,7 @@ export async function runPromotionScheduler(
     // A FIXED_PRICE value is a number in ONE currency (2026-10-01): it was applied to every listing in scope whatever
     // its market's currency, so "15" became €15, £15, 15 SEK and 15 PLN.
     const fixedCurrency = action.action === 'FIXED_PRICE' ? actionCurrency(action, currencyRows, master) : null
+    const saleDays = await readSaleWindows(prisma as never, listings.filter((l) => l.salePrice != null).map((l) => l.id))
 
     for (const l of listings) {
       // A promotion puts a listing on sale ONCE. Taken again, a PERCENT_OFF would discount its own sale (the engine
@@ -147,6 +156,13 @@ export async function runPromotionScheduler(
       const absent = channelShape(l.channel).absent.find((a) => a.cell === 'salePrice')
       const notSent = absent?.reason ?? SALE_NOT_SENT[l.channel.toUpperCase()]
       if (notSent) { skipPromotion(l, action.eventId, notSent); continue }
+      // A listing holds one sale. One that is there already (by hand, or of another promotion) and is not over stays: a
+      // promotion used to write over it, and the hand-made sale was gone without a word.
+      const own = saleDays.get(l.id)
+      if (l.salePrice != null && own?.start && own.end && saleWhen(own, todayIn(l.marketplace, now)) !== 'ENDED') {
+        skipPromotion(l, action.eventId, `This listing has its own sale ${Number(l.salePrice).toFixed(2)} until ${own.end}. It stays, and the promotion is not set here.`)
+        continue
+      }
       const listingCurrency = listingMarketCurrency(l, currencyRows)
       if (action.action === 'FIXED_PRICE' && (!fixedCurrency || listingCurrency !== fixedCurrency)) {
         skipPromotion(l, action.eventId, !fixedCurrency

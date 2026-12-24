@@ -99,7 +99,7 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
       <div className={s.row}><Button size="sm" touch={narrow} variant="secondary" onClick={() => void open.flush().then(() => setShow({ what: 'versions' }))}><History size={14} aria-hidden />Versions</Button><Button size="sm" touch={narrow} variant="secondary" heldReason={modules.length ? null : 'There is no module yet.'} onClick={() => void open.flush().then(() => setShow({ what: 'pattern' }))}><Copy size={14} aria-hidden />Keep as pattern</Button><Button size="sm" touch={narrow} variant="secondary" onClick={print}><Printer size={14} aria-hidden />Print</Button></div>
     </div>
     <div className={s.rightBlock}>
-      <Field label="Name" hint="Only you and Amazon see it."><Input size="sm" value={draft.name} maxLength={100} onChange={event => { const name = event.target.value; put(d => ({ ...d, name }), 'name') }} /></Field>
+      <Field label="Name" hint="Only you and Amazon see it."><Input size="sm" fieldClassName={s.wide} value={draft.name} maxLength={100} onChange={event => { const name = event.target.value; put(d => ({ ...d, name }), 'name') }} /></Field>
       {doc.changedAt && doc.atAmazon && <Button size="sm" touch={narrow} variant="danger-outline" onClick={() => void dropDraft()}><RotateCcw size={14} aria-hidden />Go back to Amazon’s version</Button>}
       {!doc.atAmazon && <Button size="sm" touch={narrow} variant="danger-outline" onClick={() => void removeDoc()}><Trash2 size={14} aria-hidden />Delete the draft</Button>}
     </div>
@@ -107,14 +107,14 @@ export function Editor({ kind, id, ai, first, onClose, onOpen, onTranslate, onCh
 
   return <>
     <Modal open onClose={() => void close()} size={narrow ? 'detail' : 'full'} className={s.window} initialFocus="dialog" title={doc ? `${draft?.name || doc.name} · ${word}` : word} subtitle={subtitle} headerActions={narrow ? undefined : actions} footer={narrow && doc ? <div className={s.phoneFoot}>{actions}</div> : undefined}
-      subheader={narrow && doc ? <SegmentedControl size="sm" touch block ariaLabel="Part" value={part} onChange={v => setPart(v as typeof part)} options={[{ value: 'page', label: 'Page' }, { value: 'modules', label: `Modules ${modules.length}` }, { value: 'checks', label: bad.length ? `Repair ${bad.length}` : 'Checks' }]} /> : undefined}>
+      subheader={narrow && doc ? <SegmentedControl size="sm" touch ariaLabel="Part" value={part} onChange={v => setPart(v as typeof part)} options={[{ value: 'page', label: 'Page' }, { value: 'modules', label: `Modules ${modules.length}` }, { value: 'checks', label: bad.length ? `Repair ${bad.length}` : 'Checks' }]} /> : undefined}>
       {open.error && <div className={s.bannerLine}><Banner tone="danger" title={open.clash ? 'Not saved.' : doc ? 'The change is not saved.' : 'The document could not be read.'} action={<Button size="sm" onClick={() => void (open.clash || !doc ? open.load() : open.flush())}>{open.clash ? 'Load the newest' : 'Try again'}</Button>}>{open.error}</Banner></div>}
       {!doc || !draft || !kinds ? !open.error && <div className={s.editorWait} aria-busy="true"><Skeleton height={420} radius={10} /><Skeleton height={420} radius={10} /><Skeleton height={420} radius={10} /></div> : <div className={s.editor}>
         {left}
         <div className={s.stage} ref={stage} data-part={part === 'page' || undefined}>
           <div className={s.stageBar}><SegmentedControl size="sm" ariaLabel="Screen" value={device} onChange={v => setDevice(v as typeof device)} options={[{ value: 'desk', label: 'Computer' }, { value: 'phone', label: 'Phone' }]} />{!narrow && <span>Click a text or a picture to change it.</span>}<span className={s.grow} />
             {foreign && <span className={s.switch} title={ai.translate && !Object.keys(known).length ? ai.translate : undefined}><Toggle checked={english} onChange={setEnglish} aria-label="English line below" />English line below{ai.translate && english && modules.length > 0 && !Object.keys(known).length ? <small> · {ai.translate}</small> : null}</span>}</div>
-          <div ref={page}><AmazonPage kinds={kinds.kinds} modules={modules} pictures={pictures} language={doc.language} phone={device === 'phone'} english={foreign && english ? known : null} tools={tools} story={story} checks={checks} /></div>
+          <div ref={page}><AmazonPage kinds={kinds.kinds} modules={modules} pictures={pictures} language={doc.language} phone={device === 'phone'} english={foreign && english ? known : null} tools={tools} story={story} /></div>
           {!modules.length && <div className={s.emptyPage}><Package size={22} aria-hidden /><b>Add the first module.</b><span>Choose a kind on the left{narrow ? ', under “Modules”' : ''}.</span></div>}
         </div>
         {right}

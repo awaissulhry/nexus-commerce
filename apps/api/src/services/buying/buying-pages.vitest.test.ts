@@ -265,25 +265,30 @@ describe('money', () => {
         return answer
       }],
     ]
+    // The amounts of ALL answers: a mail names a total that stands as a number only in another answer.
+    const amounts = new Set<number>()
+    const texts: Array<[string, string]> = []
     for (const [name, read] of reads) {
       permissions = new Set(ALL_PERMISSIONS); const full = (await read()).body
       permissions = NO_MONEY; const partial = (await read()).body
-      const amounts = new Set<number>()
       const walk = (value: unknown, visit: (key: string, v: unknown) => void) => { if (Array.isArray(value)) value.forEach((v) => walk(v, visit)); else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) { visit(k, v); walk(v, visit) } }
       walk(full, (key, v) => {
         if (/cents$/i.test(key) && !OPEN.has(key) && !hidden(key)) problems.push(`${name}: ${key} is an amount and is not on the list`)
         if (hidden(key)) for (const n of [v].flat()) { if (typeof n === 'number' && Math.abs(n) >= 1000) amounts.add(Math.abs(n)); else walk(n, (_k, x) => { if (typeof x === 'number' && x >= 1000 && Number.isInteger(x)) amounts.add(x) }) }
       })
       walk(partial, (key) => { if (hidden(key)) problems.push(`${name}: ${key} was given`) })
-      const text = JSON.stringify(partial)
-      for (const n of amounts) {
-        const words = [String(n), (n / 100).toFixed(2), (n / 100).toLocaleString('en', { minimumFractionDigits: 2 }), (n / 100).toLocaleString('de', { minimumFractionDigits: 2 })]
-        // Standing alone: an id may hold the same digits.
-        for (const w of words) if (new RegExp(`(?<![\\w.,-])${w.replace(/[.]/g, '\\.')}(?![\\w-])`).test(text) && !(name === 'products' && w === '12200')) problems.push(`${name}: the amount ${w} stands in the answer`)
-      }
+      texts.push([name, JSON.stringify(partial)])
       const stripped = JSON.parse(JSON.stringify(full, (key, value) => (key && hidden(key) ? undefined : value)))
       const same = (value: Json): Json => JSON.parse(JSON.stringify(value, (key, v) => (['readAt', 'at', 'id', 'orderId', 'number', 'version', 'title', 'messageId', 'link', 'until'].includes(key) ? undefined : v)))
       if (!['window', 'draft window'].includes(name)) expect(same(partial), name).toEqual(same(stripped))
+    }
+    // What a buyer pays may stand there, and it is no amount of ours.
+    amounts.delete(12_200)
+    expect(amounts.size).toBeGreaterThan(10)
+    for (const n of amounts) for (const w of [String(n), (n / 100).toFixed(2), (n / 100).toLocaleString('en', { minimumFractionDigits: 2 }), (n / 100).toLocaleString('de', { minimumFractionDigits: 2 })]) {
+      // Standing alone: an id may hold the same digits.
+      const alone = new RegExp(`(?<![\\w.,-])${w.replace(/[.]/g, '\\.')}(?![\\w-])`)
+      for (const [name, text] of texts) if (alone.test(text)) problems.push(`${name}: the amount ${w} stands in the answer`)
     }
     expect([...new Set(problems)]).toEqual([])
   })

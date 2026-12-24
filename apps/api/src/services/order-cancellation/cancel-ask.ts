@@ -16,6 +16,9 @@ import { logger } from '../../utils/logger.js'
 import { GatewayRefusal } from '../gateway/gateway.js'
 import { claimTry, noteTry, openTry, type CancelAnswer, type CancelChannel, type CancelTry } from './cancel-tries.js'
 
+/** Something broke BEFORE anything went to the channel: surely not asked. */
+export class NotAsked extends Error {}
+
 export interface CancelDoor {
   channel: CancelChannel
   /** "eBay", as people read it. */
@@ -26,7 +29,7 @@ export interface CancelDoor {
   takes?: string
   /** The order on the channel now. Throws when it cannot be read. `NO` = the channel does not cancel it, and why. */
   read(): Promise<{ state: 'OPEN' } | { state: 'CANCELLED' | 'ASKED'; ref: string | null } | { state: 'NO'; words: string }>
-  /** Asks. A `GatewayRefusal`, or `no`, means surely not asked or refused; any other throw means that nobody knows. */
+  /** Asks. A `GatewayRefusal`, a `NotAsked` or `no` means surely not asked or refused; any other throw means that nobody knows. */
   ask(): Promise<{ ref: string } | { no: string }>
   /** What became of it. Never throws: when it cannot be read, or is not clear, it is ASKED. */
   look(ref: string): Promise<CancelAnswer>
@@ -42,12 +45,14 @@ export const refusedAnswer = (words: string, ref: string | null = null): CancelA
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
 /** What an open try is now, read once and written down. The order's own state on the channel says more than its number. */
-export async function lookAtTry(door: CancelDoor, open: Pick<CancelTry, 'id' | 'channelRef' | 'state'>, seen?: Awaited<ReturnType<CancelDoor['read']>>): Promise<CancelAnswer> {
+export async function lookAtTry(door: CancelDoor, open: Pick<CancelTry, 'id' | 'channelRef' | 'state' | 'channelWords'>, seen?: Awaited<ReturnType<CancelDoor['read']>>): Promise<CancelAnswer> {
   const now = seen ?? (await door.read().catch(() => null))
   const answer: CancelAnswer = now?.state === 'CANCELLED' ? { state: 'CANCELLED', ref: now.ref ?? open.channelRef, words: null }
     : open.channelRef ? await door.look(open.channelRef)
-      : now?.state === 'ASKED' && now.ref ? await door.look(now.ref)
-        : notSureAnswer(door.name)
+      : now?.state === 'ASKED' ? (now.ref ? await door.look(now.ref) : askedAnswer(door.name, null, door.takes))
+        // The channel could not be read this time: it stays what it was.
+        : !now && open.state === 'ASKED' ? { state: 'ASKED', ref: null, words: open.channelWords }
+          : notSureAnswer(door.name)
   await noteTry(open.id, answer, { looked: true })
   return answer
 }
@@ -107,8 +112,8 @@ export async function askChannel(door: CancelDoor, input: { orderId: string; rea
     if (door.waits.length) await noteTry(id, answer, { looked: true })
     return answer
   } catch (error) {
-    // `GatewayRefusal`: nothing left this server.
-    const answer = error instanceof GatewayRefusal ? refusedAnswer(`${name} was not asked: ${error.message}`) : notSureAnswer(name)
+    // Nothing left this server.
+    const answer = error instanceof GatewayRefusal || error instanceof NotAsked ? refusedAnswer(`${name} was not asked: ${error.message}`) : notSureAnswer(name)
     if (answer.state === 'NOT_SURE') logger.warn('orders: a channel gave no clear answer to a cancel', { orderId, channel: door.channel, kind: error instanceof Error ? error.name : 'unknown' })
     await noteTry(id, answer).catch(() => { /* the look job finds it: nobody knows then either */ })
     return answer

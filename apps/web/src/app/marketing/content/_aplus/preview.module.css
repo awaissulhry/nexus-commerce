@@ -21,6 +21,8 @@
 .text, .cell, .cellHead { font-size: 13px; line-height: 1.45; }
 .title, .small, .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .edit { min-height: 1.3em; border-radius: 3px; cursor: text; outline: 1px dashed transparent; outline-offset: 2px; }
+/* What nobody filled in stands on the page only while its module is open (or nothing is in it yet): buyers never see a hole. */
+.mod:not([data-on]):not([data-blank]) .edit:empty, .mod:not([data-on]):not([data-blank]) .edit:empty ~ * { display: none; }
 .edit:hover { outline-color: var(--nds-primary); }
 .edit:focus { outline: 2px solid var(--nds-primary); }
 .edit[aria-invalid] { outline: 1px solid var(--nds-danger); }
@@ -55,7 +57,7 @@
 .list[data-points] { gap: 4px; padding-left: 16px; }
 .list[data-points] .item { display: list-item; list-style: disc outside; padding-right: 26px; font-size: 13px; }
 
-.body[data-layout='side'] .block, .body[data-layout='side'] .same { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: center; }
+.body[data-layout='side'] :is(.block, .same):has(> .words) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 18px; align-items: center; }
 .body[data-layout='side'] .words .block { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .body[data-layout='side'][data-side='RIGHT'] .words { order: -1; }
 .body[data-layout='over'] .shot { min-height: 220px; }
@@ -65,7 +67,7 @@
 .body[data-layout='over'][data-tone='DARK'] .words :is(.small, .en, .counter, .edit:empty::before) { color: var(--rule); }
 .body[data-layout='over'] .title { font-size: 22px; }
 .body[data-layout='quad'] .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.body[data-layout='quad'] .same { grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
+.body[data-layout='quad'] .same:has(> .words) { grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
 .body[data-layout='sidebar'] { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) 200px; gap: 16px; }
 .body[data-layout='sidebar'] > [data-f='headline'], .body[data-layout='sidebar'] > button { grid-column: 1 / -1; }
 .body[data-layout='sidebar'] > [data-f='sidebarImageTextBlock'], .body[data-layout='sidebar'] > [data-f='sidebarListBlock'] { grid-column: 3; padding: 10px; background: var(--head); }
@@ -83,7 +85,7 @@
 .body[data-type='PREMIUM_FAQ'] .item { padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
 .body[data-type='PREMIUM_FAQ'] .item .title, .body[data-type='BRAND_STORY_QUESTIONS'] .item .title { font-size: 14px; }
 .body[data-type^='BRAND_STORY'] .shot { max-height: 420px; }
-.body[data-type='BRAND_STORY_MEDIA_ASSET'] .block { grid-template-columns: 240px minmax(0, 1fr); }
+.body[data-type='BRAND_STORY_MEDIA_ASSET'] .block:has(> .words) { grid-template-columns: 240px minmax(0, 1fr); }
 
 /* ── the compare table ── */
 .table { display: grid; border: 1px solid var(--rule); border-width: 1px 0 0 1px; }
@@ -106,7 +108,7 @@
 .coordinate { width: 92px; }
 
 /* ── on the phone view, and in a small window ── */
-.amazon[data-phone] .columns, .amazon[data-phone] .list:not([data-points]), .amazon[data-phone] .body[data-layout='sidebar'], .amazon[data-phone] .body[data-layout='side'] .block, .amazon[data-phone] .body[data-layout='side'] .same, .amazon[data-phone] .body[data-type] .list:not([data-points]) { grid-template-columns: minmax(0, 1fr); }
+.amazon[data-phone] .columns, .amazon[data-phone] .list:not([data-points]), .amazon[data-phone] .body[data-layout='sidebar'], .amazon[data-phone] .body[data-layout='side'] :is(.block, .same):has(> .words), .amazon[data-phone] .body[data-type] .list:not([data-points]) { grid-template-columns: minmax(0, 1fr); }
 .amazon[data-phone] .body[data-layout='sidebar'] > * { grid-column: 1; }
 .amazon[data-phone] .body[data-layout='side'][data-side='RIGHT'] .words { order: 0; }
 .amazon[data-phone] .body[data-layout='over'] .shot { min-height: 0; }

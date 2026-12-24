@@ -97,7 +97,7 @@ export function OrderColumn({ detail, known, now, canSend, refresh, offer, chatH
         onCopy={(text, what) => void copyWords(text).then((copied) => toast(copied ? `Copied: ${what}` : `Your browser did not let Nexus copy: ${text}`, copied ? 'success' : 'warning'))}
         onHold={() => void hold()} onRelease={() => void release()} onCancel={() => setAsking('cancel')} onAddress={() => void openAddress()} onLink={(id, number) => void link(id, number)} chatHref={chatHref} onOpenChat={onOpenChat} onNote={note} onHide={onHide}
       />
-      {asking === 'cancel' && order && <CancelWindow order={order} onClose={() => setAsking(null)} onDone={() => { setAsking(null); toast(`Order ${order.number} is cancelled in Nexus.`, 'success', { duration: 7_000 }); void refresh() }} />}
+      {asking === 'cancel' && order && <CancelWindow order={order} onClose={() => setAsking(null)} onDone={(asked) => { setAsking(null); toast(asked ?? `Order ${order.number} is cancelled in Nexus.`, asked ? 'info' : 'success', { duration: asked ? 12_000 : 7_000 }); void refresh() }} />}
       {address && (
         <ShipToModal
           orderId={address.orderId} initial={formFromShipTo(address.shipTo)} onClose={() => setAddress(null)}

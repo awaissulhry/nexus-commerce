@@ -18,6 +18,7 @@ import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
 import { moneyWords } from '../../_lib/money'
+import { standsHeld, type StandsStill } from '../../_lib/standsStill'
 import { clockWords, whenInSentence } from '../../_lib/whenWords'
 import type { FulfilmentInput } from '../_lib/outboundWords'
 import { viaWords, type RateRead } from './packHomeModel'
@@ -51,7 +52,8 @@ export interface PackShipment {
   items: PackItem[]
   suggestedWeightGrams?: number | null
   /** The parcel waits (the buyer was asked, or somebody holds the order): it may be packed, but it gets no label. */
-  wait?: { until: string; reason: string }
+  /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
+  wait?: StandsStill
 }
 
 /** The part of GET /fulfillment/outbound/orders/:id the header reads. */
@@ -312,7 +314,7 @@ export interface PrintInput extends HoldInput {
 /** Why "Pack + print label · €" waits; the pack reasons first, then the label's own. */
 export function printHeld(o: PrintInput): string | null {
   // Said first: scanning and weighing do not change it.
-  if (o.canManage && o.wait) return `The parcel waits until ${whenInSentence(o.wait.until)}: release it first`
+  if (o.canManage && o.wait) return o.wait.until ? `The parcel waits until ${whenInSentence(o.wait.until)}: release it first` : standsHeld(o.wait)
   const pack = packOnlyHeld(o)
   if (pack) return pack
   if (o.unrecorded) return o.unrecorded

@@ -1,8 +1,8 @@
 /**
  * P1.4b — Shopify order actions on the 2026-07 GraphQL client with the ORDER's own account: which
  * account (recorded, else the only connected one, never "the primary"), the refund (transactions with
- * their gateway, parts that add up, `@idempotent(key)`), the cancel (the 2026-07 top-level form, no
- * refund, no restock) and the tracking fulfilment (only fulfilment orders Shopify can still fulfil; a
+ * their gateway, parts that add up, `@idempotent(key)`), the cancel (the 2026-07 top-level form, WITH
+ * the refund, the restock and the note to the buyer) and the tracking fulfilment (only fulfilment orders Shopify can still fulfil; a
  * retry that finds its tracking number reports it instead of fulfilling twice). The shop is a fake that
  * records every operation and the account it was opened for.
  */
@@ -118,11 +118,11 @@ describe('P1.4b — refund', () => {
 })
 
 describe('P1.4b — cancel', () => {
-  it('the 2026-07 form: top-level arguments, no refund, no restock, note capped', async () => {
+  it('the 2026-07 form: top-level arguments, the whole refund, Shopify\'s own restock, the buyer is told, note capped', async () => {
     expect(await cancelShopifyOrder({ accountId: 'shop-B', channelOrderId: '1001', reason: 'CUSTOMER', staffNote: 'x'.repeat(300) })).toEqual({ jobId: 'gid://shopify/Job/1' })
     const [write] = mutations()
     expect(write.query).toMatch(/orderCancel\(orderId: \$orderId/)
-    expect(write.variables).toMatchObject({ orderId: 'gid://shopify/Order/1001', reason: 'CUSTOMER', restock: false, notifyCustomer: true, refundMethod: { originalPaymentMethodsRefund: false } })
+    expect(write.variables).toMatchObject({ orderId: 'gid://shopify/Order/1001', reason: 'CUSTOMER', restock: true, notifyCustomer: true, refundMethod: { originalPaymentMethodsRefund: true } })
     expect(write.variables.staffNote).toHaveLength(255)
     expect(h.accounts).toEqual(['shop-B'])
   })

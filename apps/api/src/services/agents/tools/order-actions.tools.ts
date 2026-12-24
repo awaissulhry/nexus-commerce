@@ -68,7 +68,7 @@ async function previewCancel(a: CancelArgs): Promise<ToolResult> {
         labelsVoided: order.shipments.filter((s) => s.sendcloudParcelId).length,
       },
       channelCancel: channelCancelMode(order.channel),
-      note: 'Cancels the order in Nexus (its stock comes back, its shipments are cancelled and their labels voided) and on the channel when that is live; a channel cancel refunds the buyer. It cannot be undone.',
+      note: 'With a live channel cancel the channel is asked first, and Nexus cancels only what the channel has cancelled: then the stock comes back, the shipments are cancelled and their labels voided. In a dry run Nexus cancels the order only here, and a person cancels it on the channel. It cannot be undone.',
     },
   }
 }
@@ -86,9 +86,10 @@ const cancelOrderTool: AgentTool = {
   reversibility: 'none',
   maxClaudeTrust: 'ask',
   description:
-    'Cancel an order of this business that has not shipped: in Nexus (stock back, shipments cancelled, labels voided) '
-    + 'and on its channel (Amazon, eBay, Shopify; live or a dry run, as the preview says — a live cancel refunds the '
-    + 'buyer). Refused for a shipped, returned or refunded order and for an order Amazon ships. Always waits for a person '
+    'Cancel an order of this business that has not shipped, on its channel (Amazon, eBay, Shopify; live or a dry run, as '
+    + 'the preview says, with what happens to the money) and in Nexus (stock back, shipments cancelled, labels voided). A '
+    + 'live cancel asks the channel first; status ASKED means the channel has it but is not done: the order stands until '
+    + 'Nexus has read the answer, so never say it is cancelled. Refused for a shipped, returned or refunded order and for an order Amazon ships. Always waits for a person '
     + 'to approve it in Nexus; it cannot be undone. If the order changes before the approval runs, nothing is cancelled.',
   handler: (args) => previewCancel(args as CancelArgs),
   async execute(args, ctx) {
@@ -101,6 +102,8 @@ const cancelOrderTool: AgentTool = {
     const answer = await cancelOrder(a.orderId, a.reason, toolLog)
     if (!answer.ok) return { ok: false, error: answer.body?.error ?? `not cancelled (${answer.status})` }
     const ack = answer.body.channelAck as { ok?: boolean; dryRun?: boolean; error?: string; ackRef?: string | null } | null
+    // The channel has the cancel and is not done yet: nothing changed in Nexus.
+    if (answer.status === 202) return { ok: true, data: { orderId: a.orderId, status: 'ASKED', channel: answer.body.channel, words: answer.body.words } }
     return {
       ok: true,
       data: {

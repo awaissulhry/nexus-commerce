@@ -20,11 +20,16 @@ vi.mock('../../../lib/queue.js', () => ({
   searchIndexQueue: null, readCacheQueue: null, readinessQueue: null,
   addJobSafely: vi.fn(async () => ({ enqueued: false })),
 }))
-const channel = vi.hoisted(() => ({ calls: [] as unknown[][] }))
-vi.mock('../../order-cancellation/channel-cancel.js', () => ({
-  cancelOnAmazon: vi.fn(async (...args: unknown[]) => { channel.calls.push(['AMAZON', ...args]); return { ok: true, channel: 'AMAZON', channelOrderId: String(args[0]), ackRef: null, dryRun: true } }),
-  cancelOnEbay: vi.fn(async (...args: unknown[]) => { channel.calls.push(['EBAY', ...args]); return { ok: true, channel: 'EBAY', channelOrderId: String(args[0]), ackRef: null, dryRun: true } }),
-  cancelOnShopify: vi.fn(async (...args: unknown[]) => { channel.calls.push(['SHOPIFY', ...args]); return { ok: true, channel: 'SHOPIFY', channelOrderId: String(args[0]), ackRef: null, dryRun: true } }),
+const channel = vi.hoisted(() => ({ calls: [] as unknown[][], state: null as null | string }))
+vi.mock('../../order-cancellation/channel-cancel.js', async (original) => ({
+  ...(await original<object>()),
+  cancelAtChannel: vi.fn(async (order: { channel: string; channelOrderId: string }, reason: string) => {
+    const { cancelIsOn } = await original<typeof import('../../order-cancellation/channel-cancel.js')>()
+    const live = cancelIsOn(order.channel)
+    if (live) channel.calls.push([order.channel, order.channelOrderId, reason])
+    const state = channel.state ?? 'CANCELLED'
+    return { ok: !live || state === 'CANCELLED', channel: order.channel, channelOrderId: order.channelOrderId, ackRef: null, dryRun: !live, ...(live ? { state, error: 'words of the channel' } : {}) }
+  }),
 }))
 
 import { callTool, executeTool, type UserPrincipal } from '../call-tool.js'
@@ -62,11 +67,11 @@ describe('cancel-order (07 O10)', () => {
     const dry = await dryRun('cancel-order', { orderId: id, reason: 'Buyer asked to cancel' })
     expect(dry.preview).toMatchObject({ inNexus: { status: 'CANCELLED', unitsBackInStock: 2 }, channelCancel: expect.stringMatching(/^dry run: Shopify is not told/) })
     vi.stubEnv('NEXUS_ENABLE_SHOPIFY_ORDER_CANCEL', 'true')
-    expect((await dryRun('cancel-order', { orderId: id, reason: 'Buyer asked to cancel' })).preview.channelCancel).toMatch(/^live: Shopify cancels it and refunds the buyer/)
+    expect((await dryRun('cancel-order', { orderId: id, reason: 'Buyer asked to cancel' })).preview.channelCancel).toMatch(/^live: Shopify is asked first\. Shopify cancels the order, pays the buyer back everything they paid/)
     vi.unstubAllEnvs()
   })
 
-  it('two approved cancels at once: one wins, the other is refused, the channel is told once', async () => {
+  it('two approved cancels at once: one wins, the other is refused, and with the switch off no channel is told', async () => {
     const id = await order()
     const args = { orderId: id, reason: 'Duplicate order' }
     const preview = (await dryRun('cancel-order', args)).preview
@@ -75,7 +80,20 @@ describe('cancel-order (07 O10)', () => {
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(results.find((r) => !r.ok)!.error).toMatch(/already cancelled|changed while it was being cancelled/)
     expect(await statusOf(id)).toBe('CANCELLED')
-    expect(channel.calls).toHaveLength(1)
+    expect(channel.calls).toEqual([])
+  })
+
+  it('the channel has the cancel but is not done: the tool never says "cancelled"', async () => {
+    vi.stubEnv('NEXUS_ENABLE_AMAZON_ORDER_CANCEL', 'true')
+    channel.state = 'ASKED'
+    const id = await order({ channel: 'AMAZON', fulfillmentMethod: 'FBM' })
+    const args = { orderId: id, reason: 'Out of stock' }
+    const preview = (await dryRun('cancel-order', args)).preview
+    expect(preview.channelCancel).toMatch(/^live: Amazon is asked first\. Its answer takes some minutes/)
+    expect(await run('cancel-order', args, preview)).toMatchObject({ ok: true, data: { status: 'ASKED', words: 'words of the channel' } })
+    channel.state = null
+    vi.unstubAllEnvs()
+    expect(await statusOf(id)).toBe('PROCESSING')
   })
 
   it('refused for an order Amazon ships, and for a shipped, returned or refunded order; nothing changes', async () => {

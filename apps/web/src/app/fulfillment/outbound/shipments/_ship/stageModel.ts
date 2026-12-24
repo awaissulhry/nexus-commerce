@@ -54,7 +54,7 @@ export function stageSteps(row: ShipRow, now: Date): MilestoneStep[] {
   let since: string | null = h === null ? null : hours(h)
   if (row.status === 'RETURNED' || row.exceptionReason === 'RETURNED_TO_SENDER') late = 'Returned to sender'
   // The buyer was asked, or somebody holds it: that is why it stands still, not its age. Nothing is late.
-  else if (row.wait && cur >= 0 && cur <= 3) since = `waits ${durationWords(Math.max(0, (new Date(row.wait.until).getTime() - now.getTime()) / HOUR))} more`
+  else if (row.wait && cur >= 0 && cur <= 3) since = row.wait.until ? `waits ${durationWords(Math.max(0, (new Date(row.wait.until).getTime() - now.getTime()) / HOUR))} more` : 'stands still'
   else if (cur === 3 && h !== null && h > NO_PICKUP_HOURS) late = lateWords(h)
   else if (cur === 4 && h !== null && h > NO_SCAN_HOURS) late = lateWords(h)
   if (allDone) {

@@ -49,14 +49,13 @@ vi.mock('../lib/queue.js', () => {
     redis: { connection: null },
   }
 })
-const channel = vi.hoisted(() => ({ amazon: [] as unknown[][] }))
-vi.mock('../services/order-cancellation/channel-cancel.js', () => ({
-  cancelOnAmazon: vi.fn(async (...args: unknown[]) => {
-    channel.amazon.push(args)
-    return { ok: true, channel: 'AMAZON', channelOrderId: String(args[0]), ackRef: null, dryRun: true }
+const channel = vi.hoisted(() => ({ asked: [] as unknown[][] }))
+vi.mock('../services/order-cancellation/channel-cancel.js', async (original) => ({
+  ...(await original<object>()),
+  cancelAtChannel: vi.fn(async (order: { channel: string; channelOrderId: string; marketplace: string | null }, reason: string) => {
+    channel.asked.push([order.channel, order.channelOrderId, order.marketplace, reason])
+    return { ok: true, channel: order.channel, channelOrderId: order.channelOrderId, ackRef: null, dryRun: true }
   }),
-  cancelOnEbay: vi.fn(async () => { throw new Error('not expected in this suite') }),
-  cancelOnShopify: vi.fn(async () => { throw new Error('not expected in this suite') }),
 }))
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
@@ -92,7 +91,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
 
   beforeEach(() => {
     race.afterFirstOrderRead = null
-    channel.amazon.length = 0
+    channel.asked.length = 0
   })
 
   it('control: a PROCESSING order is cancelled', async () => {
@@ -134,11 +133,12 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect((await statusOf(id))?.status).toBe('CANCELLED')
   })
 
-  it('an Amazon NL order is cancelled with the NL marketplace id, not the Italian one', async () => {
+  // The id that goes out for it: order-cancellation/amazon-cancel.vitest.test.ts.
+  it('an Amazon NL order is asked for its own market, not the Italian one', async () => {
     const id = await order({ channel: 'AMAZON', marketplace: 'NL', channelOrderId: 'TEST-AMZ-NL-1', fulfillmentMethod: 'FBM' })
     const response = await cancel(id)
     expect(response.statusCode, response.body).toBe(200)
-    expect(channel.amazon).toEqual([['TEST-AMZ-NL-1', 'Cancelled by operator', ['A1805IZSGTT6HS']]])
+    expect(channel.asked).toEqual([['AMAZON', 'TEST-AMZ-NL-1', 'NL', 'Cancelled by operator']])
   })
 
   it.each([['XX'], [null]])('an Amazon order whose market (%s) has no known id is refused before anything changes', async (marketplace) => {
@@ -147,7 +147,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(response.statusCode, response.body).toBe(400)
     expect(response.json().code).toBe('UNKNOWN_AMAZON_MARKETPLACE')
     expect(await statusOf(id)).toEqual({ status: 'PROCESSING', cancelledAt: null })
-    expect(channel.amazon).toEqual([])
+    expect(channel.asked).toEqual([])
   })
 
   // 07 O10 (RED before): an order Amazon ships (FBA, or an MCF request alive) and a RETURNED or REFUNDED order were
@@ -163,7 +163,7 @@ describe('07 O1 — operator cancel: compare-and-swap, PARTIALLY_SHIPPED, Amazon
     expect(response.statusCode, response.body).toBe(400)
     expect(response.json().code).toBe(code)
     expect(await statusOf(id)).toEqual(before)
-    expect(channel.amazon).toEqual([])
+    expect(channel.asked).toEqual([])
   })
 
   it('refuses an eBay order sent to Amazon Multi-Channel Fulfilment (a live MCF request) and changes nothing', async () => {

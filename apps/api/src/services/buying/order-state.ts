@@ -86,7 +86,7 @@ export function orderState(o: StateInput, now = new Date()) {
   const waitedDays = sentAt ? daysBetween(sentAt, now) : null
   const mailWord: MailWord = !o.supplierId ? 'no_supplier'
     : group === 'to-send' ? (state === 'waits_for_yes' ? 'over_limit' : o.mail?.mailState === 'WAITING' ? 'going' : o.mail?.mailState === 'FAILED' ? 'failed' : !o.hasAddress ? 'no_address' : o.mail?.mailState === 'OFF' ? 'off' : !o.expectedDeliveryDate ? 'no_date' : 'ready')
-      : o.supplierOpenedAt ? 'opened' : o.mail?.mailState === 'SENT' ? ((waitedDays ?? 0) >= 1 && !o.supplierConfirmedAt ? 'not_opened' : 'sent') : 'by_hand'
+      : group === 'cancelled' && !o.mail && !o.submittedAt && !o.supplierDeclinedAt ? 'ready' : o.supplierOpenedAt ? 'opened' : o.mail?.mailState === 'SENT' ? ((waitedDays ?? 0) >= 1 && !o.supplierConfirmedAt ? 'not_opened' : 'sent') : 'by_hand'
   const mail = { word: mailWord, at: mailWord === 'opened' ? o.supplierOpenedAt : o.mail?.createdAt ?? null, to: o.mail?.emailTo ?? null, reason: o.mail?.mailError ?? null, days: mailWord === 'not_opened' ? waitedDays : null }
 
   // ── what the supplier said

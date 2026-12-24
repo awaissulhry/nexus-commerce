@@ -5,7 +5,7 @@ import { contentAiState, englishLines, proposeAltTexts } from '../services/conte
 import { aplusModuleTable, APLUS_MAX_MODULES } from '../services/aplus/aplus-modules.js'
 import { KIND_NAMES } from '../services/aplus/aplus-words.js'
 import { askAplusRead, aplusMarkets } from '../services/aplus/aplus-read.service.js'
-import { docView, listAplus, productChoices, sendPreview, shownOnOf } from '../services/aplus/aplus-list.service.js'
+import { docView, listAplus, pictureMap, productChoices, sendPreview, shownOnOf } from '../services/aplus/aplus-list.service.js'
 import { keepCopy, makeDoc, patterns, proposeTranslation, textsOf } from '../services/aplus/aplus-copy.service.js'
 import { startAplusSend, stopAplusSend } from '../services/aplus/aplus-send.service.js'
 import { draftOf, dropDraft, findDoc, keepPattern, listVersions, readVersion, removeDraft, removePattern, restoreVersion, saveDraft, saveEnglish, saveVersion, undoRemove, type DocKind } from '../services/aplus/aplus-store.service.js'
@@ -61,7 +61,7 @@ function area(app: FastifyInstance, base: string, kind: DocKind) {
 
   route('GET', '/docs/:id/versions', 'The versions could not be loaded. Try again.', async r => { await own(r); return { versions: await listVersions(r.params.id) } })
   route('POST', '/docs/:id/versions', 'The version could not be kept. Try again.', async r => { await own(r); return { number: await saveVersion(r.params.id, 'manual_save', actor(r)) } })
-  route('GET', '/docs/:id/versions/:other', 'The version could not be loaded. Try again.', async r => { await own(r); return readVersion(r.params.id, r.params.other) })
+  route('GET', '/docs/:id/versions/:other', 'The version could not be loaded. Try again.', async r => { const row = await own(r), version = await readVersion(r.params.id, r.params.other); return { ...version, pictures: await pictureMap(row, version.modules) } })
   route('POST', '/docs/:id/versions/:other/restore', 'The version could not be put back. Try again.', async r => { await own(r); await restoreVersion(r.params.id, r.params.other, actor(r)); return docView(r.params.id) })
   route('POST', '/docs/:id/pattern', 'The pattern could not be kept. Try again.', async r => { await own(r); return keepPattern(r.params.id, z.object({ name: z.string().trim().min(1).max(100) }).strict().parse(r.body).name, actor(r)) })
 

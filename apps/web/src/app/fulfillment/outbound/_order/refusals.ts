@@ -38,13 +38,14 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     // The buyer was asked, or somebody holds it: the server's sentence says why and until when.
     case 'ORDER_WAITS':
       return { tone: 'warning', title: 'The parcel waits', desc: body?.error || 'Release it first, or let the wait end by itself.', reload: true }
-    // A cancel asks eBay first; the server's sentence says what eBay did.
-    case 'EBAY_REFUSED':
-      return { tone: 'warning', title: 'The order is not cancelled', desc: body?.error || 'eBay did not take the cancel. Nothing was cancelled.' }
-    case 'EBAY_ASKED':
-      return { tone: 'info', title: 'eBay is still working on the cancel', desc: body?.error || 'Do not ship it. Look again later.' }
-    case 'EBAY_NOT_SURE':
-      return { tone: 'danger', title: 'Not sure whether eBay cancelled it', desc: body?.error || 'Look at the order on eBay before you do anything else.' }
+    // A cancel asks the channel first; the server's sentence says what the channel did.
+    case 'EBAY_REFUSED': case 'AMAZON_REFUSED': case 'SHOPIFY_REFUSED':
+      return { tone: 'warning', title: 'The order is not cancelled', desc: body?.error || `${channel} did not take the cancel. Nothing was cancelled.` }
+    case 'EBAY_NOT_SURE': case 'AMAZON_NOT_SURE': case 'SHOPIFY_NOT_SURE':
+      return { tone: 'danger', title: `Not sure whether ${channel} cancelled it`, desc: body?.error || `Look at the order on ${channel} before you do anything else.`, reload: true }
+    // A cancel is open at the channel: the parcel stands still until it is answered.
+    case 'CANCEL_OPEN':
+      return { tone: 'warning', title: 'Do not ship this parcel', desc: body?.error || 'A cancel of this order is asked at the channel.', reload: true }
     case 'LABEL_STATE_UNKNOWN':
       return { tone: 'danger', title: `${carrier} did not answer`, desc: 'The label may have been bought: check with the carrier before buying again.' }
     case 'VOID_IN_SELLER_CENTRAL':

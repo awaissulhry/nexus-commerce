@@ -21,9 +21,10 @@ export interface CancelAnswer { state: CancelState; ref: string | null; words: s
 /** A press never needs this long: its calls end after a minute each. */
 export const ASKING_DEAD_MS = 5 * 60_000
 const MINUTE = 60_000
-/** Minutes until the next look, one after the other; the last one repeats until the try is a week old. */
+/** Minutes until the next look, one after the other; the last one repeats until the try is two weeks old. */
 const LOOKS: Record<'ASKED' | 'NOT_SURE', readonly number[]> = { ASKED: [1, 1, 1, 2, 2, 3, 5, 5, 10, 10, 15, 30, 60], NOT_SURE: [5, 10, 15, 30, 60, 180] }
-const LOOK_FOR_MS = 7 * 24 * 60 * MINUTE
+/** Longer than any channel may take (cancel-look.service.ts); after that only a person can say. */
+const LOOK_FOR_MS = 14 * 24 * 60 * MINUTE
 export function nextLook(state: 'ASKED' | 'NOT_SURE', looks: number, askedAt: Date, now: Date): Date | null {
   if (now.getTime() - askedAt.getTime() > LOOK_FOR_MS) return null
   const plan = LOOKS[state]
@@ -60,7 +61,11 @@ export async function claimTry(input: { orderId: string; channel: CancelChannel;
   })
 }
 
-/** Writes down what the channel (or a person: `by`) said. False = the try was over already, and nothing is written. */
+/**
+ * Writes down what the channel (or a person: `by`) said. False = the try was over already, and nothing is written.
+ * REFUSED ends the try: the parcel may go. CANCELLED does not yet: the parcel stands still until Nexus has cancelled the order
+ * too (`closeTry`), and a process that dies in between is finished by the look job.
+ */
 export async function noteTry(id: string, answer: CancelAnswer, more: { by?: string | null; looked?: boolean; now?: Date } = {}): Promise<boolean> {
   const now = more.now ?? new Date()
   return prisma.$transaction(async (tx) => {
@@ -69,25 +74,32 @@ export async function noteTry(id: string, answer: CancelAnswer, more: { by?: str
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${seen.orderId} FOR NO KEY UPDATE`
     // Read under the lock: two looks at the same moment count one after the other.
     const row = await tx.channelCancel.findUniqueOrThrow({ where: { id }, select: { looks: true, askedAt: true, state: true } })
-    const over = answer.state === 'CANCELLED' || answer.state === 'REFUSED'
+    const { state } = answer
     // A new state starts its own row of looks.
-    const looks = more.looked ? row.looks + 1 : row.state === answer.state ? row.looks : 0
+    const looks = more.looked ? row.looks + 1 : row.state === state ? row.looks : 0
+    const again = state === 'REFUSED' ? null : state === 'CANCELLED' ? new Date(now.getTime() + MINUTE) : nextLook(state, looks, row.askedAt, now)
     const { count } = await tx.channelCancel.updateMany({
-      where: { id, openOrderId: { not: null } },
+      // What the channel has done is never undone by a slower look.
+      where: { id, openOrderId: { not: null }, ...(state === 'CANCELLED' ? {} : { state: { not: 'CANCELLED' } }) },
       data: {
-        state: answer.state, ...(answer.ref ? { channelRef: answer.ref } : {}), channelWords: answer.words?.slice(0, 500) ?? null, looks, ...(more.looked ? { lookedAt: now } : {}),
-        lookAgainAt: over ? null : nextLook(answer.state as 'ASKED' | 'NOT_SURE', looks, row.askedAt, now), ...(over ? { openOrderId: null, settledAt: now, settledBy: more.by ?? null } : {}),
+        state, ...(answer.ref ? { channelRef: answer.ref } : {}), channelWords: answer.words?.slice(0, 500) ?? null, looks, lookAgainAt: again, ...(more.looked ? { lookedAt: now } : {}),
+        ...(state === 'REFUSED' || state === 'CANCELLED' ? { settledAt: now, settledBy: more.by ?? null } : {}), ...(state === 'REFUSED' ? { openOrderId: null } : {}),
       },
     })
-    if (count === 1) await tx.order.update({ where: { id: seen.orderId }, data: { cancelOpen: over ? null : answer.state } })
+    if (count === 1) await tx.order.update({ where: { id: seen.orderId }, data: { cancelOpen: state === 'REFUSED' ? null : state === 'NOT_SURE' ? 'NOT_SURE' : 'ASKED' } })
     return count === 1
   })
 }
 
-/** The order is cancelled in Nexus, by whatever way it came: a try that is still open is answered by that. */
-export async function closeTryOfCancelled(orderId: string): Promise<void> {
-  const open = await openTry(orderId)
-  if (open) await noteTry(open.id, { state: 'CANCELLED', ref: null, words: null })
+/** The order is cancelled in Nexus, by whatever way it came: an open try is answered by that, and nothing stands still for it any more. */
+export async function closeTry(orderId: string, now = new Date()): Promise<void> {
+  if (!(await openTry(orderId))) return
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR NO KEY UPDATE`
+    await tx.channelCancel.updateMany({ where: { openOrderId: orderId, state: { not: 'CANCELLED' } }, data: { state: 'CANCELLED', channelWords: null, settledAt: now } })
+    await tx.channelCancel.updateMany({ where: { openOrderId: orderId }, data: { openOrderId: null, lookAgainAt: null } })
+    await tx.order.update({ where: { id: orderId }, data: { cancelOpen: null } })
+  })
 }
 
 /** Every try of an order, the newest first, for its history and its window. */

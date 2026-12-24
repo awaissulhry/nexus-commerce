@@ -40,7 +40,9 @@ export async function makeDoc(input: MakeInput, actorId: string | null): Promise
     const ready = READY[input.kind].find(p => p.id === input.pattern)
     modules = ready ? ready.types.map(type => ({ type, payload: emptyPayload(type) })) : (await listPatterns(input.kind)).find(p => p.id === input.pattern)?.modules ?? refuse('This pattern is not here any more. Reload the page.', 404)
   }
-  return createDraft({ kind: input.kind, name: input.name?.trim() || family?.name || (input.kind === 'BRAND_STORY' ? `${input.brand ?? 'Brand'} story` : 'New A+ content'), brand: input.brand ?? family?.brand ?? null, market: input.market, modules, asins: input.asins ?? family?.asins[input.market] ?? [] }, actorId)
+  // A Brand Story stands on every product of its brand: that is where it starts (a person can take products off).
+  const every = input.kind === 'BRAND_STORY' && !input.asins && !family && input.brand ? (await amazonFamilies([input.market])).filter(f => f.brand === input.brand).flatMap(f => f.asins[input.market] ?? []) : null
+  return createDraft({ kind: input.kind, name: input.name?.trim() || family?.name || (input.kind === 'BRAND_STORY' ? `${input.brand ?? 'Brand'} story` : 'New A+ content'), brand: input.brand ?? family?.brand ?? null, market: input.market, modules, asins: input.asins ?? family?.asins[input.market] ?? every ?? [] }, actorId)
 }
 
 // ── To another country ──────────────────────────────────────────────────────────────────────────────

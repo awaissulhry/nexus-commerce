@@ -20,7 +20,7 @@ import { csvDocument } from '../lib/csv.js'
 import { csvParam, listOrders, orderDetail, orderFinancials, orderTimeline, safeNum } from '../services/orders/order-read.service.js'
 import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
 import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
-import { cancelInfo, cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
+import { answerNotSure, cancelInfo, cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders/order-retention.js'
 
@@ -487,19 +487,15 @@ export async function ordersRoutes(app: FastifyInstance) {
   })
 
   // ── O.48: Manual order cancellation ────────────────────────────────
-  // POST /api/orders/:id/cancel — operator-initiated cancellation.
-  // Sets Order.status=CANCELLED + cancelledAt + runs the existing
-  // O.45/O.46 cascade (void parcels + restore stock). Channel-side
-  // pushback (telling Amazon/eBay we cancelled) is a separate
-  // commit; today this only updates Nexus state, and the response
-  // surfaces { channelPushbackPending: true } so the UI can warn
-  // operator to also cancel on the channel.
+  // POST /api/orders/:id/cancel { reason } — with the channel's switch on the channel is asked first: 200 cancelled there and
+  // here · 202 { asked } it has the cancel, Nexus finishes when it answers · 409 refused, or nobody knows (nothing changed).
+  // With the switch off: 200, cancelled only here, `channelPushbackPending: true` (a person cancels it on the channel).
   app.post<{ Params: { id: string }; Body: { reason?: string } }>(
     '/api/orders/:id/cancel',
     async (request, reply) => {
       try {
         // 07 O10 — the cancel lives in services/order-cancellation/cancel-order.service.ts (the page and Claude cancel one way).
-        const answer = await cancelOrder(request.params.id, request.body?.reason, request.log)
+        const answer = await cancelOrder(request.params.id, request.body?.reason, request.log, request.authUser?.id ?? null)
         return reply.status(answer.status).send(answer.body)
       } catch (error: any) {
         logger.error('orders/:id/cancel failed', { error: error?.message })
@@ -508,7 +504,14 @@ export async function ordersRoutes(app: FastifyInstance) {
     },
   )
 
-  // GET /api/orders/:id/cancel — what the cancel would do on the channel now (its switch), for the window before the press.
+  // POST /api/orders/:id/cancel/answer { cancelled } — "not sure if the channel took the cancel": what a person saw there.
+  app.post<{ Params: { id: string }; Body: { cancelled?: unknown } }>('/api/orders/:id/cancel/answer', async (request, reply) => {
+    const answer = await answerNotSure(request.params.id, request.body?.cancelled, request.authUser?.id ?? null)
+    return reply.status(answer.status).send(answer.body)
+  })
+
+  // GET /api/orders/:id/cancel — what the cancel would do on the channel now (its switch), for the window before the press, and
+  // every try so far with what the channel said.
   app.get<{ Params: { id: string } }>('/api/orders/:id/cancel', async (request, reply) => {
     const info = await cancelInfo(request.params.id)
     return info ?? reply.status(404).send({ error: 'Order not found' })

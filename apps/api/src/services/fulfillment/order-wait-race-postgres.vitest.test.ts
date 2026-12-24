@@ -4,6 +4,8 @@
  * Asking "does it wait?" and then claiming the label are two steps: a wait that commits between them would be passed by, and
  * a label bought for a parcel the buyer may still change. Both sides lock the order's row, so one of them always loses:
  * either the label is claimed and the wait answers LABEL_BUYING, or the wait stands and the claim answers ORDER_WAITS.
+ * The same for a cancel that is asked at the channel (order-cancellation/cancel-tries.ts): never a label for an order the
+ * channel may be cancelling.
  *
  * Needs NEXUS_TEST_CONCURRENT_PG_URL (a throwaway PostgreSQL); SKIPS without it.
  */
@@ -11,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { CONCURRENT_PG_ENV, concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
 import { withWorkspace } from '../../lib/workspace-context.js'
+import { claimTry } from '../order-cancellation/cancel-tries.js'
 import { claimLabelAttempt } from './label-attempt.js'
 import { setOrderWait } from './order-wait.js'
 
@@ -74,5 +77,31 @@ describe.skipIf(!concurrentDatabaseUrl())(`a wait against a label (needs ${CONCU
       seen[now.waits ? 'waits' : 'buying']++
     }
     expect(seen.waits + seen.buying).toBe(40)
+  }, 60_000)
+
+  it('🔴 a cancel and a label at the same moment, forty times: always exactly one of the two', async () => {
+    const seen = { cancel: 0, buying: 0 }
+    const askCancel = (orderId: string) => inside(() => claimTry({ orderId, channel: 'AMAZON', reason: 'Out of stock', channelReason: 'NoInventory', actor: null }))
+    for (let round = 0; round < 40; round++) {
+      const o = await order()
+      const first = round % 2 ? { claimed: claim(o.shipmentId), asked: askCancel(o.id) } : { asked: askCancel(o.id), claimed: claim(o.shipmentId) }
+      const [asked, claimed] = await Promise.all([first.asked, first.claimed])
+      const stops = (await inside(() => database.client.order.findUniqueOrThrow({ where: { id: o.id }, select: { cancelOpen: true } }))).cancelOpen
+      expect(asked.kind === 'MINE').toBe(!claimed.ok)
+      expect(stops).toBe(claimed.ok ? null : 'ASKED')
+      if (asked.kind === 'NO') expect(asked.words).toMatch(/A label is being bought/)
+      if (claimed.ok === false) expect(claimed.refusal).toMatchObject({ code: 'CANCEL_OPEN' })
+      seen[claimed.ok ? 'buying' : 'cancel']++
+    }
+    expect(seen.cancel + seen.buying).toBe(40)
+  }, 60_000)
+
+  it('two presses at the same moment, twenty times: one try is open, and the database allows no second one', async () => {
+    for (let round = 0; round < 20; round++) {
+      const { id } = await order()
+      const claims = await Promise.all(['AMAZON', 'AMAZON', 'AMAZON'].map((channel) => inside(() => claimTry({ orderId: id, channel: channel as 'AMAZON', reason: 'x', channelReason: null, actor: null }))))
+      expect(claims.map((c) => c.kind).sort()).toEqual(['MINE', 'OPEN', 'OPEN'])
+      await expect(inside(() => database.client.channelCancel.create({ data: { orderId: id, openOrderId: id, channel: 'AMAZON', reason: 'x' } }))).rejects.toMatchObject({ code: 'P2002' })
+    }
   }, 60_000)
 })

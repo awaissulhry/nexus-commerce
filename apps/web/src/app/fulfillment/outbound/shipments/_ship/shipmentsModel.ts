@@ -18,6 +18,7 @@ import { channelWords, type FulfilmentInput } from '../../_lib/outboundWords'
 
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
 import { moneyWords } from '../../../_lib/money'
+import { standsHeld, type StandsStill } from '../../../_lib/standsStill'
 import { dayWords, whenInSentence, whenWords } from '../../../_lib/whenWords'
 import { statusTone } from '../../../_ui/statusTone'
 import { answerWords } from '../../../_lib/readErrorWords'
@@ -221,7 +222,8 @@ export interface ShipRow {
   trackingPushError?: string | null
   splitFromShipmentId?: string | null
   /** The parcel waits (the buyer was asked, or somebody holds the order): no label, no Mark shipped until then. */
-  wait?: { until: string; reason: string }
+  /** It waits until a time, or a cancel of its order is open at the channel (`until` null). */
+  wait?: StandsStill
   warehouse?: { code: string; name: string } | null
   items: Array<{ sku: string; quantity: number; title?: string | null; variant?: string | null; thumbnailUrl?: string | null }>
   order?: {
@@ -476,7 +478,7 @@ export function shipRowView(row: ShipRow, tab: ShipTab, now: Date, rate?: RateRe
     lines: rowLines(row),
     stTone: exc ? exc.tone : row.wait ? 'warning' : stTone,
     stText: exc ? exc.text : row.wait ? 'Waits' : stWord,
-    stSub: exc ? exc.sub : row.wait ? `until ${whenInSentence(row.wait.until, { now })}` : tab === 'trash' ? `Was ${stWord.toLowerCase()}` : row.warehouse?.code ?? 'No warehouse',
+    stSub: exc ? exc.sub : row.wait ? (row.wait.until ? `until ${whenInSentence(row.wait.until, { now })}` : 'a cancel is asked') : tab === 'trash' ? `Was ${stWord.toLowerCase()}` : row.warehouse?.code ?? 'No warehouse',
     carrier: carrierWord(carrierCode),
     service: serviceText,
     tracking,
@@ -586,7 +588,7 @@ export function stepHeldReason(ticked: readonly ShipRow[], blocked: Blocked): st
 
 /** The grey reason on Buy, Mark shipped and Reprint while the parcel waits; null = it does not. */
 export const waitHeld = (row: Pick<ShipRow, 'wait'>): string | null =>
-  (row.wait ? `The parcel waits until ${whenInSentence(row.wait.until)}: ${row.wait.reason}. Open the order to release it` : null)
+  (row.wait ? standsHeld(row.wait) : null)
 
 export interface BuyItem {
   id: string

@@ -37,6 +37,8 @@ export async function cancelForBuyer(orderId: string): Promise<string | null> {
   const log = { warn: (...rest: unknown[]) => logger.warn('messages: a cancel', { orderId, words: rest.filter((x) => typeof x === 'string').join(' ') }), error: () => logger.error('messages: a cancel broke', { orderId }) }
   const answer = await cancelOrder(orderId, BUYER_ASKED, log)
   if (!answer.ok) return String((answer.body as { error?: unknown } | null)?.error ?? 'The order could not be cancelled.')
+  // eBay has it but is not done: the buyer must not read "we have cancelled it" yet.
+  if (answer.status === 202) return String((answer.body as { words?: unknown }).words ?? 'eBay works on the cancel. Send the message when it is done.')
   // The switch may have been shut in between: then only Nexus cancelled it.
   const told = (answer.body as { channelAck?: { ok: boolean; dryRun: boolean } | null }).channelAck
   return told?.ok && !told.dryRun ? null : 'Nexus cancelled the order, but eBay was not told: its switch is off. Cancel it on eBay now, then press “Send again”.'

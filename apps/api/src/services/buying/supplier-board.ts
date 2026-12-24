@@ -114,7 +114,9 @@ export async function readSupplierProducts(supplierId: string) {
     const cost = same(mine.map((o) => o.costCents))
     const costIn = same(mine.map((o) => (o.currencyCode ?? currency).toUpperCase()))
     const real = mean(mine.flatMap((o) => (o.lastLandedCostCents ? [o.lastLandedCostCents] : []))) ?? mean(mine.flatMap((o) => { const c = costOf.get(o.productId); return c == null ? [] : [c] }))
-    const euro = cost == null || costIn !== currency ? null : inEuro(cost, currency, rates)
+    // Sizes with their own prices: the middle of them.
+    const each = mean(mine.flatMap((o) => (o.costCents == null ? [] : [o.costCents])))
+    const euro = each == null || costIn !== currency || mine.some((o) => o.costCents == null) ? null : inEuro(each, currency, rates)
     const sale = mine.map((o) => sales.get(o.productId)).find((s) => s?.priceCents != null)
     return {
       key: f.key, name: f.name, colour: f.colour, sku: f.sku, photoUrl: f.photoUrl, productIds: [...own],

@@ -29,7 +29,8 @@ vi.mock('../ebay-auth.service.js', () => ({ ebayAuthService: { getValidToken: as
 vi.mock('../ebay-orders.service.js', () => ({ fetchEbayOrderById: async () => ({ orderId: '27', cancelStatus: { cancelState: 'NONE_REQUESTED' } }) }))
 
 import { GatewayNoAnswer } from '../gateway/gateway.js'
-import { __test, cancelEbayOrder } from './ebay-cancel.js'
+import { askChannel } from './cancel-ask.js'
+import { __test, ebayDoor } from './ebay-cancel.js'
 
 const WS = 'nexus_legacy_workspace'
 const serverUrl = concurrentDatabaseUrl()
@@ -37,8 +38,9 @@ const flagBefore = process.env.NEXUS_WORKSPACES_ENABLED
 
 describe.skipIf(!serverUrl)(`One cancel on eBay (needs ${CONCURRENT_PG_ENV})`, () => {
   const order = async (id: string) => { await database.pool.query(`INSERT INTO "Order" (id, "workspaceId", channel, "channelOrderId", "totalPrice", "customerName", "customerEmail", "shippingAddress", "updatedAt") VALUES ($1,$2,'EBAY',$1,10,'Testa','testa@example.test','{}',now())`, [id, WS]); return id }
-  const press = (orderId: string) => withWorkspace({ workspaceId: WS, actorUserId: null, membershipId: null, roleKeys: [] }, () => cancelEbayOrder({ orderId, ebayOrderId: orderId, reason: 'BUYER_ASKED_CANCEL', connectionId: 'c' }))
-  beforeAll(async () => { process.env.NEXUS_WORKSPACES_ENABLED = '1'; __test.waits = []; database = await concurrentDatabase({ maxConnections: 12 }) }, 180_000)
+  const press = (orderId: string) => withWorkspace({ workspaceId: WS, actorUserId: null, membershipId: null, roleKeys: [] }, () => askChannel(ebayDoor({ orderId, ebayOrderId: orderId, reason: 'BUYER_ASKED_CANCEL', connectionId: 'c' }), { orderId, reason: 'The buyer asked to cancel', actor: null }))
+  const open = async (id: string) => (await database.pool.query(`SELECT (SELECT count(*)::int FROM "ChannelCancel" WHERE "orderId"=$1) AS rows, (SELECT count(*)::int FROM "ChannelCancel" WHERE "openOrderId"=$1) AS open, (SELECT "cancelOpen" FROM "Order" WHERE id=$1) AS stops`, [id])).rows[0]
+  beforeAll(async () => { process.env.NEXUS_WORKSPACES_ENABLED = '1'; __test.waits = [0]; database = await concurrentDatabase({ maxConnections: 12 }) }, 180_000)
   beforeEach(() => { wire.posts = 0; wire.answer = () => new Response(JSON.stringify({ cancelId: '9' })) })
   afterAll(async () => {
     if (flagBefore === undefined) delete process.env.NEXUS_WORKSPACES_ENABLED
@@ -50,9 +52,10 @@ describe.skipIf(!serverUrl)(`One cancel on eBay (needs ${CONCURRENT_PG_ENV})`, (
     const id = await order('race-1')
     const states = (await Promise.all(Array.from({ length: 6 }, () => press(id)))).map((answer) => answer.state)
     expect(wire.posts).toBe(1)
-    // A press that comes after eBay's number is there reads the same truth; one that comes before it is "not sure".
+    // A press that comes after eBay's number is there reads the same truth; one that comes before it says "being asked".
     expect(states).toContain('CANCELLED')
-    expect(states.filter((state) => state !== 'CANCELLED' && state !== 'NOT_SURE')).toEqual([])
+    expect(states.filter((state) => state !== 'CANCELLED' && state !== 'ASKED')).toEqual([])
+    expect(await open(id)).toEqual({ rows: 1, open: 1, stops: 'ASKED' }) // Nexus has not cancelled it here: that is the caller's part
   })
 
   it('no clear answer: ten more presses, together and later, call nothing', async () => {
@@ -61,6 +64,7 @@ describe.skipIf(!serverUrl)(`One cancel on eBay (needs ${CONCURRENT_PG_ENV})`, (
     expect((await press(id)).state).toBe('NOT_SURE')
     await Promise.all(Array.from({ length: 10 }, () => press(id)))
     expect(wire.posts).toBe(1)
+    expect(await open(id)).toEqual({ rows: 1, open: 1, stops: 'NOT_SURE' })
   })
 
   it('a clear "no" frees the order: the next press may ask again, and of three of them one does', async () => {
@@ -70,5 +74,6 @@ describe.skipIf(!serverUrl)(`One cancel on eBay (needs ${CONCURRENT_PG_ENV})`, (
     wire.answer = () => new Response(JSON.stringify({ cancelId: '10' }))
     await Promise.all([press(id), press(id), press(id)])
     expect(wire.posts).toBe(2)
+    expect(await open(id)).toEqual({ rows: 2, open: 1, stops: 'ASKED' })
   })
 })

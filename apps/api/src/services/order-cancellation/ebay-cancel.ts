@@ -14,7 +14,7 @@
 import { ebayAuthService } from '../ebay-auth.service.js'
 import { fetchEbayOrderById } from '../ebay-orders.service.js'
 import { gatewayFetch } from '../gateway/gateway.js'
-import { askedAnswer, refusedAnswer, type CancelDoor } from './cancel-ask.js'
+import { askedAnswer, NotAsked, refusedAnswer, type CancelDoor } from './cancel-ask.js'
 import type { CancelAnswer } from './cancel-tries.js'
 import type { ChannelReasonEbay } from './ebay-cancel-reason.js'
 
@@ -61,7 +61,7 @@ async function readOrder(connectionId: string, ebayOrderId: string): Promise<Ord
 }
 
 async function call(connectionId: string, request: { method: 'GET' | 'POST'; url: string; operation: string; body?: string; orderId: string }): Promise<Response> {
-  const token = await ebayAuthService.getValidToken(connectionId)
+  const token = await ebayAuthService.getValidToken(connectionId).catch(() => { throw new NotAsked('the sign-in of the eBay account did not work') })
   return gatewayFetch({
     channel: 'EBAY', operation: request.operation, kind: request.method === 'GET' ? 'read' : 'action', connectionId, url: request.url, method: request.method,
     headers: { Authorization: `IAF ${token}`, Accept: 'application/json', ...(request.body ? { 'Content-Type': 'application/json' } : {}) }, body: request.body ?? null, auth: 'none', marketHeaders: 'caller',
@@ -84,6 +84,7 @@ async function readCancel(connectionId: string, cancelId: string, orderId: strin
     return asked(cancelId)
   } catch { return asked(cancelId) }
 }
+
 /** eBay for one order. */
 export function ebayDoor(input: { orderId: string; ebayOrderId: string; reason: ChannelReasonEbay | null; connectionId: string }): CancelDoor {
   const { orderId, ebayOrderId, reason, connectionId } = input

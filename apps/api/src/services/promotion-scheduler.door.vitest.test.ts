@@ -535,3 +535,36 @@ describe('a promotion ends: its sale is removed through the price door', () => {
     expect(Number((await listingRow(other.id)).salePrice)).toBe(15)
   }))
 })
+
+describe('a promotion starts when it should, and leaves a sale by hand alone (2026-12-24)', () => {
+  it('🔴 made today for days that began yesterday: it starts now. Before, only an event that began in the last 12 hours ever started', () => scoped(async () => {
+    const { AMAZON: amazon } = await seed('promo-late', ['AMAZON'])
+    const start = new Date(enteringStart().getTime() - 2 * DAY)
+    await promotion('promo-late', { start, end: new Date(start.getTime() + 6 * DAY) }, { action: 'FIXED_PRICE', value: 15 })
+    await runPromotionScheduler(prisma as never)
+    expect(Number((await listingRow(amazon.id)).salePrice)).toBe(15)
+    expect(await pending(amazon.id)).toHaveLength(1)
+  }))
+
+  it('one that was made long ago and missed its start stays off: nothing goes to buyers that nobody asked for today', () => scoped(async () => {
+    const { AMAZON: amazon } = await seed('promo-missed', ['AMAZON'])
+    const start = new Date(enteringStart().getTime() - 2 * DAY)
+    const event = await promotion('promo-missed', { start, end: new Date(start.getTime() + 6 * DAY) }, { action: 'FIXED_PRICE', value: 15 })
+    await prisma.retailEventPriceAction.updateMany({ where: { eventId: event.id }, data: { createdAt: new Date(Date.now() - 2 * DAY) } })
+    await runPromotionScheduler(prisma as never)
+    expect((await listingRow(amazon.id)).salePrice).toBeNull()
+  }))
+
+  it('🔴 a sale by hand on the listing stays: the promotion leaves the listing out and says why', () => scoped(async () => {
+    const { AMAZON: amazon } = await seed('promo-hand', ['AMAZON'])
+    const start = enteringStart()
+    const until = iso(new Date(start.getTime() + 9 * DAY))
+    await writeChannelPrices({ targets: [{ listingId: amazon.id, sale: { value: 17, start: iso(start), end: until }, unguardedReason: 'listing-patch-unversioned' }], actor: 'user-1', source: 'MANUAL_OVERRIDE' })
+    const event = await promotion('promo-hand', { start, end: new Date(start.getTime() + 2 * DAY) }, { action: 'FIXED_PRICE', value: 15 })
+    await runPromotionScheduler(prisma as never)
+    expect(Number((await listingRow(amazon.id)).salePrice)).toBe(17)
+    expect(await windowOf(amazon.id)).toEqual({ start: iso(start), end: until })
+    const said = await prisma.auditLog.findMany({ where: { entityId: amazon.id, action: 'promotion-skipped' } })
+    expect(said.map((row) => (row.metadata as any))).toEqual([expect.objectContaining({ eventId: event.id, reason: expect.stringContaining(`its own sale 17.00 until ${until}`) })])
+  }))
+})

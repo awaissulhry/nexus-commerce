@@ -10,6 +10,11 @@ If a number on any surface looks wrong, this doc tells you:
 3. Which cron / push / fallback should have caught the drift.
 4. Where to look in code + how to force a reconciliation.
 
+> **Since 24 December 2026 every page reads ONE sum for sales and ONE for profit: `apps/api/src/services/numbers/`**
+> (`definition.ts` which orders count, `refunds.ts`, `numbers.ts` profit, `vat.ts` the VAT rate). Without VAT, no cancelled
+> orders, every currency in euro at the stored rate of the order's day. Where sections 2, 4 and 5 below say something else
+> about a page, the code there counts. Section 1 (how the three stores are compared) and section 3 stay as they are.
+
 ## 1. The 3-store reconciliation model
 
 Every Amazon sale flows through three stores. All three should agree

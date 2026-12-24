@@ -7,7 +7,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * marketplace × fulfillment-method) tuple by walking a layered chain of
  * inputs in precedence order:
  *
- *   1. SCHEDULED_SALE     ChannelListing.salePrice (in active window)
+ *   1. SCHEDULED_SALE     ChannelListing.salePrice (on its days, by the clock of the market)
  *   2. OFFER_OVERRIDE     Offer.price (FBA-specific or FBM-specific)
  *   3. CHANNEL_OVERRIDE   ChannelListing.priceOverride (when followMasterPrice = false)
  *   4. CHANNEL_RULE       pricingRule × priceAdjustmentPercent (PERCENT_OF_MASTER, MATCH_AMAZON, FIXED)
@@ -28,6 +28,8 @@ import type { PrismaClient } from '@prisma/client'
 import { FxRateMissingError, masterCurrency, storedFxRate } from './fx-rate.service.js'
 import { followerListingPrice, pricingRuleLabel, roundCents } from '@nexus/shared/listing-price'
 import { marketCurrency } from './pim/market-currency.js'
+import { readSaleWindows } from './pim/sale-window.js'
+import { saleWhen, todayIn } from './pricing/sale-days.js'
 import { AmbiguousConnectionError, listActiveConnections, primaryConnectionIds } from './connection-resolver.service.js'
 
 export type PriceSource =
@@ -386,23 +388,17 @@ export async function resolvePrice(
   // ── Layered source resolution ───────────────────────────────────
   let resolved: { price: number; source: PriceSource; ruleAppliedId?: string; ruleAppliedType?: string; ruleAdjustment?: number; salePriceWindow?: { startsAt: Date | null; endsAt: Date | null } } | null = null
 
-  // 1. SCHEDULED_SALE — ChannelListing.salePrice within an active window.
-  // The promotion scheduler stamps salePrice + uses lastOverrideAt as the
-  // window-start marker; the value of salePrice itself is the active price.
-  // Engine treats the salePrice as live until cleared by the scheduler.
-  if (
-    channelListing?.salePrice != null &&
-    Number(channelListing.salePrice) > 0
-  ) {
-    resolved = {
-      price: Number(channelListing.salePrice),
-      source: 'SCHEDULED_SALE',
-      salePriceWindow: {
-        startsAt: channelListing.lastOverrideAt ?? null,
-        endsAt: null,
-      },
-    }
-    reasoning.push(`Active scheduled sale: ${resolved.price.toFixed(2)} ${currency}`)
+  // 1. SCHEDULED_SALE — ChannelListing.salePrice, on its days only (`sale-days.ts`): the channel starts and ends the sale
+  // by itself. Until 2026-12-24 only "there is a sale price" was asked, so an ended sale stayed the price for ever.
+  const salePrice = channelListing?.salePrice != null ? Number(channelListing.salePrice) : 0
+  if (channelListing && salePrice > 0) {
+    const days = (await readSaleWindows(prisma as never, [channelListing.id])).get(channelListing.id) ?? { start: null, end: null }
+    const when = saleWhen(days, todayIn(input.marketplace, asOf))
+    if (when === 'RUNNING') {
+      resolved = { price: salePrice, source: 'SCHEDULED_SALE', salePriceWindow: { startsAt: new Date(`${days.start}T00:00:00Z`), endsAt: new Date(`${days.end}T00:00:00Z`) } }
+      reasoning.push(`Active scheduled sale until ${days.end}: ${salePrice.toFixed(2)} ${currency}`)
+    } else if (when === 'ENDED') warnings.push(`The sale ${salePrice.toFixed(2)} ended on ${days.end}. It is not the price any more.`)
+    else if (when === 'NO_DAYS') warnings.push(`The sale price ${salePrice.toFixed(2)} has no days, so it is on no channel. Give it a first and a last day, or take it out.`)
   }
 
   // 2. OFFER_OVERRIDE — Offer.price for the requested FBA/FBM method.

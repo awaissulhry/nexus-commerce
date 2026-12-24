@@ -62,7 +62,7 @@ export interface QueueOrder {
   shortLines: Array<{ sku: string; productId: string | null; need: number; have: number; reason: 'SHORT' | 'UNLINKED' }>
   snoozedUntil: string | null
   snoozedBy: string | null
-  /** The parcel itself waits (the buyer was asked, or somebody holds it): no shipment until then. */
+  /** The parcel itself waits (the buyer was asked, or somebody holds it), or a cancel is open at the channel (kind CANCEL, no end time). */
   wait?: { kind: string; reason: string }
   /** On hold tab only: the held shipment. */
   hold?: {

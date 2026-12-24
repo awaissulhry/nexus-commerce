@@ -557,9 +557,9 @@ function Station({ shipmentId }: { shipmentId: string }) {
   const banners = (
     <>
       {wait && (
-        <Banner tone="warning" title={`This parcel waits until ${whenInSentence(wait.until)}`}
-          action={<Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button>}>
-          {wait.reason.replace(/[.!?]+$/, '')}. Pack it if you like, but print no label yet. After that time it ships as ordered.
+        <Banner tone="warning" title={wait.until ? `This parcel waits until ${whenInSentence(wait.until)}` : 'Do not ship this parcel'}
+          action={wait.until ? <Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button> : undefined}>
+          {wait.reason.replace(/[.!?]+$/, '')}. {wait.until ? 'Pack it if you like, but print no label yet. After that time it ships as ordered.' : 'Put it aside. Open the order to see the answer.'}
         </Banner>
       )}
       {blocked && !end && (

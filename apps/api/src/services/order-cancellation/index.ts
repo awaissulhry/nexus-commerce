@@ -330,6 +330,9 @@ export async function handleOrderCancelled(
     errors: [],
   }
 
+  // A cancel that was still open at the channel is answered by this (cancel-tries.ts).
+  try { await (await import('./cancel-tries.js')).closeTry(orderId) } catch (err) { result.errors.push({ itemId: 'cancel-try', error: `Open cancel: ${err instanceof Error ? err.message : String(err)}` }) }
+
   const shipments = await prisma.shipment.findMany({
     where: { orderId },
     select: {
