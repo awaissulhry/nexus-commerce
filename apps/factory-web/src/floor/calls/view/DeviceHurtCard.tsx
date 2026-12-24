@@ -64,6 +64,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
   if (closed && calls.length === 0)
     return (
       <section ref={card} className="fw-calls" aria-label={th('hurt')}>
+        {hurt.failed ? <NotSentYet number={number} ticks="refused" /> : null}
         {/* The person may still be hurt: the number stands here as in every other state. */}
         <NumberLine number={number} />
         <ClosedHurt by={closed.by} label={th('hurt')} onPress={hurt.press} />

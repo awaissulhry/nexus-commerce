@@ -72,6 +72,12 @@ describe('a person is hurt and nobody is signed in', () => {
     expect(renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', ['floor']) }, createElement(FloorWordsProvider, { locale: 'en', children: createElement(WindowHelp, { onPress: () => undefined }) })))).toContain('data-help="true"')
   })
 
+  it('closed by somebody, pressed again, and it could not go: the card says so first, and never only that the call was closed', () => {
+    const html = draw({ failed: true, state: state({ closed: { id: 'c', by: 'LEADER' } }) })
+    expect(html).toMatch(/NOT SENT YET[^]*It did not go\. Press again\.[^]*Call 1122 too\.[^]*A team leader closed this call\.[^]*A person is hurt: call for help/)
+    expect(draw({ state: state({ closed: { id: 'c', by: 'LEADER' } }) })).not.toContain('NOT SENT YET')
+  })
+
   it('after "Yes, it was a mistake" the red button that comes back stands where acts are done: the second tap of the same hand calls nobody again', () => {
     expect(draw({ state: state({ closed: { id: 'c', by: 'HERE' } }) })).toMatch(/^<section class="fw-calls"[^>]*>[^]*data-to-help="true"[^]*<\/section>$/)
     expect(HOLDS.split(', ')).toContain('.fw-calls')
