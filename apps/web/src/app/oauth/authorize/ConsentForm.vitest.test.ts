@@ -65,7 +65,7 @@ describe('MCP.5 — consent form', () => {
   it('without two-factor authentication there is no form, only the way to turn it on', () => {
     const html = render({}, { mfaEnrolled: false })
     expect(html).toContain('Turn on two-factor authentication')
-    expect(html).toContain('href="/settings/security"')
+    expect(html).toContain('href="/settings/profile"')
     expect(html).not.toContain('one-time-code')
   })
 

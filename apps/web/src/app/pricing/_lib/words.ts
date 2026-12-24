@@ -1,5 +1,5 @@
 /** Pricing — how money, percents, days and places are written. */
-import { NOT_AN_AMOUNT, typedAmount, typedCents as readCents } from '@/lib/typed-money'
+import { amountError, typedAmount, typedCents as readCents } from '@/lib/typed-money'
 
 export { shortTitle } from '../../insights/_lib/words'
 
@@ -27,7 +27,7 @@ export const typedNumber = (text: string): number | null => typedAmount(text) ??
 /** What stands under a box when the typed text is no price; null = it is one, or the box is empty. */
 export function amountProblem(text: string, what = 'A price'): string | null {
   const n = typedAmount(text)
-  return n === null ? null : n === 0 || /^\s*[-−–]/.test(text) ? `${what} is more than 0.` : n === undefined ? NOT_AN_AMOUNT : null
+  return n === null ? null : n === 0 || /^\s*[-−–]/.test(text) ? `${what} is more than 0.` : n === undefined ? amountError(text)! : null
 }
 /** What stands in the box when it opens: the plain number, as people type it. */
 export const toType = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2))

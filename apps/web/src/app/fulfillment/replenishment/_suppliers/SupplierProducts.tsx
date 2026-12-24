@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp, Plus, Search, Trash2, Upload } from 'lucide-rea
 import { Banner, Card, EmptyState, Field, FileDropzone, FileRow, Modal, Sparkline, Thumbnail, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
-import { typedCents } from '@/lib/typed-money'
+import { amountError, typedCents } from '@/lib/typed-money'
 import { pickFile } from '../_buying/pickFile'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN_WHY, plural, shortDay, signed } from '../_buying/buyingWords'
@@ -164,7 +164,7 @@ function Terms({ p, id, narrow, held, onChanged }: { p: SupplierProducts; id: st
   return (
     <Card header="Minimum and payment">
       <div className={s.fields3}>
-        <Field label="Minimum order"><SavedInput narrow={narrow} readOnly={!!held || x.minOrderCents === undefined} suffix={x.currency} placeholder={x.minOrderCents === undefined ? 'Hidden' : 'Not known'} value={x.minOrderCents == null ? '' : String(x.minOrderCents / 100)} onSave={(text) => { const c = typedCents(text); if (c === undefined) { toast('This is not an amount. Write it like 1500 or 1500.50.', 'danger'); return } void save({ minOrderCents: c }) }} /></Field>
+        <Field label="Minimum order"><SavedInput narrow={narrow} readOnly={!!held || x.minOrderCents === undefined} suffix={x.currency} placeholder={x.minOrderCents === undefined ? 'Hidden' : 'Not known'} value={x.minOrderCents == null ? '' : String(x.minOrderCents / 100)} onSave={(text) => { const c = typedCents(text); if (c === undefined) { toast(amountError(text, 'This is not an amount. Write it like 1500 or 1500.50.')!, 'danger'); return } void save({ minOrderCents: c }) }} /></Field>
         <Field label="Days to make"><SavedInput narrow={narrow} readOnly={!!held} suffix="days" value={String(x.days)} onSave={(text) => { const n = days(text); if (n != null) void save({ productionTimeDays: n, ...(x.daysOnTheWay == null ? { leadTimeDays: n } : {}) }) }} /></Field>
         <Field label="Days on the way"><SavedInput narrow={narrow} readOnly={!!held} suffix="days" placeholder="Not known" value={x.daysOnTheWay == null ? '' : String(x.daysOnTheWay)} onSave={(text) => void save({ shippingTimeDays: days(text) })} /></Field>
         <div className={s.full}><Field label="Payment"><SavedInput narrow={narrow} readOnly={!!held || x.paymentTerms === undefined} placeholder={x.paymentTerms === undefined ? 'Hidden' : 'Not known'} value={x.paymentTerms ?? ''} onSave={(text) => void save({ paymentTerms: text.trim() || null })} /></Field></div>
@@ -186,7 +186,7 @@ function AddProduct({ id, currency, onClose, onDone }: { id: string; currency: s
   const [error, setError] = useState<string | null>(null)
   const list = [...new Set(skus.split(/[\s,;]+/).filter(Boolean))]
   const cents = typedCents(cost)
-  const held = busy ? 'Saving…' : !list.length ? 'Write a SKU first' : cents === undefined ? 'This is not an amount' : null
+  const held = busy ? 'Saving…' : !list.length ? 'Write a SKU first' : cents === undefined ? amountError(cost)! : null
   const save = async () => {
     if (held) return
     setBusy(true); setError(null)

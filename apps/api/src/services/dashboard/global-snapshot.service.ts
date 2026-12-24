@@ -24,6 +24,19 @@ export interface GlobalSnapshotQuery {
   baseCurrency?: string
 }
 
+/** One row for each market and its money: pounds stay pounds, `eurEquivCents` is what the sum holds. */
+export interface SalesRow {
+  marketplace: string
+  region: string
+  currency: string
+  valueCents: number
+  units: number
+  orderCount: number
+  pendingEstimateCents?: number
+  pendingCount?: number
+  eurEquivCents?: number
+}
+
 /**
  * GS.1 — the Global Snapshot: sales, the last 7 days and the open orders per market. Sales come from the one book
  * (services/numbers): without VAT, no cancelled orders, every currency in euro at the stored rate. An order without a price
@@ -127,18 +140,6 @@ export async function globalSnapshot(query: GlobalSnapshotQuery) {
     openTotal += count
   }
 
-  // One row for each market and its money: pounds stay pounds, `eurEquivCents` is what the sum holds.
-  interface SalesRow {
-    marketplace: string
-    region: string
-    currency: string
-    valueCents: number
-    units: number
-    orderCount: number
-    pendingEstimateCents?: number
-    pendingCount?: number
-    eurEquivCents?: number
-  }
   const rowsByMarket = new Map<string, SalesRow & { ids: Set<string> }>()
   for (const l of book.lines) {
     const key = `${l.market}|${l.currency}`

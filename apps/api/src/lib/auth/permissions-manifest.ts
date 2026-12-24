@@ -128,7 +128,7 @@ export const ENTRIES: Entry[] = [
   // ── Channels and Settings (routes/channel-desk.routes.ts, change-history.routes.ts, deleted.routes.ts) ──
   // Deleting for good is its own right (admin.purge: owners and admins), whatever the thing is: the right to edit an order or to
   // make a purchase order moves it to "Deleted" and back, never away for ever. Before the page rules of each thing.
-  P(F.adminPurge, (m, p) => m.toUpperCase() === 'POST' && (p.endsWith('/bulk-hard-delete') || p === '/api/deleted/for-good' || p === '/api/outbound-queue/purge-failed')),
+  P(F.adminPurge, (m, p) => m.toUpperCase() === 'POST' && (p.endsWith('/bulk-hard-delete') || p === '/api/deleted/for-good' || p === '/api/content/library/bin/delete-for-good' || p === '/api/outbound-queue/purge-failed')),
   // What is deleted: each kind is shown, and put back, with the rights of its own page (checked in the service).
   P(PG.dashboard, pfx('/api/deleted')),
   // Everybody with the page reads the Channels area; a press needs the right of what it does. Only the look before "Fix" is a

@@ -9,7 +9,7 @@ import type { OrderWindowData, WindowReturn } from '@nexus/shared/orders'
 import { Banner, Field, Listbox, Modal, Thumbnail } from '@/design-system/components'
 import { Button, Checkbox, Input, RadioCard, Select } from '@/design-system/primitives'
 import { useCommandKey } from '@/lib/command-key'
-import { typedCents } from '@/lib/typed-money'
+import { amountError, typedCents } from '@/lib/typed-money'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { REFUND_WORDS, refundTone } from '../../fulfillment/returns/returnsModel'
 import { send } from '../../messages/_lib/api'
@@ -84,13 +84,13 @@ export function PayBack({ order, back, onClose, onDone }: { order: OrderWindowDa
   return (
     <Modal
       open onClose={() => { if (!busy) onClose() }} size="md" sheet title={`Pay back ${order.row.buyer ?? 'the buyer'}`} subtitle={`${order.row.number} · the buyer paid ${moneyWords(order.row.total.amount, order.row.total.currency)}`}
-      footer={done ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button data-autofocus onClick={onClose}>Close</Button><Button variant="danger" heldReason={busy ? 'One moment…' : answer?.outcome === 'UNKNOWN' ? 'Look on the channel first: the money may be paid' : !cents ? 'Type the sum' : over ? 'More than the buyer paid' : null} onClick={() => void pay()}>{way === 'DONE' ? `Note ${words ?? 'it'} as paid` : `Pay back ${words ?? ''}`.trim()}</Button></>}
+      footer={done ? <Button variant="primary" onClick={onClose}>Done</Button> : <><Button data-autofocus onClick={onClose}>Close</Button><Button variant="danger" heldReason={busy ? 'One moment…' : answer?.outcome === 'UNKNOWN' ? 'Look on the channel first: the money may be paid' : !cents ? amountError(sum) ?? 'Type the sum' : over ? 'More than the buyer paid' : null} onClick={() => void pay()}>{way === 'DONE' ? `Note ${words ?? 'it'} as paid` : `Pay back ${words ?? ''}`.trim()}</Button></>}
     >
       <div className={s.form}>
         {answer && <Banner tone={refundTone(answer.outcome)} title={REFUND_WORDS[answer.outcome] ?? 'The answer is not clear.'}>{answer.words}</Banner>}
         {!done && (
           <>
-            <Field label={`Sum in ${back.currency}`} hint="The price of what comes back stands ready." error={over ? 'More than the buyer paid' : undefined}><Input value={sum} inputMode="decimal" onChange={(e) => setSum(e.target.value)} /></Field>
+            <Field label={`Sum in ${back.currency}`} hint="The price of what comes back stands ready." error={over ? 'More than the buyer paid' : amountError(sum)}><Input value={sum} inputMode="decimal" onChange={(e) => setSum(e.target.value)} /></Field>
             <div role="radiogroup" aria-label="How" className={s.choices}>
               <RadioCard name="refund-way" checked={way === 'CHANNEL'} selected={way === 'CHANNEL'} onChange={() => setWay('CHANNEL')} title={`Pay it back on ${order.row.channelName}`} description={`Nexus asks ${order.row.channelName}. It cannot be taken back.`} />
               <RadioCard name="refund-way" checked={way === 'DONE'} selected={way === 'DONE'} onChange={() => setWay('DONE')} title={`I paid it on ${order.row.channelName} already`} description="Nexus only writes it down. Nothing is sent." />

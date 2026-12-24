@@ -119,11 +119,12 @@ describe('why the buttons wait', () => {
     expect(measure('1.234,5')).toBe(1234.5)
     // One gram or 1200? Asked again, never packed as 1 g.
     expect(measure('1.200')).toBeUndefined()
-    expect(measureError('1.200')).toMatch(/like 30,5/)
+    expect(measureError('1.200')).toBe('1.200 can be 1200 or 1,2. Type 1200 or 1,2.')
+    expect(measureError('0')).toMatch(/above 0/)
     expect(measureError('')).toBeUndefined()
     expect(packOnlyHeld({ ...base, sizes: ['30,5', '20', ''] })).toBeNull()
-    expect(packOnlyHeld({ ...base, sizes: ['30x20', '', ''] })).toBe('The size of the box is not a number')
-    expect(packOnlyHeld({ ...base, weight: '1.200' })).toBe('The weight is not a number')
+    expect(packOnlyHeld({ ...base, sizes: ['30x20', '', ''] })).toBe('Look at the size of the box: it is not clear')
+    expect(packOnlyHeld({ ...base, weight: '1.200' })).toBe('Look at the weight: it is not clear')
   })
 
   it('units, then the weight (board words)', () => {

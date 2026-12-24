@@ -99,7 +99,7 @@ it('the price before: the normal price with the sales laid over it, equal steps 
 describe('words', () => {
   it('🔴 every number field reads the same; what is no price says why', () => {
     expect(['1.234,56', '12,5', '', '0', '-5', '1.234'].map(typedNumber)).toEqual([1234.56, 12.5, null, 0, null, null])
-    expect(['1.234,56', '', '0', '-5', '0,00', 'abc', '1.234'].map((t) => amountProblem(t))).toEqual([null, null, 'A price is more than 0.', 'A price is more than 0.', 'A price is more than 0.', NOT_AN_AMOUNT, NOT_AN_AMOUNT])
+    expect(['1.234,56', '', '0', '-5', '0,00', 'abc', '1.234'].map((t) => amountProblem(t))).toEqual([null, null, 'A price is more than 0.', 'A price is more than 0.', 'A price is more than 0.', NOT_AN_AMOUNT, '1.234 can be 1234 or 1,234. Type 1234 or 1,23.'])
     expect(tiersOf(['5', '']).problem).toBe('Type a percent for 3 pieces')
   })
   it('🔴 one minus, never two', () => {

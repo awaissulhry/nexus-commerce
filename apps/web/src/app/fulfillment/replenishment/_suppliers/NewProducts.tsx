@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Tag, Textarea } from '@/design-system/primitives'
-import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
+import { amountError, typedCents } from '@/lib/typed-money'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { DayField } from '../_buying/DayField'
 import { PROJECTS_API, request, wordsOf } from '../_buying/api'
@@ -56,7 +56,7 @@ function NewIdea({ held, onClose, onDone }: { held: string | null; onClose: () =
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const cents = typedCents(f.target)
-  const reason = held ?? (busy ? 'Saving…' : !f.name.trim() ? 'Write a name first' : cents === undefined ? NOT_AN_AMOUNT : null)
+  const reason = held ?? (busy ? 'Saving…' : !f.name.trim() ? 'Write a name first' : cents === undefined ? amountError(f.target) : null)
   const save = async () => {
     if (reason) return
     setBusy(true); setError(null)

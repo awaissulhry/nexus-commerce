@@ -9,7 +9,7 @@ import { ExternalLink, FileText, Mail, Save } from 'lucide-react'
 import { Waterfall } from '@/design-system/charts/waterfall'
 import { Banner, Card, Field, FileDropzone, FileRow, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Toggle } from '@/design-system/primitives'
-import { NOT_AN_AMOUNT, typedAmount, typedCents } from '@/lib/typed-money'
+import { amountError, typedCents, typedRate } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
 import { pickFile } from '../_buying/pickFile'
@@ -36,14 +36,14 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
   const value = (k: Kind) => typed[k] ?? text(extras?.[k])
   const rateText = typed.rate ?? (costs.rate.perEuro == null ? '' : String(Math.round(costs.rate.perEuro * 10_000) / 10_000))
   const changed = Object.keys(typed).length > 0 || split !== costs.split
-  const bad = KINDS.some(([k]) => typedCents(value(k)) === undefined) || typedAmount(rateText) === undefined
-  const body = () => ({ ...Object.fromEntries(KINDS.flatMap(([k]) => (typed[k] === undefined ? [] : [[k, typedCents(typed[k]!) ?? null]]))), ...(typed.rate === undefined || !typedAmount(typed.rate) ? {} : { perEuro: typedAmount(typed.rate) }), split })
+  const bad = KINDS.some(([k]) => typedCents(value(k)) === undefined) || typedRate(rateText) === undefined
+  const body = () => ({ ...Object.fromEntries(KINDS.flatMap(([k]) => (typed[k] === undefined ? [] : [[k, typedCents(typed[k]!) ?? null]]))), ...(typed.rate === undefined || !typedRate(typed.rate) ? {} : { perEuro: typedRate(typed.rate) }), split })
 
   // While they type, the picture follows: the same sum as the server's, only over the whole order.
   const piece = useMemo(() => {
     if (!costs.piece || hidden) return costs.piece
     if (!changed || bad || split === 'weight') return costs.piece
-    const rate = typedAmount(rateText)
+    const rate = typedRate(rateText)
     const goods = w.currency === 'EUR' || !rate || !costs.rate.perEuro ? costs.piece.goods : (costs.piece.goods * costs.rate.perEuro) / rate
     const part = (k: Kind) => (typed[k] === undefined ? costs.piece![k] : (typedCents(typed[k]!) ?? 0) / Math.max(1, costs.pieces))
     const out = { goods, shipping: part('shipping'), customs: part('customs'), duties: part('duties'), insurance: part('insurance') }
@@ -83,8 +83,8 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
         </div>
         <Card header="Costs on top" description={`For the whole order. Nexus splits them by ${split === 'value' ? 'value' : split === 'pieces' ? 'pieces' : 'weight'}.`} headerAction={<Select size="sm" touch={narrow} aria-label="Split the costs" value={split} disabled={!!held || hidden} onChange={(e) => setSplit(e.target.value as OrderCosts['split'])}><option value="value">Split by value</option><option value="pieces">Split by pieces</option><option value="weight">Split by weight</option></Select>}>
           <div className={s.fields}>
-            {KINDS.map(([k, label]) => <Field key={k} label={label} error={typedCents(value(k)) === undefined ? NOT_AN_AMOUNT : undefined}><Input size="sm" touch={narrow} prefix="€" inputMode="decimal" readOnly={!!held || hidden} placeholder={hidden ? HIDDEN : '0.00'} value={hidden ? '' : value(k)} onChange={(e) => setTyped((x) => ({ ...x, [k]: e.target.value }))} /></Field>)}
-            {w.currency !== 'EUR' && <Field label="Rate of the day" hint={costs.rate.perEuro == null ? 'Type how much 1 euro is' : costs.rate.source === 'delivery' ? 'typed on this order' : costs.rate.at ? `rate of ${shortDay(costs.rate.at)}` : undefined} error={typedAmount(rateText) === undefined ? NOT_AN_AMOUNT : undefined}><Input size="sm" touch={narrow} inputMode="decimal" suffix={w.currency} readOnly={!!held} placeholder={NOT_KNOWN} value={rateText} onChange={(e) => setTyped((x) => ({ ...x, rate: e.target.value }))} /></Field>}
+            {KINDS.map(([k, label]) => <Field key={k} label={label} error={amountError(value(k))}><Input size="sm" touch={narrow} prefix="€" inputMode="decimal" readOnly={!!held || hidden} placeholder={hidden ? HIDDEN : '0.00'} value={hidden ? '' : value(k)} onChange={(e) => setTyped((x) => ({ ...x, [k]: e.target.value }))} /></Field>)}
+            {w.currency !== 'EUR' && <Field label="Rate of the day" hint={costs.rate.perEuro == null ? 'Type how much 1 euro is' : costs.rate.source === 'delivery' ? 'typed on this order' : costs.rate.at ? `rate of ${shortDay(costs.rate.at)}` : undefined} error={typedRate(rateText) === undefined ? 'A rate above 0, like 1,085' : undefined}><Input size="sm" touch={narrow} inputMode="decimal" suffix={w.currency} readOnly={!!held} placeholder={NOT_KNOWN} value={rateText} onChange={(e) => setTyped((x) => ({ ...x, rate: e.target.value }))} /></Field>}
           </div>
         </Card>
         <Invoice w={w} narrow={narrow} held={held} onChanged={onChanged} onAsk={onAsk} />
@@ -99,7 +99,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
               id: c.key, cells: [<span key="p" className={s.stack}><b>{c.name}</b><span className={s.sub}>{c.colour}</span></span>, amount(c.nowCents, 'EUR'), <b key="n">{amount(c.newCents, 'EUR')}</b>, <Profit key="m" now={c.profitNowCents} next={c.profitNewCents} />],
             }))} />
             <label className={`${s.row} ${s.tall}`}><Toggle checked={use && canUse} disabled={!canUse || !!held} onChange={setUse} aria-label="Use the new cost" /><span className={s.stack}><b>Use the new cost</b><span className={`${s.sub} ${s.whole}`}>{canUse ? 'In Profit, Pricing and Replenishment. Old orders keep their cost.' : 'Possible when the first pieces are here. Until then the costs are only kept.'}</span></span></label>
-            <Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : hidden ? 'You need the right to see what we pay suppliers.' : bad ? NOT_AN_AMOUNT : costs.piece === null && !typed.rate ? why : !changed && !(use && canUse) ? 'Nothing was changed' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> {busy ? 'Saving…' : 'Save costs'}</Button>
+            <Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : hidden ? 'You need the right to see what we pay suppliers.' : bad ? 'Look at the red field first' : costs.piece === null && !typed.rate ? why : !changed && !(use && canUse) ? 'Nothing was changed' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> {busy ? 'Saving…' : 'Save costs'}</Button>
             {costs.piecesAtOldCost > 0 && costs.usedAt && <span className={s.sub}>{plural(costs.piecesAtOldCost, 'piece')} still count without the costs on top. Press Save costs again.</span>}
             {costs.usedAt && costs.piecesAtOldCost === 0 && <span className={s.sub}>The new cost is used since {shortDay(costs.usedAt)}.</span>}
             {more && more.cents !== 0 && <span className={s.sub}>No price changes by itself. {amount(Math.abs(Math.round(more.cents / Math.max(1, more.pieces))), 'EUR')} {more.cents > 0 ? 'more' : 'less'} per piece on {plural(more.pieces, 'piece')} is about {amount(Math.abs(more.cents), 'EUR', 'whole')}.</span>}
@@ -143,14 +143,14 @@ function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow
       <div className={s.col}>
         <div className={s.fields}>
           <Field label="Invoice number"><Input size="sm" touch={narrow} readOnly={readOnly} placeholder="Type it" value={typed.number ?? f.number ?? ''} onChange={(e) => setTyped((x) => ({ ...x, number: e.target.value }))} /></Field>
-          <Field label="Amount" error={bad ? NOT_AN_AMOUNT : undefined}><Input size="sm" touch={narrow} prefix={symbol(w.currency)} inputMode="decimal" readOnly={readOnly || hidden} placeholder={hidden ? HIDDEN : '0.00'} value={hidden ? '' : cents} onChange={(e) => setTyped((x) => ({ ...x, cents: e.target.value }))} /></Field>
+          <Field label="Amount" error={amountError(cents)}><Input size="sm" touch={narrow} prefix={symbol(w.currency)} inputMode="decimal" readOnly={readOnly || hidden} placeholder={hidden ? HIDDEN : '0.00'} value={hidden ? '' : cents} onChange={(e) => setTyped((x) => ({ ...x, cents: e.target.value }))} /></Field>
           <Field label="Invoice date"><DayField size="sm" ariaLabel="Invoice date" disabled={readOnly} value={typed.date ?? f.date?.slice(0, 10) ?? ''} onChange={(date) => setTyped((x) => ({ ...x, date }))} /></Field>
           <Field label="Pay by"><DayField size="sm" ariaLabel="Pay by" disabled={readOnly} value={typed.dueAt ?? f.dueAt?.slice(0, 10) ?? ''} onChange={(dueAt) => setTyped((x) => ({ ...x, dueAt }))} /></Field>
         </div>
         {early ? <span className={s.sub}>{early}. The invoice comes with the goods or after them.</span> : f.fileHeld ? <span className={s.sub}>{f.fileHeld}</span> : f.file ? (
           <FileRow name={f.file.name ?? 'Invoice'} size={f.file.bytes ?? undefined} status={`Added${f.file.by ? ` by ${f.file.by}` : ''}, ${shortDay(f.file.at)}`} onReplace={held ? undefined : () => void pickFile(INVOICE_TYPES).then(upload)} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/invoice/file`); toast('The file is removed', 'info') })} actions={<Button size="sm" touch={narrow} onClick={() => openFile(f.file!.href)}><FileText size={13} aria-hidden /> Open</Button>} />
         ) : held ? null : <FileDropzone onFiles={(files) => upload(files[0])} accept={INVOICE_TYPES} disabled={busy} hint="PDF or photo of the invoice" />}
-        {changed && <div className={s.tools}><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => setTyped({})}>Undo</Button><Button size="sm" variant="primary" touch={narrow} heldReason={busy ? 'Saving…' : bad ? NOT_AN_AMOUNT : null} onClick={() => void save()}><Save size={13} aria-hidden /> Save invoice</Button></div>}
+        {changed && <div className={s.tools}><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => setTyped({})}>Undo</Button><Button size="sm" variant="primary" touch={narrow} heldReason={busy ? 'Saving…' : bad ? amountError(cents)! : null} onClick={() => void save()}><Save size={13} aria-hidden /> Save invoice</Button></div>}
         {f.state === 'differs' && !changed && (
           <Banner tone="warning" title={`Order ${amount(f.expectedCents, w.currency)} · invoice ${amount(f.cents, w.currency)}`} action={<Button size="sm" touch={narrow} onClick={onAsk}><Mail size={13} aria-hidden /> Ask {who}</Button>}>
             {d == null ? 'The two differ.' : `The invoice has ${amount(Math.abs(d), w.currency)} ${d > 0 ? 'more than' : 'less than'} the order.`} Press "The invoice is right" when you agree.

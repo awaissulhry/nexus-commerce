@@ -19,8 +19,9 @@ describe('heldWords', () => {
   // The API lets only `admin.purge` through (apps/api permissions-manifest.ts): a page that asks another right shows a button that ends in a refusal.
   it.each([
     '../inbound/_arrivals/ArrivalsClient.tsx', '../outbound/shipments/_ship/ShipmentsScreen.tsx', '../../products/next/DeletedProducts.tsx',
+    '../replenishment/_orders/OrdersClient.tsx', '../../marketing/content/_library/BinView.tsx', '../../orders/_parts/useBulk.tsx',
   ])('delete for good asks its own right: %s', (file) => {
     expect(PURGE_PERMISSION).toBe('admin.purge')
-    expect(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')).toMatch(/has\(PURGE_PERMISSION\)/)
+    expect(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')).toMatch(/(has\(|right: )PURGE_PERMISSION/)
   })
 })

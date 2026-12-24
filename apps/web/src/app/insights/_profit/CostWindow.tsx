@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
-import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
+import { NOT_AN_AMOUNT, amountError, typedCents } from '@/lib/typed-money'
 import type { ProfitProduct } from '../_lib/answers'
 import { send } from '../_lib/api'
 import { euros, plural, shortTitle } from '../_lib/words'
@@ -41,10 +41,10 @@ export function CostWindow({ product, onClose, onChanged }: { product: ProfitPro
   }
   return (
     <Modal open onClose={onClose} size="sm" sheet title={`Add cost: ${shortTitle(product.name)}`} subtitle={[product.sub, product.sku].filter(Boolean).join(' · ') || undefined}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : cents === null ? 'Type the cost first' : !good ? NOT_AN_AMOUNT : null} onClick={() => void save()}>Save cost</Button></>}>
+      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : cents === null ? 'Type the cost first' : !good ? amountError(typed) ?? NOT_AN_AMOUNT : null} onClick={() => void save()}>Save cost</Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
-        <Field label="What one piece costs you, without VAT" hint={`${ids.length === 1 ? 'For the one size' : `For the ${plural(ids.length, 'size')}`} without a cost. You can give one size its own cost in the product.`} error={typed.trim() && !good ? NOT_AN_AMOUNT : undefined}>
+        <Field label="What one piece costs you, without VAT" hint={`${ids.length === 1 ? 'For the one size' : `For the ${plural(ids.length, 'size')}`} without a cost. You can give one size its own cost in the product.`} error={typed.trim() && !good ? amountError(typed) ?? NOT_AN_AMOUNT : undefined}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && good && !busy) void save() }} inputMode="decimal" prefix="€" placeholder="12,50" className={s.amount} data-autofocus />
         </Field>
         <p className={s.effect} aria-live="polite">{after === null ? `Sold: ${plural(pieces, 'piece')} for ${euros(sales)}. After fees, shipping and ads ${euros(product.notCounted)} is left.` : <>Then the profit of this product is <b>{euros(after)}</b>.</>}</p>

@@ -46,7 +46,7 @@ import {
 } from './syncPushApi'
 import {
   ALERT_TYPES, PUSH_MAX, STATUS_TONE, STATUS_WORDS, addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower,
-  isNeedsYou, pct, problemWords, readCount, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
+  isNeedsYou, pct, problemWords, readCount, retryFailedWords, problemsByChannel, pushTickWords, pushable, failedListings, retryScopeWords, rowStatus,
   shownCells, statusChipWords, statusCounts, suppressWords, tickedPush, towerChannels, towerItems, whereWords, worstOf,
   type DeltaAnswer, type PushAlert, type TowerCell, type TowerItem, type TowerRow,
 } from './syncPushModel'
@@ -380,7 +380,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
       <Button size="sm" variant="ghost" onClick={expandAll} heldReason={allGroups.length ? null : 'No variant group on this page'}>Expand all</Button>
       <Button size="sm" variant="ghost" onClick={collapseAll} heldReason={allGroups.length ? null : 'No variant group on this page'}>Collapse all</Button>
       <Button asChild size="sm"><Link href={OUTBOUND_QUEUE_PAGE} title="Opens the outbound queue (dead letters) in Nexus">Dead letters {deadLetters != null && <Pill tone={deadLetters > 0 ? 'danger' : 'neutral'}>{deadLetters}</Pill>}</Link></Button>
-      <Button size="sm" variant="primary" heldReason={retryHeld} onClick={() => setRetrying(true)}><RotateCcw size={13} aria-hidden /> Retry failed{failed.length ? ` · ${failed.length.toLocaleString('en-GB')}` : ''}…</Button>
+      <Button size="sm" variant="primary" heldReason={retryHeld} onClick={() => setRetrying(true)}><RotateCcw size={13} aria-hidden /> {retryFailedWords(failed.length)}</Button>
       <Button size="sm" onClick={() => { setDraftDensity(density); setColsOpen(true) }} title="Columns, order and density"><Columns3 size={13} aria-hidden /> Columns</Button>
     </span>
   )
@@ -496,7 +496,7 @@ export function SyncPush({ state, setState, rows, heldReason, refreshTick, phone
           selection={{ selected: [...tickedKeys], onChange: (ids) => setTicked(new Set(ids)), actions: <><span className={s.bulkLine}>{pushTickWords(ticked)}</span>{pushTicked}</> }}
           count={<span>{countWords}</span>}
           tools={<span className={s.phoneTools}><FilterBar layout="chips" dimensions={[statusDim, channelDim]} onClear={clear} activeCount={(isNeedsYou(state.pushStatus) ? 0 : 1) + state.channels.length + (state.q ? 1 : 0)} />
-            <Button touch heldReason={retryHeld} onClick={() => setRetrying(true)}>Retry failed…</Button></span>}
+            <Button touch heldReason={retryHeld} onClick={() => setRetrying(true)}>{retryFailedWords(failed.length)}</Button></span>}
           state={(tower.error && !tower.data) || (tower.data && pageItems.length === 0) ? emptyState : null}
           fields={{
             name: { role: 'title', draw: (i) => <span className={s.cardName}><Link href={OLD_PAGES.productEditor(i.productId)} className="nds-cell-title-link">{i.name}</Link></span> },

@@ -20,9 +20,11 @@ import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
 import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { useTypedRange } from '@/lib/typed-range'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { PURGE_HELD, PURGE_PERMISSION } from '../../_lib/heldWords'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
 import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
@@ -50,7 +52,6 @@ const ROW_ID = (r: { data: OrderRow }) => r.data.id
 const VIEW_WORDS: Array<[OrdersView, string]> = [['to-send', 'To send'], ['with-supplier', 'With supplier'], ['late', 'Late'], ['on-the-way', 'On the way'], ['received', 'Received'], ['all', 'All'], ['repeat', 'Repeat orders'], ['trash', 'Trash']]
 /** "November": the month before the one of the read. */
 const lastMonth = (at: string) => { const d = new Date(at); return new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1))) }
-const NO_DELETE = 'Only a person who may manage purchase orders can delete for good.'
 
 export function OrdersClient() {
   return <ToastProvider><Orders /></ToastProvider>
@@ -70,6 +71,8 @@ function Orders() {
   const { status, has } = useAuth()
   const authed = status === 'authed'
   const mayCreate = authed && has('po.create')
+  // Deleting for good is its own right; the server refuses it to everybody else.
+  const noPurge = authed && has(PURGE_PERMISSION) ? null : PURGE_HELD
 
   const read = useAreaLive<Board>({ url: authed ? boardUrl(state) : null, stream: 'po', invalidationTypes: ['po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'inbound.received', 'inbound.updated'] })
   // Another view or page is another address: the last board stays on screen while the new one is read.
@@ -146,8 +149,8 @@ function Orders() {
   useEffect(() => { if (authed) void request<{ items?: Array<{ id: string; name: string; city: string | null }> }>('GET', '/api/fulfillment/warehouses').then((b) => setPlaces((b.items ?? []).map((w) => ({ value: w.id, label: w.name })))).catch(() => undefined) }, [authed])
   const currencies = [...new Set(['EUR', ...(board?.numbers.open ?? []).map((o) => o.currency), ...(state.currency ? [state.currency] : [])])]
   const set = (next: Partial<OrdersState>) => setState((x) => ({ ...x, ...next, page: 1 }))
-  const money = (cents: string) => (cents ? String(Number(cents) / 100) : '')
-  const cents = (text: string) => (/^\d+([.,]\d{1,2})?$/.test(text) ? String(Math.round(Number(text.replace(',', '.')) * 100)) : '')
+  const euroOf = (cents: string) => (cents ? Number(cents) / 100 : null), centsText = (value: number | null) => (value === null ? '' : String(Math.round(value * 100)))
+  const totalRange = useTypedRange({ min: euroOf(state.minCents), max: euroOf(state.maxCents) }, ({ min, max }) => set({ minCents: centsText(min), maxCents: centsText(max) }))
   const dimensions: FilterDimension[] = [
     { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'All suppliers', options: suppliers ?? [], value: state.suppliers, onChange: (v) => set({ suppliers: v.length === suppliers?.length ? [] : v }), heldReason: suppliers ? null : 'Reading suppliers' },
     { key: 'place', label: 'Warehouse', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All warehouses' }, ...places], value: state.warehouse, onChange: (v) => set({ warehouse: v }) },
@@ -156,7 +159,7 @@ function Orders() {
   ]
   const moreDimensions: FilterDimension[] = [
     { key: 'due', label: 'Due', kind: 'dateRange', from: state.dueFrom, to: state.dueTo, onChange: (dueFrom, dueTo) => set({ dueFrom, dueTo }) },
-    { key: 'value', label: 'Total', kind: 'range', min: money(state.minCents), max: money(state.maxCents), onChange: (min, max) => set({ minCents: cents(min), maxCents: cents(max) }) },
+    { key: 'value', label: 'Total', kind: 'range', ...totalRange },
   ]
   const active = filterCount(state)
   const clear = () => { setQ(''); setState(clearFilters) }
@@ -177,7 +180,7 @@ function Orders() {
   const [shown, setShown] = useState<string[]>(DEFAULT_COLUMNS)
   const [density, setDensity] = useState<GridDensityName>('compact')
   const verbs = useRef<OrderVerbs>(null as never)
-  verbs.current = { run: actions.run, held: actions.held, open, deleteForGood: (o) => void deleteForGood(o), mayDelete: mayCreate ? null : NO_DELETE }
+  verbs.current = { run: actions.run, held: actions.held, open, deleteForGood: (o) => void deleteForGood(o), mayDelete: noPurge }
   const columns = useMemo(() => orderColumns(verbs), [])
   useEffect(() => { apiRef.current?.refreshCells({ force: true, columns: apiRef.current.getColumns()?.slice(-1).map((c) => c.getColId()) }) }, [actions.busy, mayCreate])
   const onGridReady = (e: GridReadyEvent<OrderRow>) => {
@@ -207,7 +210,7 @@ function Orders() {
   const bulk = state.view === 'trash' ? (
     <>
       <Button size="sm" variant="primary" heldReason={held} onClick={() => void restore(picked)}><ArchiveRestore size={13} aria-hidden /> <SelectionLabel>Restore {picked.length}</SelectionLabel></Button>
-      <Button size="sm" variant="danger-outline" heldReason={mayCreate ? null : NO_DELETE} onClick={() => void deleteForGood(picked)}><Trash2 size={13} aria-hidden /> <SelectionLabel>Delete for good…</SelectionLabel></Button>
+      <Button size="sm" variant="danger-outline" heldReason={noPurge} onClick={() => void deleteForGood(picked)}><Trash2 size={13} aria-hidden /> <SelectionLabel>Delete for good…</SelectionLabel></Button>
     </>
   ) : (
     <>

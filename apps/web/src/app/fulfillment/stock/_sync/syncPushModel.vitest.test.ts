@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addAlert, alertWords, cellKey, deltaLines, deltaSentence, fbaKeys, filterTower, isNeedsYou, pct, problemWords, problemsByChannel,
-  pushTickWords, pushable, readCount, failedListings, retryScopeWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
+  pushTickWords, pushable, readCount, retryFailedWords, failedListings, retryScopeWords, rowStatus, statusChipWords, statusCounts, suppressWords, towerChannels, tickedPush, towerItems, whereWords, worstOf,
   type PushAlert, type TowerCell, type TowerRow,
 } from './syncPushModel'
 import { NEEDS_YOU, parseSyncParams, serializeSyncParams } from './syncParams'
@@ -24,6 +24,7 @@ describe('Push health — filters and counts (ST-15, S19)', () => {
     expect(readCount(0, false)).toBe('…')
     expect(readCount(0, true)).toBe('0')
     expect(readCount(17, true)).toBe('17')
+    expect([retryFailedWords(0), retryFailedWords(58)]).toEqual(['Retry failed…', 'Retry 58 failed…'])
   })
 
   it('worst wins and an empty row is Unknown', () => {

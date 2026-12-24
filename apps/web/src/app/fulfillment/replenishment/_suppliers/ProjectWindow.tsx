@@ -7,7 +7,7 @@ import { Banner, Card, Field, FileDropzone, Listbox, Modal, Thumbnail, useToast 
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
-import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
+import { NOT_AN_AMOUNT, amountError, typedCents } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
 import { DayField } from '../_buying/DayField'
 import { openFile, PROJECTS_API, request, wordsOf } from '../_buying/api'
@@ -93,7 +93,7 @@ function Overview({ p, url, run, narrow, held, onPo, missing, onTab }: Part & { 
             <Field label="Name"><SavedInput narrow={narrow} readOnly={!!held} maxLength={200} value={p.name} onSave={(t) => { if (t.trim()) save({ name: t.trim() }) }} /></Field>
             <Field label="Kind of product"><SavedInput narrow={narrow} readOnly={!!held} maxLength={100} placeholder="Not known" value={p.productType ?? ''} onSave={(t) => save({ productType: t })} /></Field>
             <Field label="Step">{p.linkedProductId ? <Input size="sm" readOnly value="Launched" /> : <Select size="sm" touch={narrow} disabled={!!held} value={p.status} onChange={(e) => save({ status: e.target.value })}>{STATUSES.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select>}</Field>
-            <Field label="Target cost" hint="What one piece may cost us, in euro"><SavedInput narrow={narrow} readOnly={!!held || p.targetCostCents === undefined} suffix="EUR" placeholder={p.targetCostCents === undefined ? 'Hidden' : 'Not known'} value={p.targetCostCents == null ? '' : (p.targetCostCents / 100).toFixed(2)} onSave={(t) => { const c = typedCents(t); if (c === undefined) { toast(NOT_AN_AMOUNT, 'danger'); return } save({ targetCostEur: c === null ? '' : c / 100 }) }} /></Field>
+            <Field label="Target cost" hint="What one piece may cost us, in euro"><SavedInput narrow={narrow} readOnly={!!held || p.targetCostCents === undefined} suffix="EUR" placeholder={p.targetCostCents === undefined ? 'Hidden' : 'Not known'} value={p.targetCostCents == null ? '' : (p.targetCostCents / 100).toFixed(2)} onSave={(t) => { const c = typedCents(t); if (c === undefined) { toast(amountError(t) ?? NOT_AN_AMOUNT, 'danger'); return } save({ targetCostEur: c === null ? '' : c / 100 }) }} /></Field>
             <Field label="Launch"><DayField size="sm" ariaLabel="Launch" disabled={!!held} value={p.targetLaunchDate?.slice(0, 10) ?? ''} onChange={(d) => save({ targetLaunchDate: d })} /></Field>
           </div>
         </Card>
@@ -136,7 +136,7 @@ function Factories({ p, url, run, narrow, held }: Part) {
 /** A price: typed, then saved when you leave the field. */
 function Quote({ cents, name, narrow, onSave }: { cents: number | null; name: string; narrow: boolean; onSave: (cents: number | null) => void }) {
   const { toast } = useToast()
-  return <SavedInput narrow={narrow} label={`Price of ${name} in euro`} suffix="EUR" placeholder="Price" value={cents == null ? '' : (cents / 100).toFixed(2)} onSave={(t) => { const c = typedCents(t); if (c === undefined) toast(NOT_AN_AMOUNT, 'danger'); else onSave(c) }} />
+  return <SavedInput narrow={narrow} label={`Price of ${name} in euro`} suffix="EUR" placeholder="Price" value={cents == null ? '' : (cents / 100).toFixed(2)} onSave={(t) => { const c = typedCents(t); if (c === undefined) toast(amountError(t) ?? NOT_AN_AMOUNT, 'danger'); else onSave(c) }} />
 }
 
 function Files({ p, url, run, narrow, held }: Part) {
@@ -277,7 +277,7 @@ function Launch({ p, url, narrow, onClose, onDone }: { p: Project; url: string; 
   }
   return (
     <Modal open onClose={onClose} size="sm" busy={busy} title="Make the product" subtitle={chosen ? `It is bought from ${chosen.supplier.name}${chosen.quotedCostCents != null ? ` at ${amount(chosen.quotedCostCents, 'EUR')}` : ''}.` : 'No factory is chosen: you can set the supplier later.'}
-      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !sku.trim() ? 'Write a SKU first' : cents === undefined ? NOT_AN_AMOUNT : null} onClick={() => void go()}><Rocket size={14} aria-hidden /> {busy ? 'Making…' : 'Make the product'}</Button></div>}>
+      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Cancel</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !sku.trim() ? 'Write a SKU first' : cents === undefined ? amountError(price) : null} onClick={() => void go()}><Rocket size={14} aria-hidden /> {busy ? 'Making…' : 'Make the product'}</Button></div>}>
       <div className={s.body}>
         <Field label="SKU" required error={error ?? undefined}><Input touch={narrow} value={sku} maxLength={60} onChange={(e) => setSku(e.target.value)} /></Field>
         <Field label="Selling price" hint={price.trim() ? 'What a buyer pays, with VAT' : 'What a buyer pays. Empty: the product has no price yet, and is not sold'}><Input touch={narrow} prefix="€" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>

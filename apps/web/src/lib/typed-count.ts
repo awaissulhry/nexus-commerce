@@ -14,3 +14,14 @@ export function typedCount(text: string): number | null | undefined {
 }
 
 export const NOT_A_COUNT = 'Write a whole number, like 12.'
+
+/**
+ * What to say under a text that is no number of pieces; undefined when it is one. "1.200" is 1200 with a point for the
+ * thousands: the field does not guess, it says what to type.
+ */
+export function countProblem(text: string): string | undefined {
+  const t = text.trim()
+  if (t === '') return 'Type a number. 0 means none.'
+  if (typedCount(t) !== undefined) return undefined
+  return /^[1-9]\d{0,2}([.,' ]\d{3})+$/.test(t) ? `${t} is not clear. For ${t.replace(/\D/g, '')} type ${t.replace(/\D/g, '')}.` : NOT_A_COUNT
+}

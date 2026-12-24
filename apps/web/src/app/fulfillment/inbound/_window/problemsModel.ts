@@ -14,7 +14,7 @@
  * foreign amount in small text. The Add dialog asks euros and stores them back in the shipment's currency (÷ rate).
  */
 import { typedCount } from '@/lib/typed-count'
-import { NOT_AN_AMOUNT, typedAmount } from '@/lib/typed-money'
+import { NOT_AN_AMOUNT, amountError, typedAmount } from '@/lib/typed-money'
 import { centsWords } from '../../_lib/money'
 import { whenWords } from '../../_lib/whenWords'
 import { actorWords, lineTitle, type WindowLine, type WindowShipment } from './windowModel'
@@ -302,7 +302,7 @@ export function addProblemBody(d: AddProblemDraft, s: WindowShipment): { ok: tru
   }
   if (d.cost.trim() !== '') {
     const eur = typedAmount(d.cost)
-    if (eur == null) return { ok: false, error: NOT_AN_AMOUNT, field: 'cost' }
+    if (eur == null) return { ok: false, error: amountError(d.cost) ?? NOT_AN_AMOUNT, field: 'cost' }
     const rate = rateOf(s)
     if (rate == null) return { ok: false, error: 'This shipment has no rate to EUR yet: set it on Costs, or leave the cost empty.', field: 'cost' }
     body.costImpactCents = Math.round((eur * 100) / rate)

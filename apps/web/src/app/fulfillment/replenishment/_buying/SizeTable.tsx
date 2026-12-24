@@ -11,7 +11,7 @@ import { ChevronDown, ChevronUp, Split, X } from 'lucide-react'
 import { Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
-import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
+import { amountError, typedCents } from '@/lib/typed-money'
 import { amount, HIDDEN_WHY } from './buyingWords'
 import { costOf, isShort, isUnderMinimum, roundUp, rowDays, rowPieces, rowTotal, sizeGroups, sizesUnderMinimum, typeCost, typeQuantity, typeSizeCost, typeTotal } from './sizeModel'
 import type { SizeRow } from './types'
@@ -164,7 +164,7 @@ export function CostField({ cents, onCents, label, narrow, placeholder, prefix }
   const wrong = text !== null && typedCents(text) === undefined
   return (
     <Input
-      size="sm" inputMode="decimal" touch={narrow} className={s.input} prefix={prefix} aria-label={label} placeholder={placeholder} aria-invalid={wrong || undefined} title={wrong ? NOT_AN_AMOUNT : undefined}
+      size="sm" inputMode="decimal" touch={narrow} className={s.input} prefix={prefix} aria-label={label} placeholder={placeholder} aria-invalid={wrong || undefined} title={wrong ? amountError(text!) : undefined}
       value={text ?? (cents == null ? '' : (cents / 100).toFixed(2))} onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => { setText(e.target.value); const typed = typedCents(e.target.value); if (typeof typed === 'number') onCents(typed) }} onBlur={() => setText(null)}
     />

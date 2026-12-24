@@ -14,7 +14,7 @@
  *   labelCard        the Label card's words from the bulk-rates read of this one parcel
  *   customsCard      the Customs card's words from GET …/customs-preflight (international parcels only)
  */
-import { typedAmount } from '@/lib/typed-money'
+import { amountError, typedAmount } from '@/lib/typed-money'
 import { comingLater, needsPermission } from '../../_lib/heldWords'
 import { channelWords } from '../_lib/outboundWords'
 import { statusWords } from '../_lib/shipmentAnswer'
@@ -179,9 +179,10 @@ export function measure(text: string): number | undefined {
   return n != null && n > 0 ? n : undefined
 }
 
+const ABOVE_ZERO = 'Write a number above 0, like 30,5 or 30.5'
 /** What a measurement field says under it: null while it is empty or right. "1.200" reads two ways, so it is asked again. */
 export function measureError(text: string): string | undefined {
-  return text.trim() === '' || measure(text) !== undefined ? undefined : 'Write a number above 0, like 30,5 or 30.5'
+  return text.trim() === '' || measure(text) !== undefined ? undefined : amountError(text, ABOVE_ZERO) ?? ABOVE_ZERO
 }
 
 /** A stored measurement back to the field's text ('' when none). */
@@ -284,8 +285,8 @@ export function packOnlyHeld(o: HoldInput): string | null {
   if (o.items.length === 0) return 'This parcel has no items'
   const left = unitsLeft(o.items, o.counts)
   if (left > 0) return `${units(left)} to scan first`
-  if (measure(o.weight) === undefined) return o.weight.trim() === '' ? 'Type the weight first' : 'The weight is not a number'
-  if (o.sizes?.some((t) => measureError(t))) return 'The size of the box is not a number'
+  if (measure(o.weight) === undefined) return o.weight.trim() === '' ? 'Type the weight first' : 'Look at the weight: it is not clear'
+  if (o.sizes?.some((t) => measureError(t))) return 'Look at the size of the box: it is not clear'
   return null
 }
 

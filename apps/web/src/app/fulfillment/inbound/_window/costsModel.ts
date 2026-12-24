@@ -10,7 +10,7 @@
  *   splitWords       extra cost per unit, by value or by quantity (the screen's own sum, nothing is saved)
  *   rateWords / costingWords   "1 USD = 0.9210 EUR · set 9 Dec by Sara" and "How stock is costed"
  */
-import { typedCents } from '@/lib/typed-money'
+import { amountError, typedCents, typedRate } from '@/lib/typed-money'
 import { centsWords, moneyWords } from '../../_lib/money'
 import { shortDay } from '../_arrivals/arrivalsModel'
 import { lineTitle, type WindowHistoryRow, type WindowLine, type WindowShipment } from './windowModel'
@@ -81,11 +81,7 @@ export function centsOf(text: string): number | null | undefined {
 
 export function rateValue(d: Pick<CostsDraft, 'currency' | 'rate'>): number | null | undefined {
   if (d.currency === 'EUR') return 1
-  // A rate has more digits than money ("1,085", "0.9210"): one comma or point is always the decimal mark.
-  const t = d.rate.trim().replace(',', '.')
-  if (t === '') return null
-  const n = Number(t)
-  return Number.isFinite(n) && n > 0 && n < 100000 ? n : undefined
+  return typedRate(d.rate)
 }
 
 export interface CostsBody {
@@ -115,14 +111,14 @@ export function costsBody(d: CostsDraft, s: CostShipment): { ok: true; body: Cos
   } else if (d.rate !== was.rate || d.currency !== was.currency) { body.exchangeRate = rate; changed += 1 }
   for (const e of EXTRAS) {
     const c = centsOf(d.extras[e.key])
-    if (c === undefined) { errors.push({ field: e.key, error: 'An amount like 310.00.' }); continue }
+    if (c === undefined) { errors.push({ field: e.key, error: amountError(d.extras[e.key], 'An amount like 310.00.')! }); continue }
     if (d.extras[e.key] !== was.extras[e.key]) { body[e.key] = c; changed += 1 }
   }
   const items: Array<{ id: string; unitCostCents: number | null }> = []
   for (const l of s.items) {
     const text = d.lines[l.id] ?? ''
     const c = centsOf(text)
-    if (c === undefined) { errors.push({ field: `line:${l.id}`, error: `${l.sku}: an amount like 46.15.` }); continue }
+    if (c === undefined) { errors.push({ field: `line:${l.id}`, error: `${l.sku}: ${amountError(text, 'an amount like 46.15.')}` }); continue }
     if (text !== was.lines[l.id]) items.push({ id: l.id, unitCostCents: c })
   }
   if (items.length) { body.items = items; changed += items.length }

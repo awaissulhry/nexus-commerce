@@ -241,6 +241,9 @@ export function failedListings(rows: readonly TowerRow[], channels: readonly str
     .map((c) => c.channelListingId)))]
 }
 
+/** The button: "Retry 58 failed…" (it asks first); the number inside the words, not behind them, where it read as cut. */
+export const retryFailedWords = (listings: number): string => (listings ? `Retry ${listings.toLocaleString('en-GB')} failed…` : 'Retry failed…')
+
 /** "3 listings on this screen · eBay, Shopify" */
 export const retryScopeWords = (listings: number, channels: readonly string[]): string =>
   `${listings} ${listings === 1 ? 'listing' : 'listings'} on this screen · ${channels.length ? channels.map(channelWord).join(', ') : 'All channels'}`

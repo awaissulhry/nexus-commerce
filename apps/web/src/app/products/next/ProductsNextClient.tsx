@@ -16,6 +16,7 @@ import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Search
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { useTypedRange } from '@/lib/typed-range'
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
@@ -1194,22 +1195,15 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
     const m = filterModel[colId]
     return m?.filterType === 'set' ? m.values : []
   }, [filterModel])
-  const rangeOf = useCallback((colId: string): { min: string; max: string } => {
+  const rangeOf = (colId: string): { min: number | null; max: number | null } => {
     const m = filterModel[colId]
-    return m?.filterType === 'number'
-      ? { min: m.filter == null ? '' : String(m.filter), max: m.filterTo == null ? '' : String(m.filterTo) }
-      : { min: '', max: '' }
-  }, [filterModel])
+    return m?.filterType === 'number' ? { min: m.filter ?? null, max: m.filterTo ?? null } : { min: null, max: null }
+  }
   const setSetFilter = useCallback((colId: string) => (values: string[]) => setColumnFilter(colId, values.length ? { filterType: 'set', values } : null), [setColumnFilter])
-  const setRangeFilter = useCallback(
-    (colId: string) => (min: string, max: string) => {
-      const num = (s: string) => (s.trim() === '' ? null : Number.isFinite(Number(s)) ? Number(s) : null)
-      const filter = num(min)
-      const filterTo = num(max)
-      setColumnFilter(colId, filter == null && filterTo == null ? null : { filterType: 'number', type: 'inRange', filter, filterTo })
-    },
-    [setColumnFilter],
-  )
+  const setRangeFilter = (colId: string) => ({ min, max }: { min: number | null; max: number | null }) =>
+    setColumnFilter(colId, min === null && max === null ? null : { filterType: 'number', type: 'inRange', filter: min, filterTo: max })
+  const priceRange = useTypedRange(rangeOf('price'), setRangeFilter('price'))
+  const unitsRange = useTypedRange(rangeOf('available'), setRangeFilter('available'))
 
   // The search box IS the Product column's text filter, debounced so a keystroke is not a
   // request. In the LIVE model AG keys it by its own auto-column id; the wire says `product`.
@@ -1326,10 +1320,10 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       onChange: setVariationMappingFilter,
       options: VARIATION_MAPPING_VALUES.map((value) => ({ value, label: VARIATION_MAPPING_LABELS[value] })),
     })
-    dims.push({ key: 'price', label: 'Price', kind: 'range', unit: '€', ...rangeOf('price'), onChange: setRangeFilter('price') })
-    dims.push({ key: 'stockUnits', label: 'Units', kind: 'range', ...rangeOf('available'), onChange: setRangeFilter('available') })
+    dims.push({ key: 'price', label: 'Price', kind: 'range', unit: '€', ...priceRange })
+    dims.push({ key: 'stockUnits', label: 'Units', kind: 'range', ...unitsRange })
     return dims
-  }, [filters, facets, facetOptions, setF, allTags, setValuesOf, setSetFilter, rangeOf, setRangeFilter, variationMapping, setVariationMappingFilter])
+  }, [filters, facets, facetOptions, setF, allTags, setValuesOf, setSetFilter, priceRange.min, priceRange.max, unitsRange.min, unitsRange.max, variationMapping, setVariationMappingFilter])
 
   const selectedCount = selection.ids.length
   const clearFilters = useCallback(() => {

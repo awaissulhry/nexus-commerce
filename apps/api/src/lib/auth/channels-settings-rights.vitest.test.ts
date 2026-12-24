@@ -16,7 +16,7 @@ describe('deleting for good has a right of its own', () => {
   it.each([
     '/api/products/bulk-hard-delete', '/api/orders/bulk-hard-delete', '/api/fulfillment/inbound/bulk-hard-delete',
     '/api/fulfillment/shipments/bulk-hard-delete', '/api/fulfillment/purchase-orders/bulk-hard-delete',
-    '/api/admin/recycle-bin/purge', '/api/outbound-queue/purge-failed', '/api/deleted/for-good',
+    '/api/admin/recycle-bin/purge', '/api/outbound-queue/purge-failed', '/api/deleted/for-good', '/api/content/library/bin/delete-for-good',
   ])('%s', (path) => expect(right('POST', path)).toBe('admin.purge'))
 
   it('only owners and admins hold it; moving to the bin and back stays with the people of the page', () => {
@@ -24,6 +24,7 @@ describe('deleting for good has a right of its own', () => {
     expect(right('POST', '/api/orders/bulk-soft-delete')).toBe('orders.edit')
     expect(right('POST', '/api/orders/bulk-restore')).toBe('orders.edit')
     expect(right('POST', '/api/products/bulk-restore')).toBe('products.edit')
+    expect(right('POST', '/api/content/library/bin/restore')).toBe('assets.manage')
   })
 })
 

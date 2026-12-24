@@ -17,6 +17,7 @@ import { LabelsWindow, type LabelOrder } from '../_window/LabelsWindow'
 import { TagWindow } from '../_window/TagWindow'
 import { changedOrder } from '../_window/useOrder'
 import { useOrders } from '../_shell/OrdersShell'
+import { PURGE_HELD, PURGE_PERMISSION } from '../../fulfillment/_lib/heldWords'
 import { useTold } from './useTold'
 
 type Asked = 'labels' | 'hold' | 'tag' | 'shipped' | 'invoices' | 'delete' | null
@@ -56,13 +57,13 @@ export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: 
   const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error !== null) fail(answer.error); else done(answer.data.words ?? 'The buyers are asked where the channel allows it.') })
 
   const button = (Icon: typeof TagIcon, label: string, press: () => void, options: { primary?: boolean; right?: string; danger?: boolean } = {}) => (
-    <Button key={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? NO_RIGHT : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
+    <Button key={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? (options.right === PURGE_PERMISSION ? PURGE_HELD : NO_RIGHT) : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
   )
   const ask = (what: Exclude<Asked, null>) => { setPhrase(''); setAsked({ what, ids: [...ids] }) }
   const print = button(Printer, 'Print labels', () => setLabels(chosen.map((row) => ({ id: row.id, number: row.number, who: row.buyer }))), { primary: true, right: 'outbound.manage' })
   const hold = button(PauseCircle, 'Hold', () => ask('hold'), { right: 'outbound.manage' })
   const tag = button(TagIcon, 'Tag', () => ask('tag'), { right: 'orders.edit' })
-  const buttons = kind === 'trash' ? <>{button(Undo2, 'Put back', () => void back(), { primary: true, right: 'orders.edit' })}{button(Trash2, 'Delete for good', () => ask('delete'), { danger: true, right: 'orders.edit' })}</>
+  const buttons = kind === 'trash' ? <>{button(Undo2, 'Put back', () => void back(), { primary: true, right: 'orders.edit' })}{button(Trash2, 'Delete for good', () => ask('delete'), { danger: true, right: PURGE_PERMISSION })}</>
     : kind === 'needs' ? <>{print}{button(PlayCircle, 'Release', () => void release(), { right: 'outbound.manage' })}{hold}{tag}</>
       : (
         <>

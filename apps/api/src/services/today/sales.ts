@@ -2,9 +2,9 @@
  * Today › Sales and Channels: today, yesterday, this month and the last 14 days, by the ONE definition of Insights
  * (services/numbers: euro, without VAT, on the day of the order). One book for all of it: the parts always add up. READ ONLY.
  */
+import { listActiveConnections } from '../connection-resolver.service.js'
 import type { TodayChannel, TodaySales } from '@nexus/shared/today'
 import { durationWords } from '@nexus/shared/message-clock'
-import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { logger } from '../../utils/logger.js'
 import { SIGN_IN_ENDED } from '../messages/source-health.js'
@@ -52,10 +52,11 @@ export async function todaySales(viewer: Viewer, now = new Date()): Promise<Toda
   }
 }
 
+const SELLS = ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE']
 /** GET /api/today/channels — one line per account that sells: what it sold today, and if it works. */
 export async function todayChannels(now = new Date()): Promise<{ readAt: string; rows: TodayChannel[] }> {
   const [accounts, sales, faults] = await Promise.all([
-    prisma.channelConnection.findMany({ where: { isActive: true, channelType: { in: ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE'] } }, orderBy: [{ channelType: 'asc' }, { isPrimary: 'desc' }], select: { id: true, channelType: true, displayName: true, authStatus: true, lastSyncAt: true } }),
+    listActiveConnections().then((all) => all.filter((a) => SELLS.includes(a.channelType)).sort((a, b) => a.channelType.localeCompare(b.channelType))),
     bookOf(false, now).then(({ book, today }) => tally(book, (f) => (f.day === today ? f.channel : null))).catch((error: unknown) => { logger.error('today: the sales of the channels could not be read', { error: error instanceof Error ? error.message : String(error) }); return null }),
     import('../channel-desk/faults.js').then((m) => m.readFaults({ now })).catch(() => null),
   ])

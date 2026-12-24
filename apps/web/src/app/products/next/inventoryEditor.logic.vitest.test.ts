@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { CASE_COPY } from '@nexus/shared/stock-cases'
 
@@ -75,6 +76,12 @@ describe('pending edits sit over the server numbers', () => {
     expect(withEdit(p, m.rows[0], 'it', -1).size).toBe(0)
     expect(withEdit(p, m.rows[0], 'it', 2.5).size).toBe(0)
     expect(withEdit(p, m.rows[0], 'it', 'abc').size).toBe(0)
+    // A cell that was emptied, an empty line of a pasted column, a letter in a number box: never a count of 0.
+    for (const nothing of ['', '  ', null, undefined]) {
+      expect(withEdit(new Map(), m.rows[0], 'it', nothing).size).toBe(0)
+      expect(withCasesEdit(new Map(), m.rows[0], 'it', 12, nothing, new Map()).size).toBe(0)
+    }
+    for (const unclear of ['1.200', '12,5', '1e3', '0x10']) expect(withEdit(new Map(), m.rows[0], 'it', unclear).size).toBe(0)
   })
   it('available never goes below zero when on-hand is set under the reserved figure', () => {
     const m = model()
@@ -304,5 +311,14 @@ describe('live: which stock events re-read the editor', () => {
     expect(concernsEditor({ type: 'inventory.stock_changed', id: 'zz' }, ids)).toBe(false)
     expect(concernsEditor({ type: 'inventory.stock_changed', id: 'p1', meta: { subtype: 'fba-plan' } }, ids)).toBe(false)
     expect(concernsEditor({ type: 'stock.adjusted' }, ids)).toBe(false)
+  })
+})
+
+describe('the count a person types in the stock window', () => {
+  // The browser's number box dropped what it did not expect: "1.200" was 100 pieces, "12,5" was 125 and "abc" was 0 (2026-12-24).
+  it('🔴 the cells are text boxes: what was typed reaches the reader as it was typed', () => {
+    const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')
+    expect(code).not.toMatch(/cellEditor: 'agNumberCellEditor'/)
+    expect(code).not.toMatch(/Number\(String\(/)
   })
 })
