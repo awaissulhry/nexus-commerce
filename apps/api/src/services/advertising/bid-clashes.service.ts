@@ -5,15 +5,19 @@
  *
  * One read of the action log: two different writers within a day always have two neighbours that differ, so it compares
  * each automatic change with the one before it (a window over the bid's own changes). A write that never landed changed
- * nothing and is left out, as on the bids (bid-rows.service.ts loadChanges). The scope is GET /advertising/bids's, every
+ * nothing and is left out, as on the bids (bid-rows.service.ts loadChanges). Beside it, the week of the rules and the Brain:
+ * their changes up and down, by day (the rules list's own count, bid-rules/read.ts changedOf). The scope is GET /advertising/bids's, every
  * status; another business's id is not found.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { bidScopeWhere, type BidScopeQuery } from './bid-delivery.js'
+import { BRAIN_ACTOR } from './bid-brain/live.js'
+import { bidScopeWhere, filterTargetIds, type BidScopeQuery } from './bid-delivery.js'
 import { labelFor } from './bid-grid.service.js'
 import { authorOf, type ChangeAuthor } from './bid-owner.js'
 import { authorNames, type Ref } from './bid-rows.service.js'
+import { ARCHIVED_ADS_DOMAIN, isBidRule } from './bid-rules/pure.js'
+import { ruleActors } from './bid-rules/read.js'
 
 export interface ClashChange { by: ChangeAuthor; from: number; to: number; at: string }
 export interface BidClash {
@@ -27,7 +31,9 @@ export interface BidClash {
   first: ClashChange
   then: ClashChange
 }
-export type BidClashesAnswer = { ok: true; rows: BidClash[]; days: number; total: number } | { ok: false; status: 404; error: string }
+/** What the bid rules and the Brain changed in the same days: how many bids up and down, and how many each day (oldest first). */
+export interface BidWeek { up: number; down: number; byDay: number[] }
+export type BidClashesAnswer = { ok: true; rows: BidClash[]; days: number; total: number; week: BidWeek } | { ok: false; status: 404; error: string }
 
 const DAY = 86_400_000
 const DAYS = 7
@@ -40,6 +46,7 @@ export async function readBidClashes(q: BidScopeQuery, now: Date = new Date()): 
   const scope = await bidScopeWhere({ ...q, status: 'any' })
   if ('error' in scope) return scope
   const since = new Date(now.getTime() - DAYS * DAY)
+  const week = await weekOf(q, since, now)
   const pairs = await prisma.$queryRaw<PairRow[]>(Prisma.sql`
     SELECT DISTINCT ON (w."targetId") w.* FROM (
       SELECT x."targetId", x.at, x.actor, x."from", x."to",
@@ -56,7 +63,7 @@ export async function readBidClashes(q: BidScopeQuery, now: Date = new Date()): 
     ) w
      WHERE w.at >= ${since} AND w."firstActor" <> w.actor AND w.at - w."firstAt" <= interval '24 hours'
      ORDER BY w."targetId", w.at DESC`)
-  if (!pairs.length) return { ok: true, rows: [], days: DAYS, total: 0 }
+  if (!pairs.length) return { ok: true, rows: [], days: DAYS, total: 0, week }
 
   const [targets, names] = await Promise.all([
     prisma.adTarget.findMany({
@@ -83,5 +90,28 @@ export async function readBidClashes(q: BidScopeQuery, now: Date = new Date()): 
       first: { by: first, from: a, to: b, at: p.firstAt.toISOString() }, then: { by: then, from: c, to: d, at: p.at.toISOString() },
     }]
   }).sort((x, y) => y.then.at.localeCompare(x.then.at))
-  return { ok: true, rows: rows.slice(0, MAX_ROWS), days: DAYS, total: rows.length }
+  return { ok: true, rows: rows.slice(0, MAX_ROWS), days: DAYS, total: rows.length, week }
+}
+
+async function weekOf(q: BidScopeQuery, since: Date, now: Date): Promise<BidWeek> {
+  const rules = await prisma.automationRule.findMany({ where: { domain: { in: ['advertising', ARCHIVED_ADS_DOMAIN] } }, select: { id: true, actions: true } })
+  const actors = [BRAIN_ACTOR, ...rules.filter((r) => isBidRule(r.actions)).flatMap((r) => ruleActors(r.id))]
+  const inLists = await filterTargetIds(q)
+  const ids = 'error' in inLists ? [] : inLists.ids
+  const markets = [...new Set([q.market, ...(q.markets ?? [])].filter((m): m is string => !!m).map((m) => m.toUpperCase()))]
+  const place = markets.length ? Prisma.sql`JOIN "AdTarget" t ON t.id = l."entityId" JOIN "AdGroup" g ON g.id = t."adGroupId" JOIN "Campaign" c ON c.id = g."campaignId" AND c.marketplace = ANY(${markets}::text[])` : Prisma.empty
+  const rows = await prisma.$queryRaw<Array<{ day: string; up: number; down: number }>>(Prisma.sql`
+    SELECT x.day, sum(CASE WHEN x.after > x.before THEN 1 ELSE 0 END)::int AS up, sum(CASE WHEN x.after < x.before THEN 1 ELSE 0 END)::int AS down
+      FROM (
+        SELECT to_char(l."createdAt", 'YYYY-MM-DD') AS day, (l."payloadBefore" ->> 'bidCents')::numeric AS before, (l."payloadAfter" ->> 'bidCents')::numeric AS after
+          FROM "AdvertisingActionLog" l ${place}
+         WHERE l."entityType" = 'AD_TARGET' AND l."actionType" = 'AD_BID_UPDATE' AND l."userId" = ANY(${actors}::text[]) AND l."createdAt" >= ${since}
+           AND COALESCE(l."amazonResponseStatus", '') NOT IN ('FAILED', 'SKIPPED', 'CANCELLED', 'SUPERSEDED') AND l."rolledBackAt" IS NULL
+           ${ids ? Prisma.sql`AND l."entityId" = ANY(${ids}::text[])` : Prisma.empty}
+      ) x GROUP BY x.day`)
+  const byDay = new Map(rows.map((r) => [r.day, r.up + r.down]))
+  return {
+    up: rows.reduce((n, r) => n + r.up, 0), down: rows.reduce((n, r) => n + r.down, 0),
+    byDay: Array.from({ length: DAYS }, (_, i) => byDay.get(new Date(now.getTime() - (DAYS - 1 - i) * DAY).toISOString().slice(0, 10)) ?? 0),
+  }
 }

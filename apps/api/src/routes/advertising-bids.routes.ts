@@ -25,9 +25,10 @@
  *       otherwise) and reads the rows again only when it moved. `owner` is taken and does not narrow it.
  *
  *   GET /api/advertising/bids/clashes?<the scope of /bids>
- *       → { rows: [{ targetId, text, match, campaign, adGroup, market, currency, first, then }], days, total }
+ *       → { rows: [{ targetId, text, match, campaign, adGroup, market, currency, first, then }], days, total, week }
  *       The keywords two different automatic writers changed within 24 hours in the last 7 days, the newest pair of each
- *       (services/advertising/bid-clashes.service.ts): first and then = { by, from, to, at }.
+ *       (services/advertising/bid-clashes.service.ts): first and then = { by, from, to, at };
+ *       week = what the bid rules and the brain changed in these days: { up, down, byDay }.
  *
  *   GET /api/advertising/bids/:targetId/days?days=14
  *       → { days: [{ day, bidCents, clicks }] }: one keyword's bid and clicks by day (services/advertising/bid-days.service.ts)
@@ -125,7 +126,7 @@ const advertisingBidsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!parsed.success) return reply.code(400).send(badQuery(parsed.error))
     const out = await readBidClashes(parsed.data)
     if ('error' in out) return reply.code(out.status).send({ error: out.error })
-    return withoutHiddenMoney(request, { rows: out.rows, days: out.days, total: out.total })
+    return withoutHiddenMoney(request, { rows: out.rows, days: out.days, total: out.total, week: out.week })
   })
 
   fastify.get('/advertising/bids/:targetId/days', async (request, reply) => {

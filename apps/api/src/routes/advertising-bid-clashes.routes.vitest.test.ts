@@ -70,6 +70,13 @@ describe('GET /api/advertising/bids/clashes', () => {
     expect((await ask('?campaignIds=it')).body.total).toBe(1)
     expect((await ask('?markets=FR')).body).toMatchObject({ rows: [], total: 0 })
   })
+  it('the week of the rules and the Brain: up, down, by day, inside the same scope; a failed change is none', async () => {
+    // two: 2 down, 2 up · far: down, up · same: 2 down · person: 1 down (the person's own is not counted) · failed: 1 down · german: 1 down, the Brain 1 up.
+    const { week } = (await ask()).body
+    expect([week.up, week.down, week.byDay.length, week.byDay.reduce((a: number, b: number) => a + b, 0)]).toEqual([4, 8, 7, 12])
+    expect((await ask('?markets=DE')).body.week).toMatchObject({ up: 1, down: 1 })
+    expect((await ask('?campaignIds=it&market=IT')).body.week).toMatchObject({ up: 3, down: 7 })
+  })
   it('another business: its campaign is not found, its keywords never show', async () => {
     expect((await ask('?campaignIds=b-it')).status).toBe(404)
     expect(JSON.stringify((await ask()).body)).not.toContain('b-')
