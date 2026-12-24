@@ -10,6 +10,59 @@
   z-index: var(--nds-z-tooltip);
 }
 
+/* The calls that this person put aside: red, under the top bar of every page, and no way to close them (view/HurtLines.tsx). */
+.fw-hurt-lines {
+  background: var(--nds-danger-strong);
+  color: var(--nds-text-inverse);
+}
+
+.fw-hurt-lines > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-hurt-lines li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-12);
+  padding: var(--nds-space-8) var(--nds-space-16);
+}
+
+.fw-hurt-lines li + li,
+.fw-hurt-lines-more {
+  border-top: 1px solid currentColor;
+}
+
+.fw-hurt-lines li > svg {
+  flex: none;
+}
+
+.fw-hurt-lines-said {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+}
+
+.fw-hurt-lines a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.fw-hurt-lines-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nds-space-8);
+}
+
+.fw-hurt-lines-more {
+  display: block;
+  padding: var(--nds-space-4) var(--nds-space-16);
+}
+
 /* One line at the foot of the call's own window (its name stands at the top), for the moment in which no tap counts. It takes no tap itself. */
 .fw-hurt-rest {
   position: fixed;
@@ -194,5 +247,22 @@
   .fw-hurt-touch {
     row-gap: var(--nds-space-8);
     margin-block: var(--nds-space-4);
+  }
+}
+
+/* The lines at the top: a finger needs more than a mouse. */
+@media (max-width: 760px), (pointer: coarse) {
+  .fw-hurt-lines-acts {
+    display: grid;
+    flex: 1 1 260px;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .fw-hurt-lines-acts > * {
+    min-height: 44px;
+  }
+
+  .fw-hurt-lines-more {
+    padding-block: var(--nds-space-12);
   }
 }

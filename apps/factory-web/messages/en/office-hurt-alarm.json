@@ -9,7 +9,7 @@
   "come": "I am coming",
   "open": "Open the call",
   "close": "Close here",
-  "closeHint": "It stays open on the floor.",
+  "closeHint": "It stays open on the floor, and as a red line at the top of your pages.",
   "how": "Click the button, or wait one second and press Tab.",
   "howTouch": "Wait one second, then press.",
   "sound": "No sound? Press anywhere on this page once.",
@@ -24,5 +24,14 @@
     "kept": "Your page is as you left it.",
     "back": "Back to my page",
     "rest": "One moment: your taps wait."
+  },
+  "line": {
+    "minutes": "{m} min",
+    "hours": "{h} h {m} min",
+    "over": "It is over",
+    "ends": "It is over: the call closes in 10 seconds.",
+    "undo": "Undo",
+    "more_one": "{count} more call: open the list",
+    "more_other": "{count} more calls: open the list"
   }
 }

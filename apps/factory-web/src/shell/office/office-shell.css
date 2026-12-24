@@ -252,6 +252,11 @@
   color: var(--nds-chrome-fg);
 }
 
+/* What must be seen on every page (top-lines.tsx): no room until something stands in it. */
+.fw-top-lines {
+  flex: 0 0 auto;
+}
+
 /* ── banners ───────────────────────────────────────────────────────────────────────────────────────────────────── */
 .fw-system-banner {
   flex: 0 0 auto;
