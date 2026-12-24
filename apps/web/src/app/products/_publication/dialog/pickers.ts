@@ -109,14 +109,22 @@ export function listedMarkets(options: readonly PublicationDestinationOption[], 
 }
 
 /**
- * What the window opens with. The asked-for destinations (the sheet's own channel, market and account) when they
- * exist — with `listed` (one-click publish, OD1 A), every market of that channel and account where the family is listed
+ * What the window opens with. The asked-for destination (the sheet's own channel, market and account) when it
+ * exists — with `listed` (one-click publish, OD1 A), every market of that channel and account where the family is listed
  * as well; otherwise, with `listed` (the Shared tab, OD2 A), the first channel where the family is listed (Amazon, eBay,
  * Shopify, then the rest) on its first such account, with all its listed markets; otherwise the only destination there
  * is; otherwise the first channel and its first account with no market chosen — nothing is reviewed until one is picked.
  */
 export function initialChoice(options: readonly PublicationDestinationOption[], initialKeys: readonly string[], listed?: ReadonlySet<string> | null): PickerChoice {
   const byKey = new Map(options.map(o => [o.key, o]))
+  // Several markets (a list of all of them) say where to look, not what to send: of those only the listed ones start chosen, and
+  // the window starts on the first listed one. One market is the page the person stands on: it stays chosen.
+  const several = initialKeys.length > 1
+  if (several) {
+    const start = initialKeys.find(key => byKey.has(key) && listed?.has(key)) ?? initialKeys.find(key => byKey.has(key))
+    const scope = start === undefined ? undefined : byKey.get(start)?.scope
+    if (scope) return { channel: scope.channel, accountId: scope.accountId, keys: listed ? listedMarkets(options, listed, scope.channel, scope.accountId) : [] }
+  }
   const first = initialKeys.map(key => byKey.get(key)).find(Boolean)
   if (first) {
     const keys = initialKeys.filter(key => { const o = byKey.get(key); return !!o && o.scope.channel === first.scope.channel && o.scope.accountId === first.scope.accountId })

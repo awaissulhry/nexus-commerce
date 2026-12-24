@@ -9,11 +9,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Undo2 } from 'lucide-react'
 import { Banner, Modal } from '@/design-system/components'
-import { Button, Skeleton, Tag } from '@/design-system/primitives'
+import { Button, Skeleton } from '@/design-system/primitives'
 import { whenWords } from '../../_lib/whenWords'
 import { getShipment, postReceive } from './receiveApi'
 import { lineTitle, receiveAnswer, type ReceiveItemBody, type ReceiveShipment, type SessionRow } from './receiveModel'
-import { UNDO_SPLIT_LATER, sessionUndo, undoneRow, type SessionUndo } from './scanEdges'
+import { sessionUndo, undoneRow, type SessionUndo } from './scanEdges'
 import s from './receive.module.css'
 
 export interface UndoLastProps {
@@ -65,8 +65,11 @@ export function UndoLastModal({ row, onClose, onDone, feedback, held = null }: U
 
   const minus = undo ? undo.view.line.quantityReceived - undo.view.after : 0
   const r = undo?.view.receipt
-  const good = (r?.qcStatus ?? 'PASS').toUpperCase() === 'PASS'
-  const result = (r?.qcStatus ?? 'PASS').toUpperCase() === 'HOLD' ? 'on hold' : (r?.qcStatus ?? '').toUpperCase() === 'FAIL' ? 'failed' : 'good'
+  const parts = undo?.view.parts ?? []
+  const unitsOf = (...qc: string[]) => parts.reduce((n, p) => n + (qc.includes((p.qcStatus ?? 'PASS').toUpperCase()) ? p.quantity : 0), 0)
+  const onHold = unitsOf('HOLD'), failed = unitsOf('FAIL'), good = minus - onHold - failed
+  const one = [good, onHold, failed].filter((n) => n > 0).length === 1
+  const result = [[good, 'good'], [onHold, 'on hold'], [failed, 'failed']].filter(([n]) => Number(n) > 0).map(([n, word]) => (one ? word : `${n} ${word}`)).join(' · ')
   const heldWords = held ?? (busy ? 'Undoing…' : !undo ? 'Reading…' : undo.held)
 
   return (
@@ -106,12 +109,12 @@ export function UndoLastModal({ row, onClose, onDone, feedback, held = null }: U
               </div>
               <div className={s.fact}>
                 <span className={s.factLabel}>Units</span>
-                <b>+{r.quantity}</b>
+                <b>+{minus}</b>
                 <span className={s.muted}>{[result, r.lotNumber ? `lot ${r.lotNumber}` : '', r.binCode ? `bin ${r.binCode}` : ''].filter(Boolean).join(' · ')}</span>
               </div>
               <div className={s.fact}>
                 <span className={s.factLabel}>Stock</span>
-                <b>{good ? `−${minus}` : '0'}</b>
+                <b>{good ? `−${good}` : '0'}</b>
                 <span className={s.muted}>{good ? [undo.shipment.warehouse, r.binCode ? `bin ${r.binCode}` : ''].filter(Boolean).join(' · ') || 'into stock before' : 'was not in stock'}</span>
               </div>
               <div className={s.fact}>
@@ -121,11 +124,11 @@ export function UndoLastModal({ row, onClose, onDone, feedback, held = null }: U
               </div>
             </div>
             <p className={s.info}>
-              Undo books a correction (−{minus} from {result === 'good' ? 'Good' : result === 'on hold' ? 'Hold' : 'Failed'}) with its own key, checked against the total you see. If the line moved
-              meanwhile, nothing happens and you are told (409). Refused when fewer units are still on the shelf (&quot;only N units are still on the shelf&quot;).
+              Undo books a new line with −{minus}. The first one stays in the history. If somebody changed the line meanwhile, or the units are no longer on the shelf,
+              nothing happens and you see why.
+              {undo.view.line.quantityReceived > (undo.view.line.quantityExpected ?? 0) ? ' If you reported “too many” with this save, that problem stays: close it in Problems.' : ''}
             </p>
             {undo.held ? <Banner tone="warning" title="Cannot be undone here">{undo.held}</Banner> : null}
-            <p className={s.info}><Tag tone="neutral">Coming later</Tag> {UNDO_SPLIT_LATER.replace(/^Coming later: /, '')} Held and failed receipts undo from their own result. Scrapped units cannot be undone.</p>
           </>
         ) : null}
       </div>

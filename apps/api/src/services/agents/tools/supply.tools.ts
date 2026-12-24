@@ -1055,9 +1055,9 @@ async function planInbound(args: Record<string, unknown>): Promise<InboundPlan |
   return { action, shipment, po: null, changes, lineCosts, status: null }
 }
 
-/** The manual moves of inbound.service.ts (DRAFT→SUBMITTED→IN_TRANSIT→ARRIVED→RECEIVING; RECEIVED→RECONCILED→CLOSED; cancel before receiving). */
+/** The manual moves of inbound.service.ts (DRAFT→SUBMITTED→(IN_TRANSIT→)ARRIVED→RECEIVING; RECEIVED→RECONCILED→CLOSED; cancel before receiving). */
 const INBOUND_TRANSITIONS: Record<string, string[]> = {
-  DRAFT: ['SUBMITTED', 'CANCELLED'], SUBMITTED: ['IN_TRANSIT', 'DRAFT', 'CANCELLED'], IN_TRANSIT: ['ARRIVED', 'CANCELLED'],
+  DRAFT: ['SUBMITTED', 'CANCELLED'], SUBMITTED: ['IN_TRANSIT', 'ARRIVED', 'DRAFT', 'CANCELLED'], IN_TRANSIT: ['ARRIVED', 'CANCELLED'],
   ARRIVED: ['RECEIVING', 'CANCELLED'], RECEIVING: ['CANCELLED'], PARTIALLY_RECEIVED: ['CANCELLED'], RECEIVED: ['CLOSED', 'RECONCILED'], RECONCILED: ['CLOSED'],
 }
 
