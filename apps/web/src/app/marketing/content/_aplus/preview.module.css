@@ -10,9 +10,9 @@
 .amazon h4 { margin: 0; padding: 14px 18px 8px; font-size: 18px; line-height: 1.3; color: var(--amber); }
 .unknown { margin: 0; padding: 14px 18px; font-size: 13px; color: var(--quiet); }
 .mod { position: relative; margin: 0 18px; padding: 10px 0; }
-.mod[data-on]::before { content: ''; position: absolute; inset: 0 -8px; border: 2px solid var(--nds-primary); border-radius: 6px; pointer-events: none; z-index: 1; }
+.mod[data-on]::before { content: ''; position: absolute; inset: 0 -8px; border: 2px solid var(--nds-primary); border-radius: var(--nds-radius-sm); pointer-events: none; z-index: 1; }
 .mod[data-new] { margin-block: 12px; }
-.mod[data-new]::before { content: ''; position: absolute; inset: 0 -10px; border: 5px solid var(--nds-warning); border-radius: 10px; pointer-events: none; z-index: 1; }
+.mod[data-new]::before { content: ''; position: absolute; inset: 0 -10px; border: 5px solid var(--nds-warning); border-radius: var(--nds-radius-xl); pointer-events: none; z-index: 1; }
 .modTools { position: absolute; top: -2px; right: -8px; z-index: 3; display: flex; gap: 4px; padding: 4px; background: var(--nds-surface); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); box-shadow: var(--nds-shadow-menu); color: var(--nds-text); }
 .body { display: grid; gap: 10px; min-width: 0; }
 
@@ -21,7 +21,7 @@
 .small { font-size: 12.5px; line-height: 1.4; color: var(--quiet); }
 .text, .cell, .cellHead { font-size: 13px; line-height: 1.45; }
 .title, .small, .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.edit { min-height: 1.3em; border-radius: 3px; cursor: text; outline: 1px dashed transparent; outline-offset: 2px; }
+.edit { min-height: 1.3em; border-radius: var(--nds-radius-xs); cursor: text; outline: 1px dashed transparent; outline-offset: 2px; }
 /* What nobody filled in stands on the page only while its module is open (or nothing is in it yet): buyers never see a hole. */
 .mod:not([data-on]):not([data-blank]) .edit:empty, .mod:not([data-on]):not([data-blank]) .edit:empty ~ * { display: none; }
 .edit:hover { outline-color: var(--nds-primary); }
@@ -40,10 +40,10 @@
 .shotPress:hover .shot, .shotPress:focus-visible .shot { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
 .noPicture { display: grid; place-content: center; justify-items: center; gap: 3px; width: 100%; height: 100%; min-height: 84px; padding: 6px; border: 1px dashed var(--rule); font-size: 12px; line-height: 1.3; text-align: center; color: var(--quiet); }
 .noPicture b { font-weight: 600; }
-.flag { position: absolute; left: 6px; bottom: 6px; padding: 3px 6px; font-size: 11.5px; line-height: 1.2; font-weight: 700; background: var(--mark); color: var(--mark-ink); border-radius: 4px; pointer-events: none; }
+.flag { position: absolute; left: 6px; bottom: 6px; padding: 3px 6px; font-size: 11.5px; line-height: 1.2; font-weight: 700; background: var(--mark); color: var(--mark-ink); border-radius: var(--nds-radius-xs); pointer-events: none; }
 .video { display: grid; place-items: center; min-height: 160px; padding: 14px; background: var(--head); font-size: 12.5px; line-height: 1.4; text-align: center; color: var(--quiet); }
 .marked { position: relative; }
-.marker { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid var(--paper); border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 12px; font-style: normal; font-weight: 700; pointer-events: none; }
+.marker { position: absolute; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 2px solid var(--paper); border-radius: var(--nds-radius-full); background: var(--ink); color: var(--paper); font-size: 12px; font-style: normal; font-weight: 700; pointer-events: none; }
 
 /* ── how a module stands ── */
 .block, .same, .words { display: grid; align-content: start; gap: 6px; min-width: 0; position: relative; }
@@ -52,7 +52,7 @@
 .columns[data-n='4'] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .columns .title { font-size: 14px; }
 .list { display: grid; gap: 14px; justify-items: stretch; }
-.list > button { justify-self: start; }
+.list > :global(.nds-btn) { justify-self: start; }
 .item { position: relative; display: grid; gap: 6px; min-width: 0; align-content: start; }
 .itemDrop { position: absolute; top: 2px; right: 2px; z-index: 2; border-radius: var(--nds-radius-md); background: var(--nds-surface); color: var(--nds-text); }
 .list[data-points] { gap: 4px; padding-left: 16px; }
@@ -70,7 +70,7 @@
 .body[data-layout='quad'] .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .body[data-layout='quad'] .same:has(> .words) { grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
 .body[data-layout='sidebar'] { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr) 200px; gap: 16px; }
-.body[data-layout='sidebar'] > [data-f='headline'], .body[data-layout='sidebar'] > button { grid-column: 1 / -1; }
+.body[data-layout='sidebar'] > [data-f='headline'], .body[data-layout='sidebar'] > :global(.nds-btn) { grid-column: 1 / -1; }
 .body[data-layout='sidebar'] > [data-f='sidebarImageTextBlock'], .body[data-layout='sidebar'] > [data-f='sidebarListBlock'] { grid-column: 3; padding: 10px; background: var(--head); }
 .body[data-layout='logo'] .shot { max-width: 320px; margin: 0 auto; background: none; }
 .body[data-layout='logo'] .words { max-width: 460px; margin: 0 auto; text-align: center; }
@@ -79,7 +79,7 @@
 .body[data-layout='specs'] .item > div { padding: 6px 30px 6px 10px; }
 .body[data-layout='specs'] .item > div:first-child { background: var(--head); }
 .body[data-layout='specs'] .item .title { font-size: 13px; }
-.body[data-layout='specs'] .list > button { margin: 6px; }
+.body[data-layout='specs'] .list > :global(.nds-btn) { margin: 6px; }
 .body[data-type='PREMIUM_FOUR_COLUMN_IMAGES'] .list, .body[data-type='BRAND_STORY_FOUR_ASIN'] .list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .body[data-type='PREMIUM_DUAL_IMAGE_TEXT'] .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .body[data-type='PREMIUM_HOTSPOT_IMAGE'] .list, .body[data-type='PREMIUM_HOTSPOT_IMAGE_TEXT'] .list { grid-template-columns: repeat(3, minmax(0, 1fr)); }

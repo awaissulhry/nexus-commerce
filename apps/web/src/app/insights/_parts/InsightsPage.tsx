@@ -83,6 +83,9 @@ export interface InsightsPageProps<T extends { period: PeriodView }> {
   children: (data: T) => ReactNode
 }
 
+/** The band has no room for "checking every 60 s"; the tip says the rest. */
+const LIVE_WORDS = { polling: () => 'every minute' }
+
 function Loading() {
   return (
     <div className={f.page} aria-busy="true" aria-label="Reading the numbers">
@@ -115,7 +118,7 @@ export function InsightsPage<T extends { period: PeriodView }>({ read, name, tax
   const exportButton = <Button size="sm" touch={narrow} heldReason={held} onClick={() => void save()}><Download size={14} aria-hidden /> Export</Button>
   const actions = narrow
     ? <><span className={f.phoneExport}>{exportButton}</span><div className={f.phoneChoices}><ChoiceLists tax={tax} touch /></div></>
-    : <div className={f.head}><ChoiceLists tax={tax} touch={false} /><LiveNote updatedAt={read.at} live={live} pollSeconds={60} failed={!!read.error && !!read.data} reading={read.reading} onRefresh={refresh} />{exportButton}</div>
+    : <div className={f.head}><ChoiceLists tax={tax} touch={false} /><LiveNote updatedAt={read.at} live={live} pollSeconds={60} failed={!!read.error && !!read.data} reading={read.reading} onRefresh={refresh} labels={LIVE_WORDS} />{exportButton}</div>
 
   let body: ReactNode
   if (read.noRight) body = <div className={`${f.page} ${f.centre}`}><EmptyState title={`You cannot see ${name}`} description="These numbers are money from top to bottom. Ask an owner of this business for the right to see all money." /></div>

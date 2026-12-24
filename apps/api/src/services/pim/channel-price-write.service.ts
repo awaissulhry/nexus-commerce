@@ -116,6 +116,10 @@ export type PriceWriteUnguardedReason =
   | 'automation'
   /** `POST /api/listings/cascade`: "copy this price to the other sizes" names a product, not the version of each size. */
   | 'copy-to-sizes'
+  /** Undo of a price change or a sale of Pricing: it checked that the listing still holds what that change made. */
+  | 'price-undo'
+  /** Pricing › Sales and offers (`pricing/sales`): the first and the last day of a sale, no version seen. */
+  | 'price-sale'
   /** `sendHeldPrices`: a price change kept in Nexus while the listing was paused or a draft, sent on resume or publish. */
   | 'held-price'
   /**

@@ -107,6 +107,12 @@ export function romeKeyStart(key: string, plusDays = 0): Date | null {
   return zoneMidnight(year, month - 1, day + plusDays)
 }
 
+/** The civil date of an instant in a zone, `YYYY-MM-DD`. */
+export function dayKeyIn(at: Date, timeZone: string): string {
+  const [year, month, day] = zoneDateParts(at, timeZone)
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
 /** The Rome civil date of an instant, `YYYY-MM-DD` (23:30 UTC on a winter day is already the next day in Rome). */
 export function romeDayKey(at: Date): string {
   const [year, month, day] = zoneDateParts(at, SHIP_BY_TIME_ZONE)

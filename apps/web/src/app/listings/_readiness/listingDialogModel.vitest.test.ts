@@ -331,9 +331,9 @@ describe('the footer’s links', () => {
     expect(syncActivityHref('cl 1')).toBe('/sync-logs/api-calls?listingId=cl+1&since=30d')
   })
   it('Sales: Insights on this channel and market; none where Insights has no such channel', () => {
-    expect(salesHref({ channel: 'AMAZON', marketplace: 'DE' })).toBe('/insights/products?channels=AMAZON&markets=DE')
-    expect(salesHref({ channel: 'SHOPIFY', marketplace: 'GLOBAL' })).toBe('/insights/products?channels=SHOPIFY')
-    expect(salesHref({ channel: 'ETSY', marketplace: 'GLOBAL' })).toBeNull()
+    expect(salesHref({ channel: 'AMAZON', marketplace: 'DE' })).toBe('/insights/sales?channel=AMAZON&market=DE')
+    expect(salesHref({ channel: 'SHOPIFY', marketplace: 'GLOBAL' })).toBe('/insights/sales?channel=SHOPIFY')
+    expect(salesHref({ channel: 'ETSY', marketplace: 'GLOBAL' })).toBe('/insights/sales?channel=ETSY')
     expect(salesHref({ channel: 'SHARED', marketplace: '' })).toBeNull()
   })
   it('the studio Matrix on this destination', () => {

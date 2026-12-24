@@ -19,7 +19,6 @@ import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
 import { workspaceIdForQuery } from '../../../lib/workspace-context.js'
-import { likeEscaped } from '../../../lib/like-pattern.js'
 import {
   cursorScope,
   decodeCursor,
@@ -30,7 +29,8 @@ import {
   pageOf,
   type CursorPosition,
 } from '../../../lib/pagination/cursor.js'
-import { orderDetail, orderFinancials, orderListScope, orderTimeline } from '../../orders/order-read.service.js'
+import { orderDetail, orderFinancials, orderTimeline } from '../../orders/order-read.service.js'
+import { orderListScope } from '../../orders/order-scope.js'
 import { maskBuyer } from '../../orders/buyer-mask.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../../fulfillment/amazon-fulfilled-order.js'
 import type { AgentTool, ToolResult } from '../tool-types.js'
@@ -70,7 +70,7 @@ async function listTool(name: string, work: () => Promise<ToolResult>): Promise<
 
 const orderSearchInput = z.object({
   search: z.string().trim().min(1).max(200).optional()
-    .describe('an order number, a buyer name or e-mail, or a SKU (a fragment); matched as typed: _ and % are characters'),
+    .describe('an order number, a buyer name or e-mail, a SKU, a product title, a tracking or a return number (a fragment); matched as typed: _ and % are characters'),
   buyer: z.string().trim().min(1).max(200).optional().describe('the same as search (kept for older calls)'),
   status: z.preprocess(upperList, z.array(z.enum(ORDER_STATUSES)).min(1).max(ORDER_STATUSES.length)).optional()
     .describe(`one or more order statuses: ${ORDER_STATUSES.join(', ')}; omit for every status`),
@@ -112,7 +112,8 @@ function pageQuery(args: OrderSearchArgs): Record<string, string> {
     ...(args.fulfillment ? { fulfillment: args.fulfillment } : {}),
     ...(args.dateFrom ? { dateFrom: args.dateFrom } : {}),
     ...(args.dateTo ? { dateTo: args.dateTo } : {}),
-    ...(text ? { search: likeEscaped(text) } : {}),
+    // The scope itself takes _ and % as characters.
+    ...(text ? { search: text } : {}),
   }
 }
 

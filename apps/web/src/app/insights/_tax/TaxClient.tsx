@@ -118,14 +118,16 @@ export function TaxClient() {
       {(a) => {
         const { over } = a.period
         const words = rangeWords(a.period.firstDay, a.period.lastDay, { long: true, year: true })
-        const missing = [...new Set(a.rows.filter((r) => r.vat === null).map((r) => r.name))]
+        const missing = [...new Set(a.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
+        const nowhere = a.rows.filter((r) => !r.country).reduce((n, r) => n + r.orders, 0)
         const uk = a.rows.some((r) => r.paidBy === 'CHANNEL')
         const open = a.fix.filter((x) => BAD.includes(x.kind)).length, know = a.fix.length - open
         const hasOss = a.rows.some((r) => r.group === 'EU')
+        const oneYear = new Set(a.months.map((m) => m.month.slice(0, 4))).size === 1
         const table = (
           <Box className={s.vat} title="VAT by country and rate" sub={narrow ? undefined : `${words}, in euro`} action={<>{!narrow && <About about={a.about} period={a.period} />}{hasOss && <Button size="sm" touch={narrow} onClick={() => void copyOss(a)}><Copy size={13} aria-hidden /> Copy OSS table</Button>}</>}>
             {a.rows.length ? <VatTable a={a} narrow={narrow} onRate={setRate} /> : <EmptyState title="No sale in these days" description="Take another period, channel or market." />}
-            {(missing.length > 0 || uk) && <p className={s.note}>{missing.length > 0 && <>* Without {missing.join(', ')}: no rate yet. </>}{uk && <>Without the UK sales on Amazon: Amazon pays their VAT.</>}</p>}
+            {(missing.length > 0 || nowhere > 0 || uk) && <p className={s.note}>{missing.length > 0 && <>* Without {missing.join(', ')}: no rate yet. </>}{nowhere > 0 && <>* Without {plural(nowhere, 'order')} that {nowhere === 1 ? 'has' : 'have'} no country: nobody knows the VAT. </>}{uk && <>Without the UK sales on Amazon: Amazon pays their VAT.</>}</p>}
             {narrow && <About about={a.about} period={a.period} />}
           </Box>
         )
@@ -185,7 +187,7 @@ export function TaxClient() {
                 </Box>
                 <Box className={s.months} title="By month" sub="without VAT">
                   <SummaryTable label="By month" columns={['Month', 'Orders', 'Sales', 'Refunds']} align={['left', 'right', 'right', 'right']} widths={['112px']}
-                    rows={[...a.months.map((m) => ({ id: m.month, cells: [monthWords(m.month), num(count(m.orders)), num(euros(m.sales)), num(minus(m.refunds))] })), { id: 'all', tone: 'total' as const, cells: ['All', num(count(a.totals.orders)), num(euros(a.totals.sales)), num(minus(a.totals.refunds))] }]} />
+                    rows={[...a.months.map((m) => ({ id: m.month, cells: [oneYear ? monthWords(m.month).split(' ')[0] : monthWords(m.month), num(count(m.orders)), num(euros(m.sales)), num(minus(m.refunds))] })), { id: 'all', tone: 'total' as const, cells: ['All', num(count(a.totals.orders)), num(euros(a.totals.sales)), num(minus(a.totals.refunds))] }]} />
                 </Box>
               </div>
             )}

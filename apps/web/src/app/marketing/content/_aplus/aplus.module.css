@@ -66,7 +66,7 @@
 .modLine em { font-style: normal; font-weight: 600; color: var(--nds-amber-text); }
 .hiddenWords { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .sketch { display: grid; gap: 2px; width: 44px; height: 32px; padding: 3px; border-radius: var(--nds-radius-sm); background: var(--nds-surface-sunken); }
-.sketch i { border-radius: 2px; background: var(--nds-border-strong); }
+.sketch i { border-radius: var(--nds-radius-xs); background: var(--nds-border-strong); }
 .sketch i[data-t] { border-radius: 0; background: repeating-linear-gradient(var(--nds-border-strong) 0 2px, transparent 2px 5px); }
 .types, .kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-6); }
 .kinds { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); }
@@ -141,7 +141,7 @@
 .sendChecks li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: var(--nds-space-8); padding: var(--nds-space-10) 0; border-top: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-sm); line-height: 1.4; color: var(--nds-text-2); }
 .sendChecks b { display: block; font-size: var(--nds-font-size-base); font-weight: 600; color: var(--nds-text); }
 .sendAlt { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--nds-space-8); margin: var(--nds-space-8) 0 var(--nds-space-4); }
-.sendAlt > textarea { flex: 1; min-width: 0; }
+.sendAlt > span + * { flex: 1; min-width: 0; }
 .sendEn { font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .sendPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-14); align-items: start; }
 .sendPair figure { min-width: 0; margin: 0; }
@@ -167,7 +167,7 @@
 @media (max-width: 760px) {
   .list { display: block; height: auto; }
   .listTop { padding: var(--nds-space-10) var(--nds-space-12); }
-  .listTop > button:first-child { width: 100%; }
+  .listTop > :global(.nds-btn):first-child { width: 100%; }
   .search { width: 100%; margin: 0; }
   .listTop .states { flex-wrap: nowrap; width: 100%; overflow-x: auto; scrollbar-width: none; }
   .states > * { flex: none; }

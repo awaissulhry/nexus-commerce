@@ -18,6 +18,8 @@ export function useSend() {
   const run = useCallback(async <T,>(method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T | null> => { setBusy(true); setError(null); const a = await send<T>(method, path, body); setBusy(false); if (a.error !== null) { setError(a.error); return null } return a.data }, [])
   return { busy, error, run }
 }
+/** The field inside has no focus of its own; the window leaves the focus where it finds it. */
+const focusInside = (box: HTMLElement | null) => box?.querySelector('input')?.focus()
 const Wrong = ({ error }: { error: string | null }) => (error ? <p className={s.wrong} role="alert">{error}</p> : null)
 export function Foot({ busy, onClose, children, left }: { busy: boolean; onClose(): void; children: ReactNode; left?: ReactNode }) { const narrow = useNarrow(); return <><span className={s.footLeft}>{left}</span><Button variant="secondary" touch={narrow} onClick={onClose} heldReason={busy ? 'Working…' : null}>Not now</Button>{children}</> }
 
@@ -38,7 +40,7 @@ export function TagWindow({ ids, all, onClose, onDone }: { ids: string[]; all: s
   const [tags, setTags] = useState<string[]>([]), [off, setOff] = useState(false), { busy, error, run } = useSend()
   const save = async () => { const r = await run<{ changed: number; undo: Undo }>('POST', '/library/tag', off ? { ids, remove: tags } : { ids, add: tags }); if (r) onDone(`${plural(r.changed, 'file')} ${off ? 'lost' : 'got'} ${tags.map(t => `“${t}”`).join(', ')}.`, r.undo) }
   return <Modal open onClose={onClose} size="sm" sheet title={`Tag ${plural(ids.length, 'file')}`} footer={<Foot busy={busy} onClose={onClose}><Button variant="primary" heldReason={!tags.length ? 'Write a tag first, then press Enter.' : busy ? 'Working…' : null} onClick={() => void save()}><TagIcon size={14} aria-hidden />{off ? 'Take off' : 'Tag'}</Button></Foot>}>
-    <div className={s.form}><Field label={off ? 'Tags to take off' : 'Tags to add'} hint="Enter ends a tag."><span data-autofocus-inside><TagInput aria-label="Tags" value={tags} suggestions={all} onChange={setTags} placeholder="Write a tag …" /></span></Field>
+    <div className={s.form}><Field label={off ? 'Tags to take off' : 'Tags to add'} hint="Enter ends a tag."><span ref={focusInside}><TagInput aria-label="Tags" value={tags} suggestions={all} onChange={setTags} placeholder="Write a tag …" /></span></Field>
       {all.length > 0 && <div className={s.quick}>{all.filter(t => !tags.includes(t)).slice(0, 14).map(t => <Button key={t} size="xs" variant="secondary" onClick={() => setTags(x => [...x, t])}><Plus size={12} aria-hidden />{t}</Button>)}</div>}
       <Checkbox checked={off} onChange={e => setOff(e.target.checked)} label="Take these tags off instead" /><Wrong error={error} /></div>
   </Modal>

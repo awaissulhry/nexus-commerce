@@ -66,7 +66,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
       const last = past.find((p) => g.cells.some((c) => c.productId === p.productId))
       // The sizes of this colour that are not in the order yet stand there with 0, so they can be typed.
       const others = (family?.sizes ?? []).filter((s) => !g.cells.some((c) => c.productId === s.productId)).map((s) => ({ itemId: null, productId: s.productId, sku: s.sku, size: s.size, label: s.label, theirNumber: null, quantity: 0, received: 0, closedShort: 0, unitCostCents: g.unitCostCents, note: null }))
-      const place = new Map((family?.sizes ?? []).map((s, at) => [s.productId, at] as const))
+      const place = new Map<string, number>((family?.sizes ?? []).map((s, at): [string, number] => [s.productId, at]))
       const at = (c: { productId: string | null }) => place.get(c.productId ?? '') ?? 99
       return {
         ...g, lastCostCents: last?.unitCostCents ?? null, lastCostAt: last?.purchaseOrder.createdAt ?? null,

@@ -21,6 +21,7 @@
 
 .files li { display: grid; grid-template-columns: 15px 168px minmax(0, 1fr) 154px; align-items: center; gap: var(--nds-space-8); min-height: 28px; border-bottom: 1px solid var(--nds-border-subtle); }
 .fileName { justify-self: start; font-weight: var(--nds-font-weight-medium); }
+span.fileName { padding-inline-start: var(--nds-space-10); }
 .state { color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); text-align: right; }
 .state[data-ok] { color: var(--nds-success-text); }
 .sendRow { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); margin-top: var(--nds-space-12); }
@@ -35,4 +36,4 @@
 .orders { max-height: min(60vh, 520px); overflow-y: auto; }
 
 @media (max-width: 1180px) { .gridOne { grid-template-columns: minmax(0, 1fr); } .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'left' 'vat' 'inv' 'cre' 'mon'; } }
-@media (max-width: 760px) { .files li { grid-template-columns: 15px minmax(0, 1fr) auto; min-height: 44px; } .files li > :nth-child(3) { display: none; } .orders { max-height: none; } }
+@media (max-width: 760px) { .files li { grid-template-columns: 15px minmax(0, 1fr); row-gap: 0; padding-bottom: var(--nds-space-6); } .files li > :nth-child(3) { display: none; } .state { grid-column: 2; padding-inline-start: var(--nds-space-10); text-align: left; } span.fileName { padding-block: var(--nds-space-10); } .orders { max-height: none; } }

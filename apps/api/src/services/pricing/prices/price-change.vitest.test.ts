@@ -1,0 +1,129 @@
+/**
+ * Pricing › Prices, the write: check, save, Undo. Real PostgreSQL in-process (PGlite), the real price door; no channel.
+ * Every id and amount is invented.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+const state = vi.hoisted(() => ({ db: null as any }))
+vi.mock('@nexus/database', async (importOriginal) => {
+  const { formulaDatabase } = await import('../../../test-support/formula-database.js')
+  state.db = await formulaDatabase()
+  return { ...await importOriginal<any>(), default: state.db.client, prisma: state.db.client }
+})
+vi.mock('../../outbound-enqueue.js', async (importOriginal) => ({ ...await importOriginal<any>(), fireOutboundJobs: vi.fn(async () => undefined) }))
+vi.mock('../../../lib/queue.js', () => ({ outboundSyncQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, addJobSafely: vi.fn(async () => null) }))
+vi.mock('../../product-event.service.js', () => ({ productEventService: { emit: vi.fn(async () => undefined), emitMany: vi.fn(), emitManyTx: vi.fn() } }))
+
+import prisma from '../../../db.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
+import { checkPrices, savePrices, sendAgain, undoPrices } from './price-change.js'
+
+const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
+let account = ''
+beforeAll(() => scoped(async () => {
+  for (const [code, currency, vatRate] of [['IT', 'EUR', 22], ['DE', 'EUR', 19], ['UK', 'GBP', 20]] as const) await prisma.marketplace.create({ data: { channel: 'AMAZON', code, name: code, currency, vatRate, region: 'EU', language: 'en', languages: ['en'] } })
+  await prisma.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: 0.8, asOf: new Date('2026-12-01') } })
+  account = (await prisma.channelConnection.create({ data: { channelType: 'AMAZON', accountLabel: 'a', isActive: true, isPrimary: true } })).id
+}), 180_000)
+afterAll(async () => { await state.db?.close() }, 60_000)
+
+const product = (id: string, over: Record<string, unknown> = {}) => prisma.product.create({ data: { id, sku: id.toUpperCase(), name: id, basePrice: 100, costPrice: 40, ...over } as never })
+const listing = async (productId: string, marketplace: string, over: Record<string, unknown> = {}) => (await prisma.channelListing.create({ data: {
+  productId, channel: 'AMAZON', marketplace, region: marketplace, channelMarket: `AMAZON_${marketplace}`, channelConnectionId: account, listingStatus: 'ACTIVE', isPublished: true, externalListingId: `X-${productId}-${marketplace}`,
+  price: 100, followMasterPrice: true, ...over,
+} as never })).id
+const now = async (id: string) => { const l = await prisma.channelListing.findUniqueOrThrow({ where: { id } }); return { price: Number(l.price), follow: l.followMasterPrice } }
+const waiting = async (channelListingId: string) => (await prisma.outboundSyncQueue.findMany({ where: { channelListingId, syncStatus: 'PENDING' } })).map((q) => (q.payload as any).price)
+const own = (price: number) => ({ followMasterPrice: false, price, priceOverride: price })
+const who = { by: 'user-1' }
+
+describe('the check', () => {
+  it('says what is left now and then, and a price that would do under the floor', () => scoped(async () => {
+    await product('pc-a')
+    const id = await listing('pc-a', 'IT', own(100))
+    const [good, low] = [(await checkPrices([{ listingId: id, priceCents: 9000 }]))[0], (await checkPrices([{ listingId: id, priceCents: 6000 }]))[0]]
+    expect(good).toMatchObject({ ok: true, nowCents: 10000, nextCents: 9000, currency: 'EUR', where: 'Amazon Italy' })
+    expect(good.keepNext!).toBeLessThan(good.keepNow!)
+    expect(low).toMatchObject({ ok: false, no: 'FLOOR', useCents: low.floorCents })
+    expect(low.words).toMatch(/^€60\.00 leaves .* % \(.*\)\. The lowest price here is €/)
+    expect((await checkPrices([{ listingId: id, priceCents: low.useCents! }]))[0].ok).toBe(true)
+  }))
+  it('no cost: the profit is not known, and the price can still be set', () => scoped(async () => {
+    await product('pc-nocost', { costPrice: null })
+    expect((await checkPrices([{ listingId: await listing('pc-nocost', 'IT'), priceCents: 9000 }]))[0]).toMatchObject({ ok: true, keepNext: null, marginNext: null, floorCents: null })
+  }))
+  it('the ceiling, 0, half a cent, another currency, a price that is gone', () => scoped(async () => {
+    await product('pc-no', { maxPrice: 120 })
+    const [it_, uk] = [await listing('pc-no', 'IT'), await listing('pc-no', 'UK', own(90))]
+    const no = async (listingId: string, priceCents: number | null, currency?: string) => (await checkPrices([{ listingId, priceCents, currency }]))[0].no
+    expect([await no(it_, 12100), await no(it_, 0), await no(it_, 99.5), await no(uk, 9500, 'EUR'), await no(uk, null), await no('nothing', 100)]).toEqual(['CEILING', 'ZERO', 'ZERO', 'CURRENCY', 'CURRENCY', 'GONE'])
+    // 121 £ is not over a ceiling of 120 €.
+    expect(await no(uk, 12100)).toBeUndefined()
+  }))
+})
+
+describe('save and Undo', () => {
+  it('🔴 saves an own price, sends once, and Undo gives the master price back', () => scoped(async () => {
+    await product('pc-s')
+    const id = await listing('pc-s', 'IT')
+    const saved = await savePrices([{ listingId: id, priceCents: 9500, seenCents: 10000 }], who)
+    expect(saved).toMatchObject({ saved: 1, refused: [], held: [] })
+    expect(await now(id)).toEqual({ price: 95, follow: false })
+    expect(await waiting(id)).toEqual([95])
+    expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 1, left: [] })
+    expect(await now(id)).toEqual({ price: 100, follow: true })
+    expect(await waiting(id)).toEqual([100])
+    expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 0, already: true })
+  }))
+  it('🔴 a follower in pounds gets its own pounds back, and follows again', () => scoped(async () => {
+    await product('pc-uk')
+    const id = await listing('pc-uk', 'UK', { price: 88 })
+    const saved = await savePrices([{ listingId: id, priceCents: 9100 }], who)
+    expect(await now(id)).toEqual({ price: 91, follow: false })
+    await undoPrices(saved.changeId!, 'user-1')
+    expect(await now(id)).toEqual({ price: 88, follow: true })
+  }))
+  it('🔴 Undo leaves a price that somebody changed afterwards, and names it', () => scoped(async () => {
+    await product('pc-later')
+    const [a, b] = [await listing('pc-later', 'IT'), await listing('pc-later', 'DE')]
+    const saved = await savePrices([{ listingId: a, priceCents: 9500 }, { listingId: b, priceCents: 9600 }], who)
+    await savePrices([{ listingId: b, priceCents: 9900 }], { by: 'user-2' })
+    expect(await undoPrices(saved.changeId!, 'user-1')).toMatchObject({ back: 1, left: [{ listingId: b, words: 'It is €99.00 now: somebody changed it after you.' }] })
+    expect([await now(a), await now(b)]).toEqual([{ price: 100, follow: true }, { price: 99, follow: false }])
+  }))
+  it('🔴 somebody was faster: nothing is written over', () => scoped(async () => {
+    await product('pc-race')
+    const id = await listing('pc-race', 'IT', own(97))
+    expect(await savePrices([{ listingId: id, priceCents: 9500, seenCents: 10000 }], who)).toMatchObject({ saved: 0, refused: [{ no: 'CHANGED', words: 'Somebody changed it to €97.00 a moment ago.' }] })
+    expect((await now(id)).price).toBe(97)
+  }))
+  it('🔴 many at once: the good ones go, the others are named; more than 50 is asked first', () => scoped(async () => {
+    const ids: string[] = []
+    for (let i = 0; i < 51; i++) { await product(`pc-m${i}`, i === 0 ? { costPrice: 90 } : {}); ids.push(await listing(`pc-m${i}`, 'IT')) }
+    const few = await savePrices(ids.slice(0, 3).map((listingId) => ({ listingId, priceCents: 9700 })), who)
+    expect(few).toMatchObject({ saved: 2, refused: [{ listingId: ids[0], no: 'FLOOR' }] })
+    const all = ids.slice(1).map((listingId) => ({ listingId, priceCents: 9800 }))
+    all.push({ listingId: await listing('pc-m1', 'DE'), priceCents: 9800 })
+    expect(await savePrices(all, who)).toMatchObject({ saved: 0, question: { kind: 'MANY', words: 'This changes 51 prices.' } })
+    expect((await now(ids[5])).price).toBe(100)
+    expect((await savePrices(all, { ...who, yes: true })).saved).toBe(51)
+  }), 60_000)
+  it('🔴 a lost comma is asked about before it goes to a buyer', () => scoped(async () => {
+    await product('pc-comma')
+    const id = await listing('pc-comma', 'IT')
+    expect(await savePrices([{ listingId: id, priceCents: 959000 }], who)).toMatchObject({ saved: 0, question: { kind: 'COMMA', words: expect.stringContaining('€100.00 → €9590.00') } })
+    expect(await waiting(id)).toEqual([])
+  }))
+  it('the same price again changes nothing: a follower stays a follower', () => scoped(async () => {
+    await product('pc-same')
+    const id = await listing('pc-same', 'IT')
+    expect(await savePrices([{ listingId: id, priceCents: 10000 }], who)).toMatchObject({ saved: 0, same: 1, changeId: null })
+    expect(await now(id)).toEqual({ price: 100, follow: true })
+  }))
+  it('a paused listing keeps the price in Nexus and says so; send again is refused with the reason', () => scoped(async () => {
+    await product('pc-pause')
+    const id = await listing('pc-pause', 'IT', { syncPaused: true })
+    expect(await savePrices([{ listingId: id, priceCents: 9500 }], who)).toMatchObject({ saved: 1, held: [{ listingId: id, words: expect.stringContaining('paused') }] })
+    expect(await sendAgain([id], 'user-1')).toMatchObject({ sent: 0, refused: [{ listingId: id, words: expect.stringContaining('paused') }] })
+  }))
+})

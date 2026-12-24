@@ -9,6 +9,8 @@ import styles from './look.module.css'
 interface Look { look: string; market: string; language: string; overwrite: boolean; mayOverwrite: boolean; texts: number; more: boolean; held: string | null; testMode: boolean; products: Array<{ id: string; sku: string; name: string; texts: Array<{ field: string; old: string | null }> }> }
 const WORDS: Record<string, string> = { title: 'Title', description: 'Text', bullets: 'Bullets', keywords: 'Search words' }
 const count = (n: number, one: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : `${one}s`}`
+/** The words of a text, without its HTML. */
+const plain = (text: string) => text.replace(/<\/(p|li|ul|h\d)>|<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\n{2,}/g, '\n').trim()
 async function post<T>(url: string, body: unknown): Promise<{ data?: T; error?: string }> {
   try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), answer = await r.json().catch(() => null); return r.ok ? { data: answer as T } : { error: (answer as { error?: string } | null)?.error ?? 'Nexus could not do this. Try again.' } } catch { return { error: 'Nexus could not be reached. Try again.' } }
 }
@@ -31,7 +33,7 @@ export function LookWindow({ apiBase, rule, onClose, onRan }: { apiBase: string;
       {look?.held && <Banner tone="warning">{look.held}</Banner>}
       {(!look || look.mayOverwrite) && <Checkbox checked={overwrite} disabled={busy} onChange={event => setOverwrite(event.target.checked)} label="Also write over texts that exist" />}
       {!look ? !error && <Skeleton height={260} radius={8} /> : !look.products.length ? <p>Every text of these products is there. There is nothing to write.</p> : <ul className={styles.list}>{look.products.map(p => <li key={p.id}><b>{p.name}</b><small>{p.sku}</small>
-        <dl>{p.texts.map(t => <div key={t.field}><dt>{WORDS[t.field] ?? t.field}</dt><dd>{t.old ? <span className={styles.old}>{t.old}</span> : <i>Empty</i>}</dd><dd className={styles.next}>Nexus writes it when you say yes</dd></div>)}</dl></li>)}</ul>}
+        <dl>{p.texts.map(t => <div key={t.field}><dt>{WORDS[t.field] ?? t.field}</dt><dd>{t.old ? <span className={styles.old}>{plain(t.old)}</span> : <i>Empty</i>}</dd><dd className={styles.next}>Nexus writes it when you say yes</dd></div>)}</dl></li>)}</ul>}
       {look?.more && <p>There are more products to do. The next run takes them.</p>}
     </div>
   </Modal>

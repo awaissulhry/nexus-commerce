@@ -138,8 +138,9 @@ export function ProfitClient() {
         return (
           <div className={s.grid}>
             <div className={s.left}>
-              <Box title="From sales to profit" action={<About about={a.about} period={a.period} />}>
+              <Box title="From sales to profit" action={narrow ? undefined : <About about={a.about} period={a.period} />}>
                 <Waterfall label="From sales to profit" steps={stepsOf(a, () => setChip('nocost'))} format={(x) => euros(Math.round(x * 100))} />
+                {narrow && <About about={a.about} period={a.period} />}
               </Box>
               <Box title="Where you keep most" sub="profit by channel"><WhereYouKeep rows={a.channels} /></Box>
               <WhatIf a={a} />

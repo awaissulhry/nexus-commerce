@@ -116,7 +116,7 @@ export function SalesClient() {
         const searchBox = <Input size={narrow ? 'md' : 'sm'} className={s.search} type="search" leadingIcon={<Search size={13} aria-hidden />} placeholder="Name or SKU" aria-label="Search" value={typed} onChange={(e) => setTyped(e.target.value)} />
         return (
           <>
-            <div className={s.bar}>
+            <div className={s.strip}>
               {narrow
                 ? <Listbox size="md" width="100%" ariaLabel="Group by" value={by} onChange={(v) => group(v as SalesGroup)} options={BY.map((b) => ({ value: b.value, label: `By ${b.label.toLowerCase()}` }))} searchable={false} />
                 : <span className={s.group}><span className={f.small}>Group by</span><SegmentedControl size="sm" ariaLabel="Group by" value={by} onChange={(v) => group(v as SalesGroup)} options={BY} /></span>}

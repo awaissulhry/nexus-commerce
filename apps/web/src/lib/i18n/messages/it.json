@@ -5324,7 +5324,7 @@
   "brandKit.consistency.openLink": "Apri",
   "brandKit.consistency.lastRun": "Ultima esecuzione {when}",
   "automation.title": "Automazione",
-  "automation.description": "Regole trigger → azione sui contenuti marketing. Le azioni AI sono in pausa secondo la direttiva.",
+  "automation.description": "Regole che scrivono testi per molti prodotti. Una regola parte solo quando premi “Esegui ora”.",
   "automation.createNew": "Nuova regola",
   "automation.createFirst": "Crea la tua prima regola",
   "automation.tryPreset": "Oppure scegli tra 8 preset starter nel builder",

@@ -15,7 +15,7 @@ export function DayNotes({ notes, chart, width, height, children }: { notes: rea
     <div className={s.root} data-lanes={placed.some((n) => n.lane === 1) ? 2 : placed.length ? 1 : 0} style={{ '--n-height': `${height}px` } as CSSProperties}>
       <ul className={s.notes} aria-label="Notes on days">
         {placed.map((n, i) => (
-          <li key={n.id ?? `${n.day}${n.text}${i}`} className={s.note} data-lane={n.lane ?? 'none'} data-side={n.side} style={{ '--n-at': (n.index + 0.5) / chart.points.length } as CSSProperties} title={`${dayWords(n.day)}: ${n.words}${n.by ? ` (${n.by})` : ''}`}>
+          <li key={n.id ?? `${n.day}${n.text}${i}`} className={s.note} data-lane={n.lane ?? 'none'} data-side={n.side} style={{ '--n-at': (n.index + 0.5) / chart.points.length } as CSSProperties} title={`${dayWords(n.day)}: ${n.text}${n.by ? ` (${n.by})` : ''}`}>
             <span className={s.stem} aria-hidden />
             <span className={n.lane === null ? 'nds-vh' : s.words}><b>{dayWords(n.day)}</b> {n.words}</span>
           </li>

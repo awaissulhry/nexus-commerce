@@ -219,6 +219,8 @@ export async function refreshCustomerCache(customerId: string): Promise<void> {
 export async function linkAndRefreshCustomerForOrder(orderId: string): Promise<void> {
   const customerId = await ensureCustomerForOrder(orderId)
   if (customerId) await refreshCustomerCache(customerId)
+  // A blocked buyer's order must not leave (customers/buyer-decision.ts). Before the score: it does not wait for that.
+  await (await import('./customers/buyer-decision.js')).stopOrderOfBlockedBuyer(orderId)
   // O.22: per-order risk score + customer rollup. Imported lazily
   // because some consumers of this service may not have the risk
   // engine wired yet (e.g. tests that stub Customer only).

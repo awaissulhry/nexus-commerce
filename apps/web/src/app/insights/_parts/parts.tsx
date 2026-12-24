@@ -40,7 +40,7 @@ export function ProductLine({ photo, name, sub, href }: { photo: string | null; 
   const short = shortTitle(name)
   return (
     <span className={f.product}>
-      <Thumbnail src={photo ?? undefined} alt="" />
+      <Thumbnail src={photo} alt="" />
       <span className={f.productWords}>
         {href ? <Link className={f.productName} href={href} title={name}>{short}</Link> : <span className={f.productName} title={name}>{short}</span>}
         {sub && <span className={f.small}>{sub}</span>}

@@ -6,6 +6,7 @@
  */
 
 import prisma from '../../db.js'
+import { applyBuyerDecision, rootBuyerId } from './buyer-decision.js'
 
 export const MANUAL_REVIEW_STATES = ['PENDING', 'APPROVED', 'REJECTED'] as const
 
@@ -53,11 +54,15 @@ export async function setCustomerTags(customerId: string, tags: string[]) {
   return { id: updated.id, tags: updated.tags }
 }
 
-/** O.22 — the manual risk review: PENDING, APPROVED, REJECTED, or null (none). */
-export async function setManualReviewState(customerId: string, state: string | null) {
-  return prisma.customer.update({
-    where: { id: customerId },
-    data: { manualReviewState: state },
-    select: { id: true, manualReviewState: true },
-  })
+/**
+ * O.22 — the decision about a buyer: PENDING (check first), APPROVED (safe), REJECTED (blocked), or null (none). A blocked
+ * buyer's open orders wait, and the ones it stopped go again when the buyer is safe (buyer-decision.ts).
+ */
+export async function setManualReviewState(customerId: string, state: string | null, actor: string | null = null) {
+  const id = await rootBuyerId(customerId)
+  const before = await prisma.customer.findUnique({ where: { id }, select: { manualReviewState: true } })
+  const updated = await prisma.customer.update({ where: { id }, data: { manualReviewState: state }, select: { id: true, manualReviewState: true } })
+  await prisma.auditLog.create({ data: { userId: actor, entityType: 'Customer', entityId: id, action: 'buyer.decision', before: { state: before?.manualReviewState ?? null }, after: { state } } })
+  await applyBuyerDecision(id, state, actor ?? 'system')
+  return updated
 }

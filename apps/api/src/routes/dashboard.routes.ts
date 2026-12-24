@@ -34,6 +34,8 @@ import { listActiveConnections } from '../services/connection-resolver.service.j
 // MCP full control P3 — the snapshot and market-health reads, and the Europe/Rome day they share with this file.
 import { insightsFilters, resolveCompareRange, resolveWindowRange } from '../services/insights/index.js'
 import { overviewSales, salesSince } from '../services/dashboard/overview-sales.js'
+import { notHiddenWhere } from '../services/fulfillment/order-wait.js'
+import { pendingOrdersWhere, shipQueueToShipCount } from '../services/fulfillment/shipment-read.service.js'
 import { globalSnapshot, marketHealth } from '../services/dashboard/global-snapshot.service.js'
 import { OPERATOR_TIMEZONE, zonedStartOfDay, zonedStartOfYear } from '../services/dashboard/zoned-time.js'
 
@@ -379,23 +381,17 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       //
       // Returns rate and refund value are period-bound and follow the
       // same currency / window scope as the financial KPIs.
+      const at = new Date()
       const [
         pendingShipmentsCount,
         lateShipmentsCount,
         returnsCurrentCount,
         returnsPreviousCount,
       ] = await Promise.all([
-        prisma.order
-          .count({ where: { status: { in: ['PENDING', 'PROCESSING'] } } })
-          .catch(() => 0),
-        prisma.order
-          .count({
-            where: {
-              status: { in: ['PENDING', 'PROCESSING'] },
-              shipByDate: { lt: to, not: null },
-            },
-          })
-          .catch(() => 0),
+        // The Ship queue's own count, so this page and Outbound agree: no order Amazon ships, none that waits. Late = its
+        // ship-by time is over now, whatever days the page shows.
+        shipQueueToShipCount(at).catch(() => 0),
+        prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(at), { shipByDate: { lt: at } }] } }).catch(() => 0),
         prisma.return
           .count({
             where: {
@@ -438,7 +434,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       })
       const liveByChannel = await prisma.channelListing.groupBy({
         by: ['channel'],
-        where: { listingStatus: 'LIVE' },
+        where: { listingStatus: 'ACTIVE' },
         _count: { _all: true },
       })
       const draftByChannel = await prisma.channelListing.groupBy({
@@ -661,7 +657,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         prisma.product.count(),
         prisma.product.count({ where: { isParent: true } }),
         prisma.productVariation.count(),
-        prisma.channelListing.count({ where: { listingStatus: 'LIVE' } }),
+        prisma.channelListing.count({ where: { listingStatus: 'ACTIVE' } }),
         prisma.channelListing.count({ where: { listingStatus: 'DRAFT' } }),
         // C.4 — schema lists DRAFT, ACTIVE, INACTIVE, ENDED, ERROR for
         // ChannelListing.listingStatus. The previous 'FAILED' filter
@@ -1232,12 +1228,11 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
       // ── DO.20 — recent unread notifications ───────────────────────
       //
       // Surface up to 8 most recent unread Notification rows in the
-      // alerts panel. Pre-auth scope: 'default-user' (matches the
-      // existing /api/notifications convention from H.8). When real
-      // auth lands, swap the userId resolver in both places.
+      // alerts panel: the ones of the person who looks. Until 2026-12-24
+      // it read 'default-user', whom nobody ever writes to.
       const notifications = await prisma.notification
         .findMany({
-          where: { userId: 'default-user', readAt: null },
+          where: { userId: request.authUser?.id ?? '', readAt: null },
           orderBy: { createdAt: 'desc' },
           take: 8,
           select: {

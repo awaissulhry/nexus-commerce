@@ -103,7 +103,7 @@ export async function generateFatturaPaXml(orderId: string): Promise<FatturaPaRe
   }
   if (!order.partitaIva) {
     throw new Error(
-      `Order ${orderId} missing partitaIva — required for B2B FatturaPA. Add it via /customers/:id (codice fiscale alone is not sufficient for B2B).`,
+      'This company has no VAT number (partita IVA). Open the order and press “Add tax code”: the tax code alone is not enough for a company.',
     )
   }
 

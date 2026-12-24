@@ -32,6 +32,9 @@ export function chartPoints(days: readonly DayPoint[], options: { phone?: boolea
 
 export interface PlacedNote extends DayNote { index: number; lane: 0 | 1 | null; side: 'start' | 'end'; words: string }
 const SIGN = 6.1
+/** Longer words are cut on the chart; the tip has them all. */
+const MOST_SIGNS = 30
+const cut = (text: string) => (text.length <= MOST_SIGNS ? text : `${text.slice(0, MOST_SIGNS - 1).trimEnd()}…`)
 
 /**
  * Where each note stands above the chart: two lanes, so that two notes near each other never lie on each other. A note
@@ -41,18 +44,21 @@ export function placeNotes(notes: readonly DayNote[], points: readonly ChartPoin
   const taken: { from: number; to: number }[][] = [[], []]
   const step = width / Math.max(1, points.length)
   const free = (lane: number, from: number, to: number) => from >= -40 && to <= width + 50 && taken[lane].every((t) => to + 8 < t.from || from > t.to + 8)
-  return notes.flatMap((n): PlacedNote[] => {
+  // The notes of people first, then the newest: when the room ends, an old note of Nexus loses its words, not theirs.
+  const order = [...notes].sort((a, b) => Number(b.kind === 'PERSON') - Number(a.kind === 'PERSON') || b.day.localeCompare(a.day))
+  return order.flatMap((n): PlacedNote[] => {
     const index = points.findIndex((p) => p.key === (by === 'WEEK' ? monday(n.day) : n.day))
     if (index < 0) return []
-    const at = (index + 0.5) * step, long = (dayWords(n.day).length + n.text.length + 1) * SIGN + 12
+    const words = cut(n.text)
+    const at = (index + 0.5) * step, long = (dayWords(n.day).length + words.length + 1) * SIGN + 12
     for (const lane of [0, 1] as const) for (const side of ['start', 'end'] as const) {
       const [from, to] = side === 'start' ? [at, at + long] : [at - long, at]
       if (!free(lane, from, to)) continue
       taken[lane].push({ from, to })
-      return [{ ...n, index, lane, side, words: n.text }]
+      return [{ ...n, index, lane, side, words }]
     }
-    return [{ ...n, index, lane: null, side: 'start', words: n.text }]
-  })
+    return [{ ...n, index, lane: null, side: 'start', words }]
+  }).sort((a, b) => a.index - b.index)
 }
 
 // ── "What to look at" ───────────────────────────────────────────────────────────────────────────────────────────

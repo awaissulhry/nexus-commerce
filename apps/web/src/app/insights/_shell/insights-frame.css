@@ -9,4 +9,6 @@
 @media (max-width: 760px) {
   .nds-area-frame:has([data-insights-tab]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-right,
   .nds-area-frame:has([data-insights-tab]) .nds-detailhdr.dense.has-tabs .nds-pagehdr-actions { display: contents; }
+  /* The four words fit on every phone: no arrow, no scroll. */
+  .nds-area-frame:has([data-insights-tab]) .nds-detailhdr-tabs .nds-tabs.scrollable { justify-content: space-between; gap: 0; padding-inline: 0; }
 }

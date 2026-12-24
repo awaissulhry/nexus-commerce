@@ -278,6 +278,7 @@ import { getAmazonPublishMode } from "./services/amazon-publish-gate.service.js"
 import { getEbayPublishMode } from "./services/ebay-publish-gate.service.js";
 import { getShopifyPublishMode } from "./services/shopify-publish-gate.service.js";
 import pricingRoutes from "./routes/pricing.routes.js";
+import pricingPageRoutes from "./routes/pricing-page.routes.js";
 import pricingRulesRoutes from "./routes/pricing-rules.routes.js";
 // Phase S1 (auth core) — human authentication endpoints.
 import authRoutes from "./routes/auth.routes.js";
@@ -724,6 +725,7 @@ app.register(settingsWebhooksRoutes, { prefix: '/api' });
 app.register(supplyAlertsRoutes, { prefix: '/api' }); // FBA v3 FB-6 — /api/settings/notifications/supply-alerts* + /api/notifications/supply/snoozes*
 app.register(settingsPrivacyRoutes, { prefix: '/api' });
 app.register(pricingRoutes, { prefix: '/api' });
+app.register(pricingPageRoutes, { prefix: '/api' });
 app.register(pricingRulesRoutes, { prefix: '/api' });
 app.register(marketingRoutes, { prefix: '/api' });
 app.register(marketingOsRoutes, { prefix: '/api' });

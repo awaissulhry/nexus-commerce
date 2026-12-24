@@ -23,7 +23,7 @@ import { contentAiProblem } from './content-ai.js'
 
 export const TEXT_ACTIONS: ReadonlySet<string> = new Set(['generate_content', 'fill_missing_content', 'ai_translate'])
 export const MOST_PRODUCTS = 50
-const PAGE = 200, SCAN = 4000, RUNNING_MS = 30 * 60_000
+const PAGE = 200, AT_ONCE = 10, SCAN = 4000, RUNNING_MS = 30 * 60_000
 const FIELDS: ContentField[] = ['title', 'bullets', 'description', 'keywords']
 const COLUMN = { title: 'name', description: 'description', bullets: 'bulletPoints', keywords: 'keywords' } as const
 const refuse = (message: string, status = 409): never => { throw new WorkspaceScopeError(message, status) }
@@ -77,11 +77,9 @@ export async function lookAtTextRule(rule: TextRule, wish: { overwrite?: boolean
   let more = false
   for (let skip = 0; skip < SCAN && !more; skip += PAGE) {
     const page = await prisma.product.findMany({ where: where as never, select: { id: true, sku: true, name: true }, orderBy: [{ updatedAt: 'asc' }, { id: 'asc' }], skip, take: PAGE })
-    for (const p of page) {
-      const fields = overwrite ? plan.fields : await emptyContentTexts(p, language, plan.fields)
-      if (!fields.length) continue
-      if (found.length >= plan.most) { more = true; break }
-      found.push({ ...p, fields })
+    for (let i = 0; i < page.length && !more; i += AT_ONCE) {
+      const part = page.slice(i, i + AT_ONCE), empty = overwrite ? part.map(() => plan.fields) : await Promise.all(part.map(p => emptyContentTexts(p, language, plan.fields)))
+      part.forEach((p, n) => { if (!empty[n].length) return; if (found.length < plan.most) found.push({ ...p, fields: empty[n] }); else more = true })
     }
     if (page.length < PAGE) break
   }

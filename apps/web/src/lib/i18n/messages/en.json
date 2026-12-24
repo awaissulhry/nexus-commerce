@@ -5326,7 +5326,7 @@
   "brandKit.consistency.openLink": "Open",
   "brandKit.consistency.lastRun": "Last run {when}",
   "automation.title": "Automation",
-  "automation.description": "Trigger → action rules over the marketing-content surfaces. AI-driven actions are deferred per the engagement directive.",
+  "automation.description": "Rules that write texts for many products. A rule runs only when you press “Run now”.",
   "automation.createNew": "New rule",
   "automation.createFirst": "Create your first rule",
   "automation.tryPreset": "Or pick from 8 starter presets in the builder",

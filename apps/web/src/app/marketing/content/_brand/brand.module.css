@@ -11,7 +11,7 @@
 .col { min-width: 0; min-height: 0; padding: var(--nds-space-14) var(--nds-space-16) var(--nds-space-24); overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--nds-border-subtle); }
 .col:last-child { border: 0; background: var(--nds-surface-sunken); }
 .kit section { scroll-margin-top: var(--nds-space-14); }
-.kit section + section, .kit section + button { margin-top: var(--nds-space-20); }
+.kit section + section, .kit section + :global(.nds-btn) { margin-top: var(--nds-space-20); }
 .kit h2 { display: flex; align-items: center; gap: var(--nds-space-8); min-height: 28px; margin: 0 0 var(--nds-space-8); font-size: var(--nds-font-size-md); font-weight: 650; color: var(--nds-text-strong); }
 .kit h2 small { flex: 1; font-size: var(--nds-font-size-sm); font-weight: 400; color: var(--nds-text-3); }
 .logos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--nds-space-8); }
@@ -38,7 +38,7 @@
 .font small { font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .marks { margin: 0; padding: 0; list-style: none; }
 .marks li { display: flex; align-items: center; gap: var(--nds-space-8); border-bottom: 1px solid var(--nds-border-subtle); }
-.marks li > button:first-child { flex: 1; min-width: 0; }
+.marks li > :first-child { flex: 1; min-width: 0; }
 .markLine { display: grid; width: 100%; padding: var(--nds-space-6) 0; text-align: left; line-height: 1.35; font-size: var(--nds-font-size-base); }
 .markLine b { font-weight: 550; }
 .markLine small { font-size: var(--nds-font-size-xs-plus); font-weight: 400; color: var(--nds-text-3); }

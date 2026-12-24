@@ -36,6 +36,7 @@
 
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
+import { convertCentsToEur } from './fx-rate.service.js'
 
 // EU-27 country codes. Used to gate the international-high-value
 // signal: shipping inside the EU is "domestic enough" for fraud
@@ -129,11 +130,10 @@ async function computeRiskFor(orderId: string): Promise<RiskComputation | null> 
   const signals: Record<string, number | boolean> = {}
   const reasons: string[] = []
 
-  // Convert order total to EUR. We don't have FX rates yet; assume
-  // currency-symbol is EUR equivalent for non-EUR orders. Cheap
-  // approximation; real FX lands when /reports gets a proper
-  // multi-currency rollup.
-  const totalEur = Number(order.totalPrice)
+  // In euro, by the rate of the day it was bought: 5.000 crowns are not 5.000 euro.
+  const boughtAt = order.purchaseDate ?? order.createdAt
+  const euro = async (price: unknown, currency: string | null, at: Date) => (await convertCentsToEur(prisma, currency ?? 'EUR', Math.round(Number(price) * 100), at)) / 100
+  const totalEur = await euro(order.totalPrice, order.currencyCode, boughtAt)
 
   // Resolve customer aggregates if the FK is set. New orders may
   // not have customerId yet (race against linkAndRefresh in the
@@ -142,15 +142,16 @@ async function computeRiskFor(orderId: string): Promise<RiskComputation | null> 
   let priorTotalCents = 0
   let priorCancellations = 0
   if (order.customerId) {
-    const [agg, cancelCount] = await Promise.all([
-      prisma.order.aggregate({
+    const [before, cancelCount] = await Promise.all([
+      prisma.order.findMany({
         where: {
           customerId: order.customerId,
           id: { not: orderId },
           status: { notIn: ['CANCELLED', 'REFUNDED'] },
         },
-        _count: { id: true },
-        _sum: { totalPrice: true },
+        orderBy: { purchaseDate: 'desc' },
+        take: 200,
+        select: { totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true },
       }),
       prisma.order.count({
         where: {
@@ -160,8 +161,8 @@ async function computeRiskFor(orderId: string): Promise<RiskComputation | null> 
         },
       }),
     ])
-    priorOrders = agg._count.id
-    priorTotalCents = Math.round(Number(agg._sum.totalPrice ?? 0) * 100)
+    priorOrders = before.length
+    for (const o of before) priorTotalCents += Math.round((await euro(o.totalPrice, o.currencyCode, o.purchaseDate ?? o.createdAt)) * 100)
     priorCancellations = cancelCount
   }
 
@@ -174,17 +175,18 @@ async function computeRiskFor(orderId: string): Promise<RiskComputation | null> 
 
   // ── Signal 2: velocity (24h window) ────────────────────────────────
   if (order.customerId) {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    // The day around THIS order, by when it was bought: an import of old orders is not a buyer in a hurry.
+    const day = 24 * 60 * 60 * 1000
     const recent = await prisma.order.count({
       where: {
         customerId: order.customerId,
-        createdAt: { gte: since },
+        purchaseDate: { gt: new Date(boughtAt.getTime() - day), lte: boughtAt },
       },
     })
     signals.velocity24h = recent
     if (recent >= VELOCITY_24H_THRESHOLD) {
       score += 20
-      reasons.push(`${recent} orders in last 24h`)
+      reasons.push(`${recent} orders in 24 hours`)
     }
   }
 

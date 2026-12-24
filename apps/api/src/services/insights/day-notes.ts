@@ -26,7 +26,7 @@ async function salesStarted(range: Range): Promise<Array<{ day: string; id: stri
 export async function readNotes(range: Range, sizes: Pick<SizeMap, 'rows'>): Promise<DayNote[]> {
   const { timeZone } = await businessPlace()
   // A size that sells (3 pieces in 90 days) and has nothing left.
-  const gone = sizes.rows.flatMap((row) => row.cells.filter((c) => c.stock === 0 && c.soldLong >= 3).map((c) => ({ id: c.productId, name: `${shortName(row.name, row.colour)}${c.size ? ` ${c.size}` : ''}` })))
+  const gone = sizes.rows.flatMap((row) => row.cells.filter((c) => c.stock === 0 && c.soldLong >= 3).map((c) => ({ id: c.productId, name: `${c.size ? `Size ${c.size} sold out: ` : 'Sold out: '}${shortName(row.name, row.colour)}` })))
   const [own, sales, last] = await Promise.all([
     prisma.insightsNote.findMany({ where: { deletedAt: null, day: { gte: asDate(range.firstDay), lte: asDate(range.lastDay) } }, orderBy: [{ day: 'asc' }, { createdAt: 'asc' }] }),
     salesStarted(range),
@@ -38,7 +38,7 @@ export async function readNotes(range: Range, sizes: Pick<SizeMap, 'rows'>): Pro
   for (const s of sales) started.set(s.day, (started.get(s.day) ?? new Map()).set(s.id, s.name))
   const auto: DayNote[] = [
     ...[...started].map(([day, names]): DayNote => { const [first] = names.values(); return { id: null, day, kind: 'SALE_STARTED', by: null, text: `Sale started: ${shortName(first)}${names.size > 1 ? ` and ${names.size - 1} more` : ''}` } }),
-    ...last.flatMap((m): DayNote[] => { const day = m._max.createdAt && dayOf(m._max.createdAt, timeZone); return day && day >= range.firstDay && day <= range.lastDay ? [{ id: null, day, kind: 'SOLD_OUT', by: null, text: `${gone.find((g) => g.id === m.productId)!.name} sold out` }] : [] }),
+    ...last.flatMap((m): DayNote[] => { const day = m._max.createdAt && dayOf(m._max.createdAt, timeZone); return day && day >= range.firstDay && day <= range.lastDay ? [{ id: null, day, kind: 'SOLD_OUT', by: null, text: `${gone.find((g) => g.id === m.productId)!.name}` }] : [] }),
   ].sort((a, b) => b.day.localeCompare(a.day)).slice(0, MAX_AUTO)
   return [...own.map((n): DayNote => ({ id: n.id, day: n.day.toISOString().slice(0, 10), text: n.text, kind: 'PERSON', by: (n.createdBy && nameOf.get(n.createdBy)) || null })), ...auto].sort((a, b) => a.day.localeCompare(b.day))
 }

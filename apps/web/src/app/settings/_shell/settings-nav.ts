@@ -23,7 +23,6 @@ import {
   Languages,
   Sparkles,
   Bot,
-  Image as ImageIcon,
   Megaphone,
   Layers,
   Workflow,

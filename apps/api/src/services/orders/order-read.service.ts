@@ -3,7 +3,7 @@
  * order tools read one way. The code is the routes' own, moved unchanged: the routes answer byte for byte as before
  * (routes/orders-read-parity.vitest.test.ts, snapshots written by the route code before the move).
  *
- *   orderListScope(q)   the list's filters, sort and paging, from the page's query string (GET /api/orders)
+ *   (the list's filters, sort and paging: order-scope.ts, one reading for the page, its numbers, its export and Claude)
  *   listOrders(q)       one page of the list, as GET /api/orders answers it
  *   orderDetail(id)     GET /api/orders/:id (null = not found)
  *   orderTimeline(id)   GET /api/orders/:id/timeline (null = not found)
@@ -22,227 +22,13 @@ import { fulfilmentTag, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-
 import { OUTBOUND_STAGE_SELECT, outboundStage, queueStateOf } from './order-outbound-stage.js'
 import { loadShipReadiness } from '../fulfillment/ship-readiness.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
-
-export function safeNum(v: unknown, fallback?: number): number | undefined {
-  if (v == null) return fallback
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-
-export function csvParam(v: unknown): string[] | undefined {
-  if (typeof v !== 'string' || !v || v === 'ALL') return undefined
-  return v.split(',').map((s) => s.trim()).filter(Boolean)
-}
-
-/** What GET /api/orders filters, sorts and pages by. */
-export interface OrderListScope {
-  where: any
-  orderBy: any
-  page: number
-  pageSize: number
-  /** Applied after the page is read (they need the returns and refunds of its orders). */
-  hasReturn: boolean | null
-  hasRefund: boolean | null
-}
-
-/** The list's filters, sort and paging from its query string, as GET /api/orders reads them. */
-export function orderListScope(q: any): OrderListScope {
-  const page = Math.max(1, Math.floor(safeNum(q.page, 1) ?? 1))
-  const pageSize = Math.min(500, Math.max(1, Math.floor(safeNum(q.pageSize, 50) ?? 50)))
-  const search = (q.search ?? '').trim()
-
-  const channels = csvParam(q.channel)
-  const marketplaces = csvParam(q.marketplace)
-  // OX.16 — "ALL" is the sentinel the StatusTabs uses to mark
-  // "user explicitly chose All" (distinct from no status param,
-  // which triggers the default-to-Unshipped redirect). Filter it
-  // out here so it doesn't reach the WHERE clause.
-  const statuses = csvParam(q.status)?.filter((s: string) => s !== 'ALL')
-  const fulfillment = csvParam(q.fulfillment)
-  const tagIds = csvParam(q.tags)
-  const reviewStatus = csvParam(q.reviewStatus)
-  const customerEmail = (q.customerEmail ?? '').trim() || null
-  const dateFrom = q.dateFrom ? new Date(q.dateFrom) : null
-  const dateTo = q.dateTo ? new Date(q.dateTo) : null
-  const hasReturn = q.hasReturn === 'true' ? true : q.hasReturn === 'false' ? false : null
-  const hasRefund = q.hasRefund === 'true' ? true : q.hasRefund === 'false' ? false : null
-  const reviewEligible = q.reviewEligible === 'true'
-  // OX.2: Italian "No Invoice Uploaded" tab — orders that should
-  // have a FiscalInvoice (paid + non-terminal) but don't.
-  const noInvoice = q.noInvoice === 'true'
-  // PV-RT.3 — drill-through from the reconciliation banner's
-  // "+N awaiting price" chip. Filters to Amazon EUR orders where
-  // Order.totalPrice = 0 AND at least one OrderItem has quantity > 0
-  // (matches the count query in dashboard.routes /sales-reconciliation).
-  const awaitingPrice = q.awaitingPrice === 'true'
-  // PV-RT.5 — abandoned-awaiting mode. After N days (default 60,
-  // NEXUS_AWAITING_PRICE_ABANDONMENT_DAYS overrides) Amazon
-  // realistically won't release OrderTotal. The default awaitingPrice
-  // mode hides these so the chip count stays operationally useful;
-  // operator can explicitly list them via this param to triage with
-  // POST /admin/orders/:id/manual-total.
-  const abandonedAwaitingPrice = q.abandonedAwaitingPrice === 'true'
-  // OX.3 — order-type filter. Values map to:
-  //   PRIME      → Order.isPrime = true
-  //   BUSINESS   → amazonMetadata.IsBusinessOrder = true
-  //   STANDARD   → not Prime AND not Business
-  // Multi-select OR within the dimension.
-  const orderTypes = csvParam(q.orderType)
-  // OX.3 — date-range preset. The API also accepts explicit
-  // dateFrom/dateTo; this is a shortcut: ?dateRange=24h|7d|30d|90d
-  // resolves to the equivalent dateFrom (dateTo defaults to now).
-  const dateRangePreset = (q.dateRange ?? '').toString().trim() as
-    | ''
-    | '24h'
-    | '7d'
-    | '30d'
-    | '90d'
-  let presetFrom: Date | null = null
-  switch (dateRangePreset) {
-    case '24h': presetFrom = new Date(Date.now() - 24 * 60 * 60 * 1000); break
-    case '7d': presetFrom = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000); break
-    case '30d': presetFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); break
-    case '90d': presetFrom = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000); break
-  }
-
-  const sortBy = (q.sortBy ?? 'purchaseDate') as string
-  const sortDir = (q.sortDir === 'asc' ? 'asc' : 'desc') as 'asc' | 'desc'
-
-  // RB.1 — recycle-bin scope. Default = live-only (deletedAt IS NULL).
-  // ?deleted=true flips to bin-only (deletedAt IS NOT NULL).
-  const showDeleted = q.deleted === 'true'
-
-  const where: any = {}
-  where.deletedAt = showDeleted ? { not: null } : null
-  if (channels && channels.length) where.channel = { in: channels }
-  if (marketplaces && marketplaces.length) where.marketplace = { in: marketplaces }
-  if (statuses && statuses.length) {
-    where.status = { in: statuses }
-  } else {
-    // OX.17 — when no explicit status filter is set (e.g. user
-    // clicks the All tab → status=ALL → stripped above), hide
-    // cancelled/refunded/returned rows so the list matches the
-    // "All" headline count. To see them, the operator clicks the
-    // Cancelled tab which sets an explicit status filter.
-    where.status = { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] }
-  }
-  if (fulfillment && fulfillment.length) where.fulfillmentMethod = { in: fulfillment }
-  if (customerEmail) where.customerEmail = { contains: customerEmail, mode: 'insensitive' }
-  // OX.3 — explicit dateFrom/dateTo wins, otherwise apply the preset.
-  const effectiveFrom = dateFrom ?? presetFrom
-  if (effectiveFrom || dateTo) {
-    where.purchaseDate = {}
-    if (effectiveFrom) where.purchaseDate.gte = effectiveFrom
-    if (dateTo) where.purchaseDate.lte = dateTo
-  }
-  // OX.3 — order-type filter. Multi-select OR within the dimension,
-  // ANDed with the rest of the WHERE clause. Standard = NOT Prime
-  // AND NOT Business (client-derived, no new index needed).
-  if (orderTypes && orderTypes.length) {
-    const typeClauses: any[] = []
-    for (const t of orderTypes) {
-      if (t === 'PRIME') typeClauses.push({ isPrime: true })
-      else if (t === 'BUSINESS') typeClauses.push({ amazonMetadata: { path: ['IsBusinessOrder'], equals: true } })
-      else if (t === 'STANDARD') {
-        typeClauses.push({
-          AND: [
-            { OR: [{ isPrime: false }, { isPrime: null }] },
-            { NOT: { amazonMetadata: { path: ['IsBusinessOrder'], equals: true } } },
-          ],
-        })
-      }
-    }
-    if (typeClauses.length > 0) {
-      where.AND = (where.AND ?? []).concat({ OR: typeClauses })
-    }
-  }
-  if (search) {
-    where.OR = [
-      { channelOrderId: { contains: search, mode: 'insensitive' } },
-      { customerName: { contains: search, mode: 'insensitive' } },
-      { customerEmail: { contains: search, mode: 'insensitive' } },
-      { items: { some: { sku: { contains: search, mode: 'insensitive' } } } },
-    ]
-  }
-  // PV-RT.3 / PV-RT.5 — awaiting-price drill-through.
-  //
-  // awaitingPrice=true (default): orders where Amazon hasn't released
-  //   OrderTotal AND the order is recent enough to still be
-  //   automated-recoverable (purchaseDate >= now - abandonmentDays).
-  //   These are the orders the banner counts + the operator should
-  //   wait on or back-fill.
-  //
-  // abandonedAwaitingPrice=true: orders that fell off the automated
-  //   recovery curve. Operator triages via POST /admin/orders/:id/
-  //   manual-total or accepts the €0.
-  if (awaitingPrice || abandonedAwaitingPrice) {
-    where.channel = 'AMAZON'
-    // Awaiting-price is currency-agnostic: an order missing its OrderTotal
-    // is "awaiting price" on UK/SE/PL just as on the EUR markets. The old
-    // currencyCode='EUR' filter was a single-market leftover that silently
-    // hid genuine awaiting-price orders on non-EUR marketplaces (MS-series
-    // expanded Xavia to 11 EU markets). No currency is summed here — this
-    // only counts/lists orders — so removing the filter is safe.
-    where.totalPrice = 0
-    where.items = { some: { quantity: { gt: 0 } } }
-    const abandonmentDaysRaw = Number(process.env.NEXUS_AWAITING_PRICE_ABANDONMENT_DAYS ?? 60)
-    const abandonmentDays =
-      Number.isFinite(abandonmentDaysRaw) && abandonmentDaysRaw > 0
-        ? Math.trunc(abandonmentDaysRaw)
-        : 60
-    const cutoff = new Date(Date.now() - abandonmentDays * 86_400_000)
-    if (awaitingPrice) {
-      // Recent enough to still be automated-recoverable.
-      where.purchaseDate = { ...(where.purchaseDate ?? {}), gte: cutoff }
-    } else {
-      // abandonedAwaitingPrice — older than the cutoff.
-      where.purchaseDate = { ...(where.purchaseDate ?? {}), lt: cutoff }
-    }
-  }
-  if (tagIds && tagIds.length) {
-    where.tags = { some: { tagId: { in: tagIds } } }
-  }
-  if (reviewStatus && reviewStatus.length) {
-    where.reviewRequests = { some: { status: { in: reviewStatus } } }
-  }
-  if (reviewEligible) {
-    where.deliveredAt = { not: null }
-    // OX.3: concat instead of assign so other AND-clauses (orderType,
-    // noInvoice) can coexist.
-    where.AND = (where.AND ?? []).concat([
-      { reviewRequests: { none: {} } },
-      { returns: { none: { status: { in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING'] } } } },
-    ])
-  }
-  if (noInvoice) {
-    // OX.2 — Italian compliance: paid + non-terminal orders that
-    // never got a FiscalInvoice row issued. Mirrors the
-    // /api/orders/stats `noInvoice` aggregate.
-    where.marketplace = 'IT'
-    where.status = { in: ['PROCESSING', 'SHIPPED', 'PARTIALLY_SHIPPED', 'DELIVERED'] }
-    where.fiscalInvoice = null
-  }
-
-  // Order-by translation
-  let orderBy: any
-  switch (sortBy) {
-    case 'createdAt': orderBy = { createdAt: sortDir }; break
-    case 'updatedAt': orderBy = { updatedAt: sortDir }; break
-    case 'totalPrice': orderBy = { totalPrice: sortDir }; break
-    case 'customer': orderBy = { customerEmail: sortDir }; break
-    case 'channel': orderBy = [{ channel: sortDir }, { marketplace: 'asc' }]; break
-    case 'status': orderBy = { status: sortDir }; break
-    case 'purchaseDate':
-    default: orderBy = { purchaseDate: sortDir }
-  }
-
-  return { where, orderBy, page, pageSize, hasReturn, hasRefund }
-}
+import { businessPlace } from '../numbers/period.js'
+import { OPEN_RETURN, orderListScope, PAID_BACK_WHERE } from './order-scope.js'
 
 /** One page of the order list, exactly as GET /api/orders answers it. */
 export async function listOrders(q: any) {
-  const { where, orderBy, page, pageSize, hasReturn, hasRefund } = orderListScope(q)
   const listNow = new Date()
+  const { where, orderBy, page, pageSize } = orderListScope(q, (await businessPlace()).timeZone, listNow)
 
   const [total, rawOrders] = await Promise.all([
     prisma.order.count({ where }),
@@ -285,21 +71,17 @@ export async function listOrders(q: any) {
     }),
   ])
 
-  // Optional flags computed in JS — has-return / has-refund / repeat-customer
+  // What the rows show beside the order: an open return, money that went back, how often this buyer bought.
   const orderIds = rawOrders.map((o) => o.id)
   const emails = Array.from(new Set(rawOrders.map((o) => o.customerEmail).filter(Boolean)))
 
-  const [activeReturnsByOrder, refundsByOrder, customerOrderCounts] = await Promise.all([
+  const [activeReturnsByOrder, paidBack, customerOrderCounts] = await Promise.all([
     prisma.return.groupBy({
       by: ['orderId'],
-      where: { orderId: { in: orderIds }, status: { in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED', 'INSPECTING'] } },
+      where: { orderId: { in: orderIds }, status: { in: [...OPEN_RETURN] } },
       _count: true,
     }),
-    prisma.financialTransaction.groupBy({
-      by: ['orderId'],
-      where: { orderId: { in: orderIds }, transactionType: 'Refund' },
-      _count: true,
-    }),
+    prisma.order.findMany({ where: { AND: [{ id: { in: orderIds } }, PAID_BACK_WHERE] }, select: { id: true } }),
     emails.length === 0 ? Promise.resolve([] as Array<{ customerEmail: string; _count: number }>) : prisma.order.groupBy({
       by: ['customerEmail'],
       where: { customerEmail: { in: emails } },
@@ -322,17 +104,10 @@ export async function listOrders(q: any) {
   }
 
   const activeReturns = new Set(activeReturnsByOrder.map((r) => r.orderId))
-  const hasRefundSet = new Set(refundsByOrder.map((r) => r.orderId))
+  const hasRefundSet = new Set(paidBack.map((r) => r.id))
   const customerOrderCountMap = new Map(customerOrderCounts.map((c: any) => [c.customerEmail, c._count]))
 
   const orders = rawOrders
-    .filter((o) => {
-      if (hasReturn === true && !activeReturns.has(o.id)) return false
-      if (hasReturn === false && activeReturns.has(o.id)) return false
-      if (hasRefund === true && !hasRefundSet.has(o.id)) return false
-      if (hasRefund === false && hasRefundSet.has(o.id)) return false
-      return true
-    })
     .map((o) => {
       // OX.4 — surface the first item's product on the row so the
       // Amazon-style cell can render thumbnail + name + ASIN +

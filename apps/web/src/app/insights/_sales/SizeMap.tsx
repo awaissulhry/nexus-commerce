@@ -21,6 +21,7 @@ import s from './sizeMap.module.css'
 export type SizeMode = 'sold' | 'back' | 'days'
 const BACK_HIGH = 15, BACK_MID = 10, SOON = 7, LOW = 21
 const FIRST_ROWS = 16
+const MOST_FIRST_ROWS = 40
 const MIN_COLUMNS = 6
 
 /** Everything about a size in one sentence: the tip, the screen reader's words and the line under the map. */
@@ -63,7 +64,9 @@ export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<Sizes
   const [open, setOpen] = useState<string | null>(start)
   const rows = read.data?.rows ?? []
   const startRow = start ? rows.findIndex((r) => r.cells.some((c) => c.productId === start)) : -1
-  const blocks = useMemo(() => (read.data ? blocksOf(read.data, all ? Infinity : Math.max(FIRST_ROWS, startRow + 1)) : []), [read.data, all, startRow])
+  // What sold in 30 days shows at once; the rest after a press.
+  const sold = Math.min(MOST_FIRST_ROWS, rows.filter((r) => r.sold > 0).length)
+  const blocks = useMemo(() => (read.data ? blocksOf(read.data, all ? Infinity : Math.max(FIRST_ROWS, sold, startRow + 1)) : []), [read.data, all, sold, startRow])
   const flat = blocks.flatMap((b) => b.rows.map((row) => ({ row, sizes: b.sizes })))
   const columns = Math.max(MIN_COLUMNS, ...blocks.map((b) => Math.min(8, b.sizes.length)))
 
@@ -117,7 +120,7 @@ export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<Sizes
                 const name = shortTitle(row.name)
                 return (
                   <div role="row" className={s.row} key={row.groupId}>
-                    <span role="rowheader" className={s.name} title={[row.name, row.colour].filter(Boolean).join(', ')}><Thumbnail src={row.photo ?? undefined} alt="" /><span className={s.nameWords}><span className={s.nameLine}>{name}</span><span className={s.colour}>{row.colour}</span></span></span>
+                    <span role="rowheader" className={s.name} title={[row.name, row.colour].filter(Boolean).join(', ')}><Thumbnail src={row.photo} alt="" /><span className={s.nameWords}><span className={s.nameLine}>{name}</span><span className={s.colour}>{row.colour}</span></span></span>
                     {block.sizes.map((size, i) => {
                       const c = row.cells.find((x) => x.size === size)
                       if (!c) return <span role="gridcell" key={size} className={s.none} aria-label="No such size" />

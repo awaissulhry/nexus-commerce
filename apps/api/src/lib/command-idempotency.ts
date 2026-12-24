@@ -42,6 +42,15 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/insights/tabs/notes': 'insights-note',
   // One mail to the accountant for one press.
   '/api/insights/tabs/tax/export/send': 'insights-tax-mail',
+  // Pricing: one press, one change of prices, one sale, one answer to a suggestion; a resend replays its answer.
+  '/api/pricing/prices': 'pricing-prices',
+  '/api/pricing/prices/send-again': 'pricing-send-again',
+  '/api/pricing/changes/:id/undo': 'pricing-undo',
+  '/api/pricing/sales': 'pricing-sale',
+  '/api/pricing/sales/:id/end': 'pricing-sale-end',
+  '/api/pricing/sales/:id/put-back': 'pricing-sale-back',
+  '/api/pricing/auto/rules': 'pricing-rule',
+  '/api/pricing/auto/suggestions/use': 'pricing-use',
   '/api/pim/attach-to-parent': 'pim-attach',
   '/api/pim/promote-to-parent': 'pim-promote',
   '/api/listing-wizard/:id/submit': 'wizard-submit',

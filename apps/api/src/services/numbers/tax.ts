@@ -170,7 +170,7 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
     })
   }
   const fba = [...new Set(book.lines.filter((l) => l.sentByAmazon && !l.apart).map((l) => l.orderId))]
-  if (fba.length) out.push({ kind: 'SENT_FROM', country: null, area: null, orders: fba.length, paid: 0, usualPercent: null, rates: null, orderIds: fba.slice(0, 200), title: `Amazon sent ${orders(fba.length)}`, detail: 'Nexus does not know from which country. A parcel that left from another country can need the VAT number of that country: see Amazon\'s VAT report.' })
+  if (fba.length) out.push({ kind: 'SENT_FROM', country: null, area: null, orders: fba.length, paid: 0, usualPercent: null, rates: null, orderIds: fba.slice(0, 200), title: `Amazon sent ${orders(fba.length)}`, detail: 'Nexus does not know from which country. One that left from abroad can need a VAT number there: see Amazon\'s VAT report.' })
   const rank: TaxFix['kind'][] = ['NO_RATE', 'NO_COUNTRY', 'NO_PRICE', 'NO_FX', 'TWO_RATES', 'COMPANY_NUMBER', 'SENT_FROM']
   return out.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || b.paid - a.paid)
 }

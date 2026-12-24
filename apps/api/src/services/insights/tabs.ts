@@ -385,7 +385,8 @@ export async function taxTab(ask: Asked) {
   const { current, ctx } = await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)
   const tax = taxRead(current, ctx)
   const papers = await taxPapers(ask.period, (ids) => readOrders(ids, ctx))
-  const missing = tax.rows.filter((r) => r.vat === null).map((r) => r.name)
+  const missing = [...new Set(tax.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
+  const nowhere = tax.rows.filter((r) => !r.country).reduce((n, r) => n + r.orders, 0)
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
   const state = (names: string[]) => (!names.length ? 'Ready' : names.length > 2 ? `${names.length} rates missing` : `${names.join(', ')} missing`)
   const toCheck = papers.invoices.filter((i) => i.state === 'Refused' || i.state === 'Not sent').length
@@ -397,7 +398,7 @@ export async function taxTab(ask: Asked) {
     period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(),
     rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) })), months: tax.months,
     papers: [
-      paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), state(missing), !missing.length),
+      paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere),
       paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing), !tax.oss.missing.length),
       paper('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
       paper('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),

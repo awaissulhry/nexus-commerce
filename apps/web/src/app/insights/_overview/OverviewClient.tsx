@@ -89,13 +89,13 @@ function Markets({ o, narrow }: { o: OverviewAnswer; narrow: boolean }) {
   const own = o.markets.some((m) => m.own)
   type Col = { head: string; width?: string; align: 'left' | 'right'; cell: (m: MarketRow) => React.ReactNode; all: React.ReactNode }
   const cols: Col[] = [
-    { head: 'Market', width: narrow ? '34%' : '82px', align: 'left', cell: (m) => (m.market === 'UK' ? 'UK' : m.name), all: 'All, in euro' },
+    { head: 'Market', width: narrow ? '34%' : '78px', align: 'left', cell: (m) => (m.market === 'UK' ? 'UK' : m.name), all: 'All, in euro' },
     { head: 'Sales', width: narrow ? undefined : '82px', align: 'right', cell: (m) => num(m.own ? ownMoney(m.own.cents, m.own.currency) : euros(m.sales)), all: num(euros(tiles.sales.now ?? 0)) },
     ...(narrow ? [] : [{ head: '', align: 'left' as const, cell: (m: MarketRow) => (m.own ? <span className={`${f.num} ${f.small}`}>= {euros(m.sales)}</span> : ''), all: '' }]),
-    ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: '70px', align: 'right' as const, cell: (m: MarketRow) => <Change value={m.change} />, all: <Change value={tiles.sales.change} /> }]),
-    ...(narrow && money ? [] : [{ head: 'Orders', width: '54px', align: 'right' as const, cell: (m: MarketRow) => num(count(m.orders)), all: num(count(tiles.orders.now ?? 0)) }]),
-    ...(money ? [{ head: 'Profit', width: narrow ? undefined : '80px', align: 'right' as const, cell: (m: MarketRow) => known(m.profit, euros), all: known(tiles.profit?.now, euros) }] : []),
-    ...(money && !narrow ? [{ head: 'Margin', width: '60px', align: 'right' as const, cell: (m: MarketRow) => known(m.margin, pct), all: known(tiles.margin?.now, pct) }] : []),
+    ...(narrow || !compare ? [] : [{ head: versusWords(o.period.compare), width: '62px', align: 'right' as const, cell: (m: MarketRow) => <Change value={m.change} />, all: <Change value={tiles.sales.change} /> }]),
+    ...(narrow && money ? [] : [{ head: 'Orders', width: '56px', align: 'right' as const, cell: (m: MarketRow) => num(count(m.orders)), all: num(count(tiles.orders.now ?? 0)) }]),
+    ...(money ? [{ head: 'Profit', width: narrow ? undefined : '78px', align: 'right' as const, cell: (m: MarketRow) => known(m.profit, euros), all: known(tiles.profit?.now, euros) }] : []),
+    ...(money && !narrow ? [{ head: 'Margin', width: '56px', align: 'right' as const, cell: (m: MarketRow) => known(m.margin, pct), all: known(tiles.margin?.now, pct) }] : []),
   ]
   // Without foreign money the empty column only takes room.
   const shown = own || narrow ? cols : cols.filter((c) => c.head !== '')

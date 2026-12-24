@@ -39,6 +39,6 @@
 }
 @media (max-width: 760px) {
   .grid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'look' 'chart' 'side' 'markets' 'best'; }
-  .look { max-height: none; min-height: 52px; }
+  .look { flex: none; max-height: none; min-height: 56px; padding-block: var(--nds-space-8); }
   .bestRow { min-height: 44px; }
 }

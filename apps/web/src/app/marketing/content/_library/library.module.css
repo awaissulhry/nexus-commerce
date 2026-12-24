@@ -126,7 +126,7 @@
 .shapes li:hover { border-color: var(--nds-primary); }
 .shapes li[data-on] { border-color: var(--nds-primary); background: var(--nds-primary-soft); }
 .shapeLine { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: var(--nds-space-8); min-height: 48px; padding: var(--nds-space-6) var(--nds-space-8); text-align: left; line-height: 1.3; }
-.shapeLine > i { justify-self: center; width: 26px; aspect-ratio: 1; border: 1.5px solid var(--nds-text-3); border-radius: 3px; }
+.shapeLine > i { justify-self: center; width: 26px; aspect-ratio: 1; border: 1.5px solid var(--nds-text-3); border-radius: var(--nds-radius-xs); }
 .shapeLine > i[data-tall] { width: auto; height: 26px; }
 .shapeLine b { display: block; font-size: var(--nds-font-size-sm); font-weight: 600; }
 .shapeLine small { display: block; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-3); }

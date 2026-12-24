@@ -28,11 +28,8 @@ import { logger } from '../utils/logger.js'
 import { refreshCustomerCache } from '../services/customer-cache.service.js'
 import { recomputeCustomerRisk } from '../services/order-risk.service.js'
 import { csvDocument } from '../lib/csv.js'
+import { saveTaxData } from '../services/customers/tax-data.js'
 import { MANUAL_REVIEW_STATES, addCustomerNote, deleteCustomerNote, setCustomerTags, setManualReviewState, updateCustomerNote } from '../services/customers/customer-update.service.js'
-import {
-  validateCodiceFiscale,
-  validatePartitaIva,
-} from '../services/italian-fiscal-validators.service.js'
 
 export async function customersRoutes(app: FastifyInstance) {
   // ── List ───────────────────────────────────────────────────────────
@@ -232,71 +229,12 @@ export async function customersRoutes(app: FastifyInstance) {
     }
   })
 
-  // ── FU.3: fiscal data (codice fiscale / partita IVA / B2B-B2C) ─────
-  // Operator-editable Italian fiscal identity. Channel ingest rarely
-  // surfaces this data (Amazon doesn't pass codice fiscale; Shopify
-  // captures it as a custom field but inconsistently), so the
-  // operator usually fills it in manually post-sale before generating
-  // the fattura.
+  // PATCH /api/customers/:id/fiscal — the tax data of a buyer, also taken over by their orders without an invoice
+  // (services/customers/tax-data.ts).
   app.patch('/api/customers/:id/fiscal', async (request, reply) => {
-    try {
-      const { id } = request.params as { id: string }
-      const body = request.body as {
-        codiceFiscale?: string | null
-        partitaIva?: string | null
-        fiscalKind?: 'B2B' | 'B2C' | null
-        pecEmail?: string | null
-        codiceDestinatario?: string | null
-      }
-      const norm = (s: string | null | undefined): string | null => {
-        if (s == null) return null
-        const t = s.trim()
-        return t === '' ? null : t
-      }
-      const cf = norm(body.codiceFiscale)?.toUpperCase() ?? null
-      const piva = norm(body.partitaIva)?.replace(/^IT/i, '').toUpperCase() ?? null
-      const fk = body.fiscalKind ?? null
-      if (fk != null && fk !== 'B2B' && fk !== 'B2C') {
-        return reply.code(400).send({ error: "fiscalKind must be 'B2B', 'B2C', or null" })
-      }
-      // AU.8 — proper checksum validation (replaces format-only check).
-      if (cf != null) {
-        const err = validateCodiceFiscale(cf)
-        if (err) return reply.code(400).send({ error: err })
-      }
-      if (piva != null) {
-        const err = validatePartitaIva(piva)
-        if (err) return reply.code(400).send({ error: err })
-      }
-      const cd = norm(body.codiceDestinatario)?.toUpperCase() ?? null
-      if (cd != null && cd.length !== 7) {
-        return reply.code(400).send({
-          error: 'codiceDestinatario must be exactly 7 characters',
-        })
-      }
-
-      const updated = await prisma.customer.update({
-        where: { id },
-        data: {
-          codiceFiscale: cf,
-          partitaIva: piva,
-          fiscalKind: fk,
-          pecEmail: norm(body.pecEmail),
-          codiceDestinatario: cd,
-        },
-        select: {
-          id: true,
-          codiceFiscale: true,
-          partitaIva: true,
-          fiscalKind: true,
-          pecEmail: true,
-          codiceDestinatario: true,
-        },
-      })
-      return updated
-    } catch (err: any) {
-      return reply.code(500).send({ error: err?.message ?? 'failed' })
-    }
+    const { id } = request.params as { id: string }
+    const answer = await saveTaxData(id, (request.body ?? {}) as Record<string, unknown>, request.authUser?.id ?? null)
+    return reply.code(answer.status).send(answer.body)
   })
 
   // ── Tags (replace-array semantics) ─────────────────────────────────
@@ -369,7 +307,7 @@ export async function customersRoutes(app: FastifyInstance) {
       if (!body.state || !allowed.includes(body.state)) {
         return reply.status(400).send({ error: `state must be one of ${allowed.join(', ')}` })
       }
-      return await setManualReviewState(id, body.state)
+      return await setManualReviewState(id, body.state, request.authUser?.id ?? null)
     } catch (err: any) {
       return reply.status(500).send({ error: err?.message ?? 'failed' })
     }

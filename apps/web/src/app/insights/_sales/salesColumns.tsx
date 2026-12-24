@@ -1,6 +1,7 @@
 'use client'
 
 /** The columns of the sales table, for each way to group it. */
+import { Link2 } from 'lucide-react'
 import { DetailPopover, Sparkline } from '@/design-system/components'
 import { IdentityCell, numericColumn, SkuTag, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import Link from '@/lib/workspaces/Link'
@@ -29,7 +30,7 @@ const right = numericColumn as ColDef<TableRow>
 function Together({ row }: { row: TableRow }) {
   if (!row.together.length) return null
   return (
-    <DetailPopover trigger={`with ${plural(row.together.length, 'other')}`} triggerLabel={`Bought together with ${row.name}`} triggerClassName={s.with} label="Bought together" hoverDelay={0}>
+    <DetailPopover trigger={<><Link2 size={12} aria-hidden />{row.together.length}</>} triggerLabel={`${plural(row.together.length, 'product')} bought together with ${row.name}`} triggerClassName={s.with} label="Bought together" hoverDelay={0}>
       <div className={s.together}><b>Bought in the same order</b><ul>{row.together.map((t) => <li key={t.name}>{shortTitle(t.name)}: {plural(t.orders, 'order')}</li>)}</ul></div>
     </DetailPopover>
   )
@@ -49,7 +50,7 @@ export function salesColumns(by: SalesGroup, versus: string): ColDef<TableRow>[]
         if (by === 'channel') return <ChannelName channel={r.key} name={name} />
         if (!photo) return name
         const href = productHref(r.productId)
-        return <IdentityCell image={r.photo} title={href ? <Link className={f.name} href={href} title={r.name}>{name}</Link> : <span className={f.name} title={r.name}>{name}</span>} sub={<>{r.sku && <SkuTag>{r.sku}</SkuTag>}{by === 'product' && r.sub ? ` · ${r.sub}` : ''}{r.together.length > 0 && <> · <Together row={r} /></>}</>} />
+        return <IdentityCell image={r.photo} title={href ? <Link className={f.name} href={href} title={r.name}>{name}</Link> : <span className={f.name} title={r.name}>{name}</span>} sub={<>{r.sku && <SkuTag>{r.sku}</SkuTag>}{by === 'product' && r.sub ? ` · ${r.sub}` : ''}{r.together.length > 0 && <> <Together row={r} /></>}</>} />
       },
     },
     {
@@ -67,7 +68,7 @@ export function salesColumns(by: SalesGroup, versus: string): ColDef<TableRow>[]
       },
       {
         colId: 'days', headerName: 'Stock for', headerTooltip: 'How long the stock lasts at the pace of the last 30 days', width: 100, valueGetter: (p: { data?: TableRow }) => p.data?.stockDays, ...right,
-        cellRenderer: (p: P) => { const r = p.data!; return r.total ? '' : <span className={s.stock}>{r.soonGone.length > 0 && <span className={s.short} title={`Gone in 7 days: ${r.soonGone.join(', ')}`}>{by === 'size' ? '' : `${r.soonGone.slice(0, 2).join(', ')}${r.soonGone.length > 2 ? ` +${r.soonGone.length - 2}` : ''} `}soon gone</span>}<span title={r.stock === null ? undefined : `${plural(r.stock, 'piece')} in stock`}>{r.stockDays === null ? (r.stock === null ? '—' : `${count(r.stock)} in stock`) : `${r.stockDays > 365 ? 'over 365' : r.stockDays} days`}</span></span> },
+        cellRenderer: (p: P) => { const r = p.data!; return r.total ? '' : <span className={s.stock}>{r.soonGone.length > 0 && <span className={s.short} title={`Gone in 7 days: ${r.soonGone.join(', ')}`}>{by === 'size' ? '' : `${r.soonGone.slice(0, 2).join(', ')}${r.soonGone.length > 2 ? ` +${r.soonGone.length - 2}` : ''} `}soon gone</span>}<span title={r.stock === null ? undefined : `${plural(r.stock, 'piece')} in stock`}>{r.stockDays === null ? (r.stock === null ? '—' : `${count(r.stock)} in stock`) : `${r.stockDays > 365 ? '365+' : r.stockDays} days`}</span></span> },
       },
     ] : [{ colId: 'share', headerName: 'Share', width: 72, valueGetter: (p: { data?: TableRow }) => p.data?.share, valueFormatter: (p: { value?: unknown }) => pct(Number(p.value ?? 0)), ...right }]),
     ...(inTime ? [] : [{ colId: 'line', headerName: 'Per day', width: 90, sortable: false, cellRenderer: (p: P) => (p.data!.line.length > 1 ? <Sparkline values={p.data!.line} label={`${rowName(p.data!, by)}, sales`} shape="line" width={72} height={22} domain={[0, null]} format={euros0} /> : null) }]),

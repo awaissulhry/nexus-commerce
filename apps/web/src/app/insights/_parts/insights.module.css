@@ -1,7 +1,7 @@
 /* Insights: layout only; the parts are the design system's. */
 .head { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); }
 .phoneExport { order: 1; }
-.phoneChoices { display: grid; flex: 1 0 100%; order: 2; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-6); }
+.phoneChoices { display: grid; flex: 1 0 calc(100% + 16px); order: 2; margin: var(--nds-space-6) calc(-1 * var(--nds-space-8)) 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-6); }
 
 .page { position: relative; display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--nds-space-10); box-sizing: border-box; min-width: 0; min-height: calc(100dvh - var(--nds-grid-sheet-dock, 192px) - var(--nds-grid-sheet-dock-end, 0px)); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-12); font-size: var(--nds-font-size-base); color: var(--nds-text); }
 .old > * { opacity: 0.55; transition: opacity 120ms; }

@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Banner, DateField, Field, Modal } from '@/design-system/components'
-import { Button, Input, ToolbarButton } from '@/design-system/primitives'
+import { Button, Input } from '@/design-system/primitives'
 import { useCommandKey } from '@/lib/command-key'
 import type { DayNote } from '../_lib/answers'
 import { send, tabPath } from '../_lib/api'
@@ -71,7 +71,7 @@ export function NotesWindow({ notes, last, canWrite, onClose, onChanged }: { not
           <ul className={s.noteList} aria-label="Notes in these days">
             {own.map((n) => (
               <li key={n.id}><b className={f.num}>{dayWords(n.day)}</b><span>{n.text}{n.by && <span className={f.small}> · {n.by}</span>}</span>
-                {canWrite && <ToolbarButton touch={narrow} aria-label={`Take away the note of ${dayWords(n.day)}: ${n.text}`} title="Take away" onClick={() => void remove(n)}><Trash2 size={14} aria-hidden /></ToolbarButton>}</li>
+                {canWrite && <Button size="sm" touch={narrow} variant="quiet" aria-label={`Take away the note of ${dayWords(n.day)}: ${n.text}`} title="Take away" onClick={() => void remove(n)}><Trash2 size={14} aria-hidden /></Button>}</li>
             ))}
           </ul>
         ) : !canWrite && <p className={f.quiet}>No note in these days.</p>}

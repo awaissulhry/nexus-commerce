@@ -16,10 +16,10 @@ import { logger } from '../utils/logger.js'
 import { ingestMockOrders } from '../services/order-ingestion.service.js'
 import prisma from '../db.js'
 import { resolveConnection } from '../services/connection-resolver.service.js'
-import { csvDocument } from '../lib/csv.js'
-import { csvParam, listOrders, orderDetail, orderFinancials, orderTimeline, safeNum } from '../services/orders/order-read.service.js'
+import { listOrders, orderDetail, orderFinancials, orderTimeline } from '../services/orders/order-read.service.js'
+import { exportOrders, orderFacets, orderStats } from '../services/orders/order-list-numbers.js'
+import { markOrdersShipped } from '../services/orders/mark-shipped.js'
 import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
-import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { answerNotSure, cancelInfo, cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
 import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders/order-retention.js'
@@ -94,83 +94,8 @@ export async function ordersRoutes(app: FastifyInstance) {
   app.get('/api/orders/stats', async (request, reply) => {
     try {
       reply.header('Cache-Control', 'private, max-age=30')
-      // OX.16 — stats counts now respect the same scope-level filters
-      // the list endpoint reads (date range, fulfillment, channel,
-      // marketplace). Without this the status tab numbers misled
-      // operators: "30 days" date range would still show "2152 shipped"
-      // (lifetime) above a list of 47 shipped (last 30 days).
-      //
-      // We intentionally do NOT honour `status` or `noInvoice` params
-      // here — those ARE the tabs, so the counts must stay unfiltered
-      // along that axis to remain meaningful.
-      const q = request.query as any
-      const channels = csvParam(q.channel)
-      const marketplaces = csvParam(q.marketplace)
-      const fulfillment = csvParam(q.fulfillment)
-      const dateFrom = q.dateFrom ? new Date(q.dateFrom) : null
-      const dateTo = q.dateTo ? new Date(q.dateTo) : null
-      const dateRangePreset = (q.dateRange ?? '').toString().trim() as
-        | ''
-        | '24h'
-        | '7d'
-        | '30d'
-        | '90d'
-      let presetFrom: Date | null = null
-      switch (dateRangePreset) {
-        case '24h': presetFrom = new Date(Date.now() - 24 * 60 * 60 * 1000); break
-        case '7d': presetFrom = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000); break
-        case '30d': presetFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); break
-        case '90d': presetFrom = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000); break
-      }
-      const effectiveFrom = dateFrom ?? presetFrom
-      const baseWhere: any = { deletedAt: null }
-      if (channels && channels.length) baseWhere.channel = { in: channels }
-      if (marketplaces && marketplaces.length) baseWhere.marketplace = { in: marketplaces }
-      if (fulfillment && fulfillment.length) baseWhere.fulfillmentMethod = { in: fulfillment }
-      if (effectiveFrom || dateTo) {
-        baseWhere.purchaseDate = {}
-        if (effectiveFrom) baseWhere.purchaseDate.gte = effectiveFrom
-        if (dateTo) baseWhere.purchaseDate.lte = dateTo
-      }
-
-      // OX.2 — counts mirror the Amazon-style status tabs:
-      //   Pending    → PENDING / AWAITING_PAYMENT
-      //   Unshipped  → PROCESSING / ON_HOLD (paid + ready or held)
-      //   Shipped    → SHIPPED / PARTIALLY_SHIPPED / DELIVERED
-      //   Cancelled  → CANCELLED / REFUNDED / RETURNED
-      //   NoInvoice  → marketplace=IT + status NOT IN (PENDING, CANCELLED, …)
-      //                AND fiscalInvoice IS NULL (Italian compliance gap)
-      // OX.17 — "All" total excludes cancelled/refunded/returned so the
-      // headline number reflects orders that need attention, not the
-      // lifetime count. The dedicated Cancelled tab still surfaces them.
-      const TERMINAL_NEGATIVE = ['CANCELLED', 'REFUNDED', 'RETURNED']
-      const [total, pending, unshipped, shipped, cancelled, delivered, noInvoice] = await Promise.all([
-        prisma.order.count({ where: { ...baseWhere, status: { notIn: TERMINAL_NEGATIVE as any } } }),
-        prisma.order.count({ where: { ...baseWhere, status: { in: ['PENDING', 'AWAITING_PAYMENT'] } } }),
-        prisma.order.count({ where: { ...baseWhere, status: { in: ['PROCESSING', 'ON_HOLD'] } } }),
-        prisma.order.count({ where: { ...baseWhere, status: { in: ['SHIPPED', 'PARTIALLY_SHIPPED', 'DELIVERED'] } } }),
-        prisma.order.count({ where: { ...baseWhere, status: { in: TERMINAL_NEGATIVE as any } } }),
-        prisma.order.count({ where: { ...baseWhere, status: 'DELIVERED' } }),
-        prisma.order.count({
-          where: {
-            ...baseWhere,
-            marketplace: 'IT',
-            status: { in: ['PROCESSING', 'SHIPPED', 'PARTIALLY_SHIPPED', 'DELIVERED'] },
-            fiscalInvoice: null,
-          },
-        }),
-      ])
-      // Find the most recently PLACED order (purchaseDate), not the
-      // most recently INSERTED row. With backfilled data the last-
-      // inserted row could carry any historical purchaseDate.
-      const last = await prisma.order.findFirst({
-        orderBy: [{ purchaseDate: 'desc' }, { createdAt: 'desc' }],
-        select: { createdAt: true, purchaseDate: true },
-      })
-      return {
-        total, pending, unshipped, shipped, cancelled, delivered, noInvoice,
-        lastOrderAt: last?.purchaseDate ?? last?.createdAt ?? null,
-      }
+      // The numbers on the tabs: the same reading as the list, for every state (services/orders/order-scope.ts).
+      return await orderStats(request.query as Record<string, unknown>)
     } catch (error: any) {
       logger.error('[ORDERS API] stats failed', { message: error.message })
       return reply.status(500).send({ error: error.message })
@@ -197,53 +122,7 @@ export async function ordersRoutes(app: FastifyInstance) {
   app.get('/api/orders/facets', async (request, reply) => {
     try {
       reply.header('Cache-Control', 'private, max-age=30')
-      const q = request.query as any
-      const channels = csvParam(q.channel)
-      const marketplaces = csvParam(q.marketplace)
-      const fulfillment = csvParam(q.fulfillment)
-      const dateFrom = q.dateFrom ? new Date(q.dateFrom) : null
-      const dateTo = q.dateTo ? new Date(q.dateTo) : null
-      const dateRangePreset = (q.dateRange ?? '').toString().trim() as
-        | '' | '24h' | '7d' | '30d' | '90d'
-      let presetFrom: Date | null = null
-      switch (dateRangePreset) {
-        case '24h': presetFrom = new Date(Date.now() - 24 * 60 * 60 * 1000); break
-        case '7d': presetFrom = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000); break
-        case '30d': presetFrom = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); break
-        case '90d': presetFrom = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000); break
-      }
-      const effectiveFrom = dateFrom ?? presetFrom
-      // OX.17 — facets exclude cancelled rows so segment counts match
-      // the "All" headline. The Cancelled status tab still works.
-      const baseWhere: any = { deletedAt: null, status: { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] } }
-      if (effectiveFrom || dateTo) {
-        baseWhere.purchaseDate = {}
-        if (effectiveFrom) baseWhere.purchaseDate.gte = effectiveFrom
-        if (dateTo) baseWhere.purchaseDate.lte = dateTo
-      }
-      // Per-axis WHERE: each facet is computed without its own axis
-      // applied — so picking FBM doesn't zero out FBA's count and
-      // operators can switch between them without losing visibility.
-      const channelWhere: any = { ...baseWhere }
-      if (marketplaces && marketplaces.length) channelWhere.marketplace = { in: marketplaces }
-      if (fulfillment && fulfillment.length) channelWhere.fulfillmentMethod = { in: fulfillment }
-      const marketplaceWhere: any = { ...baseWhere, marketplace: { not: null } }
-      if (channels && channels.length) marketplaceWhere.channel = { in: channels }
-      if (fulfillment && fulfillment.length) marketplaceWhere.fulfillmentMethod = { in: fulfillment }
-      const fulfillmentWhere: any = { ...baseWhere, fulfillmentMethod: { not: null } }
-      if (channels && channels.length) fulfillmentWhere.channel = { in: channels }
-      if (marketplaces && marketplaces.length) fulfillmentWhere.marketplace = { in: marketplaces }
-
-      const [channelGroups, marketplaceGroups, fulfillmentGroups] = await Promise.all([
-        prisma.order.groupBy({ by: ['channel'], where: channelWhere, _count: true }),
-        prisma.order.groupBy({ by: ['marketplace'], where: marketplaceWhere, _count: true }),
-        prisma.order.groupBy({ by: ['fulfillmentMethod'], where: fulfillmentWhere, _count: true }),
-      ])
-      return {
-        channels: channelGroups.map((c) => ({ value: c.channel, count: c._count })),
-        marketplaces: marketplaceGroups.filter((m) => m.marketplace).map((m) => ({ value: m.marketplace!, count: m._count })),
-        fulfillment: fulfillmentGroups.filter((f) => f.fulfillmentMethod).map((f) => ({ value: f.fulfillmentMethod!, count: f._count })),
-      }
+      return await orderFacets(request.query as Record<string, unknown>)
     } catch (error: any) {
       return reply.status(500).send({ error: error.message })
     }
@@ -445,42 +324,14 @@ export async function ordersRoutes(app: FastifyInstance) {
     }
   })
 
-  // ── POST /api/orders/bulk-mark-shipped ───────────────────────────
-  // K5 (D2) — PENDING orders, as before. Each order's shipments that can ship (labelled, or MANUAL / tracked without a
-  // paid label) go through the one writer (ship-shipment.service.ts); an order with no shipment gets a MANUAL one
-  // created and shipped in one transaction (before K5 it was marked shipped with none). Order.status is no longer
-  // written: the channel owns it. `updated` = orders with a shipment that left.
+  // POST /api/orders/bulk-mark-shipped { orderIds } — every order that is to ship; the others come back with the reason
+  // (services/orders/mark-shipped.ts).
   app.post('/api/orders/bulk-mark-shipped', async (request, reply) => {
     try {
-      const body = (request.body ?? {}) as { orderIds?: string[] }
-      const ids = Array.isArray(body.orderIds) ? body.orderIds : []
+      const { orderIds } = (request.body ?? {}) as { orderIds?: unknown }
+      const ids = Array.isArray(orderIds) ? orderIds.filter((id): id is string => typeof id === 'string') : []
       if (ids.length === 0) return reply.status(400).send({ error: 'orderIds[] required' })
-      const pending = await prisma.order.findMany({ where: { id: { in: ids }, status: { in: ['PENDING'] } }, select: { id: true } })
-      const shipments = await prisma.shipment.findMany({
-        where: { orderId: { in: pending.map((o) => o.id) }, deletedAt: null, status: { not: 'CANCELLED' } },
-        select: { id: true, orderId: true, status: true },
-      })
-      const refused: Array<{ orderId: string; reason: string }> = []
-      const untaken: Array<{ id: string; productId: string; units: number }> = []
-      let updated = 0
-      let shipped = 0
-      for (const { id: orderId } of pending) {
-        const own = shipments.filter((s) => s.orderId === orderId)
-        let left = own.some((s) => (LEFT_STATUSES as readonly string[]).includes(s.status))
-        if (own.length === 0) {
-          const r = await createAndShipOrder(orderId, 'orders-bulk')
-          if (r.outcome === 'shipped') { shipped++; left = true; for (const u of r.untaken) untaken.push({ id: r.shipmentId!, ...u }) }
-          else if (r.outcome === 'refused') refused.push({ orderId, reason: r.refusal.error })
-        } else {
-          const result = await shipShipments(own.map((s) => s.id).filter((sid) => !(LEFT_STATUSES as readonly string[]).includes(own.find((s) => s.id === sid)!.status)), 'orders-bulk')
-          shipped += result.shipped.length
-          untaken.push(...result.untaken)
-          if (result.shipped.length > 0) left = true
-          for (const r of result.refused) refused.push({ orderId, reason: r.error })
-        }
-        if (left) updated++
-      }
-      return { ok: true, updated, shipped, refused, untaken }
+      return await markOrdersShipped(ids)
     } catch (error: any) {
       return reply.status(500).send({ error: error.message })
     }
@@ -984,142 +835,12 @@ export async function ordersRoutes(app: FastifyInstance) {
     }
   })
 
-  // O.23b — CSV export. Mirrors the GET /api/orders filter shape so
-  // an "Export current view" frontend button can pass the same query
-  // string and get back exactly the rows the operator sees. Capped
-  // at 10,000 rows — beyond that operators should use a real BI
-  // export pipeline (BigQuery / Looker), not a one-shot CSV.
+  // GET /api/orders/export.csv — exactly the rows of the list for the same address, in the same order (at most 10,000).
   app.get('/api/orders/export.csv', async (request, reply) => {
     try {
-      const q = request.query as any
-      const search = (q.search ?? '').trim()
-      const channels = csvParam(q.channel)
-      const marketplaces = csvParam(q.marketplace)
-      // OX.16 — "ALL" is the sentinel the StatusTabs uses to mark
-      // "user explicitly chose All" (distinct from no status param,
-      // which triggers the default-to-Unshipped redirect). Filter it
-      // out here so it doesn't reach the WHERE clause.
-      const statuses = csvParam(q.status)?.filter((s: string) => s !== 'ALL')
-      const fulfillment = csvParam(q.fulfillment)
-      const reviewStatus = csvParam(q.reviewStatus)
-      const customerEmail = (q.customerEmail ?? '').trim() || null
-      const dateFrom = q.dateFrom ? new Date(q.dateFrom) : null
-      const dateTo = q.dateTo ? new Date(q.dateTo) : null
-      const reviewEligible = q.reviewEligible === 'true'
-      const showDeleted = q.deleted === 'true'
-
-      const where: any = {}
-      // RB.1 — CSV export respects the recycle-bin scope so operators
-      // exporting from the bin get the deleted rows (and vice versa).
-      where.deletedAt = showDeleted ? { not: null } : null
-      if (channels && channels.length) where.channel = { in: channels }
-      if (marketplaces && marketplaces.length) where.marketplace = { in: marketplaces }
-      if (statuses && statuses.length) where.status = { in: statuses }
-      if (fulfillment && fulfillment.length) where.fulfillmentMethod = { in: fulfillment }
-      if (customerEmail) where.customerEmail = { contains: customerEmail, mode: 'insensitive' }
-      if (dateFrom || dateTo) {
-        where.purchaseDate = {}
-        if (dateFrom) where.purchaseDate.gte = dateFrom
-        if (dateTo) where.purchaseDate.lte = dateTo
-      }
-      if (search) {
-        where.OR = [
-          { channelOrderId: { contains: search, mode: 'insensitive' } },
-          { customerName: { contains: search, mode: 'insensitive' } },
-          { customerEmail: { contains: search, mode: 'insensitive' } },
-          { items: { some: { sku: { contains: search, mode: 'insensitive' } } } },
-        ]
-      }
-      if (reviewStatus && reviewStatus.length) {
-        where.reviewRequests = { some: { status: { in: reviewStatus } } }
-      }
-      if (reviewEligible) {
-        where.deliveredAt = { not: null }
-      }
-
-      const orders = await prisma.order.findMany({
-        where,
-        orderBy: { purchaseDate: 'desc' },
-        take: 10_000,
-        select: {
-          id: true,
-          channel: true,
-          marketplace: true,
-          channelOrderId: true,
-          status: true,
-          fulfillmentMethod: true,
-          totalPrice: true,
-          currencyCode: true,
-          customerName: true,
-          customerEmail: true,
-          purchaseDate: true,
-          paidAt: true,
-          shippedAt: true,
-          deliveredAt: true,
-          cancelledAt: true,
-          shipByDate: true,
-          isPrime: true,
-          shippingAddress: true,
-        },
-      })
-
-      const headers = [
-        'channel',
-        'marketplace',
-        'channelOrderId',
-        'status',
-        'fulfillmentMethod',
-        'totalPrice',
-        'currencyCode',
-        'customerName',
-        'customerEmail',
-        'shipCountry',
-        'shipCity',
-        'shipPostalCode',
-        'purchaseDate',
-        'paidAt',
-        'shippedAt',
-        'deliveredAt',
-        'cancelledAt',
-        'shipByDate',
-        'isPrime',
-      ]
-
-      const rows = orders.map((o) => {
-        const addr = (o.shippingAddress ?? {}) as any
-        const country =
-          addr.CountryCode ?? addr.countryCode ?? addr.country_code ?? addr.country ?? ''
-        const city = addr.City ?? addr.city ?? ''
-        const postal = addr.PostalCode ?? addr.postal_code ?? addr.postalCode ?? ''
-        return [
-          o.channel,
-          o.marketplace ?? '',
-          o.channelOrderId,
-          o.status,
-          o.fulfillmentMethod ?? '',
-          Number(o.totalPrice).toFixed(2),
-          o.currencyCode ?? 'EUR',
-          o.customerName,
-          o.customerEmail,
-          country,
-          city,
-          postal,
-          o.purchaseDate,
-          o.paidAt,
-          o.shippedAt,
-          o.deliveredAt,
-          o.cancelledAt,
-          o.shipByDate,
-          o.isPrime ?? '',
-        ]
-      })
-
-      const body = csvDocument(headers, rows)
-      const filename = `orders-${new Date().toISOString().slice(0, 10)}.csv`
+      const { filename, body } = await exportOrders(request.query as Record<string, unknown>)
       reply.header('Content-Type', 'text/csv; charset=utf-8')
       reply.header('Content-Disposition', `attachment; filename="${filename}"`)
-      // Reply.send used here because returning the string would let
-      // Fastify's JSON serialiser interfere with the CSV body.
       return reply.send(body)
     } catch (err: any) {
       logger.error('orders export.csv failed', { error: err?.message })
