@@ -63,7 +63,7 @@ import {
   type AdsActor,
 } from './ads-mutation.service.js'
 import { HOLD_SELECT, actorNames, holdActive, keepUntilOf, keptPausedRefusal, logKeptPausedRefusal } from './waste/hold.js'
-import { suppressCampaignBids, restoreCampaignBids } from './ads-bid-suppression.service.js'
+import { restoreCampaignBids, stopsLeftOpen, suppressCampaignBids } from './ads-bid-suppression.service.js'
 import { bidExtraSpend, placementExtraSpend } from './ads-spend-estimate.js'
 
 const BID_FLOOR_CENTS = 5 // €0.05
@@ -2059,8 +2059,8 @@ ACTION_HANDLERS.raise_bids_for_rank_defense = async (action, context, meta): Pro
   const entries = free.map((t) => ({ adTargetId: t.id, bidCents: Math.round(t.bidCents * (1 + pct / 100)) }))
   if (meta.dryRun) return { type: action.type, ok: true, output: { dryRun: true, targets: entries.length, raisePct: pct } }
   const { bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js')
-  await bulkUpdateAdTargetBids({ entries, ...ruleWrite(meta, `rank_defense +${pct}%`) })
-  return { type: action.type, ok: true, output: { raised: entries.length, pct } }
+  const raised = await bulkUpdateAdTargetBids({ entries, ...ruleWrite(meta, `rank_defense +${pct}%`) })
+  return { type: action.type, ok: raised.failed < entries.length || !entries.length, output: { raised: entries.length - raised.failed, pct, ...(raised.failed ? { failed: raised.failed } : {}) } }
 }
 
 // ── alert_operator ────────────────────────────────────────────────────
@@ -2739,8 +2739,10 @@ ACTION_HANDLERS.dayparting_apply = async (action, context, meta): Promise<Action
   })
   const actor = RULE_ACTOR(meta.ruleId)
   const floor = active.adj === 'pause'
-  // pause → every campaign not floored yet; enable → only the campaigns this rule floored.
-  const due = camps.filter((c) => floor ? !isStopped(c) : !!c.bidsSuppressedAt && c.bidsSuppressedBy === actor)
+  // pause → every campaign not floored yet, and one this rule floored that still has a bid above the floor (never saved, a
+  // keyword added since: suppressCampaignBids then only finishes its own stop); enable → only the campaigns this rule floored.
+  const leftOpen = floor ? await stopsLeftOpen(camps.filter((c) => isStopped(c) && c.bidsSuppressedBy === actor).map((c) => c.id)) : new Set<string>()
+  const due = camps.filter((c) => floor ? !isStopped(c) || leftOpen.has(c.id) : !!c.bidsSuppressedAt && c.bidsSuppressedBy === actor)
   // ONE BRAIN AB-6 — a campaign the bid brain owns (its bids, BB-6), or whose ad-group default bids a product's brain owns
   // or the Owner holds, is left whole: its floor and its give-back move both (brain/engine-skips.ts). This action names
   // no one campaign, so BB-9's input path never reaches it. Read once; nothing unless the brain's ceiling is live.

@@ -684,7 +684,36 @@ interface EnqueueArgs {
   lowBid?: LowBidWrite | null
 }
 
-async function enqueueOutbound(args: EnqueueArgs): Promise<string> {
+/** Nexus's own copy of the change, written with its queue row. False: a compare-and-set that found another value now. */
+type LocalWrite = (tx: Tx) => Promise<boolean>
+
+/**
+ * Nothing was written: neither Nexus's copy nor the queue row, so nothing will be sent. Thrown, never returned, so that no
+ * caller can count the change as made; a caller that goes on with other changes asks for this one at its next look.
+ */
+export class NotSentError extends Error {
+  constructor(why: unknown) {
+    super(`not sent: Nexus could not save the change, and nothing was changed (${why instanceof Error ? why.message.trim().split('\n').pop() : String(why)})`)
+    this.name = 'NotSentError'
+  }
+}
+/** A bulk's outcome for a bid that was not saved (NotSentError): not refused, only not done yet. */
+export const isNotSent = (o: Pick<MutationOutcome, 'ok' | 'error'>): boolean => !o.ok && !!o.error?.startsWith('not sent:')
+/** The database gave no connection in time: the transaction never began, so it may be tried again. */
+const neverBegan = (err: unknown): boolean => {
+  const { code, message } = (err ?? {}) as { code?: string; message?: string }
+  return code === 'P2024' || (code === 'P2028' && /unable to start a transaction/i.test(message ?? ''))
+}
+const TRIES_TO_BEGIN = 3
+
+/**
+ * Nexus's copy and the queue row, together or not at all. The copy used to be written first and the queue row in a
+ * transaction of its own: when the database was slow (no connection within 2 seconds) the row was not written, so Nexus
+ * showed a bid of 2 cents that Amazon never got, and nobody looked again. One row is locked here (the entity's) and
+ * the rest is inserted, so this waits for no lock that another writer could hold against it.
+ * Null: the compare-and-set of `local` found another value; nothing was written.
+ */
+async function enqueueOutbound(args: EnqueueArgs, local: LocalWrite): Promise<string | null> {
   // Owner 2026-10-12 — a write a person approved goes at once; every other write as before.
   const holdUntil = holdUntilFor({ applyImmediately: args.applyImmediately, personApproved: isPersonApprovedWrite(args.manual, args.actor) })
   // AX-ZD.1f — the queue row and its typed rows are now written in ONE
@@ -693,11 +722,20 @@ async function enqueueOutbound(args: EnqueueArgs): Promise<string> {
   // dispatch reads the typed rows, a half-write would be a SILENTLY DROPPED
   // write, which is the worst outcome available. Either both land or neither
   // does and the caller sees the error.
-  return prisma.$transaction(async (tx) => {
-    const id = await createQueueRow(tx, args, holdUntil)
-    await recordAdMutations(tx, id, args, holdUntil)
-    return id
-  })
+  for (let tries = 1; ; tries++) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        if (!(await local(tx))) return null
+        const id = await createQueueRow(tx, args, holdUntil)
+        await recordAdMutations(tx, id, args, holdUntil)
+        return id
+      })
+    } catch (err) {
+      if (neverBegan(err) && tries < TRIES_TO_BEGIN) continue
+      logger.warn('[ads-mutation] a change was not saved — nothing was written, nothing is sent', { entityType: args.entityType, entityId: args.entityId, fields: args.fieldChanges.map((c) => c.field), actor: args.actor, tries, error: err instanceof Error ? err.message : String(err) })
+      throw new NotSentError(err)
+    }
+  }
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0]
@@ -1618,15 +1656,10 @@ export async function updateCampaignWithSync(args: {
   if (startMoves) data.startDate = args.patch.startDate
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects: a write that landed since the
   // read above leaves this one unwritten and unqueued.
-  if (args.expected) {
-    const n = await prisma.campaign.updateMany({ where: { id: args.campaignId, ...casWhere(args.expected, existing) }, data })
-    if (n.count === 0) {
-      const now = await prisma.campaign.findUnique({ where: { id: args.campaignId } })
-      const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected)[0]!
-      return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected[field], existing.dailyBudgetCurrency)
-    }
-  } else {
-    await prisma.campaign.update({ where: { id: args.campaignId }, data })
+  const local: LocalWrite = async (tx) => {
+    if (args.expected) return (await tx.campaign.updateMany({ where: { id: args.campaignId, ...casWhere(args.expected, existing) }, data })).count > 0
+    await tx.campaign.update({ where: { id: args.campaignId }, data })
+    return true
   }
 
   const outboundQueueId = await enqueueOutbound({
@@ -1643,7 +1676,12 @@ export async function updateCampaignWithSync(args: {
     confirmOwnLimits,
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing),
-  })
+  }, local)
+  if (outboundQueueId == null) {
+    const now = await prisma.campaign.findUnique({ where: { id: args.campaignId } })
+    const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
+    return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field], existing.dailyBudgetCurrency)
+  }
 
   const bidHistoryIds = await writeBidHistory({
     entityType: 'CAMPAIGN',
@@ -1866,15 +1904,10 @@ export async function updateAdGroupWithSync(args: {
   Object.assign(data, memoryToSave(args, person, existing.defaultBidCents, args.patch.defaultBidCents, existing.suppressedFromBidCents), personsBaseline(person, args, args.patch.defaultBidCents, existing.baseBidFromCents))
   if (newName) data.name = newName
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
-  if (args.expected) {
-    const n = await prisma.adGroup.updateMany({ where: { id: args.adGroupId, ...casWhere(args.expected, existing) }, data })
-    if (n.count === 0) {
-      const now = await prisma.adGroup.findUnique({ where: { id: args.adGroupId } })
-      const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected)[0]!
-      return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected[field])
-    }
-  } else {
-    await prisma.adGroup.update({ where: { id: args.adGroupId }, data })
+  const local: LocalWrite = async (tx) => {
+    if (args.expected) return (await tx.adGroup.updateMany({ where: { id: args.adGroupId, ...casWhere(args.expected, existing) }, data })).count > 0
+    await tx.adGroup.update({ where: { id: args.adGroupId }, data })
+    return true
   }
 
   const outboundQueueId = await enqueueOutbound({
@@ -1893,7 +1926,12 @@ export async function updateAdGroupWithSync(args: {
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.campaign),
     lowBid: args.lowBid,
-  })
+  }, local)
+  if (outboundQueueId == null) {
+    const now = await prisma.adGroup.findUnique({ where: { id: args.adGroupId } })
+    const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
+    return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
+  }
 
   const bidHistoryIds = await writeBidHistory({
     entityType: 'AD_GROUP',
@@ -1966,8 +2004,7 @@ export async function updateProductAdWithSync(args: {
     manual: args.manual, letsGo: args.letsGo, write: sbSdWrite,
   })
   if (atDispatch) return atDispatch
-  await prisma.adProductAd.update({ where: { id: args.productAdId }, data: { status: args.status } })
-
+  const local: LocalWrite = async (tx) => { await tx.adProductAd.update({ where: { id: args.productAdId }, data: { status: args.status } }); return true }
   const outboundQueueId = await enqueueOutbound({
     entityType: 'PRODUCT_AD',
     entityId: args.productAdId,
@@ -1981,7 +2018,7 @@ export async function updateProductAdWithSync(args: {
     manual: isPersonEdit(args.manual, args.actor),
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
-  })
+  }, local) as string // no compare-and-set here: a row, or a throw
   const actionLogId = await writeAdvertisingActionLog({
     changeSetId: args.changeSetId ?? null,
     actor: args.actor,
@@ -2318,15 +2355,10 @@ export async function updateAdTargetWithSync(args: {
   if (keeping) Object.assign(data, keeping)
   if (releasing) Object.assign(data, NO_HOLD)
   // Editing correctness (group 3) — compare-and-set when the caller named what it expects (see updateCampaignWithSync).
-  if (args.expected) {
-    const n = await prisma.adTarget.updateMany({ where: { id: args.adTargetId, ...casWhere(args.expected, existing) }, data })
-    if (n.count === 0) {
-      const now = await prisma.adTarget.findUnique({ where: { id: args.adTargetId } })
-      const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected)[0]!
-      return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected[field])
-    }
-  } else {
-    await prisma.adTarget.update({ where: { id: args.adTargetId }, data })
+  const local: LocalWrite = async (tx) => {
+    if (args.expected) return (await tx.adTarget.updateMany({ where: { id: args.adTargetId, ...casWhere(args.expected, existing) }, data })).count > 0
+    await tx.adTarget.update({ where: { id: args.adTargetId }, data })
+    return true
   }
 
   const outboundQueueId = await enqueueOutbound({
@@ -2346,7 +2378,12 @@ export async function updateAdTargetWithSync(args: {
     confirmOwnLimits,
     letsGo: args.letsGo,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing.adGroup?.campaign),
-  })
+  }, local)
+  if (outboundQueueId == null) {
+    const now = await prisma.adTarget.findUnique({ where: { id: args.adTargetId } })
+    const field = (now && movedField(args.expected, now)) ?? Object.keys(args.expected!)[0]!
+    return changedSinceOutcome(field, (now as Record<string, unknown> | null)?.[field], args.expected![field])
+  }
 
   const bidHistoryIds = await writeBidHistory({
     entityType: 'AD_TARGET',
@@ -2493,7 +2530,7 @@ export async function bulkUpdateAdTargetBids(args: {
     const chunk = args.entries.slice(i, i + AMAZON_BULK_CHUNK)
     out.chunks += 1
     for (const entry of chunk) {
-      const outcome = await updateAdTargetWithSync({
+      const outcome: MutationOutcome = await updateAdTargetWithSync({
         adTargetId: entry.adTargetId,
         patch: { bidCents: entry.bidCents },
         actor: args.actor,
@@ -2508,6 +2545,10 @@ export async function bulkUpdateAdTargetBids(args: {
         ...(entry.stop ? { stop: true } : {}),
         ...(args.asNormalBid ? { asNormalBid: true } : {}),
         ...(entry.remember ? { remember: entry.remember } : {}),
+      }).catch((err: unknown): MutationOutcome => {
+        // One bid that could not be saved never stops the rest: it is a failed one, and says so.
+        if (!(err instanceof NotSentError)) throw err
+        return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: err.message }
       })
       out.outcomes.push(outcome)
       if (outcome.ok && (outcome.outboundQueueId || (outcome.keptForAfterStop && outcome.error !== 'no_changes'))) out.applied += 1
@@ -2601,8 +2642,7 @@ export async function updatePortfolioWithSync(args: {
   })
   if (atDispatch) return atDispatch
 
-  await prisma.amazonAdsPortfolio.update({ where: { id: existing.id }, data })
-
+  const local: LocalWrite = async (tx) => { await tx.amazonAdsPortfolio.update({ where: { id: existing.id }, data }); return true }
   const outboundQueueId = await enqueueOutbound({
     entityType: 'PORTFOLIO',
     entityId: existing.id,
@@ -2613,7 +2653,7 @@ export async function updatePortfolioWithSync(args: {
     actor: args.actor,
     reason: args.reason ?? null,
     applyImmediately: args.applyImmediately === true,
-  })
+  }, local) as string // no compare-and-set here: a row, or a throw
 
   const actionLogId = await writeAdvertisingActionLog({
     actor: args.actor,

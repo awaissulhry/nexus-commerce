@@ -483,11 +483,11 @@ function bidRows(
  * A stop on a campaign another owner has stopped already: the bids are low, so nothing needs to move — but the second stop
  * is kept (a STOP hold), or the first owner's give-back would lift it unasked: a person's stop at night was gone in the
  * morning, and the budget and stock stops came minutes after every bid had come back. It takes the mark when the first is
- * lifted (handMarkToStopHold), and its owner's lift ends it. The same owner's second stop changes nothing. A lower stop bid
- * is applied now. Returns how many bids moved.
+ * lifted (handMarkToStopHold), and its owner's lift ends it. The same owner's second stop only finishes the first (finishStop).
+ * A lower stop bid is applied now. Returns how many bids moved.
  */
 async function keepSecondStop(camp: { id: string; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null }, floor: number, opts: Parameters<typeof suppressCampaignBids>[1]): Promise<number> {
-  if (sameStopOwner(camp.bidsSuppressedBy, opts.actor)) return 0
+  if (sameStopOwner(camp.bidsSuppressedBy, opts.actor)) return finishStop(camp.id, opts)
   await declareStopHold(camp.id, floor, opts)
   const still = await prisma.campaign.findUnique({ where: { id: camp.id }, select: STOP_COLUMNS })
   if (still && !isStopped(still)) {
@@ -498,6 +498,43 @@ async function keepSecondStop(camp: { id: string; bidsSuppressedBy: string | nul
   logger.info('[no-pause] a second stop kept beside the one in force', { campaignId: camp.id, floor, by: opts.actor, heldBy: camp.bidsSuppressedBy })
   if (floor >= normaliseFloorCents(camp.bidsSuppressedFloorCents)) return 0
   return refloorCampaignBids(camp.id, { actor: opts.actor, floorCents: camp.bidsSuppressedFloorCents, reason: opts.reason, applyImmediately: opts.applyImmediately, changeSetId: opts.changeSetId, manual: opts.manual, onlyLower: true })
+}
+
+/**
+ * Of these campaigns: those a stop holds that still have a bid above it — a low bid the database could not save or Amazon
+ * did not take, a run cut off half-way, a keyword added since. An engine that sees its own stop in force asks this once per
+ * run and finishes those (finishStop): the mark alone never proved that every bid is low. Sponsored Products only, as the
+ * engines' stops. Read only.
+ */
+export async function stopsLeftOpen(campaignIds: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  if (!campaignIds.length) return out
+  const stopped = await prisma.campaign.findMany({ where: { id: { in: [...new Set(campaignIds)] }, bidsSuppressedAt: { not: null } }, select: { id: true, bidsSuppressedFloorCents: true, type: true, adProduct: true } })
+  const byFloor = new Map<number, string[]>()
+  for (const c of stopped) if (!isSbSdCampaign(c)) byFloor.set(normaliseFloorCents(c.bidsSuppressedFloorCents), [...(byFloor.get(normaliseFloorCents(c.bidsSuppressedFloorCents)) ?? []), c.id])
+  for (const [floor, ids] of byFloor) {
+    for (const g of await prisma.adGroup.findMany({ where: { campaignId: { in: ids }, bidsSuppressedAt: null, defaultBidCents: { gt: floor }, ...STILL_THERE }, select: { campaignId: true }, distinct: ['campaignId'] })) out.add(g.campaignId)
+    for (const t of await prisma.adTarget.findMany({ where: { adGroup: { campaignId: { in: ids.filter((id) => !out.has(id)) }, bidsSuppressedAt: null }, isNegative: false, bidCents: { gt: floor }, ...STILL_THERE }, select: { adGroup: { select: { campaignId: true } } } })) out.add(t.adGroup.campaignId)
+  }
+  return out
+}
+
+/**
+ * The owner of a stop finishes it: what is still above its bid comes down (stopsLeftOpen), as its first call would have
+ * lowered it. Nothing else moves, a bid refused a moment ago waits (refloorCampaignBids `onlyLower`), and another owner's
+ * stop is left to its owner. Returns the bids lowered.
+ */
+export async function finishStop(campaignId: string, opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; changeSetId?: string | null; manual?: boolean; allowSbSd?: boolean }): Promise<number> {
+  const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ...STOP_COLUMNS, type: true, adProduct: true } })
+  if (!camp || !isStopped(camp) || !sameStopOwner(camp.bidsSuppressedBy, opts.actor) || (isSbSdCampaign(camp) && !opts.allowSbSd)) return 0
+  return refloorCampaignBids(campaignId, { actor: opts.actor, reason: opts.reason, applyImmediately: opts.applyImmediately, changeSetId: opts.changeSetId, manual: opts.manual, allowSbSd: opts.allowSbSd, floorCents: camp.bidsSuppressedFloorCents, onlyLower: true })
+}
+
+/** stopsLeftOpen for ad groups stopped on their own; their owner finishes them with finishAdGroupStop. */
+export async function adGroupStopsLeftOpen(adGroupIds: readonly string[]): Promise<Set<string>> {
+  if (!adGroupIds.length) return new Set()
+  const groups = await prisma.adGroup.findMany({ where: { id: { in: [...adGroupIds] }, bidsSuppressedAt: { not: null }, ...STILL_THERE }, select: { id: true, defaultBidCents: true, bidsSuppressedFloorCents: true, targets: { where: { isNegative: false, ...STILL_THERE }, orderBy: { bidCents: 'desc' }, take: 1, select: { bidCents: true } } } })
+  return new Set(groups.filter((g) => Math.max(g.defaultBidCents, g.targets[0]?.bidCents ?? 0) > normaliseFloorCents(g.bidsSuppressedFloorCents)).map((g) => g.id))
 }
 
 /**

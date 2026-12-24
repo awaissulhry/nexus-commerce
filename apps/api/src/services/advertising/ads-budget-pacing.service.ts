@@ -57,7 +57,12 @@ export async function applyPacing(args: { changes: Array<{ campaignId: string; p
   const actor = adsActorOf(args.actor, 'budget-pacing')
   let applied = 0
   for (const c of args.changes) {
-    try { await updateCampaignWithSync({ campaignId: c.campaignId, patch: { dailyBudget: c.proposedBudgetCents / 100 }, actor, reason: 'AX.10 budget pacing' }); applied++ }
+    try {
+      // Refused is not applied: the outcome says so, it does not throw.
+      const r = await updateCampaignWithSync({ campaignId: c.campaignId, patch: { dailyBudget: c.proposedBudgetCents / 100 }, actor, reason: 'AX.10 budget pacing' })
+      if (r.ok) applied++
+      else logger.warn('[AX.10] pacing not accepted', { campaignId: c.campaignId, error: r.error })
+    }
     catch (e) { logger.warn('[AX.10] pacing apply failed', { campaignId: c.campaignId, error: (e as Error).message }) }
   }
   return { applied }
