@@ -1,5 +1,6 @@
 import { designStands, type AskedFile, type DesignFacts, type DesignStands, type Keys, type Question } from '@nexus/factory-domain/production/print-start/fresh'
 import { PRINT_DRAWING_ACTION } from '@nexus/factory-domain/production/print-start/untold'
+import { PICTURE_SET_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { lineDesigns } from '../../sales/configurator/line-designs'
 import { carriedRequestsOf, carriedWhere } from '../../sales/orders/design-records'
@@ -50,6 +51,8 @@ const keysOf = (file: Known): Keys => [...(file.sha256 ? [`sha:${file.sha256}`] 
 const pageKeysOf = (page: CutPage): Keys => [`sha:${page.sha256}`, `id:${page.from}`]
 export const productOf = (line: Pick<PrintLine, 'styleId' | 'colourwayId'>): string => `${line.styleId}:${line.colourwayId}`
 
+/** What a file is when it is a design of its line (configurator/line-designs). */
+const DESIGN = 'ARTWORK'
 /** An order is split at most this many times in a row. */
 const SPLITS_FOLLOWED = 10
 /** The history's word for the app's copies of a customer's files (sales/portal-ordering/accept-artwork). */
@@ -67,6 +70,27 @@ async function originsOf(db: Reader, orderId: string): Promise<{ readonly id: st
     out.push({ id: splitFrom, until: split.at })
   }
   return out
+}
+
+/**
+ * Which picture a person had chosen for the order when somebody was asked, in any version of its file: every choice is kept in the history, of the order and of the
+ * customer's new order that it was made from. A page that was taken out of a drawing is never the picture of the whole order.
+ */
+async function picturesChosen(db: Reader, records: readonly string[], askedOf: readonly string[]): Promise<(askedAt: Date, sourceFileId: string | null) => boolean> {
+  const never = () => false
+  if (askedOf.length === 0) return never
+  const choices = (await db.auditLog.findMany({ where: { action: PICTURE_SET_ACTION, recordType: { in: ['SalesOrder', 'PortalOrderRequest'] }, recordId: { in: [...records] } }, select: { at: true, after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })).map(({ at, after }) => {
+    const { pictureFileId } = (after ?? {}) as { readonly pictureFileId?: unknown }
+    return { at, fileId: typeof pictureFileId === 'string' ? pictureFileId : null }
+  })
+  const chosen = [...new Set(choices.flatMap((choice) => choice.fileId ?? []))]
+  if (chosen.length === 0) return never
+  const pages = await cutPagesOf(db, chosen)
+  const seriesOf = new Map((await db.storedFile.findMany({ where: { id: { in: [...new Set([...chosen, ...askedOf])] } }, select: { id: true, seriesId: true } })).map((file) => [file.id, file.seriesId ?? file.id]))
+  return (askedAt, sourceFileId) => {
+    const picture = choices.find((choice) => choice.at <= askedAt)?.fileId ?? null
+    return picture !== null && sourceFileId !== null && !pages.has(picture) && seriesOf.get(picture) === seriesOf.get(sourceFileId)
+  }
 }
 
 async function questionsOf(db: Reader, orderId: string, lines: readonly PrintLine[]): Promise<{ readonly questions: Question[]; readonly files: Map<string, DrawingFile> }> {
@@ -92,6 +116,7 @@ async function questionsOf(db: Reader, orderId: string, lines: readonly PrintLin
     select: { ...FILE, recordId: true, originalName: true, contentType: true, status: true, deletedAt: true, updatedAt: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
+  const wasPicture = await picturesChosen(db, [...origins.map((origin) => origin.id), ...carried.keys()], files.flatMap((file) => file.sourceFileId ?? []))
   const questions = asks.map((ask): Question => {
     const at = ask.reversedAt ?? ask.answeredAt ?? ask.createdAt
     const all = files.filter((file) => file.recordId === ask.id && file.id !== ask.markupFileId).map((file): AskedFile => ({
@@ -100,6 +125,7 @@ async function questionsOf(db: Reader, orderId: string, lines: readonly PrintLin
       from: fromOf(file),
       goneAt: file.status === 'DELETED' ? (file.deletedAt ?? file.updatedAt).getTime() : null,
       prints: isDrawing(file),
+      picture: wasPicture(ask.createdAt, file.sourceFileId),
     }))
     return {
       id: ask.id,
@@ -170,14 +196,17 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
   const { questions, files } = await questionsOf(db, orderId, lines)
   const designs = await lineDesigns(db, lines)
   const shown = [...designs.values()].map((design) => design.fileId)
-  // Every design a line ever had, also one that was taken off since.
-  const ever = lines.length === 0 ? [] : await db.storedFile.findMany({
+  // Every file that lies on a line, also one that was taken off since.
+  const on = lines.length === 0 ? [] : await db.storedFile.findMany({
     where: { OR: [{ recordType: 'SalesOrderLine', recordId: { in: lines.map((line) => line.id) } }, { id: { in: shown } }] },
     select: { ...FILE, recordId: true, category: true, createdAt: true, createdById: true },
   })
-  const cut = await cutPagesOf(db, ever.map((file) => file.id))
+  const cut = await cutPagesOf(db, on.map((file) => file.id))
+  // Of these its designs. A drawing that the customer sent for a line, a file they were asked for, is no design of that line: nobody made it one. It is a drawing of
+  // the order, and when they say yes to it, its pages are given to the products. A page that was taken off is still that line's.
+  const ever = on.filter((file) => file.category === DESIGN || cut.has(file.id) || shown.includes(file.id))
   const sources = [...new Set(ever.flatMap((file) => (file.sourceFileId && !cut.has(file.id) ? [file.sourceFileId] : [])))]
-  const ofALine = new Set(sources.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: sources } }, select: { id: true, recordType: true } })).flatMap((file) => (OF_THE_ORDER.has(file.recordType) ? [] : [file.id])))
+  const ofALine = new Set(sources.length === 0 ? [] : (await db.storedFile.findMany({ where: { id: { in: sources } }, select: { id: true, recordType: true, category: true } })).flatMap((file) => (OF_THE_ORDER.has(file.recordType) || file.category !== DESIGN ? [] : [file.id])))
   const seen = await seenOf(db, ever.map((file) => file.id))
   const chosen = await chosenOf(db, ever)
   const added = new Map(lines.length === 0 ? [] : (await db.salesOrderLine.findMany({ where: { id: { in: lines.map((line) => line.id) } }, select: { id: true, createdAt: true } })).map((row) => [row.id, row.createdAt.getTime()]))
@@ -197,7 +226,7 @@ export async function readDesigns(db: Reader, orderId: string): Promise<DesignRe
         addedAt: added.get(line.id) ?? 0,
         productAt: changed.get(line.id) ?? null,
         shows: file ? { fileId: file.id, keys: keysOf(file), at: chosen.get(file.id) ?? null, page: page ? { of: pageKeysOf(page), product: said?.product ?? null } : null, seen: said?.said ?? [] } : null,
-        chosenAt: Math.max(0, ...ever.filter((one) => one.recordId === line.id && one.category === 'ARTWORK').flatMap((one) => [chosen.get(one.id) ?? 0, ...(seen.get(one.id)?.said ?? []).map((said) => said.at)])) || null,
+        chosenAt: Math.max(0, ...ever.filter((one) => one.recordId === line.id && one.category === DESIGN).flatMap((one) => [chosen.get(one.id) ?? 0, ...(seen.get(one.id)?.said ?? []).map((said) => said.at)])) || null,
         own: ever.filter((one) => one.recordId === line.id || one.id === file?.id).flatMap((one) => [`id:${one.id}`, ...(one.sourceFileId && ofALine.has(one.sourceFileId) ? [`id:${one.sourceFileId}`] : [])]),
       }
     }),
