@@ -12,6 +12,7 @@ import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { ownerKey, workingCalendarsFor } from '../calendars/service'
+import { bareYesSql } from './bare-yes'
 import { recordLabelOf } from './labels'
 import { mayOnThread, readsCustomerWords, wallScopesOf } from './records'
 // owb- po2.4 (R20): the designer wall on an order's conversation.
@@ -144,8 +145,8 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
   const partyIds = query.partyIds ? [...query.partyIds] : null // B-CL-004
   // The newest shared message of each open thread with a party (INTERNAL_NOTE never counts), kept when the customer or supplier
   // wrote it; one statement, a lateral top-1 per thread on the messages' (tenantId, threadId, at) index.
-  const found = await (client as Prisma.TransactionClient).$queryRaw<{ threadId: string; recordType: string; recordId: string; companyId: string | null; siteId: string | null; partyId: string; messageId: string; at: Date }[]>`
-    SELECT t."id"::text AS "threadId", t."recordType", t."recordId"::text AS "recordId", t."companyId"::text AS "companyId",
+  const found = await (client as Prisma.TransactionClient).$queryRawUnsafe<{ threadId: string; recordType: string; recordId: string; companyId: string | null; siteId: string | null; partyId: string; messageId: string; at: Date }[]>(
+    `SELECT t."id"::text AS "threadId", t."recordType", t."recordId"::text AS "recordId", t."companyId"::text AS "companyId",
            t."siteId"::text AS "siteId", t."partyId"::text AS "partyId", last."id"::text AS "messageId", last."at"
       FROM "Thread" t
       CROSS JOIN LATERAL (
@@ -153,10 +154,11 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
           FROM "Message" m
          WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id" AND m."direction" IN ('INBOUND', 'OUTBOUND')
            AND m."eventKey" IS NULL -- owb- po2.3: a quiet line is no reply of ours (it never takes a row off)
+           AND NOT ${bareYesSql('m', 't')} -- and a yes with nothing beside it asks nothing (./bare-yes.ts)
          ORDER BY m."at" DESC, m."id" DESC
          LIMIT 1
       ) last
-     WHERE t."recordType" = ANY(${types}::text[])
+     WHERE t."recordType" = ANY($1::text[])
        AND t."partyId" IS NOT NULL
        AND t."status" = 'OPEN'
        AND t."doneAt" IS NULL -- B-TH-093: a conversation marked done waits on nobody
@@ -167,11 +169,16 @@ export async function waitingRowsOf(client: Reader, context: RequestContext, que
        -- A sent order: once it is answered or taken back. While it is SENT it is Incoming's row (it would count twice); a draft never sent is nobody's here.
        AND (t."recordType" <> 'PortalOrderRequest' OR EXISTS (SELECT 1 FROM "PortalOrderRequest" r WHERE r."tenantId" = t."tenantId" AND r."id" = t."recordId"
              AND (r."status"::text IN ('ACCEPTED', 'REFUSED') OR r."status"::text = 'WITHDRAWN' AND r."sentAt" IS NOT NULL)))
-       AND (${companyId}::uuid IS NULL OR t."companyId" = ${companyId}::uuid)
-       AND (${partyId}::uuid IS NULL OR t."partyId" = ${partyId}::uuid)
-       AND (${partyIds}::uuid[] IS NULL OR t."partyId" = ANY(${partyIds}::uuid[])) -- B-CL-004
+       AND ($2::uuid IS NULL OR t."companyId" = $2::uuid)
+       AND ($3::uuid IS NULL OR t."partyId" = $3::uuid)
+       AND ($4::uuid[] IS NULL OR t."partyId" = ANY($4::uuid[])) -- B-CL-004
      ORDER BY last."at" ASC, t."id" ASC
-     LIMIT ${WAITING_READ_MAX + 1}`
+     LIMIT ${WAITING_READ_MAX + 1}`,
+    types,
+    companyId,
+    partyId,
+    partyIds,
+  )
   const complete = found.length <= WAITING_READ_MAX
   const candidates = found.slice(0, WAITING_READ_MAX)
   if (candidates.length === 0) return { rows: [], complete }
