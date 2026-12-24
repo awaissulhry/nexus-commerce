@@ -52,6 +52,7 @@ import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { BuyingError } from '../services/buying/buying-error.js'
 import { buying, mayApproveOrders, pressKey } from '../services/buying/buying-routes.js'
+import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
 import { changeSupplier, dayIn, editHead, editLines, mergeOrders, type HeadInput } from '../services/buying/edit-draft.js'
 import { makeOrder } from '../services/buying/make-order.js'
@@ -2255,7 +2256,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(400).send({ error: 'No label has been printed yet.' })
       }
       // A second paper label ships as well as the first: not while the parcel waits (it still lies here then).
-      const waits = shipment.status === 'LABEL_PRINTED' && shipment.order ? waitRefusal(shipment.order) : null
+      const waits = shipment.status === 'LABEL_PRINTED' && shipment.order ? waitRefusal(shipment.order, undefined, { printed: true }) : null
       if (waits) return reply.code(waits.status).send(waits.body)
       return { labelUrl: shipment.labelUrl, status: shipment.status }
     } catch (error: any) {
@@ -4505,7 +4506,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           direction: body.direction === 'IN' ? 'IN' : 'OUT',
           subject: body.subject?.trim() || null,
           body: String(body.body).trim(),
-          byUserId: (request.headers['x-user-id'] as string | undefined) ?? null,
+          byUserId: sessionActor(request) ?? null,
         },
       })
       return created
@@ -4519,7 +4520,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/suppliers/:id/comms/email', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = (request.body ?? {}) as { to?: string; subject?: string; body?: string; contactId?: string }
+      const body = (request.body ?? {}) as { to?: string; subject?: string; body?: string; contactId?: string; purchaseOrderId?: string }
       const to = body.to?.trim()
       const text = body.body?.trim()
       if (!to || !/.+@.+\..+/.test(to)) return reply.code(400).send({ error: 'valid recipient email required' })
@@ -4534,8 +4535,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       // MCP full control 08 S9 — the send and its comms-log entry live in the service (Claude's email-supplier sends through it too).
       const { sendSupplierEmail } = await import('../services/supply/supplier-email.service.js')
       return reply.send(await sendSupplierEmail({
-        supplierId: id, to, subject, text, contactId: body.contactId ?? null,
-        byUserId: (request.headers['x-user-id'] as string | undefined) ?? null,
+        supplierId: id, to, subject, text, contactId: body.contactId ?? null, purchaseOrderId: body.purchaseOrderId ?? null,
+        byUserId: sessionActor(request) ?? null,
         ...(identity.identity.emailFrom ? { from: identity.identity.emailFrom } : {}),
       }))
     } catch (error: any) {
@@ -4589,7 +4590,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           title: String(body.title).trim(),
           nextAction: body.nextAction?.trim() || null,
           dueDate: new Date(body.dueDate),
-          byUserId: (request.headers['x-user-id'] as string | undefined) ?? null,
+          byUserId: sessionActor(request) ?? null,
         },
       })
       return created
@@ -4628,7 +4629,6 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ══ PD.5 — new-product development projects (R&D pipeline) ══════════
-  const PROJECT_STATUSES = ['CONCEPT', 'SOURCING', 'SAMPLING', 'QUOTING', 'PRE_PRODUCTION', 'APPROVED', 'LAUNCHED', 'DROPPED', 'ON_HOLD']
   const genProjectCode = (): string => {
     const d = new Date()
     const yymmdd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
@@ -4637,15 +4637,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/fulfillment/development/projects', async (request, reply) => {
     try {
-      const q = request.query as { status?: string }
-      const where: any = {}
-      if (q.status && PROJECT_STATUSES.includes(q.status)) where.status = q.status
-      const items = await prisma.developmentProject.findMany({
-        where,
-        orderBy: { updatedAt: 'desc' },
-        include: { _count: { select: { candidates: true } } },
-      })
-      return { items }
+      return await listProjects((request.query as { status?: string }).status)
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -4663,7 +4655,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           brief: body.brief?.trim() || null,
           targetCostCents: body.targetCostEur != null && Number.isFinite(Number(body.targetCostEur)) ? Math.round(Number(body.targetCostEur) * 100) : null,
           targetLaunchDate: body.targetLaunchDate ? new Date(body.targetLaunchDate) : null,
-          ownerUserId: (request.headers['x-user-id'] as string | undefined) ?? null,
+          ownerUserId: sessionActor(request) ?? null,
         },
       })
       return created
@@ -4697,19 +4689,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const body = (request.body ?? {}) as Record<string, any>
       const data: Record<string, any> = {}
       if (body.name !== undefined) data.name = String(body.name).trim()
-      if (body.status !== undefined && PROJECT_STATUSES.includes(body.status)) {
-        // PD.9 — launch gate: can't LAUNCH while a required certification
-        // is unapproved (CE / ECE 22.06 / GPSR etc.).
-        if (body.status === 'LAUNCHED') {
-          const blocking = await prisma.developmentCertification.count({
-            where: { projectId: id, required: true, status: { not: 'APPROVED' } },
-          })
-          if (blocking > 0) {
-            return reply.code(409).send({ error: `Cannot launch: ${blocking} required certification(s) not yet approved` })
-          }
-        }
-        data.status = body.status
-      }
+      const status = await statusChange(id, body.status)
+      if (status !== undefined) data.status = status
       if (body.productType !== undefined) data.productType = body.productType?.trim() || null
       if (body.brief !== undefined) data.brief = body.brief?.trim() || null
       if (body.targetCostEur !== undefined) data.targetCostCents = body.targetCostEur == null || !Number.isFinite(Number(body.targetCostEur)) ? null : Math.round(Number(body.targetCostEur) * 100)
@@ -4724,6 +4705,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const updated = await prisma.developmentProject.update({ where: { id }, data })
       return updated
     } catch (error: any) {
+      if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       const msg = error instanceof Error ? error.message : String(error)
       if (msg.includes('Record to update not found')) return reply.code(404).send({ error: 'Project not found' })
       return reply.code(500).send({ error: msg })
@@ -4755,16 +4737,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.patch('/fulfillment/development/projects/:id/candidates/:cid', async (request, reply) => {
     try {
-      const { cid } = request.params as { id: string; cid: string }
+      const { id, cid } = request.params as { id: string; cid: string }
       const body = (request.body ?? {}) as { quotedCostEur?: number; sampleStatus?: string; isSelected?: boolean; notes?: string }
       const data: Record<string, any> = {}
       if (body.quotedCostEur !== undefined) data.quotedCostCents = body.quotedCostEur == null || !Number.isFinite(Number(body.quotedCostEur)) ? null : Math.round(Number(body.quotedCostEur) * 100)
       if (body.sampleStatus !== undefined) data.sampleStatus = body.sampleStatus || null
       if (body.isSelected !== undefined) data.isSelected = !!body.isSelected
       if (body.notes !== undefined) data.notes = body.notes?.trim() || null
-      const updated = await prisma.developmentProjectSupplier.update({ where: { id: cid }, data })
-      return updated
+      return await changeCandidate(id, cid, data)
     } catch (error: any) {
+      if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -4798,7 +4780,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           url: result.url,
           filename: data.filename ?? null,
           sizeBytes: buffer.length,
-          uploadedBy: (request.headers['x-user-id'] as string | undefined) ?? null,
+          uploadedBy: sessionActor(request) ?? null,
         },
       })
       return created
@@ -4849,15 +4831,19 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       if (!project) return reply.code(404).send({ error: 'Project not found' })
       const supplierId = body.supplierId ?? project.candidates[0]?.supplierId
       if (!supplierId) return reply.code(400).send({ error: 'No supplier: select a candidate or pass supplierId' })
-      const qty = Math.max(1, Number(body.quantity) || 1)
-      const unitCostCents = body.unitCostEur != null && Number.isFinite(Number(body.unitCostEur)) ? Math.round(Number(body.unitCostEur) * 100) : 0
+      const qty = Math.max(1, Math.floor(Number(body.quantity)) || 1)
+      // The price the factory gave; 0 ("free sample") only when a person types it. Not known: the order starts without one and says so.
+      const known = await sampleCost(id, supplierId, body.unitCostEur != null && Number.isFinite(Number(body.unitCostEur)) ? Math.round(Number(body.unitCostEur) * 100) : null)
+      const unitCostCents = known ?? 0
       const { order: po } = await makeOrder({
         source: 'SAMPLE', poKind: 'SAMPLE', developmentProjectId: id, supplierId, createdBy: sessionActor(request) ?? null, createKey: pressKey(request, 'sample'),
         notes: `Sample for development project ${project.code} — ${project.name}`,
         lines: [{ sku: project.code, quantity: qty, unitCostCents, factoryName: project.name, factorySize: body.factorySize?.trim() || null, note: 'Development sample' }],
       })
-      return reply.send(po)
+      await sampleIsAsked(id, supplierId)
+      return reply.send({ ...po, needsPrice: known === null })
     } catch (error: any) {
+      if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
@@ -4978,7 +4964,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
       if (!project) return reply.code(404).send({ error: 'Project not found' })
-      const b = ((await prisma.brandSettings.findFirst()) ?? {}) as any
+      const company = await packCompany()
 
       const { partitionPackAttachments } = await import('../services/development-pack-logic.js')
       const { images, pdfUrls, otherFiles } = partitionPackAttachments(project.attachments)
@@ -4986,12 +4972,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const { renderDevelopmentPackPdf } = await import('../services/development-pack-pdf.service.js')
       const buffer = await renderDevelopmentPackPdf({
         locale,
-        company: {
-          name: b.companyName || 'Xavia',
-          addressLines: [b.addressLine1, [b.postalCode, b.city].filter(Boolean).join(' '), b.country].filter((x: any) => x && String(x).trim()) as string[],
-          taxId: b.piva ?? null,
-          email: b.factoryEmailFrom ?? null,
-        },
+        company,
         project: {
           code: project.code, name: project.name, productType: project.productType, revision: project.revision,
           brief: project.brief, specNotes: project.specNotes, targetCostCents: project.targetCostCents,
@@ -5007,6 +4988,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         .header('Cache-Control', 'no-store')
       return reply.send(buffer)
     } catch (error: any) {
+      if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       request.log.error({ err: error }, '[development factory-pack.pdf] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -5029,7 +5011,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         },
       })
       if (!project) return reply.code(404).send({ error: 'Project not found' })
-      const b = ((await prisma.brandSettings.findFirst()) ?? {}) as any
+      const company = await packCompany()
 
       const { partitionPackAttachments } = await import('../services/development-pack-logic.js')
       const { images, pdfUrls, otherFiles } = partitionPackAttachments(project.attachments)
@@ -5037,7 +5019,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const { renderDevelopmentPackPdf } = await import('../services/development-pack-pdf.service.js')
       const buffer = await renderDevelopmentPackPdf({
         locale,
-        company: { name: b.companyName || 'Xavia', addressLines: [b.addressLine1, [b.postalCode, b.city].filter(Boolean).join(' '), b.country].filter((x: any) => x && String(x).trim()) as string[], taxId: b.piva ?? null, email: b.factoryEmailFrom ?? null },
+        company,
         project: { code: project.code, name: project.name, productType: project.productType, revision: project.revision, brief: project.brief, specNotes: project.specNotes, targetCostCents: project.targetCostCents, sizeChart: project.sizeChart as any, materials: project.materials as any, colorways: project.colorways as any },
         factoryName: null, supplierName: project.candidates[0]?.supplier?.name ?? null,
         images, pdfUrls, otherFiles,
@@ -5056,10 +5038,11 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       const sup = project.candidates[0]?.supplier
       if (sup) {
-        await prisma.supplierComm.create({ data: { supplierId: sup.id, channel: 'EMAIL', direction: 'OUT', subject, body: `${text}\n\n[Factory pack ${project.code} rev ${project.revision} attached]`, emailTo: to, emailOk: result.ok, byUserId: (request.headers['x-user-id'] as string | undefined) ?? null } })
+        await prisma.supplierComm.create({ data: { supplierId: sup.id, channel: 'EMAIL', direction: 'OUT', subject, body: `${text}\n\n[Factory pack ${project.code} rev ${project.revision} attached]`, emailTo: to, emailOk: result.ok, mailState: !result.ok ? 'FAILED' : result.dryRun ? 'OFF' : 'SENT', byUserId: sessionActor(request) ?? null } })
       }
       return reply.send({ delivery: result })
     } catch (error: any) {
+      if (error instanceof BuyingError) return reply.code(error.status).send({ error: error.message, code: error.code })
       request.log.error({ err: error }, '[development send-pack] failed')
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -5605,7 +5588,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
           filename,
           contentType: mime,
           sizeBytes: buffer.byteLength,
-          uploadedBy: q.uploadedBy ?? null,
+          uploadedBy: sessionActor(request) ?? null,
         },
       })
       publishPoEvent({ type: 'po.updated', poId: id, reason: 'attachment-added', ts: Date.now() })
@@ -5706,7 +5689,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const comment = await prisma.poComment.create({
         data: {
           purchaseOrderId: id,
-          userId: body.userId ?? null,
+          userId: sessionActor(request) ?? null,
           body: trimmed,
           mentions: Array.isArray(body.mentions)
             ? body.mentions.map((m) => String(m).trim()).filter(Boolean)

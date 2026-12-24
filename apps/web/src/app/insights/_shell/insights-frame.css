@@ -2,13 +2,14 @@
  * Insights — the frame. Desktop: the low band in one row. On a phone the four choices stand in two rows under the title, then the tabs
  * (the band's own parts become the row's children, so the order is free).
  */
-.nds-area-frame:has([data-insights-tab]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
-.nds-area-frame:has([data-insights-tab]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
-.nds-area-frame:has([data-insights-tab]) .nds-detailhdr-right { flex: none; }
+.nds-area-frame:has([data-insights-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-insights-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+.nds-area-frame:has([data-insights-area]) .nds-detailhdr-right { flex: none; }
 
 @media (max-width: 760px) {
-  .nds-area-frame:has([data-insights-tab]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-right,
-  .nds-area-frame:has([data-insights-tab]) .nds-detailhdr.dense.has-tabs .nds-pagehdr-actions { display: contents; }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-right,
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-pagehdr-actions { display: contents; }
   /* The four words fit on every phone: no arrow, no scroll. */
-  .nds-area-frame:has([data-insights-tab]) .nds-detailhdr-tabs .nds-tabs.scrollable { justify-content: space-between; gap: 0; padding-inline: 0; }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-tabs { flex: 1 0 calc(100% + 16px); margin-inline: calc(-1 * var(--nds-space-8)); }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { justify-content: space-between; gap: 0; padding-inline: 0; }
 }

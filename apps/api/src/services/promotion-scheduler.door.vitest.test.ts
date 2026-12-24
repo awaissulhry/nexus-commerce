@@ -544,6 +544,12 @@ describe('a promotion starts when it should, and leaves a sale by hand alone (20
     await runPromotionScheduler(prisma as never)
     expect(Number((await listingRow(amazon.id)).salePrice)).toBe(15)
     expect(await pending(amazon.id)).toHaveLength(1)
+    // It stands in the one list of sales too, once, and ends there with the promotion.
+    const sales = () => prisma.priceSale.findMany({ where: { name: 'Promo promo-late' }, include: { lines: true } })
+    await runPromotionScheduler(prisma as never)
+    expect(await sales()).toEqual([expect.objectContaining({ how: 'PRICE', source: 'EVENT', endedAt: null, lines: [expect.objectContaining({ channelListingId: amazon.id, state: 'SENT', way: 'AMAZON' })] })])
+    await endPromotionSales(prisma as never, (await sales())[0].eventId!, 'x')
+    expect((await sales())[0]).toMatchObject({ endedAt: expect.any(Date), lines: [{ state: 'ENDED' }] })
   }))
 
   it('one that was made long ago and missed its start stays off: nothing goes to buyers that nobody asked for today', () => scoped(async () => {

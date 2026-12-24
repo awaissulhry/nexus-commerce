@@ -43,6 +43,7 @@ import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
 import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
 import { messagesCommands } from '@/app/messages/_lib/messagesRoutes'
+import { insightsCommands } from '@/app/insights/_lib/insightsRoutes'
 import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
@@ -128,6 +129,8 @@ export const COMMANDS: Command[] = [
   ...inboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   // Messages — one command per page of the area, from its route table.
   ...messagesCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  // Insights — one command per tab, and a few into a view of it.
+  ...insightsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-cycle-count', label: 'Go to Stock Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/counts', group: 'Navigation' },
   { id: 'goto-recalls', label: 'Go to Lots & recalls (GPSR compliance)', icon: ShieldAlert, href: '/fulfillment/stock/lots?view=recalls', group: 'Navigation', keywords: 'recall richiamo gpsr lot batch defect compliance safety helmet agv' },
   { id: 'goto-stock-transfers', label: 'Go to Stock Transfers (inter-location)', icon: ArrowRightLeft, href: '/fulfillment/stock/transfers', group: 'Navigation', keywords: 'transfer trasferimenti location move' },

@@ -1,0 +1,233 @@
+/**
+ * What a sale would do, line by line, before anything is sent. One rule for the window, for "Send", for "Change" and for
+ * "Do again".
+ *
+ * How each channel does a sale:
+ *   AMAZON    its own sale price with days: Amazon starts and ends it by itself
+ *   EBAY      a markdown on the whole eBay listing (all its sizes together), in whole percents or whole amounts of money:
+ *             eBay starts and ends it by itself
+ *   SHOPIFY   knows no sale: Nexus puts the lower price in on the first day and takes it back after the last one
+ *   BY_HAND   Etsy and WooCommerce: no way for an app. Nexus reminds you
+ */
+import { FLOOR_MARGIN, keepOf } from '@nexus/shared/price-keep'
+import prisma from '../../../db.js'
+import { ebayMarkdownBenefit } from '../../ebay-markdown-benefit.js'
+import { daysBetween, isDay } from '../../numbers/period.js'
+import { todayIn } from '../sale-days.js'
+import { lowestBefore } from '../prices/lowest-price.js'
+import { money } from '../prices/price-change.js'
+import type { PriceCell, PriceColumn, PriceRow, PriceSize, PriceTable } from '../prices/prices-read.js'
+
+export type SaleHow = 'PERCENT' | 'AMOUNT' | 'PRICE'
+export type SaleWay = 'AMAZON' | 'EBAY' | 'SHOPIFY' | 'BY_HAND'
+export interface SaleAsk {
+  name: string
+  how: SaleHow
+  /** PERCENT: 20 = 20 % off. AMOUNT and PRICE: cents, in `currency`. */
+  value: number
+  currency?: string | null
+  endsIn90?: boolean
+  firstDay: string
+  lastDay: string
+  productIds: string[]
+  /** Column keys of Prices: "AMAZON:IT". */
+  where: string[]
+  /** A price of its own for some lines ("Use the floor price"), in cents. */
+  own?: Record<string, number>
+}
+export type SaleNo = 'FLOOR' | 'OTHER_SALE' | 'NOT_BELOW' | 'CURRENCY' | 'NOT_ON' | 'CHANNEL' | 'NO_PRICE'
+export interface SalePlanLine {
+  listingId: string
+  productId: string
+  sku: string
+  name: string
+  colour: string | null
+  size: string | null
+  column: string
+  way: SaleWay
+  currency: string
+  nowCents: number | null
+  saleCents: number | null
+  keepCents: number | null
+  margin: number | null
+  /** The old price a buyer may see (EU rule): the lowest of the 30 days before. */
+  oldCents: number | null
+  /** What the buyer reads: percent off the old price. */
+  shownPercent: number | null
+  ok: boolean
+  no?: SaleNo
+  words?: string
+  useCents?: number
+  /** Allowed after a yes: under the worked-out floor. */
+  ask?: string
+}
+export interface SalePlanColumn { key: string; way: SaleWay; name: string; words: string; /** Nothing can go there now, and why. */ held: string | null; lines: number }
+export interface SalePlan { lines: SalePlanLine[]; columns: SalePlanColumn[]; /** Sizes that are not in the sale and get eBay's discount all the same: eBay takes the whole listing. */ along: number; /** Sale prices that would go out, and the lowest margin of them. */ count: number; lowest: { margin: number; name: string; column: string } | null; low: number; left: number }
+
+export class SaleAskError extends Error {}
+
+export const wayOf = (channel: string): SaleWay => (channel === 'AMAZON' || channel === 'EBAY' || channel === 'SHOPIFY' ? channel : 'BY_HAND')
+const WAY_WORDS: Record<SaleWay, string> = {
+  AMAZON: 'Amazon starts and ends it by itself.', EBAY: 'eBay starts and ends it by itself, for the whole listing.', SHOPIFY: 'Shopify has no sale dates: Nexus puts the price in and takes it back.',
+  BY_HAND: 'No app can make a sale there. Nexus reminds you, you do it by hand.',
+}
+export const EBAY_OFF = 'Nexus does not send discounts to eBay yet: the switch NEXUS_EBAY_MARKDOWN_LIVE is off. Do it in the eBay Seller Hub.'
+
+/** Down to the next .90: 87.92 → 87.90, 87.85 → 86.90. */
+export const downTo90 = (value: number) => Math.floor((value + 10) / 100) * 100 - 10
+export function salePriceOf(nowCents: number, ask: Pick<SaleAsk, 'how' | 'value' | 'endsIn90'>): number {
+  const raw = ask.how === 'PERCENT' ? Math.round(nowCents * (1 - ask.value / 100)) : ask.how === 'AMOUNT' ? nowCents - ask.value : ask.value
+  return ask.endsIn90 && ask.how !== 'PRICE' ? downTo90(raw) : raw
+}
+export const overlaps = (a: { first: string; last: string | null }, b: { first: string; last: string | null }) => a.first <= (b.last ?? '9999-12-31') && b.first <= (a.last ?? '9999-12-31')
+
+export function checkAsk(ask: SaleAsk): void {
+  if (!ask.name?.trim()) throw new SaleAskError('Give the sale a name. Only you see it.')
+  if (!['PERCENT', 'AMOUNT', 'PRICE'].includes(ask.how) || !Number.isFinite(ask.value) || ask.value <= 0) throw new SaleAskError('Say how much: a percent, an amount or a new price above 0.')
+  if (ask.how === 'PERCENT' && ask.value >= 100) throw new SaleAskError('A sale takes off less than 100 %.')
+  if (ask.how !== 'PERCENT' && (!Number.isInteger(ask.value) || !ask.currency)) throw new SaleAskError('An amount is in whole cents and in one currency.')
+  if (!isDay(ask.firstDay) || !isDay(ask.lastDay)) throw new SaleAskError('Give the first and the last day of the sale.')
+  if (ask.lastDay < ask.firstDay) throw new SaleAskError('The last day must not be before the first day.')
+  if (daysBetween(ask.firstDay, ask.lastDay) > 365) throw new SaleAskError('A sale can last one year at most.')
+  if (!ask.productIds?.length) throw new SaleAskError('Choose the products.')
+  if (!ask.where?.length) throw new SaleAskError('Choose where.')
+}
+
+interface Spot { row: PriceRow; size: PriceSize; cell: PriceCell; column: PriceColumn }
+/** `saleId`: the sale that is being changed; its own lines are no other sale. */
+export async function planSale(ask: SaleAsk, table: PriceTable, opts: { saleId?: string; now?: Date } = {}): Promise<SalePlan> {
+  checkAsk(ask)
+  const now = opts.now ?? new Date()
+  const wanted = new Set(ask.productIds)
+  const columns = table.columns.filter((c) => ask.where.includes(c.key))
+  const spots: Spot[] = table.rows.flatMap((row) => row.sizes.filter((s) => wanted.has(s.productId) || wanted.has(row.familyId) || wanted.has(row.key))
+    .flatMap((size) => columns.flatMap((column) => (size.cells[column.key] ? [{ row, size, cell: size.cells[column.key], column }] : []))))
+  const [others, lowest] = await Promise.all([
+    otherSales(spots.map((s) => s.cell.listingId), opts.saleId),
+    lowestBefore(spots.map((s) => ({ listingId: s.cell.listingId, productId: s.size.productId, channel: s.column.channel, marketplace: s.column.market, normalCents: s.cell.normalCents })), ask.firstDay, 30, opts.saleId),
+  ])
+  const live = process.env.NEXUS_EBAY_MARKDOWN_LIVE === '1'
+  const held = (c: PriceColumn): string | null => {
+    if (c.channel === 'EBAY' && !live) return EBAY_OFF
+    if (c.channel === 'EBAY' && c.account) return 'Discounts go out with the main eBay account only. Do it for this one in the eBay Seller Hub.'
+    return null
+  }
+  const lines = spots.map((spot): SalePlanLine => lineOf(spot, ask, table, { others: others.get(spot.cell.listingId) ?? [], lowest: lowest.get(spot.cell.listingId) ?? null, held: held(spot.column), saleId: opts.saleId, today: todayIn(spot.column.market, now) }))
+  // eBay's own discount can be a little lower than asked: what is left and the floor are looked at again with it.
+  const spotOf = new Map(spots.map((s) => [s.cell.listingId, s]))
+  const along = await ebayWholeListings(lines, table, (line) => {
+    const { cell } = spotOf.get(line.listingId)!
+    Object.assign(line, { useCents: undefined, ask: undefined, ...floorOf(line.saleCents!, cell, table, line.currency) })
+  })
+  const good = lines.filter((l) => l.ok)
+  const margins = good.filter((l) => l.margin !== null)
+  const low = margins.length ? margins.reduce((a, b) => (b.margin! < a.margin! ? b : a)) : null
+  return {
+    lines, along, count: good.length, low: good.filter((l) => l.ask).length, left: lines.length - good.length,
+    lowest: low && { margin: low.margin!, name: low.name, column: low.column },
+    columns: columns.map((c) => ({ key: c.key, way: wayOf(c.channel), name: [c.channelName, c.market === 'GLOBAL' ? '' : c.name, c.account ? `(${c.account})` : ''].filter(Boolean).join(' '), words: WAY_WORDS[wayOf(c.channel)], held: held(c), lines: lines.filter((l) => l.column === c.key && l.ok).length })),
+  }
+}
+
+interface Other { name: string; first: string; last: string | null }
+/** The open lines of other sales on these listings. */
+async function otherSales(listingIds: readonly string[], not?: string): Promise<Map<string, Other[]>> {
+  const rows = await prisma.priceSaleLine.findMany({
+    where: { channelListingId: { in: [...listingIds] }, state: { in: ['PLANNED', 'SENT', 'ON'] }, ...(not ? { saleId: { not } } : {}) },
+    select: { channelListingId: true, sale: { select: { name: true, firstDay: true, lastDay: true } } },
+  })
+  const by = new Map<string, Other[]>()
+  for (const r of rows) by.set(r.channelListingId!, [...(by.get(r.channelListingId!) ?? []), { name: r.sale.name, first: r.sale.firstDay.toISOString().slice(0, 10), last: r.sale.lastDay?.toISOString().slice(0, 10) ?? null }])
+  return by
+}
+
+function lineOf({ row, size, cell, column }: Spot, ask: SaleAsk, table: PriceTable, at: { others: Other[]; lowest: number | null; held: string | null; saleId?: string; today: string }): SalePlanLine {
+  const { currency } = column
+  const say = (value: number) => money(value, currency)
+  const way = wayOf(column.channel)
+  const base: SalePlanLine = {
+    listingId: cell.listingId, productId: size.productId, sku: size.sku, name: row.name, colour: row.colour, size: size.size, column: column.key, way, currency,
+    nowCents: cell.normalCents, saleCents: null, keepCents: null, margin: null, oldCents: at.lowest, shownPercent: null, ok: true,
+  }
+  const no = (why: SaleNo, words: string, useCents?: number): SalePlanLine => ({ ...base, ok: false, no: why, words, ...(useCents !== undefined ? { useCents } : {}) })
+  if (cell.off) return no('NOT_ON', cell.off === 'DRAFT' ? 'Not on sale there yet' : cell.off === 'PAUSED' ? 'Paused there' : 'Ended there')
+  if (cell.normalCents === null) return no('NO_PRICE', 'No price there')
+  if (at.held) return no('CHANNEL', at.held)
+  if (ask.how !== 'PERCENT' && ask.currency!.toUpperCase() !== currency) return no('CURRENCY', `Sells in ${currency}, not in ${ask.currency!.toUpperCase()}`)
+  const saleCents = ask.own?.[cell.listingId] ?? salePriceOf(cell.normalCents, ask)
+  base.saleCents = saleCents
+  if (saleCents <= 0 || saleCents >= cell.normalCents) return no('NOT_BELOW', `${say(Math.max(0, saleCents))} is not below the price ${say(cell.normalCents)}`)
+  if (at.lowest !== null && at.lowest > 0) base.shownPercent = Math.round((1 - saleCents / at.lowest) * 100)
+  const other = at.others.find((o) => overlaps(o, { first: ask.firstDay, last: ask.lastDay }))
+  if (other) return no('OTHER_SALE', `Already in "${other.name}"${other.last ? ` until ${other.last}` : ''}`)
+  // A sale typed on the listing itself, that no sale of this page made.
+  const typed = cell.sale && !cell.sale.saleId ? { first: cell.sale.from ?? at.today, last: cell.sale.until } : cell.next && !cell.next.name ? { first: cell.next.from, last: cell.next.until } : null
+  if (typed && overlaps(typed, { first: ask.firstDay, last: ask.lastDay })) return no('OTHER_SALE', `It has a sale of its own${typed.last ? ` until ${typed.last}` : ` from ${typed.first}`}`)
+  return { ...base, ...floorOf(saleCents, cell, table, currency) }
+}
+
+/** What a sale price leaves, and the two floors: a typed one is a wall, a worked-out one asks. */
+function floorOf(saleCents: number, cell: PriceCell, table: PriceTable, currency: string): Partial<SalePlanLine> {
+  const say = (value: number) => money(value, currency)
+  const parts = cell.parts === null ? null : table.parts[cell.parts]
+  const keep = parts ? keepOf(saleCents, parts) : null
+  const left = { keepCents: keep?.keepCents ?? null, margin: keep?.margin ?? null }
+  if (cell.floorCents === null || saleCents >= cell.floorCents) return left
+  const useCents = cell.normalCents !== null && cell.floorCents < cell.normalCents ? cell.floorCents : undefined
+  if (cell.floorHow !== 'COSTS') return { ...left, ok: false, no: 'FLOOR', words: `Under the floor of ${say(cell.floorCents)}`, useCents }
+  return { ...left, useCents, ask: keep!.keepCents < 0 ? `You lose ${say(-keep!.keepCents)} for each piece.` : `You keep ${say(keep!.keepCents)} (${keep!.margin} %). Under ${FLOOR_MARGIN} %.` }
+}
+
+/**
+ * eBay discounts a listing as a whole, by a whole percent or by a whole amount. All lines of one eBay listing get the one
+ * discount eBay takes, and their real prices; when eBay takes none, the lines say so. A size of that listing which is not
+ * in the sale gets the discount too: when that puts it under its own floor, the listing stays out.
+ */
+async function ebayWholeListings(lines: SalePlanLine[], table: PriceTable, again: (line: SalePlanLine) => void): Promise<number> {
+  const ebay = lines.filter((l) => l.way === 'EBAY' && (l.ok || l.no === 'FLOOR'))
+  if (!ebay.length) return 0
+  const cells = new Map(table.rows.flatMap((r) => r.sizes.flatMap((s) => Object.values(s.cells).map((c) => [c.listingId, { cell: c, size: s.size ?? s.sku }] as const))))
+  const items = await prisma.channelListing.findMany({ where: { id: { in: ebay.map((l) => l.listingId) } }, select: { id: true, externalListingId: true } })
+  const itemOf = new Map(items.map((i) => [i.id, i.externalListingId]))
+  const groups = new Map<string, SalePlanLine[]>()
+  for (const l of ebay) {
+    const item = itemOf.get(l.listingId)
+    if (!item) { Object.assign(l, { ok: false, no: 'CHANNEL', words: 'eBay has no listing number for it yet' }); continue }
+    groups.set(item, [...(groups.get(item) ?? []), l])
+  }
+  const mates = await prisma.channelListing.findMany({ where: { channel: 'EBAY', externalListingId: { in: [...groups.keys()] } }, select: { id: true, externalListingId: true } })
+  let along = 0
+  const out = (group: SalePlanLine[], words: string) => { for (const l of group) if (l.ok) Object.assign(l, { ok: false, no: 'CHANNEL', words }) }
+  for (const [item, group] of groups) {
+    const asked = group.filter((l) => l.ok)
+    if (!asked.length) continue
+    const cut = ebayCut(asked)
+    if (!cut) { out(group, 'eBay takes 5 to 80 % in whole percents, or a whole amount of money'); continue }
+    const cutOf = (cents: number) => (cut.type === 'PERCENTAGE' ? Math.round((cents * (100 - cut.value)) / 100) : cents - cut.value)
+    const others = mates.filter((m) => m.externalListingId === item && !asked.some((l) => l.listingId === m.id)).flatMap((m) => cells.get(m.id) ?? []).filter(({ cell }) => !cell.off && cell.normalCents !== null)
+    const wall = others.find(({ cell }) => cell.floorHow !== 'COSTS' && cell.floorCents !== null && cutOf(cell.normalCents!) < cell.floorCents)
+    if (wall) { out(group, `eBay puts the whole listing on sale, and size ${wall.size} would go under its floor`); continue }
+    along += others.length
+    for (const l of asked) {
+      l.saleCents = cutOf(l.nowCents!)
+      l.shownPercent = l.oldCents ? Math.round((1 - l.saleCents / l.oldCents) * 100) : l.shownPercent
+      ebayCuts.set(l, { ...cut, item })
+      again(l)
+    }
+  }
+  return along
+}
+export interface EbayCut { type: 'PERCENTAGE' | 'AMOUNT'; /** A percent, or cents off. */ value: number; item: string }
+/** The discount of a line's eBay listing, for the sender. */
+export const ebayCuts = new WeakMap<SalePlanLine, EbayCut>()
+
+/** One discount for all sizes of an eBay listing: the same whole amount off when all lines ask for it, else the nearest whole percent. */
+export function ebayCut(group: ReadonlyArray<Pick<SalePlanLine, 'nowCents' | 'saleCents' | 'currency'>>): Omit<EbayCut, 'item'> | null {
+  const off = new Set(group.map((l) => l.nowCents! - l.saleCents!))
+  if (off.size === 1) {
+    const [amount] = off
+    if (group.every((l) => ebayMarkdownBenefit({ discountType: 'FIXED_PRICE', discountValue: l.saleCents! / 100, price: l.nowCents! / 100, currency: l.currency }).ok)) return { type: 'AMOUNT', value: amount }
+  }
+  const percent = Math.round(group.reduce((s, l) => s + (1 - l.saleCents! / l.nowCents!) * 100, 0) / group.length)
+  return ebayMarkdownBenefit({ discountType: 'PERCENTAGE', discountValue: percent, price: group[0].nowCents! / 100, currency: group[0].currency }).ok ? { type: 'PERCENTAGE', value: percent } : null
+}

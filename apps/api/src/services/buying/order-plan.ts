@@ -11,7 +11,7 @@ import prisma from '../../db.js'
 import { attachPoToRecommendation } from '../replenishment-recommendation.service.js'
 import { draftLineCosts } from '../supply/draft-line-costs.service.js'
 import { ORDERED_POS } from '../supply/supplier-scorecard.js'
-import { readYesRule } from './approval-limit.js'
+import { readApprover, readYesRule } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import { dayIn, editHead, editLines, languageIn, mailIn } from './edit-draft.js'
 import { announceOrder, daysNeeded, makeOrder, sameOrderJustMade, type OrderSource } from './make-order.js'
@@ -30,13 +30,17 @@ export interface PlanInput {
   /** "Order again": the pieces of these orders for a NEW order, with the prices and the day of today. */
   again?: boolean
   listId?: string
+  /** Pieces for some products, over what the suggestion says (the product window, "Raise PO-0139 to 22"). */
+  quantities?: Record<string, number>
+  /** One supplier: products to add (with 0 pieces), or lines of a file and of written words (by our SKU or their number). */
+  forSupplier?: { supplierId: string; productIds?: string[]; lines?: Array<{ sku: string; quantity: number; unitCostCents?: number | null }> }
 }
 const SUPPLIER = {
   id: true, name: true, country: true, contactName: true, email: true, isActive: true, defaultCurrency: true, language: true, paymentTerms: true, minOrderCents: true,
   leadTimeDays: true, productionTimeDays: true, productionUnitsPerDay: true, shippingTimeDays: true,
   contacts: { where: { email: { not: null } }, orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }], take: 1, select: { email: true } },
 } satisfies Prisma.SupplierSelect
-interface Wanted { supplierId: string; quantities: Map<string, number>; costs: Map<string, number>; suggested: Map<string, string>; order?: { id: string; number: string; version: number; status: string }; head?: { warehouseId: string | null; date: Date | null; emailTo: string | null; language: string | null; notes: string | null; paymentTerms: string | null; currency: string } }
+interface Wanted { supplierId: string; quantities: Map<string, number>; costs: Map<string, number>; suggested: Map<string, string>; order?: { id: string; number: string; version: number; status: string }; head?: { warehouseId: string | null; date: Date | null; emailTo: string | null; language: string | null; notes: string | null; paymentTerms: string | null; currency: string; shipToAddress?: unknown }; loose?: Array<{ sku: string; name: string; quantity: number; unitCostCents: number }> }
 
 /** The suggestions that wait, each with its supplier; `without`: the ones nobody can order yet. */
 async function fromSuggestions(input: PlanInput): Promise<{ wanted: Wanted[]; without: string[] }> {
@@ -74,7 +78,7 @@ async function fromOrders(ids: string[], again = false): Promise<Wanted[]> {
     const [quantities, costs] = [new Map<string, number>(), new Map<string, number>()]
     for (const i of po.items) if (i.productId) { quantities.set(i.productId, (quantities.get(i.productId) ?? 0) + i.quantityOrdered); if (!again) costs.set(i.productId, i.unitCostCents) }
     if (again) return [{ supplierId: po.supplierId, quantities, costs, suggested: new Map(), head: { warehouseId: po.warehouseId, date: null, emailTo: po.emailTo, language: po.language, notes: null, paymentTerms: po.paymentTerms, currency: po.currencyCode } }]
-    return [{ supplierId: po.supplierId, quantities, costs, suggested: new Map(), order: { id: po.id, number: po.poNumber, version: po.version, status: po.status }, head: { warehouseId: po.warehouseId, date: po.expectedDeliveryDate, emailTo: po.emailTo, language: po.language, notes: po.notes, paymentTerms: po.paymentTerms, currency: po.currencyCode } }]
+    return [{ supplierId: po.supplierId, quantities, costs, suggested: new Map(), order: { id: po.id, number: po.poNumber, version: po.version, status: po.status }, head: { warehouseId: po.warehouseId, date: po.expectedDeliveryDate, emailTo: po.emailTo, language: po.language, notes: po.notes, paymentTerms: po.paymentTerms, currency: po.currencyCode, shipToAddress: po.shipToAddress }, loose: po.items.filter((i) => !i.productId).map((i) => ({ sku: i.sku, name: i.factoryName ?? i.sku, quantity: i.quantityOrdered, unitCostCents: i.unitCostCents })) }]
   })
 }
 async function fromList(id: string): Promise<Wanted[]> {
@@ -83,18 +87,38 @@ async function fromList(id: string): Promise<Wanted[]> {
   return [{ supplierId: list.supplierId, quantities: new Map(list.items.flatMap((i) => (i.productId ? [[i.productId, i.quantityOrdered] as const] : []))), costs: new Map(), suggested: new Map(), head: { warehouseId: list.warehouseId, date: null, emailTo: null, language: null, notes: list.notes, paymentTerms: null, currency: list.currencyCode } }]
 }
 
+async function forSupplier(file: NonNullable<PlanInput['forSupplier']>): Promise<{ wanted: Wanted[]; notFound: string[] }> {
+  const lines = (Array.isArray(file.lines) ? file.lines : []).slice(0, 2000).map((l) => ({ ...l, sku: String(l.sku ?? '').trim() })).filter((l) => l.sku)
+  const skus = [...new Set(lines.map((l) => l.sku))]
+  const [products, offers] = await Promise.all([
+    prisma.product.findMany({ where: { sku: { in: skus, mode: 'insensitive' }, isParent: false, deletedAt: null }, select: { id: true, sku: true } }),
+    prisma.supplierProduct.findMany({ where: { supplierId: file.supplierId, supplierSku: { in: skus, mode: 'insensitive' } }, select: { productId: true, supplierSku: true } }),
+  ])
+  const ours = new Map(products.map((p) => [p.sku.toLowerCase(), p.id])); const theirs = new Map(offers.map((o) => [o.supplierSku!.toLowerCase(), o.productId]))
+  const [quantities, costs] = [new Map((file.productIds ?? []).map((id) => [id, 0])), new Map<string, number>()]; const notFound: string[] = []
+  for (const l of lines) {
+    const id = ours.get(l.sku.toLowerCase()) ?? theirs.get(l.sku.toLowerCase())
+    if (!id) { notFound.push(l.sku); continue }
+    quantities.set(id, (quantities.get(id) ?? 0) + Math.max(0, Math.floor(Number(l.quantity) || 0)))
+    if (l.unitCostCents != null && Number.isInteger(l.unitCostCents) && l.unitCostCents >= 0) costs.set(id, l.unitCostCents)
+  }
+  return { wanted: [{ supplierId: file.supplierId, quantities, costs, suggested: new Map() }], notFound }
+}
+
 const iso = (at: Date | null) => at?.toISOString().slice(0, 10) ?? null
 
 export async function planOrders(input: PlanInput, options: { mayApprove: boolean; now?: Date }) {
   const now = options.now ?? new Date()
-  const { wanted, without } = input.orderIds?.length ? { wanted: await fromOrders(input.orderIds, input.again === true), without: [] as string[] } : input.listId ? { wanted: await fromList(input.listId), without: [] as string[] } : await fromSuggestions(input)
+  const file = input.forSupplier?.supplierId ? await forSupplier(input.forSupplier) : null
+  const { wanted, without } = file ? { wanted: file.wanted, without: [] as string[] } : input.orderIds?.length ? { wanted: await fromOrders(input.orderIds, input.again === true), without: [] as string[] } : input.listId ? { wanted: await fromList(input.listId), without: [] as string[] } : await fromSuggestions(input)
+  for (const [id, quantity] of Object.entries(input.quantities ?? {})) for (const w of wanted) if (w.quantities.has(id)) w.quantities.set(id, Math.max(0, Math.floor(Number(quantity) || 0)))
   const supplierIds = [...new Set(wanted.map((w) => w.supplierId))]
   const asked = [...new Set(wanted.flatMap((w) => [...w.quantities.keys()]))]
-  const [suppliers, offers, warehouses, settings, rule] = await Promise.all([
+  const [suppliers, offers, warehouses, approver, rule] = await Promise.all([
     prisma.supplier.findMany({ where: { id: { in: supplierIds } }, select: SUPPLIER }),
     prisma.supplierProduct.findMany({ where: { supplierId: { in: supplierIds } }, select: { supplierId: true, productId: true, supplierSku: true, moq: true, casePack: true, leadTimeDaysOverride: true, productionTimeDaysOverride: true, productionUnitsPerDayOverride: true, shippingTimeDaysOverride: true } }),
     prisma.warehouse.findMany({ where: { isActive: true, sharedFromLocationId: null }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }], select: { id: true, name: true, city: true, isDefault: true } }),
-    prisma.brandSettings.findFirst({ select: { poApprovalApproverEmail: true } }),
+    readApprover(),
     readYesRule(prisma as never),
   ])
   const rows = await familyRows(asked, { whole: true })
@@ -130,6 +154,9 @@ export async function planOrders(input: PlanInput, options: { mayApprove: boolea
       supplier: { id: supplier.id, name: supplier.name, country: countryWords(supplier.country), contact: supplier.contactName, active: supplier.isActive, minOrderCents: (supplier.defaultCurrency ?? 'EUR').toUpperCase() === currency ? supplier.minOrderCents : null, days },
       currency, warehouseId: w.head?.warehouseId ?? warehouses[0]?.id ?? null, date: iso(w.head?.date ?? null) ?? (w.order ? null : iso(new Date(now.getTime() + days * 86_400_000))),
       emailTo: addressOf({ emailTo: w.head?.emailTo, supplier }), language: languageOf({ language: w.head?.language }, supplier), paymentTerms: w.head?.paymentTerms ?? supplier.paymentTerms, notes: w.head?.notes ?? null,
+      shipToAddress: w.head?.shipToAddress ?? null,
+      /** Lines without a product (a sample, a line from an old file): they go along as they are. */
+      loose: w.loose ?? [],
       rows: lines, waiting: [...others.values()], suggestions: [...w.suggested.values()],
       more: moreRows.filter((r) => r.sizes.some((s) => offerOf.has(s.productId))).map((r) => ({ key: r.key, name: r.name, colour: r.colour, productIds: r.sizes.map((s) => s.productId) })),
     })
@@ -138,8 +165,8 @@ export async function planOrders(input: PlanInput, options: { mayApprove: boolea
   const rateDay = [...rates.keys()].some((c) => c !== 'EUR') ? await prisma.fxRate.findFirst({ where: { fromCurrency: 'EUR', toCurrency: { in: [...rates.keys()] } }, orderBy: { asOf: 'desc' }, select: { asOf: true } }) : null
   const names = without.length ? await prisma.product.findMany({ where: { id: { in: without } }, select: { id: true, name: true, sku: true } }) : []
   return {
-    blocks, withoutSupplier: names, warehouses, soldDays: 30,
-    limit: { always: rule.always, euroCents: rule.limitCents, askedPerson: settings?.poApprovalApproverEmail ?? null, mayApprove: options.mayApprove },
+    blocks, withoutSupplier: names, notFound: file?.notFound ?? [], warehouses, soldDays: 30,
+    limit: { always: rule.always, euroCents: rule.limitCents, askedPerson: approver?.name ?? null, mayApprove: options.mayApprove },
     rates: [...rates].map(([currency, perEuro]) => ({ currency, perEuro })), ratesOf: rateDay?.asOf ?? null,
     mail: { on: supplierMailOn(), switch: SUPPLIER_MAIL_SWITCH },
   }
@@ -174,7 +201,9 @@ export interface PlaceBlock {
   language?: string | null
   notes?: string | null
   paymentTerms?: string | null
-  lines: Array<{ productId?: string | null; sku?: string | null; quantity: number; unitCostCents?: number | null }>
+  /** Another place than the warehouse. */
+  shipToAddress?: Record<string, unknown> | null
+  lines: Array<{ productId?: string | null; sku?: string | null; quantity: number; unitCostCents?: number | null; note?: string | null }>
   /** The person saw that the same order was made a moment ago, and wants it all the same. */
   again?: boolean
 }
@@ -219,7 +248,7 @@ async function newOrder(block: PlaceBlock, source: OrderSource, options: { actor
     }
     const made = await makeOrder({
       source, supplierId: block.supplierId, warehouseId: block.warehouseId || undefined, expectedDeliveryDate: block.date === undefined ? undefined : dayIn(block.date), notes: block.notes, createdBy: options.actor, createKey,
-      language: languageIn(block.language ?? null), emailTo: await ownAddress(tx, block), paymentTerms: block.paymentTerms, lines,
+      language: languageIn(block.language ?? null), emailTo: await ownAddress(tx, block), paymentTerms: block.paymentTerms, shipToAddress: block.shipToAddress ?? undefined, lines,
     }, tx)
     if (made.made) {
       // The suggestions of these products are answered: they leave "To decide", as with every draft of Replenishment.
@@ -253,19 +282,19 @@ async function changeDraft(id: string, block: PlaceBlock): Promise<string> {
   const loose = po.items.filter((i) => !i.productId)
   const next = lines.map((l) => {
     const old = po.items.find((i) => (l.productId ? i.productId === l.productId : i.sku === l.sku))
-    return { productId: l.productId ?? old?.productId ?? null, sku: old?.sku ?? l.sku ?? '', supplierSku: old?.supplierSku ?? null, note: old?.note ?? null, quantityOrdered: Math.floor(Number(l.quantity)), unitCostCents: l.unitCostCents ?? old?.unitCostCents }
+    return { productId: l.productId ?? old?.productId ?? null, sku: old?.sku ?? l.sku ?? '', supplierSku: old?.supplierSku ?? null, note: l.note !== undefined ? l.note?.trim() || null : old?.note ?? null, quantityOrdered: Math.floor(Number(l.quantity)), unitCostCents: l.unitCostCents ?? old?.unitCostCents }
   })
   const now = [...next, ...loose.filter((i) => !next.some((n) => n.sku === i.sku)).map(({ productId, sku, supplierSku, note, quantityOrdered, unitCostCents }) => ({ productId, sku, supplierSku, note, quantityOrdered, unitCostCents }))]
   const missing = now.filter((l) => !l.sku)
   if (missing.length) { const skus = new Map((await prisma.product.findMany({ where: { id: { in: missing.flatMap((l) => (l.productId ? [l.productId] : [])) } }, select: { id: true, sku: true } })).map((p) => [p.id, p.sku])); for (const l of missing) l.sku = skus.get(l.productId ?? '') ?? '' }
   if (now.some((l) => !l.sku)) throw new BuyingError('LINE_PRODUCT', 'A product of this order is not there any more. Take the line out.')
-  const shape = (rows: ReadonlyArray<{ sku: string; quantityOrdered: number; unitCostCents?: number }>) => JSON.stringify(rows.map((r) => [r.sku, r.quantityOrdered, r.unitCostCents]).sort())
+  const shape = (rows: ReadonlyArray<{ sku: string; quantityOrdered: number; unitCostCents?: number; note: string | null }>) => JSON.stringify(rows.map((r) => [r.sku, r.quantityOrdered, r.unitCostCents, r.note]).sort())
   if (shape(now) !== shape(po.items)) version = (await editLines(id, { version, items: now })).version
   const emailTo = block.emailTo === undefined ? undefined : await ownAddress(prisma, block)
   const head = {
     ...(block.warehouseId !== undefined && (block.warehouseId || null) !== po.warehouseId ? { warehouseId: block.warehouseId } : {}), ...(block.date !== undefined && iso(dayIn(block.date)) !== iso(po.expectedDeliveryDate) ? { expectedDeliveryDate: block.date } : {}),
     ...(block.notes !== undefined && (block.notes || null) !== po.notes ? { notes: block.notes || null } : {}), ...(block.language !== undefined && (block.language || null) !== po.language ? { language: block.language } : {}),
-    ...(emailTo !== undefined && emailTo !== po.emailTo ? { emailTo } : {}), ...(block.paymentTerms !== undefined && (block.paymentTerms || null) !== po.paymentTerms ? { paymentTerms: block.paymentTerms } : {}),
+    ...(emailTo !== undefined && emailTo !== po.emailTo ? { emailTo } : {}), ...(block.shipToAddress !== undefined && JSON.stringify(block.shipToAddress ?? null) !== JSON.stringify(po.shipToAddress ?? null) ? { shipToAddress: block.shipToAddress } : {}), ...(block.paymentTerms !== undefined && (block.paymentTerms || null) !== po.paymentTerms ? { paymentTerms: block.paymentTerms } : {}),
   }
   if (Object.keys(head).length) await editHead(id, { version, ...head })
   return id

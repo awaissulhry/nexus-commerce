@@ -169,6 +169,8 @@ export interface NormalizedEbayOrder {
     readonly fulfillmentStatus: string
     readonly orderPaymentStatus: string | null
     readonly cancelState: string | null
+    /** The buyer asked to cancel and the shop has not answered yet. */
+    readonly buyerCancels: boolean
     readonly lastModifiedDate: string | null
     /** Exactly as eBay sent it: customerName may be replaced later, this may not. */
     readonly buyer: { readonly username: string | null }
@@ -184,6 +186,12 @@ const identifier = (value: unknown): string | null =>
   typeof value === 'string' && value.length > 0 && value.length <= 1024 && value === value.trim()
     && !/[\u0000-\u001f\u007f-\u009f]/.test(value) ? value : null
 const text = (value: unknown): string | null => typeof value === 'string' ? value : null
+
+/** Pure. The buyer's own cancel request that waits for the shop's yes (Fulfillment API `cancelStatus.cancelRequests`). */
+export function buyerAsksToCancel(order: unknown): boolean {
+  const requests = object(object(order)?.cancelStatus)?.cancelRequests
+  return Array.isArray(requests) && requests.map(object).some((r) => /^BUYER$/i.test(text(r?.cancelInitiator) ?? '') && /^REQUESTED$/i.test(text(r?.cancelRequestState) ?? ''))
+}
 
 /**
  * Pure. The Fulfillment API order (live shape, and the historical fixture shapes) as the writer
@@ -264,6 +272,7 @@ export function normalizeEbayOrder(raw: unknown): NormalizedEbayOrder {
       fulfillmentStatus: fulfillmentForMap,
       orderPaymentStatus,
       cancelState: cancelState || null,
+      buyerCancels: buyerAsksToCancel(order),
       lastModifiedDate: text(order.lastModifiedDate),
       buyer: Object.freeze({ username }),
     }),

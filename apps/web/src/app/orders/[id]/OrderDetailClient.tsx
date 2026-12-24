@@ -33,7 +33,7 @@ import '@/design-system/styles/tokens.css'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, forgetCommandKeys, sendCommand } from '@/lib/command-key'
 import { browserWorkspaceId, workspaceHref } from '@/lib/workspaces/paths'
-import { deepLinkForOrder } from '../_lib/deep-links'
+import { orderOnChannel } from '@nexus/shared/channel-links'
 import { ORDERS_TRASH_HREF, OrdersSubheader } from '../_components/OrdersSubheader'
 import { needsPermission } from '../../fulfillment/_lib/heldWords'
 import type { ShipTo } from '../../fulfillment/outbound/_shipto/shipToModel'
@@ -223,7 +223,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
   const inv = invoiceView(order)
   const askIssue = () => setModal('issue')
   const ws = browserWorkspaceId()
-  const channelLink = deepLinkForOrder({ channel: order.channel, marketplace: order.marketplace, channelOrderId: order.channelOrderId })
+  const channelLink = orderOnChannel({ channel: order.channel, marketplace: order.marketplace, number: order.channelOrderId })
   const outbound = openInOutbound(order)
   const menuItems: MenuItemDef[] = [
     ...(narrow ? [{ id: 'invoice', label: inv.open, href: invoiceHref, target: '_blank' as const, description: 'Opens it in a new tab, ready to print or save as PDF' }] : []),
@@ -235,7 +235,7 @@ export default function OrderDetailClient({ id }: { id: string }) {
       : { id: 'review', label: 'Request a review', onSelect: requestReview },
     ...(inv.italy && !inv.issued ? [{ id: 'issue', label: 'Issue invoice…', onSelect: askIssue }] : []),
     { id: 'refund', label: 'Refund order', description: 'Refunds start from a return: see Returns below', onSelect: () => document.getElementById('returns')?.scrollIntoView({ block: 'start' }) },
-    ...(channelLink ? [{ id: 'channel', label: channelLink.label, href: channelLink.url, target: '_blank' as const }] : []),
+    ...(channelLink ? [{ id: 'channel', label: channelLink.words, href: channelLink.url, target: '_blank' as const }] : []),
     { id: 'sync', label: 'Sync activity', href: workspaceHref(ws, `/sync-logs/api-calls?orderId=${enc}`) },
     { id: 'export', label: 'Export JSON', href: api(`/orders/${enc}/export.json`), target: '_blank' },
     { id: 'refresh', label: 'Refresh', onSelect: () => void load() },

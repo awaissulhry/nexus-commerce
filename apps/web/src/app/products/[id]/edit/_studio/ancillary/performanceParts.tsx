@@ -65,10 +65,13 @@ export function ReadFailed({ what, reason, onRetry }: { what: string; reason: st
   return <Banner tone="danger" title={what} action={<Button size="sm" onClick={onRetry}>Try again</Button>}>{reason}</Banner>
 }
 
+/** The words beside a revenue here: Insights shows sales without VAT, so the two numbers differ and neither is wrong. */
+export const WITH_VAT = 'Sales with VAT'
+
 /** Revenue as a tile: the largest currency is the number; the others are named beside it, never added to it. */
-export function revenueTile(revenue: readonly CurrencyAmount[]): { value: string; hint?: string } {
+export function revenueTile(revenue: readonly CurrencyAmount[]): { value: string; hint: string } {
   const [first, ...rest] = revenueLines(revenue)
-  return { value: first, ...(rest.length ? { hint: `and ${rest.join(' and ')}` } : {}) }
+  return { value: first, hint: rest.length ? `${WITH_VAT}, and ${rest.join(' and ')}` : WITH_VAT }
 }
 
 /** A family's variants, the best seller first; each SKU opens that variant's own Performance page. */

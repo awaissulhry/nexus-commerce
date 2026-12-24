@@ -3,7 +3,7 @@
 /** Content › Library: every photo, video and file of the business. Folders left, files in the middle, one file at the right. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { Bookmark, Download, Folder as FolderIcon, FolderInput, FolderPlus, HardDrive, Images, Inbox, LayoutGrid, List, Pencil, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
+import { Bookmark, Copy, Download, Folder as FolderIcon, FolderInput, FolderPlus, HardDrive, Images, Inbox, LayoutGrid, List, Pencil, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
 import type { MediaSourcesResponse, ShopifyMediaSource } from '@nexus/shared/shopify-media'
 import { Banner, Listbox, useNarrow } from '@/design-system/components'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, ToolbarButton } from '@/design-system/primitives'
@@ -26,7 +26,7 @@ import { VersionWindow } from './VersionWindow'
 import { addressOf, askOf, EVERYTHING, FILE_DRAG, filtersOf, folderTree, isFiltered, nounOf, PROBLEMS, tickTo, type Filters, type Kind, type LibraryRead, type Undo } from './model'
 import s from './library.module.css'
 
-type Open = { what: 'upload' | 'storage' } | { what: 'folder'; id?: string; name?: string } | { what: 'tag' | 'move' | 'add' | 'alt' | 'delete'; ids: string[] } | { what: 'replace' | 'version'; id: string } | null
+type Open = { what: 'upload' | 'storage' } | { what: 'folder'; id?: string; name?: string } | { what: 'tag' | 'move' | 'add' | 'alt' | 'delete'; ids: string[] } | { what: 'replace'; id: string } | { what: 'version'; ids: string[] } | null
 interface SavedView { id: string; name: string; filters: Partial<Filters> }
 const SURFACE = 'content-library'
 
@@ -79,7 +79,7 @@ export function LibraryClient() {
       if (event.metaKey || event.ctrlKey || event.altKey || document.querySelector('[aria-modal="true"]')) return
       if (event.key === 'Escape') { if (picked.length) setPicked([]); else setFile(null); return }
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
-      if (event.key === '/') { event.preventDefault(); search.current?.focus() } else if (event.key === 'u') { event.preventDefault(); setOpen({ what: 'upload' }) } else if (event.key === 'g') setView('grid'); else if (event.key === 'l') setView('list')
+      if (event.key === '/') { event.preventDefault(); search.current?.focus() } else if (event.key === 'u') { event.preventDefault(); setOpen({ what: 'upload' }) } else if (event.key === 'f') setWide(w => !w); else if (event.key === 'g') setView('grid'); else if (event.key === 'l') setView('list')
     }
     // First (capture): a window that closes with Esc must not also clear the ticks behind it.
     window.addEventListener('keydown', onKey, true); return () => window.removeEventListener('keydown', onKey, true)
@@ -109,7 +109,7 @@ export function LibraryClient() {
     <Button size={narrow ? 'md' : 'sm'} touch={narrow} variant="primary" onClick={() => setOpen({ what: 'upload' })}><Upload size={15} aria-hidden />Upload</Button>
   </>
   const panel = file && !bin && !shop ? <FilePanel key={file} id={file} read={read} narrow={narrow} onClose={() => setFile(null)} onOpen={setFile} onChanged={changed} onFailed={failed}
-    onAdd={() => setOpen({ what: 'add', ids: [file] })} onReplace={() => setOpen({ what: 'replace', id: file })} onVersion={() => setOpen({ what: 'version', id: file })} onDelete={() => setOpen({ what: 'delete', ids: [file] })} onAlt={() => setOpen({ what: 'alt', ids: [file] })} turn={turn} /> : null
+    onAdd={() => setOpen({ what: 'add', ids: [file] })} onReplace={() => setOpen({ what: 'replace', id: file })} onVersion={() => setOpen({ what: 'version', ids: [file] })} onDelete={() => setOpen({ what: 'delete', ids: [file] })} onAlt={() => setOpen({ what: 'alt', ids: [file] })} turn={turn} /> : null
 
   return (
     <AreaPage title="Library" kind="sheet" actions={buttons}>
@@ -166,6 +166,7 @@ export function LibraryClient() {
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'move', ids: picked })}><FolderInput size={14} aria-hidden />Move</Button>
                   <Button size="sm" touch={narrow} variant="secondary" heldReason={filters.kind === 'file' ? 'Only photos and videos go to a product.' : null} onClick={() => setOpen({ what: 'add', ids: picked })}><Plus size={14} aria-hidden />Add to product</Button>
                   <Button size="sm" touch={narrow} variant="secondary" heldReason={filters.kind !== 'photo' ? 'Alt texts are for photos.' : null} onClick={() => setOpen({ what: 'alt', ids: picked })}><Sparkles size={14} aria-hidden />Write alt text</Button>
+                  {(!file || narrow) && filters.kind === 'photo' && <Button size="sm" touch={narrow} variant="secondary" onClick={() => setOpen({ what: 'version', ids: picked })}><Copy size={14} aria-hidden />Make a version</Button>}
                   <Button size="sm" touch={narrow} variant="secondary" onClick={() => download(picked)}><Download size={14} aria-hidden />Download</Button>
                   <Button size="sm" touch={narrow} variant="danger-outline" onClick={() => setOpen({ what: 'delete', ids: picked })}><Trash2 size={14} aria-hidden />Delete</Button>
                   <span className={s.grow} />
@@ -191,7 +192,7 @@ export function LibraryClient() {
       {open?.what === 'alt' && <AltTextWindow ids={open.ids} languages={read?.languages ?? ['en']} held={read?.ai.altText ?? null} onClose={() => setOpen(null)} onDone={(w, u) => { setOpen(null); changed(w, u) }} />}
       {open?.what === 'delete' && <DeleteWindow ids={open.ids} onClose={() => setOpen(null)} onDone={(w, u) => { const ids = open.ids; setOpen(null); if (file && ids.includes(file)) setFile(null); changed(w, u) }} />}
       {open?.what === 'replace' && <ReplaceWindow id={open.id} onClose={() => setOpen(null)} onDone={(w, u) => { setOpen(null); changed(w, u) }} />}
-      {open?.what === 'version' && <VersionWindow id={open.id} onClose={() => setOpen(null)} onDone={id => { setOpen(null); done('The version is in the library, beside the original.'); setFile(id); reload() }} />}
+      {open?.what === 'version' && <VersionWindow ids={open.ids} onClose={() => setOpen(null)} onDone={(made, bad) => { setOpen(null); done(made.length === 1 ? 'The version is in the library, beside the original.' : `${made.length} versions are in the library.${bad ? ` ${bad} could not be made.` : ''}`); setPicked([]); if (made.length === 1) setFile(made[0]); reload() }} />}
     </AreaPage>
   )
 }

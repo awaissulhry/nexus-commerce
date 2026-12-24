@@ -35,7 +35,7 @@ import { logger } from '../../utils/logger.js'
 import { afterOrderHoldsCommit, nothingAfter, owedToOrder, takeShippedUnitsInTx, type OrderHoldsAfterCommit } from '../stock-level.service.js'
 import { canTransition, moveShipment, shipmentStateRefusal, type ShipmentStateRefusal } from './shipment-state.js'
 import { enqueueTrackingUpload } from './tracking-upload.service.js'
-import { waitRefusal, WAIT_SELECT } from './order-wait.js'
+import { hasPrintedLabel, waitRefusal, WAIT_SELECT } from './order-wait.js'
 import { isVoidUnconfirmed, voidUnconfirmedRefusal } from './void-unconfirmed.js'
 import { publishEvent } from '../../lib/events/publish.js'
 
@@ -138,7 +138,7 @@ export async function shipShipmentInTx(tx: any, input: ShipInput): Promise<Done>
   if (!shipment) return { result: { outcome: 'not_found' }, after }
   if (LEFT.includes(shipment.status)) return { result: { outcome: 'skipped', shipment }, after }
   if (head.orderId && input.source !== 'carrier-scan') {
-    const waits = waitRefusal((await tx.order.findUnique({ where: { id: head.orderId }, select: WAIT_SELECT })) ?? {})
+    const waits = waitRefusal((await tx.order.findUnique({ where: { id: head.orderId }, select: WAIT_SELECT })) ?? {}, undefined, { printed: hasPrintedLabel(shipment) })
     if (waits) return { result: { outcome: 'refused', status: waits.status, refusal: waits.body }, after }
   }
   // A void of this label has no known outcome: the label may be cancelled at the carrier, so a person checks it there

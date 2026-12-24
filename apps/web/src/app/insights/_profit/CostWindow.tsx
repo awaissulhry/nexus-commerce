@@ -44,7 +44,7 @@ export function CostWindow({ product, onClose, onChanged }: { product: ProfitPro
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" heldReason={busy ? 'Saving…' : cents === null ? 'Type the cost first' : !good ? NOT_AN_AMOUNT : null} onClick={() => void save()}>Save cost</Button></>}>
       <div className={s.form}>
         {problem && <Banner tone="danger" title={problem} />}
-        <Field label="What one piece costs you, without VAT" hint={`For the ${plural(ids.length, 'size')} without a cost. You can give one size its own cost in the product.`} error={typed.trim() && !good ? NOT_AN_AMOUNT : undefined}>
+        <Field label="What one piece costs you, without VAT" hint={`${ids.length === 1 ? 'For the one size' : `For the ${plural(ids.length, 'size')}`} without a cost. You can give one size its own cost in the product.`} error={typed.trim() && !good ? NOT_AN_AMOUNT : undefined}>
           <Input value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && good && !busy) void save() }} inputMode="decimal" prefix="€" placeholder="12,50" className={s.amount} data-autofocus />
         </Field>
         <p className={s.effect} aria-live="polite">{after === null ? `Sold: ${plural(pieces, 'piece')} for ${euros(sales)}. After fees, shipping and ads ${euros(product.notCounted)} is left.` : <>Then the profit of this product is <b>{euros(after)}</b>.</>}</p>

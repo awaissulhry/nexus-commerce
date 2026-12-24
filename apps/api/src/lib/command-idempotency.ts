@@ -48,6 +48,7 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/pricing/changes/:id/undo': 'pricing-undo',
   '/api/pricing/sales': 'pricing-sale',
   '/api/pricing/sales/:id/end': 'pricing-sale-end',
+  '/api/pricing/sales/:id/undo-end': 'pricing-sale-undo-end',
   '/api/pricing/sales/:id/put-back': 'pricing-sale-back',
   '/api/pricing/auto/rules': 'pricing-rule',
   '/api/pricing/auto/suggestions/use': 'pricing-use',

@@ -402,6 +402,22 @@
       "types": "./dist/messages.d.ts",
       "default": "./dist/messages.js"
     },
+    "./orders": {
+      "types": "./dist/orders.d.ts",
+      "default": "./dist/orders.js"
+    },
+    "./order-needs": {
+      "types": "./dist/order-needs.d.ts",
+      "default": "./dist/order-needs.js"
+    },
+    "./channel-links": {
+      "types": "./dist/channel-links.d.ts",
+      "default": "./dist/channel-links.js"
+    },
+    "./today": {
+      "types": "./dist/today.d.ts",
+      "default": "./dist/today.js"
+    },
     "./message-language": {
       "types": "./dist/message-language.d.ts",
       "default": "./dist/message-language.js"

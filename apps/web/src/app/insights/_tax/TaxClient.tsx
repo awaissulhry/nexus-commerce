@@ -33,7 +33,7 @@ const GROUPS: { id: Group; name: string }[] = [{ id: 'HOME', name: '' }, { id: '
 
 function whereItGoes(group: Group, rows: readonly TaxRow[], a: TaxAnswer): string {
   if (group === 'HOME') return rows.some((r) => r.country === 'IT') ? HOME : 'VAT return at home'
-  if (group === 'EU') return a.period.dueDay ? `one OSS return, by ${dayWords(a.period.dueDay)}` : 'the OSS return of the quarter'
+  if (group === 'EU') return a.period.dueDay ? `one OSS return, by ${dayWords(a.period.dueDay)}` : 'the quarterly OSS return'
   if (group === 'COMPANY') return 'no VAT: the buyer pays it'
   if (group === 'UK') return rows.every((r) => r.paidBy === 'CHANNEL') ? 'Amazon pays it' : 'part of it Amazon pays'
   return group === 'OUTSIDE' ? 'no VAT' : 'find the country first'

@@ -415,11 +415,11 @@ function Station({ shipmentId }: { shipmentId: string }) {
   // ── The parcel waits (the buyer was asked, or somebody holds the order) ──
   const [freeing, setFreeing] = useState(false)
   const orderId = shipment?.orderId ?? null
-  const release = useCallback(async () => {
+  const release = useCallback(async (shipAnyway = false) => {
     if (!orderId) return
     setFreeing(true)
     try {
-      const res = await readJson<ShipmentRefusalBody & { skipped?: Array<{ detail?: string }> }>('/fulfillment/outbound/orders/release', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ orderIds: [orderId] }) })
+      const res = await readJson<ShipmentRefusalBody & { skipped?: Array<{ detail?: string }> }>('/fulfillment/outbound/orders/release', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ orderIds: [orderId], ...(shipAnyway ? { shipAnyway: true } : {}) }) })
       if (!res.ok) { setResult({ tone: 'danger', title: 'Not released', desc: res.status == null ? 'No answer from Nexus: reload to see whether it waits.' : refusalWords(res.status, res.body, 'release it') }); return }
       setResult(null)
       toast(`${ref} released: you can print its label.`, 'success')
@@ -558,8 +558,9 @@ function Station({ shipmentId }: { shipmentId: string }) {
     <>
       {wait && (
         <Banner tone="warning" title={wait.until ? `This parcel waits until ${whenInSentence(wait.until)}` : 'Do not ship this parcel'}
-          action={wait.until ? <Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button> : undefined}>
-          {wait.reason.replace(/[.!?]+$/, '')}. {wait.until ? 'Pack it if you like, but print no label yet. After that time it ships as ordered.' : 'Put it aside. Open the order to see the answer.'}
+          action={wait.until ? <Button size="sm" touch={narrow} onClick={() => void release()} heldReason={freeing ? 'Working…' : null}>Release</Button>
+            : wait.blocked ? <Button size="sm" touch={narrow} onClick={() => void release(true)} heldReason={freeing ? 'Working…' : null}>Ship anyway</Button> : undefined}>
+          {wait.reason.replace(/[.!?]+$/, '')}. {wait.until ? 'Pack it if you like, but print no label yet. After that time it ships as ordered.' : wait.blocked ? 'Print no label. Ship it anyway, or open the order to cancel it.' : 'Put it aside. Open the order to see the answer.'}
         </Banner>
       )}
       {blocked && !end && (

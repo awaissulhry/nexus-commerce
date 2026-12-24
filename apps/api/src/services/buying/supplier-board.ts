@@ -47,7 +47,7 @@ export async function listSupplierBoard(query: { q?: string; country?: string; s
     prisma.supplierFollowUp.findMany({ where: { status: 'OPEN' }, orderBy: { dueDate: 'asc' }, select: { id: true, supplierId: true, title: true, nextAction: true, dueDate: true } }),
     prisma.replenishmentRecommendation.findMany({ where: { status: 'ACTIVE', needsReorder: true, isManufactured: false, preferredSupplierId: { not: null } }, select: { preferredSupplierId: true }, distinct: ['preferredSupplierId'] }),
     prisma.workOrder.count({ where: { status: { in: ['PLANNED', 'IN_PROGRESS'] } } }),
-    prisma.developmentProject.count({ where: { linkedProductId: null } }),
+    prisma.developmentProject.count({ where: { linkedProductId: null, status: { not: 'DROPPED' } } }),
   ])
   const rates = await ratesFor(entries.map((e) => e.po.currencyCode))
   const got = new Set<string>(ORDERED_POS.status.in)
@@ -126,13 +126,16 @@ export async function readSupplierProducts(supplierId: string) {
       /** What stands on top of their price today (transport, customs), in euro: a new price moves the real cost by its own step. */
       onTopCents: real != null && euro != null ? Math.max(0, real - euro) : null,
       sale: sale ? { priceCents: sale.priceCents, beforeCostCents: sale.beforeCostCents, profitCents: sale.beforeCostCents != null && real != null ? sale.beforeCostCents - real : null } : null,
+      /** Each size apart: "Sizes and names" of the row. */
+      each: f.sizes.flatMap((z) => { const o = offerOf.get(z.productId); return o ? [{ productId: o.productId, sku: z.sku, label: z.label, supplierSku: o.supplierSku, factoryName: o.factoryName, factorySize: o.factorySize, costCents: o.costCents, moq: o.moq, casePack: o.casePack, leadTimeDaysOverride: o.leadTimeDaysOverride, productionTimeDaysOverride: o.productionTimeDaysOverride, productionUnitsPerDayOverride: o.productionUnitsPerDayOverride, shippingTimeDaysOverride: o.shippingTimeDaysOverride, isPrimary: o.isPrimary }] : [] }),
       minimum: same(mine.map((o) => o.moq)), casePack: same(mine.map((o) => o.casePack)), days: daysNeeded(supplier, mine.map((offer) => ({ quantity: 1, offer }))), main: mine.length > 0 && mine.every((o) => o.isPrimary),
     }
   })
   return { supplier: { id: supplier.id, name: supplier.name, currency, language: languageOf(null, supplier), minOrderCents: supplier.minOrderCents, days: supplier.productionTimeDays ?? supplier.leadTimeDays, daysOnTheWay: supplier.shippingTimeDays, paymentTerms: supplier.paymentTerms, priceList: supplier.priceList }, perEuro: rates.get(currency) ?? null, rows }
 }
 
-export interface CostRow { productIds: string[]; costCents?: number | null; supplierSku?: string | null; moq?: number; casePack?: number | null; leadTimeDaysOverride?: number | null; isPrimary?: boolean }
+const FIELDS = ['costCents', 'supplierSku', 'factoryName', 'factorySize', 'moq', 'casePack', 'leadTimeDaysOverride', 'productionTimeDaysOverride', 'productionUnitsPerDayOverride', 'shippingTimeDaysOverride', 'isPrimary'] as const
+export type CostRow = { productIds: string[] } & Partial<Record<(typeof FIELDS)[number], string | number | boolean | null>>
 /** "Save 1 new cost": all rows in one step. The answer holds the values from before, in the same shape: Undo sends them back. */
 export async function saveSupplierCosts(supplierId: string, rows: readonly CostRow[], actor: string | null): Promise<{ ok: true; saved: number; undo: CostRow[] }> {
   if (!Array.isArray(rows) || !rows.length || rows.length > 500) throw new BuyingError('BAD_INPUT', 'Nothing was changed.', 400)
@@ -143,7 +146,7 @@ export async function saveSupplierCosts(supplierId: string, rows: readonly CostR
     const undo: CostRow[] = []
     for (const row of rows) {
       const productIds = [...new Set<string>(Array.isArray(row?.productIds) ? row.productIds : [])]
-      const clean = sanitizeSupplierProductInput({ costCents: row.costCents, supplierSku: row.supplierSku, moq: row.moq, casePack: row.casePack, leadTimeDaysOverride: row.leadTimeDaysOverride, isPrimary: row.isPrimary })
+      const clean = sanitizeSupplierProductInput(Object.fromEntries(FIELDS.flatMap((k) => (row[k] === undefined ? [] : [[k, row[k]]]))))
       if ('error' in clean) throw new BuyingError('BAD_INPUT', 'One of the values is not a number. Nothing was saved.', 400, { detail: clean.error })
       const fields = Object.keys(clean.data)
       if (!productIds.length || !fields.length) throw new BuyingError('BAD_INPUT', 'Nothing was changed.', 400)
@@ -160,4 +163,16 @@ export async function saveSupplierCosts(supplierId: string, rows: readonly CostR
     await tx.auditLog.create({ data: { userId: actor, entityType: 'Supplier', entityId: supplierId, action: 'costs', before: undo as unknown as Prisma.InputJsonValue, after: rows as unknown as Prisma.InputJsonValue, metadata: { source: 'suppliers' } } })
     return { ok: true as const, saved: undo.length, undo }
   }, { maxWait: 10_000, timeout: 30_000 })
+}
+
+export interface PriceListNote { name: string; bytes: number; at: string; found: number; lines: number; different: number }
+/** What was read from their price list last, and whether a person wants to be asked before a cost changes (yes, until they say no). */
+export async function savePriceList(supplierId: string, input: { file?: Partial<PriceListNote>; askFirst?: boolean }): Promise<{ ok: true }> {
+  const supplier = await prisma.supplier.findUnique({ where: { id: supplierId }, select: { priceList: true } })
+  if (!supplier) throw new BuyingError('NOT_FOUND', 'This supplier is not there any more.', 404)
+  const old = (supplier.priceList && typeof supplier.priceList === 'object' && !Array.isArray(supplier.priceList) ? supplier.priceList : {}) as Prisma.JsonObject
+  const whole = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0))
+  const file = input.file && typeof input.file.name === 'string' ? { name: input.file.name.slice(0, 200), bytes: whole(input.file.bytes), at: new Date().toISOString(), found: whole(input.file.found), lines: whole(input.file.lines), different: whole(input.file.different) } : null
+  await prisma.supplier.update({ where: { id: supplierId }, data: { priceList: { ...old, ...(file ? { file } : {}), ...(typeof input.askFirst === 'boolean' ? { askFirst: input.askFirst } : {}) } } })
+  return { ok: true }
 }

@@ -57,7 +57,7 @@ export function ruleBasis(rule: Record<string, unknown>): string {
  */
 export const REPRICING_RULE_SETTING_FIELDS = [
   'productId', 'channel', 'marketplace', 'enabled', 'minPrice', 'maxPrice', 'strategy', 'beatPct', 'beatAmount',
-  'activeFromHour', 'activeToHour', 'activeDays', 'notes',
+  'activeFromHour', 'activeToHour', 'activeDays', 'notes', 'name', 'markets', 'productTypes', 'productIds', 'params', 'place',
 ] as const
 
 /** The basis of a RepricingRule: its settings' fingerprint (a Decimal as its text). Pure. */

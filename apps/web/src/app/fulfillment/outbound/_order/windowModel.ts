@@ -50,6 +50,8 @@ export interface WindowOrder extends OutboundOrder {
   wait?: { until: string; reason: string; byName: string | null } | null
   /** A cancel is open at the channel; NOT_SURE = a person says what the channel shows. */
   cancel?: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
+  /** A person blocked this buyer: "This buyer is blocked by M. Prova, on Thu 24 Dec". */
+  block?: { reason: string } | null
   uploads?: UploadView[]
   customsReady?: boolean | null
   blockers?: OrderBlocker[]
@@ -66,6 +68,7 @@ export type HeroAction =
   | { kind: 'ship_what_we_have' }
   | { kind: 'release' }
   | { kind: 'end_wait' }
+  | { kind: 'ship_anyway' }
   | { kind: 'settle_cancel' }
   | { kind: 'wake' }
   | { kind: 'buy'; shipmentId: string; n: number; of: number }
@@ -149,6 +152,10 @@ export function heroOf(o: WindowOrder, ctx: HeroContext): Hero {
     return o.cancel?.state === 'NOT_SURE'
       ? { tone: 'danger', icon: 'alert', title: `Not sure if ${channel} cancelled it`, desc: `${channel} gave no clear answer, and Nexus never asks twice. Look at the order on ${channel}, then say what you saw. Do not ship it before.`, action: { kind: 'settle_cancel' }, label: 'Say what you saw' }
       : { tone: 'warning', icon: 'pause', title: `${channel} works on the cancel`, desc: 'Do not ship it. Nexus reads the answer by itself: the order is cancelled then, or it says why not.', action: null, label: null }
+  }
+
+  if (first?.kind === 'buyer_blocked') {
+    return { tone: 'warning', icon: 'pause', title: first.words.replace(/[.!?]+$/, ''), desc: `No new label until you decide: ship it anyway, or cancel the order.${urgent ? ` ${urgent}.` : ''}`, action: { kind: 'ship_anyway' }, label: 'Ship anyway' }
   }
 
   if (first?.kind === 'waits') {

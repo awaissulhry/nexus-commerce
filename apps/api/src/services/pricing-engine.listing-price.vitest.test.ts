@@ -135,6 +135,14 @@ describe('a sale counts on its days, in the time of its market', () => {
     expect((await onSale('2026-12-21', '2026-12-31', '2026-12-20T23:30:00Z', 'UK')).source).toBe('LISTING_PRICE')
   })
 
+  it('🔴 a sale price on a Shopify listing is sent to nobody, so it is not the price', async () => {
+    const db = fake({ listing: listing({ salePrice: 8 }) })
+    db.$queryRawUnsafe = vi.fn(async (sql: string) => (sql.includes('information_schema') ? [{ n: 2 }] : [{ id: 'L-A', start: '2026-12-01', end: '2026-12-31' }]))
+    const r = await resolvePrice(db, { sku: 'A', channel: 'SHOPIFY', marketplace: 'IT', channelConnectionId: 'account-1', asOf: new Date('2026-12-21T09:00:00Z') })
+    expect(r).toMatchObject({ price: 10, source: 'MASTER_INHERIT' })
+    expect(r.warnings.join(' ')).toContain('only Amazon takes it')
+  })
+
   it('🔴 a sale price without days is on no channel (none is sent), so it is not the price', async () => {
     const r = await onSale(null, null, '2026-12-21T09:00:00Z')
     expect(r).toMatchObject({ price: 10, source: 'MASTER_INHERIT' })

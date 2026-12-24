@@ -1,6 +1,7 @@
 /* Content › Brand kit: three columns that scroll alone; on a phone one below the other. */
 .grow { flex: 1; }
 .muted { margin: 0; font-size: var(--nds-font-size-sm); line-height: 1.45; color: var(--nds-text-3); }
+.muted a { color: var(--nds-primary); text-decoration: underline; }
 .wrong { margin: 0; font-size: var(--nds-font-size-sm); color: var(--nds-danger-text); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-6); }
 .form { display: grid; gap: var(--nds-space-12); align-content: start; min-width: 0; }

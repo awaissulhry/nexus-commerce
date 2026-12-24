@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import type {} from '@fastify/multipart'
 import { z } from 'zod'
 import { captureWorkspace, workspaceContext } from '../lib/workspace-context.js'
+import { auditLogService } from '../services/audit-log.service.js'
 import { contentAiState } from '../services/content/content-ai.js'
 import { addToProduct, changeFile, deleteFacts, deleteFiles, deleteFolder, deleteForGood, fileView, keepOne, moveFiles, proposeAlts, readBin, replaceFile, restoreFolder, restoreFromBin, saveAlts, saveFolder, tagFiles, undoLibrary, type LibraryUndo } from '../services/content/library-edit.service.js'
 import { PROBLEMS, readLibrary, storageReport, type LibraryQuery } from '../services/content/library-read.js'
@@ -21,10 +22,23 @@ const removal = z.object({ id, productId: id.nullish() }).strict()
 type Request = FastifyRequest<{ Params: { id: string }; Querystring: Record<string, string | undefined>; Body: unknown }>
 const RELOAD = 'This request is not valid. Reload the page and try again.'
 
+/** These read or draw only: they change nothing, so they leave no line in the audit log. */
+const LOOKS: ReadonlySet<string> = new Set(['/alt-text', '/delete-facts', '/files/:id/version-preview'])
+/** Who changed what: one line in the audit log for each press, with the files it was about (the first 50 of them). */
+function noteChange(request: Request, press: string, answer: unknown) {
+  const body = (request.body && typeof request.body === 'object' ? request.body : {}) as { ids?: string[]; items?: Array<{ id?: string }>; from?: string; keep?: string; productId?: string; undo?: { kind?: string } }, made = (answer ?? {}) as { id?: string }
+  const files = body.ids ?? body.items?.map(i => i.id ?? '') ?? [request.params?.id ?? body.from ?? body.keep ?? made.id ?? 'library'], what = press.replace(/^(\w+) \/?/, (_, m: string) => `${m === 'DELETE' ? 'delete-' : ''}`).replace(/\/:id/g, '').replace(/\//g, '-').replace(/-$/, '')
+  void auditLogService.write({ userId: request.authUser?.id ?? null, entityType: 'DigitalAsset', entityId: files[0] || 'library', action: `LIBRARY_${what.replace(/-/g, '_').toUpperCase()}`, metadata: { count: files.length, files: files.slice(0, 50), ...(body.productId ? { productId: body.productId } : {}), ...(body.undo?.kind ? { undo: body.undo.kind } : {}) } })
+}
+
 const contentLibraryRoutes: FastifyPluginAsync = async app => {
   const route = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, failed: string, work: (request: Request, reply: FastifyReply) => Promise<unknown>) => app.route({ method, url: `/content/library${url}`, handler: async (request, reply) => {
     reply.header('Cache-Control', 'no-store')
-    try { return await work(request as Request, reply) } catch (error) {
+    try {
+      const answer = await work(request as Request, reply)
+      if (method !== 'GET' && !LOOKS.has(url)) noteChange(request as Request, `${method} ${url}`, answer)
+      return answer
+    } catch (error) {
       if (error instanceof WorkspaceScopeError || error instanceof PhotoFileError) return reply.code(error.statusCode).send({ error: error.message })
       if (error instanceof z.ZodError) return reply.code(422).send({ error: RELOAD })
       if ((error as { code?: string }).code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: `This file is too big. Nexus takes files up to ${FILE_MAX_BYTES / 1024 / 1024} MB.` })

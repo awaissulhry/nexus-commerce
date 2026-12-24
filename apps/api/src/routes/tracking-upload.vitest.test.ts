@@ -164,15 +164,16 @@ describe('07 O9 — tracking uploads', () => {
     expect(sc.json()).toMatchObject({ code: 'SHIPMENT_STATE', from: 'PACKED' })
   })
 
-  it('K5: the Orders bulk on a PENDING order with no shipment creates a MANUAL shipment and ships it; Order.status stays (D2); a non-PENDING order is left, as before', async () => {
+  // Until 2026-12-24 a PROCESSING order was passed over without a word: the button did nothing on the tab "Unshipped".
+  it('K5: the Orders bulk on an order that is to ship and has no shipment creates a MANUAL shipment and ships it; Order.status stays (D2)', async () => {
     const r = await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder, ids.processingOrder] })
     expect(r.statusCode, r.body).toBe(200)
-    expect(r.json()).toMatchObject({ ok: true, updated: 1, shipped: 1, refused: [] })
-    const made = await inside(() => database.client.shipment.findMany({ where: { orderId: { in: [ids.noShipmentOrder, ids.processingOrder] } }, select: { orderId: true, carrierCode: true, status: true, shippedAt: true } }))
-    expect(made).toEqual([{ orderId: ids.noShipmentOrder, carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: expect.any(Date) }])
+    expect(r.json()).toMatchObject({ ok: true, updated: 2, shipped: 2, refused: [] })
+    const made = await inside(() => database.client.shipment.findMany({ where: { orderId: { in: [ids.noShipmentOrder, ids.processingOrder] } }, orderBy: { createdAt: 'asc' }, select: { orderId: true, carrierCode: true, status: true, shippedAt: true } }))
+    expect(made).toEqual([ids.noShipmentOrder, ids.processingOrder].map((orderId) => ({ orderId, carrierCode: 'MANUAL', status: 'SHIPPED', shippedAt: expect.any(Date) })))
     const order = await inside(() => database.client.order.findUniqueOrThrow({ where: { id: ids.noShipmentOrder }, select: { status: true, shippedAt: true } }))
     expect(order).toEqual({ status: 'PENDING', shippedAt: expect.any(Date) })
-    expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder] })).json()).toMatchObject({ updated: 1, shipped: 0 })
+    expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder] })).json()).toMatchObject({ updated: 0, shipped: 0, refused: [{ orderId: ids.noShipmentOrder, reason: 'Every parcel of this order has left already.' }] })
   })
 
   it('no upload without a tracking number, for an order Amazon ships, or for a channel the job cannot serve', async () => {

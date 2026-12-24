@@ -14,6 +14,8 @@ export interface SupplierEmail {
   subject: string
   text: string
   contactId?: string | null
+  /** The order it is about: it stands in that order's messages too. */
+  purchaseOrderId?: string | null
   /** The person it is sent as: the comms log names them. */
   byUserId: string | null
   from?: string
@@ -34,6 +36,9 @@ export async function sendSupplierEmail(input: SupplierEmail) {
       body: input.text,
       emailTo: input.to,
       emailOk: result.ok,
+      // Sending can be off on this server: then the time line says so, never "sent".
+      mailState: !result.ok ? 'FAILED' : result.dryRun ? 'OFF' : 'SENT',
+      ...(input.purchaseOrderId ? { purchaseOrderId: input.purchaseOrderId } : {}),
       byUserId: input.byUserId,
     },
   })

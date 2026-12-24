@@ -11,6 +11,7 @@ import { resolveIntendedQuantity, routedAvailable } from '../sync-control-core.j
 import { loadChannelPolicies, policyFor } from '../sync-control-policy.service.js'
 import { guardedColourGraphql, withColourSyncLock } from './colour-products/sync-work.js'
 import { listingSendPriceNow } from '../pim/follower-price.js'
+import { struckThrough } from './listing-write.service.js'
 import { priceRefusalFor } from '../price-bounds.service.js'
 import { CHANNEL_SKU_UNRESOLVED, listingSendSku } from '../listings/listing-send-sku.js'
 import { neverCountedSentence, NO_QUANTITY_CODE } from '../outbound-rows.js'
@@ -92,7 +93,7 @@ async function syncNativeOffer(item: any, observedListing?: Awaited<ReturnType<t
     // Shopify's two decimals ("22.00", not "22"), as the stored prices read.
     if (typeof price === 'number' && Number.isFinite(price)) price = price.toFixed(2)
     if (!/^\d+(\.\d{1,2})?$/.test(String(price))) throw new Error('A valid variant price is required.')
-    checked((await gql(`mutation NexusOfferPrice($productId:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$productId,variants:$variants) { userErrors { field message } } }`, { productId, variants: [{ id: variantId, price: String(price) }] })).productVariantsBulkUpdate, 'Update variant price')
+    checked((await gql(`mutation NexusOfferPrice($productId:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$productId,variants:$variants) { userErrors { field message } } }`, { productId, variants: [{ id: variantId, price: String(price), ...struckThrough(item.payload) }] })).productVariantsBulkUpdate, 'Update variant price')
     if (Number((await read())?.price) !== Number(price)) throw new Error('Shopify price readback differs from the requested price.')
     return `Verified Shopify price for ${item.product.sku}.`
   }

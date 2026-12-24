@@ -9,7 +9,7 @@ import { isMessageLanguage, languageOfPlace, type MessageLanguage } from '@nexus
 import type { RuleKind } from '@nexus/shared/messages'
 import prisma from '../../../db.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../../fulfillment/amazon-fulfilled-order.js'
-import { ASKED_KINDS, hiddenUntil, WAIT_SELECT } from '../../fulfillment/order-wait.js'
+import { ASKED_KINDS, blockOf, hiddenUntil, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { isBusinessOrder } from '../../fulfillment/row-display.js'
 import { shipToCountryOf, shipToOf } from '../../orders/ship-to.js'
 import { isEmailSuppressed } from '../../reviews/email-suppression.service.js'
@@ -113,7 +113,7 @@ export function baseFacts(order: FactOrder, now: Date): OrderFacts {
     amazonShips, left: ['PARTIALLY_SHIPPED', 'SHIPPED', 'DELIVERED'].includes(order.status) || order.shipments.some((s) => LEFT.includes(s.status)),
     hasLabel: order.shipments.some((s) => s.labelUrl || s.sendcloudParcelId || s.labelPrintedAt || s.labelAttemptId || s.status === 'LABEL_PRINTED'),
     wrote: order.buyerThreads.some((t) => t.lastInAt) ? 'BUYER' : order.buyerMessages.length ? 'SHOP' : null,
-    putAside: (!!hidden && !(ASKED_KINDS as readonly string[]).includes(order.shipSnoozeKind ?? '')) || order.shipments.some((s) => s.status === 'ON_HOLD'), cancelOpen: !!order.cancelOpen,
+    putAside: !!blockOf(order) || (!!hidden && !(ASKED_KINDS as readonly string[]).includes(order.shipSnoozeKind ?? '')) || order.shipments.some((s) => s.status === 'ON_HOLD'), cancelOpen: !!order.cancelOpen,
     optedOut: false, noWay: refusal && refusal.code !== 'OPTED_OUT' ? refusal.words : null,
     company: order.fiscalKind === 'B2B' || !!order.partitaIva?.trim() || isBusinessOrder(order.amazonMetadata),
     boughtBefore: new Set(), addressGap: addressGapOf(order),

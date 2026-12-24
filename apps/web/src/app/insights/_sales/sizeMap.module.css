@@ -19,6 +19,7 @@
 .colour { color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
 .none { height: 28px; }
 .cell { position: relative; display: flex; align-items: center; justify-content: center; height: 28px; border-radius: var(--nds-radius-xs); background: var(--nds-surface-sunken); color: var(--nds-text); font-size: var(--nds-font-size-sm-plus); font-variant-numeric: tabular-nums; cursor: pointer; }
+.cell[data-long] { font-size: var(--nds-font-size-xs); }
 .cell:hover { box-shadow: inset 0 0 0 1px var(--nds-text-2); }
 .cell:focus-visible, .cell[data-open] { outline: 2px solid var(--nds-text); outline-offset: -1px; }
 .mark { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: var(--nds-radius-round); background: var(--nds-surface); }
@@ -50,9 +51,11 @@
 
 @media (max-width: 760px) {
   .map { padding: 0 var(--nds-space-12); }
-  .row { grid-template-columns: minmax(0, 1fr) repeat(var(--n-cols), min(34px, calc(212px / var(--n-cols)))); }
-  .colour { display: none; }
-  .name :global(.nds-thumb) { display: none; }
+  /* the name stands on its own line, the sizes under it */
+  .row { grid-template-columns: repeat(var(--n-cols), minmax(0, 1fr)); }
+  .name { grid-column: 1 / -1; margin-top: var(--nds-space-6); }
+  .row[data-head] .name { display: none; }
+  .nameWords { flex-direction: row; gap: var(--nds-space-6); align-items: baseline; }
   .cell { height: 44px; }
   .none { height: 44px; }
   .foot { flex-wrap: wrap; }

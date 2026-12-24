@@ -62,7 +62,7 @@ function stepsOf(a: ProfitAnswer, onNoCost: () => void): WaterfallStep[] {
     ) : kind === 'step' && x.key !== 'VAT' && x.eur !== 0 ? (
       <div className={s.pop}>
         {MORE[x.key] && <p>{MORE[x.key]}</p>}
-        <SummaryTable label={`${LABEL[x.key]} by channel`} columns={['Channel', 'How we know', 'Money']} align={['left', 'left', 'right']} widths={['120px', undefined, '92px']}
+        <SummaryTable label={`${LABEL[x.key]} by channel`} columns={['Channel', 'How we know', 'Money']} align={['left', 'left', 'right']} widths={['104px', undefined, '76px']}
           rows={x.channels.map((c) => ({ id: c.channel ?? 'ads', cells: [<ChannelName key="c" channel={c.channel} name={c.name} />, HOW[c.how], <span key="m" className={f.num}>{euros(c.eur)}</span>] }))} />
       </div>
     ) : undefined

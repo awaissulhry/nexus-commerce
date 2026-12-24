@@ -18,6 +18,7 @@ import prisma from '../db.js'
 import { resolveConnection } from '../services/connection-resolver.service.js'
 import { listOrders, orderDetail, orderFinancials, orderTimeline } from '../services/orders/order-read.service.js'
 import { exportOrders, orderFacets, orderStats } from '../services/orders/order-list-numbers.js'
+import { buyerProfile } from '../services/orders/buyer-profile.js'
 import { markOrdersShipped } from '../services/orders/mark-shipped.js'
 import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, updateOrderNote } from '../services/orders/order-update.service.js'
 import { answerNotSure, cancelInfo, cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
@@ -168,24 +169,10 @@ export async function ordersRoutes(app: FastifyInstance) {
     try {
       const { email } = request.params as { email: string }
       const decoded = decodeURIComponent(email)
-      const orders = await prisma.order.findMany({
-        where: { customerEmail: decoded },
-        orderBy: { purchaseDate: 'desc' },
-        take: 100,
-        select: {
-          id: true, channelOrderId: true, channel: true, marketplace: true,
-          status: true, totalPrice: true, currencyCode: true,
-          purchaseDate: true, createdAt: true,
-        },
-      })
-      const totalSpent = orders.reduce((s, o) => s + Number(o.totalPrice), 0)
+      const profile = await buyerProfile(decoded)
       return {
-        email: decoded,
-        orderCount: orders.length,
-        totalSpent,
-        firstOrderAt: orders[orders.length - 1]?.purchaseDate ?? null,
-        lastOrderAt: orders[0]?.purchaseDate ?? null,
-        orders: orders.map((o) => ({ ...o, totalPrice: Number(o.totalPrice) })),
+        email: decoded, orderCount: profile.orderCount, totalSpent: profile.ltv, currencyCode: profile.currencyCode,
+        firstOrderAt: profile.firstOrderAt, lastOrderAt: profile.lastOrderAt, orders: profile.orders,
       }
     } catch (error: any) {
       return reply.status(500).send({ error: error.message })
@@ -623,79 +610,7 @@ export async function ordersRoutes(app: FastifyInstance) {
       const email = (q.email ?? '').trim()
       if (!email) return reply.status(400).send({ error: 'email required' })
       reply.header('Cache-Control', 'private, max-age=30')
-
-      const baseWhere = { customerEmail: email, deletedAt: null } as any
-
-      const [allOrders, returnsCount, refundedOrders, firstOrder, lastOrder] = await Promise.all([
-        prisma.order.findMany({
-          where: baseWhere,
-          select: {
-            id: true,
-            channel: true,
-            marketplace: true,
-            channelOrderId: true,
-            totalPrice: true,
-            currencyCode: true,
-            status: true,
-            purchaseDate: true,
-            createdAt: true,
-            customerName: true,
-          },
-          orderBy: { purchaseDate: 'desc' },
-          take: 50,
-        }),
-        prisma.return.count({ where: { order: baseWhere } }),
-        prisma.order.count({
-          where: {
-            ...baseWhere,
-            status: { in: ['REFUNDED', 'RETURNED'] },
-          },
-        }),
-        prisma.order.findFirst({
-          where: baseWhere,
-          orderBy: { purchaseDate: 'asc' },
-          select: { purchaseDate: true, createdAt: true },
-        }),
-        prisma.order.findFirst({
-          where: baseWhere,
-          orderBy: { purchaseDate: 'desc' },
-          select: { purchaseDate: true, createdAt: true },
-        }),
-      ])
-
-      const orderCount = allOrders.length
-      const ltv = allOrders.reduce((s, o) => s + Number(o.totalPrice ?? 0), 0)
-      const aov = orderCount > 0 ? ltv / orderCount : 0
-      const refundRate = orderCount > 0 ? refundedOrders / orderCount : 0
-      const channelBreakdown = allOrders.reduce(
-        (acc: Record<string, number>, o) => {
-          acc[o.channel] = (acc[o.channel] ?? 0) + 1
-          return acc
-        },
-        {},
-      )
-
-      const filteredOrders = q.excludeOrderId
-        ? allOrders.filter((o) => o.id !== q.excludeOrderId)
-        : allOrders
-
-      return {
-        email,
-        customerName: allOrders[0]?.customerName ?? null,
-        orderCount,
-        ltv,
-        aov,
-        refundedOrders,
-        refundRate,
-        returnsCount,
-        firstOrderAt: firstOrder?.purchaseDate ?? firstOrder?.createdAt ?? null,
-        lastOrderAt: lastOrder?.purchaseDate ?? lastOrder?.createdAt ?? null,
-        channels: channelBreakdown,
-        orders: filteredOrders.map((o) => ({
-          ...o,
-          totalPrice: Number(o.totalPrice),
-        })),
-      }
+      return await buyerProfile(email, q.excludeOrderId)
     } catch (error: any) {
       logger.error('[ORDERS API] buyer-profile failed', { message: error.message })
       return reply.status(500).send({ error: error.message })

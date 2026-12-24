@@ -17,9 +17,10 @@ import { addInvoiceFile, INVOICE_MAX_BYTES, openOrderFile, removeInvoiceFile } f
 import { listOrders, type ListQuery } from '../services/buying/order-list.js'
 import { placeOrders, planOrders, type PlaceBlock, type PlanInput } from '../services/buying/order-plan.js'
 import { readOrderWindow } from '../services/buying/order-window.js'
-import { robotPrices } from '../services/buying/price-check.js'
-import { markAsSent, orderLink, sendAgain, sendMany } from '../services/buying/send-order.js'
-import { listSupplierBoard, readSupplierProducts, saveSupplierCosts, type CostRow } from '../services/buying/supplier-board.js'
+import { markLooked, robotPrices } from '../services/buying/price-check.js'
+import { listRepeats, repeatOrder, restoreRepeat, setRepeatEvery, type RepeatEvery } from '../services/buying/repeat-orders.js'
+import { markAsSent, orderLink, remindApprover, sendAgain, sendMany } from '../services/buying/send-order.js'
+import { listSupplierBoard, readSupplierProducts, savePriceList, saveSupplierCosts, type CostRow, type PriceListNote } from '../services/buying/supplier-board.js'
 import { fileHeaders } from '../services/messages/sources/open-file.js'
 
 const ORDERS = '/fulfillment/purchase-orders'
@@ -35,9 +36,12 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── the list, the Order window, one press for many
   fastify.get(`${ORDERS}/board`, async (request, reply) => buying(reply, async () => listOrders((request.query ?? {}) as ListQuery, { mayMoney: await maySeeSupplierMoney(request) })))
   fastify.get(`${ORDERS}/price-check`, async (_request, reply) => buying(reply, () => robotPrices()))
+  fastify.post(`${ORDERS}/price-check/looked`, async (request, reply) => buying(reply, () => markLooked(texts(body<{ orderIds: string[] }>(request).orderIds), actor(request))))
+  // Everything that waits to be ordered, for a page that reads it again and again.
+  fastify.get(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => planOrders({}, { mayApprove: await mayApproveOrders(request) })))
   fastify.post(`${ORDERS}/plan`, async (request, reply) => buying(reply, async () => {
     const input = body<PlanInput>(request)
-    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined }, { mayApprove: await mayApproveOrders(request) })
+    return planOrders({ productIds: texts(input.productIds), supplierIds: texts(input.supplierIds), orderIds: texts(input.orderIds), again: input.again === true, listId: typeof input.listId === 'string' ? input.listId : undefined, quantities: input.quantities && typeof input.quantities === 'object' ? input.quantities : undefined, forSupplier: input.forSupplier && typeof input.forSupplier.supplierId === 'string' ? input.forSupplier : undefined }, { mayApprove: await mayApproveOrders(request) })
   }))
   fastify.post(`${ORDERS}/place`, async (request, reply) => buying(reply, async () => {
     const input = body<{ action: 'send' | 'draft'; blocks: PlaceBlock[]; source: string }>(request)
@@ -55,6 +59,12 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
     const { emailTo } = body<{ emailTo: string | null }>(request)
     return sendAgain(idOf(request), { actor: actor(request), ...(emailTo !== undefined ? { emailTo: mailIn(emailTo) } : {}) })
   }))
+  // Saved lists with their clock ("Repeat orders").
+  fastify.get(`${ORDERS}/repeat`, async (request, reply) => buying(reply, () => listRepeats((request.query as { deleted?: string }).deleted === 'true')))
+  fastify.post(`${ORDERS}/:id/repeat`, async (request, reply) => buying(reply, () => repeatOrder(idOf(request), body<{ name: string; every: RepeatEvery | null }>(request), actor(request))))
+  fastify.put(`${ORDERS}/repeat/:id/every`, async (request, reply) => buying(reply, () => setRepeatEvery(idOf(request), body<{ every: RepeatEvery | null }>(request).every ?? null, actor(request))))
+  fastify.post(`${ORDERS}/repeat/:id/restore`, async (request, reply) => buying(reply, () => restoreRepeat(idOf(request))))
+  fastify.post(`${ORDERS}/:id/remind`, async (request, reply) => buying(reply, () => remindApprover(idOf(request))))
   fastify.post(`${ORDERS}/:id/link`, async (request, reply) => buying(reply, () => orderLink(idOf(request), actor(request))))
   fastify.post(`${ORDERS}/:id/sent-by-hand`, async (request, reply) => buying(reply, async () => {
     if (!(await markAsSent(idOf(request), actor(request)))) throw new BuyingError('NOT_READY', 'Only an approved order that did not leave yet is marked as sent.')
@@ -90,6 +100,7 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── suppliers
   fastify.get(`${SUPPLIERS}/board`, async (request, reply) => buying(reply, async () => listSupplierBoard((request.query ?? {}) as Record<string, string>, { mayMoney: await maySeeSupplierMoney(request) })))
   fastify.get(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => readSupplierProducts(idOf(request))))
+  fastify.put(`${SUPPLIERS}/:id/price-list`, async (request, reply) => buying(reply, () => savePriceList(idOf(request), body<{ file: Partial<PriceListNote>; askFirst: boolean }>(request))))
   fastify.put(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => saveSupplierCosts(idOf(request), body<{ rows: CostRow[] }>(request).rows ?? [], actor(request))))
 }
 export default buyingRoutes

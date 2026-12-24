@@ -22,7 +22,7 @@ export function FilePanel({ id, read, narrow, turn, onClose, onOpen, onChanged, 
   id: string; read: LibraryRead | null; narrow: boolean; turn: number; onClose(): void; onOpen(id: string): void; onChanged(words: string, undo?: Undo | null): void; onFailed(words: string): void
   onAdd(): void; onReplace(): void; onVersion(): void; onDelete(): void; onAlt(): void
 }) {
-  const [file, setFile] = useState<FileView | null>(null), [error, setError] = useState<string | null>(null), [name, setName] = useState(''), [alt, setAlt] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
+  const { toast } = useToast(), [file, setFile] = useState<FileView | null>(null), [error, setError] = useState<string | null>(null), [name, setName] = useState(''), [alt, setAlt] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false)
   const take = useCallback((f: FileView) => { setFile(f); setName(f.name); setAlt(f.alt); setError(null) }, [])
   useEffect(() => { const stop = new AbortController(); get<FileView>(`/library/files/${encodeURIComponent(id)}`, stop.signal).then(a => { if (a.data) take(a.data); else setError(a.error) }, () => undefined); return () => stop.abort() }, [id, turn, take])
   const save = async (change: Record<string, unknown>, words: string) => {
@@ -55,10 +55,10 @@ export function FilePanel({ id, read, narrow, turn, onClose, onOpen, onChanged, 
       </ul>
 
       <dl className={s.facts}>
-        <dt>File name</dt><dd><Input size="sm" aria-label="File name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setName(file.name) } }} onBlur={() => { if (name.trim() && name.trim() !== file.name) void save({ name: name.trim() }, `The name is “${name.trim()}” now.`); else setName(file.name) }} /></dd>
-        <dt>Folder</dt><dd><Listbox size="sm" width="100%" ariaLabel="Folder" value={file.folderId ?? ''} onChange={v => void save({ folderId: v || null }, v ? `Moved to ${read?.folders.find(f => f.id === v)?.name ?? 'the folder'}.` : 'It is in no folder now.')} options={[{ value: '', label: 'In no folder' }, ...folderTree(read?.folders ?? []).map(f => ({ value: f.id, label: `${'   '.repeat(f.depth)}${f.name}` }))]} /></dd>
-        <dt>Tags</dt><dd><TagInput aria-label="Tags" value={file.tags} suggestions={read?.allTags ?? []} onChange={tags => void save({ tags }, 'The tags are saved.')} /></dd>
-        <dt>Size</dt><dd>{file.kind === 'file' ? sizeWords(file.bytes) : `${pixelWords(file.width, file.height)} · ${sizeWords(file.bytes)}`}{file.seconds !== null && ` · ${secondsWords(file.seconds)}`}</dd>
+        <dt>File name</dt><dd data-wide=""><Input size="sm" aria-label="File name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.stopPropagation(); setName(file.name) } }} onBlur={() => { if (name.trim() && name.trim() !== file.name) void save({ name: name.trim() }, `The name is “${name.trim()}” now.`); else setName(file.name) }} /></dd>
+        <dt>Folder</dt><dd data-wide=""><Listbox size="sm" width="100%" ariaLabel="Folder" value={file.folderId ?? ''} onChange={v => void save({ folderId: v || null }, v ? `Moved to ${read?.folders.find(f => f.id === v)?.name ?? 'the folder'}.` : 'It is in no folder now.')} options={[{ value: '', label: 'In no folder' }, ...folderTree(read?.folders ?? []).map(f => ({ value: f.id, label: `${'   '.repeat(f.depth)}${f.name}` }))]} /></dd>
+        <dt>Tags</dt><dd data-wide=""><TagInput aria-label="Tags" value={file.tags} suggestions={read?.allTags ?? []} onChange={tags => void save({ tags }, 'The tags are saved.')} /></dd>
+        <dt>Size</dt><dd>{file.kind === 'file' ? sizeWords(file.bytes) : `${pixelWords(file.width, file.height)} · ${sizeWords(file.bytes)}`}{file.seconds !== null && ` · ${secondsWords(file.seconds)}`}<ToolbarButton className={touch.finger} icon={<Copy size={12} />} label="Copy the web address" onClick={() => void navigator.clipboard.writeText(file.url).then(() => toast('The address is copied.', 'success'), () => onFailed('The address could not be copied.'))} /></dd>
         <dt>Added</dt><dd>{dayWords(file.createdAt)}</dd>
       </dl>
 

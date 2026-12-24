@@ -1,0 +1,84 @@
+/** The sums and places that the Insights pages work out themselves. */
+import { describe, expect, it } from 'vitest'
+import type { DayNote, DayPoint } from './answers'
+import { START } from './choice'
+import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase } from './model'
+
+const day = (d: string, part: DayPoint['part'], sales: number, profit: number | null = 0): DayPoint => ({ day: d, part, sales, orders: sales ? 1 : 0, pieces: 1, refunds: 0, profit })
+const run = (n: number, part: DayPoint['part'], start: string, sales = 1_000) => Array.from({ length: n }, (_, i) => day(new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), part, sales))
+
+describe('the bars', () => {
+  it('one bar a day, the days before paler; the bars hold all the money', () => {
+    const c = chartPoints([...run(2, 'BEFORE', '2026-11-01'), ...run(1, 'BETWEEN', '2026-11-03'), ...run(2, 'NOW', '2026-12-01')])
+    expect(c.by).toBe('DAY')
+    expect(c.points.map((p) => [p.day, p.now, p.before])).toEqual([['1 Nov', 0, 10], ['2 Nov', 0, 10], ['3 Nov', 0, 10], ['1 Dec', 10, 0], ['2 Dec', 10, 0]])
+  })
+  it('🔴 many days become weeks, and no cent is lost', () => {
+    const c = chartPoints(run(120, 'NOW', '2026-08-01'))
+    expect(c.by).toBe('WEEK')
+    expect(c.points.length).toBeLessThan(20)
+    expect(c.points.reduce((sum, p) => sum + p.now, 0)).toBe(1_200)
+  })
+  it('an empty time before is not drawn', () => {
+    const c = chartPoints([...run(3, 'BEFORE', '2025-01-01', 0), ...run(3, 'NOW', '2026-01-01')])
+    expect([c.points.length, c.first]).toEqual([3, '2026-01-01'])
+  })
+  it('a day whose profit nobody knows breaks the line, it is not 0', () => {
+    expect(chartPoints([day('2026-12-01', 'NOW', 500, null)]).points[0].profit).toBeNull()
+  })
+})
+
+describe('the notes above the bars', () => {
+  const points = chartPoints(run(30, 'NOW', '2026-12-01')).points
+  const note = (d: string, text: string, kind: DayNote['kind'] = 'SOLD_OUT'): DayNote => ({ id: d + text, day: d, text, kind, by: null })
+  it('🔴 two notes never lie on each other, and the note of a person keeps its words', () => {
+    const placed = placeNotes([note('2026-12-10', 'Size M sold out: jacket'), note('2026-12-11', 'Size L sold out: jacket'), note('2026-12-12', 'Size S sold out: jacket'), note('2026-12-10', 'Price changed', 'PERSON')], points, 'DAY', 500)
+    expect(placed.find((n) => n.kind === 'PERSON')!.lane).not.toBeNull()
+    const step = 500 / points.length
+    const box = placed.filter((n) => n.lane !== null).map((n) => { const at = (n.index + 0.5) * step, long = (n.words.length + 7) * 6.1; return { lane: n.lane, from: n.side === 'start' ? at : at - long, to: n.side === 'start' ? at + long : at } })
+    for (const a of box) for (const b of box) if (a !== b && a.lane === b.lane) expect(a.to <= b.from || b.to <= a.from).toBe(true)
+  })
+  it('leaves out a note of another time and cuts long words', () => {
+    const [one, ...rest] = placeNotes([note('2026-10-01', 'Old'), note('2026-12-05', 'A very long note that no chart could ever hold in one line')], points, 'DAY', 900)
+    expect([rest.length, one.words.length <= 30, one.words.endsWith('…')]).toEqual([0, true, true])
+  })
+})
+
+describe('what if', () => {
+  const base: WhatIfBase = { pieces: 10, sales: 100_000, refunds: 5_000, fees: 15_000, shipping: 6_000, ads: 4_000, goods: 40_000, notCounted: 2_000, notCountedSales: 10_000, profit: 28_000, margin: 31.1 }
+  it('🔴 with nothing changed it says the profit that the page says', () => {
+    expect(whatIf(base, NO_CHANGE)).toEqual({ profit: base.profit, margin: 31.1, perPiece: 2_800 })
+  })
+  it('a higher price raises the fees too; fewer pieces need fewer labels and goods', () => {
+    // (100,000 − 5,000 − 15,000 − 2,000) × 1.1 − 6,000 − 4,000 − 40,000
+    expect(whatIf(base, { ...NO_CHANGE, price: 10 })!.profit).toBe(35_800)
+    expect(whatIf(base, { ...NO_CHANGE, pieces: -50 })!.profit).toBe(39_000 - 3_000 - 4_000 - 20_000)
+    expect(whatIf(base, { ...NO_CHANGE, ads: -100 })!.profit).toBe(32_000)
+    expect(whatIf(base, { ...NO_CHANGE, cost: 10 })!.profit).toBe(24_000)
+  })
+  it('says nothing when the profit is not known', () => {
+    expect(whatIf({ ...base, profit: null }, NO_CHANGE)).toBeNull()
+  })
+})
+
+describe('small things', () => {
+  it('every line of "What to look at" has a door', () => {
+    const now = { ...START, period: '7d' as const, market: 'IT' }
+    // The days of now, the channel and market of the line.
+    expect(lookTarget({ place: 'SALES', channel: 'EBAY' }, now)).toBe('/insights/sales?period=7d&channel=EBAY')
+    expect(lookTarget({ place: 'SALES' }, START)).toBe('/insights/sales')
+    expect(lookTarget({ place: 'PROFIT', show: 'NO_COST' }, now)).toBe('/insights/profit?show=nocost')
+    expect(lookTarget({ place: 'SIZES', productId: 'p 1' }, now)).toBe('/insights/sales?show=back&size=p%201#sizes')
+    expect(lookTarget({ place: 'PURCHASE_ORDER', id: 'po1' }, now)).toBe('/fulfillment/purchase-orders/po1')
+    expect(lookTarget({ place: 'REPLENISHMENT', sku: 'TEST-1' }, now)).toBe('/fulfillment/replenishment?sku=TEST-1')
+  })
+  it('a change is good or bad by what it counts', () => {
+    expect([changeTone(5, 'up'), changeTone(5, 'down'), changeTone(0.01, 'up'), changeTone(null, 'up')]).toEqual(['positive', 'negative', 'neutral', 'neutral'])
+  })
+  it('one sold piece has a shade, none has none', () => {
+    expect([soldShade(0, 50), soldShade(1, 50), soldShade(50, 50)]).toEqual([0, 1, 4])
+  })
+  it('finds a row by any of its words', () => {
+    expect([matches('storm bk', 'Storm jacket', 'TEST-BK'), matches('storm wh', 'Storm jacket', null), matches('', 'x')]).toEqual([true, false, true])
+  })
+})

@@ -125,3 +125,33 @@ describe('the lists and the pack station', () => {
     expect(waitingWords({})).toBeNull()
   })
 })
+
+describe('a blocked buyer: every screen says who blocked them and offers "Ship anyway"', () => {
+  const BLOCK = { reason: 'This buyer is blocked by Prova Titolare, on 24 Dec 2026' }
+  const input = (status: string | null): OrderWindowInput => ({
+    now: NOW, channelName: 'Shopify', stock: null, linesWithoutHs: [], uploads: [],
+    order: { status: 'PROCESSING', cancelledAt: null, purchaseDate: null, paidAt: null, deliveredAt: null, shipSnoozedUntil: null, shipSnoozedByName: null, shipToCountry: 'IT', block: BLOCK },
+    parcels: status ? [{ id: 's1', status, carrierCode: 'SENDCLOUD', trackingNumber: null, createdAt: NOW, packedAt: NOW, labelPrintedAt: null, shippedAt: null, deliveredAt: null, heldAt: null, heldReason: null, voidUnconfirmed: false, firstScanAt: null, lastScanAt: null }] : [],
+  })
+  it('the order window: the name and the day, and one button', () => {
+    const view = orderWindow(input('PACKED'))
+    expect(view.nextAction).toMatchObject({ kind: 'end_wait', label: 'Ship anyway' })
+    const hero = heroOf({ ...order(), ...view } as unknown as WindowOrder, { now: NOW.getTime(), channel: 'Shopify' })
+    expect(hero).toMatchObject({ title: BLOCK.reason, label: 'Ship anyway', action: { kind: 'ship_anyway' } })
+    expect(orderBlockers(input(null))[0]).toMatchObject({ kind: 'buyer_blocked' })
+  })
+  it('a printed label goes: nothing is said about the block then', () => {
+    expect(orderWindow(input('LABEL_PRINTED')).nextAction).toMatchObject({ kind: 'mark_shipped' })
+    expect(orderWindow(input('SHIPPED')).blockers.map((b) => b.kind)).not.toContain('buyer_blocked')
+  })
+  it('the label buttons are grey with the reason; "let it wait" and "hold" are not offered', () => {
+    expect(printHeld({ canManage: true, wait: { until: null, reason: BLOCK.reason, blocked: true } } as never)).toBe(`Do not ship it. ${BLOCK.reason}`)
+    const blocked = { ...order(), block: BLOCK } as unknown as OutboundOrder
+    expect(waitItem(blocked, NOW)).toBeNull()
+    expect(orderMenu(blocked).canHold).toBe(false)
+  })
+  it('a refused label says what to do', () => {
+    expect(refusalBanner(409, { code: 'BUYER_BLOCKED', error: `${BLOCK.reason}. Cancel the order, or press “Ship anyway” in the order.` })).toMatchObject({ title: 'You do not ship to this buyer', reload: true })
+    expect(skipWords({ orderId: 'o1', reason: 'BLOCKED', detail: `${BLOCK.reason}.` })).toContain(BLOCK.reason)
+  })
+})

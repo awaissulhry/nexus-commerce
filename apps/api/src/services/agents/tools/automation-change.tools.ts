@@ -1066,7 +1066,8 @@ const savePriceRule: AgentTool = {
   category: 'automation',
   description:
     'Create or edit a repricing rule: the min/max range, strategy (match_buy_box, beat_lowest_by_pct, beat_lowest_by_amount, ' +
-    'fixed_to_buy_box_minus, manual) and hours the repricer prices one product on one channel and market inside. Always waits ' +
+    'fixed_to_buy_box_minus, manual) and hours in which it suggests a price for one product on one channel and market. It ' +
+    'never changes a price by itself: a person uses the suggestion in Pricing, Auto-pricing. Always waits ' +
     'for a person to approve it in Nexus. A new rule is born OFF (turn-up-automation N1 switches it on, with a person). The ' +
     'range must sit inside the product\'s own pricing floor and ceiling — refused, never clamped. The preview shows what the ' +
     'rule would pick now and applies nothing. Give priceRuleId to edit (channel, market and product never change).',
@@ -1074,7 +1075,7 @@ const savePriceRule: AgentTool = {
   alwaysAsk: true,
   readOnly: false,
   requiresApprovalDefault: true,
-  // Once switched on, a rule prices the listing on the channel (live with NEXUS_REPRICER_LIVE=1).
+  // Once switched on, a rule writes suggestions in Pricing › Auto-pricing; a person's "Use this price" sends one.
   openWorld: true,
   requires: [F.repricingRulesManage, F.pricingView],
   reversibility: 'full',

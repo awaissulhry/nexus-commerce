@@ -390,6 +390,10 @@ describe('the API’s command receipts', () => {
       // Outbound v2 (B7) — the Shipments sheet's bulk "Mark shipped" (shipments/_ship/shipmentsApi.ts bulkMarkShipped,
       // sendCommand, one key per set of parcels).
       '/api/fulfillment/shipments/bulk-mark-shipped',
+      // Insights — a note on a day of the chart, and the mail to the accountant (insights/_overview/NotesWindow.tsx,
+      // insights/_tax/SendWindow.tsx: one key per open window).
+      '/api/insights/tabs/notes',
+      '/api/insights/tabs/tax/export/send',
       '/api/listing-wizard/:id/submit',
       // Item ID control (step I1) — Link and Clear on the product sheet's eBay Item ID cell.
       '/api/listings/:id/channel-id/link',

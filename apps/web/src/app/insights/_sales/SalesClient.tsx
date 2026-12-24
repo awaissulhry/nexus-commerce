@@ -13,6 +13,7 @@ import { SALES_GROUPS, type SalesAnswer, type SalesGroup, type SizesAnswer } fro
 import { tabPath } from '../_lib/api'
 import { askedFor, versusWords } from '../_lib/choice'
 import { matches } from '../_lib/model'
+import { SALES_PICKS, type SalesPick, type SalesView } from '../_lib/savedView'
 import { useAnswer } from '../_lib/useAnswer'
 import { count, euros, NOT_KNOWN, pct, plural, zoneWords } from '../_lib/words'
 import { About } from '../_parts/About'
@@ -24,7 +25,7 @@ import { ChannelsAndMarkets } from './ChannelsAndMarkets'
 import { NotSold } from './NotSold'
 import { rowName, salesColumns, type TableRow } from './salesColumns'
 import { SizeMap, type SizeMode } from './SizeMap'
-import { useViews, ViewPicker, type SalesView } from './views'
+import { useViews, ViewPicker } from './views'
 import f from '../_parts/insights.module.css'
 import s from './sales.module.css'
 
@@ -32,8 +33,6 @@ const BY: { value: SalesGroup; label: string }[] = [
   { value: 'product', label: 'Product' }, { value: 'size', label: 'Size' }, { value: 'channel', label: 'Channel' }, { value: 'market', label: 'Market' }, { value: 'brand', label: 'Brand' },
   { value: 'type', label: 'Type' }, { value: 'day', label: 'Day' }, { value: 'hour', label: 'Hour' }, { value: 'sentby', label: 'Sent by' },
 ]
-export type SalesPick = 'all' | 'best' | 'worst' | 'none'
-const PICKS: readonly SalesPick[] = ['all', 'best', 'worst', 'none']
 const MODES: readonly SizeMode[] = ['sold', 'back', 'days']
 /** More rows than this scroll inside the table; fewer stand in full. */
 const MOST_TALL = 60
@@ -47,7 +46,7 @@ export function SalesClient() {
   const { choice, set, ready, narrow, tick } = useInsights()
   const search = useSearchParams()
   const [by, setBy] = useState<SalesGroup>(() => oneOf(SALES_GROUPS, search.get('by'), 'product'))
-  const [pick, setPick] = useState<SalesPick>(() => oneOf(PICKS, search.get('pick'), 'all'))
+  const [pick, setPick] = useState<SalesPick>(() => oneOf(SALES_PICKS, search.get('pick'), 'all'))
   const [typed, setTyped] = useState(() => search.get('q') ?? '')
   const [mode, setMode] = useState<SizeMode>(() => oneOf(MODES, search.get('show'), 'sold'))
   const views = useViews()
@@ -57,6 +56,7 @@ export function SalesClient() {
   const map = useAnswer<SizesAnswer>(ready ? tabPath('/sizes', { ...(choice.channel ? { channel: choice.channel } : {}), ...(choice.market ? { market: choice.market } : {}) }) : null, tick)
   useAddress({ by: by === 'product' ? null : by, pick: pick === 'all' ? null : pick, q: typed || null, show: mode === 'sold' ? null : mode })
 
+  const photo = (read.data?.by ?? by) === 'product' || (read.data?.by ?? by) === 'size'
   // While another grouping is read, the old rows stay: they are drawn as what they are.
   const shownBy = read.data?.by ?? by
   const all = useMemo<TableRow[]>(() => {
@@ -69,7 +69,7 @@ export function SalesClient() {
     if (pick === 'worst') return [...found].filter((r) => r.pieces > 0).sort((a, b) => a.sales - b.sales).slice(0, 5)
     return found
   }, [all, typed, pick, shownBy])
-  const columns = useMemo(() => salesColumns(shownBy, read.data ? versusWords(read.data.period.compare) : ''), [shownBy, read.data])
+  const columns = useMemo(() => salesColumns(shownBy, read.data && shownBy !== 'day' ? versusWords(read.data.period.compare) : ''), [shownBy, read.data])
   const total = useMemo<TableRow[]>(() => {
     if (!read.data) return []
     const whole = rows.length === all.length
@@ -130,13 +130,13 @@ export function SalesClient() {
                   ? <NotSold rows={a.notSold.filter((r) => matches(typed, r.name, r.size, r.sku))} all={a.notSold.length} chips={chips} searchBox={searchBox} about={<About about={a.about} period={a.period} />} narrow={narrow} onAll={() => { setTyped(''); setPick('all') }} />
                   : narrow ? (
                     <GridCardList<TableRow> label="Sales" rows={rows} rowId={(r) => r.key} columns={columns} count={plural(rows.length, 'row')} beforeHeader={<div className={s.phoneChips}>{chips}</div>} search={searchBox}
-                      photo={shownBy === 'product' || shownBy === 'size' ? (r) => ({ src: r.photo }) : undefined} state={nothing ?? undefined}
+                      photo={photo ? (r) => ({ src: r.photo }) : undefined} state={nothing ?? undefined}
                       fields={{ name: { role: 'title', draw: (r) => rowName(r, shownBy) } }} />
                   ) : (
                     <GridCard
                       toolbar={<GridToolbar count={<><b>{count(rows.length)}</b> of {count(all.length)}</>} wrap right={<><About about={a.about} period={a.period} />{searchBox}</>}>{chips}</GridToolbar>}
                       footer={<GridSheetFooter count={`${plural(rows.length, 'row')} · they add up to ${euros(total[0]?.sales ?? 0)}`} hints={HINTS} />}>
-                      {nothing ?? <NexusGrid<TableRow> key={shownBy} rows={shownBy === 'product' || shownBy === 'size' ? 'media-line' : 'text'} {...(rows.length > MOST_TALL ? { height: 1_200 } : { domLayout: 'autoHeight' as const })} getRowHeight={shownBy === 'product' || shownBy === 'size' ? HEIGHT : undefined} rowData={rows} columnDefs={columns} getRowId={ROW_ID} pinnedBottomRowData={total} defaultColDef={PLAIN} />}
+                      {nothing ?? <NexusGrid<TableRow> key={shownBy} rows={photo ? 'media-line' : 'text'} {...tableHeight(rows.length, photo)} getRowHeight={photo ? HEIGHT : undefined} rowData={rows} columnDefs={columns} getRowId={ROW_ID} pinnedBottomRowData={total} defaultColDef={PLAIN} />}
                     </GridCard>
                   )}
               </div>
@@ -151,5 +151,10 @@ export function SalesClient() {
       }}
     </InsightsPage>
   )
+}
+/** Few rows stand close to their sum (a table that grows with its rows keeps room for five); very many scroll inside. */
+function tableHeight(rows: number, photo: boolean) {
+  if (rows > MOST_TALL) return { height: 1_200 }
+  return rows <= 4 ? { height: 32 + rows * (photo ? 34 : 28) + 28 + 4 } : { domLayout: 'autoHeight' as const }
 }
 const ROW_ID = (p: { data: TableRow }) => p.data.key

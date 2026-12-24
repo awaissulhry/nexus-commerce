@@ -5,6 +5,7 @@
  * compare, channel, market), the lists for it, the live stream of orders, and the small messages ("Note added. Undo").
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { ToastProvider, useNarrow, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -57,6 +58,26 @@ function Provider({ children }: { children?: ReactNode }) {
   const [tick, setTick] = useState(0)
   const [live, setLive] = useState(false)
   const [timeZone, setTimeZone] = useState('Europe/Rome')
+
+  // Another tab of the page: a link that names a choice brings it ("Open" on a line of Overview); a plain link keeps the choice
+  // of now; Back and forward show the page as it was, also when it had none. Read while rendering: the address of the page
+  // that opens must be read before that page writes its own.
+  const pathname = usePathname()
+  const search = useSearchParams()
+  const [seen, setSeen] = useState(pathname)
+  /** A link was pressed since the last page. Back and forward press none, and the router hears them before we could. */
+  const linked = useRef(false)
+  useEffect(() => {
+    const press = (e: MouseEvent) => { if ((e.target as Element | null)?.closest?.('a[href]')) linked.current = true }
+    document.addEventListener('click', press, true)
+    return () => document.removeEventListener('click', press, true)
+  }, [])
+  useEffect(() => { linked.current = false }, [pathname])
+  if (ready && pathname !== seen) {
+    const named = readChoice(search)
+    setSeen(pathname)
+    if (!linked.current || Object.keys(named).length) setChoice({ ...START, ...named })
+  }
 
   useEffect(() => {
     let had: Partial<Choice> = {}
@@ -121,7 +142,7 @@ export function InsightsShell({ children }: { children?: ReactNode }) {
   return (
     <ToastProvider>
       <GridDensityProvider value="compact">
-        <Provider><AreaShell area={INSIGHTS_AREA}>{children}</AreaShell></Provider>
+        <Provider><AreaShell area={INSIGHTS_AREA}><div data-insights-area="" style={{ display: 'contents' }}>{children}</div></AreaShell></Provider>
       </GridDensityProvider>
     </ToastProvider>
   )

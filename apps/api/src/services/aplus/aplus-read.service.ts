@@ -4,6 +4,7 @@
  * read costs a call per 20 documents. A refused document is also given to Amazon's own check: the list has no reason, the check
  * says it with its place. A read that fails keeps what was known and says so. Nothing is ever written at Amazon here.
  */
+import { listActiveConnections } from '../connection-resolver.service.js'
 import prisma from '../../db.js'
 import { captureWorkspace, workspaceContext } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
@@ -38,7 +39,7 @@ export async function aplusMarkets(): Promise<AplusMarketView[]> {
       state: reading ? 'READING' : bad ? 'FAILED' : read ? 'OK' : 'NEVER', error: bad ? bad.error ?? 'The read stopped before it was done.' : null }
   })
 }
-const accounts = async () => (await prisma.channelConnection.findMany({ where: { channelType: 'AMAZON', isActive: true }, select: { id: true }, orderBy: { createdAt: 'asc' } })).map(c => c.id)
+const accounts = async () => (await listActiveConnections('AMAZON')).map(c => c.id)
 
 /** Amazon's words on a document it refused: its list says only REJECTED, its check says what and where. */
 async function refusalWords(market: AplusMarket, key: string, asins: string[]): Promise<AplusPlacedMessage[]> {

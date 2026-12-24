@@ -1,6 +1,6 @@
 /** Insights — the sums and places that the pages work out themselves, as pure functions. The numbers come from the API; nothing here makes a second truth. */
 import type { DayNote, DayPoint, LookLine, ProfitNumbers } from './answers'
-import type { Choice } from './choice'
+import { writeChoice, type Choice } from './choice'
 import { dayWords, weekday } from './words'
 
 // ── the chart ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -13,7 +13,9 @@ export const PHONE_BARS = 14
 const monday = (day: string) => new Date(Date.parse(`${day}T00:00:00Z`) - weekday(day) * 86_400_000).toISOString().slice(0, 10)
 
 export function chartPoints(days: readonly DayPoint[], options: { phone?: boolean; withYear?: boolean } = {}): { by: 'DAY' | 'WEEK'; points: ChartPoint[]; first: string; last: string } {
-  const wanted = options.phone && days.length <= MOST_BARS ? days.slice(-PHONE_BARS) : days
+  // Nothing before: half a chart of nothing would only push the days together.
+  const own = days.some((d) => d.part !== 'NOW' && (d.sales || d.orders || d.refunds)) ? days : days.filter((d) => d.part === 'NOW')
+  const wanted = options.phone && own.length <= MOST_BARS ? own.slice(-PHONE_BARS) : own
   const byWeek = wanted.length > MOST_BARS
   const label = (day: string, part: DayPoint['part']) => (options.withYear && part === 'BEFORE' ? `${dayWords(day)} ${day.slice(2, 4)}` : dayWords(day))
   const points = new Map<string, ChartPoint>()
@@ -63,14 +65,14 @@ export function placeNotes(notes: readonly DayNote[], points: readonly ChartPoin
 
 // ── "What to look at" ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Where the button of a line goes, and what it picks on top. */
-export function lookTarget(to: LookLine['to']): { href: string; choice?: Partial<Choice> } {
+/** Where the button of a line goes. Sales takes the channel and market of the line, and the days that are on the screen now. */
+export function lookTarget(to: LookLine['to'], now: Choice): string {
   switch (to.place) {
-    case 'SALES': return { href: '/insights/sales', choice: { channel: to.channel ?? '', market: to.market ?? '' } }
-    case 'PROFIT': return { href: `/insights/profit?show=${to.show === 'NO_COST' ? 'nocost' : 'loss'}` }
-    case 'SIZES': return { href: `/insights/sales?show=back&size=${encodeURIComponent(to.productId ?? '')}#sizes` }
-    case 'PURCHASE_ORDER': return { href: `/fulfillment/purchase-orders/${encodeURIComponent(to.id ?? '')}` }
-    case 'REPLENISHMENT': return { href: to.sku ? `/fulfillment/replenishment?sku=${encodeURIComponent(to.sku)}` : '/fulfillment/replenishment' }
+    case 'SALES': { const query = new URLSearchParams(writeChoice({ ...now, channel: to.channel ?? '', market: to.market ?? '' })).toString(); return `/insights/sales${query ? `?${query}` : ''}` }
+    case 'PROFIT': return `/insights/profit?show=${to.show === 'NO_COST' ? 'nocost' : 'loss'}`
+    case 'SIZES': return `/insights/sales?show=back&size=${encodeURIComponent(to.productId ?? '')}#sizes`
+    case 'PURCHASE_ORDER': return `/fulfillment/purchase-orders/${encodeURIComponent(to.id ?? '')}`
+    case 'REPLENISHMENT': return to.sku ? `/fulfillment/replenishment?sku=${encodeURIComponent(to.sku)}` : '/fulfillment/replenishment'
   }
 }
 

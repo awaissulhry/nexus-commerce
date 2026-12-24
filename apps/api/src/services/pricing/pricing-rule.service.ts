@@ -1,37 +1,55 @@
 /**
- * MCP full control 08 S5 — the pricing rule and repricer status reads, out of the routes, so the pricing pages and Claude's pricing tools read the same
- * thing. Each function is the body of its route, moved as it was (pricing-read.vitest.test.ts holds the routes'
- * answers): the route keeps its error handling and returns what the function returns.
+ * The rules of before ("pricing rules": match low, a percent below, cost plus …) in their old words, for the old routes and
+ * for Claude's `set-pricing-rule` / `pricing-rules`. They live in the ONE table of rules, `RepricingRule`, beside the rules
+ * of Pricing › Auto-pricing (`auto/`); `auto/old-rules.ts` copied them. A rule only suggests a price.
  *
- *   listActivePricingRules        GET /api/pricing-rules
+ *   listPricingRules              GET /api/pricing-rules
  *   listPricingRulesForVariation  GET /api/pricing-rules/variation/:variationId
- *   readRepricerStatus            GET /api/pricing/repricer-status
- *   createPricingRule             POST /api/pricing-rules                (08 S12)
+ *   createPricingRule             POST /api/pricing-rules
  *   updatePricingRule             PUT /api/pricing-rules/:id
- *   deactivatePricingRule         DELETE /api/pricing-rules/:id           (soft: isActive = false)
- * A refusal is a PricingRuleError carrying the status and the sentence the route answers with.
+ *   deactivatePricingRule         DELETE /api/pricing-rules/:id
+ *   readRepricerStatus            GET /api/pricing/repricer-status
+ * A refusal is a PricingRuleError with the status and the sentence the route answers with.
  */
-import { Prisma } from '@prisma/client'
+import type { Prisma, RepricingRule } from '@prisma/client'
 import prisma from '../../db.js'
+import { copyOldRules, fromOld, OLD_TYPES, toOld, type OldSettings } from './auto/old-rules.js'
+import { KINDS, type RuleKind } from './auto/rules.js'
 
-/** GET /api/pricing-rules — the active pricing rules, by priority. */
-export async function listActivePricingRules() {
-  const rules = await prisma.pricingRule.findMany({
-    where: { isActive: true },
-    orderBy: { priority: 'asc' },
-  })
-  return rules
+/** A rule in the words of before: what the old routes and Claude's tools speak. */
+export interface PricingRuleView {
+  id: string; name: string; type: string; description: string | null; priority: number
+  minMarginPercent: string | null; maxMarginPercent: string | null; parameters: Record<string, unknown>
+  isActive: boolean; productIds: string[]; createdAt: Date; updatedAt: Date
+}
+const text = (value: number | null) => (value === null ? null : String(value))
+function view(r: RepricingRule): PricingRuleView {
+  const old = toOld(r)
+  return {
+    id: r.id, name: r.name ?? KINDS[r.strategy as RuleKind]?.name ?? r.strategy, type: old.type, description: r.notes, priority: r.place, minMarginPercent: text(old.minMarginPercent), maxMarginPercent: text(old.maxMarginPercent),
+    parameters: old.parameters, isActive: r.enabled, productIds: r.productIds, createdAt: r.createdAt, updatedAt: r.updatedAt,
+  }
 }
 
-/** GET /api/pricing-rules/variation/:variationId — the active rules linked to one variation. */
+/** GET /api/pricing-rules — the rules of Pricing › Auto-pricing that are for many products, the first one first. */
+export async function listPricingRules(): Promise<PricingRuleView[]> {
+  await copyOldRules()
+  const rules = await prisma.repricingRule.findMany({ where: { productId: null, removedAt: null }, orderBy: [{ place: 'asc' }, { createdAt: 'asc' }] })
+  return rules.map(view)
+}
+
+/** One rule, also one that was taken away. */
+export async function pricingRule(id: string): Promise<PricingRuleView | null> {
+  await copyOldRules()
+  const rule = await prisma.repricingRule.findFirst({ where: { id, productId: null } })
+  return rule && view(rule)
+}
+
+/** GET /api/pricing-rules/variation/:variationId — the rules that are on and name the product of one old variation. */
 export async function listPricingRulesForVariation(variationId: string) {
-  const links = await prisma.pricingRuleVariation.findMany({
-    where: { variationId },
-    include: { rule: true },
-    orderBy: { rule: { priority: 'asc' } },
-  })
-  // Filter out inactive rules (link can outlive deactivation).
-  return links.map((l) => l.rule).filter((r) => r.isActive)
+  const variation = await prisma.productVariation.findUnique({ where: { id: variationId }, select: { productId: true } })
+  if (!variation) return []
+  return (await listPricingRules()).filter((r) => r.isActive && r.productIds.includes(variation.productId))
 }
 
 /** GET /api/pricing/repricer-status — the repricer switches this process sees, and its latest five ticks. */
@@ -78,7 +96,7 @@ export async function readRepricerStatus() {
 
 // ── 08 S12 — the writes ─────────────────────────────────────────────────────────────────────────────────
 
-export const PRICING_RULE_TYPES = ['MATCH_LOW', 'PERCENTAGE_BELOW', 'COST_PLUS_MARGIN', 'FIXED_PRICE', 'DYNAMIC_MARGIN'] as const
+export const PRICING_RULE_TYPES = OLD_TYPES
 const VALID_TYPES = new Set<string>(PRICING_RULE_TYPES)
 
 export class PricingRuleError extends Error {
@@ -101,160 +119,56 @@ export interface PricingRuleInput {
   isActive?: boolean
 }
 
-/** Create a rule (and its product / variation links) with its audit row, in one transaction. */
-export async function createPricingRule(body: PricingRuleInput) {
+const settingsOf = (r: PricingRuleView): OldSettings => ({ type: r.type, parameters: r.parameters, minMarginPercent: r.minMarginPercent === null ? null : Number(r.minMarginPercent), maxMarginPercent: r.maxMarginPercent === null ? null : Number(r.maxMarginPercent) })
+const record = (r: PricingRuleView) => ({ name: r.name, type: r.type, priority: r.priority, minMarginPercent: r.minMarginPercent, maxMarginPercent: r.maxMarginPercent, parameters: r.parameters, isActive: r.isActive, productIds: r.productIds })
+const audit = (tx: Prisma.TransactionClient, action: string, id: string, before: object | null, after: object, metadata?: object) =>
+  tx.auditLog.create({ data: { entityType: 'RepricingRule', entityId: id, action, before: before as never, after: after as Prisma.InputJsonValue, ...(metadata ? { metadata: metadata as Prisma.InputJsonValue } : {}) } })
+
+/** Create a rule with its audit row, in one transaction. It is on: it suggests prices from the next look, never changes one. */
+export async function createPricingRule(body: PricingRuleInput): Promise<PricingRuleView> {
   if (!body.name || typeof body.name !== 'string') throw new PricingRuleError(400, 'name is required')
   if (!body.type || !VALID_TYPES.has(body.type)) {
     throw new PricingRuleError(400, `type must be one of ${[...VALID_TYPES].join(', ')}`)
   }
-  const priority = Number.isFinite(body.priority) ? Number(body.priority) : 100
-  // D.3 — Wrap rule create + AuditLog write in one transaction so the
-  // audit row never desyncs from the catalog state. Same pattern
-  // MasterPriceService uses for basePrice mutations.
+  const variations = body.variationIds?.length ? await prisma.productVariation.findMany({ where: { id: { in: body.variationIds } }, select: { productId: true } }) : []
+  const { strategy, params } = fromOld({ type: body.type, parameters: body.parameters ?? {}, minMarginPercent: body.minMarginPercent ?? null, maxMarginPercent: body.maxMarginPercent ?? null })
   return prisma.$transaction(async (tx) => {
-    const created = await tx.pricingRule.create({
-      data: {
-        name: body.name!,
-        type: body.type!,
-        description: body.description ?? null,
-        priority,
-        minMarginPercent:
-          body.minMarginPercent != null
-            ? new Prisma.Decimal(body.minMarginPercent)
-            : null,
-        maxMarginPercent:
-          body.maxMarginPercent != null
-            ? new Prisma.Decimal(body.maxMarginPercent)
-            : null,
-        parameters: (body.parameters ?? {}) as Prisma.InputJsonValue,
-        isActive: true,
-        products:
-          body.productIds && body.productIds.length > 0
-            ? {
-                create: body.productIds.map((productId) => ({ productId })),
-              }
-            : undefined,
-        variations:
-          body.variationIds && body.variationIds.length > 0
-            ? {
-                create: body.variationIds.map((variationId) => ({
-                  variationId,
-                })),
-              }
-            : undefined,
-      },
-    })
-    await tx.auditLog.create({
-      data: {
-        entityType: 'PricingRule',
-        entityId: created.id,
-        action: 'create',
-        before: null as never,
-        // Slim after — only the operator-meaningful fields, not full
-        // join-row dumps. Schema notes the table balloons otherwise.
-        after: {
-          name: created.name,
-          type: created.type,
-          priority: created.priority,
-          minMarginPercent: created.minMarginPercent?.toString() ?? null,
-          maxMarginPercent: created.maxMarginPercent?.toString() ?? null,
-          parameters: created.parameters,
-        },
-        metadata: {
-          productCount: body.productIds?.length ?? 0,
-          variationCount: body.variationIds?.length ?? 0,
-        },
-      },
-    })
+    const created = view(await tx.repricingRule.create({ data: {
+      channel: 'MANY', strategy, params: params as Prisma.InputJsonValue, name: body.name, notes: body.description ?? null, place: Number.isFinite(body.priority) ? Number(body.priority) : 100, enabled: true,
+      productIds: [...new Set([...(body.productIds ?? []), ...variations.map((v) => v.productId)])],
+    } }))
+    await audit(tx, 'create_rule', created.id, null, record(created))
     return created
   })
 }
 
 /** Update a rule's fields (partial), with before and after on its audit row, in one transaction. */
-export async function updatePricingRule(id: string, body: PricingRuleInput) {
-  const data: Prisma.PricingRuleUpdateInput = {}
-  if (body.name !== undefined) data.name = body.name
-  if (body.type !== undefined) {
-    if (!VALID_TYPES.has(body.type)) {
-      throw new PricingRuleError(400, `type must be one of ${[...VALID_TYPES].join(', ')}`)
-    }
-    data.type = body.type
-  }
-  if (body.description !== undefined) data.description = body.description
-  if (body.priority !== undefined && Number.isFinite(body.priority)) {
-    data.priority = Number(body.priority)
-  }
-  if (body.minMarginPercent !== undefined) {
-    data.minMarginPercent =
-      body.minMarginPercent == null
-        ? null
-        : new Prisma.Decimal(body.minMarginPercent)
-  }
-  if (body.maxMarginPercent !== undefined) {
-    data.maxMarginPercent =
-      body.maxMarginPercent == null
-        ? null
-        : new Prisma.Decimal(body.maxMarginPercent)
-  }
-  if (body.parameters !== undefined) {
-    data.parameters = body.parameters as Prisma.InputJsonValue
-  }
-  if (body.isActive !== undefined) data.isActive = body.isActive
-
-  // D.3 — capture before snapshot + write audit row in same tx.
+export async function updatePricingRule(id: string, body: PricingRuleInput): Promise<PricingRuleView> {
+  if (body.type !== undefined && !VALID_TYPES.has(body.type)) throw new PricingRuleError(400, `type must be one of ${[...VALID_TYPES].join(', ')}`)
+  const before = await pricingRule(id)
+  if (!before) throw new PricingRuleError(404, 'rule not found')
+  const old = settingsOf(before)
+  const changed = body.type !== undefined || body.parameters !== undefined || body.minMarginPercent !== undefined || body.maxMarginPercent !== undefined
+  const next = changed ? fromOld({ type: body.type ?? old.type, parameters: body.parameters ?? old.parameters, minMarginPercent: body.minMarginPercent === undefined ? old.minMarginPercent : body.minMarginPercent, maxMarginPercent: body.maxMarginPercent === undefined ? old.maxMarginPercent : body.maxMarginPercent }) : null
+  // A rule made on the new page (win the Buy Box …) has no old type: its settings are changed there.
+  if (next && !VALID_TYPES.has(body.type ?? old.type)) throw new PricingRuleError(400, 'This rule is of a kind that is changed in Pricing, Auto-pricing.')
   return prisma.$transaction(async (tx) => {
-    const before = await tx.pricingRule.findUnique({ where: { id } })
-    if (!before) throw new PricingRuleError(404, 'rule not found')
-    const updated = await tx.pricingRule.update({ where: { id }, data })
-    await tx.auditLog.create({
-      data: {
-        entityType: 'PricingRule',
-        entityId: updated.id,
-        action: 'update',
-        before: {
-          name: before.name,
-          type: before.type,
-          priority: before.priority,
-          minMarginPercent: before.minMarginPercent?.toString() ?? null,
-          maxMarginPercent: before.maxMarginPercent?.toString() ?? null,
-          parameters: before.parameters,
-          isActive: before.isActive,
-        } as Prisma.InputJsonValue,
-        after: {
-          name: updated.name,
-          type: updated.type,
-          priority: updated.priority,
-          minMarginPercent: updated.minMarginPercent?.toString() ?? null,
-          maxMarginPercent: updated.maxMarginPercent?.toString() ?? null,
-          parameters: updated.parameters,
-          isActive: updated.isActive,
-        } as Prisma.InputJsonValue,
-      },
-    })
+    const updated = view(await tx.repricingRule.update({ where: { id }, data: {
+      ...(body.name !== undefined ? { name: body.name } : {}), ...(body.description !== undefined ? { notes: body.description } : {}), ...(body.priority !== undefined && Number.isFinite(body.priority) ? { place: Number(body.priority) } : {}),
+      ...(next ? { strategy: next.strategy, params: next.params as Prisma.InputJsonValue } : {}), ...(body.isActive !== undefined ? { enabled: body.isActive, ...(body.isActive ? { removedAt: null } : {}) } : {}), ...(body.productIds !== undefined ? { productIds: [...new Set(body.productIds)] } : {}),
+    } }))
+    await audit(tx, 'update_rule', id, record(before), record(updated))
     return updated
   })
 }
 
-/**
- * Soft delete: flip isActive=false. Preserves the audit trail (the engine's PRICING_RULE source path filters by
- * isActive=true so a deactivated rule has no functional effect, just an archive entry).
- */
-export async function deactivatePricingRule(id: string) {
+/** DELETE of the old route: the rule is switched off and stays in the list. */
+export async function deactivatePricingRule(id: string): Promise<PricingRuleView> {
+  const before = await pricingRule(id)
+  if (!before) throw new PricingRuleError(404, 'rule not found')
   return prisma.$transaction(async (tx) => {
-    const before = await tx.pricingRule.findUnique({ where: { id } })
-    if (!before) throw new PricingRuleError(404, 'rule not found')
-    const updated = await tx.pricingRule.update({ where: { id }, data: { isActive: false } })
-    await tx.auditLog.create({
-      data: {
-        entityType: 'PricingRule',
-        entityId: updated.id,
-        action: 'delete',
-        before: { isActive: before.isActive },
-        after: { isActive: false },
-        metadata: { soft: true, ruleName: before.name },
-      },
-    })
+    const updated = view(await tx.repricingRule.update({ where: { id }, data: { enabled: false } }))
+    await audit(tx, 'update_rule', id, { isActive: before.isActive }, { isActive: false }, { ruleName: before.name })
     return updated
   })
 }
-

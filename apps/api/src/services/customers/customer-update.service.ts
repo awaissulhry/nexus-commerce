@@ -6,7 +6,7 @@
  */
 
 import prisma from '../../db.js'
-import { applyBuyerDecision, rootBuyerId } from './buyer-decision.js'
+import { applyBuyerDecision, blockedBy, rootBuyerId } from './buyer-decision.js'
 
 export const MANUAL_REVIEW_STATES = ['PENDING', 'APPROVED', 'REJECTED'] as const
 
@@ -61,6 +61,9 @@ export async function setCustomerTags(customerId: string, tags: string[]) {
 export async function setManualReviewState(customerId: string, state: string | null, actor: string | null = null) {
   const id = await rootBuyerId(customerId)
   const before = await prisma.customer.findUnique({ where: { id }, select: { manualReviewState: true } })
+  // The same answer twice changes nothing: an order somebody let go with "Ship anyway" is not stopped again. But an old mark
+  // without a name becomes a real block when a person says "Block this buyer".
+  if (before && before.manualReviewState === state && (state !== 'REJECTED' || (await blockedBy([id])).has(id))) return { id, manualReviewState: state }
   const updated = await prisma.customer.update({ where: { id }, data: { manualReviewState: state }, select: { id: true, manualReviewState: true } })
   await prisma.auditLog.create({ data: { userId: actor, entityType: 'Customer', entityId: id, action: 'buyer.decision', before: { state: before?.manualReviewState ?? null }, after: { state } } })
   await applyBuyerDecision(id, state, actor ?? 'system')

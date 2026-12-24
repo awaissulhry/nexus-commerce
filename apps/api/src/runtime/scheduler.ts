@@ -129,6 +129,7 @@ import { startScheduledPoCron } from "../jobs/scheduled-po.job.js";
 import { startObservabilityRetentionCron } from "../jobs/observability-retention.job.js";
 import { startAlertEvaluatorCron } from "../jobs/alert-evaluator.job.js";
 import { startRepricingEvaluatorCron } from "../jobs/repricing-evaluator.job.js";
+import { startPriceSalesCron } from '../jobs/price-sales.job.js';
 import { startChannelCancelLookCron } from "../jobs/channel-cancel-look.job.js";
 import { startMessagesTickCron } from "../jobs/messages-tick.job.js";
 import { startMessagesRetentionCron } from "../jobs/messages-retention.job.js";
@@ -251,12 +252,11 @@ export async function startScheduler(): Promise<void> {
     .then(({ seedDefaultAlertRules }) => visitActiveWorkspaces(async () => { await seedDefaultAlertRules() }))
     .catch((e) => logger.warn('[startup] seedDefaultAlertRules failed (non-fatal)', { error: e instanceof Error ? e.message : String(e) }));
 
-  // W4.10 — Repricing evaluator cron (every 5 min). Walks every
-  // enabled RepricingRule, builds market context from the latest
-  // BuyBoxHistory + matching ChannelListing, calls
-  // repricingEngineService.evaluate. It applies (applyToProduct) only
-  // with NEXUS_REPRICER_LIVE=1, and then through the channel price door.
+  // Auto-pricing (every 5 min): the price rules look and write suggestions. It never writes a price.
   startRepricingEvaluatorCron();
+
+  // Sales and offers (every 5 min): a sale starts and ends on its days where the channel does not do it itself.
+  startPriceSalesCron();
 
   // F.3 — Nightly Amazon Sales & Traffic ingest. Gated behind an env
   // flag so dev/test environments without SP-API credentials don't

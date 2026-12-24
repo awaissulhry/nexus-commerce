@@ -70,7 +70,7 @@ export function salesColumns(by: SalesGroup, versus: string): ColDef<TableRow>[]
         colId: 'days', headerName: 'Stock for', headerTooltip: 'How long the stock lasts at the pace of the last 30 days', width: 100, valueGetter: (p: { data?: TableRow }) => p.data?.stockDays, ...right,
         cellRenderer: (p: P) => { const r = p.data!; return r.total ? '' : <span className={s.stock}>{r.soonGone.length > 0 && <span className={s.short} title={`Gone in 7 days: ${r.soonGone.join(', ')}`}>{by === 'size' ? '' : `${r.soonGone.slice(0, 2).join(', ')}${r.soonGone.length > 2 ? ` +${r.soonGone.length - 2}` : ''} `}soon gone</span>}<span title={r.stock === null ? undefined : `${plural(r.stock, 'piece')} in stock`}>{r.stockDays === null ? (r.stock === null ? '—' : `${count(r.stock)} in stock`) : `${r.stockDays > 365 ? '365+' : r.stockDays} days`}</span></span> },
       },
-    ] : [{ colId: 'share', headerName: 'Share', width: 72, valueGetter: (p: { data?: TableRow }) => p.data?.share, valueFormatter: (p: { value?: unknown }) => pct(Number(p.value ?? 0)), ...right }]),
+    ] : [{ colId: 'share', headerName: 'Share', width: 80, valueGetter: (p: { data?: TableRow }) => p.data?.share, valueFormatter: (p: { value?: unknown }) => pct(Number(p.value ?? 0)), ...right }]),
     ...(inTime ? [] : [{ colId: 'line', headerName: 'Per day', width: 90, sortable: false, cellRenderer: (p: P) => (p.data!.line.length > 1 ? <Sparkline values={p.data!.line} label={`${rowName(p.data!, by)}, sales`} shape="line" width={72} height={22} domain={[0, null]} format={euros0} /> : null) }]),
   ]
 }

@@ -22,7 +22,7 @@
 
 .main { min-width: 0; min-height: 0; padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24); overflow-y: auto; overscroll-behavior: contain; }
 .find, .chips, .bulk, .moreFilters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
-.search { flex: 0 1 260px; min-width: 150px; }
+.search { flex: 1 1 260px; min-width: 110px; max-width: 260px; }
 .product { max-width: 200px; }
 .chips { margin: var(--nds-space-10) 0; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm); color: var(--nds-text-3); }
 .moreFilters { margin-top: var(--nds-space-8); }
@@ -76,7 +76,7 @@
 .facts { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--nds-space-6) var(--nds-space-8); align-items: center; margin: var(--nds-space-12) 0 0; font-size: var(--nds-font-size-sm); }
 .facts dt { color: var(--nds-text-3); }
 .facts dd { margin: 0; min-width: 0; }
-.panel .facts dd > *, .panelPhone .facts dd > *, .altLine > :last-child { width: 100%; }
+.facts dd[data-wide] > *, .altLine > :last-child { width: 100%; }
 .pair { display: contents; }
 .alts { display: grid; gap: var(--nds-space-4); }
 .altLine { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: var(--nds-space-8); align-items: center; }
@@ -135,12 +135,13 @@
 .versionShown img { max-width: 100%; max-height: 58vh; }
 .versionShown[aria-busy] img { opacity: .55; }
 
+@media (min-width: 761px) { .main > .find { flex-wrap: nowrap; } .find > * { flex-shrink: 0; } .find > .search { flex-shrink: 1; } }
 @media (max-width: 760px) {
   .lib, .lib[data-panel] { display: block; height: auto; }
   .phoneTop { display: grid; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12) 0; }
   .phoneButtons { display: grid; grid-template-columns: 1fr 1fr; gap: var(--nds-space-8); }
   .main { padding: var(--nds-space-10) var(--nds-space-12) 96px; overflow: visible; }
-  .search { flex: 1 1 100%; }
+  .search { flex: 1 1 100%; max-width: none; }
   .product { max-width: 100%; }
   /* One line each, that slides under the finger: the photos start higher. */
   .chips, .bulk { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

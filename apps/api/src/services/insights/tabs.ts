@@ -10,6 +10,7 @@ import { marketOf } from '../numbers/definition.js'
 import { channelName, lookAt, shortName } from '../numbers/look-at.js'
 import { change, EMPTY_TOTALS, NO_ROW, readBook, readPair, skuKey, tally, total, withoutCost, type Book, type Fact, type NumbersFilter, type Part, type Totals } from '../numbers/numbers.js'
 import { addDays, businessPlace, COMPARES, daysBetween, daysOf, periodOf, PeriodError, PERIODS, rangeOfDays, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
+import { compareSizes } from '../reviews/review-fit.js'
 import { sharedSku, type ProductInfo } from '../numbers/products.js'
 import { COUNTS, orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
 import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
@@ -333,7 +334,6 @@ export async function profitTab(ask: Asked) {
   const channels = tally(current, (f) => f.channel ?? NO_ROW)
   const groups = tally(current, (f) => groupOf(current, f) ?? (f.kind === 'AD' ? NO_ROW : null))
   const bySize = new Map(sizes.rows.map((r) => [r.groupId, r]))
-  const sizeOrder = new Map(sizes.scales.flatMap((s) => s.sizes).map((size, i) => [size, i]))
   const channelRow = (key: string) => ({ channel: key === NO_ROW ? null : key, name: key === NO_ROW ? NO_CHANNEL : channelName(key) })
   const byChannel = (of: (x: Totals) => number | Part) => [...channels].map(([key, x]) => { const v = of(x); return { ...channelRow(key), eur: typeof v === 'number' ? v : v.eur, how: typeof v === 'number' ? 'REAL' : howOf(v) } }).filter((x) => x.eur).sort((a, b) => b.eur - a.eur)
 
@@ -347,7 +347,7 @@ export async function profitTab(ask: Asked) {
     const without = own.filter((s) => noCost.has(s.key)).length
     return { key, ...faceOf('product', key, pair, bySize), ...profitRow(x, without === 0 || x.profit !== null), sizesWithoutCost: without, notCounted: x.notCounted,
       /** Every size of the product that has no cost, sold or not: "Add cost" sets them all. */
-      withoutCostIds: [...new Set([...own.filter((s) => noCost.has(s.key)).map((s) => s.productId), ...(bySize.get(key)?.cells ?? []).filter((c) => !c.costKnown).map((c) => c.productId)])].filter((id): id is string => !!id), sizes: own.sort((a, b) => (sizeOrder.get(a.size ?? '') ?? 999) - (sizeOrder.get(b.size ?? '') ?? 999)) }
+      withoutCostIds: [...new Set([...own.filter((s) => noCost.has(s.key)).map((s) => s.productId), ...(bySize.get(key)?.cells ?? []).filter((c) => !c.costKnown).map((c) => c.productId)])].filter((id): id is string => !!id), sizes: own.sort((a, b) => (a.size && b.size ? compareSizes(a.size, b.size) : a.sku.localeCompare(b.sku))) }
   })
   // The ones that need a person are on top: a loss, then no cost, then by sales.
   const rank = (p: (typeof products)[number]) => (p.profit !== null && p.profit < 0 ? 0 : p.sizesWithoutCost ? 1 : 2)

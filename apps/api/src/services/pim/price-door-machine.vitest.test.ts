@@ -174,8 +174,8 @@ describe('🔴 machine mode: a Match Amazon price set through the door, with the
   }))
 })
 
-describe('🔴 the snapshot repricer sets Match Amazon through the door\'s machine mode', () => {
-  it('dry-run writes nothing; live: the Match Amazon suggestion is set on the following Match Amazon listing, and a FIXED follower gets its rule price, never the suggestion', () => scoped(async () => {
+describe('🔴 the snapshot repricer leaves Match Amazon to a person (Auto-pricing only suggests)', () => {
+  it('dry-run writes nothing; live: a FIXED follower gets its rule price back; a Match Amazon listing and a pin are not touched', () => scoped(async () => {
     const suggestion = (price: number) => ({ suggestion: { kind: 'MATCH_AMAZON', price, reason: `Match Amazon suggestion: ${price}` } })
     // A following Match Amazon listing at 20; the engine shows its price (20) and suggests the competitor undercut 18.49.
     const ma = await seed('TEST-RP-MATCH')
@@ -192,23 +192,18 @@ describe('🔴 the snapshot repricer sets Match Amazon through the door\'s machi
     // Dry run (the switch unset, as in production today): nothing is written or queued.
     const dry = await runRepricerTick(prisma as never)
     expect(dry).toMatchObject({ liveMode: false, enqueued: 0 })
-    expect(dry.dryRunWouldEnqueue).toBeGreaterThanOrEqual(2)
+    expect(dry.dryRunWouldEnqueue).toBeGreaterThanOrEqual(1)
     expect(await prisma.outboundSyncQueue.count({ where: { channelListingId: { in: ids } } })).toBe(0)
     expect(Number((await listing(ma.id)).price)).toBe(20)
 
     vi.stubEnv('NEXUS_REPRICER_LIVE', '1')
     const live = await runRepricerTick(prisma as never)
     expect(live.liveMode).toBe(true)
-    expect(live.enqueued).toBeGreaterThanOrEqual(2)
+    expect(live.enqueued).toBeGreaterThanOrEqual(1)
 
-    // Match Amazon: the suggestion, stored and queued through the machine mode; still following.
-    const maAfter = await listing(ma.id)
-    expect(Number(maAfter.price)).toBe(18.49)
-    expect(maAfter).toMatchObject({ followMasterPrice: true, priceOverride: null, pricingRule: 'MATCH_AMAZON' })
-    const maRows = await pending(ma.id)
-    expect(maRows).toHaveLength(1)
-    expect(maRows[0].payload).toMatchObject({ source: 'CHANNEL_PRICE_WRITE', price: 18.49, machinePrice: true, pricingRule: 'MATCH_AMAZON' })
-    expect(inThirtySeconds(maRows[0].holdUntil)).toBe(true)
+    // Match Amazon: its price stays as it is until a person uses the suggestion in Auto-pricing.
+    expect(Number((await listing(ma.id)).price)).toBe(20)
+    expect(await pending(ma.id)).toHaveLength(0)
 
     // FIXED: its rule price from the master (20), through the follower mode — not the 15 in its breakdown.
     const fixedAfter = await listing(fixed.id)
@@ -225,8 +220,7 @@ describe('🔴 the snapshot repricer sets Match Amazon through the door\'s machi
 
     // A second live run: everything is at its price, nothing more is queued.
     await runRepricerTick(prisma as never)
-    expect(await pending(ma.id)).toHaveLength(1)
     expect(await pending(fixed.id)).toHaveLength(1)
-    expect(await prisma.outboundSyncQueue.count({ where: { channelListingId: { in: ids } } })).toBe(2)
+    expect(await prisma.outboundSyncQueue.count({ where: { channelListingId: { in: ids } } })).toBe(1)
   }))
 })

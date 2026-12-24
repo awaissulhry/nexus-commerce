@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import Fastify from 'fastify'
 import sharp from 'sharp'
 
 /** Content › Library and Brand kit on the real schema. The photo store is a stand-in; no request leaves this machine. */
@@ -34,7 +35,7 @@ beforeAll(async () => {
     const family = await makeMediaFamily(prisma); ids = family.ids
     a = await family.photo('front'); b = await family.photo('back'); lonely = await family.photo('unused')
     // The same picture on a size: one card.
-    await prisma.productImage.create({ data: { productId: ids.variants?.[0] ?? (await prisma.product.findFirst({ where: { parentId: ids.root } }))!.id, url: (await prisma.productImage.findFirst({ where: { id: a } }))!.url, type: 'ALT' } })
+    await prisma.productImage.create({ data: { productId: (await prisma.product.findFirst({ where: { parentId: ids.root } }))!.id, url: (await prisma.productImage.findFirst({ where: { id: a } }))!.url, type: 'ALT' } })
     await prisma.productImage.updateMany({ where: { id: { in: [a, b] } }, data: { width: 1600, height: 1600, alt: null } }); await prisma.productImage.updateMany({ where: { id: lonely }, data: { width: 480, height: 480 } })
     await applyMediaPlanOps(ids.root, { address: { layer: 'SHARED' }, ops: [{ op: 'insert', set: 'common', assetIds: [a, b] }] }, null)
   })
@@ -138,4 +139,11 @@ describe('brand kit', () => {
     const { undo } = await scoped(() => deleteWord(word.id)); expect((await scoped(() => followsKit(brand))).find(l => l.id === 'products')).toBeUndefined(); await scoped(() => restoreWord(undo)); expect((await scoped(() => brandKit(brand))).words).toHaveLength(1)
     await expect(scoped(() => saveKit(brand, { colours: [{ name: 'x', hex: 'red' }] }, null))).rejects.toThrow('is not a colour'); expect((await scoped(() => brands()))[0]).toMatchObject({ brand, hasKit: true })
   })
+})
+
+it('each change leaves one line in the audit log: who, what, which files; a look leaves none', async () => {
+  const app = Fastify(); app.addHook('preHandler', (_r, _p, done) => { withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, done) }); await app.register((await import('../../routes/content-library.routes.js')).default)
+  const [one, two] = (await read()).items.map(i => i.id), lines = () => scoped(() => prisma.auditLog.findMany({ where: { action: { startsWith: 'LIBRARY_' } }, orderBy: { createdAt: 'asc' }, select: { action: true, entityId: true, metadata: true } })), before = (await lines()).length
+  expect((await app.inject({ method: 'POST', url: '/content/library/tag', payload: { ids: [one, two], add: ['Checked'] } })).statusCode).toBe(200); expect((await app.inject({ method: 'POST', url: '/content/library/delete-facts', payload: { ids: [one] } })).statusCode).toBe(200)
+  await vi.waitFor(async () => expect((await lines()).slice(before)).toEqual([{ action: 'LIBRARY_TAG', entityId: one, metadata: { count: 2, files: [one, two] } }])); await app.close()
 })

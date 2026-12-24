@@ -13,7 +13,7 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import { PICK_BATCH_MODE_WORDS, PICK_BATCH_MODES, PICK_BATCH_REFUSAL_WORDS, PICKABLE_SHIPMENT_STATUSES, defaultPickMode, isOpenPickBatch, pickBatchRefusal, pickBatchSkipReason, type PickBatchMode } from '@nexus/shared/pick-batch'
 import prisma from '../../../db.js'
 import { cancelPickBatch, createPickBatch, listPickers, markPickBatchPicked, NOTES_MAX, PickBatchRefusal, removeFromPickBatch, updatePickBatch, type PickBatchView } from '../../fulfillment/pick-batch.service.js'
-import { cancelOf, stopsParcel, waitOf, waitTime, WAIT_SELECT } from '../../fulfillment/order-wait.js'
+import { blockOf, cancelOf, stopsParcel, waitOf, waitTime, WAIT_SELECT } from '../../fulfillment/order-wait.js'
 import { holdOrders, releaseOrders, SNOOZE_MAX_DAYS, snoozeOrders, wakeOrders, type MoveOptions } from '../../fulfillment/ship-queue-actions.service.js'
 import { holdsUnrecordedLabel } from '../../fulfillment/shipment.service.js'
 import { canTransition } from '../../fulfillment/shipment-state.js'
@@ -298,6 +298,8 @@ async function planHold(a: HoldArgs, now = new Date()): Promise<HoldPlan> {
       // The buyer was asked, or somebody holds it: only a person ends that, in Nexus, where the reason and the chat stand.
       const cancel = cancelOf(order)
       if (cancel) { plan.skipped.push({ orderId: order.id, reason: `${cancel.reason}: it stands still until that is answered` }); continue }
+      const block = blockOf(order)
+      if (block) { plan.skipped.push({ orderId: order.id, reason: `${block.reason}: only a person can say “Ship anyway”` }); continue }
       const wait = waitOf(order, now)
       if (wait) { plan.skipped.push({ orderId: order.id, reason: `its parcel waits until ${waitTime(wait.until)} (${wait.reason}): a person releases it in Nexus` }); continue }
       const from = running(order.shipSnoozedUntil)

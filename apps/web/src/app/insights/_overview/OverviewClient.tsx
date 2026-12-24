@@ -8,7 +8,6 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import Link from '@/lib/workspaces/Link'
-import { useRouter } from '@/lib/workspaces/navigation'
 import type { BestRow, DayPoint, LookLine, MarketRow, OverviewAnswer, Tile } from '../_lib/answers'
 import { tabPath } from '../_lib/api'
 import { askedFor, versusWords } from '../_lib/choice'
@@ -63,17 +62,13 @@ function tilesOf(o: OverviewAnswer, phone: boolean): Metric[] {
 const LOOK = { bad: { Icon: CircleAlert, word: 'Bad' }, warn: { Icon: TriangleAlert, word: 'Watch' }, good: { Icon: CircleCheck, word: 'Good' } }
 
 function LookRow({ line }: { line: LookLine }) {
-  const { narrow, set } = useInsights()
-  const router = useRouter()
+  const { narrow, choice } = useInsights()
   const { Icon, word } = LOOK[line.tone]
-  const { href, choice } = lookTarget(line.to)
   return (
     <li className={s.look}>
       <Icon size={16} className={s.lookIcon} data-tone={line.tone} role="img" aria-label={word} />
       <span className={s.lookWords}><span className={s.lookTitle}>{line.title}</span><span className={f.small}>{line.detail}</span></span>
-      {choice
-        ? <Button size="sm" touch={narrow} aria-label={`${line.button}: ${line.title}`} onClick={() => { set(choice); router.push(href) }}>{line.button}</Button>
-        : <Button size="sm" touch={narrow} asChild><Link href={href} aria-label={`${line.button}: ${line.title}`}>{line.button}</Link></Button>}
+      <Button size="sm" touch={narrow} asChild><Link href={lookTarget(line.to, choice)} aria-label={`${line.button}: ${line.title}`}>{line.button}</Link></Button>
     </li>
   )
 }

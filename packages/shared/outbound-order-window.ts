@@ -45,6 +45,7 @@ export type UploadState = 'PENDING' | 'IN_FLIGHT' | 'FAILED' | 'DEAD_LETTER' | '
 export type BlockerKind =
   | 'cancelled'
   | 'cancel_open'
+  | 'buyer_blocked'
   | 'waits'
   | 'void_unconfirmed'
   | 'hold'
@@ -166,6 +167,8 @@ export interface OrderWindowInput {
     wait?: { until: Date; reason: string } | null
     /** A cancel is open at the channel: nothing goes on until the channel, or a person, has answered. */
     cancel?: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
+    /** A person blocked this buyer: no new label until a person says "Ship anyway". */
+    block?: { reason: string } | null
     /** The effective ship-to country (ISO-2), null when the address has none. */
     shipToCountry: string | null
   }
@@ -189,6 +192,7 @@ export interface OrderWindowView {
   snooze: { until: string; byName: string | null } | null
   wait: { until: string; reason: string; byName: string | null } | null
   cancel: { state: 'ASKED' | 'NOT_SURE'; reason: string } | null
+  block: { reason: string } | null
   uploads: UploadView[]
   /** Outside the EU only: does every line have an HS code? null inside the EU or without a country. */
   customsReady: boolean | null
@@ -285,6 +289,8 @@ export function orderBlockers(input: OrderWindowInput): OrderBlocker[] {
     return out
   }
   if (order.cancel) add('cancel_open', order.cancel.reason, 'overview')
+  // A printed label goes: the block stops the parcels that have none yet.
+  if (order.block && (parcels.length === 0 || parcels.some((p) => !gone(p) && p.status !== 'LABEL_PRINTED'))) add('buyer_blocked', order.block.reason, 'overview')
   // The parcel of the whole order stands still, whatever its state is. Once every parcel left there is nothing to stop.
   if (order.wait && (parcels.length === 0 || parcels.some((p) => !gone(p)))) add('waits', order.wait.reason, 'overview')
   for (const p of parcels) {
@@ -344,6 +350,8 @@ export function nextAction(input: OrderWindowInput, blockers: readonly OrderBloc
       case 'cancel_open':
         // Asked: Nexus reads the answer by itself, there is nothing to press. Not sure: a person says what the channel shows.
         return input.order.cancel?.state === 'NOT_SURE' ? act('settle_cancel', `Look on ${input.channelName}`) : null
+      case 'buyer_blocked':
+        return act('end_wait', 'Ship anyway')
       case 'waits':
         return act('end_wait', 'Release')
       case 'void_unconfirmed':
@@ -393,6 +401,7 @@ export function orderWindow(input: OrderWindowInput): OrderWindowView {
     snooze: snoozed ? { until: input.order.shipSnoozedUntil!.toISOString(), byName: input.order.shipSnoozedByName } : null,
     wait: wait ? { until: wait.until.toISOString(), reason: wait.reason, byName: input.order.shipSnoozedByName } : null,
     cancel: input.order.cancel ?? null,
+    block: input.order.block ?? null,
     uploads: input.uploads.map((u) => uploadView(u, input.now)),
     customsReady: outsideEu ? input.linesWithoutHs.length === 0 : null,
     blockers,

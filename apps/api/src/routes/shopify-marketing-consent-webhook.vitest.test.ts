@@ -27,6 +27,8 @@ vi.mock('../services/shopify/marketing-consent.service.js', () => ({
   captureBuyerConsentQuietly: m.capture,
 }))
 vi.mock('../services/messages/thread-store.js', () => ({ eraseBuyer: m.erase }))
+// The addresses a person joined with this one are forgotten too (services/customers/buyer-decision.ts).
+vi.mock('../services/customers/buyer-decision.js', () => ({ emailsOfPerson: async (email: string) => [email, 'joined@example.com'] }))
 vi.mock('../services/cx/ingress/ledger.js', () => {
   class InboundDeferred extends Error {
     constructor(message: string, readonly delayMs: number) { super(message); this.name = 'InboundDeferred' }
@@ -140,9 +142,9 @@ describe('customers/redact deletes the consent row and still says other erasure 
     expect(response.statusCode).toBe(200)
     expect(m.redact).toHaveBeenCalledWith(REDACT, { connectionId: 'conn-1' })
     const line = vi.mocked(logger.error).mock.calls.find(([message]) => String(message).includes('customers/redact received'))
-    expect(line?.[0]).toMatch(/1 marketing-consent row\(s\) deleted, 2 chat\(s\) cleaned, other erasure is NOT automated/)
+    expect(line?.[0]).toMatch(/1 marketing-consent row\(s\) deleted, 4 chat\(s\) cleaned, other erasure is NOT automated/)
     // What the buyer wrote is cleaned too (Messages), by the address in the notice; the log line names nobody.
-    expect(m.erase).toHaveBeenCalledWith({ email: REDACT.customer.email })
+    expect(m.erase.mock.calls).toEqual([[{ email: REDACT.customer.email }], [{ email: 'joined@example.com' }]])
     expect(JSON.stringify(line)).not.toContain(REDACT.customer.email)
     expect(line?.[1]).toMatchObject({ consentRowsDeleted: 1, connectionId: 'conn-1' })
   })

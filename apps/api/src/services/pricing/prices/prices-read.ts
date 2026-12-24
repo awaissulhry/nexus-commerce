@@ -45,16 +45,19 @@ export interface PriceCell {
   masterCents?: number
   /** RULE: +10 = master and 10 %. */
   percent?: number
-  sale?: { priceCents: number; until: string | null; name: string | null; saleId: string | null }
+  sale?: { priceCents: number; from: string | null; until: string | null; name: string | null; saleId: string | null }
   /** The next sale that waits for its day. */
-  next?: { priceCents: number; from: string; name: string | null }
+  next?: { priceCents: number; from: string; until: string | null; name: string | null }
   keepCents: number | null
   margin: number | null
   /** Which of `parts` counts here: the page works out the same sum while a person types. */
   parts: number | null
   floorCents: number | null
-  /** TYPED: the floor of the product. COSTS: worked out, every cost and the smallest margin. */
-  floorHow: 'TYPED' | 'COSTS' | null
+  /**
+   * TYPED: the floor of the product. MARGIN: worked out with the smallest margin a person gave the product. Both are walls.
+   * COSTS: worked out with 15 %, nobody said it: Nexus asks once and then does as told.
+   */
+  floorHow: 'TYPED' | 'MARGIN' | 'COSTS' | null
   ceilingCents: number | null
   buyBox?: 'WON' | 'LOST'
   /** Lost: the price of the other seller, and ours that should win it back (null = the price is not the reason). */
@@ -79,8 +82,9 @@ export interface PriceSize {
   masterCents: number | null
   floorCents: number | null
   ceilingCents: number | null
-  /** The smallest margin of this product; its worked-out floors leave this. */
+  /** The smallest margin of this product; its worked-out floors leave this. `marginTyped`: a person gave it. */
   minMargin: number
+  marginTyped: boolean
   cells: Record<string, PriceCell>
 }
 export interface PriceRow { key: string; familyId: string; name: string; colour: string | null; sku: string; photo: string | null; type: string | null; brand: string | null; sold: number; sizes: PriceSize[] }
@@ -183,7 +187,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     const minMargin = Number(own.minMargin ?? 0)
     sizes.set(id, {
       productId: id, sku: info.sku, size: info.size, sold: book.sold.get(id) ?? 0, costCents: info.costCents, masterCents: positive(cents(own.basePrice)),
-      floorCents: positive(cents(own.minPrice)), ceilingCents: positive(cents(own.maxPrice)), minMargin: minMargin > 0 ? minMargin : FLOOR_MARGIN, cells: {},
+      floorCents: positive(cents(own.minPrice)), ceilingCents: positive(cents(own.maxPrice)), minMargin: minMargin > 0 ? minMargin : FLOOR_MARGIN, marginTyped: minMargin > 0, cells: {},
     })
   }
 
@@ -207,7 +211,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     const cell: PriceCell = {
       listingId: l.id, v: l.version, priceCents: normal.priceCents, why: normal.why, normalCents: normal.priceCents, whyNormal: normal.why, follows: l.followMasterPrice !== false, ...(normal.percent ? { percent: normal.percent } : {}),
       keepCents: null, margin: null, parts: worked ? partsIn({ ...worked.parts, how: worked.how }) : null,
-      floorCents, floorHow: floorCents === null ? null : typed && size.floorCents !== null ? 'TYPED' : 'COSTS', ceilingCents: typed ? size.ceilingCents : null,
+      floorCents, floorHow: floorCents === null ? null : typed && size.floorCents !== null ? 'TYPED' : size.marginTyped ? 'MARGIN' : 'COSTS', ceilingCents: typed ? size.ceilingCents : null,
       ...offOf(l),
     }
     if (!cell.follows && typed) {
@@ -222,17 +226,18 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     const dayText = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null)
     const running = lines.find((s) => s.state === 'ON' || (s.state === 'SENT' && dayText(s.sale.firstDay)! <= day && (s.sale.lastDay === null || day <= dayText(s.sale.lastDay)!)))
     const planned = lines.find((s) => s.state !== 'NOT_BACK' && s !== running && dayText(s.sale.firstDay)! > day)
-    const own = l.salePrice !== null ? saleWhen({ start: l.saleStart, end: l.saleEnd }, day) : null
+    // The sale price of a listing goes to Amazon only: on another channel no buyer ever sees it.
+    const own = l.salePrice !== null && l.channel === 'AMAZON' ? saleWhen({ start: l.saleStart, end: l.saleEnd }, day) : null
     if (own === 'RUNNING' || (running && running.way !== 'AMAZON')) {
       const salePrice = own === 'RUNNING' ? cents(l.salePrice)! : cents(running!.salePrice)!
       // Shopify knows no sale: Nexus put the sale price in, so the price of before stands on the line.
       if (running?.way === 'SHOPIFY') { cell.normalCents = cents(running.wasPrice); cell.whyNormal = 'OWN' }
-      cell.sale = { priceCents: salePrice, until: own === 'RUNNING' ? l.saleEnd : dayText(running!.sale.lastDay), name: running?.sale.name ?? null, saleId: running?.sale.id ?? null }
+      cell.sale = { priceCents: salePrice, from: own === 'RUNNING' ? l.saleStart : dayText(running!.sale.firstDay), until: own === 'RUNNING' ? l.saleEnd : dayText(running!.sale.lastDay), name: running?.sale.name ?? null, saleId: running?.sale.id ?? null }
       cell.priceCents = salePrice
       cell.why = 'SALE'
     }
-    if (own === 'PLANNED') cell.next = { priceCents: cents(l.salePrice)!, from: l.saleStart!, name: planned?.sale.name ?? null }
-    else if (planned) cell.next = { priceCents: cents(planned.salePrice)!, from: dayText(planned.sale.firstDay)!, name: planned.sale.name }
+    if (own === 'PLANNED') cell.next = { priceCents: cents(l.salePrice)!, from: l.saleStart!, until: l.saleEnd, name: planned?.sale.name ?? null }
+    else if (planned) cell.next = { priceCents: cents(planned.salePrice)!, from: dayText(planned.sale.firstDay)!, until: dayText(planned.sale.lastDay), name: planned.sale.name }
     if (lines.some((s) => s.state === 'NOT_BACK')) needs.push('SALE_ENDED')
 
     // ── what it leaves ──
@@ -423,7 +428,7 @@ function withoutMoney<T extends { rows: PriceRow[]; parts: PartsRow[]; counts: P
       ...s, costCents: null,
       cells: Object.fromEntries(Object.entries(s.cells).map(([key, c]) => {
         const needs = c.needs?.filter((n) => !hidden.includes(n))
-        return [key, { ...c, keepCents: null, margin: null, parts: null, ...(c.floorHow === 'COSTS' ? { floorCents: null, floorHow: null } : {}), needs: needs?.length ? needs : undefined }]
+        return [key, { ...c, keepCents: null, margin: null, parts: null, ...(c.floorHow !== 'TYPED' ? { floorCents: null, floorHow: null } : {}), needs: needs?.length ? needs : undefined }]
       })),
     })) })),
   }

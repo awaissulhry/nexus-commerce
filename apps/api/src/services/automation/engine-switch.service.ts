@@ -51,7 +51,8 @@ export const ENGINES: Record<EngineKey, EngineDef> = {
   'tos-defense': { key: 'tos-defense', name: 'Top-of-search defense', automation: 'A11', levels: ['OFF', 'AUTO'], manage: FEATURES.adsAutomationManage, brake: null },
   'coverage-engine': { key: 'coverage-engine', name: 'Coverage engine', automation: 'A12', levels: ['OFF', 'OBSERVE', 'AUTO'], manage: FEATURES.adsAutomationManage, brake: null },
   'fleet-analysts': { key: 'fleet-analysts', name: 'Analyst fleet sweep', automation: 'F1', levels: ['OFF', 'OBSERVE'], manage: FEATURES.aiRun, brake: null },
-  repricer: { key: 'repricer', name: 'Snapshot repricer', automation: 'N2', levels: ['OFF', 'OBSERVE', 'AUTO'], manage: FEATURES.pricingRulesManage, brake: null },
+  // 24 December 2026 — also the "Stop all" of Pricing › Auto-pricing: OFF, no rule suggests a price.
+  repricer: { key: 'repricer', name: 'Snapshot repricer and Auto-pricing', automation: 'N2', levels: ['OFF', 'OBSERVE', 'AUTO'], manage: FEATURES.pricingRulesManage, brake: null },
   // ADS AUTONOMY — auto-undo puts back an automatic ad change that made things clearly worse. Born OBSERVE: it only
   // records what it would undo until a person turns it up (PROPOSE asks a person per undo; AUTO undoes inside its caps).
   'auto-undo': {
@@ -142,7 +143,7 @@ export async function changeEngineSwitch(key: string, mode: string, actorUserId:
 }
 
 /** Write the switch and its audit row: one path for a person's move and Claude's approved one. */
-async function recordEngineSwitch(key: EngineKey, from: AutomationLevel, to: AutomationLevel, actorUserId: string | null, reason: string | null): Promise<void> {
+export async function recordEngineSwitch(key: EngineKey, from: AutomationLevel, to: AutomationLevel, actorUserId: string | null, reason: string | null): Promise<void> {
   await setEngineSwitch(key, to, `user:${actorUserId ?? 'anonymous'}`, reason)
   const { auditLogService } = await import('../audit-log.service.js')
   await auditLogService.write({ userId: actorUserId, entityType: 'AutomationSwitch', entityId: key, action: 'set_engine_switch', before: { mode: from }, after: { mode: to, reason } }).catch(() => undefined)

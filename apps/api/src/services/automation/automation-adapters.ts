@@ -224,21 +224,27 @@ const F2: AutomationAdapter = {
 
 // ── N — pricing, products, listings, stock, reviews, bulk, alerts ─────────────────────────────────────
 
+const ruleName = (r: { name: string | null; channel: string; marketplace: string | null; strategy: string; product: { sku: string } | null }) =>
+  r.product ? `${r.product.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})` : `${r.name ?? 'Rule'} (${r.strategy})`
+
 const N1: AutomationAdapter = {
   id: 'N1', key: 'repricing-rules', name: 'Repricing rules',
-  what: 'Beats a competitor price inside a min/max, on a listing.',
-  area: 'pricing', writesTo: ['channels'], view: FEATURES.repricingView, claude: 'full', preview: 'saved',
+  what: 'Looks at prices and writes suggestions (Pricing, Auto-pricing). It never changes a price: a person uses one.',
+  area: 'pricing', writesTo: ['nexus'], view: FEATURES.repricingView, claude: 'full', preview: 'saved',
   previewNote: 'The price a saved rule would pick now; no decision row, never applied.',
   crons: ['repricing-evaluator'], schedule: process.env.NEXUS_REPRICING_EVALUATOR_SCHEDULE ?? '*/5 * * * *',
   env: () => envVerdict([
-    flagOn('NEXUS_ENABLE_REPRICING_EVALUATOR', notZero('NEXUS_ENABLE_REPRICING_EVALUATOR'), 'OFF', 'NEXUS_ENABLE_REPRICING_EVALUATOR is 0 — the repricer does not run.', 'The repricer evaluates every rule.'),
-    flagOn('NEXUS_REPRICER_LIVE', isOne('NEXUS_REPRICER_LIVE'), 'OBSERVE', 'NEXUS_REPRICER_LIVE is not 1 — it records decisions and writes no price.', 'The repricer writes prices.'),
+    flagOn('NEXUS_ENABLE_REPRICING_EVALUATOR', notZero('NEXUS_ENABLE_REPRICING_EVALUATOR'), 'OFF', 'NEXUS_ENABLE_REPRICING_EVALUATOR is 0 — the rules do not look.', 'The rules look at the prices.'),
+    // Whatever the server says: automatic pricing only suggests (the Owner's word of 24 December 2026).
+    flagOn('Auto-pricing', false, 'PROPOSE', 'Automatic pricing only suggests: a person presses "Use this price".', ''),
   ]),
   async rows() {
-    const rules = await prisma.repricingRule.findMany({ select: { id: true, enabled: true, strategy: true, channel: true, marketplace: true, minPrice: true, maxPrice: true, lastEvaluatedAt: true, lastDecisionReason: true, product: { select: { sku: true } } }, orderBy: { createdAt: 'asc' } })
+    const { copyOldRules } = await import('../pricing/auto/old-rules.js')
+    await copyOldRules()
+    const rules = await prisma.repricingRule.findMany({ where: { removedAt: null }, include: { product: { select: { sku: true } } }, orderBy: [{ place: 'asc' }, { createdAt: 'asc' }] })
     return rules.map((r) => ({
-      id: r.id, name: `${r.product.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})`, level: on(r.enabled),
-      priceBounds: { min: Number(r.minPrice), max: Number(r.maxPrice) }, lastEvaluatedAt: iso(r.lastEvaluatedAt), lastDecisionReason: r.lastDecisionReason,
+      id: r.id, name: ruleName(r), level: on(r.enabled),
+      ...(r.productId ? { priceBounds: { min: Number(r.minPrice), max: Number(r.maxPrice) } } : {}), lastEvaluatedAt: iso(r.lastEvaluatedAt), lastDecisionReason: r.lastDecisionReason,
     }))
   },
   async state() { return fromRows(await this.rows!(), 'No repricing rules.') },
@@ -272,10 +278,15 @@ const N1: AutomationAdapter = {
     if (!input.rowId) return { refused: 'Name the repricing rule to preview (rowId).' }
     const rule = await prisma.repricingRule.findUnique({ where: { id: input.rowId }, include: { product: { select: { sku: true } } } })
     if (!rule) return { refused: 'not found', notFound: true }
+    if (!rule.productId) {
+      const { wouldWish } = await import('../pricing/auto/auto-read.js')
+      const would = await wouldWish(rule)
+      return { kind: 'saved', subject: { id: rule.id, name: ruleName(rule) }, result: { prices: would.prices, suggestions: would.wishes.length, sample: would.wishes.slice(0, 20), enabled: rule.enabled }, notes: ['What the rule would suggest now; nothing is written.'] }
+    }
     const { repricingMarketFor, repricingWindows } = await import('../../jobs/repricing-evaluator.job.js')
     const { pickPrice } = await import('../repricing-engine.service.js')
-    const subject = { id: rule.id, name: `${rule.product.sku} on ${rule.channel}${rule.marketplace ? ` ${rule.marketplace}` : ''} (${rule.strategy})` }
-    const found = await repricingMarketFor(rule, repricingWindows())
+    const subject = { id: rule.id, name: ruleName(rule) }
+    const found = await repricingMarketFor({ ...rule, productId: rule.productId }, repricingWindows())
     if (!found) return { kind: 'saved', subject, result: { listing: null, says: "No listing matches this rule's channel and market: it would do nothing." } }
     const decision = pickPrice({
       strategy: rule.strategy as never, minPrice: Number(rule.minPrice), maxPrice: Number(rule.maxPrice),
@@ -292,7 +303,7 @@ const N1: AutomationAdapter = {
     levels: ['OFF', 'AUTO'], needsRow: true, manage: FEATURES.repricingRulesManage,
     async read(rowId) {
       const r = rowId ? await prisma.repricingRule.findUnique({ where: { id: rowId }, include: { product: { select: { sku: true } } } }) : null
-      return r ? { id: r.id, name: `${r.product.sku} on ${r.channel}${r.marketplace ? ` ${r.marketplace}` : ''} (${r.strategy})`, level: (r.enabled ? 'AUTO' : 'OFF') as AutomationLevel, basis: repricingRuleBasis(r), brake: null } : null
+      return r ? { id: r.id, name: ruleName(r), level: (r.enabled ? 'AUTO' : 'OFF') as AutomationLevel, basis: repricingRuleBasis(r), brake: null } : null
     },
     async write(row: SwitchRow, level: AutomationLevel, actorUserId: string | null) {
       await prisma.repricingRule.update({ where: { id: row.id }, data: { enabled: level !== 'OFF' } })
@@ -306,8 +317,8 @@ const N1: AutomationAdapter = {
 const repricerCronAllowed = () => !['off', '0', 'false'].includes((process.env.NEXUS_REPRICER_CRON ?? '').toLowerCase())
 
 const N2: AutomationAdapter = {
-  id: 'N2', key: 'pricing-rules', name: 'Snapshot repricer and pricing rules',
-  what: 'Pushes computed prices that drifted from what a channel shows.',
+  id: 'N2', key: 'pricing-rules', name: 'Snapshot repricer and Auto-pricing',
+  what: 'Its switch stops the suggestions of every price rule (N1). It also brings a listing that follows the master price back to it.',
   area: 'pricing', writesTo: ['channels'], view: FEATURES.pricingView, claude: 'switch', preview: 'none',
   previewNote: 'The repricer tick has no mode that writes nothing (a dry run still records its run).',
   crons: ['repricer'], schedule: '*/30 * * * *',
@@ -316,14 +327,10 @@ const N2: AutomationAdapter = {
     flagOn('NEXUS_REPRICER_CRON', repricerCronAllowed(), 'OFF', 'NEXUS_REPRICER_CRON is off — the snapshot repricer does not run.', 'The snapshot repricer is not switched off.'),
     flagOn('NEXUS_REPRICER_LIVE', isOne('NEXUS_REPRICER_LIVE'), 'OBSERVE', 'NEXUS_REPRICER_LIVE is not 1 — it records what it would push and pushes nothing.', 'The repricer writes prices.'),
   ]),
-  async rows() {
-    const rules = await prisma.pricingRule.findMany({ select: { id: true, name: true, type: true, isActive: true, priority: true }, orderBy: [{ priority: 'asc' }, { name: 'asc' }] })
-    return rules.map((r) => ({ id: r.id, name: r.name, level: on(r.isActive), type: r.type, priority: r.priority }))
-  },
-  async state() { return fromRows(await this.rows!(), 'No pricing rules.') },
+  async state() { return fromRows([], 'It runs for every listing; the price rules are listed under N1 (repricing rules).', { level: 'AUTO' }) },
   // R16 — the snapshot repricer's per-business switch, under the env.
   engine: 'repricer',
-  noSwitch: 'pricing rules are switched in Nexus — the snapshot repricer itself switches with no rowId',
+  noSwitch: 'it has no rows: the price rules are N1 (repricing rules), and this one switches with no rowId',
 }
 
 const N3: AutomationAdapter = {

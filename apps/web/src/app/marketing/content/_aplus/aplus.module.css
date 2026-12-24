@@ -41,7 +41,7 @@
 .waiting { display: grid; gap: 1px; }
 
 /* ── the editor ── */
-.window :global(.nds-modal-b) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+.window.window:global(.nds-modal) :global(.nds-modal-b) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 .window .bannerLine { padding: var(--nds-space-10) var(--nds-space-16) 0; }
 .editor, .editorWait { display: grid; grid-template-columns: 248px minmax(0, 1fr) 312px; flex: 1; min-width: 0; min-height: 0; }
 .editorWait { gap: var(--nds-space-12); padding: var(--nds-space-12); }
@@ -181,9 +181,8 @@
   .cell[data-state='refused'] { grid-column: 1 / -1; }
   .cell::before { content: attr(data-market); font-size: var(--nds-font-size-xs); font-weight: 650; color: var(--nds-text-3); }
   .docAct { justify-items: stretch; padding: var(--nds-space-8); border-top: 1px solid var(--nds-border-subtle); }
-  .window :global(.nds-modal-h) { flex-wrap: nowrap; }
-  .window :global(.nds-modal-hl) { flex: 1; min-width: 0; }
-  .window :global(.nds-modal-hl) > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* One line for a long product name, so Close stays beside it. */
+  .window.window:global(.nds-modal) :global(.nds-modal-h .t) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .editor { grid-template-columns: minmax(0, 1fr); }
   .left, .right, .stage { display: none; border: 0; }
   .left[data-part], .right[data-part] { display: flex; }

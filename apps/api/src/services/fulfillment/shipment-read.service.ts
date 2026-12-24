@@ -21,7 +21,7 @@ import prisma from '../../db.js'
 import { voidUnconfirmedIds } from './void-unconfirmed.js'
 import { AMAZON_SHIPS_WHERE } from './amazon-fulfilled-order.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
-import { doesNotWaitWhere, hiddenUntil, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
+import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenWhere, standsStill, WAIT_SELECT, type WaitRow } from './order-wait.js'
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
@@ -703,7 +703,7 @@ export async function shipmentsTab(q: any, tab: ShipmentTab) {
       exceptionReason: exceptionReasonOf(s, now),
       trackingUpload: trackingMessageLogs[0] ?? null,
       items: s.items.map((it) => ({ ...it, ...display.line(it.productId) })),
-      ...waitField(s.order, now),
+      ...waitField(s.order, now, hasPrintedLabel(s)),
       order: s.order ? { ...withoutWaitColumns(withoutOrderMetadata(s.order)), ...pickFlags(display.flags(s.order)) } : null,
     })),
     total,
@@ -735,10 +735,10 @@ export async function binnedByNames(shipmentIds: readonly string[]): Promise<Map
   return new Map([...newest].map(([id, userId]) => [id, userId ? names.get(userId) ?? null : null]))
 }
 
-/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits or a cancel is open (`until` null: it has no end time); nothing on any other. */
-function waitField(order: WaitRow | null | undefined, now = new Date()): { wait?: { until: string | null; reason: string } } {
-  const wait = order ? standsStill(order, now) : null
-  return wait ? { wait: { until: wait.until?.toISOString() ?? null, reason: wait.reason } } : {}
+/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits, a cancel is open or the buyer is blocked (`until` null: no end time; a printed label goes); nothing on any other. */
+function waitField(order: WaitRow | null | undefined, now = new Date(), printed = false): { wait?: { until: string | null; reason: string; blocked?: true } } {
+  const wait = order ? standsStill(order, now, { printed }) : null
+  return wait ? { wait: { until: wait.until?.toISOString() ?? null, reason: wait.reason, ...(wait.kind === 'BLOCKED' ? { blocked: true as const } : {}) } } : {}
 }
 function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, ...order }: T) {
   return order
@@ -767,7 +767,7 @@ export async function shipmentById(id: string) {
   const suggestedWeightGrams = items.length > 0 && items.every((it) => it.unitWeightGrams != null)
     ? items.reduce((sum, it) => sum + it.unitWeightGrams! * it.quantity, 0)
     : null
-  return { ...parcel, items, suggestedWeightGrams, ...waitField(order) }
+  return { ...parcel, items, suggestedWeightGrams, ...waitField(order, new Date(), hasPrintedLabel(parcel)) }
 }
 
 /** What GET /fulfillment/shipments/:id/rates answers: its status code and body. */

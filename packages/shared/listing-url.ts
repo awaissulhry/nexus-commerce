@@ -8,9 +8,10 @@
  * - Etsy: `https://www.etsy.com/listing/<listing id>`.
  * - Shopify and WooCommerce: null (a product id has no public page without the store's handle).
  */
-const AMAZON_TLD: Readonly<Record<string, string>> = {
+/** Amazon's site per market, the one list (channel-links.ts reads it too). */
+export const AMAZON_TLD: Readonly<Record<string, string>> = {
   US: 'com', CA: 'ca', MX: 'com.mx', BR: 'com.br',
-  UK: 'co.uk', GB: 'co.uk', DE: 'de', FR: 'fr', IT: 'it', ES: 'es', NL: 'nl', PL: 'pl', SE: 'se', BE: 'com.be', TR: 'com.tr',
+  UK: 'co.uk', GB: 'co.uk', DE: 'de', FR: 'fr', IT: 'it', ES: 'es', NL: 'nl', PL: 'pl', SE: 'se', BE: 'com.be', IE: 'ie', TR: 'com.tr',
   AE: 'ae', SA: 'sa', EG: 'eg',
   JP: 'co.jp', AU: 'com.au', SG: 'sg', IN: 'in',
 }

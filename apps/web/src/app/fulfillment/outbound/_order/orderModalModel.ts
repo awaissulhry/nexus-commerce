@@ -117,12 +117,12 @@ export interface OrderMenu {
 
 export const CANCEL_HELD = 'A shipped order cannot be cancelled: file a return instead'
 
-export function orderMenu(o: OutboundOrder & { cancel?: { reason: string } | null }): OrderMenu {
+export function orderMenu(o: OutboundOrder & { cancel?: { reason: string } | null; block?: unknown }): OrderMenu {
   const parcels = liveParcels(o)
   const held = parcels.some((p) => p.status === 'ON_HOLD')
   const closed = !!o.cancelledAt || o.status === 'CANCELLED'
   return {
-    canHold: !closed && !held && !o.cancel && parcels.some((p) => PRE_LABEL.includes(p.status)),
+    canHold: !closed && !held && !o.cancel && !o.block && parcels.some((p) => PRE_LABEL.includes(p.status)),
     canRelease: held,
     canDeliver: parcels.length > 0 && parcels.every(gone) && !o.deliveredAt && parcels.some((p) => p.status !== 'DELIVERED'),
     cancelHeld: parcels.some(gone) ? CANCEL_HELD : o.cancel ? `${o.cancel.reason}.` : null,
@@ -149,8 +149,8 @@ export function waitChoices(shipByDate: string | null, now: Date): WaitChoice[] 
 }
 
 /** "Let the parcel wait…" in the menu: null = not offered (it left, it is closed, Amazon ships it, it waits already); `held` = why it is grey. */
-export function waitItem(o: OutboundOrder & { wait?: unknown; cancel?: unknown }, now: Date): { held: string | null } | null {
-  if (o.wait || o.cancel || o.cancelledAt || !['PENDING', 'PROCESSING'].includes(o.status) || liveParcels(o).some(gone) || o.fulfilment === 'FBA' || o.fulfilment === 'MCF') return null
+export function waitItem(o: OutboundOrder & { wait?: unknown; cancel?: unknown; block?: unknown }, now: Date): { held: string | null } | null {
+  if (o.wait || o.cancel || o.block || o.cancelledAt || !['PENDING', 'PROCESSING'].includes(o.status) || liveParcels(o).some(gone) || o.fulfilment === 'FBA' || o.fulfilment === 'MCF') return null
   if (!o.shipByDate) return { held: 'This order has no ship-by time: Nexus does not know when the wait must end' }
   return { held: waitChoices(o.shipByDate, now).length ? null : 'It must ship within 2 hours: there is no time left to wait' }
 }

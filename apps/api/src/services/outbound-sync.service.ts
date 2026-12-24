@@ -3095,6 +3095,7 @@ export class OutboundSyncService {
       const refusal = await priceRefusalFor({ price: payload?.price, productId: product?.id, channel: 'Shopify', sku, market: { channel: 'SHOPIFY', marketplace: channelListing?.marketplace ?? 'GLOBAL' } });
       if (refusal) return { success: false, queueId, channel: "SHOPIFY", status: "FAILED", message: refusal, error: refusal, errorCode: "PRICE_OUT_OF_BOUNDS", retryable: false };
       work.price = payload?.price ?? null;
+      if (payload && 'compareAtPrice' in payload) work.compareAtPrice = payload.compareAtPrice;
     } else {
       const dispatchQuantity = await this.linkedDispatchQuantity(queueItem, sku, 'SHOPIFY', 'Shopify');
       if (dispatchQuantity.refusal) {

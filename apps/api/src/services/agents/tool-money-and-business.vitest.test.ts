@@ -1732,10 +1732,12 @@ describe('MCP.2 — money a person may not see never comes back', () => {
   const tools = () => listTools().filter((tool) => !AI_DRAFTS.has(tool.name) && tool.name !== 'confirm-change' && tool.name !== 'report-ads-run' && !mcpOnlyMeta.has(tool.name))
 
   it('the money-cleared run really reads the seeded money (positive control)', async () => {
+    // Sales are without VAT since 2026-12-24 (services/numbers/definition.ts). The buyers paid 3,000.03 in Italy (22 %) and
+    // 7.77 on Amazon Germany (19 %): 2,459.04 + 6.53.
     const analytics = await run(cleared(A), 'product-analytics', ARGS['product-analytics'](seeded[A]))
-    expect(analytics.visible?.data).toMatchObject({ unitsSold: 3, revenueByCurrency: { EUR: 3000.03 } })
+    expect(analytics.visible?.data).toMatchObject({ unitsSold: 3, revenueByCurrency: { EUR: 2459.04 } })
     const insights = await run(cleared(A), 'insights-metric', ARGS['insights-metric'](seeded[A]))
-    expect(insights.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 3007.8 } })
+    expect(insights.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 2465.57 } })
   })
 
   it('a money value is found wherever it stands, but not inside a random row id', () => {
@@ -1788,7 +1790,7 @@ describe('MCP.2 — money a person may not see never comes back', () => {
   it('a revenue grant reveals revenue, and only revenue', async () => {
     const revenueOnly = principal(A, [...EVERY_ACTION, FIELDS.financialsRevenueView])
     const out = await run(revenueOnly, 'product-analytics', ARGS['product-analytics'](seeded[A]))
-    expect(out.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 3000.03 } })
+    expect(out.visible?.data).toMatchObject({ revenueByCurrency: { EUR: 2459.04 } }) // 3,000.03 without 22 % VAT
     const operatorOut = await run(operator(A), 'product-analytics', ARGS['product-analytics'](seeded[A]))
     expect(operatorOut.visible?.data).not.toHaveProperty('revenueByCurrency')
     expect(operatorOut.visible?.data).toMatchObject({ unitsSold: 3 })

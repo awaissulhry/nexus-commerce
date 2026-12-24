@@ -11,6 +11,7 @@
  *   invoiceView / financialsView / returnsView / timelineSteps / tagsView
  *   reviewHeld · contactHeld · issueAnswer · TRASH words
  */
+import { amazonFeedback, amazonMessages } from '@nexus/shared/channel-links'
 import { languageName, languageOfPlace } from '@nexus/shared/message-language'
 import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
 import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/_area/links'
@@ -517,7 +518,7 @@ export function deliveryFacts(o: DetailOrder) {
 
 /** The channel's own buyer-messages page (Amazon), else a mail to the buyer; null when there is neither. */
 export function channelMessagesLink(o: DetailOrder): { href: string; words: string } | null {
-  if (o.channel === 'AMAZON' && o.marketplace) return { href: `https://sellercentral.amazon.${o.marketplace.toLowerCase()}/messaging/inbox?orderId=${encodeURIComponent(o.channelOrderId)}`, words: 'Buyer messages in Seller Central' }
+  if (o.channel === 'AMAZON' && o.marketplace) return { href: amazonMessages(o.marketplace, o.channelOrderId), words: 'Buyer messages in Seller Central' }
   if (o.customerEmail) return { href: `mailto:${o.customerEmail}`, words: 'E-mail the buyer' }
   return null
 }
@@ -593,7 +594,7 @@ export function feedbackView(o: DetailOrder) {
     ? (fb.rating == null ? 'Feedback' : fb.rating >= 4 ? 'Positive feedback' : fb.rating <= 2 ? 'Negative feedback' : 'Neutral feedback')
     : `${fb.rating ?? '—'}-star feedback`
   const link = o.channel === 'AMAZON' && o.marketplace
-    ? { href: `https://sellercentral.amazon.${o.marketplace.toLowerCase()}/feedback-manager/index.html?orderId=${encodeURIComponent(o.channelOrderId)}`, words: 'Open in Seller Central' }
+    ? { href: amazonFeedback(o.marketplace, o.channelOrderId), words: 'Open in Seller Central' }
     : o.channel === 'EBAY'
       ? { href: `https://www.ebay.${o.marketplace?.toLowerCase() === 'uk' ? 'co.uk' : (o.marketplace?.toLowerCase() ?? 'com')}/fdbk/feedback_left_for_others`, words: 'Open in eBay Feedback' }
       : null

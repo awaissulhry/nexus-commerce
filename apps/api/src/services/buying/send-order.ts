@@ -26,9 +26,10 @@ import { sendEmail, type EmailAttachment } from '../email/transport.js'
 import { publishInboundEvent } from '../inbound-events.service.js'
 import { publishPoEvent } from '../po-events.service.js'
 import { transitionPo } from '../po-workflow.service.js'
+import { notifyApprover } from '../po-approver-email.service.js'
 import { buildFactoryPoPdf } from '../supply/factory-po-document.service.js'
 import { ensureExpectedShipment } from '../supply/inbound-shipment.service.js'
-import { readYesCheck } from './approval-limit.js'
+import { readApprover, readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import { placeOf } from './order-place.js'
 import { languageOf, mailText, noteForSupplier, orderMail, pdfLanguage, type MailKind, type OrderLanguage } from './order-words.js'
@@ -229,7 +230,7 @@ export interface SendResult {
   /** Why it waits or was refused: LIMIT, ALWAYS, NO_RATE, or the code of the refusal. */
   code: string | null
   limitCents: number | null
-  asked: { to: string | null; mailed: boolean } | null
+  asked: { to: string | null; name: string | null; mailed: boolean } | null
   mail: MailResult | null
 }
 
@@ -260,7 +261,8 @@ export async function approveAndSend(id: string, options: { actor: string | null
     if (moved.fromStatus !== moved.toStatus) announce(id, po.poNumber, moved.fromStatus, moved.toStatus)
     if (moved.toStatus === 'REVIEW') {
       await prisma.purchaseOrder.update({ where: { id }, data: { sendWhenApproved: true } })
-      asked = { to: (await prisma.brandSettings.findFirst({ select: { poApprovalApproverEmail: true } }))?.poApprovalApproverEmail ?? null, mailed: moved.approverEmail?.emailDelivery.sent ?? false }
+      const approver = await readApprover()
+      asked = { to: approver?.email ?? null, name: approver?.name ?? null, mailed: moved.approverEmail?.emailDelivery.sent ?? false }
       return waits(id, base, asked)
     }
     ;({ po, base } = await summary(id))
@@ -288,7 +290,7 @@ async function waits(id: string, base: Awaited<ReturnType<typeof summary>>['base
   const check = await readYesCheck(prisma as never, { totalCents: base.totalCents, currencyCode: base.currency })
   // No amount in a sentence: `limitCents` holds it, and only for people who may see money.
   const limit = check.reason ? YES_WORDS[check.reason] : 'It waits for a yes.'
-  const who = asked?.mailed && asked.to ? `${asked.to} was asked.` : 'A person who may approve must open it.'
+  const who = asked?.mailed && asked.name ? `${asked.name} was asked.` : 'A person who may approve must open it.'
   return { ...base, outcome: 'WAITS_FOR_YES', title: 'Waits for approval', words: `${limit} ${who} It goes out after their yes.`, code: check.reason ?? 'ALWAYS', limitCents: check.limitCents, asked, mail: null }
 }
 
@@ -315,6 +317,18 @@ export async function sendMany(ids: readonly string[], options: { actor: string 
   const out: SendResult[] = []
   for (const id of [...new Set(ids)]) out.push(await sendOne(id, options))
   return out
+}
+
+/** "Remind": the approver gets the mail with a fresh link again. The old link ends. */
+export async function remindApprover(id: string): Promise<{ to: string; sent: boolean; words: string }> {
+  const po = await prisma.purchaseOrder.findUnique({ where: { id }, select: { poNumber: true, status: true, deletedAt: true } })
+  if (!po || po.deletedAt) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+  if (po.status !== 'REVIEW') throw new BuyingError('NOT_WAITING', `${po.poNumber} waits for no yes any more.`)
+  const approver = await readApprover()
+  if (!approver) throw new BuyingError('NO_APPROVER', 'Settings › Company names no person who approves orders. Anybody with that right can open the order and send it.')
+  const mail = await notifyApprover(id)
+  const { email: to, name } = approver
+  return { to, sent: mail.emailDelivery.sent, words: mail.emailDelivery.sent ? `${name} was asked again.` : mail.emailDelivery.dryRun ? 'Not mailed: sending is off on this server.' : `The mail to ${name} did not go out. Ask them another way.` }
 }
 
 /** The mail again, to an order that was sent or whose first mail failed. */

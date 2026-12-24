@@ -127,7 +127,7 @@ export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<Sizes
                       const { text, tone } = look(c, mode, best)
                       const words = `${name}${row.colour ? `, ${row.colour}` : ''}, size ${size}: ${cellWords(c)}`
                       return (
-                        <span role="gridcell" key={size} className={s.cell} data-tone={tone} data-at={`${r}-${i}`} data-id={c.productId} data-open={open === c.productId || undefined} aria-selected={open === c.productId} tabIndex={stop[0] === r && stop[1] === i ? 0 : -1} title={words} aria-label={words}
+                        <span role="gridcell" key={size} className={s.cell} data-tone={tone} data-at={`${r}-${i}`} data-id={c.productId} data-long={text.length > 3 || undefined} data-open={open === c.productId || undefined} aria-selected={open === c.productId} tabIndex={stop[0] === r && stop[1] === i ? 0 : -1} title={words} aria-label={words}
                           onKeyDown={(e) => onKey(e, r, i, c.productId)} onClick={() => { setAt([r, i]); setOpen(c.productId) }}>
                           {text}
                           {mode === 'sold' && (c.soonGone || c.backOften) && <span className={s.mark} data-kind={c.soonGone ? 'out' : 'back'}>{c.soonGone ? <PackageX size={10} aria-hidden /> : <Undo2 size={10} aria-hidden />}</span>}

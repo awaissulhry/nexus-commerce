@@ -512,6 +512,8 @@ export const ENTRIES: Entry[] = [
   RW(F.repricingView, F.repricingRulesManage, pfx('/api/repricing-rules')),
   RW(F.repricingView, F.repricingRulesManage, pfx('/api/repricing')),
   RW(F.pricingView, F.pricingRulesManage, pfx('/api/pricing-rules')),
+  // Auto-pricing: a rule and the stop need "manage price rules"; to use a suggestion is to change a price.
+  P(F.pricingRulesManage, (m, p) => !isRead(m) && p.startsWith('/api/pricing/auto/') && !p.startsWith('/api/pricing/auto/suggestions/')),
   RW(F.pricingView, F.pricingEdit, pfx('/api/pricing')),
 
   // ── Orders + reviews ────────────────────────────────────────────

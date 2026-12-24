@@ -50,7 +50,7 @@ export function PictureWindow({ open, kind, module, path, payload, held, onPath,
 export function KindsWindow({ kinds, tier, full, onClose, onPick }: { kinds: readonly Kind[]; tier: Kind['tier'] | null; full: string | null; onClose(): void; onPick(type: string): void }) {
   const [show, setShow] = useState<Kind['tier']>(tier === 'PREMIUM' ? 'PREMIUM' : 'STANDARD'), mixed = tier && tier !== show ? `This page has ${tier === 'PREMIUM' ? 'Premium' : 'Standard'} modules. Amazon does not mix them.` : null
   return <Modal open onClose={onClose} size="xl" title="Add a module" subtitle={show === 'PREMIUM' ? 'Premium modules are for accounts that Amazon has let in. Amazon says no to others.' : undefined}>
-    <div className={s.form}><SegmentedControl size="sm" ariaLabel="Kind of page" value={show} onChange={v => setShow(v as Kind['tier'])} options={(['STANDARD', 'PREMIUM'] as const).map(t => ({ value: t, label: `${t === 'PREMIUM' ? 'Premium' : 'Standard'} ${kinds.filter(k => k.tier === t).length}` }))} />
+    <div className={s.form}><div className={s.row}><SegmentedControl size="sm" ariaLabel="Kind of page" value={show} onChange={v => setShow(v as Kind['tier'])} options={(['STANDARD', 'PREMIUM'] as const).map(t => ({ value: t, label: `${t === 'PREMIUM' ? 'Premium' : 'Standard'} ${kinds.filter(k => k.tier === t).length}` }))} /></div>
       {(full ?? mixed) && <p className={s.muted}>{full ?? mixed}</p>}
       <div className={s.kinds}>{kinds.filter(k => k.tier === show).map(k => <Press key={k.type} className={s.kind} heldReason={full ?? mixed} onClick={() => onPick(k.type)}><span><Sketch type={k.type} /><b>{k.name}</b></span></Press>)}</div></div>
   </Modal>

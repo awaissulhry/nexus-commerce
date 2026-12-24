@@ -46,6 +46,8 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     // A cancel is open at the channel: the parcel stands still until it is answered.
     case 'CANCEL_OPEN':
       return { tone: 'warning', title: 'Do not ship this parcel', desc: body?.error || 'A cancel of this order is asked at the channel.', reload: true }
+    case 'BUYER_BLOCKED':
+      return { tone: 'warning', title: 'You do not ship to this buyer', desc: body?.error || 'A person blocked this buyer. Cancel the order, or press “Ship anyway” in the order.', reload: true }
     case 'LABEL_STATE_UNKNOWN':
       return { tone: 'danger', title: `${carrier} did not answer`, desc: 'The label may have been bought: check with the carrier before buying again.' }
     case 'VOID_IN_SELLER_CENTRAL':

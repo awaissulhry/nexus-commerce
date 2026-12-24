@@ -1,0 +1,145 @@
+/** Buying — new products and the small presses of the pages, on the real routes (PGlite). No mail leaves. All names are invented. */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import Fastify, { type FastifyInstance } from 'fastify'
+import { ALL_PERMISSIONS } from '@nexus/shared/permissions'
+import { formulaDatabase } from '../../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+import { stepOf, type StepInput } from './new-products.js'
+
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
+vi.mock('../../lib/queue.js', () => {
+  const queue = { add: vi.fn(async () => ({})), addBulk: vi.fn(async () => []), getJob: vi.fn(async () => null), getJobCounts: vi.fn(async () => ({})) }
+  return {
+    addJobSafely: vi.fn(async () => ({ enqueued: false, skipped: true })),
+    outboundSyncQueue: queue, channelSyncQueue: queue, readCacheQueue: queue, searchIndexQueue: queue, bulkJobQueue: queue, adsSyncQueue: queue,
+    queueEvents: { on: vi.fn() }, channelSyncQueueEvents: { on: vi.fn() }, redis: { connection: null },
+  }
+})
+const post = vi.hoisted(() => ({ out: [] as Array<{ to: string; tag?: string }>, dryRun: false }))
+vi.mock('../email/transport.js', () => ({ sendEmail: vi.fn(async (m: { to: string }) => { if (!post.dryRun) post.out.push(m); return { ok: true, provider: 'resend', dryRun: post.dryRun } }), defaultFrom: () => 'Test <test@example.test>' }))
+
+const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }
+const inside = <T>(work: () => Promise<T>) => withWorkspace(BUSINESS, work)
+type Json = any
+let app: FastifyInstance
+const db = () => database.client
+const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown): Promise<{ status: number; body: Json }> => {
+  const r = await app.inject({ method, url: `/api/fulfillment${url}`, ...(payload === undefined ? {} : { payload: payload as never }) })
+  return { status: r.statusCode, body: r.headers['content-type']?.toString().includes('json') ? r.json() : r.rawPayload }
+}
+let a = ''; let b = ''
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await inside(async () => {
+    a = (await db().supplier.create({ data: { name: 'Test factory A', email: 'a@factory.test', country: 'PT' } as never })).id
+    b = (await db().supplier.create({ data: { name: 'Test factory B', country: 'PT' } as never })).id
+    await db().warehouse.create({ data: { code: 'TST', name: 'Main', isDefault: true } as never })
+  })
+  app = Fastify()
+  app.addHook('preHandler', (request, _reply, done) => { (request as Json).authUser = { id: 'u-test' }; (request as Json).__rbacResolved = { isOwner: false, permissions: new Set(ALL_PERMISSIONS) }; withWorkspace(BUSINESS, done) })
+  await app.register((await import('../../routes/buying.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
+  await app.ready()
+}, 180_000)
+afterAll(async () => { await app?.close(); await database?.close() }, 60_000)
+
+describe('the one next step', () => {
+  const candidate = (over: Partial<StepInput['candidates'][number]> = {}) => ({ isSelected: true, quotedCostCents: 1000, sampleStatus: 'APPROVED', ...over })
+  const p = (over: Partial<StepInput>): StepInput => ({ status: 'CONCEPT', linkedProductId: null, candidates: [], certifications: [], samples: 0, ...over })
+  it.each<[string, StepInput, string, number]>([
+    ['an idea', p({}), 'add_factory', 1], ['no price yet', p({ candidates: [candidate({ isSelected: false, quotedCostCents: null })] }), 'type_quote', 2],
+    ['prices, nobody chosen', p({ candidates: [candidate({ isSelected: false })] }), 'choose_factory', 2], ['chosen, no sample', p({ candidates: [candidate({ sampleStatus: null })] }), 'order_sample', 3],
+    ['a sample was ordered', p({ candidates: [candidate({ sampleStatus: null })], samples: 1 }), 'check_sample', 3], ['the sample is good, a paper is missing', p({ candidates: [candidate()], certifications: [{ required: true, status: 'PENDING' }] }), 'papers', 4],
+    ['a paper that is not needed stops nothing', p({ candidates: [candidate()], certifications: [{ required: false, status: 'PENDING' }] }), 'launch', 5], ['launched', p({ linkedProductId: 'x' }), 'open_product', 5],
+  ])('%s', (_name, input, next, stage) => { expect(stepOf(input)).toMatchObject({ next, stage }) })
+})
+
+describe('new products', () => {
+  it('one chosen factory, a sample at its price, and "launched" only with a product', async () => {
+    const { body: project } = await call('POST', '/development/projects', { name: 'Test helmet' })
+    const url = `/development/projects/${project.id}`
+    const [one, two] = [(await call('POST', `${url}/candidates`, { supplierId: a })).body, (await call('POST', `${url}/candidates`, { supplierId: b })).body]
+    await call('PATCH', `${url}/candidates/${one.id}`, { isSelected: true, quotedCostEur: 42.5 })
+    await call('PATCH', `${url}/candidates/${two.id}`, { isSelected: true })
+    const chosen = async () => (await call('GET', url)).body.candidates.filter((c: Json) => c.isSelected).map((c: Json) => c.supplierId)
+    expect(await chosen()).toEqual([b])
+    await call('PATCH', `${url}/candidates/${one.id}`, { isSelected: true })
+    expect(await chosen()).toEqual([a])
+
+    const sample = (await call('POST', `${url}/sample-po`, { quantity: 2 })).body
+    expect(sample).toMatchObject({ totalCents: 8500, needsPrice: false })
+    expect((await call('GET', '/development/projects')).body.items[0]).toMatchObject({ name: 'Test helmet', supplier: { name: 'Test factory A' }, step: { stage: 3, now: 'The sample is on the way', next: 'check_sample' } })
+
+    expect(await call('PATCH', url, { status: 'LAUNCHED' })).toMatchObject({ status: 409, body: { code: 'NO_PRODUCT' } })
+    const launched = (await call('POST', `${url}/launch`, { sku: 'TEST-HELMET', basePrice: 199 })).body
+    expect(Number(launched.product.basePrice)).toBe(199)
+    expect((await call('GET', url)).body).toMatchObject({ status: 'LAUNCHED', linkedProductId: launched.linkedProductId })
+  })
+  it('🔴 the pack for the factory never goes out in the name of another business', async () => {
+    const { body: project } = await call('POST', '/development/projects', { name: 'Test boot' })
+    expect(await call('GET', `/development/projects/${project.id}/factory-pack.pdf`)).toMatchObject({ status: 409, body: { code: 'NO_COMPANY' } })
+    expect(await call('POST', `/development/projects/${project.id}/send-pack`, { to: 'a@factory.test' })).toMatchObject({ status: 409, body: { code: 'NO_COMPANY' } })
+    expect(post.out).toHaveLength(0)
+  })
+})
+
+describe('small presses', () => {
+  const order = (data: Record<string, unknown>) => inside(() => db().purchaseOrder.create({ data: { supplierId: a, currencyCode: 'EUR', totalCents: 1000, ...data } as never }))
+  it('"Remind": the approver is asked again, only while the order waits', async () => {
+    const po = await order({ poNumber: 'PO-R-1', status: 'REVIEW' })
+    expect(await call('POST', `/purchase-orders/${po.id}/remind`)).toMatchObject({ status: 409, body: { code: 'NO_APPROVER' } })
+    await inside(() => db().brandSettings.create({ data: { companyName: 'Test Racing', poApprovalApproverEmail: 'boss@racing.test' } as never }))
+    expect((await call('POST', `/purchase-orders/${po.id}/remind`)).body).toEqual({ to: 'boss@racing.test', sent: true, words: 'boss@racing.test was asked again.' })
+    expect(post.out.at(-1)).toMatchObject({ to: 'boss@racing.test' })
+    const draft = await order({ poNumber: 'PO-R-2', status: 'DRAFT' })
+    expect((await call('POST', `/purchase-orders/${draft.id}/remind`)).body.code).toBe('NOT_WAITING')
+  })
+  it('prices of robots are shown until a person has looked', async () => {
+    const product = await inside(() => db().product.create({ data: { sku: 'T-LOOK', name: 'Test look', basePrice: 10 } as never }))
+    await inside(() => db().supplierProduct.create({ data: { supplierId: a, productId: product.id, costCents: 500, currencyCode: 'EUR' } as never }))
+    const po = await order({ poNumber: 'PO-L-1', status: 'DRAFT', createdBy: 'auto-replenishment', items: { create: [{ sku: 'T-LOOK', productId: product.id, quantityOrdered: 10, unitCostCents: 620 }] } })
+    expect((await call('GET', '/purchase-orders/price-check')).body.rows).toMatchObject([{ number: 'PO-L-1', lines: [{ orderedAtCents: 620, supplierPriceCents: 500, differenceCents: 1200 }] }])
+    await call('POST', '/purchase-orders/price-check/looked', { orderIds: [po.id] })
+    expect((await call('GET', '/purchase-orders/price-check')).body.count).toBe(0)
+  })
+  it('lines from a file: our SKU or their number; what is not found is named', async () => {
+    const product = await inside(() => db().product.create({ data: { sku: 'T-FILE', name: 'Test file', basePrice: 10 } as never }))
+    await inside(() => db().supplierProduct.create({ data: { supplierId: a, productId: product.id, supplierSku: 'THEIR-9', costCents: 700, isPrimary: true } as never }))
+    const plan = (await call('POST', '/purchase-orders/plan', { forSupplier: { supplierId: a, lines: [{ sku: 't-file', quantity: 5 }, { sku: 'THEIR-9', quantity: 3 }, { sku: 'NOPE', quantity: 1 }] } })).body
+    expect(plan.notFound).toEqual(['NOPE'])
+    expect(plan.blocks[0].rows[0].cells[0]).toMatchObject({ sku: 'T-FILE', quantity: 8, unitCostCents: 700 })
+    const typed = (await call('POST', '/purchase-orders/plan', { productIds: [product.id], quantities: { [product.id]: 22 } })).body
+    expect(typed.blocks[0].rows[0].cells[0].quantity).toBe(22)
+  })
+  it('"Repeat this order": a list with one clock; deleted and back', async () => {
+    const product = await inside(() => db().product.create({ data: { sku: 'T-REP', name: 'Test repeat', basePrice: 10 } as never }))
+    const po = await order({ poNumber: 'PO-REP-1', status: 'SUBMITTED', items: { create: [{ sku: 'T-REP', productId: product.id, quantityOrdered: 12, unitCostCents: 300 }] } })
+    const list = (await call('POST', `/purchase-orders/${po.id}/repeat`, { every: { cadence: 'WEEKLY', interval: 6 } })).body
+    expect(list).toMatchObject({ clock: false })
+    await call('PUT', `/purchase-orders/repeat/${list.id}/every`, { every: { cadence: 'MONTHLY', interval: 1, nextRunAt: '2027-02-01T08:00:00.000Z' } })
+    const row = async () => (await call('GET', '/purchase-orders/repeat')).body.rows.find((r: Json) => r.id === list.id)
+    expect(await row()).toMatchObject({ pieces: 12, totalCents: 3600, products: [{ name: 'Test repeat' }], schedule: { cadence: 'MONTHLY', interval: 1, isActive: true, nextRunAt: '2027-02-01T08:00:00.000Z' } })
+    expect(await inside(() => db().poSchedule.count({ where: { templateId: list.id } }))).toBe(1)
+    await call('PUT', `/purchase-orders/repeat/${list.id}/every`, { every: null })
+    expect((await row()).schedule.isActive).toBe(false)
+    expect((await app.inject({ method: 'DELETE', url: `/api/fulfillment/po-templates/${list.id}` })).statusCode).toBe(200)
+    expect(await row()).toBeUndefined()
+    await call('POST', `/purchase-orders/repeat/${list.id}/restore`)
+    expect(await row()).toMatchObject({ pieces: 12 })
+  })
+  it('the price list of a supplier: what was read, and the wish to be asked first', async () => {
+    await call('PUT', `/suppliers/${a}/price-list`, { file: { name: 'prices.xlsx', bytes: 2048, found: 4, lines: 4, different: 1 } })
+    await call('PUT', `/suppliers/${a}/price-list`, { askFirst: false })
+    expect((await call('GET', `/suppliers/${a}/products-and-costs`)).body.supplier.priceList).toMatchObject({ askFirst: false, file: { name: 'prices.xlsx', bytes: 2048, found: 4, different: 1, at: expect.any(String) } })
+  })
+  it('a message about an order stands with its true state, and with the person who wrote it', async () => {
+    const po = await order({ poNumber: 'PO-M-1', status: 'SUBMITTED' })
+    post.dryRun = true
+    const answer = await call('POST', `/suppliers/${a}/comms/email`, { to: 'a@factory.test', body: 'Where are the photos?', purchaseOrderId: po.id })
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200)
+    const w = (await call('GET', `/purchase-orders/${po.id}/window`)).body
+    expect(w.messages).toMatchObject([{ from: 'us', state: 'OFF', body: 'Where are the photos?' }])
+    post.dryRun = false
+  })
+})

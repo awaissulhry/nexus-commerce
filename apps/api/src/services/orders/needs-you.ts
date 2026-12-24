@@ -1,0 +1,95 @@
+/**
+ * Orders › Needs you: every open order we ship that waits for somebody, why, how urgent, and its one button. One read.
+ *
+ * It has no list of its own beside Outbound: the stock, the holds, the waits and "to ship today" are Outbound's own reads
+ * (order-facts.ts). The rules and the words are @nexus/shared/order-needs. READ ONLY.
+ */
+import { byUrgency, momentWords, needsOf, NEED_CHIPS, ORDER_STATE_WORDS, orderStateOf, VERB_RIGHT, type Need, type Verb } from '@nexus/shared/order-needs'
+import { durationWords } from '@nexus/shared/message-clock'
+import type { NeedsYouView, OrderLine, OrderRow, ShipByView, TopBar } from '@nexus/shared/orders'
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { AMAZON_SHIPS_WHERE } from '../fulfillment/amazon-fulfilled-order.js'
+import { notHiddenWhere } from '../fulfillment/order-wait.js'
+import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
+import { urgencyWindows } from '../fulfillment/ship-by-urgency.js'
+import { colourOfVariant } from '../messages/size-stock.js'
+import { marketOf } from '../messages/thread-rules.js'
+import { dayOf } from '../numbers/period.js'
+import { channelLabel } from '../pim/matrix-cells.js'
+import { sizeOfVariant } from '../reviews/review-fit.js'
+import { lineProducts, productOf, type LineProduct } from '../supply/inbound-line-product.js'
+import { amazonShipsOrder, hasLeftOrder, readFacts, shortBuyer, type FactOrderRow, type FactsAnswer, type OrderFact } from './order-facts.js'
+import { shipToCountryOf } from './ship-to.js'
+
+export const ROWS_MAX = 200
+/** Lines a row carries: the page shows two and "+3". */
+export const ROW_LINES = 3
+
+/** Every order that can wait for somebody: open, ours to ship, not in the bin. */
+export const OPEN_OURS: Prisma.OrderWhereInput = { deletedAt: null, status: { in: ['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED'] }, NOT: AMAZON_SHIPS_WHERE }
+
+export interface Viewer { /** Does this person hold the right? */ can: (right: string) => boolean }
+const MCF_OFF = 'Amazon ships for us only when this is switched on. It is off now.'
+/** The buttons as this person sees them: grey with the reason when they may not, or when it is switched off. */
+export function verbsFor(verbs: readonly Verb[], viewer: Viewer): Verb[] {
+  return verbs.map((verb) => {
+    const right = VERB_RIGHT[verb.id]
+    const held = right && !viewer.can(right) ? 'You do not have the right for this. Ask the owner.' : verb.id === 'mcf' && process.env.AMAZON_MCF_LIVE !== '1' ? MCF_OFF : null
+    return held ? { ...verb, held } : verb
+  })
+}
+const needFor = (need: Need, viewer: Viewer): Need => ({ ...need, verbs: verbsFor(need.verbs, viewer) })
+
+export function shipByView(order: Pick<FactOrderRow, 'shipByDate' | 'status'>, left: boolean, now: Date, timeZone: string): ShipByView | null {
+  if (!order.shipByDate || left || order.status === 'CANCELLED') return null
+  const ms = order.shipByDate.getTime() - now.getTime()
+  const today = dayOf(order.shipByDate, timeZone) === dayOf(now, timeZone)
+  return { at: order.shipByDate.toISOString(), words: ms < 0 ? `${durationWords(-ms)} late` : momentWords(order.shipByDate, now, timeZone), tone: ms < 0 || today ? 'danger' : ms < 48 * 3_600_000 ? 'warning' : 'neutral' }
+}
+
+export function linesOfOrder(items: FactOrderRow['items'], photos: Map<string, LineProduct>): OrderLine[] {
+  return items.map((item) => ({
+    id: item.id, sku: item.sku, productId: item.productId, name: item.product?.parent?.name ?? item.product?.name ?? item.sku, size: item.product ? sizeOfVariant(item.product) : null, colour: item.product ? colourOfVariant(item.product) : null,
+    quantity: item.quantity, image: productOf(photos, item.productId).thumbnailUrl,
+  }))
+}
+
+/** One order as every list shows it. */
+export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], photos: Map<string, LineProduct>, ctx: { now: Date; timeZone: string; viewer: Viewer }): OrderRow {
+  const state = orderStateOf(facts)
+  const country = shipToCountryOf(order)
+  return {
+    id: order.id, number: order.channelOrderId, channel: order.channel, channelName: channelLabel(order.channel), market: marketOf(order.marketplace), country, buyer: shortBuyer(order.customerName), boughtAt: (order.purchaseDate ?? null)?.toISOString() ?? null,
+    shipBy: shipByView(order, hasLeftOrder(order), ctx.now, ctx.timeZone), state, stateWords: ORDER_STATE_WORDS[state].words, stateTone: ORDER_STATE_WORDS[state].tone, ships: amazonShipsOrder(order) ? 'AMAZON' : 'US',
+    lines: linesOfOrder(order.items.slice(0, ROW_LINES), photos), moreLines: Math.max(0, order.items.length - ROW_LINES), pieces: order.items.reduce((n, i) => n + i.quantity, 0),
+    total: { amount: Number(order.totalPrice), currency: order.currencyCode ?? 'EUR' }, tags: order.tags.map(({ tag }) => ({ id: tag.id, name: tag.name, colour: tag.color })),
+    need: needs[0] ? needFor(needs[0], ctx.viewer) : null, also: needs.slice(1).map((n) => n.kind),
+  }
+}
+
+/** "9 orders to ship today · 1 is late · Print 14 labels": Outbound's own numbers. */
+export async function topBar(read: Pick<FactsAnswer, 'readyIds'>, now: Date): Promise<TopBar> {
+  const { tomorrowStart } = urgencyWindows(now)
+  const queue = (extra: object) => prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now), extra] } })
+  const [today, late] = await Promise.all([queue({ shipByDate: { lt: tomorrowStart } }), queue({ shipByDate: { lt: now } })])
+  return { today, late, canGo: { count: read.readyIds.length, orderIds: read.readyIds } }
+}
+
+/** `chip` = one chip's reasons only; the counts stay those of the whole page. */
+export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null } = {}, now = new Date()): Promise<NeedsYouView> {
+  const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
+  const read = await readFacts({ AND: [OPEN_OURS, channels.length ? { channel: { in: channels as never } } : {}] }, { now, chats: viewer.can('messages.view') })
+  const all = [...read.facts.values()].flatMap((fact) => { const needs = needsOf(fact.facts, now, read.timeZone); return needs.length ? [{ fact, needs }] : [] })
+    .sort((a, b) => (a.needs[0].turn === b.needs[0].turn ? byUrgency(a.needs[0], b.needs[0]) : a.needs[0].turn === 'YOU' ? -1 : 1) || a.fact.order.id.localeCompare(b.fact.order.id))
+  const mine = all.filter((row) => row.needs[0].turn === 'YOU')
+  const shown = query.chip ? all.filter((row) => row.needs[0].chip === query.chip) : all
+  const page = shown.slice(0, ROWS_MAX)
+  const [photos, top] = await Promise.all([lineProducts(page.flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now)])
+  return {
+    readAt: now.toISOString(), count: mine.length, others: all.length - mine.length,
+    chips: NEED_CHIPS.map((chip) => ({ id: chip.id, label: chip.label, count: all.filter((row) => row.needs[0].chip === chip.id).length })).filter((chip) => chip.count > 0),
+    rows: page.map(({ fact, needs }) => orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer })), more: shown.length - page.length, top, notRead: read.notRead,
+  }
+}
+

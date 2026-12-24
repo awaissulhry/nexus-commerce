@@ -59,4 +59,8 @@ a.name:hover { color: var(--nds-text-link); text-decoration: underline; }
   .boxHead { padding: var(--nds-space-8) var(--nds-space-12); }
   .boxBody { padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-12); }
   .aboutButton { min-height: 44px; }
+  /* a name as a link: the finger may land above and under it */
+  a.productName, a.name { position: relative; overflow: visible; }
+  a.productName::after, a.name::after { content: ''; position: absolute; inset: -14px 0; }
+  .productWords { overflow: hidden; }
 }

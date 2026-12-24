@@ -16,9 +16,9 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import type { CompareKey, PeriodKey, PeriodView } from '../_lib/answers'
 import { saveFile } from '../_lib/api'
-import { compareOf, comparesFor, daysOfPeriod, PERIODS, todayIn } from '../_lib/choice'
+import { compareOf, comparesFor, daysHint, daysOfPeriod, PERIODS, todayIn } from '../_lib/choice'
 import type { Read } from '../_lib/useAnswer'
-import { clockWords, rangeWords } from '../_lib/words'
+import { clockWords, countryWords, rangeWords } from '../_lib/words'
 import { useInsights } from '../_shell/InsightsShell'
 import { ChannelDot } from './parts'
 import { useKeys } from './useKeys'
@@ -51,12 +51,12 @@ function ChoiceLists({ tax, touch }: { tax?: boolean; touch: boolean }) {
   const periods = useMemo(() => PERIODS.map((p) => {
     const days = daysOfPeriod(p.value, today, choice)
     if (p.value === 'custom') return { ...p, label: period === 'custom' && days ? rangeWords(days.first, days.last) : p.label, trailing: period === 'custom' ? 'change' : 'both days in' }
-    return { ...p, trailing: days ? rangeWords(days.first, days.last) : '' }
+    return { ...p, trailing: days ? daysHint(days, today) : '' }
   }), [today, choice, period])
   const compares = comparesFor(period, choice)
   // A channel or a market of an old address that sold nothing lately stays readable.
   const channels = choice.channel && !choices.channels.some((c) => c.channel === choice.channel) ? [...choices.channels, { channel: choice.channel, name: choice.channel }] : choices.channels
-  const markets = choice.market && !choices.markets.some((m) => m.market === choice.market) ? [...choices.markets, { market: choice.market, name: choice.market }] : choices.markets
+  const markets = choice.market && !choices.markets.some((m) => m.market === choice.market) ? [...choices.markets, { market: choice.market, name: countryWords(choice.market) }] : choices.markets
   return (
     <>
       <Listbox size={size} width={touch ? '100%' : 132} ariaLabel="Period" value={period} onChange={(v) => (v === 'custom' ? setOwn(true) : set({ period: v as PeriodKey, first: null, last: null }))} options={periods} searchable={false} />

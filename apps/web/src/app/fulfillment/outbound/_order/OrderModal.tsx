@@ -192,6 +192,13 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
     if (!r.ok) return refused(r.status, r.body)
     return { tone: 'success', title: 'The parcel waits no longer', desc: 'It can ship now.' }
   })
+  const shipAnyway = () => run(async () => {
+    const r = await post('/fulfillment/outbound/orders/release', { orderIds: [orderId], shipAnyway: true })
+    if (!r.ok) return refused(r.status, r.body)
+    const skipped = r.body?.skipped?.[0]
+    if (skipped) return { tone: 'warning', title: 'The order still stands still', desc: skipped.detail ?? 'Nothing was changed.' }
+    return { tone: 'success', title: 'This order can ship', desc: 'The buyer stays blocked: their next order waits again.' }
+  })
   const wake = () => run(async () => {
     const r = await post('/fulfillment/outbound/orders/wake', { orderIds: [orderId] })
     if (!r.ok) return refused(r.status, r.body)
@@ -268,6 +275,7 @@ export function OrderModal({ orderId, parcel, section, onGo, onSection, onClose 
       case 'release': return void holdOrRelease(false)
       case 'wake': return void wake()
       case 'end_wait': return void endWait()
+      case 'ship_anyway': return void shipAnyway()
       case 'settle_cancel': return setAskAnswer(true)
       case 'deliver': return void deliver()
       case 'ship': return markShipped(a.ids)

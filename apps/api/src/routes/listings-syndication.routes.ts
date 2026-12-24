@@ -40,6 +40,7 @@ import { adjustmentPercentProblem, normalisePricingRule, PRICING_RULE_REFUSAL } 
 import { connectionLabel, connectionLabelDirectory } from '../services/connection-label.js'
 import { ebayMarkdownBenefit } from '../services/ebay-markdown-benefit.js'
 import { endMarkdownOnEbay } from '../services/ebay-markdown.service.js'
+import { followMarkdown, forgetMarkdown } from '../services/pricing/sales/sale-records.js'
 import { NOT_STORE_PHOTO } from '../services/images/store-photos.js'
 import { listingUrlFor } from '@nexus/shared/listing-url'
 
@@ -1429,6 +1430,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
         },
       })
 
+      await followMarkdown(created.id)
       return reply.code(201).send({ markdown: created })
     } catch (error: any) {
       fastify.log.error({ err: error }, '[listings/ebay/markdowns] create failed')
@@ -1463,6 +1465,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
         if (body.status === 'ENDED' || body.status === 'CANCELLED') {
           const ended = await endMarkdownOnEbay(prisma, id, body.status)
           if (!ended.ok) return reply.code(ended.status).send({ error: ended.error })
+          await followMarkdown(id)
           return { markdown: await prisma.ebayMarkdown.findUnique({ where: { id } }) }
         }
 
@@ -1476,6 +1479,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           where: { id },
           data,
         })
+        await followMarkdown(id)
         return { markdown: updated }
       } catch (error: any) {
         fastify.log.error({ err: error }, '[listings/ebay/markdowns] patch failed')
@@ -1497,6 +1501,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
           })
         }
         await prisma.ebayMarkdown.delete({ where: { id } })
+        await forgetMarkdown(id)
         return { ok: true }
       } catch (error: any) {
         fastify.log.error({ err: error }, '[listings/ebay/markdowns] delete failed')

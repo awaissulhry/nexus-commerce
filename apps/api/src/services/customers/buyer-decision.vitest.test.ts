@@ -1,6 +1,6 @@
 /**
- * "Can we ship to this buyer?" does something: a blocked buyer's parcels stand still, the open ones and every new one, and
- * go again when the buyer is safe. And the tax data a person types reaches the order that waits for its invoice.
+ * "Can we ship to this buyer?" does something: a PERSON blocks the buyer, and no new label is printed for their open and new
+ * orders until a person says "Ship anyway" or "Safe". A printed label goes. No score and no rule ever blocks. And the tax data a person types reaches the order that waits for its invoice.
  * Real SQL (PGlite, production schema and policies). Invented people and numbers only.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,9 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, property) => Reflect.get(database.client, property) }) }))
-import { waitOf } from '../fulfillment/order-wait.js'
+import { doesNotWaitWhere, hiddenWhere, notHiddenWhere, standsStill, waitRefusal, waitsWhere } from '../fulfillment/order-wait.js'
+import { createAndShipOrder, shipShipments } from '../fulfillment/ship-shipment.service.js'
+import { releaseOrders, snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
 import { linkAndRefreshCustomerForOrder } from '../customer-cache.service.js'
 import { applyOrderRiskScore } from '../order-risk.service.js'
 import { setManualReviewState } from './customer-update.service.js'
@@ -25,45 +27,124 @@ const order = (email: string, over: Record<string, unknown> = {}) => inside(asyn
   return id
 })
 const read = (id: string) => inside(() => db().order.findUniqueOrThrow({ where: { id } }))
-const stands = async (id: string) => waitOf(await read(id))?.reason ?? null
+const stands = async (id: string) => standsStill(await read(id))?.reason ?? null
 const buyerOf = async (id: string) => (await read(id)).customerId!
 const decide = (id: string, state: string | null) => inside(() => setManualReviewState(id, state, 'user-1'))
 
-beforeAll(async () => { database = await formulaDatabase() }, 180_000)
+beforeAll(async () => {
+  database = await formulaDatabase()
+  await inside(async () => {
+    await db().userProfile.create({ data: { id: 'user-1', displayName: 'Prova Titolare', email: 'titolare@example.test' } as never })
+    await db().warehouse.create({ data: { id: 'wh-1', code: 'IT-PROVA', name: 'Magazzino di prova', isDefault: true } as never })
+  })
+}, 180_000)
 afterAll(async () => { await database?.close() })
 
+const parcel = (orderId: string, over: Record<string, unknown> = {}) => inside(() => db().shipment.create({ data: { orderId, warehouseId: 'wh-1', carrierCode: 'MANUAL', status: 'READY_TO_PICK', ...over } as never })).then((s) => s.id)
+const release = (id: string, body: Record<string, unknown> = {}) => inside(() => releaseOrders({ orderIds: [id], ...body }, 'user-1'))
+const DAY = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date())
+const WORDS = `This buyer is blocked by Prova Titolare, on ${DAY}`
+
 describe('a blocked buyer', () => {
-  it('🔴 "Blocked" stops the open parcels and every new one; "Safe" lets them go; another buyer is not touched', async () => {
+  it('🔴 "Blocked" stops the open orders and every new one, and says who and when; "Safe" lets them go; another buyer is not touched', async () => {
     const [open, left, other] = [await order('a@example.test'), await order('a@example.test', { status: 'SHIPPED' }), await order('b@example.test')]
     const buyer = await buyerOf(open)
     expect(await stands(open)).toBeNull()
     await decide(buyer, 'REJECTED')
-    expect([await stands(open), await stands(left), await stands(other)]).toEqual(['You blocked this buyer. Ship or cancel by hand', null, null])
+    expect([await stands(open), await stands(left), await stands(other)]).toEqual([WORDS, null, null])
     const next = await order('A@example.test')
-    expect(await stands(next)).toMatch(/You blocked this buyer/)
+    expect(await stands(next)).toBe(WORDS)
     await decide(buyer, 'APPROVED')
     expect([await stands(open), await stands(next), await stands(await order('a@example.test'))]).toEqual([null, null, null])
   })
-  it('a parcel a person released stays free when the channel sends the order again', async () => {
+  it('🔴 the doors refuse a new parcel with the words and the way out; it does not end by itself near ship-by, and an order without a ship-by time is stopped too', async () => {
+    const id = await order('door@example.test', { shipByDate: new Date(Date.now() + HOUR) })
+    const none = await order('door@example.test', { shipByDate: null })
+    await decide(await buyerOf(id), 'REJECTED')
+    expect([await stands(id), await stands(none)]).toEqual([WORDS, WORDS])
+    expect(waitRefusal(await read(id))).toEqual({ status: 409, body: { error: `${WORDS}. Cancel the order, or press “Ship anyway” in the order.`, code: 'BUYER_BLOCKED', until: null, reason: WORDS } })
+    const made = await inside(() => createAndShipOrder(id, 'test'))
+    expect(made).toMatchObject({ outcome: 'refused', refusal: { code: 'BUYER_BLOCKED' } })
+    expect(await inside(() => db().shipment.count({ where: { orderId: id } }))).toBe(0)
+  })
+  it('🔴 only NEW labels: a parcel with its label is shipped as always; the one beside it without a label is not', async () => {
+    const [printed, both] = [await order('p@example.test'), await order('p@example.test')]
+    const one = await parcel(printed, { status: 'LABEL_PRINTED', labelUrl: 'https://example.test/1.pdf', labelPrintedAt: new Date() })
+    const ready = await parcel(both, { status: 'LABEL_PRINTED', labelUrl: 'https://example.test/2.pdf' })
+    const bare = await parcel(both, { splitFromShipmentId: ready })
+    await decide(await buyerOf(printed), 'REJECTED')
+    expect(await stands(printed)).toBeNull()
+    expect((await inside(() => shipShipments([one], 'test'))).shipped).toHaveLength(1)
+    expect(await stands(both)).toBe(WORDS)
+    const answer = await inside(() => shipShipments([ready, bare], 'test'))
+    expect(answer.shipped).toHaveLength(1)
+    expect(answer.refused).toMatchObject([{ error: `${WORDS}. Cancel the order, or press “Ship anyway” in the order.` }])
+  })
+  it('🔴 a plain "Release" of many orders never ships to a blocked buyer; "Ship anyway" does, once, also when the channel sends the order again', async () => {
     await decide(await buyerOf(await order('c@example.test')), 'REJECTED')
     const id = await order('c@example.test')
-    const { releaseOrders } = await import('../fulfillment/ship-queue-actions.service.js')
-    await inside(() => releaseOrders({ orderIds: [id] }, 'user-1'))
+    expect(await release(id)).toMatchObject({ body: { released: 0, skipped: [{ orderId: id, reason: 'BLOCKED', detail: expect.stringContaining(WORDS) }] } })
+    expect(await stands(id)).toBe(WORDS)
+    expect(await release(id, { shipAnyway: true })).toMatchObject({ body: { released: 1, skipped: [] } })
     await inside(() => linkAndRefreshCustomerForOrder(id))
     expect(await stands(id)).toBeNull()
+    expect(await stands(await order('c@example.test')), 'the next order waits again').toBe(WORDS)
+    expect((await inside(() => db().auditLog.findMany({ where: { entityId: id, action: { startsWith: 'order.block' } }, orderBy: { createdAt: 'asc' }, select: { action: true, userId: true } })))).toEqual([{ action: 'order.block', userId: 'system:buyer-blocked' }, { action: 'order.block.end', userId: 'user-1' }])
   })
-  it('"Safe" ends only what the block stopped: a wait for the size stays', async () => {
+  it('hiding it from the queue does not cover the block', async () => {
+    const id = await order('hide@example.test')
+    await decide(await buyerOf(id), 'REJECTED')
+    expect(await inside(() => snoozeOrders({ orderIds: [id], until: new Date(Date.now() + 5 * HOUR).toISOString() }, 'user-1'))).toMatchObject({ body: { snoozed: 0, skipped: [{ reason: 'BLOCKED' }] } })
+    expect(await stands(id)).toBe(WORDS)
+  })
+  it('the lists: a blocked order is out of the Ship queue; the four questions agree with the one function', async () => {
+    const [id, free] = [await order('list@example.test'), await order('listfree@example.test')]
+    await decide(await buyerOf(id), 'REJECTED')
+    const now = new Date()
+    const found = (where: object) => inside(() => db().order.findMany({ where: { AND: [{ id: { in: [id, free] } }, where] }, select: { id: true } })).then((rows) => rows.map((r) => r.id))
+    expect([await found(hiddenWhere(now)), await found(notHiddenWhere(now)), await found(waitsWhere(now)), await found(doesNotWaitWhere(now))]).toEqual([[id], [free], [id], [free]])
+  })
+  it('"Safe" gives a waiting parcel its wait back: the question about the size still stands', async () => {
     const id = await order('d@example.test')
-    await inside(() => db().order.update({ where: { id }, data: { shipSnoozeKind: 'SIZE_CHECK', shipSnoozedUntil: new Date(Date.now() + 10 * HOUR), shipSnoozeRunId: 'run-9' } }))
+    const until = new Date(Date.now() + 10 * HOUR)
+    await inside(() => db().order.update({ where: { id }, data: { shipSnoozeKind: 'SIZE_CHECK', shipSnoozedUntil: until, shipSnoozeRunId: 'run-9', shipSnoozedBy: 'system:automation' } }))
+    await decide(await buyerOf(id), 'REJECTED')
+    expect(await stands(id)).toBe(WORDS)
     await decide(await buyerOf(id), 'APPROVED')
-    expect(await stands(id)).toMatch(/size/)
+    expect(await read(id)).toMatchObject({ shipSnoozeKind: 'SIZE_CHECK', shipSnoozedUntil: until, shipSnoozeRunId: 'run-9', shipSnoozedBy: 'system:automation' })
   })
-  it('a buyer joined into another one is stopped with them', async () => {
+  it('a buyer joined into another one is decided together with them', async () => {
     const [one, two] = [await order('e1@example.test'), await order('e2@example.test')]
     const [root, joined] = [await buyerOf(one), await buyerOf(two)]
     await inside(() => db().customer.update({ where: { id: joined }, data: { joinedIntoId: root } }))
     await decide(joined, 'REJECTED')
-    expect([await stands(one), await stands(two), await stands(await order('e2@example.test'))].every((words) => /You blocked/.test(words ?? ''))).toBe(true)
+    expect([await stands(one), await stands(two), await stands(await order('e2@example.test'))]).toEqual([WORDS, WORDS, WORDS])
+  })
+  it('🔴 a score never blocks: the riskiest order only asks for a look, and its parcel may go', async () => {
+    const id = await order('risk@example.test', { totalPrice: '9000', shippingAddress: { country_code: 'BR' } })
+    await inside(() => db().order.update({ where: { id }, data: { customerName: 'x' } }))
+    await inside(() => applyOrderRiskScore(id))
+    const buyer = await inside(async () => db().customer.findUniqueOrThrow({ where: { id: (await db().order.findUniqueOrThrow({ where: { id } })).customerId! } }))
+    expect(['PENDING', null]).toContain(buyer.manualReviewState)
+    expect(await stands(id)).toBeNull()
+  })
+  it('🔴 an old mark "Rejected" without a person and a day behind it stops nothing: no open order, no new one', async () => {
+    const first = await order('old-mark@example.test')
+    await inside(() => db().customer.updateMany({ where: { email: 'old-mark@example.test' }, data: { manualReviewState: 'REJECTED' } }))
+    const next = await order('old-mark@example.test')
+    expect([await stands(first), await stands(next), waitRefusal(await read(next))]).toEqual([null, null, null])
+    // Nobody signed in stands behind this one either.
+    const buyer = await buyerOf(next)
+    await inside(() => setManualReviewState(buyer, 'REJECTED', null))
+    expect(await stands(next)).toBeNull()
+  })
+  it('🔴 "Block this buyer" turns the old mark into a real block; "Take the mark away" leaves nothing behind', async () => {
+    const id = await order('old-mark2@example.test')
+    await inside(() => db().customer.updateMany({ where: { email: 'old-mark2@example.test' }, data: { manualReviewState: 'REJECTED' } }))
+    await decide(await buyerOf(id), 'REJECTED')
+    expect(await stands(id)).toBe(WORDS)
+    await decide(await buyerOf(id), null)
+    expect([await stands(id), (await inside(() => db().customer.findFirstOrThrow({ where: { email: 'old-mark2@example.test' } }))).manualReviewState]).toEqual([null, null])
   })
 })
 

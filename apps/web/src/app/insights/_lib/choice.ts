@@ -52,6 +52,11 @@ export function daysOfPeriod(key: PeriodKey, today: string, own?: Pick<Choice, '
     case 'custom': return own && isDay(own.first) && isDay(own.last) ? { first: own.first, last: own.last } : null
   }
 }
+/** The days of a period in few signs, for the end of a line in the list: "1 to 24 Dec", "from 26 Sep", "Oct to Dec". */
+export function daysHint(days: { first: string; last: string }, today: string): string {
+  const words = rangeWords(days.first, days.last)
+  return words.length <= 12 ? words : days.last === today ? `from ${rangeWords(days.first, days.first)}` : words.replace(/\d+ /g, '')
+}
 /** Today where the business is. */
 export const todayIn = (timeZone: string, now: Date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 

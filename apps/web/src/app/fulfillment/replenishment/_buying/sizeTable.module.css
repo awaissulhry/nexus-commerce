@@ -1,0 +1,56 @@
+/* Buying: the size table. The look of the design system's grid, full width, with photo rows. */
+.table { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; }
+.group { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); overflow: hidden; background: var(--nds-surface); }
+.many { overflow-x: auto; }
+.pair { border-top: 1px solid var(--nds-grid-row-rule); }
+.row {
+  display: grid;
+  grid-template-columns: minmax(180px, 2.7fr) repeat(var(--cols), minmax(76px, 1fr)) minmax(80px, 1fr) minmax(90px, 1.05fr) minmax(92px, 1.1fr) 32px;
+}
+.many .row { min-inline-size: calc(520px + var(--cols) * 78px); }
+.row > * { min-width: 0; padding: var(--nds-space-5) var(--nds-space-6); border-inline-start: 1px solid var(--nds-grid-row-rule); }
+.row > :first-child { border-inline-start: 0; padding-inline: var(--nds-space-10); }
+.head { background: var(--nds-grid-header-bg); color: var(--nds-grid-header-fg); font-size: var(--nds-grid-header-size); font-weight: var(--nds-grid-header-weight); }
+.row.head > * { padding-block: var(--nds-space-4); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.totals { border-top: 1px solid var(--nds-grid-row-rule); background: var(--nds-grid-totals-bg); font-weight: var(--nds-font-weight-semibold); }
+.row.totals > * { padding-block: var(--nds-space-4); }
+.head > .num, .totals > .num { padding-inline-end: var(--nds-space-16); }
+.vh { font-size: 0; }
+.who { display: flex; align-items: center; gap: var(--nds-space-8); }
+.words { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; font-size: var(--nds-font-size-base); }
+.words > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.sku { font-family: var(--nds-font-mono); }
+.cell { display: flex; flex-direction: column; align-items: stretch; gap: 1px; text-align: right; font-variant-numeric: tabular-nums; }
+.cell[data-short] { background: var(--nds-warning-soft); }
+.input { text-align: right; font-weight: var(--nds-font-weight-semibold); font-variant-numeric: tabular-nums; }
+.cell[data-zero] .input { color: var(--nds-text-muted); font-weight: 400; }
+.cell :global(.nds-field), .eachSize :global(.nds-field) { min-inline-size: 0; inline-size: 100%; }
+.fixed { display: flex; align-items: center; justify-content: flex-end; min-block-size: 28px; font-size: var(--nds-font-size-base); }
+.stat { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); line-height: 1.3; white-space: nowrap; }
+.stat b { color: var(--nds-text-2); font-weight: var(--nds-font-weight-semibold); }
+.stat b[data-bad] { color: var(--nds-danger-text); }
+.pieces, .sum { background: var(--nds-grid-totals-bg); }
+.more { align-self: flex-end; font-size: var(--nds-font-size-xs); }
+@media (hover: hover) { .more:not(:focus-visible, [aria-expanded='true']) { opacity: 0; } .row:hover .more { opacity: 1; } }
+.blank { background: var(--nds-surface-sunken); }
+.off { display: flex; align-items: center; justify-content: center; }
+.row > .off { padding: 0; }
+.size { display: none; }
+.each { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--nds-space-8); padding: var(--nds-space-8) var(--nds-space-10); border-top: 1px dashed var(--nds-grid-row-rule); background: var(--nds-surface-sunken); }
+.eachSize { display: grid; grid-template-columns: auto 78px minmax(0, 1fr); gap: var(--nds-space-4); align-items: center; font-size: var(--nds-font-size-sm); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-14); color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.legend > span { display: inline-flex; align-items: center; gap: var(--nds-space-4); }
+.shortKey::before { content: ''; inline-size: 12px; block-size: 12px; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xs); background: var(--nds-warning-soft); }
+
+/* Phone: one block for each product, three sizes in a row, nothing slides sideways. */
+.phone .head, .phone .totals { display: none; }
+.phone .many { overflow-x: visible; }
+.phone .row { grid-template-columns: repeat(3, minmax(0, 1fr)); min-inline-size: 0; }
+.phone .row > * { border-block-start: 1px solid var(--nds-grid-row-rule); }
+.phone .row > .who { grid-column: 1 / -1; border-block-start: 0; }
+.phone .blank { display: none; }
+.phone .row > .off { grid-column: 1 / -1; justify-content: flex-end; border-inline-start: 0; }
+.phone .size { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.phone .each { grid-template-columns: minmax(0, 1fr); }

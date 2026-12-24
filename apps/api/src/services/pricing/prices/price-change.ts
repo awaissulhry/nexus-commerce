@@ -4,11 +4,12 @@
  * waits 30 seconds, sends once and writes the history.
  *
  * What is checked before the door, because only Pricing knows it: the floor worked out from the costs, a running sale, a
- * number that looks like a lost comma, and what the person saw. The door checks its own again (0, the typed floor and
+ * number that looks like a lost comma, and what the person saw. The floor a person gave (typed, or as the smallest margin
+ * of the product) is a wall. The one Nexus works out by itself (all costs and 15 %) only asks: old goods must go out too. The door checks its own again (0, the typed floor and
  * ceiling, the money of the market, a paused listing).
  */
 import { randomUUID } from 'node:crypto'
-import { keepOf } from '@nexus/shared/price-keep'
+import { FLOOR_MARGIN, keepOf } from '@nexus/shared/price-keep'
 import prisma from '../../../db.js'
 import { auditLogService } from '../../audit-log.service.js'
 import type { PriceChangeSourceLiteral } from '../../price-history.service.js'
@@ -46,6 +47,8 @@ export interface PriceCheck {
   words?: string
   /** A price that would do. */
   useCents?: number
+  /** Allowed, but only after a yes: under the worked-out floor. The question in one sentence. */
+  ask?: string
 }
 
 const SIGN: Record<string, string> = { EUR: '€', GBP: '£', USD: '$' }
@@ -87,10 +90,18 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
   if (sale && sale.priceCents >= nextCents!) return no('SALE', `A sale at ${say(sale.priceCents)} ${cell.sale ? 'runs' : 'is planned'} here. The normal price must stay above it.`)
   if (cell.floorCents !== null && nextCents! < cell.floorCents) {
     const left = after ? `${say(nextCents!)} leaves ${after.margin} % (${say(after.keepCents)}). ` : ''
-    return no('FLOOR', cell.floorHow === 'TYPED' ? `${left}It is under the floor of this product, ${say(cell.floorCents)}.` : `${left}The lowest price here is ${say(cell.floorCents)}.`, cell.floorCents)
+    if (cell.floorHow === 'TYPED') return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents)
+    if (cell.floorHow === 'MARGIN') return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(cell.floorCents)}.`, cell.floorCents)
+    line.useCents = cell.floorCents
+    line.ask = lowWords(after!, currency)
   }
   if (cell.ceilingCents !== null && nextCents! > cell.ceilingCents) return no('CEILING', `It is over the ceiling of this product, ${say(cell.ceilingCents)}.`, cell.ceilingCents)
   return line
+}
+
+/** "You keep €2.10 (4 %). Under 15 %. Send it?" */
+export function lowWords(keep: { keepCents: number; margin: number }, currency: string): string {
+  return keep.keepCents < 0 ? `You lose ${money(-keep.keepCents, currency)} for each piece. Send it?` : `You keep ${money(keep.keepCents, currency)} (${keep.margin} %). Under ${FLOOR_MARGIN} %. Send it?`
 }
 
 /** What these prices would do. Nothing is saved. */
@@ -102,10 +113,15 @@ export async function checkPrices(asks: readonly PriceAsk[], now = new Date()): 
 
 /** More prices than this at once are asked again. */
 export const MANY = 50
-export interface Question { kind: 'MANY' | 'COMMA'; words: string }
+/** LOW: under the worked-out floor. The page sends the kind back in `yes` when the person says yes. */
+export const QUESTIONS = ['MANY', 'COMMA', 'LOW'] as const
+export type Yes = (typeof QUESTIONS)[number]
+export interface Question { kind: Yes; words: string }
 export interface PriceAnswer {
-  /** Set: nothing was saved; the person must say yes first (`yes: true`). */
+  /** Set: nothing was saved; the person must say yes first (`yes: ["LOW"]`). */
   question?: Question
+  /** Many prices: these stand under the worked-out floor and were left out ("also these 3" sends them with a yes). */
+  low: PriceCheck[]
   saved: number
   same: number
   /** The lines that were not saved, with the reason and a price that would do. */
@@ -117,13 +133,13 @@ export interface PriceAnswer {
   /** Saved in Nexus and not sent: a paused listing or a draft. */
   held: Array<{ listingId: string; words: string }>
 }
-const nothing = (over: Partial<PriceAnswer>): PriceAnswer => ({ saved: 0, same: 0, refused: [], changeId: null, leavesAt: null, held: [], ...over })
+const nothing = (over: Partial<PriceAnswer>): PriceAnswer => ({ saved: 0, same: 0, refused: [], low: [], changeId: null, leavesAt: null, held: [], ...over })
 
 interface Before { listingId: string; sku: string; where: string; currency: string; follow: boolean; priceCents: number | null }
 interface ChangeRecord { lines: Array<Before & { nextCents: number | null }>; what: string }
 export const CHANGE = 'PriceChange'
 
-export interface SaveOptions { by: string | null; yes?: boolean; what?: string; source?: PriceChangeSourceLiteral; now?: Date; ruleId?: string }
+export interface SaveOptions { by: string | null; yes?: readonly Yes[]; what?: string; source?: PriceChangeSourceLiteral; now?: Date; ruleId?: string }
 export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): Promise<PriceAnswer> {
   const now = opts.now ?? new Date()
   // The last word on one price counts.
@@ -133,14 +149,20 @@ export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): 
   const lines = wanted.map((ask) => ({ ask, line: check(ask, places.get(ask.listingId), table) }))
   const refused = lines.filter(({ line }) => !line.ok).map(({ line }) => line)
   const same = lines.filter(({ line }) => line.same).length
-  const go = lines.filter(({ line }) => line.ok && !line.same)
+  const said = new Set(opts.yes ?? [])
+  const all = lines.filter(({ line }) => line.ok && !line.same)
+  const under = said.has('LOW') ? [] : all.filter(({ line }) => line.ask)
+  const low = under.map(({ line }) => line)
+  const go = under.length ? all.filter(({ line }) => !line.ask) : all
+  // One price, or nothing but such prices: the question itself. Among others they are left out and named.
+  if (low.length && !go.length) return nothing({ same, refused, low, question: { kind: 'LOW', words: low.length === 1 ? low[0].ask! : `${low.length} prices leave less than ${FLOOR_MARGIN} %. Send them?` } })
   if (!go.length) return nothing({ same, refused })
-  if (!opts.yes) {
+  if (!said.has('COMMA')) {
     // 4990 for 49.90: a number three times as high, or a third, is asked about once.
     const odd = go.find(({ line }) => line.nowCents && line.nextCents && (line.nextCents >= line.nowCents * 3 || line.nextCents * 3 <= line.nowCents))
-    if (odd) return nothing({ same, refused, question: { kind: 'COMMA', words: `${money(odd.line.nowCents!, odd.line.currency)} → ${money(odd.line.nextCents!, odd.line.currency)} for ${odd.line.sku}. Is the comma in the right place?` } })
-    if (go.length > MANY) return nothing({ same, refused, question: { kind: 'MANY', words: `This changes ${go.length} prices.` } })
+    if (odd) return nothing({ same, refused, low, question: { kind: 'COMMA', words: `${money(odd.line.nowCents!, odd.line.currency)} → ${money(odd.line.nextCents!, odd.line.currency)} for ${odd.line.sku}. Is the comma in the right place?` } })
   }
+  if (go.length > MANY && !said.has('MANY')) return nothing({ same, refused, low, question: { kind: 'MANY', words: `This changes ${go.length} prices.` } })
   const written = await writeChannelPrices({
     targets: go.map(({ ask, line }): PriceWriteTarget => {
       const { cell } = places.get(ask.listingId)!
@@ -151,7 +173,7 @@ export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): 
   })
   const { applied, held } = settle(written.results, go.map(({ line }) => line), refused)
   forgetPrices()
-  if (!applied.size) return nothing({ same, refused })
+  if (!applied.size) return nothing({ same, refused, low })
   const record: ChangeRecord = {
     what: opts.what ?? 'Pricing',
     lines: go.filter(({ line }) => applied.has(line.listingId)).map(({ ask, line }) => {
@@ -160,8 +182,8 @@ export async function savePrices(asks: readonly PriceAsk[], opts: SaveOptions): 
     }),
   }
   const changeId = randomUUID()
-  await auditLogService.write({ userId: opts.by, entityType: CHANGE, entityId: changeId, action: 'set-prices', before: { lines: record.lines }, after: { count: record.lines.length }, metadata: { what: record.what, ...(opts.ruleId ? { ruleId: opts.ruleId } : {}) } } as never)
-  return { saved: applied.size, same, refused, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }
+  await auditLogService.write({ userId: opts.by, entityType: CHANGE, entityId: changeId, action: 'set-prices', before: { lines: record.lines }, after: { count: record.lines.length }, metadata: { what: record.what, ...(said.size ? { saidYesTo: [...said], under: go.filter(({ line }) => line.ask && applied.has(line.listingId)).map(({ line }) => ({ sku: line.sku, where: line.where, words: line.ask })) } : {}), ...(opts.ruleId ? { ruleId: opts.ruleId } : {}) } } as never)
+  return { saved: applied.size, same, refused, low, changeId, leavesAt: new Date(now.getTime() + 30_000).toISOString(), held }
 }
 
 /** The door's answers beside our lines: what it refused joins the refused ones, in its words. */
@@ -181,12 +203,15 @@ export interface UndoAnswer { back: number; left: Array<{ listingId: string; sku
  * Put the prices of one change back. A price that somebody changed after it stays, and is named. Within the 30 seconds
  * the channel never saw the new price; after them it gets the old one again.
  */
-export async function undoPrices(changeId: string, by: string | null, now = new Date()): Promise<UndoAnswer | null> {
-  const rows = await prisma.auditLog.findMany({ where: { entityType: CHANGE, entityId: changeId }, select: { action: true, before: true } })
+export async function undoPrices(changeId: string, by: string | null, now = new Date(), only?: readonly string[]): Promise<UndoAnswer | null> {
+  const rows = await prisma.auditLog.findMany({ where: { entityType: CHANGE, entityId: changeId }, select: { action: true, before: true, after: true } })
   const made = rows.find((r) => r.action === 'set-prices')
   if (!made) return null
-  if (rows.some((r) => r.action === 'undo-prices')) return { back: 0, left: [], already: true, leavesAt: null }
-  const lines = ((made.before ?? {}) as unknown as ChangeRecord).lines
+  // One line of a change can be taken back alone ("Undo" beside one suggestion of "Use all"): the log names which.
+  const undone = new Set(rows.filter((r) => r.action === 'undo-prices').flatMap((r) => (r.after as { listingIds?: string[] } | null)?.listingIds ?? []))
+  const wanted = only?.length ? new Set(only) : null
+  const lines = ((made.before ?? {}) as unknown as ChangeRecord).lines.filter((l) => !undone.has(l.listingId) && (!wanted || wanted.has(l.listingId)))
+  if (!lines.length) return { back: 0, left: [], already: true, leavesAt: null }
   const table = await readPriceTable(now, { only: lines.map((l) => l.listingId) })
   const places = placesOf(table)
   const left: UndoAnswer['left'] = []
@@ -209,8 +234,14 @@ export async function undoPrices(changeId: string, by: string | null, now = new 
   if (kept.length) await write(kept.map((l) => ({ listingId: l.listingId, follow: true, ...why })))
   for (const r of results) if (r.outcome === 'refused' || r.outcome === 'conflict') skip(back.find((l) => l.listingId === r.listingId)!, r.reason ?? 'It was not put back.')
   forgetPrices()
-  const count = back.length - results.filter((r) => r.outcome === 'refused' || r.outcome === 'conflict').length
-  if (count) await auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'undo-prices', before: null, after: { count } } as never)
+  const failed = new Set(results.filter((r) => r.outcome === 'refused' || r.outcome === 'conflict').map((r) => r.listingId))
+  const done = back.map((l) => l.listingId).filter((id) => !failed.has(id))
+  const count = done.length
+  if (count) {
+    await auditLogService.write({ userId: by, entityType: CHANGE, entityId: changeId, action: 'undo-prices', before: null, after: { count, listingIds: done } } as never)
+    // A suggestion that was used and taken back: its rule does not ask the same again for a while.
+    await prisma.repricingDecision.updateMany({ where: { changeId, state: 'USED', channelListingId: { in: done } }, data: { applied: false } })
+  }
   return { back: count, left, leavesAt: count ? new Date(now.getTime() + 30_000).toISOString() : null }
 }
 

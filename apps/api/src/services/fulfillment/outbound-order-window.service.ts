@@ -24,7 +24,7 @@ import {
   type UploadState,
 } from '@nexus/shared/outbound-order-window'
 import { isAmazonFulfilledOrder } from './amazon-fulfilled-order.js'
-import { cancelOf, waitOf } from './order-wait.js'
+import { blockOf, cancelOf, waitOf } from './order-wait.js'
 import { planPartShipment } from './part-shipment.service.js'
 import { loadShipReadiness, ShipQueueTooLargeError, type ShipReadiness } from './ship-readiness.js'
 import { pendingOrdersWhere } from './shipment-read.service.js'
@@ -173,6 +173,7 @@ export async function outboundOrderWindow(
       shipSnoozedUntil: order.shipSnoozedUntil,
       wait: waitOf(order, now),
       cancel: cancelOf(order),
+      block: blockOf(order),
       shipSnoozedByName: opts.nameOf(order.shipSnoozedBy),
       shipToCountry: opts.shipToCountry,
     },

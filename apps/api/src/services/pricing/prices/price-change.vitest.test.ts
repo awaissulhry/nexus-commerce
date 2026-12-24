@@ -40,13 +40,15 @@ const who = { by: 'user-1' }
 describe('the check', () => {
   it('says what is left now and then, and a price that would do under the floor', () => scoped(async () => {
     await product('pc-a')
+    await product('pc-a-wall', { minMargin: 20 })
     const id = await listing('pc-a', 'IT', own(100))
-    const [good, low] = [(await checkPrices([{ listingId: id, priceCents: 9000 }]))[0], (await checkPrices([{ listingId: id, priceCents: 6000 }]))[0]]
+    const wall = await listing('pc-a-wall', 'IT', own(100))
+    const [good, low] = [(await checkPrices([{ listingId: id, priceCents: 9000 }]))[0], (await checkPrices([{ listingId: wall, priceCents: 6000 }]))[0]]
     expect(good).toMatchObject({ ok: true, nowCents: 10000, nextCents: 9000, currency: 'EUR', where: 'Amazon Italy' })
     expect(good.keepNext!).toBeLessThan(good.keepNow!)
     expect(low).toMatchObject({ ok: false, no: 'FLOOR', useCents: low.floorCents })
-    expect(low.words).toMatch(/^€60\.00 leaves .* % \(.*\)\. The lowest price here is €/)
-    expect((await checkPrices([{ listingId: id, priceCents: low.useCents! }]))[0].ok).toBe(true)
+    expect(low.words).toMatch(/^€60\.00 leaves .* % \(.*\)\. This product must leave 20 %: the lowest price here is €/)
+    expect((await checkPrices([{ listingId: wall, priceCents: low.useCents! }]))[0].ok).toBe(true)
   }))
   it('no cost: the profit is not known, and the price can still be set', () => scoped(async () => {
     await product('pc-nocost', { costPrice: null })
@@ -99,20 +101,42 @@ describe('save and Undo', () => {
   }))
   it('🔴 many at once: the good ones go, the others are named; more than 50 is asked first', () => scoped(async () => {
     const ids: string[] = []
-    for (let i = 0; i < 51; i++) { await product(`pc-m${i}`, i === 0 ? { costPrice: 90 } : {}); ids.push(await listing(`pc-m${i}`, 'IT')) }
+    for (let i = 0; i < 51; i++) { await product(`pc-m${i}`, i === 0 ? { minPrice: 99 } : {}); ids.push(await listing(`pc-m${i}`, 'IT')) }
     const few = await savePrices(ids.slice(0, 3).map((listingId) => ({ listingId, priceCents: 9700 })), who)
     expect(few).toMatchObject({ saved: 2, refused: [{ listingId: ids[0], no: 'FLOOR' }] })
     const all = ids.slice(1).map((listingId) => ({ listingId, priceCents: 9800 }))
     all.push({ listingId: await listing('pc-m1', 'DE'), priceCents: 9800 })
     expect(await savePrices(all, who)).toMatchObject({ saved: 0, question: { kind: 'MANY', words: 'This changes 51 prices.' } })
     expect((await now(ids[5])).price).toBe(100)
-    expect((await savePrices(all, { ...who, yes: true })).saved).toBe(51)
+    expect((await savePrices(all, { ...who, yes: ['MANY'] })).saved).toBe(51)
   }), 60_000)
   it('🔴 a lost comma is asked about before it goes to a buyer', () => scoped(async () => {
     await product('pc-comma')
     const id = await listing('pc-comma', 'IT')
     expect(await savePrices([{ listingId: id, priceCents: 959000 }], who)).toMatchObject({ saved: 0, question: { kind: 'COMMA', words: expect.stringContaining('€100.00 → €9590.00') } })
     expect(await waiting(id)).toEqual([])
+  }))
+  it('🔴 under the floor Nexus works out by itself: asked once, and with the yes it goes; the change log keeps the yes', () => scoped(async () => {
+    await product('pc-old', { costPrice: 60 })
+    const id = await listing('pc-old', 'IT')
+    const first = await savePrices([{ listingId: id, priceCents: 9000 }], who)
+    expect(first).toMatchObject({ saved: 0, question: { kind: 'LOW', words: expect.stringMatching(/^You (keep €\d+\.\d\d \(\d+(\.\d)? %\)\. Under 15 %|lose €\d+\.\d\d for each piece)\. Send it\?$/) } })
+    expect(await waiting(id)).toEqual([])
+    const loss = await savePrices([{ listingId: id, priceCents: 7000 }], who)
+    expect(loss.question!.words).toMatch(/^You lose €\d+\.\d\d for each piece\. Send it\?$/)
+    const yes = await savePrices([{ listingId: id, priceCents: 7000 }], { ...who, yes: ['LOW'] })
+    expect(yes).toMatchObject({ saved: 1, refused: [] })
+    expect(await waiting(id)).toEqual([70])
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { entityId: yes.changeId! } })
+    expect(log.metadata).toMatchObject({ saidYesTo: ['LOW'], under: [{ sku: 'PC-OLD', words: loss.question!.words }] })
+  }))
+  it('🔴 among many, such prices are left out and named; the others go', () => scoped(async () => {
+    await product('pc-mix', { costPrice: 60 })
+    await product('pc-mix2')
+    const [low, good] = [await listing('pc-mix', 'IT'), await listing('pc-mix2', 'IT')]
+    const answer = await savePrices([{ listingId: low, priceCents: 7000 }, { listingId: good, priceCents: 9500 }], who)
+    expect(answer).toMatchObject({ saved: 1, low: [{ listingId: low, ask: expect.stringContaining('You lose') }] })
+    expect((await now(low)).price).toBe(100)
   }))
   it('the same price again changes nothing: a follower stays a follower', () => scoped(async () => {
     await product('pc-same')

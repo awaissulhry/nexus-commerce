@@ -9,28 +9,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Field, Listbox, Modal, useToast } from '@/design-system/components'
 import { Button, Input } from '@/design-system/primitives'
-import { SALES_GROUPS, type SalesGroup } from '../_lib/answers'
 import { get, send } from '../_lib/api'
-import { readChoice, START, writeChoice, type Choice } from '../_lib/choice'
+import { START } from '../_lib/choice'
 import { oldReports } from '../_lib/oldBrowser'
+import { filtersOf, readView, type CurrentView, type KeptView, type SalesView } from '../_lib/savedView'
 import { useInsights, useOffer } from '../_shell/InsightsShell'
-import type { SalesPick } from './SalesClient'
 
 const SURFACE = 'insights-sales'
 const VIEWS = '/saved-views'
-export interface SalesView { id: string; name: string; by: SalesGroup; pick: SalesPick; q: string; choice: Choice | null; old?: boolean }
-interface Kept { id: string; name: string; filters: unknown }
-
-/** Pure: what a kept view says; anything unknown falls back to the plain view. */
-export function readView(v: Kept): SalesView {
-  const x = (v.filters && typeof v.filters === 'object' ? v.filters : {}) as Record<string, unknown>
-  const text = (key: string) => (typeof x[key] === 'string' ? (x[key] as string) : '')
-  const search = new URLSearchParams(typeof x.choice === 'object' && x.choice ? (x.choice as Record<string, string>) : {})
-  return { id: v.id, name: v.name, by: SALES_GROUPS.find((g) => g === text('by')) ?? 'product', pick: (['all', 'best', 'worst', 'none'] as const).find((p) => p === text('pick')) ?? 'all', q: text('q'), choice: { ...START, ...readChoice(search) } }
-}
-/** What is on the screen now, as a view keeps it. */
-interface CurrentView { by: SalesGroup; pick: SalesPick; q: string; choice: Choice }
-const filtersOf = (v: CurrentView) => ({ by: v.by, pick: v.pick, q: v.q, choice: writeChoice(v.choice) })
 
 export interface Views { list: SalesView[]; add: (name: string, now: CurrentView) => Promise<string | null>; remove: (view: SalesView) => Promise<string | null> }
 
@@ -38,7 +24,7 @@ export function useViews(): Views {
   const { ready } = useInsights()
   const [list, setList] = useState<SalesView[]>([])
   const read = useCallback(async () => {
-    const answer = await get<{ items: Kept[] }>(`${VIEWS}?surface=${SURFACE}`)
+    const answer = await get<{ items: KeptView[] }>(`${VIEWS}?surface=${SURFACE}`)
     const old = oldReports().map((r): SalesView => ({ id: r.id, name: r.name, by: r.by, pick: 'all', q: '', choice: null, old: true }))
     setList([...(answer.data?.items ?? []).map(readView), ...old])
   }, [])

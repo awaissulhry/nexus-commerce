@@ -939,6 +939,8 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
           '../services/ebay-markdown.service.js'
         )
         const result = await pushMarkdownToEbay(prisma, request.params.id)
+        const { followMarkdown } = await import('../services/pricing/sales/sale-records.js')
+        await followMarkdown(request.params.id)
         return reply
           .code(result.ok ? 200 : result.error === 'markdown not found' ? 404 : 422)
           .send(result)
@@ -1074,7 +1076,8 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
       ruleId?: string
     }
 
-    const where: Record<string, unknown> = {}
+    // The old page shows one product for each rule; the rules for many products are in Pricing › Auto-pricing.
+    const where: Record<string, unknown> = { rule: { productId: { not: null } } }
     if (ruleId) where.ruleId = ruleId
     if (applied === 'true') where.applied = true
     if (applied === 'false') where.applied = false
@@ -1150,7 +1153,7 @@ const pricingRoutes: FastifyPluginAsync = async (fastify) => {
 
       const [decisions, bbTotals, bbWins] = await Promise.all([
         prisma.repricingDecision.findMany({
-          where: { createdAt: { gte: since } },
+          where: { createdAt: { gte: since }, rule: { productId: { not: null } } },
           select: {
             ruleId: true,
             oldPrice: true,

@@ -4,6 +4,8 @@
  *   holdOrders(ids, reason, actor)     POST /fulfillment/outbound/orders/hold     — each live shipment → ON_HOLD
  *   releaseOrders(ids, actor)          POST /fulfillment/outbound/orders/release  — each ON_HOLD shipment → DRAFT
  *                                                                                  and the end of the order's wait
+ *     … { shipAnyway: true }                                                      — also of a blocked buyer; a plain release
+ *                                                                                  of many orders never ships to one
  *   snoozeOrders(ids, until, actor)    POST /fulfillment/outbound/orders/snooze   — "hide until": out of the queue
  *     … { hold: true, reason, until? }                                            — the parcel WAITS (order-wait.ts)
  *   wakeOrders(ids, actor)             POST /fulfillment/outbound/orders/wake     — ends either
@@ -14,13 +16,13 @@
  * passes requestUserId); it goes on the audit rows and on shipSnoozedBy. Nothing here touches stock.
  */
 import prisma from '../../db.js'
-import { cancelOf, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, setOrderWait, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
+import { blockOf, BLOCKED_WAY_OUT, cancelOf, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, setOrderWait, unblockOrder, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
 import { canTransition, moveShipment } from './shipment-state.js'
 
 export const SHIP_QUEUE_ACTION_MAX = 200
 export const SNOOZE_MAX_DAYS = 30
 
-export type SkipReason = 'NOT_FOUND' | 'NO_SHIPMENT' | 'ALREADY_HELD' | 'NOT_HELD' | 'REFUSED' | 'NOT_OPEN' | 'NOT_SNOOZED' | 'WAITS'
+export type SkipReason = 'NOT_FOUND' | 'NO_SHIPMENT' | 'ALREADY_HELD' | 'NOT_HELD' | 'REFUSED' | 'NOT_OPEN' | 'NOT_SNOOZED' | 'WAITS' | 'BLOCKED'
 export interface Skipped { orderId: string; reason: SkipReason; detail?: string }
 
 type Answer<T> = { status: 200; body: T } | { status: 400; body: { error: string } }
@@ -116,14 +118,20 @@ export async function releaseOrders(body: unknown, actor: string, options: MoveO
   const skipped: Skipped[] = []
   const moved: Parameters<typeof sideEffects>[0] = []
   let releasedOrders = 0
+  const shipAnyway = (body as { shipAnyway?: unknown }).shipAnyway === true && !options.expect
+  const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, ...WAIT_SELECT } })
+  const blocks = new Map(rows.flatMap((o) => { const block = blockOf(o); return block ? [[o.id, block] as const] : [] }))
   for (const orderId of ids) {
     if (!found.has(orderId)) { skipped.push({ orderId, reason: 'NOT_FOUND' }); continue }
+    const block = blocks.get(orderId)
+    if (block && !shipAnyway) { skipped.push({ orderId, reason: 'BLOCKED', detail: `${block.reason}. ${BLOCKED_WAY_OUT}` }); continue }
+    const unblocked = !!block && await prisma.$transaction((tx) => unblockOrder(tx, { orderId, actor, why: 'ship anyway' }))
     const list = byOrder.get(orderId) ?? []
     // Claude's release names shipments it read (`expect`): it ends no wait it did not show.
     const ended = !options.expect && await prisma.$transaction((tx) => endOrderWait(tx, { orderId, actor, why: 'released' }))
     const onHold = list.filter((s) => s.status === 'ON_HOLD' && (!options.expect || options.expect.has(s.id)))
     if (onHold.length === 0) {
-      if (ended) releasedOrders++
+      if (ended || unblocked) releasedOrders++
       else if (list.length === 0) skipped.push({ orderId, reason: 'NO_SHIPMENT', detail: 'The order has no shipment.' })
       else skipped.push({ orderId, reason: 'NOT_HELD' })
       continue
@@ -161,11 +169,13 @@ export async function snoozeOrders(body: unknown, actor: string, now = new Date(
   if (until.getTime() > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000) return { status: 400, body: { error: `until may be at most ${SNOOZE_MAX_DAYS} days ahead` } }
 
   const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, deletedAt: true, ...WAIT_SELECT } })
-  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !cancelOf(r) && !waitOf(r, now)).map((r) => r.id))
+  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !cancelOf(r) && !blockOf(r) && !waitOf(r, now)).map((r) => r.id))
   const skipped: Skipped[] = ids.filter((id) => !open.has(id)).map((orderId) => {
     const row = rows.find((r) => r.id === orderId)
     const cancel = row && cancelOf(row)
     if (cancel) return { orderId, reason: 'WAITS' as const, detail: `${cancel.reason}. Do not ship it.` }
+    const block = row && blockOf(row)
+    if (block) return { orderId, reason: 'BLOCKED' as const, detail: `${block.reason}. ${BLOCKED_WAY_OUT}` }
     const wait = row && waitOf(row, now)
     // Hiding it would end the wait without a word, and the parcel could leave before the buyer answered.
     return wait ? { orderId, reason: 'WAITS' as const, detail: `Its parcel waits until ${waitTime(wait.until)}: release it first.` } : { orderId, reason: row ? 'NOT_OPEN' as const : 'NOT_FOUND' as const }
@@ -211,6 +221,9 @@ export async function wakeOrders(body: unknown, actor: string, now = new Date())
  * still for another reason stays: one that waits for stock, or one whose paid label Nexus could not write down.
  */
 export async function releaseForBuyer(orderId: string, actor: string): Promise<{ ok: true } | { ok: false; words: string }> {
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: WAIT_SELECT })
+  const block = order && blockOf(order)
+  if (block) return { ok: false, words: `${block.reason}. ${BLOCKED_WAY_OUT}` }
   await prisma.$transaction((tx) => endOrderWait(tx, { orderId, actor, why: 'the buyer answered' }))
   const parcels = await prisma.shipment.findMany({ where: { orderId, status: 'ON_HOLD', deletedAt: null }, select: { id: true, status: true, heldReason: true, pickBatchId: true } })
   const { holdsUnrecordedLabel } = await import('./shipment.service.js')

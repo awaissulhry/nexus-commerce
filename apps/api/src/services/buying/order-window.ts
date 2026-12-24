@@ -5,7 +5,7 @@
 import prisma from '../../db.js'
 import { userNames } from '../supply/inbound-user-names.js'
 import { ORDERED_POS } from '../supply/supplier-scorecard.js'
-import { readYesCheck } from './approval-limit.js'
+import { readApprover, readYesCheck } from './approval-limit.js'
 import { BuyingError } from './buying-error.js'
 import type { ChangeHead, ChangeLine } from './change-order.js'
 import { fileHref, invoiceFileHeld } from './order-files.js'
@@ -45,10 +45,10 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
   const { facts } = entry
   const ids = po.items.flatMap((i) => (i.productId ? [i.productId] : []))
   const editable = ['to-send', 'with-supplier'].includes(facts.group) && facts.state !== 'declined' && !po.deletedAt
-  const [groups, families, rates, yes, costs, names, brand, received, past] = await Promise.all([
+  const [groups, families, rates, yes, costs, names, brand, approver, received, past] = await Promise.all([
     groupLines(po.items), editable ? familyRows(ids, { whole: true }) : [], ratesFor([po.currencyCode]), readYesCheck(prisma as never, po), readOrderCosts(id),
     userNames([po.createdBy, po.reviewedByUserId, po.approvedByUserId, po.submittedByUserId, po.invoiceCheckedBy, ...po.mails.map((m) => m.byUserId), ...po.attachments.map((a) => a.uploadedBy), ...po.revisions.map((r) => r.createdBy), ...po.comments.map((c) => c.userId)]),
-    prisma.brandSettings.findFirst({ select: { piva: true, poApprovalApproverEmail: true } }),
+    prisma.brandSettings.findFirst({ select: { piva: true } }), readApprover(),
     prisma.poEventLog.findMany({ where: { poId: id, type: 'po.received' }, orderBy: { createdAt: 'asc' }, take: 200, select: { createdAt: true } }),
     po.supplierId && ids.length ? prisma.purchaseOrderItem.findMany({ where: { productId: { in: ids }, purchaseOrderId: { not: id }, purchaseOrder: { ...ORDERED_POS, supplierId: po.supplierId, currencyCode: po.currencyCode, createdAt: { lt: po.createdAt } } }, orderBy: { purchaseOrder: { createdAt: 'desc' } }, take: 500, select: { productId: true, unitCostCents: true, purchaseOrder: { select: { createdAt: true } } } }) : [],
   ])
@@ -79,7 +79,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
       tax: brand?.piva ? taxOf(po.totalCents, po.supplier?.country) : null,
     },
     supplierCard: po.supplier ? { id: po.supplier.id, name: po.supplier.name, country: countryWords(po.supplier.country), contact: po.supplier.contactName, phone: po.supplier.phone ?? po.supplier.contacts.find((c) => c.phone)?.phone ?? null, whatsapp: po.supplier.contacts.find((c) => c.whatsapp)?.whatsapp ?? null, active: po.supplier.isActive } : null,
-    yes: { needed: yes.needsYes, reason: yes.reason, limitCents: yes.limitCents, euroCents: yes.euroCents, mayApprove: options.mayApprove, askedPerson: brand?.poApprovalApproverEmail ?? null, sendsAfter: po.sendWhenApproved === true },
+    yes: { needed: yes.needsYes, reason: yes.reason, limitCents: yes.limitCents, euroCents: yes.euroCents, mayApprove: options.mayApprove, askedPerson: approver?.name ?? null, sendsAfter: po.sendWhenApproved === true },
     link: linkWorks ? { href: linkOf(po.supplierAckToken!), until: po.supplierAckExpiresAt } : null, newLinkAsked: po.supplierLinkAskedAt, mailOn: supplierMailOn(),
     pdfHref: `/api/fulfillment/purchase-orders/${id}/factory.pdf`,
     // ── Arrivals and costs
@@ -101,7 +101,7 @@ export async function readOrderWindow(id: string, options: { mayApprove: boolean
     history: [
       { key: 'made', at: po.createdAt, by: who(po.createdBy), detail: row.made.source },
       ...(po.reviewedAt ? [{ key: 'asked', at: po.reviewedAt, by: who(po.reviewedByUserId), detail: null }] : []),
-      ...(po.approvedAt ? [{ key: 'approved', at: po.approvedAt, by: po.approvedByUserId === 'approver-email' ? brand?.poApprovalApproverEmail ?? null : who(po.approvedByUserId), detail: null }] : []),
+      ...(po.approvedAt ? [{ key: 'approved', at: po.approvedAt, by: po.approvedByUserId === 'approver-email' ? approver?.name ?? null : who(po.approvedByUserId), detail: null }] : []),
       ...(po.submittedAt ? [{ key: 'sent', at: po.submittedAt, by: who(po.submittedByUserId), detail: facts.mail.to }] : []),
       ...(po.supplierOpenedAt ? [{ key: 'opened', at: po.supplierOpenedAt, by: po.supplier?.contactName ?? null, detail: null }] : []),
       ...po.mails.filter((m) => m.channel === 'PORTAL').map((m) => ({ key: 'answered', at: m.createdAt, by: po.supplierAnsweredBy ?? po.supplier?.contactName ?? null, detail: m.body })),

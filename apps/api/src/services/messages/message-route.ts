@@ -8,6 +8,7 @@
  *      already for reviews and shipping mails, so without this one a release could make the new page live by itself.
  * And NEXUS_ENABLE_MESSAGES=1: without it no process would carry a queued message out. Read at each call, never cached.
  */
+import { amazonMessages, orderOnChannel, sellerCentral } from '@nexus/shared/channel-links'
 import { ROUTE_RULES } from '@nexus/shared/message-check'
 import { languageName, languageOfPlace } from '@nexus/shared/message-language'
 import { ROUTE_WORDS, type ComposerState, type MessageRoute } from '@nexus/shared/messages'
@@ -110,15 +111,13 @@ export function routeRefusal(route: MessageRoute, input: RouteInput): Held | nul
 
 export const SENDING_OFF = 'Sending is off. Nothing goes to a buyer from this page yet.'
 
-const AMAZON_SITE: Record<string, string> = { UK: 'co.uk', US: 'com', JP: 'co.jp', AU: 'com.au', MX: 'com.mx', BR: 'com.br', TR: 'com.tr', BE: 'com.be' }
 /** The chat or the order on the channel's own page; null = Nexus knows none. */
 export function openOnChannel(thread: Pick<RouteThread, 'channel' | 'externalThreadId'>, order: { number: string; market: string | null } | null): { words: string; url: string } | null {
   switch (thread.channel) {
-    case 'AMAZON': return { words: 'Open on Amazon', url: `https://sellercentral.amazon.${order?.market ? AMAZON_SITE[order.market] ?? order.market.toLowerCase() : 'it'}/messaging/inbox${order ? `?orderId=${encodeURIComponent(order.number)}` : ''}` }
-    case 'EBAY': return order ? { words: 'Open on eBay', url: `https://www.ebay.com/mesh/ord/details?orderid=${encodeURIComponent(order.number)}` } : null
+    case 'AMAZON': return { words: 'Open on Amazon', url: order ? amazonMessages(order.market ?? 'IT', order.number) : `${sellerCentral('IT')}/messaging/inbox` }
+    case 'EBAY': case 'SHOPIFY': return order ? orderOnChannel({ channel: thread.channel, marketplace: order.market, number: order.number }) : null
     // Only Etsy's own chat number goes into the address: the id came in with a mail.
     case 'ETSY': return { words: 'Open on Etsy', url: `https://www.etsy.com/messages${/^\d+$/.test(thread.externalThreadId ?? '') ? `/${thread.externalThreadId}` : ''}` }
-    case 'SHOPIFY': return order ? { words: 'Open in Shopify', url: `https://admin.shopify.com/orders/${encodeURIComponent(order.number)}` } : null
     case 'INSTAGRAM': return { words: 'Open Instagram', url: 'https://www.instagram.com/direct/inbox/' }
     case 'MESSENGER': return { words: 'Open Messenger', url: 'https://business.facebook.com/latest/inbox' }
     default: return null

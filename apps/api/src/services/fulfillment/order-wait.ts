@@ -17,6 +17,11 @@
  * A CANCEL that is open at the channel stops the parcel at the same doors (409 CANCEL_OPEN): `Order.cancelOpen`, written only
  * by order-cancellation/cancel-tries.ts. It has no end time: it is over when the channel has answered, or when a person says
  * what they saw on the channel ("not sure"). Nothing here clears it: no release, no wake, no end of a wait.
+ *
+ * A BLOCKED BUYER stops every NEW label of the order (409 BUYER_BLOCKED): `shipSnoozeKind` = BLOCKED, written only by
+ * customers/buyer-decision.ts after a PERSON blocked the buyer. No end time either: a block that ends by itself 2 hours before
+ * ship-by would be a word on a page. It ends when a person says "Ship anyway" for this order, or that the buyer is safe. A
+ * label that is printed already goes (`printed`): the block came too late for it.
  */
 import type { Prisma } from '@prisma/client'
 import { amazonFulfilledRefusal } from './amazon-fulfilled-order.js'
@@ -75,55 +80,72 @@ export function cancelOf(order: WaitRow): { state: CancelOpen; reason: string } 
   const state: CancelOpen = order.cancelOpen === 'NOT_SURE' ? 'NOT_SURE' : 'ASKED'
   return { state, reason: CANCEL_WORDS[state] }
 }
-/** Nothing may be done with the parcel now: it waits, or a cancel is open. */
-export const stopsParcel = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!waitOf(order, now)
-/** What a list shows beside a parcel that stands still. A cancel has no end time. */
-export function standsStill(order: WaitRow, now: Date = new Date()): { kind: WaitKind | 'CANCEL'; until: Date | null; reason: string } | null {
+/** The kind of a stop because of the buyer. Not one of WAIT_KINDS: those end by themselves. */
+export const BLOCKED = 'BLOCKED'
+/** The block that stops the parcel until a person decides; null = none. The reason names who blocked the buyer, and when. */
+export const blockOf = (order: WaitRow): { reason: string } | null =>
+  order.shipSnoozeKind === BLOCKED ? { reason: order.shipSnoozeReason?.trim() || 'This buyer is blocked' } : null
+/** What a person can do about it, for every door. */
+export const BLOCKED_WAY_OUT = 'Cancel the order, or press “Ship anyway” in the order.'
+
+/** Nothing may be done with the parcel now: it waits, a cancel is open, or the buyer is blocked. */
+export const stopsParcel = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!blockOf(order) || !!waitOf(order, now)
+/** What a list shows beside a parcel that stands still. A cancel and a blocked buyer have no end time. */
+export function standsStill(order: WaitRow, now: Date = new Date(), parcel: { printed?: boolean } = {}): { kind: WaitKind | 'CANCEL' | 'BLOCKED'; until: Date | null; reason: string } | null {
   const cancel = cancelOf(order)
-  return cancel ? { kind: 'CANCEL', until: null, reason: cancel.reason } : waitOf(order, now)
+  if (cancel) return { kind: 'CANCEL', until: null, reason: cancel.reason }
+  const block = parcel.printed ? null : blockOf(order)
+  return block ? { kind: 'BLOCKED', until: null, reason: block.reason } : waitOf(order, now)
 }
 
 /** "Fri 25 Dec, 10:00", on the clock of the warehouse. */
 export const waitTime = (at: Date): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(at)
 
-export interface OrderWaitsBody { error: string; code: 'ORDER_WAITS' | 'CANCEL_OPEN'; until: string | null; reason: string }
-/** What a door answers while the parcel waits, or while a cancel is open; null = go on. */
-export function waitRefusal(order: WaitRow, now: Date = new Date()): { status: 409; body: OrderWaitsBody } | null {
+export interface OrderWaitsBody { error: string; code: 'ORDER_WAITS' | 'CANCEL_OPEN' | 'BUYER_BLOCKED'; until: string | null; reason: string }
+/** What a door answers while the parcel waits, a cancel is open, or the buyer is blocked; null = go on. `printed`: this parcel has its label. */
+export function waitRefusal(order: WaitRow, now: Date = new Date(), parcel: { printed?: boolean } = {}): { status: 409; body: OrderWaitsBody } | null {
   const cancel = cancelOf(order)
   if (cancel) return { status: 409, body: { error: `${cancel.reason}. Do not ship it. ${cancel.state === 'ASKED' ? 'Nexus reads the answer by itself.' : 'Look on the channel, then say in the order what you saw.'}`, code: 'CANCEL_OPEN', until: null, reason: cancel.reason } }
+  const block = blockOf(order)
+  if (block && !parcel.printed) return { status: 409, body: { error: `${block.reason}. ${BLOCKED_WAY_OUT}`, code: 'BUYER_BLOCKED', until: null, reason: block.reason } }
   const wait = waitOf(order, now)
   return wait && { status: 409, body: { error: `This parcel waits until ${waitTime(wait.until)}. ${wait.reason}. Release it first, or let the wait end by itself.`, code: 'ORDER_WAITS', until: wait.until.toISOString(), reason: wait.reason } }
 }
 
-/** A cancel is open: the parcel stands still, whatever the time says. (`not: null` and `null` are both safe for empty columns.) */
-const CANCEL_OPEN: Prisma.OrderWhereInput = { cancelOpen: { not: null } }
-const NO_CANCEL: Prisma.OrderWhereInput = { cancelOpen: null }
+/** A cancel is open or the buyer is blocked: the parcel stands still, whatever the time says. Both are safe for empty columns. */
+const STOPPED: Prisma.OrderWhereInput = { OR: [{ cancelOpen: { not: null } }, { shipSnoozeKind: BLOCKED }] }
+const NOT_STOPPED: Prisma.OrderWhereInput = { cancelOpen: null, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { not: BLOCKED } }] }
 
 /** `stopsParcel` as a `where`: the parcel of this order is stopped now. */
 export const waitsWhere = (now: Date): Prisma.OrderWhereInput => ({
-  OR: [CANCEL_OPEN, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
+  OR: [STOPPED, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 /** The exact opposite, safe for empty columns. */
 export const doesNotWaitWhere = (now: Date): Prisma.OrderWhereInput => ({
-  AND: [NO_CANCEL, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
+  AND: [NOT_STOPPED, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 /** Out of the Ship queue now: it waits, somebody hid it (`hiddenUntil`), or a cancel is open. */
 export const hiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
-  OR: [CANCEL_OPEN, { shipSnoozedUntil: { gt: now }, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
+  OR: [STOPPED, { shipSnoozedUntil: { gt: now }, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { notIn: [...WAIT_KINDS] } }, { shipByDate: null }, { shipByDate: { gt: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 export const notHiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
-  AND: [NO_CANCEL, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
+  AND: [NOT_STOPPED, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 /** `hiddenWhere` for one order. */
-export const isHidden = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!hiddenUntil(order, now)
+export const isHidden = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!blockOf(order) || !!hiddenUntil(order, now)
 
 // ── Setting and ending it ───────────────────────────────────────────
 
 type Tx = Prisma.TransactionClient
-export type WaitProblem = 'NOT_FOUND' | 'NOT_OPEN' | 'AMAZON_SHIPS' | 'HAS_LEFT' | 'LABEL_BUYING' | 'HAS_LABEL' | 'NO_SHIP_BY' | 'TOO_LATE' | 'PUT_ASIDE' | 'CANCEL_OPEN'
+export type WaitProblem = 'NOT_FOUND' | 'NOT_OPEN' | 'AMAZON_SHIPS' | 'HAS_LEFT' | 'LABEL_BUYING' | 'HAS_LABEL' | 'NO_SHIP_BY' | 'TOO_LATE' | 'PUT_ASIDE' | 'CANCEL_OPEN' | 'BUYER_BLOCKED'
 export type SetWaitAnswer = { ok: true; until: Date } | { ok: false; code: WaitProblem; words: string }
 
 const LEFT = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
+
+const PARCEL_SELECT = { status: true, labelUrl: true, sendcloudParcelId: true, labelPrintedAt: true, labelAttemptId: true } as const
+/** This parcel has its label: printed or bought already. */
+export const hasPrintedLabel = (s: { status: unknown; labelUrl?: string | null; sendcloudParcelId?: string | null; labelPrintedAt?: Date | null }): boolean =>
+  !!(s.labelUrl || s.sendcloudParcelId || s.labelPrintedAt || s.status === 'LABEL_PRINTED')
 
 /**
  * Makes the parcel wait. Run it in the transaction that writes the question, so there is never one without the other.
@@ -138,7 +160,7 @@ export async function setOrderWait(tx: Tx, input: { orderId: string; kind: WaitK
     where: { id: input.orderId, deletedAt: null },
     select: {
       id: true, status: true, channel: true, fulfillmentMethod: true, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true,
-      shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelUrl: true, sendcloudParcelId: true, labelPrintedAt: true, labelAttemptId: true } },
+      shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: PARCEL_SELECT },
     },
   })
   if (!order) return no('NOT_FOUND', 'This order is not here.')
@@ -147,10 +169,12 @@ export async function setOrderWait(tx: Tx, input: { orderId: string; kind: WaitK
   if (!['PENDING', 'PROCESSING'].includes(order.status)) return no('NOT_OPEN', `This order is ${order.status.toLowerCase().replace(/_/g, ' ')}: its parcel cannot wait.`)
   const cancel = cancelOf(order)
   if (cancel) return no('CANCEL_OPEN', `${cancel.reason}.`)
+  const block = blockOf(order)
+  if (block) return no('BUYER_BLOCKED', `${block.reason}.`)
   if (order.shipments.some((s) => s.labelAttemptId)) return no('LABEL_BUYING', 'A label is being bought for this order right now.')
   const asks = ASKED_KINDS.includes(input.kind)
   // A person may still stop a parcel with a label before it leaves; a question by itself comes too late for it.
-  if (asks && order.shipments.some((s) => s.labelUrl || s.sendcloudParcelId || s.labelPrintedAt || s.status === 'LABEL_PRINTED')) return no('HAS_LABEL', 'The label is printed already.')
+  if (asks && order.shipments.some(hasPrintedLabel)) return no('HAS_LABEL', 'The label is printed already.')
   if (!order.shipByDate) return no('NO_SHIP_BY', 'This order has no ship-by time, so Nexus does not know when the wait must end.')
   const latest = order.shipByDate.getTime() - MARGIN_MS
   if (latest <= now.getTime()) return no('TOO_LATE', `It must ship by ${waitTime(order.shipByDate)}: there is no time left to wait.`)
@@ -185,4 +209,44 @@ export async function endOrderWait(tx: Tx, input: { orderId: string; kinds?: rea
   const ran = count === 1 && row ? waitOf(row, now) : null
   if (ran) await tx.auditLog.create({ data: { userId: input.actor, entityType: 'Order', entityId: input.orderId, action: 'order.wait.end', before: { until: ran.until.toISOString(), kind: ran.kind, reason: ran.reason }, after: { why: input.why ?? null } } })
   return !!ran
+}
+
+/**
+ * Stops the NEW labels of an order because a person blocked its buyer. The order's row is locked, as the label claim does:
+ * either the label is bought first, and then this parcel goes, or the block stands and the label is refused. False = there is
+ * nothing to stop: the parcel left, Amazon ships it, or every parcel has its label already.
+ */
+export async function blockOrder(tx: Tx, input: { orderId: string; reason: string; actor: string; now?: Date }): Promise<boolean> {
+  await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR NO KEY UPDATE`
+  const order = await tx.order.findFirst({
+    where: { id: input.orderId, deletedAt: null, status: { in: ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED'] } },
+    select: { id: true, status: true, channel: true, fulfillmentMethod: true, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true, shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: PARCEL_SELECT } },
+  })
+  if (!order || blockOf(order) || await amazonFulfilledRefusal(tx, order)) return false
+  // A label that is being bought at this moment counts as printed: the money is spent.
+  if (order.shipments.length && order.shipments.every((s) => LEFT.includes(s.status) || hasPrintedLabel(s) || s.labelAttemptId)) return false
+  const { shipSnoozedUntil, shipSnoozeKind, shipSnoozeReason, shipSnoozedBy, shipSnoozeRunId } = order
+  await tx.order.update({ where: { id: order.id }, data: { ...NO_WAIT, shipSnoozeKind: BLOCKED, shipSnoozeReason: input.reason, shipSnoozedBy: input.actor } })
+  await tx.auditLog.create({
+    data: {
+      userId: input.actor, entityType: 'Order', entityId: order.id, action: 'order.block', after: { reason: input.reason },
+      // The wait it stood in: it goes on when the buyer turns out to be safe.
+      before: hiddenUntil(order, input.now) ? { shipSnoozedUntil: shipSnoozedUntil!.toISOString(), shipSnoozeKind, shipSnoozeReason, shipSnoozedBy, shipSnoozeRunId } : {},
+    },
+  })
+  return true
+}
+/** Ends the block of one order. `goOn`: the wait it had before runs on, when its time has not passed. False = it was not blocked. */
+export async function unblockOrder(tx: Tx, input: { orderId: string; actor: string; why: string; goOn?: boolean; now?: Date }): Promise<boolean> {
+  const now = input.now ?? new Date()
+  await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR NO KEY UPDATE`
+  const order = await tx.order.findUnique({ where: { id: input.orderId }, select: WAIT_SELECT })
+  const block = order && blockOf(order)
+  if (!block) return false
+  const last = input.goOn ? await tx.auditLog.findFirst({ where: { entityType: 'Order', entityId: input.orderId, action: 'order.block' }, orderBy: { createdAt: 'desc' }, select: { before: true } }) : null
+  const wait = (last?.before ?? {}) as { shipSnoozedUntil?: string; shipSnoozeKind?: string | null; shipSnoozeReason?: string | null; shipSnoozedBy?: string | null; shipSnoozeRunId?: string | null }
+  const until = wait.shipSnoozedUntil ? new Date(wait.shipSnoozedUntil) : null
+  await tx.order.update({ where: { id: input.orderId }, data: until && until > now ? { shipSnoozedUntil: until, shipSnoozeKind: wait.shipSnoozeKind ?? null, shipSnoozeReason: wait.shipSnoozeReason ?? null, shipSnoozedBy: wait.shipSnoozedBy ?? null, shipSnoozeRunId: wait.shipSnoozeRunId ?? null } : { ...NO_WAIT } })
+  await tx.auditLog.create({ data: { userId: input.actor, entityType: 'Order', entityId: input.orderId, action: 'order.block.end', before: { reason: block.reason }, after: { why: input.why } } })
+  return true
 }

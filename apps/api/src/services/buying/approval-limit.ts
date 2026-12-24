@@ -7,6 +7,8 @@
  * were €9,000, and 60,000 yen needed a yes above €500.)
  */
 import type { PrismaClient } from '@prisma/client'
+import prisma from '../../db.js'
+import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { storedFxRate } from '../fx-rate.service.js'
 
 export type YesReason = 'ALWAYS' | 'LIMIT' | 'NO_RATE'
@@ -41,6 +43,14 @@ export async function euroCentsOf(db: Pick<PrismaClient, 'fxRate'>, cents: numbe
 export async function readYesRule(db: Db): Promise<YesRule> {
   const settings = await db.brandSettings.findFirst({ select: { requireApprovalForPo: true, poApprovalThresholdCents: true } })
   return { always: settings?.requireApprovalForPo ?? false, limitCents: settings?.poApprovalThresholdCents ?? null }
+}
+
+/** Who says yes (Settings › Company): the address, and how we call them. Their name only when they work in this business. */
+export async function readApprover(): Promise<{ email: string; name: string } | null> {
+  const email = (await prisma.brandSettings.findFirst({ select: { poApprovalApproverEmail: true } }))?.poApprovalApproverEmail?.trim()
+  if (!email) return null
+  const person = await prisma.userProfile.findFirst({ where: { email: { equals: email, mode: 'insensitive' }, workspaceMemberships: { some: { workspaceId: workspaceIdForQuery() } } }, select: { displayName: true } })
+  return { email, name: person?.displayName?.trim() || email }
 }
 
 export async function readYesCheck(db: Db, order: { totalCents: number; currencyCode: string | null }, rule?: YesRule): Promise<YesCheck> {

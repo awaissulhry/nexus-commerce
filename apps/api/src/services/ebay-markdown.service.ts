@@ -49,7 +49,7 @@
 import type { PrismaClient } from '@prisma/client'
 import { logger } from '../utils/logger.js'
 import { assertPushAllowed } from '@nexus/shared/push-lock'
-import { endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
+import { changeEbayMarketing, endOnEbay, endsNow, postEbayMarketing, readEbayPromotionPushControls } from './ebay-marketing-dispatch.service.js'
 import { ebayMarketplaceId } from './ebay-account-defaults.js'
 import { ebayMarkdownBenefit, type EbayMarkdownBenefit } from './ebay-markdown-benefit.js'
 
@@ -120,6 +120,19 @@ export async function endMarkdownOnEbay(prisma: PrismaClient, id: string, status
   await prisma.ebayMarkdown.update({ where: { id }, data: { status, ...(markdown.startDate <= now ? { endDate: now } : {}), ...(markdown.externalPromotionId ? { lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } : {}) } })
   return { ok: true, onEbay: !!markdown.externalPromotionId }
 }
+/** A new last moment for a markdown that stands on eBay. When eBay does not take it, nothing changes here either. */
+export async function moveMarkdownEnd(prisma: PrismaClient, id: string, endDate: Date, now = new Date()): Promise<EndOnEbay> {
+  const markdown = await prisma.ebayMarkdown.findUnique({ where: { id }, include: { channelListing: { select: { marketplace: true, externalListingId: true, product: LISTING_PHOTO } } } })
+  if (!markdown?.externalPromotionId) return { ok: false, status: 404, error: 'This discount is not on eBay.' }
+  if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'Sending discounts to eBay is switched off here (NEXUS_EBAY_MARKDOWN_LIVE).' }
+  const benefit = ebayMarkdownBenefit({ discountType: markdown.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: Number(markdown.discountValue), price: Number(markdown.originalPrice), currency: markdown.currency })
+  if (!benefit.ok) return { ok: false, status: 409, error: `eBay was not asked: ${benefit.reason}.` }
+  const sent = await changeEbayMarketing('PUT', `${MARKDOWN_PATH}/${encodeURIComponent(markdown.externalPromotionId)}`, markdownPayload({ ...markdown, endDate }, benefit.benefit, photoOf(markdown.channelListing.product)))
+  if (!sent.ok) return { ok: false, status: 502, error: `eBay did not take the new last day (${sent.errorId ?? sent.status}: ${sent.errorMessage ?? 'no answer'}).` }
+  await prisma.ebayMarkdown.update({ where: { id }, data: { endDate, lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } })
+  return { ok: true, onEbay: true }
+}
+
 export async function pushMarkdownToEbay(
   prisma: PrismaClient,
   markdownId: string,

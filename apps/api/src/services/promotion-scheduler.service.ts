@@ -37,6 +37,7 @@ import { isPriceRefusal, resolvePrice } from './pricing-engine.service.js'
 import { recordPriceChange } from './price-history.service.js'
 import { readSaleWindows } from './pim/sale-window.js'
 import { saleWhen, todayIn } from './pricing/sale-days.js'
+import { noteEventSale, noteEventSaleEnd } from './pricing/sales/sale-records.js'
 
 interface PromotionTickResult {
   enteredEvents: number
@@ -221,6 +222,10 @@ export async function runPromotionScheduler(
         if (outcome?.outcome === 'refused') skipPromotion(l, action.eventId, outcome.reason ?? 'The sale was not set.')
         continue
       }
+      // Pricing › Sales and offers: the same sale, in the one list of sales.
+      await noteEventSale({ action, event: action.event, listing: {
+        id: l.id, productId: l.productId, channel: l.channel, marketplace: l.marketplace, sku: l.product?.sku ?? '', currency: listingCurrency ?? master, was: Number(l.priceOverride ?? l.price ?? 0), sale: promoPrice,
+      } }).catch((error) => logger.warn('promotion: the sale was set, and not written into the list of sales', { listingId: l.id, eventId: action.eventId, error: error instanceof Error ? error.message : String(error) }))
       // PH.1 — record the promo start on the unified timeline. oldPrice is
       // the standing price the sale displaces; newPrice is the promo price.
       if (l.product?.sku) {
@@ -445,6 +450,7 @@ async function endPromotionSale(listingId: string, eventId: string, eventName: s
     actor: `promotion-clear:${eventId}`, source: 'PROMO_END', reason: `Promotion "${eventName}" ended`,
   })
   const outcome = written.results[0]
+  if (outcome?.outcome === 'applied') await noteEventSaleEnd(eventId, listingId).catch((error) => logger.warn('promotion: the end was not written into the list of sales', { listingId, eventId, error: error instanceof Error ? error.message : String(error) }))
   return { applied: outcome?.outcome === 'applied', ...(outcome?.outcome === 'refused' ? { refused: outcome.reason ?? 'The sale was not ended.' } : {}) }
 }
 

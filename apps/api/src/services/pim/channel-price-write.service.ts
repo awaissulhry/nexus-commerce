@@ -145,7 +145,11 @@ interface PriceWriteFields {
   price?: number | null
   /** `undefined` = untouched; `{ value: null }` clears the sale. */
   sale?: { value: number | null; start: string | null; end: string | null }
-  /** NCF D2 A — Shopify's compare-at price. `undefined` = untouched; `null` = Shopify holds none. Record-only. */
+  /**
+   * NCF D2 A — Shopify's compare-at price (the struck-through one). `undefined` = untouched; `null` = Shopify holds none.
+   * Recorded from Shopify's own file, or — with the reason `price-sale` only — SENT together with the price: Shopify knows
+   * no sale, so a sale there is a lower price beside the old one, and its end is the old price without one.
+   */
   compareAt?: number | null
   /**
    * Follower mode — the pricing rule (any case; stored upper case) and/or the adjustment percent (2 decimals, above
@@ -369,7 +373,10 @@ export async function writeChannelPrices(input: {
       }
       if (t.compareAt !== undefined && l.channel !== 'SHOPIFY') { refuse('Only a Shopify listing has a compare-at price'); continue targets }
       if (t.offer !== undefined && l.channel !== 'AMAZON') { refuse(ONLY_AMAZON_OFFER); continue targets }
-      if (t.compareAt !== undefined && !input.recordOnly) { refuse('A compare-at price is recorded from Shopify’s own file only; change it in the Shopify tab.'); continue targets }
+      // A sale of Pricing on Shopify: the price and the struck-through price travel in one row, always (also when Nexus holds
+      // them already: "put it back" sends them once more).
+      const shopSale = t.compareAt !== undefined && !input.recordOnly && t.unguardedReason === 'price-sale'
+      if (t.compareAt !== undefined && !input.recordOnly && !shopSale) { refuse('A compare-at price is recorded from Shopify’s own file only; change it in the Shopify tab.'); continue targets }
       if (input.recordOnly && (t.rule !== undefined || t.follow !== undefined)) { refuse('A price recorded from the channel’s own file carries no pricing rule or follow-master change.'); continue targets }
       if ((t.follow === true && typeof t.price === 'number') || (t.follow === false && t.price === null)) {
         refuse('A listing cannot follow the master and be pinned at its own price in the same change.')
@@ -542,7 +549,7 @@ export async function writeChannelPrices(input: {
       const saleChanges = nextSale !== undefined && (nextSale.value !== currentSale.value || nextSale.start !== currentSale.start || nextSale.end !== currentSale.end)
       const compareChanges = nextCompare !== undefined && (currentCompare.state !== 'stored' || currentCompare.value !== nextCompare)
       const followChanges = Object.keys(followColumns).length > 0
-      const followerWrites = !!follower?.store || !!follower?.send || followChanges || ruleChanges || (handBack && clearLegacy) || t.resend === true
+      const followerWrites = !!follower?.store || !!follower?.send || followChanges || ruleChanges || (handBack && clearLegacy) || t.resend === true || shopSale
       // Nothing to write — but a follower whose price cannot be sent (another currency, Match Amazon, no master price) still
       // says why: "nothing to send" alone would read as "already in step".
       if (!priceChanges && !saleChanges && !compareChanges && !offerChanges && !followerWrites && !publishAccepted) { push({ ...base, outcome: 'noop', version: l.version, ...(notSent ? { notSent } : {}) }); continue targets }
@@ -557,7 +564,7 @@ export async function writeChannelPrices(input: {
       // pinned price is what is sent, so it is what Nexus stores, in the same write.
       const resendStores = t.resend === true && !follower && !wasFollowing && currentOverride != null && currentOverride !== currentPrice
 
-      const sendsPrice = priceChanges || !!follower?.send || t.resend === true
+      const sendsPrice = priceChanges || !!follower?.send || t.resend === true || (shopSale && !holdsCascadedPrice(l))
       // The price a row carries beside a sale: the listing's own, or — only in the master currency — the rule's price
       // from the master. Never a master-currency number as another market's price (refuse, don't convert).
       const marketIsMaster = listingMarketCurrency(l, currencyRows) === master
@@ -703,10 +710,14 @@ export async function writeChannelPrices(input: {
         const saleRemovedNow = async () => l.channel === 'AMAZON' && effectiveSale.value == null && (
           (saleChanges && currentSale.value != null && !!currentSale.start && !!currentSale.end)
           || !!(await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['saleRemoved'], equals: true } }, select: { id: true } })))
+        // A struck-through price that still waits in the 30 seconds goes with the row that replaces its own.
+        const struck = shopSale ? nextCompare! : l.channel !== 'SHOPIFY' ? undefined
+          : ((await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['source'], equals: 'CHANNEL_PRICE_WRITE' } }, orderBy: { createdAt: 'desc' }, select: { payload: true } }))?.payload as { compareAtPrice?: number | null } | null)?.compareAtPrice
         const rowPayload = (saleRemoved: boolean) => {
           const sale = {
             salePrice: effectiveSale.value, salePriceStart: effectiveSale.start, salePriceEnd: effectiveSale.end,
             ...(saleRemoved ? { saleRemoved: true } : {}),
+            ...(struck !== undefined ? { compareAtPrice: struck } : {}),
           }
           // A follower price is queued with the cascade's payload fields (`followerPricePayload`), so a row from the
           // cascade and a row from this door say the same things; a pin keeps this door's own payload.

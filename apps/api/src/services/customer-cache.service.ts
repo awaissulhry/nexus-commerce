@@ -33,7 +33,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { convertCentsToEur } from './fx-rate.service.js'
 
-const LTV_EXCLUDE_STATUSES = ['CANCELLED', 'REFUNDED'] as const
+export const LTV_EXCLUDE_STATUSES = ['CANCELLED', 'REFUNDED'] as const
 
 /**
  * The id of a NEW customer. The e-mail finds a customer (`workspace_email`), never the id: the O.20 backfill made ids from

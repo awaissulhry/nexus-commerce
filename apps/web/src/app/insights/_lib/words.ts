@@ -45,6 +45,10 @@ export function rangeWords(first: string, last: string, options: { year?: boolea
 }
 /** The hour a number was read, in the business's own time. */
 export const clockWords = (iso: string | number, timeZone?: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(timeZone ? { timeZone } : {}) })
+/** "SE" → "Sweden"; a code that is no country stays as it is. */
+export function countryWords(code: string): string {
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code === 'UK' ? 'GB' : code) ?? code } catch { return code }
+}
 /** Shop titles are long: the part before the first comma is what a person calls the product. */
 export const shortTitle = (name: string) => name.split(/,|;| [–—|] /)[0].trim() || name
 /** "Italian time" where we know the word, else the place: "time of Berlin". */

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { FolderInput, Plus, Search, Sparkles, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { Field, Listbox, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, Skeleton, Tag, TagInput } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
 import { get, query, send } from '../_lib/api'
 import { languageName, pixelWords, plural, sizeWords } from '../_lib/words'
 import { Picture, Press } from '../_parts/Press'
@@ -97,7 +98,7 @@ export function DeleteWindow({ ids, onClose, onDone }: { ids: string[]; onClose(
   if (!facts?.used && !facts?.held.length && !error) return null
   return <Modal open onClose={onClose} size="sm" sheet title={facts?.held.length ? 'These files are in use' : `Delete ${plural(ids.length, 'file')}?`} footer={<Foot busy={busy} onClose={onClose}>{!facts?.held.length && <Button variant="danger" heldReason={busy ? 'Working…' : null} onClick={() => void drop()}><Trash2 size={14} aria-hidden />Delete</Button>}</Foot>}>
     {facts?.held.length ? <><p className={s.say}>Take them out there first:</p><ul className={s.plain}>{facts.held.map(h => <li key={h.name}><b>{h.name}</b> stands in {h.where}.</li>)}</ul></>
-      : facts && <p className={s.say}>{facts.used === 1 ? 'One of them is' : `${facts.used} of them are`} shown on {plural(facts.products, 'product')}. {facts.used === 1 ? 'It leaves' : 'They leave'} every row there. On sale nothing changes until you publish the photos. You can take it back from the bin.</p>}
+      : facts && <p className={s.say}>{ids.length === 1 ? 'It is' : facts.used === 1 ? 'One of them is' : `${facts.used} of them are`} shown on {plural(facts.products, 'product')}. {facts.used === 1 ? 'It leaves' : 'They leave'} every row there. On sale nothing changes until you publish the photos. You can take it back from the bin.</p>}
     <Wrong error={error} />
   </Modal>
 }
@@ -132,7 +133,8 @@ export function StorageWindow({ onClose, onOpen, onUnused }: { onClose(): void; 
     {!r ? !error && <Skeleton height={240} radius={8} /> : <div className={s.report}>
       <section><h3>By kind</h3><dl className={s.facts}>{r.kinds.map(k => <div key={k.name} className={s.pair}><dt>{word[k.name]}</dt><dd>{sizeWords(k.bytes)} · {plural(k.count, 'file')}</dd></div>)}<div className={s.pair}><dt>Average</dt><dd>{sizeWords(r.average)}</dd></div></dl>
         <h3>Added</h3><dl className={s.facts}><div className={s.pair}><dt>7 days</dt><dd>{r.added.week}</dd></div><div className={s.pair}><dt>30 days</dt><dd>{r.added.month}</dd></div><div className={s.pair}><dt>90 days</dt><dd>{r.added.quarter}</dd></div></dl>
-        <h3>Not used</h3><p className={s.say}>{r.unused ? `${plural(r.unused, 'file')}, ${sizeWords(r.unusedBytes)}` : 'Every file is used.'}</p>{r.unused > 0 && <Button size="sm" variant="secondary" onClick={onUnused}>Show them</Button>}</section>
+        <h3>Not used</h3><p className={s.say}>{r.unused ? `${plural(r.unused, 'file')}, ${sizeWords(r.unusedBytes)}` : 'Every file is used.'}</p>{r.unused > 0 && <Button size="sm" variant="secondary" onClick={onUnused}>Show them</Button>}
+        <h3>Who changed what</h3><Button asChild size="sm" variant="secondary"><Link href="/audit-log?entityType=DigitalAsset">Open the log</Link></Button></section>
       <section><h3>By format</h3><ul className={s.bars}>{r.formats.map(f => <li key={f.name}><span>{f.name}</span><i><i style={{ width: `${Math.max(2, (f.bytes / most) * 100)}%` }} /></i><b>{sizeWords(f.bytes)} · {f.count}</b></li>)}</ul></section>
       {files('Biggest files', r.biggest, t => sizeWords(t.bytes))}{files('On the most products', r.mostUsed, t => plural(t.uses, 'product'))}
     </div>}

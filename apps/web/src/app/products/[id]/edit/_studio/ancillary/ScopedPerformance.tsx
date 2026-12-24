@@ -15,7 +15,7 @@ import { MASTER_SCOPE } from '../types'
 import { useWorkspaceRead } from '../useWorkspaceRead'
 import { moneyText, priceRangeText, readAvailable, stockSplit } from './analytics/readAnalytics'
 import type { VariantFigures } from './analytics/types'
-import { PerformancePage, PerformanceSkeleton, ReadFailed, VariantsCard } from './performanceParts'
+import { PerformancePage, PerformanceSkeleton, ReadFailed, VariantsCard, WITH_VAT } from './performanceParts'
 import styles from './analytics.module.css'
 
 interface Performance {
@@ -74,7 +74,7 @@ export function ScopedPerformance() {
               ? <p className={styles.text}>No order in the last {data.days} days.</p>
               : <div className={styles.stack}>{data.sales.map(row => <MetricStrip key={row.currency ?? 'unknown'} metrics={[
                 { label: 'Units sold', value: row.units.toLocaleString('en-GB'), hint: `${(row.units / data.days).toFixed(1)} a day` },
-                { label: 'Revenue', value: moneyText(row.revenue, row.currency) },
+                { label: 'Revenue', value: moneyText(row.revenue, row.currency), hint: WITH_VAT },
                 { label: 'Orders', value: row.orders.toLocaleString('en-GB') },
               ]} />)}</div>}
         </Card>

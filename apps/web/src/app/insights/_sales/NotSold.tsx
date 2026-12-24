@@ -3,7 +3,7 @@
 /** Sizes with stock that nobody bought in 30 days, the most sleeping money first, and the button that wakes them: a sale. */
 import { useState, type ReactNode } from 'react'
 import { EmptyState } from '@/design-system/components'
-import { GridCard, IdentityCell, SkuTag } from '@/design-system/grid'
+import { GridCard, GridSheetFooter, IdentityCell, SkuTag } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -35,7 +35,7 @@ export function NotSold({ rows, all, chips, searchBox, about, narrow, onAll }: {
         {rows.length > most && <li className={s.notMore}><Button size="sm" touch={narrow} onClick={() => setMost((n) => n + STEP * 3)}>Show more ({count(rows.length - most)} left)</Button></li>}
       </ul>
     )
-  const words = <><b>{count(rows.length)}</b> {rows.length === 1 ? 'size' : 'sizes'}, 30 days{money && asleep > 0 ? ` · ${euros0(asleep)} asleep` : ''}</>
+  const words = <><b>{count(rows.length)}</b> {rows.length === 1 ? 'size' : 'sizes'}, 30 days</>
   if (narrow) return <div className={s.notPhone}><div className={s.phoneChips}>{chips}</div>{searchBox}<span className={f.small}>{plural(rows.length, 'size')}{money ? ` · ${euros0(asleep)} asleep` : ''}</span>{list}</div>
-  return <GridCard toolbar={<GridToolbar count={words} wrap right={<>{about}{searchBox}</>}>{chips}</GridToolbar>}>{list}</GridCard>
+  return <GridCard toolbar={<GridToolbar count={words} wrap right={<>{about}{searchBox}</>}>{chips}</GridToolbar>} footer={rows.length ? <GridSheetFooter count={`${plural(rows.length, 'size')} with stock that nobody bought in 30 days${money && asleep > 0 ? ` · ${euros0(asleep)} asleep` : ''}`} /> : undefined}>{list}</GridCard>
 }

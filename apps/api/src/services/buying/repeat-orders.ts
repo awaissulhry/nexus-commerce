@@ -10,6 +10,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { BuyingError } from './buying-error.js'
 import { announceOrder, makeOrder, type MakeOrderInput } from './make-order.js'
+import { familyRows } from './order-lines.js'
 
 const TEMPLATE = { items: { orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }] } } satisfies Prisma.PoTemplateInclude
 type Template = Prisma.PoTemplateGetPayload<{ include: typeof TEMPLATE }>
@@ -46,6 +47,82 @@ export function nextTurn(from: Date, cadence: string, interval: number): Date {
   else if (cadence === 'QUARTERLY') next.setMonth(next.getMonth() + n * 3)
   else next.setDate(next.getDate() + 7 * (cadence === 'WEEKLY' ? n : 1))
   return next
+}
+
+export const clockIsOn = () => process.env.NEXUS_ENABLE_SCHEDULED_PO === '1'
+const CADENCES = new Set(['DAILY', 'WEEKLY', 'MONTHLY', 'QUARTERLY'])
+
+/** The view "Repeat orders": each saved list with its photos, its clock and the last order it made. `deleted`: the lists in the trash. */
+export async function listRepeats(deleted = false) {
+  const lists = await prisma.poTemplate.findMany({
+    where: { deletedAt: deleted ? { not: null } : null }, orderBy: { createdAt: 'desc' }, take: 500,
+    include: { ...TEMPLATE, supplier: { select: { id: true, name: true } }, schedules: { orderBy: { nextRunAt: 'asc' } } },
+  })
+  const lastIds = lists.flatMap((l) => l.schedules.flatMap((s) => (s.lastGeneratedPoId ? [s.lastGeneratedPoId] : [])))
+  const [families, orders] = await Promise.all([
+    familyRows(lists.flatMap((l) => l.items.flatMap((i) => (i.productId ? [i.productId] : [])))),
+    lastIds.length ? prisma.purchaseOrder.findMany({ where: { id: { in: lastIds } }, select: { id: true, poNumber: true, createdAt: true } }) : [],
+  ])
+  const familyOf = new Map(families.flatMap((f) => f.sizes.map((s) => [s.productId, f] as const)))
+  return {
+    clock: clockIsOn(),
+    rows: lists.map((l) => {
+      const products = [...new Set(l.items.flatMap((i) => { const f = i.productId ? familyOf.get(i.productId) : undefined; return f ? [f] : [] }))]
+      const s = l.schedules.find((x) => x.isActive) ?? l.schedules[0]
+      const last = orders.find((o) => l.schedules.some((x) => x.lastGeneratedPoId === o.id))
+      return {
+        id: l.id, name: l.name, supplier: l.supplier, currency: l.currencyCode, pieces: l.items.reduce((n, i) => n + i.quantityOrdered, 0), totalCents: l.items.reduce((n, i) => n + i.quantityOrdered * i.unitCostCents, 0),
+        products: products.slice(0, 3).map((f) => ({ name: f.name, colour: f.colour, photoUrl: f.photoUrl })), productCount: products.length,
+        schedule: s ? { id: s.id, cadence: s.cadence, interval: s.cadenceInterval, nextRunAt: s.nextRunAt, isActive: s.isActive, expectedLeadDays: s.expectedLeadDays } : null,
+        last: last ? { id: last.id, number: last.poNumber, at: last.createdAt } : null,
+      }
+    }),
+  }
+}
+
+export interface RepeatEvery { cadence: string; interval: number; nextRunAt?: string | null }
+const everyIn = (every: RepeatEvery | null | undefined) => {
+  if (!every) return null
+  if (!CADENCES.has(every.cadence)) throw new BuyingError('BAD_INPUT', 'Pick how often: every week, month or quarter.', 400)
+  const interval = Math.min(52, Math.max(1, Math.floor(Number(every.interval)) || 1))
+  const typed = every.nextRunAt ? new Date(every.nextRunAt) : null
+  return { cadence: every.cadence, cadenceInterval: interval, nextRunAt: typed && !Number.isNaN(typed.getTime()) ? typed : nextTurn(new Date(), every.cadence, interval) }
+}
+
+/** "Repeat this order": the lines of an order become a list, with a clock when they said how often. One press. */
+export async function repeatOrder(orderId: string, input: { name?: string; every?: RepeatEvery | null }, actor: string | null) {
+  const every = everyIn(input.every)
+  const po = await prisma.purchaseOrder.findUnique({ where: { id: orderId }, include: { items: { orderBy: [{ lineOrder: 'asc' }, { id: 'asc' }] }, supplier: { select: { name: true } } } })
+  if (!po) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+  if (!po.items.length) throw new BuyingError('NO_LINES', 'This order has no lines yet.')
+  const list = await prisma.poTemplate.create({
+    data: {
+      name: input.name?.trim().slice(0, 200) || `${po.supplier?.name ?? 'Order'}, as ${po.poNumber}`, supplierId: po.supplierId, warehouseId: po.warehouseId, currencyCode: po.currencyCode, notes: po.notes, createdBy: actor,
+      items: { create: po.items.map((i, lineOrder) => ({ productId: i.productId, sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, unitCostCents: i.unitCostCents, note: i.note, lineOrder })) },
+      ...(every ? { schedules: { create: { ...every, startsAt: every.nextRunAt, createdBy: actor } } } : {}),
+    },
+  })
+  return { id: list.id, name: list.name, clock: clockIsOn() }
+}
+/** How often a list repeats; null: never by itself. */
+export async function setRepeatEvery(listId: string, input: RepeatEvery | null, actor: string | null): Promise<{ ok: true }> {
+  const every = everyIn(input)
+  const list = await prisma.poTemplate.findUnique({ where: { id: listId }, include: { schedules: { orderBy: { nextRunAt: 'asc' }, select: { id: true } } } })
+  if (!list || list.deletedAt) throw new BuyingError('LIST_NOT_FOUND', 'This list is not there any more.', 404)
+  await prisma.$transaction(async (tx) => {
+    // One clock for each list: a second one would order twice.
+    await tx.poSchedule.updateMany({ where: { templateId: listId }, data: { isActive: false } })
+    if (!every) return
+    if (list.schedules[0]) await tx.poSchedule.update({ where: { id: list.schedules[0].id }, data: { ...every, isActive: true } })
+    else await tx.poSchedule.create({ data: { templateId: listId, ...every, startsAt: every.nextRunAt, createdBy: actor } })
+  })
+  return { ok: true }
+}
+/** Undo of "Delete this list". */
+export async function restoreRepeat(listId: string): Promise<{ ok: true }> {
+  const done = await prisma.poTemplate.updateMany({ where: { id: listId, deletedAt: { not: null } }, data: { deletedAt: null } })
+  if (!done.count) throw new BuyingError('LIST_NOT_FOUND', 'This list is not in the trash.', 404)
+  return { ok: true }
 }
 
 /** One tick: every list whose day has come makes one DRAFT. Nothing is approved or sent. */

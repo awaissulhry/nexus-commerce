@@ -51,7 +51,7 @@ function area(app: FastifyInstance, base: string, kind: DocKind) {
   route('POST', '/read', 'The read could not be started. Try again.', async (r, reply) => { const answer = await askAplusRead(z.object({ market: market.optional() }).strict().parse(r.body ?? {}).market); return reply.code(answer.started ? 202 : 200).send(answer) })
   route('GET', '/read', 'The state could not be loaded. Try again.', async () => ({ markets: await aplusMarkets() }))
 
-  route('POST', '/docs', 'The document could not be made. Try again.', async (r, reply) => { const row = await makeDoc({ ...make.parse(r.body), kind }, actor(r)); return reply.code(201).send(await docView(row.id)) })
+  route('POST', '/docs', 'The document could not be made. Try again.', async (r, reply) => { const row = await makeDoc({ ...make.parse(r.body), kind } as Parameters<typeof makeDoc>[0], actor(r)); return reply.code(201).send(await docView(row.id)) })
   route('GET', '/docs/:id', 'The document could not be loaded. Try again.', async r => { await own(r); return docView(r.params.id) })
   route('PUT', '/docs/:id', 'The change could not be saved. Try again.', async r => { const change = draft.parse(r.body); await own(r); await saveDraft(r.params.id, change as Parameters<typeof saveDraft>[1], actor(r)); return docView(r.params.id) })
   route('DELETE', '/docs/:id', 'The document could not be deleted. Try again.', async r => { await own(r); return removeDraft(r.params.id) })
