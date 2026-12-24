@@ -453,7 +453,7 @@ export async function createRepairInCommand(tools: CommandTools, context: Office
     }
     const p = plan!
     const id = newId()
-    const number = await allocateNumber(tools, { companyId: p.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id, date: businessDate(now) })
+    const number = await allocateNumber(tools, { companyId: p.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id })
     await tx.repairOrder.create({
       data: {
         id,

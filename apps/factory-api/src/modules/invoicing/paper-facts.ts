@@ -7,6 +7,7 @@ import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoi
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { usedLooks } from '../../platform/documents/looks/in-use'
 import type { InvoiceRow, LineRow, Reader } from './store'
+import { companyZones } from '../../core/zones'
 
 /**
  * What an invoice's paper knows beside what the invoice itself keeps, for the columns and the words of a look (factory-domain
@@ -54,11 +55,12 @@ export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonl
   const ddtIds = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
   const ddts = ddtIds.length > 0 ? await db.ddt.findMany({ where: { id: { in: ddtIds } }, select: { id: true, number: true, shipmentId: true } }) : []
   const shipmentIds = [...new Set(ddts.flatMap((ddt) => (ddt.shipmentId ? [ddt.shipmentId] : [])))]
-  const shipments = shipmentIds.length > 0 ? await db.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { shippedAt: true, carrierName: true, manualTrackingNumber: true, shipTo: true, parcels: { select: { trackingNumber: true }, orderBy: { seq: 'asc' } } }, orderBy: { shippedAt: 'asc' } }) : []
+  const shipments = shipmentIds.length > 0 ? await db.shipment.findMany({ where: { id: { in: shipmentIds } }, select: { shippedAt: true, companyId: true, carrierName: true, manualTrackingNumber: true, shipTo: true, parcels: { select: { trackingNumber: true }, orderBy: { seq: 'asc' } } }, orderBy: { shippedAt: 'asc' } }) : []
   const kept = paperWordsOf((await db.invoice.findUnique({ where: { id: invoiceId }, select: { paperWords: true } }))?.paperWords)
   const keys = lineKeysOf(lines)
   // One place, one courier, one day: said only when every delivery of the bill says the same.
   const one = <T>(values: readonly (T | null)[]): T | null => (values.length > 0 && values.every((value) => value === values[0]) ? values[0]! : null)
+  const zoneOf = await companyZones(db)
   const places = shipments.map((shipment) => placeOf(shipment.shipTo))
   const place = places.length > 0 && places[0] && places.every((other) => other && samePlace(other, places[0]!)) ? places[0] : null
   const numbers = shipments.flatMap((shipment) => [text(shipment.manualTrackingNumber), ...shipment.parcels.map((parcel) => text(parcel.trackingNumber))]).filter((number): number is string => number !== null)
@@ -79,7 +81,7 @@ export async function paperFactsOf(db: Reader, invoiceId: string, lines: readonl
       }
     }),
     deliverTo: place && !(seat && samePlace(place, seat)) ? place : null,
-    sent: shipments.length > 0 ? { day: one(shipments.map((shipment) => (shipment.shippedAt ? businessDate(shipment.shippedAt) : null))), courier: one(shipments.map((shipment) => text(shipment.carrierName))), tracking: numbers.length > 0 ? [...new Set(numbers)].slice(0, 5).join(', ') : null } : null,
+    sent: shipments.length > 0 ? { day: one(shipments.map((shipment) => (shipment.shippedAt ? businessDate(shipment.shippedAt, zoneOf(shipment.companyId)) : null))), courier: one(shipments.map((shipment) => text(shipment.carrierName))), tracking: numbers.length > 0 ? [...new Set(numbers)].slice(0, 5).join(', ') : null } : null,
   }
 }
 

@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { readProblem, romeToday } from '../../_shared/model'
+import { readProblem, companyToday } from '../../_shared/model'
 import { payProblem, scoped, type PayProblem, type Phrase } from '../../payments/riba/depth'
 import { PayStepUp } from '../../payments/riba/view/PayStepUp'
 import { approveProposal, createProposal, getProposal, listProposals, proposalCandidates, putLines, reasonMove, recordProposalPaid, type Proposal } from './api'
@@ -29,7 +29,7 @@ export function PaymentProposal({ prefix }: { prefix: string }) {
   const params = useSearchParams()
   const can = useMemo(() => proposalCanOf(session.permissions), [session.permissions])
   const companyId = session.company?.id ?? ''
-  const today = romeToday()
+  const today = companyToday()
   const open = params?.get('proposal') ?? null
   const [stage, setStage] = useState<ProposalStage | null>(null)
   const [busy, setBusy] = useState(false)

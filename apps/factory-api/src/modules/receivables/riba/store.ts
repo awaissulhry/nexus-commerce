@@ -6,6 +6,7 @@ import { abiCabOfIban } from '@nexus/factory-domain/receivables/cbi/riba'
 import { RIBA_METHOD, RIBA_REFUSALS, ribaInstalmentsDue, termInstalmentsOf, type RibaRefusal, type TermInstalment } from '@nexus/factory-domain/receivables/riba/riba'
 import type { CommandTx } from '../../../core/command'
 import { openInvoices, type OpenInvoiceRow, type Reader } from '../store'
+import { type GroupToday } from '../../../core/today'
 
 /**
  * Ri.Ba. reads and seams (B-W2b-402; FIN-126; factory-db bank.prisma RibaBatch, RibaItem): the batch and its items, the
@@ -196,7 +197,7 @@ export const bankFor = (known: Awaited<ReturnType<typeof knownBanksOf>>, given: 
   given.get(item.partyId) ?? known.byInvoice.get(item.invoiceId) ?? known.byParty.get(item.partyId) ?? null
 
 /** What is still open on each invoice now (gross − credited − allocated − written off; 0 when nothing is). */
-export async function openNowOf(db: Reader, invoiceIds: readonly string[], asOf: BusinessDate): Promise<Map<string, number>> {
+export async function openNowOf(db: Reader, invoiceIds: readonly string[], asOf: BusinessDate | GroupToday): Promise<Map<string, number>> {
   const ids = [...new Set(invoiceIds)]
   if (ids.length === 0) return new Map()
   const open = await openInvoices(db, { invoiceIds: ids, asOf })

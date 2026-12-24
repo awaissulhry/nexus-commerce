@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
-import { romeToday } from '../costing/model'
+import { companyToday } from '../_shared/model'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { MoneyTop } from '../money/top/MoneyTop'
 import { asksOldList } from '../money/to-pay/model'
@@ -72,7 +72,7 @@ function AllSupplierInvoices() {
   const can = useMemo(() => payablesCanOf(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
 
   const [counts, setCounts] = useState<Part<InvoiceCounts>>({ value: null, problem: null })
   const [sdi, setSdi] = useState<Part<SdiStatus>>({ value: null, problem: null })

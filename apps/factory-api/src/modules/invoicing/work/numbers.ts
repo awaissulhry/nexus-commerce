@@ -1,6 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
 import { can, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
@@ -14,6 +13,7 @@ import { unplacedPayments } from '../../payments/matching/unapplied'
 import { payableWall } from '../../payables/store'
 import { openInvoices } from '../../receivables/store'
 import { mayOn, officeContextOf } from '../store'
+import { dayToSay, groupToday } from '../../../core/today'
 
 /**
  * GET /invoicing/numbers (any of its rights): the four numbers on top of Invoices and Money: what customers owe, what of it is late, what
@@ -31,14 +31,15 @@ export async function moneyNumbers(caller: CommandCaller, query: { readonly comp
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const now = serverClock.now()
-  const today = businessDate(now)
   const company = query.companyId ? { companyId: query.companyId } : {}
   const price = holds(actor, 'money.price')
   return caller.withClient(async (db) => {
+    const days = await groupToday(db, now)
+    const today = dayToSay(days, query.companyId)
     let owed = null
     if (price && holds(actor, RECEIVABLES_VIEW)) {
-      const open = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: null, asOf: today })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
-      const late = open.flatMap((row) => row.instalments.filter((instalment) => instalment.open > 0 && instalment.dueDate !== null && instalment.dueDate < today).map((instalment) => ({ currency: row.currency, amount: instalment.open, partyId: row.partyId })))
+      const open = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: null, asOf: days })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
+      const late = open.flatMap((row) => row.instalments.filter((instalment) => instalment.open > 0 && instalment.dueDate !== null && instalment.dueDate < days.of(row.companyId)).map((instalment) => ({ currency: row.currency, amount: instalment.open, partyId: row.partyId })))
       owed = {
         sums: sums('price', open.map((row) => ({ currency: row.currency, amount: row.instalments.reduce((sum, instalment) => sum + instalment.open, 0) }))),
         late: sums('price', late),
@@ -54,16 +55,16 @@ export async function moneyNumbers(caller: CommandCaller, query: { readonly comp
     }
     let toPay = null
     if (holds(actor, 'money.cost') && holds(actor, PAYABLES_VIEW)) {
-      const rows = await db.supplierInvoice.findMany({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, tileWhere('DUE_THIS_WEEK', now)] }, select: { currency: true, grossTotal: true, withholdingAmount: true, kind: true } })
+      const rows = await db.supplierInvoice.findMany({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, tileWhere('DUE_THIS_WEEK', days)] }, select: { currency: true, grossTotal: true, withholdingAmount: true, kind: true } })
       // A credit note of a supplier takes off; what is kept back for the tax office is not paid to the supplier.
-      toPay = { by: weekEnd(now), sums: sums('cost', rows.map((row) => ({ currency: row.currency, amount: (row.kind === 'CREDIT_NOTE' ? -1 : 1) * (Math.abs(row.grossTotal) - Math.abs(row.withholdingAmount ?? 0)) }))), invoices: rows.length }
+      toPay = { by: weekEnd(today), sums: sums('cost', rows.map((row) => ({ currency: row.currency, amount: (row.kind === 'CREDIT_NOTE' ? -1 : 1) * (Math.abs(row.grossTotal) - Math.abs(row.withholdingAmount ?? 0)) }))), invoices: rows.length }
     }
     // What waits behind each tab of Money: money without a place, lines of the bank to match, supplier invoices to look at or to pay this week.
     const waiting = {
       cameIn: holds(actor, PAYMENTS_VIEW) ? (await unplacedPayments(db, actor, { companyId: query.companyId })).length : null,
       bank: query.companyId && can(actor, 'payments.bank.view', { companyId: query.companyId }) ? await db.bankLine.count({ where: { companyId: query.companyId, ...TO_MATCH } }) : null,
       toPay: holds(actor, PAYABLES_VIEW)
-        ? await db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, { kind: 'INVOICE' }, { OR: [{ status: { in: ['RECEIVED', 'DISPUTED'] } }, { status: 'APPROVED', OR: [{ dueDate: null }, { dueDate: { lte: new Date(`${weekEnd(now)}T00:00:00.000Z`) } }] }] }] } })
+        ? await db.supplierInvoice.count({ where: { AND: [payableWall(actor, PAYABLES_VIEW), company, { kind: 'INVOICE' }, { OR: [{ status: { in: ['RECEIVED', 'DISPUTED'] } }, { status: 'APPROVED', OR: [{ dueDate: null }, { dueDate: { lte: new Date(`${weekEnd(today)}T00:00:00.000Z`) } }] }] }] } })
         : null,
     }
     return { asOf: today, owed, cameIn, toPay, waiting }

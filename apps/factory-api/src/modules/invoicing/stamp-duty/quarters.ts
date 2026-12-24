@@ -26,6 +26,8 @@ import { serverClock } from '../../../core/time'
 import { tenantOf } from '../../payments/locks'
 import { officeContextOf, type Reader } from '../store'
 import { assertCompany, dayOf, dayValue, lockSwitches, readSwitches, refused, refusingInWords } from '../tax-codes/store'
+import { companyDay, companyZone } from '../../../core/zones'
+import { groupToday, lastDayOf } from '../../../core/today'
 
 /**
  * The stamp duty of each quarter (B-W2b-392; FIN-101; DM 17.6.2014 art. 6; design finance.invoices "Stamp duty this
@@ -104,7 +106,7 @@ async function viewOf(db: Reader, companyId: string, start: BusinessDate, today:
 export async function listQuarters(caller: CommandCaller, query: { companyId: string; year?: number | undefined }) {
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_VIEW, { companyId: query.companyId }, 'Company')
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, query.companyId, serverClock.now()))
   const year = query.year ?? Number.parseInt(today.slice(0, 4), 10)
   return caller.withClient(async (client) => {
     if (!(await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
@@ -156,7 +158,7 @@ export async function recountQuarter(caller: CommandCaller, body: { companyId: s
       if (kept?.paidAt) throw refused('QUARTER_PAID', `${quarterLabel(start)} was paid on ${dayOf(kept.paidAt)}: it is counted no more.`)
       // A command records at least one audit row: a count that was already right says so.
       if (!(await recountInCommand(tools, body.companyId, start))) tools.audit({ action: 'invoices.recountStampDuty', recordType: 'Company', recordId: body.companyId, companyId: body.companyId, after: { stampDutyQuarter: start, unchanged: true } })
-      return { quarter: await viewOf(tools.tx, body.companyId, start, businessDate(tools.now)) }
+      return { quarter: await viewOf(tools.tx, body.companyId, start, await companyDay(tools.tx, body.companyId, tools.now)) }
     })
     return result
   })
@@ -172,7 +174,8 @@ export async function payQuarter(caller: CommandCaller, quarterId: string, body:
   assertCompany(context, INVOICES_VIEW, INVOICES_TAX_MANAGE, row ? { companyId: row.companyId } : null, 'Stamp duty quarter')
   return refusingInWords(async () => {
     const { result } = await command(caller, { name: 'invoices.payStampDuty', idempotencyKey, input: { quarterId, ...body }, record: { type: 'StampDutyQuarter', id: row!.id, expectedVersion: body.version } }, async (tools) => {
-      const today = businessDate(tools.now)
+      const zone = await companyZone(tools.tx, row!.companyId)
+      const today = businessDate(tools.now, zone)
       const start = dayOf(row!.quarterStart)
       const switches = await lockSwitches(tools.tx, row!.companyId)
       if (!switches.stampDutyOn) throw refused('SWITCH_OFF', `${SWITCH_WORDS.stampDutyOn.off} Switch it on in the company's tax set-up when the accountant confirms.`)
@@ -181,7 +184,7 @@ export async function payQuarter(caller: CommandCaller, quarterId: string, body:
       const paidOn = body.paidOn ?? today
       if (!quarterEnded(start, paidOn) || paidOn > today) throw refused('QUARTER_OPEN', `${quarterLabel(start)} ends on ${quarterEndOf(start)}: it is paid after it ended, on a day not in the future.`)
       const live = await liveCount(tools.tx, row!.companyId, start)
-      const paidAt = paidOn === today ? tools.now : businessDayStart(paidOn)
+      const paidAt = paidOn === today ? tools.now : businessDayStart(paidOn, zone)
       await tools.tx.stampDutyQuarter.update({ where: { id: current.id }, data: { invoiceCount: live.count, total: live.total, paidAt, paidById: tools.context.audience === 'office' ? tools.context.actorId : null }, select: { id: true } })
       tools.audit({ recordType: 'StampDutyQuarter', recordId: current.id, companyId: current.companyId, before: { invoiceCount: current.invoiceCount, total: markMoney('price', current.total), paidAt: null }, after: { invoiceCount: live.count, total: markMoney('price', live.total), paidOn, quarter: quarterNumberOf(start) } })
       tools.emit({ type: 'stamp_duty_quarter.changed', subject: current.id, companyId: current.companyId, payload: { quarterId: current.id, quarterStart: start, action: 'PAID', invoiceCount: live.count } })
@@ -202,9 +205,9 @@ export async function payQuarter(caller: CommandCaller, quarterId: string, body:
  */
 export async function stampDutyDueFindings(tx: Reader, rule: RulePlace & { readonly threshold: unknown }, now: Date, only?: readonly string[]): Promise<Finding[]> {
   const { daysBefore } = thresholdOf('STAMP_DUTY_DUE', rule.threshold) as { daysBefore: number }
-  const today = businessDate(now)
+  const days = await groupToday(tx, now)
   const rows = await tx.stampDutyQuarter.findMany({
-    where: { ...(only ? { id: { in: [...only] } } : {}), ...(rule.companyId ? { companyId: rule.companyId } : {}), paidAt: null, quarterStart: { lte: dayValue(quarterStartOf(today)) } },
+    where: { ...(only ? { id: { in: [...only] } } : {}), ...(rule.companyId ? { companyId: rule.companyId } : {}), paidAt: null, quarterStart: { lte: dayValue(quarterStartOf(lastDayOf(days))) } },
     orderBy: [{ quarterStart: 'asc' }, { id: 'asc' }],
     take: 500,
     select: QUARTER_COLUMNS,
@@ -214,6 +217,7 @@ export async function stampDutyDueFindings(tx: Reader, rule: RulePlace & { reado
   for (const row of rows) {
     if (!switchesOn.has(row.companyId)) switchesOn.set(row.companyId, (await readSwitches(tx, row.companyId)).stampDutyOn)
     if (!switchesOn.get(row.companyId)) continue
+    const today = days.of(row.companyId)
     const start = dayOf(row.quarterStart)
     const view = await viewOf(tx, row.companyId, start, today)
     if (view.state !== 'TO_PAY' && view.state !== 'LATE') continue

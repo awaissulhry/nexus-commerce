@@ -1,6 +1,5 @@
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { CreditReason } from '@nexus/factory-domain/invoicing/credit-note/credit-note'
 import { DEBIT_NOTE_RULE, debitNoteCausale, debitProblem, vatDecreaseVerdict } from '@nexus/factory-domain/invoicing/debit-notes/debit-notes'
 import { INVOICES_MANAGE } from '@nexus/factory-domain/invoicing/permissions'
@@ -14,6 +13,7 @@ import { invoiceDetail, officeInvoice, readInvoice, type InvoiceDetail } from '.
 import { orderTermsSource } from '../terms'
 import { readSettings } from '../test-mode/store'
 import { refusedDepth } from '../test-mode/refusals'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The debit note TD05 and the time limit on VAT decreases (B-W2b-401; FIN-071, FIN-073; design finance.invoices "New ▾ debit
@@ -42,7 +42,7 @@ export async function createDebitNote(caller: CommandCaller, invoiceId: string, 
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const problem = debitProblem(invoice)
   if (problem) throw refusedDepth('DEBIT_NOTE', problem.message)
-  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, businessDate(serverClock.now()), serverClock.now(), invoice.companyId))?.profile ?? null)
+  const profile = await caller.withClient(async (client) => (await partyFacts(client, invoice.buyerPartyId, await companyDay(client, invoice.companyId, serverClock.now()), serverClock.now(), invoice.companyId))?.profile ?? null)
   const lines = prepareLines(body.lines, profile)
   const { result } = await command(caller, { name: 'invoices.createDebitNote', idempotencyKey, input: { invoiceId, ...body } }, async (tools) => {
     const current = (await readInvoice(tools.tx, invoice.id))!
@@ -101,8 +101,8 @@ const VAT_LIMIT_RULE = Object.freeze({
 export async function vatTimeLimit(caller: CommandCaller, invoiceId: string, query: { reason: CreditReason }) {
   const invoice = await officeInvoice(caller, invoiceId)
   if (invoice.status === 'DRAFT' || invoice.issueDate === null) throw new InvalidStateError('The invoice is a draft: a draft is changed, not credited.')
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, invoice.companyId, serverClock.now())
     const on = (await readSettings(client, invoice.companyId)).selfInvoicesOn
     const ddtIds = (await client.invoiceLine.findMany({ where: { invoiceId: invoice.id, ddtId: { not: null } }, select: { ddtId: true } })).flatMap((line) => (line.ddtId ? [line.ddtId] : []))
     const earliest = ddtIds.length > 0 ? await client.ddt.findFirst({ where: { id: { in: ddtIds } }, select: { documentDate: true }, orderBy: { documentDate: 'asc' } }) : null

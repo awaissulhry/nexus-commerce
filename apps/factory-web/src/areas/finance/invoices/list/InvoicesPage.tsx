@@ -9,7 +9,7 @@ import { sellsAbroad } from '../../../../lib/session/session'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { listInvoices, type InvoiceRow } from '../../_shared/api'
 import { downloadText, useLive } from '../../_shared/hooks'
-import { abilitiesOf, INVOICES_BAR, invoicesAddressOf, invoicesAddressWith, invoicesCsv, invoicesTouched, readProblem, romeToday, writeProblem, type InvoicesAddress } from '../../_shared/model' // N33: the address of the two filter bars
+import { abilitiesOf, INVOICES_BAR, invoicesAddressOf, invoicesAddressWith, invoicesCsv, invoicesTouched, readProblem, companyToday, writeProblem, type InvoicesAddress } from '../../_shared/model' // N33: the address of the two filter bars
 import { draftReturnCredit, returnCredit as readReturnCredit } from '../daily/api'
 import type { InvoicesListModel } from './list-model'
 import { InvoicesListView } from './view/InvoicesListView'
@@ -166,7 +166,7 @@ function InvoicesContainer() {
   const exportRows = useCallback(
     (ids: string[]) => {
       const picked = (list.items ?? []).filter((row: InvoiceRow) => ids.includes(row.id))
-      downloadText(`invoices-${romeToday()}.csv`, invoicesCsv(picked, can.price, { header: (column) => t(`csv.${column}`), docType: (docType) => t(`docType.${docType}`), status: (status) => t(`invoiceStatus.${status}`) }, locale))
+      downloadText(`invoices-${companyToday()}.csv`, invoicesCsv(picked, can.price, { header: (column) => t(`csv.${column}`), docType: (docType) => t(`docType.${docType}`), status: (status) => t(`invoiceStatus.${status}`) }, locale))
     },
     [list.items, can.price, t, locale],
   )
@@ -193,7 +193,7 @@ function InvoicesContainer() {
     [api, busy, prefix, returnId, router, readReturn],
   )
 
-  const model: InvoicesListModel = { prefix, can, abroad: sellsAbroad(session.company), today: romeToday(), filter: term, list, returnCredit, asOf, live, updates, notice, dialog, dialogProblem, busy }
+  const model: InvoicesListModel = { prefix, can, abroad: sellsAbroad(session.company), today: companyToday(), filter: term, list, returnCredit, asOf, live, updates, notice, dialog, dialogProblem, busy }
 
   const closeDepth = () => setDepthDialog(null)
   const table = (

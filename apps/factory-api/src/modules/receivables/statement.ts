@@ -29,7 +29,7 @@ import { sendEmail } from '../../platform/email-out/outbound'
 import { putGeneratedFile, recordGeneratedFile } from '../../platform/files/files'
 import { processFiles } from '../../platform/files/service'
 import { addressOf } from './pdf'
-import { assertMay, holdsPrice, invoiceContactsOf, officeContextOf, openInvoices, receivablesCommand, senderOf, today, type CustomerScope, type OpenInvoiceRow, type Reader } from './store'
+import { assertMay, holdsPrice, invoiceContactsOf, officeContextOf, openInvoices, receivablesCommand, senderOf, todayAt, type CustomerScope, type OpenInvoiceRow, type Reader } from './store'
 
 /**
  * The customer ledger and its statement (B-W2a-55; FIN-109; design finance.receivables pop-up "statement": "Opening
@@ -70,8 +70,8 @@ export interface StatementData {
   readonly recipients: readonly { name: string; email: string }[]
 }
 
-function periodOf(query: { from?: BusinessDate | undefined; to?: BusinessDate | undefined }): { from: BusinessDate; to: BusinessDate } {
-  const to = query.to ?? today()
+function periodOf(query: { from?: BusinessDate | undefined; to?: BusinessDate | undefined }, today: BusinessDate): { from: BusinessDate; to: BusinessDate } {
+  const to = query.to ?? today
   const from = query.from ?? defaultStatementFrom(to)
   if (from > to) throw new ValidationError('The period ends before it starts.', [{ path: 'query/from', message: 'The first day comes before the last.' }])
   if (daysBetween(from, to) > MAX_STATEMENT_DAYS) throw new ValidationError('The period is too long.', [{ path: 'query/from', message: `A statement covers at most ${MAX_STATEMENT_DAYS} days; ask for it in parts.` }])
@@ -80,7 +80,7 @@ function periodOf(query: { from?: BusinessDate | undefined; to?: BusinessDate | 
 
 /** The customer's ledger for the period (as of its last day). */
 export async function statementData(db: Reader, scope: CustomerScope, query: { from?: BusinessDate | undefined; to?: BusinessDate | undefined; currency?: string | undefined }): Promise<StatementData> {
-  const { from, to } = periodOf(query)
+  const { from, to } = periodOf(query, await todayAt(db, scope.companyId))
   const end = new Date(`${to}T00:00:00.000Z`)
   const company = await db.company.findUniqueOrThrow({ where: { id: scope.companyId }, select: { id: true, code: true, legalName: true, currency: true, country: true, address: true } })
   const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: { id: true, code: true, legalName: true, tradeName: true, language: true } })
@@ -200,7 +200,7 @@ async function statementPdfOf(caller: CommandCaller, data: StatementData, langua
     currency: data.currency,
     statement: data.statement,
     open: data.paper,
-    printedOn: today(),
+    printedOn: await caller.withClient((db) => todayAt(db, data.company.id)),
     note: note ?? null,
   })
   const pdf = await renderDocumentPdf(composed)
