@@ -94,6 +94,12 @@ describe('where the money goes', () => {
     expect(d.parts.map((p) => p.label)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', '3 more'])
     expect(d.rows[0]).toMatchObject({ spend_P0: 1, spend_rest: 3 })
   })
+  it('a day nobody read has no bar and no 0', () => {
+    const s = summary(), first = s.days[0]!
+    s.days = [first, { ...first, date: '2026-12-24', numbers: { cost: [], clicks: null, views: null, orders: null }, parts: {} }]
+    expect(splitDays(s).rows[1]).toEqual({ day: expect.any(String) })
+    expect(tilesOf(s).find((t) => t.key === 'spend')!.values).toHaveLength(1)
+  })
 })
 
 describe('how old the numbers are', () => {

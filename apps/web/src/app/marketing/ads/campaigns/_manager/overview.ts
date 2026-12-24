@@ -77,7 +77,7 @@ const ACCENT = (i: number) => `var(--nds-viz-cat-${i})`
 /** What the tiles say for this choice of places. One channel: its own five numbers. Several: the sum that may be made, and each channel's sales. */
 export function tilesOf(s: AdsPlacesSummary): Tile[] {
   const metrics = metricsOf(s), at = (k: string) => metrics.find((m) => m.key === k)
-  const values = (k: string) => { const m = at(k); return m ? s.days.map((d) => m.of([d]) ?? 0) : [] }
+  const values = (k: string) => { const m = at(k); return m ? s.days.flatMap((d) => m.of([d]) ?? []) : [] } // a day nobody read is left out, never drawn as 0
   const cur = mainCurrency(s), costs = s.total.numbers.cost, cmp = s.total.compare
   const costWords = (cost: typeof costs) => (cost.length ? cost.map((c) => money(c.spendCents, c.currency, true)).join(' + ') : DASH)
   const pct = (by: number | null | undefined, good: boolean | null): Tile['change'] => (by == null ? null : { by, unit: '%', good })
@@ -168,11 +168,13 @@ export function moneyTable(places: readonly AdsPlace[], chosen: ReadonlySet<stri
 /** The days for the bars beside the table: one column, or one part for each channel or market. More than 6 parts: the 5 largest and the rest. */
 export function splitDays(s: AdsPlacesSummary): { rows: Array<Record<string, string | number>>; parts: Array<{ key: string; label: string }> } {
   const cur = mainCurrency(s), cost = (n: { cost: Array<{ currency: string; spendCents: number }> } | undefined) => (n?.cost.find((c) => c.currency === cur)?.spendCents ?? 0) / 100
+  // A day nobody read has no bar and ends the line: a 0 there would say that nothing was sold.
+  const read = (d: AdsPlacesDay) => d.numbers.clicks != null || d.numbers.cost.length > 0
   const many = s.parts.length > 6, top = many ? s.parts.slice(0, 5) : s.parts, rest = many ? s.parts.slice(5) : []
   const id = (k: string) => `spend_${k}`
   return {
     parts: [...top.map((p) => ({ key: id(p.key), label: p.label })), ...(many ? [{ key: id('rest'), label: `${rest.length} more` }] : [])],
-    rows: s.days.map((d) => ({ day: dayWords(d.date), spend: cost(d.numbers), orders: d.numbers.orders ?? 0, ...Object.fromEntries(top.map((p) => [id(p.key), cost(d.parts[p.key])])), ...(many ? { [id('rest')]: rest.reduce((a, p) => a + cost(d.parts[p.key]), 0) } : {}) })),
+    rows: s.days.map((d) => (!read(d) ? { day: dayWords(d.date) } : { day: dayWords(d.date), spend: cost(d.numbers), ...(d.numbers.orders == null ? {} : { orders: d.numbers.orders }), ...Object.fromEntries(top.map((p) => [id(p.key), cost(d.parts[p.key])])), ...(many ? { [id('rest')]: rest.reduce((a, p) => a + cost(d.parts[p.key]), 0) } : {}) })),
   }
 }
 

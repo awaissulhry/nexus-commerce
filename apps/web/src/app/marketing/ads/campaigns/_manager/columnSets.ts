@@ -15,7 +15,7 @@ const orders = need('orders'), fresh = need('new'), settings = need('settings'),
 
 export const CAMPAIGN_COLUMNS: readonly ColumnFact[] = [
   c(G.first, 'name', 'Campaign', 290, { sort: 'name' }),
-  c(G.set, 'on', 'Runs', 88, { sort: 'status' }),
+  c(G.set, 'on', 'Runs', 112, { sort: 'status' }),
   c(G.money, 'budget', 'Budget a day', 126, { ...need('settings', 'delivery'), sort: 'budget' }),
   c(G.money, 'spend', 'Spend', 92, { sort: 'spend' }), c(G.money, 'sales', 'Sales', 100, { sort: 'sales' }), c(G.money, 'acos', 'ACoS', 96, { ...settings, sort: 'acos' }),
   c(G.money, 'orders', 'Orders', 78, { sort: 'orders' }), c(G.money, 'roas', 'ROAS', 80, { sort: 'roas' }), c(G.money, 'cpc', 'Price of a click', 124, { sort: 'cpc' }),
