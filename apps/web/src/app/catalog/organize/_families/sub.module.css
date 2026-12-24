@@ -1,0 +1,5 @@
+.sub { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); block-size: 40px; padding-inline: var(--nds-space-16); border-block-end: 1px solid var(--nds-border); background: var(--nds-surface); }
+.sub :global(.nds-tabs) { margin: 0 0 0 calc(var(--nds-space-14) * -1); border-block-end: 0; }
+.end { display: inline-flex; align-items: center; gap: var(--nds-space-10); color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
+.sub :global(.nds-tab) { display: inline-flex; align-items: center; block-size: 40px; padding-block: 0; }
+@media (max-width: 760px) { .sub { block-size: auto; padding-block: var(--nds-space-4); } .end { display: none; } }

@@ -5196,6 +5196,30 @@
           "kind": "object",
           "type": "Refund",
           "relationFromFields": []
+        },
+        {
+          "name": "swaps",
+          "kind": "object",
+          "type": "ReturnSwap",
+          "relationFromFields": []
+        },
+        {
+          "name": "claims",
+          "kind": "object",
+          "type": "ReturnClaim",
+          "relationFromFields": []
+        },
+        {
+          "name": "channelSteps",
+          "kind": "object",
+          "type": "ReturnChannelStep",
+          "relationFromFields": []
+        },
+        {
+          "name": "teamNotes",
+          "kind": "object",
+          "type": "ReturnNote",
+          "relationFromFields": []
         }
       ]
     },
@@ -5265,6 +5289,70 @@
     {
       "name": "ReturnPolicy",
       "fields": []
+    },
+    {
+      "name": "ReturnException",
+      "fields": []
+    },
+    {
+      "name": "ReturnSettings",
+      "fields": []
+    },
+    {
+      "name": "ReturnSwap",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "ReturnChannelStep",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "ReturnClaim",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "SetNull"
+        }
+      ]
+    },
+    {
+      "name": "ReturnNote",
+      "fields": [
+        {
+          "name": "return",
+          "kind": "object",
+          "type": "Return",
+          "relationFromFields": [
+            "returnId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
     },
     {
       "name": "ReplenishmentRule",
@@ -6721,6 +6809,39 @@
           "type": "CatalogOrganizeSession",
           "relationFromFields": [
             "sessionId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
+      "name": "FamilySuggestionNo",
+      "fields": []
+    },
+    {
+      "name": "ProductPlaceNo",
+      "fields": []
+    },
+    {
+      "name": "AiTextRun",
+      "fields": [
+        {
+          "name": "drafts",
+          "kind": "object",
+          "type": "AiTextDraft",
+          "relationFromFields": []
+        }
+      ]
+    },
+    {
+      "name": "AiTextDraft",
+      "fields": [
+        {
+          "name": "run",
+          "kind": "object",
+          "type": "AiTextRun",
+          "relationFromFields": [
+            "runId"
           ],
           "relationOnDelete": "Cascade"
         }

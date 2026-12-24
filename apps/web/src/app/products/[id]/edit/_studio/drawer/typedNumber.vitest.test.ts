@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { typedNumber } from './typedNumber'
@@ -17,4 +18,8 @@ describe('a number typed in the record', () => {
     expect(typedNumber('abc', false)).toHaveProperty('problem', expect.stringContaining('Nothing was saved'))
     expect(typedNumber('12,', false)).toHaveProperty('problem')
   })
+})
+
+it('the record’s number field is a text box: a browser number field makes 13990 of "139,90"', () => {
+  expect(readFileSync(new URL('./fields/RecordField.tsx', import.meta.url), 'utf8')).not.toMatch(/type=\{column\.kind === 'number' \? 'number'/)
 })

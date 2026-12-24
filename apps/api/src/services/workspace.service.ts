@@ -5,6 +5,7 @@ import { expandPermissions, isValidPermission, FEATURES } from '@nexus/shared/pe
 import { WorkspaceError, withWorkspace, type WorkspaceContext } from '../lib/workspace-context.js'
 import { marketCatalogueRows } from './pim/market-catalogue.js'
 import { starterDictionaryRows } from './pim/attribute-concepts-rows.js'
+import { roleSummary } from './team/role-summary.js'
 
 const membershipSelect = {
   id: true, status: true, version: true, userId: true, createdAt: true,
@@ -270,9 +271,10 @@ export function createWorkspaceService(db: PrismaClient) {
 
   async function invitationPreview(token: unknown) {
     const invitation = await previewInvitation(token)
-    const roles = await db.role.findMany({ where: { id: { in: invitation.roleIds } }, select: { name: true } })
+    const roles = await db.role.findMany({ where: { id: { in: invitation.roleIds } }, select: { name: true, key: true, permissions: true } })
+    const inviter = await db.userProfile.findUnique({ where: { id: invitation.invitedByUserId }, select: { displayName: true } })
     const existing = await db.userProfile.findUnique({ where: { email: invitation.email }, select: { id: true } })
-    return { email: invitation.email, name: invitation.workspace.name, roleNames: roles.map(role => role.name), expiresAt: invitation.expiresAt, signInRequired: !!existing }
+    return { email: invitation.email, name: invitation.workspace.name, roleNames: roles.map(role => role.name), expiresAt: invitation.expiresAt, signInRequired: !!existing, invitedBy: inviter?.displayName ?? null, ...roleSummary(roles) }
   }
 
   async function acceptInvitation(userId: string | null, token: unknown, registration?: { displayName: string; passwordHash: string }) {

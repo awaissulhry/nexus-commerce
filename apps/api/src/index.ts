@@ -65,6 +65,7 @@ import mailInboundRoutes from "./routes/mail-inbound.routes.js";
 import { customersRoutes } from "./routes/customers.routes.js";
 import { catalogSafeRoutes } from "./routes/catalog-safe.routes.js";
 import catalogOrganizeRoutes from "./routes/catalog-organize.routes.js";
+import productsTabsRoutes from "./routes/products-tabs.routes.js";
 import healthRoutes from "./routes/health.js";
 import amazonRoutes from "./routes/amazon.routes.js";
 import amazonFlatFileRoutes from "./routes/amazon-flat-file.routes.js";
@@ -93,6 +94,7 @@ import trackingUploadsRoutes from "./routes/tracking-uploads.routes.js";
 import outboundOverviewRoutes from "./routes/outbound-overview.routes.js";
 import shipByBackfillRoutes from "./routes/ship-by-backfill.routes.js";
 import returnsRoutes from "./routes/returns.routes.js";
+import returnsDeskRoutes from "./routes/returns-desk.routes.js";
 import stockRoutes from "./routes/stock.routes.js";
 import stockCasesRoutes from "./routes/stock-cases.routes.js";
 import stockHoldsRoutes from "./routes/stock-holds.routes.js";
@@ -668,6 +670,7 @@ app.register(catalogRoutes, { prefix: '/api/catalog' });
 // preSerialization filter strips restricted fields from its replies.
 registerProductGraph(app);
 app.register(catalogOrganizeRoutes, { prefix: '/api/catalog' });
+app.register(productsTabsRoutes, { prefix: '/api' });
 // S.0 / C-2 — listing-health.routes declares full /api/catalog/... paths
 // internally, so register without a prefix. See DEVELOPMENT.md "Health
 // endpoint conventions" for why /api/listings/health and
@@ -722,6 +725,7 @@ app.register(outboundOverviewRoutes, { prefix: '/api' });
 // Outbound T13 — ship-by backfill for open orders (the Owner runs it; dry run first).
 app.register(shipByBackfillRoutes, { prefix: '/api' });
 app.register(returnsRoutes, { prefix: '/api' });
+app.register(returnsDeskRoutes, { prefix: '/api' });
 app.register(stockRoutes, { prefix: '/api' });
 app.register(stockCasesRoutes, { prefix: '/api' }); // Step 3 — PUT /api/stock/case-packs (case size, dims, FBA prep/label owner)
 app.register(stockHoldsRoutes, { prefix: '/api' }); // Stock W2-1 — POST /api/stock/holds, /holds/:id/release, /holds/:id/write-off (non-sellable holds)

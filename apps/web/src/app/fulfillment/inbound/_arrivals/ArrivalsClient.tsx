@@ -250,9 +250,9 @@ function Arrivals() {
   const heldRef = useRef<string | null>(null)
   const purgeHeldRef = useRef<string | null>(null)
   const verbs = useMemo<ArrivalVerbs>(() => ({
-    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash,
+    shipmentHref, open: openShipment, qcHref, scoped: (href) => workspaceHref(business, href), trash: state.trash, mayReceive: canManage,
     restore: (row) => restoreRef.current(row), purge: (row) => purgeRef.current(row), get held() { return heldRef.current }, get purgeHeld() { return purgeHeldRef.current },
-  }), [shipmentHref, openShipment, qcHref, business, state.trash])
+  }), [shipmentHref, openShipment, qcHref, business, state.trash, canManage])
   const verbsRef = useRef<ArrivalVerbs>(verbs)
   verbsRef.current = verbs
   const done = state.stage === 'done'
@@ -345,7 +345,7 @@ function Arrivals() {
   const purgeHeld = held ?? (authStatus !== 'authed' || has(PURGE_PERMISSION) ? undefined : PURGE_HELD)
   heldRef.current = held ?? null
   purgeHeldRef.current = purgeHeld ?? null
-  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, purgeHeld, liveApi])
+  useEffect(() => { liveApi()?.refreshCells({ columns: ['actions'], force: true }) }, [held, purgeHeld, canManage, liveApi])
   const flipBin = useCallback(async (verb: 'bulk-soft-delete' | 'bulk-restore' | 'bulk-hard-delete', picked: ArrivalRow[]) => {
     if (picked.length === 0) return
     setRunning(true)
@@ -547,7 +547,8 @@ function Arrivals() {
           disabled={scanning}
         />
       </span>
-      <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
+      {canManage ? <Button size="sm" asChild><Link href={RECEIVE_DESK}><ScanLine size={13} aria-hidden /> Receive</Link></Button>
+        : <Button size="sm" heldReason={MANAGE}><ScanLine size={13} aria-hidden /> Receive</Button>}
       <Button size="sm" variant="primary" onClick={newInbound} heldReason={held}><Plus size={13} aria-hidden /> New inbound</Button>
     </>
   )

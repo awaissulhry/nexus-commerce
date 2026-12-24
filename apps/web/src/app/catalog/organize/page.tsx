@@ -1,15 +1,12 @@
-// /catalog/organize shell. Three-tab catalog organization workspace
-// (Suggested Groups · Standalone Products · Parents) backed by the
-// existing /api/amazon/pim/* endpoints + /api/pim/* endpoints.
-// Renamed from /pim/review on 2026-05-06; the old path 301s here via
-// next.config.js redirects().
-
-import OrganizeClient from './OrganizeClient'
+// /catalog/organize — Families: a tab of Products (24 December 2026). It took the place of the old Organize page at the same
+// address; `/pim/review` and `/pim` lead here too (next.config.js).
+import type { Metadata } from 'next'
+import ProductsNextLayout from '@/app/products/next/layout'
+import { FamiliesClient } from './_families/FamiliesClient'
 
 export const dynamic = 'force-dynamic'
-export const revalidate = 0
-export const fetchCache = 'force-no-store'
+export const metadata: Metadata = { title: 'Families' }
 
-export default function CatalogOrganizePage() {
-  return <OrganizeClient />
+export default function FamiliesPage() {
+  return <ProductsNextLayout><FamiliesClient /></ProductsNextLayout>
 }

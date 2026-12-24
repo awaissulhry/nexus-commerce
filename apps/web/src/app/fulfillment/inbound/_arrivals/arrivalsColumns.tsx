@@ -52,6 +52,8 @@ export interface ArrivalVerbs {
   purge: (row: ArrivalRow) => void
   /** The writes are held now (no right, a write running): the reason. */
   held?: string | null
+  /** This person may receive goods; without it the row's button is Open. */
+  mayReceive?: boolean
   /** Trash: why this person cannot delete for good (its own right, or `held`). */
   purgeHeld?: string | null
 }
@@ -306,7 +308,7 @@ function rowVerbs(row: ArrivalSheetRow, v: ArrivalVerbs | null): RowVerbs<Arriva
       { id: 'purge', label: 'Delete…', tone: 'danger', ariaLabel: () => `Delete ${shipmentTitle(row)} permanently`, onClick: () => v.purge(row), disabled: () => v.purgeHeld ?? purgeBlock(row) },
     ]
   }
-  const a = rowAction(row, v.trash)
+  const a = rowAction(row, v.trash, v.mayReceive)
   if (!a) return []
   if (a.kind === 'decide-qc') return [{ id: 'qc', label: a.label, href: () => v.scoped(v.qcHref) }]
   return [{ id: a.kind, label: a.label, onClick: () => v.open(row.id) }]

@@ -8,6 +8,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { ConsentForm, type ConsentFormProps, type ConsentView } from './ConsentForm'
+import { CONSENT } from './consentWords'
 
 const view: ConsentView = {
   clientName: 'Claude',
@@ -32,7 +33,8 @@ function render(overrides: Partial<ConsentFormProps> = {}, viewOverrides: Partia
   }))
 }
 
-const connectDisabled = (html: string) => /<button[^>]*disabled=""[^>]*type="submit"|<button[^>]*type="submit"[^>]*disabled=""/.test(html)
+/** Held with its reason (never silently grey): it keeps its focus and says why. */
+const connectDisabled = (html: string) => /<button(?=[^>]*aria-disabled="true")[^>]*>(?:Connect|Connecting…)<\/button>/.test(html) && !/<button[^>]*type="submit"/.test(html)
 
 describe('MCP.5 — consent form', () => {
   it('names the app and where it returns', () => {
@@ -118,20 +120,31 @@ describe('C4 — a business’s own Claude URL locks the consent to that busines
   })
 })
 
-describe('MCP.12 — the consent page follows the theme and the DS type scale', () => {
-  const HERE = import.meta.dirname
-  const source = (name: string) => readFileSync(join(HERE, name), 'utf8')
+describe('MCP.12 — the consent page follows the theme and has one look with the other pages outside', () => {
+  const source = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8')
 
-  it('the page applies the saved theme, as /profiles does (it has no top bar to do it)', () => {
-    expect(source('page.tsx')).toMatch(/import \{ useTheme \} from '@\/lib\/theme\/use-theme'/)
-    expect(source('page.tsx')).toMatch(/export default function AuthorizePage\(\) \{[\s\S]{0,200}useTheme\(\)/)
+  it('stands in the common frame, which applies the saved theme before anything is drawn', () => {
+    expect(source('Consent.tsx')).toMatch(/<OutsideSheet /)
+    expect(source('../../_outside/OutsideFrame.tsx')).toMatch(/localStorage\.getItem\('\$\{THEME_KEY\}'\)/)
+    expect(source('../../../lib/theme/use-theme.ts')).toContain("'nexus:theme'")
+    expect(source('../../_outside/OutsideFrame.tsx')).toContain("const THEME_KEY = 'nexus:theme'")
   })
 
-  it('"Claude may" is a group label on the DS scale, and every paragraph takes the base size', () => {
-    expect(render()).toMatch(/<p id="[^"]+" class="oauth-consent-group-label">Claude may<\/p>/)
-    const css = source('consent.css')
-    expect(css).toMatch(/\.oauth-consent p \{ font-size: var\(--nds-font-size-base\); \}/)
-    expect(css).toMatch(/\.oauth-consent-group-label \{[^}]*font-size: var\(--nds-font-size-sm-plus\)/)
-    expect(css).not.toMatch(/font-size:\s*\d/)
+  it('"Claude may" names the group of ticks', () => {
+    const html = render()
+    const [, id] = /<h2 id="([^"]+)"[^>]*>Claude may<\/h2>/.exec(html) ?? []
+    expect(id).toBeTruthy()
+    expect(html).toContain(`role="group" aria-labelledby="${id}"`)
+  })
+
+  it('the last number does not connect by itself: only the button does', () => {
+    expect(source('ConsentForm.tsx')).not.toMatch(/onComplete/)
+  })
+
+  it('says the same in Italian, with the app and the business named', () => {
+    const html = render({ words: CONSENT.it, code: '' }, { lockedWorkspaceId: 'w1' })
+    expect(html).toContain('Collega Claude a Nexus')
+    expect(html).toContain('Questo collegamento è solo per Xavia')
+    expect(html).not.toMatch(/\{\w+\}/)
   })
 })

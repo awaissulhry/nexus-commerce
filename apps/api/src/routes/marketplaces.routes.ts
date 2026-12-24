@@ -35,6 +35,7 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         shipQueue,
         messages,
         needsYou,
+        returnsToDo,
       ] = await Promise.all([
         // What the Products page shows as its total (`list-products.service.ts`): main products that are not deleted, and
         // no eBay listing shells. A deleted product and its listings counted here made the menu say 39 and the page 37.
@@ -77,6 +78,8 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         import('../services/messages/thread-read.js').then((m) => m.threadCounts()).then((c) => ({ toAnswer: c.answer, red: c.red })).catch(() => ({ toAnswer: 0, red: 0 })),
         // Orders › Needs you — the orders that wait for a person, the number of that page and of Today. null = not read now.
         import('../services/orders/needs-you.js').then((m) => m.needsYouCount()).catch(() => null),
+        // Returns › To do — the number of its tab and of Today (services/returns/desk/read.ts). null = not read now.
+        import('../services/returns/desk/read.js').then((m) => m.returnsNumber()).then((n) => n.todo).catch(() => null),
       ])
 
       // Group listings by channel + per-marketplace breakdown
@@ -104,6 +107,7 @@ const marketplacesRoutes: FastifyPluginAsync = async (fastify) => {
         reviews: { needReply: reviewsNeedReply },
         messages,
         orders: { needsYou },
+        returns: { toDo: returnsToDo },
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[sidebar/counts] failed')

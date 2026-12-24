@@ -188,7 +188,7 @@ export function closeRefusalOf(body: { code?: unknown; error?: unknown; lines?: 
   }
   if (code === 'NOTHING_RECEIVED') return NOTHING_RECEIVED
   if (code === 'VERSION_MOVED') return VERSION_MOVED
-  if (status === 403) return { code: 'OTHER', title: 'It was not closed', text: 'You need the "Manage inbound" right (inbound.manage) to close a shipment.' }
+  if (status === 403) return { code: 'OTHER', title: 'It was not closed', text: 'You need the "Manage inbound" right to close a shipment.' }
   if (status === 409) return { code: 'NOT_CLOSABLE', title: 'It cannot close', text: error ?? 'Its status does not allow a close.' }
   return { code: 'OTHER', title: 'It was not closed', text: error ?? `Nexus answered ${status}. Nothing was closed.` }
 }

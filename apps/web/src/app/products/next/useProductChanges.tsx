@@ -17,7 +17,7 @@ import type { GridApi } from '@/design-system/grid'
 import { getBackendUrl } from '@/lib/backend-url'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 
-import { BULK_MAX, UNDO_MS, selectionWords, statusSentence, statusUndo, tagUndo, type CatalogStatus, type StatusChange, type TagChange } from './quickChangeModel'
+import { UNDO_MS, inParts, selectionWords, statusSentence, statusUndo, tagUndo, tagsSentence, type CatalogStatus, type StatusChange, type TagChange, type TagsSaved } from './quickChangeModel'
 import type { ProductsDatasource } from './productsDatasource'
 import { UndoMessage } from './UndoMessage'
 
@@ -74,7 +74,6 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
   /** One bulk action at a time, with the bar held meanwhile. */
   const runBulk = useCallback(async (rows: readonly ProductRow[], work: () => Promise<void>) => {
     if (rows.length === 0 || busyRef.current) return
-    if (rows.length > BULK_MAX) { toast(`At most ${BULK_MAX} products at once; ${rows.length} are selected.`, 'danger'); return }
     busyRef.current = true
     setBusy(true)
     try { await work() } catch (error) { toast(messageOf(error), 'danger', { duration: UNDO_MS }) } finally { busyRef.current = false; setBusy(false) }
@@ -87,7 +86,7 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
   }, [tell])
 
   const setStatusBulk = useCallback((rows: readonly ProductRow[], status: CatalogStatus, includeChildren: boolean) => runBulk(rows, async () => {
-    const answer = await sendBulk('bulk-status', { productIds: rows.map((r) => r.id), status, includeChildren })
+    const answer = await inParts(rows.map((r) => r.id), (productIds) => sendBulk('bulk-status', { productIds, status, includeChildren }))
     const updated = answer.updated ?? 0
     const changes = (answer.changes ?? []) as StatusChange[]
     const words = `${statusSentence(selectionWords(rows), rows.length > 1, status, updated)}.${failures(answer)}`
@@ -111,20 +110,34 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
 
   const deleteBulk = useCallback((rows: readonly ProductRow[]) => runBulk(rows, async () => {
     const ids = rows.map((r) => r.id)
-    const answer = await sendBulk('bulk-soft-delete', { productIds: ids, includeChildren: true })
+    const answer = await inParts(ids, (productIds) => sendBulk('bulk-soft-delete', { productIds, includeChildren: true }))
     tell(ids, 'bulk-soft-delete', 'product.deleted')
     onDeleted()
     if ((answer.changed ?? 0) === 0) toast('Nothing changed: deleted already.', 'neutral')
     else {
-      undoable(`Deleted ${selectionWords(rows)}. You find it under Deleted.`, async () => {
-        const back = await sendBulk('bulk-restore', { productIds: ids, withSizes: true })
+      const notDone = new Set(answer.errors?.map((e) => e.id))
+      const gone = rows.filter((r) => !notDone.has(r.id))
+      undoable(`Deleted ${selectionWords(gone)}. You find ${gone.length === 1 ? 'it' : 'them'} under Deleted.${failures(answer)}`, async () => {
+        const back = await inParts(ids.filter((id) => !notDone.has(id)), (productIds) => sendBulk('bulk-restore', { productIds, withSizes: true }))
         tell(ids, 'undo-delete', 'product.created')
         onDeleted()
         if (back.refused?.length) throw new Error(back.refused[0].reason)
-      })
+      }, answer.errors?.length ? 'warning' : 'success')
     }
     onConsumed()
   }), [runBulk, tell, undoable, toast, onConsumed, onDeleted])
+
+  /** The tag window has saved: says what changed, with its Undo, and tells the other pages. */
+  const tagsSaved = useCallback((rows: readonly ProductRow[], saved: TagsSaved) => {
+    const words = `${tagsSentence(saved)}.${saved.failed ? ` ${saved.failed}` : ''}`
+    const ids = rows.map((r) => r.id)
+    tell(ids, 'bulk-tag')
+    if (saved.add.length + saved.remove.length === 0) { toast(words, saved.failed ? 'danger' : 'neutral'); return }
+    undoable(words, async () => {
+      for (const request of [...tagUndo(saved.add, 'add'), ...tagUndo(saved.remove, 'remove')]) await sendBulk('bulk-tag', request)
+      tell(ids, 'undo-tag')
+    }, saved.failed ? 'warning' : 'success')
+  }, [tell, toast, undoable])
 
   /* ── in a cell ──────────────────────────────────────────────────────────────────────────────── */
   const setStatus = useCallback(async (row: ProductRow, status: CatalogStatus) => {
@@ -185,6 +198,6 @@ export function useProductChanges({ gridApi, source, onConsumed, onDeleted }: Us
     })
   }, [show, undoable])
 
-  return useMemo(() => ({ busy, setStatusBulk, duplicateBulk, deleteBulk, setStatus, setTag, stockSaved, tell }),
-    [busy, setStatusBulk, duplicateBulk, deleteBulk, setStatus, setTag, stockSaved, tell])
+  return useMemo(() => ({ busy, setStatusBulk, duplicateBulk, deleteBulk, tagsSaved, setStatus, setTag, stockSaved, tell }),
+    [busy, setStatusBulk, duplicateBulk, deleteBulk, tagsSaved, setStatus, setTag, stockSaved, tell])
 }

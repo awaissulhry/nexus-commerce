@@ -329,7 +329,7 @@ export async function sendReviewRequestEmail(ctx: ReviewEmailContext): Promise<{
   if (found.ok === false) return { ok: false, dryRun: false, error: found.reason }
   const identity = found.identity
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-request`
+  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-request&lang=${ctx.locale ?? 'it'}`
   const rendered = renderHtml({ ...ctx, unsubscribeUrl: unsubUrl }, identity)
   const result = await sendEmail({
     to: ctx.to,

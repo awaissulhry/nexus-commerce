@@ -510,7 +510,7 @@ export function buildMatrixColumns(opts: BuildMatrixColumnsOptions): (ColDef<Stu
   /* The SHARED group: the sheet's own `basePrice` and `status` defs, re-grouped. `grouped: false`
      hands back flat ColDefs; `reservedColumnIds` keeps the identity band's `sku` out. */
   const sheetDefs = buildMasterColumns(
-    { columns: [...sheetColumns], tracker, locale, market, reservedColumnIds: [IDENTITY_COL, 'sku'], grouped: false },
+    { columns: [...sheetColumns], tracker, locale, market, reservedColumnIds: [IDENTITY_COL, 'sku'], grouped: false, onValueRefused: opts.onValueRefused },
     rowsRef,
   ) as ColDef<StudioRow>[]
   const byId = new Map(sheetDefs.map((c) => [(c.colId ?? '').toLowerCase(), c]))

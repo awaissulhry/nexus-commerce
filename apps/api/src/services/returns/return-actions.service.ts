@@ -349,14 +349,14 @@ class ReturnRefused extends Error {
 }
 
 /** Why this return may not be restocked (409), or null. Read from the goods' own times: a refund overwrites the status. */
-function restockRefusal(ret: { restockedAt: Date | null; scrappedAt: Date | null; status: string; items: Array<{ sku: string; conditionGrade: string | null }> }): ReturnRefused | null {
+function restockRefusal(ret: { restockedAt: Date | null; scrappedAt: Date | null; status: string; items: Array<{ sku: string; conditionGrade: string | null; oddKind?: string | null }> }): ReturnRefused | null {
   if (ret.restockedAt) {
     return new ReturnRefused(409, { code: ALREADY_RESTOCKED_CODE, error: `This return was already restocked on ${ret.restockedAt.toISOString().slice(0, 10)}: its units are in stock once. Nothing was booked.` })
   }
   if (ret.scrappedAt || NOT_RESTOCKABLE_STATUSES.has(ret.status)) {
     return new ReturnRefused(409, { code: NOT_RESTOCKABLE_CODE, error: `This return is ${ret.scrappedAt ? 'SCRAPPED' : ret.status}: its units are not put back into stock. Nothing was booked.` })
   }
-  const ungraded = ret.items.filter((item) => !item.conditionGrade).map((item) => item.sku)
+  const ungraded = ret.items.filter((item) => !item.conditionGrade && !item.oddKind).map((item) => item.sku)
   if (ungraded.length) {
     return new ReturnRefused(409, { code: 'NOT_GRADED', ungraded, error: `Grade ${ungraded.join(', ')} first. Nothing was booked.` })
   }
@@ -364,10 +364,10 @@ function restockRefusal(ret: { restockedAt: Date | null; scrappedAt: Date | null
 }
 
 /** Grade and place let this item into normal stock (return-facts.ts `notForStock`). */
-const sellable = (item: { conditionGrade: string | null; disposition: string | null }) => notForStock(item) === null
+const sellable = (item: { conditionGrade: string | null; disposition: string | null; oddKind?: string | null }) => notForStock(item) === null
 
 /** Items that would go to stock but have no product yet get it now, from their order line, SKU or barcode. */
-async function linkProducts(ret: { id: string; channel: string; marketplace: string | null; orderId: string | null; items: Array<{ id: string; sku: string; productId: string | null; orderItemId: string | null; conditionGrade: string | null; disposition: string | null }> }) {
+async function linkProducts(ret: { id: string; channel: string; marketplace: string | null; orderId: string | null; items: Array<{ id: string; sku: string; productId: string | null; orderItemId: string | null; conditionGrade: string | null; disposition: string | null; oddKind?: string | null }> }) {
   for (const item of ret.items) {
     if (item.productId || !sellable(item)) continue
     const productId = await productOfReturnItem(item, ret)

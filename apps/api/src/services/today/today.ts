@@ -22,7 +22,7 @@ import { listThreads } from '../messages/thread-read.js'
 import { needsYou } from '../orders/needs-you.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { readReplenishmentFlow } from '../replenishment/flow-counts.service.js'
-import { returnsCommandCenter } from '../returns/return-read.service.js'
+import { returnsNumber } from '../returns/desk/read.js'
 import { reviewsNeedReplyCount } from '../reviews/review-counts.service.js'
 
 const LINE_MS = 6_000
@@ -70,7 +70,7 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
   // Two lines and the rows come from one read of the orders (ship, waits).
   const orders = may('waits') || may('ship') ? inTime(needsYou(viewer, { first: FIRST_LABELS }, now)) : null
   const buying = may('suppliers') ? inTime(purchaseOrders(now)) : null
-  const back = may('returns') ? inTime(returnsCommandCenter()) : null
+  const back = may('returns') ? inTime(returnsNumber(now)) : null
   const flow = may('buy') ? inTime(buyingFlow(now)) : null
   for (const shared of [orders, buying, back, flow]) shared?.catch(() => undefined) // each line reports it for itself
 
@@ -106,11 +106,12 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     async returns() {
       // One line for goods and money: a refund can be late by law while its goods still wait for a look. The number is the one
       // of the Returns page, each return counted once.
-      const { queues: q } = (await back)!
-      const [unsure, pay, look] = [q.refundUnknown + q.refundFailed, q.toRefund + q.payOnChannel, q.awaitingInspection + q.inspecting]
+      const q = (await back)!
+      const { answer, check, pay } = q.steps
       return {
-        count: q.needAction, tag: q.refundOverdue ? `${q.refundOverdue} late` : null, tone: q.refundOverdue || unsure ? 'danger' : 'warning', button: q.refundOverdue ? { label: 'Pay back', href: '/fulfillment/returns?queue=refund-late' } : { label: 'Check', href: '/fulfillment/returns' },
-        words: [q.refundOverdue ? `${q.refundOverdue} ${q.refundOverdue === 1 ? 'buyer waits' : 'buyers wait'} too long for the money` : null, unsure ? `${unsure} ${unsure === 1 ? 'refund' : 'refunds'} did not go out, or nobody knows` : null, pay ? `${pay} to pay back` : null, look ? `${look} here to look at` : null, q.awaitingApproval ? `${q.awaitingApproval} to agree to` : null].filter(Boolean).slice(0, 3).join('. '),
+        count: q.todo, tag: q.late ? `${q.late} late` : q.today ? `${q.today} end today` : null, tone: q.late || q.today || q.unsure ? 'danger' : 'warning', button: { label: `Open the ${many(q.todo, 'return')}`, href: '/fulfillment/returns' },
+        words: [q.unsure ? `${q.unsure} ${q.unsure === 1 ? 'refund' : 'refunds'} did not go out, or nobody knows` : null, answer ? `${answer} to answer` : null, check ? `${check} here to check` : null, pay ? `${pay} to pay back` : null].filter(Boolean).slice(0, 3).join('. ') || 'Something was lost, or nobody is sure',
+        examples: q.first.slice(0, 2).map((r) => ({ words: `${r.buyer ?? r.number} · ${r.channelName}`, detail: r.clock ? `${r.clock.words}, ${r.clock.left}` : r.goods.words, tone: r.clock?.tone ?? 'neutral', href: `/fulfillment/returns?return=${r.id}`, at: r.clock?.at ?? null })),
       }
     },
     async prices() {

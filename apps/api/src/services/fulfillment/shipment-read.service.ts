@@ -60,8 +60,9 @@ export function pendingOrdersWhere(q: any, options: { amazonShips?: 'exclude' | 
 
   const where: any = {
     // Part shipments — an order whose held parcel waits for stock stays on the On hold tab after its first parcel left
-    // (Nexus then sets PARTIALLY_SHIPPED).
-    status: { in: (options.shipments === 'onHold' ? ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED'] : ['PENDING', 'PROCESSING']) as any[] },
+    // (Nexus then sets PARTIALLY_SHIPPED). An order that is itself "On hold" stands there too: its held parcel was counted on
+    // the tile and the list behind the tile was empty.
+    status: { in: (options.shipments === 'onHold' ? ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED', 'ON_HOLD'] : ['PENDING', 'PROCESSING']) as any[] },
     // Exclude orders that already have an active shipment. Cancelled
     // shipments don't count — operator may have voided + needs to
     // re-create from scratch.

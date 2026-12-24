@@ -32,7 +32,7 @@ describe('rows folded into groups', () => {
 
 describe('product column and export parity', () => {
   it('exports the displayed identity and measures in their displayed units', () => {
-    for (const [key, expected] of Object.entries({ product: 'Jacket', brand: 'Brand', productType: 'Jacket', status: 'ACTIVE', price: 12.34, available: 7, sales: 24.68, units: 3, tags: 'Winter', channels: '1 live', updated: row.updatedAt })) {
+    for (const [key, expected] of Object.entries({ product: 'Jacket', brand: 'Brand', productType: 'Jacket', status: 'Active', price: 12.34, available: 7, sales: 24.68, units: 3, tags: 'Winter', channels: '1 live', updated: row.updatedAt })) {
       expect(pageColumnExportValue(column(key), row), key).toEqual(expected)
     }
     expect(columnLabel(column('sales'))).toBe('Sales (7d)')

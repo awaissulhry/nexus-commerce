@@ -93,7 +93,9 @@ export async function requireWebPage() {
     if (error.code === 'workspace_unavailable') redirect('/profiles?unavailable=1')
     // Two-factor not completed on this sign-in: the profiles page says how to complete it (not "no permission").
     if (error.code === 'mfa_required') redirect('/profiles')
-    redirect('/403')
+    // The closed page says which page and which business it was, so it can name the right and ask an owner for it.
+    const business = incoming.get('x-nexus-page-workspace')
+    redirect(`/403?${new URLSearchParams({ page: path, ...(business ? { w: business } : {}) })}`)
   }
 }
 

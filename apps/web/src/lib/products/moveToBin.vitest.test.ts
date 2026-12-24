@@ -53,11 +53,12 @@ describe('the calls', () => {
 
 describe('no page has a way past the bin', () => {
   const src = join(__dirname, '../..')
-  it('🔴 the web route that deleted for good is gone, and the two old pages use the bin', () => {
+  it('🔴 the web route that deleted for good is gone, and the pages that delete use the bin, with a way back', () => {
     expect(existsSync(join(src, 'app/api/catalog/products/[id]/route.ts'))).toBe(false)
     const bar = readFileSync(join(src, 'components/inventory/BulkActionBar.tsx'), 'utf8')
     expect(bar).not.toMatch(/Delete Listings|Delete permanently|method: "DELETE"/)
     expect(bar).toContain('moveToBin(')
-    expect(readFileSync(join(src, 'app/products/drafts/DraftsClient.tsx'), 'utf8')).toMatch(/binQuestion\(/)
+    const unfinished = readFileSync(join(src, 'app/products/_unfinished/UnfinishedClient.tsx'), 'utf8')
+    expect(unfinished).toContain("sendBulk('bulk-soft-delete'"); expect(unfinished).toContain("sendBulk('bulk-restore'")
   })
 })

@@ -15,6 +15,10 @@
 
 /* ── The page's band, bars and footer (2026-12-24) ─────────────────────────────── */
 .host { display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; }
+/* A Spacious row has room for a name of two lines beside its picture. */
+.tall { --product-name-lines: 2; }
+/* The name of the own view on its button. */
+.viewName { max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bandMeta { display: inline-flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); white-space: nowrap; }
 .bandSku { font-family: var(--nds-font-mono, ui-monospace, monospace); }
 /* Ticked rows: the same bar, on the colour of a ticked row, so it cannot be missed. */
@@ -141,6 +145,9 @@
 
 /* on-hand cells */
 .ieOnHand { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; width: 100%; }
+/* "was 11": a count that moves far. */
+/* In the corner of the cell, where the "+5" stands: beside the number it was cut to "wa…". */
+.ieFar { position: absolute; top: 3px; right: 6px; line-height: 1.3; color: var(--nds-warning-text); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
 /* Cases cells: "4 + 3" — the sealed count, then the loose units, muted. */
 .ieLoose { color: var(--nds-text-muted); font-weight: var(--nds-font-weight-normal); }
 

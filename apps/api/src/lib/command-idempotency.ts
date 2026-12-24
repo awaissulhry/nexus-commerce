@@ -310,6 +310,22 @@ const COMMAND_SCOPES: Record<string, string> = {
   // Stock breach #2 — one Restock press, one restock: a resend with the same key replays its answer (the Return row lock
   // answers a second, keyless press with 409 ALREADY_RESTOCKED).
   '/api/fulfillment/returns/:id/restock': 'return-restock',
+  // Returns — one press, one payment, one check (goods, stock, money and note), one swap, one yes: a resend gets the first answer. An
+  // answer that never came from the channel is kept too (502 with outcomeUnknown), so the same press never pays again. Their routes
+  // refuse a press without a key (routes/returns-desk.routes.ts).
+  '/api/returns/desk/:id/pay': 'return-pay',
+  '/api/returns/desk/:id/paid': 'return-paid-outside',
+  '/api/returns/desk/:id/compare/again': 'return-pay-again',
+  '/api/returns/desk/:id/check': 'return-check',
+  '/api/returns/desk/:id/approve': 'return-approve',
+  '/api/returns/desk/:id/decline': 'return-decline',
+  '/api/returns/desk/:id/swap': 'return-swap',
+  '/api/returns/desk/from-order': 'return-from-order',
+  '/api/returns/desk/parcel': 'return-parcel',
+  '/api/returns/desk/bulk/pay': 'returns-bulk-pay',
+  '/api/returns/desk/bulk/approve': 'returns-bulk-approve',
+  '/api/returns/desk/bulk/decline': 'returns-bulk-decline',
+  '/api/returns/desk/bulk/here': 'returns-bulk-here',
   // Stock W2-1 — one hold, one release and one write-off per press: a resent write-off replays its answer, never writes off
   // twice.
   '/api/stock/holds': 'stock-hold-place',

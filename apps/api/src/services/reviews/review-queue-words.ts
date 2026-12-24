@@ -74,6 +74,14 @@ export const EBAY_ASKS_WORDS = 'Not sent — eBay asks the buyer for feedback it
 /** What an eBay rule says, wherever a rule is shown or run: it e-mails nobody, and no rule can change that. */
 export const EBAY_RULE_WORDS = 'eBay buyers are not e-mailed — eBay asks its buyers for feedback itself, so no rule can e-mail them.'
 
+/**
+ * The buyer answered "How was it?". The page after the answer shows the link to a public review, the same to a happy and to an
+ * unhappy buyer (the Owner, 24 December 2026), so our own review mail does not go out after it. (Before, only an unhappy
+ * buyer was left out: DIVERTED_NEGATIVE, which older rows still carry.)
+ */
+export const ANSWERED_CODE = 'ANSWERED_ON_PAGE'
+export const ANSWERED_WORDS = 'The buyer answered “How was it?” — the page showed the review link, so no second mail goes out'
+
 /** The provider / Nexus codes a row can carry in `providerResponseCode` that decide its reason on their own. */
 export const CODE_REASON: Record<string, ReasonKey> = {
   SKIPPED_BY_HAND: 'skipped_by_hand',
@@ -85,6 +93,7 @@ export const CODE_REASON: Record<string, ReasonKey> = {
   OUTSIDE_WINDOW: 'window_closed',
   SUPPRESSED: 'do_not_email',
   DIVERTED_NEGATIVE: 'unhappy_check',
+  ANSWERED_ON_PAGE: 'answered_check',
   NO_RESPONSE_NO_FALLBACK: 'no_check_answer',
   // PR J — the holdout group of a timing test (review-scheduler.service.ts): not asked on purpose.
   TIMING_TEST_HOLDOUT: 'holdout',
@@ -107,7 +116,7 @@ export type ReasonKey =
   // sent
   | 'sent_amazon' | 'sent_email'
   // not asked
-  | 'skipped_by_hand' | 'already_asked' | 'amazon_off' | 'email_off' | 'ebay_asks' | 'unknown_market' | 'window_closed' | 'do_not_email' | 'unhappy_check'
+  | 'skipped_by_hand' | 'already_asked' | 'amazon_off' | 'email_off' | 'ebay_asks' | 'unknown_market' | 'window_closed' | 'do_not_email' | 'unhappy_check' | 'answered_check'
   | 'no_check_answer' | 'refunded' | 'return_open' | 'cancelled' | 'asked_recently' | 'rule_skips' | 'not_delivered' | 'holdout'
   | 'no_order_number' | 'no_email' | 'no_request_call' | 'not_asked_other'
 
@@ -135,6 +144,7 @@ export const REASON_FACET_WORDS: Record<ReasonKey, string> = {
   window_closed: 'Past Amazon’s day 30 — too late to ask',
   do_not_email: 'Buyer is on the do-not-email list',
   unhappy_check: 'Unhappy answer to “How was it?”',
+  answered_check: 'Answered “How was it?” — review link shown on the page',
   no_check_answer: 'No answer to “How was it?”',
   refunded: 'Refunded',
   return_open: 'A return was open',
@@ -250,6 +260,7 @@ function reasonWords(key: ReasonKey, r: RequestFacts): string {
     case 'unknown_market': return 'Nexus does not know this order’s Amazon market'
     case 'window_closed': return 'Past Amazon’s day 30 — too late to ask'
     case 'do_not_email': return doNotEmailWords(r.suppressedReason)
+    case 'answered_check': return ANSWERED_WORDS
     case 'unhappy_check': return 'The buyer answered “How was it?” unhappily — passed to support, not asked'
     case 'no_check_answer': return 'No answer to “How was it?” in 5 days — the rule does not ask then'
     case 'refunded': return /in Nexus/i.test(r.suppressedReason ?? '') ? 'Refunded in Nexus — refunded buyers are not asked' : 'Refunded — the rule skips refunds'

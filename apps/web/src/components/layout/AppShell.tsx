@@ -48,7 +48,8 @@ import isrShell from './isr-area-shell.module.css'
  * That still governs their CONTENT. It no longer governs the chrome: since 2026-08-31 the bar
  * and rail are one dark surface on every route, so this list no longer needs to mark them.
  */
-const NO_RAIL_PREFIXES = ['/marketing/ads', '/products/next']
+/** Families and AI texts are tabs of Products (2026-12-24): the products shell, like `/products`. */
+const NO_RAIL_PREFIXES = ['/marketing/ads', '/products/next', '/products/texts', '/catalog/organize']
 /** ISR v2 areas that own their frame like Outbound (I NEED 373 (6)). */
 const ISR_AREAS = ['/fulfillment/inbound', '/fulfillment/stock', '/fulfillment/replenishment']
 

@@ -60,7 +60,7 @@ describe('map', () => {
     expect(parseMoneyCell('1.234,56')).toBe(1234.56)
     expect(parseMoneyCell('€ 1,234.56')).toBe(1234.56)
     expect(parseMoneyCell('1.050')).toBeNaN()
-    expect(parseMoneyCell('ask Marco')).toBeNaN()
+    expect(parseMoneyCell('ask later')).toBeNaN()
     expect(parseMoneyCell('')).toBeUndefined()
   })
   it('builds rows with Follow, Buffer and Unit cost, and drops the bad ones with a reason', () => {

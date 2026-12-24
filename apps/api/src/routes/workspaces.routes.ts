@@ -3,6 +3,7 @@ import prisma from '../db.js'
 import { requireAuth, requireCsrf } from '../lib/auth/guards.js'
 import { WorkspaceError, withWorkspace } from '../lib/workspace-context.js'
 import { createWorkspaceService, type WorkspaceListQuery } from '../services/workspace.service.js'
+import { createRightRequests } from '../services/team/right-requests.service.js'
 import { listMemberAccountAccess, setMemberAccountAccess } from '../services/member-account-access.service.js'
 
 const workspacesRoutes: FastifyPluginAsync = async app => {
@@ -73,6 +74,17 @@ const workspacesRoutes: FastifyPluginAsync = async app => {
   app.get<{ Params: { id: string } }>('/workspaces/:id/account-access', async request =>
     inWorkspace(request.authUser!.id, request.params.id, async () => ({ members: await listMemberAccountAccess() })),
   )
+
+  // "Ask for this right" (the page behind a closed door) and the owner's one Yes: services/team/right-requests.service.ts.
+  const rights = createRightRequests(prisma, service)
+  app.get<{ Params: { id: string }; Querystring: { right?: string } }>('/workspaces/:id/rights', async request =>
+    inWorkspace(request.authUser!.id, request.params.id, () => rights.lookAtRight(request.authUser!.id, request.params.id, request.query.right)))
+  app.post<{ Params: { id: string } }>('/workspaces/:id/right-requests', async request =>
+    inWorkspace(request.authUser!.id, request.params.id, () => rights.askForRight(request.authUser!.id, request.params.id, request.body)))
+  app.get<{ Params: { id: string; requestId: string } }>('/workspaces/:id/right-requests/:requestId', async request =>
+    inWorkspace(request.authUser!.id, request.params.id, () => rights.readRequest(request.authUser!.id, request.params.id, request.params.requestId)))
+  app.post<{ Params: { id: string; requestId: string }; Body: { yes?: unknown } }>('/workspaces/:id/right-requests/:requestId/answer', async request =>
+    inWorkspace(request.authUser!.id, request.params.id, () => rights.answerRequest(request.authUser!.id, request.params.id, request.params.requestId, request.body?.yes)))
 
   app.put<{ Params: { id: string; memberId: string }; Body: { restricted?: boolean; connectionIds?: string[] } }>(
     '/workspaces/:id/members/:memberId/account-access',

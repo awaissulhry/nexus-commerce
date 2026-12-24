@@ -50,6 +50,7 @@ import { startEbayFeedPollCron } from "../jobs/ebay-feed-poll.job.js";
 import { startAttrHydrateCron } from "../jobs/amazon-attr-hydrate.job.js";
 import { startRefundRetryCron } from "../jobs/refund-retry.job.js";
 import { startRefundDeadlineTrackerCron } from "../jobs/refund-deadline-tracker.job.js";
+import { startReturnsDeskCrons } from "../jobs/returns-desk.job.js";
 import { startAmazonOrdersCron } from "../jobs/amazon-orders-sync.job.js";
 import { startAmazonZeroTotalsBackfillCron } from "../jobs/amazon-zero-totals-backfill.job.js";
 import { startSalesDriftDetectorCron } from "../jobs/sales-drift-detector.job.js";
@@ -405,6 +406,11 @@ export async function startScheduler(): Promise<void> {
   // and set NEXUS_REFUND_DEADLINE_NOTIFY_USER_ID once we have an
   // ops account.
   startRefundDeadlineTrackerCron();
+
+  // Returns: finishes what a press started (10 seconds of Undo, kept sizes), finds claims once a day, and reads the returns of
+  // our Shopify shops when NEXUS_ENABLE_SHOPIFY_RETURNS_READ=1.
+  markCronStep('returns-desk')
+  startReturnsDeskCrons();
 
   // Incremental Amazon orders polling — runs every 15 min, picks up
   // new orders + status transitions on existing ones. Cursor derived

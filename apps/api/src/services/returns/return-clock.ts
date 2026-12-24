@@ -10,6 +10,8 @@
  *   ebay_answer         eBay's own date when it gave one, else 3 business days after the request.
  *   ebay_refund         eBay's own date when it gave one, else 2 business days after the parcel arrived.
  *   etsy_answer         48 hours after the request (Etsy: then the buyer may open a case).
+ *   amazon_answer       24 hours after the request, an order we ship: only what stands outside Amazon's own days comes to us
+ *                       (Amazon says yes to the others by itself). Then the buyer can open an A-to-z claim.
  *
  * Business days leave out Saturday and Sunday (UTC); public holidays are not known here, so a date can be early, never late.
  */
@@ -20,7 +22,7 @@ const DAY = 24 * HOUR
 /** From this many days before its end a clock is "soon". */
 export const SOON_DAYS = 3
 
-export type ClockCode = 'law_refund' | 'amazon_auto_refund' | 'ebay_answer' | 'ebay_refund' | 'etsy_answer'
+export type ClockCode = 'law_refund' | 'amazon_auto_refund' | 'ebay_answer' | 'ebay_refund' | 'etsy_answer' | 'amazon_answer'
 
 export interface ReturnDue {
   code: ClockCode
@@ -80,6 +82,10 @@ export function returnClocks(input: ClockInput, now: Date = new Date()): ReturnD
   if (channel === 'AMAZON' && receivedAt) {
     add('amazon_auto_refund', 'refund', receivedAt, new Date(receivedAt.getTime() + 4 * DAY),
       `Amazon refunds by itself 4 days after the parcel arrived (${day(receivedAt)}).`, 'Amazon pays the buyer the full amount, also for worn or damaged goods.')
+  }
+  if (channel === 'AMAZON' && waitsForAnswer) {
+    add('amazon_answer', 'answer', toldAt, new Date(toldAt.getTime() + 24 * HOUR),
+      `Amazon wants an answer 24 hours after the request (${day(toldAt)}).`, 'The buyer can open an A-to-z claim.')
   }
   if (channel === 'EBAY' && waitsForAnswer) {
     add('ebay_answer', 'answer', toldAt, input.channelRespondBy ?? addBusinessDays(toldAt, 3),

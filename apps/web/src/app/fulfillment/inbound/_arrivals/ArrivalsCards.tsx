@@ -102,7 +102,7 @@ function CardFlags({ row, qcHref }: { row: ArrivalRow; qcHref: string }) {
 
 function CardAction({ row, verbs }: { row: ArrivalRow; verbs: ArrivalVerbs }) {
   if (verbs.trash) return <span className={s.cardActions}><TrashActions row={row} verbs={verbs} touch /></span>
-  const a = rowAction(row)
+  const a = rowAction(row, false, verbs.mayReceive)
   if (!a) return null
   if (a.kind === 'decide-qc') {
     return <span className={s.cardActions}><Button touch asChild><Link href={verbs.qcHref}>{a.label}</Link></Button></span>

@@ -11,8 +11,14 @@
  * set to run by rule (auto, inside its limits) without a person. It needs "ask for changes".
  */
 import { useId, type FormEvent } from 'react'
-import { Banner, Card, Field, KeyValue } from '@/design-system/components'
-import { Button, Checkbox, Input, Select } from '@/design-system/primitives'
+import { Plug } from 'lucide-react'
+import { Banner, Field, KeyValue } from '@/design-system/components'
+import { CodeInput } from '@/design-system/components/CodeInput'
+import { Button, Checkbox, Select, Spinner } from '@/design-system/primitives'
+import { Hero } from '../../_outside/OutsideFrame'
+import { fill } from '../../_outside/teamWords'
+import { CONSENT, type ConsentWords } from './consentWords'
+import s from '../../_outside/outside.module.css'
 
 export interface ConsentView {
   clientName: string
@@ -40,124 +46,64 @@ export interface ConsentFormProps {
   onCode: (code: string) => void
   onApprove: () => void
   onDeny: () => void
+  words?: ConsentWords
 }
 
 export function ConsentForm(props: ConsentFormProps) {
-  const { view } = props
+  const { view, words = CONSENT.en } = props
+  const app = view.clientName
+  const say = (text: string, more: Record<string, string> = {}) => fill(text, { app, ...more })
   const scopesLabel = useId()
   const connectable = view.businesses.filter((business) => business.canConnect)
   const locked = view.lockedWorkspaceId ? view.businesses.find((business) => business.id === view.lockedWorkspaceId) : undefined
-  const ready = !props.busy && connectable.some((b) => b.id === props.workspaceId) && /^\d{6}$/.test(props.code)
+  const chosen = connectable.some((b) => b.id === props.workspaceId)
+  const held = props.busy ? words.connecting : !chosen ? words.needBusiness : /^\d{6}$/.test(props.code) ? null : words.needCode
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (ready) props.onApprove()
+    if (!held) props.onApprove()
   }
+  const cancel = <Button size="lg" touch className={s.big} onClick={props.onDeny} heldReason={props.busy ? words.connecting : null}>{words.cancel}</Button>
   return (
-    <Card
-      header={`Connect ${view.clientName} to Nexus`}
-      description={`${view.clientName} will work in one business as you. It can read what you can see. If you allow it, it can also ask for changes, and nothing changes until someone with permission approves it in Nexus${view.scopes.includes('nexus.run') ? ' — unless you also let it run the changes your business set to run by rule' : ''}.`}
-    >
-      <form className="business-profile-form" onSubmit={submit} aria-busy={props.busy}>
-        <p>
-          Returns to <strong>{view.redirectHost}</strong>
-        </p>
-        {view.loopback && (
-          <Banner tone="warning">
-            This sends you back to a program on this computer. Continue only if you started Claude Code here yourself.
-          </Banner>
-        )}
+    <>
+      <Hero icon={<Plug size={24} />} title={say(words.title)} sub={say(view.scopes.includes('nexus.run') ? words.subRun : words.sub)} />
+      <form className={s.form} method="post" onSubmit={submit} noValidate aria-busy={props.busy}>
+        <p className={s.quiet}>{words.returns} <b>{view.redirectHost}</b></p>
+        {view.loopback && <Banner tone="warning">{say(words.loopback)}</Banner>}
         {props.error && <Banner tone="danger">{props.error}</Banner>}
         {!view.mfaEnrolled ? (
           <>
-            <Banner tone="warning">Turn on two-factor authentication before you connect Claude.</Banner>
-            <div className="business-profile-actions">
-              <Button variant="primary" asChild>
-                <a href="/settings/profile">Turn on two-factor authentication</a>
-              </Button>
-              <Button type="button" onClick={props.onDeny} disabled={props.busy}>
-                Cancel
-              </Button>
-            </div>
+            <Banner tone="warning">{say(words.factorFirst)}</Banner>
+            <Button asChild variant="primary" size="lg" touch className={s.big}><a href="/settings/profile">{words.factorB}</a></Button>
+            {cancel}
           </>
         ) : connectable.length === 0 ? (
-          <>
-            <Banner tone="warning">
-              {view.lockedWorkspaceId
-                ? 'You cannot connect Claude to the business this connection is for: you are not a member, it is not open to Claude yet, or your role there lacks the permission to use the assistant (ai.run).'
-                : 'You cannot connect Claude to any of your businesses. It needs the permission to use the assistant (ai.run).'}
-            </Banner>
-            <div className="business-profile-actions">
-              <Button type="button" onClick={props.onDeny} disabled={props.busy}>
-                Cancel
-              </Button>
-            </div>
-          </>
+          <><Banner tone="warning">{say(view.lockedWorkspaceId ? words.noneLocked : words.none)}</Banner>{cancel}</>
         ) : (
           <>
             {locked ? (
-              <KeyValue
-                items={[{
-                  label: 'Business',
-                  value: locked.name,
-                  hint: `This connection is for ${locked.name} only: Claude sees and changes nothing else. To use another business, add it in Claude with that business’s own Nexus address.`,
-                }]}
-              />
+              <KeyValue items={[{ label: words.business, value: locked.name, hint: say(words.lockedHint, { shop: locked.name }) }]} />
             ) : (
-              <Field label="Business" hint="Claude sees only this business. Connect it again to use another one.">
-                <Select value={props.workspaceId} onChange={(event) => props.onWorkspace(event.target.value)} disabled={props.busy}>
-                  {view.businesses.map((business) => (
-                    <option key={business.id} value={business.id} disabled={!business.canConnect}>
-                      {business.canConnect ? business.name : `${business.name} — needs ai.run`}
-                    </option>
-                  ))}
+              <Field label={words.business} hint={say(words.oneHint)}>
+                <Select touch value={props.workspaceId} onChange={(event) => props.onWorkspace(event.target.value)} disabled={props.busy}>
+                  {view.businesses.map((business) => <option key={business.id} value={business.id} disabled={!business.canConnect}>{business.canConnect ? business.name : say(words.needs, { shop: business.name })}</option>)}
                 </Select>
               </Field>
             )}
-            <div role="group" aria-labelledby={scopesLabel} className="business-profile-form">
-              <p id={scopesLabel} className="oauth-consent-group-label">
-                Claude may
-              </p>
-              <Checkbox checked disabled label="Read the products, orders, stock, listings and reports you can see" />
-              {view.scopes.includes('nexus.write') && (
-                <Checkbox
-                  checked={props.allowWrite}
-                  onChange={(event) => props.onAllowWrite(event.target.checked)}
-                  disabled={props.busy}
-                  label="Ask for changes — each one waits for approval in Nexus by someone with permission"
-                />
-              )}
+            <div role="group" aria-labelledby={scopesLabel} className={`${s.block} ${s.pad} ${s.form}`}>
+              <h2 id={scopesLabel} className={s.h}>{say(words.may)}</h2>
+              <Checkbox checked disabled readOnly label={words.read} />
+              {view.scopes.includes('nexus.write') && <Checkbox checked={props.allowWrite} onChange={(event) => props.onAllowWrite(event.target.checked)} disabled={props.busy} label={words.write} />}
               {view.scopes.includes('nexus.run') && view.scopes.includes('nexus.write') && (
-                <Checkbox
-                  checked={props.allowWrite && props.allowRun}
-                  onChange={(event) => props.onAllowRun(event.target.checked)}
-                  disabled={props.busy || !props.allowWrite}
-                  label="Run the changes your business set to run by rule — only those, only inside their limits, and anyone with permission can stop each one in Nexus"
-                />
+                <Checkbox checked={props.allowWrite && props.allowRun} onChange={(event) => props.onAllowRun(event.target.checked)} disabled={props.busy || !props.allowWrite} label={words.run} />
               )}
             </div>
-            <Field label="Two-factor code" required hint="The 6-digit code from your authenticator app.">
-              <Input
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                required
-                value={props.code}
-                onChange={(event) => props.onCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                disabled={props.busy}
-              />
-            </Field>
-            <div className="business-profile-actions">
-              <Button variant="primary" type="submit" disabled={!ready}>
-                {props.busy ? 'Connecting…' : 'Connect'}
-              </Button>
-              <Button type="button" onClick={props.onDeny} disabled={props.busy}>
-                Cancel
-              </Button>
-            </div>
+            {/* The last number does not connect by itself: this page asks for a clear yes. */}
+            <CodeInput value={props.code} onChange={props.onCode} label={words.code} hint={words.codeHint} />
+            <Button variant="primary" size="lg" touch className={s.big} type="submit" heldReason={held}>{props.busy && <Spinner size={16} />}{props.busy ? words.connecting : words.connect}</Button>
+            {cancel}
           </>
         )}
       </form>
-    </Card>
+    </>
   )
 }

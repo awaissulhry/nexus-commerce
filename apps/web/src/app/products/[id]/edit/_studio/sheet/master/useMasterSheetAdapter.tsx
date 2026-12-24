@@ -82,6 +82,7 @@ import { cellsByProduct, type RecordSelling } from '../../SellingSummary';
 import { sharedStatusColumn, sharedStatusSheetColumn } from './sharedStatusColumn';
 import { listingLabel, sharedActionColumn, sharedActionMenuEntries, sharedActionSheetColumn, sharedDeleteImpact, sharedDeletedRefusal, sharedOperationToast } from './sharedActionColumn';
 import { useToast } from '@/design-system/components';
+import { refusedCells } from '@/lib/refused-cells';
 import type { SheetExportMode } from '../sheetExport';
 import { useIdentitySkuColumn } from '../identitySkuColumn';
 import { skuRenameMessage, type IdentitySkuScope, type SkuRename } from '../identitySkuEdit';
@@ -372,6 +373,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     const undo = useSheetUndo(writer, getGridApi, { tracker, resetCell: resetCellBack });
     recordEditRef.current = undo.edit;
     const { toast } = useToast();
+    const onValueRefused = useMemo(() => refusedCells((words) => toast(words, 'danger')), [toast]);
     /* Add rows (R2) — empty rows in page memory; the SKU typed into one creates a draft variation (`../newRows/`). */
     const familyRoot = rows.find((row) => !row.parentId);
     const newRows = useNewRows({ kinds: SHARED_ROW_KINDS, registerScopeChangeGuard: languageScope.registerScopeChangeGuard, say: toast, getGridApi,
@@ -734,7 +736,7 @@ export function useMasterSheetAdapter({ productId, market, locale, variationAxes
     const visibleRows = useMemo(() => activeChip ? filterProductSheetRows(scopeRows, row => (activeChip.cells.byRow[productSheetRowKey(row)]?.length ?? 0) > 0) : scopeRows, [scopeRows, activeChip]);
     /* Add rows — the empty rows after the rows on screen (no search or filter hides them; the row count leaves them out). */
     const gridRows = useMemo(() => withNewRows<StudioRow>(visibleRows, newRows.rows, (row) => sharedNewRow(row, familyRoot?.id ?? productId)), [visibleRows, newRows.rows, familyRoot?.id, productId]);
-    const attributeColumns = useMemo(() => (sheet ? control.decorate(buildSheetColumns('master', { columns: withoutProgressColumns(schemaColumns).filter(column => column.key !== PRODUCT_MEDIA_COLUMN), tracker, locale, market, reservedColumnIds: RESERVED_COLUMN_IDS, isChipCell, draftFor: aiLayer.draftFor, formula: formulaWiring }, rowsRef)) : []), [sheet, schemaColumns, tracker, locale, market, isChipCell, aiLayer.draftFor, formulaWiring, control.decorate]);
+    const attributeColumns = useMemo(() => (sheet ? control.decorate(buildSheetColumns('master', { columns: withoutProgressColumns(schemaColumns).filter(column => column.key !== PRODUCT_MEDIA_COLUMN), tracker, locale, market, reservedColumnIds: RESERVED_COLUMN_IDS, isChipCell, onValueRefused, draftFor: aiLayer.draftFor, formula: formulaWiring }, rowsRef)) : []), [sheet, schemaColumns, tracker, locale, market, isChipCell, onValueRefused, aiLayer.draftFor, formulaWiring, control.decorate]);
     const identityColumns = useMemo<ColDef<StudioRow>[]>(() => [], []);
     /* Progress columns (2026-09-26) — what the card's actions call. Read through refs: the column set is built before
        the grid exists, and a card is opened long after either is current. */

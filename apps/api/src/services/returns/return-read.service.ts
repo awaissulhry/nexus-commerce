@@ -113,6 +113,7 @@ export async function listReturns(q: ReturnsQuery) {
       include: {
         items: true,
         order: ORDER_PAGE,
+        swaps: { select: { state: true } },
         refunds: { orderBy: { channelPostedAt: 'desc' }, select: { id: true, channelStatus: true, creditNote: { select: { creditNoteNumber: true, sdiStatus: true } } } },
       },
       orderBy: { [sortBy]: sortDir },
@@ -122,9 +123,9 @@ export async function listReturns(q: ReturnsQuery) {
     prisma.return.count({ where }),
     returnPolicyReader(),
   ])
-  const items = rows.map(({ order, refunds, ...row }) => ({
+  const items = rows.map(({ order, refunds, swaps, ...row }) => ({
     ...row,
-    ...factsOf({ ...row, refunds, order }, policyOf),
+    ...factsOf({ ...row, refunds, swaps, order }, policyOf),
     orderNumber: order?.channelOrderId ?? null,
     // UI.1 — the latest paid refund with its credit note number, for the "NC-NNNNN/YYYY" badge.
     refunds: refunds.filter((r) => r.channelStatus === 'POSTED').slice(0, 1).map(({ id, creditNote }) => ({ id, creditNote })),
@@ -140,12 +141,12 @@ const ORDER_DETAIL = {
   },
 } satisfies { select: Prisma.OrderSelect }
 
-const loadDetail = (id: string) => prisma.return.findUnique({ where: { id }, include: { items: true, order: ORDER_DETAIL, refunds: { select: { channelStatus: true } } } })
+const loadDetail = (id: string) => prisma.return.findUnique({ where: { id }, include: { items: true, order: ORDER_DETAIL, refunds: { select: { channelStatus: true } }, swaps: { select: { state: true } } } })
 type Detail = NonNullable<Awaited<ReturnType<typeof loadDetail>>>
 
 /** The return as both detail answers send it: its columns, the order without the two dates only the policy reads, the facts. */
 function detailOf(ret: Detail, policyOf: Awaited<ReturnType<typeof returnPolicyReader>>) {
-  const { order, refunds: _refunds, ...rest } = ret
+  const { order, refunds: _refunds, swaps: _swaps, ...rest } = ret
   const slim = order ? (({ deliveredAt: _d, purchaseDate: _p, ...o }) => o)(order) : null
   return {
     ...rest,
@@ -278,7 +279,7 @@ export async function exportReturnsCsv(q: ReturnsQuery): Promise<string> {
   const [rows, policyOf] = await Promise.all([
     prisma.return.findMany({
       where: await returnsWhere(q),
-      include: { items: true, refunds: { select: { channelStatus: true } }, order: { select: { channelOrderId: true, marketplace: true, customerName: true, customerEmail: true } } },
+      include: { items: true, refunds: { select: { channelStatus: true } }, swaps: { select: { state: true } }, order: { select: { channelOrderId: true, marketplace: true, customerName: true, customerEmail: true } } },
       orderBy: { createdAt: 'desc' },
       take: 10_000,
     }),

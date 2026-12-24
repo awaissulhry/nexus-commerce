@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CASE_COPY } from '@nexus/shared/stock-cases'
 
 import {
-  availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countsCases, deltaOf, familyCaseSizes, hasCaseColumns,
+  availableOf, buildMatrixModel, buildSingleModel, casesKey, casesOf, CASES_EDITOR_COPY, changesOf, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns,
   keepCasesOf, keepRefusedEdits, onHandOf, pendingCellCount, refusedColumn, rowSyncStatus, rowTotalAvailable, stockLevelOf, totalsOf, withCasesEdit, withEdit,
   type MatrixModel,
 } from './inventoryEditor.logic'
@@ -315,6 +315,14 @@ describe('live: which stock events re-read the editor', () => {
 })
 
 describe('the count a person types in the stock window', () => {
+  it('reads a whole number and nothing else', () => {
+    expect(['0', ' 12 ', '1200', 7].map(countOf)).toEqual([0, 12, 1200, 7])
+    expect(['', null, undefined, '1.200', '12,5', 'abc', '-3', 2.5, -1, Number.NaN].map(countOf)).toEqual(Array(10).fill(null))
+  })
+  it('a count that moves far says what it was', () => {
+    expect([farFrom(11, 100), farFrom(11, 0), farFrom(1200, 120), farFrom(11, 110), farFrom(5000, 50000)]).toEqual([null, 'was 11', 'was 1,200', 'was 11', 'was 5,000'])
+    expect([farFrom(11, 12), farFrom(11, 11), farFrom(0, 500), farFrom(0, 0)]).toEqual([null, null, null, null])
+  })
   // The browser's number box dropped what it did not expect: "1.200" was 100 pieces, "12,5" was 125 and "abc" was 0 (2026-12-24).
   it('🔴 the cells are text boxes: what was typed reaches the reader as it was typed', () => {
     const code = readFileSync(new URL('./InventoryGrid.tsx', import.meta.url), 'utf8')

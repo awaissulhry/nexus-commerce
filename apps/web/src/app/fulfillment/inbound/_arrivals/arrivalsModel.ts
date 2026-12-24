@@ -456,11 +456,12 @@ export function flagsView(row: ArrivalRow, now: number = Date.now()): FlagsView 
 
 export type RowAction = { kind: 'receive' | 'open' | 'decide-qc'; label: string } | null
 
-/** The row's one button (I01–I05): Receive while goods can still come in, Open on a draft, Decide QC on a done row with units in QC. */
-export function rowAction(row: ArrivalRow, trash = false): RowAction {
+/** The row's one button (I01–I05): Receive while goods can still come in, Open on a draft, Decide QC on a done row with units in QC. Without the right to receive
+ *  the button says what it does for that person: Open. */
+export function rowAction(row: ArrivalRow, trash = false, mayReceive = true): RowAction {
   if (trash || isOld(row)) return null
   if (row.status === 'DRAFT') return { kind: 'open', label: 'Open' }
-  if (ON_THE_WAY.has(row.status) || RECEIVING.has(row.status)) return { kind: 'receive', label: 'Receive' }
+  if (ON_THE_WAY.has(row.status) || RECEIVING.has(row.status)) return mayReceive ? { kind: 'receive', label: 'Receive' } : { kind: 'open', label: 'Open' }
   if ((row.flags?.qcUnits ?? 0) > 0) return { kind: 'decide-qc', label: 'Decide QC' }
   return null
 }

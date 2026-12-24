@@ -3,7 +3,8 @@
  *
  * WHICH ORDERS COUNT: every order that is not cancelled and not in the recycle bin, on the day the buyer ordered, in the
  * time zone of the business. Not paid yet, not sent yet, sent back or refunded: it still is a sale. Money that goes back
- * is a refund, on the day it was paid back (refunds.ts). FBA and our own shipping count the same.
+ * is a refund, on the day it was paid back (refunds.ts). FBA and our own shipping count the same. The parcel of a swap (another
+ * size in place of one that comes back, `Order.replacesReturnId`) is no second sale; its goods are a cost (costs.ts).
  *
  * WHAT A SALE IS WORTH: what the buyer paid for the whole order, with shipping and after discounts (`Order.totalPrice`),
  * else the sum of its lines. "Sales" is that amount WITHOUT VAT. The amount is shared over the lines by what was paid for

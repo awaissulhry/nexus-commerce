@@ -10,10 +10,13 @@
  */
 
 import type { ReactNode } from 'react'
+import dynamic from 'next/dynamic'
 import { usePathname } from '@/lib/workspaces/navigation'
-import { ShieldAlert } from 'lucide-react'
 import { useAuth, isPublicPath } from './AuthProvider'
 import { navPagePermission } from './nav-permissions'
+
+/** Read only when a page is closed: this guard stands around every page. */
+const NoRight = dynamic(() => import('@/app/_outside/NoRightInside'), { ssr: false })
 
 export function PageGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '/'
@@ -24,28 +27,8 @@ export function PageGuard({ children }: { children: ReactNode }) {
   if (status === 'authed' && !isPublicPath(pathname)) {
     const required = navPagePermission(pathname)
     if (required && !has(required)) {
-      return <Forbidden />
+      return <NoRight page={pathname} />
     }
   }
   return <>{children}</>
-}
-
-function Forbidden() {
-  return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center px-4 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-500">
-        <ShieldAlert size={26} />
-      </div>
-      <h1 className="text-lg font-semibold text-slate-900">Access denied</h1>
-      <p className="mt-1 max-w-sm text-sm text-slate-500">
-        You don't have permission to view this page. Ask your workspace Owner if you need access.
-      </p>
-      <a
-        href="/"
-        className="mt-5 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-      >
-        Go to Today
-      </a>
-    </div>
-  )
 }

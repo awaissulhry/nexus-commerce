@@ -6679,6 +6679,10 @@ model Order {
   /// label goes out meanwhile. Written only together with its OrderLineChange row (services/orders/change-size/).
   changeOpen       String?
 
+  /// Returns: this parcel takes the place of a piece that comes back (ReturnSwap). It costs the buyer nothing, and it is no
+  /// sale: services/numbers/sales.ts leaves it out.
+  replacesReturnId String?
+
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
   channelConnectionId String?
@@ -13285,6 +13289,30 @@ model Return {
   returnLabelEmailedAt   DateTime?
   /// A made-up label (the carrier switch is off): never a real parcel, never sent to a buyer.
   returnLabelIsTest      Boolean   @default(false)
+  /// Who pays the way back: US | BUYER. Null = the rule of the channel decides (services/returns/desk/rules.ts).
+  labelPaidBy            String?
+  /// What the label cost us, in euro cents. Null = not known.
+  labelCostCents         Int?
+  /// The carrier's last scan of the parcel on its way back.
+  lastScanAt             DateTime?
+
+  // Returns desk (24 December 2026): what a person or a rule decided. Goods and money stay facts of their own.
+  /// Our word for why (packages/shared/returns.ts), set by a person. Null = worked out from the channel's words.
+  reasonId       String?
+  /// The buyer's words in English.
+  buyerCommentEn String?
+  /// Who said that the goods arrived: US (scanned here) | CARRIER | CHANNEL. Null = a row from before this column.
+  arrivalFrom    String?
+  /// Money goes back without a parcel: the buyer keeps the goods.
+  buyerKeeps     Boolean   @default(false)
+  /// Percent taken off for wear, as decided at the check.
+  offPercent     Int?
+  /// Who checked the goods (User.id).
+  checkedBy      String?
+  /// Closed without a payment, by a person, with the reason.
+  closedAt       DateTime?
+  closedBy       String?
+  closedWhy      String?
 
   notes   String?
   version Int     @default(1)
@@ -13308,6 +13336,10 @@ model Return {
   // denormalized projection of the latest POSTED Refund for fast list
   // rendering; Refund[] is the source of truth.
   refunds Refund[]
+  swaps        ReturnSwap[]
+  claims       ReturnClaim[]
+  channelSteps ReturnChannelStep[]
+  teamNotes    ReturnNote[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -13368,6 +13400,12 @@ model ReturnItem {
   // contaminated, expired, missing parts, etc.).
   scrapReason String?
 
+  /// What was wrong in the parcel: NOT_OURS | OTHER_SIZE | OTHER_PRODUCT | NOTHING | PART_MISSING | EXTRA. Such a piece never
+  /// goes into stock. Null = the right piece.
+  oddKind        String?
+  /// The product of ours that was found in place of the right one.
+  foundProductId String?
+
   // RX.6b — defect item traces back to the batch it came from, so a
   // cluster of defect returns can pinpoint a recall lot (L-series).
   lotId String?
@@ -13424,6 +13462,8 @@ model Refund {
 
   actor String?
   notes String?
+  /// How the amount was made: { offPercent, firstShippingCents, wayBackCents, feeCents } (services/returns/desk/pay.ts).
+  breakdown Json?
 
   attempts RefundAttempt[]
 
@@ -13505,6 +13545,22 @@ model ReturnPolicy {
   autoApprove             Boolean  @default(false)
   highValueThresholdCents Int?
 
+  // The page Rules (24 December 2026). Null = the rule Nexus starts with (services/returns/desk/rules.ts).
+  /// Who pays the way back when the size is wrong or the buyer changed their mind: US | BUYER. It stands above buyerPaysReturn.
+  whoPaysBack    String?
+  /// Nexus says yes by itself. A column of its own: `autoApprove` of the old page only marked rows a person then approved.
+  autoYes        Boolean?
+  autoLabel      Boolean?
+  /// The buyer keeps goods up to this price, in cents of the order's currency. 0 = never.
+  keepItMaxCents Int?
+  /// ASK | SELF: the money after the check of new or like new goods.
+  payAfterCheck  String?
+  noteOnArrival  Boolean?
+  /// The way back of a swap is free for the buyer.
+  swapFree       Boolean?
+  /// When the new size leaves: NOW | POSTED | HERE.
+  swapLeaves     String?
+
   isActive Boolean @default(true)
   notes    String?
 
@@ -13514,6 +13570,182 @@ model ReturnPolicy {
   @@unique([workspaceId, channel, marketplace, productType], name: "channel_marketplace_productType", map: "ReturnPolicy_channel_marketplace_productType_key")
   @@index([channel])
   @@index([isActive])
+  @@index([workspaceId])
+}
+
+/// Returns › Rules › Exceptions: they win over the table of the channels.
+model ReturnException {
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  name         String
+  isActive     Boolean   @default(true)
+  // Whom it is for. An empty list = all.
+  channels     String[]  @default([])
+  /// Where the buyer lives: IT, DE, UK …
+  countries    String[]  @default([])
+  productTypes String[]  @default([])
+  /// Bought from … to (both days in).
+  boughtFrom   DateTime?
+  boughtTo     DateTime?
+  companies    Boolean   @default(false)
+  // What it changes. Null or false = nothing.
+  windowDays   Int?
+  /// Back until this day, when that is later than the days of the channel.
+  backUntil    DateTime?
+  /// Never say yes by itself: a person looks first.
+  askFirst     Boolean   @default(false)
+  feePercent   Int?
+  notTaken     Boolean   @default(false)
+  createdBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([workspaceId])
+}
+
+/// Returns › Rules: what each grade does, the return addresses, our own reading of a reason, and the texts for the buyer.
+model ReturnSettings {
+  workspaceId String   @unique @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String   @id @default(cuid())
+  /// { NEW: { place, offPercent }, … }; a missing grade has the rule Nexus starts with.
+  grades      Json     @default("{}")
+  /// [{ country, name, lines[], used }]
+  addresses   Json     @default("[]")
+  /// { "EBAY|does_not_fit": "small" }: a person's reading of a channel's word.
+  reasonWords Json     @default("{}")
+  /// { yes: { it: "…" }, … }: a missing text is the one Nexus starts with.
+  texts       Json     @default("{}")
+  version     Int      @default(1)
+  updatedBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+/// Another size goes out in place of the one that comes back. One piece is kept for it at once.
+model ReturnSwap {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  return        Return    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  returnId      String
+  /// The return's id while the swap stands (KEPT, SENT), else null: one swap for one return.
+  openReturnId  String?
+  /// KEPT (a piece is held) · SENT (its parcel is in Outbound) · STOPPED (a person took it back) · OVER (the time ran out)
+  state         String    @default("KEPT")
+  returnItemId  String
+  fromProductId String
+  fromSku       String
+  fromSize      String?
+  toProductId   String
+  toSku         String
+  toSize        String?
+  quantity      Int
+  /// NOW | POSTED (the carrier scanned the old one) | HERE (the old one is checked)
+  leaves        String    @default("POSTED")
+  reservationId String?
+  keptUntil     DateTime
+  /// The order of the new parcel (Order.replacesReturnId points back).
+  newOrderId    String?
+  askedBy       String?
+  sentAt        DateTime?
+  endedAt       DateTime?
+  endedWhy      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, openReturnId], name: "workspace_openReturnId", map: "ReturnSwap_workspace_openReturnId_key")
+  @@index([returnId])
+  @@index([state, keptUntil])
+  @@index([workspaceId])
+}
+
+/// What the channel has to hear about a return, one row for each try. Nothing is sent while the switch of the channel is off.
+model ReturnChannelStep {
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  return       Return    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  returnId     String
+  channel      String
+  /// YES | NO | HERE | KEEP
+  kind         String
+  /// WAITS (Undo runs) · SENDING · DONE · BY_HAND (a person does it on the channel's page) · REFUSED · NOT_SURE · TAKEN_BACK
+  state        String    @default("WAITS")
+  sendAfter    DateTime?
+  payload      Json?
+  channelWords String?
+  askedBy      String?
+  doneAt       DateTime?
+  /// Who said "I have done it" (User.id); null = the channel answered.
+  doneBy       String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([returnId, createdAt])
+  @@index([state, sendAfter])
+  @@index([workspaceId])
+}
+
+/// Money that somebody else owes us. A person sends every claim by hand; Nexus finds it, keeps its last day and remembers.
+model ReturnClaim {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// What it was found by, so that it is found once: "SAFET:<return>".
+  sourceKey   String
+  /// SAFET | AMAZON_STOCK | EBAY_REPORT | CARRIER
+  kind        String
+  /// Why: WORN | WRONG_ITEM | NOTHING_INSIDE | NEVER_CAME | BROKEN_AT_AMAZON | LOST | CRUSHED | AS_DESCRIBED | BY_HAND
+  cause       String
+  return      Return?   @relation(fields: [returnId], references: [id], onDelete: SetNull)
+  returnId    String?
+  orderId     String?
+  productId   String?
+  sku         String?
+  quantity    Int       @default(1)
+  channel     String
+  marketplace String?
+  /// BRT, DHL …
+  carrier     String?
+  /// The most we can ask for. Null = not known.
+  amountCents Int?
+  currencyCode String   @default("EUR")
+  /// Too early before this day.
+  opensAt     DateTime?
+  /// The last day. Null = not known.
+  lastDay     DateTime?
+  /// When the money left us.
+  takenAt     DateTime?
+  sentAt      DateTime?
+  sentBy      String?
+  caseNumber  String?
+  /// PAID | PART | NO | LEFT ("Do not claim this")
+  result      String?
+  resultCents Int?
+  resultAt    DateTime?
+  /// PERSON | CHANNEL
+  resultFrom  String?
+  resultBy    String?
+  resultWhy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, sourceKey], name: "workspace_sourceKey", map: "ReturnClaim_workspace_sourceKey_key")
+  @@index([returnId])
+  @@index([orderId])
+  @@index([result, sentAt, lastDay])
+  @@index([workspaceId])
+}
+
+/// Notes for the team, never for the buyer.
+model ReturnNote {
+  workspaceId  String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String    @id @default(cuid())
+  return       Return    @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  returnId     String
+  body         String
+  authorUserId String?
+  createdAt    DateTime  @default(now())
+  deletedAt    DateTime?
+
+  @@index([returnId, createdAt])
   @@index([workspaceId])
 }
 
@@ -18623,6 +18855,11 @@ model CatalogOrganizeSession {
   // Undo allowed up to 48 h after publish.
   undoExpiresAt DateTime
   undoneAt      DateTime?
+  /// Who pressed "Do it" (Products › Families › Last changes). Empty on the sessions of the old Organize page.
+  createdById   String?
+  createdByName String?
+  /// Parents that this session made new: Undo puts them under Deleted when nothing stands under them any more.
+  madeParentIds String[]                @default([])
   changes       CatalogOrganizeChange[]
   createdAt     DateTime                @default(now())
   updatedAt     DateTime                @updatedAt
@@ -18646,6 +18883,8 @@ model CatalogOrganizeChange {
   // Before-state snapshot for undo
   fromParentId          String?
   fromVariantAttributes Json?
+  /// IN: put under `toParentId`. OUT: taken out of `fromParentId`; `toParentId` is then empty text.
+  kind                  String  @default("IN")
 
   // Variation attributes applied on publish (axis → value)
   attributes Json?
@@ -18662,6 +18901,101 @@ model CatalogOrganizeChange {
   @@index([sessionId])
   @@index([productId])
   @@index([workspaceId])
+}
+
+/// Products › Families: "No, this is not a family". Nexus does not suggest these products together again.
+model FamilySuggestionNo {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  /// The products and the family that were suggested, sorted and joined: one answer for one suggestion.
+  key           String
+  productIds    String[]  @default([])
+  parentId      String?
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([workspaceId, key], name: "workspace_key")
+  @@index([workspaceId])
+}
+
+/// Listings › Not listed yet: "Never on this place". The product (a family counts once) leaves the list of that place.
+model ProductPlaceNo {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  /// The family's parent, or the product itself when it has no parent.
+  productId     String
+  channel       String
+  marketplace   String
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+
+  @@unique([workspaceId, productId, channel, marketplace], name: "productId_channel_marketplace")
+  @@index([workspaceId])
+}
+
+/// Products › AI texts: one press of "Write 72 texts". Its drafts are kept until `expiresAt` (30 days), then deleted.
+model AiTextRun {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  /// One press, one run.
+  requestKey    String
+  /// title | bullets | text | words
+  kinds         String[]  @default([])
+  /// EMPTY: only empty places get a text. NEXT_TO: a new one also next to an old one.
+  mode          String    @default("EMPTY")
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  expiresAt     DateTime
+  drafts        AiTextDraft[]
+
+  @@unique([workspaceId, requestKey], name: "workspace_requestKey")
+  @@index([workspaceId, createdAt])
+  @@index([expiresAt])
+}
+
+/// The texts of one product (a family counts once) for one place, written by AI and read by a person. Nothing here is a text
+/// of the product: "Take over" writes it there.
+model AiTextDraft {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  runId         String
+  run           AiTextRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  position      Int       @default(0)
+  /// The family's parent, or the product itself; the sizes are read again at each step.
+  productId     String
+  channel       String
+  marketplace   String
+  accountId     String?
+  language      String
+  kinds         String[]  @default([])
+  /// WAITS | WRITING | READY | FAILED | TAKEN | LEFT
+  state         String    @default("WAITS")
+  /// { title: { old, oldEnglish, text, english }, … }
+  texts         Json?
+  /// The facts of the product that the AI said it used: [{ key, label, value }]
+  facts         Json?
+  problem       String?
+  leaseToken    String?
+  leaseUntil    DateTime?
+  costUsd       Decimal?  @db.Decimal(12, 6)
+  seconds       Int?
+  writtenAt     DateTime?
+  answeredAt    DateTime?
+  answeredById  String?
+  takenCount    Int       @default(0)
+  leftCount     Int       @default(0)
+  /// What stood there before "Take over", for Undo.
+  undo          Json?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([workspaceId, runId, position])
+  @@index([runId])
+  @@index([productId])
 }
 
 // ── ES.3 — Product Read Cache ─────────────────────────────────────────

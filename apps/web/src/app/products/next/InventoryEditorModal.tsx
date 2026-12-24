@@ -21,11 +21,15 @@ import { Modal, Combobox, Listbox, MultiSelect } from '@/design-system/component
 import { GridToolbar } from '@/design-system/patterns'
 import { Input, Button, Pill } from '@/design-system/primitives'
 import { GridFooterSpacer, GridFooterStrip, GridPanel, type GridApi } from '@/design-system/grid'
+import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { refusedCells } from '@/lib/refused-cells'
+import { NOT_A_COUNT, countProblem } from '@/lib/typed-count'
 import { useInventoryEditor, type InventoryEditorTarget } from './useInventoryEditor'
 import type { DensityMode } from './density'
 import { InventoryGrid, OPTIONAL_COLUMN_KINDS, OPTIONAL_COLUMN_LABELS, optionalKindsOf, type OptionalColumnKind } from './InventoryGrid'
 import {
-  casesFailKey, changesOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, withCasesEdit, withEdit,
+  casesFailKey, changesOf, countOf, DEFAULT_REASON, editorModeForRow, keepCasesOf, keepRefusedEdits, pendingCellCount, pendingKey, REASON_OPTIONS, refusedColumn, withCasesEdit, withEdit,
   type MatrixRow, type PendingEdit,
 } from './inventoryEditor.logic'
 import styles from './styles.module.css'
@@ -53,6 +57,8 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
   const open = row != null
   const single = row ? editorModeForRow(row) === 'list' : true
   const { loading, error, model, reload, applyBatch } = useInventoryEditor(row)
+  const { status, has } = useAuth()
+  const mayNot = status !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'save a count')
 
   const [pending, setPending] = useState<Map<string, PendingEdit>>(new Map())
   const [pendingCases, setPendingCases] = useState<Map<string, number>>(new Map())
@@ -128,10 +134,13 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
     setMessage(null)
   }, [])
 
+  /** Cells that were given no count (typed, pasted, cleared) keep their number; one line says it, for a whole paste too. */
+  const [onRefused] = useState(() => refusedCells((text) => setMessage({ text, tone: 'danger' })))
+
   const setSelectedTo = useCallback(() => {
     if (!model || !setLocation) return
-    const n = Number(setValue.trim())
-    if (!Number.isInteger(n) || n < 0) return
+    const n = countOf(setValue)
+    if (n === null) { setMessage({ text: countProblem(setValue) ?? NOT_A_COUNT, tone: 'danger' }); return }
     setPending((prev) => {
       let next: Map<string, PendingEdit> = new Map(prev)
       for (const id of selected) {
@@ -209,7 +218,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
           <GridFooterSpacer />
           {message && <span className={message.tone === 'danger' ? styles.ieMsgDanger : styles.ieMsgSuccess} role="status">{message.text}</span>}
           <Button size="sm" variant="secondary" onClick={requestClose}>{pendingCount ? 'Cancel' : 'Close'}</Button>
-          <Button size="sm" variant="primary" disabled={!pendingCount || applying} onClick={() => void apply()}>
+          <Button size="sm" variant="primary" heldReason={mayNot ?? (applying ? 'Saving…' : pendingCount ? null : 'Type a new count first')} onClick={() => void apply()}>
             {applying ? 'Applying…' : pendingCount ? `Apply ${pendingCount} ${pendingCount === 1 ? 'change' : 'changes'}` : 'Apply'}
           </Button>
         </>
@@ -218,7 +227,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
   )
 
   return (
-    <Modal open={open} onClose={requestClose} size="xxl" className={styles.ieModal} title={title ?? (row ? row.name : 'Inventory')} subtitle={subtitle}>
+    <Modal open={open} onClose={requestClose} size="xxl" className={styles.ieModal} title={title ?? (row ? row.name || row.sku : 'Inventory')} subtitle={subtitle}>
       {loading && <div className={styles.invState}>Loading inventory…</div>}
 
       {!loading && error && (
@@ -283,6 +292,7 @@ export function InventoryEditorModal({ row, density, onClose, title, subtitle: s
                 pendingCases={pendingCases}
                 failed={failed}
                 onEdit={onEdit}
+                onRefused={onRefused}
                 onSelectionChanged={setSelected}
                 onReady={(api) => setGridApi(api as unknown as GridApi<never>)}
                 onHistoryChanged={setHistory}

@@ -1,6 +1,4 @@
-import { scopePublicToken } from '../lib/workspace-public-links.js'
 import { buyerContact } from '../services/business-identity.service.js'
-import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * SR.1 — Sentient Review Loop routes.
  *
@@ -65,7 +63,8 @@ import { listInbox, runInboxBulk } from '../services/reviews/review-inbox.servic
 import { validateInboxBulk } from '../services/reviews/review-inbox-query.js'
 import { editReviewSentiment, getInboxReview, translateReview } from '../services/reviews/review-detail.service.js'
 import { logger } from '../utils/logger.js'
-import { sendEmail } from '../services/email/transport.js'
+import { answerHappy, answerUnhappy, isTestToken, PHOTO_MAX_BYTES, PHOTOS_MAX, readAnswerPage, type UnhappyInput, type Who } from '../services/outside/buyer-answer.service.js'
+import { readReviewMails, reviewMailsPage, sendThemAgain, stopReviewMails } from '../services/outside/review-mails.service.js'
 import { triageReview } from '../services/reviews/review-triage.service.js'
 import { seedReviewTemplates } from '../services/reviews/review-templates.js'
 import { listReviewAutomations, readReviewAutomation, saveReviewAutomation } from '../services/reviews/review-automation-builder.service.js'
@@ -121,6 +120,31 @@ function windowDaysOf(period: unknown, windowDays: unknown): number {
   if (typeof period === 'string' && byPeriod[period]) return byPeriod[period]
   const n = Number(windowDays)
   return Number.isFinite(n) && n >= 1 ? Math.min(Math.trunc(n), 365) : 30
+}
+
+/** Who pressed a link of our mails: for the record only. */
+function whoAsks(request: FastifyRequest): { ip: string | null; userAgent: string | null } {
+  const via = request.headers['x-forwarded-for']?.toString().split(',')[0].trim()
+  return { ip: (via || request.ip || '').slice(0, 64) || null, userAgent: (request.headers['user-agent'] ?? '').slice(0, 256) || null }
+}
+const whoAnswers = (request: FastifyRequest): Who => { const { ip, userAgent } = whoAsks(request); return { ip: ip ?? '', userAgent: userAgent ?? '' } }
+
+/** "What went wrong?" as JSON, or as a form with photos. Null: a photo is bigger than the page takes. */
+async function answerInput(request: FastifyRequest): Promise<UnhappyInput | null> {
+  if (!request.isMultipart?.()) return (request.body ?? {}) as UnhappyInput
+  const fields: Record<string, unknown> = {}
+  const photos: Array<{ bytes: Buffer; name: string }> = []
+  try {
+    for await (const part of request.parts({ limits: { files: PHOTOS_MAX, fileSize: PHOTO_MAX_BYTES, fields: 10, fieldSize: 20_000 } })) {
+      if (part.type === 'file') photos.push({ bytes: await part.toBuffer(), name: part.filename ?? '' })
+      else fields[part.fieldname] = part.value
+    }
+  } catch (error) {
+    if (/^FST_(REQ_FILE_TOO_LARGE|FILES_LIMIT)$/.test((error as { code?: string }).code ?? '')) return null
+    throw error
+  }
+  const { reason, wish, feedback, language, pressId } = fields
+  return { reason, wish, feedback, language, pressId, photos }
 }
 
 const FIX_NOT_FOUND_WORDS = 'Not found in this business’s fixes.'
@@ -714,103 +738,28 @@ const reviewsRoutes: FastifyPluginAsync = async (fastify) => {
     return { ok: true, ...result }
   })
 
-  // RV.9.5 — Public unsubscribe endpoint (no auth — token authenticates
-  // intent). Supports GET (the link in the email; renders a confirmation
-  // page) and POST (RFC 8058 one-click). Both honor the request
-  // immediately by inserting an EmailSuppression row.
-  fastify.get<{ Querystring: { token?: string; channel?: string; email?: string } }>(
-    '/email/unsubscribe',
-    async (request, reply) => {
-      const { token, channel, email } = request.query
-      // Look up the email: token-derived (preferred) OR querystring fallback.
-      const { emailFromUnsubscribeToken, addSuppression, languageOfLastMail } = await import(
-        '../services/reviews/email-suppression.service.js'
-      )
-      let resolvedEmail: string | null = null
-      if (email) {
-        // Validate token matches the email if both provided.
-        const { verifyUnsubscribeToken } = await import(
-          '../services/reviews/email-suppression.service.js'
-        )
-        if (!token || !verifyUnsubscribeToken(email, token)) {
-          return reply.code(400).send({ error: 'token / email mismatch' })
-        }
-        resolvedEmail = email.trim().toLowerCase()
-      } else if (token) {
-        // Walk recent ReviewSentimentCheck rows + ReviewRequest rows for
-        // candidate emails. Caps at 1000 to keep latency bounded.
-        const candidates = await prisma.order.findMany({
-          where: { customerEmail: { not: '' } },
-          select: { customerEmail: true },
-          orderBy: { createdAt: 'desc' },
-          take: 1000,
-          distinct: ['customerEmail'],
-        })
-        const emails = candidates.map((c) => c.customerEmail!).filter(Boolean)
-        resolvedEmail = emailFromUnsubscribeToken(token, emails)
-      }
-      if (!resolvedEmail) {
-        return reply.code(400).send({ error: 'invalid or expired unsubscribe link' })
-      }
-      const ch = channel ?? null
-      const ipAddress = request.headers['x-forwarded-for']
-        ? String(request.headers['x-forwarded-for']).split(',')[0].trim()
-        : request.ip
-      await addSuppression({
-        email: resolvedEmail,
-        channel: ch,
-        source: 'UNSUBSCRIBE_LINK',
-        ipAddress,
-        userAgent: request.headers['user-agent'] ?? null,
-      })
-      // Redirect the GET to a friendly confirmation page on the web app: in the language of the mail, and with the
-      // business it came from (`GET /public/seller/:token` gives the page its name; the buyer's own token never travels).
-      const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-      const lang = await languageOfLastMail(resolvedEmail, ch).catch(() => null)
-      const query = new URLSearchParams({ channel: ch ?? 'all', from: scopePublicToken('seller'), ...(lang ? { lang } : {}) })
-      return reply.code(302).header('location', `${webBase}/unsubscribed?${query}`).send()
-    },
-  )
+  // RV.9.5 — the unsubscribe link of our review mails (no sign-in: the token is the proof). GET is the link in the mail and leads
+  // to the page that says so; POST is the mail program's own button (RFC 8058). Both are honoured at once
+  // (services/outside/review-mails.service.ts).
+  fastify.get<{ Querystring: { token?: string; channel?: string; email?: string; lang?: string } }>('/email/unsubscribe', async (request, reply) => {
+    const stopped = await stopReviewMails({ ...request.query, ...whoAsks(request) })
+    return reply.code(302).header('location', reviewMailsPage(stopped, request.query.lang)).send()
+  })
+
+  // The page after it: whose address (half hidden), and "that was a mistake". The ticket stands in the page's address.
+  fastify.get<{ Params: { token: string } }>('/r/mails/:token', async (request, reply) =>
+    (await readReviewMails(request.params.token)) ?? reply.code(404).send({ error: 'This link has ended.' }))
+  fastify.post<{ Params: { token: string } }>('/r/mails/:token', async (request, reply) =>
+    (await sendThemAgain(request.params.token)) ? { ok: true } : reply.code(404).send({ error: 'This link has ended.' }))
 
   // The name and reply address of the business a public link belongs to, for the pages a buyer sees without signing in.
   // The link's business is entered by the workspace hook (`w.<business>.…`; without it the migrated business).
   fastify.get<{ Params: { token: string } }>('/public/seller/:token', async () => ({ seller: await buyerContact() }))
 
-  fastify.post<{ Body: { token?: string; email?: string; channel?: string } }>(
-    '/email/unsubscribe',
-    async (request) => {
-      // RFC 8058 one-click — same logic as GET, returns JSON.
-      const body = request.body ?? {}
-      const channel = body.channel ?? null
-      const { emailFromUnsubscribeToken, addSuppression, verifyUnsubscribeToken } = await import(
-        '../services/reviews/email-suppression.service.js'
-      )
-      let resolvedEmail: string | null = null
-      if (body.email) {
-        if (!body.token || !verifyUnsubscribeToken(body.email, body.token)) {
-          return { ok: false, error: 'token / email mismatch' }
-        }
-        resolvedEmail = body.email.trim().toLowerCase()
-      } else if (body.token) {
-        const candidates = await prisma.order.findMany({
-          where: { customerEmail: { not: '' } },
-          select: { customerEmail: true },
-          orderBy: { createdAt: 'desc' },
-          take: 1000,
-          distinct: ['customerEmail'],
-        })
-        const emails = candidates.map((c) => c.customerEmail!).filter(Boolean)
-        resolvedEmail = emailFromUnsubscribeToken(body.token, emails)
-      }
-      if (!resolvedEmail) return { ok: false, error: 'invalid or expired unsubscribe link' }
-      await addSuppression({
-        email: resolvedEmail,
-        channel,
-        source: 'UNSUBSCRIBE_LINK',
-      })
-      return { ok: true }
-    },
-  )
+  fastify.post<{ Body: { token?: string; email?: string; channel?: string } }>('/email/unsubscribe', async (request) => {
+    const stopped = await stopReviewMails({ ...(request.body ?? {}), ...whoAsks(request) })
+    return stopped ? { ok: true } : { ok: false, error: 'invalid or expired unsubscribe link' }
+  })
 
   // RV.9.5 — Admin list + manual add/remove for the suppression table.
   fastify.get<{ Querystring: { search?: string } }>(
@@ -917,176 +866,30 @@ const reviewsRoutes: FastifyPluginAsync = async (fastify) => {
   // existing outcome instead of re-firing.
   // ────────────────────────────────────────────────────────────────────
 
-  // GET — state lookup for the landing page render
-  fastify.get<{ Params: { token: string } }>(
-    '/r/:token',
-    async (request, reply) => {
-      const { token } = request.params
-      // RV.9.6 — Test-mode short-circuit. The token '__test__' is used
-      // by the dashboard's "send-test" action; render demo state.
-      if (token === '__test__') {
-        return {
-          token,
-          response: 'NONE',
-          respondedAt: null,
-          order: { customerName: 'Test Operator', channelOrderId: 'TEST', marketplace: 'IT' },
-          testMode: true,
-        }
-      }
-      const check = await prisma.reviewSentimentCheck.findUnique({
-        where: { workspace_token: workspaceKey({ token: token }) },
-        include: {
-          order: { select: { customerName: true, channelOrderId: true, marketplace: true } },
-        },
-      })
-      if (!check) return reply.code(404).send({ error: 'Not found' })
-      return {
-        token,
-        response: check.response,
-        respondedAt: check.respondedAt,
-        order: {
-          customerName: check.order.customerName,
-          channelOrderId: check.order.channelOrderId,
-          marketplace: check.order.marketplace,
-        },
-      }
-    },
-  )
+  // What the pages behind these links do stands in services/outside/buyer-answer.service.ts. Opening a page records nothing:
+  // mail programs open links by themselves. Only a press does.
 
-  // POST positive — happy customer; fire downstream Solicitations.
-  fastify.post<{ Params: { token: string } }>(
-    '/r/:token/positive',
-    async (request, reply) => {
-      const { token } = request.params
-      // RV.9.6 — Test-mode short-circuit: no DB writes, no Solicitations fire.
-      if (token === '__test__') {
-        return { ok: true, response: 'POSITIVE', testMode: true }
-      }
-      const ip = (request.headers['x-forwarded-for']?.toString().split(',')[0] ?? request.ip ?? '').slice(0, 64)
-      const ua = (request.headers['user-agent'] ?? '').slice(0, 256)
+  // GET — what both pages show: the shop, the goods, and the same review link for every buyer.
+  fastify.get<{ Params: { token: string } }>('/r/:token', async (request, reply) => {
+    const page = await readAnswerPage(request.params.token)
+    return page ?? reply.code(404).send({ error: 'Not found' })
+  })
 
-      const check = await prisma.reviewSentimentCheck.findUnique({
-        where: { workspace_token: workspaceKey({ token: token }) },
-        include: {
-          order: { select: { id: true, channel: true, channelOrderId: true, marketplace: true, deliveredAt: true } },
-          reviewRequest: true,
-        },
-      })
-      if (!check) return reply.code(404).send({ error: 'Not found' })
-      // Idempotent — re-clicks just return the existing response.
-      if (check.response !== 'NONE') {
-        return { ok: true, response: check.response, alreadyResponded: true }
-      }
+  // POST positive — a button on the happy page was pressed. Idempotent.
+  fastify.post<{ Params: { token: string } }>('/r/:token/positive', async (request, reply) => {
+    const { token } = request.params
+    if (isTestToken(token)) return { ok: true, response: 'POSITIVE', testMode: true }
+    return (await answerHappy(token, whoAnswers(request))) ? { ok: true, response: 'POSITIVE' } : reply.code(404).send({ error: 'Not found' })
+  })
 
-      await prisma.reviewSentimentCheck.update({
-        where: { id: check.id },
-        data: {
-          response: 'POSITIVE',
-          respondedAt: new Date(),
-          respondedFromIp: ip,
-          respondedFromUserAgent: ua,
-        },
-      })
-
-      // If the order is Amazon AND we have a linked ReviewRequest AND it's
-      // still inside the 4-30d window, fire Solicitations now. Otherwise
-      // mark SCHEDULED+now so the next mailer tick handles it.
-      if (check.reviewRequest && check.order.channel === 'AMAZON') {
-        await prisma.reviewRequest.update({
-          where: { id: check.reviewRequest.id },
-          data: { status: 'SCHEDULED', scheduledFor: new Date(), suppressedReason: null, errorMessage: null, attemptCount: 0, nextRetryAt: null },
-        })
-      }
-      return { ok: true, response: 'POSITIVE' }
-    },
-  )
-
-  // POST negative — unhappy customer; capture feedback, route to support.
-  fastify.post<{ Params: { token: string }; Body: { feedback?: string; name?: string } }>(
-    '/r/:token/negative',
-    async (request, reply) => {
-      const { token } = request.params
-      // RV.9.6 — Test-mode short-circuit: no DB writes, no support email.
-      if (token === '__test__') {
-        return { ok: true, response: 'NEGATIVE', testMode: true }
-      }
-      const body = (request.body ?? {}) as { feedback?: string; name?: string }
-      const feedback = (body.feedback ?? '').toString().slice(0, 4000)
-      const ip = (request.headers['x-forwarded-for']?.toString().split(',')[0] ?? request.ip ?? '').slice(0, 64)
-      const ua = (request.headers['user-agent'] ?? '').slice(0, 256)
-
-      const check = await prisma.reviewSentimentCheck.findUnique({
-        where: { workspace_token: workspaceKey({ token: token }) },
-        include: {
-          order: { select: { id: true, channel: true, channelOrderId: true, marketplace: true, customerName: true, customerEmail: true } },
-          reviewRequest: true,
-        },
-      })
-      if (!check) return reply.code(404).send({ error: 'Not found' })
-      if (check.response !== 'NONE') {
-        return { ok: true, response: check.response, alreadyResponded: true }
-      }
-
-      await prisma.reviewSentimentCheck.update({
-        where: { id: check.id },
-        data: {
-          response: 'NEGATIVE',
-          respondedAt: new Date(),
-          respondedFromIp: ip,
-          respondedFromUserAgent: ua,
-          feedback: feedback || null,
-        },
-      })
-
-      // Mark the downstream ReviewRequest as SKIPPED with a clear reason —
-      // the operator can see in the dashboard why this order was diverted.
-      if (check.reviewRequest) {
-        await prisma.reviewRequest.update({
-          where: { id: check.reviewRequest.id },
-          data: {
-            status: 'SKIPPED',
-            suppressedReason: 'Diverted to support (negative sentiment check)',
-            providerResponseCode: 'DIVERTED_NEGATIVE',
-            errorMessage: null,
-          },
-        })
-      }
-
-      // Email the support inbox with the order context + customer feedback.
-      // Best-effort; failure here doesn't block the response.
-      try {
-        const supportEmail = process.env.NEXUS_SUPPORT_INBOX ?? 'support@xavia.it'
-        const subject = `[Reviews] Negative sentiment — order ${check.order.channelOrderId ?? check.order.id}`
-        const html = `
-          <h2>Negative sentiment check</h2>
-          <p>Customer flagged an issue via the post-purchase review-funnel email.</p>
-          <ul>
-            <li><b>Order:</b> ${check.order.channelOrderId ?? check.order.id}</li>
-            <li><b>Channel:</b> ${check.order.channel} ${check.order.marketplace ? `· ${check.order.marketplace}` : ''}</li>
-            <li><b>Customer:</b> ${(check.order.customerName ?? '—').replace(/</g, '&lt;')} &lt;${check.order.customerEmail ?? '—'}&gt;</li>
-          </ul>
-          <h3>Customer feedback:</h3>
-          <blockquote style="border-left:3px solid #ccc;padding-left:12px;color:#444;">
-            ${feedback ? feedback.replace(/</g, '&lt;').replace(/\n/g, '<br>') : '<i>(no feedback text — they clicked the negative button without typing)</i>'}
-          </blockquote>
-          <p>Reach out to resolve <b>before</b> they leave a public review.</p>
-        `
-        await sendEmail({
-          to: supportEmail,
-          subject,
-          html,
-          tag: 'review-diversion-support',
-        })
-      } catch (err) {
-        logger.warn('[review-diversion] failed to email support', {
-          orderId: check.order.id,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      }
-
-      return { ok: true, response: 'NEGATIVE' }
-    },
-  )
+  // POST negative — "What went wrong?": JSON, or a form when there are photos. The words go into the chat of the order.
+  fastify.post<{ Params: { token: string } }>('/r/:token/negative', { config: { rateLimit: { max: 20, timeWindow: '10 minutes' } } }, async (request, reply) => {
+    const { token } = request.params
+    if (isTestToken(token)) return { ok: true, response: 'NEGATIVE', testMode: true }
+    const input = await answerInput(request)
+    if (!input) return reply.code(413).send({ error: 'A photo is too big.', code: 'TOO_BIG' })
+    return (await answerUnhappy(token, input, whoAnswers(request))) ? { ok: true, response: 'NEGATIVE' } : reply.code(404).send({ error: 'Not found' })
+  })
 
   // ── D.3 — Amazon official Customer Feedback API: access probe + debug ──
   // The honest gate: does the SP-API app hold the Brand Analytics / Selling

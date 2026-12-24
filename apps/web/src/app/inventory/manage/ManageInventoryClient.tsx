@@ -150,7 +150,7 @@ export default function ManageInventoryClient({
         </Link>
         <span className="text-gray-300">|</span>
         <Link
-          href="/catalog/drafts"
+          href="/products?view=unfinished"
           className="hover:text-[#0066a1] transition-colors"
         >
           📝 Complete Your Drafts

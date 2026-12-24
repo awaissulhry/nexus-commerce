@@ -1,9 +1,9 @@
 /**
  * RV.6.3 / RV.9.3 — "How was it?" sentiment check email.
  *
- * Pre-Solicitations diversion email: two big buttons. Happy → thank-you
- * page (fires Amazon Solicitations or our own review request
- * downstream). Unhappy → short feedback form that emails support.
+ * Two big buttons. Happy → a thank-you page; unhappy → "What went wrong?", which
+ * becomes a chat in Messages. BOTH pages carry the same link to a public review
+ * (the Owner, 24 December 2026): never only the happy buyers are asked.
  *
  * Localized per Amazon marketplace — IT/DE/FR/ES (Xavia's active EU
  * markets) — with English secondary block for buyers in mixed-locale
@@ -12,6 +12,7 @@
  * Gated by NEXUS_ENABLE_OUTBOUND_EMAILS + RESEND_API_KEY.
  */
 
+import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import { sendEmail } from '../email/transport.js'
 import { requireBusinessIdentity, resolveBusinessIdentity, type BusinessIdentity } from '../business-identity.service.js'
 import { isEmailSuppressed, unsubscribeTokenFor } from './email-suppression.service.js'
@@ -75,7 +76,7 @@ const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
     ctaNegative: '😕 Qualcosa non va',
     orderLabel: 'Ordine',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
     footer: "Xavia — abbigliamento moto Made in Italy.\nQuesta è un'email automatica. Non rispondere — usa i pulsanti sopra.",
@@ -91,7 +92,7 @@ const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
     ctaNegative: '😕 Etwas stimmt nicht',
     orderLabel: 'Bestellung',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
     footer: 'Xavia — italienische Motorradausrüstung.\nDies ist eine automatisch versendete E-Mail. Bitte nicht antworten — nutze die Buttons oben.',
@@ -107,7 +108,7 @@ const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
     ctaNegative: '😕 Un souci',
     orderLabel: 'Commande',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
     footer: "Xavia — équipement moto italien.\nCeci est un e-mail automatique. Ne pas répondre — utilise les boutons ci-dessus.",
@@ -123,7 +124,7 @@ const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
     ctaNegative: '😕 Algo va mal',
     orderLabel: 'Pedido',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
     footer: 'Xavia — equipamiento moto italiano.\nEste es un correo automático. No respondas — usa los botones de arriba.',
@@ -139,7 +140,7 @@ const COPY: Record<SentimentEmailLocale, LocaleCopy> = {
     ctaNegative: '😕 Something\'s wrong',
     orderLabel: 'Order',
     enHint: {
-      positive: "we'll send a short review invitation",
+      positive: "we're happy to hear it",
       negative: "we'll reply as soon as we can",
     },
     footer: 'Xavia — Italian motorcycle gear.\nThis is an automated email. Don\'t reply — use the buttons above.',
@@ -174,10 +175,11 @@ function footerFor(copy: LocaleCopy, identity: BusinessIdentity): string {
 function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): string {
   const locale = ctx.locale ?? 'it'
   const copy = COPY[locale]
-  const positiveUrl = `${ctx.baseUrl}/positive`
-  const negativeUrl = `${ctx.baseUrl}/negative`
+  // The page behind the button speaks the language of this mail.
+  const positiveUrl = `${ctx.baseUrl}/positive?lang=${locale}`
+  const negativeUrl = `${ctx.baseUrl}/negative?lang=${locale}`
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check`
+  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check&lang=${locale}`
   const productStrong = ctx.productName
     ? `<strong>${escapeHtml(ctx.productName)}</strong>`
     : copy.productFallback
@@ -266,11 +268,12 @@ function buildHtml(ctx: SentimentEmailContext, identity: BusinessIdentity): stri
 function buildText(ctx: SentimentEmailContext, identity: BusinessIdentity): string {
   const locale = ctx.locale ?? 'it'
   const copy = COPY[locale]
-  const positiveUrl = `${ctx.baseUrl}/positive`
-  const negativeUrl = `${ctx.baseUrl}/negative`
+  // The page behind the button speaks the language of this mail.
+  const positiveUrl = `${ctx.baseUrl}/positive?lang=${locale}`
+  const negativeUrl = `${ctx.baseUrl}/negative?lang=${locale}`
   const product = ctx.productName ?? copy.productFallback
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
-  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check`
+  const unsubUrl = `${webBase}/api/email/unsubscribe?token=${unsubscribeTokenFor(ctx.to)}&channel=review-sentiment-check&lang=${locale}`
   const lines = [
     copy.greeting(firstNameOf(ctx.customerName)),
     '',
@@ -320,7 +323,7 @@ export async function renderSentimentCheckPreview(opts: {
     to: 'preview@xavia.it',
     customerName: opts.customerName ?? 'Test Operator',
     productName: opts.productName ?? (identity.xavia ? 'Casco Xavia Carbon' : 'Test product'),
-    baseUrl: (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '') + '/r/__test__',
+    baseUrl: (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '') + `/r/${scopePublicToken('__test__')}`,
     channelOrderId: 'TEST-PREVIEW',
     locale: opts.locale,
   }, identity)
@@ -357,7 +360,7 @@ export async function sendSentimentCheckEmail(
     text: buildText(ctx, identity),
     tag: 'review-sentiment-check',
     ...(identity.emailFrom ? { from: identity.emailFrom } : {}),
-    headers: buildUnsubscribeHeaders(ctx.to, identity),
+    headers: buildUnsubscribeHeaders(ctx.to, identity, locale),
   })
   return { ok: result.ok, dryRun: result.dryRun, error: result.error }
 }
@@ -367,10 +370,10 @@ export async function sendSentimentCheckEmail(
  * unlock the one-click "Unsubscribe" button in Gmail / Apple Mail. Bare
  * `mailto:` is the legacy fallback for ancient clients.
  */
-function buildUnsubscribeHeaders(to: string, identity: BusinessIdentity): Record<string, string> {
+function buildUnsubscribeHeaders(to: string, identity: BusinessIdentity, locale: SentimentEmailLocale): Record<string, string> {
   const webBase = (process.env.NEXUS_WEB_URL ?? 'https://nexus-commerce-web.up.railway.app').replace(/\/$/, '')
   const token = unsubscribeTokenFor(to)
-  const httpUrl = `${webBase}/api/email/unsubscribe?token=${token}&channel=review-sentiment-check`
+  const httpUrl = `${webBase}/api/email/unsubscribe?token=${token}&channel=review-sentiment-check&lang=${locale}`
   const mailto = `mailto:${identity.unsubscribeEmail}?subject=unsubscribe`
   return {
     'List-Unsubscribe': `<${httpUrl}>, <${mailto}>`,

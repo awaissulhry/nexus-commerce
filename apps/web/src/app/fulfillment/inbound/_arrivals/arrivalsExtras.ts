@@ -37,7 +37,7 @@ export function readErrorOf(error: string | null | undefined): ReadErrorView | n
 /** A 401 / 403 on the list: the person may not open Inbound (board I08 "No permission"). */
 export const NO_ACCESS = {
   title: "You can't open Inbound",
-  hint: 'It needs the "Manage inbound" right (inbound.manage). Ask an admin of this business.',
+  hint: 'It needs the "Manage inbound" right. Ask an admin of this business.',
 } as const
 
 export const isNoAccess = (e: ReadErrorView | null) => e?.status === 401 || e?.status === 403

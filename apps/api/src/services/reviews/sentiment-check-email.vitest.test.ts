@@ -27,10 +27,17 @@ describe('"How was it?" e-mail', () => {
     }
   })
 
-  it('both buttons and their pages are unchanged', () => {
-    const mail = render('it')
-    expect(mail.html).toContain('href="https://nexus.example.test/r/TOKEN/positive"')
-    expect(mail.html).toContain('href="https://nexus.example.test/r/TOKEN/negative"')
-    expect(mail.html).toContain('we&#39;ll send a short review invitation.')
+  it('both buttons open their page in the language of the mail, and so does the unsubscribe link', () => {
+    for (const locale of LOCALES) {
+      const mail = render(locale)
+      for (const words of [mail.html, mail.text]) {
+        expect(words).toContain(`https://nexus.example.test/r/TOKEN/positive?lang=${locale}`)
+        expect(words).toContain(`https://nexus.example.test/r/TOKEN/negative?lang=${locale}`)
+        expect(words).toContain(`&channel=review-sentiment-check&lang=${locale}`)
+      }
+    }
+  })
+  it('🔴 a review is not promised or offered to the happy buyer alone: the mail speaks of none, both pages show the same link', () => {
+    for (const locale of LOCALES) expect(render(locale).html).not.toMatch(/review invitation|public review/i)
   })
 })

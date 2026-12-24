@@ -235,6 +235,8 @@ export function lineUnits(l: WindowLine): { good: number; held: number; failed: 
 export type HeroAction =
   | { kind: 'qc'; label: string }
   | { kind: 'arrive'; label: string }
+  /** A draft made here, without a purchase order: its units count as expected from this press on. */
+  | { kind: 'expect'; label: string }
   | { kind: 'receive'; label: string }
 
 export interface WindowHero {
@@ -264,6 +266,9 @@ export function heroOf(s: WindowShipment, now: number = Date.now()): WindowHero 
       ? `${confirmed ? 'The supplier confirmed' : 'ETA'} ${dayWords(eta, { ...WHEN, now })}.`
       : 'No ETA yet.'
     const tail = 'When it is at the door, mark it arrived or just start receiving.'
+    if (s.status === 'DRAFT' && !s.purchaseOrder) {
+      return { tone: 'info', icon: 'go', title: 'Draft: its units are not expected yet', desc: 'Check the lines. Then mark it as expected: its units show as coming in.', action: { kind: 'expect', label: 'Mark as expected' } }
+    }
     if (s.status === 'DRAFT') {
       return { tone: 'neutral', icon: 'pause', title: 'Draft: not sent to the supplier yet', desc: 'Send its purchase order; then its units are expected here.', action: null }
     }
@@ -329,7 +334,7 @@ export function milestonesOf(s: WindowShipment, now: number = Date.now()): Miles
 
   const expected: MilestoneStep = {
     id: 'expected', label: 'Expected', state: s.status === 'DRAFT' || s.status === 'SUBMITTED' ? 'current' : 'done',
-    note: s.status === 'DRAFT' ? 'Draft: PO not sent' : sent ? `${s.purchaseOrder ? 'PO sent' : 'Created'} ${day(sent)}` : null,
+    note: s.status === 'DRAFT' ? (s.purchaseOrder ? 'Draft: PO not sent' : 'Draft') : sent ? `${s.purchaseOrder ? 'PO sent' : 'Created'} ${day(sent)}` : null,
   }
   const transit: MilestoneStep = {
     id: 'transit', label: 'In transit',
@@ -536,7 +541,7 @@ export function loadStateOf(status: number | null): LoadState {
 }
 
 export const NOT_FOUND_WORDS = { title: 'This shipment is not here', hint: 'It may be in Trash, or the link is old.' }
-export const NO_ACCESS_WORDS = { title: "You can't open this shipment", hint: 'It needs the "Manage inbound" right (inbound.manage).' }
+export const NO_ACCESS_WORDS = { title: "You can't open this shipment", hint: 'It needs the "Manage inbound" right.' }
 
 /** The refused codes in words (I19), the code kept for support; an unknown code → the server's own sentence. */
 export const REFUSAL_WORDS: Record<string, string> = {

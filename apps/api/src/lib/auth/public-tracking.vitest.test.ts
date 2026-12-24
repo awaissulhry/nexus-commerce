@@ -9,7 +9,9 @@ import { PUBLIC, permissionForRoute } from './permissions-manifest.js'
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
 it('the page, the route, the open door and the business of the link name one address', () => {
-  expect(read('../../../../web/src/app/track/[trackingNumber]/TrackingPageClient.tsx')).toContain('/api/public/track/${')
+  // The page is read on the web's server: `readPublic` puts `/api` in front (apps/web/src/app/_outside/server.ts).
+  expect(read('../../../../web/src/app/track/[trackingNumber]/page.tsx')).toContain('readPublic<Answer>(`/public/track/${')
+  expect(read('../../../../web/src/app/_outside/server.ts')).toContain('}/api${path}`')
   expect(read('../../index.ts')).toContain("app.register(fulfillmentRoutes, { prefix: '/api' })")
   expect(read('../../routes/fulfillment.routes.ts')).toContain("fastify.get('/public/track/:trackingNumber'")
   expect(read('../workspace-hook.ts')).toContain("path.startsWith('/api/public/track/')")

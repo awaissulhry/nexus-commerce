@@ -36,7 +36,8 @@ export interface ProductIdentityProps {
 export const ProductIdentity = memo(function ProductIdentity({ row, isChild, hasChildren, isExpanded, onExpand, hrefs, flat }: ProductIdentityProps) {
   const { openPhotos, prepareFamily } = useProductCellActions()
   const n = row.childCount ?? 0
-  const title = isChild && row.variant ? row.variant : row.name
+  // A product made a moment ago may have no name yet: a line without a word could not be read or pressed.
+  const title = (isChild && row.variant ? row.variant : row.name).trim() || 'No name yet'
   const photos = row.photoCount
   const sharing = sourceWords(row.sharing)
   const prepare = hasChildren && !isExpanded ? () => prepareFamily(row.id) : undefined

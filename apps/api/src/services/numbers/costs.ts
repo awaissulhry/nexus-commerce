@@ -9,7 +9,8 @@
  *             label of the last 90 days to that country: ESTIMATE. No label cost was ever stored: NOT_KNOWN, counted and
  *             named, and the profit is too high by it. An FBA parcel is in the fees.
  *
- * Goods that come back into stock give their cost back, on the day they went back (`readGoodsBack`).
+ * Goods that come back into stock give their cost back, on the day they went back (`readGoodsBack`). The piece that left for a
+ * swap is the other way round: a minus, on the day its parcel was made.
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
@@ -159,8 +160,12 @@ export async function readGoodsBack(span: Span, orderIds?: readonly string[]): P
     where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
     select: { id: true, orderId: true, channel: true, isFbaReturn: true, restockedAt: true, receivedAt: true, items: { select: { sku: true, productId: true, quantity: true, conditionGrade: true, disposition: true } } },
   })
-  return rows.flatMap((r) => r.items.filter((i) => i.productId && (r.isFbaReturn || notForStock(i) === null))
-    .map((i) => ({ returnId: r.id, orderId: r.orderId, at: (r.isFbaReturn ? r.receivedAt : r.restockedAt)!, channel: r.channel, sku: i.sku, productId: i.productId!, pieces: i.quantity })))
+  const swaps = await prisma.returnSwap.findMany({ where: { state: 'SENT', sentAt: { gte: span.from, lt: span.to }, ...(orderIds ? { return: { orderId: { in: [...orderIds] } } } : {}) }, select: { returnId: true, sentAt: true, toSku: true, toProductId: true, quantity: true, return: { select: { orderId: true, channel: true } } } })
+  return [
+    ...rows.flatMap((r) => r.items.filter((i) => i.productId && (r.isFbaReturn || notForStock(i) === null))
+      .map((i) => ({ returnId: r.id, orderId: r.orderId, at: (r.isFbaReturn ? r.receivedAt : r.restockedAt)!, channel: r.channel, sku: i.sku, productId: i.productId!, pieces: i.quantity }))),
+    ...swaps.map((s) => ({ returnId: s.returnId, orderId: s.return.orderId, at: s.sentAt!, channel: s.return.channel, sku: s.toSku, productId: s.toProductId, pieces: -s.quantity })),
+  ]
 }
 
 /** The cost of one piece when these orders were sent, for goods that come back from older orders. */

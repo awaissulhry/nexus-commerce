@@ -3167,6 +3167,7 @@ CREATE TABLE "Order" (
     "shipSnoozeRunId" TEXT,
     "cancelOpen" TEXT,
     "changeOpen" TEXT,
+    "replacesReturnId" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -6242,6 +6243,18 @@ CREATE TABLE "Return" (
     "returnLabelGeneratedAt" TIMESTAMP(3),
     "returnLabelEmailedAt" TIMESTAMP(3),
     "returnLabelIsTest" BOOLEAN NOT NULL DEFAULT false,
+    "labelPaidBy" TEXT,
+    "labelCostCents" INTEGER,
+    "lastScanAt" TIMESTAMP(3),
+    "reasonId" TEXT,
+    "buyerCommentEn" TEXT,
+    "arrivalFrom" TEXT,
+    "buyerKeeps" BOOLEAN NOT NULL DEFAULT false,
+    "offPercent" INTEGER,
+    "checkedBy" TEXT,
+    "closedAt" TIMESTAMP(3),
+    "closedBy" TEXT,
+    "closedWhy" TEXT,
     "notes" TEXT,
     "version" INTEGER NOT NULL DEFAULT 1,
     "sendcloudParcelId" TEXT,
@@ -6267,6 +6280,8 @@ CREATE TABLE "ReturnItem" (
     "inspectionChecklist" JSONB,
     "disposition" TEXT,
     "scrapReason" TEXT,
+    "oddKind" TEXT,
+    "foundProductId" TEXT,
     "lotId" TEXT,
 
     CONSTRAINT "ReturnItem_pkey" PRIMARY KEY ("id")
@@ -6292,6 +6307,7 @@ CREATE TABLE "Refund" (
     "confirmedBy" TEXT,
     "actor" TEXT,
     "notes" TEXT,
+    "breakdown" JSONB,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -6327,12 +6343,157 @@ CREATE TABLE "ReturnPolicy" (
     "restockingFeePct" DECIMAL(5,2),
     "autoApprove" BOOLEAN NOT NULL DEFAULT false,
     "highValueThresholdCents" INTEGER,
+    "whoPaysBack" TEXT,
+    "autoYes" BOOLEAN,
+    "autoLabel" BOOLEAN,
+    "keepItMaxCents" INTEGER,
+    "payAfterCheck" TEXT,
+    "noteOnArrival" BOOLEAN,
+    "swapFree" BOOLEAN,
+    "swapLeaves" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "notes" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "ReturnPolicy_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnException" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "channels" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "countries" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "productTypes" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "boughtFrom" TIMESTAMP(3),
+    "boughtTo" TIMESTAMP(3),
+    "companies" BOOLEAN NOT NULL DEFAULT false,
+    "windowDays" INTEGER,
+    "backUntil" TIMESTAMP(3),
+    "askFirst" BOOLEAN NOT NULL DEFAULT false,
+    "feePercent" INTEGER,
+    "notTaken" BOOLEAN NOT NULL DEFAULT false,
+    "createdBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnException_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnSettings" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "grades" JSONB NOT NULL DEFAULT '{}',
+    "addresses" JSONB NOT NULL DEFAULT '[]',
+    "reasonWords" JSONB NOT NULL DEFAULT '{}',
+    "texts" JSONB NOT NULL DEFAULT '{}',
+    "version" INTEGER NOT NULL DEFAULT 1,
+    "updatedBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnSettings_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnSwap" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "returnId" TEXT NOT NULL,
+    "openReturnId" TEXT,
+    "state" TEXT NOT NULL DEFAULT 'KEPT',
+    "returnItemId" TEXT NOT NULL,
+    "fromProductId" TEXT NOT NULL,
+    "fromSku" TEXT NOT NULL,
+    "fromSize" TEXT,
+    "toProductId" TEXT NOT NULL,
+    "toSku" TEXT NOT NULL,
+    "toSize" TEXT,
+    "quantity" INTEGER NOT NULL,
+    "leaves" TEXT NOT NULL DEFAULT 'POSTED',
+    "reservationId" TEXT,
+    "keptUntil" TIMESTAMP(3) NOT NULL,
+    "newOrderId" TEXT,
+    "askedBy" TEXT,
+    "sentAt" TIMESTAMP(3),
+    "endedAt" TIMESTAMP(3),
+    "endedWhy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnSwap_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnChannelStep" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "returnId" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'WAITS',
+    "sendAfter" TIMESTAMP(3),
+    "payload" JSONB,
+    "channelWords" TEXT,
+    "askedBy" TEXT,
+    "doneAt" TIMESTAMP(3),
+    "doneBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnChannelStep_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnClaim" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "sourceKey" TEXT NOT NULL,
+    "kind" TEXT NOT NULL,
+    "cause" TEXT NOT NULL,
+    "returnId" TEXT,
+    "orderId" TEXT,
+    "productId" TEXT,
+    "sku" TEXT,
+    "quantity" INTEGER NOT NULL DEFAULT 1,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT,
+    "carrier" TEXT,
+    "amountCents" INTEGER,
+    "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
+    "opensAt" TIMESTAMP(3),
+    "lastDay" TIMESTAMP(3),
+    "takenAt" TIMESTAMP(3),
+    "sentAt" TIMESTAMP(3),
+    "sentBy" TEXT,
+    "caseNumber" TEXT,
+    "result" TEXT,
+    "resultCents" INTEGER,
+    "resultAt" TIMESTAMP(3),
+    "resultFrom" TEXT,
+    "resultBy" TEXT,
+    "resultWhy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ReturnClaim_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ReturnNote" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "returnId" TEXT NOT NULL,
+    "body" TEXT NOT NULL,
+    "authorUserId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deletedAt" TIMESTAMP(3),
+
+    CONSTRAINT "ReturnNote_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -8880,6 +9041,9 @@ CREATE TABLE "CatalogOrganizeSession" (
     "publishedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "undoExpiresAt" TIMESTAMP(3) NOT NULL,
     "undoneAt" TIMESTAMP(3),
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "madeParentIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -8895,6 +9059,7 @@ CREATE TABLE "CatalogOrganizeChange" (
     "toParentId" TEXT NOT NULL,
     "fromParentId" TEXT,
     "fromVariantAttributes" JSONB,
+    "kind" TEXT NOT NULL DEFAULT 'IN',
     "attributes" JSONB,
     "status" TEXT NOT NULL DEFAULT 'APPLIED',
     "queueIds" TEXT[],
@@ -8903,6 +9068,82 @@ CREATE TABLE "CatalogOrganizeChange" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "CatalogOrganizeChange_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "FamilySuggestionNo" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "productIds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "parentId" TEXT,
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "FamilySuggestionNo_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "ProductPlaceNo" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "ProductPlaceNo_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AiTextRun" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "requestKey" TEXT NOT NULL,
+    "kinds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "mode" TEXT NOT NULL DEFAULT 'EMPTY',
+    "createdById" TEXT,
+    "createdByName" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AiTextRun_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AiTextDraft" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "runId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL DEFAULT 0,
+    "productId" TEXT NOT NULL,
+    "channel" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "accountId" TEXT,
+    "language" TEXT NOT NULL,
+    "kinds" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "state" TEXT NOT NULL DEFAULT 'WAITS',
+    "texts" JSONB,
+    "facts" JSONB,
+    "problem" TEXT,
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "costUsd" DECIMAL(12,6),
+    "seconds" INTEGER,
+    "writtenAt" TIMESTAMP(3),
+    "answeredAt" TIMESTAMP(3),
+    "answeredById" TEXT,
+    "takenCount" INTEGER NOT NULL DEFAULT 0,
+    "leftCount" INTEGER NOT NULL DEFAULT 0,
+    "undo" JSONB,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AiTextDraft_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -16348,6 +16589,54 @@ CREATE INDEX "ReturnPolicy_workspaceId_idx" ON "ReturnPolicy"("workspaceId");
 CREATE UNIQUE INDEX "ReturnPolicy_channel_marketplace_productType_key" ON "ReturnPolicy"("workspaceId", "channel", "marketplace", "productType");
 
 -- CreateIndex
+CREATE INDEX "ReturnException_workspaceId_idx" ON "ReturnException"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReturnSettings_workspaceId_key" ON "ReturnSettings"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ReturnSwap_returnId_idx" ON "ReturnSwap"("returnId");
+
+-- CreateIndex
+CREATE INDEX "ReturnSwap_state_keptUntil_idx" ON "ReturnSwap"("state", "keptUntil");
+
+-- CreateIndex
+CREATE INDEX "ReturnSwap_workspaceId_idx" ON "ReturnSwap"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReturnSwap_workspace_openReturnId_key" ON "ReturnSwap"("workspaceId", "openReturnId");
+
+-- CreateIndex
+CREATE INDEX "ReturnChannelStep_returnId_createdAt_idx" ON "ReturnChannelStep"("returnId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "ReturnChannelStep_state_sendAfter_idx" ON "ReturnChannelStep"("state", "sendAfter");
+
+-- CreateIndex
+CREATE INDEX "ReturnChannelStep_workspaceId_idx" ON "ReturnChannelStep"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_returnId_idx" ON "ReturnClaim"("returnId");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_orderId_idx" ON "ReturnClaim"("orderId");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_result_sentAt_lastDay_idx" ON "ReturnClaim"("result", "sentAt", "lastDay");
+
+-- CreateIndex
+CREATE INDEX "ReturnClaim_workspaceId_idx" ON "ReturnClaim"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ReturnClaim_workspace_sourceKey_key" ON "ReturnClaim"("workspaceId", "sourceKey");
+
+-- CreateIndex
+CREATE INDEX "ReturnNote_returnId_createdAt_idx" ON "ReturnNote"("returnId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "ReturnNote_workspaceId_idx" ON "ReturnNote"("workspaceId");
+
+-- CreateIndex
 CREATE INDEX "ReplenishmentRule_preferredSupplierId_idx" ON "ReplenishmentRule"("preferredSupplierId");
 
 -- CreateIndex
@@ -17612,6 +17901,36 @@ CREATE INDEX "CatalogOrganizeChange_productId_idx" ON "CatalogOrganizeChange"("p
 
 -- CreateIndex
 CREATE INDEX "CatalogOrganizeChange_workspaceId_idx" ON "CatalogOrganizeChange"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "FamilySuggestionNo_workspaceId_idx" ON "FamilySuggestionNo"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "FamilySuggestionNo_workspaceId_key_key" ON "FamilySuggestionNo"("workspaceId", "key");
+
+-- CreateIndex
+CREATE INDEX "ProductPlaceNo_workspaceId_idx" ON "ProductPlaceNo"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "ProductPlaceNo_workspaceId_productId_channel_marketplace_key" ON "ProductPlaceNo"("workspaceId", "productId", "channel", "marketplace");
+
+-- CreateIndex
+CREATE INDEX "AiTextRun_workspaceId_createdAt_idx" ON "AiTextRun"("workspaceId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "AiTextRun_expiresAt_idx" ON "AiTextRun"("expiresAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "AiTextRun_workspaceId_requestKey_key" ON "AiTextRun"("workspaceId", "requestKey");
+
+-- CreateIndex
+CREATE INDEX "AiTextDraft_workspaceId_runId_position_idx" ON "AiTextDraft"("workspaceId", "runId", "position");
+
+-- CreateIndex
+CREATE INDEX "AiTextDraft_runId_idx" ON "AiTextDraft"("runId");
+
+-- CreateIndex
+CREATE INDEX "AiTextDraft_productId_idx" ON "AiTextDraft"("productId");
 
 -- CreateIndex
 CREATE INDEX "ProductReadCache_status_idx" ON "ProductReadCache"("status");
@@ -20266,6 +20585,18 @@ ALTER TABLE "Refund" ADD CONSTRAINT "Refund_returnId_fkey" FOREIGN KEY ("returnI
 ALTER TABLE "RefundAttempt" ADD CONSTRAINT "RefundAttempt_refundId_fkey" FOREIGN KEY ("refundId") REFERENCES "Refund"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
+ALTER TABLE "ReturnSwap" ADD CONSTRAINT "ReturnSwap_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnChannelStep" ADD CONSTRAINT "ReturnChannelStep_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnClaim" ADD CONSTRAINT "ReturnClaim_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "ReturnNote" ADD CONSTRAINT "ReturnNote_returnId_fkey" FOREIGN KEY ("returnId") REFERENCES "Return"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
 ALTER TABLE "ReplenishmentRecommendation" ADD CONSTRAINT "ReplenishmentRecommendation_productId_fkey" FOREIGN KEY ("productId") REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
@@ -20480,6 +20811,9 @@ ALTER TABLE "ScenarioRun" ADD CONSTRAINT "ScenarioRun_scenarioId_fkey" FOREIGN K
 
 -- AddForeignKey
 ALTER TABLE "CatalogOrganizeChange" ADD CONSTRAINT "CatalogOrganizeChange_sessionId_fkey" FOREIGN KEY ("sessionId") REFERENCES "CatalogOrganizeSession"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "AiTextDraft" ADD CONSTRAINT "AiTextDraft_runId_fkey" FOREIGN KEY ("runId") REFERENCES "AiTextRun"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "Category" ADD CONSTRAINT "Category_parentId_fkey" FOREIGN KEY ("parentId") REFERENCES "Category"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

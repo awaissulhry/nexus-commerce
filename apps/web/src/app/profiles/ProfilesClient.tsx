@@ -1,17 +1,18 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { Building2, Plus, Search } from 'lucide-react'
-import { BUSINESS_COUNTRIES } from '@nexus/shared/business-profile'
-import { Banner, Card, Field, Modal } from '@/design-system/components'
-import { Button, Input, Select } from '@/design-system/primitives'
+import { Banner, Card, Field } from '@/design-system/components'
+import { Button, Input } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
 import { WORKSPACES_ENABLED, profileEntryHref } from '@/lib/workspaces/paths'
 import { useTheme } from '@/lib/theme/use-theme'
 import { useProfileScope, type BusinessProfile } from '../_shared/ProfileScope'
 import { useProfileDirectory } from '@/lib/workspaces/profile-directory'
+import { TEAM } from '../_outside/teamWords'
+import { ChangeProfileStatus, CreateProfile, RenameProfile } from './dialogs'
 import { mfaStepOf } from './mfaStep'
 import './profiles.css'
 
@@ -60,7 +61,7 @@ export default function ProfilesClient() {
     <Field label="Search business profiles"><Input value={query} maxLength={80} onChange={event => setQuery(event.target.value)} leadingIcon={<Search size={15} aria-hidden />} placeholder="Search by business name" /></Field>
     <div><Button variant={showArchived ? 'secondary' : 'primary'} onClick={() => setShowArchived(false)} aria-pressed={!showArchived}>Active profiles</Button> <Button variant={showArchived ? 'primary' : 'secondary'} onClick={() => setShowArchived(true)} aria-pressed={showArchived}>Archived profiles</Button></div>
     {loading && <p role="status">Loading your business profiles…</p>}
-    {!loading && !error && !showArchived && !query.trim() && directory.page === 1 && profiles.length === 0 && <Card header="Create your first business profile" description="One login can manage several businesses." padded><p>For example, create Xavia Racing, then connect its Amazon and eBay accounts. Create another profile for a business that needs its own catalog and settings.</p><Button variant="primary" onClick={() => setCreating(true)}>Create business profile</Button></Card>}
+    {!loading && !error && !showArchived && !query.trim() && directory.page === 1 && profiles.length === 0 && <Card header="Create your first business profile" description="One login can manage several businesses." padded><p>For example, create your shop, then connect its Amazon and eBay accounts. Create another profile for a business that needs its own catalog and settings.</p><Button variant="primary" onClick={() => setCreating(true)}>Create business profile</Button></Card>}
     <div className="business-profiles-grid" aria-busy={loading}>
       {profiles.map(profile => <Card key={profile.id} header={<><Building2 size={17} aria-hidden /> {profile.name}</>} description={`${showArchived ? 'Archived · ' : ''}${profile.roleNames.join(' · ')}${profile.id === activeProfile?.id ? ' · Current profile' : ''}`}>
         <div className="business-profile-actions">
@@ -78,101 +79,8 @@ export default function ProfilesClient() {
       <Button disabled={loading || directory.page === 1} onClick={directory.previous}>Previous</Button><span>Page {directory.page}</span><Button disabled={loading || !directory.nextCursor} onClick={directory.next}>Next</Button>
     </nav>}
     <div><Button variant="quiet" asChild><a href="/settings/profile">Personal settings</a></Button></div>
-    {creating && <CreateProfile onClose={() => setCreating(false)} />}
-    {renaming && <RenameProfile profile={renaming} onClose={() => setRenaming(null)} onSaved={refresh} />}
-    {changingStatus && <ChangeProfileStatus profile={changingStatus} onClose={() => setChangingStatus(null)} onSaved={refresh} />}
+    {creating && <CreateProfile w={TEAM.en.choose} onClose={() => setCreating(false)} />}
+    {renaming && <RenameProfile w={TEAM.en.choose} profile={renaming} onClose={() => setRenaming(null)} onSaved={refresh} />}
+    {changingStatus && <ChangeProfileStatus w={TEAM.en.choose} profile={changingStatus} onClose={() => setChangingStatus(null)} onSaved={refresh} />}
   </div>
-}
-
-function ChangeProfileStatus({ profile, onClose, onSaved }: { profile: BusinessProfile; onClose: () => void; onSaved: () => Promise<void> }) {
-  const formId = useId()
-  const action = profile.status === 'archived' ? 'restore' : 'archive'
-  const title = action === 'archive' ? 'Archive' : 'Restore'
-  const [confirmation, setConfirmation] = useState('')
-  const [busy, setBusy] = useState(false)
-  const inFlight = useRef(false)
-  const [error, setError] = useState<string | null>(null)
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (inFlight.current || confirmation !== profile.name) return
-    inFlight.current = true; setBusy(true); setError(null)
-    try {
-      const response = await fetch(`${getBackendUrl()}/api/workspaces/${profile.id}/${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: confirmation, version: profile.version }) })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error ?? 'The profile could not be updated.')
-      if (action === 'archive' && window.location.pathname.startsWith(`/w/${profile.id}/`)) { window.location.assign('/profiles'); return }
-      await onSaved(); onClose()
-    } catch (error) { setError(error instanceof Error ? error.message : 'The profile could not be updated.'); setBusy(false); inFlight.current = false }
-  }
-  return <Modal open onClose={() => { if (!busy) onClose() }} title={`${title} ${profile.name}`} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant={action === 'archive' ? 'danger' : 'primary'} disabled={busy || confirmation !== profile.name} form={formId} type="submit">{busy ? 'Saving…' : `${title} profile`}</Button></>}>
-    <form id={formId} onSubmit={submit} className="business-profile-form">
-      <p>{action === 'archive' ? 'Archiving blocks access and new integration work. Existing records are preserved, and owners can restore the profile. Work already sent to a marketplace may still finish.' : 'Restoring lets existing members access the business again and allows scheduled integrations to resume. Expired invitations and canceled jobs remain inactive.'}</p>
-      {error && <Banner tone="danger">{error}</Banner>}
-      <Field label={`Type ${profile.name} to confirm`} required><Input data-autofocus required value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} /></Field>
-    </form>
-  </Modal>
-}
-
-function CreateProfile({ onClose }: { onClose: () => void }) {
-  const formId = useId()
-  const key = useRef(crypto.randomUUID())
-  const inFlight = useRef(false)
-  const [name, setName] = useState('')
-  const [country, setCountry] = useState('')
-  const [currency, setCurrency] = useState('')
-  const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const options = useMemo(() => {
-    const intl = Intl as typeof Intl & { supportedValuesOf(key: 'currency' | 'timeZone'): string[] }
-    const names = new Intl.DisplayNames(['en'], { type: 'region' })
-    return {
-      countries: BUSINESS_COUNTRIES.map(code => ({ code, name: names.of(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name)),
-      currencies: intl.supportedValuesOf('currency'),
-      timezones: [...new Set(['UTC', timezone, ...intl.supportedValuesOf('timeZone')])].sort(),
-    }
-  }, [timezone])
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (inFlight.current) return
-    inFlight.current = true; setBusy(true); setError(null)
-    try {
-      const response = await fetch(`${getBackendUrl()}/api/workspaces`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, country, currency, timezone, creationKey: key.current }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error ?? 'The business profile could not be created.')
-      window.location.assign(`/w/${encodeURIComponent(data.workspace.id)}/channels`)
-    } catch (err) { setError(err instanceof Error ? err.message : 'The business profile could not be created.'); setBusy(false); inFlight.current = false }
-  }
-  return <Modal open onClose={() => { if (!busy) onClose() }} title="Create business profile" subtitle="Start with a separate catalog, settings, and connected accounts." size="md" footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Creating…' : 'Create profile'}</Button></>}>
-    <form id={formId} className="business-profile-form" onSubmit={submit} aria-busy={busy}>
-      {error && <Banner tone="danger">{error}</Banner>}
-      <Field label="Business profile name" required hint="Use the business or brand name, such as Xavia Racing."><Input data-autofocus value={name} onChange={event => setName(event.target.value)} required minLength={2} maxLength={80} disabled={busy} autoComplete="organization" /></Field>
-      <Field label="Business country" required><Select value={country} onChange={event => setCountry(event.target.value)} required disabled={busy}><option value="">Choose a country</option>{options.countries.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}</Select></Field>
-      <Field label="Reporting currency" required hint="Channel accounts keep their own marketplace currencies."><Select value={currency} onChange={event => setCurrency(event.target.value)} required disabled={busy}><option value="">Choose a currency</option>{options.currencies.map(code => <option key={code} value={code}>{code}</option>)}</Select></Field>
-      <Field label="Business timezone" required><Select value={timezone} onChange={event => setTimezone(event.target.value)} required disabled={busy}>{options.timezones.map(zone => <option key={zone} value={zone}>{zone}</option>)}</Select></Field>
-      <p>You’ll be the owner of this profile. Next, connect its marketplace accounts.</p>
-    </form>
-  </Modal>
-}
-
-function RenameProfile({ profile, onClose, onSaved }: { profile: BusinessProfile; onClose: () => void; onSaved: () => Promise<void> }) {
-  const formId = useId()
-  const [name, setName] = useState(profile.name)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const inFlight = useRef(false)
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (inFlight.current) return
-    inFlight.current = true; setBusy(true); setError(null)
-    try {
-      const response = await fetch(`${getBackendUrl()}/api/workspaces/${profile.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, version: profile.version }) })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error ?? 'The profile could not be renamed.')
-      await onSaved(); onClose()
-    } catch (err) { setError(err instanceof Error ? err.message : 'The profile could not be renamed.'); setBusy(false); inFlight.current = false }
-  }
-  return <Modal open onClose={() => { if (!busy) onClose() }} title={`Rename ${profile.name}`} footer={<><Button disabled={busy} onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" form={formId} disabled={busy}>{busy ? 'Saving…' : 'Save name'}</Button></>}>
-    <form id={formId} className="business-profile-form" onSubmit={submit}>{error && <Banner tone="danger">{error}</Banner>}<Field label="Business profile name" required><Input data-autofocus required minLength={2} maxLength={80} value={name} onChange={event => setName(event.target.value)} disabled={busy} /></Field></form>
-  </Modal>
 }

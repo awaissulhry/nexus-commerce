@@ -12,9 +12,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ExternalLink, Lock } from 'lucide-react'
 import type { ProductRow } from '../_types'
 import { poolSourceSentence } from '@/app/_shared/stock-pool/PoolSourceTag'
-import { DetailPopover, Listbox } from '@/design-system/components'
+import { DetailPopover, Listbox, useNarrow } from '@/design-system/components'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
-import { DEFAULT_REASON, REASON_OPTIONS, stockLevelOf, type MatrixModel } from './inventoryEditor.logic'
+import { countProblem } from '@/lib/typed-count'
+import { DEFAULT_REASON, REASON_OPTIONS, farFrom, stockLevelOf, type MatrixModel } from './inventoryEditor.logic'
 import { useInventoryEditor } from './useInventoryEditor'
 import { useProductCellActions } from './cells/cellActions'
 import { SoftValue } from './cells/SoftValue'
@@ -67,6 +68,7 @@ export function InventoryCell({ row }: { row: ProductRow }) {
 
 function StockPanel({ row, close }: { row: ProductRow; close: (options?: { returnFocus?: boolean }) => void }) {
   const { openStock, stockSaved } = useProductCellActions()
+  const phone = useNarrow()
   const { loading, error, model, reload, applyBatch } = useInventoryEditor(row)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [reason, setReason] = useState<string>(DEFAULT_REASON)
@@ -74,11 +76,19 @@ function StockPanel({ row, close }: { row: ProductRow; close: (options?: { retur
   const [refused, setRefused] = useState<string | null>(null)
   const first = useRef<HTMLInputElement>(null)
   const ready = !!model && !loading
-  useEffect(() => { if (ready) { first.current?.focus(); first.current?.select() } }, [ready])
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!ready) return
+    // The panel grew with its warehouses: the DS popover finds its place again on a scroll, else it hung out of a phone's screen.
+    panel.current?.dispatchEvent(new Event('scroll'))
+    first.current?.focus()
+    first.current?.select()
+  }, [ready])
 
   const cells = model?.rows[0]?.cells ?? {}
   const changes = plan(model, draft)
-  const bad = Object.values(draft).some((text) => text.trim() !== '' && !/^\d+$/.test(text.trim()))
+  // An emptied field changes nothing; a text that is no count holds Save and says what to type.
+  const bad = Object.values(draft).flatMap((text) => (text.trim() === '' ? [] : countProblem(text) ?? []))[0] ?? null
   const save = async () => {
     if (saving || bad || changes.length === 0) { if (!saving && !bad) close({ returnFocus: true }); return }
     setSaving(true)
@@ -94,7 +104,7 @@ function StockPanel({ row, close }: { row: ProductRow; close: (options?: { retur
   const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); void save() } }
 
   return (
-    <div className={styles.stockPanel}>
+    <div ref={panel} className={styles.stockPanel}>
       <div className="nds-detailpop-h">Stock of {row.sku}</div>
       {!model && loading && <div role="status" aria-label="Reading the stock" className={styles.stockRows}><Skeleton height={28} /><Skeleton height={28} /></div>}
       {error && <p className={styles.placeFail} role="alert">{error} <Button size="xs" onClick={() => void reload()}>Try again</Button></p>}
@@ -103,10 +113,12 @@ function StockPanel({ row, close }: { row: ProductRow; close: (options?: { retur
           {model.columns.filter((c) => c.editable).map((c, i) => {
             const cell = cells[c.locationId]
             const onHand = cell?.quantity ?? 0
+            const next = changes.find((change) => change.locationId === c.locationId)
+            const far = next ? farFrom(next.before, next.after) : null
             return (
               <label key={c.locationId} className={styles.stockRow}>
-                <span className={styles.placeWhat}><b>{c.locationCode}</b><span>{cell?.reserved ? `${n(cell.reserved)} reserved, ${n(cell.available)} free` : 'nothing reserved'}</span></span>
-                <Input ref={i === 0 ? first : undefined} size="sm" inputMode="numeric" fieldClassName={styles.stockInput} aria-label={`On hand at ${c.locationCode}, was ${onHand}`}
+                <span className={styles.placeWhat}><b>{c.locationCode}</b><span className={far ? styles.stockFar : undefined}>{far ?? (cell?.reserved ? `${n(cell.reserved)} reserved, ${n(cell.available)} free` : 'nothing reserved')}</span></span>
+                <Input ref={i === 0 ? first : undefined} size="sm" touch={phone} inputMode="numeric" fieldClassName={styles.stockInput} aria-label={`On hand at ${c.locationCode}, was ${onHand}`}
                   value={draft[c.locationId] ?? String(onHand)} onFocus={(e) => e.currentTarget.select()} onChange={(e) => { const text = e.target.value; setDraft((d) => ({ ...d, [c.locationId]: text })) }} />
               </label>
             )
@@ -119,12 +131,12 @@ function StockPanel({ row, close }: { row: ProductRow; close: (options?: { retur
           ))}
         </div>
       )}
-      {bad && <p className={styles.placeFail} role="alert">A whole number of 0 or more.</p>}
+      {bad && <p className={styles.placeFail} role="alert">{bad}</p>}
       {refused && <p className={styles.placeFail} role="alert">{refused}</p>}
       {model && (
         <div className={styles.stockFoot}>
           <Listbox size="sm" width={156} ariaLabel="Reason" options={[...REASON_OPTIONS]} value={reason} onChange={setReason} />
-          <Button size="sm" variant="primary" heldReason={saving ? 'Saving…' : bad ? 'Type a whole number first' : changes.length === 0 ? 'Type a new count first' : null} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
+          <Button size="sm" touch={phone} variant="primary" heldReason={saving ? 'Saving…' : bad ? 'Type a whole number first' : changes.length === 0 ? 'Type a new count first' : null} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</Button>
         </div>
       )}
       <p className={styles.stockNote}>A saved count goes to the channels.

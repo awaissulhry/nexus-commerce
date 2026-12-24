@@ -17,7 +17,7 @@ vi.mock('../db.js', async () => {
   const shipment = (trackingNumber: string) => ({ id: 's', status: 'IN_TRANSIT', carrierCode: 'BRT', trackingNumber, trackingUrl: null, shippedAt: null, deliveredAt: null, order: null, trackingEvents: [] })
   const sent = async () => (h.market === null ? null : { order: { marketplace: h.market } })
   return { default: {
-    shipment: { findFirst: vi.fn(async ({ where }: any) => (where.trackingNumber === (business() === 'second_business_test' ? 'SECOND-123' : 'FIRST-1234') ? shipment(where.trackingNumber) : null)) },
+    shipment: { findFirst: vi.fn(async ({ where }: any) => (where.trackingNumber.in.includes(business() === 'second_business_test' ? 'SECOND-123' : 'FIRST-1234') ? shipment(where.trackingNumber.in[0]) : null)) },
     brandSettings: { findFirst: vi.fn(async () => h.brand[business()] ?? null) },
     order: { findMany: vi.fn(async () => [{ customerEmail: 'buyer@example.com' }]) },
     reviewRequest: { findFirst: vi.fn(sent) }, reviewSentimentCheck: { findFirst: vi.fn(sent) },

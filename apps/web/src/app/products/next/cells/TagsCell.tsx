@@ -12,21 +12,18 @@ import { Button, TagGlyph } from '@/design-system/primitives'
 import { useProductCellActions } from './cellActions'
 import styles from './cells.module.css'
 
-const GLYPHS = 5
-
 export function TagsCell({ row }: { row: ProductRow }) {
   const { tags: all, editHeld, setTag, openTags } = useProductCellActions()
   const own = row.tags ?? []
-  const solo = own.length === 1 ? own[0] : null
+  const names = own.map((t) => t.name).join(', ')
   const shown = (
-    <span className={styles.tags}>
-      {solo ? <span className={styles.tagSolo}><TagGlyph icon={solo.icon} color={solo.color} size={12} /><span>{solo.name}</span></span>
-        : own.slice(0, GLYPHS).map((t) => <span key={t.id} className={styles.tagGlyph}><TagGlyph icon={t.icon} color={t.color} size={12} /></span>)}
-      {own.length > GLYPHS && <span className={styles.muted}>+{own.length - GLYPHS}</span>}
+    <span className={styles.tags} title={own.length > 1 ? names : undefined}>
+      {/* The first by its name, the others counted: a row of coloured dots said nothing without a legend. */}
+      {own[0] && <span className={styles.tagSolo}><TagGlyph icon={own[0].icon} color={own[0].color} size={12} /><span>{own[0].name}</span></span>}
+      {own.length > 1 && <span className={styles.tagMore}>+{own.length - 1}</span>}
       {own.length === 0 && !editHeld && <span className={styles.hint}><Plus size={12} aria-hidden /> Add</span>}
     </span>
   )
-  const names = own.map((t) => t.name).join(', ')
   if (editHeld) return <span title={names || editHeld}>{shown}</span>
   const under = row.parentId === null ? row.childCount ?? 0 : 0
   return (

@@ -10,6 +10,7 @@
  */
 import prisma from '../../db.js'
 import { resolveAtp, type ProductAtp } from '../atp.service.js'
+import { reasonOf } from '../returns/desk/reasons.js'
 import { compareSizes, returnFitDirection, sizeKey } from '../reviews/review-fit.js'
 import type { SaleLine } from './definition.js'
 import { addDays, dayOf, daysBetween, rangeOfDays } from './period.js'
@@ -129,18 +130,19 @@ export function scalesOf(rows: readonly SizeRow[]): SizeMap['scales'] {
 }
 
 /** Every product that can be sold (a size, or a product without sizes), with its last 90 days. */
-export async function readSizeMap(opts: { ctx?: Reading; filter?: { channels: readonly string[]; markets: readonly string[] }; now?: Date } = {}): Promise<SizeMap & { today: string; lines: SaleLine[]; products: Map<string, ProductInfo> }> {
+export async function readSizeMap(opts: { ctx?: Reading; filter?: { channels: readonly string[]; markets: readonly string[] }; now?: Date; /** Returns › Why they come back looks at 30 days or a year too. */ backDays?: number } = {}): Promise<SizeMap & { today: string; lines: SaleLine[]; products: Map<string, ProductInfo> }> {
   const ctx = opts.ctx ?? (await readingContext())
   const filter = opts.filter ?? { channels: [], markets: [] }
   const today = dayOf(opts.now ?? new Date(), ctx.place.timeZone)
-  const range = rangeOfDays(addDays(today, 1 - BACK_DAYS), today, ctx.place.timeZone)
-  const [sellable, all, items] = await Promise.all([
+  const range = rangeOfDays(addDays(today, 1 - (opts.backDays ?? BACK_DAYS)), today, ctx.place.timeZone)
+  const [sellable, all, items, settings] = await Promise.all([
     prisma.product.findMany({ where: { deletedAt: null, status: 'ACTIVE', isParent: false, children: { none: {} } }, select: { id: true, sku: true } }),
     readSales(range, ctx, filter.channels),
     prisma.returnItem.findMany({
       where: { productId: { not: null }, return: { status: { not: 'REJECTED' }, OR: [{ requestedAt: { gte: range.from } }, { requestedAt: null, createdAt: { gte: range.from } }], ...(filter.channels.length ? { channel: { in: [...filter.channels] } } : {}) } },
-      select: { productId: true, quantity: true, return: { select: { reason: true, buyerComment: true } } },
+      select: { productId: true, quantity: true, return: { select: { channel: true, reason: true, reasonId: true, buyerComment: true } } },
     }),
+    prisma.returnSettings.findFirst({ select: { reasonWords: true } }),
   ])
   const lines = filter.markets.length ? all.filter((l) => filter.markets.includes(l.market)) : all
   const ids = [...new Set([...sellable.map((p) => p.id), ...lines.map((l) => l.productId).filter((id): id is string => !!id)])]
@@ -148,7 +150,8 @@ export async function readSizeMap(opts: { ctx?: Reading; filter?: { channels: re
   const wanted = new Set(ids)
   const map = buildSizeMap({
     products: [...products.values()].filter((p) => wanted.has(p.id)), lines, atp, today,
-    backs: items.map((i) => ({ productId: i.productId!, pieces: i.quantity, why: [i.return.reason, i.return.buyerComment].filter(Boolean).join(' ') || null })),
+    // One reading of the reasons for Insights, Reviews and Returns: what a person corrected counts here too.
+    backs: items.map((i) => { const why = reasonOf(i.return, (settings?.reasonWords ?? {}) as Record<string, string>); return { productId: i.productId!, pieces: i.quantity, why: why === 'small' ? 'too small' : why === 'large' ? 'too large' : null } }),
   })
   return { ...map, today, lines, products }
 }

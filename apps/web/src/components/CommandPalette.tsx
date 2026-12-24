@@ -170,8 +170,10 @@ export const COMMANDS: Command[] = [
   // their meaning: g i the problems, g a who changed what, g h the jobs.
   ...channelsCommands().map((c): Command => ({ ...c, group: 'Navigation', ...(c.href === '/channels' ? { chord: 'g i' } : c.id.endsWith('jobs') ? { chord: 'g h' } : {}) })),
   // Catalog actions
-  { id: 'catalog-organize', label: 'Organize catalog (group orphans, promote standalones)', icon: Layers, href: '/catalog/organize', group: 'Catalog', chord: 'g c' },
-  { id: 'wizard-drafts', label: 'Resume a listing wizard draft', icon: FileEdit, href: '/products/drafts', group: 'Catalog', chord: 'g d' },
+  { id: 'catalog-organize', label: 'Families: put sizes under a parent', icon: Layers, href: '/catalog/organize', group: 'Catalog', chord: 'g c' },
+  { id: 'wizard-drafts', label: 'Products that are not finished', icon: FileEdit, href: '/products?view=unfinished', group: 'Catalog', chord: 'g d' },
+  { id: 'ai-texts', label: 'AI texts: write what is empty', icon: FileEdit, href: '/products/texts', group: 'Catalog' },
+  { id: 'not-listed-yet', label: 'Not listed yet: products that are missing on a place', icon: Layers, href: '/listings?view=missing', group: 'Catalog' },
   { id: 'bulk-upload', label: 'Edit products in bulk', icon: Upload, href: '/bulk-operations', group: 'Catalog', chord: 'g b' },
   { id: 'bulk-history', label: 'View bulk operations history', icon: History, href: '/bulk-operations/history', group: 'Catalog', chord: 'g j' },
   // W14.4 — palette entries for the W9-W13 bulk surfaces.

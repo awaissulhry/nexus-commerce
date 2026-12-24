@@ -11,6 +11,7 @@ import { changeUserPassword } from '../services/change-password.service.js'
  *     POST /api/auth/invitations/accept       set password, activate
  *     POST /api/auth/password/reset-request   email a reset link
  *     POST /api/auth/password/reset           consume token, set password
+ *     POST /api/auth/password/reset/preview   whose link it is (the holder of a live token)
  *   Owner-gated (S1's coarse guard; S2 → requirePermission):
  *     POST /api/auth/logout-all               revoke all my sessions
  *     POST /api/auth/invitations              create an invite
@@ -76,6 +77,11 @@ const MAX_PASSWORD_INPUT = 512
 // exists for the account (limits reset-email bombing + token-row flooding).
 const RESET_COALESCE_MS = 5 * 60 * 1000
 
+/** Tries of a reset link from one network address: reading whose link it is and setting the password count together. */
+const RESET_TRIES = { max: 20, timeWindow: '15 minutes' }
+/** "m•••@shop.example": the person knows it again, somebody else learns no address. */
+export const firstLetterOnly = (email: string): string => { const at = email.lastIndexOf('@'); return at < 1 ? '•••' : `${email[0]}•••${email.slice(at)}` }
+
 // Constant dummy hash so an unknown-email login does the same argon2
 // work as a known one — closes the timing side-channel for enumeration.
 let DUMMY_HASH: string | null = null
@@ -111,6 +117,9 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.addHook('preHandler', async (request, reply) => {
     if (process.env.NEXUS_WORKSPACES_ENABLED === '1' && request.routeOptions.url?.startsWith('/api/auth/invitations')) return reply.code(410).send({ code: 'workspace_invitation_required', error: 'Use an invitation from the business profile’s team settings.' })
   })
+  // ONE counter for both routes: a limit in each route's own config would count each route apart. The general limit is off there,
+  // because the limiter runs once for a request. (No limiter at all: a server started with NEXUS_DISABLE_RATE_LIMIT=1.)
+  const resetTries = { config: { rateLimit: false as const }, preHandler: fastify.hasDecorator('rateLimit') ? [(fastify as any).rateLimit(RESET_TRIES)] : [] }
   const ua = (req: any): string | null =>
     (req.headers['user-agent'] as string | undefined)?.slice(0, 256) ?? null
 
@@ -125,7 +134,7 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── Login ──────────────────────────────────────────────────────
-  fastify.post<{ Body: { email?: string; password?: string; code?: string } }>(
+  fastify.post<{ Body: { email?: string; password?: string; code?: string; remember?: boolean } }>(
     '/api/auth/login',
     { preHandler: requireCsrf },
     async (req, reply) => {
@@ -244,7 +253,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
       // web origin can't read the API-origin cookie, so the client
       // keeps this value in memory and echoes it in x-nexus-csrf.
       const csrfToken = issueCsrfToken()
-      reply.setCookie(sessionCookieName(), rawToken, sessionCookieOptions())
+      // Only a plain `false` shortens the cookie; a page that says nothing gets what it always got.
+      reply.setCookie(sessionCookieName(), rawToken, sessionCookieOptions(req.body?.remember !== false))
       reply.setCookie(csrfCookieName(), csrfToken, csrfCookieOptions())
 
       await logEvent('success', user.id)
@@ -551,9 +561,24 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
+  // ── Password reset — whose link is it (public, token-bearing) ───
+  // So the page can say at once that a link has ended, and for whom a good one is: the first letter and the domain, never the
+  // address or a name. Every other link (unknown, used, ended, empty) takes the same one read and gets the same answer. The
+  // token is in the body, never in a logged address; reading does not use it up; both routes share one limit of tries.
+  fastify.post<{ Body: { token?: string } }>('/api/auth/password/reset/preview', resetTries, async (req, reply) => {
+    const token = typeof req.body?.token === 'string' ? req.body.token : ''
+    const row = await (prisma as any).passwordResetToken.findUnique({ where: { tokenHash: hashToken(token) }, select: { usedAt: true, expiresAt: true, user: { select: { email: true } } } })
+    reply.header('Cache-Control', 'private, no-store')
+    if (!row?.user || row.usedAt || row.expiresAt.getTime() <= Date.now()) {
+      return reply.code(404).send({ error: 'This reset link is invalid or has expired.', code: 'invalid_token' })
+    }
+    return { mail: firstLetterOnly(row.user.email) }
+  })
+
   // ── Password reset — confirm (public, token-bearing) ───────────
   fastify.post<{ Body: { token?: string; password?: string } }>(
     '/api/auth/password/reset',
+    resetTries,
     async (req, reply) => {
       const token = req.body?.token ?? ''
       const password = req.body?.password ?? ''

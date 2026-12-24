@@ -32,7 +32,7 @@ import { TRACKING_UPLOAD_CHANNELS } from './tracking-upload.service.js'
 
 const LEFT = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED']
 /** Order statuses the Ship queue holds (pendingOrdersWhere: open; PARTIALLY_SHIPPED only with a parcel on hold). */
-const QUEUE_STATUSES = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED']
+const QUEUE_STATUSES = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED', 'ON_HOLD']
 
 export interface OrderWindowSource {
   id: string

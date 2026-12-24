@@ -24,7 +24,7 @@ import { ConflictBanner } from '../../_ui/AreaStates'
 import { Tip, TipText } from '../sync-control/SyncTip'
 import { END_TIME_ACTIONS, useSyncActionDialog, type SyncActionAnswer } from '../sync-control/SyncActionDialog'
 import { ACTION_HELP, BULK_ACTIONS, CONTROL_HELP, actionLabel } from '../sync-control/sync-control-shared'
-import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
+import { countProblem, typedCount } from '@/lib/typed-count'
 import { useEuConfirm } from './SyncDialogs'
 import { OLD_PAGES, postSyncAction } from './syncApi'
 import { readAnswer, type ActionAnswer, type Row } from './syncModel'
@@ -167,7 +167,7 @@ export function BufferField({ run, actionHeld, phone }: { run: (action: string, 
           onChange={(e) => setValue(e.target.value)} />
       </Tip>
       <Tip help={CONTROL_HELP.bufferApply}>
-        <Button size="sm" touch={phone} heldReason={actionHeld ?? (buffer === undefined ? NOT_A_COUNT : buffer === null ? 'Type a number first' : null)} onClick={() => { if (typeof buffer === 'number') void run('BUFFER', { buffer }) }}>Apply</Button>
+        <Button size="sm" touch={phone} heldReason={actionHeld ?? (buffer === undefined ? countProblem(value)! : buffer === null ? 'Type a number first' : null)} onClick={() => { if (typeof buffer === 'number') void run('BUFFER', { buffer }) }}>Apply</Button>
       </Tip>
     </span>
   )

@@ -8,7 +8,7 @@ export type CatalogStatus = 'ACTIVE' | 'DRAFT' | 'INACTIVE'
 export const STATUS_WORD: Record<CatalogStatus, string> = { ACTIVE: 'Active', DRAFT: 'Draft', INACTIVE: 'Inactive' }
 const isStatus = (value: unknown): value is CatalogStatus => typeof value === 'string' && value in STATUS_WORD
 
-/** Every bulk endpoint refuses more ids than this with a 400. */
+/** Every bulk endpoint refuses more ids than this with a 400; `inParts` sends more of them in several requests. */
 export const BULK_MAX = 200
 /** How long an Undo stays on screen (Owner rule for a delete; the quick changes keep the same time). */
 export const UNDO_MS = 10_000
@@ -19,8 +19,37 @@ const chunks = <T,>(list: readonly T[], size = BULK_MAX): T[][] => {
   return out
 }
 
+/** Several answers of one bulk endpoint as one: numbers are added up, lists put behind each other. */
+function together<A extends object>(answers: readonly A[]): A {
+  const out: Record<string, unknown> = {}
+  for (const answer of answers) for (const [key, value] of Object.entries(answer)) {
+    const had = out[key]
+    out[key] = typeof had === 'number' && typeof value === 'number' ? had + value : Array.isArray(had) && Array.isArray(value) ? [...had, ...value] : had ?? value
+  }
+  return out as A
+}
+
+/**
+ * More products than one request takes go in parts, one after the other, and count as one change. A part that fails stops there:
+ * what was done stands (and has its Undo), and its products and the ones after it are reported as not done.
+ */
+export async function inParts<A extends { errors?: Array<{ id: string; error: string }> }>(ids: readonly string[], send: (ids: string[]) => Promise<A>): Promise<A> {
+  const parts = chunks(ids)
+  const answers: A[] = []
+  for (const [at, part] of parts.entries()) {
+    try { answers.push(await send(part)) } catch (error) {
+      if (at === 0) throw error
+      const why = error instanceof Error ? error.message : String(error)
+      return together([...answers, { errors: parts.slice(at).flat().map((id) => ({ id, error: why })) } as A])
+    }
+  }
+  return together(answers)
+}
+
 export interface StatusChange { id: string; from: string | null }
 export interface TagChange { productId: string; tagId: string }
+/** What the tag window changed, as the server counted it: that is what Undo puts back. */
+export interface TagsSaved { add: TagChange[]; remove: TagChange[]; failed: string | null }
 
 /** `bulk-status` requests that give each product the status it had. A product whose old status is unknown is left out. */
 export function statusUndo(changes: readonly StatusChange[]): Array<{ productIds: string[]; status: CatalogStatus; includeChildren: false }> {
@@ -46,6 +75,15 @@ export function selectionWords(rows: ReadonlyArray<Pick<ProductRow, 'id' | 'sku'
   const under = rows.filter((r) => r.parentId === null).reduce((n, r) => n + (r.childCount ?? 0), 0)
   const head = alone.length === 1 ? alone[0].sku : products(alone.length)
   return under > 0 ? `${head} with ${variations(under)}` : head
+}
+
+/** "2 tags on, 1 off on 12 products." — products and variations that really changed. */
+export function tagsSentence({ add, remove }: Pick<TagsSaved, 'add' | 'remove'>): string {
+  const touched = new Set([...add, ...remove].map((c) => c.productId)).size
+  if (touched === 0) return 'Nothing changed: the tags are there already'
+  const tags = (list: readonly TagChange[]) => new Set(list.map((c) => c.tagId)).size
+  const on = tags(add), off = tags(remove)
+  return `${[on && `${on} ${on === 1 ? 'tag' : 'tags'} on`, off && `${off} ${off === 1 ? 'tag' : 'tags'} off`].filter(Boolean).join(', ')} · ${touched.toLocaleString('en-GB')} ${touched === 1 ? 'product' : 'products and variations'}`
 }
 
 /** "RV-1 with 12 variations is Draft now" / "Nothing changed: RV-1 is Draft already". */

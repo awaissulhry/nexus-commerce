@@ -84,6 +84,8 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<ProductChoice[]>([])
   const [searching, setSearching] = useState(false)
+  /** Enter was pressed in the search; the product goes on the list as soon as the answer is there. */
+  const [entered, setEntered] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [paste, setPaste] = useState('')
@@ -125,6 +127,13 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
   const set = <K extends keyof CreateDraft>(k: K, v: CreateDraft[K]) => { setD((x) => ({ ...x, [k]: v })); setError(null); setLeaving(false) }
 
   const add = (p: ProductChoice) => { setD((x) => ({ ...x, lines: withLine(x.lines, p) })); setQuery(''); setError(null) }
+  // Enter takes the product whose SKU was typed, else the first one found. A scanner's Enter comes before the answer: it waits.
+  useEffect(() => {
+    if (!entered || searching) return
+    setEntered(false)
+    const hit = exactSku(found, query.trim()) ?? found[0]
+    if (hit) add(hit)
+  }, [entered, searching, found, query])
   const setLine = (key: string, patch: Partial<{ qty: string; cost: string }>) => setD((x) => ({ ...x, lines: x.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }))
   const dropLine = (key: string) => setD((x) => ({ ...x, lines: x.lines.filter((l) => l.key !== key) }))
 
@@ -289,7 +298,8 @@ export function NewInboundDialog({ open, onClose, onCreated, warehouses, held }:
         <div role="row" className={s.tr}>
           <span role="cell" className={s.searchCell}>
             <Input size="sm" type="search" fieldClassName={s.cellInput} aria-label={CREATE_WORDS.find} placeholder={CREATE_WORDS.find} leadingIcon={<Search size={13} aria-hidden />}
-              value={query} onChange={(e) => setQuery(e.target.value)} />
+              value={query} onChange={(e) => { setEntered(false); setQuery(e.target.value) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); setEntered(true) } }} />
           </span>
         </div>
       </div>

@@ -519,7 +519,7 @@ function Qc() {
     />
   )
   const noAccess = authStatus === 'authed' && !has('inbound.manage')
-  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right (inbound.manage) to see Quality check.' />
+  const noAccessState = <EmptyState icon={<Lock size={20} aria-hidden />} title="No access to Inbound" description='You need the "Manage inbound" right to see Quality check.' />
 
   const decideRows = decide ? allRows.filter((r) => decide.ids.includes(r.id)) : []
   // IN-12 the row window's verbs: this page's own (the row's Pass, THE dialog), never a second path.

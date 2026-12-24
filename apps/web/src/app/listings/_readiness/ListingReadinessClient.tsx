@@ -179,7 +179,8 @@ import {
 import { lockedKeys, marketCount, readinessPath, scopeWords, type ReadinessLock } from './readinessScope'
 // Live layer step 7: the Problems view.
 import type { ReadinessProblemRow, ReadinessProblemsPage } from '@nexus/shared/listing-readiness'
-import { SegmentedControl } from '@/design-system/primitives'
+import { ListingsTabs } from '@/app/products/_tabs/TabsBand'
+import tabsBand from '@/app/products/_tabs/band.module.css'
 import { ProblemsView, useProblemWords } from './ProblemsView'
 import problemsStyles from './ProblemsView.module.css'
 import { problemsCountWords } from './problemsModel'
@@ -330,8 +331,8 @@ function ebayTools(lock: ReadinessLock): Array<{ id: string; label: string; href
   const inBusiness = (href: string) => workspaceHref(browserWorkspaceId(), href)
   return [
     { id: 'markdowns', label: 'Sales and offers', href: inBusiness('/pricing/sales') },
-    { id: 'campaigns', label: 'Promoted campaigns', href: inBusiness('/listings/ebay/campaigns') },
-    { id: 'gaps', label: 'Gap analysis', href: inBusiness(`/listings/ebay/gaps${lock.marketplace ? `?marketplace=${lock.marketplace}` : ''}`) },
+    { id: 'campaigns', label: 'Promoted campaigns', href: inBusiness('/marketing/ads/ebay/campaigns') },
+    { id: 'gaps', label: 'Not listed yet', href: inBusiness(`${readinessPath(lock)}?view=missing`) },
   ]
 }
 
@@ -1100,11 +1101,11 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   const total = query.parent ? members?.total : families?.total
   const showAll = () => { searchDirty.current = false; setSearchDraft(''); setQuery((q) => ({ ...withoutFilters(q), q: '', state: '', live: [], flags: [], selector: null, problem: '', page: 1 })) }
 
-  // Products | Problems (live layer step 7; one family's own page has no Problems view): what the whole sheet shows, so it
-  // stands beside the title.
-  const viewSwitch = !query.parent && (
-    <SegmentedControl size="sm" ariaLabel="Show products or problems" value={query.view} onChange={switchView}
-      options={[{ value: 'products', label: 'Products' }, { value: 'problems', label: 'Problems' }]} />
+  // Products | Problems | Not listed yet (2026-12-24): the pages of Listings as tabs in the band; one family's own page has none.
+  // The first two are two views of this page, so their query stays; the third is `../_missing/MissingClient.tsx`.
+  const pageTabs = !query.parent && (
+    <ListingsTabs active={query.view === 'problems' ? 'problems' : 'products'} base={lock ? readinessPath(lock) : '/listings'}
+      onStay={(id) => { if (id !== 'products' && id !== 'problems') return false; switchView(id); return true }} />
   )
   const viewsMenu = <GridViewsMenu views={gridViews} />
   // A phone: the title and the view switch fill the band, so the other pages and files stand beside Views.
@@ -1123,8 +1124,8 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
       backAsChild={crumbs.length > 0}
       backLabel={crumbs.length ? <ScopeCrumbs crumbs={crumbs} /> : undefined}
       title={query.parent ? familyName : words.title}
-      titleMenu={viewSwitch || undefined}
-      meta={phone ? undefined : <span className={styles.bandMeta} title={subtitle}>{subtitle}</span>}
+      tabs={pageTabs || undefined}
+      meta={phone || pageTabs ? undefined : <span className={styles.bandMeta} title={subtitle}>{subtitle}</span>}
       status={!phone && <LiveNote updatedAt={readAt} live={streamsEnabled()} failed={!!listError} reading={updating} onRefresh={refetch} />}
       actions={phone ? undefined : (
         <>
@@ -1226,7 +1227,7 @@ function ListingReadinessInner({ lock }: { lock: ReadinessLock | null }) {
   )
 
   return (
-    <SheetPage band={band} notices={notices}>
+    <SheetPage band={<div className={tabsBand.band}>{band}</div>} notices={notices}>
       <div ref={hostRef} className={styles.host}>
         <GridSheet
           className={sheetStyles.sheet}

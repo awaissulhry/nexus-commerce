@@ -1,0 +1,13 @@
+.mark {
+  display: inline-flex; align-items: center; gap: var(--nds-space-4); flex: none;
+  padding: 1px var(--nds-space-6); border-radius: var(--nds-radius-sm);
+  font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-bold); line-height: 16px; white-space: nowrap;
+  background: var(--nds-grid-tone-slate-bg); color: var(--nds-grid-tone-slate-fg);
+}
+.market { font-weight: var(--nds-font-weight-semibold); }
+.mark[data-channel='AMAZON'] { background: var(--nds-grid-tone-orange-bg); color: var(--nds-grid-tone-orange-fg); }
+.mark[data-channel='EBAY'] { background: var(--nds-grid-tone-blue-bg); color: var(--nds-grid-tone-blue-fg); }
+.mark[data-channel='SHOPIFY'] { background: var(--nds-grid-tone-emerald-bg); color: var(--nds-grid-tone-emerald-fg); }
+.mark[data-channel='ETSY'] { background: var(--nds-grid-tone-brown-bg); color: var(--nds-grid-tone-brown-fg); }
+.mark[data-channel='INSTAGRAM'] { background: var(--nds-grid-tone-pink-bg); color: var(--nds-grid-tone-pink-fg); }
+.quiet { background: transparent !important; padding-inline: 0; }

@@ -46,6 +46,7 @@ import { publicationEventOf } from './outcome'
 import { batchCancellable, batchChildMeta, batchProgress, batchSentence, batchTone, euRefusal, MAX_BATCH_DESTINATIONS } from './destinations'
 import { planBatchSentence, planChildMeta } from './actionPlan'
 import type { PublicationDestinationOption } from './model'
+import { exactChoice } from './exactChoice'
 import { activeTab, childMarketKey, initialChoice, marketShortLabel, refillChoice, type PickerChoice } from './pickers'
 import { DestinationPicker } from './DestinationPicker'
 import {
@@ -80,6 +81,8 @@ export interface ManyPublishDialogProps {
   /** "End the listings…": starts on the Status that takes a listing off sale on the chosen channel (`stopSellingAction`),
    *  until the person picks an action. Default: Send changes. */
   stopSelling?: boolean
+  /** Start on `initialKeys` and on nothing else (`exactChoice`): the person pressed one place, not "where it is listed". */
+  exact?: boolean
   onClose(): void
 }
 
@@ -96,7 +99,7 @@ function statusGroupMeta(children: readonly PublishPlanBatchChild[]) {
   return planChildMeta(open ?? children.find(child => !SUCCEEDED.has(child.status.toUpperCase())) ?? children[0])
 }
 
-export function ManyPublishDialog({ productIds, familyCount, destinations, loadingDestinations = false, discoveryFailed = null, onRetryDestinations, initialKeys = NO_KEYS, stopSelling = false, onClose }: ManyPublishDialogProps) {
+export function ManyPublishDialog({ productIds, familyCount, destinations, loadingDestinations = false, discoveryFailed = null, onRetryDestinations, initialKeys = NO_KEYS, stopSelling = false, exact = false, onClose }: ManyPublishDialogProps) {
   const canPublish = usePermission('products.publish')
   // P11 — what the window does: Send changes, or one Status for every listing there.
   const [action, setAction] = useState<ManyPublishAction>(stopSelling ? 'ended' : 'content')
@@ -122,14 +125,16 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   // are listed) arrive after the window opens, so until the person picks, the choice follows them: the first channel and
   // account where a product is listed, with every such market (`initialChoice`); otherwise nothing is pre-chosen unless
   // the business has exactly one destination. A channel the chosen action does not reach starts the choice again.
-  const [choice, setChoice] = useState<PickerChoice>(() => initialChoice(options, initialKeys))
+  const [choice, setChoice] = useState<PickerChoice>(() => (exact ? exactChoice(options, initialKeys) : null) ?? initialChoice(options, initialKeys))
   const [touched, setTouched] = useState(false)
   const [batch, setBatch] = useState<PublishPlanBatchView | null>(null)
   useEffect(() => {
     if (batch) return
     const lost = options.length > 0 && !options.some(o => o.scope.channel === choice.channel && o.scope.accountId === choice.accountId)
-    if ((!touched && listedSet) || lost) setChoice(initialChoice(options, initialKeys, listedSet))
-  }, [choice.channel, choice.accountId, options, listedSet, touched, batch, initialKeys])
+    const pressed = exact && !touched ? exactChoice(options, initialKeys) : null
+    if (pressed) { if (choice.channel !== pressed.channel || choice.accountId !== pressed.accountId || choice.keys.join() !== pressed.keys.join()) setChoice(pressed) }
+    else if ((!touched && listedSet) || lost) setChoice(initialChoice(options, initialKeys, listedSet))
+  }, [choice, options, listedSet, touched, batch, initialKeys, exact])
   useEffect(() => { if (stopSelling && !actionPicked && !batch) setAction(stopSellingAction(choice.channel)) }, [stopSelling, actionPicked, batch, choice.channel])
   const ticked = useMemo(() => new Set(choice.keys), [choice.keys])
   const [active, setActive] = useState<string | null>(null)
@@ -276,7 +281,7 @@ export function ManyPublishDialog({ productIds, familyCount, destinations, loadi
   const families = batch?.request?.families ?? familyCount
   // The options the batch was made with (the server's echo, so they read the same after a reload), else this window's.
   const chosenOptions = manyBatchOptions(batch, { keepChannelValues, startAs })
-  const listedNote = manyListedNote(choice.keys.filter(key => listedSet?.has(key)).length, listed)
+  const listedNote = exact && !touched ? null : manyListedNote(choice.keys.filter(key => listedSet?.has(key)).length, listed)
   const marketKeys = useMemo(() => {
     const fromChildren = (batch?.children ?? []).map(childMarketKey)
     const chosen = choice.keys.filter(key => !batch || !fromChildren.length || fromChildren.includes(key))

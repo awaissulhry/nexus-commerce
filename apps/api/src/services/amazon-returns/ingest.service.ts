@@ -124,6 +124,8 @@ export async function ingestAmazonReturnRow(
       requestedAt: told,
       authorizedAt: step === 'AUTHORIZED' ? told : null,
       receivedAt: arrived,
+      // Amazon says it is with us; nobody here saw it yet.
+      ...(arrived && !opts.isFba ? { arrivalFrom: 'CHANNEL' } : {}),
       items: { create: [{ sku: sent?.sku ?? sku, quantity: line.quantity, productId: sent?.productId ?? match.productId ?? (match.problem ? null : orderLine?.productId ?? null), orderItemId: orderLine?.id ?? null }] },
     },
     select: { id: true },
@@ -175,7 +177,7 @@ async function updateKnown(known: Known, news: { line: ReportLine; step: Step; i
       if (step === 'AUTHORIZED' && !known.authorizedAt) data.authorizedAt = line.date ?? new Date()
     }
     // The day the parcel reached us starts Amazon's 4 days, also when the money or the goods went on already.
-    if (line.deliveredAt && !known.receivedAt) data.receivedAt = line.deliveredAt
+    if (line.deliveredAt && !known.receivedAt) { data.receivedAt = line.deliveredAt; if (!known.inspectedAt) data.arrivalFrom = 'CHANNEL' }
   }
   const changed = Object.keys(data).length > 0
   if (changed) {

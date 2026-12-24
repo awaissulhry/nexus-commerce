@@ -83,7 +83,7 @@ describe('Close short — the tap and its answer', () => {
     expect(closeRefusalOf({ code: 'NOTHING_RECEIVED', error: 'x' }, 409).text).toBe('Nothing was received on this shipment. Cancel it instead.')
     expect(closeRefusalOf({ code: 'VERSION_MOVED', error: 'x', version: 8 }, 409).text).toBe('The shipment changed since you opened it. Load the new numbers and look again; nothing was closed.')
     expect(closeRefusalOf({ error: 'Cannot transition inbound shipment from CLOSED to CLOSED' }, 409)).toMatchObject({ code: 'NOT_CLOSABLE', text: 'Cannot transition inbound shipment from CLOSED to CLOSED' })
-    expect(closeRefusalOf(null, 403).text).toContain('inbound.manage')
+    expect(closeRefusalOf(null, 403).text).toContain('"Manage inbound"')
     expect(closeRefusalOf(null, 500).text).toBe('Nexus answered 500. Nothing was closed.')
   })
 

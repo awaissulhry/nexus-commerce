@@ -12,7 +12,7 @@ import type { ProductRow } from '../_types'
 import { Banner, Modal } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
-import { selectionWords } from './quickChangeModel'
+import { inParts, selectionWords } from './quickChangeModel'
 import { sellingSentence, type SellingNow } from './sellingNow'
 import styles from './styles.module.css'
 
@@ -22,12 +22,17 @@ type Check = { state: 'reading' } | { state: 'known'; now: SellingNow } | { stat
 export function DeleteQuestion({ rows, onCancel, onDelete, onEndListings }: { rows: readonly ProductRow[]; onCancel: () => void; onDelete: () => void; onEndListings: () => void }) {
   const [check, setCheck] = useState<Check>({ state: 'reading' })
   const ids = rows.map((r) => r.id).join(',')
+  const many = rows.length > 1
   const read = useCallback(async (signal: AbortSignal) => {
     setCheck({ state: 'reading' })
     try {
-      const res = await fetch(`${getBackendUrl()}/api/products/selling-now?${new URLSearchParams({ ids })}`, { cache: 'no-store', signal })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      setCheck({ state: 'known', now: (await res.json()) as SellingNow })
+      const now = await inParts<SellingNow & { errors?: Array<{ id: string; error: string }> }>(ids.split(','), async (part) => {
+        const res = await fetch(`${getBackendUrl()}/api/products/selling-now?${new URLSearchParams({ ids: part.join(',') })}`, { cache: 'no-store', signal })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return (await res.json()) as SellingNow
+      })
+      if (now.errors) throw new Error(now.errors[0].error)
+      setCheck({ state: 'known', now: { ...now, channels: [...new Set(now.channels)] } })
     } catch { if (!signal.aborted) setCheck({ state: 'unknown' }) }
   }, [ids])
   useEffect(() => { const c = new AbortController(); void read(c.signal); return () => c.abort() }, [read])
@@ -40,7 +45,7 @@ export function DeleteQuestion({ rows, onCancel, onDelete, onEndListings }: { ro
       onClose={onCancel}
       size="lg"
       title={`Delete ${selectionWords(rows)}?`}
-      subtitle="It moves to Deleted and stays there. Restore brings everything back exactly."
+      subtitle={`${many ? 'They move to Deleted and stay' : 'It moves to Deleted and stays'} there. Restore brings everything back exactly.`}
       footer={<>
         <Button data-autofocus onClick={onCancel}>Cancel</Button>
         <span className="grow" />
@@ -60,7 +65,7 @@ export function DeleteQuestion({ rows, onCancel, onDelete, onEndListings }: { ro
           <Banner tone={check.state === 'known' ? 'danger' : 'warning'} title={check.state === 'known' ? 'Still on sale' : undefined}
             action={<Button size="sm" onClick={onEndListings}>End the listings first…</Button>}>{warning}</Banner>
         )}
-        {check.state === 'known' && !warning && <p className={styles.deleteReading}>It is not on sale on any channel.</p>}
+        {check.state === 'known' && !warning && <p className={styles.deleteReading}>{many ? 'None of them is' : 'It is not'} on sale on any channel.</p>}
       </div>
     </Modal>
   )

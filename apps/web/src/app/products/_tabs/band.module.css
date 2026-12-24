@@ -1,0 +1,13 @@
+/* The low band of Products and Listings: one 48 px row (title · pages as tabs · state · buttons). A phone: the tabs under the title. */
+.band { background: var(--nds-surface); }
+.strip { display: block; min-inline-size: 0; max-inline-size: 100%; }
+.band :global(.nds-detailhdr-tabs), .strip { margin-inline-start: 0; }
+.band :global(.nds-detailhdr-tabs) { margin-inline-start: var(--nds-space-14); }
+.strip :global(.nds-tab .count), .strip :global(.nds-tab-count) { margin-inline-start: var(--nds-space-6); }
+@media (max-width: 760px) {
+  .band :global(.nds-detailhdr.dense) { block-size: auto; }
+  .band :global(.nds-detailhdr.dense .nds-detailhdr-row) { block-size: auto; flex-wrap: wrap; padding-block: var(--nds-space-8) 0; }
+  .band :global(.nds-detailhdr.dense .nds-detailhdr-title) { flex: 1 0 auto; }
+  .band :global(.nds-detailhdr.dense .nds-detailhdr-tabs) { order: 9; flex: 1 0 100%; margin: 0; }
+  .band :global(.nds-detailhdr.dense .nds-detailhdr-tabs) > * { min-inline-size: 0; }
+}

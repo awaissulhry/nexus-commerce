@@ -5,7 +5,7 @@
  * why, and the way to that place in the product studio. The words stay a count (they never grow with the number of
  * channels); the card is read only when somebody asks, from the Listings page's own answer.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import NextLink from 'next/link'
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 import type { ReadinessFamiliesPage, ReadinessMembersPage } from '@nexus/shared/listing-readiness'
@@ -71,9 +71,12 @@ function ChannelPlacesCard({ row }: { row: ProductRow }) {
   }, [row.id, row.parentId, row.childCount])
   useEffect(() => { const c = new AbortController(); void read(c.signal); return () => c.abort() }, [read])
 
+  // The card grew with its places: the DS popover finds its place again on a scroll, so the whole list has room.
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (places) card.current?.dispatchEvent(new Event('scroll')) }, [places])
   const inBusiness = (href: string) => workspaceHref(browserWorkspaceId(), href)
   return (
-    <div className={styles.places}>
+    <div ref={card} className={styles.places}>
       <div className="nds-detailpop-h">Where {row.sku} sells</div>
       {places === null && !failed && <div className={styles.placeList} role="status" aria-label="Reading the places">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} height={18} />)}</div>}
       {failed && (

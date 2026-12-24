@@ -7,7 +7,7 @@
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import prisma from '../db.js'
-import { generateReturnLabel } from '../services/returns/return-label.service.js'
+import { generateReturnLabel, removeReturnLabel } from '../services/returns/return-label.service.js'
 import { auditLogService } from '../services/audit-log.service.js'
 import {
   authorizeRequestedReturn, bulkReceiveReturn, CONDITION_GRADES, createReturn, DISPOSITIONS, gradingClosed, inspectReturn, receiveReturn, rejectRequestedReturn, restockReturn, scrapReturn,
@@ -452,26 +452,8 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     '/fulfillment/returns/:id/label',
     async (request, reply) => {
       try {
-        const { id } = request.params
-        const updated = await prisma.return.update({
-          where: { id },
-          data: {
-            returnLabelUrl: null,
-            returnLabelCarrier: null,
-            returnTrackingNumber: null,
-            returnLabelGeneratedAt: null,
-            returnLabelEmailedAt: null,
-            returnLabelIsTest: false,
-            sendcloudParcelId: null,
-          },
-        })
-        void auditLogService.write({
-          ...auditCtx(request),
-          entityType: 'Return',
-          entityId: id,
-          action: 'remove-label',
-        })
-        return reply.send({ success: true, return: updated })
+        const answer = await removeReturnLabel(request.params.id, { onlyHere: (request.query as { onlyHere?: string }).onlyHere === '1' }, auditCtx(request))
+        return reply.code(answer.status).send(answer.body)
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         if (msg.includes('Record to update not found')) {
@@ -726,6 +708,11 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
         notes?: string | null
       }
       if (!body.channel) return reply.code(400).send({ error: 'channel required' })
+      // The unique key does not hold for "all markets" or "all products" (NULL is never equal to NULL): two such rows, and nobody
+      // could say which one counts.
+      if (await prisma.returnPolicy.count({ where: { channel: body.channel.toUpperCase(), marketplace: body.marketplace ?? null, productType: body.productType ?? null } })) {
+        return reply.code(409).send({ error: 'There is a rule for this channel, market and product type already. Change that one.', code: 'POLICY_EXISTS' })
+      }
       const created = await prisma.returnPolicy.create({
         data: {
           channel: body.channel.toUpperCase(),

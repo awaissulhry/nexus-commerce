@@ -597,6 +597,16 @@
     "ChannelCancel",
     "OrderLineChange",
     "PriceSale",
-    "PriceSaleLine"
+    "PriceSaleLine",
+    "FamilySuggestionNo",
+    "ProductPlaceNo",
+    "AiTextRun",
+    "AiTextDraft",
+    "ReturnException",
+    "ReturnSettings",
+    "ReturnSwap",
+    "ReturnChannelStep",
+    "ReturnClaim",
+    "ReturnNote"
   ]
 }

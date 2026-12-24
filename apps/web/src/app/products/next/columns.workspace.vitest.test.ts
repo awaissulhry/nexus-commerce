@@ -26,6 +26,16 @@ describe('product links keep the business', () => {
     expect((window as unknown as { open: ReturnType<typeof vi.fn> }).open).toHaveBeenCalledWith('/w/ws_motovento/products/prod_1/edit/studio', '_blank')
   })
 
+  it('opens "All markets" of the whole product, also from the row of one size', async () => {
+    const { rowActions } = await load('/w/ws_motovento/products')
+    const navigate = vi.fn()
+    const press = (r: unknown) => rowActions(r as never, { onDuplicate: () => {}, navigate }).find((a) => a.id === 'markets')!.onSelect!()
+    press(row)
+    expect(navigate).toHaveBeenLastCalledWith('/w/ws_motovento/listings?product=prod_1')
+    press({ id: 'prod_1_m', name: 'Gale M', sku: 'GALE-M', parentId: 'prod_1' })
+    expect(navigate).toHaveBeenLastCalledWith('/w/ws_motovento/listings?product=prod_1')
+  })
+
   it('leaves the links as they are outside a business URL', async () => {
     const { familyHref } = await load('/products')
     expect(familyHref('prod_1')).toBe('/products?parent=prod_1')

@@ -7,6 +7,7 @@ import { ChannelCategoryEditor } from '../ChannelCategoryEditor'
 import { StructuredAttributeEditor, parseRecordValue, recordSummary } from '../StructuredAttributeEditor'
 import { CascadeCell } from '../channel/CascadeCell'
 import { isListingIdKey, listingIdColumnDef } from '../channel/ListingIdCell'
+import { moneyColumnDef, moneyRefusal } from '../moneyFields'
 import { fbaColumnDef, stockColumnDef } from '../channel/stockColumns'
 import { businessColumnDef, isBusinessColumnKey, isBusinessScope } from '../channel/businessColumns'
 import { STOCK_FBA_KEY } from '../channel/stockCells'
@@ -53,6 +54,8 @@ export interface BuildChannelColumnsOptions {
   /** The listing alias's label, or null — read at paint time for the marks' sentences (`CascadeCell`). */
   aliasLabelOf?: (aliasId: string | null) => string | null
   tracker: CellSaveTracker
+  /** A price that reads two ways ("1.200") was not taken: the cell keeps its value, and the page says why. */
+  onValueRefused?: (reason: string) => void
   activeCellsRef: { current: { byRow: Record<string, string[]> } | null }
   viewCtx: ViewContext
   mediaEditor: ReturnType<typeof useProductMediaEditor>
@@ -166,11 +169,14 @@ export function buildChannelColumns(options: BuildChannelColumnsOptions): ColDef
     // Explanations live in Cell details. Header help and visible validation states remain available.
     ...scalarColumnDef<ChannelSheetRow>(col),
     ...referenceColumnDef<ChannelSheetRow>(col, row => row.values[col.key]?.value),
+    ...moneyColumnDef<ChannelSheetRow>(col),
     ...((col.kind === 'select' || col.kind === 'boolean' || isReferenceField(col.key)) && !isShaped(col) ? { cellClass: `nds-ag-cell ${SELECT_CELL_CLASS}` } : {}),
     valueGetter: (p: ValueGetterParams<ChannelSheetRow>) => p.data?.values?.[col.key]?.value ?? null,
     valueSetter: (p: ValueSetterParams<ChannelSheetRow>) => {
       const prev = p.data?.values?.[col.key]
       if (!p.data || !prev) return false
+      const refusal = moneyRefusal(col, p.newValue)
+      if (refusal) { options.onValueRefused?.(refusal); return false }
       // reference_ag_value_setter_must_mutate_params_data — AG reads the row back off params.data.
       // Typing into a cell pins it at this row's layer, which is what the server will report back (`optimisticCell`:
       // an eBay listing-level value keeps its source; the server's cell is remembered for the in-place settle).

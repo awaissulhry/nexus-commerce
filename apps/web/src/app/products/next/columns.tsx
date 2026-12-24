@@ -36,6 +36,8 @@ import { InventoryCell } from './InventoryCell'
 import { SourceCell, sourceExport } from './SourceCell'
 import { ChannelsCell } from './cells/ChannelsCell'
 import { ProductIdentity } from './cells/ProductIdentity'
+import { STATUS_WORD, type CatalogStatus } from './quickChangeModel'
+import { PriceCell } from './cells/PriceCell'
 import { SoftNumericCell } from './cells/SoftValue'
 import { StatusCell } from './cells/StatusCell'
 import { TagsCell } from './cells/TagsCell'
@@ -177,6 +179,8 @@ export function variationCount(row: ProductRow): number {
  */
 const inBusiness = (href: string) => workspaceHref(browserWorkspaceId(), href)
 export const familyHref = (parentId: string) => inBusiness(`/products?parent=${encodeURIComponent(parentId)}`)
+/** Where the product stands in every market (Listings opens its window); a size opens its whole product. */
+export const marketsHref = (row: Pick<ProductRow, 'id' | 'parentId'>) => inBusiness(`/listings?product=${encodeURIComponent(row.parentId ?? row.id)}`)
 export const editHref = (row: Pick<ProductRow, 'id'>) => inBusiness(`/products/${encodeURIComponent(row.id)}/edit/studio`)
 
 /**
@@ -195,13 +199,16 @@ export function rowActions(row: ProductRow, deps: RowActionDeps): MenuItemDef[] 
   return [
     { id: 'edit', label: 'Edit', onSelect: () => deps.navigate(editHref(row)) },
     { id: 'open-new', label: 'Open in new tab', onSelect: () => window.open(editHref(row), '_blank') },
+    { id: 'markets', label: 'All markets…', onSelect: () => deps.navigate(marketsHref(row)) },
     ...verb('photos', 'Photos', deps.onPhotos),
     ...verb('stock', 'Stock…', deps.onStock),
-    ...verb('publish', 'Publish…', deps.onPublish),
-    { id: 'duplicate', label: 'Duplicate', onSelect: () => deps.onDuplicate(row.id) },
-    ...(deps.onDelete ? [{ id: 'delete', label: 'Delete…', tone: 'danger' as const, onSelect: () => deps.onDelete!(row) }] : []),
+    ...verb('publish', 'Publish…', deps.onPublish).map(held(deps.publishHeld)),
+    held(deps.editHeld)({ id: 'duplicate', label: 'Duplicate', onSelect: () => deps.onDuplicate(row.id) }),
+    ...(deps.onDelete ? [held(deps.editHeld)({ id: 'delete', label: 'Delete…', tone: 'danger' as const, onSelect: () => deps.onDelete!(row) })] : []),
   ]
 }
+/** An item a person may not use stays in the menu, grey, with the reason under it. */
+const held = (reason: string | null | undefined) => (item: MenuItemDef): MenuItemDef => (reason ? { ...item, disabled: true, description: reason, onSelect: undefined } : item)
 /** The verbs of one row; the page gives those it can run. */
 export interface RowActionDeps {
   onDuplicate: (id: string) => void
@@ -211,6 +218,9 @@ export interface RowActionDeps {
   onStock?: (row: ProductRow) => void
   onPublish?: (row: ProductRow) => void
   onDelete?: (row: ProductRow) => void
+  /** Why this person may not change a product, or send one to a channel; null when they may. */
+  editHeld?: string | null
+  publishHeld?: string | null
 }
 
 export interface ProductCellProps {
@@ -269,7 +279,7 @@ export function buildPageColumns({ activeChannels, ...verbs }: ColumnDeps): Page
       render: (row) => <ChannelsCell row={row} channels={channelsOf(row, activeChannels)} />,
     },
     // Build shape v2 (P11): "Catalog status" — the product's status in Nexus only; a listing's selling state lives in the sheet.
-    { key: 'status', groupable: true, groupKey: 'products-next:identity', group: 'Identity', label: 'Catalog status', header: 'Status', width: 112, sortable: true,
+    { key: 'status', exportValue: (row) => STATUS_WORD[row.status as CatalogStatus] ?? row.status, groupable: true, groupKey: 'products-next:identity', group: 'Identity', label: 'Catalog status', header: 'Status', width: 112, sortable: true,
       preset: { ...statusColumn('status', { tones: STATUS_TONES }), minWidth: 96, headerTooltip: `Catalog status. ${CATALOG_STATUS_HINT}` }, render: (row) => <StatusCell row={row} /> },
     { key: 'tags', groupKey: 'products-next:identity', group: 'Identity', label: 'Tags', width: 116, value: (row) => row.tags ?? [], exportValue: (row) => (row.tags ?? []).map((t) => t.name).join(', '), preset: { cellClass: 'nds-ag-cell' }, render: (row) => <TagsCell row={row} /> },
     // Sharing studio step 2 — between business profiles: what this product follows, and who follows it. Hidden at first since
@@ -338,7 +348,7 @@ export function buildPageColumns({ activeChannels, ...verbs }: ColumnDeps): Page
       width: 88,
       sortable: true,
       groupValue: (g) => g.basePrice ?? null,
-      preset: { ...euroColumn<ProductRow>('basePrice'), cellRenderer: SoftNumericCell },
+      preset: { ...euroColumn<ProductRow>('basePrice'), cellRenderer: PriceCell },
     },
     { key: 'updated', groupKey: 'products-next:meta', group: 'Meta', label: 'Last updated', header: 'Updated', width: 112, sortable: true, preset: dateColumn<ProductRow>('updatedAt') },
   ]

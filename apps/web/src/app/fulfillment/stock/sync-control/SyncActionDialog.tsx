@@ -11,7 +11,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { Banner, DateTimeField, Field, Modal } from '@/design-system/components'
 import { Button, Input, SegmentedControl } from '@/design-system/primitives'
-import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
+import { countProblem, typedCount } from '@/lib/typed-count'
 import styles from './styles.module.css'
 
 export const END_TIME_ACTIONS = new Set(['PIN', 'ZERO_PIN', 'PAUSE', 'EXCLUDE'])
@@ -57,7 +57,7 @@ function SyncActionDialog({ request, onDone }: { request: Ask; onDone: (answer: 
     if (ends === 'at' && new Date(until).getTime() < Date.now() + 60_000) { setError('The end must be at least one minute from now.'); return }
     const answer: SyncActionAnswer = { until: ends === 'at' ? until : null }
     const fixed = request.allowQuantity ? typedCount(quantity) : null
-    if (fixed === undefined) { setError(`Fixed number: ${NOT_A_COUNT}`); return }
+    if (fixed === undefined) { setError(`Fixed number: ${countProblem(quantity)}`); return }
     if (fixed !== null) answer.quantity = fixed
     onDone(answer)
   }

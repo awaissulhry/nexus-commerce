@@ -12,13 +12,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps 
 import Link from '@/lib/workspaces/Link'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
-import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, Copy, Download, ListChecks, MoreHorizontal, Plus, Search, Send, SlidersHorizontal, Tag as TagIcon, Trash2, Upload, X } from 'lucide-react'
 
 import { getBackendUrl } from '@/lib/backend-url'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useTypedRange } from '@/lib/typed-range'
 import { needsPermission } from '@/app/fulfillment/_lib/heldWords'
-import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
+import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import { useListingEvents } from '@/lib/sync/use-listing-events'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
 import type { ProductRow, Tag as ProductTag } from '@/app/products/_types'
@@ -54,7 +54,7 @@ import {
   type KpiTile,
   type ProductGridContextFilters,
 } from '@/app/products/next/productsServerContract'
-import { GridDensityToggle, GridSearchSlot, GridSelectionActions, GridSheet, GridSheetFooter, SelectionLabel, SelectionNote, useGridShortcuts, useGridState, type GridShortcut } from '@/design-system/grid'
+import { GridSearchSlot, GridSelectionActions, GridSheet, GridSheetFooter, SelectionLabel, SelectionNote, useGridShortcuts, useGridState, type GridShortcut } from '@/design-system/grid'
 import { AG_AUTO_COL, columnStateToPrefs, prefsToColumnState, type AgMenuItemDef, type DefaultMenuItem, type GetContextMenuItemsParams, type PrefsBridgeOptions } from '@/design-system/grid'
 
 import styles from './styles.module.css'
@@ -90,7 +90,10 @@ import { DeleteQuestion } from './DeleteQuestion'
 import { useColumnFit } from './_shell/fitColumn'
 import { LoadingRow, LoadingSheet } from './_shell/LoadingRow'
 import { SheetPage } from './_shell/SheetPage'
-import { FilterChipRow, NumberChips, type NumberChip } from './_shell/SheetControls'
+import { ProductsTabs } from '../_tabs/TabsBand'
+import tabsBand from '../_tabs/band.module.css'
+import { UnfinishedClient } from '../_unfinished/UnfinishedClient'
+import { DensityControl, FilterChipRow, NumberChips, type NumberChip } from './_shell/SheetControls'
 import { ProductsPublishDialog } from '../_publication/dialog/ProductsPublishDialog'
 import { GridViewsMenu } from './GridViewsMenu'
 import { FamilyFooter } from './FamilyFooter'
@@ -637,11 +640,11 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const patchSource = useMemo(() => ({ patch: (id: string, values: Partial<ProductRow>) => datasourceRef.current?.patch(id, values) ?? (() => {}) }), [])
   const changes = useProductChanges({ gridApi: gridApiRef, source: patchSource, onConsumed: clearSelection, onDeleted: refreshDeleted })
   const { busy } = changes
-  /** The selection as the grid has it now, or a sentence why it is too large. */
-  const reviewed = useCallback((what: string): ProductRow[] | null => {
+  /** The selection as the grid has it now. `most`: an action that takes no more than one request holds says so. */
+  const reviewed = useCallback((what: string, most = Number.POSITIVE_INFINITY): ProductRow[] | null => {
     if (!gridApi || gridApi.isDestroyed() || busy) return null
     const { rows } = readSelection(gridApi)
-    if (rows.length > BULK_MAX) { toast(`At most ${BULK_MAX} products at once to ${what}; ${rows.length} are selected.`, 'danger'); return null }
+    if (rows.length > most) { toast(`At most ${most} products at once to ${what}; ${rows.length} are selected.`, 'danger'); return null }
     return rows.length ? rows : null
   }, [gridApi, busy, toast])
   const applyBulkEdit = useCallback(async (c: BulkEditChanges) => {
@@ -663,6 +666,11 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
 
   // ── Columns ───────────────────────────────────────────────────
   const { duplicateBulk } = changes
+  const checking = authStatus === 'loading'
+  const mayNot = (right: string, name: string, what: string) => (checking ? 'Checking your access…' : authStatus !== 'authed' || has(right) ? null : needsPermission(name, what))
+  const editHeld = mayNot('products.edit', 'Edit products', 'change it here')
+  const publishHeld = mayNot('products.publish', 'Publish products', 'send it to a channel')
+  const createHeld = mayNot('products.create', 'Create products', 'make a new one')
   /** What the ⋯ column, the right-click menu and a phone card offer for one row: one list (`rowActions`). */
   const verbs = useMemo<RowActionDeps>(() => {
     const rowOf = (id: string) => { let found: ProductRow | null = null; gridApiRef.current?.forEachNode((n) => { if (n.data?.id === id) found = n.data }); return found as ProductRow | null }
@@ -673,8 +681,9 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       onStock: setModalRow,
       onPublish: (row) => publishRows([row]),
       onDelete: (row) => setDeleting([row]),
+      editHeld, publishHeld,
     }
-  }, [duplicateBulk, router, publishRows])
+  }, [duplicateBulk, router, publishRows, editHeld, publishHeld])
   /**
    * Right-click a row. The SAME actions the `⋯` column offers, read from `rowActions` — a context
    * menu that drifted from the row menu would be two answers to one question.
@@ -695,6 +704,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         // AG takes `name: string`; `rowActions` keeps its labels plain so both menus can read it.
         name: typeof item.label === 'string' ? item.label : item.id,
         disabled: item.disabled,
+        tooltip: typeof item.description === 'string' ? item.description : undefined,
         action: item.onSelect,
       }))
       // AG's own copy stays; its cut and paste do nothing in a grid that reads, and its export would write only the rows it
@@ -1387,6 +1397,19 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   // A refetch replaces every `node.data`; the selection's rows are re-read so a dialog opened
   // afterwards sees what the grid shows (e.g. the tags just applied).
   const onStoreRefreshed = useCallback((e: { api: GridApi<ProductRow> }) => { if (e.api.getSelectedNodes().length || selectedCount > 0) setSelection(readSelection(e.api)) }, [selectedCount])
+  // The group column takes the sort with it when it goes: without one the products came back in no order a person can see.
+  // In the next frame, when the Product column is there again.
+  const wasGrouped = useRef(grouped)
+  useEffect(() => {
+    const left = wasGrouped.current && !grouped
+    wasGrouped.current = grouped
+    if (!left) return
+    const frame = requestAnimationFrame(() => {
+      const api = gridApiRef.current
+      if (api && !api.isDestroyed() && !api.getColumnState().some((c) => c.sort)) api.applyColumnState({ state: [{ colId: AG_AUTO_COL, sort: 'asc' }] })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [grouped])
   const onColumnRowGroupChanged = useCallback((e: { api: GridApi<ProductRow> }) => { setGrouped(e.api.getRowGroupColumns().length > 0); syncPrefsFromGrid() }, [syncPrefsFromGrid])
   const onColumnMoved = useCallback((e: { finished: boolean }) => { if (e.finished) syncPrefsFromGrid() }, [syncPrefsFromGrid])
   /**
@@ -1411,9 +1434,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
 
   // ── What the cells may do ──────────────────────────────────────
   const { setStatus, setTag, stockSaved } = changes
-  const checking = authStatus === 'loading'
-  const editHeld = checking ? 'Checking your access…' : authStatus !== 'authed' || has('products.edit') ? null : needsPermission('Edit products', 'change it here')
-  const stockHeld = checking ? 'Checking your access…' : authStatus !== 'authed' || has('inventory.adjust') ? null : needsPermission('Adjust stock', 'set a count')
+  const stockHeld = mayNot('inventory.adjust', 'Adjust stock', 'set a count')
   const cellActions = useMemo<ProductCellActions>(() => ({
     tags: allTags, editHeld, stockHeld, setStatus, setTag, stockSaved,
     openTags: (row) => setTagging([row]), openPhotos: setPhotosOf, openStock: setModalRow,
@@ -1444,13 +1465,13 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       backAsChild={!!familyId}
       backLabel={familyId ? <Link href="/products">Products</Link> : undefined}
       title={familyId ? (family?.name ?? 'Variation family') : 'Products'}
-      meta={(
+      // The catalogue has its pages as tabs in the band (2026-12-24); how many products there are stands in the footer.
+      tabs={familyId ? undefined : <ProductsTabs active="all" />}
+      meta={familyId ? (
         <span className={styles.bandMeta}>
-          {familyId
-            ? <>{family?.sku && <span className={styles.bandSku}>{family.sku}</span>}{phone ? null : <>{stats?.total ?? '…'} {stats?.total === 1 ? 'variation' : 'variations'}</>}</>
-            : <>{stats?.total ?? '…'}{phone ? '' : `${stats?.total === 1 ? ' product' : ' products'} · shared catalog`}</>}
+          {family?.sku && <span className={styles.bandSku}>{family.sku}</span>}{phone ? null : <>{stats?.total ?? '…'} {stats?.total === 1 ? 'variation' : 'variations'}</>}
         </span>
-      )}
+      ) : undefined}
       status={!phone && <LiveNote updatedAt={readAt} live={streamsEnabled()} failed={!!listError} reading={reading} onRefresh={refetch} />}
       actions={phone ? (
         // One line on a phone: the page's main button stays in sight, the ways to other pages and files are one press away.
@@ -1459,13 +1480,13 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
             ...(familyId ? [] : [{ id: 'listings', label: 'Listings', onSelect: () => router.push('/listings') }, { id: 'transfer', label: 'Import & export', onSelect: () => router.push('/products/catalog-transfer') }]),
             { id: 'export', label: 'Export this table (CSV)', disabled: !gridApi || !totalCount || exporting, onSelect: () => void exportRef.current() },
           ]} />
-          {!familyId && <Button size="sm" variant="primary" aria-label="New product" onClick={() => setNewProductOpen(true)}><Plus size={13} /> New</Button>}
+          {!familyId && <Button size="sm" variant="primary" aria-label="New product" heldReason={createHeld} onClick={() => setNewProductOpen(true)}><Plus size={13} /> New</Button>}
         </>
       ) : familyId ? undefined : (
         <>
           <Button asChild size="sm"><Link href="/listings">Listings</Link></Button>
           <Button asChild size="sm"><Link href="/products/catalog-transfer"><Upload size={13} /> Import &amp; export</Link></Button>
-          <Button size="sm" variant="primary" onClick={() => setNewProductOpen(true)}><Plus size={13} /> New product</Button>
+          <Button size="sm" variant="primary" heldReason={createHeld} onClick={() => setNewProductOpen(true)}><Plus size={13} /> New product</Button>
         </>
       )}
     />
@@ -1503,7 +1524,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   ) : null
 
   const searchBox = (
-    <GridSearchSlot compact>
+    <GridSearchSlot compact={!phone}>
       <Input
         ref={searchRef}
         type="search"
@@ -1518,8 +1539,13 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       />
     </GridSearchSlot>
   )
+  const viewName = activeSavedView?.name
   const viewsMenu = (
     <GridViewsMenu
+      // A long name of a view pushed Export off the screen.
+      triggerLabel={viewName ? <span className={styles.viewName} title={viewName}>{viewName}</span> : undefined}
+      triggerAriaLabel={viewName ? `Views: ${viewName}` : undefined}
+      heldReason={editHeld}
       views={{ ...gridViews, apply: applyNamedView }}
       onNewView={openCustomize}
       onSaveCurrent={(name) => saveLayout(currentPreferences(), { name })}
@@ -1529,7 +1555,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
   const viewTools = (
     <>
       {/* A phone draws cards: there are no columns to arrange and no row heights to choose. */}
-      {!phone && <GridDensityToggle value={density} onChange={setDensity} />}
+      {!phone && <DensityControl value={density} onChange={setDensity} />}
       {!phone && <Button size="sm" onClick={openCustomize} disabled={!gridApi || !layoutBootstrapped}><SlidersHorizontal size={13} /> Customise</Button>}
       {!phone && viewsMenu}
       {!phone && <Button size="sm" onClick={() => void runExport()} disabled={!gridApi || !totalCount || exporting} title="Download the filtered table as a CSV file. Use Import & export for a catalog workbook you can edit.">
@@ -1537,7 +1563,12 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       </Button>}
     </>
   )
+  /* What the products are grouped by, on screen with its way back: the only other way out was a column's menu. */
+  const groupNames = grouped && gridApi && !gridApi.isDestroyed()
+    ? gridApi.getRowGroupColumns().flatMap((column) => { const c = columns.find((one) => one.key === column.getColId()); return c ? [columnLabel(c)] : [] })
+    : []
   /* Ticked rows: one bar in the same place and of the same height, with the number, the reach and every action in sight. */
+  const working = busy ? 'Working…' : null
   const selectionBar = (
     <div className={styles.selecting}>
       <GridToolbar
@@ -1545,17 +1576,19 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
           <>
             <b>{selectedCount}</b> selected
             {selectionReach > 0 && <SelectionNote>{' · '}with <b>{selectionReach}</b> {selectionReach === 1 ? 'variation' : 'variations'}</SelectionNote>}
+            {/* A phone: beside the number, where a line of its own took a row of products. */}
+            {phone && <Button variant="link" touch onClick={clearSelection}>Clear</Button>}
           </>
         )}
-        right={<Button variant="link" size="sm" onClick={clearSelection}>Clear</Button>}
+        right={!phone && <Button variant="link" size="sm" onClick={clearSelection}>Clear</Button>}
       >
         <GridSelectionActions>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => { if (reviewed('edit')) setBulkEditOpen(true) }}><SlidersHorizontal size={13} /> <SelectionLabel>Bulk edit</SelectionLabel></Button>
-          <Button size="sm" disabled={busy} title="Publish…" onClick={() => { const rows = reviewed('publish'); if (rows) publishRows(rows) }}><Send size={13} /> <SelectionLabel>Publish…</SelectionLabel></Button>
-          <Button size="sm" disabled={busy} title="Tag" onClick={() => { const rows = reviewed('tag'); if (rows) setTagging(rows) }}><TagIcon size={13} /> <SelectionLabel>Tag</SelectionLabel></Button>
-          <Button size="sm" disabled={busy} title="Check listing readiness" onClick={() => { const rows = reviewed('check'); if (rows) router.push(`/listings?${new URLSearchParams({ productIds: rows.map((r) => r.id).join(',') })}`) }}><ListChecks size={13} /> <SelectionLabel>Check readiness</SelectionLabel></Button>
-          <Button size="sm" disabled={busy} title="Duplicate" onClick={() => { const rows = reviewed('copy'); if (rows) void changes.duplicateBulk(rows) }}><Copy size={13} /> <SelectionLabel>Duplicate</SelectionLabel></Button>
-          <Button size="sm" disabled={busy} title="Delete" onClick={() => { const rows = reviewed('delete'); if (rows) setDeleting(rows) }}><Trash2 size={13} /> <SelectionLabel>Delete</SelectionLabel></Button>
+          <Button size="sm" variant="primary" heldReason={editHeld ?? working} onClick={() => { if (reviewed('edit')) setBulkEditOpen(true) }}><SlidersHorizontal size={13} /> <SelectionLabel>Bulk edit</SelectionLabel></Button>
+          <Button size="sm" heldReason={publishHeld ?? working} title="Publish…" onClick={() => { const rows = reviewed('publish', BULK_MAX); if (rows) publishRows(rows) }}><Send size={13} /> <SelectionLabel>Publish…</SelectionLabel></Button>
+          <Button size="sm" heldReason={editHeld ?? working} title="Tag" onClick={() => { const rows = reviewed('tag'); if (rows) setTagging(rows) }}><TagIcon size={13} /> <SelectionLabel>Tag</SelectionLabel></Button>
+          <Button size="sm" heldReason={working} title="Check listing readiness" onClick={() => { const rows = reviewed('check', BULK_MAX); if (rows) router.push(`/listings?${new URLSearchParams({ productIds: rows.map((r) => r.id).join(',') })}`) }}><ListChecks size={13} /> <SelectionLabel>Check readiness</SelectionLabel></Button>
+          <Button size="sm" heldReason={editHeld ?? working} title="Duplicate" onClick={() => { const rows = reviewed('copy', BULK_MAX); if (rows) void changes.duplicateBulk(rows) }}><Copy size={13} /> <SelectionLabel>Duplicate</SelectionLabel></Button>
+          <Button size="sm" heldReason={editHeld ?? working} title="Delete" onClick={() => { const rows = reviewed('delete'); if (rows) setDeleting(rows) }}><Trash2 size={13} /> <SelectionLabel>Delete</SelectionLabel></Button>
         </GridSelectionActions>
       </GridToolbar>
     </div>
@@ -1571,7 +1604,7 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
       action={<Button size="sm" onClick={showAll}>Show all {familyId ? 'variations' : 'products'}</Button>} />
   ) : familyId ? <EmptyState title="No variations" description="This product has no variations." /> : (
     <EmptyState title="No products yet" description="Create the first one, or bring your catalog in from a file."
-      action={<Button size="sm" variant="primary" onClick={() => setNewProductOpen(true)}><Plus size={13} /> New product</Button>} />
+      action={<Button size="sm" variant="primary" heldReason={createHeld} onClick={() => setNewProductOpen(true)}><Plus size={13} /> New product</Button>} />
   )
 
   const countWords = (
@@ -1597,10 +1630,10 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
 
   return (
     <ProductCellActionsContext.Provider value={cellActions}>
-    <SheetPage band={band} notices={notices}>
+    <SheetPage band={familyId ? band : <div className={tabsBand.band}>{band}</div>} notices={notices}>
       <div ref={hostRef} className={styles.host}>
         <GridSheet
-          className={sheetStyles.sheet}
+          className={density === 'spacious' ? `${sheetStyles.sheet} ${styles.tall}` : sheetStyles.sheet}
           density={density}
           toolbar={(
             <>
@@ -1614,6 +1647,11 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
                 dimensions={filterDimensions}
                 activeCount={activeFilterCount}
                 onClear={clearFilters}
+                lead={groupNames.length > 0 && (
+                  <FilterChip size="md" pressed onClick={() => gridApi?.setRowGroupColumns([])} title="Show the products without groups again">
+                    Grouped by {groupNames.join(', ')} <X size={12} aria-hidden />
+                  </FilterChip>
+                )}
                 end={<>{phone && viewsMenu}{!familyId && (
                   <FilterChip size="md" pressed={false} onClick={onShowDeleted} title="Deleted products. Bring them back, or delete them for good"
                     count={deletedCount === null ? undefined : <b className={styles.deletedCount}>{deletedCount}</b>}>
@@ -1762,10 +1800,8 @@ function ProductsNextInner({ onShowDeleted }: { onShowDeleted: () => void }) {
         selection={tagging ?? NO_ROWS}
         allTags={allTags}
         onTagsChanged={refreshTags}
-        onApplied={({ added, removed, products: n }) => {
-          const bits = [added ? `+${added}` : '', removed ? `−${removed}` : ''].filter(Boolean).join(' ')
-          toast(`${bits} on ${n} ${n === 1 ? 'product' : 'products'}`, 'success')
-          emitInvalidation({ type: 'product.updated', meta: { productIds: (tagging ?? []).map((r) => r.id), source: 'bulk-tag' } })
+        onApplied={(done) => {
+          changes.tagsSaved(tagging ?? [], done)
           refreshTags()
         }}
       />
@@ -1786,7 +1822,7 @@ function FullWidthRow(p: ICellRendererParams & { verbs: RowActionDeps; activeCha
 }
 
 /**
- * The page: the products, or the deleted ones (`?view=deleted`). Two views and not one grid with a flag: a deleted product
+ * The page: the products, the ones that are not finished (`?view=unfinished`), or the deleted ones (`?view=deleted`). Views and not one grid with a flag: a deleted product
  * has no stock, price or status to work on, only a way back. The products grid remembers where it was (its last-used state).
  * Provides the DS ToastProvider for this subtree (the root layout's is the old library's).
  */
@@ -1804,7 +1840,7 @@ export function ProductsNextClient() {
   }, [])
   return (
     <ToastProvider>
-      {deleted ? <DeletedProducts onBack={() => go(null)} /> : <ProductsNextInner onShowDeleted={() => go('deleted')} />}
+      {deleted ? <DeletedProducts onBack={() => go(null)} /> : params?.get('view') === 'unfinished' ? <UnfinishedClient /> : <ProductsNextInner onShowDeleted={() => go('deleted')} />}
     </ToastProvider>
   )
 }

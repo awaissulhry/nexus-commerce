@@ -1,11 +1,5 @@
-/* A page behind a link (the supplier's, the approver's): no app frame, one column, thumb first. */
-.screen { min-block-size: 100dvh; background: var(--nds-surface-sunken); color: var(--nds-text); font-family: var(--nds-font-sans); font-size: var(--nds-font-size-md); line-height: 1.45; }
-.sheet { max-inline-size: 640px; min-block-size: 100dvh; margin-inline: auto; padding: var(--nds-space-14) var(--nds-space-16) var(--nds-space-24); background: var(--nds-surface); display: flex; flex-direction: column; gap: var(--nds-space-14); }
-.top, .title, .price, .total { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); }
-.top { flex-wrap: wrap; }
-.shop { display: inline-flex; align-items: center; gap: var(--nds-space-8); min-inline-size: 0; }
-.logo { inline-size: 32px; block-size: 32px; flex: none; display: inline-grid; place-items: center; border-radius: var(--nds-radius-md); background: var(--nds-text); color: var(--nds-surface); font-weight: var(--nds-font-weight-bold); }
-.logoPicture { max-inline-size: 96px; block-size: 32px; object-fit: contain; }
+/* A page behind a link (the supplier's, the approver's). The sheet, its head and the theme are the common frame's (app/_outside). */
+.title, .price, .total { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-12); }
 .title { padding-block-start: var(--nds-space-10); border-block-start: 1px solid var(--nds-border-subtle); }
 .title h1 { margin: var(--nds-space-2) 0; font-size: var(--nds-font-size-2xl); line-height: 1.15; font-weight: var(--nds-font-weight-bold); }
 .kicker, .title p, .price, .total, .note, .lineNote { margin: 0; }

@@ -49,7 +49,7 @@ export function ProductCard({ data, node, verbs, activeChannels, canExpand, flat
           <StatusCell row={data} />
           <ChannelsCell row={data} channels={channelsOf(data, activeChannels)} />
           <InventoryCell row={data} />
-          <b className={styles.price}>{euros(data.basePrice)}</b>
+          {data.basePrice ? <b className={styles.price}>{euros(data.basePrice)}</b> : <span className={styles.price}>No price</span>}
         </div>
         {family && (
           <Button size="sm" variant="quiet" touch className={styles.fold} aria-expanded={state.open} onClick={() => node.setExpanded(!state.open)}>

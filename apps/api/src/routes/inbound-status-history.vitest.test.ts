@@ -41,6 +41,7 @@ beforeAll(async () => {
     await db().stockLocation.create({ data: { id: 'sh-loc', code: 'SH-MAIN', name: 'Test main', type: 'WAREHOUSE', warehouseId: 'sh-wh' } as never })
     await db().product.create({ data: { id: 'sh-p', sku: 'SH-1', name: 'Test product', basePrice: 10 } as never })
     await db().inboundShipment.create({ data: { id: 'sh-draft', type: 'SUPPLIER', status: 'DRAFT', warehouseId: 'sh-wh', reference: 'TEST-SH-D' } as never })
+    await db().inboundShipment.create({ data: { id: 'sh-exp', type: 'SUPPLIER', status: 'SUBMITTED', warehouseId: 'sh-wh', reference: 'TEST-SH-E' } as never })
     await db().inboundShipment.create({
       data: {
         id: 'sh-arr', type: 'SUPPLIER', status: 'ARRIVED', warehouseId: 'sh-wh', reference: 'TEST-SH-A',
@@ -71,6 +72,19 @@ describe('Inbound A4 — status history', () => {
     const written = await rows('sh-draft')
     expect(written).toHaveLength(1)
     expect(written[0]).toMatchObject({ userId: USER, before: { status: 'DRAFT' }, after: { status: 'SUBMITTED' }, metadata: { source: 'transition' } })
+  })
+
+  it('🔴 an expected shipment can be marked arrived at once: nobody has to say "in transit" first', async () => {
+    const ok = await post('/api/fulfillment/inbound/sh-exp/transition', { status: 'ARRIVED' })
+    expect(ok.statusCode, ok.body).toBe(200)
+    expect(ok.json()).toMatchObject({ status: 'ARRIVED' })
+    expect(ok.json().arrivedAt).toBeTruthy()
+    // Pressed twice (another tab): refused in words a person reads, not in status codes.
+    const again = await post('/api/fulfillment/inbound/sh-exp/transition', { status: 'ARRIVED' })
+    expect(again.statusCode).toBe(409)
+    expect(again.json().error).toBe('This shipment is already arrived.')
+    const back = await post('/api/fulfillment/inbound/sh-exp/transition', { status: 'IN_TRANSIT' })
+    expect(back.json().error).toBe('This shipment is arrived now. It cannot be set to in transit.')
   })
 
   it('🔴 the automatic move after a receive writes one row with source auto', async () => {

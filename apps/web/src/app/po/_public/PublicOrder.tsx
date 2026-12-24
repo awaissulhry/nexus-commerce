@@ -1,30 +1,16 @@
 'use client'
 
-/** The parts that the supplier's page and the approver's page share: the sheet, its head, the products with their sizes. */
+/** The parts that the supplier's page and the approver's page share: the products with their sizes, and how a page ends. */
 import type { CSSProperties, ReactNode } from 'react'
 import { Thumbnail, useNarrow } from '@/design-system/components'
+import { OutsideSheet } from '../../_outside/OutsideFrame'
 import { centsWords } from '../../fulfillment/_lib/money'
 import type { PublicCompany, PublicGroup } from './publicTypes'
 import s from './publicOrder.module.css'
 
+/** The common frame of the pages outside (`app/_outside`), with the buying company on top. */
 export function PublicSheet({ company, aside, lang, children }: { company: PublicCompany | null; aside?: ReactNode; lang?: string; children: ReactNode }) {
-  return (
-    <div className={s.screen} lang={lang}>
-      <div className={s.sheet}>
-        <header className={s.top}>
-          <span className={s.shop}>
-            {company?.logoUrl
-              /* eslint-disable-next-line @next/next/no-img-element -- the business's own logo, from its own address */
-              ? <img src={company.logoUrl} alt="" className={s.logoPicture} />
-              : company?.name ? <span className={s.logo} aria-hidden>{company.name.slice(0, 1).toUpperCase()}</span> : null}
-            {company?.name && <b>{company.name}</b>}
-          </span>
-          {aside}
-        </header>
-        {children}
-      </div>
-    </div>
-  )
+  return <OutsideSheet who={company} aside={aside} lang={lang}>{children}</OutsideSheet>
 }
 
 export interface LineWords { pieces: string; each: string; total: string; yourNumber: string; andSize: string }

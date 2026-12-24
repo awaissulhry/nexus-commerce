@@ -28,7 +28,7 @@
  *            Esc gives the focus back to the row.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
-import { ArchiveRestore, Ban, ExternalLink, Inbox, Lock, MoreHorizontal, Pencil, ScanLine, Trash2, TriangleAlert, Truck } from 'lucide-react'
+import { ArchiveRestore, Ban, Check, ExternalLink, Inbox, Lock, MoreHorizontal, Pencil, ScanLine, Trash2, TriangleAlert, Truck } from 'lucide-react'
 import { Banner, EmptyState, Menu, useNarrow, type MenuItemDef } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
@@ -265,6 +265,14 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     return outcome
   }, [run])
 
+  const markExpected = () => void run(async () => {
+    const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'SUBMITTED' })
+    if (!r.ok) {
+      if (r.status === 409) { setConflict(refusalWords(r.body, r.status)); return null }
+      return { tone: 'danger', title: 'It is still a draft', desc: refusalWords(r.body, r.status) }
+    }
+    return { tone: 'success', title: 'Expected now', desc: 'Its units show as coming in. When it is at the door, mark it arrived.' }
+  })
   const markArrived = () => void run(async () => {
     const r = await post(`/fulfillment/inbound/${encodeURIComponent(shipmentId)}/transition`, { status: 'ARRIVED' })
     if (!r.ok) {
@@ -426,6 +434,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
     const a = hero.action
     if (a.kind === 'qc') heroButton = <Button variant="primary" touch={narrow} asChild><Link href={qcHref}>{a.label}</Link></Button>
     else if (a.kind === 'arrive') heroButton = <Button variant="primary" touch={narrow} onClick={markArrived} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Truck size={14} aria-hidden /> {a.label}</Button>
+    else if (a.kind === 'expect') heroButton = <Button variant="primary" touch={narrow} onClick={markExpected} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}><Check size={14} aria-hidden /> {a.label}</Button>
     else heroButton = <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant="primary"><ScanLine size={14} aria-hidden /> {a.label}</ReceiveLink>
   }
   const lead: ReactNode = failed ? null : linePart && data && !oldFba ? linePart.lead(data) : oldFba && data ? (
@@ -534,7 +543,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
         <Button touch={narrow} onClick={() => setDialog('close')} heldReason={!canManage ? MANAGE : busy ? 'Working…' : null}>Close short…</Button>
       )}
       {receivable && (
-        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' ? 'secondary' : 'primary'}
+        <ReceiveLink href={receiveHref} held={receiveHeld} touch={narrow} variant={hero?.action?.kind === 'arrive' || hero?.action?.kind === 'expect' ? 'secondary' : 'primary'}
           title="Opens Receive for this shipment">
           <ScanLine size={14} aria-hidden /> Receive
         </ReceiveLink>

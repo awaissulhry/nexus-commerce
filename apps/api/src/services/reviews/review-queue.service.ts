@@ -18,8 +18,10 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
+import { scopePublicToken } from '../../lib/workspace-public-links.js'
 import {
   CODE_REASON,
+  ANSWERED_CODE,
   EBAY_ASKS_CODE,
   EBAY_RULE_WORDS,
   MAX_TRIES,
@@ -204,6 +206,7 @@ const REASON_WHERE: Record<Exclude<ReasonKey, 'not_asked_other'>, (now: Date) =>
   window_closed: () => ({ OR: [{ ...NOT_ASKED, providerResponseCode: 'OUTSIDE_WINDOW' }, notAskedBy({ NOT: { suppressedReason: { startsWith: RULE_EXCLUSION_PREFIX } } }, sr('outside'), { OR: [sr('window'), sr('4-30'), sr('4–30')] })] }),
   do_not_email: () => ({ ...NOT_ASKED, providerResponseCode: 'SUPPRESSED' }),
   unhappy_check: () => ({ ...NOT_ASKED, providerResponseCode: 'DIVERTED_NEGATIVE' }),
+  answered_check: () => ({ ...NOT_ASKED, providerResponseCode: ANSWERED_CODE }),
   no_check_answer: () => ({ ...NOT_ASKED, providerResponseCode: 'NO_RESPONSE_NO_FALLBACK' }),
   holdout: () => ({ ...NOT_ASKED, providerResponseCode: 'TIMING_TEST_HOLDOUT' }),
   refunded: () => ({ OR: [notAskedBy(exclusion('has_refund')), notAskedBy({ NOT: { suppressedReason: { startsWith: RULE_EXCLUSION_PREFIX } } }, { NOT: { AND: [sr('outside'), { OR: [sr('window'), sr('4-30'), sr('4–30')] }] } }, sr('refund'))] }),
@@ -1130,7 +1133,7 @@ export async function reviewEmailPreview(raw: Record<string, unknown>) {
     }
     const { renderSentimentCheckEmail } = await import('./sentiment-check-email.service.js')
     return renderSentimentCheckEmail({
-      to: sampleTo, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/__test__`,
+      to: sampleTo, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/${scopePublicToken('__test__')}`,
       channelOrderId: 'PREVIEW', locale: locale as CheckLocale,
     }, identity)
   }
@@ -1177,7 +1180,7 @@ export async function sendReviewEmailTest(raw: Record<string, unknown>, to: stri
   } else {
     const { sendSentimentCheckEmail } = await import('./sentiment-check-email.service.js')
     sent = await sendSentimentCheckEmail({
-      to: address, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/__test__`,
+      to: address, customerName: null, productName: product.name, baseUrl: `${webBase()}/r/${scopePublicToken('__test__')}`,
       channelOrderId: 'TEST', locale: pick.locale as CheckLocale,
     })
   }

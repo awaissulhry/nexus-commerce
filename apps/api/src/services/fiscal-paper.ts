@@ -95,10 +95,33 @@ export function noteWords(invoiceNumber: string, sums: PaperSums): string | null
   return words.length ? `Invoice ${invoiceNumber}: ${words.join(' ')} Check it before you send the invoice.` : null
 }
 
-/** A credit note: the money that goes back, shared over the lines of the paper it belongs to. */
-export function creditSums(paper: Pick<PaperSums, 'lines' | 'currency'>, amountCents: number): PaperSums {
+/**
+ * A credit note: the money that goes back, on the pieces that came back (`back`, by the name on the paper). Money above their price
+ * is their shipping. Pieces that are not on the paper, or more money than both: shared over all its lines, as without `back`.
+ */
+export function creditSums(paper: Pick<PaperSums, 'lines' | 'currency'>, amountCents: number, back: ReadonlyArray<{ name: string; pieces: number }> = []): PaperSums {
+  const only = back.length ? onlyBack(paper, amountCents, back) : null
+  if (only) return only
   const parts = share(amountCents, paper.lines.map((l) => l.paidCents))
   return { rule: 'PAID', currency: paper.currency, totalCents: amountCents, discountCents: 0, lines: paper.lines.map((l, i) => ({ ...l, fullCents: parts[i], paidCents: parts[i] })).filter((l) => l.paidCents > 0), notes: [] }
+}
+
+function onlyBack(paper: Pick<PaperSums, 'lines' | 'currency'>, amountCents: number, back: ReadonlyArray<{ name: string; pieces: number }>): PaperSums | null {
+  const wanted = new Map<string, number>()
+  for (const b of back) wanted.set(b.name, (wanted.get(b.name) ?? 0) + b.pieces)
+  const goods = paper.lines.flatMap((l): PaperLine[] => {
+    const pieces = l.kind === 'ITEM' ? Math.min(l.pieces, wanted.get(l.name) ?? 0) : 0
+    if (pieces <= 0) return []
+    wanted.set(l.name, wanted.get(l.name)! - pieces)
+    return [{ ...l, pieces, paidCents: Math.round((l.paidCents * pieces) / l.pieces) }]
+  })
+  if ([...wanted.values()].some((n) => n > 0) || !goods.length) return null
+  const worth = goods.reduce((n, l) => n + l.paidCents, 0)
+  const extra = paper.lines.filter((l) => l.kind !== 'ITEM' && l.paidCents > 0)
+  const rest = Math.max(0, amountCents - worth)
+  if (rest > extra.reduce((n, l) => n + l.paidCents, 0) || worth <= 0) return null
+  const put = (lines: PaperLine[], cents: number) => { const parts = share(cents, lines.map((l) => l.paidCents)); return lines.map((l, i) => ({ ...l, fullCents: parts[i], paidCents: parts[i] })) }
+  return { rule: 'PAID', currency: paper.currency, totalCents: amountCents, discountCents: 0, lines: [...put(goods, amountCents - rest), ...(rest ? put(extra, rest) : [])].filter((l) => l.paidCents > 0), notes: [] }
 }
 
 /** The kept sums of a number, or null for a number of before. */

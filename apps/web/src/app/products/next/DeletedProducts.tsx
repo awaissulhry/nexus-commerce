@@ -40,7 +40,7 @@ import styles from './deletedProducts.module.css'
 const PAGE_SIZE = 50
 const getRowId = (p: { data: DeletedRow }) => p.data.id
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
-interface CellContext { endListings: (row: DeletedRow) => void }
+interface CellContext { endListings: (row: DeletedRow) => void; held: string | null }
 
 function NameCell({ data, context }: ICellRendererParams<DeletedRow, unknown, CellContext>) {
   if (!data) return null
@@ -58,7 +58,7 @@ function NameCell({ data, context }: ICellRendererParams<DeletedRow, unknown, Ce
           {onSale && (
             <span className={styles.sale}>
               <Tag tone="danger">{onSale}</Tag>
-              <Button variant="link" size="xs" inline onClick={() => context.endListings(data)}>Restore and end the listings…</Button>
+              <Button variant="link" size="xs" inline heldReason={context.held} onClick={() => context.endListings(data)}>Restore and end the listings…</Button>
             </span>
           )}
         </span>
@@ -170,7 +170,7 @@ export function DeletedProducts({ onBack }: { onBack: () => void }) {
   }
   const endRef = useRef(endListings)
   endRef.current = endListings
-  const context = useMemo<CellContext>(() => ({ endListings: (row) => void endRef.current(row) }), [])
+  const context = useMemo<CellContext>(() => ({ endListings: (row) => void endRef.current(row), held: restoreHeld }), [restoreHeld])
   const columnDefs = useMemo<ColDef<DeletedRow>[]>(() => [
     { colId: 'name', headerName: 'Product', field: 'name', flex: 1, minWidth: 360, cellClass: 'nds-ag-cell', cellRenderer: NameCell },
     { colId: 'usedIn', headerName: 'Used in', width: 170, valueGetter: (p) => (p.data ? usedInWords(p.data.usedIn) : ''), cellClass: 'nds-ag-cell' },

@@ -53,7 +53,8 @@ import { recheckSupply } from './supply/supply-change.service.js'
 
 const ALLOWED_MANUAL_TRANSITIONS: Record<string, InboundStatus[]> = {
   DRAFT:               ['SUBMITTED', 'CANCELLED'],
-  SUBMITTED:           ['IN_TRANSIT', 'DRAFT', 'CANCELLED'],
+  // At the door without an "in transit" before it: many deliveries have no tracking (the window offers Mark arrived).
+  SUBMITTED:           ['IN_TRANSIT', 'ARRIVED', 'DRAFT', 'CANCELLED'],
   IN_TRANSIT:          ['ARRIVED', 'CANCELLED'],
   ARRIVED:             ['RECEIVING', 'CANCELLED'],
   RECEIVING:           ['CANCELLED'],
@@ -64,9 +65,12 @@ const ALLOWED_MANUAL_TRANSITIONS: Record<string, InboundStatus[]> = {
   CANCELLED:           [],
 }
 
+const STATUS_WORD: Record<string, string> = { DRAFT: 'a draft', SUBMITTED: 'expected', PARTIALLY_RECEIVED: 'partly received' }
+const statusWord = (status: string) => STATUS_WORD[status] ?? status.toLowerCase().replace(/_/g, ' ')
+
 export class InvalidTransitionError extends Error {
   constructor(public from: string, public to: string) {
-    super(`Invalid transition: ${from} → ${to}`)
+    super(from === to ? `This shipment is already ${statusWord(to)}.` : `This shipment is ${statusWord(from)} now. It cannot be set to ${statusWord(to)}.`)
     this.name = 'InvalidTransitionError'
   }
 }

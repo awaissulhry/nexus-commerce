@@ -23,7 +23,7 @@ import prisma from '../../db.js'
 import { auditLogService } from '../audit-log.service.js'
 import { AnswerReply, RouteAnswer, answered, type RouteLog } from '../../lib/route-answer.js'
 import type { ReturnWho } from '../returns/return-actions.service.js'
-import { channelMoneyPage, GOODS_NOT_HERE, goodsOf, goodsTimesToKeep, moneyOf, TO_BE_PAID_STATUSES } from '../returns/return-facts.js'
+import { channelMoneyPage, GOODS_NOT_HERE, goodsOf, goodsTimesToKeep, moneyOf, SWAP_STANDS, TO_BE_PAID_STATUSES } from '../returns/return-facts.js'
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { ACTIVE_REFUND_STATUSES, refundableOn, type Refundable } from './refundable.js'
 import { afterMoneyMoved, askNoReview, confirmRefundPaid } from './settle-refund.service.js'
@@ -110,9 +110,11 @@ export async function sendRefund(input: SendRefundInput, log: RouteLog): Promise
     refund = await prisma.$transaction(async (tx) => {
       if (seen.orderId) await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${seen.orderId} FOR UPDATE`
       await tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${id} FOR UPDATE`
-      const ret = await tx.return.findUniqueOrThrow({ where: { id }, include: { refunds: { select: { id: true, channelStatus: true } } } })
+      const ret = await tx.return.findUniqueOrThrow({ where: { id }, include: { refunds: { select: { id: true, channelStatus: true } }, swaps: { select: { state: true } } } })
       goodsHere = goodsAreHere(ret)
       if (ret.status === 'REJECTED') throw new RefundRefused(409, { error: 'This return was rejected. Nothing was refunded.', code: 'RETURN_REJECTED' })
+      const stands = noMoneyWhile(ret)
+      if (stands) throw new RefundRefused(409, stands)
       if (input.replaces) await tx.refund.updateMany({ where: { id: input.replaces.refundId, channelStatus: 'UNKNOWN' }, data: { channelStatus: 'FAILED', channelError: input.replaces.words } })
       const active = ret.refunds.find((r) => r.id !== input.replaces?.refundId && (ACTIVE_REFUND_STATUSES as readonly string[]).includes(r.channelStatus))
       if (active) throw new RefundRefused(409, activeRefusal(active, ret.channel))
@@ -120,11 +122,14 @@ export async function sendRefund(input: SendRefundInput, log: RouteLog): Promise
         const cap = await refundableOn(seen.orderId, tx, input.seenAtChannelCents)
         if (cap && amountCents > cap.leftCents) throw new RefundRefused(400, overRefundable(cap, amountCents))
       }
+      // In the money of the order. A return made before 2 October 2026 says EUR whatever its order was paid in.
+      const paidIn = seen.orderId ? (await tx.order.findUnique({ where: { id: seen.orderId }, select: { currencyCode: true } }))?.currencyCode : null
+      const currencyCode = paidIn || ret.currencyCode || 'EUR'
       // Stage the cache so the channel publisher (which reads ret.refundCents) sees the amount we intend to issue.
-      if (ret.refundCents !== amountCents) await tx.return.update({ where: { id }, data: { refundCents: amountCents } })
+      if (ret.refundCents !== amountCents || ret.currencyCode !== currencyCode) await tx.return.update({ where: { id }, data: { refundCents: amountCents, currencyCode } })
       return tx.refund.create({
         data: {
-          returnId: id, amountCents, currencyCode: ret.currencyCode || 'EUR', kind: input.kind, reason: input.reason,
+          returnId: id, amountCents, currencyCode, kind: input.kind, reason: input.reason,
           perLineAmounts: (input.perLineAmounts ?? undefined) as Prisma.InputJsonValue | undefined, notes: input.notes, channel: ret.channel,
           channelStatus: 'PENDING', actor: input.actor,
         },
@@ -142,7 +147,7 @@ export async function sendRefund(input: SendRefundInput, log: RouteLog): Promise
   const audit = (after: Record<string, unknown>, action = input.audit?.action ?? 'refund') => void auditLogService.write({ ...who, entityType: 'Return', entityId: id, action, after, metadata: input.audit?.metadata })
   /** The return as it is now, with the two facts and the money page: a page never has to guess. */
   const answerOf = async (updated: Record<string, unknown>, extra: Record<string, unknown>) => {
-    const facts = await prisma.return.findUniqueOrThrow({ where: { id }, include: { refunds: { select: { channelStatus: true } } } })
+    const facts = await prisma.return.findUniqueOrThrow({ where: { id }, include: { refunds: { select: { channelStatus: true } }, swaps: { select: { state: true } } } })
     return { ...updated, refundId: refund.id, ...extra, goods: goodsOf(facts), money: moneyOf(facts), beforeGoods: !goodsHere }
   }
 
@@ -153,7 +158,8 @@ export async function sendRefund(input: SendRefundInput, log: RouteLog): Promise
     await prisma.refund.update({ where: { id: refund.id }, data: { channelStatus: 'POSTED', channelPostedAt: now, confirmedHow: 'PERSON', confirmedAt: now, confirmedBy: who.userId } })
     const updated = await markReturnRefunded(id, { refundedAt: now })
     audit({ status: updated.status, refundId: refund.id, refundCents: amountCents, channelOutcome: 'SKIPPED' })
-    await afterMoneyMoved(log, { ...base, outcome: 'SKIPPED' }, seen.rmaNumber, true)
+    // An exchange moves no money: it takes no credit note number.
+    await afterMoneyMoved(log, { ...base, outcome: 'SKIPPED' }, seen.rmaNumber, input.kind !== 'EXCHANGE')
     return answered(await answerOf(updated, { channelOutcome: 'SKIPPED' }))
   }
 
@@ -194,7 +200,7 @@ export async function sendRefund(input: SendRefundInput, log: RouteLog): Promise
       await prisma.refund.update({ where: { id: refund.id }, data: { channelStatus: unknown ? 'UNKNOWN' : 'FAILED', channelError: words } })
       const updated = await prisma.return.update({ where: { id }, data: { refundStatus: unknown ? 'CHANNEL_UNKNOWN' : 'CHANNEL_FAILED', channelRefundError: words, version: { increment: 1 } } })
       audit({ refundId: refund.id, refundStatus: updated.refundStatus, channelError: words, channelOutcome: publish.outcome }, input.audit?.action ?? (unknown ? 'refund-unknown' : 'refund-failed'))
-      return reply.code(502).send(await answerOf(updated, { channelOutcome: publish.outcome, channelError: words, error: words, moneyPage: publish.moneyPage ?? null }))
+      return reply.code(502).send(await answerOf(updated, { channelOutcome: publish.outcome, channelError: words, error: words, moneyPage: publish.moneyPage ?? null, ...(unknown ? { outcomeUnknown: true } : {}) }))
     }
     case 'OK_MANUAL_REQUIRED':
     case 'NOT_IMPLEMENTED': {
@@ -237,6 +243,12 @@ function overRefundable(cap: Refundable, amountCents: number) {
   }
 }
 
+/** Closed without a payment, or another size goes out (then money AND goods would leave). Asked early, and again under the lock. */
+function noMoneyWhile(ret: { closedAt: Date | null; swaps: Array<{ state: string }> }): { error: string; code: string } | null {
+  if (ret.closedAt) return { error: 'This return was closed without a payment. Open it again first. Nothing was refunded.', code: 'RETURN_CLOSED' }
+  return ret.swaps.some((s) => (SWAP_STANDS as readonly string[]).includes(s.state)) ? { error: 'Another size goes to this buyer, so no money goes back. Stop the swap first. Nothing was refunded.', code: 'SWAP_STANDS' } : null
+}
+
 /** Why a return with this refund takes no other one now. */
 function activeRefusal(active: { id: string; channelStatus: string }, channel: string) {
   const refusal = { existingRefundId: active.id, existingRefundStatus: active.channelStatus }
@@ -262,7 +274,7 @@ export async function issueRefund(id: string, body: RefundBody, actor: string | 
         id: true, channel: true, refundCents: true, orderId: true, status: true, isFbaReturn: true,
         items: { select: { id: true } },
         order: { select: { fulfillmentMethod: true } },
-        refunds: { select: { id: true, channelStatus: true }, orderBy: { createdAt: 'desc' } },
+        refunds: { select: { id: true, channelStatus: true }, orderBy: { createdAt: 'desc' } }, closedAt: true, swaps: { select: { state: true } },
       },
     })
     if (!ret) return reply.code(404).send({ error: 'Return not found' })
@@ -273,7 +285,11 @@ export async function issueRefund(id: string, body: RefundBody, actor: string | 
       return confirmRefundPaid(id, { amountCents: typeof body.refundCents === 'number' && body.refundCents > 0 ? body.refundCents : undefined }, who, log)
     }
     if (active) return reply.code(409).send(activeRefusal(active, ret.channel))
+    // Store credit and an exchange are made outside Nexus: sent to the channel they would pay the buyer real money.
+    if (body.kind && body.kind !== 'CASH' && !body.skipChannelPush) return reply.code(409).send({ error: `Nexus cannot make ${body.kind === 'EXCHANGE' ? 'an exchange' : 'store credit'}. Make it on ${channelName(ret.channel)}, then note it here. Nothing was sent.`, code: 'NOT_A_PAYMENT' })
     if (ret.status === 'REJECTED') return reply.code(409).send({ error: 'This return was rejected. Nothing was refunded.', code: 'RETURN_REJECTED' })
+    const stands = noMoneyWhile(ret)
+    if (stands) return reply.code(409).send(stands)
     if (!body.skipChannelPush && (ret.isFbaReturn || (ret.channel === 'AMAZON' && /^(FBA|AFN)$/i.test(ret.order?.fulfillmentMethod?.trim() ?? '')))) {
       return reply.code(409).send({ error: AMAZON_PAYS_WORDS, code: 'AMAZON_REFUNDS' })
     }

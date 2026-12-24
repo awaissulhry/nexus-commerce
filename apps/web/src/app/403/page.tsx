@@ -1,23 +1,16 @@
-'use client'
+/** "You cannot open this page". The server sends here (lib/workspaces/server.ts) and says which page and which business. */
+import type { Metadata } from 'next'
+import { NoRight } from '../_outside/NoRight'
+import { readTeamLang } from '../_outside/server'
+import { TEAM } from '../_outside/teamWords'
 
-/** Phase S3 — branded 403. Shown when a signed-in user lacks access. */
+export const dynamic = 'force-dynamic'
+export async function generateMetadata(): Promise<Metadata> { return { title: `${TEAM[await readTeamLang()].right.titlePlain} · Nexus` } }
 
-import { AuthCard } from '../_auth/AuthCard'
-
-export default function ForbiddenPage() {
-  return (
-    <AuthCard title="Access denied" subtitle="You don't have permission to view this page.">
-      <div className="space-y-4 text-center">
-        <p className="text-sm text-slate-600">
-          If you think this is a mistake, ask your workspace Owner to grant you access.
-        </p>
-        <a
-          href="/"
-          className="inline-block w-full rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-        >
-          Go to Today
-        </a>
-      </div>
-    </AuthCard>
-  )
+export default async function ForbiddenPage({ searchParams }: { searchParams: Promise<{ page?: string | string[]; w?: string | string[] }> }) {
+  const [query, lang] = await Promise.all([searchParams, readTeamLang()])
+  // An address of ours and an id of ours, or nothing: this page never names or opens anything else.
+  const page = typeof query.page === 'string' && /^\/(?![/\\])[\w\-./[\]]{0,200}$/.test(query.page) ? query.page : null
+  const business = typeof query.w === 'string' && /^[a-zA-Z0-9_-]{8,100}$/.test(query.w) ? query.w : null
+  return <NoRight lang={lang} business={business} page={page} />
 }

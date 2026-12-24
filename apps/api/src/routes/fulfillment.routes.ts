@@ -1,5 +1,5 @@
 import { publicTokenBody } from '../lib/workspace-public-links.js'
-import { buyerContact } from '../services/business-identity.service.js'
+import { readParcel } from '../services/outside/parcel-view.service.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
@@ -1015,75 +1015,20 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // ── O.21: Public branded tracking ──────────────────────────────────
-  // GET /api/public/track/:trackingNumber — no auth, rate-limited.
-  // Powers the customer-facing /track/[number] page so direct-channel
-  // (Shopify, Woo) customers can follow their package without an
-  // account. Marketplace customers (Amazon, eBay) keep using the
-  // marketplace's own tracking — this surface is for direct sales.
-  //
-  // Returns: minimal PII-safe payload with status, ETA, last scan,
-  // and the timeline. Customer-facing — no order ID, no SKUs, no
-  // pricing. The carrier event descriptions are operator-facing and
-  // may need translation; v0 surfaces them as-is.
+  // ── O.21: the buyer's parcel page ──────────────────────────────────
+  // GET /api/public/track/:trackingNumber — no auth, rate-limited. A direct-channel (Shopify, Woo) buyer follows the parcel
+  // without an account; Amazon and eBay show their own. Services/outside/parcel-view.service.ts says what a stranger may see:
+  // towns and times. The goods come only with `k`, the proof in the link of our own mail (parcel-link.ts).
   fastify.get('/public/track/:trackingNumber', async (request, reply) => {
     try {
-      const trackingNumber = publicTokenBody((request.params as { trackingNumber?: string }).trackingNumber ?? '')
+      const trackingNumber = publicTokenBody((request.params as { trackingNumber?: string }).trackingNumber ?? '').trim()
       if (trackingNumber.length < 6 || trackingNumber.length > 64) {
         return reply.code(400).send({ error: 'Invalid tracking number' })
       }
-      const shipment = await prisma.shipment.findFirst({
-        where: { trackingNumber },
-        select: {
-          id: true,
-          status: true,
-          carrierCode: true,
-          trackingNumber: true,
-          trackingUrl: true,
-          shippedAt: true,
-          deliveredAt: true,
-          order: {
-            select: {
-              latestDeliveryDate: true,
-              shippingAddress: true,
-              shippingAddressOverride: true,
-            },
-          },
-          trackingEvents: {
-            orderBy: { occurredAt: 'desc' },
-            take: 30,
-            select: {
-              id: true,
-              occurredAt: true,
-              code: true,
-              description: true,
-              location: true,
-            },
-          },
-        },
-      })
-      if (!shipment) return reply.code(404).send({ error: 'Tracking number not found' })
-
-      // City-only PII — full address would be over-disclosure on a
-      // public URL. Customer already knows their own city; we surface
-      // it so they can confirm the carrier is heading to the right
-      // place.
-      const destCity = shipment.order ? shipToOf(shipment.order).city : null
-
-      reply.header('Cache-Control', 'public, max-age=300') // 5 min
-      return {
-        trackingNumber: shipment.trackingNumber,
-        carrier: shipment.carrierCode,
-        carrierTrackingUrl: shipment.trackingUrl,
-        status: shipment.status,
-        shippedAt: shipment.shippedAt,
-        deliveredAt: shipment.deliveredAt,
-        estimatedDelivery: shipment.order?.latestDeliveryDate ?? null,
-        destinationCity: destCity,
-        events: shipment.trackingEvents,
-        // The business the parcel is from; null when it has not said who it is. The page never names a fixed one.
-        seller: await buyerContact(),
-      }
+      const parcel = await readParcel(trackingNumber, (request.query as { k?: unknown } | undefined)?.k)
+      if (!parcel) return reply.code(404).send({ error: 'Tracking number not found' })
+      reply.header('Cache-Control', parcel.proven ? 'private, no-store' : 'public, max-age=300') // 5 min
+      return parcel.body
     } catch (error: any) {
       fastify.log.error({ err: error }, '[public/track] failed')
       return reply.code(500).send({ error: 'Tracking unavailable' })

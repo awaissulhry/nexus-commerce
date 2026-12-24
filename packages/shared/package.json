@@ -406,6 +406,10 @@
       "types": "./dist/orders.d.ts",
       "default": "./dist/orders.js"
     },
+    "./returns": {
+      "types": "./dist/returns.d.ts",
+      "default": "./dist/returns.js"
+    },
     "./order-needs": {
       "types": "./dist/order-needs.d.ts",
       "default": "./dist/order-needs.js"

@@ -40,9 +40,11 @@ import {
   benignSuppressedReason,
   outsideWindowUpdate,
 } from '../services/reviews/amazon-solicitations.service.js'
-import { sendSentimentCheckEmail, resolveLocaleForMarketplace } from '../services/reviews/sentiment-check-email.service.js'
+import { sendSentimentCheckEmail } from '../services/reviews/sentiment-check-email.service.js'
+import { shipToCountryOf } from '../services/orders/ship-to.js'
+import { buyerLanguageOf } from '../services/outside/buyer-language.js'
 import { readReviewMailerState } from '../services/reviews/review-mailer-state.service.js'
-import { EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS } from '../services/reviews/review-queue-words.js'
+import { ANSWERED_CODE, ANSWERED_WORDS, EBAY_ASKS_CODE, EBAY_ASKS_WORDS, MAX_TRIES, RETRY_BACKOFF_HOURS } from '../services/reviews/review-queue-words.js'
 import { nextDaySendSlot, nextSendSlot, type SendHourContext, type SendWindowRow } from '../services/reviews/review-timing.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
@@ -219,6 +221,9 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           deliveredAt: true,
           customerEmail: true,
           customerName: true,
+          // An own shop's order names no market: the country of the parcel says the buyer's language.
+          shippingAddress: true,
+          shippingAddressOverride: true,
           items: {
             take: 1,
             select: {
@@ -284,16 +289,17 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
     // call. State machine:
     //   - response=NONE + email never sent  → send "How was it?", defer 5d
     //   - response=NONE + email sent + 5d elapsed → fallback to Solicitations
-    //   - response=POSITIVE → proceed to Solicitations now
-    //   - response=NEGATIVE → SKIPPED (defensive; click handler already did this)
+    //   - answered, happy or not → the page after the answer showed the link to a public review, so our own mail does not
+    //     go out (defensive; the page did this already). Never only the happy ones are asked.
+    //   - Amazon asks every buyer the same way: the answer changes nothing there.
     if (sentimentCheck) {
-      if (sentimentCheck.response === 'NEGATIVE') {
+      if (sentimentCheck.response !== 'NONE' && order.channel !== 'AMAZON') {
         await prisma.reviewRequest.update({
           where: { id: req.id },
           data: {
             status: 'SKIPPED',
-            suppressedReason: 'Diverted to support (negative sentiment)',
-            providerResponseCode: 'DIVERTED_NEGATIVE',
+            suppressedReason: ANSWERED_WORDS,
+            providerResponseCode: ANSWERED_CODE,
             attemptCount,
             lastAttemptAt: new Date(),
           },
@@ -317,9 +323,8 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
               productName: order.items[0]?.product?.name ?? null,
               baseUrl: `${baseUrl}/r/${sentimentCheck.token}`,
               channelOrderId: order.channelOrderId,
-              // RV.9.3 — locale resolved from Amazon marketplace code
-              // (IT/DE/FR/ES → native; UK/IE → en; unknown → it).
-              locale: resolveLocaleForMarketplace(order.marketplace),
+              // The same rule as the page behind its links (services/outside/buyer-language.ts).
+              locale: buyerLanguageOf(order),
             })
             // Email sending switched off answers ok + dryRun: nothing went out, so it never counts as sent.
             if (result.dryRun) {
@@ -395,7 +400,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
         }
         // Fall through to the normal Amazon/email branch below.
       }
-      // response=POSITIVE → fall through to normal Solicitations path.
+      // Amazon, answered → its own request, as for every buyer.
     }
 
     try {
@@ -512,7 +517,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
         const firstProduct = order.items[0]?.product ?? null
         // Italian for Italy, English for every other market. N3 — the asking rule's own text for that language when it
         // has one that passes the check (side B of an A/B split asks with B's); else the standard text, as before.
-        const locale = requestTextLanguageFor(order.marketplace)
+        const locale = requestTextLanguageFor(order.marketplace ?? shipToCountryOf(order))
         const result = await sendReviewRequestEmail({
           to: order.customerEmail,
           customerName: order.customerName,

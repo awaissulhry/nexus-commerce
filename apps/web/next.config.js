@@ -18,6 +18,8 @@ const { channelsRedirects } = require('./src/app/channels/_lib/channelsMoves.cjs
 const { pricingRedirects } = require('./src/app/pricing/_lib/pricingMoves.cjs');
 // Orders, Buyers and Today 2026-12-24 — the older list, the page of one order, Customers and the old start page.
 const { ordersRedirects } = require('./src/app/orders/_lib/ordersMoves.cjs');
+// Products and Listings 2026-12-24 — Drafts, the AI list, Gap analysis and other old pages lead to their tabs or to the studio.
+const { tabsRedirects } = require('./src/app/products/_tabs/tabsMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -398,6 +400,9 @@ const nextConfig = {
 
       // ── Orders and Today (2026-12-24) — Needs you, All orders, Buyers; `/` is Today; see ordersMoves.cjs ──
       ...ordersRedirects(),
+
+      // ── Products and Listings (2026-12-24) — Not finished, AI texts, Not listed yet; see tabsMoves.cjs ──
+      ...tabsRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

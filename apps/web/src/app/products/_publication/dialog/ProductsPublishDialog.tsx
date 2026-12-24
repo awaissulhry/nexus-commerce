@@ -8,8 +8,8 @@ import { useBusinessDestinations } from './useBusinessDestinations'
  * connected accounts (the products list has no studio to borrow them from). The Listings window opens it on its own
  * destination (`initialKeys`); the delete question opens it on ending the listings (`stopSelling`).
  */
-export function ProductsPublishDialog({ productIds, familyCount, initialKeys, stopSelling, onClose }: { productIds: string[]; familyCount: number; initialKeys?: readonly string[]; stopSelling?: boolean; onClose(): void }) {
+export function ProductsPublishDialog({ productIds, familyCount, initialKeys, exact, stopSelling, onClose }: { productIds: string[]; familyCount: number; initialKeys?: readonly string[]; /** Only `initialKeys`, no other market. */ exact?: boolean; stopSelling?: boolean; onClose(): void }) {
   const { destinations, loading, failed, retry } = useBusinessDestinations(true)
   return <PublishDialog mode="many" productIds={productIds} familyCount={familyCount} destinations={destinations}
-    loadingDestinations={loading} discoveryFailed={failed} onRetryDestinations={retry} initialKeys={initialKeys} stopSelling={stopSelling} onClose={onClose} />
+    loadingDestinations={loading} discoveryFailed={failed} onRetryDestinations={retry} initialKeys={initialKeys} exact={exact} stopSelling={stopSelling} onClose={onClose} />
 }

@@ -289,7 +289,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > r
 [
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=it>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!DOCTYPE html>
@@ -345,7 +345,7 @@ Lascia una recensione: https://shop.example.test/review
   },
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-request&lang=en>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!DOCTYPE html>
@@ -429,7 +429,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
 [
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=it>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -462,14 +462,14 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Adoro
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Qualcosa non va
                 </a>
               </td>
@@ -481,7 +481,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <p style="margin:8px 0 4px;">Hi Mario,</p>
           <p style="margin:0 0 8px;">We hope <strong>Test Jacket</strong> is everything you needed. Your opinion helps us improve and helps other riders choose well.</p>
           <ul style="font-size:12px;color:#888;padding-left:18px;margin:8px 0;">
-            <li><strong>😊 Adoro / 😊 Love it</strong> — we&#39;ll send a short review invitation.</li>
+            <li><strong>😊 Adoro / 😊 Love it</strong> — we&#39;re happy to hear it.</li>
             <li><strong>😕 Qualcosa non va / 😕 Something&#39;s wrong</strong> — we&#39;ll reply as soon as we can.</li>
           </ul>
         </td></tr>
@@ -491,7 +491,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <p style="margin:0;font-size:11px;color:#999;white-space:pre-line;">Xavia — abbigliamento moto Made in Italy.
 Questa è un&#39;email automatica. Non rispondere — usa i pulsanti sopra.</p>
           <p style="margin:8px 0 0;font-size:11px;color:#aaa;">
-            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check" style="color:#888;text-decoration:underline;">Annulla iscrizione</a>
+            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=it" style="color:#888;text-decoration:underline;">Annulla iscrizione</a>
           </p>
         </td></tr>
 
@@ -506,8 +506,8 @@ Questa è un&#39;email automatica. Non rispondere — usa i pulsanti sopra.</p>
 
 Come è andata con Test Jacket?
 
-😊 Adoro: https://web.example.test/r/TEST/positive
-😕 Qualcosa non va: https://web.example.test/r/TEST/negative
+😊 Adoro: https://web.example.test/r/TEST/positive?lang=it
+😕 Qualcosa non va: https://web.example.test/r/TEST/negative?lang=it
 
 — Xavia
 
@@ -517,12 +517,12 @@ Hi Mario,
 
 How was it? Tap one of the links above.
 
-Annulla iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check",
+Annulla iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=it",
     "to": "buyer@example.test",
   },
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=de>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -555,14 +555,14 @@ Annulla iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsubscr
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=de" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Top
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=de" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Etwas stimmt nicht
                 </a>
               </td>
@@ -574,7 +574,7 @@ Annulla iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsubscr
           <p style="margin:8px 0 4px;">Hi Mario,</p>
           <p style="margin:0 0 8px;">We hope <strong>Test Jacket</strong> is everything you needed. Your opinion helps us improve and helps other riders choose well.</p>
           <ul style="font-size:12px;color:#888;padding-left:18px;margin:8px 0;">
-            <li><strong>😊 Top / 😊 Love it</strong> — we&#39;ll send a short review invitation.</li>
+            <li><strong>😊 Top / 😊 Love it</strong> — we&#39;re happy to hear it.</li>
             <li><strong>😕 Etwas stimmt nicht / 😕 Something&#39;s wrong</strong> — we&#39;ll reply as soon as we can.</li>
           </ul>
         </td></tr>
@@ -584,7 +584,7 @@ Annulla iscrizione: https://nexus-commerce-web.up.railway.app/api/email/unsubscr
           <p style="margin:0;font-size:11px;color:#999;white-space:pre-line;">Xavia — italienische Motorradausrüstung.
 Dies ist eine automatisch versendete E-Mail. Bitte nicht antworten — nutze die Buttons oben.</p>
           <p style="margin:8px 0 0;font-size:11px;color:#aaa;">
-            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check" style="color:#888;text-decoration:underline;">Abmelden</a>
+            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=de" style="color:#888;text-decoration:underline;">Abmelden</a>
           </p>
         </td></tr>
 
@@ -599,8 +599,8 @@ Dies ist eine automatisch versendete E-Mail. Bitte nicht antworten — nutze die
 
 Wie war es mit Test Jacket?
 
-😊 Top: https://web.example.test/r/TEST/positive
-😕 Etwas stimmt nicht: https://web.example.test/r/TEST/negative
+😊 Top: https://web.example.test/r/TEST/positive?lang=de
+😕 Etwas stimmt nicht: https://web.example.test/r/TEST/negative?lang=de
 
 — Xavia
 
@@ -610,12 +610,12 @@ Hi Mario,
 
 How was it? Tap one of the links above.
 
-Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check",
+Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=de",
     "to": "buyer@example.test",
   },
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=fr>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -648,14 +648,14 @@ Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=fr" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 J&#39;adore
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=fr" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Un souci
                 </a>
               </td>
@@ -667,7 +667,7 @@ Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=
           <p style="margin:8px 0 4px;">Hi Mario,</p>
           <p style="margin:0 0 8px;">We hope <strong>Test Jacket</strong> is everything you needed. Your opinion helps us improve and helps other riders choose well.</p>
           <ul style="font-size:12px;color:#888;padding-left:18px;margin:8px 0;">
-            <li><strong>😊 J&#39;adore / 😊 Love it</strong> — we&#39;ll send a short review invitation.</li>
+            <li><strong>😊 J&#39;adore / 😊 Love it</strong> — we&#39;re happy to hear it.</li>
             <li><strong>😕 Un souci / 😕 Something&#39;s wrong</strong> — we&#39;ll reply as soon as we can.</li>
           </ul>
         </td></tr>
@@ -677,7 +677,7 @@ Abmelden: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=
           <p style="margin:0;font-size:11px;color:#999;white-space:pre-line;">Xavia — équipement moto italien.
 Ceci est un e-mail automatique. Ne pas répondre — utilise les boutons ci-dessus.</p>
           <p style="margin:8px 0 0;font-size:11px;color:#aaa;">
-            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check" style="color:#888;text-decoration:underline;">Se désinscrire</a>
+            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=fr" style="color:#888;text-decoration:underline;">Se désinscrire</a>
           </p>
         </td></tr>
 
@@ -692,8 +692,8 @@ Ceci est un e-mail automatique. Ne pas répondre — utilise les boutons ci-dess
 
 Comment s'est passé Test Jacket ?
 
-😊 J'adore: https://web.example.test/r/TEST/positive
-😕 Un souci: https://web.example.test/r/TEST/negative
+😊 J'adore: https://web.example.test/r/TEST/positive?lang=fr
+😕 Un souci: https://web.example.test/r/TEST/negative?lang=fr
 
 — Xavia
 
@@ -703,12 +703,12 @@ Hi Mario,
 
 How was it? Tap one of the links above.
 
-Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check",
+Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=fr",
     "to": "buyer@example.test",
   },
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=es>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -741,14 +741,14 @@ Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=es" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Me encanta
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=es" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Algo va mal
                 </a>
               </td>
@@ -760,7 +760,7 @@ Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe
           <p style="margin:8px 0 4px;">Hi Mario,</p>
           <p style="margin:0 0 8px;">We hope <strong>Test Jacket</strong> is everything you needed. Your opinion helps us improve and helps other riders choose well.</p>
           <ul style="font-size:12px;color:#888;padding-left:18px;margin:8px 0;">
-            <li><strong>😊 Me encanta / 😊 Love it</strong> — we&#39;ll send a short review invitation.</li>
+            <li><strong>😊 Me encanta / 😊 Love it</strong> — we&#39;re happy to hear it.</li>
             <li><strong>😕 Algo va mal / 😕 Something&#39;s wrong</strong> — we&#39;ll reply as soon as we can.</li>
           </ul>
         </td></tr>
@@ -770,7 +770,7 @@ Se désinscrire: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe
           <p style="margin:0;font-size:11px;color:#999;white-space:pre-line;">Xavia — equipamiento moto italiano.
 Este es un correo automático. No respondas — usa los botones de arriba.</p>
           <p style="margin:8px 0 0;font-size:11px;color:#aaa;">
-            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check" style="color:#888;text-decoration:underline;">Cancelar suscripción</a>
+            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=es" style="color:#888;text-decoration:underline;">Cancelar suscripción</a>
           </p>
         </td></tr>
 
@@ -785,8 +785,8 @@ Este es un correo automático. No respondas — usa los botones de arriba.</p>
 
 ¿Qué tal con Test Jacket?
 
-😊 Me encanta: https://web.example.test/r/TEST/positive
-😕 Algo va mal: https://web.example.test/r/TEST/negative
+😊 Me encanta: https://web.example.test/r/TEST/positive?lang=es
+😕 Algo va mal: https://web.example.test/r/TEST/negative?lang=es
 
 — Xavia
 
@@ -796,12 +796,12 @@ Hi Mario,
 
 How was it? Tap one of the links above.
 
-Cancelar suscripción: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check",
+Cancelar suscripción: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=es",
     "to": "buyer@example.test",
   },
   {
     "headers": {
-      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
+      "List-Unsubscribe": "<https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=en>, <mailto:unsubscribe@xavia.it?subject=unsubscribe>",
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     },
     "html": "<!doctype html>
@@ -834,14 +834,14 @@ Cancelar suscripción: https://nexus-commerce-web.up.railway.app/api/email/unsub
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/positive" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/positive?lang=en" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Love it
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://web.example.test/r/TEST/negative" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://web.example.test/r/TEST/negative?lang=en" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Something&#39;s wrong
                 </a>
               </td>
@@ -856,7 +856,7 @@ Cancelar suscripción: https://nexus-commerce-web.up.railway.app/api/email/unsub
           <p style="margin:0;font-size:11px;color:#999;white-space:pre-line;">Xavia — Italian motorcycle gear.
 This is an automated email. Don&#39;t reply — use the buttons above.</p>
           <p style="margin:8px 0 0;font-size:11px;color:#aaa;">
-            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check" style="color:#888;text-decoration:underline;">Unsubscribe</a>
+            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=en" style="color:#888;text-decoration:underline;">Unsubscribe</a>
           </p>
         </td></tr>
 
@@ -871,12 +871,12 @@ This is an automated email. Don&#39;t reply — use the buttons above.</p>
 
 How was Test Jacket?
 
-😊 Love it: https://web.example.test/r/TEST/positive
-😕 Something's wrong: https://web.example.test/r/TEST/negative
+😊 Love it: https://web.example.test/r/TEST/positive?lang=en
+😕 Something's wrong: https://web.example.test/r/TEST/negative?lang=en
 
 — Xavia
 
-Unsubscribe: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check",
+Unsubscribe: https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=en",
     "to": "buyer@example.test",
   },
 ]
@@ -913,14 +913,14 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <table role="presentation" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td style="padding:8px;">
-                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/positive" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/positive?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#2e7d32;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😊 Adoro
                 </a>
               </td>
             </tr>
             <tr>
               <td style="padding:8px;">
-                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/negative" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
+                <a href="https://nexus-commerce-web.up.railway.app/r/__test__/negative?lang=it" style="display:inline-block;padding:18px 32px;font-size:17px;font-weight:600;color:#fff;background:#888;border-radius:8px;text-decoration:none;min-width:160px;text-align:center;">
                   😕 Qualcosa non va
                 </a>
               </td>
@@ -932,7 +932,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <p style="margin:8px 0 4px;">Hi Test,</p>
           <p style="margin:0 0 8px;">We hope <strong>Casco Xavia Carbon</strong> is everything you needed. Your opinion helps us improve and helps other riders choose well.</p>
           <ul style="font-size:12px;color:#888;padding-left:18px;margin:8px 0;">
-            <li><strong>😊 Adoro / 😊 Love it</strong> — we&#39;ll send a short review invitation.</li>
+            <li><strong>😊 Adoro / 😊 Love it</strong> — we&#39;re happy to hear it.</li>
             <li><strong>😕 Qualcosa non va / 😕 Something&#39;s wrong</strong> — we&#39;ll reply as soon as we can.</li>
           </ul>
         </td></tr>
@@ -942,7 +942,7 @@ exports[`O3 — Xavia: every buyer-facing output is byte-identical to before > s
           <p style="margin:0;font-size:11px;color:#999;white-space:pre-line;">Xavia — abbigliamento moto Made in Italy.
 Questa è un&#39;email automatica. Non rispondere — usa i pulsanti sopra.</p>
           <p style="margin:8px 0 0;font-size:11px;color:#aaa;">
-            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check" style="color:#888;text-decoration:underline;">Annulla iscrizione</a>
+            <a href="https://nexus-commerce-web.up.railway.app/api/email/unsubscribe?token=TEST-UNSUBSCRIBE-TOKEN&channel=review-sentiment-check&lang=it" style="color:#888;text-decoration:underline;">Annulla iscrizione</a>
           </p>
         </td></tr>
 

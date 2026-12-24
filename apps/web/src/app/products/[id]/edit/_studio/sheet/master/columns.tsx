@@ -34,7 +34,7 @@ import { columnRequiredByAny, isProductRelationshipColumn } from '@nexus/shared/
 
 import { cellIsEditable, cellOf, holdsFamilyValue, sharedCellFrom, sharedCellMember, sharedCellNotes, sharedHoverNote, typedSharedCell, validationApplies, widthFor, type AiDraft, type SharedCellFacts } from './columnRules'
 import { optionLabel } from '@/design-system/grid/sheet/optionLabel'
-import { isMoneyColumn, moneyText } from '../moneyFields'
+import { isMoneyColumn, moneyColumnDef, moneyRefusal, moneyText } from '../moneyFields'
 import { languageColumn } from '../languages'
 import { parseReferenceOrScalarValue, referenceColumnDef, referenceTooltip } from '../referenceLabels'
 import { isReferenceField } from '../referenceOptions'
@@ -57,6 +57,8 @@ export interface BuildColumnsOptions {
    * for a new `columnDefs` identity). The class rule reads it at paint time and the caller repaints.
    */
   isChipCell?: (rowId: string, colId: string) => boolean
+  /** A price that reads two ways ("1.200") was not taken: the cell keeps its value, and the page says why. */
+  onValueRefused?: (reason: string) => void
   /**
    * PES.8's AI draft for this cell, if there is one. Read through a REF for the same reason.
    *
@@ -236,6 +238,7 @@ export function buildMasterColumns(
     const def: ColDef<StudioRow> = {
       ...scalarColumnDef<StudioRow>(col),
       ...referenceColumnDef<StudioRow>(col, row => cellOf(row, col.key)?.value),
+      ...moneyColumnDef<StudioRow>(col),
       colId: col.key,
       // W3-6 — the one header both scopes draw (`columnHeader.ts`): " *" when required; who requires it (never "Master":
       // `requirementLabel`), the cap and its source, the help.
@@ -250,6 +253,8 @@ export function buildMasterColumns(
       valueSetter: (p: ValueSetterParams<StudioRow>) => {
         // P1 — the family row also takes the value its variations inherit for a per-variant column (not an axis).
         if (!p.data || !(applies(p.data, col) || holdsFamilyValue(col, p.data))) return false
+        const refusal = moneyRefusal(col, p.newValue)
+        if (refusal) { opts.onValueRefused?.(refusal); return false }
         // 🔴 AG rebuilds `newValue` by re-running the value getter on `params.data` the moment this
         // returns, so the row object must be MUTATED here — scheduling React state hands the save
         // path the OLD value (reference_ag_value_setter_must_mutate_params_data).

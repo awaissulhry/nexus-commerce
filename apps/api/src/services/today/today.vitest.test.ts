@@ -16,7 +16,7 @@ vi.mock('../agent-fleet/approval-queue.service.js', () => ({ approvalsNeedYouCou
 import { shipQueueToShipCount } from '../fulfillment/shipment-read.service.js'
 import { threadCounts } from '../messages/thread-read.js'
 import { needsYou } from '../orders/needs-you.js'
-import { returnsCommandCenter } from '../returns/return-read.service.js'
+import { returnTabs } from '../returns/desk/read.js'
 import { todayChannels, todaySales } from './sales.js'
 import { readLayout, saveLayout, today } from './today.js'
 
@@ -51,8 +51,8 @@ describe('the list of work', () => {
   it('🔴 every number is the number of its own page and of the menu', async () => {
     const view = await inside(() => today(owner))
     const count = (id: string) => view.lines.find((l) => l.id === id)?.count ?? 0
-    const [needs, chats, returns] = await Promise.all([inside(() => needsYou(owner)), inside(() => threadCounts()), inside(() => returnsCommandCenter())])
-    expect({ waits: count('waits'), messages: count('messages'), returns: count('returns') }).toEqual({ waits: needs.count, messages: chats.answer, returns: returns.queues.needAction })
+    const [needs, chats, returns] = await Promise.all([inside(() => needsYou(owner)), inside(() => threadCounts()), inside(() => returnTabs())])
+    expect({ waits: count('waits'), messages: count('messages'), returns: count('returns') }).toEqual({ waits: needs.count, messages: chats.answer, returns: returns.todo })
     expect([count('ship'), needs.top.late]).toEqual([1, 1])
     expect(await inside(() => shipQueueToShipCount())).toBe(2)
     expect(view.waiting!.map((r) => r.number)).toEqual(['t-wrote'])

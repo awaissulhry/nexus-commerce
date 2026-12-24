@@ -127,6 +127,11 @@ describe('units and the next step', () => {
 
   it('keeps trashed, cancelled and old shipments read only', () => {
     expect(heroOf({ ...po0412(), deletedAt: '2026-12-10T00:00:00Z' }, NOW).action).toBeNull()
+    // A draft made by hand has no purchase order to send: its way on is a button here ("Send its purchase order" led nowhere).
+    const draft = { ...po0412(), status: 'DRAFT', items: po0412().items.map((l) => ({ ...l, quantityReceived: 0, quantityHeld: 0, quantityFailed: 0, quantityScrapped: 0 })) }
+    expect(heroOf({ ...draft, purchaseOrder: null }, NOW)).toMatchObject({ title: 'Draft: its units are not expected yet', action: { kind: 'expect', label: 'Mark as expected' } })
+    expect(heroOf(draft, NOW)).toMatchObject({ title: 'Draft: not sent to the supplier yet', action: null })
+    expect(milestonesOf({ ...draft, purchaseOrder: null }, NOW)[0].note).toBe('Draft')
     expect(heroOf({ ...po0412(), status: 'CANCELLED' }, NOW).title).toBe('Cancelled')
     expect(heroOf({ ...po0412(), type: 'FBA' }, NOW).title).toBe('Old FBA shipment: read only')
     expect(canReceive({ ...po0412(), status: 'CLOSED' })).toBe(false)

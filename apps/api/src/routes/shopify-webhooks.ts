@@ -660,6 +660,14 @@ async function ownShopifyRefund(refundId: string, channelOrderId: string | null,
   return waiting.returnId;
 }
 
+/** The one open return of this order that holds these pieces; two that fit, or none: null. */
+async function openReturnOf(orderId: string, skus: string[]): Promise<string | null> {
+  const { MONEY_JOB, moneyWhere } = await import('../services/returns/return-facts.js');
+  const open = await prisma.return.findMany({ where: { AND: [{ orderId }, moneyWhere(...MONEY_JOB)] }, select: { id: true, items: { select: { sku: true } } } });
+  const fits = open.filter((r) => skus.every((sku) => r.items.some((i) => i.sku === sku)));
+  return fits.length === 1 ? fits[0].id : null;
+}
+
 /**
  * R4.1 — Process refund/create webhook → Nexus Return.
  *
@@ -766,6 +774,15 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
   if (itemCreates.length === 0) {
     console.warn(`[ShopifyWebhooks] Refund ${refundId} has no mappable line items (shipping-only or gift card refund?) — skipping`);
     return { kind: 'no_lines' };
+  }
+
+  // 3b) This order has a return in Nexus already (made by hand, or asked for by the buyer), and its buyer has no money yet: this
+  //     is its money. A second return would count the pieces twice, and the first one would still ask somebody to pay.
+  const waiting = orderId ? await openReturnOf(orderId, itemCreates.map((i) => i.sku)) : null;
+  if (waiting) {
+    const { recordChannelRefund } = await import('../services/refunds/settle-refund.service.js');
+    await recordChannelRefund(waiting, { how: 'SHOPIFY', at: refund.created_at ? new Date(refund.created_at) : new Date(), amountCents: refundedInAll(refund) ?? refundCents, currencyCode, channelRefundId: `gid://shopify/Refund/${refundId}` });
+    return { kind: 'duplicate', returnId: waiting };
   }
 
   // 4) Compose the RMA. We mark it REFUNDED end-to-end because

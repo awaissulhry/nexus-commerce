@@ -99,6 +99,7 @@ export const ENTRIES: Entry[] = [
     p === '/api/auth/workspace-invitations/accept' ||
     p === '/api/auth/password/reset-request' ||
     p === '/api/auth/password/reset' ||
+    p === '/api/auth/password/reset/preview' ||
     p === '/api/auth/invitations/accept' ||
     p === '/api/auth/invitations/accept/preview'),
   // MCP.5 — OAuth for connecting Claude (routes/oauth.routes.ts). Claude calls the token,
@@ -569,6 +570,11 @@ export const ENTRIES: Entry[] = [
   // returns rule below, which would otherwise match first. Refund READS stay with returns.view.
   P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/fulfillment/returns/') && /\/refund(\/(retry|check|confirm-paid))?$/.test(p)),
   RW(F.returnsView, F.returnsProcess, pfx('/api/fulfillment/returns')),
+  // The Returns pages (routes/returns-desk.routes.ts): every address that pays, or says that money went, is orders.refund; two POSTs
+  // only read (the question before a payment, "Try it" of the rules); a person's own views need no more than reading.
+  P(F.ordersRefund, (m, p) => !isRead(m) && p.startsWith('/api/returns/desk/') && /\/(pay|paid|compare\/close|compare\/again)$/.test(p)),
+  P(F.returnsView, (m, p) => !isRead(m) && (p === '/api/returns/desk/:id/pay-question' || p === '/api/returns/desk/rules/try' || p.startsWith('/api/returns/views'))),
+  P(F.fulfillmentExport, (_m, p) => p.startsWith('/api/returns/desk/') && p.endsWith('/export.csv')),
   RW(F.returnsView, F.returnsProcess, pfx('/api/returns')),
   // PO approval and receiving have their own permissions, so these come BEFORE the PO rule below, which matches every
   // PO path (first match wins; behind it they never applied). The legacy …/:id/submit moves any PO straight to
@@ -778,6 +784,9 @@ export const ENTRIES: Entry[] = [
   RW(F.productsView, F.productsView, (_m, p) => p === '/api/products/operational-impact'),
   // 08 S12 — a scheduled price change whose run died: "retry" sets a master price again, so it is a price edit.
   P(F.productsPriceEdit, (m, p) => m === 'POST' && /^\/api\/products\/scheduled-changes\/[^/]+\/resolve$/.test(p)),
+  // The tabs of Products and Listings: writing texts with AI spends money; taking them over changes the product.
+  P(F.aiRun, (m, p) => m === 'POST' && (p === '/api/products-tabs/texts/runs' || /^\/api\/products-tabs\/texts\/drafts\/[^/]+\/write$/.test(p))),
+  RW(F.productsView, F.productsEdit, pfx('/api/products-tabs')),
   RW(F.productsView, F.productsEdit, pfx('/api/products')),
 
   // ── AI / agents ─────────────────────────────────────────────────

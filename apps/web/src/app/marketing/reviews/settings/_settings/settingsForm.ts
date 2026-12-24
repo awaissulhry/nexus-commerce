@@ -22,6 +22,8 @@ export interface SenderView {
   shopReviewPage?: string | null
   /** Why Shopify buyers' review e-mails have no button, in words. */
   shopReviewHeld?: string | null
+  /** Why a buyer's complaint is not mailed to this business (it always stands in Messages); null when it is. */
+  answerMailHeld?: string | null
 }
 
 /** GET /api/reviews/settings. */

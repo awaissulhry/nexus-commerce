@@ -50,14 +50,28 @@ export async function returnsShop(database: Database) {
   return { db, order, ret, row, stock }
 }
 
-/** The Returns routes, called by a signed-in person. */
-export async function returnsApp(): Promise<{ app: FastifyInstance; get: (url: string) => Promise<{ status: number; body: any; text: string }>; send: (method: 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }> }> {
+/** A jacket in M, L and XL, with stock in the test warehouse: `stock` = pieces of each size. */
+export async function sizedJacket(database: Database, stock: Record<string, number>) {
+  await inside(async () => {
+    const db = database.client
+    await db.product.create({ data: { id: 'jacket', sku: 'TEST-JACKET', name: 'Test touring jacket', basePrice: 100, isParent: true, productType: 'JACKET' } as never })
+    for (const [size, quantity] of Object.entries(stock)) {
+      await db.product.create({ data: { id: `jacket-${size}`, sku: `TEST-JACKET-${size}`, name: `Test touring jacket ${size}`, basePrice: 100, costPrice: 40, totalStock: quantity, parentId: 'jacket', productType: 'JACKET', ean: `40000000000${size.length}${size.charCodeAt(0)}`.slice(0, 13), fulfillmentMethod: 'FBM', variantAttributes: { size, color: 'Black' } } as never })
+      await db.stockLevel.create({ data: { productId: `jacket-${size}`, locationId: 'test-loc', quantity, available: quantity, reserved: 0 } as never })
+    }
+  })
+}
+
+/** The Returns routes, called by a signed-in person. `desk`: also the new pages, with the store of the pressed keys. */
+export async function returnsApp(options: { desk?: boolean } = {}): Promise<{ app: FastifyInstance; get: (url: string) => Promise<{ status: number; body: any; text: string }>; send: (method: 'POST' | 'PATCH' | 'DELETE' | 'PUT', url: string, payload?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: any }> }> {
   const app = Fastify()
   app.addHook('preHandler', (request, _reply, done) => {
     ;(request as { authUser?: { id: string } }).authUser = { id: PERSON.id }
     withWorkspace(business, done)
   })
+  if (options.desk) (await import('../lib/command-idempotency.js')).registerCommandIdempotency(app)
   await app.register((await import('../routes/returns.routes.js')).default, { prefix: '/api' })
+  if (options.desk) await app.register((await import('../routes/returns-desk.routes.js')).default, { prefix: '/api' })
   await app.ready()
   const parse = (text: string) => { try { return JSON.parse(text) } catch { return text } }
   return {

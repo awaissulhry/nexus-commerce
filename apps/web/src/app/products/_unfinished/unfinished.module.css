@@ -1,0 +1,13 @@
+/* Not finished: the small windows. */
+.form { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+.codes { display: flex; flex-direction: column; gap: var(--nds-space-8); max-block-size: 300px; overflow: auto; scrollbar-width: thin; padding: 2px; margin: -2px; }
+.codes small { display: block; margin-block-start: var(--nds-space-2); }
+.wrong { color: var(--nds-danger-text) !important; font-size: var(--nds-font-size-sm); line-height: 1.35; }
+.photos { display: flex; gap: var(--nds-space-6); }
+.photos img { inline-size: 44px; block-size: 44px; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); object-fit: contain; }
+.ask { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-16); font-size: var(--nds-font-size-base); }
+.ask section { display: flex; flex-direction: column; gap: var(--nds-space-10); min-inline-size: 0; }
+.ask h3 { margin: 0; font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.ask p { margin: 0; color: var(--nds-text-2); line-height: 1.45; }
+.ask ul { margin: 0; padding-inline-start: var(--nds-space-16); color: var(--nds-text-2); line-height: 1.5; }
+@media (max-width: 760px) { .ask { grid-template-columns: minmax(0, 1fr); } }

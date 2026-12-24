@@ -1,4 +1,5 @@
-import { scopePublicToken } from '../lib/workspace-public-links.js'
+import { buyerLanguageOf } from '../services/outside/buyer-language.js'
+import { parcelPageUrl } from '../services/outside/parcel-link.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * O.7 — Sendcloud webhook receiver.
@@ -182,14 +183,14 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
           returnTrackingNumber: true,
           inTransitAt: true,
           receivedAt: true,
+          inspectedAt: true,
         },
       })
       if (ret) {
         const mapped = PARCEL_STATUS_MAP[parcel.status?.id ?? 0] ?? { trackingCode: 'INFO' }
-        // Only advance to IN_TRANSIT on the first carrier scan; never
-        // auto-promote to RECEIVED — that requires physical-receipt
-        // confirmation by the operator (we don't trust "delivered to
-        // warehouse" scans to skip the inspection workflow).
+        // Every scan is kept (`lastScanAt`): ten days without one, and the parcel may be lost.
+        // "Delivered" says that the parcel is here, not that somebody saw it: the clocks of the channel run from that day, and
+        // the page asks for it after 48 hours (`arrivalFrom` CARRIER, services/returns/desk/steps.ts). The check stays a person's.
         // An approved return moves too (it stayed AUTHORIZED for ever before 24 December 2026), and a refunded one gets
         // the time of its first scan: its goods are still on the way.
         const scanned = mapped.trackingCode === 'PICKED_UP' || mapped.trackingCode === 'IN_TRANSIT'
@@ -199,6 +200,13 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         }
         if (isFirstScan) updateData.status = 'IN_TRANSIT'
         if (scanned && !ret.inTransitAt && !ret.receivedAt) updateData.inTransitAt = new Date()
+        const delivered = mapped.trackingCode === 'DELIVERED'
+        if (scanned || delivered || mapped.trackingCode === 'OUT_FOR_DELIVERY') updateData.lastScanAt = body.timestamp ? new Date(body.timestamp * 1000) : new Date()
+        if (delivered && !ret.receivedAt && !ret.inspectedAt) {
+          updateData.receivedAt = updateData.lastScanAt
+          updateData.arrivalFrom = 'CARRIER'
+          if (!['REFUNDED', 'REJECTED'].includes(ret.status)) updateData.status = 'RECEIVED'
+        }
         if (parcel.tracking_number && !ret.returnTrackingNumber) {
           updateData.returnTrackingNumber = parcel.tracking_number
         }
@@ -207,6 +215,12 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
             where: { id: ret.id },
             data: updateData,
           })
+        }
+        // A size that is kept "until the old one is posted" leaves now (services/returns/desk/swap.ts). Its own transaction:
+        // when it fails, the minute job tries again.
+        if (scanned || delivered) {
+          const { swapMoves } = await import('../services/returns/desk/swap.js')
+          await swapMoves(ret.id, null).catch((err: unknown) => app.log.warn({ err, returnId: ret.id }, '[sendcloud-webhook] the parcel of a swap could not be made'))
         }
         // Audit the carrier event regardless of whether we advanced
         // status — operators reading the audit trail want to see all
@@ -398,6 +412,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
                     customerName: true,
                     channelOrderId: true,
                     latestDeliveryDate: true,
+                    marketplace: true,
                     shippingAddress: true,
                     shippingAddressOverride: true,
                   },
@@ -405,24 +420,25 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
                 if (!fullOrder?.customerEmail) return
                 const { shipToOf } = await import('../services/orders/ship-to.js')
                 const destCity = shipToOf(fullOrder).city
-                const baseUrl = process.env.NEXUS_BRANDED_TRACKING_BASE_URL ?? ''
+                const language = buyerLanguageOf(fullOrder)
+                const trackingNumber = parcel.tracking_number ?? shipment.trackingNumber
                 await sendShipmentEmail(newStatus === 'SHIPPED' ? 'shipped' : 'delivered', {
                   to: fullOrder.customerEmail,
                   customerName: fullOrder.customerName ?? '',
                   orderId: shipment.order!.id,
                   orderChannelId: fullOrder.channelOrderId,
-                  trackingNumber: parcel.tracking_number ?? shipment.trackingNumber,
+                  trackingNumber,
                   trackingUrl: parcel.tracking_url ?? shipment.trackingUrl,
                   carrier: parcel.carrier?.code ?? shipment.carrierCode,
                   estimatedDelivery: fullOrder.latestDeliveryDate
                     ? fullOrder.latestDeliveryDate.toISOString()
                     : null,
                   destinationCity: destCity,
-                  brandedTrackingUrl:
-                    baseUrl && shipment.trackingNumber
-                      ? `${baseUrl}/track/${encodeURIComponent(scopePublicToken(shipment.trackingNumber))}`
-                      : null,
-                  locale: 'it',
+                  // Our own page: the business, the buyer's language, and the proof that shows the goods. It finds the parcel by
+                  // the number the shipment holds.
+                  brandedTrackingUrl: parcelPageUrl(shipment.trackingNumber ?? trackingNumber, language),
+                  // The mail itself has two languages: Italian, and English for everybody else.
+                  locale: language === 'it' ? 'it' : 'en',
                 })
               } catch (err) {
                 app.log.warn({ err }, '[sendcloud-webhook] customer email failed (non-fatal)')

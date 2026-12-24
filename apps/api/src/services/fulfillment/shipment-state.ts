@@ -98,6 +98,7 @@ type ShipmentClient = {
     updateMany: (args: any) => Promise<{ count: number }>
     findUnique?: (args: any) => Promise<any>
   }
+  order?: { updateMany: (args: any) => Promise<{ count: number }> }
 }
 
 // Both arms name both fields: apps/api is not strict, so `if (!r.ok) r.refusal` must type-check without narrowing.
@@ -134,6 +135,9 @@ export async function moveShipment<Row = any>(args: {
     return { ok: false, refusal: shipmentStateRefusal(from, to, `The shipment changed while moving it from ${from} to ${to}; reload and try again.`) }
   }
   const row = client.shipment.findUnique ? await client.shipment.findUnique({ where: { id } }) : null
+  // An order that is itself "On hold" goes on with its released parcel: left there, it never became shipped.
+  const orderId = (row as { orderId?: string | null } | null)?.orderId
+  if (from === 'ON_HOLD' && to === 'DRAFT' && orderId) await client.order?.updateMany({ where: { id: orderId, status: 'ON_HOLD' }, data: { status: 'PROCESSING' } })
   return { ok: true, row: row as Row }
 }
 

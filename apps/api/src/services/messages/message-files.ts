@@ -52,7 +52,7 @@ export function fileName(name: string, kind: FileKind): string {
   return `${base || 'file'}.${kind.ext}`
 }
 
-async function cleanPicture(bytes: Buffer, kind: FileKind): Promise<Buffer> {
+export async function cleanPicture(bytes: Buffer, kind: FileKind): Promise<Buffer> {
   try {
     const moving = kind.ext === 'gif' || kind.ext === 'webp'
     const picture = sharp(bytes, { animated: moving, limitInputPixels: MAX_PIXELS, failOn: 'error' })
@@ -131,7 +131,8 @@ export async function detachFile(fileId: string): Promise<{ draftId: string | nu
 
 /** A file of a chat, whoever sent it, with the headers it must be answered with. */
 export async function openFile(id: string): Promise<{ body: Buffer; headers: Record<string, string> }> {
-  const ours = await prisma.buyerMessageFile.findFirst({ where: { id, origin: 'US', deletedAt: null }, select: { name: true, storageKey: true } })
+  // Ours, or a photo a buyer gave us on our own page (services/outside/buyer-answer.service.ts): both lie in our store.
+  const ours = await prisma.buyerMessageFile.findFirst({ where: { id, deletedAt: null, OR: [{ origin: 'US' }, { storageKey: { not: null } }] }, select: { name: true, storageKey: true } })
   if (!ours) return openBuyerFile(id)
   const problem = fileStoreProblem()
   if (problem) refuse('STORAGE_OFF', problem)

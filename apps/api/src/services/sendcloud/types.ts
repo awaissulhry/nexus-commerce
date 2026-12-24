@@ -82,12 +82,20 @@ export interface SendcloudParcelInput {
   // but don't generate label yet" (rare; we always set true).
   request_label?: boolean
 
-  // O.75: return-label flag. When true, Sendcloud generates a return-
-  // shaped label — recipient on the parcel (the customer's address)
-  // becomes the *sender* on the printed label, and the integration's
-  // default sender_address becomes the recipient. Used by the
-  // /returns/:id/generate-label endpoint.
+  // A label for the way back: the buyer is the sender (`from_…`), our return address the recipient, and `shipment` must be a
+  // method for returns. Sendcloud's guide "Returns" (looked up on 24 December 2026); it does not turn the two addresses round
+  // by itself. Used by services/returns/return-label.service.ts.
   is_return?: boolean
+  from_name?: string
+  from_address_1?: string
+  from_address_2?: string
+  from_house_number?: string
+  from_city?: string
+  from_postal_code?: string
+  from_state?: string
+  from_country?: string
+  from_telephone?: string
+  from_email?: string
 }
 
 export interface SendcloudParcelOutput {

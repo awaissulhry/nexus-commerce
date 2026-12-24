@@ -11,7 +11,7 @@ import type { Prisma } from '@prisma/client'
 
 export const GOODS = ['requested', 'approved', 'on_the_way', 'arrived', 'graded', 'in_stock', 'written_off', 'none'] as const
 export type Goods = (typeof GOODS)[number]
-export const MONEY = ['open', 'to_be_paid', 'unknown', 'failed', 'paid', 'none'] as const
+export const MONEY = ['open', 'to_be_paid', 'unknown', 'failed', 'paid', 'swapped', 'none'] as const
 export type Money = (typeof MONEY)[number]
 
 export interface GoodsRow {
@@ -28,7 +28,14 @@ export interface MoneyRow {
   refundStatus: string
   isFbaReturn: boolean
   refunds: Array<{ channelStatus: string }>
+  /** A person closed it without a payment. */
+  closedAt?: Date | null
+  /** Another size goes out in place of the money (ReturnSwap). */
+  swaps?: Array<{ state: string }>
 }
+
+/** A swap in one of these states stands: no money goes back. */
+export const SWAP_STANDS = ['KEPT', 'SENT'] as const
 
 /** Refund rows that wait for a person to pay on the channel's own page (NOT_IMPLEMENTED: rows written before 24 December 2026). */
 export const TO_BE_PAID_STATUSES = ['MANUAL_REQUIRED', 'NOT_IMPLEMENTED'] as const
@@ -59,9 +66,10 @@ const MONEY_RULES: Array<Rule<Money, MoneyRow>> = [
   { is: 'none', where: { isFbaReturn: true }, test: (r) => r.isFbaReturn },
   { is: 'unknown', where: { refunds: { some: { channelStatus: { in: [...NO_CLEAR_ANSWER_STATUSES] } } } }, test: (r) => r.refunds.some((f) => (NO_CLEAR_ANSWER_STATUSES as readonly string[]).includes(f.channelStatus)) },
   { is: 'to_be_paid', where: { refunds: { some: { channelStatus: { in: [...TO_BE_PAID_STATUSES] } } } }, test: (r) => r.refunds.some((f) => (TO_BE_PAID_STATUSES as readonly string[]).includes(f.channelStatus)) },
+  { is: 'swapped', where: { swaps: { some: { state: { in: [...SWAP_STANDS] } } } }, test: (r) => !!r.swaps?.some((s) => (SWAP_STANDS as readonly string[]).includes(s.state)) },
   // Refunded at the channel before Nexus kept a refund row for it.
   { is: 'paid', where: { refundStatus: 'REFUNDED' }, test: (r) => r.refundStatus === 'REFUNDED' },
-  { is: 'none', where: { status: 'REJECTED' }, test: (r) => r.status === 'REJECTED' },
+  { is: 'none', where: { OR: [{ status: 'REJECTED' }, { closedAt: { not: null } }] }, test: (r) => r.status === 'REJECTED' || !!r.closedAt },
   { is: 'failed', where: { refundStatus: 'CHANNEL_FAILED' }, test: (r) => r.refundStatus === 'CHANNEL_FAILED' },
   { is: 'open', where: EVERY, test: () => true },
 ]
@@ -94,7 +102,7 @@ export const GOODS_NOT_HERE = ['requested', 'approved', 'on_the_way'] as const
 export const FACT_SELECT = {
   status: true, refundStatus: true, isFbaReturn: true,
   authorizedAt: true, inTransitAt: true, receivedAt: true, inspectedAt: true, restockedAt: true, scrappedAt: true,
-  refunds: { select: { channelStatus: true } },
+  refunds: { select: { channelStatus: true } }, closedAt: true, swaps: { select: { state: true } },
 } satisfies Prisma.ReturnSelect
 
 /**
@@ -128,7 +136,8 @@ export const SELLABLE_GRADES = ['NEW', 'LIKE_NEW', 'GOOD'] as const
  * Why a returned item does not go into normal stock, or null when it does. Grade AND place decide: only Sellable with
  * grade New, Like new or Good. No place yet = the place its grade gives (inspectReturn writes it with the grade).
  */
-export function notForStock(item: { conditionGrade: string | null; disposition: string | null }): string | null {
+export function notForStock(item: { conditionGrade: string | null; disposition: string | null; oddKind?: string | null }): string | null {
+  if (item.oddKind) return 'another item was in the parcel'
   if (!item.conditionGrade) return 'not graded'
   if (!(SELLABLE_GRADES as readonly string[]).includes(item.conditionGrade)) return `grade ${words(item.conditionGrade)}`
   if (item.disposition && item.disposition !== 'SELLABLE') return `place ${words(item.disposition)}`

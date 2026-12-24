@@ -59,6 +59,7 @@ import { runSettlementSync as runAmazonSettlementSync } from './amazon-settlemen
 import { runAplusSync as runAmazonAplusSync } from './amazon-aplus-sync.job.js'
 import { runRetrySweep as runRefundRetry } from './refund-retry.job.js'
 import { runRefundDeadlineScan } from './refund-deadline-tracker.job.js'
+import { runReturnsClaims, runReturnsTick, runShopifyReturns } from './returns-desk.job.js'
 import { runReservationSweep } from './reservation-sweep.job.js'
 import { runLateShipmentFlagSweep } from './late-shipment-flag.job.js'
 import { runLabelPurchaseReconcile } from './label-purchase-reconcile.job.js'
@@ -223,6 +224,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'fba-status-poll': () => runFbaStatusPoll(),
   'refund-retry': () => runRefundRetry(),
   'refund-deadline-tracker': () => runRefundDeadlineScan(),
+  'returns-tick': () => runReturnsTick(),
+  'returns-claims': () => runReturnsClaims(),
+  'shopify-returns': () => runShopifyReturns(),
   'reservation-sweep': () => runReservationSweep(),
   'late-shipment-flag': () => runLateShipmentFlagSweep(),
   'tracking-pushback': () => runTrackingPushbackSweep(),

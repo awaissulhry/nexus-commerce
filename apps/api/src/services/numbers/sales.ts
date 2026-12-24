@@ -15,7 +15,7 @@ import { readVatRates } from './vat.js'
 export interface Span { from: Date; to: Date }
 
 /** Every raw read of orders uses this filter; the comment in definition.ts says why. `o` is the order. */
-export const COUNTS = Prisma.sql`o."deletedAt" IS NULL AND o.status <> 'CANCELLED'`
+export const COUNTS = Prisma.sql`o."deletedAt" IS NULL AND o.status <> 'CANCELLED' AND o."replacesReturnId" IS NULL`
 /** The day the buyer ordered; the read day only for old rows without one. */
 export const orderedIn = (span: Span) => Prisma.sql`((o."purchaseDate" >= ${span.from} AND o."purchaseDate" < ${span.to}) OR (o."purchaseDate" IS NULL AND o."createdAt" >= ${span.from} AND o."createdAt" < ${span.to}))`
 

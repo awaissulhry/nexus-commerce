@@ -234,4 +234,24 @@ describe('Outbound T5 — Ship queue tabs on the server', () => {
     expect(await shipmentStatus('test-ship-g')).toBe('DRAFT')
     expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
   })
+
+  it('🔴 an order that is itself "On hold": the tile and the list behind it say the same, and Release lets it go on', async () => {
+    await inside(async () => {
+      await database.client.order.create({ data: {
+        id: 't-k', channelOrderId: 'TEST-T-K', channel: 'SHOPIFY', marketplace: 'IT', status: 'ON_HOLD', currencyCode: 'EUR', totalPrice: '10.00', customerName: 'Buyer t-k', customerEmail: 't-k@example.test',
+        purchaseDate: hours(-48), shipByDate: hours(9), shippingAddress: { countryCode: 'IT' }, items: { create: [{ id: 'item-t-k-0', sku: 'TEST-SKU-T-K', productId: 'test-p3', quantity: 1, price: '10.00' }] },
+      } as never })
+      await database.client.shipment.create({ data: { id: 'test-ship-k', orderId: 't-k', warehouseId: 'test-wh-1', carrierCode: 'MANUAL', status: 'ON_HOLD', heldAt: hours(-1), heldReason: 'Size to be confirmed' } as never })
+    })
+    const held = (await get('/fulfillment/outbound/pending-orders?tab=held')).body
+    expect(ids(held)).toEqual(['t-k'])
+    // The strip counted one held parcel whose list was empty.
+    const { outboundPipeline } = await import('../services/fulfillment/outbound-overview.service.js')
+    const { nodes, queue } = await inside(() => outboundPipeline(NOW))
+    expect([nodes.onHold, queue.held, held.total]).toEqual([{ orders: 1, parcels: 0 }, 1, 1])
+
+    expect((await post('/fulfillment/outbound/orders/release', { orderIds: ['t-k'] })).body).toEqual({ released: 1, shipments: 1, skipped: [] })
+    expect(await inside(async () => (await database.client.order.findUnique({ where: { id: 't-k' } }))?.status)).toBe('PROCESSING')
+    expect(ids((await get('/fulfillment/outbound/pending-orders?tab=held')).body)).toEqual([])
+  })
 })

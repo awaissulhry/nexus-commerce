@@ -382,7 +382,7 @@ export function lineAnswerWords(sku: string, status: number | null, body: { code
   const code = typeof body?.code === 'string' ? body.code : null
   const error = typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : null
   if (code === 'COUNT_MOVED') return `${sku}: someone changed this line meanwhile (now ${Number(body?.current) || 0}). Nothing moved on it. Load the new numbers and look again.`
-  if (status === 403) return `${sku}: you need the "Manage inbound" right (inbound.manage) to decide units.`
+  if (status === 403) return `${sku}: you need the "Manage inbound" right to decide units.`
   if (error) return error.startsWith(sku) ? error : `${sku}: ${error}`
   return `${sku}: Nexus answered ${status}. Nothing moved on it.`
 }

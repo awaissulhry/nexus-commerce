@@ -33,7 +33,8 @@ import { buyerKeyOf, marketOf, purgeTimeOf, shownName, threadKeys, topicOf } fro
 type Tx = Prisma.TransactionClient
 type Thread = Prisma.BuyerThreadGetPayload<object>
 
-export interface IncomingFile { name: string; mime?: string | null; bytes?: number | null; sourceRef: string }
+/** `sourceRef`: the file stands with the channel and is fetched when it is opened. `storageKey`: the buyer gave it to us on our own page, so it lies in our private store. */
+export interface IncomingFile { name: string; mime?: string | null; bytes?: number | null; sourceRef?: string; storageKey?: string }
 export interface IncomingMessage {
   channel: string
   /** Built with `threadKeys` (thread-rules.ts). */
@@ -63,6 +64,8 @@ export interface IncomingMessage {
   /** A chat of the channel itself, or a mail that is not from who it says. */
   kind?: 'BUYER' | 'SYSTEM' | 'SPAM'
   files?: IncomingFile[]
+  /** The buyer pressed what it is about (our own page); without it the words say it. */
+  topic?: MessageTopic | null
 }
 
 const FACT_SELECT = { direction: true, status: true, via: true, body: true, bodyEn: true, channelAt: true, sentAt: true, sendingAt: true, createdAt: true } as const
@@ -262,13 +265,13 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
       if (own) await recount(tx, thread.id)
       return { threadId: 'threadId' in row && row.threadId ? row.threadId : thread.id, messageId: row.id, isNew: false }
     }
-    if (input.files?.length) await tx.buyerMessageFile.createMany({ data: input.files.map((file) => ({ messageId: row.id, name: file.name.slice(0, 200), mime: file.mime ?? null, bytes: file.bytes ?? null, origin: input.from === 'US' ? 'US' : 'BUYER', sourceRef: file.sourceRef })) })
+    if (input.files?.length) await tx.buyerMessageFile.createMany({ data: input.files.map((file) => ({ messageId: row.id, name: file.name.slice(0, 200), mime: file.mime ?? null, bytes: file.bytes ?? null, origin: input.from === 'US' ? 'US' : 'BUYER', sourceRef: file.sourceRef ?? null, storageKey: file.storageKey ?? null })) })
 
     const fromBuyer = input.from === 'BUYER' && kind === 'BUYER'
     // A question before the sale, and now an order: the chat finds it with the next message.
     const late = fromBuyer && known && !thread.orderId && !thread.orderBasis ? await findOrder(tx, { ...input, replyTo: input.replyTo ?? thread.replyTo, itemId: input.itemId ?? thread.externalListingId }) : null
     if (late) await tx.buyerMessage.updateMany({ where: { threadId: thread.id }, data: { orderId: late.order.id } })
-    const topic = fromBuyer && thread.topicBy !== 'PERSON' ? topicOf(input.body) : null
+    const topic = fromBuyer && thread.topicBy !== 'PERSON' ? input.topic ?? topicOf(input.body) : null
     // An old message (the first read goes 30 days back) changes the chat only when it is its newest.
     const newest = !thread.lastInAt || input.at >= thread.lastInAt
     const closed = thread.doneAt && input.at <= thread.doneAt

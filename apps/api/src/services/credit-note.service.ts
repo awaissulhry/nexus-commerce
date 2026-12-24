@@ -23,6 +23,7 @@ import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
+import { orderedSkuOf } from './orders/change-size/changes.js'
 import { creditSums, keptSums, PAPER_ORDER_SELECT, paperOf, type PaperSums } from './fiscal-paper.js'
 
 export interface CreditNoteAssignment {
@@ -97,6 +98,7 @@ export async function assignCreditNoteNumber(
           select: {
             rmaNumber: true,
             orderId: true,
+            items: { select: { orderItemId: true, quantity: true } },
             order: { select: PAPER_ORDER_SELECT },
           },
         },
@@ -117,7 +119,11 @@ export async function assignCreditNoteNumber(
     // The lines of the invoice when they were kept, else the order as it was paid.
     const order = refund.return?.order
     const paper = keptSums(originalInvoice?.sums) ?? (order ? paperOf(order) : null)
-    const sums = paper?.lines.length ? creditSums(paper, refund.amountCents) : null
+    // Only the pieces that came back stand on it, by the SKU the buyer ordered. One without its order line: the whole order, as before.
+    const items = refund.return?.items ?? []
+    const orderLines = items.every((i) => i.orderItemId) ? await tx.orderItem.findMany({ where: { id: { in: items.map((i) => i.orderItemId!) } }, select: { id: true, sku: true, orderedSku: true } }) : []
+    const back = items.flatMap((i) => { const line = orderLines.find((l) => l.id === i.orderItemId); return line ? [{ name: orderedSkuOf(line), pieces: i.quantity }] : [] })
+    const sums = paper?.lines.length ? creditSums(paper, refund.amountCents, back.length === items.length ? back : []) : null
 
     const causale =
       opts.causale ??

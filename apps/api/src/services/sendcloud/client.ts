@@ -232,7 +232,7 @@ export async function findParcelsByReference(
  */
 export async function listShippingMethods(
   creds: SendcloudCredentials,
-  filter: { weightKg: number; toCountry: string; fromCountry?: string },
+  filter: { weightKg: number; toCountry: string; fromCountry?: string; /** Methods for the way back only. */ isReturn?: boolean },
 ): Promise<Array<{
   id: number
   name: string
@@ -250,7 +250,7 @@ export async function listShippingMethods(
   }
   // Sendcloud /shipping_methods supports query params for filtering;
   // we keep it simple and filter client-side once we have the list.
-  const res = await fetch(`${baseUrl()}/shipping_methods?to_country=${filter.toCountry}`, {
+  const res = await fetch(`${baseUrl()}/shipping_methods?to_country=${filter.toCountry}${filter.isReturn ? `&is_return=true${filter.fromCountry ? `&from_country=${filter.fromCountry}` : ''}` : ''}`, {
     headers: { Authorization: authHeader(creds) },
   })
   if (!res.ok) {

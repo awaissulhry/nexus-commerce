@@ -37,7 +37,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, type InvalidationType } from '@/lib/sync/invalidation-channel'
 import { useInboundEvents } from '@/lib/sync/use-inbound-events'
 import { usePolledList } from '@/lib/sync/use-polled-list'
-import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
+import { countProblem, typedCount } from '@/lib/typed-count'
 import Link from '@/lib/workspaces/Link'
 import { usePageRouter } from '../../_area/pageRouter'
 import { needsPermission } from '../../_lib/heldWords'
@@ -965,7 +965,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
   const notReceivable = ship.deletedAt ? 'This shipment is in the trash: restore it first.' : ['CLOSED', 'CANCELLED'].includes(ship.status) ? `This shipment is ${ship.status === 'CLOSED' ? 'closed' : 'cancelled'}: it takes no more units.` : null
   const moved = open && liveLine ? liveLine.quantityReceived - open.base : 0
   const after = open && liveLine ? afterSaveWords(liveLine, conflict ? conflict.now : open.base, open.count) : null
-  const saveHeldWords = held ?? notReceivable ?? (busy ? 'Saving…' : conflict ? 'The line moved: load the new numbers first' : open?.odd != null ? NOT_A_COUNT : open ? saveHeld(open.count, open.split) : 'Open a line first')
+  const saveHeldWords = held ?? notReceivable ?? (busy ? 'Saving…' : conflict ? 'The line moved: load the new numbers first' : open?.odd != null ? countProblem(open.odd)! : open ? saveHeld(open.count, open.split) : 'Open a line first')
   const leftToCome = liveLine && open ? Math.max(0, liveLine.quantityExpected - open.base) : 0
   const scanNote = note?.words ?? (open && liveLine
     ? `${liveLine.sku} · +1 on the open line · ${open.count} counted. Scan another SKU to save this line and open that one.`
@@ -1100,7 +1100,7 @@ function ShipmentDesk({ shipmentId, lineId, session, addRow, patchRow, sound, to
                 <Button touch onClick={() => setCount(open.count + 10)}>+10</Button>
                 <Button touch onClick={() => setCount(leftToCome)} heldReason={leftToCome === 0 ? 'Nothing left to come on this line' : null}><ListChecks size={16} aria-hidden /> Rest of expected</Button>
               </div>
-              {open.odd != null ? <span className={s.muted}>{NOT_A_COUNT}</span> : after && (
+              {open.odd != null ? <span className={s.muted} role="alert">{countProblem(open.odd)}</span> : after && (
                 <span className={s.muted}>
                   {conflict ? 'If you add yours on top: ' : 'After save: '}<b>{after.total}</b> of {liveLine.quantityExpected} received · {after.over > 0 ? <b>{after.words}</b> : after.words}{conflict && after.over > 0 ? ' (asks first)' : ''}
                 </span>

@@ -8209,5 +8209,124 @@
         ]
       }
     ]
+  },
+  "FamilySuggestionNo": {
+    "scalar": {
+      "key": "workspace_key"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "ProductPlaceNo": {
+    "scalar": {},
+    "compound": {
+      "productId_channel_marketplace": [
+        "productId",
+        "channel",
+        "marketplace"
+      ]
+    },
+    "relations": []
+  },
+  "AiTextRun": {
+    "scalar": {
+      "requestKey": "workspace_requestKey"
+    },
+    "compound": {},
+    "relations": []
+  },
+  "AiTextDraft": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "run",
+        "model": "AiTextRun",
+        "from": [
+          "runId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnException": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "ReturnSettings": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
+  },
+  "ReturnSwap": {
+    "scalar": {
+      "openReturnId": "workspace_openReturnId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnChannelStep": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnClaim": {
+    "scalar": {
+      "sourceKey": "workspace_sourceKey"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
+  },
+  "ReturnNote": {
+    "scalar": {},
+    "compound": {},
+    "relations": [
+      {
+        "field": "return",
+        "model": "Return",
+        "from": [
+          "returnId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
   }
 }

@@ -161,6 +161,22 @@ export async function buyerContact(): Promise<{ name: string; email: string } | 
   return found.ok === false ? null : { name: found.identity.brandName, email: found.identity.supportEmail }
 }
 
+/**
+ * Where a buyer's complaint is mailed, beside the chat it stands in: the business's own contact address (Settings › Company).
+ * The server's own inbox setting belongs to the first business alone. Null: no address, so no mail goes to anybody — never to
+ * another business (until 24 December 2026 every business's complaints went to one fixed inbox).
+ */
+export async function answerInbox(): Promise<string | null> {
+  const own = text((await companySettings())?.contactEmail)
+  if (own.includes('@')) return own
+  const first = workspaceIdForQuery() === LEGACY_WORKSPACE_ID ? env('NEXUS_SUPPORT_INBOX') : ''
+  return first.includes('@') ? first : null
+}
+/** Said to the shop where the review mails are set up, never to a buyer; null when the mail has an address. */
+export async function answerInboxHeld(): Promise<string | null> {
+  return (await answerInbox()) ? null : 'When a buyer writes what went wrong, no mail goes to you: this business has no contact e-mail in Settings › Company. The words always stand in Messages.'
+}
+
 /** O3 — the e-mail identity, or a MissingBusinessIdentityError (for outputs that throw rather than answer). */
 export async function requireBusinessIdentity(): Promise<BusinessIdentity> {
   const found = await resolveBusinessIdentity()

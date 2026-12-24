@@ -6,11 +6,14 @@
  *   NumberChips   the numbers that filter ("Active 35", "Out of stock 7"): one press narrows, a second one lets go
  *   FilterChipRow every filter as a chip that opens where it stands (DS `FilterBar layout="chips"`); a filter that is on
  *                 shows what it holds and has a cross beside it. On a phone the DS's one "Filters (n)" button and sheet.
+ *   DensityControl the three row heights: side by side on a wide screen, one small button with a menu on a laptop, where the
+ *                 bar was 160px too wide and pushed Export off the screen
  */
 import type { ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { Rows3, X } from 'lucide-react'
 
-import { useNarrow } from '@/design-system/components'
+import { Menu, useNarrow } from '@/design-system/components'
+import { GRID_DENSITY_OPTIONS, GridDensityToggle, type GridDensityName } from '@/design-system/grid'
 import { FilterBar, chipWords, type FilterDimension } from '@/design-system/patterns'
 import { chipName, clearDimension } from '@/design-system/patterns/filterChipsModel'
 import { Button, FilterChip } from '@/design-system/primitives'
@@ -40,6 +43,23 @@ export function NumberChips({ chips, label }: { chips: readonly NumberChip[]; la
         </FilterChip>
       ))}
     </span>
+  )
+}
+
+export function DensityControl({ value, onChange }: { value: GridDensityName; onChange: (next: GridDensityName) => void }) {
+  return (
+    <>
+      <span className={styles.wideOnly}><GridDensityToggle value={value} onChange={onChange} /></span>
+      <span className={styles.tightOnly}>
+        <Menu
+          align="right"
+          label={<Rows3 size={14} aria-hidden />}
+          selectedId={value}
+          triggerProps={{ className: 'nds-btn sm icon', 'aria-label': `Row height: ${GRID_DENSITY_OPTIONS.find((o) => o.value === value)?.label ?? value}`, title: 'Row height' }}
+          items={GRID_DENSITY_OPTIONS.map((o) => ({ id: String(o.value), label: o.label, checked: o.value === value, onSelect: () => onChange(o.value as GridDensityName) }))}
+        />
+      </span>
+    </>
   )
 }
 

@@ -57,6 +57,10 @@
   border-bottom: 1px solid var(--nds-border-subtle);
 }
 .filter { display: inline-flex; align-items: center; }
+/* One bar, one line: under 1600px the row heights fold into a small button (DensityControl). */
+.wideOnly, .tightOnly { display: inline-flex; flex: none; }
+@media (min-width: 1600px) { .tightOnly { display: none; } }
+@media (max-width: 1599px) { .wideOnly { display: none; } }
 .filter[data-on] { gap: 1px; }
 .grow { flex: 1; }
 

@@ -25,7 +25,7 @@ import { Button, Input, Tag } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
 import { dayWords } from '../../_lib/whenWords'
 import { trackingView } from '../_arrivals/arrivalsModel'
-import { NOT_A_COUNT, typedCount } from '@/lib/typed-count'
+import { countProblem, typedCount } from '@/lib/typed-count'
 import { LineSupplyPill, UrgentLine, useLineSupply } from './lineSupply'
 import {
   costOf, expectedEditCloses, lineNext, lineTitle, lineUnits, lotOf, unitsOf,
@@ -258,7 +258,7 @@ function ExpectedCell({ line, held, onSave }: { line: WindowLine; held: string |
   }
   return (
     <Input
-      inputMode="numeric" autoFocus className={s.expectedInput} title={bad ? NOT_A_COUNT : undefined}
+      inputMode="numeric" autoFocus className={s.expectedInput} title={bad ? countProblem(draft) : undefined}
       aria-label={`Expected quantity of ${line.sku}: Enter saves, Escape cancels`} aria-invalid={bad || undefined}
       value={draft} readOnly={saving} aria-busy={saving || undefined}
       onChange={(e) => setDraft(e.target.value)}
@@ -358,7 +358,7 @@ function OnTheWay({ shipment }: { shipment: WindowShipment }) {
           ]} />
         </Card>
       </div>
-      <p className={s.note}>Status moves from here: Mark arrived. Nothing is counted until it is at the door.</p>
+      {shipment.status !== 'DRAFT' && <p className={s.note}>Status moves from here: Mark arrived. Nothing is counted until it is at the door.</p>}
     </div>
   )
 }

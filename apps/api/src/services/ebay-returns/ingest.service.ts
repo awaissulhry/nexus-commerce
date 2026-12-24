@@ -160,6 +160,7 @@ export async function ingestEbayReturn(raw: EbayReturnPayload, opts: { connectio
       currencyCode: refund?.currency ?? estimate?.currency ?? order?.currencyCode ?? 'EUR',
       ...(requestedAt ? { createdAt: requestedAt, requestedAt } : {}),
       ...(step in STEP_TIME ? { [STEP_TIME[step as keyof typeof STEP_TIME]]: changedAt } : {}),
+      ...(step === 'RECEIVED' ? { arrivalFrom: 'CHANNEL' } : {}),
       ...facts,
       items: { create: lines },
     },
@@ -194,6 +195,8 @@ async function updateKnown(known: Known, news: { state: ReturnType<typeof mapEba
     data.status = state
     const time = STEP_TIME[state as keyof typeof STEP_TIME]
     if (time && !known[time]) data[time] = changedAt
+    // eBay says it is with us; nobody here saw it yet.
+    if (time === 'receivedAt' && !known.receivedAt && !known.inspectedAt) data.arrivalFrom = 'CHANNEL'
   }
   if (state === 'REJECTED' && known.status === 'REQUESTED') data.status = 'REJECTED'
   // Closed at eBay without a refund: the buyer gave up, or eBay ended it. Goods that are here stay a job of ours.

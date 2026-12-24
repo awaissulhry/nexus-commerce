@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectionWords, statusSentence, statusUndo, tagUndo } from './quickChangeModel'
+import { inParts, selectionWords, statusSentence, statusUndo, tagUndo, tagsSentence } from './quickChangeModel'
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({ id, sku: id.toUpperCase(), parentId: null, childCount: 0, coverage: null, ...over }) as never
 
@@ -36,4 +36,32 @@ describe('the words', () => {
     expect(statusSentence('A', false, 'DRAFT', 13)).toBe('A is Draft now')
     expect(statusSentence('2 products', true, 'ACTIVE', 0)).toBe('Nothing changed: 2 products are Active already')
   })
+})
+
+describe('more products than one request takes', () => {
+  const ids = Array.from({ length: 450 }, (_, i) => `p${i}`)
+  it('go in parts and count as one change', async () => {
+    const sent: number[] = []
+    const answer = await inParts(ids, async (part) => { sent.push(part.length); return { ok: true, updated: part.length, changes: part.map((id) => ({ id, from: 'DRAFT' })) } as { ok: boolean; updated: number; changes: unknown[]; errors?: [] } })
+    expect(sent).toEqual([200, 200, 50])
+    expect(answer).toMatchObject({ ok: true, updated: 450 })
+    expect(answer.changes).toHaveLength(450)
+  })
+  it('a part that fails stops there: what was done stands, the rest is named', async () => {
+    let n = 0
+    const answer = await inParts(ids, async (part): Promise<{ changed: number; errors?: Array<{ id: string; error: string }> }> => { n += 1; if (n === 2) throw new Error('No answer'); return { changed: part.length } })
+    expect(n).toBe(2)
+    expect(answer.changed).toBe(200)
+    expect(answer.errors).toHaveLength(250)
+    expect(answer.errors![0]).toEqual({ id: 'p200', error: 'No answer' })
+  })
+  it('nothing was done when the first part fails', async () => {
+    await expect(inParts(ids, async (): Promise<{ errors?: [] }> => { throw new Error('No answer') })).rejects.toThrow('No answer')
+  })
+})
+
+it('the tag window says what really changed', () => {
+  expect(tagsSentence({ add: [{ productId: 'a', tagId: 't1' }, { productId: 'b', tagId: 't1' }], remove: [{ productId: 'a', tagId: 't2' }] })).toBe('1 tag on, 1 tag off · 2 products and variations')
+  expect(tagsSentence({ add: [{ productId: 'a', tagId: 't1' }], remove: [] })).toBe('1 tag on · 1 product')
+  expect(tagsSentence({ add: [], remove: [] })).toBe('Nothing changed: the tags are there already')
 })
