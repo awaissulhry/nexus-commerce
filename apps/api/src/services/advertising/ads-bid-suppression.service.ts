@@ -25,11 +25,12 @@
  * and ownership; `restoreAdGroupBids` gives it back. Never a pause, never a stock quantity. (A short ad group's step down
  * is a plain bid lowering with no floor markers, so every stop here still floors it: ads-stock.tools.ts.)
  *
- * FORGET LATE — a give-back clears nothing when it queues its writes. The stop is marked as being lifted (`bidsGiveBackAt`),
- * and each remembered bid goes only once Amazon holds it again, the mark with the last one (low-bid-memory.ts; the ads
- * worker calls it). So a give-back that is refused, fails or is cut off is asked again — by its owner's next run or by the
- * low-bid watch (ads-low-bid-watch.service.ts) — and calling a restore again only asks for what is still missing. Going
- * low, the mark comes FIRST: a run cut off half-way reads as stopped, and the watch finishes it.
+ * FORGET LATE — lifting a stop takes its mark away at once (nothing holds the campaign: a new stop may come), but forgets no
+ * bid when it queues the writes. The campaign carries `bidsGiveBackAt` instead, and each remembered bid goes only once Amazon
+ * holds it again, `bidsGiveBackAt` with the last one (low-bid-memory.ts; the ads worker calls it). So a give-back that is
+ * refused, fails or is cut off is asked again — by its owner's next run or by the quarter-hourly finish
+ * (ads-low-bid-watch.service.ts) — and calling a restore again only asks for what is still missing. Going low, the mark
+ * comes FIRST: a run cut off half-way reads as stopped, and a give-back still on its way stops at its next bid.
  * A second stop by another owner is kept beside the first (a STOP hold), and takes the mark when the first is lifted.
  *
  * PB-5b — a playbook START gives a build's planned bids back with `restoreCampaignBids(…, { planned })`: never above
@@ -44,19 +45,13 @@ import { deltaBidCents } from './ads-placement-math.js'
 import { checkAdsWriteGate, effectiveBidBounds, withStrategyBand, type BidBound } from './ads-write-gate.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { engineForActor } from './ads-engine-actors.js'
-import { STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
-import { isHeldLow, isStopped } from './normal-bid.js'
+import { NO_MARK, STILL_THERE, bidFieldOf, closeGiveBack, giveBackStep, liftedBy, markOf, recentBidWrites, waitBeforeRetry, type BidEntity, type BidWrite } from './low-bid-memory.js'
+import { isHeldLow, isLifting, isStopped } from './normal-bid.js'
 import { NO_LIMITS, bidSideWords, clampBid, clampToStrategy, limitWords, strategyBidReader, strategyWords, type BidHoldLog, type StrategyBidLimits } from './ads-strategy/bids.js'
 import { brainOwnedCampaignIds } from './bid-brain/live.js'
 // BID BRAIN pre-go-live — STOP_HOLD_KIND: a stop declared while another owner's stop holds the campaign's mark is kept as
 // a campaign-wide BidHold of this kind (declareOwnedStop); the brain reads it as a stop (facts.ts).
 import { declaredStopFloor, isPlanFloorMark, STOP_HOLD_KIND } from './bid-brain/facts.js'
-
-/** A stop's mark, gone. */
-const NO_MARK = { bidsSuppressedAt: null, bidsSuppressedFloorCents: null, bidsSuppressedBy: null, bidsGiveBackAt: null, bidsGiveBackBy: null }
-/** A stop in force: its mark, and nobody is lifting it. */
-const markOf = (floorCents: number, by: AdsActor | string, since: Date = new Date()) =>
-  ({ bidsSuppressedAt: since, bidsSuppressedFloorCents: floorCents, bidsSuppressedBy: by, bidsGiveBackAt: null, bidsGiveBackBy: null })
 
 /** Two actors that are one owner of a stop: the same string, or two names of one engine (the budget stop's cron and its button). */
 export function sameStopOwner(a: string | null | undefined, b: string | null | undefined): boolean {
@@ -67,8 +62,19 @@ export function sameStopOwner(a: string | null | undefined, b: string | null | u
 }
 
 /** What a give-back left behind: bids whose write was not accepted, and bids on their way to Amazon. */
-export interface GiveBackOut { failed: number; waiting: number; /** The write gate said no before anything was written. */ refused?: string }
+export interface GiveBackOut {
+  failed: number
+  waiting: number
+  /** Why the write gate would not take a bid, asked before it was written. */
+  refused?: string
+  /** Bids left for the next call: `limit` was reached. */
+  later?: number
+  /** A stop came back while the bids were on their way: the rest stays low, and it holds the campaign now. */
+  stopped?: boolean
+}
 export const newGiveBackOut = (): GiveBackOut => ({ failed: 0, waiting: 0 })
+/** The refusal of a give-back's write on a row a stop holds now (ads-mutation.service.ts). */
+const STOPPED_AGAIN = 'stopped_again'
 
 /** One bid of a campaign: an ad group's default, or a target's. */
 interface BidRow { entity: BidEntity; id: string; adGroupId: string; bid: number; remembered: number | null }
@@ -112,8 +118,8 @@ async function writesOf(rows: readonly BidRow[]): Promise<(r: BidRow) => BidWrit
  * with nothing to go back to. One bid that fails never stops the rest. `retry`: a bid Amazon or the gate refused a moment
  * ago waits (waitBeforeRetry).
  */
-async function lowerBids(rows: readonly BidRow[], to: (r: BidRow) => number, keep: (r: BidRow) => number, opts: BidWriteOpts, how: { what: string; retry?: boolean }): Promise<{ moved: number; failed: number; waiting: number }> {
-  const out = { moved: 0, failed: 0, waiting: 0 }
+async function lowerBids(rows: readonly BidRow[], to: (r: BidRow) => number, keep: (r: BidRow) => number, opts: BidWriteOpts, how: { what: string; retry?: boolean }): Promise<{ moved: number; failed: number; waiting: number; refused: Set<string> }> {
+  const out = { moved: 0, failed: 0, waiting: 0, refused: new Set<string>() }
   const writes = how.retry ? await writesOf(rows) : null
   for (const r of rows) {
     try {
@@ -122,41 +128,48 @@ async function lowerBids(rows: readonly BidRow[], to: (r: BidRow) => number, kee
       if (r.remembered !== remember) await saveOnRow(r, { suppressedFromBidCents: remember })
       const res = await writeBid(r, to(r), { ...opts, lowBid: 'stop', remember: { suppressedFromBidCents: remember } })
       if (res.ok) out.moved++
-      else { out.failed++; logger.warn(`[no-pause] ${how.what}: a lower bid was not accepted`, { entity: r.entity, id: r.id, error: res.error }) }
-    } catch (e) { out.failed++; logger.warn(`[no-pause] ${how.what} threw — skipping`, { entity: r.entity, id: r.id, error: (e as Error).message }) }
+      else { out.failed++; out.refused.add(r.id); logger.warn(`[no-pause] ${how.what}: a lower bid was not accepted`, { entity: r.entity, id: r.id, error: res.error }) }
+    } catch (e) { out.failed++; out.refused.add(r.id); logger.warn(`[no-pause] ${how.what} threw — skipping`, { entity: r.entity, id: r.id, error: (e as Error).message }) }
   }
   return out
 }
 
 /**
  * Give these remembered bids back, as far as each still needs it (giveBackStep). Nothing is forgotten when a write is
- * queued, only when nothing is left to wait for: Amazon holds the bid, the row is gone, or no write was needed at all.
- * `backOf` null (PB-5b): the bid left the floor since and stays as it stands. One bid that fails never stops the rest.
+ * queued, only when Amazon is proved to hold the bid, or the row is gone. `backOf` null (PB-5b): the bid left the floor since
+ * and stays as it stands. One bid that fails never stops the rest; a stop that came back meanwhile does (each write looks at
+ * the mark: ads-mutation.service.ts). `dryRun` counts the writes and makes none. `limit`: at most this many now.
  */
 async function giveBackRows(
   rows: readonly BidRow[], backOf: (r: BidRow) => { cents: number; reason: string; blocked?: boolean } | null,
-  opts: Omit<BidWriteOpts, 'reason'>, how: { what: string; left?: (r: BidRow) => void },
-): Promise<GiveBackOut & { touched: number }> {
-  const out = { touched: 0, failed: 0, waiting: 0 }
+  opts: Omit<BidWriteOpts, 'reason'>, how: { what: string; left?: (r: BidRow) => void; dryRun?: boolean; limit?: number },
+): Promise<GiveBackOut & { touched: number; written: number }> {
+  const out: GiveBackOut & { touched: number; written: number } = { touched: 0, written: 0, failed: 0, waiting: 0 }
   const writes = await writesOf(rows)
   for (const r of rows) {
+    if (out.written >= (how.limit ?? Infinity)) { out.later = (out.later ?? 0) + 1; out.waiting++; continue }
     const was = { suppressedFromBidCents: r.remembered as number }
     try {
       const back = backOf(r)
       if (!back) {
         const last = writes(r)[0]
         if (last && last.intendedCents === r.bid && giveBackStep({ bid: r.bid, want: r.bid, writes: [last] }).do === 'wait') { out.waiting++; continue }
+        if (how.dryRun) continue
         await forgetOnRow(r, r.bid, was)
         how.left?.(r)
         continue
       }
       if (back.blocked && r.bid !== back.cents) { out.failed++; continue }
       const step = giveBackStep({ bid: r.bid, want: back.cents, writes: writes(r) })
-      if (step.do === 'forget') { await forgetOnRow(r, r.bid, was); out.touched++; continue }
+      if (step.do === 'forget') { if (!how.dryRun) await forgetOnRow(r, r.bid, was); out.touched++; continue }
       if (step.do === 'wait') { out.waiting++; continue }
+      out.written++
+      if (how.dryRun) { out.touched++; continue }
       const res = await writeBid(r, back.cents, { ...opts, reason: back.reason, lowBid: 'back', ...(step.resync ? { forceResync: true } : {}) })
+      if (res.error === STOPPED_AGAIN) { out.stopped = true; break }
       if (res.ok) out.touched++
       if (res.ok && res.outboundQueueId) out.waiting++
+      else if (res.ok && res.error === 'no_changes' && !(await landedMeanwhile(r, back.cents))) out.waiting++
       else if (res.ok || res.error === 'not_found') await forgetOnRow(r, back.cents, was)
       else { out.failed++; logger.warn(`[no-pause] ${how.what} not accepted — the bid before is kept, asked again later`, { entity: r.entity, id: r.id, error: res.error }) }
     } catch (e) { out.failed++; logger.warn(`[no-pause] ${how.what} threw — the bid before is kept, asked again later`, { entity: r.entity, id: r.id, error: (e as Error).message }) }
@@ -165,26 +178,49 @@ async function giveBackRows(
 }
 
 /**
- * Asked before a give-back (or a lowering) is tried AGAIN: would the write gate take it now? A stop button, a lock, a pin
- * or a campaign off the allowlist refuses every bid of the campaign alike, and asking with one write per bid every 15
- * minutes would fill the queue and the change log (and trip the anomaly breaker) with refusals. The highest bid is the one
- * asked. Null: it may go.
+ * "Nothing to change": Nexus reads the bid already. Another give-back a moment ago wrote that copy, and its own write may
+ * still be waiting, or be refused in a minute. So the memory goes only when Amazon is proved to hold the bid.
  */
-async function gateRefusal(rows: ReadonlyArray<BidRow & { cents: number }>, campaign: { id: string; marketplace: string | null; type?: string | null; adProduct?: string | null }, opts: { actor: AdsActor; manual?: boolean; lowers?: boolean }): Promise<string | null> {
-  const top = rows.reduce<(BidRow & { cents: number }) | null>((best, r) => (!best || r.cents > best.cents ? r : best), null)
-  if (!top || isSbSdCampaign(campaign)) return null
-  const field = bidFieldOf(top.entity)
-  try {
-    const gate = await checkAdsWriteGate({
-      marketplace: campaign.marketplace, payloadValueCents: top.cents, campaignId: campaign.id, adGroupId: top.adGroupId, field, fields: [field],
-      intendedValueCents: top.cents, isSuppression: opts.lowers === true, actor: opts.actor, manual: isPersonEdit(opts.manual, opts.actor), queueId: null,
-      ...queuedWriteLever({ entityType: top.entity, entityId: top.id, fields: [field] }),
-    })
-    return gate?.allowed === false ? `${gate.deniedAt}: ${gate.reason}` : null
-  } catch (e) {
-    logger.warn('[no-pause] the write gate could not be asked first — the worker asks it', { campaignId: campaign.id, error: (e as Error).message })
-    return null
+async function landedMeanwhile(r: BidRow, cents: number): Promise<boolean> {
+  const writes = (await recentBidWrites(r.entity, [r.id])).get(r.id) ?? []
+  return giveBackStep({ bid: cents, want: cents, writes }).do === 'forget'
+}
+
+/** Refusals that are the campaign's or the account's: every bid of it would hear the same. Any other is one bid's. */
+const REFUSES_ALL: ReadonlySet<string> = new Set(['env', 'connection', 'connection_writes', 'campaign_allowlist', 'daily_cap', 'automation_halted', 'authority_pin', 'ad_product_unsupported', 'brain_killed'])
+/** At most this many bids of one kind are asked about before the rest is simply tried (the worker asks the gate for each). */
+const MOST_QUESTIONS = 25
+
+/**
+ * Asked before a give-back (or a lowering) is tried AGAIN: would the write gate take it now? A stop button, a pin or a
+ * campaign off the allowlist refuses every bid of the campaign alike, and asking with one write per bid every 15 minutes
+ * would fill the queue and the change log (and trip the anomaly breaker) with refusals: `all`. A refusal of one bid — over a
+ * value cap, a lock on the ad group's default bid — counts for that bid only (`rows`). The highest is asked first, ad groups
+ * and targets apart: once one passes, the lower ones of its kind do too.
+ */
+async function gateRefusals(rows: ReadonlyArray<BidRow & { cents: number }>, campaign: { id: string; marketplace: string | null; type?: string | null; adProduct?: string | null }, opts: { actor: AdsActor; manual?: boolean; lowers?: boolean }): Promise<{ all?: string; rows: Map<string, string> }> {
+  const refused = new Map<string, string>()
+  if (isSbSdCampaign(campaign)) return { rows: refused }
+  for (const entity of ['AD_GROUP', 'AD_TARGET'] as const) {
+    const field = bidFieldOf(entity)
+    for (const r of rows.filter((x) => x.entity === entity).sort((a, b) => b.cents - a.cents).slice(0, MOST_QUESTIONS)) {
+      try {
+        const gate = await checkAdsWriteGate({
+          marketplace: campaign.marketplace, payloadValueCents: r.cents, campaignId: campaign.id, adGroupId: r.adGroupId, field, fields: [field],
+          intendedValueCents: r.cents, isSuppression: opts.lowers === true, actor: opts.actor, manual: isPersonEdit(opts.manual, opts.actor), queueId: null,
+          ...queuedWriteLever({ entityType: entity, entityId: r.id, fields: [field] }),
+        })
+        if (gate?.allowed !== false) break
+        const why = `${gate.deniedAt}: ${gate.reason}`
+        if (REFUSES_ALL.has(gate.deniedAt)) return { all: why, rows: refused }
+        refused.set(r.id, why)
+      } catch (e) {
+        logger.warn('[no-pause] the write gate could not be asked first — the worker asks it', { campaignId: campaign.id, error: (e as Error).message })
+        break
+      }
+    }
   }
+  return { rows: refused }
 }
 
 /**
@@ -385,27 +421,35 @@ export async function suppressCampaignBids(
   if (isStopped(camp)) return keepSecondStop(camp, floor, opts)
   const reason = opts.reason ?? 'no-pause: bids floored instead of pausing'
   const write = { actor: opts.actor, reason, applyImmediately: opts.applyImmediately ?? true, force: true, changeSetId: opts.changeSetId ?? null, ...(opts.evidence ? { evidence: opts.evidence } : {}), ...(opts.manual ? { manual: true } : {}), ...(opts.allowSbSd ? { allowSbSd: true } : {}) }
-  // The mark first, so a run cut off half-way reads as stopped and the watch finishes it; compare-and-set, so of two stops
-  // at the same moment one takes the mark and the other is kept beside it.
-  const lifted = camp.bidsSuppressedAt != null // being lifted: its bids are on their way back, and still remembered
-  const marked = await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: camp.bidsSuppressedAt ?? null, bidsGiveBackAt: camp.bidsGiveBackAt ?? null }, data: markOf(floor, opts.actor) })
+  // The mark first, so a run cut off half-way reads as stopped, and a give-back still writing stops at its next bid;
+  // compare-and-set, so of two stops at the same moment one takes the mark and the other is kept beside it.
+  const marked = await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null }, data: markOf(floor, opts.actor) })
   if (marked.count === 0) {
     const now = await prisma.campaign.findUnique({ where: { id: campaignId }, select: STOP_COLUMNS })
     return now && isStopped(now) ? keepSecondStop(now, floor, opts) : 0
   }
+  // An ad group whose own stop is being lifted joins this one: its bids go low again, and this stop gives them back.
+  const liftedGroups = new Set(isLifting(camp) ? [] : (await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, bidsGiveBackAt: { not: null } }, select: { id: true } })).map((g) => g.id))
 
-  // Every bid above the floor: ad-group defaults (AUTO targeting and the fallback bid), then keyword / product / category
-  // targets, never a negative (it carries no spend bid). An ad group stopped on its own keeps its own floor.
-  const [groups, targets] = [
-    await prisma.adGroup.findMany({ where: { campaignId, defaultBidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { bidsSuppressedAt: null }] }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } }),
-    await prisma.adTarget.findMany({ where: { adGroup: { campaignId }, isNegative: false, bidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { adGroup: { bidsSuppressedAt: null } }] }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true } }),
-  ]
-  // A memory from the stop being lifted stays (the bid it is on its way to), and so does one behind a bid only a stop sets.
+  // A memory from a stop being lifted stays (the bid it is on its way to), and so does one behind a bid only a stop sets.
   // Any other memory is a leftover: the bid in force is what this stop puts back.
-  const keep = (r: BidRow) => (r.remembered != null && (lifted || (r.bid <= LOWEST_ENGINE_BID_CENTS && r.remembered > r.bid)) ? r.remembered : r.bid)
-  const { moved } = await lowerBids(bidRows(groups, targets), () => floor, keep, write, { what: 'suppress' })
-  logger.info('[no-pause] suppressed campaign bids', { campaignId, floor, groups: groups.length, targets: targets.length, touched: moved, ...(lifted ? { overLiftBy: camp.bidsGiveBackBy } : {}) })
-  return moved
+  const keep = (r: BidRow) => (r.remembered != null && (isLifting(camp) || liftedGroups.has(r.adGroupId) || (r.bid <= LOWEST_ENGINE_BID_CENTS && r.remembered > r.bid)) ? r.remembered : r.bid)
+  const above = async () => {
+    // Every bid above the floor: ad-group defaults (AUTO targeting and the fallback bid), then keyword / product / category
+    // targets, never a negative (it carries no spend bid). An ad group stopped on its own keeps its own floor.
+    const groups = await prisma.adGroup.findMany({ where: { campaignId, defaultBidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { bidsSuppressedAt: null }] }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } })
+    const targets = await prisma.adTarget.findMany({ where: { adGroup: { campaignId }, isNegative: false, bidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { adGroup: { bidsSuppressedAt: null } }] }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true } })
+    return bidRows(groups, targets)
+  }
+  const due = await above()
+  const { moved, refused } = await lowerBids(due, () => floor, keep, write, { what: 'suppress' })
+  // A give-back that had looked at the mark just before this stop set it may have raised one more bid since: a second look.
+  // Its memory is the one this stop saved. (Not the bids that were just refused.)
+  const again = isLifting(camp) || liftedGroups.size ? (await above()).filter((r) => !refused.has(r.id)) : []
+  const more = again.length ? (await lowerBids(again, () => floor, (r) => r.remembered ?? r.bid, write, { what: 'suppress, raised meanwhile' })).moved : 0
+  if (liftedGroups.size) await prisma.adGroup.updateMany({ where: { id: { in: [...liftedGroups] }, bidsSuppressedAt: null }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
+  logger.info('[no-pause] suppressed campaign bids', { campaignId, floor, bids: due.length, touched: moved + more, ...(isLifting(camp) ? { overLiftBy: camp.bidsGiveBackBy } : {}) })
+  return moved + more
 }
 
 const STOP_COLUMNS = { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, bidsGiveBackBy: true } as const
@@ -433,6 +477,12 @@ function bidRows(
 async function keepSecondStop(camp: { id: string; bidsSuppressedBy: string | null; bidsSuppressedFloorCents: number | null }, floor: number, opts: Parameters<typeof suppressCampaignBids>[1]): Promise<number> {
   if (sameStopOwner(camp.bidsSuppressedBy, opts.actor)) return 0
   await declareStopHold(camp.id, floor, opts)
+  const still = await prisma.campaign.findUnique({ where: { id: camp.id }, select: STOP_COLUMNS })
+  if (still && !isStopped(still)) {
+    // The first stop was lifted at this very moment, before it could see this one: this stop takes the campaign itself.
+    await endStopHolds(camp.id, { actor: opts.actor })
+    return suppressCampaignBids(camp.id, opts)
+  }
   logger.info('[no-pause] a second stop kept beside the one in force', { campaignId: camp.id, floor, by: opts.actor, heldBy: camp.bidsSuppressedBy })
   if (floor >= normaliseFloorCents(camp.bidsSuppressedFloorCents)) return 0
   return refloorCampaignBids(camp.id, { actor: opts.actor, floorCents: camp.bidsSuppressedFloorCents, reason: opts.reason, applyImmediately: opts.applyImmediately, changeSetId: opts.changeSetId, manual: opts.manual, onlyLower: true })
@@ -463,10 +513,10 @@ export async function refloorCampaignBids(
   // START left half done. Absent for every existing caller.
   // `onlyLower` (the low-bid watch, a second stop): bids above the stop's come down, none goes up to it; and a bid that was
   // refused a moment ago waits.
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null; changeSetId?: string | null; manual?: boolean; onlyLower?: boolean; allowSbSd?: boolean; out?: GiveBackOut },
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null; changeSetId?: string | null; manual?: boolean; onlyLower?: boolean; allowSbSd?: boolean; out?: GiveBackOut; /** Count, write nothing. */ dryRun?: boolean; /** At most this many bids now (`out.later`: the rest). */ limit?: number },
 ): Promise<number> {
   const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ...STOP_COLUMNS, marketplace: true, type: true, adProduct: true } })
-  if (!camp?.bidsSuppressedAt) return 0 // not suppressed → suppressCampaignBids owns this
+  if (!camp || !isStopped(camp)) return 0 // not suppressed → suppressCampaignBids owns this
   const floor = normaliseFloorCents(opts.floorCents)
   // BB-8 — the bid brain owns it: only the declared floor moves; the brain sets the bids.
   if (await ownedByBrain(campaignId)) {
@@ -475,8 +525,6 @@ export async function refloorCampaignBids(
   }
   const current = camp.bidsSuppressedFloorCents ?? SUPPRESSION_FLOOR_CENTS // null = pre-MB.1 row, floored at 2¢
   const reason = opts.reason ?? `no-pause: floor moved ${(current / 100).toFixed(2)} → ${(floor / 100).toFixed(2)}`
-  // A stop floored again while it was being lifted is in force again.
-  if (camp.bidsGiveBackAt) await prisma.campaign.update({ where: { id: campaignId }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
   // A second stop kept beside the mark may ask for a lower bid: the lowest wins.
   const low = await lowestStopFloor(campaignId, floor)
 
@@ -490,12 +538,19 @@ export async function refloorCampaignBids(
     select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true },
   })
   const want = (r: BidRow) => refloorBidCents(low, r.remembered)
-  const due = bidRows(groups, targets).filter((r) => (opts.onlyLower ? r.bid > want(r) : r.bid !== want(r)))
-  const no = opts.onlyLower && due.length ? await gateRefusal(due.map((r) => ({ ...r, cents: want(r) })), camp, { ...opts, lowers: true }) : null
-  if (no) {
-    if (opts.out) Object.assign(opts.out, { failed: due.length, waiting: 0, refused: no })
-    logger.info('[no-pause] bids above the stop cannot be lowered now — asked again later', { campaignId, bids: due.length, why: no })
-    return 0
+  const all = bidRows(groups, targets).filter((r) => (opts.onlyLower ? r.bid > want(r) : r.bid !== want(r)))
+  const no = opts.onlyLower && all.length ? await gateRefusals(all.map((r) => ({ ...r, cents: want(r) })), camp, { ...opts, lowers: true }) : { rows: new Map<string, string>() }
+  if (no.all || no.rows.size) {
+    if (opts.out) Object.assign(opts.out, { failed: no.all ? all.length : no.rows.size, waiting: 0, refused: no.all ?? [...no.rows.values()][0] })
+    logger.info('[no-pause] bids above the stop cannot be lowered now — asked again later', { campaignId, bids: no.all ? all.length : no.rows.size, why: no.all ?? [...no.rows.values()][0] })
+  }
+  if (no.all) return 0
+  let due = all.filter((r) => !no.rows.has(r.id))
+  if (opts.dryRun || opts.limit != null) {
+    const writes = opts.onlyLower ? await writesOf(due) : null
+    due = due.filter((r) => !writes || !waitBeforeRetry(want(r), writes(r)))
+    if (opts.dryRun) return due.length
+    if (due.length > opts.limit!) { if (opts.out) opts.out.later = due.length - opts.limit!; due = due.slice(0, opts.limit) }
   }
   // Remember first, and only for a bid with no memory yet — an existing memory is the pre-suppression bid and must
   // survive every re-floor.
@@ -545,12 +600,16 @@ export async function restoreCampaignBids(
     planned?: { floorCents: number; left: Array<{ kind: 'adGroup' | 'target'; id: string; bidCents: number; rememberedCents: number }> }
     /** P2b — restore-campaign on a Sponsored Display campaign: its bids go back on SD's own endpoints (as suppressCampaignBids). */
     allowSbSd?: boolean
-    /** What is left after this call: the caller's to report (GiveBackOut). The mark says nothing yet: it stays until Amazon took every bid. */
+    /** What is left after this call: the caller's to report (GiveBackOut). */
     out?: GiveBackOut
     /** The low-bid watch: never above the bid remembered, even where today's lowest bid is higher (a person decides that). */
     neverAbove?: boolean
     /** The low-bid watch: ask the write gate before the first write too, and leave the stop as it is when it says no. */
     askFirst?: boolean
+    /** The low-bid watch: count the bids it would write, and change nothing. */
+    dryRun?: boolean
+    /** The low-bid watch: at most this many bids now; the rest waits for the next call (`out.later`). */
+    limit?: number
   },
 ): Promise<number> {
   const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ...STOP_COLUMNS, marketplace: true, type: true, adProduct: true, suppressedFromPlacements: true, suppressedFromBiddingStrategy: true } })
@@ -572,14 +631,14 @@ export async function restoreCampaignBids(
   // stop still declared as a STOP hold takes the mark this owner frees (handMarkToStopHold), with the saved bids.
   if (await ownedByBrain(campaignId)) {
     await endStopHolds(campaignId, opts)
-    if (!camp.bidsSuppressedAt) return 0
-    // (A stop its owner lifted before the campaign joined the brain, still waiting for Amazon, is lifted by anyone.)
-    const mine = opts.manual === true || !camp.bidsSuppressedBy || camp.bidsSuppressedBy === opts.actor || camp.bidsGiveBackAt != null
+    if (!camp.bidsSuppressedAt && !isLifting(camp)) return 0
+    // (A stop lifted before the campaign joined the brain, still waiting for Amazon, has no owner any more: the brain takes over.)
+    const mine = opts.manual === true || !camp.bidsSuppressedBy || camp.bidsSuppressedBy === opts.actor
     if (!mine) {
       logger.info('[no-pause] another owner\'s stop still holds this campaign the bid brain owns — left as it is', { campaignId, by: opts.actor, held: camp.bidsSuppressedBy })
       return 0
     }
-    if (!opts.manual && await handMarkToStopHold(campaignId, opts.actor)) return 0
+    if (!opts.manual && camp.bidsSuppressedAt && await handMarkToStopHold(campaignId, opts.actor)) return 0
     // Memories first, the marks last: a run cut off half-way still reads as stopped, and the next give-back finishes it.
     await prisma.adGroup.updateMany({ where: { campaignId, bidsSuppressedAt: null, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
     await prisma.adTarget.updateMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
@@ -587,29 +646,30 @@ export async function restoreCampaignBids(
     logger.info('[no-pause] stop lifted on a campaign the bid brain owns — the brain gives its bids back', { campaignId, by: opts.actor })
     return 0
   }
-  if (!camp.bidsSuppressedAt) { // not suppressed → no-op for the bids (AB-2: a recipe's memory still goes back)
-    if (stopMemory) await giveBackRecipe()
+  let again = isLifting(camp) // lifted before: only what Amazon does not hold yet is asked again
+  if (!camp.bidsSuppressedAt && !again) { // not suppressed → no-op for the bids (AB-2: a recipe's memory still goes back)
+    if (stopMemory && !opts.dryRun) await giveBackRecipe()
     return 0
   }
   // #513 review — a campaign that left the brain with a stop still declared as a STOP hold (enrollment.ts keeps it): the
   // lift ends this owner's own (a person's: every one), and another still declared takes the mark — the bids stay floored
   // with their memory, for that owner's lift. A campaign never owned has none: one update and one read, nothing changes.
-  const ended = await endStopHolds(campaignId, opts)
+  const ended = opts.dryRun ? 0 : await endStopHolds(campaignId, opts)
   // This owner's stop was only kept beside another owner's (keepSecondStop): that is what ends. The other stop, its mark and
   // its low bids stay for its own owner.
   if (ended && !opts.manual && isStopped(camp) && camp.bidsSuppressedBy && !sameStopOwner(camp.bidsSuppressedBy, opts.actor)) {
     logger.info('[no-pause] a second stop lifted — the first still holds the campaign', { campaignId, by: opts.actor, heldBy: camp.bidsSuppressedBy })
     return 0
   }
-  if (!opts.manual && await handMarkToStopHold(campaignId, opts.actor)) return 0
+  if (!opts.manual && !again && !opts.dryRun && await handMarkToStopHold(campaignId, opts.actor)) return 0
   const reason = opts.reason ?? 'no-pause: restored prior bids on resume'
-  const again = camp.bidsGiveBackAt != null // asked before: only what Amazon does not hold yet is asked again
 
-  // Every remembered bid goes back; nothing of it is forgotten here (giveBackRows). The stop is marked as being lifted, so
-  // the bids that land clear their memory and the last one the mark (low-bid-memory.ts settleLowBidWrite); a bid that does
-  // not land leaves both, and the next call asks it again. Asked again, a bid archived or gone from Amazon is left out.
+  // Every remembered bid goes back; nothing of it is forgotten here (giveBackRows). The mark goes, and the campaign says that
+  // its bids are on their way (liftedBy): each that lands clears its memory, and the last one that sign (low-bid-memory.ts
+  // settleLowBidWrite); a bid that does not land leaves both, and the next call asks it again. Asked again, or by the watch,
+  // a bid archived or gone from Amazon is left out.
   // W1-6b — an ad group floored on its own (a product over its own cap) stays floored: only its owner lifts it.
-  const there = again ? STILL_THERE : {}
+  const there = again || opts.askFirst ? STILL_THERE : {}
   const groups = await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, suppressedFromBidCents: { not: null }, ...there }, select: { id: true, suppressedFromBidCents: true, defaultBidCents: true } })
   const targets = await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, suppressedFromBidCents: { not: null }, ...there }, select: { id: true, suppressedFromBidCents: true, bidCents: true, adGroupId: true } })
   const rows = bidRows(groups, targets)
@@ -623,28 +683,53 @@ export async function restoreCampaignBids(
     if ('left' in p) return null
     return { cents: p.cents, reason: p.heldBy ? `${reason} — put back at ${p.cents}¢, not the planned ${r.remembered}¢: ${p.heldBy}` : reason }
   }
-  if (again || opts.askFirst) {
-    const no = await gateRefusal(rows.flatMap((r) => { const b = backOf(r, undefined); return b && b.cents !== r.bid ? [{ ...r, cents: b.cents }] : [] }), camp, opts)
-    if (no) {
-      if (opts.out) Object.assign(opts.out, { failed: rows.length, waiting: 0, refused: no })
-      logger.info('[no-pause] the bids still cannot come back — kept, asked again later', { campaignId, bids: rows.length, since: camp.bidsGiveBackAt, why: no })
-      return 0
-    }
+  const no = again || opts.askFirst
+    ? await gateRefusals(rows.flatMap((r) => { const b = backOf(r, undefined); return b && !b.blocked && b.cents !== r.bid ? [{ ...r, cents: b.cents }] : [] }), camp, opts)
+    : { rows: new Map<string, string>() }
+  const refused = no.all ?? [...no.rows.values()][0]
+  if (no.all) {
+    if (opts.out) Object.assign(opts.out, { failed: rows.length, waiting: 0, refused })
+    logger.info('[no-pause] the bids still cannot come back — kept, asked again later', { campaignId, bids: rows.length, since: camp.bidsGiveBackAt, why: refused })
+    return 0
   }
-  if (!again) await prisma.campaign.update({ where: { id: campaignId }, data: { bidsGiveBackAt: new Date(), bidsGiveBackBy: opts.actor } })
+  const how = {
+    what: 'restore', dryRun: opts.dryRun, limit: opts.limit,
+    left: (r: BidRow) => opts.planned!.left.push({ kind: r.entity === 'AD_GROUP' ? 'adGroup' : 'target', id: r.id, bidCents: r.bid, rememberedCents: r.remembered as number }),
+  }
+  const write = { actor: opts.actor, applyImmediately: opts.applyImmediately ?? true, force: true, changeSetId: opts.changeSetId ?? null, manual: opts.manual, ...(opts.allowSbSd ? { allowSbSd: true } : {}) }
+  const askable = rows.filter((r) => !no.rows.has(r.id))
+  if (opts.dryRun) {
+    const { written, failed, waiting } = await giveBackRows(askable, (r) => backOf(r, undefined), write, how)
+    if (opts.out) Object.assign(opts.out, { failed: failed + no.rows.size, waiting, ...(refused ? { refused } : {}) })
+    return written
+  }
+  const at = new Date()
+  if (!again) {
+    // Compare-and-set on the stop it read: one that came since is not this caller's to lift.
+    const lifted = await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: camp.bidsSuppressedAt }, data: liftedBy(opts.actor, at) })
+    if (!lifted.count) {
+      const now = await prisma.campaign.findUnique({ where: { id: campaignId }, select: STOP_COLUMNS })
+      if (!now || !isLifting(now)) return 0
+      again = true // another give-back lifted it a moment ago
+    } else if (await handMarkToStopHold(campaignId, opts.actor)) return 0 // a second stop came while this one was read
+  }
 
-  const { touched, failed, waiting } = await giveBackRows(rows, backOf, { actor: opts.actor, applyImmediately: opts.applyImmediately ?? true, force: true, changeSetId: opts.changeSetId ?? null, manual: opts.manual, ...(opts.allowSbSd ? { allowSbSd: true } : {}) }, {
-    what: 'restore',
-    left: (r) => opts.planned!.left.push({ kind: r.entity === 'AD_GROUP' ? 'adGroup' : 'target', id: r.id, bidCents: r.bid, rememberedCents: r.remembered as number }),
-  })
-  if (opts.out) Object.assign(opts.out, { failed, waiting })
+  const back = await giveBackRows(askable, backOf, write, how)
+  const { touched, waiting } = back
+  const failed = back.failed + no.rows.size
+  if (opts.out) Object.assign(opts.out, { failed, waiting, ...(refused ? { refused } : {}), ...(back.later ? { later: back.later } : {}), ...(back.stopped ? { stopped: true } : {}) })
+  if (back.stopped) {
+    logger.info('[no-pause] a stop came back while the bids were on their way — the rest stays low', { campaignId, touched })
+    return touched
+  }
 
-  // MB.1 — the floor stamp is cleared with the flag it belongs to. Leaving it set would
-  // make the next suppression look like it was already at that floor and skip the re-floor.
-  if (failed === 0 && waiting === 0) await prisma.campaign.update({ where: { id: campaignId }, data: NO_MARK })
-  // The worker may have landed them all while this loop still ran: then nothing is left to close the stop but this.
-  else if (failed === 0) await closeGiveBack({ campaignId })
-  else logger.warn('[no-pause] restore incomplete — the stop stays marked as being lifted; the rest is asked again', { campaignId, failed, touched })
+  if (!again && failed > 0 && touched === 0 && waiting === 0) {
+    // Not one bid was accepted: nothing was lifted. The stop stands as it was, and its owner asks again.
+    await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null, bidsGiveBackAt: at }, data: { bidsSuppressedAt: camp.bidsSuppressedAt, bidsSuppressedFloorCents: camp.bidsSuppressedFloorCents, bidsSuppressedBy: camp.bidsSuppressedBy, bidsGiveBackAt: null, bidsGiveBackBy: null } })
+  } else if (failed === 0 && waiting === 0) await prisma.campaign.updateMany({ where: { id: campaignId, bidsSuppressedAt: null }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
+  // The worker may have landed them all while this loop still ran: then nothing is left to close the lift but this.
+  else await closeGiveBack({ campaignId })
+  if (failed) logger.warn('[no-pause] restore incomplete — the bids not taken stay remembered and are asked again', { campaignId, failed, touched })
   if (failed === 0 && stopMemory) await giveBackRecipe()
   logger.info('[no-pause] restored campaign bids', { campaignId, groups: groups.length, targets: targets.length, touched, failed, waiting })
   return touched
@@ -662,7 +747,7 @@ export async function suppressAdGroupBids(
   adGroupId: string,
   opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; floorCents?: number | null },
 ): Promise<number> {
-  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true } })
+  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true } } } })
   if (!group || isStopped(group)) return 0
   const floor = normaliseFloorCents(opts.floorCents)
   // BB-8 — the bid brain owns its campaign: the ad group's stop is declared, and the brain floors its bids.
@@ -673,22 +758,28 @@ export async function suppressAdGroupBids(
   }
   // The mark first, as a campaign's stop (suppressCampaignBids).
   await prisma.adGroup.update({ where: { id: group.id }, data: markOf(floor, opts.actor) })
+  // Bids on their way back from a stop lifted a moment ago (its own, or its campaign's) still carry their memory.
+  const lifting = isLifting(group) || (!!group.campaign && isLifting(group.campaign))
   const targets = await prisma.adTarget.findMany({
-    where: { adGroupId, isNegative: false, bidCents: { gt: floor }, ...(group.bidsGiveBackAt ? {} : { suppressedFromBidCents: null }) },
+    where: { adGroupId, isNegative: false, bidCents: { gt: floor }, ...(lifting ? {} : { suppressedFromBidCents: null }) },
     select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true },
   })
-  const own = group.defaultBidCents > floor && (group.bidsGiveBackAt || group.suppressedFromBidCents == null) ? [group] : []
-  const { moved: touched } = await lowerBids(bidRows(own, targets), () => floor, (r) => r.remembered ?? r.bid, {
-    actor: opts.actor, reason: opts.reason ?? 'no-pause: ad group bids floored instead of pausing', applyImmediately: opts.applyImmediately ?? true, force: true,
-  }, { what: 'suppress ad group' })
+  const own = group.defaultBidCents > floor && (lifting || group.suppressedFromBidCents == null) ? [group] : []
+  const write = { actor: opts.actor, reason: opts.reason ?? 'no-pause: ad group bids floored instead of pausing', applyImmediately: opts.applyImmediately ?? true, force: true }
+  const first = await lowerBids(bidRows(own, targets), () => floor, (r) => r.remembered ?? r.bid, write, { what: 'suppress ad group' })
+  // A give-back that had looked at the marks just before may have raised one more bid since: a second look (suppressCampaignBids).
+  const again = lifting ? bidRows(
+    await prisma.adGroup.findMany({ where: { id: group.id, defaultBidCents: { gt: floor } }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } }),
+    await prisma.adTarget.findMany({ where: { adGroupId, isNegative: false, bidCents: { gt: floor } }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true } }),
+  ).filter((r) => !first.refused.has(r.id)) : []
+  const touched = first.moved + (again.length ? (await lowerBids(again, () => floor, (r) => r.remembered ?? r.bid, write, { what: 'suppress ad group, raised meanwhile' })).moved : 0)
   logger.info('[no-pause] suppressed ad group bids', { adGroupId, floor, targets: targets.length, touched })
   return touched
 }
 
 /**
  * ADS AUTONOMY W1-6b — lift an ad group's OWN floor (its owner calls this; a campaign restore never does). Retry-safe
- * like restoreCampaignBids: a memory is cleared only once its bid is accepted, and the ownership only once every bid is
- * back. Inside a campaign floored by anyone, nothing is written: the ownership is handed over to that campaign floor,
+ * like restoreCampaignBids: the ownership goes at once, a memory only once Amazon holds its bid. Inside a campaign floored by anyone, nothing is written: the ownership is handed over to that campaign floor,
  * the memory kept, so whoever lifts the campaign floor puts these bids back too — this owner never lifts another's
  * floor. Returns how many entities were restored.
  */
@@ -698,10 +789,10 @@ export async function restoreAdGroupBids(
   // (an approved Claude request: its change set, and a person's approval as his own click); optional, additive.
   // `out` as in restoreCampaignBids.
   // `neverAbove` as in restoreCampaignBids.
-  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; manual?: boolean; out?: GiveBackOut; neverAbove?: boolean },
+  opts: { actor: AdsActor; reason?: string; applyImmediately?: boolean; holds?: BidHoldLog; changeSetId?: string | null; manual?: boolean; out?: GiveBackOut; neverAbove?: boolean; dryRun?: boolean; limit?: number },
 ): Promise<number> {
-  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true, campaign: { select: { id: true, marketplace: true, type: true, adProduct: true, bidsSuppressedAt: true, bidsGiveBackAt: true } } } })
-  if (!group?.bidsSuppressedAt) return 0
+  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, campaign: { select: { id: true, marketplace: true, type: true, adProduct: true, bidsSuppressedAt: true, bidsGiveBackAt: true } } } })
+  if (!group || (!isStopped(group) && !isLifting(group))) return 0
   const handOver = () => prisma.adGroup.update({ where: { id: group.id }, data: NO_MARK })
   // BB-8 — the bid brain owns its campaign: the ad group's stop is lifted by clearing its marks and any memory; the brain
   // gives the bids back (inside a campaign stop, that stop still holds them: the brain reads it).
@@ -717,26 +808,50 @@ export async function restoreAdGroupBids(
     return 0
   }
   const reason = opts.reason ?? 'no-pause: restored the ad group\'s prior bids'
-  const again = group.bidsGiveBackAt != null
+  let again = isLifting(group)
   const targets = await prisma.adTarget.findMany({ where: { adGroupId, suppressedFromBidCents: { not: null }, ...(again ? STILL_THERE : {}) }, select: { id: true, adGroupId: true, suppressedFromBidCents: true, bidCents: true } })
   const rows = bidRows(group.suppressedFromBidCents != null ? [group] : [], targets)
   // W1-5 — held inside the bounds that bind this write (heldGiveBack), as a campaign restore: never a silent stop.
   const bounds = (await giveBackBounds(group.campaignId, [group.id]))(group.id)
   const backOf = (r: BidRow, holds = opts.holds) => notAbove(r, heldGiveBack(r.remembered as number, r.bid, bounds, reason, holds), reason, opts.neverAbove)
   // Lifted and forgotten late, as a campaign's stop (restoreCampaignBids).
-  if (again) {
-    const no = await gateRefusal(rows.map((r) => ({ ...r, cents: backOf(r, undefined).cents })).filter((r) => r.cents !== r.bid), group.campaign ?? { id: group.campaignId, marketplace: null }, opts)
-    if (no) {
-      if (opts.out) Object.assign(opts.out, { failed: rows.length, waiting: 0, refused: no })
-      logger.info('[no-pause] the ad group\'s bids still cannot come back — kept, asked again later', { adGroupId, bids: rows.length, since: group.bidsGiveBackAt, why: no })
-      return 0
+  const no = again
+    ? await gateRefusals(rows.flatMap((r) => { const b = backOf(r, undefined); return !('blocked' in b && b.blocked) && b.cents !== r.bid ? [{ ...r, cents: b.cents }] : [] }), group.campaign ?? { id: group.campaignId, marketplace: null }, opts)
+    : { rows: new Map<string, string>() }
+  const refused = no.all ?? [...no.rows.values()][0]
+  if (no.all) {
+    if (opts.out) Object.assign(opts.out, { failed: rows.length, waiting: 0, refused })
+    logger.info('[no-pause] the ad group\'s bids still cannot come back — kept, asked again later', { adGroupId, bids: rows.length, since: group.bidsGiveBackAt, why: refused })
+    return 0
+  }
+  const askable = rows.filter((r) => !no.rows.has(r.id))
+  const write = { actor: opts.actor, applyImmediately: opts.applyImmediately ?? true, force: true, changeSetId: opts.changeSetId ?? null, manual: opts.manual }
+  const how = { what: 'ad group restore', dryRun: opts.dryRun, limit: opts.limit }
+  if (opts.dryRun) {
+    const dry = await giveBackRows(askable, (r) => backOf(r, undefined), write, how)
+    if (opts.out) Object.assign(opts.out, { failed: dry.failed + no.rows.size, waiting: dry.waiting, ...(refused ? { refused } : {}) })
+    return dry.written
+  }
+  const at = new Date()
+  if (!again) {
+    const lifted = await prisma.adGroup.updateMany({ where: { id: group.id, bidsSuppressedAt: group.bidsSuppressedAt }, data: liftedBy(opts.actor, at) })
+    if (!lifted.count) {
+      const now = await prisma.adGroup.findUnique({ where: { id: group.id }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+      if (!now || !isLifting(now)) return 0
+      again = true
     }
-  } else await prisma.adGroup.update({ where: { id: group.id }, data: { bidsGiveBackAt: new Date(), bidsGiveBackBy: opts.actor } })
-  const { touched, failed, waiting } = await giveBackRows(rows, backOf, { actor: opts.actor, applyImmediately: opts.applyImmediately ?? true, force: true, changeSetId: opts.changeSetId ?? null, manual: opts.manual }, { what: 'ad group restore' })
-  if (opts.out) Object.assign(opts.out, { failed, waiting })
-  if (failed === 0 && waiting === 0) await handOver()
-  else if (failed === 0) await closeGiveBack({ adGroupId })
-  else logger.warn('[no-pause] ad group restore incomplete — its floor stays owned; the rest is asked again', { adGroupId, failed, touched })
+  }
+  const back = await giveBackRows(askable, backOf, write, how)
+  const { touched, waiting } = back
+  const failed = back.failed + no.rows.size
+  if (opts.out) Object.assign(opts.out, { failed, waiting, ...(refused ? { refused } : {}), ...(back.later ? { later: back.later } : {}), ...(back.stopped ? { stopped: true } : {}) })
+  if (back.stopped) return touched
+  if (!again && failed > 0 && touched === 0 && waiting === 0) {
+    // Not one bid was accepted: its floor stays owned, and its owner asks again (as restoreCampaignBids).
+    await prisma.adGroup.updateMany({ where: { id: group.id, bidsSuppressedAt: null, bidsGiveBackAt: at }, data: { bidsSuppressedAt: group.bidsSuppressedAt, bidsSuppressedBy: group.bidsSuppressedBy, bidsSuppressedFloorCents: group.bidsSuppressedFloorCents, bidsGiveBackAt: null, bidsGiveBackBy: null } })
+  } else if (failed === 0 && waiting === 0) await prisma.adGroup.updateMany({ where: { id: group.id, bidsSuppressedAt: null }, data: { bidsGiveBackAt: null, bidsGiveBackBy: null } })
+  else await closeGiveBack({ adGroupId })
+  if (failed) logger.warn('[no-pause] ad group restore incomplete — the bids not taken stay remembered and are asked again', { adGroupId, failed, touched })
   logger.info('[no-pause] restored ad group bids', { adGroupId, targets: targets.length, touched, failed, waiting })
   return touched
 }
@@ -781,7 +896,7 @@ export async function lowerAdGroupBids(
     select: { id: true, campaignId: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsGiveBackAt: true, campaign: { select: { bidsSuppressedAt: true, bidsGiveBackAt: true } } },
   })
   if (!group || (group.campaign && isStopped(group.campaign))) return { moved: 0, failed: 0 }
-  if (group.bidsSuppressedAt && group.bidsSuppressedBy !== opts.actor && !group.bidsSuppressedBy?.startsWith('user:')) return { moved: 0, failed: 0 }
+  if (isStopped(group) && group.bidsSuppressedBy !== opts.actor && !group.bidsSuppressedBy?.startsWith('user:')) return { moved: 0, failed: 0 }
   const floor = normaliseFloorCents(opts.floorCents)
   // The floor's owner stays the one who first floored it; a further floor only moves its stamp. One being lifted is in force
   // again, as this owner's.
@@ -813,15 +928,48 @@ export async function markStopAgain(campaignId: string, stop: { by: string; floo
   return marked.count > 0
 }
 
+/** A low, remembered bid whose campaign is not stopped (ads-low-bid-watch.service.ts lowWithoutStop). */
+export interface LoneBid { entity: BidEntity; id: string; adGroupId: string; bid: number; remembered: number }
+
+/**
+ * The low-bid watch — give these bids of one campaign back alone, and nothing else of it: no mark, no other bid. Each to the
+ * bid it remembers, inside today's limits and never above it, and only if it still is as it was read. Its memory goes when
+ * Amazon holds it (settleLowBidWrite). Returns the bids written.
+ */
+export async function giveBackAlone(campaignId: string, bids: readonly LoneBid[], opts: { actor: AdsActor; reason: string; dryRun?: boolean; limit?: number; out?: GiveBackOut }): Promise<number> {
+  const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { ...STOP_COLUMNS, marketplace: true, type: true, adProduct: true } })
+  if (!camp || isStopped(camp)) return 0
+  const of = (entity: BidEntity) => bids.filter((b) => b.entity === entity).map((b) => b.id)
+  const groups = await prisma.adGroup.findMany({ where: { id: { in: of('AD_GROUP') }, bidsSuppressedAt: null, suppressedFromBidCents: { not: null }, ...STILL_THERE }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } })
+  const targets = await prisma.adTarget.findMany({ where: { id: { in: of('AD_TARGET') }, adGroup: { bidsSuppressedAt: null }, suppressedFromBidCents: { not: null }, ...STILL_THERE }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true } })
+  const rows = bidRows(groups, targets).filter((r) => bids.some((b) => b.id === r.id && b.bid === r.bid && b.remembered === r.remembered))
+  if (!rows.length) return 0
+  const boundsOf = await giveBackBounds(campaignId, rows.map((r) => r.adGroupId))
+  const backOf = (r: BidRow) => notAbove(r, heldGiveBack(r.remembered as number, r.bid, boundsOf(r.adGroupId), opts.reason, undefined), opts.reason, true)
+  const no = await gateRefusals(rows.map((r) => ({ ...r, cents: backOf(r).cents })), camp, opts)
+  const refused = no.all ?? [...no.rows.values()][0]
+  const { written, failed, waiting, later } = await giveBackRows(no.all ? [] : rows.filter((r) => !no.rows.has(r.id)), backOf, { actor: opts.actor, applyImmediately: true, force: true, allowSbSd: true }, { what: 'given back alone', dryRun: opts.dryRun, limit: opts.limit })
+  if (opts.out) Object.assign(opts.out, { failed: failed + (no.all ? rows.length : no.rows.size), waiting, ...(refused ? { refused } : {}), ...(later ? { later } : {}) })
+  return written
+}
+
 /** The low-bid watch — lower what is above an ad group's own stop (a keyword added since, a low bid that never landed). Its owner stays. */
-export async function finishAdGroupStop(adGroupId: string, opts: { actor: AdsActor; reason: string }): Promise<number> {
-  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedFloorCents: true, campaign: { select: { id: true, marketplace: true, type: true, adProduct: true } } } })
+export async function finishAdGroupStop(adGroupId: string, opts: { actor: AdsActor; reason: string; dryRun?: boolean; limit?: number; out?: GiveBackOut }): Promise<number> {
+  const group = await prisma.adGroup.findUnique({ where: { id: adGroupId }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, bidsSuppressedAt: true, bidsSuppressedFloorCents: true, campaign: { select: { id: true, marketplace: true, type: true, adProduct: true } } } })
   if (!group || !isStopped(group)) return 0
   const floor = normaliseFloorCents(group.bidsSuppressedFloorCents)
   const targets = await prisma.adTarget.findMany({ where: { adGroupId, isNegative: false, bidCents: { gt: floor }, ...STILL_THERE }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true } })
   const rows = bidRows(group.defaultBidCents > floor ? [group] : [], targets)
-  if (!rows.length || (await gateRefusal(rows.map((r) => ({ ...r, cents: floor })), group.campaign, { ...opts, lowers: true }))) return 0
-  return (await lowerBids(rows, () => floor, (r) => r.remembered ?? r.bid, { actor: opts.actor, reason: opts.reason, applyImmediately: true, force: true, allowSbSd: true }, { what: 'finish ad group stop', retry: true })).moved
+  if (!rows.length) return 0
+  const no = await gateRefusals(rows.map((r) => ({ ...r, cents: floor })), group.campaign, { ...opts, lowers: true })
+  if (opts.out && (no.all || no.rows.size)) Object.assign(opts.out, { failed: no.all ? rows.length : no.rows.size, refused: no.all ?? [...no.rows.values()][0] })
+  if (no.all) return 0
+  const writes = await writesOf(rows)
+  const all = rows.filter((r) => !no.rows.has(r.id) && !waitBeforeRetry(floor, writes(r)))
+  if (opts.dryRun) return all.length
+  const due = all.slice(0, opts.limit ?? all.length)
+  if (opts.out && due.length < all.length) opts.out.later = all.length - due.length
+  return (await lowerBids(due, () => floor, (r) => r.remembered ?? r.bid, { actor: opts.actor, reason: opts.reason, applyImmediately: true, force: true, allowSbSd: true }, { what: 'finish ad group stop' })).moved
 }
 
 // BL.7 — base-bid deltaPct: scale every ad-group default + keyword bid by ±% from a STABLE
@@ -839,9 +987,8 @@ export async function applyBaseBidDelta(
   let touched = 0
   // W1-6b — never inside an ad group floored on its own: a base-bid move would lift its floor.
   // Nor on a bid a stop still holds low (its give-back was refused, say): the change would start from the stop's bid.
-  const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true, bidsSuppressedFloorCents: true } })
-  const free = (r: { bid: number; suppressedFromBidCents: number | null }) =>
-    !isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.suppressedFromBidCents }) || r.bid > normaliseFloorCents(camp?.bidsSuppressedFloorCents)
+  const camp = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { marketplace: true } })
+  const free = (r: { bid: number; suppressedFromBidCents: number | null }) => !isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.suppressedFromBidCents })
   // Nor on a default bid not read from Amazon yet (0: ads-ad-group-bid-sync.service.ts): a change of nothing is a guess.
   const groups = (await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, defaultBidCents: { gt: 0 } }, select: { id: true, defaultBidCents: true, baseBidFromCents: true, suppressedFromBidCents: true } })).filter((g) => free({ ...g, bid: g.defaultBidCents }))
   const targets = (await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, isNegative: false }, select: { id: true, bidCents: true, baseBidFromCents: true, suppressedFromBidCents: true, adGroupId: true } })).filter((t) => free({ ...t, bid: t.bidCents }))
@@ -899,7 +1046,7 @@ export async function revertBaseBidDelta(
   if (!groups.length && !targets.length) return 0
   const base = new Map([...groups, ...targets].map((r) => [r.id, r.baseBidFromCents as number]))
   const rows = bidRows(groups, targets)
-  const stop = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+  const stop = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true } })
   const low = rows.filter((r) => (stop && isStopped(stop)) || isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.remembered }))
   for (const r of low) {
     try { await saveOnRow(r, { suppressedFromBidCents: base.get(r.id)!, baseBidFromCents: null }) }
@@ -919,8 +1066,10 @@ export async function revertBaseBidDelta(
       if (step.do === 'forget') { await forgetOnRow(r, r.bid, was); touched++; continue }
       if (step.do === 'wait') { waiting++; continue }
       const res = await writeBid(r, back.cents, { actor: opts.actor, reason: back.reason, applyImmediately: opts.applyImmediately ?? true, force: true, lowBid: 'base-back', ...(step.resync ? { forceResync: true } : {}), ...(opts.changeSetId ? { changeSetId: opts.changeSetId } : {}) })
+      if (res.error === STOPPED_AGAIN) { waiting++; break } // a stop came meanwhile: the next call hands it the baselines
       if (res.ok) touched++
       if (res.ok && res.outboundQueueId) waiting++
+      else if (res.ok && res.error === 'no_changes' && !(await landedMeanwhile(r, back.cents))) waiting++
       else if (res.ok || res.error === 'not_found') await forgetOnRow(r, back.cents, was)
       else failed++
     } catch (e) { failed++; logger.warn('[base-bid] revert failed — the baseline is kept, asked again later', { entity: r.entity, id: r.id, error: (e as Error).message }) }
@@ -934,12 +1083,13 @@ export async function revertBaseBidDelta(
  * The low-bid watch — an hour's base bid whose way back was asked and did not land: asked again. One nobody ever asked back
  * (an hour still in force, a leftover of a plan that is gone) is not touched here. Returns the bids written.
  */
-export async function retryRefusedBaseBids(campaignId: string, opts: { actor: AdsActor; reason: string }): Promise<number> {
+export async function retryRefusedBaseBids(campaignId: string, opts: { actor: AdsActor; reason: string; dryRun?: boolean }): Promise<number> {
   const groups = await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, baseBidFromCents: { not: null }, ...STILL_THERE }, select: { id: true, baseBidFromCents: true, defaultBidCents: true, suppressedFromBidCents: true } })
   const targets = await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null }, ...STILL_THERE }, select: { id: true, adGroupId: true, baseBidFromCents: true, bidCents: true, suppressedFromBidCents: true } })
   const base = new Map([...groups, ...targets].map((r) => [r.id, r.baseBidFromCents as number]))
   const rows = bidRows(groups, targets)
   const writes = await writesOf(rows)
-  const asked = rows.some((r) => { const last = writes(r)[0]; return !!last && (last.state === 'FAILED' || last.state === 'CANCELLED') && last.intendedCents === base.get(r.id) && last.previousCents === r.bid })
-  return asked ? revertBaseBidDelta(campaignId, { actor: opts.actor, reason: opts.reason }) : 0
+  const asked = rows.filter((r) => { const last = writes(r)[0]; return !!last && (last.state === 'FAILED' || last.state === 'CANCELLED') && last.intendedCents === base.get(r.id) && last.previousCents === r.bid })
+  if (opts.dryRun) return asked.filter((r) => !waitBeforeRetry(base.get(r.id)!, writes(r))).length
+  return asked.length ? revertBaseBidDelta(campaignId, { actor: opts.actor, reason: opts.reason }) : 0
 }

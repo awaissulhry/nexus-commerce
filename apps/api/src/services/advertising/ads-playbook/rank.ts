@@ -537,7 +537,7 @@ async function readBack(groupId: string, want: NonNullable<RankStep['expect']>, 
 async function keepRankBids(campaignIds: string[], actor: string): Promise<{ handed: number; keptDown: number }> {
   if (!campaignIds.length) return { handed: 0, keptDown: 0 }
   const handed = (await prisma.campaign.updateMany({
-    where: { id: { in: campaignIds }, bidsSuppressedAt: { not: null }, bidsGiveBackAt: null, OR: [{ bidsSuppressedBy: null }, { bidsSuppressedBy: '' }, ...RANK_FLOOR_PREFIXES.map((p) => ({ bidsSuppressedBy: { startsWith: p } }))] },
+    where: { id: { in: campaignIds }, bidsSuppressedAt: { not: null }, OR: [{ bidsSuppressedBy: null }, { bidsSuppressedBy: '' }, ...RANK_FLOOR_PREFIXES.map((p) => ({ bidsSuppressedBy: { startsWith: p } }))] },
     data: { bidsSuppressedBy: actor },
   })).count
   const free = (await prisma.campaign.findMany({ where: { id: { in: campaignIds }, bidsSuppressedAt: null }, select: { id: true } })).map((c) => c.id)

@@ -976,8 +976,8 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // CM-17 — Amazon rejected it for good, so Nexus shows the value it replaced again (as for a gate refusal above): field
     // by field, only where Nexus still holds the rejected value. An ad group's default bid has no sync to correct it. A
     // transient failure that ran out of retries keeps the value: the failed-write reconcile sweep sends it again — but not a
-    // bid whose row remembers another (a stop's, an hour's change): that one shows what Amazon holds, and is asked again.
-    if (permanent || (await hasBidMemory(payload))) {
+    // bid a stop's memory stands behind: that one shows what Amazon holds, and is asked again.
+    if (permanent || (await hasBidMemory(payload, lowBid))) {
       await putBackRefusedWrite(payload, { queueId }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }))
@@ -1153,15 +1153,16 @@ export async function reclaimCrashedAdWrites(
 }
 
 /**
- * Writes that expired unsent: a bid whose row remembers another (a stop's low bid or its give-back) goes back to the bid it
- * was to replace, so Nexus does not read as given back while Amazon holds 2¢, and the next give-back asks again. Every
- * other field keeps its value, as before.
+ * Writes that expired unsent: a bid a stop's memory stands behind (its low bid or its give-back) goes back to the bid it was to replace, so Nexus does not read as given back while Amazon holds 2¢, and the next
+ * give-back asks again. Every other field keeps its value, as before.
  */
 async function putBackUnsentBids(queueIds: readonly string[]): Promise<void> {
   for (const queueId of queueIds) {
     try {
       const payload = await dispatchPayloadFromMutations(queueId)
-      if (payload && (await hasBidMemory(payload))) await putBackRefusedWrite(payload, { queueId })
+      if (!payload) continue
+      const stored = (await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }))?.payload
+      if (await hasBidMemory(payload, lowBidWriteOf(stored))) await putBackRefusedWrite(payload, { queueId })
     } catch (err) {
       logger.warn('[ads-sync.worker] could not put back an expired bid write', { queueId, error: err instanceof Error ? err.message : String(err) })
     }

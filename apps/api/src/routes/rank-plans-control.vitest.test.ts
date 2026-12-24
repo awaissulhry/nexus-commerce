@@ -100,7 +100,7 @@ describe('the product rank plan controls on Hourly Bids reach working routes', (
     const by = 'automation:rank-plan-plan-1' as const
     const low = (id: string) => inside(async () => {
       const c = await database.client.campaign.findUniqueOrThrow({ where: { id } })
-      return c.bidsSuppressedAt ? (c.bidsGiveBackAt ? 'on its way back' : 'low') : 'normal'
+      return c.bidsSuppressedAt ? 'low' : c.bidsGiveBackAt ? 'on its way back' : 'normal'
     })
     await inside(async () => {
       const db = database.client

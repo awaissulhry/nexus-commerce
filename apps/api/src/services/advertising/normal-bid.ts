@@ -47,11 +47,17 @@ export function isHeldLow(b: Pick<BidWithMemory, 'bidCents' | 'suppressedFromBid
 /** The columns `normalBidCents` reads, for a select. */
 export const BID_MEMORY_SELECT = { suppressedFromBidCents: true, baseBidFromCents: true } as const
 
-/** The stop's mark on a campaign (or an ad group): since when, and whether it is already being lifted. */
+/** The stop's columns on a campaign (or an ad group): in force since when, or being lifted since when. */
 export interface StopMark { bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Date | null }
 
 /**
- * A stop is in force: marked, and nobody lifted it. A lifted stop keeps its mark until Amazon has taken every bid back
- * (`bidsGiveBackAt` is set meanwhile), so a caller that asks "may I stop this now?" asks this, not the mark alone.
+ * Two questions, and no reader needs a third:
+ *   is this BID held low now?   isHeldLow — its own memory says so, whatever its campaign says;
+ *   is a STOP in force now?     isStopped — the mark, and only the mark.
+ * Lifting a stop takes the mark away at once, so a new stop, a low hour and every rule find the campaign free. What is left
+ * of it is `bidsGiveBackAt`: bids are still on their way back (isLifting). It blocks nobody; it says that somebody still has
+ * to ask Amazon for those bids. A mark always wins over it: a stop set since, by any release, is in force.
  */
-export const isStopped = (m: StopMark): boolean => m.bidsSuppressedAt != null && m.bidsGiveBackAt == null
+export const isStopped = (m: StopMark): boolean => m.bidsSuppressedAt != null
+/** The last stop was lifted, and not every bid is back at Amazon yet (low-bid-memory.ts). */
+export const isLifting = (m: StopMark): boolean => m.bidsSuppressedAt == null && m.bidsGiveBackAt != null

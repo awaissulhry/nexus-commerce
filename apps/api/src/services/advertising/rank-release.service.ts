@@ -106,8 +106,6 @@ interface CampaignState {
   campaignId: string
   name: string
   floored: boolean
-  /** The floor is being lifted: its bids are on their way back, or are asked again. */
-  lifting: boolean
   floorBy: string | null
   floorCents: number | null
   /** Entities holding a remembered pre-floor bid. */
@@ -123,7 +121,7 @@ async function readStates(campaignIds: string[]): Promise<Map<string, CampaignSt
   const ids = [...new Set(campaignIds)]
   if (!ids.length) return out
   const [camps, groups, targets] = await Promise.all([
-    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dynamicBidding: true } }),
+    prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, dynamicBidding: true } }),
     prisma.adGroup.findMany({ where: { campaignId: { in: ids } }, select: { id: true, campaignId: true, suppressedFromBidCents: true, baseBidFromCents: true } }),
     prisma.adTarget.findMany({
       where: { adGroup: { campaignId: { in: ids } }, OR: [{ suppressedFromBidCents: { not: null } }, { baseBidFromCents: { not: null } }] },
@@ -133,7 +131,7 @@ async function readStates(campaignIds: string[]): Promise<Map<string, CampaignSt
   for (const c of camps) {
     const placement = (p: string) => ((c.dynamicBidding ?? {}) as { placementBidding?: Array<{ placement: string; percentage: number }> }).placementBidding?.find((x) => x.placement === p)?.percentage ?? 0
     out.set(c.id, {
-      campaignId: c.id, name: c.name, floored: !!c.bidsSuppressedAt, lifting: !!c.bidsGiveBackAt, floorBy: c.bidsSuppressedBy ?? null, floorCents: c.bidsSuppressedFloorCents ?? null,
+      campaignId: c.id, name: c.name, floored: isStopped(c), floorBy: c.bidsSuppressedBy ?? null, floorCents: c.bidsSuppressedFloorCents ?? null,
       flooredBids: 0, deltaBids: 0,
       placements: { top: placement('PLACEMENT_TOP'), rest: placement('PLACEMENT_REST_OF_SEARCH'), product: placement('PLACEMENT_PRODUCT_PAGE') },
     })
@@ -199,13 +197,13 @@ export async function releaseCampaigns(
     try {
       const set = opts.changeSetId ? { changeSetId: opts.changeSetId } : {}
       if (s!.floored) writes += await restoreCampaignBids(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: back, ...set })
-      const after = await prisma.campaign.findUnique({ where: { id: t.campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+      const after = await prisma.campaign.findUnique({ where: { id: t.campaignId }, select: { bidsSuppressedAt: true } })
       if (!(after && isStopped(after)) && !back.failed && s!.deltaBids > 0) writes += await revertBaseBidDelta(t.campaignId, { actor: t.actor, reason: opts.reason, holds: opts.holds, out: delta, ...set })
     } catch (e) { logger.warn('[rank-release] give-back threw — kept for the next run', { campaignId: t.campaignId, error: (e as Error).message }) }
     opts.guard!.settle(permit, writes, nothingHeld())
     const left = (await readStates([t.campaignId])).get(t.campaignId)
-    // On its way is given back; a bid whose write was not accepted, or a floor nobody is lifting, is not.
-    const outcome: ReleaseOutcome = back.failed || delta.failed || (left && ((left.floored && !left.lifting) || (left.deltaBids > 0 && !delta.waiting))) ? 'failed' : 'restored'
+    // On its way is given back; a bid whose write was not accepted, or a floor that still stands, is not.
+    const outcome: ReleaseOutcome = back.failed || delta.failed || (left && (left.floored || (left.deltaBids > 0 && !delta.waiting))) ? 'failed' : 'restored'
     if (outcome === 'failed') report.failed++
     else report.restored++
     report.writes += writes

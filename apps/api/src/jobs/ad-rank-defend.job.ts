@@ -32,7 +32,7 @@ import { computeStep, resolveActiveTargetKey, cpcCapPct, strategyHeadroom, type 
 import { setSearchPlacement, buildBlendedAdjustments } from '../services/advertising/ads-top-of-search.service.js'
 import { updateAdGroupWithSync, type AdsActor } from '../services/advertising/ads-mutation.service.js'
 import { suppressCampaignBids, restoreCampaignBids, refloorCampaignBids, normaliseFloorCents, applyBaseBidDelta, revertBaseBidDelta } from '../services/advertising/ads-bid-suppression.service.js'
-import { isHeldLow, isStopped } from '../services/advertising/normal-bid.js'
+import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
 import { detectSelfCompetition, type CampaignTargeting, type SelfCompetitionConflict } from '../services/advertising/rank-self-competition.js'
 import { clampPct, deltaBidCents } from '../services/advertising/ads-placement-math.js'
 import { resolveMaxBaseBidByCampaign } from '../services/advertising/ads-placement-manual.js'
@@ -198,8 +198,8 @@ export type RankReleaseSummary = Omit<ReleaseReport, 'campaigns'> & { swept: num
 // enabled again.
 export interface RankDefendSummary { evaluated: number; applied: number; decisions: RankDefendDecision[]; plans?: RankPlanRunSummary[]; guard?: EngineGuardReport; skipped?: string; release?: RankReleaseSummary; writes?: RankWriteCounts; keptServing?: number; holds?: BidHoldLog; brainOwned?: number; leverHeld?: LeverHeld; leverHoldsUnread?: boolean; paused?: number }
 
-// `bidsGiveBackAt` — the floor is being lifted: the mark stays until Amazon took every bid back (low-bid-memory.ts), so
-// "at the floor now" is isStopped(camp), and a serving hour asks the give-back again while the mark is there.
+// `bidsGiveBackAt` — the last floor was lifted and not every bid is back at Amazon yet (low-bid-memory.ts): a serving hour
+// asks for the rest again, and a Min-bid hour floors the campaign as any other.
 interface CampRow { id: string; name: string; status: string; dynamicBidding: unknown; biddingStrategy?: string | null; bidsSuppressedAt?: Date | null; bidsGiveBackAt?: Date | null; bidsSuppressedFloorCents?: number | null; bidsSuppressedBy?: string | null; deliveryReasons?: string[]; marketplace?: string | null }
 interface RankCampaignResult { decision: RankDefendDecision; applied: number; held: HeldBack; writes: RankWriteCounts; keptServing: boolean }
 
@@ -220,7 +220,7 @@ export function firstWriteIntent(camp: Pick<CampRow, 'dynamicBidding' | 'bidsSup
     if (!isStopped(camp) || normaliseFloorCents(camp.bidsSuppressedFloorCents) !== normaliseFloorCents(spec.floorBidCents)) return 'suppress'
     return spec.biasPct != null && cur(spec.placement) !== clampPct(spec.biasPct) ? 'placement' : 'none'
   }
-  if (camp.bidsSuppressedAt && spec.bidMode !== 'suppress') return 'restore'
+  if ((isStopped(camp) || isLifting(camp)) && spec.bidMode !== 'suppress') return 'restore'
   if (spec.bidMode === 'suppress' && !isStopped(camp)) return 'suppress'
   const placementMoves = spec.lanes && spec.lanes.length
     ? !samePlacements(live, buildBlendedAdjustments(live, spec.lanes.map((l) => ({ placement: l.placement, percentage: clampPct(l.biasPct ?? 0) }))))
@@ -559,7 +559,8 @@ async function decideAndMaybeApply(
   // target's own base-bid directive is 'suppress' (then we keep bids floored on purpose).
   // 1c — a give-back, so a cap never refuses it; while stopped it is not attempted at all (bidsSuppressedAt stays set
   // and the first run after Resume restores), because the gate would refuse the raise after Nexus restored its copy.
-  if (camp.bidsSuppressedAt && spec.bidMode !== 'suppress' && allow('restore')) {
+  // A floor lifted before whose bids are not all back at Amazon is asked again here too (restoreCampaignBids).
+  if ((isStopped(camp) || isLifting(camp)) && spec.bidMode !== 'suppress' && allow('restore')) {
     try { const n = await restoreCampaignBids(camp.id, { actor: ctx.actor as AdsActor, reason: 'rank — serve target → restore prior bids', holds: ctx.holds }); applied += n; writes.restore += n } catch (e) { logger.warn('[rank-defend] bid-restore failed', { campaignId: camp.id, error: (e as Error).message }) }
   }
   // 2c — the base-bid give-back (leaving a ±% base bid) goes with the restore, before any placement write.

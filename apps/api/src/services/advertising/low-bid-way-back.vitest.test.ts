@@ -203,7 +203,7 @@ describe('two things at once', () => {
     expect(atAmazon()).toEqual(FULL)
     expect(await nexus()).toMatchObject({ g: [40, 40], t1: [35, 35], t2: [60, 60] })
     world.gate = () => OPEN
-    await giveBack()
+    await giveBack(); await drain()
     expect(await nexus()).toEqual(FREE)
   })
 
@@ -239,7 +239,7 @@ describe('an ad group stopped on its own', () => {
     await inside(() => stops.restoreAdGroupBids('g', { actor: 'automation:budget-manager-cron' }))
     world.gate = HALTED
     await drain()
-    expect(await own()).toEqual({ on: true, lifting: true })
+    expect(await own()).toEqual({ on: false, lifting: true })
     expect(await nexus()).toMatchObject({ g: [2, 40], t1: [2, 35], t2: [2, 60] })
     world.gate = () => OPEN
     await inside(() => stops.restoreAdGroupBids('g', { actor: 'automation:budget-manager-cron' })); await drain()
@@ -285,6 +285,13 @@ describe('when a kept bid is asked again (pure)', () => {
     expect(giveBackStep({ bid: 35, want: 35, writes: [write({ state: 'CANCELLED', intendedCents: 2, previousCents: 35 })], now })).toEqual({ do: 'forget' })
     expect(giveBackStep({ bid: 35, want: 35, writes: [write({ intendedCents: 2, previousCents: 35 })], now })).toEqual({ do: 'write', resync: true })
     expect(giveBackStep({ bid: 2, want: 35, writes: [write({ state: 'PENDING', intendedCents: 2 })], now })).toEqual({ do: 'write', resync: false })
+    // Nexus's own copy proves nothing: no write at all, or a re-send of the same bid that was refused.
+    expect(giveBackStep({ bid: 35, want: 35, writes: [], now })).toEqual({ do: 'write', resync: true })
+    const refusedResend = write({ state: 'CANCELLED', previousCents: 35 })
+    expect(giveBackStep({ bid: 35, want: 35, writes: [refusedResend], now })).toEqual({ do: 'write', resync: true })
+    expect(giveBackStep({ bid: 35, want: 35, writes: [refusedResend, write({ intendedCents: 2, previousCents: 35 })], now })).toEqual({ do: 'write', resync: true })
+    // A call that failed half-way may have reached Amazon.
+    expect(giveBackStep({ bid: 35, want: 35, writes: [write({ state: 'FAILED', intendedCents: 2, previousCents: 35, lastError: 'timeout' })], now })).toEqual({ do: 'write', resync: true })
   })
   it('a value Amazon refused waits six hours, a failure half an hour, a sign-in failure too, and a second refusal an hour', () => {
     const failed = (minutes: number, lastError: string) => waitBeforeRetry(35, [write({ state: 'FAILED', lastError, createdAt: ago(minutes) })], now)

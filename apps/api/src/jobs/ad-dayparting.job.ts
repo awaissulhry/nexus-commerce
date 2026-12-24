@@ -31,7 +31,7 @@ import { suppressCampaignBids, restoreCampaignBids, revertBaseBidDelta } from '.
 import { isGoalMode } from './ad-rank-defend.job.js'
 import { allowChange, engineGuardNote, nothingHeld, openEngineGuard, readEnginePosture, type EngineGuard, type EngineGuardReport } from '../services/advertising/ads-engine-guard.js'
 import { isRankOwnedFloor } from '../services/advertising/rank-release.service.js'
-import { isHeldLow, isStopped } from '../services/advertising/normal-bid.js'
+import { isHeldLow, isLifting, isStopped } from '../services/advertising/normal-bid.js'
 import { brainOwnedCampaignIds } from '../services/advertising/bid-brain/live.js'
 import { leverHeldNote, readLeverHolds, type LeverHeld } from '../services/advertising/brain/engine-skips.js'
 
@@ -213,9 +213,9 @@ async function handToPlan(s: { id: string; campaignId: string }, snap: Multiplie
 const leftoverBaselines = async (campaignId: string) =>
   (await prisma.adTarget.findMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, baseBidFromCents: { not: null } }, select: { id: true }, take: 1 })).length > 0
 
-/** At a floor now. A floor being lifted is none: its bids are on their way back, and read as the bids they come back to. */
+/** At a floor now. */
 const isFloored = async (campaignId: string) => {
-  const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true } })
+  const c = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { bidsSuppressedAt: true } })
   return !!c && isStopped(c)
 }
 
@@ -324,8 +324,8 @@ export async function runDaypartingOnce(): Promise<DaypartingSummary> {
     // 1c — a give-back: never capped; while stopped it waits (the gate would refuse the raise after Nexus restored).
     // 2d — only a Rank & Dayparting floor (2a's owner rule): a person's, the out-of-stock check's or budget enforcement's
     // floor stays until its owner lifts it.
-    // The mark, not `floored`: a floor being lifted is asked again until Amazon took every bid (restoreCampaignBids).
-    if (inWindow && campaign.bidsSuppressedAt && isRankOwnedFloor(campaign.bidsSuppressedBy) && allow('restore')) {
+    // A floor lifted before whose bids are not all back at Amazon is asked again (restoreCampaignBids).
+    if (inWindow && (isLifting(campaign) || (floored && isRankOwnedFloor(campaign.bidsSuppressedBy))) && allow('restore')) {
       try { writes += await restoreCampaignBids(s.campaignId, { actor: `automation:dayparting-${s.id}` as AdsActor, reason: 'dayparting: window open → restore bids' }); changed++ } catch (e) { logger.warn('[dayparting] restore failed', { scheduleId: s.id, error: (e as Error).message }) }
       floored = await isFloored(s.campaignId)
     }

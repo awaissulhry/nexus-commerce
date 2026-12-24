@@ -27,10 +27,16 @@ export const world = {
   slowMs: 0,
   /** The next writes fail with this. */
   fail: null as string | null,
+  /** Every bid of these (external id) is refused with this, whatever it is. */
+  refuses: new Map<string, string>(),
+  /** Every bid Amazon was asked for, taken or not (external id). */
+  calls: [] as string[],
   gate: ((_ask: GateAsk) => OPEN) as (ask: GateAsk) => GateAnswer,
   asked: 0,
   /** The process ends at its next call of this database operation ('adTarget.findMany'), once. */
   endsAt: null as string | null,
+  /** The nth next call of this database operation gets its answer only when `go` is over: what it read is old by then. */
+  slowRead: null as { of: string; nth: number; reached: () => void; go: Promise<unknown> } | null,
 }
 export const db = () => world.database!.client
 export const inside = <T>(work: () => Promise<T>) =>
@@ -41,6 +47,18 @@ export async function dbMock() {
   let wrapped: object | null = null
   const real = (p: PropertyKey) => Reflect.get((wrapped ??= contextualDatabase(world.database!.client as never)), p)
   const get = (_t: object, model: PropertyKey) => {
+    if (world.slowRead?.of.startsWith(`${String(model)}.`)) {
+      return new Proxy({}, {
+        get: (_m, p) => (p !== world.slowRead?.of.split('.')[1] ? Reflect.get(real(model) as object, p) : async (args: unknown) => {
+          const slow = world.slowRead
+          const last = !!slow && --slow.nth === 0
+          if (last) world.slowRead = null
+          const answer = await (Reflect.get(real(model) as object, p) as (a: unknown) => Promise<unknown>)(args)
+          if (last) { slow.reached(); await slow.go }
+          return answer
+        }),
+      })
+    }
     if (!world.endsAt?.startsWith(`${String(model)}.`)) return real(model)
     const operation = world.endsAt.split('.')[1]
     return new Proxy({}, {
@@ -69,8 +87,10 @@ export const gateMock = async (original: () => Promise<object>) => ({
 export const amazonMock = async (original: () => Promise<object>) => {
   const write = async (_ctx: unknown, id: string, patch: { bid?: number; defaultBid?: number }) => {
     if (world.slowMs) await new Promise((done) => setTimeout(done, Math.random() * world.slowMs))
-    if (world.fail) return { ok: false, rawResponse: null, error: world.fail }
     const eur = patch.bid ?? patch.defaultBid
+    if (eur != null) world.calls.push(id)
+    if (world.fail) return { ok: false, rawResponse: null, error: world.fail }
+    if (eur != null && world.refuses.has(id)) return { ok: false, rawResponse: null, error: world.refuses.get(id)! }
     if (eur != null) { const cents = Math.round(eur * 100); world.amazon.set(id, cents); world.sent.push({ id, cents }) }
     return { ok: true, rawResponse: {} }
   }
@@ -93,7 +113,7 @@ export async function closeWorld(): Promise<void> { await world.database?.close(
 
 /** One live campaign: ad group default 40¢, keyword one 35¢, keyword two 60¢ — the same at Amazon. */
 export async function resetWorld(): Promise<void> {
-  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null
+  world.amazon.clear(); world.adGroupsAtAmazon = new Map([['X-g', { campaignId: 'X-c' }]]); world.sent = []; world.calls = []; world.refuses.clear(); world.fail = null; world.slowMs = 0; world.gate = () => OPEN; world.asked = 0; world.endsAt = null; world.slowRead = null
   await inside(async () => {
     const d = db()
     for (const table of [d.adMutation, d.outboundSyncQueue, d.advertisingActionLog, d.campaignBidHistory, d.bidHold, d.adSchedule, d.rankTarget, d.automationRule, d.adTarget, d.adProductAd, d.adGroup, d.campaign] as Array<{ deleteMany: (a: object) => Promise<unknown> }>) await table.deleteMany({})
@@ -111,7 +131,7 @@ export async function nexus() {
     const g = await db().adGroup.findUniqueOrThrow({ where: { id: 'g' } })
     const t = await db().adTarget.findMany({ orderBy: { id: 'asc' } })
     return {
-      stop: c.bidsSuppressedAt ? (c.bidsGiveBackAt ? 'lifting' : 'on') : 'none', by: c.bidsSuppressedBy,
+      stop: c.bidsSuppressedAt ? 'on' : c.bidsGiveBackAt ? 'lifting' : 'none', by: c.bidsSuppressedBy ?? c.bidsGiveBackBy,
       g: [g.defaultBidCents, g.suppressedFromBidCents], ...Object.fromEntries(t.map((x) => [x.id, [x.bidCents, x.suppressedFromBidCents]])),
     } as { stop: string; by: string | null; g: [number, number | null]; [id: string]: unknown }
   })
@@ -124,6 +144,28 @@ export async function later(hours = 7): Promise<void> {
     await db().outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { nextRetryAt: null, holdUntil: new Date(Date.now() - 1_000) } })
     for (const m of await db().adMutation.findMany({ where: { state: { in: ['FAILED', 'CANCELLED', 'APPLIED'] } }, select: { id: true, createdAt: true } })) {
       await db().adMutation.update({ where: { id: m.id }, data: { createdAt: new Date(m.createdAt.getTime() - hours * 3_600_000) } })
+    }
+  })
+}
+
+/** Some hours go by: the stops, the lifts, the holds and every write are that much older, and every waiting time is over. */
+export async function hoursPass(hours = 3): Promise<void> {
+  await later(Math.max(7, hours))
+  const back = <T extends Date | null>(d: T) => (d ? new Date(d.getTime() - hours * 3_600_000) : d)
+  await inside(async () => {
+    for (const c of await db().campaign.findMany({ select: { id: true, bidsSuppressedAt: true, bidsGiveBackAt: true } })) await db().campaign.update({ where: { id: c.id }, data: { bidsSuppressedAt: back(c.bidsSuppressedAt), bidsGiveBackAt: back(c.bidsGiveBackAt) } })
+    for (const g of await db().adGroup.findMany({ select: { id: true, bidsSuppressedAt: true, bidsGiveBackAt: true } })) await db().adGroup.update({ where: { id: g.id }, data: { bidsSuppressedAt: back(g.bidsSuppressedAt), bidsGiveBackAt: back(g.bidsGiveBackAt) } })
+    for (const x of await db().campaignBidHistory.findMany({ select: { id: true, changedAt: true } })) await db().campaignBidHistory.update({ where: { id: x.id }, data: { changedAt: back(x.changedAt)! } })
+    for (const x of await db().bidHold.findMany({ select: { id: true, createdAt: true } })) await db().bidHold.update({ where: { id: x.id }, data: { createdAt: back(x.createdAt)! } })
+  })
+}
+
+/** Nine more keywords (t3 … t11), 50¢ each: a campaign long enough for a race. */
+export async function moreKeywords(): Promise<void> {
+  await inside(async () => {
+    for (let k = 3; k < 12; k++) {
+      await db().adTarget.create({ data: { id: `t${k}`, adGroupId: 'g', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: `kw t${k}`, externalTargetId: `X-t${k}`, bidCents: 50 } as never })
+      world.amazon.set(`X-t${k}`, 50)
     }
   })
 }

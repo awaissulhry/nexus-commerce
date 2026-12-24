@@ -3266,9 +3266,9 @@ model Campaign {
   // were in exactly that state when this was found. null means "suppressed before this
   // column existed, owner unknown", which every engine must read as NOT MINE.
   bidsSuppressedBy              String?
-  /// The stop is being lifted: since when, and by whom. Its mark (the three columns above) and the remembered bids stay
-  /// until Amazon has taken every bid back, so a give-back that is refused or fails is asked again. A new stop clears both.
-  /// Null with a mark: the stop is in force. Null without one: no stop.
+  /// The last stop was lifted, and not every bid is back at Amazon yet: since when, and by whom. The mark above is gone (a new
+  /// stop may come at once), the remembered bids stay until Amazon took them, and a give-back that is refused or fails is
+  /// asked again. Both go with the last bid, and with a new stop. A mark always counts first: with one, the stop is in force.
   bidsGiveBackAt                DateTime?
   bidsGiveBackBy                String?
   /// ONE BRAIN AB-2 — the stop recipe's memory on a campaign the bid brain owns, beside the keywords'
@@ -3456,7 +3456,7 @@ model AdGroup {
   bidsSuppressedAt         DateTime?
   bidsSuppressedFloorCents Int?
   bidsSuppressedBy         String?
-  /// The ad group's own stop is being lifted: the twin of Campaign.bidsGiveBackAt / bidsGiveBackBy.
+  /// The ad group's own stop was lifted, its bids are on their way back: the twin of Campaign.bidsGiveBackAt / bidsGiveBackBy.
   bidsGiveBackAt           DateTime?
   bidsGiveBackBy           String?
   status                   CampaignStatus @default(ENABLED)

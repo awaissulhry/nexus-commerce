@@ -184,8 +184,8 @@ describe('rank-defend while stopped (Owner S1): the floor lands, the restore wai
     expect(restoreRun.applied).toBe(3)
     expect(restoreRun.guard).toMatchObject({ posture: 'auto', waiting: 0, deferredByCap: 0 })
     expect(rankDefendSummaryLine(restoreRun)).toBe('evaluated=1 applied=3 restore=3 suppress=0 placement=0 base=0 deferred=0') // 2c — a normal run's line adds its writes by kind
-    // On their way: the bids from before are kept until Amazon holds them again.
-    expect(await bids('rd-halt')).toMatchObject({ suppressed: true, group: { defaultBidCents: 40, suppressedFromBidCents: 40 } })
+    // The floor is lifted, the bids are on their way: those from before are kept until Amazon holds them again.
+    expect(await bids('rd-halt')).toMatchObject({ suppressed: false, group: { defaultBidCents: 40, suppressedFromBidCents: 40 } })
     const restored = await drain()
     expect(restored.statuses).toEqual(['SUCCESS', 'SUCCESS', 'SUCCESS'])
     expect(await bids('rd-halt')).toMatchObject({

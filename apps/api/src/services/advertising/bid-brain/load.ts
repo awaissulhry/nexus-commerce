@@ -88,7 +88,7 @@ export async function loadMarket(market: string, opts: { now?: Date; campaignIds
   const all = await prisma.campaign.findMany({
     where: { adProduct: 'SPONSORED_PRODUCTS', marketplace: { not: null }, ...(opts.campaignIds ? { id: { in: [...opts.campaignIds] } } : {}) },
     select: {
-      id: true, marketplace: true, status: true, liveBidWritesEnabled: true, pinBids: true, pinPlacement: true, pinnedBy: true, bidsSuppressedAt: true, bidsGiveBackAt: true,
+      id: true, marketplace: true, status: true, liveBidWritesEnabled: true, pinBids: true, pinPlacement: true, pinnedBy: true, bidsSuppressedAt: true,
       bidsSuppressedFloorCents: true, bidsSuppressedBy: true, minBidCents: true, maxBidCents: true, dynamicBidding: true,
       biddingStrategy: true, suppressedFromPlacements: true, suppressedFromBiddingStrategy: true,
     },
@@ -97,9 +97,7 @@ export async function loadMarket(market: string, opts: { now?: Date; campaignIds
   for (const c of all) {
     if (strategyMarket(c.marketplace) !== market) continue
     campaigns.set(c.id, {
-      id: c.id, status: String(c.status), pinBids: c.pinBids, pinPlacement: c.pinPlacement, pinnedBy: c.pinnedBy,
-      // A stop being lifted is over for the brain: its mark stays only until Amazon took the bids back (low-bid-memory.ts).
-      bidsSuppressedAt: c.bidsGiveBackAt ? null : c.bidsSuppressedAt,
+      id: c.id, status: String(c.status), pinBids: c.pinBids, pinPlacement: c.pinPlacement, pinnedBy: c.pinnedBy, bidsSuppressedAt: c.bidsSuppressedAt,
       bidsSuppressedFloorCents: c.bidsSuppressedFloorCents, bidsSuppressedBy: c.bidsSuppressedBy, minBidCents: c.minBidCents,
       maxBidCents: c.maxBidCents, ownTargetAcos: (c.dynamicBidding as { targetAcos?: unknown } | null)?.targetAcos, allowlisted: c.liveBidWritesEnabled,
       // BB-18 — how Amazon may lift the bid: its bidding strategy and the placement % in force.
@@ -115,7 +113,7 @@ export async function loadMarket(market: string, opts: { now?: Date; campaignIds
 
   const groups = await prisma.adGroup.findMany({
     where: { campaignId: { in: [...campaigns.keys()] } },
-    select: { id: true, campaignId: true, status: true, bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedFloorCents: true, bidsSuppressedBy: true },
+    select: { id: true, campaignId: true, status: true, bidsSuppressedAt: true, bidsSuppressedFloorCents: true, bidsSuppressedBy: true },
   })
   const groupIds = groups.map((g) => g.id)
   const [targets, productAds] = await Promise.all([
@@ -139,7 +137,7 @@ export async function loadMarket(market: string, opts: { now?: Date; campaignIds
     if (price > 0 && !prices.has(family)) prices.set(family, price)
   }
   const adGroups = new Map<string, AdGroupRow>(groups.map((g) => [g.id, {
-    id: g.id, campaignId: g.campaignId, status: String(g.status), bidsSuppressedAt: g.bidsGiveBackAt ? null : g.bidsSuppressedAt,
+    id: g.id, campaignId: g.campaignId, status: String(g.status), bidsSuppressedAt: g.bidsSuppressedAt,
     bidsSuppressedFloorCents: g.bidsSuppressedFloorCents, bidsSuppressedBy: g.bidsSuppressedBy, families: [...(families.get(g.id) ?? [])].sort(),
     productIds: [...(productIdsOf.get(g.id) ?? [])].sort(),
   }]))

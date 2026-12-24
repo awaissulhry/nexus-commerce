@@ -242,7 +242,7 @@ export interface BidMemoryToSave { suppressedFromBidCents?: number; baseBidFromC
  * A bid set on a row a stop holds low is its NORMAL bid: it goes to the memory and is sent when the stop ends. Sent at
  * once, a person's bid raised one keyword in the middle of a stopped campaign, and a bid worked out in the low hour (2¢ and
  * 20 % is 3¢) reached Amazon and became the bid that came back.
- * Only while a stop is in force (or its bids are still on their way back), and not on a campaign the bid brain runs: there
+ * Only while a stop is in force, and not on a campaign the bid brain runs: there
  * the brain reads the person's bid as its hold. `asNormalBid`: an engine's one-off change that must not be lost.
  */
 async function goesToMemory(args: { person: boolean; reversal?: boolean; force?: boolean; asNormalBid?: boolean; stop?: boolean }, row: { bidCents: number; suppressedFromBidCents: number | null }, want: number | null | undefined, stops: ReadonlyArray<StopMark | null | undefined>, campaignId: string | undefined): Promise<boolean> {
@@ -260,6 +260,10 @@ function memoryToSave(args: { lowBid?: LowBidWrite | null; remember?: BidMemoryT
   const follows = want != null && args.lowBid !== 'stop' && remembered != null && now >= remembered && want !== remembered
   return { ...(follows ? { suppressedFromBidCents: want } : {}), ...(args.remember ?? {}) }
 }
+
+/** The refusal of a give-back's write on a row a stop holds now: the stop came after the give-back looked. */
+const STOPPED_AGAIN: MutationOutcome = { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'stopped_again' }
+const givesBack = (lowBid: LowBidWrite | null | undefined) => lowBid === 'back' || lowBid === 'base-back'
 
 export type AdEntityType = 'CAMPAIGN' | 'AD_GROUP' | 'AD_TARGET' | 'PRODUCT_AD' | 'PORTFOLIO'
 
@@ -1766,6 +1770,7 @@ export async function updateAdGroupWithSync(args: {
   if (existing.orphanedAt && !args.force) {
     return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: 'entity_orphaned' }
   }
+  if (givesBack(args.lowBid) && [existing, existing.campaign].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
   // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory).
   const kept = (await goesToMemory({ ...args, person }, { bidCents: existing.defaultBidCents, suppressedFromBidCents: existing.suppressedFromBidCents }, args.patch.defaultBidCents, [existing, existing.campaign], existing.campaign?.id)) ? args.patch.defaultBidCents! : null
   const changes: FieldChange[] = []
@@ -2192,6 +2197,7 @@ export async function updateAdTargetWithSync(args: {
   }
   const forcedLowering = args.force === true || stop
 
+  if (givesBack(args.lowBid) && [existing.adGroup, campaignOfTarget].some((m) => m?.bidsSuppressedAt != null)) return STOPPED_AGAIN
   // A stop holds it low: the bid is the normal bid, for when the stop ends (goesToMemory). No step of it is clamped: a step
   // is measured from the bid in force, and that is the stop's.
   const kept = (await goesToMemory({ ...args, person }, existing, args.patch.bidCents, [existing.adGroup, campaignOfTarget], campaignOfTarget?.id)) ? args.patch.bidCents! : null

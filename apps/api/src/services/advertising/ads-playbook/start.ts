@@ -297,8 +297,7 @@ export async function planStart(args: { op: ApplyOp; market: string; productId?:
       // A person's floor with bids above it (a START that did not finish) is floored again, at that floor.
       const floor = c.bidsSuppressedFloorCents ?? SUPPRESSION_FLOOR_CENTS
       const above = c.bidsSuppressedAt && isPersonFloor(c.bidsSuppressedBy) ? await aboveFloorOf(c.id, floor) : null
-      // An engine's floor being lifted is no floor any more: the stop puts its own.
-      const bids: StartCampaign['bids'] = !c.bidsSuppressedAt || (!isStopped(c) && !isPersonFloor(c.bidsSuppressedBy)) ? await floorOf(c.id)
+      const bids: StartCampaign['bids'] = !c.bidsSuppressedAt ? await floorOf(c.id)
         : above && (above.adGroups || above.targets) ? { does: 'refloor', floorCents: floor, ...above }
           : { does: 'none', why: `at a floor already (${c.bidsSuppressedBy || 'an unrecorded actor'})` }
       const floors = (bids.does === 'floor' || bids.does === 'refloor') && (bids.adGroups > 0 || bids.targets > 0)

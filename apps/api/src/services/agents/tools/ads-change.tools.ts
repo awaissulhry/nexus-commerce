@@ -54,7 +54,7 @@
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
-import { isStopped } from '../../advertising/normal-bid.js'
+import { isLifting, isStopped } from '../../advertising/normal-bid.js'
 import { isPlainCreateLog, previewRollbackOfAction, rollbackByActionLogId, rollbackByChangeSetId, wasSbSdWrite } from '../../advertising/rollback.service.js'
 import { setLiveWrites } from '../../advertising/campaign-settings.service.js'
 import { adsProfileFor } from '../../advertising/ads-profile-resolver.js'
@@ -1557,7 +1557,7 @@ const bulkAdBidChange: AgentTool = {
 /** What suppression state a campaign is in, as a suppress / restore change records it and undo compares it. */
 async function suppressionState(campaignId: string): Promise<{ campaignId: string; suppressed: boolean; by: string | null }> {
   const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
-  // A stop being lifted is over: its bids are on their way back (the mark stays until Amazon took them all).
+  // A stop that was lifted is over, also while its bids are still on their way back.
   const on = !!c && isStopped(c)
   return { campaignId, suppressed: on, by: on ? (c.bidsSuppressedBy ?? null) : null }
 }
@@ -1738,7 +1738,8 @@ async function restorePreview(args: Record<string, unknown>, ctx?: Pick<ToolCont
   // A person's stop kept beside an engine's: restore takes that one back, and the engine's low bids stay until it lifts them.
   const engineHolds = !!campaign.bidsSuppressedAt && isStopped(campaign) && !!campaign.bidsSuppressedBy && !campaign.bidsSuppressedBy.startsWith('user:')
   const persons = engineHolds ? stopHolds.filter((by) => by.startsWith('user:')) : []
-  const refused = persons.length ? null : liftSuppressionRefusal(campaign, stopHolds)
+  // A stop lifted before whose bids are not all back at Amazon may be asked again by anyone: nobody holds it.
+  const refused = persons.length || isLifting(campaign) ? null : liftSuppressionRefusal(campaign, stopHolds)
   if (refused) return { ok: false, error: `${campaign.name} is not restored here: ${refused}.` }
   // PB-5b — a playbook's campaign (built, or at a floor its stop holds) gets its bids back only with the playbook's START.
   const playbookHeld = (await playbookHolds([campaign.id])).get(campaign.id)
