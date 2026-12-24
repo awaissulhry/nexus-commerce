@@ -3,7 +3,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { newDesignsOf } from '../../sales/orders/floor-designs'
-import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
+import { currentPictures, isOnFloor, mayReachFloor, ordersOfOneProduct, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
 import { lineDesigns } from '../../sales/configurator/line-designs'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -123,15 +123,6 @@ async function linePicturesOf(db: Reader, lineIds: readonly string[]): Promise<M
       return [[lineId, { file, picture: { fileId: file.id, contentType: file.contentType, of: designs.has(lineId) ? 'LINE' : 'ORDER', since: told?.fileId === file.id ? told.at : null } }] as const]
     }),
   )
-}
-
-/** Of these orders, those whose lines are all of one product: only there the order's picture is a picture of each of its pieces. */
-async function ordersOfOneProduct(db: Reader, orderIds: readonly string[]): Promise<ReadonlySet<string>> {
-  const ids = [...new Set(orderIds)]
-  const products = ids.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { orderId: { in: ids } }, select: { orderId: true, styleId: true }, distinct: ['orderId', 'styleId'] })
-  const count = new Map<string, number>()
-  for (const { orderId } of products) count.set(orderId, (count.get(orderId) ?? 0) + 1)
-  return new Set(ids.filter((id) => count.get(id) === 1))
 }
 
 /**

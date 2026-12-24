@@ -10,6 +10,7 @@ import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { formatScanId, tenantTag } from '@nexus/factory-domain/numbering/scan-id'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
+import { NEW_DESIGN_ON_FLOOR_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedAndon } from '../../../../../../packages/factory-db/seed/andon'
@@ -27,6 +28,7 @@ import { systemContext } from '../../../platform/outbox/system'
 import { testRedis, type TestRedis } from '../../../platform/outbox/testing'
 import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
+import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
 import { orderHandlers } from '../../sales/orders/handlers'
 
 /**
@@ -374,6 +376,23 @@ describe('the picture of the order, set after the print', () => {
     expect(now === null || now.of === 'PRODUCT').toBe(true)
     expect(now?.fileId).not.toBe(picture)
     expect((await homePictures()).get(basket!.id)?.picture?.fileId ?? null).not.toBe(picture)
+
+    // The window of the print says the same: no line gets the order's picture. And another picture of the order is no new design of a basket.
+    const system = callerFor(h.database, systemContext(A.tenant, newId()))
+    const lines = [order.red, order.black].map((id) => ({ id, quoteLineId: null }))
+    expect(await system.withClient((db) => floorFilesAtPrint(db, order, lines))).toEqual([])
+    const told = async () => (await admin(`SELECT 1 FROM "AuditLog" WHERE "recordType" = 'SalesOrderLine' AND "recordId" = ANY($1::uuid[]) AND action = $2`, [[order.red, order.black], NEW_DESIGN_ON_FLOOR_ACTION])).length
+    const before = await told()
+    const second = await fileOn(order, { type: 'SalesOrder', id: order.id }, 'gloves 2.png', { contentType: 'image/png', category: null })
+    const [again] = await admin<{ version: number }>(`SELECT version FROM "SalesOrder" WHERE id = $1`, [order.id])
+    await ok('sales', 'POST', `/sales/orders/${order.id}/picture`, { fileId: second, version: again!.version })
+    expect(await told()).toBe(before)
+    expect((await design())?.fileId).not.toBe(second)
+
+    // A charge, or a line that was taken out, is no second product.
+    await replica(`UPDATE "SalesOrderLine" SET "takenOut" = true WHERE id = $1`, [order.black])
+    expect(await design()).toMatchObject({ fileId: second, of: 'ORDER' })
+    expect(await system.withClient((db) => floorFilesAtPrint(db, order, lines.slice(0, 1)))).toMatchObject([{ fileId: second, of: 'ORDER', lineIds: [order.red] }])
   })
 })
 
