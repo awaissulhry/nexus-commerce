@@ -480,8 +480,7 @@ async function ownerTargetGroups(targets: readonly TargetRow[]): Promise<Set<str
 /** Each bid's changes of 30 days from the action log (oldest first), and the names its writers go by. */
 async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarget: Map<string, BidChange[]>; names: AuthorNames }> {
   const byTarget = new Map<string, BidChange[]>()
-  const names = { rules: new Map<string, string>(), plans: new Map<string, { id: string; name: string }>(), autopilots: new Map<string, string>() }
-  if (!ids.length) return { byTarget, names }
+  if (!ids.length) return { byTarget, names: { rules: new Map(), plans: new Map() } }
   const since = new Date(now.getTime() - CHANGES_DAYS * DAY)
   // A write that never reached Amazon (refused, failed, cancelled, or superseded by a newer one before it was sent)
   // changed nothing there: left out (agents/tools/approval.tools.ts reads the same statuses as not sent).
@@ -498,9 +497,6 @@ async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarge
        AND COALESCE(l."amazonResponseStatus", '') NOT IN ('FAILED', 'SKIPPED', 'CANCELLED', 'SUPERSEDED')
      ORDER BY l."entityId", l."createdAt", l.id`)
   const rows = withoutUndonePairs(read)
-  const ruleIds = new Set<string>()
-  const planIds = new Set<string>()
-  const autopilotIds = new Set<string>()
   for (const r of rows) {
     const from = Number(r.fromCents)
     const to = Number(r.toCents)
@@ -508,9 +504,20 @@ async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarge
     const list = byTarget.get(r.targetId) ?? []
     list.push({ at: r.at.toISOString(), from: Math.round(from), to: Math.round(to), actor: r.actor, layer: r.layer })
     byTarget.set(r.targetId, list)
-    const plan = /^automation:(?:automation:)*(?:rank-defend|rank-plan|dayparting)-(.+)$/.exec(r.actor ?? '')
-    const autopilot = /^automation:(?:automation:)*autopilot-(.+)$/.exec(r.actor ?? '')
-    const writer = classifyActor(r.actor)
+  }
+  return { byTarget, names: await authorNames([...byTarget.values()].flatMap((l) => l.map((c) => c.actor))) }
+}
+
+/** The names these actors go by (bid-owner.ts authorOf): rules, hourly plans, autopilot plans. */
+export async function authorNames(actors: ReadonlyArray<string | null>): Promise<AuthorNames> {
+  const names = { rules: new Map<string, string>(), plans: new Map<string, { id: string; name: string }>(), autopilots: new Map<string, string>() }
+  const ruleIds = new Set<string>()
+  const planIds = new Set<string>()
+  const autopilotIds = new Set<string>()
+  for (const actor of new Set(actors)) {
+    const plan = /^automation:(?:automation:)*(?:rank-defend|rank-plan|dayparting)-(.+)$/.exec(actor ?? '')
+    const autopilot = /^automation:(?:automation:)*autopilot-(.+)$/.exec(actor ?? '')
+    const writer = classifyActor(actor)
     if (plan) planIds.add(plan[1])
     else if (autopilot) autopilotIds.add(autopilot[1])
     else if (writer.kind === 'rule-candidate') ruleIds.add(writer.ruleId)
@@ -526,7 +533,7 @@ async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarge
   for (const s of schedules) names.plans.set(s.id, { id: s.group?.id ?? s.id, name: s.group?.name ?? s.name })
   for (const p of plans) names.plans.set(p.id, { id: p.id, name: 'Hourly plan' })
   for (const a of autopilots) names.autopilots.set(a.id, a.name)
-  return { byTarget, names }
+  return names
 }
 
 /** Each bid's newest bid-brain decision of the last 48 hours. */

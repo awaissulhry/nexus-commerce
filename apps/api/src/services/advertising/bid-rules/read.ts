@@ -35,8 +35,8 @@ import type { ScopeIdLists } from '../ads-scope-lists.js'
 import { withoutUndonePairs } from '../bid-owner.js'
 import {
   ARCHIVED_ADS_DOMAIN, autoGateHold, brainNextFullRun, brainScheduleWords, dayKey, EFFECT_LOOKBACK_DAYS, effectOf, effectWindows, isBidRule,
-  brainMode, brainStopOf, modeActs, nextQuarter, ruleMode, ruleRunTimes, ruleSentence, scheduleWords, utcDay,
-  type AccountPosture, type BidRuleMode, type BrainStop, type CampaignSplit, type Effect, type Hold, type PerfDay,
+  brainMode, brainStopOf, modeActs, nextQuarter, ruleMode, ruleRunTimes, ruleSentence, ruleWords, scheduleWords, utcDay,
+  type AccountPosture, type BidRuleMode, type BrainStop, type CampaignSplit, type Effect, type Hold, type PerfDay, type RuleWords,
 } from './pure.js'
 
 /** Ad-spend money of the bid-rules answers: hidden whole from a person without financials.adspend.view. */
@@ -66,6 +66,15 @@ export interface BidRuleRow {
   kind: 'rule' | 'brain'
   name: string
   sentence: string
+  // The five below are the Bids page's; the harvest rules' answer has the same shape and leaves them out.
+  /** The same in plain words, with every block (pure.ts ruleWords); null on the brain's row. */
+  words?: RuleWords | null
+  /** Which rule goes first when two want the same bid: the lower number, then the older one (the evaluator's own order). */
+  priority?: number | null
+  madeAt?: string | null
+  madeBy?: string | null
+  /** How far it is on its way to Auto (the graduation gate's three counts); null when it is on Auto, archived, or the brain. */
+  autoWay?: { days: [number, number]; checks: [number, number]; finds: [number, number] } | null
   /** The rule's own market; null = every market. */
   market: string | null
   mode: BidRuleMode
@@ -287,13 +296,22 @@ const normMarket = (m: string | null | undefined) => {
 const RULE_SELECT = {
   id: true, name: true, domain: true, trigger: true, enabled: true, dryRun: true, autonomyLevel: true, conditions: true, actions: true,
   maxExecutionsPerDay: true, maxWritesPerDay: true, maxValueCentsEur: true, scopeMarketplace: true, scopePortfolioId: true, scopeCampaignId: true, scopeProductId: true,
-  evaluationCount: true, matchCount: true, lastEvaluatedAt: true, createdAt: true,
+  evaluationCount: true, matchCount: true, lastEvaluatedAt: true, createdAt: true, priority: true, createdBy: true,
 } as const
 
 type RuleRecord = {
   id: string; name: string; domain: string; trigger: string; enabled: boolean; dryRun: boolean; autonomyLevel: string | null; conditions: unknown; actions: unknown
   maxExecutionsPerDay: number | null; maxWritesPerDay: number | null; maxValueCentsEur: number | null; scopeMarketplace: string | null; scopePortfolioId: string | null; scopeCampaignId: string | null; scopeProductId: string | null
-  evaluationCount: number; matchCount: number; lastEvaluatedAt: Date | null; createdAt: Date
+  evaluationCount: number; matchCount: number; lastEvaluatedAt: Date | null; createdAt: Date; priority: number | null; createdBy: string | null
+}
+
+/** The money sign a rule's numbers are read in: the pound in the UK, else the euro they are stored in. */
+const signOf = (market: string | null) => (market === 'UK' || market === 'GB' ? '£' : '€')
+
+/** The three counts of the graduation gate, each capped at what it needs (ads-rule-crud.service.ts GRADUATION_GATE). */
+function autoWay(r: RuleRecord, now: Date, g: { observationDays: number; evaluations: number; matches: number }): NonNullable<BidRuleRow['autoWay']> {
+  const upTo = (have: number, need: number): [number, number] => [Math.min(have, need), need]
+  return { days: upTo(Math.floor((now.getTime() - r.createdAt.getTime()) / DAY), g.observationDays), checks: upTo(r.evaluationCount, g.evaluations), finds: upTo(r.matchCount, g.matches) }
 }
 
 /** Per rule: 7-day runs (distinct 15-minute ticks with a run row) and the runs whose bid action became a brain input. */
@@ -510,6 +528,7 @@ export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = 
     return w ? effectOf(w.windows, w.tooEarly, perf, settled) : null
   }
 
+  const { GRADUATION_GATE: need } = await import('../ads-rule-crud.service.js')
   const rows: BidRuleRow[] = rules.map((r) => {
     const archived = r.domain === ARCHIVED_ADS_DOMAIN
     const level = resolveAutonomy(r) as AutonomyLevel
@@ -543,6 +562,11 @@ export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = 
       kind: 'rule' as const,
       name: r.name,
       sentence: ruleSentence(r),
+      words: ruleWords(r, signOf(normMarket(r.scopeMarketplace))),
+      priority: r.priority ?? 100,
+      madeAt: r.createdAt.toISOString(),
+      madeBy: r.createdBy ?? null,
+      autoWay: archived || level === 'AUTO' ? null : autoWay(r, now, need),
       market: normMarket(r.scopeMarketplace),
       mode,
       scope: {
@@ -649,6 +673,7 @@ async function brainRow(a: { market: string | null; now: Date; posture: AccountP
     kind: 'brain',
     name: 'Brain',
     sentence: 'Bids to the ACoS goal',
+    words: null, priority: null, madeAt: null, madeBy: null, autoWay: null,
     market: a.market,
     mode,
     scope: { ...scope, all: false, product: null },

@@ -168,6 +168,9 @@ describe('GET /api/advertising/bid-rules', () => {
   it('a rule on Ask: its sentence, scope, 7-day changes and numbers, and its effect', async () => {
     const r1 = row((await get('/api/advertising/bid-rules?market=IT')).json(), ids.r1)
     expect(r1.sentence).toBe('If clicks ≥ 1 over 14 d → bid €0.60')
+    // The same in plain words, its place in the order, who made it, and how far it is from Auto.
+    expect(r1.words).toMatchObject({ line: '1 click in 14 days: set the bid to €0.60', days: 14, blocks: [{ then: 'set the bid to €0.60' }] })
+    expect(r1).toMatchObject({ priority: 100, madeAt: expect.any(String), autoWay: { days: [expect.any(Number), 14], checks: [expect.any(Number), 10], finds: [expect.any(Number), 1] } })
     expect(r1.market).toBe('IT')
     // Ask as set; the Manual belt keeps it there; c-off is locked; Auto is allowed (the gate is open).
     expect(r1.mode).toEqual({ set: 'ASK', acts: 'ASK', heldBy: null, also: [{ kind: 'allowlist', label: '1 campaign locked', reason: `${LOCKED_WHY}: Italy not allowlisted.` }], autoLocked: null })
@@ -244,7 +247,7 @@ describe('GET /api/advertising/bid-rules', () => {
   it('the brain row: shadow, what it decided for, its run', async () => {
     const brain = row((await get('/api/advertising/bid-rules?market=IT')).json(), 'brain')
     expect(brain.mode).toMatchObject({ set: 'WATCH' })
-    expect(brain).toMatchObject({ sentence: 'Bids to the ACoS goal', schedule: 'Every 6 h', nextRunAt: expect.any(String), firstRunAt: null, thenRunAt: null })
+    expect(brain).toMatchObject({ sentence: 'Bids to the ACoS goal', schedule: 'Every 6 h', nextRunAt: expect.any(String), firstRunAt: null, thenRunAt: null, words: null, priority: null, autoWay: null })
     expect(brain.scope.campaigns.map((c: { id: string }) => c.id)).toEqual(['c-it'])
     expect(brain.last7d).toMatchObject({ runs: 1, asks: 0 })
     expect(brain.archived).toBe(false)

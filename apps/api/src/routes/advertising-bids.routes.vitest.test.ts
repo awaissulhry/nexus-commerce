@@ -282,6 +282,8 @@ describe('filters', () => {
     expect(await ids('adGroupId=g-c-brain')).toEqual(['t-brain', 't-undo'])
     expect(await ids('campaignId=c-brain&adGroupId=g-c-brain')).toEqual(['t-brain', 't-undo'])
     expect(await ids('market=uk')).toEqual(['t-uk'])
+    expect(await ids('markets=uk,DE')).toEqual(['t-uk'])
+    expect(await ids('markets=UK,IT')).toEqual(await ids(''))
     expect(await ids(`productId=${P}`)).toEqual(['t-it', 't-low', 't-sup'])
     const all = byTarget((await get('status=all')).json().rows)
     expect(all.get('t-paused').owner).toEqual({ kind: 'NONE', name: 'Nobody', id: null, contested: false, alsoWrites: [] })
@@ -434,6 +436,7 @@ describe('permission', () => {
   it('a read that needs ads.view (the manifest), never the /bid rule\'s bid editing', async () => {
     const { permissionForRoute } = await import('../lib/auth/permissions-manifest.js')
     expect(permissionForRoute('GET', '/api/advertising/bids')).toBe('ads.view')
+    expect(permissionForRoute('GET', '/api/advertising/bids/clashes')).toBe('ads.view')
   })
 })
 

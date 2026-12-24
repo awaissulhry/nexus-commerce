@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   actionOutcome, autoGateHold, brainMode, brainNextFullRun, brainStopOf, brainScheduleWords, effectOf, effectUnchanged, effectWindows, HOLDS, isBidRule, nextQuarter,
-  ruleMode, ruleNextRun, ruleRunTimes, ruleSentence, scheduleWords, shortDay,
+  ruleMode, ruleNextRun, ruleRunTimes, ruleSentence, ruleWords, scheduleWords, shortDay,
   type Hold, type RuleModeFacts,
 } from './pure.js'
 import { scheduleIsDue } from '../ads-rule-schedule.js'
@@ -330,5 +330,32 @@ describe('actionOutcome — each bid action type\'s own dry-run shape', () => {
     expect(actionOutcome({ type: 'pause_target', ok: true, output: { skipped: 'brain-lever', brainSkip: { lever: 'state' } } })).toMatchObject({ moves: [], brain: 1 })
     expect(actionOutcome({ type: 'bid_apply', ok: true, output: { skipped: 'suppressed_flag', adTargetId: 't1' } })).toMatchObject({ moves: [], counted: 0, brain: 0, refused: 0 })
     expect(actionOutcome({ type: 'bid_apply', ok: false, error: 'no sales' })).toMatchObject({ refused: 1 })
+  })
+})
+
+describe('ruleWords — the rule in plain words', () => {
+  const block = (conditions: unknown[], op: string, value?: unknown) => ({ conditions, action: { op, value } })
+  const builder = (conditions: unknown[], windowDays = 14) => ({ conditions, actions: [{ type: 'bid', windowDays }] })
+
+  it('one line for the list: counted things by their number, the rest by name', () => {
+    expect(ruleWords(builder([block([{ metric: 'ACOS', op: 'gt', value: '35' }, { metric: 'Clicks', op: 'gte', value: '10' }], 'decPct', '15')])).line)
+      .toBe('ACoS over 35% and 10 clicks in 14 days: lower the bid by 15%')
+    expect(ruleWords(builder([block([{ metric: 'Spend', op: 'gte', value: '5' }, { metric: 'Clicks', op: 'gt', value: '10' }, { metric: 'Orders', op: 'eq', value: '0' }], 'set', '0.05')], 30)).line)
+      .toBe('€5 spent and over 10 clicks and no order in 30 days: set the bid to €0.05')
+    expect(ruleWords(builder([block([{ metric: 'PPC Orders', op: 'lt', value: '1' }], 'pauseTarget')], 1)).line).toBe('No order in 1 day: pause the keyword')
+  })
+  it('several blocks: the first one on the line with how many more, all of them apart', () => {
+    const w = ruleWords(builder([block([{ metric: 'ACOS', op: 'gt', value: '40' }], 'decPct', '20'), block([], 'incAbs', '0,05')]))
+    expect(w.line).toBe('ACoS over 40% in 14 days: lower the bid by 20%, and 1 more')
+    expect(w.blocks).toHaveLength(2)
+    expect(w.blocks[0].when[0]).toMatchObject({ name: 'ACoS', how: 'over', value: '40%' })
+    expect(w.blocks[1]).toEqual({ when: [], then: 'raise the bid by €0.05' })
+  })
+  it('an engine rule: its own checks, or the words of its trigger', () => {
+    expect(ruleWords({ trigger: 'KEYWORD_HIGH_ACOS', conditions: [{ field: 'adTarget.acos', op: 'gt', value: 0.35 }], actions: [{ type: 'bid_down', percent: 10 }] }).line).toBe('ACoS over 35%: lower the bid by 10%')
+    expect(ruleWords({ trigger: 'KEYWORD_RANK_BID', conditions: [], actions: [{ type: 'raise_bids_for_rank_defense' }] }).line).toBe('Rank: raise the bid to keep the place')
+  })
+  it('the money of its market', () => {
+    expect(ruleWords(builder([block([{ metric: 'Current Bid', op: 'gt', value: '1' }], 'set', '0.80')]), '£').blocks[0]).toMatchObject({ when: [{ value: '£1' }], then: 'set the bid to £0.80' })
   })
 })
