@@ -46,6 +46,7 @@ const PREVIEW: PrintPreview = {
   needsMaterialReason: false,
   overrideCodes: [],
   drawing: null,
+  cameWith: { files: [], more: 0 },
   drawingPages: false,
   baskets: { count: 13, lines: [{ salesOrderLineId: 'line-1', label: 'Race suit', baskets: 12 }, { salesOrderLineId: 'line-2', label: 'Gloves', baskets: 1 }] },
   pages: [
