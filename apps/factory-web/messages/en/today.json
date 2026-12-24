@@ -184,6 +184,7 @@
       "OPEN": "Open it…"
     },
     "moreMine": "More of yours",
+    "customersWait": "Customers waiting for our answer: {count}",
     "ready": {
       "title": "Get the factory ready",
       "sub_one": "{count} thing to do before the first order",

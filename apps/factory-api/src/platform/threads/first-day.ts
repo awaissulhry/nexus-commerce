@@ -1,5 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../core/command'
+import { bareYesSql } from './bare-yes'
 
 /**
  * What is new to a colleague who began yesterday. Without a read mark on a conversation everything in it would be "new": hundreds of messages of a time they
@@ -36,17 +37,23 @@ export const WAITS_DAYS = 60
  */
 export async function waitingFrom(client: FactoryClient | CommandTx, userId: string, since: Date, threadIds: readonly string[]): Promise<Map<string, Place>> {
   if (threadIds.length === 0) return new Map()
-  const rows = await (client as CommandTx).$queryRaw<{ threadId: string; id: string | null; at: Date | null }[]>`
-    SELECT t."id"::text AS "threadId", ours."id"::text AS "id", ours."at"
+  const rows = await (client as CommandTx).$queryRawUnsafe<{ threadId: string; id: string | null; at: Date | null }[]>(
+    `SELECT t."id"::text AS "threadId", ours."id"::text AS "id", ours."at"
       FROM "Thread" t
       LEFT JOIN LATERAL (
         SELECT m."id", m."at" FROM "Message" m
          WHERE m."tenantId" = t."tenantId" AND m."threadId" = t."id" AND m."direction" = 'OUTBOUND' AND m."eventKey" IS NULL
          ORDER BY m."at" DESC, m."id" DESC LIMIT 1
       ) ours ON TRUE
-     WHERE t."id" = ANY(${[...threadIds]}::uuid[]) AND t."status" = 'OPEN' AND t."doneAt" IS NULL
+     WHERE t."id" = ANY($1::uuid[]) AND t."status" = 'OPEN' AND t."doneAt" IS NULL
        AND (t."recordType" <> 'ChatGroup' OR EXISTS (SELECT 1 FROM "ChatFloorBridge" b WHERE b."tenantId" = t."tenantId" AND b."groupId" = t."recordId"))
-       AND NOT EXISTS (SELECT 1 FROM "ThreadRead" r WHERE r."tenantId" = t."tenantId" AND r."threadId" = t."id" AND r."userId" = ${userId}::uuid)`
+       AND NOT EXISTS (SELECT 1 FROM "ThreadRead" r WHERE r."tenantId" = t."tenantId" AND r."threadId" = t."id" AND r."userId" = $2::uuid)
+       -- A yes with nothing beside it waits for nobody (./bare-yes.ts): then there is nothing of before.
+       AND EXISTS (SELECT 1 FROM "Message" w WHERE w."tenantId" = t."tenantId" AND w."threadId" = t."id" AND w."direction" = 'INBOUND' AND w."eventKey" IS NULL
+                     AND (ours."id" IS NULL OR (w."at", w."id") > (ours."at", ours."id")) AND NOT ${bareYesSql('w', 't')})`,
+    [...threadIds],
+    userId,
+  )
   const earliest: Place = { at: new Date(Math.max(0, since.getTime() - WAITS_DAYS * 86_400_000)), id: '00000000-0000-0000-0000-000000000000' }
   return new Map(rows.map((row) => [row.threadId, row.id && row.at && row.at > earliest.at ? { id: row.id, at: row.at } : earliest]))
 }

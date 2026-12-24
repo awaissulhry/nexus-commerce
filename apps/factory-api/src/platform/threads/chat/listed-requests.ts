@@ -8,7 +8,8 @@ type Reader = Pick<FactoryClient, 'portalOrderRequest'> & Parameters<typeof offe
  * The sent orders whose chat stands in the lists, ONE rule for the office and the customer, the same as the customer's Orders page
  * (portal-orders/listed): a SENT one, and one the factory answered with an offer, while the offer stands and no order came of it: until
  * then this chat is the only one about it, and a question there must be in somebody's list. A draft is only its keeper's, in the portal.
- * Made an order: the order's chat. Refused, taken back, or its offer over: in no list.
+ * Made an order: the order's chat. Refused, taken back, or its offer over: in no list, but in ours while the customer waits for a word of us (./conversations
+ * askedAfterwards).
  */
 
 /** The office reads the offers where it reads the requests; the portal gives its own way (portal-ordering/offers offersFor: the customer named). */
