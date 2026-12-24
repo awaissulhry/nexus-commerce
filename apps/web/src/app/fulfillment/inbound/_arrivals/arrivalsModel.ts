@@ -530,7 +530,7 @@ const STAGE_EMPTY: Record<ArrivalsStage, { title: string; hint: string }> = {
 /** The empty grid: the stage's own words; with a search or filter on, "No shipments match"; trash its own. */
 export function emptyWords(state: Pick<ArrivalsParams, 'stage' | 'trash' | 'late'>, filtered: boolean): { title: string; hint: string } {
   if (filtered) return { title: 'No shipments match', hint: 'Clear a filter or the search to see more.' }
-  if (state.trash) return { title: 'Trash is empty', hint: 'Shipments moved to trash stay here for 30 days.' }
+  if (state.trash) return { title: 'Trash is empty', hint: 'Shipments moved to trash stay here until you delete them for good.' }
   if (state.late) return { title: 'Nothing is late', hint: 'Every shipment on the way is on time.' }
   return STAGE_EMPTY[state.stage]
 }

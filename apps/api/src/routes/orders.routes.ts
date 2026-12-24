@@ -22,6 +22,7 @@ import { addOrderNote, deleteOrderNote, listOrderNotes, markOrderDelivered, upda
 import { LEFT_STATUSES, createAndShipOrder, shipShipments } from '../services/fulfillment/ship-shipment.service.js'
 import { cancelOrder } from '../services/order-cancellation/cancel-order.service.js'
 import { setShipToOverride } from '../services/orders/ship-to-edit.service.js'
+import { mustStaySentence, orderKeepDays, splitByKeep } from '../services/orders/order-retention.js'
 
 const ALL_CHANNELS = ['AMAZON', 'EBAY', 'SHOPIFY', 'WOOCOMMERCE', 'ETSY', 'MANUAL'] as const
 
@@ -1295,7 +1296,7 @@ export async function ordersRoutes(app: FastifyInstance) {
 
       const result = await prisma.$transaction(async (tx) => {
         // Safety: only purge rows already in the bin.
-        const eligible = await tx.order.findMany({
+        const inBin = await tx.order.findMany({
           where: { id: { in: ids }, deletedAt: { not: null } },
           select: {
             id: true,
@@ -1303,13 +1304,19 @@ export async function ordersRoutes(app: FastifyInstance) {
             channelOrderId: true,
             customerEmail: true,
             deletedAt: true,
+            purchaseDate: true,
+            createdAt: true,
           },
         })
+        // An order stays its 7 years, whatever page asks (`order-retention.ts`): it is named with its day, never deleted.
+        const { goes: eligible, stays } = splitByKeep(inBin, await orderKeepDays(tx as never))
+        const kept = stays.map(({ order, until }) => ({ id: order.id, channelOrderId: order.channelOrderId, until: until.toISOString(), reason: mustStaySentence(until) }))
 
         if (eligible.length === 0) {
           return {
             purged: 0,
-            skipped: ids.length,
+            skipped: ids.length - kept.length,
+            kept,
             warnings: [] as Array<{ id: string; channel: string; channelOrderId: string }>,
             dependents: { orders: 0 },
           }
@@ -1363,7 +1370,8 @@ export async function ordersRoutes(app: FastifyInstance) {
 
         return {
           purged: purged.count,
-          skipped: ids.length - eligible.length,
+          skipped: ids.length - eligible.length - kept.length,
+          kept,
           warnings,
           dependents: { orders: purged.count },
         }

@@ -821,7 +821,7 @@ function Arrivals() {
           onClose={() => setTrashAsk(null)}
           size="md"
           title={`Move ${trashAsk.length} ${trashAsk.length === 1 ? 'shipment' : 'shipments'} to trash?`}
-          subtitle="Trash keeps them 30 days. Restore brings them back as they were."
+          subtitle="They stay in the trash until you delete them for good. Restore brings them back as they were."
           footer={(
             <>
               <Button size="sm" onClick={() => setTrashAsk(null)}>{split.kept.length ? (trashAsk.length === 2 ? 'Keep both' : 'Keep them') : 'Keep them'}</Button>

@@ -15,8 +15,6 @@ import { auditSalesDrift } from '../services/revenue/drift-audit.service.js'
 import { syncFinancialEvents } from '../services/amazon-financial-events.service.js'
 import { refreshSalesAggregates } from '../services/sales-aggregate.service.js'
 import prisma from '../db.js'
-import { sessionActor } from '../lib/auth/request-permission.js'
-import { purgeBinnedInboundShipments } from '../services/supply/inbound-purge.js'
 import { amazonSpApiClient } from '../clients/amazon-sp-api.client.js'
 import { AmazonService } from '../services/marketplaces/amazon.service.js'
 import {
@@ -34,35 +32,6 @@ import {
   searchHealthy,
   documentCount,
 } from '../lib/typesense.js'
-
-// RB.1 — entities tracked by /admin/recycle-bin. Each maps to a Prisma
-// model that carries a `deletedAt` column. The same list drives the
-// /admin/recycle-bin summary endpoint, the purge endpoint, and (via the
-// frontend) the housekeeping UI rows.
-type RecycleBinEntity = 'product' | 'order' | 'inboundShipment' | 'shipment' | 'purchaseOrder'
-
-const RECYCLE_BIN_ENTITIES: ReadonlyArray<{
-  key: RecycleBinEntity
-  label: string
-  /** Path the operator follows from the housekeeping summary to view bin rows. */
-  href: string
-}> = [
-  { key: 'product',         label: 'Products',          href: '/products?deleted=true' },
-  { key: 'order',           label: 'Orders',            href: '/orders?deleted=true' },
-  { key: 'inboundShipment', label: 'Inbound shipments', href: '/fulfillment/inbound?deleted=true' },
-  { key: 'shipment',        label: 'Outbound shipments',href: '/fulfillment/outbound/shipments?deleted=true' },
-  { key: 'purchaseOrder',   label: 'Purchase orders',   href: '/fulfillment/purchase-orders?deleted=true' },
-]
-
-function modelDelegate(key: RecycleBinEntity) {
-  switch (key) {
-    case 'product':         return prisma.product
-    case 'order':           return prisma.order
-    case 'inboundShipment': return prisma.inboundShipment
-    case 'shipment':        return prisma.shipment
-    case 'purchaseOrder':   return prisma.purchaseOrder
-  }
-}
 
 // Country-code → Amazon marketplace id (EU markets Xavia sells in).
 const AMZ_MP_ID: Record<string, string> = {
@@ -960,81 +929,6 @@ export async function adminRoutes(app: FastifyInstance) {
       }
     },
   )
-
-  // ═══════════════════════════════════════════════════════════════════
-  // RB.1 — Recycle bin housekeeping. Powers /admin/recycle-bin.
-  //
-  // GET  /admin/recycle-bin/summary
-  //   → { entities: [{ key, label, href, count, oldestDeletedAt }, ...] }
-  //
-  // POST /admin/recycle-bin/purge
-  //   body: { entity: RecycleBinEntity, olderThanDays: number }
-  //   → { entity, purged }
-  //
-  // Purge is destructive — it hard-deletes rows where deletedAt is
-  // BOTH non-null AND older than the requested cutoff. No automatic
-  // cron runs this (operator preference); the housekeeping page is the
-  // only invocation path.
-  // ═══════════════════════════════════════════════════════════════════
-  app.get('/admin/recycle-bin/summary', async (_request, reply) => {
-    try {
-      const entities = await Promise.all(
-        RECYCLE_BIN_ENTITIES.map(async ({ key, label, href }) => {
-          const where = { deletedAt: { not: null } }
-          const [count, oldest] = await Promise.all([
-            // @ts-expect-error — discriminated delegate, count() shape varies
-            modelDelegate(key).count({ where }),
-            // @ts-expect-error — same
-            modelDelegate(key).findFirst({
-              where,
-              select: { deletedAt: true },
-              orderBy: { deletedAt: 'asc' },
-            }),
-          ])
-          return {
-            key,
-            label,
-            href,
-            count,
-            oldestDeletedAt: oldest?.deletedAt ?? null,
-          }
-        }),
-      )
-      return reply.send({ entities })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
-      return reply.status(500).send({ error: message })
-    }
-  })
-
-  app.post('/admin/recycle-bin/purge', async (request, reply) => {
-    try {
-      const body = request.body as { entity?: RecycleBinEntity; olderThanDays?: number }
-      const entity = body?.entity
-      const olderThanDays = Number(body?.olderThanDays)
-      if (!entity || !RECYCLE_BIN_ENTITIES.some((e) => e.key === entity)) {
-        return reply.code(400).send({ error: 'entity required (product|order|inboundShipment|shipment|purchaseOrder)' })
-      }
-      if (!Number.isFinite(olderThanDays) || olderThanDays < 0) {
-        return reply.code(400).send({ error: 'olderThanDays must be >= 0' })
-      }
-      const cutoff = new Date(Date.now() - olderThanDays * 24 * 60 * 60 * 1000)
-      if (entity === 'inboundShipment') {
-        // IB-1a — only shipments that received nothing, one audit row each (services/supply/inbound-purge.ts).
-        const result = await purgeBinnedInboundShipments({ cutoff, olderThanDays, actor: sessionActor(request) })
-        return reply.send({ entity, purged: result.purged, keptWithReceipts: result.kept, cutoff: cutoff.toISOString() })
-      }
-      const delegate = modelDelegate(entity)
-      // @ts-expect-error — discriminated delegate, deleteMany shape varies
-      const result = await delegate.deleteMany({
-        where: { deletedAt: { not: null, lt: cutoff } },
-      })
-      return reply.send({ entity, purged: result.count, cutoff: cutoff.toISOString() })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown error'
-      return reply.status(500).send({ error: message })
-    }
-  })
 
   // ── PIM A.2 — resolver shadow telemetry ─────────────────────────
   // GET  /admin/pim/resolver-shadow-stats   — buffered mismatch summary

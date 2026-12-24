@@ -156,6 +156,9 @@ describe('ordersListOutbound — words', () => {
     expect(restoreNotice({ changed: 2, skipped: 1 })).toMatchObject({ title: '2 orders restored' })
     expect(restoreNotice({ changed: 2, skipped: 1 }).description).toContain('1 order skipped')
     expect(purgeNotice({ purged: 4 }).title).toBe('4 orders deleted permanently')
+    // Orders inside their 7 years stay: said with their number and, for one, its day.
+    expect(purgeNotice({ purged: 0, kept: [{ channelOrderId: '#1', until: '2033-12-18T00:00:00.000Z' }] })).toEqual({ tone: 'warning', title: '1 order must stay', description: 'Orders must stay at least 7 years. #1 stays until 2033-12-18.' })
+    expect(purgeNotice({ purged: 2, kept: [{}, {}] }).title).toBe('2 orders deleted permanently, 2 must stay')
   })
   it('reports the invoice and review answers as they came back', () => {
     expect(invoiceNotice({ newlyIssued: 2, alreadyIssued: 1, failed: 0 })).toMatchObject({ tone: 'success', title: 'Invoices issued for 3 orders' })

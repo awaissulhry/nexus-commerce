@@ -1,27 +1,20 @@
 /**
- * F.1 follow-up — hard-purge cron for soft-deleted products.
+ * The nightly delete-for-good of products that lie in the recycle bin — OFF unless a person switches it on.
  *
- * Operators soft-delete via the bulk-soft-delete endpoint; the row's
- * `deletedAt` is set to now() and the workspace recycle-bin lens
- * shows it. Restoration clears deletedAt back to null.
+ * The rule (2026-12-24): a deleted thing stays until somebody presses "Delete for good". This job used to be on by default
+ * and took every product 30 days after its delete, while the pages promised that it could be brought back at any time.
  *
- * After 30 days a row that hasn't been restored is unlikely to be
- * restored. This cron sweeps those rows + cascades to dependents
- * (the same cascadeDeleteProducts helper used by the admin
- * cleanup-bulk-test endpoint).
- *
- * Schedule: '15 3 * * *' UTC (03:15). After Neon's nightly
- * maintenance window, before the IT-morning shift.
- *
- * Default-on; opt out via NEXUS_ENABLE_SOFT_DELETE_PURGE=0.
- *
- * Threshold env: NEXUS_SOFT_DELETE_PURGE_DAYS (default 30).
+ * Opt in: NEXUS_ENABLE_SOFT_DELETE_PURGE=1. Age: NEXUS_SOFT_DELETE_PURGE_DAYS (default 30). Schedule:
+ * NEXUS_SOFT_DELETE_PURGE_SCHEDULE (default '15 3 * * *' UTC). Switched on, it deletes as the page does
+ * (`services/products/purge-products.service.ts`): one history row each, and never a product that may still sell or a main
+ * product whose sizes stay.
  */
 
 import cron from '../lib/cron/clustered.js'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
+import { NO_DEPENDENTS, purgeProducts, type ProductPurgeResult } from '../services/products/purge-products.service.js'
 
 let scheduledTask: ReturnType<typeof cron.schedule> | null = null
 let lastRunAt: Date | null = null
@@ -30,133 +23,51 @@ let lastSummary: PurgeSummary | null = null
 interface PurgeSummary {
   candidates: number
   purged: number
-  dependents: {
-    productImages: number
-    marketplaceSyncs: number
-    listings: number
-    stockLogs: number
-    fbaShipmentItems: number
-  }
+  kept: number
+  dependents: ProductPurgeResult['dependents']
 }
 
 const DEFAULT_PURGE_AFTER_DAYS = 30
+/** Products per transaction. */
+const BATCH = 200
+
+/** Only an explicit `1` switches it on: unset, empty or anything else is off. */
+export const softDeletePurgeOn = (): boolean => process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE === '1'
 
 export async function runPurgeSoftDeletedOnce(): Promise<PurgeSummary> {
-  if (process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE === '0') {
-    return {
-      candidates: 0,
-      purged: 0,
-      dependents: {
-        productImages: 0,
-        marketplaceSyncs: 0,
-        listings: 0,
-        stockLogs: 0,
-        fbaShipmentItems: 0,
-      },
-    }
-  }
-  const days = Math.max(
-    1,
-    parseInt(
-      process.env.NEXUS_SOFT_DELETE_PURGE_DAYS ??
-        String(DEFAULT_PURGE_AFTER_DAYS),
-      10,
-    ) || DEFAULT_PURGE_AFTER_DAYS,
-  )
+  const summary: PurgeSummary = { candidates: 0, purged: 0, kept: 0, dependents: { ...NO_DEPENDENTS } }
+  if (!softDeletePurgeOn()) return summary
+  const days = Math.max(1, parseInt(process.env.NEXUS_SOFT_DELETE_PURGE_DAYS ?? String(DEFAULT_PURGE_AFTER_DAYS), 10) || DEFAULT_PURGE_AFTER_DAYS)
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
 
-  // Pick candidate IDs first so the summary count is exact even if
-  // the cascade fan-out happens in batches.
   const candidates = await prisma.product.findMany({
-    where: {
-      deletedAt: { not: null, lt: cutoff },
-    },
-    select: { id: true },
+    where: { deletedAt: { not: null, lt: cutoff } },
+    select: { id: true, parentId: true },
   })
-  if (candidates.length === 0) {
-    const summary: PurgeSummary = {
-      candidates: 0,
-      purged: 0,
-      dependents: {
-        productImages: 0,
-        marketplaceSyncs: 0,
-        listings: 0,
-        stockLogs: 0,
-        fbaShipmentItems: 0,
-      },
+  summary.candidates = candidates.length
+  // A family stays together in one batch: a main product without its sizes would be kept.
+  const families = new Map<string, string[]>()
+  for (const c of candidates) families.set(c.parentId ?? c.id, [...(families.get(c.parentId ?? c.id) ?? []), c.id])
+  let batch: string[] = []
+  const flush = async () => {
+    if (batch.length === 0) return
+    const ids = batch
+    batch = []
+    try {
+      const done = await purgeProducts(ids, { actor: null, source: 'purge-soft-deleted-products' })
+      summary.purged += done.purged
+      summary.kept += done.kept.length
+      for (const key of Object.keys(summary.dependents) as Array<keyof PurgeSummary['dependents']>) summary.dependents[key] += done.dependents[key]
+    } catch (err) {
+      logger.error('purge-soft-deleted cron: failure', { error: err instanceof Error ? err.message : String(err), candidates: ids.length, cutoffDays: days })
     }
-    lastRunAt = new Date()
-    lastSummary = summary
-    return summary
   }
-
-  const ids = candidates.map((c) => c.id)
-  const productIdFilter = { productId: { in: ids } }
-
-  // Same shape as cascadeDeleteProducts in products.routes.ts —
-  // five FK targets that don't onDelete:Cascade in the schema.
-  // ScheduledProductChange + AuditLog + ProductTag CASCADE via
-  // their own FK constraints; we don't need to touch them.
-  const summary: PurgeSummary = {
-    candidates: ids.length,
-    purged: 0,
-    dependents: {
-      productImages: 0,
-      marketplaceSyncs: 0,
-      listings: 0,
-      stockLogs: 0,
-      fbaShipmentItems: 0,
-    },
+  for (const family of families.values()) {
+    if (batch.length + family.length > BATCH) await flush()
+    batch.push(...family)
   }
-
-  try {
-    const result = await prisma.$transaction(async (tx) => {
-      const productImages = await tx.productImage.deleteMany({
-        where: productIdFilter,
-      })
-      const marketplaceSyncs = await tx.marketplaceSync.deleteMany({
-        where: productIdFilter,
-      })
-      const listings = await tx.listing.deleteMany({
-        where: productIdFilter,
-      })
-      const stockLogs = await tx.stockLog.deleteMany({
-        where: productIdFilter,
-      })
-      const fbaShipmentItems = await tx.fBAShipmentItem.deleteMany({
-        where: productIdFilter,
-      })
-      const products = await tx.product.deleteMany({
-        where: { id: { in: ids } },
-      })
-      return {
-        purged: products.count,
-        productImages: productImages.count,
-        marketplaceSyncs: marketplaceSyncs.count,
-        listings: listings.count,
-        stockLogs: stockLogs.count,
-        fbaShipmentItems: fbaShipmentItems.count,
-      }
-    })
-    summary.purged = result.purged
-    summary.dependents = {
-      productImages: result.productImages,
-      marketplaceSyncs: result.marketplaceSyncs,
-      listings: result.listings,
-      stockLogs: result.stockLogs,
-      fbaShipmentItems: result.fbaShipmentItems,
-    }
-    logger.info('purge-soft-deleted cron: cycle complete', {
-      ...summary,
-      cutoffDays: days,
-    })
-  } catch (err) {
-    logger.error('purge-soft-deleted cron: failure', {
-      error: err instanceof Error ? err.message : String(err),
-      candidates: ids.length,
-      cutoffDays: days,
-    })
-  }
+  await flush()
+  if (summary.candidates > 0) logger.info('purge-soft-deleted cron: cycle complete', { ...summary, cutoffDays: days })
 
   lastRunAt = new Date()
   lastSummary = summary
@@ -175,13 +86,10 @@ export function startPurgeSoftDeletedCron(): void {
     return
   }
   scheduledTask = cron.schedule(schedule, async () => {
-    if (process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE === '0') {
-      // Skip silently — runPurgeSoftDeletedOnce also no-ops on this gate.
-      return
-    }
+    if (!softDeletePurgeOn()) return // runPurgeSoftDeletedOnce asks the same
     await recordCronRun('purge-soft-deleted-products', async () => {
       const r = await runPurgeSoftDeletedOnce()
-      return `candidates=${r.candidates} purged=${r.purged} images=${r.dependents.productImages} listings=${r.dependents.listings}`
+      return `candidates=${r.candidates} purged=${r.purged} kept=${r.kept} images=${r.dependents.productImages} listings=${r.dependents.listings}`
     }).catch((err) => {
       logger.error('purge-soft-deleted cron: top-level failure', {
         error: err instanceof Error ? err.message : String(err),

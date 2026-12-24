@@ -3,6 +3,7 @@ import { cancelScheduledChange, createScheduledChange, listScheduledChanges, res
 import { OPERATIONAL_IMPACT_TARGET_CAP, parseOperationalImpact, readHardDeletePreflight, readOperationalImpact } from '../services/products/operational-impact.service.js'
 import { assertRequestPermission, requestUserId } from '../lib/auth/request-permission.js'
 import prisma from '../db.js'
+import { sizesLeftBehind } from '../services/products/purge-products.service.js'
 import { MasterPricePermissionError, MasterPriceRefusedError, masterPriceService } from '../services/master-price.service.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 import { BULK_FULFILMENT_REFUSAL } from '../lib/amazon-fulfillment.js'
@@ -1503,20 +1504,18 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ═══════════════════════════════════════════════════════════════════
-  // F.1 — SOFT DELETE + RESTORE
+  // F.1 — SOFT DELETE
   //
   // POST /api/products/bulk-soft-delete  body: { productIds: string[] }
-  // POST /api/products/bulk-restore      body: { productIds: string[] }
   //
-  // Soft-delete sets Product.deletedAt = now() on each id; restore
-  // clears it back to null. Both write AuditLog rows so the recycle
-  // bin has a who-deleted-when trail. Cascading channel teardown is
+  // Soft-delete sets Product.deletedAt = now() on each id and writes one
+  // AuditLog row each, so the list of deleted products can say who and
+  // when. The way back is `POST /api/products/bulk-restore`
+  // (products-deleted.routes.ts). Cascading channel teardown is
   // intentionally NOT triggered here — operators may restore within
   // minutes; we keep ChannelListings dormant rather than tearing
-  // them down + needing to recreate. The hard-purge job
-  // (jobs/purge-soft-deleted-products.job.ts) cleans up rows with
-  // deletedAt > 30 days old; registered in cron-registry as
-  // 'purge-soft-deleted-products'.
+  // them down + needing to recreate. A deleted product stays until a
+  // person deletes it for good; nothing removes it by itself.
   //
   // Cap: 200 ids per call, mirroring bulk-status.
   // ═══════════════════════════════════════════════════════════════════
@@ -1543,9 +1542,9 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
    *  caller should work in batches rather than have us silently do a partial job. */
   const FAMILY_MAX = 1000
 
-  const flipDeletedAt = async (
+  const softDelete = async (
     productIds: string[],
-    target: Date | null,
+    target: Date,
     request: any,
     reply: any,
     maxProducts = 200,
@@ -1559,7 +1558,6 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
       })
     }
     const actor = userIdFor(request)
-    const action = target ? 'soft-delete' : 'restore'
 
     const result = await prisma.$transaction(async (tx) => {
       // Read the current state so the AuditLog before/after snapshot
@@ -1569,9 +1567,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: { in: productIds } },
         select: { id: true, sku: true, deletedAt: true },
       })
-      const eligible = rows.filter((r) =>
-        target ? r.deletedAt === null : r.deletedAt !== null,
-      )
+      const eligible = rows.filter((r) => r.deletedAt === null)
       if (eligible.length === 0) {
         await productReadCacheService.refreshInTransaction(tx, productIds)
         return { changed: 0, skipped: rows.length }
@@ -1587,9 +1583,9 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
           userId: actor,
           entityType: 'Product',
           entityId: r.id,
-          action,
-          before: { deletedAt: r.deletedAt?.toISOString() ?? null },
-          after: { deletedAt: target?.toISOString() ?? null },
+          action: 'soft-delete',
+          before: { deletedAt: null },
+          after: { deletedAt: target.toISOString() },
           metadata: { sku: r.sku, source: 'products-bulk' },
         })),
       })
@@ -1618,7 +1614,7 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
           error: `that selection expands to ${targetIds.length} products — work in smaller batches`,
         })
       }
-      const r = await flipDeletedAt(targetIds, new Date(), request, reply, FAMILY_MAX)
+      const r = await softDelete(targetIds, new Date(), request, reply, FAMILY_MAX)
       // The helper sends its own 400 on validation; if we got here with
       // an undefined return, the reply is already mailed.
       if (r === undefined) return
@@ -1628,22 +1624,8 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  fastify.post('/products/bulk-restore', async (request, reply) => {
-    try {
-      const body = request.body as { productIds?: string[] }
-      const productIds = Array.isArray(body.productIds) ? body.productIds : []
-      const r = await flipDeletedAt(productIds, null, request, reply)
-      if (r === undefined) return
-      return { ok: true, ...r }
-    } catch (err: any) {
-      return reply.code(500).send({ error: err?.message ?? String(err) })
-    }
-  })
-
-  // F.1 — manual hard-delete from the recycle bin. Mirrors the cron
-  // purge-soft-deleted-products.job cascade exactly, but operator-
-  // initiated for rows that should be wiped sooner than the 30-day
-  // window. Two safety rails: (1) row must already be in the bin —
+  // F.1 — "Delete for good" from the recycle bin, operator-initiated.
+  // Two safety rails: (1) row must already be in the bin —
   // either Product.deletedAt is set, or it's a ghost cache row whose
   // Product was already purged but the ProductReadCache entry leaked;
   // (2) the same 200-id cap as the other bulk endpoints.
@@ -1846,6 +1828,9 @@ const productsCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         }
 
         const refusedReasons = new Map<string, string[]>()
+        // Deleting a main product deletes its sizes too (the key cascades): one with sizes that are not going stays.
+        const goingNow = eligibleIds.filter((id) => !orphanWould.some((entry) => entry.productId === id))
+        for (const [productId, reason] of await sizesLeftBehind(goingNow, tx)) orphanWould.push({ productId, reason })
         for (const entry of orphanWould) {
           const existing = refusedReasons.get(entry.productId)
           if (existing) existing.push(entry.reason)

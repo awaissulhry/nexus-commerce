@@ -7,8 +7,8 @@ export default function RecycleBinPage() {
   return (
     <div>
       <PageHeader
-        title="Recycle bin housekeeping"
-        subtitle="Counts, oldest item age, and manual purge per entity"
+        title="Recycle bin"
+        subtitle="Everything that was deleted, by kind"
         breadcrumbs={[
           { label: 'Admin', href: '/admin' },
           { label: 'Recycle bin' },

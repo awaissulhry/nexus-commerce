@@ -1210,12 +1210,9 @@ export async function startScheduler(): Promise<void> {
     startScheduledChangesCron();
   }
 
-  // F.1 follow-up — hard-purge soft-deleted Product rows older than
-  // NEXUS_SOFT_DELETE_PURGE_DAYS (default 30). Daily 03:15 UTC.
-  // Cascades through the same 5 dependent tables that
-  // cascadeDeleteProducts handles. Default-on; opt out via
-  // NEXUS_ENABLE_SOFT_DELETE_PURGE=0.
-  if (process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE !== '0') {
+  // Products in the recycle bin stay until a person deletes them for good. This nightly delete is off unless
+  // NEXUS_ENABLE_SOFT_DELETE_PURGE=1.
+  if (process.env.NEXUS_ENABLE_SOFT_DELETE_PURGE === '1') {
     startPurgeSoftDeletedCron();
   }
 

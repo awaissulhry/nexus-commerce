@@ -414,9 +414,18 @@ export function restoreNotice(a: { changed?: unknown; skipped?: unknown }): Noti
   }
 }
 
-/** POST /api/orders/bulk-hard-delete → { purged, skipped }. */
-export function purgeNotice(a: { purged?: unknown; skipped?: unknown }): Notice {
+/** POST /api/orders/bulk-hard-delete → { purged, skipped, kept }: `kept` = orders that must stay their 7 years. */
+export function purgeNotice(a: { purged?: unknown; skipped?: unknown; kept?: unknown }): Notice {
   const purged = typeof a.purged === 'number' ? a.purged : null
+  const kept = Array.isArray(a.kept) ? a.kept as Array<{ channelOrderId?: string; until?: string }> : []
+  if (kept.length > 0) {
+    const until = kept.length === 1 && kept[0].until ? ` ${kept[0].channelOrderId ?? 'It'} stays until ${kept[0].until.slice(0, 10)}.` : ''
+    return {
+      tone: 'warning',
+      title: purged ? `${orders(purged)} deleted permanently, ${kept.length} must stay` : `${orders(kept.length)} must stay`,
+      description: `Orders must stay at least 7 years.${until}${skippedWords(a.skipped, 'not in Trash')}`,
+    }
+  }
   return {
     tone: purged === 0 ? 'warning' : 'success',
     title: purged === null ? 'Deleted permanently' : `${orders(purged)} deleted permanently`,
