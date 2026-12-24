@@ -50,7 +50,7 @@ export function QuoteDialogs({ quote, model, actions }: { quote: QuoteDetail; mo
   const decide = decideHeld(quote, model.me, model.can, model.grains)
   const next = quote.currentRevision + 1
   const specs: Record<QuoteDialog, DialogSpec> = {
-    ask: { title: t('dialog.ask.title'), body: t('dialog.ask.body', { reasons: broken }), field: { label: t('dialog.ask.note'), hint: t(special ? 'dialog.ask.noteSpecial' : 'dialog.ask.noteHint'), required: special }, go: t('dialog.ask.go'), tone: 'primary', run: (value) => actions?.onAsk?.(value) },
+    ask: { title: t('dialog.ask.title'), body: broken ? t('dialog.ask.body', { reasons: broken }) : t('dialog.ask.bodyPlain'), field: { label: t('dialog.ask.note'), hint: t(special ? 'dialog.ask.noteSpecial' : 'dialog.ask.noteHint'), required: special }, go: t('dialog.ask.go'), tone: 'primary', run: (value) => actions?.onAsk?.(value) },
     withdraw: { title: t('dialog.withdraw.title'), body: t('dialog.withdraw.body'), field: { label: t('dialog.reason'), required: false }, go: t('dialog.withdraw.go'), tone: 'primary', run: (value) => actions?.onWithdraw?.(value) },
     approve: {
       title: t('dialog.approve.title', { number: quote.number }),

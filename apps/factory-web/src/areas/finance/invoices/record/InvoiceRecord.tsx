@@ -28,7 +28,7 @@ import {
 } from '../../_shared/api'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { olderRead } from '../../../../lib/records/older-read' // fx-11: a read older than the record held is dropped
-import { abilitiesOf, knownName, lineInputsOf, readProblem, recordTouched, romeToday, writeProblem } from '../../_shared/model'
+import { abilitiesOf, knownName, lineInputsOf, readProblem, recordTouched, companyToday, writeProblem } from '../../_shared/model'
 import { releaseOverpayment } from '../daily/api'
 import { withCharge, withoutLine } from '../daily/model'
 import { PART_LOADING, tabOf, type InvoiceDepthSlots, type InvoiceRecordModel, type Loaded, type Part, type RecordDialog } from './record-model'
@@ -235,7 +235,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     }
   }
 
-  const model: InvoiceRecordModel = { prefix, can, today: romeToday(), abroad: sellsAbroad(session.company), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
+  const model: InvoiceRecordModel = { prefix, can, today: companyToday(), abroad: sellsAbroad(session.company), tab, invoice, checks, related, sdi, pdf, personId: session.user.id /* B-TH-268 */, changed, notice, busy, dialog, dialogProblem, resendProblems, stepUp }
   const value = invoice.status === 'ready' ? invoice.value : null
   const took = (next: Invoice) => {
     setValue(next)
@@ -250,7 +250,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
     sdi: sdi?.value ?? null,
     can,
     prefix,
-    today: romeToday(),
+    today: companyToday(),
     stepUp: { guard, ensureFresh },
     onChanged: took,
     onRead: () => load(),

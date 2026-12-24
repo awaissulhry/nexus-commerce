@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { InvoiceDocType, InvoiceStatus } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -18,6 +18,7 @@ import { partyNameOf } from '@nexus/factory-domain/threads/chat/conversations'
 import { addDays, DAYS_WITHOUT_TERMS } from '@nexus/factory-domain/receivables/ledger'
 import { serverClock } from '../../core/time'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
+import { groupToday, onItsDay, type GroupToday } from '../../core/today'
 
 /**
  * Reading invoices (A2 SCR-080 "All invoices", SCR-081 the record): the invoices, deposit invoices and credit notes the
@@ -64,7 +65,7 @@ export const invoiceWall = (actor: Actor): Prisma.InvoiceWhereInput => ({
 })
 
 /** The fields of the bar the invoice has as columns. What is paid and the due day are worked out (`moneyTest`). */
-const barWhere = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.InvoiceWhereInput =>
+const barWhere = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.InvoiceWhereInput =>
   filterWhere<typeof INVOICE_FILTERS, Prisma.InvoiceWhereInput>(INVOICE_FILTERS, asks, {
     customer: ({ values }) => ({ buyerPartyId: { in: [...values] } }),
     order: ({ values }) => ({ OR: [{ salesOrderId: { in: [...values] } }, { lines: { some: { salesOrderLine: { is: { orderId: { in: [...values] } } } } } }] }),
@@ -72,17 +73,18 @@ const barWhere = (asks: ReadonlyMap<string, Ask>, today: BusinessDate): Prisma.I
     status: ({ values }) => ({ status: { in: [...values] as InvoiceStatus[] } }),
     payment: null,
     due: null,
-    issued: (ask) => dayWhere<Prisma.InvoiceWhereInput>(ask, { today, column: (issueDate) => (issueDate ? { issueDate } : { id: { in: [] } }) }),
+    issued: (ask) => onItsDay(today, (day) => dayWhere<Prisma.InvoiceWhereInput>(ask, { today: day, column: (issueDate) => (issueDate ? { issueDate } : { id: { in: [] } }) })),
     gross: (ask) => ({ grossTotal: numberRange(ask) }),
   })
 
-type InvoiceFacts = { readonly docType: string; readonly status: string; readonly paid: number; readonly open: number; readonly due: string | null }
+type InvoiceFacts = { readonly companyId: string; readonly docType: string; readonly status: string; readonly paid: number; readonly open: number; readonly due: string | null }
 /** The test of the two fields worked out in code, or null when the bar asks neither. */
-function moneyTest(asks: ReadonlyMap<string, Ask>, today: BusinessDate): ((facts: InvoiceFacts) => boolean) | null {
+function moneyTest(asks: ReadonlyMap<string, Ask>, days: GroupToday): ((facts: InvoiceFacts) => boolean) | null {
   const states = choiceOf(asks, 'payment')
   const due = asks.get('due')
   if (!states && due?.kind !== 'day') return null
   return (facts) => {
+    const today = days.of(facts.companyId)
     const state = invoicePaymentOf(facts, today)
     return (!states || (state !== null && states.includes(state))) && (due?.kind !== 'day' || dayPasses(due, invoiceDueOf(facts), today, facts.open > 0))
   }
@@ -142,7 +144,7 @@ async function withMoney(client: FactoryClient, rows: readonly Prisma.InvoiceGet
 
 export async function listInvoices(caller: CommandCaller, query: ListInvoicesQuery) {
   const actor = actorOf(officeContextOf(caller))
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => groupToday(client, serverClock.now()))
   const asks = asksOf(actor, INVOICE_FILTERS, query.f) // N33
   const passes = moneyTest(asks, today) // N33
   const where: Prisma.InvoiceWhereInput = {
@@ -164,7 +166,7 @@ export async function listInvoices(caller: CommandCaller, query: ListInvoicesQue
     for (let cursor = query.cursor; ; ) {
       const rows = await client.invoice.findMany({ where: { AND: [where, cursor ? { id: { lt: cursor } } : {}] }, orderBy: { id: 'desc' }, take, select: LIST_COLUMNS })
       const views = await withMoney(client, rows)
-      out.push(...(passes ? views.filter(({ row, paidAmount, openAmount, due }) => passes({ docType: row.docType, status: row.status, paid: paidAmount, open: openAmount, due: due ?? (row.issueDate ? addDays(businessDate(row.issueDate, 'UTC'), DAYS_WITHOUT_TERMS) : null) })) : views))
+      out.push(...(passes ? views.filter(({ row, paidAmount, openAmount, due }) => passes({ companyId: row.companyId, docType: row.docType, status: row.status, paid: paidAmount, open: openAmount, due: due ?? (row.issueDate ? addDays(businessDate(row.issueDate, 'UTC'), DAYS_WITHOUT_TERMS) : null) })) : views))
       if (!passes || rows.length < take || out.length > query.limit) return out
       cursor = rows[rows.length - 1]!.id
     }

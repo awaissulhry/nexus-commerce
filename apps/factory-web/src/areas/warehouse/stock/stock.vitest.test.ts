@@ -14,7 +14,7 @@ import { designScreen as movesScreen } from '../moves/fixtures'
 import { adjustKeyOf, explainsFigure, ledgerQueryOf, mirrorOf, movesAddressOf, movesQueryString, MOVE_BAR, MOVE_TILES, PERIODS, reverseProblemKey, runningBalances, tileActive, tileCount, tileFilter, writeOffHeldKey } from '../moves/model'
 import { adjustBody, adjustChecks, adjustPreview, adjustProblemKey, blankDraft, typedDecimal, type AdjustTarget } from './adjust/model'
 import { designScreen as stockScreen, ROWS } from './fixtures'
-import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_BAR, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, tileLots, underTiles, visibleLines } from './model'
+import { adjustHeldKey, asOfParam, dailyCan, holdHeldKey, holdSubjectsOf, movesAsGarment, onHandPerUnit, overReservedKeys, reservedPerUnit, scanTarget, STOCK_BAR, STOCK_TILES, STOCK_VIEWS, stockAddressOf, stockLines, stockNotices, stockQueryString, tileLots, underTiles, visibleLines } from './model'
 import { holdOf } from './demo/fixtures'
 import type { ReservedKey } from '../../_shared/stock/api'
 
@@ -353,5 +353,15 @@ describe('every design case draws in both languages with no key left on screen',
       for (const key of ['st.notice.crVi', 'st.notice.crViFailed', 'st.notice.quarantine', 'st.notice.unvalued', 'st.notice.overReserved', 'st.notice.more', 'st.count', 'st.tileRows', 'st.reservations', 'st.holdLots', 'mv.countAll', 'mv.countLoaded', 'mv.notice.adjustSeveral']) has(own, key, 2)
       expect(stockRow({ item: ITEMS.zip, location: named(LOCATIONS.binA2) }).onHand).toBe('0.0000')
     }
+  })
+})
+
+describe('"Move…" of one row', () => {
+  it('a finished garment that lies loose goes by the window that asks which one it is; everything else as before', () => {
+    const lot = { id: 'lot-1', code: 'SEED-L-1' } as never
+    expect(movesAsGarment({ materialKind: 'FINISHED', lot: null, hide: null })).toBe(true)
+    expect(movesAsGarment({ materialKind: 'FINISHED', lot, hide: null })).toBe(false)
+    expect(movesAsGarment({ materialKind: 'TRIM', lot: null, hide: null })).toBe(false)
+    expect(movesAsGarment({ lot: null, hide: null })).toBe(false)
   })
 })

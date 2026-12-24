@@ -183,13 +183,15 @@ export async function receiveCarrierReturn(caller: CommandCaller, shipmentId: st
 
       const items = await itemsFor(tools, cells)
       const day = businessDate(tools.now)
+      const serials = new Map<string, string[]>()
+      for (const serial of await tx.garmentSerial.findMany({ where: { status: 'SHIPPED', shipmentLine: { shipmentId: current.id } }, select: { serial: true, workOrderSizeId: true }, orderBy: { serial: 'asc' } })) serials.set(serial.workOrderSizeId, [...(serials.get(serial.workOrderSizeId) ?? []), serial.serial])
       const drafts: MoveDraft[] = []
       const held: MoveDraft[] = []
       for (const cell of cells) {
         const itemId = items.get(cell.cellId)!
         const cost = await standardCostFor(tx, current.companyId, itemId, day)
         const holds = waits(cell)
-        ;(holds ? held : drafts).push({
+        const draft: MoveDraft = {
           siteId: current.siteId,
           reason: 'ADJUSTMENT',
           itemId,
@@ -204,7 +206,14 @@ export async function receiveCarrierReturn(caller: CommandCaller, shipmentId: st
           reference: current.number,
           note: (holds ? carrierHoldNote : carrierReturnNote)(current.number, cell.label, note),
           ...(cost ? { cost } : {}),
-        })
+        }
+        if (!holds) drafts.push(draft)
+        else {
+          // Garments with a number wait one by one: Quality, and who packs, know which is which.
+          const numbers = (serials.get(cell.cellId) ?? []).slice(0, cell.garments)
+          for (const garmentSerial of numbers) held.push({ ...draft, quantity: '1', garmentSerial })
+          if (cell.garments > numbers.length) held.push({ ...draft, quantity: String(cell.garments - numbers.length) })
+        }
       }
       const post = (rows: readonly MoveDraft[], key: string) => (rows.length > 0 ? postMoves(tools, rows, { key: `${key}:${current.id}`, issuePath: () => 'shipment', periodLockOverride: body.periodLockOverride }) : [])
       const moves = [...(await post(drafts, CARRIER_RETURN_KEY)), ...(await post(held, CARRIER_HOLD_KEY))]

@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { Check, CheckCheck, Eye, Footprints, MapPinCheck, Undo2, Wrench, X } from 'lucide-react'
 import { isPerPersonCode } from '@nexus/factory-domain/production/calls/place'
+import { HURT_RESOLUTIONS } from '@nexus/factory-domain/production/calls/rules'
 import { Banner, KeyValue, type TimelineStep } from '@nexus/ui/components'
 import { Button, Kbd } from '@nexus/ui/primitives'
 import { DetailModal, Timeline } from '../../../../lib/i18n/ds-parts'
@@ -163,7 +164,7 @@ export function CallDetailBody({ model, actions, call, place }: { model: CallsMo
     steps.push({ key: 'SOLVED:next', label: t('step.SOLVED'), tone: 'neutral', at: null })
   }
   const asks = callAskWords(call, place.locale)
-  const resolution = call.resolutionCode ? ((RESOLUTIONS as readonly string[]).includes(call.resolutionCode) ? t(`resolution.${call.resolutionCode}`) : call.resolutionCode) : null
+  const resolution = call.resolutionCode ? (([...RESOLUTIONS, ...HURT_RESOLUTIONS] as readonly string[]).includes(call.resolutionCode) ? t(`resolution.${call.resolutionCode}`) : call.resolutionCode) : null
   const outcomeHref = call.outcome ? `${model.prefix}${recordAddress({ type: call.outcome.recordType, id: call.outcome.recordId }, OFFICE_PAGES)}` : null
 
   return (

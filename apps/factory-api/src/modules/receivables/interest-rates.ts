@@ -8,7 +8,8 @@ import { halfYearEndOf, halfYearStartOf, halfYearWords, missingHalfYears, ratePr
 import { RECEIVABLES_SETTINGS_MANAGE, RECEIVABLES_VIEW } from '@nexus/factory-domain/receivables/permissions'
 import type { CommandCaller } from '../../core/command'
 import { actorOf } from '../../core/context'
-import { mayEveryCompany, officeContextOf, pctText, peopleOf, receivablesCommand, today, type Reader } from './store'
+import { mayEveryCompany, officeContextOf, pctText, peopleOf, receivablesCommand, todays, type Reader } from './store'
+import { dayToSay } from '../../core/today'
 
 /**
  * The half-year reference rates of statutory late-payment interest (B-W2b-21; FIN-110; B-W2a-55's gap "STATUTORY interest
@@ -56,7 +57,7 @@ function rateView(row: RateRow, people: ReadonlyMap<string, string | null>) {
 }
 
 /** Today's half-year: its statutory rate (null: not recorded), the half-years without a rate up to it, in words. */
-export async function statutoryToday(db: Reader, day: BusinessDate = today()) {
+export async function statutoryToday(db: Reader, day: BusinessDate) {
   const rows = await db.interestReferenceRate.findMany({ select: RATE_COLUMNS, orderBy: { halfYearStart: 'asc' } })
   const plain = rows.map(plainOf)
   const start = halfYearStartOf(day)
@@ -76,7 +77,7 @@ export async function listInterestRates(caller: CommandCaller) {
   const context = officeContextOf(caller)
   if (grantsFor(actorOf(context), RECEIVABLES_VIEW).length === 0) throw new ForbiddenError()
   return caller.withClient(async (db) => {
-    const state = await statutoryToday(db)
+    const state = await statutoryToday(db, dayToSay(await todays(db)))
     const people = await peopleOf(db, state.rows.map((row) => row.createdById))
     return {
       rates: [...state.rows].reverse().map((row) => rateView(row, people)),

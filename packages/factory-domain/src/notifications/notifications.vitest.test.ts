@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { EVENT_CATALOGUE } from '../events/catalogue'
 import { markMoney } from '../money/marked'
+import { FACT_NAMES } from './facts'
 import {
   batchGroupKey,
   DIGEST_DEFAULT_CATEGORIES,
@@ -8,6 +9,7 @@ import {
   digestDue,
   digestProblems,
   digestText,
+  factsOf,
   groupKeyFor,
   GROUP_WINDOW_MS,
   isSnoozedNow,
@@ -128,6 +130,22 @@ describe('the notification centre (B-W2a-20: PLT-138, PLT-142, PLT-152)', () => 
  * the steps still to do; a work order's followers read it as their work order's order. thread.message_posted names who made it,
  * the order and the count, never in its live fields.
  */
+describe('every fact of every sentence', () => {
+  it('no sentence of any kind is left with a hole, whether the server wrote the fact as a number or as words', () => {
+    for (const key of MESSAGE_KEYS) {
+      const plain = factsOf(key).filter((name) => !['actor', 'record', 'status', 'figure', 'kind'].includes(name))
+      // A fact that was not written is left out, never shown by its name.
+      for (const name of plain) expect(FACT_NAMES, `${key} ${name}`).toContain(name)
+      for (const locale of ['en', 'it'] as const) for (const fact of [7, 'seven']) {
+        const said = sentenceOf({ messageKey: key, params: { ...Object.fromEntries(plain.map((name) => [name, fact])), kindLabel: 'A kind', status: 'APPROVED' }, recordLabel: 'REC-1', actorId: null }, new Map(), locale)
+        expect(said, `${key} ${locale}`).not.toMatch(/[{}]|\(\s*\)|undefined|\[object/)
+        for (const name of plain.filter((one) => MESSAGE_TEMPLATES[key][locale].includes(`{${one}}`))) expect(said, `${key} ${locale} ${name}`).toContain(String(fact))
+      }
+    }
+    expect(sentenceOf({ messageKey: 'notifications.returns.here', params: { customer: 'Volta', pieces: '3' }, recordLabel: 'RMA-1', actorId: null }, new Map(), 'en')).toBe('Volta: the goods of return RMA-1 are here (pieces: 3)')
+  })
+})
+
 describe('one bell item per change of an order (B-SA-051)', () => {
   const ORDER = '0190f0e2-0000-7000-8000-0000000005a1'
   const OTHER = '0190f0e2-0000-7000-8000-0000000005a2'

@@ -187,11 +187,29 @@
     "moreMine": "More of yours",
     "customerOn": "{who}, {record}",
     "customersWait": "Customers waiting for our answer: {count}",
-    "ready": {
-      "title": "Get the factory ready",
-      "sub_one": "{count} thing to do before the first order",
-      "sub_other": "{count} things to do before the first order",
-      "press": "Go on"
+    "first": {
+      "ready": {
+        "title": "Get the factory ready",
+        "sub_one": "{count} thing to do before the first order. The app leads you from one to the next",
+        "sub_other": "{count} things to do before the first order. The app leads you from one to the next",
+        "press": "Go on"
+      },
+      "order": {
+        "title": "Take your first order",
+        "sub": "All is ready for it: the customer, the product, how many",
+        "press": "New order…"
+      },
+      "orderDraft": {
+        "title": "Go on with your first order",
+        "sub": "A draft is there. Add what is ordered, then confirm it",
+        "press": "Open the draft"
+      },
+      "floor": {
+        "title": "Get the floor ready",
+        "sub_one": "{count} thing to do. Until then nobody can scan a basket",
+        "sub_other": "{count} things to do. Until then nobody can scan a basket",
+        "press": "Go on"
+      }
     }
   }
 }

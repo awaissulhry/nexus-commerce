@@ -1,5 +1,4 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { addToAgeing, emptyAgeing } from '@nexus/factory-domain/receivables/ledger'
 import { OPEN_ORDER_STATUSES, usedPercent, type CreditReading } from '@nexus/factory-domain/sales/credit/credit'
 import type { CommandTx } from '../../../core/command'
@@ -9,6 +8,7 @@ import { openInvoices } from '../../receivables/store'
 // B-W2b-389 (CY1:04): other currencies at the day's rate.
 import { convertMinor, sumPerCurrency } from '@nexus/factory-domain/money/currency/convert'
 import { dayRate } from '../../../platform/currency/service'
+import { companyDay } from '../../../core/zones'
 
 /**
  * What a customer's credit with a company stands at (B-W2b-304; SAL-237): the reading a check writes and the screens show.
@@ -117,7 +117,7 @@ export interface ReadingInput {
 
 /** The amounts of a customer's credit with a company in one currency, with the limit given (null: none). */
 export async function readAmounts(db: Reader, input: ReadingInput & { readonly currency: string; readonly limit: number | null }): Promise<CreditReading> {
-  const asOf = businessDate(input.now)
+  const asOf = await companyDay(db, input.companyId, input.now)
   const orders = await openOrdersAmount(db, { partyId: input.partyId, companyId: input.companyId, currency: input.currency, exclude: input.exclude ?? [], asOf })
   const invoices = await openInvoicesAmount(db, { partyId: input.partyId, companyId: input.companyId, currency: input.currency, asOf })
   const onHold = await creditHoldInForce(db, input.partyId, input.companyId)

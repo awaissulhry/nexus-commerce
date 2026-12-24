@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { draftDeadline } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
 import { isAbroadSeller } from '@nexus/factory-domain/invoicing/document'
 import type { VatSummaryEntry } from '@nexus/factory-domain/invoicing/invoices'
@@ -16,6 +16,7 @@ import { sellerAbroadOf } from './abroad'
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { underpaymentWrittenOff } from '../payments/write-offs/sums'
 import { partyRef } from '../payments/store'
+import { companyDay } from '../../core/zones'
 
 /**
  * The invoicing module's reads (factory-db money.prisma Invoice, InvoiceLine): the columns every read names, the views
@@ -234,7 +235,7 @@ async function draftDeadlineOf(db: Reader, invoice: Pick<InvoiceRow, 'status' | 
   // The last day to invoice is Italian law: a company outside Italy has none here.
   if (ids.length === 0 || (await sellerAbroadOf(db, invoice.companyId))) return null
   const ddts = await db.ddt.findMany({ where: { id: { in: ids } }, select: { number: true, documentDate: true } })
-  return draftDeadline(invoice.docType, ddts.map((ddt) => ({ number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) })), businessDate(serverClock.now()))
+  return draftDeadline(invoice.docType, ddts.map((ddt) => ({ number: ddt.number, date: ddt.documentDate.toISOString().slice(0, 10) })), await companyDay(db, invoice.companyId, serverClock.now()))
 }
 
 /** The invoice record: header, buyer's name, lines, what is paid and credited on it and its balance. */

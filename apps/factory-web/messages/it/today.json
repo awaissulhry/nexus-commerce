@@ -187,11 +187,29 @@
     "moreMine": "Altro per te",
     "customerOn": "{who}, {record}",
     "customersWait": "Clienti che aspettano una nostra risposta: {count}",
-    "ready": {
-      "title": "Prepara la fabbrica",
-      "sub_one": "{count} cosa da fare prima del primo ordine",
-      "sub_other": "{count} cose da fare prima del primo ordine",
-      "press": "Continua"
+    "first": {
+      "ready": {
+        "title": "Prepara la fabbrica",
+        "sub_one": "{count} cosa da fare prima del primo ordine. L’app ti porta da una all’altra",
+        "sub_other": "{count} cose da fare prima del primo ordine. L’app ti porta da una all’altra",
+        "press": "Continua"
+      },
+      "order": {
+        "title": "Prendi il primo ordine",
+        "sub": "È tutto pronto: il cliente, il prodotto, quanti",
+        "press": "Nuovo ordine…"
+      },
+      "orderDraft": {
+        "title": "Continua con il primo ordine",
+        "sub": "C’è una bozza. Aggiungi che cosa si ordina, poi confermalo",
+        "press": "Apri la bozza"
+      },
+      "floor": {
+        "title": "Prepara il reparto",
+        "sub_one": "{count} cosa da fare. Fino ad allora nessuno può scansionare un cesto",
+        "sub_other": "{count} cose da fare. Fino ad allora nessuno può scansionare un cesto",
+        "press": "Continua"
+      }
     }
   }
 }

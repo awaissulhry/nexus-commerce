@@ -1,6 +1,7 @@
 import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OurBooks } from '@nexus/factory-domain/receivables-figures/figures'
 import { openInvoices, type CustomerScope, type Reader } from '../store'
+import { companyZone } from '../../../core/zones'
 
 /**
  * Our books for one customer of one company as of a day, in one currency (B-W2b-406; FIN-135): what the customer's own
@@ -21,7 +22,7 @@ const day = (value: Date): BusinessDate => businessDate(value, 'UTC')
 const MAX_DOCUMENTS = 5000
 
 export async function ourBooks(db: Reader, scope: CustomerScope, asOf: BusinessDate, currency: string): Promise<OurBooks> {
-  const end = businessDayRange(asOf).end
+  const end = businessDayRange(asOf, await companyZone(db, scope.companyId)).end
   const issued = await db.$queryRaw<{ id: string; number: string | null; orderId: string | null }[]>`
     SELECT i.id, i.number,
            coalesce(i."salesOrderId", (SELECT o."orderId" FROM "InvoiceLine" l JOIN "SalesOrderLine" o ON o."tenantId" = l."tenantId" AND o.id = l."salesOrderLineId"

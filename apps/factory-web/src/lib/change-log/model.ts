@@ -46,6 +46,8 @@ export interface LogRow {
   readonly to: LogValue | null
   /** Office only; always null in a portal answer (the server's wall). */
   readonly reason: string | null
+  /** What somebody went past with a press, in both languages (the office's only). */
+  readonly said?: { readonly en: string; readonly it: string } | undefined
   /** owr-s2-28 step 7 (look M-7): a row the host words itself — a customer's ask (its what and its answer), not an audit line. */
   readonly story?: LogStory
 }

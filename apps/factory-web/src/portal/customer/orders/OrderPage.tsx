@@ -186,7 +186,7 @@ import { NS as PRODUCTION_NS, rowName } from '../production/model'
 import { problemChipOf } from '../production/problem/model'
 import { useReportProblem } from '../production/problem/useReportProblem'
 import { useProductionPageWords } from '../production/words'
-import { SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { pageDayOf, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
 // ---- end F-PR-24
 
 /**
@@ -638,6 +638,8 @@ function OrderContainer({ id }: { id: string }) {
 
   // ---- F-PR-13: the Ask dialog — what, the details of a production ask, what it means before Send ----
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: SERVER_DAY_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  // The day they paid is said on the company's clock, as the factory counts its money.
+  const payDay = pageDayOf(Date.now())
   const choices = useMemo(() => (rules.read ? askChoicesOf(rules.read, requests.items) : []), [rules.read, requests.items])
   // ---- F-SA-246: a design change's files — from the device through the order's conversation's upload route (who may write there:
   // portal.comment), and the order's own shared files (read when its details open, again before what it means and after a refusal).
@@ -1105,7 +1107,7 @@ function OrderContainer({ id }: { id: string }) {
     const step = money.read?.plan.find((entry) => entry.id === stepId)
     if (!step || telling.current) return
     telling.current = true
-    const body = noticeBodyOf({ amount: (stepOpen(step) / 100).toFixed(2), paidOn: today, method: pageT('money.how.BANK'), note: '' }, step.id)
+    const body = noticeBodyOf({ amount: (stepOpen(step) / 100).toFixed(2), paidOn: payDay, method: pageT('money.how.BANK'), note: '' }, step.id)
     sendPaymentNotice(api, id, body, keyFor(body))
       .then((notice) => paidSaid(notice.id))
       .catch(() => {
@@ -1135,12 +1137,12 @@ function OrderContainer({ id }: { id: string }) {
   /** Another amount, another day or another way: the window. */
   const openNotice = (stepId: string) => {
     const step = money.read?.plan.find((entry) => entry.id === stepId) ?? null
-    setNoticeWindow({ step, mode: 'part', draft: { amount: '', paidOn: today, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null })
+    setNoticeWindow({ step, mode: 'part', draft: { amount: '', paidOn: payDay, method: pageT('money.how.BANK'), note: '' }, problem: null, tried: false, busy: false, failed: null })
   }
   const sendNotice = () => {
     const open = noticeWindow
     if (!open || open.busy) return
-    const problem = noticeProblem(open.draft, open.step, today)
+    const problem = noticeProblem(open.draft, open.step, payDay)
     if (problem) return setNoticeWindow({ ...open, problem, tried: true })
     setNoticeWindow({ ...open, busy: true, failed: null })
     // owr-s2-17 (look M-53): the design's window sends the notice alone (no proof file).
@@ -1741,14 +1743,14 @@ function OrderContainer({ id }: { id: string }) {
         onNotifyPart: openNotice,
         onNoticeBack: takeNoticeBack,
         onCopyText: (text) => void copyText(text),
-        onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, today), failed: null } : current)),
+        onNoticeDraft: (draft) => setNoticeWindow((current) => (current ? { ...current, draft, problem: noticeProblem(draft, current.step, payDay), failed: null } : current)),
         onNoticeSend: sendNotice,
         // owr-s2-6 (walk 53): this step = its open amount; another amount = typed.
         onNoticeMode: (mode) =>
           setNoticeWindow((current) => {
             if (!current || current.busy) return current
             const draft = mode === 'step' && current.step ? { ...current.draft, amount: (stepOpen(current.step) / 100).toFixed(2) } : current.draft
-            return { ...current, mode, draft, problem: noticeProblem(draft, current.step, today) }
+            return { ...current, mode, draft, problem: noticeProblem(draft, current.step, payDay) }
           }),
         onNoticeClose: () => setNoticeWindow((current) => (current?.busy ? current : null)),
         onSendLabel: (shipmentId, file) => void sendLabel(shipmentId, file), // owb-po6.3

@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { declarationProblems, declarationStateOf, INTENT_NATURA, remainingOf, type DeclarationState } from '@nexus/factory-domain/invoicing/intent/intent'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { INVOICES_TAX_MANAGE } from '@nexus/factory-domain/invoicing/tax-codes/permissions'
@@ -14,6 +14,7 @@ import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
 import { assertCompany, dayOf, dayValue, readSwitches, refused, refusingInWords } from '../tax-codes/store'
 import { partyRef } from '../../payments/store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The customers' declarations of intent (B-W2b-392; FIN-100; DPR 633/1972 art. 8 c.1 lett. c; design finance.invoices
@@ -152,7 +153,7 @@ export async function createDeclaration(caller: CommandCaller, body: CreateDecla
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_TAX_MANAGE, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
   if (body.amount === undefined) throw new ValidationError('Send the amount declared for our supplies.', [{ path: 'body/amount', message: 'Required.' }])
-  const today = businessDate(serverClock.now())
+  const today = await caller.withClient((client) => companyDay(client, body.companyId, serverClock.now()))
   const input = { protocolNumber: body.protocolNumber.trim(), protocolDate: body.protocolDate, year: body.year ?? Number.parseInt(body.protocolDate.slice(0, 4), 10), amount: body.amount }
   const problems = declarationProblems(input, today)
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This declaration of intent cannot be recorded.', problems)

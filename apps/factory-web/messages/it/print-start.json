@@ -1,4 +1,36 @@
 {
+  "pages": {
+    "title": "Quale pagina è di quale prodotto?",
+    "save": "Salva",
+    "notForYou": "Lo può dire solo chi stampa questo ordine o il grafico che ci lavora.",
+    "none": "Questo ordine non ha un disegno approvato.",
+    "filled": "Già scelto: l’ordine ha un prodotto e il disegno una pagina. Guardate, poi salvate.",
+    "pick": "Premete la pagina di ogni prodotto. Da allora si stampa con il prodotto.",
+    "own": "{name}: ha già un suo disegno.",
+    "page": "Pagina {number}",
+    "noPage": "Nessuna pagina",
+    "without_one": "{names} non ha una pagina: parte senza averla sulla carta.",
+    "without_other": "{count} prodotti non hanno una pagina: {names}. Partono senza averla sulla carta.",
+    "open": "Scegli le pagine…",
+    "chosen": "{chosen} di {of} scelti: premete una pagina per ogni prodotto, o “Nessuna pagina”.",
+    "says": "La pagina dice “{name}”",
+    "also": "Anche per: {names}",
+    "keep": "Tenere questa pagina",
+    "keepWhy": "Ce l’ha adesso, da prima dell’ultimo cambiamento.",
+    "locked": "Non si può prendere una pagina da {names}",
+    "lockedWhy": "Il PDF è protetto o danneggiato. Chiedetene uno senza password. Oppure stampate tutto il disegno nella finestra di prima.",
+    "eachTitle": "La pagina di ogni prodotto",
+    "at": {
+      "NOW": "Dal disegno approvato",
+      "BEFORE": "Di prima dell’ultimo cambiamento",
+      "OWN": "Un disegno suo",
+      "NONE": "Nessuna pagina",
+      "OWN_BEFORE": "Il suo disegno, di prima dell’ultimo cambiamento"
+    },
+    "line": "Riga {line} · {name}",
+    "keepOwn": "Ce l’ha adesso: il suo file, di prima dell’ultimo cambiamento.",
+    "keepDesign": "Tenere questo disegno"
+  },
   "start": {
     "title": "Stampa e avvia il lavoro",
     "act": "Stampa e avvia il lavoro",
@@ -100,6 +132,7 @@
       "OLD_VERSION": "Questo ordine si fa secondo una versione più vecchia del prodotto.",
       "DESIGN_NO": "Il cliente ha detto di no alla grafica, o di sì con una modifica. Da allora nessuno gliel’ha più chiesto.",
       "DRAWING_NOT_PRINTED": "Il disegno approvato è di tutto l’ordine: non si stampa da solo.",
+      "PAGE_BEFORE": "Quello che si stampa per un prodotto è di prima dell’ultimo cambiamento della sua grafica.",
       "DESIGN_WAITS": "Il cliente non ha ancora approvato la grafica.",
       "DESIGN_BEFORE": "La domanda al cliente era per l’immagine precedente.",
       "LEATHER_NOT_FOLLOWED": "La pelle ordinata non è quella che si taglia.",
@@ -133,7 +166,8 @@
       "FIRST_YES_WAITS_one": "Riga {line}: {count} pezzo aspetta il sì del cliente al primo pezzo.",
       "FIRST_YES_WAITS_other": "Riga {line}: {count} pezzi aspettano il sì del cliente al primo pezzo.",
       "MEASURES_NOT_COMPARED": "Riga {line}: alcune misure della persona non sono state confrontate con il certificato.",
-      "NO_MEASURE_COMPARED": "Riga {line}: nessuna misura principale della persona è stata confrontata con il certificato."
+      "NO_MEASURE_COMPARED": "Riga {line}: nessuna misura principale della persona è stata confrontata con il certificato.",
+      "NO_PAGE": "Per un prodotto non si stampa nessuna pagina del disegno approvato."
     },
     "floor": {
       "none": "Il reparto vede l’immagine del prodotto: questo pezzo non ha un disegno.",
@@ -175,6 +209,7 @@
       "none": "È tutto detto. Puoi stampare.",
       "DESIGN": "La grafica non ha il sì del cliente",
       "DRAWING": "Il disegno approvato non si stampa da solo",
+      "PAGE": "Manca una pagina, o è di prima dell’ultimo cambiamento",
       "MATERIAL": "Manca del materiale",
       "SIZES": "Una taglia o una misura non è quella solita, o manca ancora",
       "PRODUCT": "Il prodotto non è finito",
@@ -208,7 +243,8 @@
       "print": "Stampa il disegno",
       "busy": "Stampa in corso…",
       "printed": "Il disegno approvato è stato stampato, {when}.",
-      "again": "Stampalo di nuovo"
+      "again": "Stampalo di nuovo",
+      "without": "Senza pagina: {names}."
     },
     "goodToKnow": "Buono a sapersi",
     "look": "Guarda le pagine e il cartellino",

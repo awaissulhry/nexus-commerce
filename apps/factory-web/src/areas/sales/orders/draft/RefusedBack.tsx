@@ -73,7 +73,7 @@ export function RefusedBack({ requestId, version, number, reason, onDone }: { re
           </Button>
         }
       >
-        {[reason ? f('tb.refused.words', { reason }) : null, read.told ? null : f('tb.refused.quiet')].filter(Boolean).join(' ')}
+        {reason ? f(read.told ? 'tb.refused.words' : 'tb.refused.willRead', { reason }) : read.told ? null : f('tb.refused.quiet')}
         {problem && !asking ? <p role="alert">{problem}</p> : null}
       </Banner>
       {asking ? (

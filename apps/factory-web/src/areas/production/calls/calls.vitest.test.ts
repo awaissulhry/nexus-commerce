@@ -1,7 +1,7 @@
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { CALL_KINDS, CALL_STATUSES, CALL_VIEWS } from '@nexus/factory-domain/production/calls/rules'
+import { CALL_KINDS, CALL_STATUSES, CALL_VIEWS, HURT_RESOLUTIONS } from '@nexus/factory-domain/production/calls/rules'
 import { createApiClient, type ApiClient } from '../../../lib/api/client'
 import { ApiError } from '../../../lib/api/errors'
 import type { DesignScreen } from '../../../lib/design/design-screen'
@@ -40,10 +40,12 @@ import {
   mainStepOf,
   personPhrase,
   refusalCode,
+  isHurt,
   RESOLUTIONS,
   rowHeld,
   solveBody,
   solveHeld,
+  leftAlone,
   solveTargets,
   tileAddress,
   typeLabel,
@@ -163,6 +165,8 @@ describe('steps and their reasons', () => {
   it('Acknowledge N reaches the unseen, Solve N the open; a closed row or no right cannot be selected', () => {
     const rows: Call[] = [base, { ...base, id: 'c2', status: 'SEEN' }, { ...base, id: 'c3', status: 'SOLVED', open: false }]
     expect(ackTargets(rows).map((row) => row.id)).toEqual(['c1'])
+    // One for a person hurt is never marked seen among others.
+    expect(ackTargets(rows.map((row) => ({ ...row, type: { ...row.type, code: 'SAFETY' } })))).toEqual([])
     expect(solveTargets(rows).map((row) => row.id)).toEqual(['c1', 'c2'])
     expect(rowHeld(rows[2]!, { answer: true })).toBe('held.closed')
     expect(rowHeld(rows[0]!, { answer: false })).toBe('held.noAnswer')
@@ -172,7 +176,15 @@ describe('steps and their reasons', () => {
     expect(solveBody({ code: '', note: '  ' })).toEqual({})
     expect(solveBody({ code: 'FIXED', note: ' Ago sostituito ' })).toEqual({ resolutionCode: 'FIXED', resolutionNote: 'Ago sostituito' })
     expect(solveHeld({ code: '', note: 'x'.repeat(501) }, false)).toBe('held.noteLong')
-    for (const code of RESOLUTIONS) expect(solveHeld({ code, note: '' }, false)).toBeNull()
+    for (const code of [...RESOLUTIONS, ...HURT_RESOLUTIONS]) expect(solveHeld({ code, note: '' }, false)).toBeNull()
+    // A person hurt: no "Part replaced", and no word of what happened to them, for everybody who reads the calls reads this.
+    expect(HURT_RESOLUTIONS).toEqual(['HELPED', 'NOBODY_HURT'])
+    // Closed alone: the words of several calls at once are the same for each.
+    const hurt = { open: true, type: { ...base.type, code: 'SAFETY' } }
+    const machine = { open: true, type: base.type }
+    expect([isHurt(hurt), isHurt(machine), isHurt(null)]).toEqual([true, false, false])
+    expect(solveTargets([hurt, machine])).toEqual([machine])
+    expect([leftAlone([hurt, machine, hurt]), leftAlone([machine]), leftAlone([{ ...hurt, open: false }])]).toEqual([2, 0, 0])
     expect(cancelHeld(' ', false)).toBe('held.reason')
     expect(cancelHeld('Sent by mistake', false)).toBeNull()
     expect(jobDraftHeld({ machineId: '', priority: 'P2', problem: 'x' }, false)).toBe('held.machine')
@@ -425,11 +437,12 @@ describe('every design case draws in both languages with no key left on screen',
         has(`step.${status}`)
       }
       for (const view of CALL_VIEWS) has(`view.${view}`)
-      for (const code of RESOLUTIONS) has(`resolution.${code}`)
+      for (const code of [...RESOLUTIONS, ...HURT_RESOLUTIONS]) has(`resolution.${code}`)
+      has('solve.noteHintHurt')
       for (const state of ['RUNNING', 'DOWN', 'UNDER_MAINTENANCE', 'DO_NOT_USE', 'RETIRED']) has(`machine.${state}`)
       for (const type of ['MaintenanceJob', 'MaintenanceRequest', 'Nonconformance', 'Task', 'HelpCall']) has(`outcome.${type}`)
       for (const key of ['status.LAPSED', 'status.MOVED', 'here.title', 'here.body', 'here.no', 'here.do']) has(key)
-      for (const key of ['notice.acked', 'notice.solved', 'notice.cancelled', 'notice.coming', 'list.count', 'page.ackN', 'bulk.solve']) has(key, 2)
+      for (const key of ['notice.acked', 'notice.solved', 'notice.cancelled', 'notice.coming', 'list.count', 'page.ackN', 'bulk.solve', 'bulk.hurtAlone']) has(key, 2)
       for (const tile of ['OPEN', 'WAITING', 'ANSWERED_TODAY', 'MEDIAN']) has(`tile.${tile}`)
       for (const state of ['connecting', 'live', 'offline']) has(`live.${state}`)
       for (const by of ['kind', 'line']) has(`chart.by.${by}`)

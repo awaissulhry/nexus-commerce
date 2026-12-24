@@ -665,6 +665,7 @@
     "ask": {
       "title": "Ask for approval",
       "body": "The quote breaks: {reasons}. An approver (Finance or the Owner) decides; the lines are frozen until then.",
+      "bodyPlain": "An approver (Finance or the Owner) decides; the lines are frozen until then.",
       "note": "Note to the approver",
       "noteHint": "Why this price makes sense (optional).",
       "noteSpecial": "Why a line is priced 0 — a free piece or a replacement (needed: the approver reads it).",

@@ -1,7 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYMENTS_VIEW } from '@nexus/factory-domain/payments/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -15,6 +14,7 @@ import { openItemsOf } from './facts'
 import { NOT_PLACED_FILTERS, NOT_PLACED_VALUES, type NotPlacedFacts } from '@nexus/factory-domain/views/filters/lists/finance'
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf } from '../../../platform/list-filters/where'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The unapplied cash queue (B-W2b-393; FIN-117; design finance.payments tile "Not placed on an invoice", Rows ▾ "Not
@@ -55,9 +55,9 @@ export async function unappliedQueue(caller: CommandCaller, query: { readonly co
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   if (!can(actor, PAYMENTS_VIEW, { companyId: query.companyId })) throw new NotFoundError('Company not found.')
-  const today = businessDate(serverClock.now())
   const asks = asksOf(actor, NOT_PLACED_FILTERS, query.f) // N33
   return caller.withClient(async (db) => {
+    const today = await companyDay(db, query.companyId, serverClock.now())
     const tolerance = (await toleranceOf(db, query.companyId)).amount
     const unplacedOf = (row: { readonly unplaced: bigint }) => Number(row.unplaced)
     const withinTolerance = (row: { readonly unplaced: bigint }) => tolerance !== null && unplacedOf(row) <= tolerance

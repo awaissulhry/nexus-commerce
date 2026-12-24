@@ -5,6 +5,10 @@ import type { ReturnCredit } from '../daily/api'
 
 /** SCR-080 — the list of invoices (InvoicesListView draws it and fetches nothing). */
 export interface InvoicesListModel {
+  /** The tab Not paid or Paid asks its own payment states, and nobody chose a filter: an empty list is no fault of a filter. */
+  tabAlone?: 'unpaid' | 'paid' | null
+  /** The goods that can leave, for who may read them: an invoice is made from those that left. */
+  goodsHref?: string | null
   /** `/w/<company>`. */
   prefix: string
   can: FinanceAbilities

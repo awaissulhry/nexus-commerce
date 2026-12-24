@@ -14,7 +14,7 @@ import { useGoodsCame } from '../deliveries/use-goods-came'
 import { stockRights } from '../model'
 import { useStockCounts } from '../use-counts'
 import { readItem, readNow, type ItemRef, type StockItem, type StockNow } from './api'
-import { nowAddressOf, nowQueryOf, numberToBuy, refOf, soughtRow, stillToAsk, thingName } from './model'
+import { nowAddressOf, nowQueryOf, numberToBuy, refOf, soughtRow, stillToAsk, thingName, FROM_HOLD } from './model'
 import { useSay } from './say'
 import { useActBack } from './use-act-back'
 import { useCount } from './use-count'
@@ -151,7 +151,7 @@ export function NowPage() {
       case 'give':
         return give.open(action.ref)
       case 'move':
-        return move.open(action.ref, action.source)
+        return move.open(action.ref, action.source ?? (address.show === 'hold' ? FROM_HOLD : undefined))
       case 'count':
         return count.open(action.scope)
       case 'countPlace': {

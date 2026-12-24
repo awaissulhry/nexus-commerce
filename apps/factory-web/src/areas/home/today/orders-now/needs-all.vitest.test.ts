@@ -4,7 +4,7 @@ import { LOCALES } from '../../../../lib/i18n/locales'
 import { catalogueFor, createTranslator } from '../../../../lib/i18n/messages'
 import type { TodayAnswer, TodayItem } from '../model'
 import { needHref, ordersOf, plainAmount } from '../print-needs/model'
-import { mayReady, notBegun } from './FactoryReady'
+import { firstStepsOf, floorStill, mayReady, notBegun, toReadyOf } from './FactoryReady'
 import { ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
 import { KIND_RULES } from '@nexus/factory-domain/insights/attention'
 import { ORDER_LIFE } from '@nexus/factory-domain/sales/order-life'
@@ -53,7 +53,9 @@ describe('"Needs you" counts everything only this person can solve', () => {
 
   it('on a phone what waits for the reader stands before the factory, in the page itself: the Tab key and a reader\'s voice meet it first', () => {
     const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
-    expect(page).toContain('{narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}')
+    expect(page).toContain(': narrow ? [needsYou, factoryNow, lastChanges] : [factoryNow, needsYou, lastChanges]}')
+    // In a new factory its first step stands before the empty numbers, on every screen.
+    expect(page.indexOf('{anew ? needsYou : null}')).toBeLessThan(page.indexOf('<OfficeTiles'))
     // The look never says another order than the page.
     expect(readFileSync(new URL('./orders-now.css', import.meta.url), 'utf8')).not.toMatch(/(^|[\s;{])order:/)
   })
@@ -132,6 +134,31 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')).toContain('notBegun(first.value.rows)')
   })
 
+  it('a new factory always has a next step: get it ready, then the first order, and the floor until somebody can work there', () => {
+    const lists = (order: string[], floor: Record<string, string>) => ({ order: order.map((state) => ({ id: 'product', state })), floor: Object.entries(floor).map(([id, state]) => ({ id, state, detail: { key: '' } })), later: [] }) as never
+    expect(toReadyOf(lists(['done', 'open', 'blocked', 'off'], { letter: 'open', cartons: 'open', team: 'done' }))).toEqual({ order: 2, floor: 2 })
+    // A printer that is not there stops nobody on the floor.
+    expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0 })
+    // What could not be read is not done: never "all is ready".
+    expect(toReadyOf(lists(['done', 'failed', 'unknown'], {}))).toEqual({ order: 2, floor: 0 })
+    // The station only: the two papers for names stop nobody there.
+    const station = (state: string) => ({ order: [], floor: [{ id: 'letter', state: 'open' }, { id: 'workData', state: 'open' }, { id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }, { id: 'device', state }], later: [] }) as never
+    expect([toReadyOf(station('done')).floor, toReadyOf(station('open')).floor]).toEqual([0, 3])
+    const steps = (begun: boolean, order: number, floor: number, rows: { life: string }[] = [], mayOrder = true) => firstStepsOf({ begun, toReady: { order, floor }, mayOrder, rows: rows as never }).map((step) => (step.kind === 'order' ? (step.draft ? 'draft' : 'order') : step.kind))
+    expect(steps(false, 10, 8)).toEqual(['ready'])
+    expect(steps(false, 0, 8)).toEqual(['order', 'floor'])
+    expect(steps(false, 0, 0, [{ life: 'WITHDRAWN' }, { life: 'DRAFT' }])).toEqual(['draft'])
+    expect(steps(false, 0, 8, [], false)).toEqual(['floor'])
+    // The first order is confirmed and printed, whatever its list still says: the floor is next.
+    expect(steps(true, 1, 8)).toEqual(['floor'])
+    expect(steps(true, 0, 0)).toEqual([])
+    expect(firstStepsOf({ begun: false, toReady: null, mayOrder: true, rows: [] })).toEqual([])
+    expect(floorStill([{ baskets: [{ since: null }] }, { baskets: [] }], [])).toBe(true)
+    expect(floorStill([{ baskets: [{ since: null }, { since: '2026-12-24T08:00:00.000Z' }] }], [])).toBe(false)
+    expect(floorStill([{ baskets: [] }], [])).toBe(false)
+    expect(floorStill([{ baskets: [{ since: null }] }], [{}])).toBe(false)
+  })
+
   it('never says that nothing waits while the bell has a new line; every word is there in both languages', () => {
     const page = readFileSync(new URL('./OrdersNow.tsx', import.meta.url), 'utf8')
     expect(page.indexOf('waiting === 0 && unread > 0')).toBeGreaterThan(-1)
@@ -142,7 +169,7 @@ describe('"Needs you" counts everything only this person can solve', () => {
       const t = createTranslator(locale, catalogueFor(locale, 'today', 'office'))
       for (const need of ['creditAgain', 'yesAgain', 'yesAgainOf', 'yesAgainOrBack', 'yesUnknown', 'measures', 'waitsMeasures', 'waitsMoreMeasures']) expect(t(`orders.need.${need}`, { who: 'Seed Anna' }), `${locale} ${need}`).not.toMatch(/orders\.need|\{/)
       for (const kind of ['CERTIFICATE', 'PRODUCT', 'MATERIAL']) for (const key of [`orders.lacks.${kind}`, `orders.lacks.press.${kind}`]) expect(t(key, { name: 'Seed suit', amount: '3 m' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
-      for (const key of ['orders.bell', 'orders.alerts', 'orders.ready.sub', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
+      for (const key of ['orders.bell', 'orders.alerts', 'orders.first.ready.sub', 'orders.first.floor.sub', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
     }
   })
 })

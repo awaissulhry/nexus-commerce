@@ -337,6 +337,7 @@
     "customer": "Customer",
     "customerHeld": "Pick the customer first.",
     "newCustomer": "New customer “{name}”…",
+    "newCustomerFirst": "New customer…",
     "prospect": "A prospect, not a customer yet?",
     "request": "New request in Incoming"
   },

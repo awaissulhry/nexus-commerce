@@ -41,6 +41,7 @@
     "tickFirst": "Prima metti una spunta",
     "began": "già ordinato o fatto",
     "declare_one": "{count} di loro è abbigliamento da moto, o è già stato ordinato o fatto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo.",
-    "declare_other": "{count} di loro sono abbigliamento da moto, o sono già stati ordinati o fatti. Solo chi tiene le dichiarazioni di conformità può dire che non proteggono, con un motivo."
+    "declare_other": "{count} di loro sono abbigliamento da moto, o sono già stati ordinati o fatti. Solo chi tiene le dichiarazioni di conformità può dire che non proteggono, con un motivo.",
+    "declareIt": "È abbigliamento da moto, o è già stato ordinato o fatto. Solo chi tiene le dichiarazioni di conformità può dire che non protegge, con un motivo."
   }
 }

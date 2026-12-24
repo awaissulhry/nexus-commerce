@@ -301,6 +301,7 @@ export function AdminOverview() {
         rules,
         find,
         newBrand: held.has('parties.manage'),
+        newOrder: held.has('orders.manage'),
         notice,
         attention:
           wrong.length > 0

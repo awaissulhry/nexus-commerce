@@ -11,7 +11,7 @@ import { useUndo } from '../../../lib/undo/use-undo'
 import { WithMessages } from '../../../record-panels/i18n'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { downloadText, useCoalesced, useLive, useStepUp } from '../_shared/hooks'
-import { dayInstant, romeToday } from '../_shared/model'
+import { dayInstant, companyToday } from '../_shared/model'
 import { MoneyTop } from '../money/top/MoneyTop'
 import { addressOf, amountText, bankCanOf, bankHref, bestOf, BANK_NAMESPACES, figuresTouched, linesCsv, linesTouched, mayUndoAccepted, type BankAddress, type Phrase } from './model'
 import { putAway as backToMatch, reverseMatch, type Accepted, type BankLine } from './api'
@@ -50,7 +50,7 @@ function Bank() {
   const can = useMemo(() => bankCanOf(session.permissions), [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
-  const today = romeToday()
+  const today = companyToday()
   const go = (next: Partial<BankAddress>) => router.replace(bankHref(prefix, { ...address, ...next }), { scroll: false })
 
   /** Lines accepted, and one way back for all of them: a customer's payment is voided, a supplier's invoice is to pay again. */

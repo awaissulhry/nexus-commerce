@@ -7,6 +7,7 @@ import { Button, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/p
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { useLocale } from '../../../../lib/i18n/provider'
+import { HURT_RESOLUTIONS } from '@nexus/factory-domain/production/calls/rules'
 import { cancelHeld, jobDraftHeld, RESOLUTIONS, solveHeld, type JobDraft, type Resolution } from '../model'
 import type { CallDialog, CallsActions, CallsModel } from './CallsView'
 import { say, useCallsT } from './parts'
@@ -53,14 +54,14 @@ function SolveDialog({ model, dialog, actions }: { model: CallsModel; dialog: Ex
         <Field label={t('solve.code')} hint={t('solve.codeHint')}>
           <Select value={dialog.draft.code} disabled={model.busy} onChange={(event) => set({ code: event.target.value as Resolution | '' })}>
             <option value="">{t('solve.noCode')}</option>
-            {RESOLUTIONS.map((code) => (
+            {(dialog.hurt ? HURT_RESOLUTIONS : RESOLUTIONS).map((code) => (
               <option key={code} value={code}>
                 {t(`resolution.${code}`)}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label={t('solve.note')} hint={t('solve.noteHint')}>
+        <Field label={t('solve.note')} hint={t(dialog.hurt ? 'solve.noteHintHurt' : 'solve.noteHint')}>
           <Textarea rows={3} value={dialog.draft.note} limit={CALL_LIMITS.resolutionNote} disabled={model.busy} onChange={(event) => set({ note: event.target.value })} />
         </Field>
       </div>

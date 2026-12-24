@@ -13,6 +13,7 @@ import { assertWholeAnywhere, assertWholeWarehouse, placeOf, siteFor, stockConte
 import { postMoves, type MoveDraft } from '../ledger/post-moves'
 import { settleMoveTasksInCommand } from '../tasks/lifecycle'
 import { lyingAt, oldestFirst } from './lying'
+import { lockWhich, whichParts, type Which } from './which'
 
 /**
  * "MOVE…" in one press (inventory.transfer; office and a floor device at its own site): all or a part of a material leaves one place for
@@ -36,6 +37,8 @@ export interface MoveBody {
   readonly lotId?: string | null | undefined
   /** The stock on hold there, not the usable one. */
   readonly onHold?: boolean | undefined
+  /** Finished garments that wait for Quality: which of them go (./which). */
+  readonly which?: readonly Which[] | null | undefined
   readonly note?: string | null | undefined
   readonly override?: OverrideInput | null | undefined
 }
@@ -79,13 +82,19 @@ export async function moveStock(caller: CommandCaller, body: MoveBody, idempoten
       const whole = lying.some((part) => part.balance.hideId !== null)
       if (whole && asked !== null && !asked.eq(there)) throw new ValidationError('Hides move whole: choose which ones.', [{ path: 'body/hideIds', message: 'Choose the hides.' }])
       if (asked !== null && asked.gt(there)) throw refused('NOT_ENOUGH', `Only ${quantityText(there)} lie there.`, { there: quantityText(there) })
+      const finished = (await tx.item.findUnique({ where: { id: body.itemId }, select: { kind: true } }))?.kind === 'FINISHED'
+      const fromFinished = (await areasOf(tx, [body.fromLocationId])).get(body.fromLocationId)?.finished === true
+      if (finished && !fromFinished) await lockWhich(tx, site.id, [body.itemId])
       let left = asked ?? there
       const drafts: MoveDraft[] = []
       for (const part of lying) {
         const quantity = Dec.min(left, part.balance.onHand)
         if (!quantity.gt(0)) break
         left = left.minus(quantity)
-        drafts.push({ siteId: site.id, reason: 'TRANSFER', itemId: body.itemId, itemColourId, lotId: part.balance.lotId, hideId: part.balance.hideId, fromLocationId: body.fromLocationId, toLocationId: to.id, quantity: quantityText(quantity), note: body.note?.trim() || null })
+        // A finished garment that waits for Quality: which one it is, when several of its size lie there.
+        const garments = finished && part.balance.lotId === null && !fromFinished ? await whichParts(tx, { siteId: site.id, itemId: body.itemId, locationId: body.fromLocationId }, quantity.toNumber(), body.which, { asks: context.audience === 'office', path: 'body/which' }) : null
+        const draft = { siteId: site.id, reason: 'TRANSFER', itemId: body.itemId, itemColourId, lotId: part.balance.lotId, hideId: part.balance.hideId, fromLocationId: body.fromLocationId, toLocationId: to.id, quantity: quantityText(quantity), note: body.note?.trim() || null } satisfies MoveDraft
+        for (const garment of garments ?? [null]) drafts.push(garment ? { ...draft, quantity: String(garment.quantity), ofMoveId: garment.ofMoveId, garmentSerial: garment.garmentSerial } : draft)
       }
       if (drafts.length > 500) throw new ValidationError('That is more than one press can move. Move it in parts.', [{ path: 'body/hideIds', message: 'At most 500 at once.' }])
       const posted = await postMoves(tools, drafts, { key: base, issuePath: () => 'body', byHand: true, ...(context.audience === 'office' ? { override: body.override ?? null } : {}) })

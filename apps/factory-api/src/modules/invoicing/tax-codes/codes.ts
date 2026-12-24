@@ -1,7 +1,6 @@
 import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import { INVOICES_TAX_MANAGE, INVOICES_TAX_SWITCH } from '@nexus/factory-domain/invoicing/tax-codes/permissions'
 import { SWITCH_WORDS } from '@nexus/factory-domain/invoicing/tax-codes/switches'
@@ -24,6 +23,7 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import { serverClock } from '../../../core/time'
 import { officeContextOf, type Reader } from '../store'
 import { assertCompany, codeFactsOf, dayValue, readCodes, readSwitches, refused, refusingInWords, TAX_CODE_COLUMNS, type TaxCodeRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * A company's tax codes as data (B-W2b-392; FIN-107; design finance.settings "Company & tax" → the W2b tax configuration,
@@ -81,8 +81,8 @@ async function readCode(db: Reader, taxCodeId: string): Promise<TaxCodeRow | nul
 export async function listTaxCodes(caller: CommandCaller, query: { companyId: string }) {
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_VIEW, { companyId: query.companyId }, 'Company')
-  const today = businessDate(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await companyDay(client, query.companyId, serverClock.now())
     if (!(await client.company.findUnique({ where: { id: query.companyId }, select: { id: true } }))) throw refusedCompany()
     const rows = await readCodes(client, query.companyId)
     const switches = await readSwitches(client, query.companyId)
@@ -168,7 +168,7 @@ export async function createTaxCode(caller: CommandCaller, body: CreateTaxCodeIn
       })
       tools.audit({ action: 'invoices.createTaxCode', recordType: 'TaxCode', recordId: id, companyId: body.companyId, after: auditOf(codeFactsOf(row)) })
       tools.emit({ type: 'tax_code.changed', subject: id, companyId: body.companyId, payload: { taxCodeId: id, country: input.country, code: input.code, action: 'CREATED' } })
-      return { taxCode: taxCodeView(row, businessDate(tools.now)) }
+      return { taxCode: taxCodeView(row, await companyDay(tools.tx, body.companyId, tools.now)) }
     })
     return result
   })
@@ -209,7 +209,7 @@ export interface UpdateTaxCodeInput {
 export async function updateTaxCode(caller: CommandCaller, taxCodeId: string, body: UpdateTaxCodeInput, idempotencyKey?: string) {
   const row = await officeCode(caller, taxCodeId)
   return onCode(caller, row, { name: 'invoices.updateTaxCode', idempotencyKey, input: { taxCodeId, ...body }, version: body.version }, async (tools, current) => {
-    const today = businessDate(tools.now)
+    const today = await companyDay(tools.tx, current.companyId, tools.now)
     const facts = codeFactsOf(current)
     const state = codeStateOf(facts, today)
     const next: TaxCodeInput = {
@@ -256,7 +256,7 @@ export interface NewVersionInput extends Omit<UpdateTaxCodeInput, 'validFrom'> {
 export async function newTaxCodeVersion(caller: CommandCaller, taxCodeId: string, body: NewVersionInput, idempotencyKey?: string) {
   const row = await officeCode(caller, taxCodeId)
   return onCode(caller, row, { name: 'invoices.newTaxCodeVersion', idempotencyKey, input: { taxCodeId, ...body }, version: body.version }, async (tools, current) => {
-    const today = businessDate(tools.now)
+    const today = await companyDay(tools.tx, current.companyId, tools.now)
     const facts = codeFactsOf(current)
     const problem = nextVersionProblem(facts, body.validFrom, today)
     if (problem) throw refused('NEXT_VERSION', problem)
@@ -297,7 +297,7 @@ export async function archiveTaxCode(caller: CommandCaller, taxCodeId: string, b
     const updated = await tools.tx.taxCode.update({ where: { id: current.id }, data: { status: 'ARCHIVED' }, select: TAX_CODE_COLUMNS })
     tools.audit({ recordType: 'TaxCode', recordId: current.id, companyId: current.companyId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })
     tools.emit({ type: 'tax_code.changed', subject: current.id, companyId: current.companyId, payload: { taxCodeId: current.id, country: current.country, code: current.code, action: 'ARCHIVED' } })
-    return { taxCode: taxCodeView(updated, businessDate(tools.now)) }
+    return { taxCode: taxCodeView(updated, await companyDay(tools.tx, current.companyId, tools.now)) }
   })
 }
 
@@ -306,7 +306,7 @@ export async function deleteTaxCode(caller: CommandCaller, taxCodeId: string, qu
   const row = await officeCode(caller, taxCodeId)
   return onCode(caller, row, { name: 'invoices.deleteTaxCode', idempotencyKey, input: { taxCodeId, ...query }, version: query.version }, async (tools, current) => {
     const facts = codeFactsOf(current)
-    if (codeStateOf(facts, businessDate(tools.now)) !== 'PLANNED') throw refused('NOT_PLANNED', `Code ${current.code} applies since ${facts.validFrom}: archive it instead (only a version not yet in force is deleted).`)
+    if (codeStateOf(facts, await companyDay(tools.tx, current.companyId, tools.now)) !== 'PLANNED') throw refused('NOT_PLANNED', `Code ${current.code} applies since ${facts.validFrom}: archive it instead (only a version not yet in force is deleted).`)
     await tools.tx.taxCode.delete({ where: { id: current.id }, select: { id: true } })
     tools.audit({ recordType: 'TaxCode', recordId: current.id, companyId: current.companyId, before: auditOf(facts) })
     tools.emit({ type: 'tax_code.changed', subject: current.id, companyId: current.companyId, payload: { taxCodeId: current.id, country: current.country, code: current.code, action: 'DELETED' } })
@@ -327,6 +327,6 @@ export async function confirmTaxCode(caller: CommandCaller, taxCodeId: string, b
     const updated = await tools.tx.taxCode.update({ where: { id: current.id }, data: { verification: 'VERIFIED', confirmedAt: tools.now, confirmedById: actorIdOf(tools) }, select: TAX_CODE_COLUMNS })
     tools.audit({ recordType: 'TaxCode', recordId: current.id, companyId: current.companyId, before: { verification: 'UNVERIFIED' }, after: { verification: 'VERIFIED' } })
     tools.emit({ type: 'tax_code.changed', subject: current.id, companyId: current.companyId, payload: { taxCodeId: current.id, country: current.country, code: current.code, action: 'CONFIRMED' } })
-    return { taxCode: taxCodeView(updated, businessDate(tools.now)) }
+    return { taxCode: taxCodeView(updated, await companyDay(tools.tx, current.companyId, tools.now)) }
   })
 }

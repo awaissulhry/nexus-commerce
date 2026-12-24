@@ -20,6 +20,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import type { LiveState } from '../../_shared/hooks'
 import type { Call, CallCounts, CallRecordAnswer, CallsByHour, CallTypes, StationMachine } from '../api'
 import {
+  leftAlone,
   ackTargets,
   CALLS_NAMESPACES,
   CHART_BY,
@@ -60,7 +61,8 @@ export type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | 
 
 /** A dialog over the page: Solve N (one code for each), Cancel one call, Open a maintenance job, the keys. */
 export type CallDialog =
-  | { kind: 'solve'; ids: readonly string[]; draft: SolveDraft; problem: Phrase | null }
+  /** `hurt`: the call is for a person hurt; it has its own ways to end (../model HURT_RESOLUTIONS). */
+  | { kind: 'solve'; ids: readonly string[]; hurt?: boolean; draft: SolveDraft; problem: Phrase | null }
   | { kind: 'cancel'; id: string; reason: string; problem: Phrase | null }
   /** A person hurt: "I am here" is asked once, because the call is quiet after it. */
   | { kind: 'here'; id: string }
@@ -203,7 +205,7 @@ function Page({ model, actions, phones }: { model: CallsModel; actions?: CallsAc
       )}
 
       <section ref={listRef} className="fw-cl-first" aria-label={t('list.label')}>
-        <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} />
+        <CallsList model={model} actions={actions} filtered={filtered} selected={selected} onSelected={setSelected} acks={acks} solves={solves} hurtTicked={leftAlone(picked)} />
       </section>
 
       {phones}
@@ -397,6 +399,7 @@ function CallsList({
   onSelected,
   acks,
   solves,
+  hurtTicked,
 }: {
   model: CallsModel
   actions?: CallsActions
@@ -405,6 +408,8 @@ function CallsList({
   onSelected: (ids: string[]) => void
   acks: readonly Call[]
   solves: readonly Call[]
+  /** So many ticked calls are for a person hurt: answered and closed one by one, never together with others. */
+  hurtTicked: number
 }) {
   const t = useCallsT()
   const locale = useLocale()
@@ -580,12 +585,13 @@ function CallsList({
                 onChange: onSelected,
                 actions: (
                   <>
-                    <Button size="sm" variant="primary" aria-label={t('page.ackN', { count: acks.length })} heldReason={acks.length === 0 ? t('held.ackNothing') : model.busy ? t('held.busy') : null} onClick={() => actions?.onAcknowledge?.(acks.map((row) => row.id))}>
+                    <Button size="sm" variant="primary" aria-label={t('page.ackN', { count: acks.length })} heldReason={acks.length === 0 ? (hurtTicked > 0 ? t('bulk.hurtAlone', { count: hurtTicked }) : t('held.ackNothing')) : model.busy ? t('held.busy') : null} onClick={() => actions?.onAcknowledge?.(acks.map((row) => row.id))}>
                       <Check size={13} aria-hidden /> <SelectionLabel>{t('page.ackN', { count: acks.length })}</SelectionLabel>
                     </Button>
-                    <Button size="sm" aria-label={t('bulk.solve', { count: solves.length })} heldReason={solves.length === 0 ? t('held.solveNothing') : model.busy ? t('held.busy') : null} onClick={() => actions?.onSolveOpen?.(solves.map((row) => row.id))}>
+                    <Button size="sm" aria-label={t('bulk.solve', { count: solves.length })} heldReason={solves.length === 0 ? (hurtTicked > 0 ? t('bulk.hurtAlone', { count: hurtTicked }) : t('held.solveNothing')) : model.busy ? t('held.busy') : null} onClick={() => actions?.onSolveOpen?.(solves.map((row) => row.id))}>
                       <CheckCheck size={13} aria-hidden /> <SelectionLabel>{t('bulk.solve', { count: solves.length })}</SelectionLabel>
                     </Button>
+                    {hurtTicked > 0 ? <span className="fw-cl-hint" role="status">{t('bulk.hurtAlone', { count: hurtTicked })}</span> : null}
                   </>
                 ),
               }

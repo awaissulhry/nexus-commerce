@@ -195,7 +195,8 @@
     "people": {
       "none": "Add who works on the floor",
       "done_one": "1 person on the floor",
-      "done_other": "{count} people on the floor"
+      "done_other": "{count} people on the floor",
+      "cannot": "{name} cannot sign in on the floor yet: a role, and a badge or a PIN"
     },
     "languages": {
       "letter_one": "1 person at {name} reads {languages}. It comes on with the letter to the workers in this language",
@@ -405,5 +406,10 @@
     "save": "Save",
     "saved": "{name}: the floor calls {number} when someone is badly hurt.",
     "ask": "Is this number right? It is on the red page of every phone and tablet of this site, also with no network."
+  },
+  "orderNow": {
+    "title": "An order can come",
+    "line": "All that the first list asks is there.",
+    "press": "New order…"
   }
 }
