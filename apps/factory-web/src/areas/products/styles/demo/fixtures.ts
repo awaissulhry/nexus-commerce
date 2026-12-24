@@ -699,6 +699,7 @@ export function demoCompliance(options: { revision?: Revision; docs?: 'current' 
       takenBack: [],
       maker: notPpe ? null : { makerPartyId: null, makerName: 'Officina Demo S.r.l.', makerAddress: 'Via dell’Esempio 1, 00000 Città Demo (IT)' },
     },
+    fibres: null,
     checks,
     blockers: checks.filter((check) => check.state === 'BLOCKED'),
   }
