@@ -56,7 +56,7 @@ import { sendOverrides, type SendOverrides } from '@nexus/factory-domain/purchas
 import { PURCHASING_SUPPLIER_OVERRIDE } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { OfficeContext } from '../../core/context'
 import { passChecks } from '../../platform/overrides/overrides'
-import { companyDay, companyZone } from '../../core/zones'
+import { companyDay, companyZone, taxDay } from '../../core/zones'
 
 /**
  * Sending a purchase order (B-W1-30; SCM-054, SCM-055; A1 §2.5; PLAN §4.7 stage 08-buy; the design's Send dialog, SCR-037):
@@ -88,7 +88,7 @@ import { companyDay, companyZone } from '../../core/zones'
  */
 
 /** The supplier as the order prints it: legal name, registered (else invoice, else any) address, VAT number today. */
-async function supplierParty(db: Reader, facts: OrderFacts, today: string): Promise<DocumentParty> {
+async function supplierParty(db: Reader, facts: OrderFacts, today: string, now: Date): Promise<DocumentParty> {
   const addresses = await db.partyAddress.findMany({
     where: { partyId: facts.party.id, status: 'ACTIVE' },
     select: { kinds: true, isDefaultBillTo: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true },
@@ -96,7 +96,7 @@ async function supplierParty(db: Reader, facts: OrderFacts, today: string): Prom
   })
   const address = addresses.find((row) => row.kinds.includes('REGISTERED')) ?? addresses.find((row) => row.isDefaultBillTo) ?? addresses[0] ?? null
   const identities = await db.partyTaxIdentity.findMany({ where: { partyId: facts.party.id }, select: TAX_COLUMNS })
-  const identity = identityAt(identities.map(taxFieldsOf), today)
+  const identity = identityAt(identities.map(taxFieldsOf), taxDay(today, now))
   return {
     name: facts.party.legalName,
     address: address ? { line1: address.line1, line2: address.line2, postalCode: address.postalCode, city: address.city, province: address.province, country: address.country } : null,
@@ -256,7 +256,7 @@ export async function previewOrderPdf(caller: CommandCaller, orderId: string, la
   if (problems.length > 0) throw new DomainError('conflict', `The PDF cannot be made yet. ${problems.map((issue) => issue.message).join(' ')}`, [...problems])
   const { facts, supplier } = await caller.withClient(async (client) => {
     const read = await readFacts(client, order)
-    return { facts: read, supplier: await supplierParty(client, read, today) }
+    return { facts: read, supplier: await supplierParty(client, read, today, serverClock.now()) }
   })
   const frozen = supplierOrderOf(facts, supplier, today, company.legalName)
   const composed = sampleOrderDocument(composeDocument({ ...purchaseOrderDocument({ ...frozen, language: language ?? frozen.language }), company, sample: true }), developmentOf(facts.sample))
@@ -364,7 +364,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
     const read = await caller.withClient(async (client) => {
       const facts = sendable(await readFacts(client, order, today), gate?.mode === 'SEND' && gate.approvedTaskId !== null)
       const language = supplierLanguageOf(facts.contact?.language, facts.party.language)
-      return { facts, supplier: await supplierParty(client, facts, today), words: await sendWordsOf(client, order, facts, language, { message: body.message, changeNote }) }
+      return { facts, supplier: await supplierParty(client, facts, today, now), words: await sendWordsOf(client, order, facts, language, { message: body.message, changeNote }) }
     })
     const { facts, supplier, words } = read
     const checks = overridesOf(context, order, facts, checksOf(facts, today, companyLegal).checks, outside)
@@ -429,7 +429,7 @@ export async function sendAs(host: SendHost, orderId: string, body: SendBody, id
       await passChecks(tools, again.warnings, body.override)
       // B-W2b-315 (SCM-022): the compliance gate again, in the command (a document expired, a yes withdrawn meanwhile).
       await assertCompliant(tx, current, day)
-      if ((plan.mail !== null && facts.contact?.email !== plan.mail.to) || !sameJson(await supplierParty(tx, facts, day), plan.supplier)) {
+      if ((plan.mail !== null && facts.contact?.email !== plan.mail.to) || !sameJson(await supplierParty(tx, facts, day, tools.now), plan.supplier)) {
         throw new DomainError('conflict', "The supplier's details changed while the order was being sent: send it again.", [{ path: 'partyId', message: 'Changed since the document was made.' }])
       }
       const file = await recordGeneratedFile(tools, plan.file, { details: { documentType: 'PURCHASE_ORDER', number: plan.documentNumber, layout: plan.layout, language: plan.language } })

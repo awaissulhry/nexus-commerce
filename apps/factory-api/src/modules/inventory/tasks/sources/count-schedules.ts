@@ -8,6 +8,7 @@ import { cancelInCommand, createTaskInCommand } from '../lifecycle'
 import { derivedKey, type TimedTaskSource } from '../source-kit'
 import { TASK_COLUMNS } from '../store'
 import { lastDayOf, sitesToday } from '../../../../core/today'
+import { siteZone } from '../../../../core/zones'
 
 /**
  * A due count makes a COUNT task (B-W2b-292; SCM-274; SCM-227's schedules are B-W2b-299's): every hour the scheduler gives each
@@ -43,7 +44,7 @@ export const countSchedules: TimedTaskSource = Object.freeze({
       for (const schedule of read.make) {
         const open = await tools.tx.warehouseTask.count({ where: { kind: 'COUNT', status: { in: OPEN }, sourceType: 'CountSchedule', sourceId: schedule.id } })
         if (open > 0) continue
-        await createTaskInCommand(tools, { companyId: schedule.companyId, siteId: schedule.siteId, kind: 'COUNT', source: { type: 'CountSchedule', id: schedule.id }, fromLocationId: schedule.locationId, dueAt: businessDayStart(dayOf(schedule.nextDueOn)), note: schedule.name })
+        await createTaskInCommand(tools, { companyId: schedule.companyId, siteId: schedule.siteId, kind: 'COUNT', source: { type: 'CountSchedule', id: schedule.id }, fromLocationId: schedule.locationId, dueAt: businessDayStart(dayOf(schedule.nextDueOn), await siteZone(tools.tx, schedule.siteId)), note: schedule.name })
         made++
       }
       for (const { id } of read.stale) {

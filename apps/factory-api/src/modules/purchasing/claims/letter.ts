@@ -20,7 +20,7 @@ import { TAX_COLUMNS, taxFieldsOf } from '../../parties/store'
 import type { Reader } from '../store'
 import { CLAIM_RECORD, claimInCommand, officeClaim, readLines, type ClaimRow } from './store'
 import { recipientRank } from '@nexus/factory-domain/purchasing/suppliers-depth/routing'
-import { companyDay } from '../../../core/zones'
+import { companyDay, taxDay } from '../../../core/zones'
 
 /**
  * The claim letter to the supplier (B-W2b-14; SCM-135; Z1:08; design purchasing.claims rec "Supplier claim › Claim":
@@ -68,7 +68,7 @@ async function letterInputOf(db: Reader, claim: ClaimRow, company: CompanyLegal,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
   const address = addresses.find((row) => row.kinds.includes('REGISTERED')) ?? addresses.find((row) => row.isDefaultBillTo) ?? addresses[0] ?? null
-  const identity = identityAt((await db.partyTaxIdentity.findMany({ where: { partyId: party.id }, select: TAX_COLUMNS })).map(taxFieldsOf), today)
+  const identity = identityAt((await db.partyTaxIdentity.findMany({ where: { partyId: party.id }, select: TAX_COLUMNS })).map(taxFieldsOf), taxDay(today, serverClock.now()))
   const ddts = await db.ddt.findMany({ where: { sourceType: CLAIM_RECORD, sourceId: claim.id, cancellations: { none: {} } }, select: { number: true }, orderBy: { id: 'asc' } })
   const photos = await db.storedFile.count({ where: { recordType: CLAIM_RECORD, recordId: claim.id, kind: 'PHOTO', status: 'AVAILABLE' } })
   const named = (names: unknown, fallback: string) => {

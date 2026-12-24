@@ -1,6 +1,7 @@
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Prisma } from '@nexus/factory-db'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import type { ShipAnswer, ShipBody, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
 import { DEFAULT_APPEARANCE } from '@nexus/factory-domain/inventory/transfers/ddt'
 import { problem, quantityOut, shipProblems, typedQuantity, type TransferProblem, type TransferStatus } from '@nexus/factory-domain/inventory/transfers/rules'
@@ -10,13 +11,14 @@ import { command, type CommandCaller, type CommandTools } from '../../../core/co
 import type { OfficeContext } from '../../../core/context'
 import { companyLegalOf } from '../../../platform/documents/documents'
 import type { FilesRuntime } from '../../../platform/files/service'
+import { dayInSeries } from '../../shipping/ddt/store'
 import { printTransferDdt, transferDdtFactsOf, transferDdtProblems } from '../../shipping/ddt/transfer'
 import { wholeAnywhereContextOf } from '../ledger/access'
 import { InsufficientStockError, postMoves, type MoveDraft } from '../ledger/post-moves'
 import { leavingBackInCommand } from './back'
 import { balancesAt, dayOf, decOf, invalid, keyText, LINE_SELECT, mustManage, refuse, toDay, visibleTransfer, type LineRowData, type Reader, type TransferRowData } from './store'
 import { heldAtPlaces, transferChanged, transferNumberOf, transferRecord } from './transfers'
-import { companyDay } from '../../../core/zones'
+import { siteZone } from '../../../core/zones'
 
 /**
  * Ship a transfer (B-W2b-326; SCM-219, SCM-220; design warehouse.transfers pop-up "Ship transfer": "posts moves to the
@@ -58,8 +60,8 @@ async function draftToSend(caller: CommandCaller, context: OfficeContext, transf
   const now = new Date()
   const checked = await caller.withClient(async (client) => {
     const row = await visibleTransfer(client, context, transferId)
-    // Its note is dated by the company that sends.
-    const day = await companyDay(client, row.companyId, now)
+    // Its note is dated on the clock of the site it leaves, as every delivery note.
+    const day = businessDate(now, await siteZone(client, row.fromSiteId))
     mustManage(context, row, 'from')
     if (row.status === 'DRAFT' && row.preparedAt) refuse([problem('PAPER_MADE')])
     invalid(carrierProblems(body))
@@ -145,7 +147,7 @@ async function goodsLeave(tools: CommandTools, row: TransferRowData, lines: read
 /** The DDT with its number, as the row keeps it: the same whether it leaves now or later. */
 async function paperOf(tools: CommandTools, checked: Drafted, body: ShipBody) {
   const { row, draft } = checked
-  const number = await transferNumberOf(tools, row.companyId, 'DDT', { type: 'TransferOrder', id: row.id, date: checked.day })
+  const number = await transferNumberOf(tools, row.companyId, 'DDT', { type: 'TransferOrder', id: row.id, date: await dayInSeries(tools.tx, row.companyId, checked.day) })
   const data = {
     expectedOn: checked.expectedOn ? toDay(checked.expectedOn) : null,
     ddtNumberSeriesId: number.seriesId,
@@ -209,7 +211,7 @@ export async function leaveInCommand(tools: CommandTools, row: TransferRowData, 
   // It may leave, be taken back and leave again: each leaving has its own keys.
   await goodsLeave(tools, row, lines, `inventory.transfers.leave:${row.id}:${row.version}`)
   // It was expected before it even left: it comes today at the earliest.
-  const day = await companyDay(tools.tx, row.companyId, tools.now)
+  const day = businessDate(tools.now, await siteZone(tools.tx, row.fromSiteId))
   const late = row.expectedOn !== null && dayOf(row.expectedOn)! < day
   await tools.tx.transferOrder.update({ where: { id: row.id }, data: { status: 'SHIPPED', ...(late ? { expectedOn: toDay(day) } : {}), shipOn: toDay(day), shippedAt: tools.now, shippedById: by.id }, select: { id: true } })
   tools.audit({ action: 'inventory.transfers.leave', recordType: 'TransferOrder', recordId: row.id, companyId: row.companyId, siteId: row.fromSiteId, before: { status: 'DRAFT' }, after: { status: 'SHIPPED', from: by.from, by: by.id, ...(by.deviceId ? { deviceId: by.deviceId } : {}), ddtNumber: row.ddtNumber, lines: linesSaid(lines) } })

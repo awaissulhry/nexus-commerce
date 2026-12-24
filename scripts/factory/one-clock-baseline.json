@@ -119,7 +119,7 @@
   "apps/factory-api/src/modules/inventory/finished/post.ts": 1,
   "apps/factory-api/src/modules/inventory/locations-depth/places.ts": 1,
   "apps/factory-api/src/modules/inventory/stock/ledger-read.ts": 1,
-  "apps/factory-api/src/modules/inventory/tasks/sources/count-schedules.ts": 2,
+  "apps/factory-api/src/modules/inventory/tasks/sources/count-schedules.ts": 1,
   "apps/factory-api/src/modules/inventory/why/bridge.ts": 4,
   "apps/factory-api/src/modules/inventory/why/days.ts": 2,
   "apps/factory-api/src/modules/invoicing/sdi/view.ts": 1,

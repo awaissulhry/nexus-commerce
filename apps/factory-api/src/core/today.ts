@@ -1,6 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from './command'
+import { readableZone } from './zones'
 
 /**
  * "Today" of a group. A company in Lahore begins its day four hours before one in Italy, so a list over several companies has no one day:
@@ -25,7 +26,8 @@ export const dayToSay = (today: GroupToday, id?: string | null): BusinessDate =>
 export const lastDayOf = (today: GroupToday): BusinessDate => today.groups.at(-1)?.day ?? today.of(null)
 
 /** From the companies (or plants) as they are read (pure). */
-export function todayOfCompanies(places: readonly { readonly id: string; readonly timezone: string }[], now: Date, by: GroupToday['by'] = 'companyId'): GroupToday {
+export function todayOfCompanies(rows: readonly { readonly id: string; readonly timezone: string }[], now: Date, by: GroupToday['by'] = 'companyId'): GroupToday {
+  const places = rows.map((row) => ({ id: row.id, timezone: readableZone(row.timezone) }))
   const days = new Map(places.map((place) => [place.id, businessDate(now, place.timezone)]))
   const byDay = new Map<BusinessDate, string[]>()
   const byZone = new Map<string, string[]>()

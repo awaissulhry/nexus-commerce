@@ -17,6 +17,12 @@ describe('today of a group', () => {
     expect(today.groups).toEqual([{ day: '2026-12-23', ids: ['rome', 'york'] }, { day: '2026-12-24', ids: ['lahore'] }])
   })
 
+  it('a clock nobody can read counts as Italy\'s: the list of the others still answers', () => {
+    const today = todayOfCompanies([ROME, { id: 'crater', timezone: 'Moon/Crater' }, LAHORE], NIGHT)
+    expect([today.of('rome'), today.of('crater'), today.of('lahore')]).toEqual(['2026-12-23', '2026-12-23', '2026-12-24'])
+    expect(today.clocks.map(({ zone, ids }) => [zone, ids])).toEqual([['Europe/Rome', ['rome', 'crater']], ['Asia/Karachi', ['lahore']]])
+  })
+
   it('asks each plant for its own day by the plant\'s column', () => {
     const today = todayOfCompanies([ROME, LAHORE], NIGHT, 'siteId')
     expect(onItsDay<Where>(today, (day) => ({ day }))).toEqual({ OR: [{ AND: [{ siteId: { in: ['rome'] } }, { day: '2026-12-23' }] }, { AND: [{ siteId: { in: ['lahore'] } }, { day: '2026-12-24' }] }] })
