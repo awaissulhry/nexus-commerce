@@ -49,7 +49,7 @@ export function RuleLive({ d, sign, run, why, market, onFix, save, until, protec
   const live: Kind = waste ? { ...k, ...(pauses ? { thing: 'keyword', things: 'keywords' } : {}), floor: { ...k.floor, none: 'passed the safe test', out: 'sold, or too little for the safe test' } } : k, a = run.state === 'ready' ? run.answer : null
   const days = a?.days ?? (waste ? Number(d.waste.windowDays) || 60 : k.days ? windowDays(d) : 30)
   const reason = why && reasonOf(live, why, { answer: a, market, days, daysMay: k.days != null, words: run.state === 'refused' ? run.error : undefined })
-  const low = d.numbers.low.trim(), high = d.numbers.high.trim(), unit = (v: string) => (k.moves === 'place' ? `${v}%` : `${sign}${v}`)
+  const low = d.numbers.low.trim(), high = d.numbers.high.trim(), unit = (v: string) => (k.moves === 'place' ? `${v}%` : `${sign}${/^\d+\.\d$/.test(v) ? `${v}0` : v}`)
   const limits = !d.closed && !!k.low && (low || high), most = Number(d.numbers.things) || 10
   return (
     <div className="ads-live">

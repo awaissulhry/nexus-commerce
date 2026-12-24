@@ -282,7 +282,7 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
         actions={closed ? <Button size="sm" asChild><AdsLink href={makerHref(kind, { market: d.market })}>Make my own rule</AdsLink></Button>
           : <>{edit && !readOnly && !d.onlyCampaignIds.length && <Button size="sm" asChild><AdsLink href={`${makerHref(kind)}?copy=${encodeURIComponent(was.id)}`}><Copy size={13} aria-hidden /> Copy this rule</AdsLink></Button>}{!readOnly && <Button size="sm" heldReason={!mayCampaigns ? 'You may not save templates. Ask the owner of the business' : wrong ? 'Repair the red numbers first' : null} onClick={() => setWin('save')}>Save as template</Button>}</>}
         sections={[
-          { id: 'who', label: k.groups ? 'Ad groups' : 'Campaigns', content: <>{where.only('ebay') && !edit && <EbayNote />}{who}</> },
+          { id: 'who', label: k.groups ? 'Ad groups' : 'Campaigns', content: <div className="ads-r-stack">{where.only('ebay') && !edit && <EbayNote />}{who}</div> },
           { id: 'rule', label: 'The rule', content: theRule }, { id: 'limits', label: 'Limits', content: limits },
           ...(neg && !closed ? [{ id: 'waste', label: 'Stop waste alone', content: <Waste step={4} form={d.waste} starters={wasteStarts} onForm={onWaste} bad={wasteProblems(d)} held={wasteHeld} moneyHidden={starters.data != null && wasteStarts.every((s) => s.spendFloorCents == null)} sign={sign} readOnly={readOnly} /> }] : []),
           { id: 'run', label: 'How it runs', content: run4 },

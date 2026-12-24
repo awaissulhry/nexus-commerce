@@ -13,6 +13,9 @@
 .ads-starters [aria-pressed='true'] .nds-selcard-title { padding-right: 20px; }
 .ads-starters .mine { border-style: dashed; }
 
+/* A note above the first card. */
+.ads-r-stack { display: flex; flex-direction: column; gap: var(--nds-space-16); }
+
 /* ── the rule ── */
 .ads-rule { overflow: hidden; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .ads-rule .rh { display: flex; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-5) var(--nds-space-10) var(--nds-space-5) var(--nds-space-14); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-sm-plus); }
