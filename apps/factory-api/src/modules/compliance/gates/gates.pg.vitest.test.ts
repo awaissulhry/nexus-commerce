@@ -256,29 +256,36 @@ describe('the one gate (PRD-272)', () => {
         await admin('SET session_replication_role = DEFAULT')
       }
     }
+    const missing = async (gate: string) => (await ok(call('viewer', 'GET', `/compliance/gates/check?gate=${gate}&subjectType=WorkOrder&subjectId=${draftWorkOrder}`))).decisions[0].lines.filter((line: Json) => line.state === 'MISSING' && ['PROTECTION-SAID', 'CERT-COVERAGE'].includes(line.requirement.code)) as Json[]
+    const workOrder = (await admin<{ version: number }>(`SELECT version FROM "WorkOrder" WHERE id = $1`, [draftWorkOrder]))[0]!
+    const press = () => refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)
     // Kept as not protective, but nobody ever said it (its work of before runs on).
     await past(`"ppeCategory" = 'NOT_PPE', "protectionSaid" = false, "ppeStandard" = NULL, "ppeClass" = NULL`)
-    const line = async (gate: string) => (await ok(call('viewer', 'GET', `/compliance/gates/check?gate=${gate}&subjectType=WorkOrder&subjectId=${draftWorkOrder}`))).lines.find((entry: Json) => entry.requirement.kind === 'CERTIFICATE' && entry.state === 'MISSING')
-    expect((await line('WORK_ORDER_RELEASE')).message).toContain('Nobody said yet if')
-    expect(await line('FINAL_RELEASE')).toBeUndefined()
-    const workOrder = (await admin<{ version: number }>(`SELECT version FROM "WorkOrder" WHERE id = $1`, [draftWorkOrder]))[0]!
-    expect((await refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)).message).toContain('Nobody said yet if')
-    // It is asked by itself: no row of the company switches it off, and nobody passes it.
-    const blocks = await admin<{ id: string; blocks: string }>(`SELECT id, blocks::text AS blocks FROM "ComplianceRequirement" WHERE "tenantId" = $1`, [ids.tenant])
-    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ComplianceRequirement" SET blocks = '{}'; END $$`)
     try {
-      const asked = await refused(call('planner', 'POST', `/production/work-orders/${draftWorkOrder}/release`, { version: workOrder.version }), 409)
-      expect(asked.message).toContain('Who may edit the product says it')
-      expect(asked.issues[0].path).toBe('gate/PROTECTION-SAID')
+      const [asked, ...more] = await missing('WORK_ORDER_RELEASE')
+      expect(asked).toMatchObject({ requirement: { code: 'PROTECTION-SAID' }, message: expect.stringContaining('Nobody said yet if') })
+      expect(more).toEqual([])
+      expect(await missing('FINAL_RELEASE')).toEqual([])
+      // It is asked by itself: no row of the company switches it off, and nobody passes it.
+      const blocks = await admin<{ id: string; blocks: string }>(`SELECT id, blocks::text AS blocks FROM "ComplianceRequirement" WHERE "tenantId" = $1`, [ids.tenant])
+      await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "ComplianceRequirement" SET blocks = '{}'; END $$`)
+      try {
+        const answer = await press()
+        expect(answer.message).toContain('Who may edit the product says it')
+        expect(answer.issues[0].path).toBe('gate/PROTECTION-SAID')
+      } finally {
+        await admin('SET session_replication_role = replica')
+        for (const row of blocks) await admin(`UPDATE "ComplianceRequirement" SET blocks = $2::text::"ComplianceGate"[] WHERE id = $1`, [row.id, row.blocks])
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      expect((await press()).issues[0].path).toBe('gate/PROTECTION-SAID')
+      expect(await events(`e."subjectId" = $2 AND r.code = 'PROTECTION-SAID'`, [draftWorkOrder])).toEqual([])
+      // Said: it protects nobody, so nothing of it is asked any more.
+      await past('"protectionSaid" = true')
+      expect(await missing('WORK_ORDER_RELEASE')).toEqual([])
     } finally {
-      await admin('SET session_replication_role = replica')
-      for (const row of blocks) await admin(`UPDATE "ComplianceRequirement" SET blocks = $2::text::"ComplianceGate"[] WHERE id = $1`, [row.id, row.blocks])
-      await admin('SET session_replication_role = DEFAULT')
+      await past(`"protectionSaid" = true, "ppeCategory" = $2::text::"PpeCategory", "ppeStandard" = $3, "ppeClass" = $4`, [product!.category, product!.standard, product!.class])
     }
-    // Said: it protects nobody, so nothing of it is asked any more.
-    await past('"protectionSaid" = true')
-    expect(await line('WORK_ORDER_RELEASE')).toBeUndefined()
-    await past(`"ppeCategory" = $2::"PpeCategory", "ppeStandard" = $3, "ppeClass" = $4`, [product!.category, product!.standard, product!.class])
   })
 
   it('writes W1\'s certificate requirement row on its first refusal when a tenant has none (recordRefusals)', async () => {
