@@ -198,6 +198,19 @@ describe('an old bid is never lost', () => {
     expect(await nexus()).toMatchObject({ stop: 'lifting', t1: [35, null], t2: [2, 60] })
   })
 
+  it('behind a stop at 9 cents, refused for good, and then a later stop: the bid from before the first one comes back', async () => {
+    await stop(BUDGET, { floorCents: 9 }); await drain()
+    world.refuses.set('X-t2', ARCHIVED)
+    await lift(BUDGET); await drain()
+    await hoursPass(7); await finish(); await finish()
+    expect(await nexus()).toEqual({ ...FREE, t2: [9, 60] })
+    world.refuses.clear()
+    await stop(PERSON, { manual: true, floorCents: 2 }); await drain()
+    expect(await nexus()).toEqual({ ...LOW, stop: 'on', by: PERSON })
+    await lift(PERSON, { manual: true }); await drain()
+    expect(atAmazon()).toEqual(FULL)
+  })
+
   it('an engine\'s own bid at a stop\'s level is not the normal bid', async () => {
     const at50 = () => inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 50, suppressedFromBidCents: 50 } }))
     for (const [actor, cents] of [['automation:bid-brain', 2], ['automation:bid-brain', 12], ['automation:auto-bid', 4]] as const) {

@@ -77,7 +77,7 @@ export const newGiveBackOut = (): GiveBackOut => ({ failed: 0, waiting: 0 })
 const STOPPED_AGAIN = 'stopped_again'
 
 /** One bid of a campaign: an ad group's default, or a target's. */
-interface BidRow { entity: BidEntity; id: string; adGroupId: string; bid: number; remembered: number | null }
+interface BidRow { entity: BidEntity; id: string; adGroupId: string; bid: number; remembered: number | null; /** The hour's baseline, where the caller read it. */ base?: number | null }
 type BidWriteOpts = Omit<Parameters<typeof updateAdTargetWithSync>[0], 'adTargetId' | 'patch'>
 
 const writeBid = (r: Pick<BidRow, 'entity' | 'id'>, cents: number, opts: BidWriteOpts) =>
@@ -443,14 +443,15 @@ export async function suppressCampaignBids(
   // An ad group whose own stop is being lifted joins this one: its bids go low again, and this stop gives them back.
   const liftedGroups = new Set(isLifting(camp) ? [] : (await prisma.adGroup.findMany({ where: { campaignId, bidsSuppressedAt: null, bidsGiveBackAt: { not: null } }, select: { id: true } })).map((g) => g.id))
 
-  // A memory from a stop being lifted stays (the bid it is on its way to), and so does one behind a bid only a stop sets.
-  // Any other memory is a leftover: the bid in force is what this stop puts back.
-  const keep = (r: BidRow) => (r.remembered != null && (isLifting(camp) || liftedGroups.has(r.adGroupId) || (r.bid <= LOWEST_ENGINE_BID_CENTS && r.remembered > r.bid)) ? r.remembered : r.bid)
+  // A memory from a stop being lifted stays (the bid it is on its way to), and so does the one behind any bid that is held low:
+  // a stop's bid is no normal bid, whatever its height (a strategy's stop may be 9¢). Any other memory is a leftover: the bid
+  // in force is what this stop puts back.
+  const keep = (r: BidRow) => (r.remembered != null && (isLifting(camp) || liftedGroups.has(r.adGroupId) || isHeldLow({ bidCents: r.bid, suppressedFromBidCents: r.remembered, baseBidFromCents: r.base })) ? r.remembered : r.bid)
   const above = async () => {
     // Every bid above the floor: ad-group defaults (AUTO targeting and the fallback bid), then keyword / product / category
     // targets, never a negative (it carries no spend bid). An ad group stopped on its own keeps its own floor.
-    const groups = await prisma.adGroup.findMany({ where: { campaignId, defaultBidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { bidsSuppressedAt: null }] }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } })
-    const targets = await prisma.adTarget.findMany({ where: { adGroup: { campaignId }, isNegative: false, bidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { adGroup: { bidsSuppressedAt: null } }] }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true } })
+    const groups = await prisma.adGroup.findMany({ where: { campaignId, defaultBidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { bidsSuppressedAt: null }] }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } })
+    const targets = await prisma.adTarget.findMany({ where: { adGroup: { campaignId }, isNegative: false, bidCents: { gt: floor }, OR: [{ suppressedFromBidCents: null }, { adGroup: { bidsSuppressedAt: null } }] }, select: { id: true, adGroupId: true, bidCents: true, suppressedFromBidCents: true, baseBidFromCents: true } })
     return bidRows(groups, targets)
   }
   const due = await above()
@@ -465,17 +466,15 @@ export async function suppressCampaignBids(
 }
 
 const STOP_COLUMNS = { id: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true, bidsGiveBackAt: true, bidsGiveBackBy: true } as const
-/** An engine never sets an ordinary bid below 5¢ (ads-mutation.service.ts), so a remembered bid behind one this low is a stop's. */
-const LOWEST_ENGINE_BID_CENTS = 5
 
 /** Ad groups and targets as one list of bids, ad groups first. */
 function bidRows(
-  groups: ReadonlyArray<{ id: string; defaultBidCents: number; suppressedFromBidCents: number | null }>,
-  targets: ReadonlyArray<{ id: string; adGroupId: string; bidCents: number; suppressedFromBidCents: number | null }>,
+  groups: ReadonlyArray<{ id: string; defaultBidCents: number; suppressedFromBidCents: number | null; baseBidFromCents?: number | null }>,
+  targets: ReadonlyArray<{ id: string; adGroupId: string; bidCents: number; suppressedFromBidCents: number | null; baseBidFromCents?: number | null }>,
 ): BidRow[] {
   return [
-    ...groups.map((g): BidRow => ({ entity: 'AD_GROUP', id: g.id, adGroupId: g.id, bid: g.defaultBidCents, remembered: g.suppressedFromBidCents ?? null })),
-    ...targets.map((t): BidRow => ({ entity: 'AD_TARGET', id: t.id, adGroupId: t.adGroupId, bid: t.bidCents, remembered: t.suppressedFromBidCents ?? null })),
+    ...groups.map((g): BidRow => ({ entity: 'AD_GROUP', id: g.id, adGroupId: g.id, bid: g.defaultBidCents, remembered: g.suppressedFromBidCents ?? null, base: g.baseBidFromCents })),
+    ...targets.map((t): BidRow => ({ entity: 'AD_TARGET', id: t.id, adGroupId: t.adGroupId, bid: t.bidCents, remembered: t.suppressedFromBidCents ?? null, base: t.baseBidFromCents })),
   ]
 }
 
