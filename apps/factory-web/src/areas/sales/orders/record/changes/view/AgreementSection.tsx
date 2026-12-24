@@ -231,12 +231,13 @@ function DesignAgreement({ order, model, actions, state, title, info, askButton,
   const proof = model.proofLines && model.proofLines.length > 0 ? <ProofAskDoor key="ask-proof" lines={model.proofLines} onAsk={actions?.onAskProof} /> : null
   const portal = order.chain.portalOrder ?? null
   const quote = order.chain.quote
-  const theirs = portal
-    ? portal.sentBy
-      ? f('owr.agree.sentBy', { name: portal.sentBy, date: portal.sentAt ? formatDateTime(portal.sentAt, { locale }) : '' })
-      : f('owr.agree.sent', { number: portal.number ?? '', date: portal.sentAt ? formatDateTime(portal.sentAt, { locale }) : '' })
-    : quote
-      ? t('changesTab.agreement.accepted', { quote: t('docs.versionValue', { number: quote.number, revision: quote.revision }) })
+  // The quote first: an order made of one was agreed by the customer's yes to it, also when they had sent an order before.
+  const theirs = quote
+    ? t('changesTab.agreement.accepted', { quote: t('docs.versionValue', { number: quote.number, revision: quote.revision }) })
+    : portal
+      ? portal.sentBy
+        ? f('owr.agree.sentBy', { name: portal.sentBy, date: portal.sentAt ? formatDateTime(portal.sentAt, { locale }) : '' })
+        : f('owr.agree.sent', { number: portal.number ?? '', date: portal.sentAt ? formatDateTime(portal.sentAt, { locale }) : '' })
       : model.madeFrom
         ? t('docs.fromRequest.title', { number: model.madeFrom.number })
         : t('docs.noQuote.title')

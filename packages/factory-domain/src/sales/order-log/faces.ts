@@ -225,6 +225,8 @@ export const ORDER_LOG_ACTIONS = [
   'WITHDRAWN',
   'REFUSED',
   'CONFIRMED',
+  // A sent order answered with a quote: we made an offer, nothing is confirmed yet (./build offerRow). On the customer's list as the accept is.
+  'OFFER_MADE',
   'PROMISE_MOVED',
   'PICTURE_SET',
   'DELIVER_TO',
@@ -333,6 +335,7 @@ export const ACTION_ICONS: Readonly<Record<OrderLogAction, string>> = Object.fre
   WITHDRAWN: 'undo-2',
   REFUSED: 'circle-x',
   CONFIRMED: 'circle-check',
+  OFFER_MADE: 'tag',
   PROMISE_MOVED: 'calendar-clock',
   PICTURE_SET: 'image',
   DELIVER_TO: 'map-pin',

@@ -362,8 +362,8 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
 }
 
 /**
- * The customer's sent order that the office answered with this quote names the order made from it: its chat, its people, its designer and its open
- * asks are the order's from now on, as when the office makes the order itself. Once: a request that names its order already is left alone.
+ * The customer's sent order that the office answered with this quote names the order made from it: its people, its designer, its history and its open
+ * asks are the order's from now on, as when the office makes the order itself (what was written in its chat stays in that chat, there too). Once: a request that names its order already is left alone.
  */
 async function nameOrderOnRequests(tools: CommandTools, quoteId: string, orderId: string): Promise<void> {
   const { tx, now } = tools
