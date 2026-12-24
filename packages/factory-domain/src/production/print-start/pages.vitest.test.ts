@@ -19,6 +19,17 @@ describe('which page is which product', () => {
     expect(filled([{ fileId: 'a', pages: 2 }], [line('suit', null, true), line('jacket')])).toEqual({})
     expect(allPages([{ fileId: 'a', pages: 2 }, { fileId: 'b', pages: 1 }])).toEqual([at(1), at(2), at(1, 'b')])
   })
+  it('the one page of what came for a product is its page; of several pages, or of a design it has already, nothing by itself', () => {
+    const lines = [line('suit'), line('jacket')]
+    const suit = { fileId: 'a', pages: 1, only: ['suit'], cameFor: ['suit'] }
+    // Two drawings, each approved apart: the first is offered to its own product alone, the second one is the order's too.
+    expect(filled([suit, { fileId: 'b', pages: 1, cameFor: ['jacket'] }], lines)).toEqual({ suit: at(1), jacket: at(1, 'b') })
+    expect(filled([{ ...suit, pages: 2 }], lines)).toEqual({})
+    expect(filled([suit], [line('suit', null, true), line('jacket')])).toEqual({})
+    // What was said stays, also of a file for one product alone; a design of its own with one more page fills nothing in for the other.
+    expect(filled([{ ...suit, pages: 2 }], [line('suit', at(2)), line('jacket')])).toEqual({ suit: at(2) })
+    expect(filled([{ fileId: 'a', pages: 1, only: ['suit'] }], [line('jacket')])).toEqual({})
+  })
   it('what was said before stays, and a page that is not there any more is asked again', () => {
     expect(filled([{ fileId: 'a', pages: 2 }], [line('suit', at(2)), line('jacket', at(1))])).toEqual({ suit: at(2), jacket: at(1) })
     expect(filled([{ fileId: 'a', pages: 3 }], [line('suit', at(3)), line('jacket', at(9))])).toEqual({ suit: at(3) })

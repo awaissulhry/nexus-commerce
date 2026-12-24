@@ -38,18 +38,18 @@ async function as(browser: Browser, method: 'GET' | 'POST' | 'PUT', url: string,
   return answer.body as Json
 }
 /** A drawing with so many pages; never the same bytes twice. */
-async function drawing(pages: number): Promise<Buffer> {
+async function drawing(pages: number, widths = WIDTHS): Promise<Buffer> {
   const pdf = await PDFDocument.create()
   pdf.setTitle(`Made-up drawing ${newId()}`)
-  for (const width of WIDTHS.slice(0, pages)) pdf.addPage([width, 300])
+  for (const width of widths.slice(0, pages)) pdf.addPage([width, 300])
   return Buffer.from(await pdf.save())
 }
 /** Announced, its bytes sent to the store, completed. */
-async function upload(browser: Browser, base: string, extra: Json, bytes: Buffer, contentType = 'application/pdf'): Promise<string> {
+async function upload(browser: Browser, base: string, extra: Json, bytes: Buffer, contentType = 'application/pdf', complete = base): Promise<string> {
   const announced = await as(browser, 'POST', base, { originalName: 'made-up-drawing.pdf', contentType, sizeBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), ...extra }, 201)
   const put = await h.app.inject({ method: 'PUT', url: announced.upload.url, headers: announced.upload.headers, payload: bytes })
   expect(put.statusCode, put.body).toBeLessThan(300)
-  await as(browser, 'POST', `${base}/${announced.file.id}/complete`)
+  await as(browser, 'POST', `${complete}/${announced.file.id}/complete`)
   return announced.file.id as string
 }
 
@@ -159,7 +159,7 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
   })
 
   /** How the file came, and what stands on the first product before anybody chose a page. */
-  const roads: readonly { readonly name: string; readonly prints?: 'FIRST'; readonly bring: (bytes: Buffer) => Promise<{ order: string; lines: readonly string[]; file: string; yes?: true }> }[] = [
+  const roads: readonly { readonly name: string; /** Of which product it is the design already. */ readonly design?: number; readonly bring: (bytes: Buffer) => Promise<{ order: string; lines: readonly string[]; file: string; yes?: true }> }[] = [
     {
       name: 'on a product of the new order',
       bring: async (bytes) => {
@@ -190,7 +190,7 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
     },
     {
       name: 'as the logo of a product of the new order: it is that product’s design',
-      prints: 'FIRST',
+      design: 0,
       bring: async (bytes) => {
         const placed = await newOrder(2)
         const file = await upload(buyer, `/portal/order-requests/${placed.requestId}/files`, { part: 'LOGO', lineId: placed.rows[0] }, bytes)
@@ -200,10 +200,18 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
     },
     {
       name: 'as a mockup of a product of the confirmed order: it is that product’s design',
-      prints: 'FIRST',
+      design: 0,
       bring: async (bytes) => {
         const made = await orderOf(2)
         return { ...made, file: await upload(buyer, `/portal/sales-orders/${made.order}/files`, { group: 'LINES', lineId: made.lines[0], mockup: true }, bytes) }
+      },
+    },
+    {
+      name: 'as a mockup of the SECOND product: it is that product’s design',
+      design: 1,
+      bring: async (bytes) => {
+        const made = await orderOf(2)
+        return { ...made, file: await upload(buyer, `/portal/sales-orders/${made.order}/files`, { group: 'LINES', lineId: made.lines[1], mockup: true }, bytes) }
       },
     },
     {
@@ -232,20 +240,68 @@ describe('the customer’s own drawing, from their upload to the paper', { timeo
       },
     },
   ]
-  it.each(roads)('two products, two pages, $name: the print offers the pages, and each product prints its own', async ({ prints, bring }) => {
+  it.each(roads)('two products, two pages, $name: the print offers the pages, and each product prints its own', async ({ design, bring }) => {
     const { order, lines, file, yes } = await bring(await drawing(2))
     if (!yes) await saidYes('SalesOrder', order, file)
     const before = await printOf(order)
     expect(before.drawingPages, 'Choose the pages…').toBe(true)
-    // The first product shows the file itself where it is its design; the other one has nothing yet, and the print says so.
-    expect(asksOf(before)).toEqual([prints ? 'NO_PAGE' : 'DRAWING_NOT_PRINTED'])
-    expect(await onPaper(order, lines)).toEqual([prints ? 210 : null, null])
+    // The product whose design it is would print page 1 of it, whichever its page is: asked too, never in silence.
+    expect(asksOf(before)).toEqual(design === undefined ? ['DRAWING_NOT_PRINTED'] : ['DRAWING_NOT_PRINTED', 'PAGE_BEFORE'])
+    if (design !== undefined) expect(JSON.stringify(before)).toContain('The design has several pages, and nobody said which one prints: line ')
+    expect(await onPaper(order, lines)).toEqual([0, 1].map((index) => (index === design ? 210 : null)))
     const read = await pagesOf(order)
-    expect(read.files).toHaveLength(1)
-    expect(read.lines.map((line: Json) => line.own)).toEqual([prints !== undefined, false])
+    // One drawing, for every product, also where it is the design of one of them.
+    expect(read.files).toMatchObject([{ only: null }])
+    expect(read.lines.map((line: Json) => [line.own, line.which])).toEqual([0, 1].map((index) => [false, index === design]))
     const page = (index: number) => ({ salesOrderLineId: lines[index], fileId: read.files[0].fileId, page: index + 1 })
-    await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: read.seen, pages: prints ? [page(1)] : [page(0), page(1)], keep: [], none: [] })
+    await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: read.seen, pages: [page(0), page(1)], keep: [], none: [] })
     expect(asksOf(await printOf(order))).toEqual([])
+    expect(await onPaper(order, lines)).toEqual([210, 420])
+  })
+
+  it('a design of several pages that the office puts on a product: the print asks which one, with no question to the customer; the choice can be changed', async () => {
+    const { order, lines } = await orderOf(2)
+    const file = await upload(owner, `/sales/orders/${order}/lines/${lines[1]}/artwork`, {}, await drawing(2), 'application/pdf', '/files')
+    const before = await printOf(order)
+    expect(asksOf(before)).toEqual(['PAGE_BEFORE'])
+    expect(before.drawingPages).toBe(true)
+    expect((before.pages as Json[]).map((page) => page.at)).toEqual([null, 'WHICH'])
+    const put = async (page: number) => as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: (await pagesOf(order)).seen, pages: [{ salesOrderLineId: lines[1], fileId: file, page }], keep: [], none: [] })
+    expect(await pagesOf(order)).toMatchObject({ files: [{ fileId: file, only: [lines[1]] }], lines: [{ which: false }, { which: true, own: false, page: null, has: null }] })
+    // Not for the other product, and "it stays as it is" or "no page" is no answer.
+    const { seen } = await pagesOf(order)
+    const refused = async (said: Json) => (await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen, pages: [], keep: [], none: [], ...said }, 409)).error.issues[0].path
+    expect(await refused({ pages: [{ salesOrderLineId: lines[0], fileId: file, page: 1 }] })).toBe('refusal/DRAWING_MOVED')
+    expect(await refused({ keep: [lines[1]] })).toBe('refusal/NO_PAGE_TO_KEEP')
+    expect(await refused({ none: [lines[1]] })).toBe('refusal/OWN_DESIGN')
+    await put(2)
+    expect(asksOf(await printOf(order))).toEqual([])
+    expect(await onPaper(order, lines)).toEqual([null, 420])
+    // The way back: the same design stands there with its page, and another one can be pressed.
+    expect((await pagesOf(order)).lines[1]).toMatchObject({ which: true, page: { fileId: file, page: 2 } })
+    await put(1)
+    expect(asksOf(await printOf(order))).toEqual([])
+    expect(await onPaper(order, lines)).toEqual([null, 210])
+    // A design of one page asks nothing.
+    await upload(owner, `/sales/orders/${order}/lines/${lines[0]}/artwork`, {}, await drawing(1), 'application/pdf', '/files')
+    expect(asksOf(await printOf(order))).toEqual([])
+  })
+
+  it('a drawing for each product, asked and approved one after the other: each product is offered its own, filled in, and prints it', async () => {
+    const placed = await newOrder(2)
+    const files = [await upload(buyer, `/portal/order-requests/${placed.requestId}/files`, { part: 'REFERENCE', lineId: placed.rows[0] }, await drawing(1, [210])), await upload(buyer, `/portal/order-requests/${placed.requestId}/files`, { part: 'REFERENCE', lineId: placed.rows[1] }, await drawing(1, [420]))]
+    await sent(placed)
+    const { order, lines } = await confirmed(placed)
+    for (const file of files) await saidYes('SalesOrder', order, file)
+    const read = await pagesOf(order)
+    // The last yes is about the order's picture; the first one still stands for its own product.
+    expect(read.files).toMatchObject([{ only: null, cameFor: [lines[1]] }, { only: [lines[0]], cameFor: [lines[0]] }])
+    const filled = filledPages(read.files.map((file: Json) => ({ fileId: file.fileId, pages: 1, only: file.only ?? undefined, cameFor: file.cameFor })), read.lines.map((line: Json) => ({ id: line.salesOrderLineId, page: line.page, own: line.own })))
+    expect(Object.fromEntries(filled)).toEqual({ [lines[0]!]: { fileId: read.files[1].fileId, page: 1 }, [lines[1]!]: { fileId: read.files[0].fileId, page: 1 } })
+    await as(owner, 'PUT', `/production/orders/${order}/drawing-pages`, { seen: read.seen, pages: [...filled].map(([salesOrderLineId, page]) => ({ salesOrderLineId, ...page })), keep: [], none: [] })
+    const after = await printOf(order)
+    expect(asksOf(after)).toEqual([])
+    expect((after.pages as Json[]).map((page) => page.at)).toEqual(['NOW', 'NOW'])
     expect(await onPaper(order, lines)).toEqual([210, 420])
   })
 })

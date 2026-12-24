@@ -21,10 +21,10 @@ const problem = output({ code: z.string(), class: z.enum(CHECK_CLASSES), workOrd
 const drawing = output({ files: z.array(output({ fileId: id(), name: z.string().nullable(), contentType: z.string() })), printedAt: instant().nullable() })
 /** Which page of the approved drawing belongs to which product (./pages.ts). */
 const drawingPagesView = output({
-  files: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), /** A password on it, or damaged: no page can be taken out. */ locked: z.boolean() })),
+  files: z.array(output({ fileId: id(), name: z.string(), contentType: z.string(), /** A password on it, or damaged: no page can be taken out. */ locked: z.boolean(), /** For these products alone; null: for all of the order. */ only: z.array(id()).nullable(), /** The products it came for. */ cameFor: z.array(id()) })),
   /** The state these answers are about; the save sends it back. */
   seen: z.string(),
-  lines: z.array(output({ salesOrderLineId: id(), seq: z.number().int(), label: z.string(), name: z.string(), /** For whom it is, for who may read it. */ who: z.string().nullable(), /** Of the product. */ code: z.string(), /** It has a design that was put on it by hand. */ own: z.boolean(), page: output({ fileId: id(), page: z.number().int() }).nullable(), /** What it prints now; `before`: something could have changed it since. */ has: output({ fileId: id(), contentType: z.string(), before: z.boolean() }).nullable() })),
+  lines: z.array(output({ salesOrderLineId: id(), seq: z.number().int(), label: z.string(), name: z.string(), /** For whom it is, for who may read it. */ who: z.string().nullable(), /** Of the product. */ code: z.string(), /** It has a design that was put on it by hand. */ own: z.boolean(), /** Its own design has several pages: one of them prints, never none. */ which: z.boolean(), page: output({ fileId: id(), page: z.number().int() }).nullable(), /** What it prints now; `before`: something could have changed it since. */ has: output({ fileId: id(), contentType: z.string(), before: z.boolean() }).nullable() })),
 })
 export const drawingPagesContract = defineContract({ params: orderParams, response: { 200: drawingPagesView } })
 export const setDrawingPagesContract = defineContract({ params: orderParams, body: z.strictObject({ /** The read's `seen`. */ seen: z.string().max(100), pages: z.array(z.strictObject({ salesOrderLineId: id(), fileId: id(), page: z.number().int().min(1).max(1000) })).max(200), /** These keep the page they have. */ keep: z.array(id()).max(200).optional(), /** These have no page. */ none: z.array(id()).max(200).optional() }), response: { 200: drawingPagesView } })
@@ -74,7 +74,7 @@ export const printStartPreviewContract = defineContract({
           /** What the product is called. */
           name: z.string(),
           /** Its page (./drawing.ts PageStands): of the approved drawing, or a design of its own; `BEFORE`: something could have changed it since; null: no page. */
-          at: z.enum(['NOW', 'KEPT', 'BEFORE', 'OWN', 'OWN_BEFORE']).nullable(),
+          at: z.enum(['NOW', 'KEPT', 'BEFORE', 'OWN', 'OWN_BEFORE', 'WHICH']).nullable(),
           /** For whom the line is, for who may read it. */
           who: z.string().nullable(),
         }),

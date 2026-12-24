@@ -175,7 +175,7 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
         <Note tone="warn" icon={<AlertTriangle aria-hidden />}>
           <b className="fw-print-note-b">{t('start.designBefore')}</b>
           {/* "The work gets the new picture" is not true of a product that prints a page from before: the question under it names those. */}
-          {preview.pages.some((page) => page.at === 'BEFORE' || page.at === 'OWN_BEFORE') ? null : <span className="fw-print-why">{t('start.designBeforeWhy')}</span>}
+          {preview.pages.some((page) => page.at === 'BEFORE' || page.at === 'OWN_BEFORE' || page.at === 'WHICH') ? null : <span className="fw-print-why">{t('start.designBeforeWhy')}</span>}
         </Note>
       ) : null}
       {model.firstPiece ? (

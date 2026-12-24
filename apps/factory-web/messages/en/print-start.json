@@ -3,8 +3,8 @@
     "title": "Which page is which product?",
     "save": "Save",
     "notForYou": "Only who prints this order, or the designer on it, can say this.",
-    "none": "This order has no approved drawing.",
-    "filled": "Filled in: the order has one product and the drawing one page. Look, then save.",
+    "none": "There is no page to choose in this order.",
+    "filled": "Filled in where there is only one page. Look, then save.",
     "pick": "Press the page of each product. It prints with the product from then on.",
     "own": "{name}: it has a design of its own.",
     "page": "Page {number}",
@@ -26,12 +26,15 @@
       "OWN": "A design of its own",
       "NONE": "No page",
       "OWN_BEFORE": "Its own design, from before the last change",
-      "KEPT": "Kept, from another drawing"
+      "KEPT": "Kept, from another drawing",
+      "WHICH": "Its own design has several pages: which one prints?"
     },
     "line": "Line {line} · {name}",
     "keepOwn": "It has it now: its own file, from before the last change.",
     "keepDesign": "Keep this design",
-    "shutWhy": "It does not print from here either: it asks for a password, is locked against printing, or is damaged. Ask for one without a lock and put it in again."
+    "shutWhy": "It does not print from here either: it asks for a password, is locked against printing, or is damaged. Ask for one without a lock and put it in again.",
+    "which": "Its own design has several pages. Press the one that prints.",
+    "ownWhich": "{name}: its own design has several pages, and none can be chosen here now."
   },
   "start": {
     "title": "Print and start the work",

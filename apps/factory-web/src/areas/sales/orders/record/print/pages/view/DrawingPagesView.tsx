@@ -8,7 +8,7 @@ import { PartReading } from '../../../../../../../lib/record-sections/Kit'
 import { WindowShell } from '../../../../../../../lib/window-shell/view/WindowShell'
 import type { DrawingPages } from '../../api'
 import type { Said } from '../../model'
-import { alsoFor, keepsOf, pageKeyOf, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
+import { alsoFor, keepsOf, linesToSay, pageKeyOf, pagesFor, samePage, savesHeldOf, withoutPage, type Chosen, type DrawingPage, type PageChoice } from '../model'
 import type { PrintRefusal } from '../../refused'
 import { RefusalNote } from '../../view/RefusalNote'
 import '../../print.css'
@@ -101,9 +101,9 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
             {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t(read.files.some((file) => model.shut.has(file.fileId)) ? 'pages.shutWhy' : 'pages.lockedWhy')}</Banner> : null}
             {model.pages.length > 0 || read.lines.some((line) => line.has?.before) ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
             {read.lines.map((line) =>
-              line.own && !line.has?.before ? (
+              !linesToSay(read).includes(line) ? (
                 <p key={line.salesOrderLineId} className="fw-pages-own">
-                  {t('pages.own', { name: t('pages.line', { line: line.seq, name: line.name }) })}
+                  {t(line.which ? 'pages.ownWhich' : 'pages.own', { name: t('pages.line', { line: line.seq, name: line.name }) })}
                 </p>
               ) : (
                 <Product key={line.salesOrderLineId} line={line} model={model} read={read} onChoose={(chosen) => actions.onChoose?.(line.salesOrderLineId, chosen)} />
@@ -126,8 +126,9 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
       <legend>
         <b>{t('pages.line', { line: line.seq, name: line.name })}</b> <span>{[line.who, line.label].filter(Boolean).join(' · ')}</span>
       </legend>
+      {line.which ? <p className="fw-pages-say">{t('pages.which')}</p> : null}
       <div className="fw-pages-row">
-        {model.pages.map((page) => {
+        {pagesFor(model.pages, line.salesOrderLineId).map((page) => {
           const also = alsoFor(read, model.choice, page, line.salesOrderLineId)
           return (
             <label key={pageKeyOf(page)} className="fw-pages-page">
@@ -147,7 +148,7 @@ function Product({ line, model, read, onChoose }: { readonly line: DrawingPages[
             <small>{t(line.own ? 'pages.keepOwn' : 'pages.keepWhy')}</small>
           </label>
         ) : null}
-        {line.own ? null : (
+        {line.own || line.which ? null : (
           <label className="fw-pages-page is-none">
             <input type="radio" name={group} checked={chosen === 'NONE'} onChange={() => onChoose('NONE')} />
             <span>{t('pages.noPage')}</span>

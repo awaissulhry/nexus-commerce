@@ -90,7 +90,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
       setShut(closed)
       setHas(older)
       setHints(hintsOf(answer, texts))
-      setPages(pagesInARow(counts, drawn))
+      setPages(pagesInARow(answer, counts, drawn))
       setOpening(openingOf(answer, counts))
       setRead(answer)
     } catch (error) {

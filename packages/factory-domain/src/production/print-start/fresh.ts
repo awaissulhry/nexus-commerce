@@ -2,7 +2,7 @@
  * ONE RULE for what prints of a design, line by line: the print is silent about a line only when the page or the design it prints was chosen by a person, or
  * approved by the customer, AFTER the last thing that could change it. That is: a new picture of the order, a new question or answer about a drawing, a drawing
  * that was taken away, another product on the line. Everything else is asked by name. A line that prints nothing is asked about from the first drawing the
- * customer said yes to, until the whole drawing went to the printer. Pure: times are milliseconds, `keys` say what is in a file.
+ * customer said yes to, until the whole drawing went to the printer. A design of several pages prints one of them: a person says which. Pure: times are milliseconds, `keys` say what is in a file.
  */
 
 /** Its content, and the files it is a copy of: two files with one key in common are the same drawing. */
@@ -47,6 +47,8 @@ export interface ShownDesign {
   readonly at: number | null
   /** A page that was taken out of an approved drawing: of which one, and for which product it was chosen; null: a design that was put on the line by hand. */
   readonly page: { readonly of: Keys; readonly product: string | null } | null
+  /** The file has more than one page, and one of them prints. */
+  readonly several: boolean
   readonly seen: readonly SaidOnIt[]
 }
 export interface PrintingLine {
@@ -61,6 +63,8 @@ export interface PrintingLine {
   readonly chosenAt: number | null
   /** Every design file it ever had, also the ones that do not print any more, each with the file of a line that it was copied from. What was copied FROM one of them is about this line; a drawing of the order that was put on this line is still the order's. */
   readonly own: Keys
+  /** Every file that came for this line, also one that nobody made its design. */
+  readonly cameFor: Keys
 }
 export interface DesignFacts {
   /** The newest first. */
@@ -72,8 +76,8 @@ export interface DesignFacts {
   readonly lines: readonly PrintingLine[]
 }
 
-/** What the page of a line is older than. */
-export type OlderThan = 'YES' | 'WAITS' | 'NO' | 'PICTURE' | 'PRODUCT' | 'GONE' | 'NOBODY'
+/** What the page of a line is older than. `WHICH`: than nothing, but its design has several pages and nobody said which one prints. */
+export type OlderThan = 'YES' | 'WAITS' | 'NO' | 'PICTURE' | 'PRODUCT' | 'GONE' | 'NOBODY' | 'WHICH'
 export interface LineStands {
   /** `FRESH`: nothing to ask. `OLD`: it prints something from before. `NONE`: it prints nothing, and there is an approved drawing. `QUIET`: it prints nothing, and there is none. */
   readonly state: 'FRESH' | 'OLD' | 'NONE' | 'QUIET'
@@ -84,6 +88,8 @@ export interface LineStands {
   readonly token: string
   /** The question it stands on; null: none. */
   readonly question: string | null
+  /** It prints a design of its own that has several pages: a person says which one; that it stays as it is says nothing. */
+  readonly which: boolean
 }
 
 const belongsTo = (line: PrintingLine, from: Keys): boolean => isSame(line.own, from)
@@ -91,7 +97,7 @@ const isOfALine = (facts: DesignFacts, file: AskedFile): boolean => facts.lines.
 /** What the question showed of the whole order: not only the design of one line, or the design of one line that is the order's picture. */
 const wholeOf = (facts: DesignFacts, question: Question): readonly AskedFile[] => question.files.filter((file) => file.picture || !isOfALine(facts, file))
 /** A design that a person of the office put on the line itself: the picture of the order, when it is another line's design, says nothing about it. */
-const hasOwnDesign = ({ shows }: PrintingLine): boolean => shows !== null && shows.page === null && shows.at !== null
+const hasOwnDesign = ({ shows, own }: PrintingLine): boolean => shows !== null && shows.at !== null && (shows.page === null || isSame(own, shows.page.of))
 /** Whether the question says anything about this line. One that showed only the designs of other lines does not; one that showed nothing neither. */
 const speaksOf = (facts: DesignFacts, question: Question, line: PrintingLine): boolean =>
   question.files.length > 0 && (question.line !== null ? question.line === line.id : question.files.some((file) => !isOfALine(facts, file) || belongsTo(line, file.from) || (file.picture && !hasOwnDesign(line))))
@@ -107,6 +113,12 @@ function newsOf(facts: DesignFacts, question: Question | null, line: PrintingLin
 }
 
 function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
+  const stand = standsAsItIs(facts, line)
+  if (line.shows === null || line.shows.page !== null || !line.shows.several) return stand
+  return stand.state === 'FRESH' ? { ...stand, state: 'OLD', than: 'WHICH', which: true } : { ...stand, which: true }
+}
+/** The same, as if each design had one page. */
+function standsAsItIs(facts: DesignFacts, line: PrintingLine): LineStands {
   const words = facts.questions.filter((question) => speaksOf(facts, question, line))
   const last = words[0] ?? null
   const { shows } = line
@@ -116,7 +128,7 @@ function standOf(facts: DesignFacts, line: PrintingLine): LineStands {
   const token = word + (news?.id ?? '')
   // The order's picture is this very design: no news for it.
   const picture = shows && news && isSame(shows.keys, news.keys) ? null : news
-  const answered = (state: LineStands['state'], than: OlderThan | null = null): LineStands => ({ state, than, last: last?.answer ?? null, token, question: last?.id ?? null })
+  const answered = (state: LineStands['state'], than: OlderThan | null = null): LineStands => ({ state, than, last: last?.answer ?? null, token, question: last?.id ?? null, which: false })
   if (!shows) {
     // From the first yes to a drawing on: then a product that starts without a page of it is no small thing.
     if (!words.some((question) => question.answer === 'YES' && question.files.some((file) => file.prints))) return answered('QUIET')
@@ -151,11 +163,18 @@ export interface DesignStands {
   readonly offered: readonly string[]
   /** The same, and the order got no other picture since: this drawing must be on paper. */
   readonly approved: readonly string[]
+  /** By line: the approved drawings that came for this very line. They stay its own to choose from while their yes stands, also when another drawing was approved since. */
+  readonly ofLine: ReadonlyMap<string, readonly string[]>
 }
 
 /** Where every line stands (the head of this file has the rule). */
 export function designStands(facts: DesignFacts): DesignStands {
   const whole = facts.questions.find((question) => question.line === null && wholeOf(facts, question).length > 0) ?? null
   const offered = whole?.answer === 'YES' ? wholeOf(facts, whole).flatMap((file) => (file.prints && file.goneAt === null ? [file.id] : [])) : []
-  return { lines: new Map(facts.lines.map((line) => [line.id, standOf(facts, line)])), offered, approved: newsOf(facts, whole, null) ? [] : offered }
+  const ofLine = facts.lines.map((line) => {
+    const cameFor = (file: AskedFile): boolean => isSame(line.cameFor, file.from)
+    const last = facts.questions.find((question) => question.files.some(cameFor))
+    return [line.id, last?.answer === 'YES' ? last.files.flatMap((file) => (cameFor(file) && file.prints && file.goneAt === null ? [file.id] : [])) : []] as const
+  })
+  return { ofLine: new Map(ofLine), lines: new Map(facts.lines.map((line) => [line.id, standOf(facts, line)])), offered, approved: newsOf(facts, whole, null) ? [] : offered }
 }
