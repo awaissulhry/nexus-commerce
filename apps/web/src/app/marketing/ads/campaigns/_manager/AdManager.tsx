@@ -179,7 +179,13 @@ export function AdManager() {
   }, [products, view, query])
 
   const campaignsOf = (p: AdsManagerProductLine, channel?: string) => { if (channel) where.set({ channels: [channel.toLowerCase()] }); set({ level: 'campaigns', filters: { product: [p.id] }, ranges: {} }) }
-  const open = (o: Opening) => setOpening(o)
+  // A window can come in two steps (reading, then its content): when the last one goes, the keyboard is back where it was.
+  const opener = useRef<HTMLElement | null>(null)
+  const open = (o: Opening) => { opener.current = document.activeElement as HTMLElement | null; setOpening(o) }
+  const closeWindow = useCallback(() => {
+    setOpening(null)
+    window.setTimeout(() => { const el = opener.current; if (document.activeElement === document.body && el?.isConnected) el.focus({ preventScroll: true }) }, 60)
+  }, [])
   const openChange = (campaigns: Line[], what = 'budget') => open({ kind: 'change', ids: campaigns.map((c) => c.id), what })
 
   // ── presses in the cells ──
@@ -367,7 +373,7 @@ export function AdManager() {
     {draftSteps.length > 0 && <EditModeBar message={<><b>{draftSteps.length} {draftSteps.length === 1 ? 'change' : 'changes'}</b> not saved yet. Nothing went to the shops.</>} count={draftSteps.length} applyLabel={`Review ${draftSteps.length} ${draftSteps.length === 1 ? 'change' : 'changes'}…`} onApply={() => open({ kind: 'review', steps: draftSteps })} onDiscard={() => setDrafts({})} />}
     {edit && <EditHere at={edit} onKeep={(text) => keepDraft(edit.row, edit.field, text)} onClose={() => setEdit(null)} />}
     {menu && <RowMenu key={menu.row.key} at={menu.at} el={menu.el} name={menu.row.name} items={menuItems(menu.row)} onNavigate={(href) => router.push(href)} onClose={() => setMenu(null)} />}
-    {opening && <Windows opening={opening} query={query} days={view.days} testMode={testMode} view={view} answer={answer} compare={compare} onOpen={setOpening} onClose={() => setOpening(null)} onChanged={changed} onView={replace} />}
+    {opening && <Windows opening={opening} query={query} days={view.days} testMode={testMode} view={view} answer={answer} compare={compare} onOpen={setOpening} onClose={closeWindow} onChanged={changed} onView={replace} />}
     {columnsOpen && <ColumnsWindow level={level} view={view} cols={cols} onlyEbay={onlyEbay} onClose={() => setColumnsOpen(false)} onOwn={(ids) => { if (level === 'campaigns') { keepIn(OWN_KEY, ids); setOwnCols(ids) } else setLevelCols((x) => { const next = { ...x, [level]: ids }; keepIn(LEVEL_COLS_KEY, next); return next }) }} onSet={set} onSaveView={(name, next) => open({ kind: 'viewSave', name, query: withView('', next) })} />}
   </>
   return page(shown)
