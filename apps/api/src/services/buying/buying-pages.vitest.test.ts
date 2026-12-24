@@ -163,12 +163,14 @@ describe('costs and invoice', () => {
   it('"Use the new cost" gives it to Profit, Pricing and Replenishment, with what it was before', async () => {
     const shipment = await inside(() => db().inboundShipment.findFirstOrThrow({ where: { purchaseOrderId: ids.sent } }))
     await inside(() => db().stockCostLayer.create({ data: { productId: ids.M, unitCost: 25, unitsReceived: 30, unitsRemaining: 30, receivedAt: new Date(), inboundShipmentId: shipment.id } as never }))
+    await inside(() => db().replenishmentRecommendation.create({ data: { productId: ids.S, sku: 'TJ-BK-S', status: 'ACTIVE', needsReorder: false, urgency: 'LOW', reorderQuantity: 0, reorderPoint: 1, velocity: 1, velocitySource: 'TRAILING_VELOCITY', leadTimeDays: 30, leadTimeSource: 'SUPPLIER_DEFAULT', safetyDays: 7, totalAvailable: 9, inboundWithinLeadTime: 0, effectiveStock: 9, preferredSupplierId: ids.usd } as never }))
     const { used } = await good('PUT', `/purchase-orders/${ids.sent}/costs`, { use: true })
     expect(used).toMatchObject({ products: 2, changed: 2 })
     await inside(async () => {
       expect(Number((await db().product.findUniqueOrThrow({ where: { id: ids.M } })).costPrice)).toBe(37)
       // Their price stays theirs: the next order must not pay the transport twice.
       expect(await db().supplierProduct.findFirstOrThrow({ where: { productId: ids.M } })).toMatchObject({ costCents: 4000, currencyCode: 'USD', lastLandedCostCents: 3700 })
+      expect((await db().replenishmentRecommendation.findFirstOrThrow({ where: { productId: ids.S, status: 'ACTIVE' } })).landedCostPerUnitCents).toBe(3700)
       const layer = await db().stockCostLayer.findFirstOrThrow({ where: { productId: ids.M } })
       expect(layer).toMatchObject({ freightCents: 1000, brokerCents: 200 }); expect(Number(layer.unitCost)).toBe(25)
       expect(await db().auditLog.findFirstOrThrow({ where: { entityType: 'Product', entityId: ids.M, action: 'cost' } })).toMatchObject({ userId: 'u-test', before: { costCents: 3000 }, after: { costCents: 3700 } })

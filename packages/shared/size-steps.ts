@@ -94,7 +94,8 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
     after: [`The reply goes to ${buyer}. The parcel stays here.`, waits],
   }
   const steps = stepsOfChannel()
-  return none ? { ...steps, steps: [ask, ...steps.steps.map((step) => ({ ...step, best: false, held: step.id === 'keep' ? step.held : step.held ?? none }))] } : steps
+  // Every other step needs the size that is not here: two choices are left, and the card stays small.
+  return none ? { ...steps, steps: [ask, input.channel === 'ETSY' ? { ...keep, send: 'Copy and open Etsy', action: null } : keep] } : steps
 
   function stepsOfChannel(): SizeSteps { switch (input.channel) {
     case 'AMAZON': return {

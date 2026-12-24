@@ -1,31 +1,6 @@
-import PageHeader from '@/components/layout/PageHeader'
-import ChannelAnalyticsClient from './ChannelAnalyticsClient'
-import { getChannelAnalytics } from './actions'
+import { redirect } from 'next/navigation'
 
-export const dynamic = 'force-dynamic'
-
-export default async function ChannelAnalyticsPage() {
-  const result = await getChannelAnalytics()
-
-  const initialData = result.success && result.data
-    ? result.data
-    : {
-        channels: [],
-        totals: { totalRevenue: 0, totalListings: 0, totalOrders: 0, channelCount: 0 },
-      }
-
-  return (
-    <div>
-      <PageHeader
-        title="Channel Performance"
-        subtitle="Compare performance metrics across all connected sales channels"
-        breadcrumbs={[
-          { label: 'Dashboard', href: '/dashboard' },
-          { label: 'Analytics', href: '/dashboard/analytics' },
-          { label: 'Channels' },
-        ]}
-      />
-      <ChannelAnalyticsClient initialData={initialData} />
-    </div>
-  )
+// The old page added currencies and left the VAT in. Insights has the one sum; old links go there.
+export default function Page() {
+  redirect('/insights/sales')
 }

@@ -32,8 +32,8 @@ describe('sizeSteps', () => {
     for (const channel of ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY']) for (const canCancel of [true, false]) {
       const { steps } = sizeSteps({ ...base, channel, canCancel, wantedHere: 0 })
       expect(steps.filter((s) => s.best).map((s) => s.id), channel).toEqual(['ask'])
-      expect(steps.filter((s) => !s.held).map((s) => s.id), channel).toEqual(['ask', 'keep'])
-      expect(steps.find((s) => s.id === 'cancel')!.held).toBeTruthy()
+      expect(steps.map((s) => s.id), channel).toEqual(['ask', 'keep'])
+      expect(steps.find((s) => s.id === 'keep')!.best, channel).toBeFalsy()
     }
     expect(sizeSteps(base).steps.map((s) => s.id)).not.toContain('ask')
   })

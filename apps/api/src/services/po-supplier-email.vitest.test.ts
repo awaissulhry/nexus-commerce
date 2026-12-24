@@ -70,7 +70,7 @@ describe('the PDF cannot go with the mail: the mail still goes, with true words'
     expect(mail.text).toContain('/po/ack/')
   }
   it('making it fails', async () => { m.render.mockRejectedValue(new Error('no font')); await withoutFile() })
-  it('it is too big for a mailbox (the photos): a refused mail would reach nobody', async () => { m.render.mockResolvedValue({ buffer: Buffer.alloc(19 * 1024 * 1024), filename: 'big.pdf' }); await withoutFile() })
+  it('it is too big for a mailbox (the photos): a refused mail would reach nobody', async () => { m.render.mockResolvedValue(Buffer.alloc(19 * 1024 * 1024)); await withoutFile() })
   it('it takes too long: the press does not wait for ever', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true, advanceTimeDelta: 2000 })
     m.render.mockImplementation(() => new Promise(() => {}))

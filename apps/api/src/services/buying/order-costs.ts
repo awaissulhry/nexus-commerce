@@ -180,6 +180,8 @@ async function useCosts(orderId: string, actor: string | null) {
         if (offer) await tx.supplierProduct.update({ where: { id: offer.id }, data: { ...landed, ...(offer.costCents == null ? { costCents: paid, currencyCode: po.currencyCode } : {}) } })
         else await tx.supplierProduct.create({ data: { supplierId: po.supplierId, productId: l.productId, costCents: paid, currencyCode: po.currencyCode, ...landed } })
       }
+      // The open suggestion too: a new cost alone does not write it again (replenishment/landed-cost.ts reads it next time).
+      await tx.replenishmentRecommendation.updateMany({ where: { productId: l.productId, status: 'ACTIVE', preferredSupplierId: po.supplierId }, data: { landedCostPerUnitCents: cents } })
       await tx.stockCostLayer.updateMany({
         where: { productId: l.productId, inboundShipmentId: { in: po.inboundShipments.map((s) => s.id) } },
         data: { freightCents: Math.round(l.extras.shipping), dutyCents: Math.round(l.extras.duties), brokerCents: Math.round(l.extras.customs), insuranceCents: Math.round(l.extras.insurance) },

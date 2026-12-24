@@ -20,6 +20,7 @@ import { lenderBorrowers, lenderPoolDemand, poolCoverStock, POOL_DEMAND_CHANNEL,
 import prisma from '../../db.js'
 import { bulkPersistRecommendationsIfChanged } from '../replenishment-recommendation.service.js'
 import { logger } from '../../utils/logger.js'
+import { landedEuroCents } from './landed-cost.js'
 import { orderGap } from './order-gap.js'
 
 /** RP-1d — the page size of the product read; exported so a test can page with a small catalogue. */
@@ -324,6 +325,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
           supplierId: true,
           costCents: true,
           currencyCode: true,
+          lastLandedCostCents: true,
           moq: true,
           casePack: true,
           // S2 — per-product production/shipping overrides.
@@ -910,6 +912,12 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
   // Containers are computed only for suppliers that have opted in
   // by setting a SupplierShippingProfile; everyone else degrades
   // gracefully (freightCostPerUnitCents = null, landed = unit).
+  const landedCostOf = (s: (typeof suggestions)[number], freightEuroCents: number | null) => landedEuroCents({
+    realCents: s.preferredSupplierId ? supplierProductByKey.get(`${s.preferredSupplierId}:${s.productId}`)?.lastLandedCostCents : null,
+    unitCostCents: s.unitCostCents, currency: s.unitCostCurrency, perEuro: s.fxRateUsed, freightEuroCents,
+  })
+  // The real cost counts for everybody; a supplier with a container plan gets the freight share below.
+  for (const s of suggestions) (s as any).landedCostPerUnitCents = landedCostOf(s, null)
   const shippingProfiles = await loadShippingProfilesForSuppliers(supplierIds)
   const containerFillBySupplier = new Map<
     string,
@@ -969,7 +977,7 @@ export async function computeReplenishmentSuggestions(params: ReplenishmentSugge
         const sug = suggestions.find((x) => x.productId === it.productId)
         if (sug) {
           ;(sug as any).freightCostPerUnitCents = perUnit
-          ;(sug as any).landedCostPerUnitCents = (sug.unitCostCents ?? 0) + perUnit
+          ;(sug as any).landedCostPerUnitCents = landedCostOf(sug, perUnit)
         }
       }
     }

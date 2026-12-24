@@ -68,7 +68,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
   const at = levels.find((l) => l.level === level)
   const shown = view ? shownText(levels, drafts, level, language) : { text: '', level: null, own: false, old: false }
   const draft = drafts[level]?.[language]
-  const value = draft ? draft.text : draft === null ? shown.text : shown.text
+  const value = draft ? draft.text : shown.text
   const english = view && language !== 'en' ? shownText(levels, drafts, level, 'en').text : ''
   const put = useCallback((text: string, more: Partial<Draft> = {}, to: MessageLanguage = language) => setDrafts((was) => ({ ...was, [level]: { ...was[level], [to]: { text, by: 'PERSON', fromLanguage: null, ...more } } })), [level, language])
 
@@ -184,7 +184,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
           <Textarea ref={box} rows={7} honourRows value={value} readOnly={!!held} lang={language} maxLength={2000} onChange={(e) => put(e.target.value)} aria-label={`The ${languageName(language)} text`} placeholder={`No ${languageName(language)} text yet.`} />
           {shown.old && <p className={s.note} data-warn="">The words this was translated from have changed. <Button {...size} heldReason={held} onClick={() => put(value, { seen: true })}>It is still right</Button></p>}
           {draft === undefined && !shown.own && shown.text ? <p className={s.note}>These are the words of “{levels.find((l) => l.level === shown.level)?.name}”. Change them here, and only {levelName} gets the new ones.</p>
-            : draft && level !== levels[0]?.level && levels.length > 1 ? <p className={s.note} data-warn="">This changes {levelName}, not this product alone.</p>
+            : level !== levels[0]?.level ? <p className={s.note} data-warn={draft ? '' : undefined}>{level === 'ALL' ? 'These words count for every product without own words.' : `These words count for ${levelName}.`} {!held && <Button {...size} variant="quiet" onClick={() => setLevel(levels[0].level)}>Own words for this product</Button>}</p>
               : shown.own && level !== 'ALL' && !held ? <p className={s.note}><Button {...size} variant="quiet" onClick={() => setDrafts((was) => ({ ...was, [level]: { ...was[level], [language]: null } }))}>Take these own words away</Button></p> : null}
           <div className={s.parts}><span className={s.label}>Put in</span>{PARTS_OF_KIND[kind].map((part) => <TokenChip key={part} disabled={!!held} onSelect={() => insert(part)}>{RULE_PART_WORDS[part]}</TokenChip>)}</div>
           <div className={s.row}>
@@ -203,7 +203,7 @@ export function TextWindow({ ruleId, kind, rows, current, now, held, aiHeld, nar
             <div className={s.from}><Bot size={14} aria-hidden /><b>{seen.view?.shop ?? 'Your shop'}</b>{order && <ChannelMark channel={order.channel} market={order.market} />}</div>
             {value.trim() ? <div className={s.bubble} lang={language}>{seen.view?.text ?? '…'}</div> : <div className={s.nothing}>Nothing: there is no {languageName(language)} text yet.</div>}
             {!!seen.view?.missing.length && value.trim() && <p className={s.note} data-warn="">This order cannot fill {seen.view.missing.map((part) => `{${part}}`).join(', ')}: then nothing is sent.</p>}
-            {language !== 'en' && seen.view?.textEn && <div className={s.english}><b>In English</b>{seen.view.textEn}</div>}
+            {language !== 'en' && value.trim() && seen.view?.textEn && <div className={s.english}><b>In English</b>{seen.view.textEn}</div>}
             {seen.error && <p className={s.note} role="alert">{seen.error}</p>}
           </div>
           {current && view && (

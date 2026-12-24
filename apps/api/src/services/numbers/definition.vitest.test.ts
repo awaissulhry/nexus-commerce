@@ -24,6 +24,11 @@ describe('sharing an amount', () => {
     expect(share(0, [5, 5])).toEqual([0, 0])
     expect(share(9999, [12200, 100, 7]).reduce((a, b) => a + b, 0)).toBe(9999)
   })
+  it('🔴 rounds the VAT once for the order, not once for each line', () => {
+    // 339.80 at 19 % is 285.55 without VAT; two lines of 169.90 are 142.77 each, 285.54 together.
+    const two = saleLines(order({ country: 'DE', totalCents: 33980, lines: [1, 2].map((n) => ({ lineId: `l${n}`, sku: 'A', productId: 'a', pieces: 1, priceCents: 16990, typedVatPercent: null })) }), ctx)
+    expect(two.map((l) => l.netEur)).toEqual([14278, 14277])
+  })
   it("🔴 reads eBay's line price as the price of the whole line", () => {
     expect(lineValues('EBAY', 12200, [{ pieces: 2, priceCents: 12200 }])).toEqual([12200])
     expect(lineValues('AMAZON', 24400, [{ pieces: 2, priceCents: 12200 }])).toEqual([24400])

@@ -159,20 +159,26 @@ export function saleLines(order: OrderInput, ctx: SalesContext): SaleLine[] {
   const priced = order.totalCents > 0 || (lines.every((l) => l.priceCents > 0) && order.lines.length > 0)
   const paid = priced ? share(order.totalCents > 0 ? order.totalCents : values.reduce((a, b) => a + b, 0), values) : null
   const perEuro = order.currency === 'EUR' ? 1 : ctx.perEuro(order.currency, order.day)
-  return lines.map((line, i): SaleLine => {
-    const vat = vatOf({ ...order, country, area }, line.typedVatPercent, ctx)
-    const paidCents = paid ? paid[i] : null
-    const vatCents = paidCents === null ? null : Math.round(paidCents * vat.share)
-    const euro = (cents: number) => Math.round(cents / perEuro!)
-    const paidEur = paidCents === null || !perEuro ? null : euro(paidCents)
-    return {
-      source: 'ORDER', orderId: order.orderId, orderNo: order.orderNo, lineId: line.lineId, day: order.day, hour: order.hour,
-      channel: order.channel, market: marketOf(order.marketplace, country), country, area, sentByAmazon: order.sentByAmazon, status: order.status,
-      sku: line.sku, productId: line.productId, pieces: line.pieces, currency: order.currency,
-      paidCents, netCents: paidCents === null ? null : paidCents - vatCents!,
-      paidEur, netEur: paidEur === null ? null : paidEur - euro(vatCents!),
-      vatShare: vat.share, vatPercent: vat.percent, vatPlace: vat.place, vatFrom: vat.from, orders: 0,
-      apart: paidCents === null ? 'NO_PRICE' : !perEuro ? 'NO_RATE' : null,
+  const vats = lines.map((line) => vatOf({ ...order, country, area }, line.typedVatPercent, ctx))
+  // The VAT is worked out and rounded once for the order (per rate), as on its invoice, and then shared over the lines.
+  const parts = (of: (paidCents: number, vatShare: number) => number): number[] => {
+    const out = lines.map(() => 0)
+    for (const rate of new Set(vats.map((v) => v.share))) {
+      const own = lines.map((_, i) => i).filter((i) => vats[i].share === rate)
+      const weights = own.map((i) => paid![i])
+      share(Math.round(of(weights.reduce((a, b) => a + b, 0), rate)), weights).forEach((cents, n) => { out[own[n]] = cents })
     }
-  })
+    return out
+  }
+  const net = paid && parts((cents, vatShare) => cents * (1 - vatShare))
+  const paidEur = paid && perEuro ? parts((cents) => cents / perEuro) : null
+  const netEur = paid && perEuro ? parts((cents, vatShare) => (cents * (1 - vatShare)) / perEuro) : null
+  return lines.map((line, i): SaleLine => ({
+    source: 'ORDER', orderId: order.orderId, orderNo: order.orderNo, lineId: line.lineId, day: order.day, hour: order.hour,
+    channel: order.channel, market: marketOf(order.marketplace, country), country, area, sentByAmazon: order.sentByAmazon, status: order.status,
+    sku: line.sku, productId: line.productId, pieces: line.pieces, currency: order.currency,
+    paidCents: paid ? paid[i] : null, netCents: net ? net[i] : null, paidEur: paidEur ? paidEur[i] : null, netEur: netEur ? netEur[i] : null,
+    vatShare: vats[i].share, vatPercent: vats[i].percent, vatPlace: vats[i].place, vatFrom: vats[i].from, orders: 0,
+    apart: !paid ? 'NO_PRICE' : !perEuro ? 'NO_RATE' : null,
+  }))
 }

@@ -32,91 +32,25 @@ import { sseResponseHeaders } from '../lib/sse.js'
 import { isCircuitChannel, readCircuitBreakers, requestCircuitReset } from '../services/runtime-status/circuit-breakers.service.js'
 import { listActiveConnections } from '../services/connection-resolver.service.js'
 // MCP full control P3 — the snapshot and market-health reads, and the Europe/Rome day they share with this file.
+import { insightsFilters, resolveCompareRange, resolveWindowRange } from '../services/insights/index.js'
 import { overviewSales, salesSince } from '../services/dashboard/overview-sales.js'
 import { globalSnapshot, marketHealth } from '../services/dashboard/global-snapshot.service.js'
 import { OPERATOR_TIMEZONE, zonedStartOfDay, zonedStartOfYear } from '../services/dashboard/zoned-time.js'
 
 type Window = 'today' | '7d' | '30d' | '90d' | 'ytd' | 'custom'
 
-// DO.11 — comparison-period keys. `prev` is the legacy "previous of
-// equal length" behavior; the others apply a fixed shift in days
-// regardless of window length.
+// `prev` = the same number of days before; the others = the same days some days earlier.
 type Compare = 'prev' | 'dod' | 'wow' | 'mom' | 'yoy'
 
-const COMPARE_SHIFT_DAYS: Record<Exclude<Compare, 'prev'>, number> = {
-  dod: 1,
-  wow: 7,
-  mom: 30,
-  yoy: 365,
-}
+const WINDOW_LABELS: Record<Window, string> = { today: 'Today', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', ytd: 'Year to date', custom: 'Custom range' }
 
-function windowBounds(
-  window: Window,
-  compare: Compare = 'prev',
-  customFrom?: Date,
-  customTo?: Date,
-): {
-  from: Date
-  to: Date
-  prevFrom: Date
-  prevTo: Date
-  label: string
-} {
-  // DO.25 — custom range overrides the preset entirely. customTo
-  // is allowed to be in the future for forward-looking ranges, but
-  // typical usage is "show me last quarter": from/to both in past.
-  let to: Date
-  let from: Date
-  let label: string
-  if (window === 'custom' && customFrom && customTo) {
-    from = customFrom
-    to = customTo
-    label = 'Custom range'
-  } else {
-    to = new Date()
-    switch (window) {
-      case 'today': {
-        from = zonedStartOfDay(to, OPERATOR_TIMEZONE)
-        label = 'Today'
-        break
-      }
-      case '7d': {
-        from = new Date(to.getTime() - 7 * 24 * 60 * 60 * 1000)
-        label = 'Last 7 days'
-        break
-      }
-      case '90d': {
-        from = new Date(to.getTime() - 90 * 24 * 60 * 60 * 1000)
-        label = 'Last 90 days'
-        break
-      }
-      case 'ytd': {
-        from = zonedStartOfYear(to, OPERATOR_TIMEZONE)
-        label = 'Year to date'
-        break
-      }
-      case '30d':
-      default: {
-        from = new Date(to.getTime() - 30 * 24 * 60 * 60 * 1000)
-        label = 'Last 30 days'
-        break
-      }
-    }
-  }
-  // DO.11 — compute the comparison range. For `prev`, shift by the
-  // window length (legacy behavior). For dod/wow/mom/yoy, shift by
-  // a fixed number of days; the comparison range has the same
-  // length as the current window so deltas remain comparable.
-  const length = to.getTime() - from.getTime()
-  let shiftMs: number
-  if (compare === 'prev') {
-    shiftMs = length
-  } else {
-    shiftMs = COMPARE_SHIFT_DAYS[compare] * 24 * 60 * 60 * 1000
-  }
-  const prevTo = new Date(to.getTime() - shiftMs)
-  const prevFrom = new Date(from.getTime() - shiftMs)
-  return { from, to, prevFrom, prevTo, label }
+/** The same days as Insights has: whole calendar days of the business with their last day in, and a fair other side. */
+async function windowBounds(query: { window: Window; compare: Compare; from?: string; to?: string }) {
+  const filters = await insightsFilters({ query })
+  const range = resolveWindowRange(filters)
+  const before = resolveCompareRange(filters, range) ?? range
+  const now = new Date()
+  return { from: range.from, to: now > range.from && now < range.to ? now : range.to, prevFrom: before.from, prevTo: before.to, label: WINDOW_LABELS[query.window] }
 }
 
 function deltaPct(current: number, previous: number): number | null {
@@ -415,29 +349,8 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         rawCompare === 'yoy'
           ? rawCompare
           : 'prev'
-      // DO.25 — custom from/to. Reject if either is unparseable; fall
-      // back to the default 30d window. Don't trust client input
-      // beyond ISO-date parsing.
-      let customFrom: Date | undefined
-      let customTo: Date | undefined
-      if (window === 'custom' && request.query?.from && request.query?.to) {
-        const fParsed = new Date(request.query.from)
-        const tParsed = new Date(request.query.to)
-        if (
-          !Number.isNaN(fParsed.getTime()) &&
-          !Number.isNaN(tParsed.getTime()) &&
-          fParsed.getTime() < tParsed.getTime()
-        ) {
-          customFrom = fParsed
-          customTo = tParsed
-        }
-      }
-      const { from, to, prevFrom, prevTo, label } = windowBounds(
-        window,
-        compare,
-        customFrom,
-        customTo,
-      )
+      const own = window === 'custom' ? { from: request.query?.from, to: request.query?.to } : {}
+      const { from, to, prevFrom, prevTo, label } = await windowBounds({ window, compare, ...own })
 
       // ── Period totals: the one sum of services/numbers, as Insights has it ──
       const sales = await overviewSales({ from, to, prevFrom, prevTo })
@@ -1437,7 +1350,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         // DO.26 — channel keys present in the sparkline rows so the
         // client knows which `channel_<X>` columns exist without
         // sniffing every bucket.
-        sparklineChannels: channelKeys,
+        sparklineChannels: sales.channels,
         recentActivity,
         // DO.27 — customer intelligence block.
         customers,
