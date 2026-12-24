@@ -727,17 +727,18 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     decide: 'OPEN',
     live: ['quality.release_waits', 'quality.garments_released', 'compliance.type_change_found', 'compliance.type_change_decided', 'style.compliance_document_issued', 'style.compliance_document_replaced', 'style.compliance_document_taken_back', 'compliance.certificate_changed'],
   }),
-  // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
   // Products nobody spoke about yet (modules/insights/sources/product-protection.ts): answered in the list, many in one press.
   PRODUCT_PROTECTION: rule({
     kind: 'PRODUCT_PROTECTION',
-    category: 'ALERT',
+    // The own act of who edits the products, not news for everybody: a row of theirs on Today.
+    category: 'APPROVAL',
     label: 'Products: do they protect the rider?',
     view: PRODUCT_STYLES_VIEW,
     act: [PRODUCT_STYLES_MANAGE],
     decide: 'OPEN',
     live: ['style.created', 'style.duplicated', 'style.updated', 'style.status_changed'],
   }),
+  // Supplier invoices to look at (modules/insights/sources/supplier-invoices.ts), opened on Finance › We must pay.
   SUPPLIER_INVOICES: rule({
     kind: 'SUPPLIER_INVOICES',
     category: 'ALERT',

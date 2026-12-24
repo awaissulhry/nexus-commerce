@@ -265,8 +265,8 @@ export const EN_TEMPLATES: Readonly<Record<string, string>> = Object.freeze({
   'MACHINE_BROKEN.CALLED': '{machine} calls for help with a machine: {wrong}.',
   'MACHINE_BROKEN.blocks': 'The work at this machine waits.',
   // Supplier invoices that need work before anybody can say yes, one row for each company.
-  'PRODUCT_PROTECTION.OPEN_one': '{company}: {count} product. Say if it protects the rider.',
-  'PRODUCT_PROTECTION.OPEN_other': '{company}: {count} products. Say if they protect the rider.',
+  'PRODUCT_PROTECTION.OPEN_one': '{count} product: does it protect the rider?',
+  'PRODUCT_PROTECTION.OPEN_other': '{count} products: do they protect the rider?',
   'PRODUCT_PROTECTION.blocks': 'Their first print and their release wait for the answer.',
   'SUPPLIER_INVOICES.OPEN_one': '{count} supplier invoice of {company} to look at.',
   'SUPPLIER_INVOICES.OPEN_other': '{count} supplier invoices of {company} to look at.',
@@ -828,7 +828,7 @@ export function leftSignInWords(facts: { readonly name: string; readonly day: st
 
 /** Supplier invoices of a company that need work before anybody can say yes, and how many of them are past their day of payment. */
 /** Products of a company about which nobody said yet if they protect their rider. */
-export const productProtectionWords = (facts: { readonly company: string; readonly count: number }): RowWords => ({ sentence: phrase('PRODUCT_PROTECTION.OPEN', facts), blocks: phrase('PRODUCT_PROTECTION.blocks') })
+export const productProtectionWords = (facts: { readonly count: number }): RowWords => ({ sentence: phrase('PRODUCT_PROTECTION.OPEN', facts), blocks: phrase('PRODUCT_PROTECTION.blocks') })
 export function supplierInvoicesWords(facts: { readonly company: string; readonly count: number; readonly late: number }): RowWords {
   return { sentence: phrase('SUPPLIER_INVOICES.OPEN', { count: facts.count, company: facts.company }), blocks: facts.late > 0 ? phrase('SUPPLIER_INVOICES.blocks', { count: facts.late }) : null }
 }
