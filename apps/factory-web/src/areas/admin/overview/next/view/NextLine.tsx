@@ -19,7 +19,7 @@ export function NextLine({ done, next, listHref, whole = false, onGo, onLater, o
       <span className="fw-ready-next-text">{t(next.kind === 'more' ? `next.more.${next.press ?? 'look'}` : `next.${next.kind !== 'all' ? 'done' : next.later > 0 ? 'allButLater' : 'all'}`, { point: t(`point.${done}`), ...(next.kind === 'all' ? { count: next.later } : {}) })}</span>
       <Button size="sm" variant="primary" asChild>
         <Door href={'href' in next ? next.href : listHref} onClick={() => onGo?.(next)}>
-          {next.kind === 'more' && next.press ? t(`act.${next.press}`) : 'href' in next ? t('next.to', { point: t(`point.${next.id}`) }) : t('title')} <ChevronRight size={15} aria-hidden />
+          {'href' in next && next.press ? t(`act.${next.press}`) : 'href' in next ? t('next.to', { point: t(`point.${next.id}`) }) : t('title')} <ChevronRight size={15} aria-hidden />
         </Door>
       </Button>
       {next.kind === 'point' && onLater && (
