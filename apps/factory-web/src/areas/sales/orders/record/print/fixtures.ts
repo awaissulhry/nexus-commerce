@@ -110,7 +110,7 @@ const NOT_PRINTED = { code: 'DRAWING_NOT_PRINTED', class: 'WARN' as const, workO
 const withPages = (at: readonly ['NOW' | 'BEFORE', 'NOW' | null]): PrintStartViewModel => {
   const ask = (code: string, en: string, it: string) => ({ code, class: 'WARN' as const, workOrderNumber: null, words: en, said: { en, it } })
   const problems = [
-    ...(at[0] === 'BEFORE' ? [ask('PAGE_BEFORE', 'The page that prints is from a drawing before the customer’s last yes: line 1 · Race suit.', 'La pagina che si stampa è di un disegno prima dell’ultimo sì del cliente: riga 1 · Race suit.')] : []),
+    ...(at[0] === 'BEFORE' ? [ask('PAGE_BEFORE', 'What prints is from before the customer’s last yes: line 1 · Race suit.', 'Quello che si stampa è di prima dell’ultimo sì del cliente: riga 1 · Race suit.')] : []),
     ...(at[1] === null ? [ask('NO_PAGE', 'No page of the approved drawing prints for line 2 · Gloves.', 'Nessuna pagina del disegno approvato si stampa per riga 2 · Gloves.')] : []),
   ]
   const preview: PrintPreview = { ...PREVIEW, drawingPages: true, problems, overrideCodes: problems.map((problem) => problem.code) }

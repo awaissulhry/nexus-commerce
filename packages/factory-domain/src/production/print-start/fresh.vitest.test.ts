@@ -290,4 +290,37 @@ describe('the print is silent only about what was chosen or approved after the l
       }
     }
   })
+  it('the stories that a longer walk (seven events, 14 million orders of them) found once', () => {
+    const one = { line: 0 }
+    const stories: readonly (readonly Event[])[] = [
+      // Chosen while they were asked, and the question was withdrawn: the time of the choice counts.
+      [{ is: 'ASK' }, { is: 'YES' }, { is: 'CHOOSE', ...one }, { is: 'ASK_SHOWN' }, { is: 'PICTURE' }, { is: 'CHOOSE', ...one }, { is: 'WITHDRAW' }],
+      [{ is: 'ASK' }, { is: 'YES' }, { is: 'CHOOSE', ...one }, { is: 'ASK_SHOWN' }, { is: 'PICTURE_OF_LINE', ...one }, { is: 'CHOOSE', ...one }, { is: 'WITHDRAW' }],
+      [{ is: 'ASK' }, { is: 'YES' }, { is: 'CHOOSE', ...one }, { is: 'ASK_SHOWN' }, { is: 'PRODUCT', ...one }, { is: 'CHOOSE', ...one }, { is: 'WITHDRAW' }],
+      [{ is: 'ASK' }, { is: 'YES' }, { is: 'DRAWING_BY_HAND', ...one }, { is: 'ASK_SHOWN' }, { is: 'NO' }, { is: 'PRINT' }, { is: 'NOTHING', ...one }],
+      [{ is: 'ASK' }, { is: 'YES' }, { is: 'DRAWING_BY_HAND', ...one }, { is: 'ASK_SHOWN' }, { is: 'PICTURE' }, { is: 'CHOOSE', ...one }, { is: 'YES' }],
+    ]
+    for (const story of stories) {
+      let world = start(1)
+      story.forEach((event, index) => {
+        world = play(world, event)!
+        expect(wrong(world), said(story.slice(0, index + 1))).toBeNull()
+      })
+    }
+  })
+  it('two people in the same moment: a choice that did not see the yes is not saved by its clock', () => {
+    const [drawing, next] = ['a', 'b'].map((id) => ({ id, keys: [id], from: [id], goneAt: null, prints: true }))
+    const question = (id: string, file: typeof drawing, at: number): Question => ({ id, line: null, answer: 'YES', askedAt: at - 10, at, files: [file!] })
+    const facts = (questions: readonly Question[], seen: readonly SaidOnIt[]): DesignFacts => ({
+      questions,
+      picture: null,
+      printed: [],
+      lines: [{ id: 'line', product: 'x', addedAt: 1, productAt: null, own: ['p'], shows: { fileId: 'p', keys: ['p'], at: 105, page: { of: ['a'], product: 'x' }, seen } }],
+    })
+    const old = designStands(facts([question('one', drawing, 50)], [])).lines.get('line')!
+    const chosen = [{ token: old.token, question: old.question, at: 105 }]
+    expect(designStands(facts([question('one', drawing, 50)], chosen)).lines.get('line')!.state).toBe('FRESH')
+    // The answer to the second question has the time 100, and was not in the state that the person saw at 105.
+    expect(designStands(facts([question('two', next, 100), question('one', drawing, 50)], chosen)).lines.get('line')).toMatchObject({ state: 'OLD', than: 'YES' })
+  })
 })

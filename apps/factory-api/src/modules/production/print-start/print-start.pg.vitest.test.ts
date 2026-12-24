@@ -1253,6 +1253,12 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     expect(saidOf(read, 'DRAWING_NOT_PRINTED').en).toBe(`The approved drawing is of the whole order: it does not print by itself. Without a page: line ${first!.seq} · ${first!.name}.`)
     expect([read.drawingPages, (await ok('sales', 'GET', url)).files]).toMatchObject([true, [{ fileId: drawing }]])
 
+    // The approved drawing itself was put on that product by hand: it is this product's design now, and still the drawing of the order. The other one is asked about all the same.
+    await force(`UPDATE "StoredFile" copy SET sha256 = file.sha256, "sourceFileId" = file.id FROM "StoredFile" file WHERE copy.id = $1 AND file.id = $2`, [hand, drawing])
+    const same = await printOf(order)
+    expect(saidOf(same, 'NO_PAGE').en).toBe(`No page of the approved drawing prints for line ${first!.seq} · ${first!.name}.`)
+    expect((await ok('sales', 'GET', url)).files).toMatchObject([{ fileId: drawing }])
+
     // A part of this order: its products are the ones the customer said yes for, and nothing of the drawing came along.
     const part = await orderWithPicture('SO-PAGES-PART', 'COMPANY')
     await force(`UPDATE "SalesOrder" SET "pictureFileId" = NULL, "pictureSetAt" = NULL, "pictureSetById" = NULL WHERE id = $1`, [part.order])
