@@ -49,6 +49,7 @@ import fbaLabelsRoutes from "./routes/fba-labels.routes.js";
 import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
+import ordersDeskRoutes from "./routes/orders-desk.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
 import messagesRoutes from "./routes/messages.routes.js";
 import messageSourcesRoutes from "./routes/message-sources.routes.js";
@@ -676,6 +677,7 @@ app.register(fbaClaimsRoutes, { prefix: '/api' }); // FBA v3 FB-19 — receiving
 app.register(fbaPackingRoutes, { prefix: '/api' }); // FBA v3 FB-15 — the packing station: /api/fba/inbound/plans/:planId/boxes…, …/packing/send, …/packing/preview
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
+app.register(ordersDeskRoutes, { prefix: '/api' });
 app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
 app.register(customersRoutes);
 app.register(catalogSafeRoutes, { prefix: '/api/catalog' });

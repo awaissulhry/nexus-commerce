@@ -22,8 +22,8 @@ export async function endOther(id: string, listingIds: readonly string[], by: st
     case 'change': await cancelScheduledChange(own).catch(words); return { ended: true, undoId: id, failed: [] }
     case 'buymore': {
       const ended = await endVolumePromotion(prisma as never, own, now)
-      if (!ended.ok && ended.status === 404) return null
-      return ended.ok ? { ended: true, undoId: null, failed: [] } : { ended: false, undoId: null, failed: [{ sku: '', column: 'EBAY', words: ended.error }] }
+      if (ended.ok === false) return ended.status === 404 ? null : { ended: false, undoId: null, failed: [{ sku: '', column: 'EBAY', words: ended.error }] }
+      return { ended: true, undoId: null, failed: [] }
     }
     default: return null
   }

@@ -1,0 +1,294 @@
+'use client'
+
+/**
+ * Replenishment › Purchase orders: where is every order, and what is its next step?
+ *
+ *   Header     live note · Refresh · Import · Export · New purchase order (the ONE Order window)
+ *   Above      numbers (open in each currency, on the way, late, received, invoices) · views · "Look at these prices"
+ *   List       the server's page of rows; THE button of a row is its next step; ticks → the bar
+ *   Windows    `?po=<id>&tab=` one order · `?new=1` New purchase order
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { ArchiveRestore, Download, FileText, GitMerge, Plus, RotateCw, Search, Send, Trash2, Upload, UserRound } from 'lucide-react'
+import { Banner, EmptyState, MetricStrip, Tabs, ToastProvider, useActionConfirm, useNarrow, useToast } from '@/design-system/components'
+import {
+  GridCard, GridDensityProvider, GridLoadingOverlay, GridNoRowsOverlay, GridSearchSlot, GridSelectionActions, NexusGrid, SelectionLabel, gridSelection, useGridState,
+  type GridApi, type GridDensityName, type GridReadyEvent, type NexusGridProps,
+} from '@/design-system/grid'
+import { GridCardList } from '@/design-system/grid/card-list'
+import { FilterBar, GridToolbar, LiveNote, type FilterDimension } from '@/design-system/patterns'
+import { Button, Input } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { getBackendUrl } from '@/lib/backend-url'
+import Link from '@/lib/workspaces/Link'
+import { useRouter } from '@/lib/workspaces/navigation'
+import { useAreaLive } from '../../_area/live/useAreaLive'
+import { AreaGridFooter } from '../../_ui/AreaGridFooter'
+import { AreaToolbarEnd } from '../../_ui/AreaToolbarEnd'
+import { ReadError } from '../../_ui/ReadError'
+import { RefreshFailedBanner } from '../../_ui/AreaStates'
+import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
+import { amount, longDay, nextButton, openBoxes, plural, sideBySide } from '../_buying/buyingWords'
+import { AnswerCell, DueCell, MailCell, StatePill } from '../_buying/cells'
+import type { Board, OrderRow, SupplierBoard } from '../_buying/types'
+import { NO_CREATE, useOrderActions } from '../_buying/useOrderActions'
+import { ReplFrame } from '../_shell/ReplShell'
+import { ImportOrders } from './ImportOrders'
+import { CARD_COLUMNS, COLUMN_SPECS, DEFAULT_COLUMNS, orderColumns, type OrderVerbs } from './orderColumns'
+import { boardUrl, clearFilters, EMPTY, filterCount, MAIL_CHOICES, ordersQuery, parseOrders, PO_PAGE, windowOf, withPo, type OrdersState, type OrdersView, type PoTab } from './ordersParams'
+import { PoWindow } from './PoWindow'
+import { PriceCheck } from './PriceCheck'
+import { RepeatOrders } from './RepeatOrders'
+import s from '../_buying/buying.module.css'
+
+const HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'Space', label: 'tick' }, { keyLabel: 'J / K', label: 'next, previous order in the window' }, { keyLabel: '/', label: 'search' }]
+const SELECTION = gridSelection({ checkboxes: true } as never) as NexusGridProps<OrderRow>['rowSelection']
+const VIEW_WORDS: Array<[OrdersView, string]> = [['to-send', 'To send'], ['with-supplier', 'With supplier'], ['late', 'Late'], ['on-the-way', 'On the way'], ['received', 'Received'], ['all', 'All'], ['repeat', 'Repeat orders'], ['trash', 'Trash']]
+const NO_DELETE = 'Only a person who may manage purchase orders can delete for good.'
+
+export function OrdersClient() {
+  return <ToastProvider><Orders /></ToastProvider>
+}
+
+function Orders() {
+  const router = useRouter()
+  const query = useSearchParams()?.toString() ?? ''
+  const state = useMemo(() => parseOrders(query), [query])
+  const refs = useRef({ query, state }); refs.current = { query, state }
+  const go = useCallback((next: string) => router.replace(`${PO_PAGE}?${next}`, { scroll: false }), [router])
+  const setState = useCallback((fn: (s: OrdersState) => OrdersState) => go(ordersQuery(fn(refs.current.state), refs.current.query)), [go])
+  const win = useMemo(() => windowOf(query), [query])
+  const { toast } = useToast()
+  const { confirm } = useActionConfirm()
+  const narrow = useNarrow()
+  const { status, has } = useAuth()
+  const authed = status === 'authed'
+  const mayCreate = authed && has('po.create')
+
+  const read = useAreaLive<Board>({ url: authed ? boardUrl(state) : null, stream: 'po', invalidationTypes: ['po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'inbound.received', 'inbound.updated'] })
+  // Another view or page is another address: the last board stays on screen while the new one is read.
+  const [board, setBoard] = useState<Board | null>(null)
+  useEffect(() => { if (read.data) setBoard(read.data) }, [read.data])
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => { setGone(new Set()) }, [read.updatedAt])
+  const stale = !!board && state.view !== 'repeat' && board.view !== state.view
+  const rows = useMemo(() => (stale ? [] : (board?.rows ?? []).filter((r) => !gone.has(r.id))), [board, gone, stale])
+  const refresh = read.refresh
+
+  const open = useCallback((id: string | null, tab?: PoTab) => (id ? go(withPo(refs.current.query, id, tab)) : go('view=all')), [go])
+  const actions = useOrderActions({ onChanged: refresh, onOpen: open })
+  const [ticked, setTicked] = useState<string[]>([])
+  const apiRef = useRef<GridApi<OrderRow> | null>(null)
+  const clearTicks = useCallback(() => { setTicked([]); apiRef.current?.deselectAll() }, [])
+  useEffect(() => { clearTicks() }, [state.view, state.page, clearTicks])
+  const picked = rows.filter((r) => ticked.includes(r.id))
+  const [importing, setImporting] = useState(false)
+
+  // "New purchase order" in the address (a link, the old `?create=1`): opens once, then the key goes.
+  const { openOrder } = actions
+  useEffect(() => {
+    if (!win.fresh || !authed) return
+    openOrder({ source: 'HAND', ...(win.freshSupplier ? { ask: { forSupplier: { supplierId: win.freshSupplier } }, title: 'New purchase order' } : {}) })
+    go(withPo(refs.current.query, null))
+  }, [win.fresh, win.freshSupplier, authed, openOrder, go])
+
+  // ── the bar
+  const toTrash = async (orders: OrderRow[]) => {
+    const ids = orders.map((o) => o.id)
+    setGone(new Set(ids)); clearTicks()
+    try {
+      await request('POST', `${ORDERS_API}/bulk-soft-delete`, { ids })
+      toast(<span className={s.row}>{plural(ids.length, 'draft')} in the trash. <Button size="sm" onClick={() => void request('POST', `${ORDERS_API}/bulk-restore`, { ids }).then(() => { toast('They are back', 'success'); refresh() }).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button></span>, 'info', { duration: 10_000 })
+    } catch (e) { setGone(new Set()); toast(wordsOf(e), 'danger', { duration: 8000 }) }
+    refresh()
+  }
+  const restore = async (orders: OrderRow[]) => {
+    try { await request('POST', `${ORDERS_API}/bulk-restore`, { ids: orders.map((o) => o.id) }); toast(`${plural(orders.length, 'order')} back in To send`, 'success') } catch (e) { toast(wordsOf(e), 'danger') }
+    clearTicks(); refresh()
+  }
+  const deleteForGood = useCallback(async (orders: OrderRow[]) => {
+    const yes = await confirm({ title: `Delete ${orders.length === 1 ? orders[0].number : `${orders.length} orders`} for good?`, description: 'This cannot be undone.', confirmLabel: 'Delete for good', tone: 'danger' } as never)
+    if (!yes) return
+    try { await request('POST', `${ORDERS_API}/bulk-hard-delete`, { ids: orders.map((o) => o.id) }); toast('Deleted for good', 'success') } catch (e) { toast(wordsOf(e), 'danger', { duration: 8000 }) }
+    setTicked([]); refresh()
+  }, [confirm, toast, refresh])
+  const merge = async (orders: OrderRow[]) => {
+    try {
+      const done = await request<{ id?: string; poNumber?: string; number?: string }>('POST', `${ORDERS_API}/bulk-merge`, { ids: orders.map((o) => o.id) })
+      toast(`${plural(orders.length, 'draft')} are one order now${done.poNumber ?? done.number ? `: ${done.poNumber ?? done.number}` : ''}`, 'success')
+    } catch (e) { toast(wordsOf(e), 'danger', { duration: 8000 }) }
+    clearTicks(); refresh()
+  }
+  const exportCsv = (orders?: OrderRow[]) => {
+    const p = new URLSearchParams()
+    if (orders?.length) p.set('ids', orders.map((o) => o.id).join(','))
+    else for (const [k, v] of new URLSearchParams(boardUrl(state).split('?')[1])) if (k !== 'page' && k !== 'pageSize') p.set(k, v)
+    window.open(fileUrl(`${ORDERS_API}/export.csv?${p}`), '_blank', 'noopener')
+  }
+
+  // ── search and filters
+  const [q, setQ] = useState(state.q)
+  useEffect(() => { setQ(state.q) }, [state.q])
+  useEffect(() => { if (q === refs.current.state.q) return; const t = setTimeout(() => setState((x) => ({ ...x, q, page: 1 })), 250); return () => clearTimeout(t) }, [q, setState])
+  const [suppliers, setSuppliers] = useState<Array<{ value: string; label: string }> | null>(null)
+  useEffect(() => { if (authed) void request<SupplierBoard>('GET', '/api/fulfillment/suppliers/board').then((b) => setSuppliers(b.rows.map((r) => ({ value: r.id, label: r.name })))).catch(() => setSuppliers([])) }, [authed])
+  const [places, setPlaces] = useState<Array<{ value: string; label: string }>>([])
+  useEffect(() => { if (authed) void request<{ items?: Array<{ id: string; name: string; city: string | null }> }>('GET', '/api/fulfillment/warehouses').then((b) => setPlaces((b.items ?? []).map((w) => ({ value: w.id, label: w.name })))).catch(() => undefined) }, [authed])
+  const currencies = [...new Set(['EUR', ...(board?.numbers.open ?? []).map((o) => o.currency), ...(state.currency ? [state.currency] : [])])]
+  const set = (next: Partial<OrdersState>) => setState((x) => ({ ...x, ...next, page: 1 }))
+  const money = (cents: string) => (cents ? String(Number(cents) / 100) : '')
+  const cents = (text: string) => (/^\d+([.,]\d{1,2})?$/.test(text) ? String(Math.round(Number(text.replace(',', '.')) * 100)) : '')
+  const dimensions: FilterDimension[] = [
+    { key: 'supplier', label: 'Supplier', kind: 'multiselect', allLabel: 'All suppliers', options: suppliers ?? [], value: state.suppliers, onChange: (v) => set({ suppliers: v.length === suppliers?.length ? [] : v }), heldReason: suppliers ? null : 'Reading suppliers' },
+    { key: 'place', label: 'Warehouse', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All warehouses' }, ...places], value: state.warehouse, onChange: (v) => set({ warehouse: v }) },
+    { key: 'currency', label: 'Currency', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All currencies' }, ...currencies.map((c) => ({ value: c, label: c }))], value: state.currency, onChange: (v) => set({ currency: v }) },
+    { key: 'mail', label: 'Mail', kind: 'listbox', placeholder: 'All', options: [...MAIL_CHOICES], value: state.mail, onChange: (v) => set({ mail: v as OrdersState['mail'] }) },
+    { key: 'due', label: 'Due', kind: 'dateRange', from: state.dueFrom, to: state.dueTo, onChange: (dueFrom, dueTo) => set({ dueFrom, dueTo }) },
+    { key: 'value', label: 'Total', kind: 'range', min: money(state.minCents), max: money(state.maxCents), onChange: (min, max) => set({ minCents: cents(min), maxCents: cents(max) }) },
+  ]
+  const active = filterCount(state)
+  const clear = () => { setQ(''); setState(clearFilters) }
+
+  // ── columns, own views (with the starred start view), density
+  const bound = useRef(false)
+  const landing = useRef(query)
+  const restoring = useRef<'no' | 'first' | 'again'>('no')
+  type Kept = Omit<OrdersState, 'page'>
+  const gridState = useGridState<Kept>({
+    surface: 'purchase-orders-v2', baseUrl: getBackendUrl(),
+    getPageState: () => { const { page: _page, ...kept } = refs.current.state; return kept },
+    // A link with words in it always wins over the starred view.
+    applyPageState: (kept) => { if (restoring.current === 'again' || (restoring.current === 'first' && landing.current)) return; setState((x) => parseOrders(ordersQuery({ ...x, ...kept, page: 1 }))) },
+    persistKeys: ['columnVisibility', 'columnOrder', 'columnSizing'],
+  })
+  const [shown, setShown] = useState<string[]>(DEFAULT_COLUMNS)
+  const [density, setDensity] = useState<GridDensityName>('compact')
+  const verbs = useRef<OrderVerbs>(null as never)
+  verbs.current = { run: actions.run, held: actions.held, open, deleteForGood: (o) => void deleteForGood(o), mayDelete: mayCreate ? null : NO_DELETE }
+  const columns = useMemo(() => orderColumns(verbs), [])
+  useEffect(() => { apiRef.current?.refreshCells({ force: true, columns: apiRef.current.getColumns()?.slice(-1).map((c) => c.getColId()) }) }, [actions.busy, mayCreate])
+  const onGridReady = (e: GridReadyEvent<OrderRow>) => {
+    apiRef.current = e.api
+    restoring.current = bound.current ? 'again' : 'first'; bound.current = true
+    try { gridState.bind(e.api) } finally { restoring.current = 'no' }
+    setShown((e.api.getAllDisplayedColumns() ?? []).map((c) => c.getColId()).filter((id) => COLUMN_SPECS.some((c) => c.key === id)))
+  }
+  const onColumns = (next: string[]) => {
+    setShown(next)
+    apiRef.current?.applyColumnState({ state: [...next, ...COLUMN_SPECS.map((c) => c.key).filter((k) => !next.includes(k))].map((colId) => ({ colId, hide: !next.includes(colId) })), applyOrder: true })
+  }
+
+  // ── drawing
+  const n = board?.numbers
+  const counts = board?.counts
+  const boxes = n && [
+    ...(n.open.length ? openBoxes(n.open) : [{ label: 'Open in euro', value: amount(0), hint: 'no open order' }]),
+    { label: 'On the way', value: plural(n.onTheWay.pieces, 'piece'), hint: `${plural(n.onTheWay.orders, 'order')}${n.onTheWay.next ? ` · next ${longDay(n.onTheWay.next)}` : ''}`, onClick: () => set({ view: 'on-the-way' }), active: state.view === 'on-the-way' },
+    { label: 'Late', value: n.late.orders, hint: n.late.longest ? `longest ${plural(n.late.longestDays, 'day')}: ${n.late.longest.number}` : 'nothing is late', ...(n.late.orders ? { accent: 'var(--nds-danger)' } : {}), onClick: () => set({ view: 'late' }), active: state.view === 'late' },
+    { label: 'Received this month', value: n.receivedThisMonth.byCurrency.length ? sideBySide(n.receivedThisMonth.byCurrency, 'whole') : amount(0, 'EUR', 'whole'), hint: `${plural(n.receivedThisMonth.orders, 'order')} · month before: ${n.receivedThisMonth.lastMonth}` },
+    { label: 'Invoices to do', value: n.invoices.missing + n.invoices.differ, hint: `${n.invoices.missing} missing · ${n.invoices.differ} ${n.invoices.differ === 1 ? 'differs' : 'differ'}`, ...(n.invoices.missing + n.invoices.differ ? { accent: 'var(--nds-warning)' } : {}), onClick: () => set({ view: 'received' }) },
+  ]
+  const sendable = picked.filter((p) => p.group === 'to-send')
+  const drafts = picked.length > 0 && sendable.length === picked.length
+  const held = mayCreate ? null : NO_CREATE
+  const bulk = state.view === 'trash' ? (
+    <>
+      <Button size="sm" variant="primary" heldReason={held} onClick={() => void restore(picked)}><ArchiveRestore size={13} aria-hidden /> <SelectionLabel>Restore {picked.length}</SelectionLabel></Button>
+      <Button size="sm" variant="danger-outline" heldReason={mayCreate ? null : NO_DELETE} onClick={() => void deleteForGood(picked)}><Trash2 size={13} aria-hidden /> <SelectionLabel>Delete for good…</SelectionLabel></Button>
+    </>
+  ) : (
+    <>
+      <Button size="sm" variant="primary" heldReason={held ?? (sendable.length ? null : 'These orders are already sent')} onClick={() => openOrder({ ask: { orderIds: sendable.map((o) => o.id) }, source: 'HAND' })}><Send size={13} aria-hidden /> <SelectionLabel>Approve and send · {sendable.length}</SelectionLabel></Button>
+      <Button size="sm" heldReason={held ?? (drafts && picked.length > 1 && new Set(picked.map((p) => p.supplier?.id)).size === 1 ? null : 'Tick two or more drafts of one supplier')} onClick={() => void merge(picked)}><GitMerge size={13} aria-hidden /> <SelectionLabel>Make one order</SelectionLabel></Button>
+      <Button size="sm" heldReason={picked.length <= 8 ? null : 'At most 8 PDFs at once'} onClick={() => picked.forEach((o) => openFile(`${ORDERS_API}/${o.id}/factory.pdf`))}><FileText size={13} aria-hidden /> <SelectionLabel>PDFs</SelectionLabel></Button>
+      <Button size="sm" onClick={() => exportCsv(picked)}><Download size={13} aria-hidden /> <SelectionLabel>Export</SelectionLabel></Button>
+      <Button size="sm" heldReason={held ?? (drafts ? null : 'Only a draft can go to another supplier')} onClick={() => actions.changeSupplier(picked)}><UserRound size={13} aria-hidden /> <SelectionLabel>Change supplier</SelectionLabel></Button>
+      <Button size="sm" heldReason={held ?? (drafts ? null : 'Only drafts can go to the trash. Cancel a sent order.')} onClick={() => void toTrash(picked)}><Trash2 size={13} aria-hidden /> <SelectionLabel>Move to trash</SelectionLabel></Button>
+    </>
+  )
+  const failed = read.readFailed && !board
+  const readError = <ReadError thing="the purchase orders" error={read.error} shown={false} onRetry={refresh} reading={read.loading} />
+  const nothing = !!board && !stale && rows.length === 0 && !read.loading
+  const empty = active ? <EmptyState title="No order fits" description="Clear the filters to see all orders of this view." action={<Button onClick={clear}>Clear filters</Button>} /> : <EmptyState title={EMPTY[state.view][0]} description={EMPTY[state.view][1]} />
+  const total = stale ? null : board?.total ?? null
+
+  const list = state.view === 'repeat' ? <RepeatOrders narrow={narrow} held={held} openOrder={openOrder} onOpen={open} onChanged={refresh} /> : failed ? <div className={s.stateBox}>{readError}</div> : narrow ? (
+    <GridCardList<OrderRow>
+      touch label="Purchase orders" rows={board && !stale ? rows : null} rowId={(r) => r.id} columns={CARD_COLUMNS} photo={(r) => ({ src: r.products[0]?.photoUrl ?? null })}
+      hrefOf={(r) => `${PO_PAGE}?${withPo(query, r.id)}`} linkAs={Link as never} count={total === null ? 'Reading…' : plural(total, 'order')}
+      search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search orders" placeholder="Order, supplier, product, SKU" value={q} onChange={(e) => setQ(e.target.value)} />}
+      tools={<FilterBar layout="inline" dimensions={dimensions} onClear={active ? clear : undefined} activeCount={active} defaultOpen={false} />}
+      selection={{ selected: ticked, onChange: setTicked, actions: <div className={s.phoneBulk}>{bulk}</div> }}
+      cardMeta={(r) => <StatePill o={r} />}
+      fields={{
+        po: { role: 'title', draw: (r: OrderRow) => <b>{r.number} · {r.supplier?.name ?? 'No supplier'}</b> },
+        order: { role: 'field', draw: (r: OrderRow) => <span><b>{amount(r.totalCents, r.currency)}</b> · {plural(r.pieces, 'piece')}</span> },
+        sent: { role: 'field', draw: (r: OrderRow) => <MailCell o={r} /> },
+        said: { role: 'field', draw: (r: OrderRow) => <AnswerCell o={r} /> },
+        due: { role: 'field', draw: (r: OrderRow) => <DueCell o={r} /> },
+        do: { role: 'footer', draw: (r: OrderRow) => { const b = r.deleted ? { label: 'Restore', main: true } : nextButton(r); return <Button touch className={s.wideButton} variant={b.main ? 'primary' : 'secondary'} heldReason={actions.held(r)} onClick={() => actions.run(r)}>{b.label}</Button> } },
+      } as never}
+      state={nothing ? empty : undefined}
+    />
+  ) : (
+    <GridCard
+      dock
+      toolbar={(
+        <GridToolbar count={picked.length ? `${picked.length} ticked` : total === null ? 'Reading…' : plural(total, 'order')}
+          right={picked.length ? undefined : <AreaToolbarEnd views={gridState} columns={COLUMN_SPECS} defaultVisible={DEFAULT_COLUMNS} visible={shown} onColumns={onColumns} density={density} onDensity={setDensity} onExport={() => exportCsv()} exportHeldReason={total ? null : 'No order to export'} />}>
+          {picked.length ? <GridSelectionActions>{bulk}<Button size="sm" variant="link" onClick={clearTicks}>Clear</Button></GridSelectionActions> : (
+            <>
+              <GridSearchSlot compact><Input size="sm" type="search" leadingIcon={<Search size={13} />} aria-label="Search orders" placeholder="Order, supplier, product, SKU" value={q} onChange={(e) => setQ(e.target.value)} /></GridSearchSlot>
+              <FilterBar layout="chips" dimensions={dimensions} onClear={active ? clear : undefined} activeCount={active}
+                sort={{ options: [{ value: 'due', label: 'Most late first', short: 'Late first' }, { value: 'new', label: 'Newest first', short: 'Newest' }, { value: 'old', label: 'Oldest first', short: 'Oldest' }, { value: 'value', label: 'Highest value first', short: 'Value ↓' }, { value: 'supplier', label: 'By supplier', short: 'Supplier' }, { value: 'number', label: 'By number', short: 'Number' }] as never, value: state.sort, onChange: (v: string) => set({ sort: v as OrdersState['sort'] }) }} />
+            </>
+          )}
+        </GridToolbar>
+      )}
+      footer={<AreaGridFooter offset={(state.page - 1) * state.pageSize} pageSize={state.pageSize} total={total} onPage={(o) => setState((x) => ({ ...x, page: Math.floor(o / x.pageSize) + 1 }))} onPageSize={(pageSize) => set({ pageSize })} hints={HINTS} />}
+    >
+      {nothing ? <div className={s.stateBox}>{empty}</div> : (
+        <GridDensityProvider value={density}>
+          <NexusGrid<OrderRow>
+            fill rows="two-line" rowData={rows} getRowId={(r) => r.data.id} columnDefs={columns} rowSelection={SELECTION} initialState={gridState.initialState} suppressCellFocus={false}
+            loading={!board || stale} loadingOverlayComponent={GridLoadingOverlay} noRowsOverlayComponent={GridNoRowsOverlay} onGridReady={onGridReady}
+            onSelectionChanged={(e) => setTicked(e.api.getSelectedRows().map((r) => r.id))}
+            onCellKeyDown={(e) => { if ((e.event as KeyboardEvent | null)?.key === 'Enter' && e.data && !(e.event?.target as HTMLElement).closest('button, a, input')) open((e.data as OrderRow).id) }}
+            onRowClicked={(e) => { const t = e.event?.target as HTMLElement | undefined; if (e.data && !t?.closest('button, a, input, .ag-selection-checkbox')) open(e.data.id) }}
+          />
+        </GridDensityProvider>
+      )}
+    </GridCard>
+  )
+
+  const ids = rows.map((r) => r.id)
+  return (
+    <ReplFrame
+      kind="sheet" title="Purchase orders"
+      actions={(
+        <>
+          {!narrow && <LiveNote updatedAt={read.updatedAt} live={read.live} failed={read.refreshFailed} reading={read.loading} onRefresh={undefined} pollSeconds={30} />}
+          <Button aria-label="Refresh" touch={narrow} heldReason={read.loading ? 'Reading…' : null} onClick={refresh}><RotateCw size={14} aria-hidden /></Button>
+          {!narrow && <Button heldReason={held} onClick={() => setImporting(true)}><Upload size={14} aria-hidden /> Import</Button>}
+          {!narrow && <Button onClick={() => exportCsv()}><Download size={14} aria-hidden /> Export</Button>}
+          <Button variant="primary" touch={narrow} heldReason={held} onClick={() => openOrder({ source: 'HAND' })}><Plus size={14} aria-hidden /> New purchase order</Button>
+        </>
+      )}
+    >
+      <div className={narrow ? `${s.page} ${s.phonePage}` : s.page}>
+        <div className={s.above}>
+          {boxes && <MetricStrip className={s.strip} size="sm" minTileWidth={150} metrics={boxes} />}
+          <Tabs ariaLabel="Views of the purchase orders" overflow="scroll" touch={narrow} active={state.view} onChange={(id) => set({ view: id as OrdersView })} tabs={VIEW_WORDS.map(([id, label]) => ({ id, label, count: counts?.[id] ?? null }))} />
+          {read.refreshFailed && <RefreshFailedBanner thing="the purchase orders" error={read.error} at={read.updatedAt} onRetry={refresh} reading={read.loading} />}
+          {authed && <PriceCheck onOpen={open} held={held} />}
+          {state.view === 'trash' && !!counts?.trash && <Banner tone="info" title="Deleted drafts">Restore puts one back in To send. Delete for good cannot be undone.</Banner>}
+        </div>
+        {list}
+      </div>
+      {win.po && <PoWindow id={win.po} ids={ids.includes(win.po) ? ids : [win.po, ...ids]} tab={win.tab} narrow={narrow} actions={actions} onTab={(tab) => go(withPo(query, win.po, tab))} onGo={(id) => go(withPo(query, id, win.tab))} onClose={() => go(withPo(query, null))} onChanged={refresh} onTrash={(o) => { go(withPo(query, null)); void toTrash([o]) }} />}
+      {importing && <ImportOrders onClose={() => setImporting(false)} onDone={refresh} />}
+      {actions.windows}
+    </ReplFrame>
+  )
+}

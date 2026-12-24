@@ -23,6 +23,7 @@ const BUSINESS = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membersh
 const inside = <T>(work: () => Promise<T>) => withWorkspace(BUSINESS, work)
 type Json = any
 let app: FastifyInstance
+let withoutRight: string[] = []
 const db = () => database.client
 const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, payload?: unknown): Promise<{ status: number; body: Json }> => {
   const r = await app.inject({ method, url: `/api/fulfillment${url}`, ...(payload === undefined ? {} : { payload: payload as never }) })
@@ -37,7 +38,7 @@ beforeAll(async () => {
     await db().warehouse.create({ data: { code: 'TST', name: 'Main', isDefault: true } as never })
   })
   app = Fastify()
-  app.addHook('preHandler', (request, _reply, done) => { (request as Json).authUser = { id: 'u-test' }; (request as Json).__rbacResolved = { isOwner: false, permissions: new Set(ALL_PERMISSIONS) }; withWorkspace(BUSINESS, done) })
+  app.addHook('preHandler', (request, _reply, done) => { (request as Json).authUser = { id: 'u-test' }; (request as Json).__rbacResolved = { isOwner: false, permissions: new Set(ALL_PERMISSIONS.filter((p) => !withoutRight.includes(p))) }; withWorkspace(BUSINESS, done) })
   await app.register((await import('../../routes/buying.routes.js')).default, { prefix: '/api' })
   await app.register((await import('../../routes/fulfillment.routes.js')).default, { prefix: '/api' })
   await app.ready()
@@ -127,6 +128,27 @@ describe('small presses', () => {
     expect(await row()).toBeUndefined()
     await call('POST', `/purchase-orders/repeat/${list.id}/restore`)
     expect(await row()).toMatchObject({ pieces: 12 })
+  })
+  it('🔴 the export is what the page shows, and tells no cost to a person who may not see it', async () => {
+    await order({ poNumber: 'PO-X-1', status: 'DRAFT', items: { create: [{ sku: 'T-X', quantityOrdered: 3, unitCostCents: 77_77 }] } })
+    const file = async (query: string) => String((await call('GET', `/purchase-orders/export.csv?${query}`)).body)
+    expect(await file('view=to-send&q=PO-X-1')).toMatch(/PO-X-1,.*,7777,/)
+    expect(await file('view=received&q=PO-X-1')).not.toContain('PO-X-1')
+    withoutRight = ['financials.suppliers.view']
+    const poor = await file('view=to-send&q=PO-X-1')
+    withoutRight = []
+    expect(poor).toContain('PO-X-1'); expect(poor).not.toContain('7777'); expect(poor).toContain('Hidden')
+  })
+  it('the supplier says yes on the phone, for another day: the same as their own press, and nobody "opened" the page', async () => {
+    const po = await order({ poNumber: 'PO-H-1', status: 'SUBMITTED', submittedAt: new Date(), expectedDeliveryDate: new Date('2027-01-15'), items: { create: [{ sku: 'T-H', quantityOrdered: 3, unitCostCents: 100 }] } })
+    expect((await call('POST', `/purchase-orders/${po.id}/heard`, { yes: true, date: '2027-01-26' })).status).toBe(200)
+    const w = (await call('GET', `/purchase-orders/${po.id}/window`)).body
+    expect(w).toMatchObject({ state: 'new_date', next: 'accept_date', answer: { word: 'other_date' }, mail: { word: 'by_hand' } })
+    expect(w.messages.at(-1)).toMatchObject({ from: 'supplier', channel: 'NOTE', kind: 'ANSWER' })
+    await call('PUT', `/purchase-orders/${po.id}/their-number`, { number: ' SO-77 ' })
+    expect((await call('GET', `/purchase-orders/${po.id}/window`)).body.details.theirNumber).toBe('SO-77')
+    await call('POST', `/purchase-orders/${po.id}/heard`, { yes: false, reason: 'Sold out' })
+    expect((await call('GET', `/purchase-orders/${po.id}/window`)).body).toMatchObject({ state: 'declined', answer: { word: 'no', reason: 'Sold out' } })
   })
   it('the price list of a supplier: what was read, and the wish to be asked first', async () => {
     await call('PUT', `/suppliers/${a}/price-list`, { file: { name: 'prices.xlsx', bytes: 2048, found: 4, lines: 4, different: 1 } })

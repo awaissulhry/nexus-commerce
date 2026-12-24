@@ -57,7 +57,7 @@ const LEFT_ORDER = ['SHIPPED', 'DELIVERED', 'RETURNED', 'REFUNDED']
 const CLOSED_ORDER = ['CANCELLED', 'REFUNDED', 'RETURNED', 'AWAITING_PAYMENT']
 
 export interface OrderFact { order: FactOrderRow; facts: NeedFacts }
-export interface FactsAnswer { facts: Map<string, OrderFact>; /** Ids of the Ship queue whose goods are here. */ readyIds: string[]; notRead: string[]; timeZone: string }
+export interface FactsAnswer { facts: Map<string, OrderFact>; /** Ids of the Ship queue whose goods are here; null = the stock could not be read. */ readyIds: string[] | null; notRead: string[]; timeZone: string }
 export interface FactsOptions { now?: Date; /** This person may read the chats; without it a message is no reason. */ chats?: boolean }
 
 /** A part of the page: its problem is logged and named, never thrown. */
@@ -180,7 +180,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
       },
     })
   }
-  return { facts, readyIds: stock?.readyIds ?? [], notRead, timeZone: place.timeZone }
+  return { facts, readyIds: stock?.readyIds ?? null, notRead, timeZone: place.timeZone }
 }
 
 /** The lines that have a size. */

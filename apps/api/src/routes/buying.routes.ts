@@ -11,13 +11,14 @@ import { BuyingError } from '../services/buying/buying-error.js'
 import { BUYING_MONEY } from '../services/buying/buying-money.js'
 import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
 import { acceptNewDate, cancelOrder, changeSentOrder, reopenDeclined, type ChangeHead, type ChangeLine } from '../services/buying/change-order.js'
-import { mailIn } from '../services/buying/edit-draft.js'
+import { mailIn, setTheirNumber } from '../services/buying/edit-draft.js'
 import { readOrderCosts, saveInvoice, saveOrderCosts, type SaveCosts, type SaveInvoice } from '../services/buying/order-costs.js'
 import { addInvoiceFile, INVOICE_MAX_BYTES, openOrderFile, removeInvoiceFile } from '../services/buying/order-files.js'
 import { listOrders, type ListQuery } from '../services/buying/order-list.js'
 import { placeOrders, planOrders, type PlaceBlock, type PlanInput } from '../services/buying/order-plan.js'
 import { readOrderWindow } from '../services/buying/order-window.js'
 import { markLooked, robotPrices } from '../services/buying/price-check.js'
+import { answerHeard } from '../services/buying/public-order.js'
 import { listRepeats, repeatOrder, restoreRepeat, setRepeatEvery, type RepeatEvery } from '../services/buying/repeat-orders.js'
 import { markAsSent, orderLink, remindApprover, sendAgain, sendMany } from '../services/buying/send-order.js'
 import { listSupplierBoard, readSupplierProducts, savePriceList, saveSupplierCosts, type CostRow, type PriceListNote } from '../services/buying/supplier-board.js'
@@ -64,6 +65,9 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post(`${ORDERS}/:id/repeat`, async (request, reply) => buying(reply, () => repeatOrder(idOf(request), body<{ name: string; every: RepeatEvery | null }>(request), actor(request))))
   fastify.put(`${ORDERS}/repeat/:id/every`, async (request, reply) => buying(reply, () => setRepeatEvery(idOf(request), body<{ every: RepeatEvery | null }>(request).every ?? null, actor(request))))
   fastify.post(`${ORDERS}/repeat/:id/restore`, async (request, reply) => buying(reply, () => restoreRepeat(idOf(request))))
+  // The supplier answered by phone or chat: a person writes it down.
+  fastify.post(`${ORDERS}/:id/heard`, async (request, reply) => buying(reply, () => answerHeard(idOf(request), body<{ yes: boolean; date: string; reason: string }>(request), actor(request))))
+  fastify.put(`${ORDERS}/:id/their-number`, async (request, reply) => buying(reply, () => setTheirNumber(idOf(request), body<{ number: string | null }>(request).number)))
   fastify.post(`${ORDERS}/:id/remind`, async (request, reply) => buying(reply, () => remindApprover(idOf(request))))
   fastify.post(`${ORDERS}/:id/link`, async (request, reply) => buying(reply, () => orderLink(idOf(request), actor(request))))
   fastify.post(`${ORDERS}/:id/sent-by-hand`, async (request, reply) => buying(reply, async () => {

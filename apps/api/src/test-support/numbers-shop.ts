@@ -20,6 +20,11 @@
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
 import type { formulaDatabase } from './formula-database.js'
 
+/** The money of the test shop. Said here once: no market decides it. */
+const EURO = 'EUR'
+const POUND = 'GBP'
+const KRONA = 'SEK'
+
 export const inShop = <T>(work: () => Promise<T>): Promise<T> => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
 /** A moment of October 2026 in Italy (summer time until the 25th). */
 export const oct = (day: number, hour = 12) => new Date(Date.UTC(2026, 9, day, hour - (day < 25 ? 2 : 1)))
@@ -27,10 +32,10 @@ export const oct = (day: number, hour = 12) => new Date(Date.UTC(2026, 9, day, h
 export async function numbersShop(database: Awaited<ReturnType<typeof formulaDatabase>>) {
   const db = database.client as any
   await inShop(async () => {
-    await db.accountSettings.create({ data: { businessName: 'Test shop', country: 'IT', timezone: 'Europe/Rome', currency: 'EUR' } })
-    for (const [channel, code, currency, vatRate] of [['AMAZON', 'IT', 'EUR', 22], ['AMAZON', 'DE', 'EUR', 19], ['AMAZON', 'UK', 'GBP', 20], ['EBAY', 'IT', 'EUR', 22], ['SHOPIFY', 'GLOBAL', 'EUR', null]] as const)
+    await db.accountSettings.create({ data: { businessName: 'Test shop', country: 'IT', timezone: 'Europe/Rome', currency: EURO } })
+    for (const [channel, code, currency, vatRate] of [['AMAZON', 'IT', EURO, 22], ['AMAZON', 'DE', EURO, 19], ['AMAZON', 'UK', POUND, 20], ['EBAY', 'IT', EURO, 22], ['SHOPIFY', 'GLOBAL', EURO, null]] as const)
       await db.marketplace.create({ data: { channel, code, name: `${channel} ${code}`, region: 'EU', currency, language: 'en', vatRate } })
-    await db.fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'GBP', rate: '0.80', asOf: new Date('2026-09-01T00:00:00Z'), source: 'manual' } })
+    await db.fxRate.create({ data: { fromCurrency: EURO, toCurrency: POUND, rate: '0.80', asOf: new Date('2026-09-01T00:00:00Z'), source: 'manual' } })
     await db.product.create({ data: { id: 'alfa', sku: 'TEST-ALFA-M', name: 'Alfa jacket', basePrice: '122.00', costPrice: '40.00', brand: 'Alfa', productType: 'JACKET', categoryAttributes: { variations: { Size: 'M' } } } })
     await db.product.create({ data: { id: 'beta', sku: 'TEST-BETA-L', name: 'Beta gloves', basePrice: '122.00', brand: 'Beta', productType: 'GLOVES', categoryAttributes: { variations: { Size: 'L' } } } })
 
@@ -42,17 +47,17 @@ export async function numbersShop(database: Awaited<ReturnType<typeof formulaDat
           items: { create: items.map(([productId, quantity, price], i) => ({ id: `${id}-${i + 1}`, productId, sku: productId === 'alfa' ? 'TEST-ALFA-M' : 'TEST-BETA-L', quantity, price })) }, ...more,
         },
       })
-    await order('A1', 'AMAZON', 'IT', oct(5, 10), '122.00', 'EUR', 'IT', [['alfa', 1, '122.00']])
-    await order('A2', 'AMAZON', 'IT', oct(31, 20), '244.00', 'EUR', 'IT', [['alfa', 1, '122.00'], ['beta', 1, '122.00']])
-    await order('A3', 'AMAZON', 'DE', oct(10), '119.00', 'EUR', 'DE', [['alfa', 1, '119.00']])
-    await order('A4', 'AMAZON', 'UK', oct(10), '96.00', 'GBP', 'GB', [['alfa', 1, '96.00']])
-    await order('E1', 'EBAY', 'EBAY-GLOBAL', oct(12), '122.00', 'EUR', 'IT', [['alfa', 2, '122.00']])
-    await order('C1', 'AMAZON', 'IT', oct(12), '122.00', 'EUR', 'IT', [['alfa', 1, '122.00']], { status: 'CANCELLED' })
-    await order('K1', 'SHOPIFY', null, oct(13), '500.00', 'SEK', 'SE', [['alfa', 1, '500.00']])
-    await order('P1', 'AMAZON', 'IT', oct(14), '0.00', 'EUR', 'IT', [['alfa', 1, '0.00']], { status: 'PENDING' })
+    await order('A1', 'AMAZON', 'IT', oct(5, 10), '122.00', EURO, 'IT', [['alfa', 1, '122.00']])
+    await order('A2', 'AMAZON', 'IT', oct(31, 20), '244.00', EURO, 'IT', [['alfa', 1, '122.00'], ['beta', 1, '122.00']])
+    await order('A3', 'AMAZON', 'DE', oct(10), '119.00', EURO, 'DE', [['alfa', 1, '119.00']])
+    await order('A4', 'AMAZON', 'UK', oct(10), '96.00', POUND, 'GB', [['alfa', 1, '96.00']])
+    await order('E1', 'EBAY', 'EBAY-GLOBAL', oct(12), '122.00', EURO, 'IT', [['alfa', 2, '122.00']])
+    await order('C1', 'AMAZON', 'IT', oct(12), '122.00', EURO, 'IT', [['alfa', 1, '122.00']], { status: 'CANCELLED' })
+    await order('K1', 'SHOPIFY', null, oct(13), '500.00', KRONA, 'SE', [['alfa', 1, '500.00']])
+    await order('P1', 'AMAZON', 'IT', oct(14), '0.00', EURO, 'IT', [['alfa', 1, '0.00']], { status: 'PENDING' })
 
     const money = (id: string, orderId: string, transactionType: string, at: Date, amount: string, more: Record<string, unknown>) =>
-      db.financialTransaction.create({ data: { id, orderId, transactionType, transactionDate: at, amount, grossRevenue: amount, netRevenue: amount, currencyCode: 'EUR', status: 'Completed', ...more } })
+      db.financialTransaction.create({ data: { id, orderId, transactionType, transactionDate: at, amount, grossRevenue: amount, netRevenue: amount, currencyCode: EURO, status: 'Completed', ...more } })
     await money('A1-sale', 'A1', 'Order', oct(6), '122.00', { grossRevenue: '100.00', amazonFee: '15.00', amazonMetadata: { principal: 100, tax: 22, shippingCharge: 0 } })
     await money('A1-back', 'A1', 'Refund', oct(20), '-100.00', { amazonMetadata: { isRefund: true } })
     await db.stockMovement.create({ data: { productId: 'alfa', change: -1, balanceAfter: 9, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: 'A1', orderId: 'A1', cogsCents: 3800, createdAt: oct(5, 11) } })
@@ -70,8 +75,8 @@ export async function numbersShop(database: Awaited<ReturnType<typeof formulaDat
     await back('C1-back', 'C1', 'AMAZON', 'POSTED', 12200, oct(21))
 
     for (const [entityType, entityId] of [['CAMPAIGN', 'c1'], ['KEYWORD', 'k1'], ['PRODUCT_AD', 'ad1']])
-      await db.amazonAdsDailyPerformance.create({ data: { profileId: 'test', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: new Date('2026-10-12T00:00:00Z'), entityType, entityId, localEntityId: null, costMicros: 10_000_000n, currencyCode: 'EUR', reportedAt: oct(14) } })
-    await db.amazonAdsDailyPerformance.create({ data: { profileId: 'test', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: new Date('2026-12-01T00:00:00Z'), entityType: 'CAMPAIGN', entityId: 'c1', costMicros: 0n, currencyCode: 'EUR', reportedAt: oct(14) } })
+      await db.amazonAdsDailyPerformance.create({ data: { profileId: 'test', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: new Date('2026-10-12T00:00:00Z'), entityType, entityId, localEntityId: null, costMicros: 10_000_000n, currencyCode: EURO, reportedAt: oct(14) } })
+    await db.amazonAdsDailyPerformance.create({ data: { profileId: 'test', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: new Date('2026-12-01T00:00:00Z'), entityType: 'CAMPAIGN', entityId: 'c1', costMicros: 0n, currencyCode: EURO, reportedAt: oct(14) } })
   })
   return db
 }

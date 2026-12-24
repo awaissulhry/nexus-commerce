@@ -96,7 +96,7 @@ function Loading() {
 }
 
 export function InsightsPage<T extends { period: PeriodView }>({ read, name, tax, file, className, keys, children }: InsightsPageProps<T>) {
-  const { narrow, live, refresh, setTimeZone } = useInsights()
+  const { narrow, live, refresh, timeZone, setTimeZone } = useInsights()
   const { status, has } = useAuth()
   const { toast } = useToast()
   const [saving, setSaving] = useState(false)
@@ -124,7 +124,7 @@ export function InsightsPage<T extends { period: PeriodView }>({ read, name, tax
   if (read.noRight) body = <div className={`${f.page} ${f.centre}`}><EmptyState title={`You cannot see ${name}`} description="These numbers are money from top to bottom. Ask an owner of this business for the right to see all money." /></div>
   else if (read.data) body = (
     <div className={[f.page, className, read.old ? f.old : ''].filter(Boolean).join(' ')} aria-busy={read.old || undefined}>
-      {read.error && <Banner tone="danger" title={`${name} could not be read.${read.at ? ` Last read ${clockWords(read.at)}.` : ''}`} action={<Button size="sm" onClick={read.again}>Try again</Button>}>{read.error}</Banner>}
+      {read.error && <Banner tone="danger" title={`${name} could not be read.${read.at ? ` Last read ${clockWords(read.at, timeZone)}.` : ''}`} action={<Button size="sm" onClick={read.again}>Try again</Button>}>{read.error}</Banner>}
       {children(read.data)}
     </div>
   )

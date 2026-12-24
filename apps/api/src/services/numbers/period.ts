@@ -31,19 +31,19 @@ const places = new WorkspaceCache<'place', { at: number; place: BusinessPlace }>
 
 /**
  * The time zone and the home country of the business. A settings row that still holds the three values it was born with
- * (US, New York, USD) was never filled in: it says nothing, and the day stays the Italian one as before.
+ * (US, New York) was never filled in: it says nothing, and the day stays the Italian one as before.
  */
 export async function businessPlace(): Promise<BusinessPlace> {
   const held = places.get('place')
   if (held && Date.now() - held.at < 60_000) return held.place
-  const row = await prisma.accountSettings.findFirst({ select: { timezone: true, country: true, currency: true } })
+  const row = await prisma.accountSettings.findFirst({ select: { timezone: true, country: true } })
   const place = placeOf(row)
   places.set('place', { at: Date.now(), place })
   return place
 }
 
-export function placeOf(row: { timezone: string; country: string; currency: string } | null): BusinessPlace {
-  const untouched = !row || (row.timezone === 'America/New_York' && row.country === 'US' && row.currency === 'USD')
+export function placeOf(row: { timezone: string; country: string } | null): BusinessPlace {
+  const untouched = !row || (row.timezone === 'America/New_York' && row.country === 'US')
   if (untouched) return { timeZone: FALLBACK_ZONE, country: 'IT' }
   const country = row.country.trim().toUpperCase()
   return { timeZone: isZone(row.timezone) ? row.timezone : FALLBACK_ZONE, country: /^[A-Z]{2}$/.test(country) ? (country === 'GB' ? 'UK' : country) : 'IT' }

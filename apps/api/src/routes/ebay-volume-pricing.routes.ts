@@ -175,7 +175,7 @@ export default async function ebayVolumePricingRoutes(fastify: FastifyInstance) 
     // An offer that is on eBay ends there first; its row stays, ended. Only a draft goes away.
     if (existing.externalPromotionId) {
       const ended = await endVolumePromotion(prisma, existing.id)
-      return ended.ok ? reply.send({ ok: true, ended: true }) : reply.code(ended.status).send({ error: ended.error })
+      return ended.ok === false ? reply.code(ended.status).send({ error: ended.error }) : reply.send({ ok: true, ended: true })
     }
     await prisma.ebayVolumePromotion.delete({ where: { id: request.params.id } })
     return reply.send({ ok: true })

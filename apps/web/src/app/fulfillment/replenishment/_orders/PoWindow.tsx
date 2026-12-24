@@ -1,0 +1,170 @@
+'use client'
+
+/**
+ * Purchase orders — one order over the list: Lines · Arrivals and costs · Messages and files · Changes · History, previous
+ * and next, what is so now and why, six steps, and the ONE next step in the foot. A grey button says why it is grey.
+ */
+import { useCallback, useState } from 'react'
+import { Ban, Check, ClipboardCheck, Copy, Download, Mail, PackageCheck, Phone, Plus, Printer, RefreshCw, Send, Trash2, Wand2 } from 'lucide-react'
+import { Banner, DateField, Field, Modal, useToast } from '@/design-system/components'
+import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
+import { NextStepHero } from '@/design-system/components/NextStepHero'
+import { DetailModal, LiveNote } from '@/design-system/patterns'
+import { Button, Input, Tag } from '@/design-system/primitives'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { usePolledList } from '@/lib/sync/use-polled-list'
+import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
+import { amount, HIDDEN_WHY, inEuroWords, madeWords, nextButton, plural, toEuro } from '../_buying/buyingWords'
+import { StatePill } from '../_buying/cells'
+import { piecesOf, totalOf } from '../_buying/sizeModel'
+import type { MailResult, NextKind, OrderWindow } from '../_buying/types'
+import { NO_CREATE, type OrderActions } from '../_buying/useOrderActions'
+import { ChangesTab, HistoryTab } from './PoHistory'
+import { CostsTab } from './PoCosts'
+import { LinesTab } from './PoLines'
+import { MessagesTab } from './PoMessages'
+import type { PoTab } from './ordersParams'
+import { changeBody, heroOf, invoiceTag, stepsOf } from './poWindowModel'
+import { useOrderEdit } from './useOrderEdit'
+import s from '../_buying/buying.module.css'
+
+const ICONS: Record<NextKind, typeof Send> = { pick_supplier: Plus, add_email: Mail, send: Send, send_again: RefreshCw, by_hand: Copy, message: Mail, accept_date: Check, change: Wand2, receive: PackageCheck, invoice: ClipboardCheck, check_invoice: ClipboardCheck, order_again: Plus, restore: RefreshCw }
+const LIVE = ['po.updated', 'po.transitioned', 'po.received', 'po.deleted', 'inbound.received', 'inbound.updated'] as const
+
+export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, onChanged, onTrash }: {
+  id: string; ids: string[]; tab: PoTab; narrow: boolean; actions: OrderActions; onTab: (t: PoTab) => void; onGo: (id: string) => void; onClose: () => void; onChanged: () => void
+  onTrash: (order: OrderWindow) => void
+}) {
+  const { toast } = useToast()
+  const { status, has } = useAuth()
+  const mayWrite = status === 'authed' && has('po.create')
+  const read = usePolledList<OrderWindow>({ url: `${ORDERS_API}/${encodeURIComponent(id)}/window`, intervalMs: 60_000, invalidationTypes: [...LIVE] })
+  const w = read.data?.id === id ? read.data : null
+  const refetch = read.refetch
+  const reload = useCallback(() => { refetch(); onChanged() }, [refetch, onChanged])
+  const edit = useOrderEdit(w, reload)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [ask, setAsk] = useState<'cancel' | 'heard' | null>(null)
+
+  const run = async (name: string, work: () => Promise<void>) => { setBusy(name); try { await work() } catch (e) { toast(wordsOf(e), 'danger', { duration: 9000 }) } finally { setBusy(null); reload() } }
+  const mailWords = (mail: MailResult | null, done: string) => { if (!mail || mail.state === 'SENT') toast(`${done}${mail ? ` ${mail.to} was told.` : ''}`, 'success'); else toast(<span className={s.row}>{done} Not mailed: {mail.reasonWords ?? 'the mail did not go out.'} <Button size="sm" onClick={() => actions.copyLink(w!)}>Copy the link</Button></span>, 'warning', { duration: 15_000 }) }
+  const tell = () => void run('tell', async () => {
+    const { mail } = await request<{ mail: MailResult | null }>('POST', `${ORDERS_API}/${id}/change`, changeBody(w!, edit.start!, edit.now!, ''))
+    edit.drop(); mailWords(mail, 'The change is saved.')
+  })
+  const next = async (step: NextKind) => {
+    if (!w || !(await edit.save())) return
+    if (step === 'send') actions.sendNow([w.id])
+    else if (step === 'message') onTab('messages')
+    else if (step === 'invoice' || step === 'check_invoice') onTab('costs')
+    else actions.run(w, step)
+  }
+
+  if (!w) {
+    return <DetailModal open onClose={onClose} fixedHeight title="Purchase order" nav={{ ids, current: id, onGo, noun: 'purchase order' }} loading={!read.error} error={read.error ? <>{read.error}</> : undefined} onRetry={read.refetch} />
+  }
+  const now = edit.now!
+  const rate = [{ currency: w.currency, perEuro: w.costs.rate.perEuro }]
+  const total = edit.dirty ? totalOf(now.rows) : w.totalCents
+  const pieces = edit.dirty ? piecesOf(now.rows) : w.pieces
+  const hero = heroOf(w)
+  const tag = invoiceTag(w)
+  const editable = w.editable && mayWrite
+  const Icon = ICONS[w.next]
+  const step = w.next === 'order_again' && w.group === 'received' ? { label: 'Order again', main: true } : nextButton(w)
+  const draft = w.state === 'draft'
+  const closed = w.group === 'received' || w.group === 'cancelled' || !!w.deleted
+  const cancelHeld = !mayWrite ? NO_CREATE : w.state === 'partly_received' ? 'Goods arrived already. Close the rest in Inbound.' : w.state === 'on_the_way' ? 'The goods are on the way. Speak with the supplier, then close the delivery in Inbound.' : null
+  const linkHeld = w.group === 'to-send' && w.state !== 'not_sent' ? 'Approve it first: the link shows the order to the supplier' : w.group === 'cancelled' ? 'This order is cancelled' : !mayWrite ? NO_CREATE : null
+  const canHear = mayWrite && w.group === 'with-supplier' && w.state !== 'declined' && w.answer.word !== 'yes'
+  const print = () => { const page = window.open(fileUrl(w.pdfHref), '_blank'); try { page?.addEventListener('load', () => page.print()) } catch { /* Another site's window: the person prints there. */ } }
+
+  const main = edit.dirty && w.group === 'with-supplier' ? (
+    <><Button touch={narrow} onClick={edit.undo}>Undo</Button><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={tell}><Send size={14} aria-hidden /> {busy === 'tell' ? 'Saving…' : 'Save and tell the supplier'}</Button></>
+  ) : (
+    <>
+      {edit.dirty && <Button touch={narrow} onClick={edit.undo}>Undo</Button>}
+      {tab === 'costs' && w.next === 'check_invoice' ? (
+        <Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : !mayWrite ? NO_CREATE : null} onClick={() => void run('right', async () => { await request('PUT', `${ORDERS_API}/${id}/invoice`, { right: true }); toast('The invoice is right. This order is finished.', 'success') })}><Check size={14} aria-hidden /> The invoice is right</Button>
+      ) : !(tab === 'costs' && w.next === 'invoice') && !(tab === 'messages' && w.next === 'message') ? (
+        <Button variant="primary" touch={narrow} heldReason={edit.state === 'saving' ? 'Saving…' : actions.held(w)} onClick={() => void next(w.next)}><Icon size={14} aria-hidden /> {step.label}</Button>
+      ) : null}
+    </>
+  )
+  return (
+    <>
+      <DetailModal
+        open onClose={() => { void edit.save(); onClose() }} fixedHeight
+        title={<>{w.number} · {w.supplier?.name ?? 'No supplier'}</>}
+        subtitle={`${madeWords(w.made)}. ${plural(pieces, 'piece')} to ${w.details.shipToAddress ? w.details.deliverTo?.city ?? 'another address' : w.warehouse?.city ?? w.warehouse?.name ?? 'no warehouse yet'}.`}
+        meta={<><StatePill o={w} size="md" />{w.supplier?.country && <Tag>{w.supplier.country}</Tag>}<Tag>{w.currency}</Tag>{tag && <Tag tone={w.invoice!.state === 'matches' || w.invoice!.state === 'checked' ? 'success' : 'warning'}>{tag}</Tag>}</>}
+        nav={{ ids, current: id, onGo: (to) => { void edit.save(); onGo(to) }, noun: 'purchase order' }}
+        tabs={[
+          { id: 'lines', label: 'Lines', count: now.rows.length }, { id: 'costs', label: 'Arrivals and costs' }, { id: 'messages', label: 'Messages and files', count: w.messages.length + w.files.length + w.comments.length },
+          { id: 'changes', label: 'Changes', count: w.changes.length }, { id: 'history', label: 'History' },
+        ]}
+        activeTab={tab} onTabChange={(t) => onTab(t as PoTab)} tabsLabel="Parts of the purchase order"
+        lead={narrow ? undefined : <div className={s.lead}><NextStepHero tone={hero.tone} title={hero.title} description={hero.why} /><MilestoneTracker steps={stepsOf(w)} layout="horizontal" hideStateWords label={`${w.number} progress`} /></div>}
+        footer={(
+          <div className={s.foot}>
+            {edit.state === 'waiting' || edit.state === 'saving' ? <span className={s.live} role="status">Saving…</span> : edit.dirty && w.group === 'to-send' && edit.state === 'saved' ? <span className={s.live} role="status"><span className={s.liveDot} aria-hidden />Draft saved</span>
+              : <LiveNote updatedAt={read.lastFetchedAt} live={status === 'authed'} failed={!!read.error} reading={read.loading} pollSeconds={60} />}
+            <Button touch={narrow} heldReason={w.supplier ? null : 'Pick a supplier first'} onClick={() => openFile(w.pdfHref)}><Download size={14} aria-hidden /> PDF</Button>
+            {!narrow && <Button heldReason={w.supplier ? null : 'Pick a supplier first'} onClick={print}><Printer size={14} aria-hidden /> Print</Button>}
+            <Button touch={narrow} heldReason={linkHeld} onClick={() => actions.copyLink(w)}><Copy size={14} aria-hidden /> Copy link</Button>
+            {canHear && <Button touch={narrow} onClick={() => setAsk('heard')}><Phone size={14} aria-hidden /> They answered</Button>}
+            {!closed && (draft ? <Button variant="danger-outline" touch={narrow} heldReason={mayWrite ? null : NO_CREATE} onClick={() => onTrash(w)}><Trash2 size={14} aria-hidden /> Move to trash</Button>
+              : <Button variant="danger-outline" touch={narrow} heldReason={cancelHeld} onClick={() => setAsk('cancel')}><Ban size={14} aria-hidden /> Cancel order</Button>)}
+            <span className={s.grow} />
+            <span className={s.footSum} title={total === undefined ? HIDDEN_WHY : undefined}><b>{amount(total, w.currency)}</b><span className={s.sub}>{total === undefined ? '' : inEuroWords(edit.dirty ? toEuro(total, w.currency, rate) : w.euroCents, w.currency)}</span></span>
+            {main}
+          </div>
+        )}
+      >
+        <div className={s.body}>
+          {narrow && <NextStepHero tone={hero.tone} title={hero.title} description={hero.why} />}
+          {read.error && <Banner tone="warning" title="Could not refresh this order" action={<Button size="sm" onClick={read.refetch}>Try again</Button>}>{read.error}</Banner>}
+          {edit.problem && <Banner tone="danger" title="Not saved" action={edit.problem.theirs ? <Button size="sm" onClick={() => { edit.drop(); reload() }}>Load the new numbers</Button> : <Button size="sm" onClick={() => void edit.save()}>Try again</Button>}>{edit.problem.words}</Banner>}
+          {tab === 'lines' && <LinesTab w={w} edit={edit} narrow={narrow} editable={editable} actions={actions} onChanged={reload} />}
+          {tab === 'costs' && <CostsTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} onAsk={() => onTab('messages')} />}
+          {tab === 'messages' && <MessagesTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} />}
+          {tab === 'changes' && <ChangesTab w={w} />}
+          {tab === 'history' && <HistoryTab w={w} />}
+        </div>
+      </DetailModal>
+      {ask === 'cancel' && <CancelOrder w={w} narrow={narrow} onClose={() => setAsk(null)} onDone={(mail) => { setAsk(null); mailWords(mail, `${w.number} is cancelled.`); reload() }} />}
+      {ask === 'heard' && <Heard w={w} narrow={narrow} onClose={() => setAsk(null)} onDone={() => { setAsk(null); toast(`${w.number}: their answer is written down`, 'success'); reload() }} />}
+    </>
+  )
+}
+
+function CancelOrder({ w, narrow, onClose, onDone }: { w: OrderWindow; narrow: boolean; onClose: () => void; onDone: (mail: MailResult | null) => void }) {
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const go = async () => { setBusy(true); setError(null); try { onDone((await request<{ mail: MailResult | null }>('POST', `${ORDERS_API}/${w.id}/cancel`, { reason })).mail) } catch (e) { setError(wordsOf(e)); setBusy(false) } }
+  return (
+    <Modal open onClose={onClose} size="sm" busy={busy} title={`Cancel ${w.number}?`} subtitle={w.group === 'with-supplier' ? 'The supplier gets a mail that the order is cancelled.' : 'The supplier does not have it yet, so nobody is told.'}
+      footer={<div className={s.foot}><span className={s.grow} /><Button touch={narrow} onClick={onClose}>Keep it</Button><Button variant="danger" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void go()}>{busy ? 'Cancelling…' : 'Cancel the order'}</Button></div>}>
+      <Field label="Why?" hint="The supplier reads this" error={error ?? undefined}><Input touch={narrow} value={reason} maxLength={500} placeholder="We do not need them any more" onChange={(e) => setReason(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !busy) void go() }} /></Field>
+    </Modal>
+  )
+}
+
+/** They answered by phone or chat: a person writes it down. */
+function Heard({ w, narrow, onClose, onDone }: { w: OrderWindow; narrow: boolean; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState(w.details.date?.slice(0, 10) ?? '')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const go = async (body: object) => { setBusy(true); setError(null); try { await request('POST', `${ORDERS_API}/${w.id}/heard`, body); onDone() } catch (e) { setError(wordsOf(e)); setBusy(false) } }
+  return (
+    <Modal open onClose={onClose} size="sm" busy={busy} title="What did they say?" subtitle="By phone or by chat. On the link they can press it themselves."
+      footer={<div className={s.foot}><Button variant="danger-outline" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void go({ yes: false, reason })}>They said no</Button><span className={s.grow} /><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : date ? null : 'Set their day first'} onClick={() => void go({ yes: true, date })}><Check size={14} aria-hidden /> They said yes</Button></div>}>
+      <div className={s.body}>
+        <Field label="It comes on" error={error ?? undefined}><DateField value={date} onChange={setDate} ariaLabel="It comes on" /></Field>
+        <Field label="If no: why?"><Input touch={narrow} value={reason} maxLength={500} placeholder="Sold out until March" onChange={(e) => setReason(e.target.value)} /></Field>
+      </div>
+    </Modal>
+  )
+}

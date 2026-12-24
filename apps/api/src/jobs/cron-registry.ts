@@ -76,6 +76,8 @@ import { runPricingWatchdogCron } from './pricing-watchdog.job.js'
 import { runAutomationRuleCronOnce } from './automation-rule-evaluator.job.js'
 import { runCycleCountSchedulerOnce } from './cycle-count-scheduler.job.js'
 import { runScheduledChangesOnce } from './scheduled-changes.job.js'
+import { runRepricingEvaluatorOnce } from './repricing-evaluator.job.js'
+import { tickSales } from '../services/pricing/sales/sale-write.js'
 import { runPurgeSoftDeletedOnce } from './purge-soft-deleted-products.job.js'
 import { runLeadTimeStatsCronOnce } from './lead-time-stats.job.js'
 import { runCatalogRefresh } from './catalog-refresh.job.js'
@@ -238,6 +240,9 @@ export const CRON_REGISTRY: Record<string, () => Promise<unknown>> = {
   'automation-rule-evaluator': () => runAutomationRuleCronOnce(),
   'cycle-count-scheduler': () => runCycleCountSchedulerOnce(),
   'scheduled-changes': () => runScheduledChangesOnce(),
+  // Pricing: the rules look for suggestions; sales start and end on their days.
+  'repricing-evaluator': () => runRepricingEvaluatorOnce(),
+  'price-sales': () => tickSales(),
   'purge-soft-deleted-products': () => runPurgeSoftDeletedOnce(),
   'lead-time-stats': () => runLeadTimeStatsCronOnce(),
   'catalog-refresh': () => runCatalogRefresh(),

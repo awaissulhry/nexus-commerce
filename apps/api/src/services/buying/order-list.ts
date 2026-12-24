@@ -125,8 +125,8 @@ async function byProduct(q: string): Promise<Set<string>> {
   return new Set(lines.map((l) => l.purchaseOrderId))
 }
 
-export async function listOrders(query: ListQuery, options: { mayMoney: boolean; now?: Date }) {
-  const now = options.now ?? new Date()
+/** The orders a view and its filters show, in the order of the page. */
+async function findOrders(query: ListQuery, options: { mayMoney: boolean }, now: Date) {
   const view = (VIEWS as readonly string[]).includes(query.view ?? '') ? (query.view as OrderView) : 'all'
   const entries = await allOrders(now)
   const rates = await ratesFor(entries.map((e) => e.po.currencyCode))
@@ -143,6 +143,14 @@ export async function listOrders(query: ListQuery, options: { mayMoney: boolean;
     && (!from || (facts.due.date != null && facts.due.date >= from)) && (!to || (facts.due.date != null && facts.due.date <= to)) && (min == null || po.totalCents >= min) && (max == null || po.totalCents <= max)
     && (!q || po.poNumber.toLowerCase().includes(q) || !!po.supplier?.name.toLowerCase().includes(q) || !!po.supplier?.contactName?.toLowerCase().includes(q) || hits!.has(po.id)))
     .sort(sort(rates))
+  return { view, entries, rates, found }
+}
+/** The same orders, all pages: for the export. */
+export const listedIds = async (query: ListQuery, options: { mayMoney: boolean }) => (await findOrders(query, options, new Date())).found.map((e) => e.po.id)
+
+export async function listOrders(query: ListQuery, options: { mayMoney: boolean; now?: Date }) {
+  const now = options.now ?? new Date()
+  const { view, entries, rates, found } = await findOrders(query, options, now)
   const pageSize = Math.min(200, Math.max(1, Math.floor(Number(query.pageSize)) || 50))
   const page = Math.min(Math.max(1, Math.floor(Number(query.page)) || 1), Math.max(1, Math.ceil(found.length / pageSize)))
   return {

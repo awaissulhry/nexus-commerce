@@ -9,7 +9,7 @@
  * and the stored key are stand-ins) and verifies the signature cryptographically against a base
  * rebuilt by hand. MCP full control 07 O12: the request carries the amount (orderLevelRefundAmount), so eBay refunds
  * exactly what Nexus records and caps. Part 2 is a census: every file that names an endpoint on eBay's must-sign list
- * must call it through the signing client.
+ * must call it through the signing client, or through the gateway with a proof of its signature here.
  */
 import { createHash, generateKeyPairSync, verify } from 'node:crypto'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -20,6 +20,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const h = vi.hoisted(() => ({
   findUnique: vi.fn(),
   recorded: [] as Array<Record<string, unknown>>,
+  /** The order as eBay shows it (the cancel reads it first). */
+  order: {} as Record<string, unknown>,
   signingKey: null as null | { signingKeyId: string; jwe: string; privateKey: string; cipher: string },
 }))
 vi.mock('../../db.js', () => ({ default: { return: { findUnique: h.findUnique } } }))
@@ -39,6 +41,9 @@ vi.mock('../cx/apps.service.js', () => ({
   storeSigningKey: vi.fn(),
 }))
 
+vi.mock('../ebay-orders.service.js', () => ({ fetchEbayOrderById: async () => h.order }))
+
+import { ebayDoor } from '../order-cancellation/ebay-cancel.js'
 import { publishRefundToChannel } from './refund-publisher.service.js'
 
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
@@ -121,11 +126,60 @@ describe('P0.4 — eBay issue_refund is signed', () => {
   })
 })
 
+/**
+ * eBay's signature over one request as it left, checked against a base built by hand. A request with a body carries the
+ * digest of exactly that body; one without a body signs without it.
+ */
+function signedRight(request: (typeof sent)[number]): boolean {
+  const [, parts, created] = /^sig1=\(([^)]*)\);created=(\d+)$/.exec(request.headers['Signature-Input'])!
+  const has = parts.includes('"content-digest"')
+  const { pathname, host } = new URL(request.url)
+  if (has && request.headers['Content-Digest'] !== `sha-256=:${createHash('sha256').update(request.body, 'utf8').digest('base64')}:`) return false
+  const base = [
+    ...(has ? [`"content-digest": ${request.headers['Content-Digest']}`] : []),
+    `"x-ebay-signature-key": ${JWE}`, `"@method": ${request.method}`, `"@path": ${pathname}`, `"@authority": ${host}`,
+    `"@signature-params": (${parts});created=${created}`,
+  ].join('\n')
+  return verify(null, Buffer.from(base), publicKey, Buffer.from(/^sig1=:([A-Za-z0-9+/=]+):$/.exec(request.headers.Signature)![1], 'base64'))
+}
+
+describe('the seller\u2019s cancel on eBay is signed too: the real cancel door through the real gateway', () => {
+  const door = () => ebayDoor({ orderId: 'order-1', ebayOrderId: '27-1', reason: 'BUYER_ASKED_CANCEL', connectionId: 'conn-ebay-it' })
+  const paid = { orderId: '27-1', legacyOrderId: '27-1-old', orderPaymentStatus: 'PAID', paymentSummary: { payments: [{ paymentDate: '2027-01-02T10:00:00.000Z' }] } }
+  beforeEach(() => { answer = () => new Response(JSON.stringify({ cancelId: '5000012345' }), { status: 200 }) })
+
+  it('the cancel itself: one request, with eBay\u2019s sign-in word for this address and a signature over its body', async () => {
+    h.order = { ...paid, cancelStatus: { cancelState: 'NONE_REQUESTED' } }
+    const cancel = door()
+    await cancel.read()
+    expect(await cancel.ask()).toEqual({ ref: '5000012345' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({ url: 'https://api.ebay.com/post-order/v2/cancellation', method: 'POST', headers: { Authorization: 'IAF user-token', 'x-ebay-signature-key': JWE } })
+    expect(sent[0].headers['Signature-Input']).toContain('"content-digest"')
+    expect(signedRight(sent[0])).toBe(true)
+    expect(signedRight({ ...sent[0], body: sent[0].body.replace('BUYER_ASKED_CANCEL', 'OUT_OF_STOCK_OR_CANNOT_FULFILL') }), 'another body has another signature').toBe(false)
+  })
+  it('the yes to the buyer\u2019s own cancel, which has no body', async () => {
+    h.order = { ...paid, cancelStatus: { cancelState: 'IN_PROGRESS', cancelRequests: [{ cancelInitiator: 'BUYER', cancelRequestState: 'REQUESTED', cancelRequestId: '77' }] } }
+    const cancel = door()
+    await cancel.read()
+    expect(await cancel.ask()).toEqual({ ref: '77' })
+    expect(sent.map((request) => request.url)).toEqual(['https://api.ebay.com/post-order/v2/cancellation/77/approve'])
+    expect(signedRight(sent[0])).toBe(true)
+  })
+})
+
 // ── Part 2: census ──────────────────────────────────────────────────────────────────────────────
 
 const SRC = fileURLToPath(new URL('../../', import.meta.url))
 const CONNECTOR_DIR = 'services/cx/connectors/ebay/'
 /** eBay's "APIs in scope" for digital signatures, as they appear in our source. */
+/**
+ * Callers that send through the channel gateway itself, because the connector's client cannot say what their address wants
+ * (the Post-Order API takes the sign-in word `IAF`, not `Bearer`). The gateway signs every path on eBay's list by itself; each
+ * file here is driven above, down to its signature. A new one gets such a test first, then its line.
+ */
+const PROVEN_THROUGH_THE_GATEWAY = ['services/order-cancellation/ebay-cancel.ts']
 const MUST_SIGN = [
   /issue_refund/,
   /\/sell\/finances\//,
@@ -151,12 +205,13 @@ describe('P0.4 — every must-sign eBay call goes through the signing client', (
     const files = hits.map((hit) => hit.file)
     expect(files).toContain('services/refunds/refund-publisher.service.ts')
     expect(files).toContain('services/ebay-financial-events.service.ts')
+    expect(PROVEN_THROUGH_THE_GATEWAY.filter((file) => !files.includes(file)), 'a line that names nothing any more').toEqual([])
   })
 
   it('each caller outside the connector imports the signing client and makes no plain fetch call', () => {
     const offenders = hits
       .filter(({ file }) => !file.startsWith(CONNECTOR_DIR))
-      .filter(({ text }) => !/connectors\/ebay\/client\.js/.test(text) || /(?<![A-Za-z0-9_])fetch\s*\(/.test(text))
+      .filter(({ file, text }) => !(PROVEN_THROUGH_THE_GATEWAY.includes(file) ? /import \{ gatewayFetch \} from '[./]*gateway\/gateway\.js'/ : /connectors\/ebay\/client\.js/).test(text) || /(?<![A-Za-z0-9_])fetch\s*\(/.test(text))
       .map(({ file }) => file)
     expect(offenders).toEqual([])
   })

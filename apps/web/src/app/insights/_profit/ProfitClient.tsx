@@ -151,7 +151,7 @@ export function ProfitClient() {
                   photo={(r) => (r.size ? null : { src: r.product.photo })} state={empty ?? undefined}
                   fields={{ name: { role: 'title', draw: (r) => (r.size ? `Size ${r.size.size ?? r.size.sku}` : <span className={s.cardName}>{[shortTitle(r.product.name), r.product.sub].filter(Boolean).join(', ')}{r.product.why && <span className={s.why}>{r.product.why}</span>}</span>) }, do: { role: 'actions' } }} />
               ) : (
-                <GridCard dock toolbar={<GridToolbar wrap right={searchBox}>{chips}</GridToolbar>} footer={<GridSheetFooter count={foot} hints={HINTS} />}>
+                <GridCard className={s.card} toolbar={<GridToolbar wrap right={searchBox}>{chips}</GridToolbar>} footer={<GridSheetFooter count={foot} hints={HINTS} />}>
                   {empty ?? <NexusGrid<ProfitRow> {...tree.gridProps} rows="media-line" fill columnDefs={columns} defaultColDef={PLAIN} pinnedBottomRowData={total} getRowHeight={HEIGHT} alwaysShowVerticalScroll />}
                 </GridCard>
               )}

@@ -98,6 +98,15 @@ export async function editHead(id: string, input: HeadInput) {
   return done
 }
 
+/** "Their reference": the number the supplier gave the order. Ours to note at any time; the order itself does not change. */
+export async function setTheirNumber(id: string, value: unknown): Promise<{ theirNumber: string | null }> {
+  const theirNumber = typeof value === 'string' && value.trim() ? value.trim().slice(0, 120) : null
+  const done = await prisma.purchaseOrder.updateMany({ where: { id, deletedAt: null }, data: { supplierReference: theirNumber } })
+  if (!done.count) throw new BuyingError('NOT_FOUND', 'This order is not there any more.', 404)
+  publishPoEvent({ type: 'po.updated', poId: id, reason: 'their-number', ts: Date.now() })
+  return { theirNumber }
+}
+
 type LineInput = { sku: string; productId?: string | null; supplierSku?: string | null; quantityOrdered: number; /** Left out (a person who may not see costs): the price stays. */ unitCostCents?: number | null; note?: string | null; lineOrder?: number; factoryName?: string | null; factorySize?: string | null; factorySpec?: string | null }
 type Naming = { factoryName: string | null; factorySize: string | null; factorySpec: string | null }
 /**

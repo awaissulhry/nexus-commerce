@@ -1,5 +1,5 @@
 /* Insights: layout only; the parts are the design system's. */
-.head { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); }
 .phoneExport { order: 1; }
 .phoneChoices { display: grid; flex: 1 0 calc(100% + 16px); order: 2; margin: var(--nds-space-6) calc(-1 * var(--nds-space-8)) 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-6); }
 
@@ -54,6 +54,7 @@ a.name:hover { color: var(--nds-text-link); text-decoration: underline; }
 .skeletonBox { display: flex; flex: 1; flex-direction: column; gap: var(--nds-space-10); min-height: 280px; padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); background: var(--nds-surface); }
 .dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-12); }
 
+@media (max-width: 1410px) { .head { justify-content: flex-start; width: 100%; } }
 @media (max-width: 760px) {
   .page { padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-24); }
   .boxHead { padding: var(--nds-space-8) var(--nds-space-12); }

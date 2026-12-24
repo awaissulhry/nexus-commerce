@@ -105,7 +105,7 @@ export function orderFilters(q: Query, timeZone = SHIP_BY_TIME_ZONE, now = new D
   const tags = csvParam(q.tags)
   add(tags?.length && { tags: { some: { tagId: { in: tags } } } })
   const reviews = csvParam(q.reviewStatus)
-  add(reviews?.length && { reviewRequests: { some: { status: { in: reviews } } } })
+  add(reviews?.length && { reviewRequests: { some: { status: { in: reviews as never } } } })
   add(q.reviewEligible === 'true' && { deliveredAt: { not: null }, reviewRequests: { none: {} }, returns: { none: { status: { in: [...OPEN_RETURN] } } } })
   if (q.hasReturn === 'true') add({ returns: { some: { status: { in: [...OPEN_RETURN] } } } })
   if (q.hasReturn === 'false') add({ returns: { none: { status: { in: [...OPEN_RETURN] } } } })

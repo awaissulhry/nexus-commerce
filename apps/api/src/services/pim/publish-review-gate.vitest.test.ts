@@ -8,7 +8,9 @@
  * row reaches the channel method).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const db = vi.hoisted(() => ({
   product: { findFirst: vi.fn() },
@@ -178,7 +180,19 @@ describe('every named publish path consults the one function', () => {
     expect(/\b(title|description|bulletPoints|keywords)\s*[?:]/.test(images)).toBe(false)
     const syndication = readFileSync(new URL('../../../../../apps/api/src/routes/listings-syndication.routes.ts', import.meta.url), 'utf8')
     const enqueued = [...syndication.matchAll(/syncType:\s*'([A-Z_]+)'/g)].map(match => match[1])
-    expect([...new Set(enqueued)].sort()).toEqual(['PRICE_UPDATE', 'QUANTITY_UPDATE'])
+    expect([...new Set(enqueued)].sort()).toEqual(['QUANTITY_UPDATE'])
+  })
+
+  it('every price goes to a channel through the queue, and the queue drain asks the one function', () => {
+    // 24 December 2026: this route queued a price of its own. Now only the two price doors make a PRICE_UPDATE row (a new one
+    // fails here), neither writes localized text into it, and what they queue leaves through the drain named above.
+    const root = fileURLToPath(new URL('../../../../../apps/api/src/', import.meta.url))
+    const makes = (readdirSync(root, { recursive: true }) as string[]).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts')).filter((file) => {
+      const source = readFileSync(join(root, file), 'utf8')
+      return [...source.matchAll(/outboundSyncQueue\.(create|createMany|createManyAndReturn|upsert)\(/g)].some((m) => /syncType:\s*'PRICE_UPDATE'/.test(source.slice(m.index, m.index! + 1200)))
+    })
+    expect(makes.sort()).toEqual(['services/master-price.service.ts', 'services/pim/channel-price-write.service.ts'])
+    for (const file of makes) expect(/\b(title|description|bulletPoints|keywords)\s*[?:]/.test(readFileSync(join(root, file), 'utf8')), file).toBe(false)
   })
 })
 

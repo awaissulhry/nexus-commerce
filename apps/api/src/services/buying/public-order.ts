@@ -21,7 +21,7 @@ import { dayIn } from './edit-draft.js'
 import { groupLines } from './order-lines.js'
 import { countryWords, placeOf } from './order-place.js'
 import { languageOf, noteForSupplier, pdfLanguage } from './order-words.js'
-import { approveAndSend, linkHash, mailOrder, type SendResult } from './send-order.js'
+import { approveAndSend, linkHash, mailOrder, orderLink, type SendResult } from './send-order.js'
 
 type Tx = Prisma.TransactionClient
 /** What the page shows: `ask` has the buttons, the others say what happened. */
@@ -122,10 +122,19 @@ async function lockForAnswer(tx: Tx, token: string, afterNo = false) {
 }
 const words = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '') || null
 const day = (at: Date) => at.toISOString().slice(0, 10)
-const keepAnswer = (tx: Tx, po: { id: string; supplierId: string | null }, body: string) => po.supplierId
-  ? tx.supplierComm.create({ data: { supplierId: po.supplierId, purchaseOrderId: po.id, channel: 'PORTAL', direction: 'IN', kind: 'ANSWER', body } }) : null
+/** `heard`: the supplier told a person (by phone, by chat), and that person wrote it down. Then nobody opened the page. */
+interface Heard { userId: string | null }
+const keepAnswer = (tx: Tx, po: { id: string; supplierId: string | null }, body: string, heard?: Heard) => po.supplierId
+  ? tx.supplierComm.create({ data: { supplierId: po.supplierId, purchaseOrderId: po.id, channel: heard ? 'NOTE' : 'PORTAL', direction: 'IN', kind: 'ANSWER', body, ...(heard ? { byUserId: heard.userId } : {}) } }) : null
 
-export async function confirmOrder(token: string, input: { confirmedDeliveryDate?: unknown; name?: unknown; reference?: unknown }) {
+/** "They said yes" or "They said no" on the phone: the same as their own press on the page. */
+export async function answerHeard(id: string, input: { yes?: unknown; date?: unknown; reason?: unknown }, userId: string | null) {
+  const { link } = await orderLink(id, userId)
+  const token = link.slice(link.lastIndexOf('/') + 1)
+  return input.yes === false ? declineOrder(token, { reason: input.reason }, { userId }) : confirmOrder(token, { confirmedDeliveryDate: input.date }, { userId })
+}
+
+export async function confirmOrder(token: string, input: { confirmedDeliveryDate?: unknown; name?: unknown; reference?: unknown }, heard?: Heard) {
   const theirs = input.confirmedDeliveryDate ? dayIn(input.confirmedDeliveryDate) : null
   const done = await prisma.$transaction(async (tx) => {
     const po = await lockForAnswer(tx, token, true)
@@ -135,7 +144,7 @@ export async function confirmOrder(token: string, input: { confirmedDeliveryDate
     await tx.purchaseOrder.update({
       where: { id: po.id },
       data: {
-        status, supplierConfirmedAt: at, supplierConfirmedDeliveryDate: promised, supplierOpenedAt: po.supplierOpenedAt ?? at, version: { increment: 1 },
+        status, supplierConfirmedAt: at, supplierConfirmedDeliveryDate: promised, supplierOpenedAt: po.supplierOpenedAt ?? (heard ? null : at), version: { increment: 1 },
         supplierAnsweredBy: words(input.name, 80) ?? po.supplierAnsweredBy, supplierReference: words(input.reference, 80) ?? po.supplierReference,
         ...(po.submittedAt ? {} : { submittedAt: at }), ...(po.status === 'CANCELLED' ? { cancelledAt: null, cancelledReason: null, supplierDeclinedAt: null, supplierDeclineReason: null } : {}), ...(status !== po.status ? { acknowledgedAt: at } : {}),
       },
@@ -151,7 +160,7 @@ export async function confirmOrder(token: string, input: { confirmedDeliveryDate
     await tx.purchaseOrderRevision.updateMany({ where: { purchaseOrderId: po.id, appliedAt: { not: null }, supplierAckedAt: null, status: { in: ['SUPPLIER_NOTIFIED', 'APPLIED'] } }, data: { status: 'SUPPLIER_ACKED', supplierAckedAt: at } })
     await tx.purchaseOrderRevision.updateMany({ where: { purchaseOrderId: po.id, status: 'SUPPLIER_NOTIFIED' }, data: { status: 'SUPPLIER_ACKED', supplierAckedAt: at } })
     const other = promised && po.expectedDeliveryDate && day(promised) !== day(po.expectedDeliveryDate)
-    await keepAnswer(tx, po, other ? `Confirmed for ${day(promised)}. We asked for ${day(po.expectedDeliveryDate!)}.` : `Confirmed${promised ? ` for ${day(promised)}` : ''}.`)
+    await keepAnswer(tx, po, other ? `Confirmed for ${day(promised)}. We asked for ${day(po.expectedDeliveryDate!)}.` : `Confirmed${promised ? ` for ${day(promised)}` : ''}.`, heard)
     return { po, status, at, promised, expected }
   })
   if (done.expected?.shipmentId) publishInboundEvent({ type: done.expected.created ? 'inbound.created' : 'inbound.updated', shipmentId: done.expected.shipmentId, ts: Date.now() })
@@ -163,7 +172,7 @@ export async function confirmOrder(token: string, input: { confirmedDeliveryDate
  * The supplier says no. The order delivers nothing, so it counts nowhere any more (CANCELLED), and its expected delivery goes.
  * It stays in the list as "Declined" until a person changes it (it is a draft again then) or cancels it for good.
  */
-export async function declineOrder(token: string, input: { reason?: unknown; name?: unknown }) {
+export async function declineOrder(token: string, input: { reason?: unknown; name?: unknown }, heard?: Heard) {
   const reason = words(input.reason, 500)
   const done = await prisma.$transaction(async (tx) => {
     const po = await lockForAnswer(tx, token)
@@ -175,11 +184,11 @@ export async function declineOrder(token: string, input: { reason?: unknown; nam
       data: {
         status: 'CANCELLED', cancelledAt: at, cancelledReason: reason ? `Supplier declined: ${reason}` : 'Supplier declined via ack link', version: { increment: 1 },
         supplierDeclinedAt: at, supplierDeclineReason: reason, declineSettledAt: null, supplierConfirmedAt: null, supplierConfirmedDeliveryDate: null,
-        supplierAnsweredBy: words(input.name, 80) ?? po.supplierAnsweredBy, supplierOpenedAt: po.supplierOpenedAt ?? at,
+        supplierAnsweredBy: words(input.name, 80) ?? po.supplierAnsweredBy, supplierOpenedAt: po.supplierOpenedAt ?? (heard ? null : at),
       },
     })
     await tx.purchaseOrderRevision.updateMany({ where: { purchaseOrderId: po.id, status: { in: ['PENDING', 'SUPPLIER_NOTIFIED', 'APPLIED'] } }, data: { status: 'SUPPLIER_DECLINED' } })
-    await keepAnswer(tx, po, reason ? `Declined: ${reason}` : 'Declined, without a reason.')
+    await keepAnswer(tx, po, reason ? `Declined: ${reason}` : 'Declined, without a reason.', heard)
     return { po, retired: await retireExpectedShipments(tx, po.id, { bin: false }) }
   })
   for (const shipmentId of done.retired) publishInboundEvent({ type: 'inbound.cancelled', shipmentId, ts: Date.now() })

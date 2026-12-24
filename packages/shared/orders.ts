@@ -41,8 +41,8 @@ export interface TopBar {
   /** Parcels that must leave today, late ones with them. */
   today: number
   late: number
-  /** Orders in the ship queue whose goods are here: they can get a label now. */
-  canGo: { count: number; orderIds: string[] }
+  /** Orders in the ship queue whose goods are here: they can get a label now. null = the stock could not be read. */
+  canGo: { count: number; orderIds: string[] } | null
 }
 export interface NeedsYouView {
   readAt: string

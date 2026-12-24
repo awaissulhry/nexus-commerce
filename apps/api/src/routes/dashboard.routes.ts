@@ -1859,7 +1859,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
   //
   // Two drift classes:
   //   1. quantityDrift: followMasterQuantity=true AND
-  //      |masterQuantity - quantity| > 0
+  //      |masterQuantity - stockBuffer - quantity| > 0 (what the listing keeps back is not a difference)
   //   2. priceDrift: followMasterPrice=true AND |price - the rule's price| > 0.01, the rule's price computed from
   //      masterPrice by the one function the cascade and the price door use (`@nexus/shared/listing-price`):
   //      FIXED = the master, PERCENT_OF_MASTER = master × (1 + percent/100). MATCH_AMAZON has no master price.
@@ -1912,9 +1912,9 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
           cl."productId",
           p.sku,
           p.name AS "productName",
-          cl."masterQuantity",
+          GREATEST(cl."masterQuantity" - cl."stockBuffer", 0) AS "masterQuantity",
           cl.quantity,
-          (COALESCE(cl.quantity, 0) - COALESCE(cl."masterQuantity", 0)) AS "quantityDelta",
+          (cl.quantity - GREATEST(cl."masterQuantity" - cl."stockBuffer", 0)) AS "quantityDelta",
           NULL::text AS "masterPrice",
           NULL::text AS "price",
           NULL::numeric AS "priceDelta",
@@ -1929,8 +1929,8 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         WHERE cl."followMasterQuantity" = true
           AND cl."masterQuantity" IS NOT NULL
           AND cl.quantity IS NOT NULL
-          AND ABS(COALESCE(cl.quantity, 0) - COALESCE(cl."masterQuantity", 0)) > ${qtyThreshold}
-        ORDER BY ABS(COALESCE(cl.quantity, 0) - COALESCE(cl."masterQuantity", 0)) DESC
+          AND ABS(cl.quantity - GREATEST(cl."masterQuantity" - cl."stockBuffer", 0)) > ${qtyThreshold}
+        ORDER BY ABS(cl.quantity - GREATEST(cl."masterQuantity" - cl."stockBuffer", 0)) DESC
         LIMIT 100
       `
 
@@ -1981,7 +1981,7 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         WHERE cl."followMasterQuantity" = true
           AND cl."masterQuantity" IS NOT NULL
           AND cl.quantity IS NOT NULL
-          AND ABS(COALESCE(cl.quantity, 0) - COALESCE(cl."masterQuantity", 0)) > ${qtyThreshold}
+          AND ABS(cl.quantity - GREATEST(cl."masterQuantity" - cl."stockBuffer", 0)) > ${qtyThreshold}
       `
       const priceTotalRow = { c: BigInt(priceDrifts.length) }
 

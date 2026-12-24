@@ -95,7 +95,8 @@ const LISTING_PHOTO = { select: { images: PHOTO, parent: { select: { images: PHO
 const photoOf = (product: { images: Array<{ url: string }>; parent: { images: Array<{ url: string }> } | null } | null | undefined) =>
   [product?.images[0]?.url, product?.parent?.images[0]?.url].find((url) => url?.startsWith('https://')) ?? null
 
-export type EndOnEbay = { ok: true; onEbay: boolean } | { ok: false; status: 404 | 409 | 502; error: string }
+// Each side names the other's fields as absent: apps/api is not strict, so `!ended.ok` alone does not narrow.
+export type EndOnEbay = { ok: true; onEbay: boolean; status?: undefined; error?: undefined } | { ok: false; status: 404 | 409 | 502; error: string; onEbay?: undefined }
 
 /**
  * End a markdown, on eBay too. Until 24 December 2026 "End now" and "Cancel" changed only the row in Nexus, and buyers kept
@@ -126,7 +127,7 @@ export async function moveMarkdownEnd(prisma: PrismaClient, id: string, endDate:
   if (!markdown?.externalPromotionId) return { ok: false, status: 404, error: 'This discount is not on eBay.' }
   if (process.env.NEXUS_EBAY_MARKDOWN_LIVE !== '1') return { ok: false, status: 409, error: 'Sending discounts to eBay is switched off here (NEXUS_EBAY_MARKDOWN_LIVE).' }
   const benefit = ebayMarkdownBenefit({ discountType: markdown.discountType === 'PERCENTAGE' ? 'PERCENTAGE' : 'FIXED_PRICE', discountValue: Number(markdown.discountValue), price: Number(markdown.originalPrice), currency: markdown.currency })
-  if (!benefit.ok) return { ok: false, status: 409, error: `eBay was not asked: ${benefit.reason}.` }
+  if (benefit.ok === false) return { ok: false, status: 409, error: `eBay was not asked: ${benefit.reason}.` }
   const sent = await changeEbayMarketing('PUT', `${MARKDOWN_PATH}/${encodeURIComponent(markdown.externalPromotionId)}`, markdownPayload({ ...markdown, endDate }, benefit.benefit, photoOf(markdown.channelListing.product)))
   if (!sent.ok) return { ok: false, status: 502, error: `eBay did not take the new last day (${sent.errorId ?? sent.status}: ${sent.errorMessage ?? 'no answer'}).` }
   await prisma.ebayMarkdown.update({ where: { id }, data: { endDate, lastSyncStatus: 'OK', lastSyncedAt: now, lastSyncError: null } })

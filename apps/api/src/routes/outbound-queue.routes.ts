@@ -7,6 +7,7 @@
  */
 
 import type { FastifyInstance } from 'fastify'
+import { SyncChannel } from '@prisma/client'
 import prisma from '../db.js'
 import { outboundSyncQueue, adsSyncQueue, addJobSafely } from '../lib/queue.js'
 import { withOutboundPriority } from '../services/sync-priority.js'
@@ -16,6 +17,8 @@ import { isHeldPriceRow } from '../services/pim/follower-price.js'
 // MCP full control P3 — the list read and the row shape live in sync-activity.service.ts (retry and cancel answer
 // with the same row shape).
 import { formatOutboundQueueRow as formatRow, listOutboundQueue } from '../services/sync-logs/sync-activity.service.js'
+import { cancelQueueRows, cannotCancelWords } from '../services/sync-logs/queue-cancel.service.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { overtakenRows, planQueueRetry, retryQueueRows, type QueueRetryFilter } from '../services/sync-logs/queue-retry.service.js'
 
 /**
@@ -24,6 +27,8 @@ import { overtakenRows, planQueueRetry, retryQueueRows, type QueueRetryFilter } 
  * hand would send the number it recorded, possibly stale, to a listing that may still be paused — so it is refused.
  */
 const HELD_RETRY_REFUSAL = 'This price is kept in Nexus while the listing is paused or still a draft. It is sent when the listing resumes or is published. Resume the listing to send it now.'
+
+const CHANNELS = new Set<string>(Object.values(SyncChannel))
 
 /** A row whose value was changed again later: sending it would put the old value back over the new one. */
 const NEWER_RETRY_REFUSAL = 'A newer change of the same thing is already in this list. Send that one again: this one holds the old value.'
@@ -129,21 +134,16 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
   )
 
   // ── POST /api/outbound-queue/:id/cancel ──────────────────────────────────
+  // Only a change that still waits: services/sync-logs/queue-cancel.service.ts.
   fastify.post<{ Params: { id: string } }>(
     '/api/outbound-queue/:id/cancel',
     async (request, reply) => {
       const { id } = request.params
-      const row = await prisma.outboundSyncQueue.findUnique({ where: { id } })
+      const { count } = await cancelQueueRows({ ids: [id] }, sessionActor(request) ?? null)
+      const row = await prisma.outboundSyncQueue.findUnique({ where: { id }, include: { product: { select: { sku: true, name: true } } } })
       if (!row) return reply.code(404).send({ error: 'Not found' })
-
-      const updated = await (prisma.outboundSyncQueue as any).update({
-        where: { id },
-        data: { syncStatus: 'CANCELLED' },
-        include: { product: { select: { sku: true, name: true } } },
-      })
-
-      logger.info('Outbound queue job cancelled by operator', { id })
-      return reply.send({ ok: true, item: formatRow(updated) })
+      if (count === 0) return reply.code(409).send({ error: cannotCancelWords(row.syncStatus), code: 'NOT_WAITING' })
+      return reply.send({ ok: true, item: formatRow(row) })
     },
   )
 
@@ -172,21 +172,15 @@ export default async function outboundQueueRoutes(fastify: FastifyInstance) {
   })
 
   // ── POST /api/outbound-queue/bulk-cancel ─────────────────────────────────
+  // The rows named (`ids`), or every waiting change of one channel (`channel`); a request that names nothing is refused.
   fastify.post<{
-    Body: { channel?: string; ids?: string[] }
+    Body: { channel?: unknown; ids?: unknown }
   }>('/api/outbound-queue/bulk-cancel', async (request, reply) => {
     const { channel, ids } = request.body ?? {}
-
-    const where: any = { syncStatus: { in: ['PENDING', 'IN_PROGRESS'] } }
-    if (ids?.length) where.id = { in: ids }
-    else if (channel) where.targetChannel = channel
-
-    const { count } = await (prisma.outboundSyncQueue as any).updateMany({
-      where,
-      data: { syncStatus: 'CANCELLED' },
-    })
-
-    logger.info('Bulk cancel by operator', { count, channel })
-    return reply.send({ ok: true, count })
+    const named = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string' && id !== '') : []
+    const oneChannel = typeof channel === 'string' && CHANNELS.has(channel) ? channel : null
+    if (named.length === 0 && !oneChannel) return reply.code(400).send({ error: 'Say which waiting changes to cancel.' })
+    const answer = await cancelQueueRows(named.length > 0 ? { ids: named } : { channel: oneChannel! }, sessionActor(request) ?? null)
+    return reply.send({ ok: true, ...answer })
   })
 }

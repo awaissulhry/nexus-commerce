@@ -137,8 +137,7 @@ const orderSearch: AgentTool = {
       const { limit: _limit, cursor: _cursor, ...filters } = a
       const scope = cursorScope('order-search', { business: workspaceIdForQuery(), ...filters })
       const position = decodeCursor(scope, a.cursor)
-      const base = orderListScope(pageQuery(a)).where
-      if (a.shipByBefore) base.AND = (base.AND ?? []).concat({ shipByDate: { lte: new Date(a.shipByBefore) } })
+      const base = { AND: [orderListScope(pageQuery(a)).where, ...(a.shipByBefore ? [{ shipByDate: { lte: new Date(a.shipByBefore) } }] : [])] }
       const [total, rows] = await Promise.all([
         prisma.order.count({ where: base }),
         prisma.order.findMany({

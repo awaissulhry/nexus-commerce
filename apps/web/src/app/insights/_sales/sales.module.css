@@ -11,7 +11,7 @@
 
 .barCell { display: flex; align-items: center; justify-content: flex-end; gap: var(--nds-space-8); width: 100%; }
 .barTrack { flex: 1; height: 8px; }
-.bar { display: block; height: 100%; border-radius: 0 var(--nds-radius-xs) var(--nds-radius-xs) 0; background: var(--nds-viz-cat-1); }
+.bar { display: block; height: 100%; border-start-end-radius: var(--nds-radius-xs); border-end-end-radius: var(--nds-radius-xs); background: var(--nds-viz-cat-1); }
 .back[data-tone='bad'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
 .back[data-tone='warn'] { color: var(--nds-warning-text); }
 .stock { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
@@ -29,7 +29,7 @@
 .notPhone { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .phoneChips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 
-@media (max-width: 1180px) { .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'table' 'sizes' 'cross' 'hours'; } }
+@media (max-width: 1180px) { .facts { flex: 1 0 100%; justify-content: flex-start; } .grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'table' 'sizes' 'cross' 'hours'; } }
 @media (max-width: 760px) {
   .strip { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--nds-space-8); }
   .search { width: 100%; }

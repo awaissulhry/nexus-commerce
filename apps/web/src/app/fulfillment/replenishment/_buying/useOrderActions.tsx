@@ -4,7 +4,7 @@
  * Buying — what THE button of an order does, the same on the list, in the order's window and in a supplier's window.
  * Every press answers at once (a message, the result window or the next page); a refusal is shown in the server's words.
  */
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Checkbox, Button, Input } from '@/design-system/primitives'
 import { Field, Listbox, Modal, useNarrow, useToast } from '@/design-system/components'
 import { copyWords } from '@/app/messages/_lib/clipboard'
@@ -104,7 +104,7 @@ export function useOrderActions({ onChanged, onOpen }: { onChanged: () => void; 
   const held = useCallback((o: ActionOrder, step: NextKind = o.next): string | null => {
     if (busy === o.id) return 'One moment'
     if (step === 'message') return null
-    if (step === 'receive') return status === 'authed' && has('inbound.receive') ? null : 'You need the right to receive goods. Ask an owner of this business.'
+    if (step === 'receive') return status === 'authed' && has('po.receive') ? null : 'You need the right to receive goods. Ask an owner of this business.'
     if (!mayCreate) return NO_CREATE
     return o.state === 'waits_for_yes' && step === 'send' && !mayApprove ? NO_APPROVE : null
   }, [busy, mayCreate, mayApprove, status, has])
@@ -162,7 +162,7 @@ function PickSupplier({ orders, onClose, onDone }: { orders: ReadonlyArray<Pick<
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useState(() => { void request<SupplierBoard>('GET', `${SUPPLIERS_API}/board?state=active,new`).then((b) => setSuppliers(b.rows.map(({ id, name }) => ({ id, name })))).catch((e) => setError(wordsOf(e))) })
+  useEffect(() => { void request<SupplierBoard>('GET', `${SUPPLIERS_API}/board?state=active,new`).then((b) => setSuppliers(b.rows.map(({ id, name }) => ({ id, name })))).catch((e) => setError(wordsOf(e))) }, [])
   const words = orders.length === 1 ? orders[0].number : `${orders.length} drafts`
   const go = async () => {
     setBusy(true); setError(null)

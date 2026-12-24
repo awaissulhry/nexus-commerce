@@ -1,0 +1,110 @@
+'use client'
+
+/** Purchase orders › an order › Lines: the size table, products, file, and the details of the order. */
+import { useEffect, useRef, useState } from 'react'
+import { Split, Upload } from 'lucide-react'
+import { Card, DateField, Field, Listbox, useToast } from '@/design-system/components'
+import { Button, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
+import { typedCents } from '@/lib/typed-money'
+import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
+import { amount, HIDDEN, LANGUAGES, plural } from '../_buying/buyingWords'
+import { linesOfSheet } from '../_buying/orderModel'
+import { readSheet, SHEET_TYPES } from '../_buying/sheetFile'
+import { piecesOf, putInto, rowPieces, totalOf, typeTotal } from '../_buying/sizeModel'
+import { SizeLegend, SizeTable } from '../_buying/SizeTable'
+import type { OrderWindow, PlanBlock } from '../_buying/types'
+import type { OrderActions } from '../_buying/useOrderActions'
+import { TAX_WORDS } from './poWindowModel'
+import type { OrderEdit } from './useOrderEdit'
+import s from '../_buying/buying.module.css'
+
+const EVERY: Array<[string, string, { cadence: string; interval: number } | null]> = [['list', 'Save as a list', null], ['w1', 'Every week', { cadence: 'WEEKLY', interval: 1 }], ['w2', 'Every 2 weeks', { cadence: 'WEEKLY', interval: 2 }], ['w4', 'Every 4 weeks', { cadence: 'WEEKLY', interval: 4 }], ['w6', 'Every 6 weeks', { cadence: 'WEEKLY', interval: 6 }], ['m1', 'Every month', { cadence: 'MONTHLY', interval: 1 }], ['q1', 'Every 3 months', { cadence: 'QUARTERLY', interval: 1 }]]
+
+export function LinesTab({ w, edit, narrow, editable, actions, onChanged }: { w: OrderWindow; edit: OrderEdit; narrow: boolean; editable: boolean; actions: OrderActions; onChanged: () => void }) {
+  const { toast } = useToast()
+  const now = edit.now!
+  const draft = w.group === 'to-send'
+  const [more, setMore] = useState<PlanBlock['more'] | null>(null)
+  const [places, setPlaces] = useState<Array<{ id: string; name: string }>>([])
+  const [repeat, setRepeat] = useState('no')
+  const input = useRef<HTMLInputElement>(null)
+  const supplierId = w.supplier?.id
+  useEffect(() => {
+    if (!editable || !supplierId) return
+    const stop = new AbortController()
+    readPlan({ forSupplier: { supplierId, productIds: [] } }, stop.signal).then((p) => { setMore(p.blocks[0]?.more ?? []); setPlaces(p.warehouses.map((x) => ({ id: x.id, name: x.name }))) }).catch(() => setMore((m) => m ?? []))
+    return () => stop.abort()
+  }, [editable, supplierId])
+  const open = (more ?? []).filter((m) => !now.rows.some((r) => r.key === m.key))
+  const bring = async (ask: Parameters<typeof readPlan>[0]) => {
+    try {
+      const p = await readPlan(ask)
+      if (p.notFound.length) toast(`Not found: ${p.notFound.slice(0, 6).join(', ')}${p.notFound.length > 6 ? ` and ${p.notFound.length - 6} more` : ''}`, 'warning', { duration: 12_000 })
+      if (p.blocks[0]) edit.change({ rows: putInto(now.rows, p.blocks[0].rows) })
+    } catch (e) { toast(wordsOf(e), 'danger') }
+  }
+  const file = async (f: File | undefined) => {
+    if (!f || !supplierId) return
+    try { const { lines, problem } = linesOfSheet(await readSheet(f), typedCents); if (problem) toast(`${f.name}: ${problem}`, 'warning', { duration: 9000 }); else await bring({ forSupplier: { supplierId, lines } }) } catch (e) { toast(wordsOf(e), 'danger') }
+  }
+  const total = totalOf(now.rows)
+  const minimum = w.details.minOrderCents
+  const saveRepeat = async (choice: string) => {
+    const every = EVERY.find(([id]) => id === choice)
+    if (!every) return
+    setRepeat(choice)
+    try {
+      const list = await request<{ id: string; name: string; clock: boolean }>('POST', `${ORDERS_API}/${w.id}/repeat`, { every: every[2] })
+      toast(<span className={s.row}>{every[2] ? (list.clock ? `${every[1]}: Nexus makes a draft by itself.` : `${every[1]}, but the clock is switched off on the server. Press Order now in Repeat orders.`) : 'Saved in Repeat orders.'} <Button size="sm" onClick={() => void request('DELETE', `/api/fulfillment/po-templates/${list.id}`).then(() => { setRepeat('no'); onChanged() }).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button></span>, 'success', { duration: 12_000 })
+      onChanged()
+    } catch (e) { setRepeat('no'); toast(wordsOf(e), 'danger') }
+  }
+  return (
+    <>
+      <div className={s.tools}>
+        {editable ? (
+          <>
+            <div className={s.picker}><Listbox size="sm" width="100%" searchable ariaLabel="Add a product" placeholder={!supplierId ? 'Pick the supplier first' : more === null ? 'Reading their products…' : open.length ? '+ Add a product' : 'All their products are here'} disabled={!open.length} options={open.map((m) => ({ value: m.key, label: [m.name, m.colour].filter(Boolean).join(', ') }))} value="" onChange={(key) => { const m = open.find((x) => x.key === key); if (m && supplierId) void bring({ forSupplier: { supplierId, productIds: m.productIds } }) }} /></div>
+            <Button size="sm" touch={narrow} heldReason={piecesOf(now.rows) ? null : 'Type how many pieces first'} onClick={() => edit.change({ rows: now.rows.map((r) => typeTotal(r, rowPieces(r))) })}><Split size={13} aria-hidden /> Split by past sales</Button>
+            <Button size="sm" touch={narrow} heldReason={supplierId ? null : 'Pick the supplier first'} title="Excel or CSV with SKU and Quantity" onClick={() => input.current?.click()}><Upload size={13} aria-hidden /> Lines from a file</Button>
+            <input ref={input} type="file" hidden accept={SHEET_TYPES} aria-label="Lines from a file" onChange={(e) => { void file(e.target.files?.[0]); e.target.value = '' }} />
+          </>
+        ) : <span className={s.muted}>{w.group === 'on-the-way' ? 'The goods are on the way: the lines stay as they are.' : w.deleted ? 'This draft is in the trash. Restore it to change it.' : w.editable ? 'You may look at this order, not change it.' : 'This order is closed. Order again makes a new one with the same lines.'}</span>}
+        <span className={s.grow} />
+        {minimum == null || total == null ? null : total >= minimum ? <Pill tone="success" size="sm" dot>Minimum {amount(minimum, w.currency, 'auto')} reached</Pill> : <Pill tone="warning" size="sm" dot>{amount(minimum - total, w.currency)} under the minimum</Pill>}
+      </div>
+      {now.rows.length ? <SizeTable label={`Lines of ${w.number}`} rows={now.rows} currency={w.currency} readOnly={!editable} came={!editable && w.received > 0} narrow={narrow} onChange={(rows) => edit.change({ rows })} /> : <div className={s.stateBox}><span className={s.muted}>No lines yet.</span></div>}
+      {editable && <SizeLegend />}
+      <div className={s.two}>
+        <Card header="Order details">
+          <div className={s.fields}>
+            <Field label="Supplier">{draft && editable ? <Button size="sm" touch={narrow} block muted onClick={() => actions.changeSupplier([w])} title="Change the supplier">{w.supplier?.name ?? 'Pick one'}</Button> : <Input size="sm" touch={narrow} readOnly value={w.supplier?.name ?? 'No supplier'} />}</Field>
+            <Field label="Warehouse">{editable && !w.details.shipToAddress ? <Select size="sm" touch={narrow} value={now.warehouseId ?? ''} onChange={(e) => edit.change({ warehouseId: e.target.value || null })}>{!now.warehouseId && <option value="">Pick one</option>}{(places.length ? places : w.warehouse ? [w.warehouse] : []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select> : <Input size="sm" touch={narrow} readOnly value={w.details.shipToAddress ? w.details.deliverTo?.lines.join(', ') ?? 'Another address' : w.warehouse?.name ?? 'Not set'} title={w.details.deliverTo?.lines.join('\n')} />}</Field>
+            <Field label="We want it by"><DateField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
+            <Field label="Language of PDF"><Select size="sm" touch={narrow} disabled={!editable || !draft} title={draft ? undefined : 'Change it on the supplier: the next mail takes it'} value={now.language} onChange={(e) => edit.change({ language: e.target.value })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>
+            <Field label="Tax"><Input size="sm" touch={narrow} readOnly title="It follows the country of the supplier" value={w.details.tax ? TAX_WORDS[w.details.tax.rule] : 'Not known: no supplier'} /></Field>
+            <Field label="Payment"><Input size="sm" touch={narrow} readOnly={!editable} value={now.paymentTerms === undefined ? HIDDEN : now.paymentTerms ?? ''} placeholder="Not known" onChange={(e) => edit.change({ paymentTerms: e.target.value })} /></Field>
+            <Field label="Their reference"><TheirNumber w={w} narrow={narrow} readOnly={!editable && !w.group.startsWith('on')} /></Field>
+            <Field label="Repeat this order"><Select size="sm" touch={narrow} value={repeat} onChange={(e) => void saveRepeat(e.target.value)}><option value="no">No</option>{EVERY.map(([id, words]) => <option key={id} value={id}>{words}</option>)}</Select></Field>
+          </div>
+          {w.details.tax?.totalGrossCents != null && w.details.tax.rule === 'VAT' && <p className={`${s.sub} ${s.gapTop}`}>{amount(w.details.tax.totalNetCents, w.currency)} + VAT {amount(w.details.tax.ivaCents, w.currency)} = {amount(w.details.tax.totalGrossCents, w.currency)}</p>}
+        </Card>
+        <Card header="Note for the supplier" headerAction={<Tag>on the PDF</Tag>}>
+          <Textarea aria-label="Note for the supplier" rows={3} maxLength={2000} className={s.noteBox} readOnly={!editable} placeholder={editable ? 'One size per carton. Put the SKU label on every bag.' : 'No note'} value={now.notes ?? ''} onChange={(e) => edit.change({ notes: e.target.value })} />
+        </Card>
+      </div>
+      {!editable && w.received > 0 && w.closedShort > 0 && <span className={s.sub}>{plural(w.closedShort, 'piece')} never came: the order was closed without them.</span>}
+    </>
+  )
+}
+
+/** The number the supplier gave this order: saved when you leave the field. */
+function TheirNumber({ w, narrow, readOnly }: { w: OrderWindow; narrow: boolean; readOnly: boolean }) {
+  const { toast } = useToast()
+  const [text, setText] = useState<string | null>(null)
+  const save = async () => {
+    if (text === null || text.trim() === (w.details.theirNumber ?? '')) { setText(null); return }
+    try { await request('PUT', `${ORDERS_API}/${w.id}/their-number`, { number: text }); toast('Their reference is saved', 'success') } catch (e) { toast(wordsOf(e), 'danger') }
+  }
+  return <Input size="sm" touch={narrow} readOnly={readOnly} maxLength={120} placeholder="Not known yet" value={text ?? w.details.theirNumber ?? ''} onChange={(e) => setText(e.target.value)} onBlur={() => void save()} />
+}

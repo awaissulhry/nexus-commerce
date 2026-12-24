@@ -138,13 +138,14 @@ async function finish(sale: SaleDays, lines: readonly Line[], now: Date): Promis
   const done = (l: Line, words: string | null = null) => mark(l.id, { state: 'ENDED', endedAt: now, words })
   const actor = actorOf(sale.id)
   const open = lines.filter((l) => (OPEN as readonly string[]).includes(l.state) || l.state === 'NOT_BACK')
-  const markdowns = new Map<string, { ok: true } | { ok: false; error: string }>()
+  /** eBay's words when it did not end it, else null. */
+  const markdowns = new Map<string, string | null>()
   for (const l of open) {
     if (!l.channelListingId || l.state === 'PLANNED' || l.way === 'BY_HAND') { await done(l); continue }
     if (l.way === 'EBAY') {
-      if (l.markdownId && !markdowns.has(l.markdownId)) { const r = await endMarkdownOnEbay(prisma as never, l.markdownId, 'ENDED', now); markdowns.set(l.markdownId, r.ok ? { ok: true } : { ok: false, error: r.error }) }
-      const r = l.markdownId ? markdowns.get(l.markdownId)! : { ok: true as const }
-      if (r.ok) await done(l); else await fail(l, r.error)
+      if (l.markdownId && !markdowns.has(l.markdownId)) { const r = await endMarkdownOnEbay(prisma as never, l.markdownId, 'ENDED', now); markdowns.set(l.markdownId, r.ok === false ? r.error : null) }
+      const words = l.markdownId ? markdowns.get(l.markdownId)! : null
+      if (words === null) await done(l); else await fail(l, words)
       continue
     }
     const listing = await prisma.channelListing.findUnique({ where: { id: l.channelListingId }, select: { price: true, priceOverride: true, salePrice: true, followMasterPrice: true } })
@@ -248,7 +249,7 @@ async function newLastDay(sale: SaleDays, lines: readonly Line[], last: string, 
   for (const id of new Set(lines.filter((l) => l.way === 'EBAY' && l.state === 'SENT' && l.markdownId).map((l) => l.markdownId!))) {
     const line = lines.find((l) => l.markdownId === id)!
     const r = await moveMarkdownEnd(prisma as never, id, saleMoments({ start: last, end: last }, line.marketplace).to!, now)
-    if (!r.ok) failed.push({ sku: line.sku, column: `EBAY:${line.marketplace}`, words: r.error })
+    if (r.ok === false) failed.push({ sku: line.sku, column: `EBAY:${line.marketplace}`, words: r.error })
   }
   return failed
 }

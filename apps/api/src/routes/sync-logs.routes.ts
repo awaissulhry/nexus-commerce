@@ -37,6 +37,7 @@ import {
 import type { FastifyPluginAsync } from 'fastify'
 import { OutboundSyncStatus, Prisma } from '@prisma/client'
 import prisma from '../db.js'
+import { sessionActor } from '../lib/auth/request-permission.js'
 import { sseResponseHeaders } from '../lib/sse.js'
 import {
   subscribeSyncLogEvents,
@@ -197,9 +198,9 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * GET    /api/sync-logs/alerts/events?status=TRIGGERED|ALL&limit=50
    * POST   /api/sync-logs/alerts/events/:id/acknowledge
-   *           Body: { notes?, acknowledgedBy? }
+   *           Body: { notes? } — who = the signed-in person
    * POST   /api/sync-logs/alerts/events/:id/resolve
-   *           Body: { notes?, resolvedBy? }
+   *           Body: { notes? } — who = the signed-in person
    */
   fastify.get('/sync-logs/alerts/rules', async (_request, reply) => {
     const rules = await listAlertRules()
@@ -302,7 +303,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     Params: { id: string }
     Body: { notes?: string; acknowledgedBy?: string }
   }>('/sync-logs/alerts/events/:id/acknowledge', async (request, reply) => {
-    const updated = await acknowledgeAlertEvent(request.params.id, request.body)
+    const updated = await acknowledgeAlertEvent(request.params.id, { notes: request.body?.notes, acknowledgedBy: sessionActor(request) })
     return reply.send(updated)
   })
 
@@ -311,7 +312,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
     Body: { notes?: string; resolvedBy?: string }
   }>('/sync-logs/alerts/events/:id/resolve', async (request, reply) => {
     // Also flips the rule's lastFired (see resolveAlertEvent).
-    const updated = await resolveAlertEvent(request.params.id, request.body)
+    const updated = await resolveAlertEvent(request.params.id, { notes: request.body?.notes, resolvedBy: sessionActor(request) })
     return reply.send(updated)
   })
 
@@ -712,21 +713,18 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
    *   Body: { status: 'RESOLVED' | 'MUTED' | 'IGNORED' | 'ACTIVE',
    *           notes?: string, resolvedBy?: string }
    *
-   * Operator-initiated. The server doesn't track session/user yet
-   * (auth is env-managed) so resolvedBy is taken from the body to
-   * preserve the audit trail when a real user identity exists.
+   * `resolvedBy` is the signed-in person, for a mute and an ignore too: never a name from the request.
    */
   fastify.post<{
     Params: { id: string }
     Body: {
       status: 'RESOLVED' | 'MUTED' | 'IGNORED' | 'ACTIVE'
       notes?: string
-      resolvedBy?: string
     }
   }>('/sync-logs/error-groups/:id/resolve', async (request, reply) => {
     try {
       const { id } = request.params
-      const { status, notes, resolvedBy } = request.body
+      const { status, notes } = request.body
       const validStatuses = ['ACTIVE', 'RESOLVED', 'MUTED', 'IGNORED']
       if (!validStatuses.includes(status)) {
         return reply.code(400).send({
@@ -738,7 +736,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
         data: {
           resolutionStatus: status,
           resolvedAt: status === 'RESOLVED' ? new Date() : null,
-          resolvedBy: status === 'RESOLVED' ? resolvedBy ?? null : null,
+          resolvedBy: status === 'ACTIVE' ? null : sessionActor(request) ?? null,
           notes: notes ?? undefined,
         },
       })

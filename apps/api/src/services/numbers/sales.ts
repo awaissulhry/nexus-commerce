@@ -7,7 +7,7 @@
  */
 import { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { shipToOf } from '../orders/ship-to.js'
+import { shipToOf, type ShipToSource } from '../orders/ship-to.js'
 import { marketOf, saleLines, vatOf, type OrderInput, type SaleLine, type SalesContext } from './definition.js'
 import { businessPlace, startOf, type BusinessPlace } from './period.js'
 import { readVatRates } from './vat.js'
@@ -19,9 +19,10 @@ export const COUNTS = Prisma.sql`o."deletedAt" IS NULL AND o.status <> 'CANCELLE
 /** The day the buyer ordered; the read day only for old rows without one. */
 export const orderedIn = (span: Span) => Prisma.sql`((o."purchaseDate" >= ${span.from} AND o."purchaseDate" < ${span.to}) OR (o."purchaseDate" IS NULL AND o."createdAt" >= ${span.from} AND o."createdAt" < ${span.to}))`
 
-interface Row {
+/** The address fields keep the names of the columns, so the row itself is what `shipToOf` reads. */
+interface Row extends Pick<ShipToSource, 'shippingAddress' | 'shippingAddressOverride'> {
   orderId: string; orderNo: string; channel: string; marketplace: string | null; status: string; currency: string; day: string; hour: number
-  total: number; method: string | null; kind: string | null; vatId: string | null; address: unknown; override: unknown; vatCents: number | null; netCents: number | null
+  total: number; method: string | null; kind: string | null; vatId: string | null; vatCents: number | null; netCents: number | null
   lineId: string | null; sku: string | null; productId: string | null; pieces: number | null; price: number | null; typedVat: number | null
 }
 
@@ -31,7 +32,7 @@ async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInpu
     SELECT o.id AS "orderId", o."channelOrderId" AS "orderNo", o.channel::text AS channel, o.marketplace, o.status::text AS status,
            COALESCE(o."currencyCode", 'EUR') AS currency, to_char(${local}, 'YYYY-MM-DD') AS day, EXTRACT(HOUR FROM ${local})::int AS hour,
            ROUND(o."totalPrice" * 100)::float8 AS total, o."fulfillmentMethod" AS method, o."fiscalKind" AS kind, o."partitaIva" AS "vatId",
-           o."shippingAddress" AS address, o."shippingAddressOverride" AS override, vat."vatCents", vat."netCents",
+           o."shippingAddress", o."shippingAddressOverride", vat."vatCents", vat."netCents",
            i.id AS "lineId", i.sku, i."productId", i.quantity AS pieces, ROUND(i.price * 100)::float8 AS price, i."itVatRatePct"::float8 AS "typedVat"
       FROM "Order" o
       LEFT JOIN "OrderItem" i ON i."orderId" = o.id
@@ -47,7 +48,7 @@ async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInpu
   for (const r of rows) {
     let order = orders.get(r.orderId)
     if (!order) {
-      const to = shipToOf({ shippingAddress: r.address, shippingAddressOverride: r.override })
+      const to = shipToOf(r)
       const country = to.countryCode === 'GB' ? 'UK' : to.countryCode
       orders.set(r.orderId, (order = {
         orderId: r.orderId, orderNo: r.orderNo, channel: r.channel, marketplace: r.marketplace, status: r.status, currency: r.currency, day: r.day, hour: r.hour,

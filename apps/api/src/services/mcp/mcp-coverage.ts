@@ -207,6 +207,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   pim: { part: '02', feature: 1 },
   'pricing-rules': { part: '08', feature: 41 },
   pricing: { part: '08', feature: 41 },
+  'pricing-page': { part: '08', feature: 41 },
   'product-certificates': { part: '03', feature: 11, also: 'certificates: the text part, phase 2 (plan §3 overlap 10)' },
   'product-channel-data': { part: '02', feature: 1 },
   'product-costs': { part: '08', feature: 40 },

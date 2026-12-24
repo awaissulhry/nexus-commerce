@@ -168,7 +168,7 @@ const setPricingRule: AgentTool = {
     parameters: z.record(z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/), z.union([z.number(), z.string().max(100), z.boolean()])).optional()
       .describe('the rule type\'s settings, e.g. { "offset": 0.5 } or { "percent": 3 }'),
     productIds: z.array(z.string().trim().min(1).max(64)).max(RULE_MAX_PRODUCTS).optional()
-      .describe(`create and update: the products it applies to (0 to ${RULE_MAX_PRODUCTS}); update replaces the list`),
+      .describe(`create and update: the products it applies to (at most ${RULE_MAX_PRODUCTS}; none = ALL products); update replaces the list`),
   }),
   requires: [F.pricingRulesManage],
   category: 'pricing',
@@ -190,14 +190,16 @@ const setPricingRule: AgentTool = {
     const plan = await planRule(args)
     if (refused(plan)) return { ok: false, error: plan.error }
     const products = plan.productsAfter ?? []
+    // No product named = the rule is for all of them, and the limit counts them all.
+    const all = plan.productsAfter?.length === 0 ? await prisma.product.count({ where: { deletedAt: null, isParent: false } }) : null
     return {
       ok: true,
       preview: {
         action: plan.action,
         rule: plan.rule ? { id: plan.rule.id, name: plan.rule.name, type: plan.rule.type, isActive: plan.rule.isActive } : { name: plan.fields.name, type: plan.fields.type },
         changes: plan.action === 'deactivate' || plan.action === 'activate' ? { active: { from: plan.action === 'activate' ? false : true, to: plan.action === 'activate' } } : plan.changes,
-        products: plan.productsAfter ? { count: products.length, skus: plan.skus.slice(0, PREVIEW_LINES), ...(plan.productsBefore ? { before: plan.productsBefore.length } : {}) } : null,
-        totals: { products: products.length },
+        products: all !== null ? { all: true, count: all, ...(plan.productsBefore ? { before: plan.productsBefore.length } : {}) } : plan.productsAfter ? { count: products.length, skus: plan.skus.slice(0, PREVIEW_LINES), ...(plan.productsBefore ? { before: plan.productsBefore.length } : {}) } : null,
+        totals: { products: all ?? products.length },
         sendsNothing: SENDS_NOTHING,
         note: `${NOT_YET} ${SENDS_NOTHING}`,
       },

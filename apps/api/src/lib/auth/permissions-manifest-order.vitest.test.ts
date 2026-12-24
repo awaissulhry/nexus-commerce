@@ -37,7 +37,7 @@ describe('permission manifest ordering', () => {
     // The neighbours, so a future carve-out cannot widen past the one route it meant to name.
     ['POST', '/api/ebay/flat-file/save', 'listings.flatfile.edit'],
     ['POST', '/api/amazon/flat-file/save', 'listings.flatfile.edit'],
-    ['POST', '/api/products/bulk-hard-delete', 'products.delete'],
+    ['POST', '/api/products/bulk-hard-delete', 'admin.purge'],
     ['POST', '/api/products/operational-impact', 'products.view'],
     ['GET', '/api/products/operational-impact', 'products.view'],
     ['POST', '/api/products/delist-cascade/cancel', 'products.delete'],

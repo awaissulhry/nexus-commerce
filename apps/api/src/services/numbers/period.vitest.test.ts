@@ -57,9 +57,9 @@ describe('the other side', () => {
 
 describe('the place of the business', () => {
   it('a settings row nobody filled in says nothing', () => {
-    expect(placeOf({ timezone: 'America/New_York', country: 'US', currency: 'USD' })).toEqual({ timeZone: ROME, country: 'IT' })
+    expect(placeOf({ timezone: 'America/New_York', country: 'US' })).toEqual({ timeZone: ROME, country: 'IT' })
     expect(placeOf(null)).toEqual({ timeZone: ROME, country: 'IT' })
-    expect(placeOf({ timezone: 'Europe/London', country: 'GB', currency: 'GBP' })).toEqual({ timeZone: 'Europe/London', country: 'UK' })
-    expect(placeOf({ timezone: 'nonsense', country: 'IT', currency: 'EUR' }).timeZone).toBe(ROME)
+    expect(placeOf({ timezone: 'Europe/London', country: 'GB' })).toEqual({ timeZone: 'Europe/London', country: 'UK' })
+    expect(placeOf({ timezone: 'nonsense', country: 'IT' }).timeZone).toBe(ROME)
   })
 })

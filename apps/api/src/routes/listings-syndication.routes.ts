@@ -1464,7 +1464,7 @@ export async function listingsSyndicationRoutes(fastify: FastifyInstance) {
         // "Cancel" and "End now" end it on eBay too; when eBay does not take it, the row stays as it is.
         if (body.status === 'ENDED' || body.status === 'CANCELLED') {
           const ended = await endMarkdownOnEbay(prisma, id, body.status)
-          if (!ended.ok) return reply.code(ended.status).send({ error: ended.error })
+          if (ended.ok === false) return reply.code(ended.status).send({ error: ended.error })
           await followMarkdown(id)
           return { markdown: await prisma.ebayMarkdown.findUnique({ where: { id } }) }
         }

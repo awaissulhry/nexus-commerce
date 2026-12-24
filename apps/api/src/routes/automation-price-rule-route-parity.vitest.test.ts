@@ -6,6 +6,9 @@
  *
  * The answers and the rule rows each request leaves are recorded. On a real PostgreSQL (PGlite). The snapshot beside
  * this file was WRITTEN BY THE ROUTES BEFORE THE MOVE and is read unchanged after it.
+ *
+ * 24 December 2026 — the table got columns for the rules of Pricing › Auto-pricing. A rule of these routes leaves every one
+ * of them at its default: exactly that is taken out before the comparison, so any other value fails here.
  */
 import Fastify, { type FastifyInstance } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -20,7 +23,9 @@ vi.mock('../db.js', () => ({
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ids = new Map<string, string>()
+const NEW_AT_DEFAULT = '"name":null,"markets":[],"productTypes":[],"productIds":[],"params":null,"place":100,"lastLook":null,"createdBy":null,"removedAt":null,"copiedFrom":null,'
 const normalise = (text: string) => text
+  .replaceAll(NEW_AT_DEFAULT, '')
   .replace(/\bc[a-z0-9]{24}\b/g, (id) => (ids.has(id) ? ids.get(id)! : (ids.set(id, `<id${ids.size + 1}>`), ids.get(id)!)))
   .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<time>')
 

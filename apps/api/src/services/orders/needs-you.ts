@@ -9,6 +9,7 @@ import { durationWords } from '@nexus/shared/message-clock'
 import type { NeedsYouView, OrderLine, OrderRow, ShipByView, TopBar } from '@nexus/shared/orders'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import type { Viewer } from '../../lib/auth/viewer.js'
 import { AMAZON_SHIPS_WHERE } from '../fulfillment/amazon-fulfilled-order.js'
 import { notHiddenWhere } from '../fulfillment/order-wait.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
@@ -29,7 +30,6 @@ export const ROW_LINES = 3
 /** Every order that can wait for somebody: open, ours to ship, not in the bin. */
 export const OPEN_OURS: Prisma.OrderWhereInput = { deletedAt: null, status: { in: ['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED'] }, NOT: AMAZON_SHIPS_WHERE }
 
-export interface Viewer { /** Does this person hold the right? */ can: (right: string) => boolean }
 const MCF_OFF = 'Amazon ships for us only when this is switched on. It is off now.'
 /** The buttons as this person sees them: grey with the reason when they may not, or when it is switched off. */
 export function verbsFor(verbs: readonly Verb[], viewer: Viewer): Verb[] {
@@ -73,14 +73,15 @@ export async function topBar(read: Pick<FactsAnswer, 'readyIds'>, now: Date): Pr
   const { tomorrowStart } = urgencyWindows(now)
   const queue = (extra: object) => prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now), extra] } })
   const [today, late] = await Promise.all([queue({ shipByDate: { lt: tomorrowStart } }), queue({ shipByDate: { lt: now } })])
-  return { today, late, canGo: { count: read.readyIds.length, orderIds: read.readyIds } }
+  return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds } }
 }
 
 /** `chip` = one chip's reasons only; the counts stay those of the whole page. */
 export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null } = {}, now = new Date()): Promise<NeedsYouView> {
   const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
-  const read = await readFacts({ AND: [OPEN_OURS, channels.length ? { channel: { in: channels as never } } : {}] }, { now, chats: viewer.can('messages.view') })
-  const all = [...read.facts.values()].flatMap((fact) => { const needs = needsOf(fact.facts, now, read.timeZone); return needs.length ? [{ fact, needs }] : [] })
+  // All open orders, whatever the channel: they share one stock, and the bar above the list is the whole shop's.
+  const read = await readFacts(OPEN_OURS, { now, chats: viewer.can('messages.view') })
+  const all = [...read.facts.values()].filter((fact) => !channels.length || channels.includes(fact.order.channel)).flatMap((fact) => { const needs = needsOf(fact.facts, now, read.timeZone); return needs.length ? [{ fact, needs }] : [] })
     .sort((a, b) => (a.needs[0].turn === b.needs[0].turn ? byUrgency(a.needs[0], b.needs[0]) : a.needs[0].turn === 'YOU' ? -1 : 1) || a.fact.order.id.localeCompare(b.fact.order.id))
   const mine = all.filter((row) => row.needs[0].turn === 'YOU')
   const shown = query.chip ? all.filter((row) => row.needs[0].chip === query.chip) : all

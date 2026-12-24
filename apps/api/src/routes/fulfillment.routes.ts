@@ -51,7 +51,8 @@ import { ensureExpectedShipment, receiveLineFor, retireExpectedShipments, SENT_P
 import { lateUrgentCount } from '../services/supply/inbound-urgent.js'
 import { withoutPoSecrets } from '../services/supply/po-secrets.js'
 import { BuyingError } from '../services/buying/buying-error.js'
-import { buying, mayApproveOrders, pressKey } from '../services/buying/buying-routes.js'
+import { buying, mayApproveOrders, maySeeSupplierMoney, pressKey } from '../services/buying/buying-routes.js'
+import { listedIds } from '../services/buying/order-list.js'
 import { changeCandidate, listProjects, packCompany, sampleCost, sampleIsAsked, statusChange } from '../services/buying/new-products.js'
 import { applyRevision } from '../services/buying/change-order.js'
 import { changeSupplier, dayIn, editHead, editLines, mergeOrders, type HeadInput } from '../services/buying/edit-draft.js'
@@ -6909,6 +6910,10 @@ Return ONLY valid JSON, no prose:
     try {
       // Re-use the same filter parse semantics as the list route.
       const q = request.query as any
+      // The file passes no field filter (that one reads JSON): what we pay is left out here for a person without that right.
+      const mayMoney = await maySeeSupplierMoney(request)
+      // The Purchase orders page: the view and the filters on screen, every page of it.
+      if (q.view && !q.ids) q.ids = (await listedIds(q, { mayMoney })).slice(0, 5000).join(',') || 'none'
       const where: any = {}
       where.deletedAt = q.deleted === 'true' ? { not: null } : null
       // PO.16 — selected-only export. When `ids` is present it
@@ -7005,7 +7010,7 @@ Return ONLY valid JSON, no prose:
               csvEscape(po.warehouse?.code ?? ''),
               csvEscape(po.expectedDeliveryDate?.toISOString().slice(0, 10) ?? ''),
               csvEscape(po.currencyCode),
-              csvEscape(po.totalCents),
+              mayMoney ? csvEscape(po.totalCents) : 'Hidden',
               csvEscape(po.createdAt.toISOString()),
               '',
               '',
@@ -7028,13 +7033,13 @@ Return ONLY valid JSON, no prose:
               csvEscape(po.warehouse?.code ?? ''),
               csvEscape(po.expectedDeliveryDate?.toISOString().slice(0, 10) ?? ''),
               csvEscape(po.currencyCode),
-              csvEscape(po.totalCents),
+              mayMoney ? csvEscape(po.totalCents) : 'Hidden',
               csvEscape(po.createdAt.toISOString()),
               csvEscape(it.sku),
               csvEscape(it.supplierSku ?? ''),
               csvEscape(it.quantityOrdered),
               csvEscape(it.quantityReceived),
-              csvEscape(it.unitCostCents),
+              mayMoney ? csvEscape(it.unitCostCents) : 'Hidden',
               csvEscape(it.note ?? ''),
             ].join(','),
           )

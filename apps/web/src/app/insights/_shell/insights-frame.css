@@ -6,6 +6,15 @@
 .nds-area-frame:has([data-insights-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
 .nds-area-frame:has([data-insights-area]) .nds-detailhdr-right { flex: none; }
 
+/* A laptop: the tabs keep their row, the choices take a second one. */
+@media (min-width: 761px) and (max-width: 1410px) {
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs { height: auto; }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { flex-wrap: wrap; height: auto; }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-tabs { flex: 1 1 auto; }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-right { flex: 1 0 100%; padding-block: 0 var(--nds-space-8); }
+  .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-pagehdr-actions { flex: 1; }
+}
+
 @media (max-width: 760px) {
   .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-right,
   .nds-area-frame:has([data-insights-area]) .nds-detailhdr.dense.has-tabs .nds-pagehdr-actions { display: contents; }
