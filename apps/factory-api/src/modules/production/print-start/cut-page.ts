@@ -9,6 +9,9 @@ const WORDS = 'This PDF is locked or damaged: its pages cannot be taken apart. P
 /** Of the form: the list of all its fields, and the older form some programs keep beside it. */
 const NOT_COPIED = ['/Fields', '/XFA']
 
+/** No form nests its fields so deep. In a damaged one a field can be its own grandparent: without an end the way up would hold the whole server. */
+const DEEPEST_FIELD = 100
+
 /** The fields of the form that stand on this page, each by its root. */
 function fieldsOf(page: PDFPage): PDFRef[] {
   const roots = new Map<string, PDFRef>()
@@ -16,9 +19,11 @@ function fieldsOf(page: PDFPage): PDFRef[] {
     let ref = annot instanceof PDFRef ? annot : null
     let field = page.node.context.lookupMaybe(annot, PDFDict)
     if (field?.get(PDFName.of('Subtype')) !== PDFName.of('Widget')) continue
-    for (let up = field?.get(PDFName.of('Parent')); up instanceof PDFRef && roots.size < 10_000; up = field?.get(PDFName.of('Parent'))) {
+    let up = field?.get(PDFName.of('Parent'))
+    for (let steps = 0; up instanceof PDFRef && steps < DEEPEST_FIELD; steps += 1) {
       ref = up
       field = page.node.context.lookupMaybe(up, PDFDict)
+      up = field?.get(PDFName.of('Parent'))
     }
     if (ref) roots.set(ref.toString(), ref)
   }
