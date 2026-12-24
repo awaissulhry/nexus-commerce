@@ -180,7 +180,7 @@ function Dialog({ model, actions }: { model: WriteOffDialogModel; actions?: Writ
             </ul>
           </Field>
         ) : model.waits?.asks ? (
-          <WhichGarments waits={model.waits} picks={draft.which} say={stock} onPicks={(which) => set({ which, quantity: String(pickedPieces(which) || '') })} />
+          <WhichGarments waits={model.waits} picks={draft.which} say={stock} onPicks={(which) => set({ which, quantity: String(pickedPieces(which, model.waits!) || '') })} />
         ) : (
           <Field label={t('wo.quantity', { unit })} required>
             <Input inputMode="decimal" value={draft.quantity} onChange={(event) => set({ quantity: event.target.value })} suffix={unit} autoFocus />

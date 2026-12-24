@@ -10,7 +10,7 @@ import { readShipment } from '../store'
 import { basketIntoCarton, changeBasketOfLabel, planBasket } from '../cartons/baskets'
 import { actorIdOf, benchShipment, changeContents, codesOf, moveGarment, pieceNamed, refused, refuseIfHeld } from '../cartons/garments'
 import { benchView, cartonLinesOf, cartonParcelsOf, draftLabelsDue, pdfPrintedBoxes, readBench, renumberCartons } from '../cartons/store'
-import { waitingNumbers } from '../shipments/held-back'
+import { cardNumbers } from '../shipments/held-back'
 
 /**
  * Scan into the carton (B-W2b-384; LOG-007, LOG-003, LOG-010; design floor.pack "Scan into the carton"): each garment the
@@ -88,9 +88,9 @@ export async function scanIntoCarton(callers: PackCallers, shipmentId: string, b
 
       if (piece.kind === 'BASKET') {
         const carton = openOrNamed()
-        // Those of its numbers that wait for Quality stay out of the box (planBasket): they stop none of the others.
-        const waits = (await waitingNumbers(tools.tx, { bundleId: piece.bundleId })).map((garment) => garment.serial)
-        const labels = await tools.tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null, serial: { notIn: waits } }, select: { id: true } })
+        // Those of its numbers that wait for Quality, or were scrapped, stay out of the box (planBasket): they stop none of the others.
+        const { leftOut } = await cardNumbers(tools.tx, piece.cellId)
+        const labels = await tools.tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null, serial: { notIn: [...leftOut] } }, select: { id: true } })
         await refuseQualityHold(carton?.id ?? null, piece.workOrderId, labels.map((label) => label.id))
         await lockCells(tools.tx, tenantOf(tools.context), [piece.cellId])
         const plan = await planBasket(tools.tx, bench, piece, carton, floorReason !== null)

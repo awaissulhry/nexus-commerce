@@ -5,7 +5,7 @@ import type { PickerReason } from '../../../_shared/reasons/api'
 import type { CapturedPhoto } from '@nexus/ui/components/PhotoCapture/index'
 import { typedDecimal } from '../adjust/model'
 import type { HoldPreview, HoldRow, WriteOffLine } from './api'
-import { pickedPieces, whichBody, type WhichPicks } from '../../stock-now/now/which'
+import { whichBody, type WhichPicks } from '../../stock-now/now/which'
 
 /**
  * The warehouse's every-day rules (B-W2a-64), pure, shared by Stock (SCR-060), Movements (SCR-064), Hides (SCR-200) and
@@ -327,7 +327,7 @@ export function writeOffHeld(target: WriteOffTarget, draft: WriteOffDraft, reaso
 /** The write-off's lines for the API. */
 export function writeOffLines(target: WriteOffTarget, draft: WriteOffDraft): WriteOffLine[] {
   if (target.kind === 'hides') return target.hides.map((hide) => ({ hideId: hide.id }))
-  return [{ itemId: target.item.id, itemColourId: target.colour?.id ?? null, lotId: target.lot?.id ?? null, fromLocationId: target.location.id, quantity: quantityText(draft.quantity) ?? '0', ...(pickedPieces(draft.which) > 0 ? { which: whichBody(draft.which) } : {}) }]
+  return [{ itemId: target.item.id, itemColourId: target.colour?.id ?? null, lotId: target.lot?.id ?? null, fromLocationId: target.location.id, quantity: quantityText(draft.quantity) ?? '0', ...(whichBody(draft.which) ? { which: whichBody(draft.which)! } : {}) }]
 }
 
 /** The value leaving stock before it is posted (cost grain): the hides' known value, or quantity × unit cost. */

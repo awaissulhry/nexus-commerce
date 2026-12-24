@@ -725,6 +725,7 @@
     "howMany": "Quanti: {garment}",
     "held": "Di’ quale è.",
     "tooMany": "Lì non ce ne sono così tanti: al massimo {count}.",
-    "upTo": "fino a {count} capi"
+    "upTo": "fino a {count} capi",
+    "all": "Tutti e {count}"
   }
 }

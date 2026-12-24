@@ -8,7 +8,7 @@
  *   out of the stock           gone (scrapped)
  *   to another shelf           not good: second quality; it waits on there
  *   a move that was taken back, and its way back: never were
- *   from the finished goods back to a hold place by hand: it may be any that was called good before
+ *   from the finished goods back to a hold place by hand: it may be any that was called good before, so one less of them is good now
  */
 export type HoldArea = 'hold' | 'finished' | 'shelf'
 
@@ -37,20 +37,30 @@ interface Origin {
   held: boolean
   /** Put there by hand, and it may be one that was called good before: naming it says a place, not a garment. */
   readonly byHand: boolean
+  /** Of its pieces, those that are one of the good ones of before (`lenders`); the others came from somewhere else. */
+  readonly borrowed: number
+  readonly lenders: readonly Origin[]
   /** Those it can be taken for. */
   doubt: Set<Origin>
 }
 
 export interface HoldTrace {
-  /** Of this origin's pieces, those that Quality moved among the good ones (a count: in doubt, the first that came). */
+  /** Of this origin's pieces, those that Quality moved among the good ones and that are still good (a count: in doubt, the first that came). */
   readonly good: (origin: string) => number
+  /** And those that were scrapped (a count, too). The others wait, or are of second quality. */
+  readonly scrapped: (origin: string) => number
   /** Whether a piece of this origin may still wait for Quality. */
   readonly waits: (origin: string) => boolean
+  /** It is known that all of its pieces are among the good ones: neither it nor one that it can be taken for waits, or was scrapped. */
+  readonly surelyGood: (origin: string) => boolean
+  /** It is known that all of its pieces were scrapped. */
+  readonly surelyScrapped: (origin: string) => boolean
   /** What may lie at this place, the oldest first: how many pieces lie there of all of them, and of each at most. */
   readonly lying: (place: string) => { readonly pieces: number; readonly origins: readonly { readonly id: string; readonly atMost: number }[] }
 }
 
-export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) => HoldArea): HoldTrace {
+/** `gone`: origins that are not in the house any more, as somebody else knows (their garment was shipped since, or came back once more as another one). */
+export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) => HoldArea, gone: ReadonlySet<string> = new Set()): HoldTrace {
   const ids = new Set(moves.map((move) => move.id))
   const undone = new Set(moves.flatMap((move) => (move.reversalOfId && ids.has(move.reversalOfId) ? [move.id, move.reversalOfId] : [])))
   const origins: Origin[] = []
@@ -71,6 +81,9 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     for (const origin of all) origin.doubt = all
   }
   const waitsNow = (origin: Origin): boolean => [...origin.at].some(([spot, pieces]) => pieces > 0 && spot !== GOOD && spot !== GONE && (origin.held || areaOf(spot) === 'hold'))
+  /** Pieces put back by hand that are not among the good ones: so many of the good ones of before are not good any more. */
+  const owed = (hand: Origin): number => Math.min(hand.borrowed, hand.pieces - count(hand, GOOD))
+  const isHere = (origin: Origin): boolean => !origin.byHand && !gone.has(origin.id)
   /** Known: it leaves the doubt, and one that is left alone is known, too. */
   const settle = (origin: Origin): void => {
     if (origin.doubt.size === 1) return
@@ -99,8 +112,18 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     if (from === to) continue
     if (from === null || from === GOOD) {
       if (to === GOOD || to === GONE) continue
-      const before = from === GOOD && !move.named && areaOf(to) === 'hold' ? origins.filter((other) => count(other, GOOD) > 0) : []
-      const origin: Origin = { id: move.id, pieces: move.pieces, at: new Map(), held: false, byHand: before.length > 0, doubt: new Set() }
+      const before = from === GOOD && !move.named && areaOf(to) === 'hold' ? origins.filter((other) => count(other, GOOD) > 0 && !gone.has(other.id)) : []
+      const goodNow = before.length === 0 ? 0 : origins.reduce((sum, other) => sum + (isHere(other) ? count(other, GOOD) : -owed(other)), 0)
+      const origin: Origin = {
+        id: move.id,
+        pieces: move.pieces,
+        at: new Map(),
+        held: false,
+        byHand: before.length > 0,
+        borrowed: Math.max(0, Math.min(move.pieces, goodNow)),
+        lenders: [...new Set(before.flatMap((other) => (other.byHand ? other.lenders : [other])))],
+        doubt: new Set(),
+      }
       origin.doubt.add(origin)
       put(origin, to, move.pieces)
       origins.push(origin)
@@ -127,10 +150,30 @@ export function traceHold(moves: readonly TraceMove[], areaOf: (place: string) =
     }
   }
 
-  // Doubt about garments that are all decided is none.
+  // What was put back by hand is taken off the good ones that it can be, else off any.
+  const lent = new Map(origins.map((origin) => [origin, { waits: 0, scrapped: 0 }]))
+  const lentOf = (origin: Origin): number => lent.get(origin)!.waits + lent.get(origin)!.scrapped
+  for (const hand of origins.filter((origin) => origin.byHand)) {
+    const scrapped = Math.min(owed(hand), count(hand, GONE))
+    for (const [way, wanted] of [['scrapped', scrapped], ['waits', owed(hand) - scrapped]] as const) {
+      let left = wanted
+      for (const lender of [...hand.lenders, ...origins].filter(isHere)) {
+        const pieces = Math.min(left, count(lender, GOOD) - lentOf(lender))
+        if (pieces <= 0) continue
+        lent.get(lender)![way] += pieces
+        left -= pieces
+      }
+    }
+  }
   const byId = new Map(origins.map((origin) => [origin.id, origin]))
+  const ofId = <T>(id: string, none: T, say: (origin: Origin) => T): T => (byId.has(id) ? say(byId.get(id)!) : none)
+  const allAt = (origin: Origin, spot: string): boolean => count(origin, spot) === origin.pieces
+  // Doubt about garments that are all decided is none.
   return {
-    good: (id) => (byId.has(id) ? count(byId.get(id)!, GOOD) : 0),
+    good: (id) => ofId(id, 0, (origin) => count(origin, GOOD) - lentOf(origin)),
+    scrapped: (id) => ofId(id, 0, (origin) => count(origin, GONE) + lent.get(origin)!.scrapped),
+    surelyGood: (id) => ofId(id, false, (origin) => [...origin.doubt].every((other) => allAt(other, GOOD))),
+    surelyScrapped: (id) => ofId(id, false, (origin) => [...origin.doubt].every((other) => allAt(other, GONE))),
     waits: (id) => [...(byId.get(id)?.doubt ?? [])].some(waitsNow),
     lying: (place) => {
       const there = origins.filter((origin) => count(origin, place) > 0)

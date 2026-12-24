@@ -60,12 +60,19 @@ export const WHICH_ONE_WORDS = 'Several garments of this size wait there: say wh
 const refused = (words: string, path: string): DomainError => new DomainError('conflict', words, [{ path: 'refusal/WHICH_ONE', message: words }, { path, message: words }])
 
 /**
- * Inside a move away from this place: its pieces, garment by garment as far as it is known or said. `asks`: a person of the office is asked; a door
+ * Two people who name the same garment at the same moment: the second one reads what the first one did. Taken once in a command, before `whichParts`,
+ * for all of its garments in one order: then two commands never wait for each other.
+ */
+export async function lockWhich(tx: CommandTx, siteId: string, itemIds: readonly string[]): Promise<void> {
+  for (const itemId of [...new Set(itemIds)].sort())
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.which-garment', current_setting('factory.tenant_id', true), ${siteId}::uuid, ${itemId}::uuid), 0))`
+}
+
+/**
+ * Inside a move away from this place (after `lockWhich`): its pieces, garment by garment as far as it is known or said. `asks`: a person of the office is asked; a door
  * that cannot ask leaves it open, and then all that could be meant wait on.
  */
 export async function whichParts(tx: CommandTx, at: { readonly siteId: string; readonly itemId: string; readonly locationId: string }, pieces: number, which: readonly Which[] | null | undefined, options: { readonly asks: boolean; readonly path: string }): Promise<WhichPart[]> {
-  // Two people who name the same garment at the same moment: the second one reads what the first one did.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.which-garment', current_setting('factory.tenant_id', true), ${at.siteId}::uuid, ${at.itemId}::uuid), 0))`
   const waits = await waitingAt(tx, at)
   const part = (garment: (typeof waits.garments)[number], quantity: number): WhichPart => ({ quantity, ofMoveId: garment.moveId, garmentSerial: quantity === 1 ? garment.number : null })
   if (!which || which.length === 0) {

@@ -363,31 +363,44 @@ describe('which garment is it', () => {
   })
   it('nothing is chosen for the person, and the press waits until it is said', () => {
     expect(moveHeld(sources[0], draft, waits)?.key).toBe('which.held')
-    const chosen = { ...draft, which: pick({}, two, 1) }
+    const chosen = { ...draft, which: pick({}, two, 1, waits) }
     expect(moveHeld(sources[0], chosen, waits)).toBeNull()
     expect(moveBody(jacket, sources[0]!, chosen, waits)).toMatchObject({ fromLocationId: 'p-hold', quantity: '1', which: [{ moveId: 'mv-2', quantity: 1 }] })
     // Nobody asks: as always, all of it, and no word about which.
     expect(moveBody(jacket, sources[0]!, draft)).not.toHaveProperty('which')
     expect(moveHeld(sources[0], { ...draft, which: { 'mv-3': 3, 'mv-1': 1 } }, { ...waits, pieces: 3 })).toEqual({ key: 'which.tooMany', params: { count: 3 } })
   })
-  it('never more of one than lie there, and what left meanwhile is not chosen any more', () => {
-    expect(pick({}, bare, 9)).toEqual({ 'mv-3': 3 })
-    expect(pick({ 'mv-1': 1 }, one, 0)).toEqual({})
-    const picks = pick(pick({}, one, 1), bare, 3)
-    expect([pickedPieces(picks), whichBody(picks)]).toEqual([4, [{ moveId: 'mv-1', quantity: 1 }, { moveId: 'mv-3', quantity: 3 }]])
+  it('all of them is one tick, and says nothing about which', () => {
+    const all = { ...draft, which: 'ALL' as const }
+    expect(moveHeld(sources[0], all, waits)).toBeNull()
+    expect(moveBody(jacket, sources[0]!, all, waits)).not.toHaveProperty('quantity')
+    expect(moveBody(jacket, sources[0]!, all, waits)).not.toHaveProperty('which')
+    expect(pickedPieces('ALL', waits)).toBe(5)
+    // One tick taken away: the others stay.
+    expect(pick('ALL', one, null, waits)).toEqual({ 'mv-2': 1, 'mv-3': 3 })
+    expect([stillThere('ALL', waits), stillThere('ALL', NOBODY_ASKS)]).toEqual(['ALL', {}])
+  })
+  it('a number can be deleted and typed again; never more of one than lie there, and what left meanwhile is not chosen any more', () => {
+    const empty = pick(pick({}, bare, 1, waits), bare, 0, waits)
+    expect([empty, moveHeld(sources[0], { ...draft, which: empty }, waits)?.key]).toEqual([{ 'mv-3': 0 }, 'move.held.amount'])
+    expect(moveHeld(sources[0], { ...draft, which: pick(empty, bare, 9, waits) }, waits)).toEqual({ key: 'which.tooMany', params: { count: 3 } })
+    expect(pick({ 'mv-1': 1 }, one, null, waits)).toEqual({})
+    const picks = pick(pick({}, one, 1, waits), bare, 3, waits)
+    expect([pickedPieces(picks, waits), whichBody(picks)]).toEqual([4, [{ moveId: 'mv-1', quantity: 1 }, { moveId: 'mv-3', quantity: 3 }]])
     expect(stillThere(picks, { ...waits, garments: [{ ...bare, atMost: 2 }] })).toEqual({ 'mv-3': 2 })
   })
   it('each is known by its number, or by when and with what it came, in both languages', () => {
-    const state = { ref: OPEN, item: jacket, places: PLACES, failed: false, draft: { ...draft, which: pick({}, bare, 2) }, waits, busy: false, problem: null }
+    const state = { ref: OPEN, item: jacket, places: PLACES, failed: false, draft: { ...draft, which: pick({}, bare, 2, waits) }, waits, busy: false, problem: null }
     const window = (over: object, locale: 'en' | 'it') => render(createElement(MoveWindow, { state: { ...state, ...over }, say: say[locale], onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }), locale)
     const html = window({}, 'en')
-    for (const words of ['Which one?', 'SEED-SN-0002 · return SEED-RMA-7', 'SEED-SN-0003 · came back in an opened parcel', 'no number · up to 3 pieces · opened parcel SEED-SH-9', 'of 3', '2 of 5 go.', 'Move | goes']) expect(html, words).toContain(words)
+    for (const words of ['Which one?', 'SEED-SN-0002 · return SEED-RMA-7', 'SEED-SN-0003 · came back in an opened parcel', 'no number · up to 3 pieces · opened parcel SEED-SH-9', 'of 3', 'All 5', '2 of 5 go.', 'Move | goes']) expect(html, words).toContain(words)
     expect(html).not.toContain('All of it')
     expect(html).not.toMatch(NO_KEYS)
     const italian = window({ draft }, 'it')
     for (const words of ['Quale?', 'SEED-SN-0002 · reso SEED-RMA-7', 'senza numero · fino a 3 capi · pacco aperto SEED-SH-9', 'Sposta | Di’ quale è.']) expect(italian, words).toContain(words)
     expect(italian).not.toMatch(NO_KEYS)
     expect(window({ waits: null }, 'en')).toContain('Move | Reading…')
+    expect(window({ draft: { ...draft, which: 'ALL' } }, 'it')).toContain('Vanno 5 di 5.')
   })
 })
 

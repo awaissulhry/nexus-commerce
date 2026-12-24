@@ -15,29 +15,35 @@ export type Waits = z.infer<typeof waitsSchema>
 export type WaitingGarment = Waits['garments'][number]
 export const readWhich = (api: ApiClient, at: { readonly siteId: string; readonly itemId: string; readonly locationId: string }): Promise<Waits> => api.get('/inventory/now/which', { query: { ...at }, schema: waitsSchema })
 
-/** How many of each, by the move that brought it; none of one is not kept. */
-export type WhichPicks = Readonly<Record<string, number>>
+/** All that lie there; or how many of each, by the move that brought it. 0: it is ticked, and how many is not said yet. */
+export type WhichPicks = 'ALL' | Readonly<Record<string, number>>
 export interface Which {
   readonly moveId: string
   readonly quantity: number
 }
 
 export const NOBODY_ASKS: Waits = { asks: false, pieces: 0, garments: [] }
-export const pickedPieces = (picks: WhichPicks): number => Object.values(picks).reduce((sum, count) => sum + count, 0)
-export function pick(picks: WhichPicks, garment: Pick<WaitingGarment, 'moveId' | 'atMost'>, count: number): WhichPicks {
-  const { [garment.moveId]: _before, ...others } = picks
-  const kept = Math.min(garment.atMost, Math.max(0, Math.trunc(Number.isFinite(count) ? count : 0)))
-  return kept > 0 ? { ...others, [garment.moveId]: kept } : others
+export const pickedPieces = (picks: WhichPicks, waits: Pick<Waits, 'pieces'>): number => (picks === 'ALL' ? waits.pieces : Object.values(picks).reduce((sum, count) => sum + count, 0))
+export const countOf = (picks: WhichPicks, garment: Pick<WaitingGarment, 'moveId' | 'atMost'>): number | undefined => (picks === 'ALL' ? garment.atMost : picks[garment.moveId])
+/** `count` null: not this one. After "all of them" the first tick taken away leaves the others ticked. */
+export function pick(picks: WhichPicks, garment: Pick<WaitingGarment, 'moveId'>, count: number | null, waits: Pick<Waits, 'garments'>): WhichPicks {
+  const { [garment.moveId]: _before, ...others } = picks === 'ALL' ? Object.fromEntries(waits.garments.map((entry) => [entry.moveId, entry.atMost])) : picks
+  return count === null ? others : { ...others, [garment.moveId]: count }
 }
 /** After the list was read again: only what still lies there stays chosen. */
 export function stillThere(picks: WhichPicks, waits: Waits): WhichPicks {
-  return waits.garments.reduce<WhichPicks>((kept, garment) => pick(kept, garment, picks[garment.moveId] ?? 0), {})
+  if (picks === 'ALL') return waits.asks ? 'ALL' : {}
+  return Object.fromEntries(waits.garments.flatMap((garment) => (picks[garment.moveId] === undefined ? [] : [[garment.moveId, Math.min(garment.atMost, picks[garment.moveId]!)]])))
 }
-export const whichBody = (picks: WhichPicks): Which[] => Object.entries(picks).map(([moveId, quantity]) => ({ moveId, quantity }))
+/** All of them leave: nobody has to say which. */
+export const whichBody = (picks: WhichPicks): Which[] | undefined => (picks === 'ALL' || Object.keys(picks).length === 0 ? undefined : Object.entries(picks).map(([moveId, quantity]) => ({ moveId, quantity })))
 /** Why the press waits; null: it is said, or nobody asks. */
 export function whichHeld(waits: Waits, picks: WhichPicks): Phrase | null {
-  if (!waits.asks) return null
-  const chosen = pickedPieces(picks)
-  if (chosen === 0) return { key: 'which.held' }
-  return chosen > waits.pieces ? { key: 'which.tooMany', params: { count: waits.pieces } } : null
+  if (!waits.asks || picks === 'ALL') return null
+  const chosen = waits.garments.filter((garment) => picks[garment.moveId] !== undefined)
+  if (chosen.length === 0) return { key: 'which.held' }
+  if (chosen.some((garment) => picks[garment.moveId] === 0)) return { key: 'move.held.amount' }
+  const over = chosen.find((garment) => picks[garment.moveId]! > garment.atMost)
+  if (over) return { key: 'which.tooMany', params: { count: over.atMost } }
+  return pickedPieces(picks, waits) > waits.pieces ? { key: 'which.tooMany', params: { count: waits.pieces } } : null
 }

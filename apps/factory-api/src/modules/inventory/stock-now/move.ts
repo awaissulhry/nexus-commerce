@@ -13,7 +13,7 @@ import { assertWholeAnywhere, assertWholeWarehouse, placeOf, siteFor, stockConte
 import { postMoves, type MoveDraft } from '../ledger/post-moves'
 import { settleMoveTasksInCommand } from '../tasks/lifecycle'
 import { lyingAt, oldestFirst } from './lying'
-import { whichParts, type Which } from './which'
+import { lockWhich, whichParts, type Which } from './which'
 
 /**
  * "MOVE…" in one press (inventory.transfer; office and a floor device at its own site): all or a part of a material leaves one place for
@@ -84,6 +84,7 @@ export async function moveStock(caller: CommandCaller, body: MoveBody, idempoten
       if (asked !== null && asked.gt(there)) throw refused('NOT_ENOUGH', `Only ${quantityText(there)} lie there.`, { there: quantityText(there) })
       const finished = (await tx.item.findUnique({ where: { id: body.itemId }, select: { kind: true } }))?.kind === 'FINISHED'
       const fromFinished = (await areasOf(tx, [body.fromLocationId])).get(body.fromLocationId)?.finished === true
+      if (finished && !fromFinished) await lockWhich(tx, site.id, [body.itemId])
       let left = asked ?? there
       const drafts: MoveDraft[] = []
       for (const part of lying) {

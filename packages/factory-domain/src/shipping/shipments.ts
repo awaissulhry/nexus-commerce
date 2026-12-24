@@ -44,6 +44,8 @@ export interface CellCount {
   readonly onShipments: number
   /** They came back (a parcel opened on its way, a garment that is ours) and lie on a hold place until Quality says that they are good (default none). */
   readonly onHold?: number | undefined
+  /** Of those, the ones that were scrapped since: nobody waits for them. */
+  readonly scrapped?: number | undefined
 }
 
 /** Released less reversed: what quality lets leave the factory. */
@@ -58,8 +60,10 @@ export const shippable = (cell: CellCount): number => Math.max(0, netReleased(ce
  */
 export function shippableProblems(cell: CellCount & { readonly label: string }, more: number): string[] {
   if (more <= shippable(cell)) return []
+  const scrapped = cell.scrapped ?? 0
+  const waits = (cell.onHold ?? 0) - scrapped
   return [
-    `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals)${cell.onHold ? `, ${cell.onHold} came back and ${cell.onHold === 1 ? 'waits' : 'wait'} for Quality` : ''} and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
+    `Only released garments ship: ${cell.label} has ${netReleased(cell)} released (less reversals)${waits > 0 ? `, ${waits} came back and ${waits === 1 ? 'waits' : 'wait'} for Quality` : ''}${scrapped > 0 ? `, ${scrapped} came back and ${scrapped === 1 ? 'was' : 'were'} scrapped` : ''} and ${cell.onShipments} on shipments, so ${shippable(cell)} can still ship; ${more} asked.`,
   ]
 }
 

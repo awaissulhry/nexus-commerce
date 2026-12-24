@@ -222,7 +222,7 @@ export function movable(source: Source, lotId: string | null): string {
   return lotId === null ? source.quantity : (source.lots.find((lot) => lot.id === lotId)?.quantity ?? '0')
 }
 export function moveDraft(sources: readonly Source[], comma: boolean, wanted?: string): MoveDraft {
-  const source = sources.find((entry) => entry.key === wanted) ?? sources[0]
+  const source = sources.find((entry) => entry.key === wanted) ?? sources.find((entry) => entry.placeId === wanted) ?? sources[0]
   return { source: source?.key ?? '', lotId: null, to: null, toText: '', amount: source ? typed(source.quantity, comma) : '', hideIds: source?.hides.map((hide) => hide.id) ?? [], which: {} }
 }
 /** The places it can go to: never where it lies, never a blocked one; what is on hold with a lot of its own stays on hold. */
@@ -268,7 +268,7 @@ export function moveBody(item: StockItem, source: Source, draft: MoveDraft, wait
     toLocationId: draft.to!.id,
     ...(source.onHold ? { onHold: true } : {}),
     ...(draft.lotId ? { lotId: draft.lotId } : {}),
-    ...(waits.asks ? { quantity: String(pickedPieces(draft.which)), which: whichBody(draft.which) } : all ? {} : source.hides.length > 0 ? { hideIds: draft.hideIds } : { quantity: numberOf(draft.amount)! }),
+    ...(waits.asks ? (draft.which === 'ALL' ? {} : { quantity: String(pickedPieces(draft.which, waits)), which: whichBody(draft.which)! }) : all ? {} : source.hides.length > 0 ? { hideIds: draft.hideIds } : { quantity: numberOf(draft.amount)! }),
   }
 }
 

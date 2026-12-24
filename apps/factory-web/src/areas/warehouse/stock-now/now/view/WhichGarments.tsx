@@ -1,7 +1,7 @@
 import { Checkbox, Input } from '@nexus/ui/primitives'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import type { Say } from '../say'
-import { pick, pickedPieces, type WaitingGarment, type Waits, type WhichPicks } from '../which'
+import { countOf, pick, pickedPieces, type WaitingGarment, type Waits, type WhichPicks } from '../which'
 import '../../../../purchasing/buying/buying-now.css'
 import '../../stock-now.css'
 
@@ -18,23 +18,27 @@ export function WhichGarments({ waits, picks, say, onPicks }: { readonly waits: 
   return (
     <div role="group" aria-label={t('which.title')} className="fw-bn-ways">
       <span className="fw-bn-label">{t('which.title')}</span>
+      <Checkbox checked={picks === 'ALL'} onChange={(event) => onPicks(event.target.checked ? 'ALL' : {})} label={t('which.all', { count: waits.pieces })} />
       <ul className="fw-sn-hides">
-        {waits.garments.map((garment) => (
-          <li key={garment.moveId}>
-            <Checkbox checked={(picks[garment.moveId] ?? 0) > 0} onChange={(event) => onPicks(pick(picks, garment, event.target.checked ? 1 : 0))} label={words(garment)} />
-            {garment.atMost > 1 && (picks[garment.moveId] ?? 0) > 0 ? (
-              <Input
-                inputMode="numeric"
-                aria-label={t('which.howMany', { garment: words(garment) })}
-                suffix={t('which.of', { count: garment.atMost })}
-                value={String(picks[garment.moveId])}
-                onChange={(event) => onPicks(pick(picks, garment, Math.max(1, Number(event.target.value.replace(/\D/g, '')))))}
-              />
-            ) : null}
-          </li>
-        ))}
+        {waits.garments.map((garment) => {
+          const count = countOf(picks, garment)
+          return (
+            <li key={garment.moveId}>
+              <Checkbox checked={count !== undefined} onChange={(event) => onPicks(pick(picks, garment, event.target.checked ? 1 : null, waits))} label={words(garment)} />
+              {garment.atMost > 1 && count !== undefined && picks !== 'ALL' ? (
+                <Input
+                  inputMode="numeric"
+                  aria-label={t('which.howMany', { garment: words(garment) })}
+                  suffix={t('which.of', { count: garment.atMost })}
+                  value={count === 0 ? '' : String(count)}
+                  onChange={(event) => onPicks(pick(picks, garment, Number(event.target.value.replace(/\D/g, '').slice(0, 6)), waits))}
+                />
+              ) : null}
+            </li>
+          )
+        })}
       </ul>
-      <span className="fw-bn-hint">{t('move.chosen', { count: pickedPieces(picks), all: waits.pieces })}</span>
+      <span className="fw-bn-hint">{t('move.chosen', { count: pickedPieces(picks, waits), all: waits.pieces })}</span>
     </div>
   )
 }

@@ -32,7 +32,7 @@ export function useWriteOff(api: ApiClient, abilities: WriteOffAbilities, onDone
   const readWaits = useCallback(
     (target: WriteOffTarget) => {
       if (target.kind !== 'quantity' || target.lot) return
-      const found = (waits: Waits) => setModel((current) => (current?.target === target ? { ...current, waits, draft: { ...current.draft, which: stillThere(current.draft.which, waits), ...(waits.asks ? { quantity: String(pickedPieces(stillThere(current.draft.which, waits)) || '') } : {}) } } : current))
+      const found = (waits: Waits) => setModel((current) => (current?.target === target ? { ...current, waits, draft: { ...current.draft, which: stillThere(current.draft.which, waits), ...(waits.asks ? { quantity: String(pickedPieces(stillThere(current.draft.which, waits), waits) || '') } : {}) } } : current))
       readWhich(api, { siteId: target.siteId, itemId: target.item.id, locationId: target.location.id }).then(found, () => found(NOBODY_ASKS))
     },
     [api],

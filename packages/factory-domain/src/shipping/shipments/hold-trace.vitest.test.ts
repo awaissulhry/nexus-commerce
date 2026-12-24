@@ -64,6 +64,40 @@ describe('which garment waits for Quality', () => {
     expect(waiting(['in', 'good', 'offShelf'], 0, 2)).toEqual([false, true])
   })
 
+  it('put back by hand: one less is good, until it is good again; scrapped, it never is', () => {
+    const ten = (...then: Omit<TraceMove, 'id' | 'named' | 'reversalOfId'>[]) => {
+      const moves = [{ pieces: 10, from: null, to: 'hold', of: null }, { pieces: 10, from: 'hold', to: 'good', of: null }, { pieces: 3, from: 'good', to: 'hold', of: null }, ...then]
+      const trace = traceHold(moves.map((move, index) => ({ ...move, id: `m${index}`, named: index === 0, reversalOfId: null })), areaOf)
+      return [trace.good('m0'), trace.scrapped('m0'), trace.waits('m0')]
+    }
+    expect(ten()).toEqual([7, 0, true])
+    expect(ten({ pieces: 3, from: 'hold', to: null, of: null })).toEqual([7, 3, false])
+    expect(ten({ pieces: 1, from: 'hold', to: null, of: null }, { pieces: 2, from: 'hold', to: 'good', of: null })).toEqual([9, 1, false])
+    expect(ten({ pieces: 3, from: 'hold', to: 'good', of: null }, { pieces: 2, from: 'good', to: 'hold', of: null })).toEqual([8, 0, true])
+  })
+
+  it('says what is sure: good, or scrapped; of two of which one was scrapped without a word, neither is', () => {
+    const sure = (steps: string[], ...came: number[]) => {
+      const trace = traceHold(story(...steps), areaOf)
+      return came.map((index) => (trace.surelyGood(`m${index}`) ? 'good' : trace.surelyScrapped(`m${index}`) ? 'scrapped' : null))
+    }
+    expect(sure(['in', 'in', 'good:0', 'scrap:1'], 0, 1)).toEqual(['good', 'scrapped'])
+    expect(sure(['in', 'in', 'good', 'scrap'], 0, 1)).toEqual([null, null])
+    expect(sure(['in', 'in', 'good', 'good'], 0, 1)).toEqual(['good', 'good'])
+    expect(sure(['in', 'in', 'good:0'], 0, 1)).toEqual(['good', null])
+    expect(sure(['in', 'good', 'byHand'], 0)).toEqual([null])
+    expect(sure(['in', 'good', 'byHand', 'scrap'], 0)).toEqual([null])
+  })
+
+  it('a garment that was shipped since is not the one that somebody put back by hand', () => {
+    const moves = story('in', 'in', 'good:0', 'good:1', 'byHand')
+    const trace = traceHold(moves, areaOf, new Set(['m0']))
+    expect([trace.waits('m0'), trace.surelyGood('m0'), trace.good('m0')]).toEqual([false, true, 1])
+    expect([trace.waits('m1'), trace.good('m1'), trace.lying('hold').origins.map((origin) => origin.id)]).toEqual([true, 0, ['m1', 'm4']])
+    const both = traceHold(moves, areaOf, new Set(['m0', 'm1']))
+    expect([both.waits('m0'), both.waits('m1'), both.waits('m4'), both.good('m0') + both.good('m1')]).toEqual([false, false, true, 2])
+  })
+
   it('second quality is not good: of two, the one that goes to the good ones is free when it is named, and nobody is when it is not', () => {
     const two = ['in', 'second', 'in', 'second']
     expect(waiting([...two, 'secondGood:2'], 0, 2)).toEqual([true, false])
@@ -157,6 +191,10 @@ describe('against the truth', () => {
       }
       const trace = traceHold(moves, areaOf)
       const story = JSON.stringify(moves.map((move) => [move.id, move.from, move.to, move.of]))
+      const sum = (say: (origin: string) => number) => garments.reduce((all, garment) => all + say(garment.id), 0)
+      expect([sum(trace.good), sum(trace.scrapped)], story).toEqual([garments.filter((garment) => garment.at === 'good').length, garments.filter((garment) => garment.at === null).length])
+      for (const garment of garments) if (trace.surelyGood(garment.id)) expect(garment.at, `${garment.id} in ${story}`).toBe('good')
+      for (const garment of garments) if (trace.surelyScrapped(garment.id)) expect(garment.at, `${garment.id} in ${story}`).toBeNull()
       for (const garment of garments) if (lies(garment.at)) expect(trace.waits(garment.id), `${garment.id} in ${story}`).toBe(true)
       if (!garments.some((garment) => lies(garment.at))) for (const garment of garments) expect(trace.waits(garment.id), `${garment.id} in ${story}`).toBe(false)
     }
@@ -177,6 +215,48 @@ describe('against the truth', () => {
           for (const garment of garments) if (garment.at === place) expect(seen.origins.map((origin) => origin.id), story).toContain(garment.id)
         }
       }
+  })
+
+  it('several pieces in one move, some put back by hand: the count is right, and none is called good or scrapped that is not', () => {
+    for (let seed = 1; seed <= 12_000; seed++) {
+      const random = rng(seed)
+      const some = <T>(list: readonly T[]): T[] => [...list].sort(() => random() - 0.5).slice(0, 1 + Math.floor(random() * Math.min(3, list.length)))
+      const moves: TraceMove[] = []
+      const garments: { origin: string; at: string | null }[] = []
+      const move = (id: string, some: { at: string | null }[], from: string | null, to: string | null, of: string | null, named: boolean) => {
+        moves.push({ id, pieces: some.length, from, to, of, named, reversalOfId: null })
+        for (const garment of some) garment.at = to
+      }
+      for (let step = 0; step < 10; step++) {
+        const id = `m${step}`
+        const good = garments.filter((garment) => garment.at === 'good')
+        const from = ['hold', 'second'].filter((place) => garments.some((garment) => garment.at === place))[Math.floor(random() * 2)]
+        const roll = random()
+        if (roll < 0.2 && good.length > 0) move(id, some(good), 'good', 'hold', null, false)
+        else if (roll < 0.5 || from === undefined) {
+          const came = Array.from({ length: 1 + Math.floor(random() * 3) }, () => ({ origin: id, at: null as string | null }))
+          garments.push(...came)
+          move(id, came, null, 'hold', null, true)
+        } else {
+          const there = garments.filter((garment) => garment.at === from)
+          const to = ['good', 'good', null, 'second'].filter((place) => place !== from)[Math.floor(random() * 3)]!
+          const origin = random() < 0.6 ? there[Math.floor(random() * there.length)]!.origin : null
+          move(id, some(there.filter((garment) => origin === null || garment.origin === origin)), from, to, origin, false)
+        }
+      }
+      const trace = traceHold(moves, areaOf)
+      const story = JSON.stringify(moves.map((entry) => [entry.id, entry.pieces, entry.from, entry.to, entry.of]))
+      const origins = [...new Set(garments.map((garment) => garment.origin))]
+      const sum = (say: (origin: string) => number) => origins.reduce((all, origin) => all + say(origin), 0)
+      expect([sum(trace.good), sum(trace.scrapped)], story).toEqual([garments.filter((garment) => garment.at === 'good').length, garments.filter((garment) => garment.at === null).length])
+      for (const origin of origins) {
+        const own = garments.filter((garment) => garment.origin === origin)
+        if (own.some((garment) => lies(garment.at))) expect(trace.waits(origin), `${origin} in ${story}`).toBe(true)
+        if (trace.surelyGood(origin)) expect(own.every((garment) => garment.at === 'good'), `${origin} in ${story}`).toBe(true)
+        if (trace.surelyScrapped(origin)) expect(own.every((garment) => garment.at === null), `${origin} in ${story}`).toBe(true)
+        expect(Math.min(trace.good(origin), trace.scrapped(origin), own.length - trace.good(origin) - trace.scrapped(origin)), story).toBeGreaterThanOrEqual(0)
+      }
+    }
   })
 
   it('knows every garment when every move names it', () => {
