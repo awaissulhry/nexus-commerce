@@ -15,7 +15,7 @@ import { readSaleWindows } from '../../pim/sale-window.js'
 import { cents } from '../prices/price-now.js'
 import { forgetPrices, priceTable, readPriceTable } from '../prices/prices-read.js'
 import { saleMoments, saleWhen, todayIn, type SaleWhen } from '../sale-days.js'
-import { checkAsk, ebayCuts, planSale, SaleAskError, type EbayCut, type SaleAsk, type SalePlan, type SalePlanLine } from './sale-plan.js'
+import { checkAsk, EBAY_OFF, ebayCuts, planSale, SaleAskError, type EbayCut, type SaleAsk, type SalePlan, type SalePlanLine } from './sale-plan.js'
 
 const day = (d: Date) => d.toISOString().slice(0, 10)
 const date = (d: string) => new Date(`${d}T00:00:00Z`)
@@ -59,6 +59,8 @@ async function save(ask: SaleAsk, plan: SalePlan, opts: { by: string | null; low
 }
 
 const actorOf = (saleId: string) => `sale:${saleId}`
+const answersOf = (results: readonly PriceWriteOutcome[]) => new Map(results.map((r) => [r.listingId, r]))
+const landed = (r: PriceWriteOutcome | undefined) => r?.outcome === 'applied' || r?.outcome === 'noop'
 const says = (r: PriceWriteOutcome | undefined) => r?.reason ?? 'The price was not changed.'
 
 /** What can be done now for these lines: tell Amazon and eBay, and put the price in at Shopify when the sale runs today. */
@@ -82,9 +84,11 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
       const { results } = await writeChannelPrices({
         targets: free.map((l): PriceWriteTarget => ({ listingId: listing(l), sale: { value: Number(l.salePrice), start: day(sale.firstDay), end: day(sale.lastDay!) }, unguardedReason: 'price-sale' })), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale',
       })
-      for (const [i, r] of results.entries()) {
-        if (r.outcome === 'applied' || r.outcome === 'noop') await mark(free[i].id, { state: 'SENT', words: r.notSent ?? null, startedAt: saleMoments({ start: day(sale.firstDay), end: null }, free[i].marketplace).from })
-        else await refuse(free[i], says(r))
+      const answers = answersOf(results)
+      for (const l of free) {
+        const r = answers.get(listing(l))
+        if (landed(r)) await mark(l.id, { state: 'SENT', words: r!.notSent ?? null, startedAt: saleMoments({ start: day(sale.firstDay), end: null }, l.marketplace).from })
+        else await refuse(l, says(r))
       }
     }
   }
@@ -106,18 +110,25 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
     const pushed = await pushMarkdownToEbay(prisma as never, markdown.id)
     for (const l of own) {
       if (pushed.ok && pushed.liveMode) await mark(l.id, { state: 'SENT', markdownId: markdown.id, startedAt: markdown.startDate, words: null })
-      else await refuse(l, pushed.error ?? 'Nexus does not send discounts to eBay yet (NEXUS_EBAY_MARKDOWN_LIVE is off).')
+      else await refuse(l, pushed.error ?? EBAY_OFF)
     }
     if (!pushed.ok || !pushed.liveMode) await prisma.ebayMarkdown.delete({ where: { id: markdown.id } })
   }
 
-  for (const l of mine.filter((x) => x.way === 'SHOPIFY' && whenOf(sale, x.marketplace, now) === 'RUNNING')) {
-    const at = await prisma.channelListing.findUnique({ where: { id: listing(l) }, select: { price: true, priceOverride: true, followMasterPrice: true, platformAttributes: true } })
-    if (!at) { await refuse(l, 'The listing is not there any more.'); continue }
-    const putBack = { follow: at.followMasterPrice, priceCents: cents(at.followMasterPrice ? at.price : at.priceOverride ?? at.price), compareAt: storedCompareAt(at.platformAttributes).value }
-    const [r] = (await writeChannelPrices({ targets: [{ listingId: listing(l), price: Number(l.salePrice), compareAt: Number(l.wasPrice), unguardedReason: 'price-sale' }], actor, source: 'MANUAL_OVERRIDE', reason: 'Sale' })).results
-    if (r.outcome === 'applied' || r.outcome === 'noop') await mark(l.id, { state: 'ON', putBack, startedAt: now, words: r.notSent ?? null })
-    else await refuse(l, says(r))
+  const shops = mine.filter((x) => x.way === 'SHOPIFY' && whenOf(sale, x.marketplace, now) === 'RUNNING')
+  if (shops.length) {
+    const before = new Map((await prisma.channelListing.findMany({ where: { id: { in: shops.map(listing) } }, select: { id: true, price: true, priceOverride: true, followMasterPrice: true, platformAttributes: true } })).map((l) => [l.id, l]))
+    for (const l of shops) if (!before.has(listing(l))) await refuse(l, 'The listing is not there any more.')
+    const there = shops.filter((l) => before.has(listing(l)))
+    const { results } = await writeChannelPrices({ targets: there.map((l): PriceWriteTarget => ({ listingId: listing(l), price: Number(l.salePrice), compareAt: Number(l.wasPrice), unguardedReason: 'price-sale' })), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale' })
+    const answers = answersOf(results)
+    for (const l of there) {
+      const r = answers.get(listing(l))
+      const at = before.get(listing(l))!
+      const putBack = { follow: at.followMasterPrice, priceCents: cents(at.followMasterPrice ? at.price : at.priceOverride ?? at.price), compareAt: storedCompareAt(at.platformAttributes).value }
+      if (landed(r)) await mark(l.id, { state: 'ON', putBack, startedAt: now, words: r!.notSent ?? null })
+      else await refuse(l, says(r))
+    }
   }
   return refused
 }
@@ -140,6 +151,10 @@ async function finish(sale: SaleDays, lines: readonly Line[], now: Date): Promis
   const open = lines.filter((l) => (OPEN as readonly string[]).includes(l.state) || l.state === 'NOT_BACK')
   /** eBay's words when it did not end it, else null. */
   const markdowns = new Map<string, string | null>()
+  const own = open.flatMap((l) => (l.channelListingId && l.state !== 'PLANNED' && (l.way === 'AMAZON' || l.way === 'SHOPIFY') ? [l.channelListingId] : []))
+  const listings = new Map((await prisma.channelListing.findMany({ where: { id: { in: own } }, select: { id: true, price: true, priceOverride: true, salePrice: true, followMasterPrice: true } })).map((l) => [l.id, l]))
+  const windows = await readSaleWindows(prisma as never, own)
+  const writes: Array<{ line: Line; target: PriceWriteTarget; words: string | null }> = []
   for (const l of open) {
     if (!l.channelListingId || l.state === 'PLANNED' || l.way === 'BY_HAND') { await done(l); continue }
     if (l.way === 'EBAY') {
@@ -148,27 +163,32 @@ async function finish(sale: SaleDays, lines: readonly Line[], now: Date): Promis
       if (words === null) await done(l); else await fail(l, words)
       continue
     }
-    const listing = await prisma.channelListing.findUnique({ where: { id: l.channelListingId }, select: { price: true, priceOverride: true, salePrice: true, followMasterPrice: true } })
+    const listing = listings.get(l.channelListingId)
     if (!listing) { await done(l, 'The listing is not there any more.'); continue }
     if (l.way === 'AMAZON') {
-      const windows = (await readSaleWindows(prisma as never, [l.channelListingId])).get(l.channelListingId)
       // Only the sale this line set: one that a person typed since stays.
-      const ours = cents(listing.salePrice) === cents(l.salePrice) && windows?.start === day(sale.firstDay)
+      const ours = cents(listing.salePrice) === cents(l.salePrice) && windows.get(l.channelListingId)?.start === day(sale.firstDay)
       if (!ours) { await done(l, listing.salePrice === null ? null : 'Somebody set another sale on this listing. It stays.'); continue }
-      const [r] = (await writeChannelPrices({ targets: [{ listingId: l.channelListingId, sale: { value: null, start: null, end: null }, unguardedReason: 'price-sale' }], actor, source: 'MANUAL_OVERRIDE', reason: 'Sale ended' })).results
-      if (r.outcome === 'applied' || r.outcome === 'noop') await done(l, r.notSent ?? null); else await fail(l, says(r))
+      writes.push({ line: l, target: { listingId: l.channelListingId, sale: { value: null, start: null, end: null }, unguardedReason: 'price-sale' }, words: null })
       continue
     }
     const back = (l.putBack ?? {}) as { follow?: boolean; priceCents?: number | null; compareAt?: number | null }
-    const own = cents(listing.priceOverride ?? listing.price)
-    const changed = listing.followMasterPrice || own !== cents(l.salePrice)
     // Somebody typed another price during the sale: that price stays, only the struck-through one goes away.
-    const target: PriceWriteTarget = changed
-      ? { listingId: l.channelListingId, compareAt: back.compareAt ?? null, unguardedReason: 'price-sale' }
-      : { listingId: l.channelListingId, compareAt: back.compareAt ?? null, unguardedReason: 'price-sale', ...(back.follow ? { follow: true } : { price: (back.priceCents ?? cents(l.wasPrice)!) / 100 }) }
-    const [r] = (await writeChannelPrices({ targets: [target], actor, source: 'MANUAL_OVERRIDE', reason: 'Sale ended' })).results
-    if (r.outcome === 'applied' || r.outcome === 'noop') await done(l, changed ? 'The price was changed during the sale. It stays.' : r.notSent ?? null)
-    else { failed.push({ sku: l.sku, column: `${l.channel}:${l.marketplace}`, words: says(r) }); await mark(l.id, { state: 'NOT_BACK', words: says(r) }) }
+    const changed = listing.followMasterPrice || cents(listing.priceOverride ?? listing.price) !== cents(l.salePrice)
+    writes.push({
+      line: l, words: changed ? 'The price was changed during the sale. It stays.' : null,
+      target: { listingId: l.channelListingId, compareAt: back.compareAt ?? null, unguardedReason: 'price-sale', ...(changed ? {} : back.follow ? { follow: true } : { price: (back.priceCents ?? cents(l.wasPrice)!) / 100 }) },
+    })
+  }
+  if (writes.length) {
+    const { results } = await writeChannelPrices({ targets: writes.map((w) => w.target), actor, source: 'MANUAL_OVERRIDE', reason: 'Sale ended' })
+    const answers = answersOf(results)
+    for (const { line, words } of writes) {
+      const r = answers.get(line.channelListingId!)
+      if (landed(r)) await done(line, words ?? r!.notSent ?? null)
+      else if (line.way === 'AMAZON') await fail(line, says(r))
+      else { failed.push({ sku: line.sku, column: `${line.channel}:${line.marketplace}`, words: says(r) }); await mark(line.id, { state: 'NOT_BACK', words: says(r) }) }
+    }
   }
   forgetPrices()
   return failed
@@ -243,7 +263,8 @@ async function newLastDay(sale: SaleDays, lines: readonly Line[], last: string, 
   const amazon = lines.filter((l) => l.way === 'AMAZON' && l.state === 'SENT' && l.channelListingId)
   if (amazon.length) {
     const { results } = await writeChannelPrices({ targets: amazon.map((l) => ({ listingId: l.channelListingId!, sale: { value: Number(l.salePrice), start: day(sale.firstDay), end: last }, unguardedReason: 'price-sale' as const })), actor: actorOf(sale.id), source: 'MANUAL_OVERRIDE', reason: 'Sale: new last day' })
-    results.forEach((r, i) => { if (r.outcome === 'refused' || r.outcome === 'conflict') failed.push({ sku: amazon[i].sku, column: `AMAZON:${amazon[i].marketplace}`, words: says(r) }) })
+    const answers = answersOf(results)
+    for (const l of amazon) { const r = answers.get(l.channelListingId!); if (!landed(r)) failed.push({ sku: l.sku, column: `AMAZON:${l.marketplace}`, words: says(r) }) }
   }
   const { moveMarkdownEnd } = await import('../../ebay-markdown.service.js')
   for (const id of new Set(lines.filter((l) => l.way === 'EBAY' && l.state === 'SENT' && l.markdownId).map((l) => l.markdownId!))) {
@@ -281,7 +302,9 @@ export async function tickSales(now = new Date()): Promise<TickAnswer> {
     const ours = over.filter((l) => l.way === 'AMAZON' || l.way === 'SHOPIFY')
     if (ours.length) await finish(sale, ours, now)
     answer.ended += over.length
-    const waiting = sale.lines.filter((l) => l.state === 'PLANNED' && !over.includes(l) && (l.way === 'AMAZON' || l.way === 'SHOPIFY'))
+    // An eBay discount goes out with "Send". One that still waits after ten minutes: the server stopped in the middle.
+    const stuck = now.getTime() - sale.updatedAt.getTime() > 600_000
+    const waiting = sale.lines.filter((l) => l.state === 'PLANNED' && !over.includes(l) && (l.way === 'AMAZON' || l.way === 'SHOPIFY' || (l.way === 'EBAY' && stuck)))
     if (waiting.length) { await begin(sale, waiting, now); answer.begun += waiting.length }
     if (over.length && over.length === sale.lines.length) await prisma.priceSale.update({ where: { id: sale.id }, data: { endedAt: now } })
   }

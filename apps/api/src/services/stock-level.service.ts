@@ -1065,6 +1065,24 @@ export async function ownRestorePending(db: LedgerDb, orderId: string, shipped: 
 }
 
 /**
+ * The units of one product an order took at import, given back inside the caller's transaction, which holds the product's stock
+ * lock. Each taking movement is given back once and whole (the marker names it), so calling it again gives back nothing.
+ */
+export async function giveBackTakesInTx(tx: Prisma.TransactionClient, args: { orderId: string; productId: string; actor: string; shipped?: ShippedUnits | null; why: string }): Promise<StockMovementTxResult[]> {
+  // Read after the lock: whatever a concurrent restore committed is visible now.
+  const ledger = await ownLedgerOf(tx, args.orderId, args.productId)
+  const results: StockMovementTxResult[] = []
+  for (const step of planAfterShipment(ledger, args.shipped ?? null)) {
+    results.push(await applyStockMovementInTx(tx, {
+      productId: args.productId, ...(step.locationId ? { locationId: step.locationId } : {}), change: step.units, reason: 'ORDER_CANCELLED',
+      referenceType: 'StockMovement', referenceId: step.movementId, orderId: args.orderId, actor: args.actor,
+      notes: `${args.why}: gives back movement ${step.movementId}`,
+    }))
+  }
+  return results
+}
+
+/**
  * Gives back what the order still owes, one product per transaction under the stock lock (a
  * concurrent cancellation of the same order waits, then finds the markers and gives back nothing).
  */
@@ -1075,17 +1093,7 @@ export async function giveBackOrderTakes(orderId: string, actor: string, shipped
     try {
       const committed = await prisma.$transaction(async tx => {
         await lockProductStock(tx, [productId])
-        // Read after the lock: whatever a concurrent restore committed is visible now.
-        const ledger = await ownLedgerOf(tx, orderId, productId)
-        const results: StockMovementTxResult[] = []
-        for (const step of planAfterShipment(ledger, shipped)) {
-          results.push(await applyStockMovementInTx(tx, {
-            productId, ...(step.locationId ? { locationId: step.locationId } : {}), change: step.units, reason: 'ORDER_CANCELLED',
-            referenceType: 'StockMovement', referenceId: step.movementId, orderId, actor,
-            notes: `Order ${orderId} cancelled: gives back movement ${step.movementId}`,
-          }))
-        }
-        return results
+        return giveBackTakesInTx(tx, { orderId, productId, actor, shipped, why: `Order ${orderId} cancelled` })
       }, { isolationLevel: 'ReadCommitted', maxWait: 5_000, timeout: 30_000 })
       for (const result of committed) {
         try { await afterStockMovementCommit({ productId, reason: 'ORDER_CANCELLED' }, result) } catch { /* the drain cron is the backstop */ }
@@ -1139,6 +1147,29 @@ export type OrderHoldInTx =
   /** Shared stock refused (not enough, the grant ended, …): nothing held; the owners are told after commit. */
   | { via: 'refused'; refusal: PoolRefusal; after: OrderHoldsAfterCommit }
 
+/** Another size is sent in place of this product: a reader that read the order before the change asks for it once more. */
+export class SentAsAnotherSizeError extends Error {
+  readonly code = 'sent_as_another_size'
+  constructor(readonly orderId: string, readonly productId: string) {
+    super(`Nothing is held: another size is sent for this order (product ${productId}).`)
+    this.name = 'SentAsAnotherSizeError'
+  }
+}
+/**
+ * How many of the asked units the lines of the order still name, once a size of it was changed (OrderLineChange); an order
+ * without a change is asked nothing more. Amazon's and Shopify's readers write the lines first and hold afterwards: a change
+ * between the two must not hold the old size again. Read under the stock lock of the product, which the change holds too.
+ */
+async function stillAskedInTx(tx: Prisma.TransactionClient, args: { orderId: string; productId: string; quantity: number }): Promise<number> {
+  const changed = await tx.orderLineChange.findFirst({ where: { orderId: args.orderId, state: { in: ['DONE', 'UNDONE'] }, OR: [{ fromProductId: args.productId }, { toProductId: args.productId }] }, select: { id: true } })
+  if (!changed) return args.quantity
+  await lockProductStock(tx, [args.productId])
+  const lines = await tx.orderItem.aggregate({ where: { orderId: args.orderId, productId: args.productId }, _sum: { quantity: true } })
+  const asked = Math.min(args.quantity, lines._sum.quantity ?? 0)
+  if (asked <= 0) throw new SentAsAnotherSizeError(args.orderId, args.productId)
+  return asked
+}
+
 /**
  * reserveOpenOrder inside the caller's transaction: the same routing (hold identity, then door 2 for a
  * warehouse hold of a pooled product) and the same R1 guards. A shortfall of own stock throws
@@ -1155,8 +1186,11 @@ export async function reserveOpenOrderInTx(tx: Prisma.TransactionClient, args: {
   actor?: string
   /** Step 2 — where the order sold: a new warehouse hold is picked from that market's "Sells from" list. */
   sale?: SaleRoute
+  /** The change of a size itself asks (orders/change-size/swap.ts): it knows what the order needs. */
+  change?: boolean
 }): Promise<OrderHoldInTx> {
   const after = nothingAfter()
+  if (!args.change) args = { ...args, quantity: await stillAskedInTx(tx, args) }
   const location = await tx.stockLocation.findUnique({ where: { id: args.locationId }, select: { type: true } })
   if (location?.type === 'WAREHOUSE') {
     const side = await heldSide(tx, args)

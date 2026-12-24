@@ -18,6 +18,9 @@
  * by order-cancellation/cancel-tries.ts. It has no end time: it is over when the channel has answered, or when a person says
  * what they saw on the channel ("not sure"). Nothing here clears it: no release, no wake, no end of a wait.
  *
+ * Another size that Shopify is being asked for stops the parcel in the same way (409 CHANGE_OPEN): `Order.changeOpen`, written
+ * only by orders/change-size/. While nobody knows which size the order says, no label may name one.
+ *
  * A BLOCKED BUYER stops every NEW label of the order (409 BUYER_BLOCKED): `shipSnoozeKind` = BLOCKED, written only by
  * customers/buyer-decision.ts after a PERSON blocked the buyer. No end time either: a block that ends by itself 2 hours before
  * ship-by would be a word on a page. It ends when a person says "Ship anyway" for this order, or that the buyer is safe. A
@@ -40,13 +43,14 @@ const WAIT_WORDS: Record<WaitKind, string> = {
 }
 
 /** The columns `waitOf` reads. Select them wherever a door loads its order. */
-export const WAIT_SELECT = { shipByDate: true, shipSnoozedUntil: true, shipSnoozeKind: true, shipSnoozeReason: true, cancelOpen: true } as const
+export const WAIT_SELECT = { shipByDate: true, shipSnoozedUntil: true, shipSnoozeKind: true, shipSnoozeReason: true, cancelOpen: true, changeOpen: true } as const
 export interface WaitRow {
   shipByDate?: Date | null
   shipSnoozedUntil?: Date | null
   shipSnoozeKind?: string | null
   shipSnoozeReason?: string | null
   cancelOpen?: string | null
+  changeOpen?: string | null
 }
 /** Every column of the wait, empty. Clearing one alone would leave a wait without a reason, or a reason without a wait. */
 export const NO_WAIT = { shipSnoozedUntil: null, shipSnoozedBy: null, shipSnoozeKind: null, shipSnoozeReason: null, shipSnoozeRunId: null } as const
@@ -80,6 +84,16 @@ export function cancelOf(order: WaitRow): { state: CancelOpen; reason: string } 
   const state: CancelOpen = order.cancelOpen === 'NOT_SURE' ? 'NOT_SURE' : 'ASKED'
   return { state, reason: CANCEL_WORDS[state] }
 }
+const CHANGE_WORDS: Record<CancelOpen, string> = {
+  ASKED: 'Shopify is being asked for another size in this order',
+  NOT_SURE: 'Nobody knows if Shopify changed the size of this order',
+}
+/** The change of a size that stops the parcel until Shopify, or a person, has answered; null = none is open. */
+export function changeOf(order: WaitRow): { state: CancelOpen; reason: string } | null {
+  if (!order.changeOpen) return null
+  const state: CancelOpen = order.changeOpen === 'NOT_SURE' ? 'NOT_SURE' : 'ASKED'
+  return { state, reason: CHANGE_WORDS[state] }
+}
 /** The kind of a stop because of the buyer. Not one of WAIT_KINDS: those end by themselves. */
 export const BLOCKED = 'BLOCKED'
 /** The block that stops the parcel until a person decides; null = none. The reason names who blocked the buyer, and when. */
@@ -88,12 +102,14 @@ export const blockOf = (order: WaitRow): { reason: string } | null =>
 /** What a person can do about it, for every door. */
 export const BLOCKED_WAY_OUT = 'Cancel the order, or press “Ship anyway” in the order.'
 
-/** Nothing may be done with the parcel now: it waits, a cancel is open, or the buyer is blocked. */
-export const stopsParcel = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!blockOf(order) || !!waitOf(order, now)
+/** Nothing may be done with the parcel now: it waits, a cancel or a change of the size is open, or the buyer is blocked. */
+export const stopsParcel = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!changeOf(order) || !!blockOf(order) || !!waitOf(order, now)
 /** What a list shows beside a parcel that stands still. A cancel and a blocked buyer have no end time. */
-export function standsStill(order: WaitRow, now: Date = new Date(), parcel: { printed?: boolean } = {}): { kind: WaitKind | 'CANCEL' | 'BLOCKED'; until: Date | null; reason: string } | null {
+export function standsStill(order: WaitRow, now: Date = new Date(), parcel: { printed?: boolean } = {}): { kind: WaitKind | 'CANCEL' | 'CHANGE' | 'BLOCKED'; until: Date | null; reason: string } | null {
   const cancel = cancelOf(order)
   if (cancel) return { kind: 'CANCEL', until: null, reason: cancel.reason }
+  const change = changeOf(order)
+  if (change) return { kind: 'CHANGE', until: null, reason: change.reason }
   const block = parcel.printed ? null : blockOf(order)
   return block ? { kind: 'BLOCKED', until: null, reason: block.reason } : waitOf(order, now)
 }
@@ -101,20 +117,22 @@ export function standsStill(order: WaitRow, now: Date = new Date(), parcel: { pr
 /** "Fri 25 Dec, 10:00", on the clock of the warehouse. */
 export const waitTime = (at: Date): string => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(at)
 
-export interface OrderWaitsBody { error: string; code: 'ORDER_WAITS' | 'CANCEL_OPEN' | 'BUYER_BLOCKED'; until: string | null; reason: string }
+export interface OrderWaitsBody { error: string; code: 'ORDER_WAITS' | 'CANCEL_OPEN' | 'CHANGE_OPEN' | 'BUYER_BLOCKED'; until: string | null; reason: string }
 /** What a door answers while the parcel waits, a cancel is open, or the buyer is blocked; null = go on. `printed`: this parcel has its label. */
 export function waitRefusal(order: WaitRow, now: Date = new Date(), parcel: { printed?: boolean } = {}): { status: 409; body: OrderWaitsBody } | null {
   const cancel = cancelOf(order)
   if (cancel) return { status: 409, body: { error: `${cancel.reason}. Do not ship it. ${cancel.state === 'ASKED' ? 'Nexus reads the answer by itself.' : 'Look on the channel, then say in the order what you saw.'}`, code: 'CANCEL_OPEN', until: null, reason: cancel.reason } }
+  const change = changeOf(order)
+  if (change) return { status: 409, body: { error: `${change.reason}. ${change.state === 'ASKED' ? 'Wait a moment, then try again.' : 'Press “Look again” in the order first.'}`, code: 'CHANGE_OPEN', until: null, reason: change.reason } }
   const block = blockOf(order)
   if (block && !parcel.printed) return { status: 409, body: { error: `${block.reason}. ${BLOCKED_WAY_OUT}`, code: 'BUYER_BLOCKED', until: null, reason: block.reason } }
   const wait = waitOf(order, now)
   return wait && { status: 409, body: { error: `This parcel waits until ${waitTime(wait.until)}. ${wait.reason}. Release it first, or let the wait end by itself.`, code: 'ORDER_WAITS', until: wait.until.toISOString(), reason: wait.reason } }
 }
 
-/** A cancel is open or the buyer is blocked: the parcel stands still, whatever the time says. Both are safe for empty columns. */
-const STOPPED: Prisma.OrderWhereInput = { OR: [{ cancelOpen: { not: null } }, { shipSnoozeKind: BLOCKED }] }
-const NOT_STOPPED: Prisma.OrderWhereInput = { cancelOpen: null, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { not: BLOCKED } }] }
+/** A cancel or a change is open, or the buyer is blocked: the parcel stands still, whatever the time says. Both are safe for empty columns. */
+const STOPPED: Prisma.OrderWhereInput = { OR: [{ cancelOpen: { not: null } }, { changeOpen: { not: null } }, { shipSnoozeKind: BLOCKED }] }
+const NOT_STOPPED: Prisma.OrderWhereInput = { cancelOpen: null, changeOpen: null, OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { not: BLOCKED } }] }
 
 /** `stopsParcel` as a `where`: the parcel of this order is stopped now. */
 export const waitsWhere = (now: Date): Prisma.OrderWhereInput => ({
@@ -132,12 +150,12 @@ export const notHiddenWhere = (now: Date): Prisma.OrderWhereInput => ({
   AND: [NOT_STOPPED, { OR: [{ shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipSnoozeKind: { in: [...WAIT_KINDS] }, shipByDate: { lte: new Date(now.getTime() + MARGIN_MS) } }] }],
 })
 /** `hiddenWhere` for one order. */
-export const isHidden = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!blockOf(order) || !!hiddenUntil(order, now)
+export const isHidden = (order: WaitRow, now: Date = new Date()): boolean => !!cancelOf(order) || !!changeOf(order) || !!blockOf(order) || !!hiddenUntil(order, now)
 
 // ── Setting and ending it ───────────────────────────────────────────
 
 type Tx = Prisma.TransactionClient
-export type WaitProblem = 'NOT_FOUND' | 'NOT_OPEN' | 'AMAZON_SHIPS' | 'HAS_LEFT' | 'LABEL_BUYING' | 'HAS_LABEL' | 'NO_SHIP_BY' | 'TOO_LATE' | 'PUT_ASIDE' | 'CANCEL_OPEN' | 'BUYER_BLOCKED'
+export type WaitProblem = 'NOT_FOUND' | 'NOT_OPEN' | 'AMAZON_SHIPS' | 'HAS_LEFT' | 'LABEL_BUYING' | 'HAS_LABEL' | 'NO_SHIP_BY' | 'TOO_LATE' | 'PUT_ASIDE' | 'CANCEL_OPEN' | 'CHANGE_OPEN' | 'BUYER_BLOCKED'
 export type SetWaitAnswer = { ok: true; until: Date } | { ok: false; code: WaitProblem; words: string }
 
 const LEFT = ['SHIPPED', 'IN_TRANSIT', 'DELIVERED', 'RETURNED']
@@ -169,6 +187,8 @@ export async function setOrderWait(tx: Tx, input: { orderId: string; kind: WaitK
   if (!['PENDING', 'PROCESSING'].includes(order.status)) return no('NOT_OPEN', `This order is ${order.status.toLowerCase().replace(/_/g, ' ')}: its parcel cannot wait.`)
   const cancel = cancelOf(order)
   if (cancel) return no('CANCEL_OPEN', `${cancel.reason}.`)
+  const change = changeOf(order)
+  if (change) return no('CHANGE_OPEN', `${change.reason}.`)
   const block = blockOf(order)
   if (block) return no('BUYER_BLOCKED', `${block.reason}.`)
   if (order.shipments.some((s) => s.labelAttemptId)) return no('LABEL_BUYING', 'A label is being bought for this order right now.')

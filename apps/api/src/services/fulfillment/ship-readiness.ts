@@ -119,7 +119,7 @@ const HELD_READINESS_SELECT = {
   },
 } as const
 
-type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; shipSnoozeKind: string | null; cancelOpen?: string | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
+type HeldRow = { id: string; shipByDate: Date | null; purchaseDate: Date | null; shipSnoozedUntil: Date | null; shipSnoozeKind: string | null; cancelOpen?: string | null; changeOpen?: string | null; items: ReadinessOrder['items']; shipments?: Array<{ status: string; items: ReadinessOrder['items'] }> }
 
 /**
  * Part shipments — what an ON_HOLD order still has to ship: with several live parcels, the held parcels' items, and per

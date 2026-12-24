@@ -17,12 +17,12 @@ const HOUR = 3_600_000
 export const LAST_DAY_MS = 24 * HOUR
 
 export type NeedKind =
-  | 'CANCEL_NOT_SURE' | 'BUYER_CANCELS' | 'WANTS_SIZE' | 'BLOCKED_BUYER' | 'RISKY_BUYER' | 'OLD_MARK' | 'NO_STOCK' | 'NO_PRODUCT' | 'LABEL_PROBLEM' | 'NOT_SENT' | 'BUYER_WROTE' | 'ON_HOLD'
+  | 'CANCEL_NOT_SURE' | 'CHANGE_NOT_SURE' | 'BUYER_CANCELS' | 'WANTS_SIZE' | 'BLOCKED_BUYER' | 'RISKY_BUYER' | 'OLD_MARK' | 'NO_STOCK' | 'NO_PRODUCT' | 'LABEL_PROBLEM' | 'NOT_SENT' | 'BUYER_WROTE' | 'ON_HOLD'
   | 'ADDRESS' | 'CUSTOMS' | 'TAX_CODE' | 'TWO_SIZES' | 'SIZE_ASKED' | 'ADDRESS_ASKED' | 'CANCEL_ASKED' | 'HELD_UNTIL' | 'PUT_ASIDE'
 
 /** The chips of Needs you, in their order. Several kinds can share a chip. */
 export const NEED_CHIPS: ReadonlyArray<{ id: string; label: string; kinds: readonly NeedKind[] }> = [
-  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
+  { id: 'stock', label: 'No stock', kinds: ['NO_STOCK', 'NO_PRODUCT'] }, { id: 'wrote', label: 'Buyer wrote', kinds: ['BUYER_WROTE', 'NOT_SENT'] }, { id: 'size', label: 'Another size', kinds: ['WANTS_SIZE', 'CHANGE_NOT_SURE'] }, { id: 'cancel', label: 'Cancel', kinds: ['BUYER_CANCELS', 'CANCEL_NOT_SURE', 'CANCEL_ASKED'] },
   { id: 'two', label: 'Two sizes', kinds: ['TWO_SIZES'] }, { id: 'asked', label: 'No answer yet', kinds: ['SIZE_ASKED', 'ADDRESS_ASKED'] }, { id: 'risk', label: 'Risky buyer', kinds: ['RISKY_BUYER', 'BLOCKED_BUYER', 'OLD_MARK'] }, { id: 'hold', label: 'On hold', kinds: ['ON_HOLD', 'HELD_UNTIL', 'PUT_ASIDE'] },
   { id: 'tax', label: 'Tax code', kinds: ['TAX_CODE'] }, { id: 'address', label: 'Address', kinds: ['ADDRESS'] }, { id: 'label', label: 'Label', kinds: ['LABEL_PROBLEM', 'CUSTOMS'] },
 ]
@@ -30,11 +30,11 @@ export const chipOf = (kind: NeedKind): string => NEED_CHIPS.find((chip) => chip
 
 /** What a button does. The page carries it out; the words come from here. */
 export type VerbId =
-  | 'label' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'look_channel' | 'answer_cancel'
+  | 'label' | 'mcf' | 'ship_part' | 'release' | 'wake' | 'reply' | 'copy_reply' | 'write' | 'ask_address' | 'change_size' | 'keep_size' | 'confirm_cancel' | 'cancel' | 'look_channel' | 'answer_cancel' | 'look_change'
   | 'buyer_safe' | 'ship_anyway' | 'block_buyer' | 'clear_mark' | 'tax' | 'address' | 'link_product' | 'open_product' | 'check_void' | 'open_parcels' | 'open_messages'
 /** The right a button needs (permissions.ts). The API refuses again; this is for the grey button and its reason. */
 export const VERB_RIGHT: Partial<Record<VerbId, string>> = {
-  label: 'outbound.manage', mcf: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'messages.send', keep_size: 'messages.send',
+  label: 'outbound.manage', mcf: 'outbound.manage', ship_part: 'outbound.manage', release: 'outbound.manage', wake: 'outbound.manage', reply: 'messages.send', write: 'messages.send', ask_address: 'messages.send', change_size: 'orders.edit', look_change: 'orders.edit', keep_size: 'messages.send',
   confirm_cancel: 'orders.cancel', cancel: 'orders.cancel', answer_cancel: 'orders.cancel', buyer_safe: 'customers.edit', ship_anyway: 'outbound.manage', block_buyer: 'customers.edit', clear_mark: 'customers.edit', tax: 'customers.edit', address: 'orders.edit', check_void: 'outbound.manage',
 }
 export interface Verb {
@@ -75,6 +75,8 @@ export interface NeedFacts {
   left: boolean
   closed: boolean
   cancel: { state: 'ASKED' | 'NOT_SURE'; since: Date | null } | null
+  /** Another size was asked for at the shop, and nobody knows yet if the order says it now. */
+  change: { state: 'ASKED' | 'NOT_SURE' } | null
   /** The parcel waits (order-wait.ts). */
   wait: { kind: 'SIZE_CHECK' | 'ADDRESS_CHECK' | 'HOLD'; until: Date; reason: string; since: Date | null } | null
   /** The order stands still because a person blocked the buyer: "This buyer is blocked by M. Prova, on 24 Dec 2026". */
@@ -121,13 +123,16 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
   const add = (kind: NeedKind, need: Omit<Need, 'kind' | 'chip' | 'turn' | 'by'> & { turn?: Need['turn']; by?: Date | null }) =>
     out.push({ kind, chip: chipOf(kind), turn: need.turn ?? 'YOU', tone: need.tone, title: need.title, short: need.short, verbs: need.verbs, by: (need.by === undefined ? f.shipBy : need.by)?.toISOString() ?? null })
   const write: Verb = f.chat?.copyOnly || f.channel === 'ETSY' ? { id: 'open_messages', label: 'Write' } : { id: 'write', label: 'Write' }
-  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel ? [] : [{ id: 'label', label: 'Print label' }]
+  const label: Verb[] = f.stock?.short.length || f.hasLabel || f.wait || f.hold || f.block || f.cancel || f.change ? [] : [{ id: 'label', label: 'Print label' }]
   const lastDay = (until: Date) => until.getTime() - now.getTime() <= LAST_DAY_MS
   const ago = (since: Date | null) => (since ? `Asked ${durationWords(now.getTime() - since.getTime())} ago. ` : '')
 
   if (!f.left && f.ships === 'US') {
     if (f.cancel?.state === 'NOT_SURE') {
       add('CANCEL_NOT_SURE', { tone: 'danger', title: `Not sure if ${f.channelName} cancelled it`, short: `Do not ship it. Look at the order on ${f.channelName} first`, verbs: [{ id: 'answer_cancel', label: 'Say what you saw' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
+    }
+    if (f.change?.state === 'NOT_SURE') {
+      add('CHANGE_NOT_SURE', { tone: 'danger', title: `Not sure if ${f.channelName} changed the size`, short: 'No label until it is clear. Both sizes are kept for this order', verbs: [{ id: 'look_change', label: 'Look again' }, { id: 'look_channel', label: `Open on ${f.channelName}` }] })
     }
     if (f.buyerCancels && !f.cancel) {
       add('BUYER_CANCELS', { tone: 'warning', title: `${f.buyer} pressed Cancel on ${f.channelName}`, short: 'Not shipped. Does not count against us', verbs: [{ id: 'confirm_cancel', label: 'Confirm cancel' }, write] })
@@ -136,7 +141,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
       // Red until a person decides: it has no end, so the order can become late here.
       add('BLOCKED_BUYER', { tone: 'danger', title: bare(f.block.words), short: `No label until you decide${f.shipBy ? `. Ship by ${momentWords(f.shipBy, now, timeZone)}` : ''}`, verbs: [{ id: 'cancel', label: 'Cancel order' }, { id: 'ship_anyway', label: 'Ship anyway' }] })
     }
-    const wants = f.chat?.toAnswer ? f.chat.wants : null
+    const wants = f.chat?.toAnswer && !f.change ? f.chat.wants : null
     if (wants) {
       const ordered = f.sizes.ordered.length === 1 ? f.sizes.ordered[0] : null
       add('WANTS_SIZE', {
@@ -242,7 +247,7 @@ export const ORDER_STATE_WORDS: Record<OrderState, { words: string; tone: Tone }
   WAITS_ADDRESS: { words: 'Waiting for address', tone: 'warning' }, ON_HOLD: { words: 'On hold', tone: 'warning' }, CANCEL_ASKED: { words: 'Cancel asked', tone: 'warning' }, LABEL_READY: { words: 'Label printed', tone: 'info' }, PART_LEFT: { words: 'Part shipped', tone: 'info' },
   SHIPPED: { words: 'Shipped', tone: 'info' }, DELIVERED: { words: 'Delivered', tone: 'success' }, RETURNED: { words: 'Returned', tone: 'neutral' }, PAID_BACK: { words: 'Paid back', tone: 'neutral' }, CANCELLED: { words: 'Cancelled', tone: 'neutral' },
 }
-export function orderStateOf(f: Pick<NeedFacts, 'status' | 'ships' | 'left' | 'cancel' | 'block' | 'wait' | 'putAsideUntil' | 'hold' | 'hasLabel' | 'stock'>): OrderState {
+export function orderStateOf(f: Pick<NeedFacts, 'status' | 'ships' | 'left' | 'cancel' | 'change' | 'block' | 'wait' | 'putAsideUntil' | 'hold' | 'hasLabel' | 'stock'>): OrderState {
   switch (f.status) {
     case 'CANCELLED': return 'CANCELLED'
     case 'REFUNDED': return 'PAID_BACK'
@@ -256,7 +261,7 @@ export function orderStateOf(f: Pick<NeedFacts, 'status' | 'ships' | 'left' | 'c
   // Amazon ships it: what happens in its warehouse nobody tells us.
   if (f.ships === 'AMAZON') return 'PENDING'
   if (f.cancel) return 'CANCEL_ASKED'
-  if (f.block) return 'ON_HOLD'
+  if (f.block || f.change) return 'ON_HOLD'
   if (f.wait) return f.wait.kind === 'SIZE_CHECK' ? 'WAITS_SIZE' : f.wait.kind === 'ADDRESS_CHECK' ? 'WAITS_ADDRESS' : 'ON_HOLD'
   if (f.hold) return f.hold.kind === 'STOCK' ? 'NO_STOCK' : 'ON_HOLD'
   if (f.putAsideUntil || f.status === 'ON_HOLD') return 'ON_HOLD'

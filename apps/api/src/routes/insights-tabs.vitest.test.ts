@@ -152,6 +152,28 @@ describe('the ZIP for the accountant', () => {
     expect(words).toContain('Nexus sends nothing to the tax office.')
     expect(await inShop(() => database.client.fiscalInvoice.count())).toBe(before)
   })
+  it('🔴 says that day sums are not in the file of all orders, and never calls that file ready', async () => {
+    const SEPTEMBER = 'period=custom&first=2026-09-01&last=2026-09-30&fresh=1'
+    const day = new Date('2026-09-02T00:00:00Z')
+    await inShop(() => (database.client as any).dailySalesAggregate.createMany({ data: [
+      { sku: 'TEST-ALFA-M', channel: 'AMAZON', marketplace: 'IT', day, unitsSold: 2, grossRevenue: '244.00', ordersCount: 2 },
+      { sku: 'TEST-ALFA-M', channel: 'AMAZON', marketplace: 'DE', day, unitsSold: 1, grossRevenue: '119.00', ordersCount: 1 },
+      { sku: 'TEST-BETA-L', channel: 'ETSY', marketplace: 'GLOBAL', day, unitsSold: 1, grossRevenue: '122.00', ordersCount: 1 }] }))
+    try {
+      const t = await get(`/tax?${SEPTEMBER}`)
+      expect(t.totals.orders).toBe(4)
+      // The country of a day sum is the market, so the return for the EU is not ready either.
+      expect(t.papers.find((p: any) => p.file === 'oss')).toMatchObject({ what: '1 country', state: '1 order to check', ready: false })
+      expect(t.papers.find((p: any) => p.file === 'orders')).toMatchObject({ what: '0 orders', state: '4 only as day sums', ready: false })
+      expect(t.fix.map((f: any) => [f.kind, f.orders, f.list.length])).toEqual([['NO_COUNTRY', 1, 0], ['DAY_SUMS', 4, 0]])
+      expect(t.fix[0].detail).toBe('€122.00. The day sums of the channel do not say where the buyer is.')
+      const { zip } = await zipOf(`/tax/export/zip?${SEPTEMBER}`)
+      expect(await zip.file('read-me.txt')!.async('string')).toContain('4 orders only as day sums. Until 2 September 2026 Nexus has no single orders')
+      expect((await zip.file('all-orders_2026-09-01_2026-09-30.csv')!.async('string')).trim().split('\n')).toHaveLength(1)
+    } finally {
+      await inShop(() => (database.client as any).dailySalesAggregate.deleteMany({ where: { day } }))
+    }
+  })
   it('🔴 sends no mail while the switch is off, and says so', async () => {
     expect((await get(`/tax?${OCTOBER}`)).mail).toMatchObject({ on: false })
     expect((await call('POST', `/tax/export/send?${OCTOBER}`, { to: 'accountant@example.test', message: 'Hello' })).body).toMatchObject({ sent: false, state: 'OFF', why: expect.stringContaining('switched off') })

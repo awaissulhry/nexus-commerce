@@ -71,7 +71,8 @@ const WAY_WORDS: Record<SaleWay, string> = {
   AMAZON: 'Amazon starts and ends it by itself.', EBAY: 'eBay starts and ends it by itself, for the whole listing.', SHOPIFY: 'Shopify has no sale dates: Nexus puts the price in and takes it back.',
   BY_HAND: 'No app can make a sale there. Nexus reminds you, you do it by hand.',
 }
-export const EBAY_OFF = 'Nexus does not send discounts to eBay yet: the switch NEXUS_EBAY_MARKDOWN_LIVE is off. Do it in the eBay Seller Hub.'
+/** NEXUS_EBAY_MARKDOWN_LIVE is not 1. */
+export const EBAY_OFF = 'Nexus may not send discounts to eBay yet. Make this one in the eBay Seller Hub.'
 
 /** Down to the next .90: 87.92 → 87.90, 87.85 → 86.90. */
 export const downTo90 = (value: number) => Math.floor((value + 10) / 100) * 100 - 10
@@ -109,7 +110,7 @@ export async function planSale(ask: SaleAsk, table: PriceTable, opts: { saleId?:
   const live = process.env.NEXUS_EBAY_MARKDOWN_LIVE === '1'
   const held = (c: PriceColumn): string | null => {
     if (c.channel === 'EBAY' && !live) return EBAY_OFF
-    if (c.channel === 'EBAY' && c.account) return 'Discounts go out with the main eBay account only. Do it for this one in the eBay Seller Hub.'
+    if (c.channel === 'EBAY' && c.account) return 'Discounts go out with the main eBay account only. Make this one in the eBay Seller Hub.'
     return null
   }
   const lines = spots.map((spot): SalePlanLine => lineOf(spot, ask, table, { others: others.get(spot.cell.listingId) ?? [], lowest: lowest.get(spot.cell.listingId) ?? null, held: held(spot.column), saleId: opts.saleId, today: todayIn(spot.column.market, now) }))

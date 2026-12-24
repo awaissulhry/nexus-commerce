@@ -1,0 +1,26 @@
+/* A supplier: one row for each product and colour, all fields on the row. */
+.search { flex: 0 1 280px; }
+.table { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-md); overflow: hidden; background: var(--nds-surface); }
+.row { display: grid; grid-template-columns: minmax(190px, 2fr) 104px 112px 122px 84px 112px 74px 62px 62px 106px; border-top: 1px solid var(--nds-grid-row-rule); align-items: center; }
+.row:first-child { border-top: 0; }
+.row > * { min-width: 0; padding: var(--nds-space-6) var(--nds-space-6); display: flex; flex-direction: column; align-items: flex-start; line-height: 1.35; }
+.row > :first-child { padding-inline-start: var(--nds-space-10); }
+.head { background: var(--nds-grid-header-bg); color: var(--nds-grid-header-fg); font-size: var(--nds-grid-header-size); font-weight: var(--nds-grid-header-weight); }
+.row > .num { align-items: flex-end; text-align: right; font-variant-numeric: tabular-nums; }
+.right { text-align: right; font-weight: var(--nds-font-weight-semibold); }
+.row > .who { flex-direction: row; align-items: center; gap: var(--nds-space-8); }
+.row :global(.nds-field) { min-inline-size: 0; inline-size: 100%; }
+@media (max-width: 760px) {
+  .head { display: none; }
+  .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row > .who { grid-column: 1 / -1; }
+  .row > .num { align-items: flex-start; text-align: left; }
+  .row > [data-label]::before { content: attr(data-label); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+  .search { flex: 1 1 100%; }
+}
+.each { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.sizes { display: flex; flex-direction: column; gap: var(--nds-space-4); padding: var(--nds-space-8) var(--nds-space-10); border-top: 1px dashed var(--nds-grid-row-rule); background: var(--nds-surface-sunken); overflow-x: auto; }
+.size { display: grid; grid-template-columns: 52px repeat(3, minmax(96px, 1.3fr)) repeat(7, minmax(72px, 1fr)); gap: var(--nds-space-6); align-items: center; min-inline-size: 960px; }
+.size.head { background: none; }
+.size :global(.nds-field) { min-inline-size: 0; inline-size: 100%; }
+.contact { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); inline-size: 100%; }

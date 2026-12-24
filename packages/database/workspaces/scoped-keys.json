@@ -8181,5 +8181,33 @@
         ]
       }
     ]
+  },
+  "OrderLineChange": {
+    "scalar": {
+      "openOrderId": "workspace_openOrderId"
+    },
+    "compound": {},
+    "relations": [
+      {
+        "field": "order",
+        "model": "Order",
+        "from": [
+          "orderId"
+        ],
+        "to": [
+          "id"
+        ]
+      },
+      {
+        "field": "orderItem",
+        "model": "OrderItem",
+        "from": [
+          "orderItemId"
+        ],
+        "to": [
+          "id"
+        ]
+      }
+    ]
   }
 }

@@ -1,0 +1,19 @@
+/* Suppliers › To order: one band for each supplier with the button, its products and sizes under it. */
+.table { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); overflow: hidden; background: var(--nds-surface); font-size: var(--nds-font-size-base); }
+.row { display: grid; grid-template-columns: minmax(280px, 2.4fr) minmax(170px, 1.2fr) 84px 84px 92px 84px 76px 104px 96px 116px; align-items: center; border-top: 1px solid var(--nds-grid-row-rule); min-block-size: 44px; }
+.row > * { min-width: 0; padding: var(--nds-space-4) var(--nds-space-10); }
+.head { border-top: 0; min-block-size: 32px; background: var(--nds-grid-header-bg); color: var(--nds-grid-header-fg); font-size: var(--nds-grid-header-size); font-weight: var(--nds-grid-header-weight); }
+.band { background: var(--nds-surface-sunken); border-top-color: var(--nds-border); }
+.band > .name { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.35; }
+.band > .min { grid-column: 2 / 7; display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.do { text-align: right; }
+.prod { display: flex; align-items: center; gap: var(--nds-space-8); }
+.phone .head, .phone .gone { display: none; }
+.phone .row { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-block: var(--nds-space-6); }
+.phone .prod, .phone .name, .phone .band > .min { grid-column: 1 / -1; }
+.phone .prod + span { grid-column: 1 / -1; }
+.phone .num { text-align: left; }
+.phone [data-label]::before { content: attr(data-label); display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.phone .do { grid-column: 1 / -1; }
+.phone .do button { inline-size: 100%; }

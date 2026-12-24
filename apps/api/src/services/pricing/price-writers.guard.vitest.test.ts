@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
-const files = (readdirSync(ROOT, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('test-support')).map((f) => ({ file: f.replaceAll('\\', '/'), source: readFileSync(join(ROOT, f), 'utf8') }))
+const files = (readdirSync(ROOT, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.includes('test-support')).map((f) => ({ file: f.split('\\').join('/'), source: readFileSync(join(ROOT, f), 'utf8') }))
 
 /** The text between the brackets of a call. */
 function argument(source: string, from: number): string {

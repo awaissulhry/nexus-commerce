@@ -232,14 +232,14 @@ export function rowActionsOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'st
   if (row.hold !== undefined) return { create: false, partShip: false, wake: false, release: true }
   // The server makes no shipment while the parcel waits: the one button is the way out.
   // A cancel that is open at the channel has no way out here: only its answer ends it (the order window says so).
-  if (row.wait) return { create: false, partShip: false, wake: row.wait.kind !== 'CANCEL', release: false }
+  if (row.wait) return { create: false, partShip: false, wake: !NO_END.has(row.wait.kind), release: false }
   return { create: true, partShip: partShipShown(row, tab), wake: !!row.snoozedUntil, release: false }
 }
 
 /** The Stock line under the tag (column and card): "Held: <reason>", "Snoozed until …", else the stock words' detail. */
 export function stockDetailOf(row: Pick<QueueOrder, 'hold' | 'snoozedUntil' | 'stockState' | 'shortLines' | 'shortUnits' | 'wait'>): string {
   if (row.hold) return `Held: ${row.hold.reason ?? 'no reason given'}`
-  if (row.wait) return standsLine({ until: row.wait.kind === 'CANCEL' ? null : row.snoozedUntil, reason: row.wait.reason })
+  if (row.wait) return standsLine({ until: NO_END.has(row.wait.kind) ? null : row.snoozedUntil, reason: row.wait.reason })
   if (row.snoozedUntil) return `Snoozed until ${whenInSentence(row.snoozedUntil)}`
   return stockWords(row).detail
 }

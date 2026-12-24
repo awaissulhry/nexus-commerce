@@ -1,0 +1,161 @@
+/**
+ * Change history › Undo. `lookUndo` says what the press would do and what must be asked first; `runUndo` does it, through the
+ * same door that made the change: prices through Pricing (floor, ceiling and "somebody was faster"), stock through the stock
+ * movement (its lock; never Amazon's own stock), cells through the product sheet's save, settings through their revert, a
+ * deleted product through Restore. Each Undo leaves one row (`Undo`, the id of the change), so a change goes back only once.
+ *
+ * When something changed since, nothing is written before a yes: the answer is the question (`changed: true`).
+ */
+import prisma from '../../db.js'
+import { randomUUID } from 'node:crypto'
+import { placeName } from '@nexus/shared/listing-readiness'
+import { channelName } from '../channel-desk/cause.js'
+import { namesOf } from '../channel-desk/people.js'
+import { savePrices, type Yes } from '../pricing/prices/price-change.js'
+import type { ProductBulkContext } from '../products/bulk-edit.service.js'
+import { applyProductBulkSave } from '../products/bulk-save.service.js'
+import { restoreProducts } from '../products/deleted-products.service.js'
+import { applySettingsRevert, settingsChangedSince } from '../settings/settings-revert.service.js'
+import { applyStockMovement } from '../stock-movement.service.js'
+import { lineProducts, productOf } from '../supply/inbound-line-product.js'
+import { writeSettingsAudit, type SettingsAuditKey } from '../../utils/settings-audit.js'
+import { fieldName, valueWords } from './history-words.js'
+import { cellFacts, cellOf, undoStates, type UndoViewer } from './undo-state.js'
+
+export interface UndoQuestion {
+  title: string
+  /** Who sees it, and when. */
+  sub: string
+  line: { name: string; detail: string; photo: string | null; label: string; from: string | null; to: string | null; currency: string | null } | null
+  notes: string[]
+  /** The words of the button: "Put £49.00 back". */
+  yes: string
+  /** Somebody changed something since. */
+  changed: boolean
+}
+export type UndoLook = { ok: true; asks: false } | { ok: true; asks: true; question: UndoQuestion } | { ok: false; status: 403 | 404 | 409; words: string }
+export type UndoResult = { ok: true; words: string } | { ok: false; status: 403 | 404 | 409; words: string; question?: UndoQuestion }
+
+const SIGN: Record<string, string> = { EUR: '€', GBP: '£', USD: '$' }
+const money = (value: string, currency: string) => (SIGN[currency] ? `${SIGN[currency]}${value}` : `${value} ${currency}`)
+const when = (at: Date) => `${at.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Rome' })}, ${at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })}`
+const refuse = (status: 403 | 404 | 409, words: string) => ({ ok: false as const, status, words })
+const GONE = refuse(404, 'This change is not in the history any more.')
+
+async function read(id: string) {
+  const at = id.indexOf(':'), source = id.slice(0, at), key = id.slice(at + 1)
+  if (source === 'price') { const row = await prisma.priceChangeEvent.findUnique({ where: { id: key } }); return row && { source: 'price' as const, row } }
+  if (source === 'stock') { const row = await prisma.stockMovement.findUnique({ where: { id: key }, include: { location: { select: { type: true, name: true } } } }); return row && { source: 'stock' as const, row } }
+  if (source === 'audit') { const row = await prisma.auditLog.findUnique({ where: { id: key } }); return row && { source: 'audit' as const, row } }
+  return null
+}
+type Found = NonNullable<Awaited<ReturnType<typeof read>>>
+
+async function stateOf(id: string, found: Found, viewer: UndoViewer) {
+  const states = await undoStates({ prices: found.source === 'price' ? [found.row] : [], moves: found.source === 'stock' ? [found.row] : [], audits: found.source === 'audit' ? [found.row] : [] }, viewer)
+  return states.get(id)!
+}
+const refusal = (words: string | null, viewer: UndoViewer) => refuse(words?.startsWith('You do not have the right') || !viewer ? 403 : 409, words ?? 'This change has no Undo.')
+const nameOfPerson = async (id: string | null, viewer: UndoViewer) => (id && id === viewer.userId ? 'You' : (await namesOf([id])).get(id ?? '') ?? 'Nexus')
+
+async function lineOf(productId: string, place: string | null, change: { label: string; from: string | null; to: string | null; currency?: string | null }): Promise<UndoQuestion['line']> {
+  const [faces, product] = await Promise.all([lineProducts([productId]), prisma.product.findUnique({ where: { id: productId }, select: { sku: true } })])
+  const face = productOf(faces, productId)
+  return { name: face.title ?? product?.sku ?? '', detail: [product?.sku, face.variant, place].filter(Boolean).join(' · '), photo: face.thumbnailUrl, currency: null, ...change }
+}
+
+export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook> {
+  const found = await read(id)
+  if (!found) return GONE
+  const state = await stateOf(id, found, viewer)
+  if (!state.can) return refusal(state.words, viewer)
+  if (found.source === 'price') {
+    const p = found.row, from = p.newPrice!.toFixed(2), to = p.oldPrice!.toFixed(2)
+    return { ok: true, asks: true, question: {
+      title: 'Put the old price back?', sub: `Buyers on ${placeName(p.channel, p.marketplace)} see it in a few minutes.`, changed: false, yes: `Put ${money(to, p.currency)} back`,
+      line: await lineOf(p.productId, placeName(p.channel, p.marketplace), { label: 'Price', from, to, currency: p.currency }),
+      notes: [`${p.ruleId ? 'A rule' : await nameOfPerson(p.actor, viewer)} changed it: ${when(p.changedAt)}. Nobody changed it again after that.`, 'The channel can still say no. You see the answer in Activity.'],
+    } }
+  }
+  if (found.source === 'stock') {
+    const m = found.row
+    const [after, newest] = await Promise.all([
+      prisma.stockMovement.count({ where: { productId: m.productId, locationId: m.locationId, createdAt: { gt: m.createdAt }, change: { not: 0 } } }),
+      prisma.stockMovement.findFirst({ where: { productId: m.productId, locationId: m.locationId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { balanceAfter: true } }),
+    ])
+    const now = newest?.balanceAfter ?? m.balanceAfter
+    return { ok: true, asks: true, question: {
+      title: 'Take this step of the stock back?', sub: 'All channels that sell it get the new number.', changed: after > 0, yes: `Put it to ${now - m.change}`,
+      line: await lineOf(m.productId, m.location?.name ?? null, { label: 'Stock', from: String(now), to: String(now - m.change) }),
+      notes: [after > 0 ? `The stock moved ${after} more ${after === 1 ? 'time' : 'times'} since then. Only this step (${m.change > 0 ? '+' : ''}${m.change}) goes back, the others stay.` : 'Nothing moved since then.'],
+    } }
+  }
+  const a = found.row
+  const cell = cellOf(a)
+  if (cell) {
+    const fact = (await cellFacts([a.id])).get(a.id)!
+    const place = cell.channel ? placeName(cell.channel, cell.marketplace) : null
+    return { ok: true, asks: true, question: {
+      title: 'Put the old value back?', changed: false, yes: 'Put it back', sub: place ? `It is saved for ${place}. Buyers see it after the next Publish.` : 'The shared product changes. Listings that follow it change too.',
+      line: await lineOf(a.entityId, place, { label: fieldName(cell.field), from: valueWords((a.after as { value?: unknown }).value), to: valueWords(fact.before) }),
+      notes: [`${await nameOfPerson(a.userId, viewer)} changed it: ${when(a.createdAt)}. Nobody changed it again after that.`],
+    } }
+  }
+  if (a.entityType === 'Settings') {
+    const fields = Object.keys((a.after ?? {}) as object)
+    const changed = await settingsChangedSince(a.entityId as SettingsAuditKey, a.after as Record<string, unknown> | null)
+    if (changed?.length === 0 || (changed === null && a.entityId === 'notifications')) return { ok: true, asks: false }
+    return { ok: true, asks: true, question: { title: 'Put the old setting back?', sub: 'Only we see it.', line: null, changed: true, yes: 'Put it back', notes: [changed ? `Somebody changed ${changed.map(fieldName).join(', ')} again after this. Your Undo writes over it.` : `Nexus does not know if somebody changed ${fields.map(fieldName).join(', ') || 'it'} again after this.`] } }
+  }
+  return { ok: true, asks: false }
+}
+
+/** `said` = the person answered the question. Without it, a change that must ask is answered with its question. */
+export async function runUndo(id: string, viewer: UndoViewer & { bulk: ProductBulkContext }, said: boolean): Promise<UndoResult> {
+  const look = await lookUndo(id, viewer)
+  if (look.ok === false) return look
+  if (look.asks === true && !said) return { ...refuse(409, look.question.title), question: look.question }
+  const found = (await read(id))!
+  const actor = viewer.userId
+  const done = async (words: string): Promise<UndoResult> => {
+    await prisma.auditLog.create({ data: { userId: actor, entityType: 'Undo', entityId: id, action: 'undo', metadata: { words } } })
+    return { ok: true, words }
+  }
+  if (found.source === 'price') {
+    const p = found.row
+    const listings = (await prisma.channelListing.findMany({ where: { productId: p.productId, channel: p.channel, marketplace: p.marketplace }, select: { id: true, price: true } })).filter((l) => l.price?.equals(p.newPrice!))
+    if (listings.length !== 1) return refuse(409, 'This product has more than one listing here with this price. Change it in Pricing.')
+    // The two questions about a small margin and a far number were answered: the price stood there before.
+    const answer = await savePrices([{ listingId: listings[0].id, priceCents: Math.round(p.oldPrice!.toNumber() * 100), seenCents: Math.round(p.newPrice!.toNumber() * 100) }], { by: actor, what: 'Undo', yes: ['LOW', 'COMMA'] satisfies Yes[] })
+    if (answer.saved !== 1) return refuse(409, answer.refused[0]?.words ?? 'The price was not put back.')
+    return done(answer.held.length ? `${money(p.oldPrice!.toFixed(2), p.currency)} is saved. ${answer.held[0].words}` : `${money(p.oldPrice!.toFixed(2), p.currency)} goes to ${placeName(p.channel, p.marketplace)} now.`)
+  }
+  if (found.source === 'stock') {
+    const m = found.row
+    const newest = await prisma.stockMovement.findFirst({ where: { productId: m.productId, locationId: m.locationId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { balanceAfter: true } })
+    if ((newest?.balanceAfter ?? 0) - m.change < 0) return refuse(409, 'The stock would fall under 0. Count it instead.')
+    await applyStockMovement({ productId: m.productId, variationId: m.variationId ?? undefined, locationId: m.locationId ?? undefined, change: -m.change, reason: 'MANUAL_ADJUSTMENT', referenceType: 'Undo', referenceId: m.id, notes: 'Undo in Change history', actor: actor ?? undefined } as never)
+    return done(`The stock is ${(newest?.balanceAfter ?? 0) - m.change} now.`)
+  }
+  const a = found.row
+  const cell = cellOf(a)
+  if (cell) {
+    const fact = (await cellFacts([a.id])).get(a.id)!
+    const result = await applyProductBulkSave({ operationId: randomUUID(), startDrafts: false, units: [{
+      key: id, changes: [{ id: a.entityId, field: cell.field, value: fact.before ?? null, target: cell.layer, intent: fact.before === null || fact.before === undefined ? (cell.layer === 'channel' ? 'reset' : 'set') : 'set' }],
+      ...(cell.layer === 'channel' ? { marketplaceContexts: [{ channel: cell.channel, marketplace: cell.marketplace, accountId: cell.accountId, aliasKey: cell.aliasKey, ...(cell.language ? { locale: cell.language } : {}) }] } : {}),
+    }] as never }, viewer.bulk)
+    const body = result.units[0]?.body as { error?: string; errors?: Array<{ error: string }> } | undefined
+    const wrong = body?.errors?.[0]?.error ?? (result.failed ? body?.error ?? 'It was not put back.' : null)
+    return wrong ? refuse(409, wrong) : done(cell.channel ? `Saved. ${channelName(cell.channel)} gets it with the next Publish.` : 'The old value is back.')
+  }
+  if (a.entityType === 'Settings') {
+    const back = await applySettingsRevert(a.entityId as SettingsAuditKey, a.before as Record<string, unknown>)
+    if (!back.ok) return refuse(409, back.error ?? 'The setting was not put back.')
+    await writeSettingsAudit({ key: a.entityId as SettingsAuditKey, action: 'update', before: back.before ?? null, after: back.after ?? null, metadata: { event: 'reverted', fromAuditId: a.id } })
+    return done('The old setting is back.')
+  }
+  const answer = await restoreProducts([a.entityId], { withSizes: true, actor })
+  if (answer.changed === 0) return refuse(409, answer.refused[0]?.reason ?? 'It is back already.')
+  return done('The product is back. It is still off on the channels.')
+}

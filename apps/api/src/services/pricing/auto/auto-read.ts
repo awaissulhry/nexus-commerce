@@ -8,6 +8,7 @@ import prisma from '../../../db.js'
 import { engineMode } from '../../automation/engine-switch.service.js'
 import { cents } from '../prices/price-now.js'
 import { priceBook } from '../prices/price-book.js'
+import { compareSizes } from '../../reviews/review-fit.js'
 import { priceTable, type PriceColumn, type PriceTable } from '../prices/prices-read.js'
 import { isWide, lookAround, matchedOf, oldRuleOf, scopeOf, spotsOf, wishesOf, type RuleLike, type Seen, type Spot } from './auto-run.js'
 import { copyOldRules } from './old-rules.js'
@@ -39,7 +40,8 @@ export interface AutoPage {
   state: 'OFF' | 'SUGGESTS'
   everyMinutes: number
   lastLook: string | null
-  buyBox: { now: number | null; weekAgo: number | null; seen: number }
+  /** `askedAt`: when Amazon was asked last (once a night). */
+  buyBox: { now: number | null; weekAgo: number | null; seen: number; askedAt: string | null }
   waiting: WaitingRow[]
   /** Lost Buy Boxes that no rule that is on looks at. */
   lostWithoutRule: { prices: number; where: string[] }
@@ -59,11 +61,12 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 
 export async function autoPage(money: boolean, now = new Date()): Promise<AutoPage> {
   await copyOldRules()
-  const [table, mode, rules, waiting, done, weekAgo] = await Promise.all([
+  const [table, mode, rules, waiting, done, asked, weekAgo] = await Promise.all([
     priceTable({ now }), engineMode('repricer', 'AUTO'),
     prisma.repricingRule.findMany({ where: { removedAt: null }, orderBy: [{ place: 'asc' }, { createdAt: 'asc' }] }),
     prisma.repricingDecision.findMany({ where: { state: 'WAITS' }, orderBy: { createdAt: 'asc' } }),
     prisma.repricingDecision.findMany({ where: { state: { in: ['USED', 'NO'] }, decidedAt: { gte: new Date(now.getTime() - 14 * DAY) } }, orderBy: { decidedAt: 'desc' }, take: 2000 }),
+    prisma.buyBoxHistory.findFirst({ where: { channel: 'AMAZON' }, orderBy: { observedAt: 'desc' }, select: { observedAt: true } }),
     prisma.$queryRaw<Array<{ won: number; seen: number }>>`
       SELECT count(*) FILTER (WHERE ours)::int AS won, count(*)::int AS seen FROM (
         SELECT DISTINCT ON (b."productId", b.marketplace) b."isOurOffer" AS ours FROM "BuyBoxHistory" b
@@ -84,7 +87,7 @@ export async function autoPage(money: boolean, now = new Date()): Promise<AutoPa
   for (const d of waiting) waits.set(d.ruleId, (waits.get(d.ruleId) ?? 0) + 1)
   return {
     state: mode.mode === 'OFF' ? 'OFF' : 'SUGGESTS', everyMinutes: 5, lastLook: looked?.toISOString() ?? null,
-    buyBox: { now: share(won, seen), weekAgo: share(weekAgo[0]?.won ?? 0, weekAgo[0]?.seen ?? 0), seen },
+    buyBox: { now: share(won, seen), weekAgo: share(weekAgo[0]?.won ?? 0, weekAgo[0]?.seen ?? 0), seen, askedAt: asked?.observedAt.toISOString() ?? null },
     waiting: waitingRows(waiting, spotOf, nameOf, table, money), lostWithoutRule: { prices: lost.length, where: [...new Set(lost.map((s) => placeName(s.column)))] },
     rules: rules.map((r) => ruleRow(r, scopes.get(r.id)!, waits.get(r.id) ?? 0, table)), rulesOn: rules.filter((r) => r.enabled).length,
     done: await doneRows(done, spotOf),
@@ -114,6 +117,7 @@ function waitingRows(rows: readonly Decision[], spotOf: ReadonlyMap<string, Spot
       keepOld: before?.keepCents ?? null, keepNew: after?.keepCents ?? null, marginOld: before?.margin ?? null, marginNew: after?.margin ?? null, floorCents: money || s.cell.floorHow === 'TYPED' ? s.cell.floorCents : null, ceilingCents: s.cell.ceilingCents, since: d.createdAt.toISOString(),
     })
   }
+  for (const l of lines.values()) l.sizes.sort(compareSizes)
   return [...lines.values()]
 }
 
@@ -156,6 +160,7 @@ async function doneRows(rows: readonly Decision[], spotOf: ReadonlyMap<string, S
     if (known) { known.ids.push(d.id); known.listingIds.push(s.cell.listingId); known.sizes.push(s.size.size ?? s.size.sku); continue }
     lines.set(key, { ids: [d.id], listingIds: [s.cell.listingId], name: [s.row.name, s.row.colour].filter(Boolean).join(', '), sizes: [s.size.size ?? s.size.sku], column: s.key, where: placeName(s.column), currency: s.column.currency, at: d.decidedAt!.toISOString(), oldCents, newCents, outcome, words, changeId: d.changeId, canUndo: d.state === 'USED' && d.applied && outcome !== 'CHANGED_SINCE' })
   }
+  for (const l of lines.values()) l.sizes.sort(compareSizes)
   return [...lines.values()].slice(0, 200)
 }
 
@@ -175,7 +180,7 @@ function cameOf(d: Decision, s: Spot, newCents: number, looks: ReadonlyArray<{ i
   return { outcome: 'BOX_BACK', words: `Buy Box back in ${minutes < 90 ? `${Math.max(1, minutes)} min` : minutes < 2880 ? `${Math.round(minutes / 60)} h` : `${Math.round(minutes / 1440)} days`}` }
 }
 
-export interface WouldWish { prices: number; sizes: number; wishes: Array<{ sku: string; name: string; size: string | null; where: string; currency: string; oldCents: number; newCents: number; reason: string }>; forWhat: RuleRow['forWhat']; words: string }
+export interface WouldWish { prices: number; sizes: number; /** All of them; `wishes` names the first 50. */ count: number; wishes: Array<{ sku: string; name: string; size: string | null; where: string; currency: string; oldCents: number; newCents: number; reason: string }>; forWhat: RuleRow['forWhat']; words: string }
 /** What a rule would suggest now, for the window "New rule" and for Claude's preview. Nothing is written. */
 export async function wouldWish(rule: RuleLike, now = new Date()): Promise<WouldWish> {
   const [table, book] = await Promise.all([priceTable({ now }), priceBook(now)])
@@ -183,8 +188,9 @@ export async function wouldWish(rule: RuleLike, now = new Date()): Promise<Would
   const scope = scopeOf(rule, seen.spots, seen.matched).filter((s) => !s.cell.off)
   const spotOf = new Map(scope.map((s) => [s.cell.listingId, s]))
   const row = ruleRow({ name: null, enabled: true, lastEvaluatedAt: null, updatedAt: now, lastLook: null, ...rule } as RepricingRule, scope, 0, table)
+  const wishes = wishesOf(rule, table, seen, book.ctx.home)
   return {
-    prices: scope.length, sizes: row.sizes, forWhat: row.forWhat, words: row.words,
-    wishes: wishesOf(rule, table, seen, book.ctx.home).map((w) => { const s = spotOf.get(w.listingId)!; return { sku: s.size.sku, name: s.row.name, size: s.size.size, where: placeName(s.column), currency: w.currency, oldCents: w.oldCents, newCents: w.newCents, reason: w.reason } }),
+    prices: scope.length, sizes: row.sizes, forWhat: row.forWhat, words: row.words, count: wishes.length,
+    wishes: wishes.slice(0, 50).map((w) => { const s = spotOf.get(w.listingId)!; return { sku: s.size.sku, name: s.row.name, size: s.size.size, where: placeName(s.column), currency: w.currency, oldCents: w.oldCents, newCents: w.newCents, reason: w.reason } }),
   }
 }

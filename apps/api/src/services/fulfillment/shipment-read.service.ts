@@ -313,6 +313,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
         shipSnoozeKind: true,
         shipSnoozeReason: true,
         cancelOpen: true,
+        changeOpen: true,
         items: {
           select: { id: true, sku: true, quantity: true, productId: true, price: true },
         },
@@ -340,7 +341,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   const decorated = items.map((o: any) => {
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
-    const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
+    const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, changeOpen: _change, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
     const snoozedUntil = hiddenUntil(o, now)
     const wait = standsStill(o, now)
     const { fulfilment, isBusinessOrder } = display.flags(o)
@@ -735,12 +736,12 @@ export async function binnedByNames(shipmentIds: readonly string[]): Promise<Map
   return new Map([...newest].map(([id, userId]) => [id, userId ? names.get(userId) ?? null : null]))
 }
 
-/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits, a cancel is open or the buyer is blocked (`until` null: no end time; a printed label goes); nothing on any other. */
+/** `wait` on a shipment that cannot be labelled or shipped now, because its order's parcel waits, a cancel or a change is open, or the buyer is blocked (`until` null: no end time; a printed label goes); nothing on any other. */
 function waitField(order: WaitRow | null | undefined, now = new Date(), printed = false): { wait?: { until: string | null; reason: string; blocked?: true } } {
   const wait = order ? standsStill(order, now, { printed }) : null
   return wait ? { wait: { until: wait.until?.toISOString() ?? null, reason: wait.reason, ...(wait.kind === 'BLOCKED' ? { blocked: true as const } : {}) } } : {}
 }
-function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, ...order }: T) {
+function withoutWaitColumns<T extends WaitRow>({ shipByDate: _by, shipSnoozedUntil: _until, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, changeOpen: _change, ...order }: T) {
   return order
 }
 

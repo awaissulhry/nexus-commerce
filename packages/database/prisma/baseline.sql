@@ -3166,6 +3166,7 @@ CREATE TABLE "Order" (
     "shipSnoozeReason" TEXT,
     "shipSnoozeRunId" TEXT,
     "cancelOpen" TEXT,
+    "changeOpen" TEXT,
     "channelConnectionId" TEXT,
 
     CONSTRAINT "Order_pkey" PRIMARY KEY ("id")
@@ -3632,6 +3633,38 @@ CREATE TABLE "ChannelCancel" (
 );
 
 -- CreateTable
+CREATE TABLE "OrderLineChange" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "orderId" TEXT NOT NULL,
+    "orderItemId" TEXT NOT NULL,
+    "openOrderId" TEXT,
+    "channel" TEXT NOT NULL,
+    "way" TEXT NOT NULL,
+    "state" TEXT NOT NULL DEFAULT 'ASKING',
+    "fromProductId" TEXT NOT NULL,
+    "fromSku" TEXT NOT NULL,
+    "fromSize" TEXT,
+    "toProductId" TEXT NOT NULL,
+    "toSku" TEXT NOT NULL,
+    "toSize" TEXT,
+    "quantity" INTEGER NOT NULL,
+    "reason" TEXT,
+    "fromLineRef" TEXT,
+    "toLineRef" TEXT,
+    "channelWords" TEXT,
+    "undoOfId" TEXT,
+    "askedBy" TEXT,
+    "askedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "settledAt" TIMESTAMP(3),
+    "settledBy" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "OrderLineChange_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "OrderRiskScore" (
     "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
     "id" TEXT NOT NULL,
@@ -3655,6 +3688,8 @@ CREATE TABLE "OrderItem" (
     "quantity" INTEGER NOT NULL,
     "price" DECIMAL(10,2) NOT NULL,
     "externalLineItemId" TEXT,
+    "orderedSku" TEXT,
+    "orderedProductId" TEXT,
     "itVatRatePct" DECIMAL(5,2),
     "amazonMetadata" JSONB,
     "ebayMetadata" JSONB,
@@ -14822,6 +14857,21 @@ CREATE INDEX "ChannelCancel_workspaceId_idx" ON "ChannelCancel"("workspaceId");
 CREATE UNIQUE INDEX "ChannelCancel_workspace_openOrderId_key" ON "ChannelCancel"("workspaceId", "openOrderId");
 
 -- CreateIndex
+CREATE INDEX "OrderLineChange_orderId_askedAt_idx" ON "OrderLineChange"("orderId", "askedAt");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_orderItemId_idx" ON "OrderLineChange"("orderItemId");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_state_idx" ON "OrderLineChange"("state");
+
+-- CreateIndex
+CREATE INDEX "OrderLineChange_workspaceId_idx" ON "OrderLineChange"("workspaceId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "OrderLineChange_workspace_openOrderId_key" ON "OrderLineChange"("workspaceId", "openOrderId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "OrderRiskScore_orderId_key" ON "OrderRiskScore"("orderId");
 
 -- CreateIndex
@@ -19863,6 +19913,12 @@ ALTER TABLE "OrderNote" ADD CONSTRAINT "OrderNote_orderId_fkey" FOREIGN KEY ("or
 
 -- AddForeignKey
 ALTER TABLE "ChannelCancel" ADD CONSTRAINT "ChannelCancel_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "OrderLineChange" ADD CONSTRAINT "OrderLineChange_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "OrderLineChange" ADD CONSTRAINT "OrderLineChange_orderItemId_fkey" FOREIGN KEY ("orderItemId") REFERENCES "OrderItem"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "OrderRiskScore" ADD CONSTRAINT "OrderRiskScore_orderId_fkey" FOREIGN KEY ("orderId") REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE;

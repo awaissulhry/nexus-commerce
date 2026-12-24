@@ -92,33 +92,39 @@ export async function overtakenRows(rows: ReadonlyArray<Pick<Row, 'id' | 'channe
   return new Set([...byListing, ...byTarget].map((r) => r.id))
 }
 
-async function sortRows(request: QueueRetryRequest): Promise<{ rows: Row[]; plan: QueueRetryPlan }> {
+async function sortRows(request: QueueRetryRequest): Promise<{ rows: Row[]; stays: Array<{ id: string; reason: LeftOutReason }>; plan: QueueRetryPlan }> {
   const found = await prisma.outboundSyncQueue.findMany({ where: whereOf(request), select: ROW_SELECT, orderBy: { createdAt: 'desc' }, take: RETRY_MAX_ROWS + 1 })
   const more = found.length > RETRY_MAX_ROWS
   const leftOut: QueueRetryPlan['leftOut'] = {}
-  const leave = (reason: LeftOutReason) => { leftOut[reason] = (leftOut[reason] ?? 0) + 1 }
+  const stays: Array<{ id: string; reason: LeftOutReason }> = []
+  const leave = (reason: LeftOutReason, id: string) => { leftOut[reason] = (leftOut[reason] ?? 0) + 1; stays.push({ id, reason }) }
   const cutoff = Date.now() - RETRY_MAX_AGE_MS
   const candidates = found.slice(0, RETRY_MAX_ROWS).filter((row) => {
-    if (isHeldPriceRow(row)) { leave('held'); return false }
-    if (row.syncStatus !== 'FAILED' && !row.isDead) { leave('not_failed'); return false }
-    if (REMOVALS.has(row.syncType)) { leave('removal'); return false }
+    if (isHeldPriceRow(row)) { leave('held', row.id); return false }
+    if (row.syncStatus !== 'FAILED' && !row.isDead) { leave('not_failed', row.id); return false }
+    if (REMOVALS.has(row.syncType)) { leave('removal', row.id); return false }
     return true
   })
   const overtaken = await overtakenRows(candidates)
   const rows = candidates.filter((row) => {
     // The newer value is the better reason: an old row with a newer value beside it is not "too old", it is replaced.
-    if (overtaken.has(row.id)) { leave('newer'); return false }
-    if (row.createdAt.getTime() < cutoff) { leave('old'); return false }
+    if (overtaken.has(row.id)) { leave('newer', row.id); return false }
+    if (row.createdAt.getTime() < cutoff) { leave('old', row.id); return false }
     return true
   })
   const kinds = { price: 0, stock: 0, other: 0 }
   for (const row of rows) kinds[kindOf(row.syncType)]++
-  return { rows, plan: { count: rows.length, kinds, leftOut, more } }
+  return { rows, stays, plan: { count: rows.length, kinds, leftOut, more } }
 }
 
 /** How many rows would go again, and how many stay behind and why. Reads only. */
 export async function planQueueRetry(request: QueueRetryRequest): Promise<QueueRetryPlan> {
   return (await sortRows(request)).plan
+}
+/** The same, with the rows by name. */
+export async function planQueueRetryNamed(request: QueueRetryRequest): Promise<QueueRetryPlan & { goes: string[]; stays: Array<{ id: string; reason: LeftOutReason }> }> {
+  const { rows, stays, plan } = await sortRows(request)
+  return { ...plan, goes: rows.map((r) => r.id), stays }
 }
 
 /** Put the rows back in the queue and hand each to its worker. */

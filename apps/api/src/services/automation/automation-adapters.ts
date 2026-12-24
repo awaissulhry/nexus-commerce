@@ -281,7 +281,7 @@ const N1: AutomationAdapter = {
     if (!rule.productId) {
       const { wouldWish } = await import('../pricing/auto/auto-read.js')
       const would = await wouldWish(rule)
-      return { kind: 'saved', subject: { id: rule.id, name: ruleName(rule) }, result: { prices: would.prices, suggestions: would.wishes.length, sample: would.wishes.slice(0, 20), enabled: rule.enabled }, notes: ['What the rule would suggest now; nothing is written.'] }
+      return { kind: 'saved', subject: { id: rule.id, name: ruleName(rule) }, result: { prices: would.prices, suggestions: would.count, sample: would.wishes.slice(0, 20), enabled: rule.enabled }, notes: ['What the rule would suggest now; nothing is written.'] }
     }
     const { repricingMarketFor, repricingWindows } = await import('../../jobs/repricing-evaluator.job.js')
     const { pickPrice } = await import('../repricing-engine.service.js')

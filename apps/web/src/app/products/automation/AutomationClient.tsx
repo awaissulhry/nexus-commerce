@@ -31,7 +31,7 @@ const TRIGGERS = [
 ] as const
 
 const ACTION_TYPES = [
-  { id: 'sync_price_to_marketplaces', label: 'Sync price to marketplaces', help: 'Enqueue a price push to eligible listings (currency-guarded, 5-min grace).' },
+  { id: 'sync_price_to_marketplaces', label: 'Sync price to marketplaces', help: 'Sends the price to the markets with the same money. It leaves after 30 seconds; before that you can undo it.' },
   { id: 'sync_inventory_to_marketplaces', label: 'Sync inventory to marketplaces', help: 'Enqueue a quantity push to eligible listings.' },
   { id: 'cascade_translate_content', label: 'Cascade & translate content', help: 'Translate master title/description into each target market’s language (glossary-aware) and enqueue behind the 5-min grace window.' },
   { id: 'notify', label: 'Notify operator', help: 'Log + (future) in-app notification — no marketplace writes.' },
@@ -395,7 +395,7 @@ export default function AutomationClient() {
             </div>
 
             {!draft.dryRun && draft.enabled && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400"><AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" /> This rule is LIVE — matching actions will enqueue real marketplace syncs (with a 5-min undo window).</div>
+              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400"><AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" /> This rule is LIVE — matching actions change what buyers see. A price leaves after 30 seconds, texts and stock after 5 minutes.</div>
             )}
 
             <div className="flex items-center gap-2 pt-1">

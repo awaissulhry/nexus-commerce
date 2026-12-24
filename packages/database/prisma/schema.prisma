@@ -6638,6 +6638,7 @@ model Order {
   mcfShipments          MCFShipment[] // S.24
   riskScore             OrderRiskScore? // O.22 — at most one per order
   channelCancels        ChannelCancel[] // Orders — every try to cancel it at its channel
+  lineChanges           OrderLineChange[] // Orders — another size is sent: every try, who and why
   fiscalInvoice         FiscalInvoice? // F.2 — at most one IT invoice per order
   notes                 OrderNote[] // AU.5 — per-order operator notes
   buyerMessages         BuyerMessage[] // MCP full control 07 O11 — messages to the buyer
@@ -6674,6 +6675,9 @@ model Order {
   /// at every door of the wait; null again when the channel or a person has answered. Written only together with its
   /// ChannelCancel row (services/order-cancellation/cancel-tries.ts).
   cancelOpen       String?
+  /// Orders — Shopify is being asked to change the size of a line: ASKED, or NOT_SURE when nobody knows what came of it. No
+  /// label goes out meanwhile. Written only together with its OrderLineChange row (services/orders/change-size/).
+  changeOpen       String?
 
   // MAP.2a — which connected account this row belongs to.
   channelConnection   ChannelConnection? @relation(fields: [channelConnectionId], references: [id], onDelete: SetNull)
@@ -7476,6 +7480,50 @@ model ChannelCancel {
   @@index([workspaceId])
 }
 
+/// Orders — another size is sent in place of the ordered one: one row for every try, never changed into another try. At most
+/// one is open per order. NEXUS = only here (the order on the channel keeps its size); CHANNEL = the order itself changed at
+/// Shopify.
+model OrderLineChange {
+  workspaceId   String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id            String    @id @default(cuid())
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId       String
+  orderItem     OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  orderItemId   String
+  /// The order's id while this try is open (ASKING, NOT_SURE), else null.
+  openOrderId   String?
+  channel       String
+  way           String
+  /// ASKING (Shopify is called right now) · NOT_SURE · REFUSED · DONE · UNDONE (a person took it back)
+  state         String    @default("ASKING")
+  fromProductId String
+  fromSku       String
+  fromSize      String?
+  toProductId   String
+  toSku         String
+  toSize        String?
+  quantity      Int
+  reason        String?
+  /// The line's own id at the channel before and after the change (Shopify gives the new size a new line).
+  fromLineRef   String?
+  toLineRef     String?
+  channelWords  String?
+  /// This row takes that one back (Undo): then that one is UNDONE.
+  undoOfId      String?
+  askedBy       String?
+  askedAt       DateTime  @default(now())
+  settledAt     DateTime?
+  settledBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, openOrderId], name: "workspace_openOrderId", map: "OrderLineChange_workspace_openOrderId_key")
+  @@index([orderId, askedAt])
+  @@index([orderItemId])
+  @@index([state])
+  @@index([workspaceId])
+}
+
 // ── O.22: Per-order risk audit ───────────────────────────────────────
 // One score per Order. Customer.riskFlag is the rolled-up worst flag
 // across the customer's orders; this table is the breakdown an
@@ -7538,6 +7586,13 @@ model OrderItem {
   // Standard Postgres NULL-distinct unique semantics let those rows
   // coexist without a partial index.
   externalLineItemId String?
+
+  /// Orders — another size is sent than the one the buyer ordered: `sku` and `productId` say what is SENT (stock, pick list,
+  /// label), these two what was ORDERED, as the channel still has it. Empty = sent as ordered. An import never writes `sku`
+  /// or `productId` of a line that has them (services/orders/change-size/).
+  orderedSku       String?
+  orderedProductId String?
+  changes          OrderLineChange[]
 
   // F.1 — per-line Italian VAT rate (22 / 10 / 4). NULL = not
   // applicable (non-IT marketplace) or legacy. F.3 PDF + F.4 SDI

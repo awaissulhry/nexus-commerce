@@ -3,7 +3,8 @@
  * policies): GET /sidebar/counts → operations.shipQueue equals the Ship queue's Ready + Waiting for stock totals
  * (GET /fulfillment/outbound/pending-orders?tab=… counts.tabs) for the same orders. Snoozed, on hold, a live shipment,
  * shipped and Amazon-ships orders are left out; an order whose only shipment is in the bin is back in the queue.
- * operations.pendingOrders (the Orders badge) is unchanged. Invented ids, names and dates only.
+ * operations.pendingOrders (the Orders badge) is unchanged; orders.needsYou beside it is the number of Orders › Needs you.
+ * Invented ids, names and dates only.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
@@ -98,7 +99,10 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
     const { default: marketplacesRoutes } = await import('./marketplaces.routes.js')
     await app.register(fulfillmentRoutes, { prefix: '/api' })
     await app.register(marketplacesRoutes, { prefix: '/api' })
+    await app.register((await import('./orders-desk.routes.js')).default, { prefix: '/api' })
     await app.ready()
+    // The first answer loads every tool of Claude (the approvals count): seconds, on a busy machine more than a test may take.
+    await get('/sidebar/counts')
   }, 180_000)
 
   afterAll(async () => {
@@ -121,6 +125,16 @@ describe('Outbound T6 — GET /sidebar/counts operations.shipQueue', () => {
   it('keeps pendingOrders (the Orders badge) as it was: every PENDING order', async () => {
     const { body } = await get('/sidebar/counts')
     expect(body.operations.pendingOrders).toBe(2) // b-short, b-fba
+    expect(Object.keys(body.operations).sort()).toEqual(['pendingOrders', 'shipQueue'])
+  })
+
+  it('orders.needsYou is the number of Needs you: the open orders that wait for a person, never one Amazon ships', async () => {
+    const { body } = await get('/sidebar/counts')
+    const { body: needs } = await get('/orders/needs-you')
+    expect(needs.count).toBeGreaterThan(0)
+    expect(body.orders.needsYou).toBe(needs.count)
+    expect(needs.rows.map((r: { number: string }) => r.number)).toContain('TEST-B-SHORT')
+    expect(needs.rows.map((r: { number: string }) => r.number)).not.toContain('TEST-B-FBA')
     expect(Object.keys(body.operations).sort()).toEqual(['pendingOrders', 'shipQueue'])
   })
 

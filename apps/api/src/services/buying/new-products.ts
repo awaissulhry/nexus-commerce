@@ -5,6 +5,7 @@
  */
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { storedFxRate } from '../fx-rate.service.js'
 import { BuyingError } from './buying-error.js'
 
 export const PROJECT_STATUSES = ['CONCEPT', 'SOURCING', 'SAMPLING', 'QUOTING', 'PRE_PRODUCTION', 'APPROVED', 'LAUNCHED', 'DROPPED', 'ON_HOLD'] as const
@@ -61,10 +62,19 @@ export async function changeCandidate(projectId: string, candidateId: string, da
   })
 }
 
-/** What a sample costs: what was typed, else the price the factory gave; null: not known (then the order says so). */
-export async function sampleCost(projectId: string, supplierId: string, typedCents: number | null): Promise<number | null> {
-  if (typedCents != null) return typedCents
-  return (await prisma.developmentProjectSupplier.findFirst({ where: { projectId, supplierId }, select: { quotedCostCents: true } }))?.quotedCostCents ?? null
+/**
+ * What a sample costs, in the currency of the supplier: what was typed, else the price the factory gave. Both are in euro. (A quote
+ * of €42.50 stood as $42.50 on the order of a supplier we pay in dollars.) null: no price, or no rate: the order says so.
+ */
+export async function sampleCost(projectId: string, supplierId: string, typedEuroCents: number | null): Promise<number | null> {
+  const [quote, supplier] = await Promise.all([
+    prisma.developmentProjectSupplier.findFirst({ where: { projectId, supplierId }, select: { quotedCostCents: true } }), prisma.supplier.findUnique({ where: { id: supplierId }, select: { defaultCurrency: true } }),
+  ])
+  const euro = typedEuroCents ?? quote?.quotedCostCents ?? null
+  const currency = (supplier?.defaultCurrency ?? 'EUR').toUpperCase()
+  if (euro === null || euro === 0 || currency === 'EUR') return euro
+  const rate = await storedFxRate(prisma, 'EUR', currency)
+  return rate && rate > 0 ? Math.round(euro * rate) : null
 }
 export async function sampleIsAsked(projectId: string, supplierId: string): Promise<void> {
   await prisma.developmentProjectSupplier.updateMany({ where: { projectId, supplierId, OR: [{ sampleStatus: null }, { sampleStatus: 'REJECTED' }] }, data: { sampleStatus: 'REQUESTED' } })

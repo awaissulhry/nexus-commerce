@@ -388,7 +388,13 @@ export async function taxTab(ask: Asked) {
   const missing = [...new Set(tax.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
   const nowhere = tax.rows.filter((r) => !r.country).reduce((n, r) => n + r.orders, 0)
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-  const state = (names: string[]) => (!names.length ? 'Ready' : names.length > 2 ? `${names.length} rates missing` : `${names.join(', ')} missing`)
+  /** What the file of all orders really holds: a day sum has no single order to list. */
+  const listed = new Set(current.lines.filter((l) => l.orderId && l.paidCents !== null).map((l) => l.orderId)).size
+  const daySums = tax.fix.find((f) => f.kind === 'DAY_SUMS')?.orders ?? 0
+  /** Day sums that stand under the country of their market: the buyer can live elsewhere, so a person must check them. */
+  const byMarket = (eu: boolean) => current.lines.reduce((n, l) => n + (l.source === 'DAY_TOTAL' && !l.apart && l.country && (!eu || l.vatPlace === 'EU') ? l.orders : 0), 0)
+  const [guessed, guessedEu] = [byMarket(false), byMarket(true)]
+  const state = (names: string[], guess: number) => (!names.length ? (guess ? `${count(guess, 'order')} to check` : 'Ready') : names.length > 2 ? `${names.length} rates missing` : `${names.join(', ')} missing`)
   const toCheck = papers.invoices.filter((i) => i.state === 'Refused' || i.state === 'Not sent').length
   const paper = (file: TaxFile | null, name: string, what: string, words: string, ready: boolean) => ({ file, name, what, state: words, ready })
   const orderOf = new Map<string, { id: string; number: string; day: string; channel: string; country: string | null; paid: number | null; currency: string }>()
@@ -398,11 +404,11 @@ export async function taxTab(ask: Asked) {
     period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(),
     rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) })), months: tax.months,
     papers: [
-      paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere),
-      paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing), !tax.oss.missing.length),
+      paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
+      paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),
       paper('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
       paper('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
-      paper('orders', 'All orders, one line each', count(tax.totals.orders, 'order'), 'Ready', true),
+      paper('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums} only as day sums` : 'Ready', !daySums),
       paper(null, 'Amazon VAT report', 'Not in Nexus', 'Get it in Seller Central', false),
     ],
     invoices: papers.invoices, creditNotes: papers.creditNotes,

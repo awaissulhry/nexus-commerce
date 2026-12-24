@@ -2526,6 +2526,12 @@
           "relationFromFields": []
         },
         {
+          "name": "lineChanges",
+          "kind": "object",
+          "type": "OrderLineChange",
+          "relationFromFields": []
+        },
+        {
           "name": "fiscalInvoice",
           "kind": "object",
           "type": "FiscalInvoice",
@@ -2959,6 +2965,29 @@
       ]
     },
     {
+      "name": "OrderLineChange",
+      "fields": [
+        {
+          "name": "order",
+          "kind": "object",
+          "type": "Order",
+          "relationFromFields": [
+            "orderId"
+          ],
+          "relationOnDelete": "Cascade"
+        },
+        {
+          "name": "orderItem",
+          "kind": "object",
+          "type": "OrderItem",
+          "relationFromFields": [
+            "orderItemId"
+          ],
+          "relationOnDelete": "Cascade"
+        }
+      ]
+    },
+    {
       "name": "OrderRiskScore",
       "fields": [
         {
@@ -2992,6 +3021,12 @@
             "productId"
           ],
           "relationOnDelete": "SetNull"
+        },
+        {
+          "name": "changes",
+          "kind": "object",
+          "type": "OrderLineChange",
+          "relationFromFields": []
         }
       ]
     },

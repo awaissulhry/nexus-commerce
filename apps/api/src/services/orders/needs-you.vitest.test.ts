@@ -18,7 +18,7 @@ import type { NeedsYouView } from '@nexus/shared/orders'
 import { setManualReviewState } from '../customers/customer-update.service.js'
 import { shipQueueTab, shipQueueToShipCount } from '../fulfillment/shipment-read.service.js'
 import { snoozeOrders } from '../fulfillment/ship-queue-actions.service.js'
-import { needsYou } from './needs-you.js'
+import { needsYou, needsYouCount } from './needs-you.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -92,6 +92,7 @@ describe('Needs you', () => {
     })
     expect(view.rows[0].number, 'the latest order first').toBe('LATE-1')
     expect(view.count + view.others).toBe(view.rows.length)
+    expect(await inside(() => needsYouCount(NOW)), 'the number in the menu').toBe(view.count)
     expect(view.chips.reduce((n, chip) => n + chip.count, 0), 'the chips add up').toBe(view.rows.length)
     expect(view.rows.at(-1)!.need!.turn, 'what others decide stands last').toBe('OTHERS')
   })
@@ -101,8 +102,8 @@ describe('Needs you', () => {
     expect(need('BLOCK-1')).toMatchObject({ tone: 'danger', title: expect.stringMatching(/^This buyer is blocked by Prova Titolare, on \d+ \w+ \d{4}$/), verbs: [{ id: 'cancel' }, { id: 'ship_anyway', label: 'Ship anyway' }] })
     expect(need('OLD-1')).toMatchObject({ tone: 'warning', short: 'Nobody noted by whom. The parcel can ship meanwhile', verbs: [{ id: 'block_buyer' }, { id: 'clear_mark' }] })
     const ready = await inside(() => shipQueueTab({}, 'ready'))
-    expect(ready.items.map((o: { channelOrderId: string }) => o.channelOrderId)).toContain('OLD-1')
-    expect(ready.items.map((o: { channelOrderId: string }) => o.channelOrderId)).not.toContain('BLOCK-1')
+    expect(ready.items.map((o) => (o as { channelOrderId?: string }).channelOrderId)).toContain('OLD-1')
+    expect(ready.items.map((o) => (o as { channelOrderId?: string }).channelOrderId)).not.toContain('BLOCK-1')
   })
   it('the row says it all: the piece, its size, Amazon stock, the clock, the other size', async () => {
     const rows = (await read()).rows
@@ -117,7 +118,7 @@ describe('Needs you', () => {
     const { top } = await read()
     const ready = await inside(() => shipQueueTab({ pageSize: 200 }, 'ready'))
     const waiting = await inside(() => shipQueueTab({ pageSize: 200 }, 'waiting'))
-    expect([...top.canGo!.orderIds].sort()).toEqual(ready.items.map((o: { id: string }) => o.id).sort())
+    expect([...top.canGo!.orderIds].sort()).toEqual(ready.items.map((o) => (o as { id?: string }).id).sort())
     expect(ready.total + waiting.total).toBe(await inside(() => shipQueueToShipCount(NOW)))
     expect(top.late).toBe(ready.counts.overdue + waiting.counts.overdue)
     expect(top.today).toBeGreaterThanOrEqual(top.late)

@@ -17,8 +17,11 @@ import { isKind, KINDS, oldWish, wishOf, type OldRule, type RuleFacts, type Rule
 import { goneNow, writeWishes, type PriceWish, type WishCount } from './suggestions.js'
 
 const DAY = 86_400_000
-/** A look at the sellers that is older says nothing about today. */
-const FRESH_MS = DAY
+/**
+ * A look at the sellers that is older says nothing about today. Amazon is asked once a night (`jobs/pricing-refresh.job.ts`,
+ * 02:30 UTC) and answers one product after the other: with exactly one day the suggestions would go and come back each night.
+ */
+const FRESH_MS = 30 * 3_600_000
 
 export interface Spot { row: PriceRow; size: PriceSize; cell: PriceCell; key: string; column: PriceColumn }
 export type RuleLike = Pick<RepricingRule, 'id' | 'channel' | 'marketplace' | 'productId' | 'markets' | 'productTypes' | 'productIds' | 'strategy' | 'params' | 'minPrice' | 'maxPrice' | 'beatPct' | 'beatAmount' | 'activeFromHour' | 'activeToHour' | 'activeDays'>

@@ -19,7 +19,7 @@ import { resolveAtp } from '../atp.service.js'
 import { blockedBy } from '../customers/buyer-decision.js'
 import { TAX_SELECT, taxMissing } from '../customers/tax-data.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { blockOf, cancelOf, hasPrintedLabel, hiddenUntil, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { blockOf, cancelOf, changeOf, hasPrintedLabel, hiddenUntil, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { planPartShipment, WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { isBusinessOrder } from '../fulfillment/row-display.js'
 import { loadShipReadiness, type ShipReadiness } from '../fulfillment/ship-readiness.js'
@@ -159,6 +159,7 @@ export async function readFacts(where: Prisma.OrderWhereInput, options: FactsOpt
       order,
       facts: {
         channel: order.channel, channelName: channelLabel(order.channel), buyer: shortBuyer(order.customerName) ?? shortBuyer(thread?.buyerName) ?? 'The buyer', ships: amazonShipsOrder(order) ? 'AMAZON' : 'US', status: order.status, shipBy: order.shipByDate, left, closed: CLOSED_ORDER.includes(order.status),
+        change: changeOf(order) && { state: changeOf(order)!.state },
         cancel: cancel && { state: cancel.state, since: order.channelCancels[0]?.askedAt ?? null },
         wait: wait && { kind: wait.kind, until: wait.until, reason: wait.reason, since: (order.shipSnoozeRunId && asked.find((m) => m.runId === order.shipSnoozeRunId)?.sentAt) || null },
         block: block && { words: block.reason }, oldMark: !block && !!buyer && buyer.manualReviewState === 'REJECTED' && !blocks.has(buyer.id),

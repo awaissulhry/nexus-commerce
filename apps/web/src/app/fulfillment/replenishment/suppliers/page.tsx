@@ -1,8 +1,9 @@
 import { Suspense } from 'react'
-import { BySupplierClient } from '../_supplier/BySupplierClient'
+import { SuppliersClient } from '../_suppliers/SuppliersClient'
 
 export const dynamic = 'force-dynamic'
 
+/** Replenishment › Suppliers: what to order from each, all suppliers, what we make ourselves, and new products. */
 export default function SuppliersPage() {
-  return <Suspense><BySupplierClient /></Suspense>
+  return <Suspense><SuppliersClient /></Suspense>
 }

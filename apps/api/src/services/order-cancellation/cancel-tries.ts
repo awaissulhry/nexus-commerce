@@ -51,8 +51,9 @@ export async function claimTry(input: { orderId: string; channel: CancelChannel;
     await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${input.orderId} FOR NO KEY UPDATE`
     const open = await tx.channelCancel.findUnique({ where: { workspace_openOrderId: workspaceKey({ openOrderId: input.orderId }) }, select: TRY_SELECT })
     if (open) return { kind: 'OPEN', open }
-    const order = await tx.order.findUnique({ where: { id: input.orderId }, select: { status: true, shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelAttemptId: true } } } })
+    const order = await tx.order.findUnique({ where: { id: input.orderId }, select: { status: true, changeOpen: true, shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' } }, select: { status: true, labelAttemptId: true } } } })
     if (!order || CLOSED_FOR_CANCEL.includes(order.status)) return { kind: 'NO', words: 'The order changed in the meantime. Load it again and look' }
+    if (order.changeOpen) return { kind: 'NO', words: 'Shopify is being asked for another size in this order. Look at that first' }
     if (order.shipments.some((s) => LEFT.includes(s.status))) return { kind: 'NO', words: 'A parcel of this order has left' }
     if (order.shipments.some((s) => s.labelAttemptId)) return { kind: 'NO', words: 'A label is being bought for this order right now. Wait a moment, then try again' }
     const { id } = await tx.channelCancel.create({ data: { orderId: input.orderId, openOrderId: input.orderId, channel: input.channel, reason: input.reason.slice(0, 300), channelReason: input.channelReason, askedBy: input.actor }, select: { id: true } })

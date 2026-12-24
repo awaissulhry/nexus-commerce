@@ -613,6 +613,8 @@ export const ENTRIES: Entry[] = [
   RW(F.insightsView, F.reportsRun, pfx('/api/insights')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/analytics')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/dashboard')),
+  // Today: everybody's first page. Each line asks the right of its own area (services/today/today.ts); the layout is one's own.
+  P(PG.dashboard, (_m, p) => p === '/api/today' || p.startsWith('/api/today/')),
   RW(F.forecastView, F.reportsRun, pfx('/api/forecast')),
   RW(F.insightsView, F.reportsRun, pfx('/api/amazon-reports')),
   RW(F.insightsView, F.reportsRun, pfx('/api/amazon/economics')),
@@ -623,6 +625,9 @@ export const ENTRIES: Entry[] = [
   RW(F.customersView, F.customersSegmentsManage, pfx('/api/customer-segments')),
   RW(F.customersView, F.customersSegmentsManage, pfx('/api/customers/segments')),
   RW(F.customersView, F.customersEdit, pfx('/api/customers')),
+  // Orders › Buyers. A decision there stops or frees the buyer's parcels: customers.edit, as the review on /api/customers.
+  P(F.customersExport, (m, p) => p.startsWith('/api/buyers') && has('/export')(m, p)),
+  RW(F.customersView, F.customersEdit, pfx('/api/buyers')),
 
   // ── Listings / channels ─────────────────────────────────────────
   P(F.listingsFlatfileEdit, pfx('/api/amazon/flat-file')),

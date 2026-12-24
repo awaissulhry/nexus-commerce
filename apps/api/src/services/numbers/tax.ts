@@ -34,7 +34,7 @@ export interface TaxRow {
   paidBy: 'US' | 'CHANNEL' | 'COMPANY' | 'NOBODY'
 }
 export interface TaxFix {
-  kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX'
+  kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS'
   country: string | null
   area: string | null
   orders: number
@@ -130,6 +130,7 @@ export function taxRead(book: Book, ctx: Reading): TaxRead {
 }
 
 const orders = (n: number) => `${n} ${n === 1 ? 'order' : 'orders'}`
+const dayWords = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 const money = (cents: number) => `€${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 /** What a person must repair before the numbers go to the accountant: the most money first inside each kind. */
@@ -154,7 +155,7 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
       const usual = vatPercentOn(ctx.rates, country!, area || null, book.range.lastDay).usualPercent
       const name = area ? areaName(country!, area) : countryName(country)
       out.push({ ...base, country, area: area || null, usualPercent: usual, title: `${name}: no VAT rate`, detail: area ? `${orders(n)}, ${money(paid)}. This place lies outside the VAT of its country.` : `${orders(n)}, ${money(paid)}. The usual rate there is ${usual} %.` })
-    } else if (kind === 'NO_COUNTRY') out.push({ ...base, title: `${orders(n)} without a country`, detail: `${money(paid)}. The channel did not say where the buyer is.` })
+    } else if (kind === 'NO_COUNTRY') out.push({ ...base, title: `${orders(n)} without a country`, detail: `${money(paid)}. ${ids.length ? 'The channel did not say where the buyer is.' : 'The day sums of the channel do not say where the buyer is.'}` })
     else if (kind === 'COMPANY_NUMBER') out.push({ ...base, title: `${orders(n)} to EU companies without VAT`, detail: `${money(paid)}. Nexus cannot check a VAT number yet: check it before you leave the VAT out.` })
     else if (kind === 'NO_PRICE') out.push({ ...base, title: `${orders(n)} without a price`, detail: 'Amazon has not sent the price yet. They are in no sum.' })
     else if (kind === 'NO_FX') out.push({ ...base, title: `${orders(n)} in ${country} without an exchange rate`, detail: `${(lines.reduce((s, l) => s + (l.paidCents ?? 0), 0) / 100).toFixed(2)} ${country}. They are in no sum.` })
@@ -171,7 +172,16 @@ export function taxFixes(book: Pick<Book, 'lines' | 'range'>, ctx: Pick<Reading,
   }
   const fba = [...new Set(book.lines.filter((l) => l.sentByAmazon && !l.apart).map((l) => l.orderId))]
   if (fba.length) out.push({ kind: 'SENT_FROM', country: null, area: null, orders: fba.length, paid: 0, usualPercent: null, rates: null, orderIds: fba.slice(0, 200), title: `Amazon sent ${orders(fba.length)}`, detail: 'Nexus does not know from which country. One that left from abroad can need a VAT number there: see Amazon\'s VAT report.' })
-  const rank: TaxFix['kind'][] = ['NO_RATE', 'NO_COUNTRY', 'NO_PRICE', 'NO_FX', 'TWO_RATES', 'COMPANY_NUMBER', 'SENT_FROM']
+  // Days from before the first order Nexus holds: the channel's sums, without single orders. The list of orders cannot hold them.
+  const sums = book.lines.filter((l) => l.source === 'DAY_TOTAL' && !l.apart)
+  if (sums.length) {
+    const n = sums.reduce((s, l) => s + l.orders, 0)
+    out.push({
+      kind: 'DAY_SUMS', country: null, area: null, orders: n, paid: sums.reduce((s, l) => s + (l.paidEur ?? 0), 0), usualPercent: null, rates: null, orderIds: [], title: `${orders(n)} only as day sums`,
+      detail: `Until ${dayWords(sums.map((l) => l.day).sort().at(-1)!)} Nexus has no single orders: they are not in the file of all orders, and their country is the market, not the buyer's.`,
+    })
+  }
+  const rank: TaxFix['kind'][] = ['NO_RATE', 'NO_COUNTRY', 'NO_PRICE', 'NO_FX', 'DAY_SUMS', 'TWO_RATES', 'COMPANY_NUMBER', 'SENT_FROM']
   return out.sort((a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || b.paid - a.paid)
 }
 

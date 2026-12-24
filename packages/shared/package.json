@@ -414,6 +414,10 @@
       "types": "./dist/channel-links.d.ts",
       "default": "./dist/channel-links.js"
     },
+    "./buyers": {
+      "types": "./dist/buyers.d.ts",
+      "default": "./dist/buyers.js"
+    },
     "./today": {
       "types": "./dist/today.d.ts",
       "default": "./dist/today.js"

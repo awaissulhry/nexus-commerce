@@ -44,7 +44,7 @@
 .effect { line-height: 1.5; }
 .phoneChips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
 
-@media (min-width: 1181px) and (max-width: 1410px) { .grid { grid-template-columns: 288px minmax(0, 1fr); } }
+@media (min-width: 1181px) and (max-width: 1410px) { .grid { grid-template-columns: 320px minmax(0, 1fr); } }
 @media (max-width: 1180px) { .grid { flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; } .left { overflow: visible; } .card { min-height: 640px; } }
 @media (max-width: 760px) {
   /* a finger may land above and under the word */

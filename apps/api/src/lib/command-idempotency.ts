@@ -38,6 +38,10 @@ export const RECEIPT_WINDOW_MS = 10 * 60_000
 
 /** POST routes whose Idempotency-Key is honoured, keyed by Fastify route URL. */
 const COMMAND_SCOPES: Record<string, string> = {
+  // Channels and Change history: one press fills in and sends once, takes one change back once, deletes for good once.
+  '/api/channel-desk/problems/fix': 'channel-fix',
+  '/api/change-history/:id/undo': 'change-undo',
+  '/api/deleted/for-good': 'delete-for-good',
   // Insights: a note on a day of the chart, once for one press.
   '/api/insights/tabs/notes': 'insights-note',
   // One mail to the accountant for one press.

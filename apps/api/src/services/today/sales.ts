@@ -1,0 +1,62 @@
+/**
+ * Today › Sales and Channels: today, yesterday, this month and the last 14 days, by the ONE definition of Insights
+ * (services/numbers: euro, without VAT, on the day of the order). One book for all of it: the parts always add up. READ ONLY.
+ */
+import type { TodayChannel, TodaySales } from '@nexus/shared/today'
+import { durationWords } from '@nexus/shared/message-clock'
+import prisma from '../../db.js'
+import type { Viewer } from '../../lib/auth/viewer.js'
+import { logger } from '../../utils/logger.js'
+import { SIGN_IN_ENDED } from '../messages/source-health.js'
+import { NO_FILTER, readBook, tally, withoutCost, type Book } from '../numbers/numbers.js'
+import { addDays, dayOf, rangeOfDays, type BusinessPlace } from '../numbers/period.js'
+import { readingContext } from '../numbers/sales.js'
+import { channelLabel } from '../pim/matrix-cells.js'
+
+const DAYS = 14
+async function bookOf(costs: boolean, now: Date): Promise<{ book: Book; today: string; monthStart: string; place: BusinessPlace }> {
+  const ctx = await readingContext()
+  const today = dayOf(now, ctx.place.timeZone)
+  const monthStart = `${today.slice(0, 8)}01`
+  const first = [monthStart, addDays(today, 1 - DAYS)].sort()[0]
+  return { book: await readBook(rangeOfDays(first, today, ctx.place.timeZone), NO_FILTER, { ctx, costs, now }), today, monthStart, place: ctx.place }
+}
+
+/** GET /api/today/sales */
+export async function todaySales(viewer: Viewer, now = new Date()): Promise<TodaySales> {
+  const { book, today, monthStart, place } = await bookOf(viewer.seesMoney, now)
+  const byDay = tally(book, (f) => f.day, 'days')
+  const month = tally(book, (f) => (f.day && f.day >= monthStart ? 'month' : null), 'days').get('month')
+  const of = (day: string) => ({ sales: byDay.get(day)?.sales ?? 0, orders: byDay.get(day)?.orders ?? 0 })
+  const sold = new Set(book.lines.filter((l) => l.day >= monthStart).map((l) => l.productId ?? `sku:${l.sku}`))
+  return {
+    readAt: now.toISOString(), timeZone: place.timeZone, today: of(today), yesterday: of(addDays(today, -1)), month: { sales: month?.sales ?? 0, orders: month?.orders ?? 0 },
+    profit: viewer.seesMoney && month && month.profit !== null ? { month: month.profit, margin: month.margin } : null, seesMoney: viewer.seesMoney, withoutCost: viewer.seesMoney ? [...withoutCost(book)].filter((key) => sold.has(key)).length : 0,
+    days: Array.from({ length: DAYS }, (_, i) => { const day = addDays(today, i + 1 - DAYS); return { day, ...of(day) } }),
+  }
+}
+
+/** GET /api/today/channels — one line per account that sells: what it sold today, and if it works. */
+export async function todayChannels(now = new Date()): Promise<{ readAt: string; rows: TodayChannel[] }> {
+  const [accounts, sales, faults] = await Promise.all([
+    prisma.channelConnection.findMany({ where: { isActive: true, channelType: { in: ['AMAZON', 'EBAY', 'SHOPIFY', 'ETSY', 'WOOCOMMERCE'] } }, orderBy: [{ channelType: 'asc' }, { isPrimary: 'desc' }], select: { id: true, channelType: true, displayName: true, authStatus: true, lastSyncAt: true } }),
+    bookOf(false, now).then(({ book, today }) => tally(book, (f) => (f.day === today ? f.channel : null))).catch((error: unknown) => { logger.error('today: the sales of the channels could not be read', { error: error instanceof Error ? error.message : String(error) }); return null }),
+    import('../channel-desk/faults.js').then((m) => m.readFaults({ now })).catch(() => null),
+  ])
+  return {
+    readAt: now.toISOString(),
+    rows: accounts.map((a): TodayChannel => {
+      const ended = SIGN_IN_ENDED.includes(a.authStatus ?? '')
+      const problems = faults?.filter((g) => g.accountId === a.id && g.state === 'open').length ?? 0
+      // Two accounts of one channel: Insights knows the sales per channel, so only the first line carries them.
+      const first = accounts.find((x) => x.channelType === a.channelType)!.id === a.id
+      const sold = sales?.get(a.channelType)
+      return {
+        id: a.id, channel: a.channelType, name: channelLabel(a.channelType), account: a.displayName, today: sales && first ? { sales: sold?.sales ?? 0, orders: sold?.orders ?? 0 } : null,
+        ...(ended ? { state: 'SIGN_IN' as const, tone: 'danger' as const, words: 'The sign-in ended', button: { label: 'Sign in again', href: '/settings/channels' } }
+          : problems ? { state: 'PROBLEM' as const, tone: 'warning' as const, words: `${problems} ${problems === 1 ? 'problem' : 'problems'} to solve`, button: { label: 'Fix', href: '/channels' } }
+            : { state: 'OK' as const, tone: 'success' as const, words: a.lastSyncAt ? `Read ${durationWords(now.getTime() - a.lastSyncAt.getTime())} ago` : 'Works', button: null }),
+      }
+    }),
+  }
+}

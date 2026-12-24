@@ -46,6 +46,9 @@ export function refusalBanner(status: number, body: RefusalBody | null, ctx?: { 
     // A cancel is open at the channel: the parcel stands still until it is answered.
     case 'CANCEL_OPEN':
       return { tone: 'warning', title: 'Do not ship this parcel', desc: body?.error || 'A cancel of this order is asked at the channel.', reload: true }
+    // Shopify is asked for another size: which one the order says is not clear yet.
+    case 'CHANGE_OPEN':
+      return { tone: 'warning', title: 'The size is not clear yet', desc: body?.error || 'Shopify is being asked for another size in this order.', reload: true }
     case 'BUYER_BLOCKED':
       return { tone: 'warning', title: 'You do not ship to this buyer', desc: body?.error || 'A person blocked this buyer. Cancel the order, or press “Ship anyway” in the order.', reload: true }
     case 'LABEL_STATE_UNKNOWN':

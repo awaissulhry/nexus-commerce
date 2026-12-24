@@ -21,6 +21,7 @@ import { markLooked, robotPrices } from '../services/buying/price-check.js'
 import { answerHeard } from '../services/buying/public-order.js'
 import { listRepeats, repeatOrder, restoreRepeat, setRepeatEvery, type RepeatEvery } from '../services/buying/repeat-orders.js'
 import { markAsSent, orderLink, remindApprover, sendAgain, sendMany } from '../services/buying/send-order.js'
+import { makeMainContact, readSupplierWindow } from '../services/buying/supplier-window.js'
 import { listSupplierBoard, readSupplierProducts, savePriceList, saveSupplierCosts, type CostRow, type PriceListNote } from '../services/buying/supplier-board.js'
 import { fileHeaders } from '../services/messages/sources/open-file.js'
 
@@ -104,6 +105,8 @@ const buyingRoutes: FastifyPluginAsync = async (fastify) => {
   // ── suppliers
   fastify.get(`${SUPPLIERS}/board`, async (request, reply) => buying(reply, async () => listSupplierBoard((request.query ?? {}) as Record<string, string>, { mayMoney: await maySeeSupplierMoney(request) })))
   fastify.get(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => readSupplierProducts(idOf(request))))
+  fastify.get(`${SUPPLIERS}/:id/window`, async (request, reply) => buying(reply, () => readSupplierWindow(idOf(request))))
+  fastify.post(`${SUPPLIERS}/:id/contacts/:contactId/main`, async (request, reply) => buying(reply, () => makeMainContact(idOf(request), (request.params as { contactId: string }).contactId)))
   fastify.put(`${SUPPLIERS}/:id/price-list`, async (request, reply) => buying(reply, () => savePriceList(idOf(request), body<{ file: Partial<PriceListNote>; askFirst: boolean }>(request))))
   fastify.put(`${SUPPLIERS}/:id/products-and-costs`, async (request, reply) => buying(reply, () => saveSupplierCosts(idOf(request), body<{ rows: CostRow[] }>(request).rows ?? [], actor(request))))
 }

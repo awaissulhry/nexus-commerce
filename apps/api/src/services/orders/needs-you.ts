@@ -79,6 +79,12 @@ export async function topBar(read: Pick<FactsAnswer, 'readyIds'>, now: Date): Pr
   return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds } }
 }
 
+/** The number beside "Orders" in the menu: the orders that wait for a person, exactly as Needs you and Today count them. */
+export async function needsYouCount(now = new Date()): Promise<number> {
+  const read = await readFacts(OPEN_OURS, { now })
+  return [...read.facts.values()].filter(({ facts }) => needsOf(facts, now, read.timeZone)[0]?.turn === 'YOU').length
+}
+
 /** `chip` = one chip's reasons only; the counts stay those of the whole page. */
 export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null } = {}, now = new Date()): Promise<NeedsYouView> {
   const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)

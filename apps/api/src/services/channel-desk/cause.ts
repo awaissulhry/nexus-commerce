@@ -6,7 +6,8 @@
  * cause of its own with the channel's words, never a guess. `causeWords` says it in plain words, for a number of products.
  */
 import { createHash } from 'node:crypto'
-import { conceptForChannelField, type AttributeChannel } from '@nexus/shared/attribute-concepts'
+import { conceptForChannelField } from '@nexus/shared/attribute-concepts'
+import type { AttributeChannel } from '@nexus/shared/attributes'
 import { placeName } from '@nexus/shared/listing-readiness'
 
 export type CauseKind = 'MISSING' | 'LIMIT' | 'NO_ANSWER' | 'BUSY' | 'OTHER_PRODUCT' | 'GONE' | 'PRICE_BOUNDS' | 'NO_ACCOUNT' | 'SIGN_IN' | 'REFUSED'
@@ -71,9 +72,10 @@ export function causeOf(input: CauseInput): Cause {
   return make('REFUSED', { of: createHash('md5').update(`${code}|${skeleton(message)}`).digest('hex').slice(0, 12) })
 }
 
-/** The channel's field in our words: "Material" for "Materiale", "Fabric type" for "fabric_type". */
+/** The channel's field as the product sheet calls it: "Material" for "Materiale", "Fabric type" for "fabric_type". */
 export function fieldWords(channel: string, field: string): string {
-  const known = conceptForChannelField(channel as AttributeChannel, field, field)
+  // Amazon's sheet columns carry Amazon's own names; eBay names its fields in the language of the market.
+  const known = channel === 'AMAZON' ? undefined : conceptForChannelField(channel as AttributeChannel, field, field)
   if (known?.label) return known.label
   const plain = field.replace(/[_.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim()
   return plain.charAt(0).toUpperCase() + plain.slice(1)

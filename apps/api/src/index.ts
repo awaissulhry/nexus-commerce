@@ -24,6 +24,9 @@ import { inventoryRoutes } from "./routes/inventory.js";
 import { aiRoutes } from "./routes/ai.js";
 import { adminRoutes } from "./routes/admin.js";
 import recycleBinRoutes from "./routes/recycle-bin.routes.js";
+import deletedRoutes from "./routes/deleted.routes.js";
+import channelDeskRoutes from "./routes/channel-desk.routes.js";
+import changeHistoryRoutes from "./routes/change-history.routes.js";
 import { monitoringRoutes } from "./routes/monitoring.js";
 import { shopifyWebhookRoutes } from "./routes/shopify-webhooks.js";
 import etsyWebhookRoutes from "./routes/etsy-webhooks.routes.js";
@@ -50,6 +53,8 @@ import fbaClaimsRoutes from "./routes/fba-claims.routes.js";
 import { sendcloudWebhookRoutes } from "./routes/sendcloud-webhooks.routes.js";
 import { ordersRoutes } from "./routes/orders.routes.js";
 import ordersDeskRoutes from "./routes/orders-desk.routes.js";
+import buyersRoutes from "./routes/buyers.routes.js";
+import todayRoutes from "./routes/today.routes.js";
 import orderBuyerMessagesRoutes from "./routes/order-buyer-messages.routes.js";
 import messagesRoutes from "./routes/messages.routes.js";
 import messageSourcesRoutes from "./routes/message-sources.routes.js";
@@ -636,6 +641,9 @@ app.register(inventoryRoutes, { prefix: '/api' });
 app.register(aiRoutes);
 app.register(adminRoutes);
 app.register(recycleBinRoutes, { prefix: '/api' });
+app.register(deletedRoutes, { prefix: '/api' });
+app.register(channelDeskRoutes, { prefix: '/api' });
+app.register(changeHistoryRoutes, { prefix: '/api' });
 app.register(monitoringRoutes);
 app.register(shopifyWebhookRoutes);
 // P2.5 — Etsy's receiver. There was no Etsy webhook route at all, and the only Etsy
@@ -678,6 +686,8 @@ app.register(fbaPackingRoutes, { prefix: '/api' }); // FBA v3 FB-15 — the pack
 app.register(sendcloudWebhookRoutes);
 app.register(ordersRoutes);
 app.register(ordersDeskRoutes, { prefix: '/api' });
+app.register(buyersRoutes, { prefix: '/api' });
+app.register(todayRoutes, { prefix: '/api' });
 app.register(orderBuyerMessagesRoutes, { prefix: '/api' }); // Outbound v2 — Contact buyer saves a DRAFT (never sends)
 app.register(customersRoutes);
 app.register(catalogSafeRoutes, { prefix: '/api/catalog' });

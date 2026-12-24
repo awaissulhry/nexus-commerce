@@ -5,7 +5,7 @@ import { FEATURES } from './permissions.js'
 const NOW = new Date('2026-12-24T09:00:00.000Z') // 10:00 in Rome
 const at = (h: number) => new Date(NOW.getTime() + h * 3_600_000)
 const base: NeedFacts = {
-  channel: 'SHOPIFY', channelName: 'Shopify', buyer: 'Marco F.', ships: 'US', status: 'PROCESSING', shipBy: at(50), left: false, closed: false, cancel: null, wait: null, block: null, oldMark: false, putAsideUntil: null, hold: null, voidOpen: false, hasLabel: false,
+  channel: 'SHOPIFY', channelName: 'Shopify', buyer: 'Marco F.', ships: 'US', status: 'PROCESSING', shipBy: at(50), left: false, closed: false, cancel: null, change: null, wait: null, block: null, oldMark: false, putAsideUntil: null, hold: null, voidOpen: false, hasLabel: false,
   stock: { short: [], part: false, mcf: false }, sizes: { ordered: ['L'], two: false }, chat: null, buyerCancels: false, risk: null, taxMissing: false, address: null, customs: null,
 }
 const f = (over: Partial<NeedFacts> = {}): NeedFacts => ({ ...base, ...over })

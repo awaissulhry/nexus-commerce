@@ -116,14 +116,14 @@ const exceptionRow = (s: StageShipment) => ({
 export type QueueState = 'ready' | 'waiting' | 'snoozed' | 'held'
 
 export function queueStateOf(
-  o: { id: string; shipByDate?: Date | string | null; shipSnoozedUntil?: Date | string | null; shipSnoozeKind?: string | null; cancelOpen?: string | null; shipments: ReadonlyArray<{ status: string }> },
+  o: { id: string; shipByDate?: Date | string | null; shipSnoozedUntil?: Date | string | null; shipSnoozeKind?: string | null; cancelOpen?: string | null; changeOpen?: string | null; shipments: ReadonlyArray<{ status: string }> },
   stage: OutboundStage,
   readiness: { readyIds: ReadonlySet<string>; shortIds: ReadonlySet<string> } | null,
   now: Date = new Date(),
 ): QueueState | null {
   if (stage !== 'shipQueue') return null
   if (o.shipments.some((s) => s.status === 'ON_HOLD')) return 'held'
-  if (isHidden({ shipByDate: date(o.shipByDate), shipSnoozedUntil: date(o.shipSnoozedUntil), shipSnoozeKind: o.shipSnoozeKind, cancelOpen: o.cancelOpen }, now)) return 'snoozed'
+  if (isHidden({ shipByDate: date(o.shipByDate), shipSnoozedUntil: date(o.shipSnoozedUntil), shipSnoozeKind: o.shipSnoozeKind, cancelOpen: o.cancelOpen, changeOpen: o.changeOpen }, now)) return 'snoozed'
   if (!readiness) return null
   if (readiness.readyIds.has(o.id)) return 'ready'
   if (readiness.shortIds.has(o.id)) return 'waiting'

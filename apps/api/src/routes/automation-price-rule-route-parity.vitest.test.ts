@@ -25,7 +25,7 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const ids = new Map<string, string>()
 const NEW_AT_DEFAULT = '"name":null,"markets":[],"productTypes":[],"productIds":[],"params":null,"place":100,"lastLook":null,"createdBy":null,"removedAt":null,"copiedFrom":null,'
 const normalise = (text: string) => text
-  .replaceAll(NEW_AT_DEFAULT, '')
+  .split(NEW_AT_DEFAULT).join('')
   .replace(/\bc[a-z0-9]{24}\b/g, (id) => (ids.has(id) ? ids.get(id)! : (ids.set(id, `<id${ids.size + 1}>`), ids.get(id)!)))
   .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/g, '<time>')
 

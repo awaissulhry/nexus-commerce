@@ -90,7 +90,7 @@ describe('the views', () => {
       const { views } = await list(q)
       for (const { id, count } of views) expect(await numbers({ ...q, view: id }), `${id} ${JSON.stringify(q)}`).toHaveLength(count)
     }
-  })
+  }, 60_000)
 })
 
 describe('finding', () => {

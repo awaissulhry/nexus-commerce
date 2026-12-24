@@ -1,0 +1,8 @@
+/* New products › Spec: lines of fields, and the size chart. */
+.line { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--nds-space-6); align-items: center; }
+.line :global(.nds-field), .chart :global(.nds-field) { min-inline-size: 0; inline-size: 100%; }
+.dot { inline-size: 12px; block-size: 12px; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xs); }
+.scroll { overflow-x: auto; }
+.chart { border-collapse: collapse; font-size: var(--nds-font-size-sm); }
+.chart th, .chart td { padding: var(--nds-space-2) var(--nds-space-4); text-align: start; }
+.chart td, .chart thead th:not(:first-child, :last-child) { min-inline-size: 112px; }

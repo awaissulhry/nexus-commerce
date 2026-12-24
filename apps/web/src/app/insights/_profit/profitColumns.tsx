@@ -27,7 +27,7 @@ const money = (id: string, headerName: string, width: number, get: (x: ProfitNum
 export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: number; onCost: (p: ProfitProduct) => void; heldPrice: string | null; heldCost: string | null }): ColDef<ProfitRow>[] {
   return [
     {
-      colId: 'name', headerName: 'Product', flex: 1, minWidth: 190, valueGetter: (p) => p.data?.total ?? p.data?.product.name,
+      colId: 'name', headerName: 'Product', flex: 1, minWidth: 176, valueGetter: (p) => p.data?.total ?? p.data?.product.name,
       cellRenderer: (p: P) => {
         const { product, size, total } = p.data!
         if (total) return <b>{total}</b>
@@ -41,9 +41,9 @@ export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: numbe
     },
     { colId: 'pieces', headerName: 'Pieces', width: 64, ...right, valueGetter: (p) => p.data?.numbers.pieces, valueFormatter: (p) => count(Number(p.value ?? 0)) },
     money('sales', 'Sales', 96, (x) => x.sales),
-    money('back', 'Refunds', 90, (x) => x.refunds),
-    money('fees', 'Fees, post', 92, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
-    money('ads', 'Ads', 88, (x) => x.ads),
+    money('back', 'Refunds', 84, (x) => x.refunds),
+    money('fees', 'Fees, post', 88, (x) => x.fees + x.shipping, 'Channel fees and shipping together'),
+    money('ads', 'Ads', 82, (x) => x.ads),
     { colId: 'cost', headerName: 'Cost', width: 92, ...right, valueGetter: (p) => p.data?.numbers.goods, cellRenderer: (p: P) => { const v = p.data!.numbers.goods; return v === null ? <span className={f.unknown} title="No cost in Nexus">{NOT_KNOWN}</span> : v === 0 ? <span className={f.quiet}>—</span> : <>{euros(v)}</> } },
     {
       colId: 'profit', headerName: 'Profit, margin', width: 110, ...right, valueGetter: (p) => p.data?.numbers.profit,
@@ -54,7 +54,7 @@ export function profitColumns(o: { tree: ChildRowsControl<ProfitRow>; low: numbe
       },
     },
     {
-      colId: 'do', headerName: '', width: 124, sortable: false,
+      colId: 'do', headerName: '', width: 120, sortable: false,
       cellRenderer: (p: P) => {
         const { product, size, total } = p.data!
         if (total || size) return null

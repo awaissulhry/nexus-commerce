@@ -1,0 +1,207 @@
+/**
+ * Channels › Activity, Change history with Undo, and the list of deleted things — over HTTP, on a real database engine.
+ *
+ * 🔴 WHAT THIS GUARDS.
+ *   - one list over the four logs: the number on a chip is the number of its rows, for every filter;
+ *   - an Undo asks first when buyers see it or when something changed since, writes nothing before the yes, goes back only once,
+ *     and needs the right of the thing itself, not only the right to read the history;
+ *   - a value that a person may not see (cost, password) never leaves the server;
+ *   - "Delete for good" needs the typed word, and what must stay (an order for 7 years) stays.
+ *
+ * PGlite with the production schema; the queue (Redis) is a fake; no channel is ever called. Every id and name is invented.
+ */
+import Fastify, { type FastifyInstance } from 'fastify'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const state = vi.hoisted(() => ({ db: null as any, rights: new Set<string>() }))
+vi.mock('@nexus/database', async (importOriginal) => {
+  const { formulaDatabase } = await import('../../test-support/formula-database.js')
+  state.db = await formulaDatabase()
+  return { ...await importOriginal<any>(), default: state.db.client, prisma: state.db.client }
+})
+vi.mock('../../lib/queue.js', async () => (await import('../../test-support/fake-queue-module.js')).fakeQueueModule())
+vi.mock('../../lib/auth/viewer.js', () => ({ viewerOf: async () => ({ can: (r: string) => state.rights.has(r), seesMoney: state.rights.has('financials.view'), userId: 'person-1' }) }))
+
+import prisma from '../../db.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
+
+const A = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
+const scoped = <T>(work: () => Promise<T>) => withWorkspace(A, work)
+const ALL = ['audit.view', 'pricing.edit', 'inventory.adjust', 'settings.workspace.edit', 'products.edit', 'products.view', 'orders.view', 'orders.edit', 'financials.view', 'admin.purge']
+let app: FastifyInstance
+let product = '', listing = '', warehouse = ''
+const call = async (method: 'GET' | 'POST', url: string, payload?: Record<string, unknown>) => {
+  const res = await app.inject({ method, url: `/api${url}`, ...(payload ? { payload } : {}) })
+  return { status: res.statusCode, body: res.json() }
+}
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000)
+
+beforeAll(async () => {
+  await scoped(async () => {
+    await prisma.marketplace.create({ data: { channel: 'EBAY', code: 'IT', name: 'Italy', currency: 'EUR', region: 'EU', language: 'it', languages: ['it'] } as never })
+    await prisma.userProfile.createMany({ data: [{ id: 'person-1', email: 'one@example.test', displayName: 'Alex' }, { id: 'person-2', email: 'two@example.test', displayName: 'Anna' }] as never })
+    const account = await prisma.channelConnection.create({ data: { channelType: 'EBAY', accountLabel: 'Main shop', externalAccountId: 's1', isActive: true, isPrimary: true, authStatus: 'connected' } })
+    product = (await prisma.product.create({ data: { sku: 'CH-1', name: 'Test gloves', basePrice: 49, totalStock: 5 } })).id
+    listing = (await prisma.channelListing.create({ data: { productId: product, channel: 'EBAY', marketplace: 'IT', region: 'IT', channelMarket: 'EBAY_IT', listingStatus: 'ACTIVE', isPublished: true, externalListingId: 'E-1', price: 47, priceOverride: 47, followMasterPrice: false, channelConnectionId: account.id } as never })).id
+    warehouse = (await prisma.stockLocation.create({ data: { code: 'T-MAIN', name: 'Main store', type: 'WAREHOUSE' } as never })).id
+    await prisma.stockLevel.create({ data: { productId: product, locationId: warehouse, quantity: 5, available: 5 } as never })
+    await prisma.outboundSyncQueue.createMany({ data: [
+      { targetChannel: 'EBAY', syncType: 'PRICE_UPDATE', syncStatus: 'SUCCESS', payload: { price: 47, oldPrice: 49, actor: 'person-2' }, channelListingId: listing, channelConnectionId: account.id, createdAt: ago(20), syncedAt: ago(19) },
+      { targetChannel: 'EBAY', syncType: 'QUANTITY_UPDATE', syncStatus: 'PENDING', payload: { quantity: 4, oldQuantity: 5 }, channelListingId: listing, channelConnectionId: account.id, createdAt: ago(3) },
+      { targetChannel: 'EBAY', syncType: 'PRICE_UPDATE', syncStatus: 'FAILED', isDead: true, payload: { price: 50 }, errorMessage: 'You have reached the amount you can list this month.', channelListingId: listing, channelConnectionId: account.id, createdAt: ago(10), updatedAt: ago(9) },
+    ] as never })
+    await prisma.outboundApiCallLog.createMany({ data: [
+      { channel: 'EBAY', operation: 'getOrders', success: true, statusCode: 200, latencyMs: 400, connectionId: account.id, requestPayload: { a: 1 } },
+      { channel: 'EBAY', operation: 'getOrders', success: false, statusCode: 429, latencyMs: 90, connectionId: account.id, errorMessage: 'slow' },
+    ] as never })
+    await prisma.webhookEvent.create({ data: { channel: 'EBAY', eventType: 'ITEM_SOLD', externalId: 'w-1', payload: { buyer: 'Somebody' }, status: 'done', isProcessed: true, connectionId: account.id } as never })
+    await prisma.cronRun.create({ data: { jobName: 'read-orders', status: 'RUNNING', startedAt: ago(300) } })
+  })
+  app = Fastify()
+  app.addHook('onRequest', (request, _reply, done) => { ;(request as unknown as { authUser: { id: string } }).authUser = { id: 'person-1' }; withWorkspace(A, done) })
+  await app.register((await import('../../routes/channel-desk.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/change-history.routes.js')).default, { prefix: '/api' })
+  await app.register((await import('../../routes/deleted.routes.js')).default, { prefix: '/api' })
+}, 600_000)
+afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
+beforeEach(() => { state.rights = new Set(ALL) })
+
+describe('Activity', () => {
+  it('one list of four kinds; each chip counts its rows; a hanging job and a refused price say so', async () => {
+    const { body } = await call('GET', '/channel-desk/activity')
+    expect(body.counts).toEqual({ all: 7, push: 3, call: 2, incoming: 1, job: 1, errors: 2 })
+    expect(body.rows.map((r: any) => [r.kind, r.word, r.act]).sort()).toEqual([
+      ['call', 'OK', null], ['call', 'Slow down', null], ['incoming', 'Read', 'read'], ['job', 'Hangs', 'run'], ['push', 'Refused', null], ['push', 'Sent', null], ['push', 'Waiting', 'cancel'],
+    ])
+    const sent = body.rows.find((r: any) => r.word === 'Sent')
+    expect(sent).toMatchObject({ title: 'Test gloves', detail: 'CH-1', place: 'eBay IT', what: { change: { kind: 'price', from: '49', to: '47', currency: 'EUR' } }, who: { name: 'Anna' } })
+    for (const [query, total] of [['kind=errors', 2], ['kind=push&state=wait', 1], ['q=CH-1', 3], ['q=gloves&state=bad', 1], ['q=reached the amount', 1], ['channel=AMAZON', 0], ['q=100%25', 0]] as const) {
+      const { body: page } = await call('GET', `/channel-desk/activity?${query}`)
+      expect([query, page.total, page.rows.length]).toEqual([query, total, total])
+    }
+  })
+  it('opens one row; the message itself only for the people who may read it', async () => {
+    const { body } = await call('GET', '/channel-desk/activity?kind=errors&q=CH-1')
+    const price = (await call('GET', `/channel-desk/activity/push/${body.rows[0].id}`)).body
+    expect(price.means).toContain('Sending again does not help before eBay raises the limit')
+    expect(price.says).toMatchObject({ who: 'eBay', text: 'You have reached the amount you can list this month.' })
+    expect(price.steps.at(-1).words).toBe('eBay said no')
+    expect(price.sameProduct).toBe(2)
+    const [message] = (await call('GET', '/channel-desk/activity?kind=incoming')).body.rows
+    const closed = (await call('GET', `/channel-desk/activity/incoming/${message.id}`)).body
+    expect(closed.raw).toBeNull()
+    expect(closed.rawHeld).toMatch(/owner or an admin/)
+    state.rights.add('admin.view')
+    expect((await call('GET', `/channel-desk/activity/incoming/${message.id}`)).body.raw.got).toEqual({ buyer: 'Somebody' })
+  })
+  it('the six facts and the account, true and with what is not known', async () => {
+    const { body: desk } = await call('GET', '/channel-desk/accounts')
+    expect(desk.accounts).toHaveLength(1)
+    expect(desk.accounts[0]).toMatchObject({ channelName: 'eBay', name: 'Main shop', word: '1 problem', state: 'PROBLEMS', sub: '1 listing · Italy only' })
+    const { body } = await call('GET', `/channel-desk/accounts/${desk.accounts[0].id}`)
+    expect(body.facts.map((f: any) => [f.id, f.value, f.sub])).toEqual([
+      ['signIn', 'Good', 'no end date'], ['sent', '', 'price, eBay IT'], ['waiting', '1', 'oldest 3 min'], ['order', 'Not known', 'no order yet'], ['different', '1', '1 price'], ['calls', '2', '1 failed'],
+    ])
+    expect(body.waiting).toMatchObject({ total: 1, stock: 1, words: 'The oldest waits 3 min. This is normal.' })
+    expect((await call('GET', '/channel-desk/accounts/nobody')).status).toBe(404)
+  })
+})
+
+describe('Change history and Undo', () => {
+  const only = async (kind: string) => (await call('GET', `/change-history?kind=${kind}`)).body.rows
+  it('a price: asks with the value and the place, puts it back through the price door, and only once', async () => {
+    await scoped(() => prisma.priceChangeEvent.create({ data: { productId: product, sku: 'CH-1', channel: 'EBAY', marketplace: 'IT', oldPrice: 49, newPrice: 47, currency: 'EUR', source: 'MANUAL_OVERRIDE', reason: 'test', actor: 'person-2', changedAt: ago(30) } }))
+    const [row] = await only('prices')
+    expect(row).toMatchObject({ title: 'Test gloves', who: { name: 'Anna' }, changes: [{ label: 'Price', from: '49.00', to: '47.00', currency: 'EUR' }], undo: { can: true, asks: true } })
+    const first = await call('POST', `/change-history/${row.id}/undo`, {})
+    expect([first.status, first.body.question.title, first.body.question.yes]).toEqual([409, 'Put the old price back?', 'Put €49.00 back'])
+    const price = () => scoped(async () => Number((await prisma.channelListing.findUniqueOrThrow({ where: { id: listing } })).price))
+    expect(await price()).toBe(47)
+    const back = await call('POST', `/change-history/${row.id}/undo`, { yes: true })
+    expect([back.status, back.body.error ?? null]).toEqual([200, null])
+    expect(await price()).toBe(49)
+    const again = (await only('prices')).find((r: any) => r.id === row.id)
+    expect(again.undo).toMatchObject({ can: false, done: true })
+    expect(again.undo.words).toMatch(/^Undone by you, /)
+    expect((await call('POST', `/change-history/${row.id}/undo`, { yes: true })).status).toBe(409)
+  })
+
+  it('stock: a step of a person goes back alone, also when the stock moved since; an order does not; never without the right', async () => {
+    const { applyStockMovement } = await import('../stock-movement.service.js')
+    await scoped(async () => {
+      await applyStockMovement({ productId: product, locationId: warehouse, change: 3, reason: 'MANUAL_ADJUSTMENT', actor: 'person-1' } as never)
+      await applyStockMovement({ productId: product, locationId: warehouse, change: -1, reason: 'ORDER_PLACED', referenceType: 'Order', referenceId: 'x' } as never)
+    })
+    const rows = await only('stock')
+    expect(rows.map((r: any) => [r.changes[0].from, r.changes[0].to, r.undo.can, r.undo.words])).toEqual([['8', '7', false, 'Stock follows the order'], ['5', '8', true, null]])
+    const hand = rows[1]
+    state.rights.delete('inventory.adjust')
+    expect((await call('POST', `/change-history/${hand.id}/undo`, { yes: true })).status).toBe(403)
+    state.rights.add('inventory.adjust')
+    const look = (await call('GET', `/change-history/${hand.id}/undo`)).body
+    expect(look.question).toMatchObject({ changed: true, line: { from: '7', to: '4' } })
+    expect(look.question.notes[0]).toBe('The stock moved 1 more time since then. Only this step (+3) goes back, the others stay.')
+    expect((await call('POST', `/change-history/${hand.id}/undo`, { yes: true })).body.words).toBe('The stock is 4 now.')
+    expect(await scoped(async () => (await prisma.stockLevel.findFirstOrThrow({ where: { productId: product } })).quantity)).toBe(4)
+    expect((await call('POST', `/change-history/${hand.id}/undo`, { yes: true })).status).toBe(409)
+  })
+
+  it('a setting: at once when nobody touched it, a question when somebody did; a password never', async () => {
+    const change = (id: string, before: object, after: object, minutes: number) => scoped(() => prisma.auditLog.create({ data: { id, userId: 'person-2', entityType: 'Settings', entityId: 'company', action: 'update', before, after, createdAt: ago(minutes) } as never }))
+    await scoped(() => prisma.brandSettings.create({ data: { companyName: 'New name', signatureBlockText: 'Later' } as never }))
+    await change('set-1', { companyName: 'Old name' }, { companyName: 'New name' }, 9)
+    await change('set-2', { signatureBlockText: 'First' }, { signatureBlockText: 'Second' }, 8)
+    await scoped(() => prisma.auditLog.create({ data: { id: 'pw', userId: 'person-1', entityType: 'Settings', entityId: 'profile.password', action: 'update', before: {}, after: { passwordHash: 'x' } } as never }))
+    const rows = await only('settings')
+    expect(rows.find((r: any) => r.id === 'audit:pw')).toMatchObject({ title: 'Password', hidden: 1, undo: { can: false, words: 'A password has no Undo' } })
+    expect(JSON.stringify(rows)).not.toContain('passwordHash')
+    expect((await call('POST', '/change-history/audit:set-1/undo', {})).body.words).toBe('The old setting is back.')
+    const asked = await call('POST', '/change-history/audit:set-2/undo', {})
+    expect([asked.status, asked.body.question.changed]).toEqual([409, true])
+    expect(await scoped(async () => (await prisma.brandSettings.findFirstOrThrow()).signatureBlockText)).toBe('Later')
+    expect((await call('POST', '/change-history/audit:set-2/undo', { yes: true })).status).toBe(200)
+    expect(await scoped(async () => prisma.brandSettings.findFirstOrThrow({ select: { companyName: true, signatureBlockText: true } }))).toEqual({ companyName: 'Old name', signatureBlockText: 'First' })
+  })
+
+  it('a cost is hidden from people without the right to see money', async () => {
+    await scoped(() => prisma.auditLog.create({ data: { id: 'cost', userId: 'person-2', entityType: 'Product', entityId: product, action: 'update', before: { field: 'costPrice', value: 11 }, after: { field: 'costPrice', value: 12 }, metadata: { source: 'bulk-patch', layer: 'master' } } as never }))
+    const read = async () => (await only('texts')).find((r: any) => r.id === 'audit:cost')
+    expect((await read()).changes[0]).toMatchObject({ label: 'Cost', from: '11', to: '12' })
+    state.rights.delete('financials.view')
+    expect(await read()).toMatchObject({ hidden: 1, changes: [{ label: 'Changed', from: null, to: null }] })
+  })
+
+  it('every filter keeps list and number together', async () => {
+    const all = (await call('GET', '/change-history')).body
+    expect(all.counts.all).toBe(all.total)
+    expect(all.rows).toHaveLength(all.total)
+    for (const q of ['q=gloves', 'person=person-2', 'channel=EBAY', `since=${ago(10).toISOString()}`]) {
+      const page = (await call('GET', `/change-history?${q}`)).body
+      expect([q, page.rows.length]).toEqual([q, page.counts.all])
+    }
+    expect((await call('GET', '/change-history/people')).body.people.map((p: any) => p.name)).toEqual(['Alex', 'Anna'])
+  })
+})
+
+describe('Deleted', () => {
+  it('lists every kind a person may see; for good only with the word, and an order stays its 7 years', async () => {
+    const [gone, order] = await scoped(async () => {
+      const p = await prisma.product.create({ data: { sku: 'CH-2', name: 'Old boots', basePrice: 9, deletedAt: ago(60) } })
+      await prisma.auditLog.create({ data: { userId: 'person-2', entityType: 'Product', entityId: p.id, action: 'soft-delete' } })
+      const o = await prisma.order.create({ data: { channel: 'EBAY', channelOrderId: '27-1', marketplace: 'IT', status: 'PENDING', totalPrice: 5, currencyCode: 'EUR', customerName: 'x', customerEmail: 'x@example.test', shippingAddress: {}, purchaseDate: ago(600), deletedAt: ago(50) } as never })
+      return [p.id, o.id]
+    })
+    const { body } = await call('GET', '/deleted')
+    expect(body.counts).toMatchObject({ all: 2, product: 1, order: 1 })
+    expect(body.rows.map((r: any) => [r.title, r.who?.name ?? null, !!r.mustStayUntil])).toEqual([['Order 27-1', null, true], ['Old boots', 'Anna', false]])
+    state.rights.delete('orders.view')
+    expect((await call('GET', '/deleted')).body.counts).toMatchObject({ all: 1, order: 0 })
+    const items = [{ kind: 'product', id: gone }, { kind: 'order', id: order }]
+    const look = (await call('POST', '/deleted/for-good', { items, look: true })).body.plans
+    expect(look.map((p: any) => [p.kind, p.goes.length, p.stays.length])).toEqual([['product', 1, 0], ['order', 0, 1]])
+    expect((await call('POST', '/deleted/for-good', { items })).status).toBe(400)
+    expect((await call('POST', '/deleted/for-good', { items, typed: 'yes' })).status).toBe(400)
+    expect((await call('POST', '/deleted/for-good', { items, typed: 'DELETE' })).body.purged).toBe(1)
+    expect(await scoped(() => Promise.all([prisma.product.count({ where: { id: gone } }), prisma.order.count({ where: { id: order } })]))).toEqual([0, 1])
+  })
+})

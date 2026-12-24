@@ -13,7 +13,7 @@ const names = (right: string, keys: readonly string[]) => Object.fromEntries(key
 export const BUYING_MONEY: Readonly<Record<string, string>> = Object.freeze({
   // What we pay a supplier: totals, their minimum, the limit, invoices, the tax on an order.
   ...names(FIELDS.financialsSuppliersView, [
-    'totalCents', 'euroCents', 'cents', 'amountCents', 'limitCents', 'minOrderCents', 'expectedCents', 'differenceCents', 'fromCents', 'toCents', 'totalNetCents', 'ivaCents', 'totalGrossCents', 'fullText', 'fullEnglish',
+    'totalCents', 'euroCents', 'cents', 'amountCents', 'limitCents', 'minOrderCents', 'expectedCents', 'differenceCents', 'fromCents', 'toCents', 'totalNetCents', 'ivaCents', 'totalGrossCents', 'fullText', 'fullEnglish', 'costPerCbmCents', 'costPerKgCents', 'fixedCostCents',
   ]),
   // What a piece costs us.
   ...names(FIELDS.financialsCostsView, ['lastCostCents', 'costFromCents', 'costToCents', 'piece', 'pieceCosts', 'extrasEuroCents', 'nowCents', 'newCents', 'realCostCents', 'onTopCents', 'orderedAtCents', 'supplierPriceCents', 'lastOrders']),

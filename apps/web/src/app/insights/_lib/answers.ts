@@ -76,7 +76,7 @@ export interface ProfitAnswer extends Tab {
 export type TaxGroup = 'HOME' | 'EU' | 'COMPANY' | 'UK' | 'OUTSIDE' | 'NO_COUNTRY'
 export interface TaxRow { group: TaxGroup; country: string | null; area: string | null; name: string; ratePercent: number | null; orders: number; sales: number; refunds: number; vat: number | null; vatOwn: { currency: string; cents: number } | null; paidBy: 'US' | 'CHANNEL' | 'COMPANY' | 'NOBODY' }
 export interface TaxOrder { id: string; number: string; day: string; channel: string; country: string | null; currency: string; paid: number | null }
-export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
+export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
 export interface TaxAnswer extends Tab {
   period: PeriodView & { over: boolean; dueDay: string | null }
   rows: TaxRow[]; totals: { orders: number; sales: number; refunds: number; vatToPay: number; paid: number; refundedPaid: number }

@@ -43,9 +43,9 @@ const HELD_BY_A_PERSON: Where = { shipments: { some: { deletedAt: null, status: 
 /** The orders of a view. The words of the state column say the same (order-needs.ts `orderStateOf`). */
 export function viewWhere(view: OrderView, now: Date): Where {
   const margin = new Date(now.getTime() + SHIP_BY_MARGIN_HOURS * 3_600_000)
-  const size: Where = { shipSnoozeKind: 'SIZE_CHECK', cancelOpen: null, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: margin } }] }
+  const size: Where = { shipSnoozeKind: 'SIZE_CHECK', cancelOpen: null, changeOpen: null, shipSnoozedUntil: { gt: now }, OR: [{ shipByDate: null }, { shipByDate: { gt: margin } }] }
   // Its opposite written out: a NOT is "unknown" for an empty column, and the order would stand in no view.
-  const notSize: Where = { OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { not: 'SIZE_CHECK' } }, { cancelOpen: { not: null } }, { shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipByDate: { lte: margin } }] }
+  const notSize: Where = { OR: [{ shipSnoozeKind: null }, { shipSnoozeKind: { not: 'SIZE_CHECK' } }, { cancelOpen: { not: null } }, { changeOpen: { not: null } }, { shipSnoozedUntil: null }, { shipSnoozedUntil: { lte: now } }, { shipByDate: { lte: margin } }] }
   switch (view) {
     case 'all': case 'trash': return {}
     case 'to_ship': return { AND: [HERE, notHiddenWhere(now), { NOT: HELD_BY_A_PERSON }] }

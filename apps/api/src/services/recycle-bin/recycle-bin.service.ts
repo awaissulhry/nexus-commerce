@@ -119,7 +119,13 @@ export async function planBinPurge(kind: BinKind, before: Date): Promise<BinPurg
   return { kind, goes: goes.map(({ before: _before, ...rest }) => rest), stays, more }
 }
 
-const ENTITY_TYPE: Record<Exclude<BinKind, 'product'>, string> = { order: 'Order', inboundShipment: 'InboundShipment', shipment: 'Shipment', purchaseOrder: 'PurchaseOrder' }
+/** The same for named rows: what the question "Delete for good?" lists. Reads only. */
+export async function planBinPurgeOf(kind: BinKind, ids: string[]): Promise<BinPurgePlan> {
+  const { goes, stays } = await PLANS[kind]({ ids: [...new Set(ids)] }, prisma)
+  return { kind, goes: goes.map(({ before: _before, ...rest }) => rest), stays, more: false }
+}
+
+export const ENTITY_TYPE: Record<Exclude<BinKind, 'product'>, string> = { order: 'Order', inboundShipment: 'InboundShipment', shipment: 'Shipment', purchaseOrder: 'PurchaseOrder' }
 
 /** Delete the named rows for good. Each is checked again; one history row each, in the same transaction. */
 export async function purgeBin(kind: BinKind, ids: string[], actor: string | null): Promise<BinPurgeResult> {

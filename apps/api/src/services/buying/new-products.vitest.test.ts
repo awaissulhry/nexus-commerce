@@ -31,6 +31,7 @@ const call = async (method: 'GET' | 'POST' | 'PUT' | 'PATCH', url: string, paylo
 }
 let a = ''; let b = ''
 beforeAll(async () => {
+  vi.stubEnv('NEXUS_RBAC_MODE', 'enforce')
   database = await formulaDatabase()
   await inside(async () => {
     a = (await db().supplier.create({ data: { name: 'Test factory A', email: 'a@factory.test', country: 'PT' } as never })).id
@@ -76,6 +77,16 @@ describe('new products', () => {
     const launched = (await call('POST', `${url}/launch`, { sku: 'TEST-HELMET', basePrice: 199 })).body
     expect(Number(launched.product.basePrice)).toBe(199)
     expect((await call('GET', url)).body).toMatchObject({ status: 'LAUNCHED', linkedProductId: launched.linkedProductId })
+  })
+  it('🔴 a quote in euro becomes dollars on the sample of a supplier we pay in dollars; without a rate it is not known', async () => {
+    const usd = await inside(() => db().supplier.create({ data: { name: 'Test factory USD', country: 'PK', defaultCurrency: 'USD' } as never }))
+    const { body: project } = await call('POST', '/development/projects', { name: 'Test glove' })
+    const url = `/development/projects/${project.id}`
+    const c = (await call('POST', `${url}/candidates`, { supplierId: usd.id })).body
+    await call('PATCH', `${url}/candidates/${c.id}`, { isSelected: true, quotedCostEur: 10 })
+    expect((await call('POST', `${url}/sample-po`, {})).body).toMatchObject({ currencyCode: 'USD', totalCents: 0, needsPrice: true })
+    await inside(() => db().fxRate.create({ data: { fromCurrency: 'EUR', toCurrency: 'USD', rate: 1.2, asOf: new Date(), source: 'test' } as never }))
+    expect((await call('POST', `${url}/sample-po`, { quantity: 3 })).body).toMatchObject({ currencyCode: 'USD', totalCents: 3600, needsPrice: false })
   })
   it('🔴 the pack for the factory never goes out in the name of another business', async () => {
     const { body: project } = await call('POST', '/development/projects', { name: 'Test boot' })
@@ -134,7 +145,7 @@ describe('small presses', () => {
     const file = async (query: string) => String((await call('GET', `/purchase-orders/export.csv?${query}`)).body)
     expect(await file('view=to-send&q=PO-X-1')).toMatch(/PO-X-1,.*,7777,/)
     expect(await file('view=received&q=PO-X-1')).not.toContain('PO-X-1')
-    withoutRight = ['financials.suppliers.view']
+    withoutRight = ['financials.view', 'financials.suppliers.view']
     const poor = await file('view=to-send&q=PO-X-1')
     withoutRight = []
     expect(poor).toContain('PO-X-1'); expect(poor).not.toContain('7777'); expect(poor).toContain('Hidden')
@@ -149,6 +160,22 @@ describe('small presses', () => {
     expect((await call('GET', `/purchase-orders/${po.id}/window`)).body.details.theirNumber).toBe('SO-77')
     await call('POST', `/purchase-orders/${po.id}/heard`, { yes: false, reason: 'Sold out' })
     expect((await call('GET', `/purchase-orders/${po.id}/window`)).body).toMatchObject({ state: 'declined', answer: { word: 'no', reason: 'Sold out' } })
+  })
+  it('one supplier: people, messages, follow-ups; the orders go to the person we pick, and the old address stays', async () => {
+    const s = await inside(() => db().supplier.create({ data: { name: 'Test factory C', contactName: 'Old person', email: 'old@factory.test', country: 'PT', minOrderCents: 90_000 } as never }))
+    const lea = (await call('POST', `/suppliers/${s.id}/contacts`, { name: 'Lea', role: 'Orders', email: 'lea@factory.test' })).body
+    const noMail = (await call('POST', `/suppliers/${s.id}/contacts`, { name: 'Tom' })).body
+    await call('POST', `/suppliers/${s.id}/followups`, { title: 'Ask for photos', dueDate: '2027-01-05' })
+    await call('POST', `/suppliers/${s.id}/comms`, { channel: 'CALL', direction: 'IN', body: 'The cartons are closed.' })
+    expect((await call('POST', `/suppliers/${s.id}/contacts/${noMail.id}/main`)).body.code).toBe('NO_ADDRESS')
+    await call('POST', `/suppliers/${s.id}/contacts/${lea.id}/main`)
+    const w = (await call('GET', `/suppliers/${s.id}/window`)).body
+    expect(w).toMatchObject({ supplier: { name: 'Test factory C', email: 'lea@factory.test', contactName: 'Lea' }, followUps: [{ words: 'Ask for photos', status: 'OPEN' }], messages: [{ from: 'supplier', channel: 'CALL' }], orderCount: 0, answerDays: null })
+    expect(w.contacts.map((c: Json) => [c.name, c.isPrimary])).toEqual([['Lea', true], ['Tom', false], ['Old person', false]])
+    withoutRight = ['financials.view', 'financials.suppliers.view']
+    const poor = (await call('GET', `/suppliers/${s.id}/window`)).body.supplier
+    withoutRight = []
+    expect(poor).not.toHaveProperty('minOrderCents')
   })
   it('the price list of a supplier: what was read, and the wish to be asked first', async () => {
     await call('PUT', `/suppliers/${a}/price-list`, { file: { name: 'prices.xlsx', bytes: 2048, found: 4, lines: 4, different: 1 } })

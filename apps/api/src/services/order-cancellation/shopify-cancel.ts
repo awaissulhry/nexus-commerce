@@ -10,16 +10,13 @@
  *
  * The steps, the claim and the words: cancel-ask.ts. Switch: channel-cancel.ts.
  */
-import { GatewayNoAnswer } from '../gateway/gateway.js'
 import { cancelShopifyOrder, readShopifyCancel, ShopifyCancelRefused, type ShopifyCancelReason } from '../shopify/order-actions.service.js'
+import { nobodyKnows } from '../shopify/unclear-answer.js'
 import { askedAnswer, NotAsked, refusedAnswer, type CancelDoor } from './cancel-ask.js'
 
 const NAME = 'Shopify'
 /** Shopify needs a moment: looked at three times inside the press, then the job looks. */
 export const __test = { waits: [1_000, 2_000, 4_000], again: 2_000 }
-
-/** Shopify may have done it although no clear answer came: no answer at all, a fault on its side, or an answer nobody can read. */
-const nobodyKnows = (error: unknown) => error instanceof GatewayNoAnswer || error instanceof SyntaxError || /HTTP 5\d\d|returned no|internal|timed? ?out|abort/i.test(error instanceof Error ? error.message : String(error))
 
 export function shopifyDoor(input: { shopifyOrderId: string; accountId: string; reason: ShopifyCancelReason; note: string }): CancelDoor {
   const { shopifyOrderId, accountId } = input

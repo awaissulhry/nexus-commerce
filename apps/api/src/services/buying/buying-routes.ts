@@ -34,5 +34,7 @@ export async function mayApproveOrders(request: FastifyRequest): Promise<boolean
 
 /** May this person see what we pay suppliers? Asked where the ORDER of rows or a filter would tell it. */
 export async function maySeeSupplierMoney(request: FastifyRequest): Promise<boolean> {
-  try { await assertRequestPermission(request, FIELDS.financialsSuppliersView); return true } catch { return false }
+  // The same two rights as the field filter: "all money" opens this part too.
+  for (const right of [FIELDS.financialsSuppliersView, FIELDS.financialsView]) { try { await assertRequestPermission(request, right); return true } catch { /* the next one may do */ } }
+  return false
 }

@@ -96,7 +96,7 @@ describe('look first', () => {
     vi.stubEnv('NEXUS_EBAY_MARKDOWN_LIVE', '')
     await product('sl-off'); await listing('sl-off', 'EBAY')
     const plan = await look(ask(['sl-off'], ['EBAY:IT']))
-    expect(plan.columns[0].held).toContain('switch')
+    expect(plan.columns[0].held).toContain('may not send')
     expect(plan.lines[0]).toMatchObject({ ok: false, no: 'CHANNEL' })
   }))
   it('🔴 eBay would discount a size that may not go down: the whole listing stays out, and the size is named', () => scoped(async () => {

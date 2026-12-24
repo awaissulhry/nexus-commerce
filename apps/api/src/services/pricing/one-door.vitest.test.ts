@@ -172,7 +172,7 @@ describe('the old flat files', () => {
     const { AmazonFlatFileService } = await import('../amazon/flat-file.service.js')
     await product('dr-row')
     const l = await listing('dr-row', 'IT', { priceOverride: 22, price: 22, followMasterPrice: false })
-    await new AmazonFlatFileService(prisma as never, {} as never).syncRowsToPlatform([{ item_sku: 'DR-ROW', purchasable_offer__our_price: '24,50' }], 'IT', {})
+    await new AmazonFlatFileService(prisma as never, {} as never).syncRowsToPlatform([{ _rowId: 'r1', item_sku: 'DR-ROW', purchasable_offer__our_price: '24,50' }], 'IT', {})
     expect([Number((await now(l.id)).price), Number((await now(l.id)).priceOverride)]).toEqual([24.5, 24.5])
   }))
 })
@@ -185,7 +185,7 @@ describe('the Amazon sheet', () => {
     await product('dr-sheet')
     const uk = await listing('dr-sheet', 'UK', { price: 18, priceOverride: 18, followMasterPrice: false })
     for (const value of ['21,50', '22,50']) {
-      const res = await sheet.inject({ method: 'POST', url: '/amazon/flat-file/sync-rows', payload: { marketplace: 'UK', rows: [{ item_sku: 'DR-SHEET', purchasable_offer__our_price: value }] } })
+      const res = await sheet.inject({ method: 'POST', url: '/amazon/flat-file/sync-rows', payload: { marketplace: 'UK', rows: [{ _rowId: 'r1', item_sku: 'DR-SHEET', purchasable_offer__our_price: value }] } })
       expect(res.statusCode).toBe(200)
       await vi.waitFor(async () => expect((await scoped(() => waiting(uk.id))).map((r) => [(r.payload as any).price, (r.payload as any).marketplace, (r.payload as any).source])).toEqual([[Number(value.replace(',', '.')), 'UK', 'CHANNEL_PRICE_WRITE']]), { timeout: 20_000 })
     }

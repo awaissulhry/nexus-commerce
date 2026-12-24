@@ -66,7 +66,6 @@ export function nextDay(iso: string): string {
 
 const PO = `${REPL_ROOT}/purchase-orders`
 const SUPPLIERS = `${REPL_ROOT}/suppliers`
-const INBOUND = '/fulfillment/inbound'
 
 /** The node of the page on screen (outlined, aria-current), or null. Purchase orders: the view that holds the node's orders. */
 const PO_NODES: Record<string, ReplNodeId> = { 'to-send': 'drafts', 'with-supplier': 'sent', 'on-the-way': 'onTheWay', received: 'received' }

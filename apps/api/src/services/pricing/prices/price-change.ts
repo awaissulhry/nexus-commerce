@@ -89,7 +89,7 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
   const sale = cell.sale ?? cell.next
   if (sale && sale.priceCents >= nextCents!) return no('SALE', `A sale at ${say(sale.priceCents)} ${cell.sale ? 'runs' : 'is planned'} here. The normal price must stay above it.`)
   if (cell.floorCents !== null && nextCents! < cell.floorCents) {
-    const left = after ? `${say(nextCents!)} leaves ${after.margin} % (${say(after.keepCents)}). ` : ''
+    const left = !after ? '' : after.keepCents < 0 ? `You lose ${say(-after.keepCents)} for each piece. ` : `${say(nextCents!)} leaves ${after.margin} % (${say(after.keepCents)}). `
     if (cell.floorHow === 'TYPED') return no('FLOOR', `${left}It is under the floor of this product, ${say(cell.floorCents)}.`, cell.floorCents)
     if (cell.floorHow === 'MARGIN') return no('FLOOR', `${left}This product must leave ${size.minMargin} %: the lowest price here is ${say(cell.floorCents)}.`, cell.floorCents)
     line.useCents = cell.floorCents
