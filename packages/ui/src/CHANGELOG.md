@@ -1,3 +1,9 @@
+## sale-price-comma — SaleCellEditor: "139,90" is 139.90, never 13990 — 2026-12-24
+
+- **SaleCellEditor**: the price is a text field with a decimal keypad, as MeasureEditor. A browser's number field drops a
+  decimal comma, so a typed "139,90" was saved as 13990. A text that is no clear price ("1.050") keeps the price from before
+  the typing, and the hint line says why. An empty field still ends the sale. Nothing else changes.
+
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
 The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy

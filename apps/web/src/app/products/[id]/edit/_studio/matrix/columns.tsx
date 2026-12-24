@@ -45,6 +45,14 @@ import { FROM_COL_W, FROM_LABEL, fromBefore, fromCellText, fromCellView, isMatri
 import styles from './matrix.module.css'
 
 /**
+ * Price, Qty and Buffer are typed as TEXT and read by the cell's own setter (`matrixCoerceValue`), as a paste is. A
+ * browser's number field drops a decimal comma it does not expect: "29,90" was saved as 2990. The text reaches the
+ * setter whole: `29,90` is 29.90, `1.050` (two readings) and a word are refused with the reason, and the value is kept.
+ */
+export const TYPED_NUMBER_EDITOR = { cellEditor: 'agTextCellEditor', cellEditorParams: undefined } as const
+const isTypedNumber = (kind: MatrixCellKind) => kind === 'price' || kind === 'syncQty' || kind === 'syncBuffer'
+
+/**
  * The identity column's id — `identity`, the same id the Variants page uses and the one
  * `scripts/check-layout-v2.mjs` measures. AG holds column ids and group ids in ONE namespace, so
  * every group id below is `grp-` prefixed (a `product` column inside a `product` group is renamed
@@ -502,7 +510,7 @@ export function buildMatrixColumns(opts: BuildMatrixColumnsOptions): (ColDef<Stu
   /* The SHARED group: the sheet's own `basePrice` and `status` defs, re-grouped. `grouped: false`
      hands back flat ColDefs; `reservedColumnIds` keeps the identity band's `sku` out. */
   const sheetDefs = buildMasterColumns(
-    { columns: [...sheetColumns], tracker, locale, market, reservedColumnIds: [IDENTITY_COL, 'sku'], grouped: false },
+    { columns: [...sheetColumns], tracker, locale, market, reservedColumnIds: [IDENTITY_COL, 'sku'], grouped: false, onValueRefused: opts.onValueRefused },
     rowsRef,
   ) as ColDef<StudioRow>[]
   const byId = new Map(sheetDefs.map((c) => [(c.colId ?? '').toLowerCase(), c]))
@@ -652,6 +660,7 @@ export function buildMatrixColumns(opts: BuildMatrixColumnsOptions): (ColDef<Stu
         /* A refused cell's hover leads with WHY (`refusals.ts`); the footer note is the view, this elaborates. */
         children.push({
           ...def,
+          ...(isTypedNumber(kind) ? TYPED_NUMBER_EDITOR : {}),
           /* Every Matrix column but the identity carries the header ⋮ menu, as every column of the Information page does
              (audit 2026-10-08: only the three columns borrowed from the sheet had it) — with room for its name. */
           suppressHeaderMenuButton: false,

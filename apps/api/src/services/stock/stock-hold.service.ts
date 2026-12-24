@@ -36,8 +36,29 @@ export type PersonHoldReason = (typeof PERSON_HOLD_REASONS)[number]
 export const isPersonHoldReason = (reason: string | null | undefined): reason is PersonHoldReason =>
   (PERSON_HOLD_REASONS as readonly string[]).includes(String(reason))
 
-/** A non-sellable hold never expires on its own; the column is not null, so a far-future date (as OPEN_ORDER). */
-const NON_SELLABLE_TTL_MS = 365 * 24 * 60 * 60 * 1000
+/**
+ * A hold with no end: non-sellable units, and a person's hold (by hand, for a promotion, for an order) without an end they
+ * typed. The column is not null, so a far-future date (as OPEN_ORDER). Before 2026-12-24 these took reserveStockInTx's 24 h:
+ * the units of an order went back on sale after a day, and a promotion's units read "Expired".
+ */
+const NO_END_TTL_MS = 365 * 24 * 60 * 60 * 1000
+const OPEN_ORDER_STATUSES = ['PENDING', 'PROCESSING', 'PARTIALLY_SHIPPED', 'ON_HOLD', 'AWAITING_PAYMENT'] as const
+
+/** The open order a person names for a hold: by the number every page shows (a shop order's "#1500" too), or by its id. */
+async function openOrderId(named: string): Promise<string> {
+  const text = named.trim()
+  const bare = text.replace(/^#/, '')
+  const found = await prisma.order.findMany({
+    where: { deletedAt: null, OR: [{ id: text }, { channelOrderId: { equals: bare, mode: 'insensitive' } }, { channel: 'SHOPIFY', shopifyMetadata: { path: ['name'], equals: `#${bare}` } }] },
+    select: { id: true, status: true },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  })
+  if (found.length === 0) throw new HoldRefusal('ORDER_NOT_FOUND', 404, `No order has the number "${text}". Write it as it stands on the order.`)
+  const open = found.find((order) => (OPEN_ORDER_STATUSES as readonly string[]).includes(order.status))
+  if (!open) throw new HoldRefusal('ORDER_CLOSED', 409, `Order ${text} is shipped, cancelled or paid back: it needs no units kept.`)
+  return open.id
+}
 
 /** A product that sells from shared stock: a hold on this business's own stock would hold nothing buyers see. */
 export class PooledHoldRefusal extends Error {
@@ -50,7 +71,7 @@ export class PooledHoldRefusal extends Error {
 
 /** A hold change refused before anything was written; `status` is the HTTP answer. */
 export class HoldRefusal extends Error {
-  constructor(readonly code: 'NOT_FOUND' | 'ALREADY_SETTLED' | 'pool_hold' | 'NOT_NON_SELLABLE' | 'NOT_PARTLY_RELEASABLE' | 'BAD_QUANTITY' | 'NOT_OWN_WAREHOUSE', readonly status: number, message: string) {
+  constructor(readonly code: 'NOT_FOUND' | 'ALREADY_SETTLED' | 'pool_hold' | 'NOT_NON_SELLABLE' | 'NOT_PARTLY_RELEASABLE' | 'BAD_QUANTITY' | 'NOT_OWN_WAREHOUSE' | 'ORDER_NOT_FOUND' | 'ORDER_CLOSED', readonly status: number, message: string) {
     super(message)
     this.name = 'HoldRefusal'
   }
@@ -75,9 +96,12 @@ export async function placeHold(input: ReserveStockArgs & { actor: string }) {
     const { pooledNow } = await import('../stock-pool/pool-guard.js')
     if ((await pooledNow(prisma, [input.productId])).has(input.productId)) throw new PooledHoldRefusal()
   }
+  // Settled by the order itself when it ships or is cancelled (every hold with its id is), so it must be the order's own id.
+  const orderId = input.orderId ? await openOrderId(input.orderId) : undefined
+  const noEnd = nonSellable || (input.ttlMs === undefined && (!!orderId || input.reason === 'MANUAL_HOLD' || input.reason === 'PROMOTION'))
   const done = await prisma.$transaction(async (tx) => {
     if (nonSellable) await refuseUnlessOwnWarehouse(tx, input.locationId)
-    const reservation = await reserveStockInTx(tx, { ...input, ...(nonSellable ? { kind: 'HARD' as const, ttlMs: NON_SELLABLE_TTL_MS } : {}) })
+    const reservation = await reserveStockInTx(tx, { ...input, orderId, ...(nonSellable ? { kind: 'HARD' as const } : {}), ...(noEnd ? { ttlMs: NO_END_TTL_MS } : {}) })
     const recascade = await recascadeProductInTx(tx, input.productId, { reason: 'MANUAL_ADJUSTMENT', referenceType: 'RESERVATION', referenceId: reservation.id, actor: input.actor })
     return { reservation, recascade }
   })

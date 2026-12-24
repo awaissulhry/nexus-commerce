@@ -26,11 +26,12 @@ import { Pill } from '@/design-system/primitives'
 import { DeltaChip, GridDensityProvider, IdentityCell, LockGlyph, NexusGrid, SkuTag, composeCellTooltip, numericColumn, type ColDef, type GridApi, type GridReadyEvent, type ICellRendererParams } from '@/design-system/grid'
 import { CASE_COPY, type CaseCount } from '@nexus/shared/stock-cases'
 
+import { NOT_A_COUNT, countProblem } from '@/lib/typed-count'
 import styles from './styles.module.css'
 import { gridDensity, gridGeometry } from '@/design-system/tokens/grid'
 import type { DensityMode } from './density'
 import {
-  availableOf, casesFailKey, casesOf, CASES_EDITOR_COPY, countsCases, deltaOf, familyCaseSizes, hasCaseColumns, onHandOf, pendingKey, rowSyncStatus,
+  availableOf, casesFailKey, casesOf, CASES_EDITOR_COPY, countOf, countsCases, deltaOf, familyCaseSizes, farFrom, hasCaseColumns, onHandOf, pendingKey, rowSyncStatus,
   rowTotalAvailable, stockLevelOf, totalsOf,
   type LevelCell, type MatrixModel, type MatrixRow, type PendingCases, type PendingEdits,
 } from './inventoryEditor.logic'
@@ -86,11 +87,26 @@ export interface InventoryGridProps {
   failed: ReadonlyMap<string, string>
   /** `unitsPerCase` = the Cases column's case size (kind 'cases'). */
   onEdit: (row: MatrixRow, locationId: string, value: unknown, kind: 'onhand' | 'cases', unitsPerCase?: number) => void
+  /** A typed, pasted or cleared cell that is no count: the cell keeps its number, and this says why. Stable identity. */
+  onRefused: (problem: string) => void
   onSelectionChanged: (productIds: string[]) => void
   onReady: (api: GridApi<GridRow>) => void
   onHistoryChanged: (h: { undo: number; redo: number }) => void
   quickFilterText: string
   single: boolean
+}
+
+/**
+ * A count cell opens a text box and gets the text as it was typed or pasted; `countOf` reads it. The browser's number box dropped
+ * what it did not expect ("1.200" was 100, "12,5" was 125, a letter was 0), and AG's number type reads "" as nothing and
+ * "1.200" as 1.2 before the setter sees them.
+ */
+const COUNT_EDITOR = { cellEditor: 'agTextCellEditor', cellDataType: false } as const
+
+/** "+5" beside a changed count; "was 11" when it moves far (`farFrom`), so a slip is seen before Apply. */
+function Change({ now, delta }: { now: number; delta: number }) {
+  const far = delta === 0 ? null : farFrom(now - delta, now)
+  return far ? <span className={styles.ieFar}>{far}</span> : <DeltaChip delta={delta} />
 }
 
 /** The page's product cell, SKU first: the same classes the products grid draws its cell with. */
@@ -107,7 +123,7 @@ function SyncCell({ data }: ICellRendererParams<GridRow>) {
   return <Pill tone={s === 'FAILED' ? 'danger' : s === 'PENDING' ? 'warning' : 'success'} size="sm">{s.toLowerCase()}</Pill>
 }
 
-export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCases, failed, onEdit, onSelectionChanged, onReady, onHistoryChanged, quickFilterText, single }: InventoryGridProps) {
+export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCases, failed, onEdit, onRefused, onSelectionChanged, onReady, onHistoryChanged, quickFilterText, single }: InventoryGridProps) {
   // The value getters read these through refs so the column definitions stay STABLE — a new
   // column definition per keystroke would make AG rebuild its columns on every edit. The effect
   // below tells AG to re-read the cells when the pending set changes.
@@ -175,15 +191,14 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
         headerName: 'On hand',
         width: 88,
         editable: (p) => loc.editable && !p.node.rowPinned,
-        cellEditor: 'agNumberCellEditor',
-        cellEditorParams: { min: 0, precision: 0, step: 1, showStepperButtons: false },
+        ...COUNT_EDITOR,
         valueGetter: (p: ValueGetterParams<GridRow>) => (!p.data ? null : isTotals(p.data) ? (p.data.cells[loc.locationId]?.quantity ?? 0) : onHandOf(p.data, loc.locationId, pendingRef.current)),
         valueSetter: (p: ValueSetterParams<GridRow>) => {
           if (!p.data || isTotals(p.data)) return false
-          const n = Number(String(p.newValue ?? '').trim())
-          const valid = Number.isFinite(n) && Number.isInteger(n) && n >= 0
-          if (valid) onEdit(p.data, loc.locationId, n, 'onhand')
-          return valid
+          const n = countOf(p.newValue)
+          if (n === null) { onRefused(countProblem(String(p.newValue ?? '')) ?? NOT_A_COUNT); return false }
+          onEdit(p.data, loc.locationId, n, 'onhand')
+          return true
         },
         cellRenderer: (p: ICellRendererParams<GridRow>) => {
           if (!p.data) return null
@@ -192,7 +207,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
           return (
             <span className={styles.ieOnHand}>
               {p.value}
-              <DeltaChip delta={delta} />
+              <Change now={Number(p.value)} delta={delta} />
               {!loc.editable && <LockGlyph />}
             </span>
           )
@@ -221,8 +236,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
           headerTooltip: CASES_EDITOR_COPY.headerTooltip(caseSizes),
           width: caseSizes.length > 1 ? 88 : 92,
           editable: (p) => !p.node.rowPinned && has(p.data),
-          cellEditor: 'agNumberCellEditor',
-          cellEditorParams: { min: 0, precision: 0, step: 1, showStepperButtons: false },
+          ...COUNT_EDITOR,
           valueGetter: (p: ValueGetterParams<GridRow>) => {
             if (!p.data) return null
             if (isTotals(p.data)) return p.data.cases[loc.locationId]?.sealed.find((c) => c.unitsPerCase === units)?.cases ?? null
@@ -230,10 +244,10 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
           },
           valueSetter: (p: ValueSetterParams<GridRow>) => {
             if (!has(p.data)) return false
-            const n = Number(String(p.newValue ?? '').trim())
-            const valid = Number.isFinite(n) && Number.isInteger(n) && n >= 0
-            if (valid) onEdit(p.data, loc.locationId, n, 'cases', units)
-            return valid
+            const n = countOf(p.newValue)
+            if (n === null) { onRefused(countProblem(String(p.newValue ?? '')) ?? NOT_A_COUNT); return false }
+            onEdit(p.data, loc.locationId, n, 'cases', units)
+            return true
           },
           cellRenderer: (p: ICellRendererParams<GridRow>) => {
             if (!p.data) return null
@@ -249,7 +263,7 @@ export function InventoryGrid({ model, density, hiddenKinds, pending, pendingCas
               <span className={styles.ieOnHand}>
                 {v.sealed}
                 {v.loose !== null && <span className={styles.ieLoose}>+ {v.loose}</span>}
-                <DeltaChip delta={v.delta} />
+                <Change now={v.sealed} delta={v.delta} />
               </span>
             )
           },
