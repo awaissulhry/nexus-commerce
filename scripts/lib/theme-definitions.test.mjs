@@ -5,7 +5,7 @@ import { themeDefinitions } from './theme-definitions.mjs'
 test('selector lists keep dark values out of the light reference', () => {
   const { light, dark } = themeDefinitions(`
     :root { --nds-text: #111; --nds-bg: #fff; }
-    .dark, .dark body:has(.nds-theme-responsive), .dark body .nds-theme-responsive {
+    .dark, .dark body[data-nds-has-theme-responsive], .dark body .nds-theme-responsive {
       --nds-text: #eee;
       --nds-bg: #222;
     }

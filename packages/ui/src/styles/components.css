@@ -1480,7 +1480,7 @@ body.nds-drawer-resizing * {
    time it renders and the rule never matched: measured `pop.matches('.nds-listbox .nds-combo-pop')
    === false` with a computed `min-width: 0px`, while the rule sat loaded and plausible in
    `document.styleSheets`. A floor a portalled panel cannot see is not a floor. Same trap as the
-   `.h10-shell` token pin, which is why that one is written `body:has(.h10-shell)`. */
+   `.h10-shell` token pin, which is why that one is written on the body (`body[data-nds-has-h10-shell]`). */
 .nds-combo-pop.nds-listbox-pop {
   min-width: 210px;
 }

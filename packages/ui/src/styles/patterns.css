@@ -1396,11 +1396,11 @@
   padding: 11px 16px;
   box-shadow: var(--nds-shadow-card);
 }
-/* While the global Ask AI button is on screen (`data-nds-fab`), the sticky bar never sits under it: when it sticks to the
+/* While the global Ask AI button is on screen (`data-nds-fab-on-page` on <html>, lib/fabOnPage.ts), the sticky bar never sits under it: when it sticks to the
    bottom it rides just above the button's footprint (polish round 2, M7) — once here, for every BulkActionBar and
    EditModeBar, where ads.css padded each of its own bars. In the page's flow (not stuck) nothing moves: its buttons stay
    at its right edge. */
-:root:has([data-nds-fab]) .nds-actionbar {
+:root[data-nds-fab-on-page] .nds-actionbar {
   bottom: calc(var(--nds-fab-reserve-block) + var(--nds-space-4));
 }
 .nds-actionbar .lbl {
@@ -2465,8 +2465,8 @@
    the rule `.h10-main` already follows (Outbound v2 shell-phone-fix: it covered Tracking's "Details" and Pick lists'
    "Mark all 4 picked" at 390). Desktop sheets keep their edge: the grid's status bar reserves the corner there. */
 @media (max-width: 719px) {
-  :root:has([data-nds-fab]) .nds-area-frame-sheet { padding-bottom: var(--nds-fab-reserve-block); }
-  :root:has([data-nds-fab]) .nds-area-frame-content {
+  :root[data-nds-fab-on-page] .nds-area-frame-sheet { padding-bottom: var(--nds-fab-reserve-block); }
+  :root[data-nds-fab-on-page] .nds-area-frame-content {
     padding-bottom: max(calc(var(--nds-space-24) + var(--nds-space-30)), var(--nds-fab-reserve-block));
   }
 }

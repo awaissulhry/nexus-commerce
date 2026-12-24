@@ -1,3 +1,22 @@
+## The slow `:has()` rules are gone from the grid and the page root — 2026-12-24
+
+A table of 100 rows by 51 columns froze its page for half a minute, most of it "which style does each box get": about twenty
+`:has()` selectors made the browser ask the whole table, and in dark mode the whole page, after every small change. Nothing
+looks different; the same facts reach the rules as attributes.
+- **Grid**: every NexusGrid writes on its cells what they hold (`grid/cellMarks.ts`, `hooks/useCellMarks.ts`):
+  `data-nds-plain`, `data-nds-tip`, and around them `data-nds-ticks`, `data-nds-sticky-name`, `data-nds-skeleton`. They mean
+  what `:not(:has(*))`, `:has(.nds-tooltip)` … meant, for any renderer, also after a cell changes. A page's stylesheet may
+  read them; it never writes them.
+- **Ask AI button**: `lib/fabOnPage.ts` — the launcher's `ref` says `data-nds-fab-on-page` on `<html>` while it is on the page.
+  Rules that keep clear of the button read `:root[data-nds-fab-on-page]`, not `:root:has([data-nds-fab])`. The button's own
+  `data-nds-fab` stays, so an old rule still works; it only stays slow.
+- **Body**: `lib/bodyHolds.ts` — the app's shell calls `useBodyHolds()`, and `<body>` says whether the page holds a light-pinned
+  shell (`data-nds-has-h10-shell`) or a section that follows the theme (`data-nds-has-theme-responsive`). The generated dark
+  tokens read `.dark body[data-nds-has-theme-responsive]`, not `.dark body:has(.nds-theme-responsive)`: an app that uses
+  `.nds-theme-responsive` must call the hook.
+- **Guard**: `scripts/check-css-has-ratchet.mjs` — no new `:has()` on the page root, in the grid's stylesheets, or about any
+  element at all (`*`, `:not()`).
+
 ## vid PR-19 — a picture that fails to load is told: Thumbnail, MediaPreview and Lightbox `onError`; a `loading` stage — 2026-12-21
 
 The Factory draws stored files with signed addresses that live a minute; a picture that loaded after its address died (a lazy
