@@ -20,6 +20,7 @@ const PAIRS: [string, string][] = [
   [':root:has([data-nds-fab])', ':root[data-nds-fab-on-page]'],
   ['body:has(.h10-shell)', 'body[data-nds-has-h10-shell]'],
   ['body:has(.nds-theme-responsive)', 'body[data-nds-has-theme-responsive]'],
+  ['body:has(.nds-area-frame.has-bottombar)', 'body[data-nds-has-bottombar]'],
 ]
 
 async function expectMarksTrue(page: Page, after: string) {
