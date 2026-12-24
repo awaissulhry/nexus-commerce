@@ -185,7 +185,7 @@ export function needsOf(f: NeedFacts, now: Date, timeZone = 'Europe/Rome'): Need
   if (!f.left && f.ships === 'US') {
     // It waited for stock, and the stock is here: the held parcel does not move by itself.
     if (f.hold?.kind === 'STOCK' && f.stock && !f.stock.short.length) add('ON_HOLD', { tone: 'warning', title: 'The goods are here now: this parcel can go', short: 'It waited for stock. Release it, then print the label', verbs: [{ id: 'release', label: 'Release' }] })
-    if (f.status === 'ON_HOLD') add('ON_HOLD', { tone: 'warning', title: `${f.channelName} holds this order`, short: 'It is not in the ship queue until the channel lets it go', verbs: [{ id: 'look_channel', label: `Open on ${f.channelName}` }] })
+    if (f.status === 'ON_HOLD' && !f.hold) add('ON_HOLD', { tone: 'warning', title: `${f.channelName} holds this order`, short: 'It is not in the ship queue until the channel lets it go', verbs: [{ id: 'look_channel', label: `Open on ${f.channelName}` }] })
     if (f.hold?.kind === 'PERSON') add('ON_HOLD', { tone: 'warning', title: `On hold: ${bare(f.hold.reason ?? 'no reason written')}`, short: 'It has no end. Release it, or it stays here', verbs: [{ id: 'release', label: 'Release' }, write] })
     if (f.address) {
       add('ADDRESS', {

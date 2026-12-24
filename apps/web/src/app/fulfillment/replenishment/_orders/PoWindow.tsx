@@ -125,7 +125,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
           {narrow && <NextStepHero tone={hero.tone} title={hero.title} description={hero.why} />}
           {read.error && <Banner tone="warning" title="Could not refresh this order" action={<Button size="sm" onClick={read.refetch}>Try again</Button>}>{read.error}</Banner>}
           {edit.problem && <Banner tone="danger" title="Not saved" action={edit.problem.theirs ? <Button size="sm" onClick={() => { edit.drop(); reload() }}>Load the new numbers</Button> : <Button size="sm" onClick={() => void edit.save()}>Try again</Button>}>{edit.problem.words}</Banner>}
-          {tab === 'lines' && <LinesTab w={w} edit={edit} narrow={narrow} editable={editable} actions={actions} onChanged={reload} />}
+          {tab === 'lines' && <LinesTab w={w} edit={edit} narrow={narrow} editable={editable} onChanged={reload} />}
           {tab === 'costs' && <CostsTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} onAsk={() => onTab('messages')} />}
           {tab === 'messages' && <MessagesTab key={w.id} w={w} narrow={narrow} held={mayWrite ? null : NO_CREATE} onChanged={reload} />}
           {tab === 'changes' && <ChangesTab w={w} />}

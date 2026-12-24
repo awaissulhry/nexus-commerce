@@ -13,14 +13,14 @@ import { readSheet, SHEET_TYPES } from '../_buying/sheetFile'
 import { piecesOf, putInto, rowPieces, totalOf, typeTotal } from '../_buying/sizeModel'
 import { SizeLegend, SizeTable } from '../_buying/SizeTable'
 import type { OrderWindow, PlanBlock } from '../_buying/types'
-import type { OrderActions } from '../_buying/useOrderActions'
+import { useSupplierNames } from '../_buying/useSupplierNames'
 import { TAX_WORDS } from './poWindowModel'
 import type { OrderEdit } from './useOrderEdit'
 import s from '../_buying/buying.module.css'
 
 const EVERY: Array<[string, string, { cadence: string; interval: number } | null]> = [['list', 'Save as a list', null], ['w1', 'Every week', { cadence: 'WEEKLY', interval: 1 }], ['w2', 'Every 2 weeks', { cadence: 'WEEKLY', interval: 2 }], ['w4', 'Every 4 weeks', { cadence: 'WEEKLY', interval: 4 }], ['w6', 'Every 6 weeks', { cadence: 'WEEKLY', interval: 6 }], ['m1', 'Every month', { cadence: 'MONTHLY', interval: 1 }], ['q1', 'Every 3 months', { cadence: 'QUARTERLY', interval: 1 }]]
 
-export function LinesTab({ w, edit, narrow, editable, actions, onChanged }: { w: OrderWindow; edit: OrderEdit; narrow: boolean; editable: boolean; actions: OrderActions; onChanged: () => void }) {
+export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWindow; edit: OrderEdit; narrow: boolean; editable: boolean; onChanged: () => void }) {
   const { toast } = useToast()
   const now = edit.now!
   const draft = w.group === 'to-send'
@@ -29,6 +29,7 @@ export function LinesTab({ w, edit, narrow, editable, actions, onChanged }: { w:
   const [repeat, setRepeat] = useState('no')
   const input = useRef<HTMLInputElement>(null)
   const supplierId = w.supplier?.id
+  const names = useSupplierNames({ enabled: draft && editable })
   useEffect(() => {
     if (!editable || !supplierId) return
     const stop = new AbortController()
@@ -49,6 +50,18 @@ export function LinesTab({ w, edit, narrow, editable, actions, onChanged }: { w:
   }
   const total = totalOf(now.rows)
   const minimum = w.details.minOrderCents
+  // The lines take the new supplier's prices and currency; Undo gives the order back to the one before.
+  const toSupplier = async (to: string | null) => {
+    if (to === (supplierId ?? null) || !(await edit.save())) return
+    const move = (id: string | null) => request<{ failed: Array<{ error: string }>; skipped: Array<{ reason: string }> }>('POST', `${ORDERS_API}/bulk-reassign-supplier`, { ids: [w.id], supplierId: id })
+    try {
+      const done = await move(to)
+      if (done.failed[0] || done.skipped[0]) throw new Error(done.failed[0]?.error ?? done.skipped[0].reason)
+      edit.drop()
+      toast(<span className={s.row}>Now with {names?.find((x) => x.id === to)?.name}, at their prices. {supplierId && <Button size="sm" onClick={() => void move(supplierId).then(onChanged).catch((e) => toast(wordsOf(e), 'danger'))}>Undo</Button>}</span>, 'success', { duration: 10_000 })
+    } catch (e) { toast(wordsOf(e), 'danger') }
+    onChanged()
+  }
   const saveRepeat = async (choice: string) => {
     const every = EVERY.find(([id]) => id === choice)
     if (!every) return
@@ -78,7 +91,7 @@ export function LinesTab({ w, edit, narrow, editable, actions, onChanged }: { w:
       <div className={s.two}>
         <Card header="Order details">
           <div className={s.fields}>
-            <Field label="Supplier">{draft && editable ? <Button size="sm" touch={narrow} block muted onClick={() => actions.changeSupplier([w])} title="Change the supplier">{w.supplier?.name ?? 'Pick one'}</Button> : <Input size="sm" touch={narrow} readOnly value={w.supplier?.name ?? 'No supplier'} />}</Field>
+            <Field label="Supplier">{draft && editable ? <Listbox size="sm" width="100%" searchable ariaLabel="Supplier" placeholder={names ? 'Pick a supplier' : 'Reading suppliers…'} disabled={!names?.length} options={(names ?? []).map((x) => ({ value: x.id, label: x.name }))} value={supplierId ?? ''} onChange={(id) => void toSupplier(id)} /> : <Input size="sm" touch={narrow} readOnly value={w.supplier?.name ?? 'No supplier'} />}</Field>
             <Field label="Warehouse">{editable && !w.details.shipToAddress ? <Select size="sm" touch={narrow} value={now.warehouseId ?? ''} onChange={(e) => edit.change({ warehouseId: e.target.value || null })}>{!now.warehouseId && <option value="">Pick one</option>}{(places.length ? places : w.warehouse ? [w.warehouse] : []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select> : <Input size="sm" touch={narrow} readOnly value={w.details.shipToAddress ? w.details.deliverTo?.lines.join(', ') ?? 'Another address' : w.warehouse?.name ?? 'Not set'} title={w.details.deliverTo?.lines.join('\n')} />}</Field>
             <Field label="We want it by"><DateField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
             <Field label="Language of PDF"><Select size="sm" touch={narrow} disabled={!editable || !draft} title={draft ? undefined : 'Change it on the supplier: the next mail takes it'} value={now.language} onChange={(e) => edit.change({ language: e.target.value })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>

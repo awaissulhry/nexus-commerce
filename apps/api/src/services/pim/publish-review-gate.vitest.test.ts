@@ -184,14 +184,14 @@ describe('every named publish path consults the one function', () => {
   })
 
   it('every price goes to a channel through the queue, and the queue drain asks the one function', () => {
-    // 24 December 2026: this route queued a price of its own. Now only the two price doors make a PRICE_UPDATE row (a new one
-    // fails here), neither writes localized text into it, and what they queue leaves through the drain named above.
+    // 24 December 2026: this route queued a price of its own. Now only the two price doors make a PRICE_UPDATE row, and the
+    // helper of both for a listing that is paused (a row that is never sent). A new one fails here, none writes localized text into it, and what they queue leaves through the drain named above.
     const root = fileURLToPath(new URL('../../../../../apps/api/src/', import.meta.url))
     const makes = (readdirSync(root, { recursive: true }) as string[]).filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts')).filter((file) => {
-      const source = readFileSync(join(root, file), 'utf8')
-      return [...source.matchAll(/outboundSyncQueue\.(create|createMany|createManyAndReturn|upsert)\(/g)].some((m) => /syncType:\s*'PRICE_UPDATE'/.test(source.slice(m.index, m.index! + 1200)))
+      // A new row, not a question to the queue: it says how often to try.
+      return /syncType:\s*'PRICE_UPDATE'[^;]{0,400}?(maxRetries|payload: payload)/.test(readFileSync(join(root, file), 'utf8'))
     })
-    expect(makes.sort()).toEqual(['services/master-price.service.ts', 'services/pim/channel-price-write.service.ts'])
+    expect(makes.sort()).toEqual(['services/master-price.service.ts', 'services/pim/channel-price-write.service.ts', 'services/pim/follower-price.ts'])
     for (const file of makes) expect(/\b(title|description|bulletPoints|keywords)\s*[?:]/.test(readFileSync(join(root, file), 'utf8')), file).toBe(false)
   })
 })

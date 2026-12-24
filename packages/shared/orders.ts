@@ -3,7 +3,7 @@
  * the few words both sides share; the reasons and their buttons live in order-needs.ts.
  */
 import type { Need, NeedKind, OrderState } from './order-needs.js'
-import type { Tone } from './messages.js'
+import type { SizeStockView, Tone } from './messages.js'
 
 export interface OrderLine { id: string; sku: string; productId: string | null; name: string; size: string | null; colour: string | null; quantity: number; image: string | null }
 export interface ShipByView { at: string; /** "today 17:00", "2 days late". */ words: string; tone: Tone }
@@ -56,5 +56,151 @@ export interface NeedsYouView {
   more: number
   top: TopBar
   /** What could not be read now, in words ("stock"); empty = everything. */
+  notRead: string[]
+}
+
+/** What one order brought, in euro CENTS. null = not known, and `why` says it. Ads are in no single order. */
+export interface OrderMoney {
+  /** What the buyer paid, with VAT. */
+  paid: number
+  vat: number
+  vatPercent: number | null
+  /** Without VAT. */
+  sales: number
+  /** Went back, without VAT (in the profit) and as the buyer got it. */
+  refunds: number
+  paidBack: number
+  fees: number
+  /** false = an estimate: the channel has not said it yet. */
+  feesSure: boolean
+  shipping: number | null
+  shippingSure: boolean
+  goods: number | null
+  /** false = today's cost of the product, not the one of that day. */
+  goodsSure: boolean
+  profit: number | null
+  margin: number | null
+  why: string[]
+  /** Amazon sent it: its shipping stands in the fees. */
+  byAmazon: boolean
+}
+
+export const ORDER_VIEWS = ['all', 'to_ship', 'size', 'hold', 'shipped', 'returned', 'no_invoice', 'cancelled', 'trash'] as const
+export type OrderView = (typeof ORDER_VIEWS)[number]
+export const ORDER_VIEW_LABELS: Record<OrderView, string> = { all: 'All', to_ship: 'To ship', size: 'Waiting for size', hold: 'On hold', shipped: 'Shipped', returned: 'Returned', no_invoice: 'No invoice', cancelled: 'Cancelled', trash: 'Trash' }
+export const ORDER_SORTS = ['newest', 'oldest', 'ship_by', 'total_high', 'total_low', 'buyer'] as const
+export type OrderSort = (typeof ORDER_SORTS)[number]
+export const ORDER_SORT_LABELS: Record<OrderSort, string> = { newest: 'Newest first', oldest: 'Oldest first', ship_by: 'Ship by, soonest first', total_high: 'Total, high to low', total_low: 'Total, low to high', buyer: 'Buyer, A to Z' }
+
+/** One row of All orders: the row of every list, and what its columns can show. */
+export interface AllOrdersRow extends OrderRow {
+  tracking: { number: string; url: string | null; carrier: string | null } | null
+  invoice: string | null
+  /** The shop's account on the channel. */
+  account: string | null
+  warehouse: string | null
+  shippedAt: string | null
+  deliveredAt: string | null
+  /** Its page on the channel. */
+  link: { words: string; url: string } | null
+  /** Only when it was asked for and this person may see money; null = not known (no price yet, cancelled). */
+  money?: OrderMoney | null
+}
+export interface AllOrdersView {
+  readAt: string
+  rows: AllOrdersRow[]
+  total: number
+  page: number
+  pageSize: number
+  views: Array<{ id: OrderView; label: string; count: number }>
+  seesMoney: boolean
+  notRead: string[]
+}
+/** What the filters offer, with how many orders each has (all of them, not only the filtered ones). */
+export interface OrderChoices {
+  channels: Array<{ id: string; label: string; count: number }>
+  countries: Array<{ id: string; label: string; count: number }>
+  tags: Array<{ id: string; label: string; colour: string | null; count: number }>
+}
+/** The columns of the list and of its file. `money` = only for a person who may see it; `file` = only in the file: the list shows less of a person. */
+export const ORDER_COLUMNS = [
+  { id: 'number', label: 'Order' }, { id: 'channel', label: 'Channel' }, { id: 'buyer', label: 'Buyer' }, { id: 'country', label: 'Country' }, { id: 'items', label: 'Items' }, { id: 'state', label: 'State' }, { id: 'boughtAt', label: 'Ordered' }, { id: 'shipBy', label: 'Ship by' },
+  { id: 'total', label: 'Total' }, { id: 'ships', label: 'Who ships' }, { id: 'tags', label: 'Tags' }, { id: 'tracking', label: 'Tracking' }, { id: 'invoice', label: 'Invoice' }, { id: 'account', label: 'Account' }, { id: 'warehouse', label: 'Warehouse' },
+  { id: 'email', label: 'E-mail', file: true }, { id: 'city', label: 'City', file: true }, { id: 'postcode', label: 'Postcode', file: true },
+  { id: 'fees', label: 'Fees', money: true }, { id: 'vat', label: 'VAT', money: true }, { id: 'profit', label: 'Profit', money: true },
+] as const satisfies ReadonlyArray<{ id: string; label: string; money?: boolean; file?: boolean }>
+export type OrderColumn = (typeof ORDER_COLUMNS)[number]['id']
+
+// ── The order window: one read for the whole app ────────────────────
+
+export interface WindowStep { id: string; label: string; state: 'done' | 'current' | 'todo'; at: string | null; note?: string }
+export type WindowActionId = 'hold' | 'release' | 'ship_anyway' | 'change_size' | 'address' | 'cancel' | 'refund' | 'return' | 'invoice' | 'write'
+/** `held` = why the button is grey; null = it can be pressed. */
+export type WindowActions = Record<WindowActionId, { held: string | null }>
+export interface WindowParcel {
+  id: string
+  /** "Label printed", "On the way". */
+  words: string
+  tone: Tone
+  carrier: string | null
+  tracking: string | null
+  trackingUrl: string | null
+  warehouse: string | null
+  pieces: number
+  labelAt: string | null
+  shippedAt: string | null
+  deliveredAt: string | null
+  /** Why it is on hold; null = it is not. */
+  heldReason: string | null
+  /** What the label cost, in euro cents; only for a person who may see money; null = nobody wrote it down. */
+  costCents?: number | null
+}
+export interface WindowBuyer {
+  /** The buyer's page (Buyers); null = the channel does not say who they are (Amazon). */
+  id: string | null
+  name: string | null
+  email: string | null
+  phone: string | null
+  address: string[]
+  country: string | null
+  /** A person changed the address in Nexus. */
+  addressChanged: boolean
+  language: string | null
+  /** Other orders of this buyer, all channels; null = nobody can know (Amazon). */
+  otherOrders: number | null
+  otherReturns: number | null
+  /** "Blocked by …", "Check before you ship", "Safe"; null = nobody looked. */
+  decision: { id: 'BLOCKED' | 'OLD_MARK' | 'CHECK' | 'SAFE'; words: string; tone: Tone } | null
+  company: boolean
+  tax: { partitaIva: string | null; codiceFiscale: string | null; codiceDestinatario: string | null; pecEmail: string | null; missing: string[] }
+}
+export interface WindowPapers {
+  invoice: { number: string; issuedAt: string } | null
+  /** Why no invoice can be made now; null = it can, or there is one. */
+  invoiceHeld: string | null
+  creditNotes: Array<{ number: string; at: string; amountCents: number; currency: string }>
+}
+export interface WindowReturn { id: string; number: string | null; words: string; tone: Tone; at: string; reason: string | null; paidBackCents: number | null; currency: string; items: Array<{ sku: string; quantity: number }> }
+export interface WindowNote { id: string; text: string; pinned: boolean; by: string | null; at: string }
+export interface WindowEvent { at: string; words: string; detail: string | null; who: string | null; tone: Tone }
+
+export interface OrderWindowData {
+  readAt: string
+  row: AllOrdersRow
+  /** Every line, not only the first three. */
+  lines: OrderLine[]
+  /** Every reason it waits, the most important first; empty = nothing stops it. */
+  needs: Need[]
+  steps: WindowStep[]
+  actions: WindowActions
+  buyer: WindowBuyer
+  /** The chats about this order; null = this person may not read them. */
+  chats: Array<{ id: string; words: string; tone: Tone; lastAt: string }> | null
+  parcels: WindowParcel[]
+  /** All sizes of what was ordered, with their stock; empty = no sizes, or it has left. */
+  sizes: SizeStockView[]
+  papers: WindowPapers
+  returns: WindowReturn[]
+  notes: WindowNote[]
   notRead: string[]
 }

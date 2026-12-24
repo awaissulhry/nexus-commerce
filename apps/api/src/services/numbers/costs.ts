@@ -53,24 +53,26 @@ export interface CostBook {
   usualLabel: (country: string | null) => number | null
 }
 
-export async function readCostBook(span: Span, ctx: Reading): Promise<CostBook> {
+/** `orderIds`: the costs of these orders only, whenever they were bought (Orders). The usual shares stay those of the 90 days before `span.to`. */
+export async function readCostBook(span: Span, ctx: Reading, orderIds?: readonly string[]): Promise<CostBook> {
+  const these = orderIds ? Prisma.sql`o.id = ANY(${[...orderIds]}::text[])` : orderedIn(span)
   const last90: Span = { from: new Date(Math.min(span.to.getTime(), Date.now()) - 90 * DAY), to: span.to }
   const [frozen, fees, labels, shares, usual] = await Promise.all([
     prisma.$queryRaw<Array<{ orderId: string; productId: string; pieces: number; cents: number }>>`
       SELECT m."orderId", m."productId", SUM(-m.change)::int AS pieces, SUM(m."cogsCents")::float8 AS cents
         FROM "StockMovement" m JOIN "Order" o ON o.id = m."orderId"
-       WHERE m.reason = 'ORDER_PLACED' AND m.change < 0 AND m."cogsCents" > 0 AND ${orderedIn(span)}
+       WHERE m.reason = 'ORDER_PLACED' AND m.change < 0 AND m."cogsCents" > 0 AND ${these}
        GROUP BY 1, 2`,
     prisma.$queryRaw<Array<{ orderId: string; cents: number; currency: string }>>`
       SELECT f."orderId", ROUND(SUM(${FEES}) * 100)::float8 AS cents, MAX(f."currencyCode") AS currency
         FROM "FinancialTransaction" f JOIN "Order" o ON o.id = f."orderId"
-       WHERE f."transactionType" = 'Order' AND ${orderedIn(span)}
+       WHERE f."transactionType" = 'Order' AND ${these}
        GROUP BY 1 HAVING SUM(${FEES}) > 0`,
     prisma.$queryRaw<Array<{ orderId: string; day: Date; cents: number | null; currency: string; missing: boolean; quoted: boolean }>>`
       SELECT s."orderId", MIN(COALESCE(s."shippedAt", s."createdAt")) AS day, SUM(s."costCents")::float8 AS cents, COALESCE(MAX(s."currencyCode"), 'EUR') AS currency,
              BOOL_OR(s."costCents" IS NULL) AS missing, BOOL_OR(COALESCE(s."costSource", '') = 'SENDCLOUD_ESTIMATE') AS quoted
         FROM "Shipment" s JOIN "Order" o ON o.id = s."orderId"
-       WHERE s."cancelledAt" IS NULL AND s.status::text <> 'CANCELLED' AND ${orderedIn(span)}
+       WHERE s."cancelledAt" IS NULL AND s.status::text <> 'CANCELLED' AND ${these}
        GROUP BY 1`,
     prisma.$queryRaw<Array<{ channel: string; marketplace: string; fba: boolean; orders: number; fees: number; paid: number }>>`
       SELECT x.channel, x.marketplace, x.fba, COUNT(*)::int AS orders, SUM(x.fees)::float8 AS fees, SUM(x.paid)::float8 AS paid FROM (
@@ -152,9 +154,9 @@ export interface GoodsBack { returnId: string; day: string; channel: string; mar
  * Pieces that went back into stock and can be sold again. Ours: graded and put back (the rule of Returns). Amazon's: it
  * says "SELLABLE" for the piece it took back.
  */
-export async function readGoodsBack(span: Span): Promise<Array<{ returnId: string; orderId: string | null; at: Date; channel: string; sku: string; productId: string; pieces: number }>> {
+export async function readGoodsBack(span: Span, orderIds?: readonly string[]): Promise<Array<{ returnId: string; orderId: string | null; at: Date; channel: string; sku: string; productId: string; pieces: number }>> {
   const rows = await prisma.return.findMany({
-    where: { OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
+    where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), OR: [{ isFbaReturn: false, restockedAt: { gte: span.from, lt: span.to } }, { isFbaReturn: true, channelDisposition: 'SELLABLE', receivedAt: { gte: span.from, lt: span.to } }] },
     select: { id: true, orderId: true, channel: true, isFbaReturn: true, restockedAt: true, receivedAt: true, items: { select: { sku: true, productId: true, quantity: true, conditionGrade: true, disposition: true } } },
   })
   return rows.flatMap((r) => r.items.filter((i) => i.productId && (r.isFbaReturn || notForStock(i) === null))

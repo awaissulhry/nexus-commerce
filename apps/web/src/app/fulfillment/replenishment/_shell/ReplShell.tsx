@@ -26,13 +26,15 @@ import { DESK_COUNT_URL } from '../_desk/deskModel'
 export const ReplFrame = AreaPage
 
 function FramedRepl({ children }: { children?: ReactNode }) {
-  const { status } = useAuth()
-  const flow = useReplFlow(status === 'authed')
+  const { status, has } = useAuth()
+  // Purchase orders and Suppliers open for people who may not see Replenishment (Finance, a viewer): no strip for them then.
+  const mayFlow = status === 'authed' && has('replenishment.view')
+  const flow = useReplFlow(mayFlow)
   // The menu's Health badge: jobs that need a look (R18), from the same read the Health page polls; slow, it is a badge.
-  const health = usePolledList<unknown>({ url: status === 'authed' ? '/api/fulfillment/replenishment/health' : null, intervalMs: 300_000 })
+  const health = usePolledList<unknown>({ url: mayFlow ? '/api/fulfillment/replenishment/health' : null, intervalMs: 300_000 })
   const late = healthLateCount(healthFrom(health.data))
   // The menu's Supply desk badge (X19 "Supply desk 23"): Out + Critical, one count-only read, slow like the Health badge.
-  const supply = usePolledList<SupplyListAnswer>({ url: status === 'authed' ? DESK_COUNT_URL : null, intervalMs: 300_000 })
+  const supply = usePolledList<SupplyListAnswer>({ url: mayFlow ? DESK_COUNT_URL : null, intervalMs: 300_000 })
   const desk = deskCount(supply.data?.counts ?? null)
   const counts = {
     ...countsFromFlow(flow.reading),
@@ -43,7 +45,7 @@ function FramedRepl({ children }: { children?: ReactNode }) {
     <AreaShell
       area={REPL_AREA}
       counts={counts}
-      strip={path => <ReplStrip address={path} state={flow} />}
+      strip={path => (status === 'authed' && !mayFlow ? null : <ReplStrip address={path} state={flow} />)}
       host={<SkuWindowHost />}
     >
       {children}

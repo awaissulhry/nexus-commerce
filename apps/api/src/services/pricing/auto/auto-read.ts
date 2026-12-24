@@ -93,6 +93,8 @@ export async function autoPage(money: boolean, now = new Date()): Promise<AutoPa
   }
 }
 
+export const waitingCount = () => prisma.repricingDecision.count({ where: { state: 'WAITS' } })
+
 type Decision = Awaited<ReturnType<typeof prisma.repricingDecision.findMany>>[number]
 /** Sizes with the same old price, new price and reason in one place are one line. */
 function waitingRows(rows: readonly Decision[], spotOf: ReadonlyMap<string, Spot>, nameOf: ReadonlyMap<string, string>, table: PriceTable, money: boolean): WaitingRow[] {

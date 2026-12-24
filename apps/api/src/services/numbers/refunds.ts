@@ -84,10 +84,11 @@ const perLine = (value: unknown, id: string): number | null => {
   return typeof cents === 'number' && cents >= 0 ? cents : null
 }
 
-export async function readRefunds(span: Span, ctx: Reading, channels: readonly string[] = []): Promise<RefundReading> {
+/** `orderIds`: the refunds of these orders only (Orders). */
+export async function readRefunds(span: Span, ctx: Reading, channels: readonly string[] = [], orderIds?: readonly string[]): Promise<RefundReading> {
   const itemSelect = { select: { id: true, sku: true, productId: true, orderItemId: true, quantity: true } } as const
   // An order's records and refunds are read whole, also those outside the days: they are matched per order.
-  const touched = await prisma.$queryRaw<Array<{ orderId: string }>>`
+  const touched = orderIds ? orderIds.map((orderId) => ({ orderId })) : await prisma.$queryRaw<Array<{ orderId: string }>>`
     SELECT DISTINCT "orderId" FROM "FinancialTransaction" WHERE "transactionType" = 'Refund' AND "transactionDate" >= ${span.from} AND "transactionDate" < ${span.to}
     UNION SELECT r."orderId" FROM "Refund" f JOIN "Return" r ON r.id = f."returnId"
      WHERE f."channelStatus" = 'POSTED' AND COALESCE(f."channelPostedAt", f."confirmedAt", f."createdAt") >= ${span.from} AND COALESCE(f."channelPostedAt", f."confirmedAt", f."createdAt") < ${span.to} AND r."orderId" IS NOT NULL`
@@ -104,12 +105,12 @@ export async function readRefunds(span: Span, ctx: Reading, channels: readonly s
        WHERE f."transactionType" = 'Refund' AND f."orderId" = ANY(${ids}::text[]) AND f.amount <> 0
        ORDER BY f."transactionDate", f.id` : Promise.resolve([]),
     prisma.refund.findMany({
-      where: { channelStatus: 'POSTED', kind: 'CASH', OR: [{ return: { orderId: { in: ids } } }, { return: { orderId: null }, OR: [{ channelPostedAt: { gte: span.from, lt: span.to } }, { channelPostedAt: null, createdAt: { gte: span.from, lt: span.to } }] }] },
+      where: { channelStatus: 'POSTED', kind: 'CASH', OR: [{ return: { orderId: { in: ids } } }, ...(orderIds ? [] : [{ return: { orderId: null }, OR: [{ channelPostedAt: { gte: span.from, lt: span.to } }, { channelPostedAt: null, createdAt: { gte: span.from, lt: span.to } }] }])] },
       select: { id: true, amountCents: true, currencyCode: true, perLineAmounts: true, channelPostedAt: true, confirmedAt: true, createdAt: true, reason: true, returnId: true, return: { select: { orderId: true, channel: true, reason: true, items: itemSelect } } },
     }),
     // Marked refunded, and no refund row and no record says how much was paid.
     prisma.return.findMany({
-      where: { refundStatus: 'REFUNDED', refunds: { none: { channelStatus: 'POSTED' } }, OR: [{ refundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: null, updatedAt: { gte: span.from, lt: span.to } }] },
+      where: { ...(orderIds ? { orderId: { in: [...orderIds] } } : {}), refundStatus: 'REFUNDED', refunds: { none: { channelStatus: 'POSTED' } }, OR: [{ refundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: { gte: span.from, lt: span.to } }, { refundedAt: null, channelRefundedAt: null, updatedAt: { gte: span.from, lt: span.to } }] },
       select: { id: true, orderId: true, channel: true, reason: true, refundCents: true, currencyCode: true, refundedAt: true, channelRefundedAt: true, updatedAt: true, items: itemSelect, order: { select: { financialTransactions: { where: { transactionType: 'Refund' }, select: { id: true }, take: 1 } } } },
     }),
   ])

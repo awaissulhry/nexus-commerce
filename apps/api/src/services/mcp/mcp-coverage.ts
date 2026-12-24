@@ -196,6 +196,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   'orders-reviews': { part: '07', feature: 30 },
   'orders-routing': { part: '07', feature: 27 },
   orders: { part: '07', feature: 26, also: 'the bulk hard delete stays excluded (#13)' },
+  'orders-desk': { part: '07', feature: 26, also: 'reads only (Orders › Needs you): the reasons and the buttons a person sees. Claude reads the same orders with order-search, order-detail, shipping-queue and outbound-today, and asks for a change with the tools of each area; the page itself has no write' },
   'outbound-latency': { excluded: 'platform operations (job monitor, queues, telemetry, circuit breakers) are platform-wide, not one business (09 §2)', feature: 80 },
   'outbound-overview': { part: '07', feature: 28, also: 'the counts of the Outbound strip and of today: outbound-today reads both; shipping-queue lists the orders still to ship' },
   'outbound-queue': { part: '09', feature: 79 },

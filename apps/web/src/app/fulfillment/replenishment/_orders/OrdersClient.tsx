@@ -31,8 +31,9 @@ import { RefreshFailedBanner } from '../../_ui/AreaStates'
 import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
 import { amount, longDay, nextButton, openBoxes, plural, sideBySide } from '../_buying/buyingWords'
 import { AnswerCell, DueCell, MailCell, StatePill } from '../_buying/cells'
-import type { Board, OrderRow, SupplierBoard } from '../_buying/types'
+import type { Board, OrderRow } from '../_buying/types'
 import { NO_CREATE, useOrderActions } from '../_buying/useOrderActions'
+import { useSupplierNames } from '../_buying/useSupplierNames'
 import { ReplFrame } from '../_shell/ReplShell'
 import { ImportOrders } from './ImportOrders'
 import { CARD_COLUMNS, COLUMN_SPECS, DEFAULT_COLUMNS, orderColumns, type OrderVerbs } from './orderColumns'
@@ -45,6 +46,8 @@ import s from '../_buying/buying.module.css'
 const HINTS = [{ keyLabel: '↑ ↓', label: 'move' }, { keyLabel: 'Enter', label: 'open the order' }, { keyLabel: 'Space', label: 'tick' }, { keyLabel: 'J / K', label: 'next, previous order in the window' }, { keyLabel: '/', label: 'search' }]
 const SELECTION = gridSelection({ checkboxes: true } as never) as NexusGridProps<OrderRow>['rowSelection']
 const VIEW_WORDS: Array<[OrdersView, string]> = [['to-send', 'To send'], ['with-supplier', 'With supplier'], ['late', 'Late'], ['on-the-way', 'On the way'], ['received', 'Received'], ['all', 'All'], ['repeat', 'Repeat orders'], ['trash', 'Trash']]
+/** "November": the month before the one of the read. */
+const lastMonth = (at: string) => { const d = new Date(at); return new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1))) }
 const NO_DELETE = 'Only a person who may manage purchase orders can delete for good.'
 
 export function OrdersClient() {
@@ -60,7 +63,7 @@ function Orders() {
   const setState = useCallback((fn: (s: OrdersState) => OrdersState) => go(ordersQuery(fn(refs.current.state), refs.current.query)), [go])
   const win = useMemo(() => windowOf(query), [query])
   const { toast } = useToast()
-  const { confirm } = useActionConfirm()
+  const { ask: confirm, element: confirmWindow } = useActionConfirm()
   const narrow = useNarrow()
   const { status, has } = useAuth()
   const authed = status === 'authed'
@@ -108,7 +111,7 @@ function Orders() {
     clearTicks(); refresh()
   }
   const deleteForGood = useCallback(async (orders: OrderRow[]) => {
-    const yes = await confirm({ title: `Delete ${orders.length === 1 ? orders[0].number : `${orders.length} orders`} for good?`, description: 'This cannot be undone.', confirmLabel: 'Delete for good', tone: 'danger' } as never)
+    const yes = await confirm({ level: 'confirm', reach: 'local-destructive', title: `Delete ${orders.length === 1 ? orders[0].number : `${orders.length} orders`} for good?`, confirmLabel: 'Delete for good', consequences: ['The order, its files and its messages are gone. This cannot be undone.'] })
     if (!yes) return
     try { await request('POST', `${ORDERS_API}/bulk-hard-delete`, { ids: orders.map((o) => o.id) }); toast('Deleted for good', 'success') } catch (e) { toast(wordsOf(e), 'danger', { duration: 8000 }) }
     setTicked([]); refresh()
@@ -131,8 +134,8 @@ function Orders() {
   const [q, setQ] = useState(state.q)
   useEffect(() => { setQ(state.q) }, [state.q])
   useEffect(() => { if (q === refs.current.state.q) return; const t = setTimeout(() => setState((x) => ({ ...x, q, page: 1 })), 250); return () => clearTimeout(t) }, [q, setState])
-  const [suppliers, setSuppliers] = useState<Array<{ value: string; label: string }> | null>(null)
-  useEffect(() => { if (authed) void request<SupplierBoard>('GET', '/api/fulfillment/suppliers/board').then((b) => setSuppliers(b.rows.map((r) => ({ value: r.id, label: r.name })))).catch(() => setSuppliers([])) }, [authed])
+  const names = useSupplierNames({ enabled: authed, all: true })
+  const suppliers = useMemo(() => names?.map((x) => ({ value: x.id, label: x.name })) ?? null, [names])
   const [places, setPlaces] = useState<Array<{ value: string; label: string }>>([])
   useEffect(() => { if (authed) void request<{ items?: Array<{ id: string; name: string; city: string | null }> }>('GET', '/api/fulfillment/warehouses').then((b) => setPlaces((b.items ?? []).map((w) => ({ value: w.id, label: w.name })))).catch(() => undefined) }, [authed])
   const currencies = [...new Set(['EUR', ...(board?.numbers.open ?? []).map((o) => o.currency), ...(state.currency ? [state.currency] : [])])]
@@ -144,6 +147,8 @@ function Orders() {
     { key: 'place', label: 'Warehouse', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All warehouses' }, ...places], value: state.warehouse, onChange: (v) => set({ warehouse: v }) },
     { key: 'currency', label: 'Currency', kind: 'listbox', placeholder: 'All', options: [{ value: '', label: 'All currencies' }, ...currencies.map((c) => ({ value: c, label: c }))], value: state.currency, onChange: (v) => set({ currency: v }) },
     { key: 'mail', label: 'Mail', kind: 'listbox', placeholder: 'All', options: [...MAIL_CHOICES], value: state.mail, onChange: (v) => set({ mail: v as OrdersState['mail'] }) },
+  ]
+  const moreDimensions: FilterDimension[] = [
     { key: 'due', label: 'Due', kind: 'dateRange', from: state.dueFrom, to: state.dueTo, onChange: (dueFrom, dueTo) => set({ dueFrom, dueTo }) },
     { key: 'value', label: 'Total', kind: 'range', min: money(state.minCents), max: money(state.maxCents), onChange: (min, max) => set({ minCents: cents(min), maxCents: cents(max) }) },
   ]
@@ -186,7 +191,7 @@ function Orders() {
     ...(n.open.length ? openBoxes(n.open) : [{ label: 'Open in euro', value: amount(0), hint: 'no open order' }]),
     { label: 'On the way', value: plural(n.onTheWay.pieces, 'piece'), hint: `${plural(n.onTheWay.orders, 'order')}${n.onTheWay.next ? ` · next ${longDay(n.onTheWay.next)}` : ''}`, onClick: () => set({ view: 'on-the-way' }), active: state.view === 'on-the-way' },
     { label: 'Late', value: n.late.orders, hint: n.late.longest ? `longest ${plural(n.late.longestDays, 'day')}: ${n.late.longest.number}` : 'nothing is late', ...(n.late.orders ? { accent: 'var(--nds-danger)' } : {}), onClick: () => set({ view: 'late' }), active: state.view === 'late' },
-    { label: 'Received this month', value: n.receivedThisMonth.byCurrency.length ? sideBySide(n.receivedThisMonth.byCurrency, 'whole') : amount(0, 'EUR', 'whole'), hint: `${plural(n.receivedThisMonth.orders, 'order')} · month before: ${n.receivedThisMonth.lastMonth}` },
+    { label: 'Received this month', value: n.receivedThisMonth.byCurrency.length ? sideBySide(n.receivedThisMonth.byCurrency, 'whole') : amount(0, 'EUR', 'whole'), hint: `${plural(n.receivedThisMonth.orders, 'order')} · ${lastMonth(board!.readAt)}: ${n.receivedThisMonth.lastMonth}` },
     { label: 'Invoices to do', value: n.invoices.missing + n.invoices.differ, hint: `${n.invoices.missing} missing · ${n.invoices.differ} ${n.invoices.differ === 1 ? 'differs' : 'differ'}`, ...(n.invoices.missing + n.invoices.differ ? { accent: 'var(--nds-warning)' } : {}), onClick: () => set({ view: 'received' }) },
   ]
   const sendable = picked.filter((p) => p.group === 'to-send')
@@ -218,7 +223,7 @@ function Orders() {
       touch label="Purchase orders" rows={board && !stale ? rows : null} rowId={(r) => r.id} columns={CARD_COLUMNS} photo={(r) => ({ src: r.products[0]?.photoUrl ?? null })}
       hrefOf={(r) => `${PO_PAGE}?${withPo(query, r.id)}`} linkAs={Link as never} count={total === null ? 'Reading…' : plural(total, 'order')}
       search={<Input touch fieldClassName={s.searchBox} type="search" leadingIcon={<Search size={14} />} aria-label="Search orders" placeholder="Order, supplier, product, SKU" value={q} onChange={(e) => setQ(e.target.value)} />}
-      tools={<FilterBar layout="inline" dimensions={dimensions} onClear={active ? clear : undefined} activeCount={active} defaultOpen={false} />}
+      tools={<FilterBar layout="inline" dimensions={[...dimensions, ...moreDimensions]} onClear={active ? clear : undefined} activeCount={active} defaultOpen={false} />}
       selection={{ selected: ticked, onChange: setTicked, actions: <div className={s.phoneBulk}>{bulk}</div> }}
       cardMeta={(r) => <StatePill o={r} />}
       fields={{
@@ -240,7 +245,7 @@ function Orders() {
           {picked.length ? <GridSelectionActions>{bulk}<Button size="sm" variant="link" onClick={clearTicks}>Clear</Button></GridSelectionActions> : (
             <>
               <GridSearchSlot compact><Input size="sm" type="search" leadingIcon={<Search size={13} />} aria-label="Search orders" placeholder="Order, supplier, product, SKU" value={q} onChange={(e) => setQ(e.target.value)} /></GridSearchSlot>
-              <FilterBar layout="chips" dimensions={dimensions} onClear={active ? clear : undefined} activeCount={active}
+              <FilterBar layout="chips" dimensions={dimensions} more={{ dimensions: moreDimensions, label: 'More' }} onClear={active ? clear : undefined} activeCount={active}
                 sort={{ options: [{ value: 'due', label: 'Most late first', short: 'Late first' }, { value: 'new', label: 'Newest first', short: 'Newest' }, { value: 'old', label: 'Oldest first', short: 'Oldest' }, { value: 'value', label: 'Highest value first', short: 'Value ↓' }, { value: 'supplier', label: 'By supplier', short: 'Supplier' }, { value: 'number', label: 'By number', short: 'Number' }] as never, value: state.sort, onChange: (v: string) => set({ sort: v as OrdersState['sort'] }) }} />
             </>
           )}
@@ -289,6 +294,7 @@ function Orders() {
       {win.po && <PoWindow id={win.po} ids={ids.includes(win.po) ? ids : [win.po, ...ids]} tab={win.tab} narrow={narrow} actions={actions} onTab={(tab) => go(withPo(query, win.po, tab))} onGo={(id) => go(withPo(query, id, win.tab))} onClose={() => go(withPo(query, null))} onChanged={refresh} onTrash={(o) => { go(withPo(query, null)); void toTrash([o]) }} />}
       {importing && <ImportOrders onClose={() => setImporting(false)} onDone={refresh} />}
       {actions.windows}
+      {confirmWindow}
     </ReplFrame>
   )
 }

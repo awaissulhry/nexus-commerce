@@ -11,12 +11,12 @@
  * Crumbs follow the boards: "Fulfillment › Replenishment" on Suggestions, "› <row>" on the others; no group crumb.
  *
  * Not rows (R00 draws them in the menu, but they are not pages of this area): the "Send to FBA" link card (Outbound › FBA,
- * RULINGS O2) and "Elsewhere in Nexus" (Purchase orders, Suppliers, Stock › Stockouts) — `REPL_MENU_LINKS`, drawn after
+ * RULINGS O2) and "Elsewhere in Nexus" (Stock › Insights) — `REPL_MENU_LINKS`, drawn after
  * the area's groups through the shared `menuExtras`.
  *
  * Framework-free (no React): the tests import it in Node.
  */
-import { Activity, BarChart3, CalendarDays, ListChecks, Radar, SlidersHorizontal, Users } from 'lucide-react'
+import { Activity, BarChart3, CalendarDays, ClipboardList, ListChecks, Radar, SlidersHorizontal, Users } from 'lucide-react'
 import type { AreaCounts } from '../../_area/areaNav'
 import { areaPath, areaTable, type AreaDef, type AreaGroup, type AreaRoute } from '../../_area/areaRoutes'
 
@@ -24,15 +24,15 @@ export const REPL_ROOT = '/fulfillment/replenishment'
 export const REPL_TITLE = 'Replenishment'
 export const REPL_SUBTITLE = 'What to buy or make, how much, when'
 
-export type ReplRouteId = 'suggestions' | 'supplyDesk' | 'bySupplier' | 'plan' | 'rules' | 'health' | 'insights'
+export type ReplRouteId = 'suggestions' | 'purchaseOrders' | 'suppliers' | 'supplyDesk' | 'plan' | 'rules' | 'health' | 'insights'
 
 export type ReplRouteGroup = 'work' | 'planRules' | 'runs'
 
 /**
- * The menu counts: Suggestions and By supplier from the flow read (`GET …/replenishment/flow`); Health from RE-7; Supply
+ * The menu counts: Suggestions, Purchase orders (to send) and Suppliers (with something to order) from the flow read (`GET …/replenishment/flow`); Health from RE-7; Supply
  * desk = Out + Critical from the supply read (FW-3, board X19 "Supply desk 23").
  */
-export type ReplCountKey = 'toDecide' | 'suppliers' | 'healthLate' | 'supplyDesk'
+export type ReplCountKey = 'toDecide' | 'toSend' | 'suppliers' | 'healthLate' | 'supplyDesk'
 
 export type ReplRoute = AreaRoute<ReplRouteId, ReplRouteGroup, ReplCountKey>
 
@@ -53,6 +53,27 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
     ],
   },
   {
+    id: 'purchaseOrders', label: 'Purchase orders', path: `${R}/purchase-orders`, group: 'work', icon: ClipboardList, frame: 'sheet',
+    permission: 'po.view', live: true, count: 'toSend',
+    palette: { label: 'Go to Purchase orders', chord: 'g p', keywords: 'po purchase order ordine acquisto fornitore supplier draft approve send receipt' },
+    morePalette: [
+      { id: 'late', label: 'Purchase orders — Late', query: { view: 'late' }, keywords: 'late ritardo overdue in ritardo' },
+      { id: 'repeat', label: 'Purchase orders — Repeat orders', query: { view: 'repeat' }, keywords: 'template modello ricorrente recurring schedule repeat' },
+      { id: 'new', label: 'New purchase order', query: { new: '1' }, keywords: 'create nuovo ordine new po' },
+    ],
+  },
+  {
+    // One page: what to order from each supplier, every supplier, what we make ourselves, products that do not exist yet.
+    id: 'suppliers', label: 'Suppliers', path: `${R}/suppliers`, group: 'work', icon: Users, frame: 'sheet',
+    permission: 'suppliers.view', live: true, count: 'suppliers',
+    palette: { label: 'Go to Suppliers', keywords: 'supplier fornitore vendor container draft po contact cost price list lead time' },
+    morePalette: [
+      { id: 'all', label: 'Suppliers — All suppliers', query: { view: 'all' }, keywords: 'vendor directory rubrica fornitori scorecard' },
+      { id: 'made', label: 'Suppliers — Made in house (work orders)', query: { view: 'made' }, keywords: 'work order ordine di lavoro in-house produzione' },
+      { id: 'new', label: 'Suppliers — New products', query: { view: 'new' }, keywords: 'development sviluppo sourcing sample campione new product quote preventivo' },
+    ],
+  },
+  {
     // FBA v3 FW-3 (boards X19, X20): a view on Replenishment, right under Suggestions; own + Amazon, every page's next step.
     id: 'supplyDesk', label: 'Supply desk', path: `${R}/supply-desk`, group: 'work', icon: Radar, frame: 'sheet',
     permission: 'replenishment.view', live: true, count: 'supplyDesk', countTone: 'red',
@@ -60,11 +81,6 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
       label: 'Go to the Supply desk (every SKU at risk, own and at Amazon)',
       keywords: 'supply desk at risk out critical low stockout esaurito fba amazon own next step',
     },
-  },
-  {
-    id: 'bySupplier', label: 'By supplier', path: `${R}/by-supplier`, group: 'work', icon: Users, frame: 'sheet',
-    permission: 'replenishment.view', live: true, count: 'suppliers',
-    palette: { label: 'Go to Replenishment by supplier', keywords: 'supplier fornitore container draft po in-house work order' },
   },
   {
     id: 'plan', label: 'Plan', path: `${R}/plan`, group: 'planRules', icon: CalendarDays, frame: 'page',
@@ -104,8 +120,6 @@ export const REPL_MENU_LINKS = {
   elsewhere: {
     group: 'Elsewhere in Nexus',
     rows: [
-      { label: 'Purchase orders', href: '/fulfillment/purchase-orders' },
-      { label: 'Suppliers', href: '/fulfillment/suppliers' },
       { label: 'Stock › Insights', href: '/fulfillment/stock/insights' },
     ],
   },

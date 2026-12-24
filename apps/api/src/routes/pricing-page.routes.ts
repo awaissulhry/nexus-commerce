@@ -6,7 +6,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { seesMoney } from '../lib/auth/sees-money.js'
-import { autoPage, wouldWish } from '../services/pricing/auto/auto-read.js'
+import { autoPage, waitingCount, wouldWish } from '../services/pricing/auto/auto-read.js'
 import { AutoAskError, changeRule, draftRule, makeRule, noUndone, orderRules, putRuleBack, removeRule, sayNo, setAuto, useSuggestions, type RuleAsk } from '../services/pricing/auto/auto-write.js'
 import { checkPrices, savePrices, sendAgain, undoPrices, QUESTIONS, type PriceAnswer, type PriceAsk, type PriceCheck, type Yes } from '../services/pricing/prices/price-change.js'
 import { whyThisPrice } from '../services/pricing/prices/price-why.js'
@@ -86,6 +86,12 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
     }
   }
   const notThere = (reply: FastifyReply, words: string) => reply.code(404).send({ error: words })
+
+  // The numbers on the three tabs: prices under their floor, sales that run, suggestions that wait.
+  app.get('/pricing/tabs', (request, reply) => answer(request, reply, async () => {
+    const [table, sales, suggestions] = await Promise.all([priceTable(), salesList(false), waitingCount()])
+    return { prices: seesMoney(request) ? table.counts.needs.UNDER : 0, sales: sales.counts.RUNNING, auto: suggestions }
+  }))
 
   // ── Prices ──
   app.get<{ Querystring: PricesQuery }>('/pricing/prices', (request, reply) => answer(request, reply, async () =>

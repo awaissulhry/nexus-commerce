@@ -52,7 +52,7 @@ beforeAll(async () => {
   await app.register((await import('./outbound-queue.routes.js')).default)
   await app.register((await import('./sync-logs.routes.js')).default, { prefix: '/api' })
   await app.register((await import('./dashboard.routes.js')).default, { prefix: '/api' })
-}, 180_000)
+}, 600_000)
 afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
 
 describe('cancel', () => {

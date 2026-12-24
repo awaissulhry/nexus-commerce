@@ -30,7 +30,7 @@ export interface BusinessPlace { timeZone: string; country: string }
 const places = new WorkspaceCache<'place', { at: number; place: BusinessPlace }>(1)
 
 /**
- * The time zone and the home country of the business. A settings row that still holds the three values it was born with
+ * The time zone and the home country of the business. A settings row that still holds the two values it was born with
  * (US, New York) was never filled in: it says nothing, and the day stays the Italian one as before.
  */
 export async function businessPlace(): Promise<BusinessPlace> {

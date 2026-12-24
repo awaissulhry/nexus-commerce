@@ -115,3 +115,4 @@
   .resultButtons { justify-content: flex-start; }
 }
 .noteBox { min-block-size: 96px; }
+.stackLines { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }

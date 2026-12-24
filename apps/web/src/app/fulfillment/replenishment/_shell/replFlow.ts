@@ -6,8 +6,8 @@
  *   To decide → Draft POs → Sent → On the way → Received · 7 d   |   Work orders · Dismissed · 14 d (apart, after the divider)
  *
  * Each node opens the page that lists it (workspace-free hrefs; the shell's Link adds the business). A node with no page
- * yet is not a link (honest UI). Money: € first, full euros ("€18,240"); a foreign-currency PO
- * is never summed into it ("+1 in another currency").
+ * yet is not a link (honest UI). Draft POs, Sent, On the way and Received count what Purchase orders shows in the same view:
+ * one read of the states (M9: the strip and the list said different numbers).
  */
 import type { StageSegment } from '@/design-system/charts/stage-bar'
 import { areaStripEnd, isWhole as whole, splitAddress, type StripEndOf } from '../../_area/strip/stripModel'
@@ -15,7 +15,7 @@ import { REPL_ROOT, type ReplCounts } from '../_lib/replRoutes'
 
 export const REPL_FLOW_PATH = '/api/fulfillment/replenishment/flow'
 
-interface Money { count: number; eurCents: number; foreignCount: number }
+interface Money { count: number; eurCents: number; foreignCount: number; notSent?: number; notOpened?: number }
 
 /** The fields of GET /fulfillment/replenishment/flow the web reads. */
 export interface ReplFlowBody {
@@ -23,8 +23,8 @@ export interface ReplFlowBody {
   toDecide: { count: number; critical: number; suppliers: number }
   drafts: Money
   sent: Money & { late: number }
-  onTheWay: { count: number; nextExpectedAt: string | null }
-  received7d: { count: number }
+  onTheWay: { count: number; nextExpectedAt: string | null; late?: number }
+  received7d: { count: number; pieces?: number }
   workOrders: { count: number }
   dismissed14d: { count: number }
   readAt: string
@@ -48,10 +48,10 @@ export function replFlowFrom(body: unknown): ReplFlowBody | null {
   return b
 }
 
-/** The menu badges from the same reading: Suggestions = To decide, By supplier = suppliers with something to order. */
+/** The menu badges from the same reading: Suggestions = To decide, Purchase orders = to send, Suppliers = with something to order. */
 export function countsFromFlow(f: ReplFlowBody | null): ReplCounts {
   if (!f) return {}
-  return { toDecide: f.toDecide.count, suppliers: f.toDecide.suppliers }
+  return { toDecide: f.toDecide.count, toSend: f.drafts.count, suppliers: f.toDecide.suppliers }
 }
 
 /** "€18,240" — full euros, never "€18.2k" (R01: the live format showed €100k–€999k 10× too big). */
@@ -59,30 +59,23 @@ export function euros(cents: number): string {
   return `€${Math.round(cents / 100).toLocaleString('en-GB')}`
 }
 
-/** A node's money line: "€18,240", "€18,240 + 1 in USD/…", or only the foreign count. */
-export function moneyLine(m: Money): string | undefined {
-  if (!m.count) return undefined
-  const other = m.foreignCount ? `${m.foreignCount} in another currency` : ''
-  if (m.foreignCount === m.count) return other
-  return other ? `${euros(m.eurCents)} + ${other}` : euros(m.eurCents)
+/** "Mon 11 Jan" in Rome time. */
+export function nextDay(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso)).replace(',', '')
 }
 
-/** "18 Dec" in Rome time. */
-export function shortDay(iso: string): string {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short' }).format(new Date(iso))
-}
-
-const PO = '/fulfillment/purchase-orders'
+const PO = `${REPL_ROOT}/purchase-orders`
+const SUPPLIERS = `${REPL_ROOT}/suppliers`
 const INBOUND = '/fulfillment/inbound'
 
-/** The node of the page on screen (outlined, aria-current), or null. */
-/** By supplier › Made in house: the work orders (RE-4, board R09). */
-const WORK_ORDERS_PATH = `${REPL_ROOT}/by-supplier`
+/** The node of the page on screen (outlined, aria-current), or null. Purchase orders: the view that holds the node's orders. */
+const PO_NODES: Record<string, ReplNodeId> = { 'to-send': 'drafts', 'with-supplier': 'sent', 'on-the-way': 'onTheWay', received: 'received' }
 
 export function currentNode(address: string): ReplNodeId | null {
   const { path, q } = splitAddress(address)
   if (path === REPL_ROOT) return (q.get('filter') ?? '').toUpperCase() === 'DISMISSED' ? 'dismissed' : 'toDecide'
-  if (path === WORK_ORDERS_PATH && q.get('view') === 'in-house') return 'workOrders'
+  if (path === PO) return PO_NODES[q.get('view') ?? 'to-send'] ?? null
+  if (path === SUPPLIERS && q.get('view') === 'made') return 'workOrders'
   return null
 }
 
@@ -91,20 +84,20 @@ export function flowSegments(f: ReplFlowBody | null): StageSegment[] {
   return [
     {
       id: 'toDecide', label: 'To decide', value: f ? f.toDecide.count : null, href: `${REPL_ROOT}?filter=NEEDS_REORDER`,
-      sub: f && f.toDecide.critical ? `${f.toDecide.critical} out or critical` : undefined,
+      sub: f && f.toDecide.critical ? `${f.toDecide.critical} critical` : undefined,
       tone: f && f.toDecide.critical ? 'bad' : undefined,
     },
-    { id: 'drafts', label: 'Draft POs', value: f ? f.drafts.count : null, href: `${PO}?status=DRAFT`, sub: f ? moneyLine(f.drafts) : undefined },
     {
-      id: 'sent', label: 'Sent', value: f ? f.sent.count : null, href: `${PO}?status=SUBMITTED`,
-      late: f && f.sent.late ? f.sent.late : undefined, sub: f ? moneyLine(f.sent) : undefined,
+      id: 'drafts', label: 'Draft POs', value: f ? f.drafts.count : null, href: `${PO}?view=to-send`,
+      sub: f?.drafts.notSent ? `${f.drafts.notSent} could not be sent` : undefined, tone: f?.drafts.notSent ? 'bad' : undefined,
     },
+    { id: 'sent', label: 'Sent', value: f ? f.sent.count : null, href: `${PO}?view=with-supplier`, sub: f?.sent.notOpened ? `${f.sent.notOpened} not opened` : undefined },
     {
-      id: 'onTheWay', label: 'On the way', value: f ? f.onTheWay.count : null, href: `${INBOUND}?status=IN_TRANSIT`,
-      sub: f?.onTheWay.nextExpectedAt ? `next ${shortDay(f.onTheWay.nextExpectedAt)}` : undefined,
+      id: 'onTheWay', label: 'On the way', value: f ? f.onTheWay.count : null, href: `${PO}?view=on-the-way`, late: f?.onTheWay.late || undefined,
+      sub: f?.onTheWay.nextExpectedAt ? `next ${nextDay(f.onTheWay.nextExpectedAt)}` : undefined,
     },
-    { id: 'received', label: 'Received · 7 d', value: f ? f.received7d.count : null, href: `${INBOUND}?status=RECEIVED` },
-    { id: 'workOrders', label: 'Work orders', value: f ? f.workOrders.count : null, branch: true, href: `${WORK_ORDERS_PATH}?view=in-house` },
+    { id: 'received', label: 'Received · 7 d', value: f ? f.received7d.count : null, href: `${PO}?view=received`, sub: f?.received7d.pieces ? `${f.received7d.pieces.toLocaleString('en-GB')} ${f.received7d.pieces === 1 ? 'piece' : 'pieces'}` : undefined },
+    { id: 'workOrders', label: 'Work orders', value: f ? f.workOrders.count : null, branch: true, href: `${SUPPLIERS}?view=made` },
     { id: 'dismissed', label: 'Dismissed', value: f ? f.dismissed14d.count : null, branch: true, href: `${REPL_ROOT}?filter=DISMISSED`, sub: f ? '14 d' : undefined },
   ]
 }

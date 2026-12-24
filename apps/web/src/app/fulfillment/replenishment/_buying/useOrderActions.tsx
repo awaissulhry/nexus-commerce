@@ -4,7 +4,7 @@
  * Buying — what THE button of an order does, the same on the list, in the order's window and in a supplier's window.
  * Every press answers at once (a message, the result window or the next page); a refusal is shown in the server's words.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Checkbox, Button, Input } from '@/design-system/primitives'
 import { Field, Listbox, Modal, useNarrow, useToast } from '@/design-system/components'
 import { copyWords } from '@/app/messages/_lib/clipboard'
@@ -17,7 +17,8 @@ import { shortDay } from './buyingWords'
 import { useOrderWindow, type OrderAsk } from './OrderDialog'
 import { EMAIL } from './orderModel'
 import { OrderResult } from './OrderResult'
-import type { MailResult, NextKind, OrderRow, SendResult, SupplierBoard } from './types'
+import type { MailResult, NextKind, OrderRow, SendResult } from './types'
+import { forgetSupplierNames, useSupplierNames } from './useSupplierNames'
 import s from './buying.module.css'
 
 export type ActionOrder = Pick<OrderRow, 'id' | 'number' | 'version' | 'state' | 'next' | 'supplier' | 'answer'>
@@ -138,7 +139,7 @@ function AddEmail({ order: o, onClose, onResults }: { order: ActionOrder; onClos
     if (!good || busy) return
     setBusy(true); setError(null)
     try {
-      if (keep && o.supplier) await request('PATCH', `${SUPPLIERS_API}/${o.supplier.id}`, { email: email.trim() })
+      if (keep && o.supplier) await request('PATCH', `${SUPPLIERS_API}/${o.supplier.id}`, { email: email.trim() }).then(forgetSupplierNames)
       else if (o.state !== 'not_sent') await request('PATCH', `${ORDERS_API}/${o.id}`, { emailTo: email.trim(), version: o.version })
       if (o.state === 'not_sent' && !keep) await request('POST', `${ORDERS_API}/${o.id}/send-again`, { emailTo: email.trim() })
       onResults((await request<{ results: SendResult[] }>('POST', `${ORDERS_API}/send`, { ids: [o.id] })).results)
@@ -158,11 +159,10 @@ function AddEmail({ order: o, onClose, onResults }: { order: ActionOrder; onClos
 /** "Change supplier": the lines take the new supplier's prices and currency. */
 function PickSupplier({ orders, onClose, onDone }: { orders: ReadonlyArray<Pick<ActionOrder, 'id' | 'number'>>; onClose: () => void; onDone: (words: string) => void }) {
   const narrow = useNarrow()
-  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }> | null>(null)
+  const suppliers = useSupplierNames()
   const [picked, setPicked] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { void request<SupplierBoard>('GET', `${SUPPLIERS_API}/board?state=active,new`).then((b) => setSuppliers(b.rows.map(({ id, name }) => ({ id, name })))).catch((e) => setError(wordsOf(e))) }, [])
   const words = orders.length === 1 ? orders[0].number : `${orders.length} drafts`
   const go = async () => {
     setBusy(true); setError(null)

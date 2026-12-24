@@ -88,6 +88,9 @@ export async function salesList(money: boolean, now = new Date()): Promise<Sales
     for (const [key, cell] of Object.entries(size.cells)) spots.set(cell.listingId, { row, size, key, column: column.get(key)!, cell })
   }
 
+  // The places of a sale stand in the order of the columns of Prices, whatever order the database gives.
+  const order = new Map(table.columns.map((c, i) => [c.key, i]))
+  const inOrder = (keys: Iterable<string>) => [...new Set(keys)].sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999) || a.localeCompare(b))
   const drafts: Draft[] = []
   const made = new Set(sales.map((s) => s.madeFrom))
   for (const s of sales) {
@@ -97,7 +100,7 @@ export async function salesList(money: boolean, now = new Date()): Promise<Sales
     const when = s.endedAt ? 'ENDED' : whens.every((w) => w === 'PLANNED') ? 'PLANNED' : whens.every((w) => w === 'ENDED') ? 'ENDED' : 'RUNNING'
     // Taken back before its first day: no buyer ever saw it.
     if (s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && s.source === 'PERSON') continue
-    const where = [...new Set(s.lines.map((l) => (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`))]
+    const where = inOrder(s.lines.map((l) => (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`))
     const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), state: l.state, words: l.words }))
     drafts.push({
       id: s.id, kind: 'SALE', when, name: s.name, how: { type: s.how as 'PERCENT', value: Number(s.value), currency: s.currency }, where, firstDay: first, lastDay: when === 'ENDED' && s.endedAt ? minDay(last, dayOf(s.endedAt, book.ctx.place.timeZone)) : last, parts, createdAt: s.createdAt,
@@ -119,6 +122,7 @@ export async function salesList(money: boolean, now = new Date()): Promise<Sales
   }
 
   const [soldLines, stock] = await Promise.all([soldIn(drafts, today, book.ctx), stockOf(drafts)])
+  for (const d of drafts) d.where = inOrder(d.where)
   const rows = drafts.map((d): SaleRow => finish(d, { table, today, soldLines, stock, sold30: book.sold, drafts, money, column }))
   const rank = { RUNNING: 0, PLANNED: 1, ENDED: 2 }
   rows.sort((a, b) => rank[a.when] - rank[b.when] || (a.when === 'PLANNED' ? (a.firstDay ?? '').localeCompare(b.firstDay ?? '') : (b.lastDay ?? '9999').localeCompare(a.lastDay ?? '9999') * (a.when === 'RUNNING' ? -1 : 1)) || a.name.localeCompare(b.name))

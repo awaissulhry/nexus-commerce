@@ -275,10 +275,10 @@ describe('ordersListOutbound — kept from the old list until the Owner decides 
   it('asks once before Mark shipped and reports the answer in words', () => {
     expect(MARK_SHIPPED_CONFIRM.title(2)).toBe('Mark 2 orders shipped?')
     expect(markShippedNotice({ updated: 2, shipped: 2, refused: [] }, 2)).toMatchObject({ tone: 'success', title: '2 orders marked shipped' })
-    const part = markShippedNotice({ updated: 1, shipped: 1, refused: [{ orderId: 'x', reason: 'No address' }] }, 3)
-    expect(part.tone).toBe('warning')
-    expect(part.description).toContain('2 orders did not move')
-    expect(part.description).toContain('No address')
+    // The server gives the reason of every order that stayed (services/orders/mark-shipped.ts).
+    const part = markShippedNotice({ updated: 1, shipped: 1, refused: [{ orderId: 'x', reason: 'This order is on hold.' }, { orderId: 'y', reason: 'This order is cancelled.' }] }, 3)
+    expect(part).toMatchObject({ tone: 'warning', title: '1 order marked shipped', description: '2 orders not shipped: This order is on hold. · This order is cancelled.' })
+    expect(markShippedNotice({ updated: 1, refused: [] }, 3).description).toBe('2 orders did not move.')
   })
   it('reads the old lists, density and auto-refresh from what was stored', () => {
     expect(oldListOf('returns')).toBe('returns')

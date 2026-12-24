@@ -164,7 +164,8 @@ describe('07 O9 — tracking uploads', () => {
     expect(sc.json()).toMatchObject({ code: 'SHIPMENT_STATE', from: 'PACKED' })
   })
 
-  // Until 2026-12-24 a PROCESSING order was passed over without a word: the button did nothing on the tab "Unshipped".
+  // Until 2026-12-24 a PROCESSING order was passed over without a word. PROCESSING is Amazon's "Unshipped" and eBay's paid order:
+  // the very orders that are to ship. Outbound's queue ships both states too, through the same writer.
   it('K5: the Orders bulk on an order that is to ship and has no shipment creates a MANUAL shipment and ships it; Order.status stays (D2)', async () => {
     const r = await call('POST', '/orders/bulk-mark-shipped', { orderIds: [ids.noShipmentOrder, ids.processingOrder] })
     expect(r.statusCode, r.body).toBe(200)

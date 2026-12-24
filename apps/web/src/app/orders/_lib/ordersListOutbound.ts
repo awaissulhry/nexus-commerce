@@ -439,12 +439,12 @@ export function failedNotice(step: string, error: string | null | undefined): No
 
 /**
  * Mark shipped (kept from the old list until the Owner decides, Q5): POST /api/orders/bulk-mark-shipped → { updated,
- * shipped, refused[] }. Only PENDING orders move; each ships through the one shipment writer (an order with no parcel gets
+ * shipped, refused[] }. Every order that is to ship moves; each ships through the one shipment writer (an order with no parcel gets
  * a manual one). The old list sent it on one click; it now asks once with the count.
  */
 export const MARK_SHIPPED_CONFIRM = {
   title: (n: number) => `Mark ${orders(n)} shipped?`,
-  subtitle: 'Only pending orders move. Each ships through Outbound\'s shipment writer; an order with no parcel gets a manual one.',
+  subtitle: 'Every order that is still to ship. An order without a parcel gets one, without a label. The others stay, and you read why.',
   body: 'Their parcels are marked as left at once and their stock is taken. It cannot be undone from this list.',
   keep: 'Keep them',
   confirm: 'Mark shipped',
@@ -455,8 +455,8 @@ export function markShippedNotice(a: { updated?: unknown; shipped?: unknown; ref
   const refused = Array.isArray(a.refused) ? (a.refused as Array<{ reason?: unknown }>) : []
   const reasons = [...new Set(refused.map((r) => (typeof r.reason === 'string' ? r.reason : '')).filter(Boolean))]
   const notes: string[] = []
-  if (updated !== null && updated < asked) notes.push(`${orders(asked - updated)} did not move (only pending orders ship from here).`)
-  if (refused.length) notes.push(`${orders(refused.length)} refused: ${reasons.join(' · ') || 'no reason given'}.`)
+  if (refused.length) notes.push(`${orders(refused.length)} not shipped: ${reasons.join(' · ') || 'no reason given'}`)
+  else if (updated !== null && updated < asked) notes.push(`${orders(asked - updated)} did not move.`)
   return {
     tone: refused.length || updated === 0 ? 'warning' : 'success',
     title: updated === null ? 'Mark shipped answered' : `${orders(updated)} marked shipped`,

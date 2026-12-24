@@ -12,14 +12,15 @@ import { Banner, DateField, Listbox, Modal, useNarrow, useToast } from '@/design
 import { Button, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
 import { CommandKey } from '@/lib/command-key'
 import { typedCents } from '@/lib/typed-money'
-import { ORDERS_API, SUPPLIERS_API, placeOrders, readPlan, request, wordsOf } from './api'
+import { ORDERS_API, placeOrders, readPlan, request, wordsOf } from './api'
 import { amount, inEuroWords, LANGUAGES, plural, sideBySide, toEuro } from './buyingWords'
 import { addPieces, piecesToMinimum, putInto } from './sizeModel'
 import { blockOf, blockPieces, blockTotal, linesOfSheet, needsYes, personWords, placeBody, rateWords, suppliersWords, togetherWords, whyNot, type OrderBlock, type OrderSource, type OtherPlace } from './orderModel'
 import { OrderResult } from './OrderResult'
 import { readSheet, SHEET_TYPES } from './sheetFile'
 import { SizeLegend, SizeTable } from './SizeTable'
-import type { FileLine, Language, Plan, PlanAsk, SendResult, SupplierBoard } from './types'
+import type { FileLine, Language, Plan, PlanAsk, SendResult } from './types'
+import { useSupplierNames } from './useSupplierNames'
 import s from './buying.module.css'
 
 export interface OrderAsk {
@@ -51,7 +52,7 @@ export function OrderDialog({ start, onClose, onDone, onOpenOrder }: {
   const [results, setResults] = useState<{ action: 'send' | 'draft'; rows: SendResult[] } | null>(null)
   const [busy, setBusy] = useState<'send' | 'draft' | 'add' | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const [suppliers, setSuppliers] = useState<Named[] | null>(null)
+  const suppliers: Named[] | null = useSupplierNames()
   const key = useRef(new CommandKey())
 
   const read = useCallback((signal?: AbortSignal) => {
@@ -61,7 +62,6 @@ export function OrderDialog({ start, onClose, onDone, onOpenOrder }: {
       .catch((e) => { if ((e as { name?: string }).name === 'AbortError') return; setError(wordsOf(e)); setReading(false) })
   }, [start.ask])
   useEffect(() => { if (start.kept) return; const stop = new AbortController(); read(stop.signal); return () => stop.abort() }, [read, start.kept])
-  useEffect(() => { void request<SupplierBoard>('GET', `${SUPPLIERS_API}/board?state=active,new`).then((b) => setSuppliers(b.rows.map(({ id, name }) => ({ id, name })))).catch(() => setSuppliers([])) }, [])
 
   const change = (next: (b: OrderBlock[]) => OrderBlock[]) => { setTouched(true); setProblem(null); setBlocks(next) }
   const set = (id: string, next: Partial<OrderBlock>) => change((all) => all.map((b) => (b.key === id ? { ...b, ...next } : b)))

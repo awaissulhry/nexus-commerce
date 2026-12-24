@@ -176,3 +176,19 @@ describe('the old flat files', () => {
     expect([Number((await now(l.id)).price), Number((await now(l.id)).priceOverride)]).toEqual([24.5, 24.5])
   }))
 })
+
+describe('the Amazon sheet', () => {
+  it('🔴 a price goes out through the door, and a second save replaces the first: one row, the last price', () => scoped(async () => {
+    const sheet = Fastify()
+    sheet.addHook('preHandler', (_request, _reply, done) => { withWorkspace(A, done) })
+    await sheet.register((await import('../../routes/amazon-flat-file.routes.js')).default)
+    await product('dr-sheet')
+    const uk = await listing('dr-sheet', 'UK', { price: 18, priceOverride: 18, followMasterPrice: false })
+    for (const value of ['21,50', '22,50']) {
+      const res = await sheet.inject({ method: 'POST', url: '/amazon/flat-file/sync-rows', payload: { marketplace: 'UK', rows: [{ item_sku: 'DR-SHEET', purchasable_offer__our_price: value }] } })
+      expect(res.statusCode).toBe(200)
+      await vi.waitFor(async () => expect((await scoped(() => waiting(uk.id))).map((r) => [(r.payload as any).price, (r.payload as any).marketplace, (r.payload as any).source])).toEqual([[Number(value.replace(',', '.')), 'UK', 'CHANNEL_PRICE_WRITE']]), { timeout: 20_000 })
+    }
+    await sheet.close()
+  }), 60_000)
+})

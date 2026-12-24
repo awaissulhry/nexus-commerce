@@ -114,4 +114,13 @@ describe('"Mark shipped"', () => {
     ])
     expect(await inside(() => db().shipment.count({ where: { orderId: 't-eve', status: 'SHIPPED' } }))).toBe(1)
   })
+  it('🔴 never makes a second parcel: on hold, not paid, or part of it left outside Nexus is refused, and nothing is written', async () => {
+    const cases = { ON_HOLD: 'This order is on hold.', AWAITING_PAYMENT: 'This order is not paid yet.', PARTIALLY_SHIPPED: 'Part of this order has left, and Nexus has no parcel of the rest. Open the order.' }
+    await inside(async () => { for (const status of Object.keys(cases)) await db().order.create({ data: { id: `m-${status}`, channel: 'EBAY', channelOrderId: `m-${status}`, status, totalPrice: '1', customerName: 'x', customerEmail: 'x@example.test', shippingAddress: {}, purchaseDate: new Date('2026-10-01') } as never }) })
+    const answer = await mark(Object.keys(cases).map((status) => `m-${status}`))
+    expect(answer).toMatchObject({ updated: 0, shipped: 0 })
+    expect(answer.refused).toEqual(Object.entries(cases).map(([status, reason]) => ({ orderId: `m-${status}`, reason })))
+    expect(await inside(() => db().shipment.count({ where: { orderId: { startsWith: 'm-' } } }))).toBe(0)
+    await inside(() => db().order.deleteMany({ where: { id: { startsWith: 'm-' } } }))
+  })
 })
