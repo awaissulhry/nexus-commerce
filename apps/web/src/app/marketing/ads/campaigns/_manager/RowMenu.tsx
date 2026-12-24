@@ -13,11 +13,12 @@ export function RowMenu({ at, el, name, items, onNavigate, onClose }: { at: DOMR
     window.addEventListener('scroll', off, true); window.addEventListener('resize', off)
     return () => { window.removeEventListener('scroll', off, true); window.removeEventListener('resize', off) }
   }, [onClose, el, at])
-  // The keyboard goes back to the button; a window that opens next takes it from there and gives it back.
-  const close = () => { if (el.isConnected) el.focus({ preventScroll: true }); onClose() }
+  // First the menu goes, then the keyboard is back on the button: a window that opens next takes it from there and gives it
+  // back when it closes.
+  const close = (then?: () => void) => { onClose(); window.setTimeout(() => { if (el.isConnected) el.focus({ preventScroll: true }); then?.() }, 0) }
   return (
     <div className="am-menu-at" style={{ left: at.left, top: at.top, width: at.width, height: at.height }}>
-      <Menu open onOpenChange={(o) => { if (!o) close() }} align="right" label={<span aria-hidden />} triggerProps={{ 'aria-label': `More for ${name}`, className: 'am-menu-btn' }} items={items.map((i) => ({ ...i, ...(i.onSelect ? { onSelect: () => { close(); i.onSelect!() } } : {}) }))}
+      <Menu open onOpenChange={(o) => { if (!o) close() }} align="right" label={<span aria-hidden />} triggerProps={{ 'aria-label': `More for ${name}`, className: 'am-menu-btn' }} items={items.map((i) => ({ ...i, ...(i.onSelect ? { onSelect: () => close(i.onSelect) } : {}) }))}
         onNavigate={(e, i) => { if (i.target === '_blank' || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onClose(); onNavigate(i.href!) }} />
     </div>
   )

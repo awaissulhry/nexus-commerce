@@ -21,7 +21,9 @@ export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: s
   const [text, setText] = useState(at.value == null ? '' : percent ? String(at.value) : (at.value / 100).toFixed(2))
   const box = useRef<HTMLDivElement>(null)
   const n = readNumber(text), bad = !(n !== null && n > 0)
-  const keep = () => { if (percent && !text.trim()) onKeep(null); else if (!bad) onKeep(text) }
+  // Closed by a key, the keyboard goes back to the cell it came from.
+  const back = () => { const cell = at.el.closest<HTMLElement>('[role=gridcell]') ?? at.el; window.setTimeout(() => cell.focus({ preventScroll: true }), 0) }
+  const keep = () => { if (percent && !text.trim()) onKeep(null); else if (!bad) onKeep(text); else return; back() }
   useEffect(() => {
     box.current?.querySelector('input')?.select()
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) onClose() }
@@ -34,7 +36,7 @@ export function EditHere({ at, onKeep, onClose }: { at: EditAt; onKeep: (text: s
   const currency = isLine(at.row) && at.row.line.level !== 'products' ? at.row.line.currency : 'EUR'
   return createPortal(
     <div ref={box} className="am-edithere nds-theme-responsive" style={{ left, top: at.at.top + at.at.height / 2 - 19, width }} role="dialog" aria-label={`${LABEL[at.field]} of ${at.row.name}`}
-      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); keep() } if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); keep() } if (e.key === 'Escape') { e.stopPropagation(); onClose(); back() } }}>
       <Input size="sm" autoFocus prefix={percent ? undefined : currencySymbol(currency)} suffix={percent ? '%' : undefined} value={text} inputMode="decimal" aria-label={`${LABEL[at.field]} of ${at.row.name}`} aria-invalid={bad && !!text.trim()} onChange={(e) => setText(e.target.value)} />
       <ToolbarButton icon={<Check size={14} />} label="Keep (Enter)" onClick={keep} />
       {percent && <Button size="xs" onClick={() => onKeep(null)}>None</Button>}
