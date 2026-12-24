@@ -33,6 +33,7 @@ import { sweepSessions } from '../services/cx/oauth.service.js'
 import { alertService, AlertType } from '../services/monitoring/alert.service.js'
 import { runAppSecretExpiryAlerts } from '../services/cx/app-secret-expiry.js'
 import { refreshEbaySigningKeyExpiry } from '../services/cx/signing-key-expiry.js'
+import { renamedShop } from '../services/shopify/shop-of-message.js'
 
 const INTERVAL_MIN = 15
 const EXPIRY_WARN_DAYS = [30, 7, 1]
@@ -72,14 +73,21 @@ export async function runHeartbeatFor(row: Row, actor: Actor = CRON_ACTOR): Prom
   if (result.ok === true) {
     const data: Prisma.ChannelConnectionUpdateInput = { lastHeartbeatAt: new Date(), consecutiveFailures: 0, lastError: null, lastErrorAt: null }
     if (result.identity && !row.identity) data.identity = result.identity as unknown as Prisma.InputJsonValue
+    // The same Shopify shop under another myshopify name: without this its messages find no connection, and its calls go to the
+    // old address. Another shop id never comes this far (identity_mismatch above).
+    const renamed = renamedShop(row, result.identity)
+    if (renamed) {
+      Object.assign(data, renamed.data)
+      logger.warn('[cx-heartbeat] this Shopify shop has another myshopify name now', { connectionId: row.id, name: renamed.name, earlier: renamed.earlierDomains })
+    }
     if (result.scopes !== undefined) data.grantedScopes = result.scopes
     await prisma.channelConnection.update({ where: { id: row.id }, data })
     await transition(row, 'connected', 'heartbeat ok', actor)
-    await recordConnectionEvent({ connectionId: row.id, channelKey: key, type: 'heartbeat_ok', actor, detail: { latencyMs: result.latencyMs } })
+    await recordConnectionEvent({ connectionId: row.id, channelKey: key, type: 'heartbeat_ok', actor, detail: { latencyMs: result.latencyMs, ...(renamed ? { shopName: renamed.name, earlierNames: renamed.earlierDomains } : {}) } })
     // A connector whose discovery spends a scarce quota (Google Ads) discovers at connect and on demand only.
     if (spec.discoverScopes && spec.discoverOnHeartbeat !== false) {
       try {
-        const scopes = await spec.discoverScopes({ ...handle, identity: result.identity ?? handle.identity, grantedScopes: result.scopes ?? handle.grantedScopes })
+        const scopes = await spec.discoverScopes({ ...handle, region: renamed?.name ?? handle.region, identity: result.identity ?? handle.identity, grantedScopes: result.scopes ?? handle.grantedScopes })
         /**
          * MERGE the metadata, never replace it.
          *
