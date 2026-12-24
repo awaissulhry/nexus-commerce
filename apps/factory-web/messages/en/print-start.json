@@ -1,4 +1,19 @@
 {
+  "pages": {
+    "title": "Which page is which product?",
+    "save": "Save",
+    "notForYou": "Only who prints this order, or the designer on it, can say this.",
+    "none": "This order has no approved drawing.",
+    "filled": "Filled in: there are as many pages as products, or one page for all. Look, then save.",
+    "pick": "Choose the page of each product. It prints with the product from then on.",
+    "own": "{name}: it has a design of its own.",
+    "page": "Page {number}",
+    "noPage": "No page here",
+    "nothing": "Choose a page for a product first.",
+    "without_one": "{names} has no page: it starts without one on paper.",
+    "without_other": "{count} products have no page: {names}. They start without one on paper.",
+    "open": "Choose the pages…"
+  },
   "start": {
     "title": "Print and start the work",
     "act": "Print and start the work",
@@ -100,6 +115,7 @@
       "OLD_VERSION": "This order is made to an older version of the product.",
       "DESIGN_NO": "The customer said no to the design, or yes with a change. Nobody asked them again since.",
       "DRAWING_NOT_PRINTED": "The approved drawing is of the whole order: it does not print by itself.",
+      "PAGE_BEFORE": "The page of a product is from a drawing that the customer’s last yes was not about.",
       "DESIGN_WAITS": "The customer has not approved the design yet.",
       "DESIGN_BEFORE": "The customer was asked about the picture before this one.",
       "LEATHER_NOT_FOLLOWED": "The leather that was ordered is not the one that is cut.",
@@ -174,6 +190,7 @@
       "none": "All is said. You can print.",
       "DESIGN": "The design has no yes of the customer",
       "DRAWING": "The approved drawing does not print by itself",
+      "PAGE": "A page is not from the last approved drawing",
       "MATERIAL": "Material is missing",
       "SIZES": "A size or a measure is not the usual one, or not there yet",
       "PRODUCT": "The product is not finished",

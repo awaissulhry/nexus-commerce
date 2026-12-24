@@ -14,7 +14,7 @@ import { problemGroupsOf, startStateOf, type Said } from './model'
  *   the customer    what they asked and nobody answered yet: first of all, with the way to the answer; going on all the same needs the words too
  *   good to know    a warning that asks nothing
  */
-export const ASK_KEYS = ['CUSTOMER', 'DESIGN', 'DRAWING', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
+export const ASK_KEYS = ['CUSTOMER', 'DESIGN', 'DRAWING', 'PAGE', 'MATERIAL', 'SIZES', 'PRODUCT', 'FLOOR', 'WORDS'] as const
 export type AskKey = (typeof ASK_KEYS)[number]
 
 export interface StartAsk {
@@ -32,7 +32,7 @@ export const NO_ANSWERS: StartAnswers = Object.freeze({ ticks: Object.freeze({})
 /** The sizes and the measures of a person. */
 const SIZE_CODES: ReadonlySet<string> = new Set(['SIZE_RANGE', 'MEASUREMENTS', 'NO_START_SIZE', 'MEASURES_NOT_COMPARED'])
 const askOf = (code: string): AskKey =>
-  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
+  code === 'CUSTOMER_ASKS' ? 'CUSTOMER' : code === 'DESIGN_NO' ? 'DESIGN' : code === 'DRAWING_NOT_PRINTED' ? 'DRAWING' : code === 'PAGE_BEFORE' ? 'PAGE' : !tickPasses(code) ? 'WORDS' : code === 'MATERIAL' ? 'MATERIAL' : SIZE_CODES.has(code) ? 'SIZES' : code === 'NO_WORK_CENTRE' ? 'FLOOR' : 'PRODUCT'
 
 type Asked = Pick<PrintPreview, 'state' | 'refused' | 'problems' | 'needsMaterialReason'> & { readonly overrideCodes?: readonly string[] }
 
