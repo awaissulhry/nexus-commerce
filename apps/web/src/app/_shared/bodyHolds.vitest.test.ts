@@ -7,7 +7,7 @@ const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf
 
 describe('the light pin on the body', () => {
   const css = read('./shared-shell.css').replace(/\/\*[\s\S]*?\*\//g, '')
-  const pin = `body[${BODY_HOLDS['h10-shell']}]`
+  const pin = `body[${BODY_HOLDS['.h10-shell']}]`
   it('both token blocks of the shell name the body beside the shell itself', () => {
     expect(css).toMatch(new RegExp(`${pin.replace(/[[\]]/g, '\\$&')},\\s*\\.h10-shell,`))
     expect(css).toContain(`.dark ${pin} {`)

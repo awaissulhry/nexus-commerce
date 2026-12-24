@@ -11,9 +11,12 @@ looks different; the same facts reach the rules as attributes.
   Rules that keep clear of the button read `:root[data-nds-fab-on-page]`, not `:root:has([data-nds-fab])`. The button's own
   `data-nds-fab` stays, so an old rule still works; it only stays slow.
 - **Body**: `lib/bodyHolds.ts` — the app's shell calls `useBodyHolds()`, and `<body>` says whether the page holds a light-pinned
-  shell (`data-nds-has-h10-shell`) or a section that follows the theme (`data-nds-has-theme-responsive`). The generated dark
+  shell (`data-nds-has-h10-shell`), a section that follows the theme (`data-nds-has-theme-responsive`) or an area with a
+  phone bottom bar (`data-nds-has-bottombar`: the Ask AI button rides above it). The generated dark
   tokens read `.dark body[data-nds-has-theme-responsive]`, not `.dark body:has(.nds-theme-responsive)`: an app that uses
   `.nds-theme-responsive` must call the hook.
+- **PageHeader**: the block of eyebrow, title and subtitle has a class, `nds-pagehdr-words`; the phone rule for icon actions
+  names it instead of `> div:first-child` (a bare `div` after a `:has()` put every div of the page in question).
 - **Guard**: `scripts/check-css-has-ratchet.mjs` — no new `:has()` on the page root, in the grid's stylesheets, or about any
   element at all (`*`, `:not()`).
 

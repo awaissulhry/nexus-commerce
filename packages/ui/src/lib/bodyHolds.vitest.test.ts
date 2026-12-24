@@ -6,16 +6,14 @@ import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BODY_HOLDS, mayHold, watchBodyHolds } from './bodyHolds'
 
-const names = Object.keys(BODY_HOLDS)
 /** An element of these tests: classes, children, and the three questions the rules ask of it. */
 class El {
   nodeType = 1
   children: El[]
   marks = new Set<string>()
   constructor(public classes: string[] = [], children: El[] = [], private inGrid = false) { this.children = children }
-  classList = { contains: (name: string) => this.classes.includes(name) }
   inside(): El[] { return this.children.flatMap((c) => [c, ...c.inside()]) }
-  matches(_: string) { return names.some((n) => this.classes.includes(n)) }
+  matches(selector: string) { return selector.split(', ').some((one) => one.split('.').slice(1).every((c) => this.classes.includes(c))) }
   querySelectorAll(selector: string) { return this.inside().filter((e) => e.matches(selector)) }
   querySelector(selector: string) { return this.querySelectorAll(selector)[0] ?? null }
   contains(el: El) { return el === this || this.inside().includes(el) }
@@ -51,7 +49,7 @@ describe('watchBodyHolds — the body says what the page holds', () => {
   vi.stubGlobal('MutationObserver', class { constructor(cb: typeof fire) { fire = cb } observe() {} disconnect() { stopped++ } })
   afterEach(() => { stopped = 0 })
   const marks = (body: El) => [...body.marks].sort()
-  const SHELL = BODY_HOLDS['h10-shell'], FOLLOWS = BODY_HOLDS['nds-theme-responsive']
+  const SHELL = BODY_HOLDS['.h10-shell'], FOLLOWS = BODY_HOLDS['.nds-theme-responsive']
 
   it('from the start, through a new route and a section that starts and stops following the theme', () => {
     const section = new El(['page', 'nds-theme-responsive']), shell = new El(['h10-shell'], [section]), body = new El([], [shell])
@@ -68,6 +66,13 @@ describe('watchBodyHolds — the body says what the page holds', () => {
     stop()
     expect([marks(body), stopped]).toEqual([[], 1])
   })
+  it('an area with a bottom bar, and the same area without one', () => {
+    const area = new El(['nds-area-frame', 'has-bottombar']), body = new El([], [area])
+    watchBodyHolds(as(body))
+    expect(marks(body)).toEqual([BODY_HOLDS['.nds-area-frame.has-bottombar']])
+    area.classes = ['nds-area-frame']; fire([classed(area)])
+    expect(marks(body)).toEqual([])
+  })
   it('two shells: the first that leaves takes nothing away', () => {
     const a = new El(['h10-shell']), b = new El(['h10-shell']), body = new El([], [a, b])
     watchBodyHolds(as(body))
@@ -78,10 +83,15 @@ describe('watchBodyHolds — the body says what the page holds', () => {
   })
 })
 
-describe('the token rules read the attributes', () => {
+describe('the rules read the attributes', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   it.each(['../styles/tokens.css', '../styles/tokens-global.css'])('%s: the dark tokens reach the body of a page that follows the theme', (file) => {
-    expect(read(file)).toContain(`.dark, .dark body[${BODY_HOLDS['nds-theme-responsive']}], .dark body .nds-theme-responsive {`)
+    expect(read(file)).toContain(`.dark, .dark body[${BODY_HOLDS['.nds-theme-responsive']}], .dark body .nds-theme-responsive {`)
     expect(read(file)).not.toContain(':has(')
+  })
+  it('patterns.css: the Ask AI button rides above an area’s phone bottom bar', () => {
+    const css = read('../styles/patterns.css')
+    expect(css).toContain(`body[${BODY_HOLDS['.nds-area-frame.has-bottombar']}] .nds-fab { bottom:`)
+    expect(css).not.toContain('body:has(')
   })
 })
