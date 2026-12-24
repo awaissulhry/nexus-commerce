@@ -17,7 +17,7 @@ export const productProtection: Source = async ({ caller, viewer }) =>
     if (reach === NO_ROWS) return none
     const waiting = await db.style.groupBy({ by: ['companyId'], where: { AND: [reach as Prisma.StyleWhereInput, { protectionSaid: false, status: { not: 'ARCHIVED' } }] }, _count: { _all: true }, _min: { createdAt: true } })
     if (waiting.length === 0) return none
-    const companies = await db.company.findMany({ select: { id: true, code: true, legalName: true, tradeName: true }, orderBy: { code: 'asc' } })
+    const companies = await db.company.findMany({ select: { id: true, code: true }, orderBy: { code: 'asc' } })
     const candidates = companies.flatMap((company, index): AttentionCandidate[] => {
       const rows = waiting.filter((row) => row.companyId === company.id || (index === 0 && row.companyId === null))
       const count = rows.reduce((sum, row) => sum + row._count._all, 0)
@@ -29,7 +29,7 @@ export const productProtection: Source = async ({ caller, viewer }) =>
           severity: 'MEDIUM',
           record: { type: 'Company', id: company.id, label: company.code },
           scope: { companyId: company.id, siteId: null, partyId: null },
-          ...productProtectionWords({ company: company.tradeName ?? company.legalName, count }),
+          ...productProtectionWords({ count }),
           due: null,
           since: new Date(Math.min(...rows.map((row) => (row._min.createdAt ?? viewer.now).getTime()))),
         },
