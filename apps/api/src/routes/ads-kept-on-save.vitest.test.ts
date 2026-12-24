@@ -113,3 +113,37 @@ describe('a budget limit staged on the Allocation Map', () => {
     expect(await bounds()).toEqual({ minBudgetCents: 600, maxBudgetCents: null })
   })
 })
+
+describe('next month’s budget', () => {
+  const THIS = '2026-05'
+  const NEXT = '2026-06'
+  const plan = (month: string, marketplace = 'IT') => inside(() => db().adBudgetPlan.findFirst({ where: { marketplace, month }, select: { monthlyBudgetCents: true, autoPacing: true, stopOverSpend: true } }))
+  beforeEach(() => inside(async () => {
+    await db().adBudgetPlan.deleteMany({})
+    await db().adBudgetPlan.create({ data: { marketplace: 'IT', month: THIS, monthlyBudgetCents: 100_000, autoPacing: true, stopOverSpend: true } })
+  }))
+  const save = (body: object = {}) => send('POST', '/budget-manager/plans', { marketplace: 'IT', month: NEXT, monthlyBudgetCents: 80_000, switchesFromMonth: THIS, ...body })
+
+  it('a new plan starts with this month’s Auto Pacing and Stop Over Spend, and the answer says so', async () => {
+    expect((await save()).body).toMatchObject({ month: NEXT, autoPacing: true, stopOverSpend: true })
+    expect(await plan(NEXT)).toEqual({ monthlyBudgetCents: 80_000, autoPacing: true, stopOverSpend: true })
+  })
+
+  it('a plan that is there already keeps its own two switches', async () => {
+    await inside(() => db().adBudgetPlan.create({ data: { marketplace: 'IT', month: NEXT, monthlyBudgetCents: 50_000, autoPacing: false, stopOverSpend: true } }))
+    await save()
+    expect(await plan(NEXT)).toEqual({ monthlyBudgetCents: 80_000, autoPacing: false, stopOverSpend: true })
+  })
+
+  it('a market without a plan this month starts with both off, and a switch that is said is what counts', async () => {
+    await save({ marketplace: 'DE' })
+    expect(await plan(NEXT, 'DE')).toEqual({ monthlyBudgetCents: 80_000, autoPacing: false, stopOverSpend: false })
+    await save({ stopOverSpend: false })
+    expect(await plan(NEXT)).toEqual({ monthlyBudgetCents: 80_000, autoPacing: true, stopOverSpend: false })
+  })
+
+  it('a save that names no month to follow (the settings window, Claude) starts as before', async () => {
+    await save({ switchesFromMonth: undefined })
+    expect(await plan(NEXT)).toEqual({ monthlyBudgetCents: 80_000, autoPacing: false, stopOverSpend: false })
+  })
+})

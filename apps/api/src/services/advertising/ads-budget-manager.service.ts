@@ -354,7 +354,15 @@ export async function forgetOldMonthLimits(campaignId: string): Promise<number> 
 
 // ── Plan CRUD ──────────────────────────────────────────────────────────────
 
-export interface UpsertBudgetPlan { id?: string; marketplace: string; tag?: string | null; month: string; monthlyBudgetCents?: number; autoPacing?: boolean; stopOverSpend?: boolean; calendar?: Array<{ day: number; pct: number }>; campaignLimits?: CampaignLimit[]; createdBy?: string }
+export interface UpsertBudgetPlan {
+  id?: string; marketplace: string; tag?: string | null; month: string; monthlyBudgetCents?: number; autoPacing?: boolean; stopOverSpend?: boolean; calendar?: Array<{ day: number; pct: number }>; campaignLimits?: CampaignLimit[]; createdBy?: string
+  /**
+   * The month whose Auto Pacing and Stop Over Spend a NEW plan starts with, where the save does not say them. The Budget
+   * Manager's "Next month budget" sends the month it shows: next month used to start with both off, so a market that
+   * was paced and stopped at its cap ran uncapped from the 1st (2026-12-24). A plan that exists keeps its own.
+   */
+  switchesFromMonth?: string
+}
 export async function upsertBudgetPlan(input: UpsertBudgetPlan) {
   // Resolve the target row: explicit id, else the existing (marketplace, month, tag)
   // plan — so toggles / next-month edits stay idempotent instead of duplicating.
@@ -370,8 +378,11 @@ export async function upsertBudgetPlan(input: UpsertBudgetPlan) {
     if (input.campaignLimits !== undefined) data.campaignLimits = input.campaignLimits as never
     return prisma.adBudgetPlan.update({ where: { id }, data })
   }
+  const from = input.switchesFromMonth
+    ? await prisma.adBudgetPlan.findFirst({ where: { marketplace: input.marketplace, month: input.switchesFromMonth, tag: input.tag ?? null }, select: { autoPacing: true, stopOverSpend: true } })
+    : null
   const plan = await prisma.adBudgetPlan.create({
-    data: { marketplace: input.marketplace, tag: input.tag ?? null, month: input.month, monthlyBudgetCents: input.monthlyBudgetCents ?? 0, autoPacing: input.autoPacing ?? false, stopOverSpend: input.stopOverSpend ?? false, calendar: (input.calendar ?? []) as never, campaignLimits: (input.campaignLimits ?? []) as never, createdBy: input.createdBy ?? null },
+    data: { marketplace: input.marketplace, tag: input.tag ?? null, month: input.month, monthlyBudgetCents: input.monthlyBudgetCents ?? 0, autoPacing: input.autoPacing ?? from?.autoPacing ?? false, stopOverSpend: input.stopOverSpend ?? from?.stopOverSpend ?? false, calendar: (input.calendar ?? []) as never, campaignLimits: (input.campaignLimits ?? []) as never, createdBy: input.createdBy ?? null },
   })
   logger.info('[AX3.10] upsertBudgetPlan create', { id: plan.id, marketplace: plan.marketplace, month: plan.month })
   return plan
