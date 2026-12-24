@@ -245,7 +245,7 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     expect((await poolMovements(five.id)).map((m) => [m.reason, m.change])).toEqual([['ORDER_PLACED', -3]])
     const rid = randomUUID()
     await q(`INSERT INTO "Return" (id, "workspaceId", "orderId", channel, "updatedAt") VALUES ($1,$2,$3,'EBAY',now())`, [rid, B, five.id])
-    for (const quantity of [1, 2]) await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity) VALUES ($1,$2,$3,$4,'JACKET',$5)`, [randomUUID(), B, rid, id.bJacket, quantity])
+    for (const quantity of [1, 2]) await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity, "conditionGrade", disposition) VALUES ($1,$2,$3,$4,'JACKET',$5,'LIKE_NEW','SELLABLE')`, [randomUUID(), B, rid, id.bJacket, quantity])
     expect((await app.inject({ method: 'POST', url: `/api/fulfillment/returns/${rid}/restock`, payload: {} })).statusCode).toBe(200)
     expect(await shelves()).toMatchObject({ aMain: [8, 0, 8], bJacket: [3, 1, 2] }) // both items back
     const six = await ingestEbay(ebayOrder('EB-6', [{ sku: 'JACKET', quantity: 1 }, { sku: 'JACKET', quantity: 1 }]))
@@ -317,7 +317,7 @@ describe.skipIf(!serverUrl)(`Shared stock step 4 — orders through the doors (n
     const returnRow = async (quantity: number) => {
       const rid = randomUUID()
       await q(`INSERT INTO "Return" (id, "workspaceId", "orderId", channel, "updatedAt") VALUES ($1,$2,$3,'EBAY',now())`, [rid, B, id.eb3])
-      await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity) VALUES ($1,$2,$3,$4,'JACKET',$5)`, [randomUUID(), B, rid, id.bJacket, quantity])
+      await q(`INSERT INTO "ReturnItem" (id, "workspaceId", "returnId", "productId", sku, quantity, "conditionGrade", disposition) VALUES ($1,$2,$3,$4,'JACKET',$5,'LIKE_NEW','SELLABLE')`, [randomUUID(), B, rid, id.bJacket, quantity])
       return rid
     }
     const restock = (rid: string) => app.inject({ method: 'POST', url: `/api/fulfillment/returns/${rid}/restock`, payload: {} })

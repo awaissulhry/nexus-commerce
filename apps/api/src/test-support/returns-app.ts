@@ -22,12 +22,14 @@ export async function returnsShop(database: Database) {
   })
   await db.userProfile.create({ data: { id: PERSON.id, email: 'person@example.test', displayName: PERSON.name } as never })
 
+  // One made-up currency for every made-up order: it is not read from the market.
+  const currencyCode = 'EUR'
   let n = 0
   const order = (data: Record<string, unknown> = {}) => inside(async () => {
     const key = ++n
     const made = await db.order.create({
       data: {
-        id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-NUMBER-${key}`, marketplace: 'IT', status: 'DELIVERED', currencyCode: 'EUR', totalPrice: '100.00',
+        id: `test-order-${key}`, channel: 'EBAY', channelOrderId: `TEST-NUMBER-${key}`, marketplace: 'IT', status: 'DELIVERED', currencyCode, totalPrice: '100.00',
         customerName: 'Test Buyer', customerEmail: 'buyer@example.test', shippingAddress: { city: 'Testville', countryCode: 'IT' }, fulfillmentMethod: 'MFN', purchaseDate: new Date(Date.now() - 20 * 86_400_000),
         items: { create: [{ id: `test-line-${key}`, sku: 'TEST-SKU', productId: PRODUCT, quantity: 2, price: '50.00' }] }, ...data,
       } as never,
