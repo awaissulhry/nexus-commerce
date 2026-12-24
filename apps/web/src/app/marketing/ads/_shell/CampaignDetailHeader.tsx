@@ -11,6 +11,7 @@ import { useState, type ReactNode } from 'react'
 import Link from '@/lib/workspaces/Link'
 import { ArrowLeft, Video, ChevronDown } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
+import { AdsOwnHead } from '../_frame/AdsBand'
 import { DateRangePicker } from './DateRangePicker'
 import { EbayMark } from './EbayMark'
 import { FLAG, MARKET_NAME } from './adsMarkets'
@@ -45,6 +46,7 @@ export function CampaignDetailHeader({
   const marketChip = market === 'all' ? 'All markets' : `${FLAG[market] ? `${FLAG[market]} ` : ''}${MARKET_NAME[market] ?? market}`
 
   return (
+    <AdsOwnHead>
     <div className="h10-cd-hdr">
       <Link href={backHref} className="h10-cd-back"><ArrowLeft size={15} /> {backLabel}</Link>
       <div className="h10-cd-titlerow">
@@ -93,5 +95,6 @@ export function CampaignDetailHeader({
         </div>
       </div>
     </div>
+    </AdsOwnHead>
   )
 }

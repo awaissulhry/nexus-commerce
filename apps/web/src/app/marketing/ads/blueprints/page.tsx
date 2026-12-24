@@ -5,9 +5,12 @@
  * builder types rather than in the nav rail. This route stays as a permanent
  * redirect: the operator runbook, and any bookmark, still work.
  */
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { workspaceHref } from '@/lib/workspaces/paths'
 
 export const dynamic = 'force-dynamic'
-export default function BlueprintsPage() {
-  redirect('/marketing/ads/campaign-builder/replicate')
+export default async function BlueprintsPage() {
+  // The business comes on the request (`/w/<id>/…`), so the redirect keeps it.
+  redirect(workspaceHref((await headers()).get('x-nexus-page-workspace'), '/marketing/ads/campaign-builder/replicate'))
 }

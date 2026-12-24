@@ -297,7 +297,8 @@ export interface CreateReportTaskSpec {
   fundingModel: string
   dateFrom: string // YYYY-MM-DD
   dateTo: string
-  marketplaceIds: string[]
+  /** ONE marketplace: eBay makes a report for a single one. More markets = more tasks. */
+  marketplaceId: string
   campaignIds: string[]
   dimensions: { dimensionKey: string; annotationKeys?: string[] }[]
   metricKeys: string[]
@@ -311,7 +312,7 @@ export async function createReportTask(token: string, spec: CreateReportTaskSpec
     fundingModels: [spec.fundingModel],
     dateFrom: `${spec.dateFrom}T00:00:00.000Z`,
     dateTo: `${spec.dateTo}T23:59:59.999Z`,
-    marketplaceId: spec.marketplaceIds[0],
+    marketplaceId: spec.marketplaceId,
     campaignIds: spec.campaignIds,
     dimensions: spec.dimensions,
     metricKeys: spec.metricKeys,

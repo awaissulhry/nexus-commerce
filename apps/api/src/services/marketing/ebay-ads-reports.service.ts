@@ -4,11 +4,23 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * parse → ingest), implementing the ads-core ReportTaskDriver contract.
  *
  * Verified constraints baked in: one funding model per task; CPS tasks
- * enumerate campaignIds (≤1,000), CPC may run account-wide; TSV_GZIP only;
- * sales/fee figures reconcile within eBay's 72h "Reconciliation Period" →
- * the scheduler re-pulls the trailing window daily with rerun-safe absolute
- * upserts. Unknown TSV columns are preserved in `extra` (fail-loud when NO
- * known column maps — never silently ingest garbage).
+ * enumerate campaignIds (≤1,000), CPC may run account-wide; TSV_GZIP only.
+ * Upserts are absolute, so a rerun is safe. eBay corrects sales and fees for
+ * 72 hours more (its "Reconciliation Period"): the last four days are read
+ * again every night, an older day only once. Unknown TSV
+ * columns are preserved in `extra` (fail-loud when NO known column maps —
+ * never silently ingest garbage).
+ *
+ * One task = ONE market. eBay makes a report for a single marketplace, so the
+ * scheduler asks once for each market the account has campaigns in, and every
+ * row is stored under the market of its campaign. What it costs, per market:
+ *   each day   4 tasks (the last four days) for each kind of campaign (Gene-
+ *              ral, Priority), + 1 for keywords and 1 per Priority campaign
+ *              for search terms;
+ *   each task  3 calls as a rule (ask, look if it is ready, fetch), against
+ *              the 200 report calls eBay allows an hour (we stop at 180);
+ *   once       a market that was never read gets its last 28 days, at most
+ *              NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN (40) tasks a night.
  */
 
 import { gunzipSync } from 'node:zlib'
@@ -21,8 +33,10 @@ import {
   getReportTask,
   downloadReport,
   getReportMetadata,
-  type CreateReportTaskSpec,
+  EbayAdsQuotaError,
 } from './ebay-ads-api.service.js'
+import { marketCurrency, marketCurrencyRows } from '../pim/market-currency.js'
+import { storedFxRate } from '../fx-rate.service.js'
 
 // ── TSV parsing (pure, unit-tested) ─────────────────────────────────────────
 
@@ -76,6 +90,8 @@ export interface ParsedReportRow {
   adFeesCents: number
   salesCents: number
   soldQty: number
+  /** The currency eBay printed on the amounts (`GBP 2.40`); null when it printed none. */
+  currency: string | null
   extra: Record<string, string> | null
 }
 
@@ -92,6 +108,8 @@ export const moneyToCents = (v: string | undefined): number => {
   const n = Number(s)
   return Number.isFinite(n) ? Math.round(n * 100) : 0
 }
+/** The currency code in front of a money cell: `EUR 1.234,56` → EUR. Null when the cell has none. */
+export const moneyCurrency = (v: string | undefined): string | null => v?.trim().match(/^([A-Z]{3})\b/)?.[1] ?? null
 const toInt = (v: string | undefined): number => {
   const n = Number(v)
   return Number.isFinite(n) ? Math.round(n) : 0
@@ -148,6 +166,7 @@ export function parseReportTsv(tsv: string, fallbackDate?: string): ParsedReport
       adFeesCents: moneyToCents(cell('ad_fees')),
       salesCents: moneyToCents(cell('sales')),
       soldQty: toInt(cell('sold_qty')),
+      currency: moneyCurrency(cell('ad_fees')) ?? moneyCurrency(cell('sales')) ?? moneyCurrency(cell('avg_cpc')),
       extra: Object.keys(extra).length ? extra : null,
     })
   }
@@ -159,7 +178,15 @@ export function parseReportTsv(tsv: string, fallbackDate?: string): ParsedReport
 const ymd = (d: Date) => d.toISOString().slice(0, 10)
 const daysAgo = (n: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n); return d }
 
-export interface ScheduleReport { created: number; skippedOpen: number; errors: string[] }
+export interface ScheduleReport {
+  created: number
+  skippedOpen: number
+  /** The markets this run looked after. */
+  markets: string[]
+  /** Past days of a market that wait for the next run (the limit for one run was reached). */
+  pastDaysLeft: number
+  errors: string[]
+}
 
 /** eBay hard limit (error 35090): a report task spans at most 7 days. */
 export function chunkDateWindow(fromYmd: string, toYmd: string, maxDays = 7): { from: string; to: string }[] {
@@ -183,174 +210,228 @@ export function chunkDateWindow(fromYmd: string, toYmd: string, maxDays = 7): { 
   return chunks
 }
 
+/** A report on listings knows no days (error 35107), so one task reads one day. Keywords know days: up to 7 in a task. */
+const LISTING_REPORT = 'LISTING_PERFORMANCE_REPORT'
+const KEYWORD_REPORT = 'KEYWORD_PERFORMANCE_REPORT'
+const SEARCH_REPORT = 'SEARCH_QUERY_PERFORMANCE_REPORT'
+/** The last four days come first in every run, for all markets, and are read again every day: eBay still corrects them. */
+const TRAILING_DAYS = 4
+/** Search terms come as one total over this many days, for one campaign at a time. */
+const SEARCH_WINDOW_DAYS = 30
+/** eBay counts a sale up to 30 days after a click: a campaign can still cost money this long after it ended. */
+const SALES_AFTER_END_DAYS = 30
+/** A past day whose report failed this often is left alone. */
+const MAX_FAILED_TRIES = 2
+/** eBay takes at most 1,000 campaigns in one task. */
+const MAX_CAMPAIGNS_PER_TASK = 1000
+
+// Dimensions verified against live ad_report_metadata + error 35119's minimum sets, which differ BY FUNDING MODEL (CPC
+// grains require the campaign_id + ad_group_id lineage; CPS accepts entity+day). There is no CAMPAIGN_PERFORMANCE_REPORT
+// task: its minimum dimensions force listing lineage onto it anyway, so the LISTING report IS the atomic truth, and
+// campaign-grain facts + the CampaignMetric rollup are DERIVED from listing rows at ingest.
+const LISTING_DIMENSIONS = (fundingModel: string) =>
+  fundingModel === 'COST_PER_CLICK' ? ['campaign_id', 'ad_group_id', 'listing_id'] : ['campaign_id', 'listing_id']
+const KEYWORD_DIMENSIONS = ['campaign_id', 'ad_group_id', 'seller_keyword_id', 'keyword_match_type', 'day']
+const SEARCH_DIMENSIONS = ['campaign_id', 'ad_group_id', 'search_query']
+
+// Desired metric sets per funding model (live metadata vocabulary; the scheduler still intersects with what metadata
+// actually offers).
+const DESIRED_METRICS: Record<string, string[]> = {
+  COST_PER_SALE: ['impressions', 'clicks', 'ctr', 'ad_fees', 'sale_amount', 'sales'],
+  COST_PER_CLICK: [
+    'cpc_impressions', 'cpc_clicks', 'cpc_ctr',
+    'cpc_ad_fees_listingsite_currency', 'cpc_sale_amount_listingsite_currency',
+    'cpc_attributed_sales', 'cost_per_click_listingsite_currency',
+  ],
+}
+
+interface ScheduledCampaign { externalCampaignId: string; fundingModel: string | null; marketplace: string; status: string; endDate: Date | null }
+/** The campaigns of one market that pay the same way: what one report task can be about. */
+export interface EbayReportGroup { marketplace: string; fundingModel: string; campaigns: ScheduledCampaign[] }
+
+/** Pure: the groups to read, in a fixed order. A group whose campaigns all ended long before `from` has nothing to say. */
+export function ebayReportGroups(campaigns: ScheduledCampaign[], from: Date): EbayReportGroup[] {
+  const lastCost = new Date(from.getTime() - SALES_AFTER_END_DAYS * 86_400_000)
+  const groups = new Map<string, EbayReportGroup>()
+  for (const c of campaigns) {
+    const fundingModel = c.fundingModel ?? 'COST_PER_SALE'
+    const key = `${c.marketplace}|${fundingModel}`
+    const group = groups.get(key) ?? { marketplace: c.marketplace, fundingModel, campaigns: [] }
+    group.campaigns.push(c)
+    groups.set(key, group)
+  }
+  const over = (c: ScheduledCampaign) => c.status === 'ENDED' && c.endDate != null && c.endDate < lastCost
+  return [...groups.values()]
+    .filter((g) => DESIRED_METRICS[g.fundingModel] && !g.campaigns.every(over))
+    // General before Priority, as before; then by market, so that every run asks in the same order.
+    .sort((a, b) => b.fundingModel.localeCompare(a.fundingModel) || a.marketplace.localeCompare(b.marketplace))
+}
+
+const utcDay = (day: string) => new Date(`${day}T00:00:00Z`)
+/** The past nights' tasks that did their work, or still may. */
+const LIVE_TASK = ['PENDING', 'IN_PROGRESS', 'SUCCESS', 'INGESTED']
+
 /**
- * Daily task creation per fundingModel × grain, chunked into ≤7-day windows
- * (verified eBay cap). First run (empty facts) backfills
- * NEXUS_EBAY_ADS_BACKFILL_DAYS (default 28); thereafter the trailing 4-day
- * window (yesterday + the 72h Reconciliation Period). Idempotent per chunk.
+ * Daily task creation: for every market of the account, each kind of campaign and each grain. The last four days first,
+ * for all markets; then the past days a market was never read for (NEXUS_EBAY_ADS_BACKFILL_DAYS, default 28), the newest
+ * first and within the limit for one run. Idempotent on one day: a day of the calendar is asked at most once a day.
  */
 export async function scheduleEbayReportTasks(): Promise<ScheduleReport> {
-  const report: ScheduleReport = { created: 0, skippedOpen: 0, errors: [] }
+  const report: ScheduleReport = { created: 0, skippedOpen: 0, markets: [], pastDaysLeft: 0, errors: [] }
   const auth = await getActiveEbayAdsAuth()
   if (!auth) { report.errors.push('no active eBay connection'); return report }
 
-  const campaigns = await prisma.ebayCampaign.findMany({
-    select: { externalCampaignId: true, fundingModel: true, marketplace: true },
+  const every = await prisma.ebayCampaign.findMany({
+    select: { externalCampaignId: true, fundingModel: true, marketplace: true, status: true, endDate: true, channelConnectionId: true },
   })
-  if (campaigns.length === 0) { report.errors.push('no campaigns synced yet — run entity sync first'); return report }
+  if (every.length === 0) { report.errors.push('no campaigns synced yet — run entity sync first'); return report }
+  // A task is asked for and fetched with one account's token: another account's campaigns would fail the whole task.
+  const own = every.filter((c) => c.channelConnectionId === auth.connectionId)
+  const known = new Set(own.map((c) => c.externalCampaignId))
+  const foreign = new Set(every.filter((c) => !known.has(c.externalCampaignId)).map((c) => c.externalCampaignId)).size
+  if (foreign) report.errors.push(`${foreign} campaign${foreign === 1 ? '' : 's'} of another eBay account not read: reports are read for the main account only`)
 
-  const backfillDays = Math.max(4, Number(process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS ?? 28))
-  const anyFacts = await prisma.ebayAdsDailyPerformance.findFirst({ select: { id: true } })
-  const windowFrom = ymd(anyFacts ? daysAgo(4) : daysAgo(backfillDays))
+  // Only a clean-up: when it fails, tonight's numbers are read all the same.
+  await moveFactsToTheirMarket().catch((e: unknown) => { report.errors.push(`numbers not moved to their market: ${(e as Error).message}`) })
+
+  const backfillDays = Math.max(TRAILING_DAYS, Number(process.env.NEXUS_EBAY_ADS_BACKFILL_DAYS ?? 28))
+  const trailingFrom = ymd(daysAgo(TRAILING_DAYS))
   const windowTo = ymd(daysAgo(1))
-  const marketplaces = [...new Set(campaigns.map((c) => c.marketplace))]
+  const groups = ebayReportGroups(own, utcDay(trailingFrom))
+  report.markets = [...new Set(groups.map((g) => g.marketplace))].sort()
 
-  const models: { fundingModel: string; campaignIds: string[] }[] = []
-  for (const fm of ['COST_PER_SALE', 'COST_PER_CLICK']) {
-    const ids = campaigns.filter((c) => (c.fundingModel ?? 'COST_PER_SALE') === fm).map((c) => c.externalCampaignId)
-    if (ids.length) models.push({ fundingModel: fm, campaignIds: fm === 'COST_PER_SALE' ? ids.slice(0, 1000) : [] })
+  // What was asked before. A task of the time before "one task = one market" names all its markets, and eBay was asked
+  // for the first of them: it counts for that one.
+  const asked = await prisma.ebayAdsReportTask.findMany({
+    where: { dateTo: { gte: utcDay(ymd(daysAgo(backfillDays))) } },
+    select: { reportType: true, fundingModel: true, marketplaces: true, campaignIds: true, dateFrom: true, dateTo: true, status: true, createdAt: true },
+  })
+  const taskKey = (reportType: string, g: { marketplace: string; fundingModel: string }, from: string, to: string, campaign = '') =>
+    [reportType, g.marketplace, g.fundingModel, from, to, campaign].join('|')
+  const today = ymd(new Date())
+  /** Read on an earlier day, while eBay still corrects it: asked once more. */
+  const mayHaveChanged = (t: (typeof asked)[number]) =>
+    t.reportType === LISTING_REPORT && t.status === 'INGESTED' && ymd(t.dateFrom) >= trailingFrom && ymd(t.createdAt) < today
+  const live = new Set<string>()
+  const failed = new Map<string, number>()
+  const readKeywords = new Set<string>()
+  for (const t of asked) {
+    const g = { marketplace: t.marketplaces[0] ?? 'EBAY_IT', fundingModel: t.fundingModel }
+    const key = taskKey(t.reportType, g, ymd(t.dateFrom), ymd(t.dateTo), t.reportType === SEARCH_REPORT ? t.campaignIds[0] : '')
+    if (LIVE_TASK.includes(t.status)) {
+      if (!mayHaveChanged(t)) live.add(key)
+      if (t.reportType === KEYWORD_REPORT) readKeywords.add(g.marketplace)
+    } else failed.set(key, (failed.get(key) ?? 0) + 1)
   }
 
-  // Dimensions verified against live ad_report_metadata + error 35119's
-  // minimum sets, which differ BY FUNDING MODEL (CPC grains require the
-  // campaign_id + ad_group_id lineage; CPS accepts entity+day).
-  // Campaign grain is CPS-only for now: eBay's CPC minimum-dimension set
-  // forces listing lineage onto every CPC report, which lands those rows at
-  // LISTING grain anyway (all 4 CPC campaigns are PAUSED/historical; the E3
-  // console derives CPC campaign rollups from listing facts × EbayAd).
-  // chunkDays=1 where eBay rejects the `day` dimension (LISTING — error
-  // 35107 despite metadata listing it): single-day tasks make the window
-  // date the fact date via the parser's fallbackDate.
-  const GRAINS: { reportType: string; dims: (fm: string) => string[]; chunkDays: number; cpcOnly?: boolean; cpsOnly?: boolean; perCampaign?: boolean; trailingDays?: number }[] = [
-    // No CAMPAIGN_PERFORMANCE_REPORT task: eBay's minimum dims force listing
-    // lineage onto it anyway (verified: min = listing_id,campaign_id), so the
-    // LISTING report IS the atomic truth. Campaign-grain facts + the
-    // CampaignMetric rollup are DERIVED from listing rows at ingest.
-    {
-      reportType: 'LISTING_PERFORMANCE_REPORT',
-      dims: (fm) => (fm === 'COST_PER_CLICK' ? ['campaign_id', 'ad_group_id', 'listing_id'] : ['campaign_id', 'listing_id']),
-      chunkDays: 1,
-    },
-    { reportType: 'KEYWORD_PERFORMANCE_REPORT', dims: () => ['campaign_id', 'ad_group_id', 'seller_keyword_id', 'keyword_match_type', 'day'], chunkDays: 7, cpcOnly: true },
-    // ER1 — search-term grain (verified: CPC-only, ONE campaign per task, no
-    // `day` dim ⇒ window totals dated at dateTo via fallbackDate). Scheduled
-    // per RUNNING/PAUSED CPC campaign over a trailing 30-day window.
-    { reportType: 'SEARCH_QUERY_PERFORMANCE_REPORT', dims: () => ['campaign_id', 'ad_group_id', 'search_query'], chunkDays: 0, cpcOnly: true, perCampaign: true, trailingDays: 30 },
-  ]
-
-  // Desired metric sets per funding model (live metadata vocabulary; the
-  // scheduler still intersects with what metadata actually offers).
-  const DESIRED_METRICS: Record<string, string[]> = {
-    COST_PER_SALE: ['impressions', 'clicks', 'ctr', 'ad_fees', 'sale_amount', 'sales'],
-    COST_PER_CLICK: [
-      'cpc_impressions', 'cpc_clicks', 'cpc_ctr',
-      'cpc_ad_fees_listingsite_currency', 'cpc_sale_amount_listingsite_currency',
-      'cpc_attributed_sales', 'cost_per_click_listingsite_currency',
-    ],
+  // Metric keys: our desired set, cut to what eBay's metadata offers. Asked once per report type and run.
+  const metricsByType = new Map<string, Set<string>>()
+  const metricKeysFor = async (reportType: string, fundingModel: string): Promise<string[]> => {
+    if (!metricsByType.has(reportType)) {
+      const raw = await getReportMetadata(auth.token, reportType).catch(() => null)
+      const meta = ((raw as { reportMetadata?: Record<string, unknown> } | null)?.reportMetadata ?? raw) as { metricMetadata?: { metricKey?: string; key?: string }[] } | null
+      metricsByType.set(reportType, new Set((meta?.metricMetadata ?? []).map((m) => m.metricKey ?? m.key ?? '').filter(Boolean)))
+    }
+    const available = metricsByType.get(reportType)!
+    const desired = DESIRED_METRICS[fundingModel] ?? []
+    return available.size ? desired.filter((k) => available.has(k)) : desired
   }
 
-  for (const m of models) {
-    for (const g of GRAINS) {
-      if (g.cpcOnly && m.fundingModel !== 'COST_PER_CLICK') continue
-      if (g.cpsOnly && m.fundingModel !== 'COST_PER_SALE') continue
-
-      // ER1 — per-campaign grains (search-query): one task per campaign over
-      // a trailing window; dedupe includes the campaignIds array.
-      if (g.perCampaign) {
-        const from = new Date(new Date(`${windowTo}T00:00:00Z`).getTime() - ((g.trailingDays ?? 30) - 1) * 86_400_000).toISOString().slice(0, 10)
-        const cIds = campaigns.filter((c) => (c.fundingModel ?? 'COST_PER_SALE') === m.fundingModel).map((c) => c.externalCampaignId)
-        if (!cIds.length) continue
-        const metaRaw = await getReportMetadata(auth.token, g.reportType).catch(() => null)
-        const meta = ((metaRaw as { reportMetadata?: Record<string, unknown> } | null)?.reportMetadata ?? metaRaw) as { metricMetadata?: { metricKey?: string; key?: string }[] } | null
-        const available = new Set<string>((meta?.metricMetadata ?? []).map((mm) => mm.metricKey ?? mm.key ?? '').filter(Boolean))
-        const desired = DESIRED_METRICS[m.fundingModel] ?? []
-        const metricKeys = available.size ? desired.filter((k) => available.has(k)) : desired
-        if (metricKeys.length === 0) { report.errors.push(`${g.reportType}/${m.fundingModel}: no usable metrics in metadata`); continue }
-        for (const extId of cIds) {
-          const open = await prisma.ebayAdsReportTask.findFirst({
-            where: { reportType: g.reportType, fundingModel: m.fundingModel, campaignIds: { equals: [extId] }, dateFrom: new Date(`${from}T00:00:00Z`), dateTo: new Date(`${windowTo}T00:00:00Z`), status: { in: ['PENDING', 'IN_PROGRESS', 'SUCCESS', 'INGESTED'] } },
-            select: { id: true },
-          })
-          if (open) { report.skippedOpen++; continue }
-          try {
-            const spec: CreateReportTaskSpec = {
-              reportType: g.reportType, fundingModel: m.fundingModel, dateFrom: from, dateTo: windowTo,
-              marketplaceIds: marketplaces, campaignIds: [extId],
-              dimensions: g.dims(m.fundingModel).map((dimensionKey) => ({ dimensionKey })), metricKeys,
-            }
-            const externalTaskId = await createReportTask(auth.token, spec)
-            await prisma.ebayAdsReportTask.create({
-              data: {
-                reportType: g.reportType, fundingModel: m.fundingModel, marketplaces, campaignIds: [extId],
-                dateFrom: new Date(`${from}T00:00:00Z`), dateTo: new Date(`${windowTo}T00:00:00Z`),
-                dimensions: spec.dimensions as object, metrics: metricKeys as unknown as object,
-                externalTaskId, status: 'PENDING',
-              },
-            })
-            report.created++
-          } catch (e) {
-            report.errors.push(`${g.reportType}/${extId} ${from}..${windowTo}: ${(e as Error).message}`)
-          }
-        }
-        continue
-      }
-
-      for (const w of chunkDateWindow(windowFrom, windowTo, g.chunkDays)) {
-      const dateFrom = w.from
-      const dateTo = w.to
-      const open = await prisma.ebayAdsReportTask.findFirst({
-        where: { reportType: g.reportType, fundingModel: m.fundingModel, dateFrom: new Date(`${dateFrom}T00:00:00Z`), dateTo: new Date(`${dateTo}T00:00:00Z`), status: { in: ['PENDING', 'IN_PROGRESS', 'SUCCESS', 'INGESTED'] } },
-        select: { id: true },
+  let outOfCalls = false
+  /** One task at eBay and its row here. False: eBay refused it (the reason is in `errors`). */
+  const ask = async (reportType: string, g: EbayReportGroup, from: string, to: string, dimensionKeys: string[], campaignIds: string[], campaign = ''): Promise<boolean> => {
+    const key = taskKey(reportType, g, from, to, campaign)
+    if (live.has(key)) { report.skippedOpen++; return true }
+    const what = `${reportType}/${g.fundingModel}/${g.marketplace}${campaign ? `/${campaign}` : ''} ${from}..${to}`
+    try {
+      const metricKeys = await metricKeysFor(reportType, g.fundingModel)
+      if (metricKeys.length === 0) { report.errors.push(`${what}: no usable metrics in metadata`); return false }
+      const dimensions = dimensionKeys.map((dimensionKey) => ({ dimensionKey }))
+      const externalTaskId = await createReportTask(auth.token, {
+        reportType, fundingModel: g.fundingModel, dateFrom: from, dateTo: to, marketplaceId: g.marketplace, campaignIds, dimensions, metricKeys,
       })
-      if (open) { report.skippedOpen++; continue }
+      await prisma.ebayAdsReportTask.create({
+        data: {
+          reportType, fundingModel: g.fundingModel, marketplaces: [g.marketplace], campaignIds,
+          dateFrom: utcDay(from), dateTo: utcDay(to),
+          dimensions: dimensions as object, metrics: metricKeys as unknown as object,
+          externalTaskId, status: 'PENDING',
+        },
+      })
+      live.add(key)
+      report.created++
+      return true
+    } catch (e) {
+      if (e instanceof EbayAdsQuotaError) outOfCalls = true
+      report.errors.push(`${what}: ${(e as Error).message}`)
+      return false
+    }
+  }
+  /** General names its campaigns (eBay asks for them); Priority names none and gets every campaign of the market. */
+  const campaignIdsOf = (g: EbayReportGroup) =>
+    g.fundingModel === 'COST_PER_SALE' ? g.campaigns.map((c) => c.externalCampaignId).slice(0, MAX_CAMPAIGNS_PER_TASK) : []
+  const askListings = (g: EbayReportGroup, day: string) => ask(LISTING_REPORT, g, day, day, LISTING_DIMENSIONS(g.fundingModel), campaignIdsOf(g))
 
-      try {
-        // Metric keys: intersect our desired set with what metadata allows.
-        const metaRaw = await getReportMetadata(auth.token, g.reportType).catch(() => null)
-        const meta = ((metaRaw as { reportMetadata?: Record<string, unknown> } | null)?.reportMetadata ?? metaRaw) as
-          | { metricMetadata?: { metricKey?: string; key?: string }[] }
-          | null
-        const available = new Set<string>(
-          (meta?.metricMetadata ?? []).map((mm) => mm.metricKey ?? mm.key ?? '').filter(Boolean),
-        )
-        const desired = DESIRED_METRICS[m.fundingModel] ?? []
-        const metricKeys = available.size ? desired.filter((k) => available.has(k)) : desired
-        if (metricKeys.length === 0) { report.errors.push(`${g.reportType}/${m.fundingModel}: no usable metrics in metadata`); continue }
+  const refused = new Set<EbayReportGroup>()
+  for (const g of groups) {
+    if (g.fundingModel === 'COST_PER_SALE' && g.campaigns.length > MAX_CAMPAIGNS_PER_TASK) {
+      report.errors.push(`${g.marketplace}: ${g.campaigns.length} General campaigns, only ${MAX_CAMPAIGNS_PER_TASK} are read`)
+    }
+    for (const day of chunkDateWindow(trailingFrom, windowTo, 1)) {
+      if (outOfCalls) break
+      if (!(await askListings(g, day.from)) && !outOfCalls) refused.add(g)
+    }
+    if (g.fundingModel !== 'COST_PER_CLICK') continue
+    const keywordsFrom = readKeywords.has(g.marketplace) ? trailingFrom : ymd(daysAgo(backfillDays))
+    for (const w of chunkDateWindow(keywordsFrom, windowTo, 7)) {
+      if (outOfCalls) break
+      await ask(KEYWORD_REPORT, g, w.from, w.to, KEYWORD_DIMENSIONS, [])
+    }
+    for (const c of g.campaigns) {
+      if (outOfCalls) break
+      await ask(SEARCH_REPORT, g, ymd(daysAgo(SEARCH_WINDOW_DAYS)), windowTo, SEARCH_DIMENSIONS, [c.externalCampaignId], c.externalCampaignId)
+    }
+  }
 
-        const spec: CreateReportTaskSpec = {
-          reportType: g.reportType,
-          fundingModel: m.fundingModel,
-          dateFrom,
-          dateTo,
-          marketplaceIds: marketplaces,
-          campaignIds: m.campaignIds,
-          dimensions: g.dims(m.fundingModel).map((dimensionKey) => ({ dimensionKey })),
-          metricKeys,
-        }
-        const externalTaskId = await createReportTask(auth.token, spec)
-        await prisma.ebayAdsReportTask.create({
-          data: {
-            reportType: g.reportType,
-            fundingModel: m.fundingModel,
-            marketplaces,
-            campaignIds: m.campaignIds,
-            dateFrom: new Date(`${dateFrom}T00:00:00Z`),
-            dateTo: new Date(`${dateTo}T00:00:00Z`),
-            dimensions: spec.dimensions as object,
-            metrics: metricKeys as unknown as object,
-            externalTaskId,
-            status: 'PENDING',
-          },
-        })
-        report.created++
-      } catch (e) {
-        report.errors.push(`${g.reportType}/${m.fundingModel} ${dateFrom}..${dateTo}: ${(e as Error).message}`)
-      }
-      }
+  // Past days nobody read yet: a market that joined, or nights without a run. The newest day of every market first.
+  const perRun = Math.max(0, Number(process.env.NEXUS_EBAY_ADS_BACKFILL_TASKS_PER_RUN ?? 40))
+  let asks = 0
+  for (let n = TRAILING_DAYS + 1; n <= backfillDays; n++) {
+    const day = ymd(daysAgo(n))
+    for (const g of groups) {
+      const key = taskKey(LISTING_REPORT, g, day, day)
+      if (live.has(key) || refused.has(g) || (failed.get(key) ?? 0) >= MAX_FAILED_TRIES) continue
+      if (outOfCalls || asks >= perRun) { report.pastDaysLeft++; continue }
+      asks++
+      if (await askListings(g, day)) continue
+      if (outOfCalls) report.pastDaysLeft++
+      else refused.add(g)
     }
   }
   logger.info('[E2][ebay-ads] report scheduling complete', report as unknown as Record<string, unknown>)
   return report
+}
+
+/**
+ * Stored numbers belong to the market of their campaign. A task of the time before "one task = one market" stored all
+ * its rows under its first market; such a row moves to its own market here, or goes when the right row is there already
+ * (else a day would count twice). Finds nothing on a clean table, so it runs before every schedule.
+ */
+async function moveFactsToTheirMarket(): Promise<void> {
+  const campaignOf = `CASE WHEN p."entityType" = 'CAMPAIGN' THEN p."entityId" ELSE p.extra->>'campaign_id' END`
+  const wrong = `c."workspaceId" = p."workspaceId" AND c."externalCampaignId" = ${campaignOf} AND c.marketplace <> p.marketplace`
+  const dropped = await prisma.$executeRawUnsafe(`
+    DELETE FROM "EbayAdsDailyPerformance" p USING "EbayCampaign" c
+     WHERE ${wrong} AND EXISTS (
+       SELECT 1 FROM "EbayAdsDailyPerformance" q
+        WHERE q."workspaceId" = p."workspaceId" AND q.marketplace = c.marketplace AND q."fundingModel" = p."fundingModel"
+          AND q."entityType" = p."entityType" AND q."entityId" = p."entityId" AND q.date = p.date)`)
+  const moved = await prisma.$executeRawUnsafe(`UPDATE "EbayAdsDailyPerformance" p SET marketplace = c.marketplace FROM "EbayCampaign" c WHERE ${wrong}`)
+  // The rollup of all channels has one row per campaign and day, so there a row only changes its market.
+  await prisma.$executeRawUnsafe(`
+    UPDATE "CampaignMetric" m SET marketplace = c.marketplace FROM "EbayCampaign" c
+     WHERE m.channel = 'EBAY' AND m."entityType" = 'CAMPAIGN' AND c."workspaceId" = m."workspaceId" AND c."externalCampaignId" = m."entityId" AND c.marketplace <> m.marketplace`)
+  if (moved || dropped) logger.warn('[E2][ebay-ads] numbers moved to the market of their campaign', { moved, dropped })
 }
 
 // ── Poller + ingester ────────────────────────────────────────────────────────
@@ -364,6 +445,38 @@ const EBAY_TASK_STATUS: Record<string, string> = {
   FAILED: 'FAILED',
   EXPIRED: 'EXPIRED',
 }
+
+interface CampaignHome { marketplace: string; budgetCurrency: string | null }
+/** The market (and budget currency) of each campaign, by eBay's campaign id. */
+async function campaignHomes(ids: Array<string | undefined>): Promise<Map<string, CampaignHome>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))]
+  if (!wanted.length) return new Map()
+  const rows = await prisma.ebayCampaign.findMany({
+    where: { externalCampaignId: { in: wanted } },
+    select: { externalCampaignId: true, marketplace: true, budgetCurrency: true },
+  })
+  return new Map(rows.map((c) => [c.externalCampaignId, c]))
+}
+
+/**
+ * The currency of each market in one report: what eBay printed on that market's amounts; else the currency the market is
+ * set up with; else the one its campaigns have a budget in. A market with none of them stops the report: money without a
+ * known currency is never stored as euro.
+ */
+async function reportCurrencies(rows: Array<{ marketplace: string; row: ParsedReportRow }>, homes: CampaignHome[]): Promise<(marketplace: string) => string> {
+  const found = new Map<string, string>()
+  for (const { marketplace, row } of rows) if (row.currency && !found.has(marketplace)) found.set(marketplace, row.currency)
+  const open = [...new Set(rows.map((r) => r.marketplace))].filter((m) => !found.has(m))
+  if (open.length) {
+    const configured = await marketCurrencyRows('EBAY')
+    for (const m of open) {
+      const budget = homes.find((h) => h.marketplace === m && h.budgetCurrency)?.budgetCurrency
+      try { found.set(m, marketCurrency('EBAY', m, configured)) } catch (e) { if (budget) found.set(m, budget); else throw new UnknownCurrencyError((e as Error).message) }
+    }
+  }
+  return (marketplace) => found.get(marketplace)!
+}
+class UnknownCurrencyError extends Error {}
 
 export interface PollReport { polled: number; succeeded: number; ingested: number; rows: number; failed: number; errors: string[] }
 
@@ -417,7 +530,6 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         logger.error(`[E2][ebay-ads] report ${task.id} has unrecognized schema — FAILED loud, nothing ingested`)
         continue
       }
-      const marketplace = task.marketplaces[0] ?? 'EBAY_IT'
       const now = new Date()
       // Campaign-grain derivation: aggregate this task's listing rows by
       // their campaign_id lineage (kept in extra). A task = one day × one
@@ -431,6 +543,11 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         r.extra = { ...(r.extra ?? {}), search_query: r.entityId }
         r.entityId = `${cid}::${r.entityId}`.slice(0, 500)
       }
+      // The market of a number is the market of its campaign; the task's own market only where the campaign is not known.
+      const campaignOf = (r: ParsedReportRow) => (r.entityType === 'CAMPAIGN' ? r.entityId : r.extra?.campaign_id ?? (r.entityType === 'SEARCH_QUERY' ? task.campaignIds[0] : undefined))
+      const homes = await campaignHomes(rows.map(campaignOf))
+      const marketOf = (cid: string | undefined) => homes.get(cid ?? '')?.marketplace ?? task.marketplaces[0] ?? 'EBAY_IT'
+      const currencyOf = await reportCurrencies(rows.map((r) => ({ marketplace: marketOf(campaignOf(r)), row: r })), [...homes.values()])
       const byCampaign = new Map<string, { date: string; impressions: number; clicks: number; adFeesCents: number; salesCents: number; soldQty: number }>()
       for (const r of rows) {
         if (r.entityType === 'SEARCH_QUERY') continue
@@ -446,6 +563,7 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         byCampaign.set(k, agg)
       }
       for (const r of rows) {
+        const marketplace = marketOf(campaignOf(r))
         const key = { marketplace, fundingModel: task.fundingModel, entityType: r.entityType, entityId: r.entityId, date: new Date(`${r.date}T00:00:00Z`) }
         const data = {
           impressions: r.impressions,
@@ -455,7 +573,7 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
           adFeesCents: r.adFeesCents,
           salesCents: r.salesCents,
           soldQty: r.soldQty,
-          currency: 'EUR',
+          currency: r.currency ?? currencyOf(marketplace),
           extra: (r.extra as object | null) ?? undefined,
           reportTaskId: task.id,
           reportedAt: now,
@@ -466,15 +584,26 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
           update: data,
         })
       }
-      // Derived campaign-grain facts + cross-channel rollup (EUR base).
+      // Derived campaign-grain facts + cross-channel rollup (native money, and the same in euro where a rate is stored).
       for (const [k, agg] of byCampaign) {
         const cid = k.split('|')[0]!
         const cDate = new Date(`${agg.date}T00:00:00Z`)
+        const marketplace = marketOf(cid)
+        const currency = currencyOf(marketplace)
         const cKey = { marketplace, fundingModel: task.fundingModel, entityType: 'CAMPAIGN', entityId: cid, date: cDate }
         const cData = {
           impressions: agg.impressions, clicks: agg.clicks,
           adFeesCents: agg.adFeesCents, salesCents: agg.salesCents, soldQty: agg.soldQty,
-          currency: 'EUR', reportTaskId: task.id, reportedAt: now,
+          currency, reportTaskId: task.id, reportedAt: now,
+        }
+        const perEuro = await storedFxRate(prisma, 'EUR', currency, cDate)
+        const mData = {
+          marketplace, reportedAt: now,
+          impressions: agg.impressions, clicks: agg.clicks,
+          costMicros: BigInt(agg.adFeesCents) * 10_000n,
+          // Never one to one: without a rate the euro amount is not known.
+          costEurCents: perEuro ? BigInt(Math.round(agg.adFeesCents / perEuro)) : null,
+          currencyCode: currency, sales7dCents: agg.salesCents, attributionModel: 'ebay-any-click',
         }
         await prisma.ebayAdsDailyPerformance.upsert({
           where: { marketplace_fundingModel_entityType_entityId_date: workspaceKey(cKey) },
@@ -483,19 +612,8 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
         })
         await prisma.campaignMetric.upsert({
           where: { channel_entityType_entityId_date: workspaceKey({ channel: 'EBAY', entityType: 'CAMPAIGN', entityId: cid, date: cDate }) },
-          create: {
-            channel: 'EBAY', entityType: 'CAMPAIGN', entityId: cid, date: cDate,
-            marketplace, reportedAt: now,
-            impressions: agg.impressions, clicks: agg.clicks,
-            costMicros: BigInt(agg.adFeesCents) * 10_000n, costEurCents: BigInt(agg.adFeesCents),
-            currencyCode: 'EUR', sales7dCents: agg.salesCents, attributionModel: 'ebay-any-click',
-          },
-          update: {
-            marketplace, reportedAt: now,
-            impressions: agg.impressions, clicks: agg.clicks,
-            costMicros: BigInt(agg.adFeesCents) * 10_000n, costEurCents: BigInt(agg.adFeesCents),
-            sales7dCents: agg.salesCents, attributionModel: 'ebay-any-click',
-          },
+          create: { channel: 'EBAY', entityType: 'CAMPAIGN', entityId: cid, date: cDate, ...mData },
+          update: mData,
         })
       }
       await prisma.ebayAdsReportTask.update({
@@ -506,7 +624,9 @@ export async function pollAndIngestEbayReports(limit = 10): Promise<PollReport> 
       report.rows += rows.length
     } catch (e) {
       report.errors.push(`ingest ${task.id}: ${(e as Error).message}`)
-      await prisma.ebayAdsReportTask.update({ where: { id: task.id }, data: { failureReason: (e as Error).message.slice(0, 500) } }).catch(() => {})
+      // An unknown currency does not heal by fetching the same report again every three minutes.
+      const status = e instanceof UnknownCurrencyError ? { status: 'FAILED' } : {}
+      await prisma.ebayAdsReportTask.update({ where: { id: task.id }, data: { ...status, failureReason: (e as Error).message.slice(0, 500) } }).catch(() => {})
     }
   }
 

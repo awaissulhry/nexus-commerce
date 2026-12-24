@@ -966,8 +966,8 @@ export function BudgetClient() {
           Automations, and the builder entry lives below. Pending budget proposals queue in ONE
           inbox — Automations' Queue — per the section's one-owner rule. */}
       <p className="h10-bud-foot">
-        <a className="nds-btn" href="/marketing/ads/rules-automation/builder/budget"><Plus size={13} /> New budget rule</a>
-        <a className="nds-btn link" href="/marketing/ads/rules-automation/automations?view=queue">Pending budget proposals live in the Queue →</a>
+        <Link className="nds-btn" href="/marketing/ads/rules-automation/builder/budget"><Plus size={13} /> New budget rule</Link>
+        <Link className="nds-btn link" href="/marketing/ads/rules-automation/automations?view=queue">Pending budget proposals live in the Queue →</Link>
       </p>
 
       {transferOpen && (() => {

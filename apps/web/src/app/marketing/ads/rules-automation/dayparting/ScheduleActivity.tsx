@@ -20,6 +20,7 @@
  * AdSchedule rows and therefore N actors.
  */
 import { useEffect, useMemo, useState } from 'react'
+import Link from '@/lib/workspaces/Link'
 
 import { fmtChangeValue } from '../../_shared/changeValue'
 import { getBackendUrl } from '@/lib/backend-url'
@@ -132,7 +133,7 @@ export function ChangeList({ groupId, campaignId, showAllLink = true }: {
         />}
         {failed > 0 && <span className="h10-act-alert">{failed} write{failed === 1 ? '' : 's'} failed to reach Amazon</span>}
         {showAllLink && (
-          <a className="h10-act-all" href="/marketing/ads/changelog" target="_blank" rel="noopener noreferrer">View all changes →</a>
+          <Link className="h10-act-all" href="/marketing/ads/changelog" target="_blank" rel="noopener noreferrer">View all changes →</Link>
         )}
       </div>
 

@@ -87,6 +87,7 @@ import { Banner, Modal } from '@/design-system/components'
 import dynamic from 'next/dynamic'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { AlertTriangle, Clock, ExternalLink, Plus, Trash2 } from 'lucide-react'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
 import { ruleLookback, ACTION_WINDOW, HARVEST_DEFAULTS, type RuleLookback } from '@nexus/shared/ads-rule-window'
@@ -1142,15 +1143,16 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
             )
           }
           return (
-            <a
+            <Link
               className="h10-rg-act wrote"
               href="/marketing/ads/changelog"
+              prefetch={false}
               onClick={(e) => e.stopPropagation()}
               title={`Last wrote ${new Date(a.lastWroteAt).toLocaleString('en-IE')} · ${a.writes7d} write${a.writes7d === 1 ? '' : 's'} in the last 7 days. Automation is on, so its changes go straight to Amazon and a receipt lands in the Change Log.`}
             >
               wrote {ago(a.lastWroteAt)}
               {a.writes7d === 0 && <em> · none this week</em>}
-            </a>
+            </Link>
           )
         }
 
@@ -1158,14 +1160,15 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
           return <span className="h10-rg-act quiet" title="Automation is off, so this rule queues its actions as suggestions for approval instead of writing them. Nothing is waiting.">0 waiting</span>
         }
         return (
-          <a
+          <Link
             className="h10-rg-act waiting"
             href={`/marketing/ads/suggestions?rule=${encodeURIComponent(r.id)}`}
+            prefetch={false}
             onClick={(e) => e.stopPropagation()}
             title={`${a.pending} suggestion${a.pending === 1 ? '' : 's'} from this rule are waiting for a decision. Automation is off, so nothing reaches Amazon until someone accepts them. Opens the Suggestions page filtered to this rule.`}
           >
             {a.pending} waiting
-          </a>
+          </Link>
         )
       },
     },
@@ -1229,7 +1232,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
       <span className="h10-nt-namew h10-rg-namew">
         {/* title: the cap above truncates long names (rank rules carry the whole ASIN title), so
             the full name has to stay readable without opening the rule. */}
-        <a className="h10-nt-name" href={href} title={r.name} onClick={overlay}>{r.name}</a>
+        <Link className="h10-nt-name" href={href} prefetch={false} title={r.name} onClick={overlay}>{r.name}</Link>
         {/* 🔴 `enabled` and the Automation mode are two different switches, and a row that shows
             "Automate" while the rule is disabled reads as armed when it can do nothing. Measured on
             prod 2026-08-16: a rule created in the builder is stored `enabled: false`, so it never
@@ -1239,7 +1242,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
         )}
         {market !== 'all' && !r.market && <span title={ANY_MARKET_WHY}><Tag>{ANY_MARKET_CHIP}</Tag></span>}
         <span className="h10-nt-acts">
-          <a className="h10-nt-open" href={href} onClick={overlay}><ExternalLink size={11} /> Open</a>
+          <Link className="h10-nt-open" href={href} prefetch={false} onClick={overlay}><ExternalLink size={11} /> Open</Link>
           <Button size="xs" className="h10-nt-open hist" onClick={(e) => { e.stopPropagation(); setHistoryRule({ id: r.id, name: r.name }) }}>
             <Clock size={11} /> History
           </Button>
@@ -1258,7 +1261,7 @@ export function RulesGrid({ tabKey, noun, builderHref, emptyLine }: RulesGridPro
     <span className="h10-rr-empty">
       <NoDataIllus size={104} />
       <b>{emptyLine}</b>
-      <a className="nds-btn" href={builderHref}>Create Rule</a>
+      <Link className="nds-btn" href={builderHref}>Create Rule</Link>
     </span>
   )
 

@@ -32,6 +32,7 @@ import {
   type Sums,
   type WindowQuery as ReadWindowQuery,
 } from '../services/marketing/ebay-ads-read.service.js'
+import { ebayListingLinks } from '../services/marketing/ebay-ad-listing-links.service.js'
 import * as writes from '../services/marketing/ebay-ads-write.service.js'
 import { exportAdsCsv, parseAdsOpsCsv, diffOps, applyOps } from '../services/marketing/ebay-ads-csv.service.js'
 import { getLiveEbayItemIds } from '../services/marketing/ebay-listing-index.service.js'
@@ -130,10 +131,11 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       prisma.ebayNegativeKeyword.findMany({ where: { adGroupId: g.id }, orderBy: { text: 'asc' } }),
     ])
     const listingIds = ads.map((a) => a.listingId).filter((x): x is string => !!x)
-    const [listingFacts, keywordFacts, index] = await Promise.all([
+    const [listingFacts, keywordFacts, index, linkOf] = await Promise.all([
       prisma.ebayAdsDailyPerformance.groupBy({ by: ['entityId'], where: { entityType: 'LISTING', entityId: { in: listingIds.length ? listingIds : ['−'] }, date: { gte: r.since, lte: r.until } }, _sum: sumFields }),
       prisma.ebayAdsDailyPerformance.groupBy({ by: ['entityId'], where: { entityType: 'KEYWORD', entityId: { in: keywords.length ? keywords.map((k) => k.externalKeywordId) : ['−'] }, date: { gte: r.since, lte: r.until } }, _sum: sumFields }),
       prisma.ebayListingIndex.findMany({ where: { marketplace: short, itemId: { in: listingIds.length ? listingIds : ['−'] } }, select: { itemId: true, title: true, price: true, quantity: true } }),
+      ebayListingLinks(ads),
     ])
     const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
     const kf = new Map(keywordFacts.map((f) => [f.entityId, derive(toSums(f))]))
@@ -144,7 +146,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       adGroup: { id: g.id, externalAdGroupId: g.externalAdGroupId, name: g.name, status: g.status, defaultBidCents: g.defaultBidCents },
       campaign: { id: g.campaign.id, externalCampaignId: g.campaign.externalCampaignId, name: g.campaign.name, marketplace: g.campaign.marketplace, fundingModel: g.campaign.fundingModel ?? 'COST_PER_CLICK', targetingType: g.campaign.campaignTargetingType, status: g.campaign.status },
       ads: ads.map((a) => ({
-        id: a.id, listingId: a.listingId, status: a.status, hiddenReason: a.hiddenReason, productId: a.productId,
+        id: a.id, listingId: a.listingId, status: a.status, hiddenReason: a.hiddenReason, productId: a.productId, listing: linkOf(a.marketplace, a.listingId),
         bidPercentage: a.bidPercentage != null ? Number(a.bidPercentage.toString()) : null,
         title: a.listingId ? idx.get(a.listingId)?.title ?? null : null,
         priceCents: a.listingId && idx.get(a.listingId)?.price != null ? Math.round(Number(idx.get(a.listingId)!.price!.toString()) * 100) : null,
@@ -183,6 +185,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
         select: { listingId: true, hiddenReason: true, campaign: { select: { id: true, name: true, fundingModel: true } } },
       }),
     ])
+    const linkOf = await ebayListingLinks(listings.map((l) => ({ marketplace: l.marketplace, listingId: l.itemId })))
     const lf = new Map(listingFacts.map((f) => [f.entityId, derive(toSums(f))]))
     const eco = new Map(economics.map((e) => [e.itemId, e]))
     const promoBy = new Map<string, Array<{ id: string; name: string; fundingModel: string; adHidden: boolean }>>()
@@ -211,6 +214,7 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
       currency: l.currency ?? 'EUR',
       quantity: l.quantity,
       matchStatus: l.matchStatus,
+      listing: linkOf(l.marketplace, l.itemId),
       imageUrl: l.imageUrl ?? (l.productIds[0] ? mainBy.get(l.productIds[0]) ?? null : null), // EV2
       breakEvenAdRatePct: eco.get(l.itemId)?.breakEvenAdRatePct != null ? Number(eco.get(l.itemId)!.breakEvenAdRatePct!.toString()) : null,
       economicsStatus: eco.get(l.itemId)?.dataStatus ?? null,

@@ -1,7 +1,7 @@
 /* S.2 — Suggestions page. The grid chrome comes from the shared AdsDataGrid (ads.css);
    chips from the DS Tag; buttons from the DS Button. Only the suggestion-specific cell
    layout lives here. Tokenised — no raw hex. */
-.h10-sug { padding: 0 24px 40px; }
+.h10-sug { padding: 0 0 40px; } /* the platform's gutter (`.h10-main`) is its side room, as on every page (2026-12-24) */
 
 /* SG.1 — the type-view row: H10's page-level tab bar (DS Tabs size="lg" — bold labels, count
    pills, 3px indicator) with the cursor StaleBanner on its baseline. The bar takes the row;

@@ -164,10 +164,13 @@ function personPlanSave(request: { authUser?: { id?: string }; headers: unknown 
   return { ...body, userId: personActor(request) }
 }
 
-/** 6a — a plan save that failed: a save refused for leaving no Sponsored Products campaign is the person's 400, else 500. */
+/**
+ * 6a — a plan save that failed: a save refused for leaving no Sponsored Products campaign is the person's 400, a new plan
+ * whose name is used their 409 (as a rename to a used name), else 500.
+ */
 async function planSaveFailure(reply: { status: (code: number) => unknown }, e: unknown): Promise<{ error: string }> {
-  const { isNoSponsoredProducts } = await import('../services/advertising/ads-create.service.js')
-  reply.status(isNoSponsoredProducts(e) ? 400 : 500)
+  const { isNoSponsoredProducts, isPlanNameUsed } = await import('../services/advertising/ads-create.service.js')
+  reply.status(isNoSponsoredProducts(e) ? 400 : isPlanNameUsed(e) ? 409 : 500)
   return { error: (e as Error)?.message }
 }
 
@@ -6848,7 +6851,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           }
           case 'limit': {
             if (!c.marketplace) { error = 'marketplace required'; break }
-            const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents ?? null, maxCents: c.maxCents ?? null, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
+            // A side the map did not stage is absent: it stays as it is (`null` clears it).
+            const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents, maxCents: c.maxCents, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
           }
           case 'suppress': {
             const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' })

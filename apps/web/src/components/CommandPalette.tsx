@@ -46,6 +46,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { listingWindowHref } from '@/app/listings/_readiness/readinessScope'
 import { outboundCommands } from '@/app/fulfillment/outbound/_lib/outboundRoutes'
 import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
+import { adsCommands } from '@/app/marketing/ads/_frame/menu'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -128,6 +129,8 @@ export const COMMANDS: Command[] = [
   // routing and FNSKU labels live there; their old addresses redirect (fulfillment/_area/moves.cjs).
   ...outboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   ...inboundCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
+  // Nexus Advertising — one command per page, from its menu (marketing/ads/_frame/menu.ts).
+  ...adsCommands().map((c): Command => ({ ...c, group: 'Navigation' })),
   { id: 'goto-cycle-count', label: 'Go to Stock Counts (physical inventory)', icon: ClipboardList, href: '/fulfillment/stock/counts', group: 'Navigation' },
   { id: 'goto-recalls', label: 'Go to Lots & recalls (GPSR compliance)', icon: ShieldAlert, href: '/fulfillment/stock/lots?view=recalls', group: 'Navigation', keywords: 'recall richiamo gpsr lot batch defect compliance safety helmet agv' },
   { id: 'goto-stock-transfers', label: 'Go to Stock Transfers (inter-location)', icon: ArrowRightLeft, href: '/fulfillment/stock/transfers', group: 'Navigation', keywords: 'transfer trasferimenti location move' },

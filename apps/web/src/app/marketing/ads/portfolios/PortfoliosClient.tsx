@@ -205,8 +205,7 @@ function PortfoliosInner() {
   const totals = rows.reduce((a, r) => ({ campaigns: a.campaigns + r.campaignCount, archived: a.archived + (r.archivedCampaignCount ?? 0), spend: a.spend + r.spendCents }), { campaigns: 0, archived: 0, spend: 0 })
 
   return (
-    <div className="pf pf--with-dock">
-      <div className="pf-maincol">
+    <>
       <AdsPageHeader
         title="Portfolios"
         subtitle="Group campaigns into portfolios and see membership + spend at a glance."
@@ -214,7 +213,8 @@ function PortfoliosInner() {
         dateRange={dateRange} onDateRange={(start, end) => setDateRange({ start, end })}
         showDataSync={false}
       />
-
+    <div className="pf pf--with-dock">
+      <div className="pf-maincol">
       {mode === 'sandbox'
         ? <div className="pf-banner">Sandbox mode — creating a portfolio is simulated; nothing is sent to Amazon.</div>
         : <div className="pf-banner pf-banner--live">Live mode — creating a portfolio is a real (gated) write to your Amazon account. Portfolios are organizational containers with no direct spend.</div>}
@@ -421,6 +421,7 @@ function PortfoliosInner() {
       {/* ACR.7 — drag a rule onto a portfolio row to bind it to that family. */}
       <AutomationDock surface="portfolios" />
     </div>
+    </>
   )
 }
 

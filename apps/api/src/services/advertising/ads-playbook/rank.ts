@@ -26,7 +26,7 @@
  * search. `floors: 'giveBack'` (a phase that means it, PB-9) lets the give-back run: a raise, and `rankOffEffect` says so.
  *
  * THE OWNER'S HOURLY PLANS ARE HIS OWN. The group writer re-binds every member's schedule to the group it saves and
- * overwrites its hours (design risk 6), and saved without an id it takes over a group of the same name. So a role is
+ * overwrites its hours (design risk 6), and refuses a group saved without an id when its name is used. So a role is
  * REFUSED by name, and nothing of it is written, when one of its campaigns
  *   · has an hourly plan the playbook did not make — a member of another group, or a schedule of its own (on or off);
  *   · sits in a portfolio another group covers (a portfolio-scoped group pulls it in on its next save);
@@ -577,7 +577,7 @@ export async function runRankSteps(ctx: ArtifactContext, facts: RankFacts, steps
         const link = await prisma.adsPlaybookLink.findFirst({ where: { playbookId: ctx.playbookId, kind: RANK_GROUP_KIND, key: step.key, origin: 'built' }, select: { refId: true } })
         if (link?.refId !== id) { errors.push(`the ${step.role} hourly plan "${name}" is no longer this playbook's: not saved`); continue }
       } else {
-        // Created first, then saved by its id: the writer never takes over a group of the same name.
+        // Created first, then saved by its id: the writer refuses a new group whose name is used.
         const twin = await prisma.rankScheduleGroup.findFirst({ where: { name, portfolioId: null }, select: { id: true } })
         if (twin) { errors.push(`an hourly plan named "${name}" exists already and is not this playbook's — it is not touched, and the ${step.role} campaigns get no plan`); continue }
         const s = step.save

@@ -2140,6 +2140,15 @@ export class NoSponsoredProductsError extends Error {
 }
 export const isNoSponsoredProducts = (e: unknown): e is NoSponsoredProductsError => (e as { code?: unknown } | null)?.code === 'NO_SPONSORED_PRODUCTS'
 
+/** A new plan whose name another plan of the same scope has: refused before anything is written. A person's route answers it 409. */
+export class PlanNameUsedError extends Error {
+  readonly code = 'PLAN_NAME_USED'
+  constructor(name: string, readonly planId: string) {
+    super(`The name "${name}" is already used by another hourly plan. Give this one a different name, or open that plan to change it.`)
+  }
+}
+export const isPlanNameUsed = (e: unknown): e is PlanNameUsedError => (e as { code?: unknown } | null)?.code === 'PLAN_NAME_USED'
+
 // A portfolio-scoped group covers the whole portfolio: its current, non-archived campaigns. Resolved
 // by Campaign.portfolioId (the Amazon external id the /portfolios list also keys on).
 // 6a — its Sponsored Products campaigns only: a Sponsored Brands or Display campaign is not taken in (adProductOf: the
@@ -2190,30 +2199,28 @@ export async function saveRankScheduleGroup(input: RankScheduleGroupInput): Prom
       if (distinct.length === 1) marketplace = distinct[0]
     } catch { /* best-effort — a failed derive must not block the save */ }
   }
-  // DPS.1 — belt-and-braces against duplicate groups. The client now sends the id it minted on the
-  // first save, but a stale bundle (or a double-submit) can still arrive with no id. Since the block
-  // below REBINDS each campaign's schedule to whichever group saved last, a blind create would strand
-  // the previous group at zero members — which is exactly how the live account accumulated 8 empty
-  // groups ("IT AIRMESH" ×4 in 82 seconds). Same name + same portfolio scope = the same schedule, so
-  // adopt the existing row instead of minting a rival.
-  let targetId = input.id ?? null
+  // DPS.1 — no duplicate groups. The client sends the id it minted on the first save, but a stale bundle (or a
+  // double-submit) can still arrive with no id, and the block below REBINDS each campaign's schedule to whichever group
+  // saved last: a blind create stranded the previous group at zero members, 8 empty groups on the live account ("IT
+  // AIRMESH" ×4 in 82 seconds).
+  // 2026-12-24 — refused, no longer adopted. A save without an id is a NEW plan: taking over the plan that has the name
+  // overwrote its hours, dropped its campaigns and could switch it off, and the screen said only "Saved". Same scope =
+  // same name and same portfolio, as the rename checks (rank-schedule-group.service.ts). A save by id is not asked.
+  const targetId = input.id ?? null
   if (!targetId) {
     const twin = await prisma.rankScheduleGroup.findFirst({
       where: { name, portfolioId: input.portfolioId ?? null },
       select: { id: true },
       orderBy: { createdAt: 'asc' },
     })
-    if (twin) {
-      targetId = twin.id
-      logger.info('[DPS.1] adopted existing rank schedule group instead of creating a duplicate', { id: twin.id, name })
-    }
+    if (twin) throw new PlanNameUsedError(name, twin.id)
   }
   // 6a — left with no Sponsored Products campaign by the drop above: refused before anything is written (no group write,
   // no member removed, nothing given back). A save that names no campaign and no portfolio is not this, and goes on.
   if (notSp.length && !campaignIds.length) throw new NoSponsoredProductsError(notSp.length, !!targetId)
   // C — on or off is said, or kept. A save that does not say `enabled` (a boolean) leaves it out of the write: an existing
-  // plan — an adopted twin too — keeps what it stores (never read here and written back, so a Pause landing meanwhile
-  // stands), and a new plan is born switched off, as Claude's and the playbook's are. Arming is always said in so many words.
+  // plan keeps what it stores (never read here and written back, so a Pause landing meanwhile stands), and a new plan is
+  // born switched off, as Claude's and the playbook's are. Arming is always said in so many words.
   const said = typeof input.enabled === 'boolean' ? { enabled: input.enabled } : {}
   const gdata = { name, marketplace, timezone: tz, windows: windows as never, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: overrides as never, portfolioId: input.portfolioId ?? null, ...said }
   const group = targetId
