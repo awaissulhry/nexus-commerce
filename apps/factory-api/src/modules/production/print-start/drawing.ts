@@ -113,6 +113,16 @@ export async function ownDrawings(db: Reader, { drawings, shows }: Standing): Pr
   return new Set(drawings.filter((file) => known.some((design) => design.sha256 === file.sha256 || design.id === file.sourceFileId)).map((file) => file.id))
 }
 
+/** The approved drawings whose pages belong to the products: what is one product's own design, as it is, is offered to no other. */
+export async function drawingsToShare(db: Reader, standing: Standing): Promise<LastWord['files']> {
+  const own = await ownDrawings(db, standing)
+  return standing.drawings.filter((file) => !own.has(file.id))
+}
+
+/** Whether a person can say anything about the pages now: a drawing with pages to give, or a page from before that a yes did not speak about. */
+export const pagesToSay = async (db: Reader, standing: Standing): Promise<boolean> =>
+  standing.word.answer === 'YES' && ([...standing.shows.values()].some((one) => one.at === 'BEFORE') || (await drawingsToShare(db, standing)).length > 0)
+
 /** The approved drawing of the whole order, when one of these lines has no design of its own; null: each has, or nothing is approved. */
 export async function drawingOf(db: Reader, orderId: string, lines: readonly PrintLine[], known?: Standing): Promise<OrderDrawing | null> {
   if (lines.length === 0) return null
@@ -145,7 +155,7 @@ export async function drawingProblems(db: Reader, orderId: string, lines: readon
   const unprinted = drawing !== null && drawing.printedAt === null
   const before = standing.word.answer === 'NO' ? [] : lines.filter((line) => standing.shows.get(line.id)?.at === 'BEFORE')
   // A drawing of the whole order is there (not only some product's own design), and it was not printed as a whole.
-  const without = standing.drawings.length > (await ownDrawings(db, standing)).size && !drawing?.printedAt ? lines.filter((line) => !standing.shows.has(line.id)) : []
+  const without = !drawing?.printedAt && (await drawingsToShare(db, standing)).length > 0 ? lines.filter((line) => !standing.shows.has(line.id)) : []
   const styles = [...before, ...without].map((line) => line.styleId)
   const names = new Map((styles.length > 0 ? await db.style.findMany({ where: { id: { in: styles } }, select: { id: true, name: true } }) : []).map((style) => [style.id, style.name]))
   const named = (some: readonly PrintLine[]) => some.map((line) => ({ line: line.seq, name: names.get(line.styleId) ?? line.styleCode }))

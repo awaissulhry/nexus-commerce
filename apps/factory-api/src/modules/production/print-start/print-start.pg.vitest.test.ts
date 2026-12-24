@@ -1171,6 +1171,11 @@ describe('owr-s3-18 — the order picture’s floor stamp never fails a print', 
     expect(saidOf(read, 'PAGE_BEFORE').en).toBe(`The page that prints is from a drawing before the customer’s last yes: line ${first!.seq} · ${first!.name}.`)
     const no = await refused('sales', 'POST', start(order), { version: await versionOf(order), materialReason: MATERIAL }, 409)
     expect((no.issues as Json[]).map((issue) => issue.path)).toContain('problem/PAGE_BEFORE')
+    // The design of the other product is offered to nobody else, and the page can be kept in the same window.
+    const window = await ok('sales', 'GET', url)
+    expect([window.files, read.drawingPages, (window.lines as Json[]).map((line) => [line.own, (line.has as Json | null)?.before ?? null])]).toEqual([[], true, [[false, true], [true, null]]])
+    await ok('sales', 'PUT' as never, url, { pages: [], keep: [first!.salesOrderLineId] })
+    expect(((await printOf(order)).overrideCodes as string[]).filter((code) => ABOUT.includes(code))).toEqual([])
 
     // A yes to that very page: it is approved as it is, and nothing is asked of it.
     await yesTo(order, companyId, null, { copies: [page[0]!] })

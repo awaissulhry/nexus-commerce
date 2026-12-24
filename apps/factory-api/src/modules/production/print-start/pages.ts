@@ -7,7 +7,7 @@ import { processFiles } from '../../../platform/files/service'
 import { placingOrder } from '../prints/placements'
 import { cutPage, opensForCutting, PageNotCut } from './cut-page'
 import { isPageOf } from './cut-pages'
-import { standingOf, type LastWord, type Standing } from './drawing'
+import { drawingsToShare, standingOf, type LastWord, type Standing } from './drawing'
 
 /**
  * Which page of the approved drawing belongs to which product.
@@ -66,7 +66,9 @@ export async function readDrawingPages(request: FastifyRequest, orderId: string)
 async function drawingPages(caller: CommandCaller, orderId: string): Promise<DrawingPages> {
   const { order } = await placingOrder(caller, orderId)
   return caller.withClient(async (db) => {
-    const { drawings, lines, shows } = await standingOf(db, order.id)
+    const standing = await standingOf(db, order.id)
+    const { lines, shows } = standing
+    const drawings = await drawingsToShare(db, standing)
     const names = new Map((await db.style.findMany({ where: { id: { in: lines.map((line) => line.styleId) } }, select: { id: true, name: true } })).map((style) => [style.id, style.name]))
     return {
       files: drawings.map((file) => ({ fileId: file.id, name: file.originalName, contentType: file.contentType, locked: false })),
@@ -121,6 +123,8 @@ const opens = (system: CommandCaller, fileId: string): Promise<boolean> =>
 async function cutAll(system: CommandCaller, order: { readonly companyId: string; readonly partyId: string }, wanted: readonly ToCut[]): Promise<{ readonly one: ToCut; readonly of: number; readonly prepared: PreparedGeneratedFile }[]> {
   const runtime = processFiles()
   const out: { one: ToCut; of: number; prepared: PreparedGeneratedFile }[] = []
+  // One drawing for many products is read once.
+  const read = new Map<string, Uint8Array>()
   for (const one of wanted) {
     const target = { companyId: order.companyId, recordType: 'SalesOrderLine', recordId: one.lineId, visibility: ['OFFICE', 'PARTNER'] as const, partyId: order.partyId }
     const whole = async (): Promise<void> => void out.push({ one, of: 1, prepared: await prepareFileCopy(runtime, system, one.file.id, target) })
@@ -129,7 +133,8 @@ async function cutAll(system: CommandCaller, order: { readonly companyId: string
       await whole()
       continue
     }
-    const bytes = await bytesOf(system, one.file.id)
+    const bytes = read.get(one.file.id) ?? (await bytesOf(system, one.file.id))
+    read.set(one.file.id, bytes)
     const { priced } = await system.withClient((db) => db.storedFile.findUniqueOrThrow({ where: { id: one.file.id }, select: { priced: true } }))
     const { body, of } = await cutPage(bytes, one.page).catch((error: unknown) => {
       throw error instanceof PageNotCut ? refusal('DRAWING_LOCKED', LOCKED) : error

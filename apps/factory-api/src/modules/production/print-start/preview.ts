@@ -17,7 +17,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { drawingOf, drawingProblems, standingOf } from './drawing'
+import { drawingOf, drawingProblems, pagesToSay, standingOf } from './drawing'
 import { sheetsKeptBack } from './kept-back'
 import { basketsAtPrintBySite, basketsOfCell, codeNumberOf, codeWordsOf, customerAsksProblems, designFilesOf, draftGroupsOf, productLooksOf, goodsLinesOf, measurementFilesOf, orderNow, priceYesProblems, designAnswerOf, printOrder, printsOf, certificatesLater, sizesToFollowProblems, workOrdersOf } from './store'
 import { printChecksInCommand, waysAtPrint } from './start'
@@ -194,7 +194,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       placed: placedCount(pages.filter((page) => page.fileId !== null)),
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
-      drawingPages: standing.drawings.length > 0,
+      drawingPages: await pagesToSay(db, standing),
       designWaits: design.waits,
       designBefore: design.before,
       teams: teams.map((row) => ({ name: row.team.name, inCharge: row.inCharge })),

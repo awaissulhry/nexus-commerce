@@ -96,7 +96,7 @@ export function DrawingPagesInside({ model, actions = NO_ACTIONS }: { readonly m
         {model.state === 'ready' && read ? (
           <>
             {read.files.some((file) => file.locked) ? <Banner tone="warning" title={t('pages.locked', { names: read.files.filter((file) => file.locked).map((file) => file.name).join(', ') })}>{t('pages.lockedWhy')}</Banner> : null}
-            {model.pages.length > 0 ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
+            {model.pages.length > 0 || read.lines.some((line) => line.has?.before) ? <p className="fw-pages-say">{t(model.filled ? 'pages.filled' : 'pages.pick')}</p> : null}
             {read.lines.map((line) =>
               line.own ? (
                 <p key={line.salesOrderLineId} className="fw-pages-own">

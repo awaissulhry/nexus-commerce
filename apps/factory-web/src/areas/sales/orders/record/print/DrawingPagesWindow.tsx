@@ -116,7 +116,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
 
   const model: DrawingPagesViewModel = {
     open,
-    state: failed ? 'failed' : !read ? 'reading' : read.files.length === 0 ? 'none' : 'ready',
+    state: failed ? 'failed' : !read ? 'reading' : read.files.length === 0 && !read.lines.some((line) => line.has?.before) ? 'none' : 'ready',
     readProblem: failed,
     read,
     pages,
