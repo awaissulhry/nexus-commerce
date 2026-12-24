@@ -84,7 +84,7 @@ export function BuyMoreWindow({ row, products: first, onClose, onSent, kinds }: 
   const sizes = (products ?? []).reduce((k, p) => k + p.sizes, 0)
   const heads = narrow ? ['Product', 'Now', ...tiers.map((t) => `${t.minQty}+`)] : ['Product', 'Now', ...tiers.flatMap((t) => [`${t.minQty} or more`, 'Margin'])]
   return (
-    <Modal open onClose={onClose} size="xxl" headerActions={kinds} title={id ? 'Change “buy more”' : 'Buy more, pay less'} subtitle="On eBay only. Nothing is sent before you press Send" footer={(
+    <Modal open onClose={onClose} size="xxl" headerActions={narrow ? undefined : kinds} title={id ? 'Change “buy more”' : 'Buy more, pay less'} subtitle="On eBay only. Nothing is sent before you press Send" footer={(
       <>
         <span className={s.sum} aria-live="polite">{lines.length ? <><b>{skus.length}</b> {skus.length === 1 ? 'size' : 'sizes'} on <b>{column ? placeName(column) : ''}</b>{least !== null && <> · lowest margin <b>{pct(least)}</b></>}{left.length > 0 && !lowToo && <> · <span className={s.bad}>{many(left.length, 'line')} not sent</span></>}</> : missing}</span>
         <span className="grow" />
@@ -92,6 +92,7 @@ export function BuyMoreWindow({ row, products: first, onClose, onSent, kinds }: 
         <Button size={size} touch={narrow} variant="primary" heldReason={missing ?? (busy ? 'It is being sent' : null)} onClick={() => void submit(true)}>Send to eBay</Button>
       </>
     )}>
+      {narrow && kinds}
       {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
       <div className={s.panes}>
         <div className={s.form}>

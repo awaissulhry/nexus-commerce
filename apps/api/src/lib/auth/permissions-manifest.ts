@@ -137,6 +137,8 @@ export const ENTRIES: Entry[] = [
   P(F.listingsEdit, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix'),
   // The value lists are field mapping: the same right as the push rules (/api/pim).
   RW(F.pimManage, F.pimManage, (m, p) => p.startsWith('/api/channel-desk/values') || p.startsWith('/api/channel-desk/sizes')),
+  // The right to the logs shows what goes in and out, never a sign-in: its dates, its name at the channel and its history ask the right of the connections.
+  P(F.settingsIntegrationsManage, (_m, p) => p === '/api/channel-desk/accounts/:id/connection' || p === '/api/channel-desk/accounts/:id/log'),
   RW(PG.syncLogs, F.syncManage, pfx('/api/channel-desk')),
   // The history of changes. An Undo is a change of the thing itself: its own right is checked in the service, with this one.
   P(F.auditView, pfx('/api/change-history')),
@@ -160,11 +162,11 @@ export const ENTRIES: Entry[] = [
   RW(F.settingsWebhooksManage, F.settingsWebhooksManage, pfx('/api/settings/webhooks')),
   RW(F.settingsPrivacyManage, F.settingsPrivacyManage, pfx('/api/settings/privacy')),
   RW(F.settingsSecurityManage, F.settingsSecurityManage, pfx('/api/settings/2fa')),
-  RW(F.settingsSecurityManage, F.settingsSecurityManage, pfx('/api/settings/sessions')),
+  // A person's own sign-ins, sign-in history and photo: the routes read and change the signed-in person's rows only.
+  P(PG.dashboard, (_m, p) => p === '/api/settings/sessions' || p.startsWith('/api/settings/sessions/') || p === '/api/settings/login-history' || p === '/api/settings/profile/avatar'),
   // MCP.6 — a person's own Claude connections, in every business: self-service like /api/auth/2fa.
   // An identity route (personalSettingsRoute); the service reads and revokes the signed-in person's only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/connected-apps' || p.startsWith('/api/settings/connected-apps/')),
-  RW(F.settingsView, F.settingsSecurityManage, pfx('/api/settings/login-history')),
   // What reaches ME: the service reads and writes the signed-in person's own row only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/my-alerts'),
   // FBA v3 FB-6 — supply alert settings + their delivery log: read with settings, changed by Owner / admins (X17).
@@ -549,6 +551,8 @@ export const ENTRIES: Entry[] = [
   // A person's own views of All orders and Buyers: whoever may read the list may keep a view of it. Nothing of an order changes.
   P(F.ordersView, (_m, p) => p === '/api/orders/views' || p.startsWith('/api/orders/views/')),
   P(F.customersView, (_m, p) => p === '/api/buyers/views' || p.startsWith('/api/buyers/views/')),
+  // The tax data of a company names a person: the same right as on the buyer's page.
+  P(F.customersEdit, (_m, p) => p === '/api/orders/:id/tax'),
   RW(F.ordersView, F.ordersEdit, pfx('/api/orders')),
   RW(F.ordersView, F.ordersEdit, pfx('/api/ebay/orders')),
   // Audit A12 (2026-10-27) — POSTs of the review pages that write nothing are reads: a rule's Test run (dry-run), the

@@ -19,7 +19,7 @@
 import { useCallback, useRef, useState, type MutableRefObject } from 'react'
 import { emitInvalidation } from '@/lib/sync/invalidation-channel'
 import { CountConfirm } from '../../_ui/CountConfirm'
-import { ContactBuyerModal } from '../../../../orders/[id]/_outbound/ContactBuyerModal'
+import { ContactBuyerModal } from '../../../../orders/_window/detail/ContactBuyerModal'
 import { contactHint, DELETE_WORDS, EXC_WORDS, canRelease, canRetry, contactDraft, contactOrderOf, releaseAnswer, retryAnswer, trackWords, trashAnswer, type RetryOutcome } from './exceptionsModel'
 import type { StepBanner } from './printedModel'
 import { deleteShipments, releaseShipments, restoreShipments, retryUploads } from './shipmentsApi'

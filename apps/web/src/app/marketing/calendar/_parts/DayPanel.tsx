@@ -21,7 +21,7 @@ export interface DayPanelProps {
 export function AddRow({ held, adding, touch, onAdd }: { held: Record<AddKind, string | null>; adding: string | null; touch?: boolean; onAdd: (k: AddKind) => void }) {
   return (
     <div className={s.add} role="group" aria-label="Add">
-      <Plus size={13} aria-hidden />
+      {!touch && <Plus size={13} aria-hidden />}
       {ADD_KINDS.map((k) => <Button key={k} size={touch ? undefined : 'xs'} touch={touch} aria-label={`Add: ${k}`} aria-pressed={adding === k} heldReason={held[k]} onClick={() => onAdd(k)}>{k}</Button>)}
     </div>
   )

@@ -108,3 +108,9 @@ export const matches = (typed: string, ...texts: (string | null | undefined)[]):
   const all = texts.filter(Boolean).join(' ').toLowerCase()
   return typed.toLowerCase().split(/\s+/).filter(Boolean).every((word) => all.includes(word))
 }
+
+/** The eBay sums of each day for a spreadsheet: one line for a day and a VAT rate, with a dot in the numbers. */
+export function ebayTakingsText(days: ReadonlyArray<{ day: string; ebay: { orders: number; paid: number; byRate: ReadonlyArray<{ rate: number; net: number; vat: number }> } }>): string {
+  const money = (cents: number) => (cents / 100).toFixed(2)
+  return [['Day', 'eBay orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT'], ...days.flatMap((d) => d.ebay.byRate.map((r) => [d.day, String(d.ebay.orders), String(r.rate), money(r.net), money(r.vat), money(r.net + r.vat)]))].map((row) => row.join('\t')).join('\n')
+}

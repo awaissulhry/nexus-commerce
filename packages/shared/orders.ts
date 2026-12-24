@@ -48,7 +48,7 @@ export interface TopBar {
   today: number
   late: number
   /** Orders in the ship queue whose goods are here: they can get a label now. null = the stock could not be read. */
-  canGo: { count: number; orderIds: string[] } | null
+  canGo: { count: number; orderIds: string[]; /** The same orders by name, for the list of labels. */ orders: Array<{ id: string; number: string; buyer: string | null }> } | null
 }
 export interface NeedsYouView {
   readAt: string
@@ -61,6 +61,8 @@ export interface NeedsYouView {
   /** More rows than one answer holds. */
   more: number
   top: TopBar
+  /** The orders that can get a label now, soonest first, when they were asked for (Today). */
+  first?: OrderRow[]
   /** What could not be read now, in words ("stock"); empty = everything. */
   notRead: string[]
 }

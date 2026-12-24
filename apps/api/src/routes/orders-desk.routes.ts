@@ -11,6 +11,7 @@
  *   POST /api/orders/:id/change-size              another size is sent: { lineId, toProductId, fromProductId?, way?, reason?, tookOut? }
  *   POST /api/orders/:id/change-size/:changeId/undo   the size before it, until there is a label
  *   POST /api/orders/:id/change-size/look         "Look again": what Shopify did, when its answer was not clear
+ *   PUT /api/orders/:id/tax                      the tax data of a company, from its order (customers.edit)
  *   POST /api/orders/bulk-tag                     { orderIds, name, on }: one tag on, or off, these orders
  *   GET, POST /api/orders/views · PATCH, DELETE /api/orders/views/:id   a person's own views of All orders (orders.view)
  *
@@ -21,6 +22,7 @@ import type { FastifyPluginAsync, FastifyReply } from 'fastify'
 import { requestUserId } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
 import { logger } from '../utils/logger.js'
+import { saveOrderTaxData } from '../services/customers/tax-data.js'
 import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all-orders.js'
 import { changeSize, lookAtChange, undoChange, type ChangeAnswer } from '../services/orders/change-size/change-size.service.js'
 import { needsYou } from '../services/orders/needs-you.js'
@@ -77,6 +79,10 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
     return events ? { events } : reply.code(404).send(gone)
   }))
 
+  app.put<{ Params: { id: string } }>('/orders/:id/tax', async (request, reply) => {
+    const answer = await saveOrderTaxData(request.params.id, (request.body ?? {}) as Record<string, unknown>, requestUserId(request))
+    return reply.code(answer.status).send(answer.body)
+  })
   app.post('/orders/bulk-tag', async (request, reply) => {
     const body = (request.body ?? {}) as { orderIds?: unknown; name?: unknown; on?: unknown }
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter((id): id is string => typeof id === 'string').slice(0, 500) : []

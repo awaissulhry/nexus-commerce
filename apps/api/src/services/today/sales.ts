@@ -9,7 +9,7 @@ import type { Viewer } from '../../lib/auth/viewer.js'
 import { logger } from '../../utils/logger.js'
 import { SIGN_IN_ENDED } from '../messages/source-health.js'
 import { NO_FILTER, readBook, tally, withoutCost, type Book } from '../numbers/numbers.js'
-import { addDays, dayOf, rangeOfDays, type BusinessPlace } from '../numbers/period.js'
+import { addDays, addMonths, dayOf, rangeOfDays, startOf, type BusinessPlace } from '../numbers/period.js'
 import { readingContext } from '../numbers/sales.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 
@@ -22,15 +22,31 @@ async function bookOf(costs: boolean, now: Date): Promise<{ book: Book; today: s
   return { book: await readBook(rangeOfDays(first, today, ctx.place.timeZone), NO_FILTER, { ctx, costs, now }), today, monthStart, place: ctx.place }
 }
 
+/** The sales to compare with, each until the same time of the day: half a day is never set against a whole one. */
+async function salesBefore(now: Date): Promise<TodaySales['before']> {
+  const ctx = await readingContext()
+  const zone = ctx.place.timeZone
+  const today = dayOf(now, zone)
+  const time = now.getTime() - startOf(today, zone).getTime()
+  const sumOf = async (first: string, last: string, whole: boolean) => {
+    const range = rangeOfDays(first, last, zone)
+    const book = await readBook(whole ? range : { ...range, to: new Date(startOf(last, zone).getTime() + time) }, NO_FILTER, { ctx, costs: false, now })
+    return tally(book, () => 'all').get('all')?.sales ?? 0
+  }
+  const sameDay = addMonths(today, -1)
+  const [day, before, month] = await Promise.all([sumOf(addDays(today, -7), addDays(today, -7), false), sumOf(addDays(today, -8), addDays(today, -8), true), sumOf(`${sameDay.slice(0, 8)}01`, sameDay, false)])
+  return { today: day, yesterday: before, month }
+}
+
 /** GET /api/today/sales */
 export async function todaySales(viewer: Viewer, now = new Date()): Promise<TodaySales> {
-  const { book, today, monthStart, place } = await bookOf(viewer.seesMoney, now)
+  const [{ book, today, monthStart, place }, before] = await Promise.all([bookOf(viewer.seesMoney, now), salesBefore(now)])
   const byDay = tally(book, (f) => f.day, 'days')
   const month = tally(book, (f) => (f.day && f.day >= monthStart ? 'month' : null), 'days').get('month')
   const of = (day: string) => ({ sales: byDay.get(day)?.sales ?? 0, orders: byDay.get(day)?.orders ?? 0 })
   const sold = new Set(book.lines.filter((l) => l.day >= monthStart).map((l) => l.productId ?? `sku:${l.sku}`))
   return {
-    readAt: now.toISOString(), timeZone: place.timeZone, today: of(today), yesterday: of(addDays(today, -1)), month: { sales: month?.sales ?? 0, orders: month?.orders ?? 0 },
+    readAt: now.toISOString(), timeZone: place.timeZone, today: of(today), yesterday: of(addDays(today, -1)), month: { sales: month?.sales ?? 0, orders: month?.orders ?? 0 }, before,
     profit: viewer.seesMoney && month && month.profit !== null ? { month: month.profit, margin: month.margin } : null, seesMoney: viewer.seesMoney, withoutCost: viewer.seesMoney ? [...withoutCost(book)].filter((key) => sold.has(key)).length : 0,
     days: Array.from({ length: DAYS }, (_, i) => { const day = addDays(today, i + 1 - DAYS); return { day, ...of(day) } }),
   }

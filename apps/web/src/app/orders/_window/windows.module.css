@@ -1,0 +1,20 @@
+/* The small windows of an order (hold, size, tax data, tag, return, pay back): layout only. */
+.form { display: flex; flex-direction: column; gap: var(--nds-space-14, 14px); }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-12); }
+.wide { grid-column: 1 / -1; }
+.note { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.head { margin: 0; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.choices { display: flex; flex-direction: column; gap: var(--nds-space-8); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.line { display: grid; grid-template-columns: auto minmax(0, 1fr) 88px; align-items: center; gap: var(--nds-space-10); }
+.name { display: block; overflow: hidden; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 719px) { .two { grid-template-columns: minmax(0, 1fr); } }
+
+/* The labels to buy: number, what and who, state, price. */
+.labels { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.labels li { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto auto; align-items: center; gap: var(--nds-space-10); min-height: 40px; padding: var(--nds-space-4) 0; }
+.labels li + li { border-top: 1px solid var(--nds-border-subtle); }
+.labels li[data-off] { color: var(--nds-text-2); }
+.labels li > b { color: var(--nds-text); overflow-wrap: anywhere; }
+.price { font-variant-numeric: tabular-nums; }
+@media (max-width: 719px) { .labels li { grid-template-columns: minmax(0, 1fr) auto; min-height: 52px; } .labels li > :nth-child(2) { grid-column: 1 / -1; grid-row: 2; } }

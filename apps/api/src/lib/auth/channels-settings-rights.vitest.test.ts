@@ -50,3 +50,14 @@ describe('the Channels area', () => {
     expect(right('POST', '/api/change-history/:id/undo')).toBe('audit.view')
   })
 })
+
+describe('my own account', () => {
+  // 🔴 "Where you are signed in" and "Sign out" needed the right to manage security: a packer could not sign out a phone they lost.
+  // The routes read and change the signed-in person's own rows only (`profile.routes.ts`).
+  it('everybody sees and ends their own sign-ins, and changes their own photo', () => {
+    for (const [method, path] of [['GET', '/api/settings/sessions'], ['POST', '/api/settings/sessions/:id/revoke'], ['POST', '/api/settings/sessions/revoke-all'], ['GET', '/api/settings/login-history'], ['POST', '/api/settings/profile/avatar']] as const) expect([path, right(method, path)]).toEqual([path, 'pages.dashboard'])
+  })
+  it('the business stays behind its own rights', () => {
+    expect([right('PATCH', '/api/settings/company'), right('GET', '/api/settings/api-keys'), right('POST', '/api/settings/profile')]).toEqual(['settings.workspace.edit', 'settings.apikeys.manage', 'settings.workspace.edit'])
+  })
+})

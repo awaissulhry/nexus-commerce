@@ -5,7 +5,6 @@
  * was not taken, and Undo. Used by the table, by "Why this price?" and by the phone.
  */
 import { useCallback } from 'react'
-import { CommandKey } from '@/lib/command-key'
 import type { PriceLineAsk, PriceSaved, Yes } from '../_lib/answers'
 import { savePrices, undoChange } from '../_lib/api'
 import { many } from '../_lib/words'
@@ -19,7 +18,7 @@ export function useSavePrices(ask: (question: Question) => Promise<boolean>) {
   return useCallback(async (lines: PriceLineAsk[], done: (saved: PriceSaved) => string, first: readonly Yes[] = []): Promise<PriceSaved | null> => {
     const yes: Yes[] = [...first]
     for (;;) {
-      const answer = await savePrices(lines, yes, new CommandKey())
+      const answer = await savePrices(lines, yes)
       if (answer.data === null) { problem(answer.error); return null }
       const saved = answer.data
       if (saved.question && !yes.includes(saved.question.kind)) {

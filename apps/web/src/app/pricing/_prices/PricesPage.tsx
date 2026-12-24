@@ -25,7 +25,7 @@ import { useKeys } from '../../insights/_parts/useKeys'
 import { BulkEditDialog } from '../../products/[id]/edit/_studio/matrix/bulk/BulkEditDialog'
 import type { BulkEditSource } from '../../products/[id]/edit/_studio/matrix/bulk/types'
 import type { Need, PriceColumn, PriceLineAsk, PriceSize, Yes } from '../_lib/answers'
-import { at, saveCosts, saveFile, saveLimits, send } from '../_lib/api'
+import { at, command, saveCosts, saveFile, saveLimits } from '../_lib/api'
 import {
   busySize, cellOf, listingsOf, most, nameOfSize, openEdits, placeName, rowsOf, rowWords, sizesOf, withEdits, withLimits,
   type Edits, type FamilyRow, type GridRow, type TypedLimit,
@@ -189,7 +189,7 @@ export function PricesPage() {
   }, [data?.master, offer, problem, refresh])
 
   const sendAgain = useCallback(async (listingIds: string[], where: string) => {
-    const answer = await send<{ sent: number; refused: Array<{ words: string }> }>('POST', at('/prices/send-again'), { listingIds })
+    const answer = await command<{ sent: number; refused: Array<{ words: string }> }>('POST', at('/prices/send-again'), { listingIds })
     if (answer.data === null) problem(answer.error)
     else if (answer.data.refused.length) problem(`${answer.data.sent ? `${many(answer.data.sent, 'price')} sent again. ` : ''}${answer.data.refused[0].words}`)
     else offer(`${many(answer.data.sent, 'price')} sent again to ${where}.`)

@@ -37,6 +37,7 @@ beforeAll(async () => {
     const order = (id: string, over: Record<string, unknown> = {}) => db().order.create({ data: { id, channel: 'SHOPIFY', channelOrderId: id, marketplace: 'IT', status: 'PROCESSING', totalPrice: '122', currencyCode: 'EUR', customerName: 'Marco Prova', customerEmail: 'x@example.test', purchaseDate: new Date(), shipByDate: at(-1), shippingAddress: { address1: 'Via 1', city: 'Torino', country_code: 'IT', phone: '1' }, items: { create: [{ sku: 'glove', productId: 'glove', quantity: 1, price: '122' }] }, ...over } })
     await order('t-late')
     await order('t-wrote', { shipByDate: at(60) })
+    await order('t-week', { status: 'DELIVERED', purchaseDate: at(-24 * 7 - 0.05), shipByDate: null, totalPrice: '61' })
     await order('t-back', { status: 'DELIVERED', purchaseDate: at(-24 * 20), shippedAt: at(-24 * 18) })
     await db().buyerThread.create({ data: { channel: 'SHOPIFY', threadKey: 'order:t-wrote', orderId: 't-wrote', buyerName: 'Marco Prova', state: 'TO_ANSWER', topic: 'DELIVERY', answerSince: at(-2), answerBy: at(20), clockKind: 'GOAL', lastInAt: at(-2), lastWords: 'segreto' } })
     await db().return.create({ data: { orderId: 't-back', channel: 'SHOPIFY', status: 'REQUESTED' } })
@@ -55,6 +56,9 @@ describe('the list of work', () => {
     expect([count('ship'), needs.top.late]).toEqual([1, 1])
     expect(await inside(() => shipQueueToShipCount())).toBe(2)
     expect(view.waiting!.map((r) => r.number)).toEqual(['t-wrote'])
+    // "Print 1 label" is pressed on Today: the same orders as the bar of Needs you, the soonest first as a row.
+    expect([view.print!.orders.map((o) => o.id), view.print!.first.map((r) => r.id)]).toEqual([needs.top.canGo!.orderIds, needs.top.canGo!.orderIds.slice(0, 2)])
+    expect(view.lines.find((l) => l.id === 'ship')!.tag).toBe('1 late')
   })
   it('🔴 red first; what needs nobody stands in "All good", not as a line with 0', async () => {
     const view = await inside(() => today(owner))
@@ -86,6 +90,8 @@ describe('sales and channels', () => {
     const sales = await inside(() => todaySales(owner))
     expect(sales.today).toEqual({ sales: 20000, orders: 2 })
     expect(sales.days).toHaveLength(14)
+    // Last week's order of this weekday, earlier in the day; one that came later that day does not count yet.
+    expect(sales.before.today).toBe(5000)
     expect(sales.days.at(-1)).toMatchObject(sales.today)
     expect(sales.profit!.month).toBeGreaterThan(0)
     expect(await inside(() => todaySales({ ...owner, seesMoney: false }))).toMatchObject({ profit: null, seesMoney: false, today: { sales: 20000 } })

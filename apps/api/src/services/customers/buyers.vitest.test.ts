@@ -13,6 +13,7 @@ import { BUYER_VIEWS, type BuyerView } from '@nexus/shared/buyers'
 import { refreshCustomerCache } from '../customer-cache.service.js'
 import { buyerDetail, buyersList, exportBuyers } from './buyers.js'
 import { joinBuyers, takeApart } from './join-buyers.js'
+import { saveOrderTaxData } from './tax-data.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -37,7 +38,7 @@ beforeAll(async () => {
   database = await formulaDatabase()
   await inside(async () => {
     await db().userProfile.create({ data: { id: 'user-1', displayName: 'Prova Titolare', email: 'titolare@example.test' } })
-    await db().product.create({ data: { id: 'glove', sku: 'glove', name: 'Guanto', basePrice: '1', isParent: true } })
+    await db().product.create({ data: { id: 'glove', sku: 'glove', name: 'Guanto', basePrice: '1', isParent: true, productType: 'GLOVES' } })
     await db().product.create({ data: { id: 'glove-L', sku: 'glove-L', name: 'Guanto L', basePrice: '1', parentId: 'glove', variantAttributes: { Taglia: 'L' } } })
     await buyer('anna', [{}, { channel: 'EBAY', shippingAddress: { countryCode: 'DE', addressLine1: 'Weg 2', city: 'Berlin', postalCode: '10115' } }, { status: 'CANCELLED', totalPrice: '900' }], { tags: ['vip'] })
     await buyer('ditta', [{ fiscalKind: 'B2B' }], { partitaIva: '00743110157' })
@@ -68,7 +69,8 @@ describe('the list', () => {
   })
   it('one row: both channels, money without the cancelled order, the usual size, the last country, who blocked them', async () => {
     const rows = (await list()).rows
-    expect(rows.find((r) => r.id === 'anna')).toMatchObject({ name: 'Prova anna', orders: 3, spentCents: 20000, usualSize: 'L', tags: ['vip'], country: 'IT', channels: [{ label: 'Shopify', count: 2 }, { label: 'eBay', count: 1 }], decision: null })
+    expect(rows.find((r) => r.id === 'anna')).toMatchObject({ name: 'Prova anna', orders: 3, spentCents: 20000, usualSize: 'L', sizes: 'Gloves L', newest: { channel: 'SHOPIFY' }, taxOrder: null, tags: ['vip'], city: 'Torino', country: 'IT', channels: [{ label: 'Shopify', count: 2 }, { label: 'eBay', count: 1 }], decision: null })
+    expect(rows.find((r) => r.id === 'ditta')).toMatchObject({ taxMissing: ['invoiceAddress'], taxOrder: { id: expect.stringMatching(/^ditta-/), total: { amount: 100, currency: 'EUR' } } })
     expect(rows.find((r) => r.id === 'risky')).toMatchObject({ decision: { id: 'CHECK' }, why: ['First order'] })
     expect(rows.find((r) => r.id === 'blocked')!.decision).toMatchObject({ id: 'BLOCKED', words: expect.stringContaining('blocked by Prova Titolare') })
     expect(rows.find((r) => r.id === 'oldmark')!.decision).toMatchObject({ id: 'OLD_MARK', tone: 'warning' })
@@ -89,7 +91,7 @@ describe('one buyer', () => {
   it('orders of both channels, addresses, and a hint who may be the same with its reason', async () => {
     const anna = (await inside(() => buyerDetail('anna', owner)))!
     expect(anna.orderList.map((o) => o.channelName)).toEqual(['Shopify', 'eBay', 'Shopify'])
-    expect(anna.orderList[0]).toMatchObject({ words: 'Cancelled' })
+    expect(anna.orderList[0]).toMatchObject({ stateWords: 'Cancelled', lines: [{ sku: 'glove-L', size: 'L' }], invoice: null })
     expect(anna.addresses).toMatchObject([{ country: 'IT', orders: 2 }, { country: 'DE', orders: 1 }])
     expect((await inside(() => buyerDetail('ditta', owner)))!.maybeSame).toEqual([{ id: 'ditta2', name: 'Prova ditta2', email: 'ditta2@example.test', why: 'The same VAT number' }])
     expect(await inside(() => buyerDetail('nobody', owner))).toBeNull()
@@ -140,4 +142,18 @@ it('the routes answer, and a decision needs a real word', async () => {
   expect((await put('risky', { decision: 'SAFE' })).json().decision).toMatchObject({ id: 'SAFE' })
   expect((await app.inject({ method: 'PUT', url: '/api/buyers/ditta/tax', payload: { partitaIva: '00743110158' } })).json()).toMatchObject({ field: 'partitaIva' })
   await app.close()
+})
+
+it('🔴 the tax data typed on an order: a known buyer keeps it for all their orders, an Amazon order only for itself', async () => {
+  await inside(() => buyer('impresa', [{ fiscalKind: 'B2B' }, { fiscalKind: 'B2B' }]))
+  const [first] = await inside<any>(() => db().order.findMany({ where: { customerId: 'impresa' }, orderBy: { id: 'asc' } }))
+  const tax = { fiscalKind: 'B2B', partitaIva: '00743110157', codiceDestinatario: 'ABC1234' }
+  expect(await inside(() => saveOrderTaxData(first.id, tax, 'user-1'))).toMatchObject({ status: 200, body: { orders: 2 } })
+  expect(await inside<any>(() => db().customer.findUnique({ where: { id: 'impresa' }, select: { partitaIva: true } }))).toEqual({ partitaIva: '00743110157' })
+  const amazon = async (over = {}) => (await inside<any>(() => db().order.create({ data: { channel: 'AMAZON', channelOrderId: `A-${Object.keys(over).length}`, status: 'PROCESSING', totalPrice: '10', customerName: '', customerEmail: 'x@marketplace.amazon.it', shippingAddress: {}, ...over } }))).id as string
+  const id = await amazon(), other = await amazon({ marketplace: 'IT' })
+  expect(await inside(() => saveOrderTaxData(id, { ...tax, partitaIva: '00743110158' }, 'user-1'))).toMatchObject({ status: 400, body: { field: 'partitaIva' } })
+  expect(await inside(() => saveOrderTaxData(id, tax, 'user-1'))).toMatchObject({ status: 200, body: { orders: 1 } })
+  expect(await inside<any>(() => db().order.findMany({ where: { id: { in: [id, other] } }, orderBy: { channelOrderId: 'asc' }, select: { partitaIva: true } }))).toEqual([{ partitaIva: '00743110157' }, { partitaIva: null }])
+  expect(await inside(() => saveOrderTaxData('nobody', tax, 'user-1'))).toMatchObject({ status: 404 })
 })

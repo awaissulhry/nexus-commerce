@@ -277,6 +277,8 @@ describe('the API’s command receipts', () => {
       '/api/advertising/waste/waiting/decide',
       // MCP full control C6 — "Keep only these N steps" on a plan, in the approvals drawer (grid/PlanSteps.tsx).
       '/api/agent/fleet/approvals/:id/plan-amend',
+      // Calendar — a new reminder or note (marketing/calendar/_parts/CalendarPage.tsx, through pricing/_lib/api.ts `command`).
+      '/api/calendar/entries',
       // Add rows (R2) — the SKU typed into an empty product-sheet row creates a variation (also the studio's "Add child",
       // the list wizard's new variants and the legacy catalog editor).
       '/api/catalog/products/:parentId/children',
@@ -411,6 +413,9 @@ describe('the API’s command receipts', () => {
       '/api/messages/threads/:id/messages',
       // Outbound v2 — "Save draft" in Contact buyer (orders/[id]/_outbound/ContactBuyerModal.tsx, through sendCommand).
       '/api/orders/:id/buyer-messages/draft',
+      // Orders, the order window — another size is sent, and the way back (orders/_window/SizeWindow.tsx).
+      '/api/orders/:id/change-size',
+      '/api/orders/:id/change-size/:changeId/undo',
       // Outbound v2 order page (B7) — Request a review, Send to SDI, Issue invoice, Move to Trash and Restore
       // (orders/[id]/OrderDetailClient.tsx `keyed`; the list's BulkActionBar.tsx runs the bulk ones through sendCommand).
       '/api/orders/:id/fattura-pa/dispatch',
@@ -423,6 +428,21 @@ describe('the API’s command receipts', () => {
       '/api/pim/attach-to-parent',
       '/api/pim/category-workspace/EBAY/site-assignments',
       '/api/pim/promote-to-parent',
+      // Pricing — every press that changes what buyers see: a price, a sale, "End now", a price on a later day, a suggestion,
+      // and the Undo of each (pricing/_lib/api.ts `command`: one key for each press; the windows of a sale and a rule hold their own).
+      '/api/pricing/auto/rules',
+      '/api/pricing/auto/suggestions/use',
+      '/api/pricing/changes/:id/undo',
+      '/api/pricing/planned',
+      '/api/pricing/planned/end',
+      '/api/pricing/planned/undo-end',
+      '/api/pricing/prices',
+      '/api/pricing/prices/send-again',
+      '/api/pricing/sales',
+      '/api/pricing/sales/:id/end',
+      '/api/pricing/sales/:id/put-back',
+      '/api/pricing/sales/:id/undo-end',
+      '/api/pricing/sales/leftovers/end',
       // Add rows (R3) — the SKU typed into an empty "Listing (alias)" row creates a listing alias.
       '/api/products/:id/aliases',
       // S10 — "Delete the old SKU again" in Publish history after a SKU move.

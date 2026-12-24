@@ -1,0 +1,25 @@
+/*
+ * Orders — the frame. On a desktop a page fills the room under the bars and never scrolls as a whole: only the rows scroll
+ * (`data-orders-fill`; the room is what the app leaves, so a bar on top of the page takes its own height). On a phone the page
+ * scrolls as one and the band is one row of tabs: they say where you are.
+ */
+.nds-area-frame:has([data-orders-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-orders-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+.nds-area-frame:has([data-orders-area]) .nds-detailhdr-tabs { flex: 0 0 auto; }
+.nds-area-frame:has([data-orders-area]) .nds-detailhdr-title { flex: none; }
+.nds-area-frame:has([data-orders-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+.nds-area-frame:has([data-orders-area]) > .nds-area-frame-sheet { padding: 0; }
+
+@media (min-width: 761px) {
+  #main-content:has([data-orders-fill]) { display: flex; flex-direction: column; overflow: hidden; }
+  #main-content:has([data-orders-fill]) > :last-child { flex: 1 1 0; min-height: 0; }
+  .nds-area-frame:has([data-orders-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .nds-area-frame:has([data-orders-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
+}
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-orders-area]) .nds-detailhdr-tabs { flex: 1 1 auto; }
+  .nds-area-frame:has([data-orders-area]) .nds-detailhdr-right { display: none; }
+  .nds-area-frame:has([data-orders-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { display: none; }
+  .nds-area-frame:has([data-orders-area]) .nds-detailhdr.dense.has-tabs { padding-inline: var(--nds-space-4); }
+  .nds-area-frame:has([data-orders-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
+}

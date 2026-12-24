@@ -5,6 +5,7 @@
  * tabs, "read again" (`tick`), the live stream of listings, and the small messages at the bottom ("Leaves in 30 seconds. Undo").
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { usePathname } from 'next/navigation'
 import { ToastProvider, useNarrow } from '@/design-system/components'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { streamsEnabled } from '@/lib/sync/dev-stream-gate'
@@ -67,12 +68,16 @@ function Frame({ children }: { children?: ReactNode }) {
     return () => { gone = true; window.clearInterval(again) }
   }, [authed, tick])
 
+  // A phone shows two of the three tabs: the open one comes into sight.
+  const known = counts.prices !== undefined, path = usePathname(), box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (narrow) box.current?.closest('.nds-area-frame')?.querySelector('.nds-tabs [aria-current="page"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }) }, [narrow, path, known])
+
   const held = useCallback((permission: string, words: string) => (!authed || has(permission) ? null : `You do not have the right to ${words}. Ask an owner.`), [authed, has])
   const value = useMemo<Shared>(() => ({
     narrow, ready: authed, tick, refresh, live: connected, setCounts,
     heldEdit: held('pricing.edit', 'change prices'), heldRules: held('pricing.rules.manage', 'change price rules'), heldCosts: held('pricing.costs.edit', 'change costs'),
   }), [narrow, authed, tick, refresh, connected, setCounts, held])
-  return <Context.Provider value={value}><AreaShell area={PRICING_AREA} counts={counts}><div data-pricing-area="" style={{ display: 'contents' }}>{children}</div></AreaShell></Context.Provider>
+  return <Context.Provider value={value}><AreaShell area={PRICING_AREA} counts={counts}><div ref={box} data-pricing-area="" style={{ display: 'contents' }}>{children}</div></AreaShell></Context.Provider>
 }
 
 export function PricingShell({ children }: { children?: ReactNode }) {

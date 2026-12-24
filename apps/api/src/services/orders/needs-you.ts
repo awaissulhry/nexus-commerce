@@ -75,11 +75,12 @@ export function orderRow({ order, facts }: OrderFact, needs: readonly Need[], ph
 }
 
 /** "9 orders to ship today · 1 is late · Print 14 labels": Outbound's own numbers. */
-export async function topBar(read: Pick<FactsAnswer, 'readyIds'>, now: Date): Promise<TopBar> {
+export async function topBar(read: Pick<FactsAnswer, 'readyIds' | 'facts'>, now: Date): Promise<TopBar> {
   const { tomorrowStart } = urgencyWindows(now)
   const queue = (extra: object) => prisma.order.count({ where: { AND: [pendingOrdersWhere({}).where, notHiddenWhere(now), extra] } })
   const [today, late] = await Promise.all([queue({ shipByDate: { lt: tomorrowStart } }), queue({ shipByDate: { lt: now } })])
-  return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds } }
+  const orders = read.readyIds?.flatMap((id) => { const order = read.facts.get(id)?.order; return order ? [{ id, number: order.channelOrderId, buyer: shortBuyer(order.customerName) }] : [] })
+  return { today, late, canGo: read.readyIds && { count: read.readyIds.length, orderIds: read.readyIds, orders: orders ?? [] } }
 }
 
 /** The number beside "Orders" in the menu: the orders that wait for a person, exactly as Needs you and Today count them. */
@@ -88,8 +89,8 @@ export async function needsYouCount(now = new Date()): Promise<number> {
   return [...read.facts.values()].filter(({ facts }) => needsOf(facts, now, read.timeZone)[0]?.turn === 'YOU').length
 }
 
-/** `chip` = one chip's reasons only; the counts stay those of the whole page. `money` = the profit of each row, for a person who may see it. */
-export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null; money?: boolean } = {}, now = new Date()): Promise<NeedsYouView> {
+/** `first` = also the first few orders that can get a label. `chip` = one chip's reasons only; the counts stay those of the whole page. `money` = the profit of each row, for a person who may see it. */
+export async function needsYou(viewer: Viewer, query: { chip?: string | null; channel?: string | null; money?: boolean; first?: number } = {}, now = new Date()): Promise<NeedsYouView> {
   const channels = (query.channel ?? '').split(',').map((c) => c.trim().toUpperCase()).filter(Boolean)
   // All open orders, whatever the channel: they share one stock, and the bar above the list is the whole shop's.
   const read = await readFacts(OPEN_OURS, { now, chats: viewer.can('messages.view') })
@@ -98,13 +99,14 @@ export async function needsYou(viewer: Viewer, query: { chip?: string | null; ch
   const mine = all.filter((row) => row.needs[0].turn === 'YOU')
   const shown = query.chip ? all.filter((row) => row.needs[0].chip === query.chip) : all
   const page = shown.slice(0, ROWS_MAX)
+  const ready = (query.first ? read.readyIds ?? [] : []).flatMap((id) => read.facts.get(id) ?? []).sort((a, b) => (a.order.shipByDate?.getTime() ?? Infinity) - (b.order.shipByDate?.getTime() ?? Infinity) || a.order.id.localeCompare(b.order.id)).slice(0, query.first ?? 0)
   const [photos, top, money] = await Promise.all([
-    lineProducts(page.flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now), query.money && viewer.seesMoney ? ordersMoney(page.map(({ fact }) => fact.order.id), now) : null,
+    lineProducts([...page, ...ready.map((fact) => ({ fact }))].flatMap(({ fact }) => fact.order.items.slice(0, ROW_LINES).map((i) => i.productId))), topBar(read, now), query.money && viewer.seesMoney ? ordersMoney(page.map(({ fact }) => fact.order.id), now) : null,
   ])
   return {
     readAt: now.toISOString(), count: mine.length, others: all.length - mine.length,
     chips: NEED_CHIPS.map((chip) => ({ id: chip.id, label: chip.label, count: all.filter((row) => row.needs[0].chip === chip.id).length })).filter((chip) => chip.count > 0),
-    rows: page.map(({ fact, needs }) => ({ ...orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer }), ...(money ? { money: money.get(fact.order.id) ?? null } : {}) })), more: shown.length - page.length, top, notRead: read.notRead,
+    rows: page.map(({ fact, needs }) => ({ ...orderRow(fact, needs, photos, { now, timeZone: read.timeZone, viewer }), ...(money ? { money: money.get(fact.order.id) ?? null } : {}) })), more: shown.length - page.length, top, ...(query.first ? { first: ready.map((fact) => orderRow(fact, [], photos, { now, timeZone: read.timeZone, viewer })) } : {}), notRead: read.notRead,
   }
 }
 

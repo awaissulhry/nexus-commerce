@@ -7,14 +7,13 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ArrowRight, Lock, OctagonX, Plus } from 'lucide-react'
-import { CommandKey } from '@/lib/command-key'
 import { Banner, EmptyState, Thumbnail } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, SegmentedControl, Skeleton, Toggle } from '@/design-system/primitives'
 import { AreaPage } from '../../fulfillment/_area/AreaShell'
 import { useAnswer } from '../../insights/_lib/useAnswer'
 import type { AutoAnswer, DoneRow, PriceSaved, RuleRow, WaitingRow, Yes } from '../_lib/answers'
-import { at, send, undoChange } from '../_lib/api'
+import { at, command, send, undoChange } from '../_lib/api'
 import { clock, many, momentWords, money, pct, shortTitle } from '../_lib/words'
 import { useOffer, useProblem } from '../_shell/messages'
 import { usePricingArea } from '../_shell/PricingShell'
@@ -50,7 +49,7 @@ export function AutoPage() {
     leave(rows)
     const yes: Yes[] = []
     for (;;) {
-      const answer = await send<PriceSaved & { gone?: number }>('POST', at('/auto/suggestions/use'), { ids: rows.flatMap((r) => r.ids), yes }, new CommandKey())
+      const answer = await command<PriceSaved & { gone?: number }>('POST', at('/auto/suggestions/use'), { ids: rows.flatMap((r) => r.ids), yes })
       if (answer.data === null) { problem(answer.error); back(rows); return }
       const a = answer.data
       if (a.question && !yes.includes(a.question.kind)) {
@@ -97,9 +96,11 @@ export function AutoPage() {
     refresh()
   }
 
+  // A phone has no room for two buttons beside the title: this one stands over the rules.
+  const newRule = <Button size="sm" touch={narrow} heldReason={heldRules} onClick={() => setRule('NEW')}><Plus size={13} aria-hidden /> New rule</Button>
   const actions = (
     <span className={s.actions}>
-      <Button size="sm" touch={narrow} heldReason={heldRules} onClick={() => setRule('NEW')}><Plus size={13} aria-hidden /> New rule</Button>
+      {!narrow && newRule}
       <Button size="sm" touch={narrow} variant="danger" heldReason={heldRules ?? (off ? 'It is stopped already' : null)} onClick={() => void setAuto('OFF')}><OctagonX size={13} aria-hidden /> Stop all</Button>
     </span>
   )
@@ -157,7 +158,7 @@ export function AutoPage() {
 
         <div className={s.two}>
           <section className={s.block} aria-label="The rules">
-            <header><h2>The rules <span>{data.rules.filter(onNow).length} of {data.rules.length} on</span></h2>{data.rules.length > 1 && <small>If two rules want the same price, the first one wins.</small>}</header>
+            <header><h2>The rules <span>{data.rules.filter(onNow).length} of {data.rules.length} on</span></h2>{data.rules.length > 1 && <small>If two rules want the same price, the first one wins.</small>}{narrow && <><span className={s.grow} />{newRule}</>}</header>
             {data.rules.length === 0 ? <p className={s.empty}>No rule yet. “Win the Buy Box” is a good first one.</p> : (
               <ul className={s.rules}>
                 {data.rules.map((r) => (

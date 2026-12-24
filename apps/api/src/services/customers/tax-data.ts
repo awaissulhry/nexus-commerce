@@ -58,3 +58,19 @@ export async function saveTaxData(customerId: string, body: Record<string, unkno
   })
   return { status: 200, body: { id, ...tax, orders } }
 }
+
+/**
+ * The same from an order ("Company order, no tax code"). The buyer of an Amazon order is nobody Nexus may know: then only this
+ * order takes the data, and only while it has no invoice.
+ */
+export async function saveOrderTaxData(orderId: string, body: Record<string, unknown>, actor: string | null): Promise<TaxSaved | { status: 409; body: { error: string } }> {
+  const order = await prisma.order.findFirst({ where: { id: orderId, deletedAt: null }, select: { channel: true, customerId: true, status: true, fiscalInvoice: { select: { invoiceNumber: true } } } })
+  if (!order) return { status: 404, body: { error: 'This order is not here.' } }
+  if (order.customerId && order.channel !== 'AMAZON') return saveTaxData(order.customerId, body, actor)
+  const tax = readTaxData(body)
+  if ('error' in tax) return { status: 400, body: tax }
+  if (order.fiscalInvoice) return { status: 409, body: { error: `Invoice ${order.fiscalInvoice.invoiceNumber} is made already. It keeps what it says.` } }
+  await prisma.order.update({ where: { id: orderId }, data: { ...tax } })
+  await prisma.auditLog.create({ data: { userId: actor, entityType: 'Order', entityId: orderId, action: 'order.tax-data', metadata: { fields: (Object.keys(tax) as (keyof TaxData)[]).filter((key) => tax[key]) } } })
+  return { status: 200, body: { id: orderId, ...tax, orders: 1 } }
+}

@@ -379,7 +379,7 @@ export async function profitTab(ask: Asked) {
 
 // ── Tax ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders', 'wrong-papers'] as const
+export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders', 'takings', 'wrong-papers'] as const
 export type TaxFile = (typeof TAX_FILES)[number]
 
 export async function taxTab(ask: Asked) {
@@ -393,6 +393,7 @@ export async function taxTab(ask: Asked) {
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
   /** What the file of all orders really holds: a day sum has no single order to list. */
   const listed = new Set(current.lines.filter((l) => l.orderId && l.paidCents !== null).map((l) => l.orderId)).size
+  const ebayAtHome = current.lines.some((l) => l.channel === 'EBAY' && l.vatPlace === 'HOME')
   const daySums = tax.fix.find((f) => f.kind === 'DAY_SUMS')?.orders ?? 0
   /** Day sums that stand under the country of their market: the buyer can live elsewhere, so a person must check them. */
   const byMarket = (eu: boolean) => current.lines.reduce((n, l) => n + (l.source === 'DAY_TOTAL' && !l.apart && l.country && (!eu || l.vatPlace === 'EU') ? l.orders : 0), 0)
@@ -412,6 +413,8 @@ export async function taxTab(ask: Asked) {
       paper('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
       paper('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
       paper('orders', 'All orders, one line each', count(listed, 'order'), daySums ? `${daySums} only as day sums` : 'Ready', !daySums),
+      // eBay is never in the takings; the window behind this line has its sums, to add by hand.
+      paper('takings', 'Takings by day', 'shop, typed in', ebayAtHome ? 'eBay is not inside' : 'Ready', !ebayAtHome),
       paper(null, 'Amazon VAT report', 'Not in Nexus', 'Get it in Seller Central', false),
     ],
     invoices: papers.invoices, creditNotes: papers.creditNotes,

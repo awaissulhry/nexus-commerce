@@ -16,6 +16,8 @@ vi.mock('../db.js', async () => {
 import { generateCorrispettiviDaily } from './corrispettivi.service.js'
 import { generateCreditNoteXml, generateFatturaPaXml } from './fattura-pa.service.js'
 import { invoiceHtml } from './fiscal-pdf.service.js'
+import { taxFile } from './insights/tab-files.js'
+import { takingsByDay } from './insights/takings.js'
 import { forgetWrongPapers, papersFix, typedDaysOf, wrongPapers } from './insights/wrong-papers.js'
 
 const inside = <T,>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
@@ -282,5 +284,50 @@ describe('the list for the accountant', () => {
     expect(papersFix({ ...answer, papers: one, tooMuch: 1, counts: { invoices: 1, creditNotes: 0, days: 0 } })).toMatchObject({ title: '1 paper shows too much', detail: '1 invoice. Your accountant must see them.' })
     expect(papersFix({ ...answer, papers: [], ebayOrders: answer.ebayOrders.slice(0, 1) })).toMatchObject({ kind: 'WRONG_PAPERS', title: '1 eBay order showed too much' })
     expect(papersFix({ ...answer, papers: [], ebayOrders: [] })).toBeNull()
+  })
+})
+
+describe('takings by day, with eBay beside them', () => {
+  const period = { firstDay: '2026-11-10', lastDay: '2026-11-12', from: new Date('2026-11-09T23:00:00Z'), to: new Date('2026-11-12T23:00:00Z'), timeZone: 'Europe/Rome' }
+  const sold = (channel: string, at: string, total: string, items: Line[], more: object = {}) => order(channel, total, items, { fiscalKind: 'B2C', partitaIva: null, marketplace: channel === 'EBAY' ? 'EBAY-GLOBAL' : 'IT', purchaseDate: new Date(at), ...more })
+
+  it('🔴 the file has no eBay order; eBay stands beside it with what the buyers paid, by VAT rate', async () => {
+    await sold('SHOPIFY', '2026-11-10T10:00:00Z', '95.00', [{ quantity: 2, price: '50.00' }])
+    const two = await sold('EBAY', '2026-11-10T11:00:00Z', '108.90', [{ quantity: 2, price: '100.00' }])
+    await inside(() => invoiceHtml(two.id))
+    await sold('EBAY', '2026-11-10T12:00:00Z', '110.00', [{ quantity: 1, price: '110.00', itVatRatePct: '10' }])
+    // Not in the sum: cancelled, a company, another country; named to look at: no total, pounds, no country.
+    await sold('EBAY', '2026-11-10T13:00:00Z', '999.00', [{ quantity: 1, price: '999.00' }], { status: 'CANCELLED' })
+    await sold('EBAY', '2026-11-10T13:00:00Z', '999.00', [{ quantity: 1, price: '999.00' }], { fiscalKind: 'B2B', partitaIva: 'IT01234567890' })
+    await sold('EBAY', '2026-11-10T13:00:00Z', '999.00', [{ quantity: 1, price: '999.00' }], { shippingAddress: { countryCode: 'DE' } })
+    await sold('EBAY', '2026-11-10T13:00:00Z', '0.00', [{ quantity: 1, price: '999.00' }], { channelOrderId: 'TEST-NO-TOTAL' })
+    await sold('EBAY', '2026-11-10T13:00:00Z', '999.00', [{ quantity: 1, price: '999.00' }], { channelOrderId: 'TEST-POUNDS', currencyCode: 'GBP' })
+    await sold('EBAY', '2026-11-10T13:00:00Z', '999.00', [{ quantity: 1, price: '999.00' }], { channelOrderId: 'TEST-NO-COUNTRY', shippingAddress: {} })
+    // 23:30 UTC is the next day in Italy.
+    await sold('EBAY', '2026-11-11T23:30:00Z', '40.00', [{ quantity: 2, price: '40.00' }], { status: 'REFUNDED' })
+    const { days, apart } = await inside(() => takingsByDay(period))
+    expect(apart).toEqual({ companies: 1, abroad: 1 })
+    expect(days.map((d) => d.day)).toEqual(['2026-11-10', '2026-11-12'])
+    expect(days[0].file).toMatchObject({ orders: 1, paid: 9500, old: false })
+    expect(days[0].ebay).toMatchObject({ orders: 2, paid: 21890, byRate: [{ rate: 22, net: 8926, vat: 1964 }, { rate: 10, net: 10000, vat: 1000 }], withInvoice: { orders: 1, paid: 10890 }, paidBack: 0 })
+    expect([...days[0].ebay.toCheck].sort()).toEqual(['TEST-NO-COUNTRY', 'TEST-NO-TOTAL', 'TEST-POUNDS'])
+    expect(days[1].ebay).toMatchObject({ orders: 1, paid: 4000 })
+    // The file itself did not change.
+    expect((await inside(() => generateCorrispettiviDaily('2026-11-10')))).toMatchObject({ orderCount: 1, grandTotal: 95 })
+  })
+  it('🔴 money paid back stands apart, on the day it went back', async () => {
+    const { id } = await sold('EBAY', '2026-11-10T09:00:00Z', '60.00', [{ quantity: 1, price: '60.00' }])
+    await inside(async () => {
+      const ret = await db().return.create({ data: { orderId: id, channel: 'EBAY', status: 'REFUNDED', refundStatus: 'REFUNDED', refundedAt: new Date('2026-11-11T10:00:00Z') } })
+      await db().refund.create({ data: { returnId: ret.id, amountCents: 6000, channel: 'EBAY', channelStatus: 'POSTED', channelPostedAt: new Date('2026-11-11T10:00:00Z') } })
+    })
+    const { days } = await inside(() => takingsByDay(period))
+    expect(days.find((d) => d.day === '2026-11-11')!.ebay).toMatchObject({ orders: 0, paid: 0, paidBack: 6000 })
+    expect(days.find((d) => d.day === '2026-11-10')!.ebay).toMatchObject({ orders: 3, paid: 27890, paidBack: 0 })
+    const { body } = await inside(() => taxFile({ period, filter: { channels: [], markets: [], brands: [] }, fresh: true } as never, 'takings'))
+    expect(body).toContain('2026-11-10,In the file of the day,1,22,77.87,17.13,95.00,')
+    expect(body).toContain('2026-11-10,Not inside: eBay,3,10,100.00,10.00,110.00,')
+    expect(body).toContain('"eBay, paid back on this day"')
+    expect(body).toContain('TEST-POUNDS: no total')
   })
 })

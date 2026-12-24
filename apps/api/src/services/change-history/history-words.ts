@@ -39,13 +39,15 @@ export function fieldName(field: string): string {
 export const MONEY_FIELD = /cost|margin|profit|payout|\bfee|supplierPrice|unitPrice|buyPrice/i
 const SECRET_FIELD = /password|secret|token|hash|credential|recovery/i
 
+/** A stored moment by the shop's clock, as the page writes its own times (web: channels/_lib/words.ts). */
+const CLOCK = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const bag = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {})
 /** A stored value as words: long texts as their length, lists as their number. Null = empty. */
 export function valueWords(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'boolean') return value ? 'On' : 'Off'
   if (typeof value === 'number') return String(value)
-  if (typeof value === 'string') return /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value) ? value.slice(0, 16).replace('T', ' ') : value.length > 48 ? `${value.length} letters` : value
+  if (typeof value === 'string') return /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(value) ? CLOCK.format(new Date(value)) : value.length > 48 ? `${value.length} letters` : value
   if (Array.isArray(value)) return value.length === 0 ? null : value.every((v) => typeof v === 'string') && value.join(', ').length <= 48 ? value.join(', ') : `${value.length} ${value.length === 1 ? 'line' : 'lines'}`
   return 'changed'
 }

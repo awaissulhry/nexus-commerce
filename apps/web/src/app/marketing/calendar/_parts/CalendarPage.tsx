@@ -7,16 +7,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { CommandKey } from '@/lib/command-key'
 import { Banner, EmptyState, Modal, useNarrow } from '@/design-system/components'
 import { Button, FilterChip, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { useInvalidationChannel } from '@/lib/sync/invalidation-channel'
 import Link from '@/lib/workspaces/Link'
 import { AreaPage } from '../../../fulfillment/_area/AreaShell'
-import { send } from '../../../insights/_lib/api'
 import { useAnswer } from '../../../insights/_lib/useAnswer'
 import { useKeys } from '../../../insights/_parts/useKeys'
+import { command, send } from '../../../pricing/_lib/api'
 import { PlannedWindow } from '../../../pricing/_sales/PlannedWindow'
 import { SaleWindow, type SaleStart } from '../../../pricing/_sales/SaleWindow'
 import { useOffer, useProblem } from '../../../pricing/_shell/messages'
@@ -117,7 +116,7 @@ export function CalendarPage() {
     // It stands on its day at once.
     const draft: Entry = { id: 'own:new', kind: kind === 'Note' ? 'note' : 'reminder', from: on_, until: null, text: title, title, detail: '', owner: null, lock: 'It is being saved', tone: null, facts: [], source: null }
     setMine((m) => ({ ...m, added: [...m.added, draft] })); setAdding(null); setSheet(null)
-    const answer = await send<{ id: string }>('POST', '/calendar/entries', { kind: kind.toUpperCase(), title, from: on_ }, new CommandKey())
+    const answer = await command<{ id: string }>('POST', '/calendar/entries', { kind: kind.toUpperCase(), title, from: on_ })
     if (answer.data === null) { setMine((m) => ({ ...m, added: m.added.filter((e) => e !== draft) })); problem(`Not saved: ${answer.error}`); return }
     const { id } = answer.data
     setPicked(id)
@@ -130,8 +129,8 @@ export function CalendarPage() {
     const event = { name: d.title.trim(), startDate: d.from, endDate: until_ ?? d.from, description: d.words.trim() || null, expectedLift: Number(d.lift.replace(',', '.')), prepLeadTimeDays: Number(d.prep) }
     const own = { kind: d.kind, title: d.title.trim(), from: d.from, until: until_, words: d.words }
     const answer = d.kind === 'EVENT'
-      ? d.id ? await send<{ id?: string }>('PATCH', `${EVENTS}/${d.id.slice(6)}`, { ...event, expectedUpdatedAt: d.updatedAt }) : await send<{ id?: string }>('POST', EVENTS, event, new CommandKey())
-      : d.id ? await send<{ id?: string }>('PATCH', `/calendar/entries/${encodeURIComponent(d.id)}`, own) : await send<{ id?: string }>('POST', '/calendar/entries', own, new CommandKey())
+      ? d.id ? await command<{ id?: string }>('PATCH', `${EVENTS}/${d.id.slice(6)}`, { ...event, expectedUpdatedAt: d.updatedAt }) : await command<{ id?: string }>('POST', EVENTS, event)
+      : d.id ? await send<{ id?: string }>('PATCH', `/calendar/entries/${encodeURIComponent(d.id)}`, own) : await command<{ id?: string }>('POST', '/calendar/entries', own)
     setBusy(false)
     // The window stays open with the words of what went wrong: nothing that was typed is lost.
     if (answer.data === null) { setEditError(answer.error); return }
@@ -144,10 +143,10 @@ export function CalendarPage() {
     const id = d.id
     setEdit(null); setSheet(null); setMine((m) => ({ ...m, gone: [...m.gone, id] }))
     const event = d.kind === 'EVENT'
-    const answer = event ? await send<object>('DELETE', `${EVENTS}/${id.slice(6)}`) : await send<object>('POST', `/calendar/entries/${encodeURIComponent(id)}/remove`, {})
+    const answer = event ? await command<object>('DELETE', `${EVENTS}/${id.slice(6)}`) : await send<object>('POST', `/calendar/entries/${encodeURIComponent(id)}/remove`, {})
     if (answer.data === null) { setMine((m) => ({ ...m, gone: m.gone.filter((x) => x !== id) })); problem(`Not taken away: ${answer.error}`); return }
     offer(`“${start(d)}” is taken away.`, async () => {
-      const back = event ? await send('POST', EVENTS, { name: d.title, startDate: d.from, endDate: d.until || d.from, description: d.words || null, expectedLift: Number(d.lift.replace(',', '.')), prepLeadTimeDays: Number(d.prep) }) : await send('POST', `/calendar/entries/${encodeURIComponent(id)}/put-back`, {})
+      const back = event ? await command('POST', EVENTS, { name: d.title, startDate: d.from, endDate: d.until || d.from, description: d.words || null, expectedLift: Number(d.lift.replace(',', '.')), prepLeadTimeDays: Number(d.prep) }) : await send('POST', `/calendar/entries/${encodeURIComponent(id)}/put-back`, {})
       refresh()
       return back.error
     })

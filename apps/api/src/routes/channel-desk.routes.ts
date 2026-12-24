@@ -20,13 +20,14 @@
  *   POST /api/channel-desk/values/:attribute           { edits } → { saved, before }; sending `before` back is the Undo
  *   GET  /api/channel-desk/sizes, POST /api/channel-desk/sizes { scale, edits }
  * Sending again, cancelling, reading a message again and running a job stay at their old addresses.
- * Rights: `permissions-manifest.ts` (pages.syncLogs reads, sync.manage presses, listings.edit fills in).
+ * Rights: `permissions-manifest.ts` (pages.syncLogs reads, sync.manage presses, listings.edit fills in; a connection and its log ask
+ * settings.integrations.manage, and without it no answer names the day on which a sign-in or a key ends).
  */
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import { viewerOf } from '../lib/auth/viewer.js'
 import { sessionActor } from '../lib/auth/request-permission.js'
-import { readAccount, readDesk } from '../services/channel-desk/accounts.js'
+import { detailWithoutKeyDates, readAccount, readDesk, withoutKeyDates } from '../services/channel-desk/accounts.js'
 import { activityDetail, activityHead, KINDS, listActivity, type ActivityQuery, type Kind } from '../services/channel-desk/activity.js'
 import { activityCsv } from '../services/channel-desk/activity-file.js'
 import { readDifferent } from '../services/channel-desk/different.js'
@@ -59,8 +60,14 @@ const channelDeskRoutes: FastifyPluginAsync = async (app) => {
     return { send: can(F.syncManage), fix: can(F.listingsEdit), connect: can(F.channelsConnect), manage: can(F.settingsIntegrationsManage), jobs: can(F.jobsManage), history: can(F.auditView), raw: can(F.adminView) }
   }
 
-  app.get(`${at}/accounts`, async (request) => ({ ...(await readDesk()).view, may: await mayOf(request) }))
-  app.get(`${at}/accounts/:id`, async (request, reply) => found(reply, await readAccount(idOf(request))))
+  app.get(`${at}/accounts`, async (request) => {
+    const { view } = await readDesk(), may = await mayOf(request)
+    return { ...view, accounts: may.manage ? view.accounts : view.accounts.map(withoutKeyDates), may }
+  })
+  app.get(`${at}/accounts/:id`, async (request, reply) => {
+    const detail = await readAccount(idOf(request))
+    return found(reply, detail && !(await mayOf(request)).manage ? detailWithoutKeyDates(detail) : detail)
+  })
   app.get(`${at}/accounts/:id/problems`, async (request) => {
     const state = text((request.query as Query).state) as FaultState
     return problemsOf(idOf(request), STATES.includes(state) ? state : 'open')

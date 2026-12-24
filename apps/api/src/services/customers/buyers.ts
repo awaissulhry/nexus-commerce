@@ -10,20 +10,21 @@
  */
 import { BUYER_SORTS, BUYER_VIEW_LABELS, BUYER_VIEWS, RETURNS_A_LOT, type BuyerDetail, type BuyerRow, type BuyerSort, type BuyersView, type BuyerView, type DecisionView } from '@nexus/shared/buyers'
 import type { Tone } from '@nexus/shared/messages'
-import { ORDER_STATE_WORDS, orderStateOf } from '@nexus/shared/order-needs'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
 import type { Viewer } from '../../lib/auth/viewer.js'
 import { csvDocument } from '../../lib/csv.js'
 import { likeEscaped } from '../../lib/like-pattern.js'
-import { shownName } from '../messages/thread-rules.js'
+import { marketOf, shownName } from '../messages/thread-rules.js'
 import { businessPlace, dayOf } from '../numbers/period.js'
 import { shipsToWhere } from '../orders/all-orders.js'
+import { orderRow, ROW_LINES } from '../orders/needs-you.js'
 import { readFacts } from '../orders/order-facts.js'
 import { csvParam, safeNum } from '../orders/order-scope.js'
 import { shipToOf } from '../orders/ship-to.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
+import { lineProducts } from '../supply/inbound-line-product.js'
 import { userNames } from '../supply/inbound-user-names.js'
 import { blockedBy, buyerIds, rootBuyerId } from './buyer-decision.js'
 import { taxMissing, TAX_SELECT } from './tax-data.js'
@@ -39,7 +40,10 @@ const LISTED: Where = { joinedIntoId: null, OR: [{ orders: { some: NOT_AMAZON } 
 const COMPANY: Where = { OR: [{ fiscalKind: 'B2B' }, { AND: [{ partitaIva: { not: null } }, { partitaIva: { not: '' } }] }, { orders: { some: { fiscalKind: 'B2B', deletedAt: null } } }] }
 const empty = (field: 'partitaIva' | 'codiceDestinatario' | 'pecEmail'): Where => ({ OR: [{ [field]: null }, { [field]: '' }] })
 /** The same question as the reason "no tax code" of an order: a company in Italy, an order without an invoice, and something missing. */
-const TAX: Where = { AND: [COMPANY, { OR: [empty('partitaIva'), { AND: [empty('codiceDestinatario'), empty('pecEmail')] }] }, { orders: { some: { AND: [{ deletedAt: null, fiscalInvoice: null, status: { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] } }, shipsToWhere(['IT'])] } } }] }
+const TAX_ORDER: Prisma.OrderWhereInput = { AND: [{ deletedAt: null, fiscalInvoice: null, status: { notIn: ['CANCELLED', 'REFUNDED', 'RETURNED'] } }, shipsToWhere(['IT'])] }
+const TAX: Where = { AND: [COMPANY, { OR: [empty('partitaIva'), { AND: [empty('codiceDestinatario'), empty('pecEmail')] }] }, { orders: { some: TAX_ORDER } }] }
+/** "BOOTS" → "Boots". */
+const kindWords = (type: string | null | undefined): string | null => { const words = type?.trim().replace(/_/g, ' ').toLowerCase(); return words ? words[0].toUpperCase() + words.slice(1) : null }
 
 interface Marks { blocked: string[]; oldMarks: string[]; words: Map<string, { words: string }>; returnsALot: string[] }
 /** Who is blocked by a person, who only carries an old mark, and who returns a lot. Three small reads for the whole page. */
@@ -120,12 +124,14 @@ async function rowsOf(ids: readonly string[], marks: Marks): Promise<BuyerRow[]>
   const place = await businessPlace()
   const [channels, last, returns, sizes, risks, taxable, company] = await Promise.all([
     prisma.order.groupBy({ by: ['customerId', 'channel'], where: { customerId: { in: all }, ...NOT_AMAZON }, _count: true }),
-    prisma.order.findMany({ where: { customerId: { in: all }, ...NOT_AMAZON }, orderBy: [{ customerId: 'asc' }, { purchaseDate: { sort: 'desc', nulls: 'last' } }], distinct: ['customerId'], select: { customerId: true, shippingAddress: true, shippingAddressOverride: true, purchaseDate: true } }),
+    prisma.order.findMany({ where: { customerId: { in: all }, ...NOT_AMAZON }, orderBy: [{ customerId: 'asc' }, { purchaseDate: { sort: 'desc', nulls: 'last' } }], distinct: ['customerId'], select: { id: true, channel: true, channelOrderId: true, marketplace: true, customerId: true, shippingAddress: true, shippingAddressOverride: true, purchaseDate: true } }),
     prisma.$queryRaw<Array<{ customerId: string; n: number }>>`SELECT o."customerId", count(*)::int AS n FROM "Return" r JOIN "Order" o ON o.id = r."orderId" WHERE o."customerId" = ANY(${all}::text[]) AND o.channel::text <> 'AMAZON' GROUP BY 1`,
-    prisma.orderItem.findMany({ where: { order: { customerId: { in: all }, ...NOT_AMAZON, status: { not: 'CANCELLED' } }, productId: { not: null } }, take: 5_000, orderBy: { createdAt: 'desc' }, select: { quantity: true, order: { select: { customerId: true } }, product: { select: { variantAttributes: true, categoryAttributes: true } } } }),
+    prisma.orderItem.findMany({ where: { order: { customerId: { in: all }, ...NOT_AMAZON, status: { not: 'CANCELLED' } }, productId: { not: null } }, take: 5_000, orderBy: { createdAt: 'desc' }, select: { quantity: true, order: { select: { customerId: true } }, product: { select: { variantAttributes: true, categoryAttributes: true, productType: true, parent: { select: { productType: true } } } } } }),
     prisma.orderRiskScore.findMany({ where: { flag: 'HIGH', order: { customerId: { in: all } } }, orderBy: { computedAt: 'desc' }, take: 1_000, select: { reasons: true, order: { select: { customerId: true } } } }),
     place.country === 'IT' ? prisma.customer.findMany({ where: { AND: [{ id: { in: [...ids] } }, TAX] }, select: { id: true } }) : [], prisma.customer.findMany({ where: { AND: [{ id: { in: [...ids] } }, COMPANY] }, select: { id: true } }),
   ])
+  const waits = taxable.length ? await prisma.order.findMany({ where: { AND: [{ customerId: { in: taxable.map((c) => c.id) } }, TAX_ORDER] }, orderBy: [{ purchaseDate: { sort: 'desc', nulls: 'last' } }], distinct: ['customerId'], select: { id: true, customerId: true, channelOrderId: true, totalPrice: true, currencyCode: true } }) : []
+  const invoicesOf = byHead(waits, (x) => x.customerId, headOf)
   const [channelsOf, lastOf, returnsOf, sizesOf, risksOf, groupOf] = [byHead(channels, (x) => x.customerId, headOf), byHead(last, (x) => x.customerId, headOf), byHead(returns, (x) => x.customerId, headOf), byHead(sizes, (x) => x.order.customerId, headOf), byHead(risks, (x) => x.order.customerId, headOf), byHead(people, (x) => x.id, headOf)]
   return ids.flatMap((id): BuyerRow[] => {
     const group = groupOf(id)
@@ -134,16 +140,23 @@ async function rowsOf(ids: readonly string[], marks: Marks): Promise<BuyerRow[]>
     const byChannel = new Map<string, number>()
     for (const c of channelsOf(id)) byChannel.set(c.channel, (byChannel.get(c.channel) ?? 0) + c._count)
     const newest = lastOf(id).sort((a, b) => (b.purchaseDate?.getTime() ?? 0) - (a.purchaseDate?.getTime() ?? 0))[0]
-    const bySize = new Map<string, number>()
-    for (const item of sizesOf(id)) { const size = item.product && sizeOfVariant(item.product); if (size) bySize.set(size, (bySize.get(size) ?? 0) + item.quantity) }
+    const [bySize, byKind] = [new Map<string, number>(), new Map<string, number>()]
+    for (const item of sizesOf(id)) {
+      const size = item.product && sizeOfVariant(item.product)
+      if (!size) continue
+      const words = [kindWords(item.product!.productType ?? item.product!.parent?.productType), size].filter(Boolean).join(' ')
+      bySize.set(size, (bySize.get(size) ?? 0) + item.quantity); byKind.set(words, (byKind.get(words) ?? 0) + item.quantity)
+    }
+    const most = (counts: Map<string, number>) => [...counts].sort((a, b) => b[1] - a[1]).map(([words]) => words)
     const missing = taxable.some((t) => t.id === id) ? taxMissing(head, true) : []
+    const waiting = missing.length ? invoicesOf(id)[0] : undefined
     const decision = decisionOf(head, marks)
     const [firsts, lasts] = [group.flatMap((p) => p.firstOrderAt?.getTime() ?? []), group.flatMap((p) => p.lastOrderAt?.getTime() ?? [])]
     return [{
-      id, name: shownName(head.name) ?? (newest ? shownName(shipToOf(newest).name) : null), email: head.email, country: newest ? shipToOf(newest).countryCode : null, channels: [...byChannel].map(([channel, count]) => ({ id: channel, label: channelLabel(channel), count })).sort((a, b) => b.count - a.count),
+      id, name: shownName(head.name) ?? (newest ? shownName(shipToOf(newest).name) : null), email: head.email, city: newest ? shipToOf(newest).city : null, country: newest ? shipToOf(newest).countryCode : null, market: newest ? marketOf(newest.marketplace) : null, newest: newest ? { id: newest.id, number: newest.channelOrderId, channel: newest.channel } : null, channels: [...byChannel].map(([channel, count]) => ({ id: channel, label: channelLabel(channel), count })).sort((a, b) => b.count - a.count),
       orders: [...byChannel.values()].reduce((s, n) => s + n, 0), spentCents: group.reduce((s, p) => s + Number(p.totalSpentCents), 0), returns: returnsOf(id).reduce((s, r) => s + r.n, 0),
-      firstOrderAt: firsts.length ? new Date(Math.min(...firsts)).toISOString() : null, lastOrderAt: lasts.length ? new Date(Math.max(...lasts)).toISOString() : null, usualSize: [...bySize].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null, tags: [...new Set(group.flatMap((p) => p.tags))],
-      company: company.some((c) => c.id === id), taxMissing: missing, decision, why: decision?.id === 'CHECK' ? risksOf(id)[0]?.reasons ?? [] : [], joined: group.length - 1,
+      firstOrderAt: firsts.length ? new Date(Math.min(...firsts)).toISOString() : null, lastOrderAt: lasts.length ? new Date(Math.max(...lasts)).toISOString() : null, usualSize: most(bySize)[0] ?? null, sizes: most(byKind).slice(0, 2).join(' · ') || null, tags: [...new Set(group.flatMap((p) => p.tags))],
+      company: company.some((c) => c.id === id), taxMissing: missing, taxOrder: waiting ? { id: waiting.id, number: waiting.channelOrderId, total: { amount: Number(waiting.totalPrice), currency: waiting.currencyCode ?? 'EUR' } } : null, decision, why: decision?.id === 'CHECK' ? risksOf(id)[0]?.reasons ?? [] : [], joined: group.length - 1,
       verb: missing.length ? { id: 'tax', label: 'Add tax data' } : decision?.id === 'CHECK' || decision?.id === 'OLD_MARK' ? { id: 'decide', label: 'Decide' } : { id: 'write', label: 'Write' },
     }]
   })
@@ -177,8 +190,8 @@ export async function exportBuyers(q: Query, now = new Date()): Promise<{ filena
   const day = (iso: string | null) => (iso ? dayOf(new Date(iso), timeZone) : '')
   return {
     filename: `buyers-${dayOf(now, timeZone)}.csv`,
-    body: csvDocument(['Buyer', 'E-mail', 'Country', 'Channels', 'Orders', 'Bought for (EUR)', 'Sent back', 'First order', 'Last order', 'Usual size', 'Tags', 'State', 'Company'],
-      rows.map((r) => [r.name ?? '', r.email, r.country ?? '', r.channels.map((c) => c.label).join(', '), String(r.orders), (r.spentCents / 100).toFixed(2), String(r.returns), day(r.firstOrderAt), day(r.lastOrderAt), r.usualSize ?? '', r.tags.join(', '), r.decision?.words ?? '', r.company ? 'yes' : ''])),
+    body: csvDocument(['Buyer', 'E-mail', 'City', 'Country', 'Channels', 'Orders', 'Bought for (EUR)', 'Sent back', 'First order', 'Last order', 'Usual size', 'Tags', 'State', 'Company'],
+      rows.map((r) => [r.name ?? '', r.email, r.city ?? '', r.country ?? '', r.channels.map((c) => c.label).join(', '), String(r.orders), (r.spentCents / 100).toFixed(2), String(r.returns), day(r.firstOrderAt), day(r.lastOrderAt), r.usualSize ?? '', r.tags.join(', '), r.decision?.words ?? '', r.company ? 'yes' : ''])),
   }
 }
 
@@ -193,12 +206,15 @@ export async function buyerDetail(id: string, viewer: Viewer, now = new Date()):
     rowsOf([head.id], marks), prisma.customer.findMany({ where: { joinedIntoId: head.id }, orderBy: { joinedAt: 'desc' }, select: { id: true, name: true, email: true, joinedAt: true, joinedBy: true } }),
     prisma.order.findMany({ where: { customerId: { in: ids }, ...NOT_AMAZON }, orderBy: [{ purchaseDate: { sort: 'desc', nulls: 'last' } }], take: 200, select: { id: true, purchaseDate: true, createdAt: true, customerName: true, shippingAddress: true, shippingAddressOverride: true } }),
     prisma.customerNote.findMany({ where: { customerId: { in: ids } }, orderBy: [{ pinned: 'desc' }, { createdAt: 'desc' }], take: 100, select: { id: true, body: true, pinned: true, authorUserId: true, createdAt: true } }),
-    viewer.can('messages.view') ? prisma.buyerThread.findMany({ where: { deletedAt: null, kind: 'BUYER', OR: [{ customerId: { in: ids } }, { order: { customerId: { in: ids }, ...NOT_AMAZON } }] }, orderBy: { lastAt: 'desc' }, take: 20, select: { id: true, channel: true, state: true, hasFailed: true, lastAt: true } }) : null,
+    viewer.can('messages.view') ? prisma.buyerThread.findMany({ where: { deletedAt: null, kind: 'BUYER', OR: [{ customerId: { in: ids } }, { order: { customerId: { in: ids }, ...NOT_AMAZON } }] }, orderBy: { lastAt: 'desc' }, take: 20, select: { id: true, channel: true, state: true, hasFailed: true, lastAt: true, language: true } }) : null,
     maybeSame(head, ids),
   ])
   if (!row) return null
   const shown = orders.slice(0, 50)
-  const [facts, names] = await Promise.all([readFacts({ id: { in: shown.map((o) => o.id) } }, { now, chats: false }), userNames([...notes.map((n) => n.authorUserId), ...group.map((g) => g.joinedBy)])])
+  const [facts, names] = await Promise.all([
+    readFacts({ id: { in: shown.map((o) => o.id) } }, { now, chats: false }), userNames([...notes.map((n) => n.authorUserId), ...group.map((g) => g.joinedBy)]),
+  ])
+  const photos = await lineProducts([...facts.facts.values()].flatMap(({ order }) => order.items.slice(0, ROW_LINES).map((i) => i.productId)))
   const places = new Map<string, BuyerDetail['addresses'][number]>()
   for (const o of orders) {
     const to = shipToOf(o)
@@ -209,12 +225,11 @@ export async function buyerDetail(id: string, viewer: Viewer, now = new Date()):
     else places.set(key, { lines: [to.name, to.company, to.line1, to.line2, [to.postalCode, to.city].filter(Boolean).join(' ')].filter((x): x is string => !!x), country: to.countryCode, orders: 1, lastAt: (o.purchaseDate ?? o.createdAt).toISOString() })
   }
   return {
-    ...row, readAt: now.toISOString(), phone: orders.map((o) => shipToOf(o).phone).find(Boolean) ?? null, tax: { fiscalKind: head.fiscalKind, partitaIva: head.partitaIva, codiceFiscale: head.codiceFiscale, codiceDestinatario: head.codiceDestinatario, pecEmail: head.pecEmail },
+    ...row, readAt: now.toISOString(), phone: orders.map((o) => shipToOf(o).phone).find(Boolean) ?? null, language: chats?.find((t) => t.language && t.language !== 'und')?.language ?? null, tax: { fiscalKind: head.fiscalKind, partitaIva: head.partitaIva, codiceFiscale: head.codiceFiscale, codiceDestinatario: head.codiceDestinatario, pecEmail: head.pecEmail },
     orderList: shown.flatMap(({ id: orderId }) => {
       const fact = facts.facts.get(orderId)
       if (!fact) return []
-      const said = ORDER_STATE_WORDS[orderStateOf(fact.facts)]
-      return [{ id: orderId, number: fact.order.channelOrderId, channel: fact.order.channel, channelName: channelLabel(fact.order.channel), boughtAt: fact.order.purchaseDate?.toISOString() ?? null, total: { amount: Number(fact.order.totalPrice), currency: fact.order.currencyCode ?? 'EUR' }, words: said.words, tone: said.tone, invoice: fact.order.fiscalInvoice?.invoiceNumber ?? null }]
+      return [{ ...orderRow(fact, [], photos, { now, timeZone: facts.timeZone, viewer }), invoice: fact.order.fiscalInvoice?.invoiceNumber ?? null }]
     }),
     chats: chats && chats.map((t) => ({ id: t.id, channel: t.channel, ...chatWords(t), lastAt: t.lastAt.toISOString() })), addresses: [...places.values()],
     notes: notes.map((n) => ({ id: n.id, text: n.body, pinned: n.pinned, by: (n.authorUserId && names.get(n.authorUserId)) || null, at: n.createdAt.toISOString() })),

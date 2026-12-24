@@ -1,6 +1,7 @@
 /** The files of Insights: the table a person sees, and the lists for the accountant. Amounts in euro with a dot, one line a row. */
 import type { Asked, SalesGroup, TaxFile } from './tabs.js'
 import { overviewTab, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
+import { takingsByDay, type DaySums } from './takings.js'
 import { wrongPapers } from './wrong-papers.js'
 
 type Cell = string | number | null | undefined
@@ -94,6 +95,16 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
       ...ebayOrders.map((o) => ['eBay order without an invoice', '', o.day, o.number, 'EBAY', o.currency, euro(o.shown), euro(o.right), euro(o.difference), '', '', o.day, 'no paper: its lines stood too high on the pages of Nexus']),
       ...typedDays.map((d) => ['eBay sums typed by hand', '', d.day, '', 'EBAY', 'EUR', '', '', euro(d.tooHigh), '', '', d.day, `at most this much too high, if they were copied from ${[d.invoices && `${d.invoices} invoice${d.invoices === 1 ? '' : 's'} above`, d.orders && `${d.orders} order${d.orders === 1 ? '' : 's'} above`].filter(Boolean).join(' and ')}. Nexus does not know what was typed`]),
     ]) }
+  }
+  if (file === 'takings') {
+    const { days: perDay } = await takingsByDay(ask.period)
+    const byRate = (day: string, what: string, sums: DaySums, note: string): Cell[][] => sums.byRate.map((r) => [day, what, sums.orders, r.rate, euro(r.net), euro(r.vat), euro(r.net + r.vat), note])
+    return { name: `takings-by-day_${days(ask)}.csv`, body: table(['Day', 'What', 'Orders', 'VAT %', 'Without VAT', 'VAT', 'With VAT', 'Note'], perDay.flatMap((d) => [
+      ...byRate(d.day, 'In the file of the day', d.file, [d.file.old && 'the day was over before 24 December 2026: the old sum', d.file.toCheck && `${d.file.toCheck} orders without a total`].filter(Boolean).join('; ')),
+      ...byRate(d.day, 'Not inside: eBay', d.ebay, d.ebay.withInvoice.orders ? `${d.ebay.withInvoice.orders} of these orders have an invoice: ${euro(d.ebay.withInvoice.paid)}` : ''),
+      ...(d.ebay.paidBack ? [[d.day, 'eBay, paid back on this day', '', '', '', '', euro(-d.ebay.paidBack), 'not taken off above']] : []),
+      ...d.ebay.toCheck.map((order) => [d.day, 'eBay, look at this order', 1, '', '', '', 'not known', `${order}: no total, no country, or not paid in euro. It is in no sum`]),
+    ])) }
   }
   const tax = await taxTab(ask)
   if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Company', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State'], tax.invoices.map((i) => [i.number, i.day, i.company, i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state])) }

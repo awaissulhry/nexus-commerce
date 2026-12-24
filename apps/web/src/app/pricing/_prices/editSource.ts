@@ -2,10 +2,9 @@
  * "Edit…" of Pricing: the Studio's own bulk window (`products/[id]/edit/_studio/matrix/bulk`), fed by the prices on the screen. It
  * writes through Pricing's one door, so the preview shows what is left of each price and what the server would refuse.
  */
-import { CommandKey } from '@/lib/command-key'
 import type { BulkEditSource, BulkFieldSpec, BulkLine, BulkModeSpec, BulkPreview, BulkRequest, BulkResult } from '../../products/[id]/edit/_studio/matrix/bulk/types'
 import type { PlanAnswer, PriceCell, PriceCheck, PriceColumn, PriceLineAsk, SaleAsk, SaleSaved, EndAnswer } from '../_lib/answers'
-import { at, saveLimits, savePrices, send, undoChange } from '../_lib/api'
+import { at, command, saveLimits, savePrices, send, undoChange } from '../_lib/api'
 import { nameOfSize, placeName, sizesOf, type GridRow } from '../_lib/model'
 import { many, money, pct, shortTitle } from '../_lib/words'
 
@@ -96,15 +95,15 @@ export function editSource({ rows, columns, master, today, refresh }: { rows: re
         undo: async () => { const back = await saveLimits(changes.map(({ id, field: f, was }) => ({ id, field: f, value: was === null ? null : was / 100 }))); refresh(); return back.data === null ? `Could not undo: ${back.error}` : 'The old master prices are back.' } }
     }
     if (field === 'salePrice') {
-      const answer = await send<SaleSaved>('POST', at('/sales'), { ...(p.payload as SaleAsk), yes: true }, new CommandKey())
+      const answer = await command<SaleSaved>('POST', at('/sales'), { ...(p.payload as SaleAsk), yes: true })
       if (answer.data === null) throw new Error(answer.error)
       const { saleId, count, refused } = answer.data
       refresh()
       return { applied: count, skipped: p.skipped + refused.length, tone: saleId ? 'success' : 'warning', sentence: saleId ? `${many(count, 'price')} go on sale by themselves, and come back after the last day.` : refused[0]?.words ?? 'No price could go on sale.',
-        undo: saleId ? async () => { const end = await send<EndAnswer>('POST', at(`/sales/${saleId}/end`), {}); refresh(); return end.data === null ? `Could not undo: ${end.error}` : 'The sale is taken back.' } : null }
+        undo: saleId ? async () => { const end = await command<EndAnswer>('POST', at(`/sales/${saleId}/end`)); refresh(); return end.data === null ? `Could not undo: ${end.error}` : 'The sale is taken back.' } : null }
     }
     const asks = p.payload as PriceLineAsk[]
-    const answer = await savePrices(asks, ['LOW', 'MANY', 'COMMA'], new CommandKey())
+    const answer = await savePrices(asks, ['LOW', 'MANY', 'COMMA'])
     if (answer.data === null) throw new Error(answer.error)
     const { saved, refused, changeId } = answer.data
     const no = new Map(refused.map((r) => [r.listingId, r.words ?? 'Not possible']))

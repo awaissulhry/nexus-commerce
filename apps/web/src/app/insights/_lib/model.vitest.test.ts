@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DayNote, DayPoint } from './answers'
 import { START } from './choice'
-import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase } from './model'
+import { changeTone, chartPoints, lookTarget, matches, NO_CHANGE, placeNotes, soldShade, whatIf, type WhatIfBase, ebayTakingsText } from './model'
 
 const day = (d: string, part: DayPoint['part'], sales: number, profit: number | null = 0): DayPoint => ({ day: d, part, sales, orders: sales ? 1 : 0, pieces: 1, refunds: 0, profit })
 const run = (n: number, part: DayPoint['part'], start: string, sales = 1_000) => Array.from({ length: n }, (_, i) => day(new Date(Date.parse(`${start}T00:00:00Z`) + i * 86_400_000).toISOString().slice(0, 10), part, sales))
@@ -80,5 +80,12 @@ describe('small things', () => {
   })
   it('finds a row by any of its words', () => {
     expect([matches('storm bk', 'Storm jacket', 'TEST-BK'), matches('storm wh', 'Storm jacket', null), matches('', 'x')]).toEqual([true, false, true])
+  })
+})
+
+describe('the eBay sums to add by hand', () => {
+  it('one line for a day and a rate, ready for a spreadsheet', () => {
+    expect(ebayTakingsText([{ day: '2026-11-10', ebay: { orders: 2, paid: 21890, byRate: [{ rate: 22, net: 8926, vat: 1964 }, { rate: 10, net: 10000, vat: 1000 }] } }]))
+      .toBe('Day\teBay orders\tVAT %\tWithout VAT\tVAT\tWith VAT\n2026-11-10\t2\t22\t89.26\t19.64\t108.90\n2026-11-10\t2\t10\t100.00\t10.00\t110.00')
   })
 })

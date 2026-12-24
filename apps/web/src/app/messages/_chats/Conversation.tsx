@@ -4,12 +4,13 @@
  * The middle column: the head, the size card, the messages, and the write box. It owns one press at a time — send, undo,
  * copy, paste, a saved answer — and asks the page only for what goes past this chat (done, the next chat, the order).
  */
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
 import { AlarmClock, ArrowDown, ChevronDown, ClipboardPaste, ExternalLink, Languages, MessageSquare, Paperclip, RotateCw, Send, Sparkles, TriangleAlert } from 'lucide-react'
 import { ALL_PARTS, copiedWords, copyText, type CopyParts } from '@nexus/shared/copy-for-ai'
 import { ROUTE_RULES } from '@nexus/shared/message-check'
 import { STATUS_WORDS, type MessageFileView, type MessageView, type PersonView, type TemplateView, type ThreadDetail, type ThreadRow } from '@nexus/shared/messages'
-import { Banner, EmptyState, FileDropzone, Menu, Modal, useToast } from '@/design-system/components'
+import { Banner, Card, EmptyState, FileDropzone, Menu, Modal, useToast } from '@/design-system/components'
 import { Button } from '@/design-system/primitives'
 import { Lightbox } from '@/design-system/patterns'
 import { commandKeyFor } from '@/lib/command-key'
@@ -70,6 +71,11 @@ export interface ConversationProps {
   onTyping: () => void
   /** A deleted chat comes back; null = this person may not. */
   onRestore: (() => void) | null
+  /**
+   * The chat stands in the order window: the window has the head, and the size card stands in the column beside the chat
+   * (`aside`; null until it is drawn). `step` = the answer a press on a list already chose ("Keep M").
+   */
+  inOrder?: { aside: HTMLElement | null; step?: SizeStepId | null } | null
   ref?: Ref<ConversationHandle>
 }
 
@@ -83,7 +89,7 @@ function leavingMessage(detail: ThreadDetail, sent: Sent, text: Box): MessageVie
 }
 
 export function Conversation(props: ConversationProps) {
-  const { id, waiting, known, open, box, templates, now, redBeforeHours, me, team, canSend, narrow, orderOpen, address, presence, onBack, onShowOrder, onDone, onAssign, onSnooze, onSent, onTyping, onRestore, ref } = props
+  const { id, waiting, known, open, box, templates, now, redBeforeHours, me, team, canSend, narrow, orderOpen, address, presence, onBack, onShowOrder, onDone, onAssign, onSnooze, onSent, onTyping, onRestore, inOrder, ref } = props
   const { detail } = open
   const { toast } = useToast()
   const router = useRouter()
@@ -100,7 +106,8 @@ export function Conversation(props: ConversationProps) {
   const messages = useMemo(() => detail?.messages ?? [], [detail])
   const buyer = thread?.buyer ?? known?.buyer ?? 'the buyer'
 
-  useEffect(() => { setTicked([]); setPanel(null); setSnoozeOpen(false); setPhoto(null); setStep(null) }, [id])
+  const askedStep = inOrder?.step ?? null
+  useEffect(() => { setTicked([]); setPanel(null); setSnoozeOpen(false); setPhoto(null); setStep(askedStep) }, [id, askedStep])
 
   // ── Scroll: a chat opens at its newest message, and stays there while the person is at the end ──
   const stream = useRef<HTMLDivElement>(null)
@@ -163,7 +170,8 @@ export function Conversation(props: ConversationProps) {
   const state = box.state
   const words: Box = state?.box ?? { text: '', textEn: '' }
   const card = detail?.card ?? null
-  const picked = card ? step ?? firstStep(card) : null
+  // A press of a list can name a step this channel does not have: then the best one stands picked, as always.
+  const picked = card ? (step && card.steps.some((one) => one.id === step) ? step : firstStep(card)) : null
   const pickedStep = card?.steps.find((one) => one.id === picked) ?? null
   const proactive = !messages.some((message) => message.side === 'buyer') && !thread?.hasEarlier
   const draftHeld = aiHeld(composer, 'draft')
@@ -363,24 +371,32 @@ export function Conversation(props: ConversationProps) {
   const silent = !thread || thread.kind !== 'BUYER' || thread.deleted
   const sizeCard = card && detail && (
     <SizeCard
-      card={card} buyer={buyer} picked={picked} onPick={setStep} stacked={narrow} now={now} wrongHeld={held ?? (acting ? 'One moment…' : null)} keepHeld={held ?? (acting ? 'One moment…' : null)}
+      card={card} buyer={buyer} picked={picked} onPick={setStep} stacked={narrow || !!inOrder} now={now} wrongHeld={held ?? (acting ? 'One moment…' : null)} keepHeld={held ?? (acting ? 'One moment…' : null)}
       onWrong={() => void act(() => send('POST', paths.words(id, 'size'), { kind: 'UNCLEAR' }), 'The card is gone.')}
       onKeep={(keep) => void act(() => send('POST', paths.words(id, 'keep-size'), { size: card.wanted, keep }), keep ? `1 × ${card.wanted} is kept for 24 hours. The shops show one less.` : `1 × ${card.wanted} is free again.`)}
     />
   )
   const all = thread && composer ? templatesFor(templates, thread.topic, thread.channel) : []
+  const afterSend = pickedStep?.after ?? []
+  const beside: ReactNode = inOrder && (
+    <>
+      {sizeCard}
+      {afterSend.length > 0 && !narrow && <Card header="What happens after Send" headingLevel={3}><ol className={s.afterSend}>{afterSend.map((line) => <li key={line}>{line}</li>)}</ol></Card>}
+    </>
+  )
   const languages = (template: TemplateView) => { const count = Object.values(template.texts).filter((one) => one?.text).length; return `${count} ${count === 1 ? 'language' : 'languages'}` }
 
   return (
     <>
-      <ThreadHead
+      {inOrder?.aside && createPortal(beside, inOrder.aside)}
+      {inOrder ? copyPanel : <ThreadHead
         known={known} thread={thread} open={composer?.open ?? null} now={now} redBeforeHours={redBeforeHours} me={me} team={team} held={held} narrow={narrow} onBack={onBack} onShowOrder={narrow || !orderOpen ? onShowOrder : null}
         onAssign={onAssign} onSnooze={onSnooze} snoozeOpen={snoozeOpen} onSnoozeOpen={setSnoozeOpen} copyButton={copyButton}
       >
         {copyPanel}
-      </ThreadHead>
+      </ThreadHead>}
       {open.error && detail && <div className={s.stale} role="alert"><TriangleAlert size={14} aria-hidden /><span>This chat could not be read again.{moreWords(open.error.words)}</span><Button size="xs" onClick={() => void refresh()}><RotateCw size={12} aria-hidden />Try again</Button></div>}
-      {sizeCard && !narrow && <div className={s.pin}>{sizeCard}</div>}
+      {sizeCard && !narrow && !inOrder && <div className={s.pin}>{sizeCard}</div>}
       <div className={s.streamWrap}>
         <div className={s.stream} ref={stream} onScroll={onScroll} tabIndex={0} role="region" aria-label={`Messages with ${buyer}`}>
           <div className={s.msgs}>
@@ -411,7 +427,7 @@ export function Conversation(props: ConversationProps) {
                     />
                   )}
                 {notice && <Banner tone={notice.tone} title={notice.title} action={notice.action === 'wake' ? <Button size="sm" heldReason={held} onClick={() => onSnooze(null)}>Bring it back now</Button> : notice.action === 'restore' && onRestore ? <Button size="sm" onClick={onRestore}>Bring back</Button> : undefined}>{notice.words}</Banner>}
-                {narrow && sizeCard}
+                {narrow && !inOrder && sizeCard}
                 {fitting.length > 0 && isEmpty(words) && thread?.state === 'TO_ANSWER' && !silent && !card && canSend && !out && (
                   <div className={s.quick}><span>Fits this message:</span>{fitting.map((template) => <Button key={template.id} size="sm" variant="tonal" onClick={() => fillWith(template)}>{template.name}</Button>)}</div>
                 )}

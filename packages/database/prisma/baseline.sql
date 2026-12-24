@@ -3280,6 +3280,7 @@ CREATE TABLE "FiscalInvoice" (
     "sdiTransmissionId" TEXT,
     "sdiStatus" TEXT,
     "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sums" JSONB,
 
     CONSTRAINT "FiscalInvoice_pkey" PRIMARY KEY ("id")
 );
@@ -3308,6 +3309,7 @@ CREATE TABLE "CreditNote" (
     "amountCents" INTEGER NOT NULL,
     "currencyCode" TEXT NOT NULL DEFAULT 'EUR',
     "causale" TEXT,
+    "sums" JSONB,
     "sdiTransmissionId" TEXT,
     "sdiStatus" TEXT,
     "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -11858,6 +11860,7 @@ CREATE TABLE "Workspace" (
     "name" TEXT NOT NULL,
     "status" TEXT NOT NULL DEFAULT 'active',
     "version" INTEGER NOT NULL DEFAULT 1,
+    "takingsRuleFrom" TIMESTAMP(3),
     "createdByUserId" TEXT NOT NULL,
     "creationKey" TEXT NOT NULL,
     "creationFingerprint" TEXT NOT NULL DEFAULT '',

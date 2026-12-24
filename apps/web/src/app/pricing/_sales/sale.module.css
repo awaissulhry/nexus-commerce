@@ -55,8 +55,10 @@
 .pickerSearch { flex: 1; min-width: 0; }
 .pickerList { display: flex; flex-direction: column; gap: var(--nds-space-4); overflow-y: auto; height: min(420px, 56vh); }
 .pickerSub { display: flex; align-items: center; gap: var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.kinds { display: flex; margin-bottom: var(--nds-space-12); }
 @media (max-width: 760px) {
   .panes { grid-template-columns: minmax(0, 1fr); }
+  .amount { width: 132px; }
   .product { min-height: 44px; }
   .product .takeOut { width: 44px; height: 44px; }
   .notice { flex-direction: column; align-items: flex-start; }

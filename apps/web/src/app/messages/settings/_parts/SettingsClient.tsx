@@ -53,7 +53,7 @@ export function SettingsClient() {
           {sources.loading ? <Waiting /> : (
             <>
               <div className={s.cols} aria-hidden><span>Account</span><span>We read</span><span>We send</span><span>State</span><span /></div>
-              {!sources.error && sources.rows.length === 0 && <EmptyState title="No shop account is connected yet" description="Connect Amazon, eBay, Shopify or Etsy first. Then its messages can come in here." action={<Button asChild variant="primary"><Link href="/settings/channels">Open Channels</Link></Button>} />}
+              {!sources.error && sources.rows.length === 0 && <EmptyState title="No shop account is connected yet" description="Connect Amazon, eBay, Shopify or Etsy first. Then its messages can come in here." action={<Button asChild variant="primary"><Link href="/channels">Open Channels</Link></Button>} />}
               {sources.rows.map((source) => (
                 <AccountRow key={source.id} source={source} now={now} busy={sources.busy.has(source.id)} held={held} connecting={!!popup.connecting} actions={sources}
                   onConnect={() => void popup.start('EBAY', { intent: 'reconnect', targetConnectionId: source.connectionId ?? undefined })} onSendingAddress={() => setSending(source)} />

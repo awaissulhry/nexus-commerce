@@ -4,11 +4,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { keepOf } from '@nexus/shared/price-keep'
 import { Plus } from 'lucide-react'
-import { CommandKey } from '@/lib/command-key'
 import { Banner, DateField, EmptyState, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import type { PlannedAnswer, PriceRow, PriceSize } from '../_lib/answers'
-import { at, send } from '../_lib/api'
+import { at, command, send } from '../_lib/api'
 import { nameOfSize } from '../_lib/model'
 import { addDays, longDay, many, money, pct, shortTitle, signOf, today, toType, typedCents } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
@@ -68,24 +67,25 @@ export function PlannedWindow({ start, onClose, onSent, kinds }: { start: Planne
   const submit = async () => {
     if (missing || busy) return
     setBusy(true)
-    const answer = change && how === 'PRICE' ? await send<PlannedAnswer>('PATCH', at('/planned'), { ids: change, day, priceCents: number }) : await send<PlannedAnswer>('POST', at('/planned'), { day, lines: go }, new CommandKey())
-    if (answer.data !== null && change && how !== 'PRICE') await send('POST', at('/planned/end'), { ids: change })
+    const answer = change && how === 'PRICE' ? await send<PlannedAnswer>('PATCH', at('/planned'), { ids: change, day, priceCents: number }) : await command<PlannedAnswer>('POST', at('/planned'), { day, lines: go })
+    if (answer.data !== null && change && how !== 'PRICE') await command('POST', at('/planned/end'), { ids: change })
     setBusy(false)
     if (answer.data === null) { setError(answer.error); return }
     const ids = answer.data.ids
-    offer(`${many(answer.data.count, 'price')} change on ${longDay(day)}. ${change ? '' : 'Until then nothing happens.'}`, change ? undefined : async () => { const back = await send('POST', at('/planned/end'), { ids }); onSent(); return back.error })
+    offer(`${many(answer.data.count, 'price')} change on ${longDay(day)}. ${change ? '' : 'Until then nothing happens.'}`, change ? undefined : async () => { const back = await command('POST', at('/planned/end'), { ids }); onSent(); return back.error })
     onSent(); onClose()
   }
   const size = narrow ? undefined : 'sm' as const
   const sizes = (products ?? []).reduce((k, p) => k + p.sizes, 0)
   return (
-    <Modal open onClose={onClose} size={kinds ? 'xxl' : 'xl'} headerActions={kinds} title={change ? 'Change the planned price' : 'Price change on a later day'} subtitle="The new price stays. For some days only, make a sale." footer={(
+    <Modal open onClose={onClose} size={kinds ? 'xxl' : 'xl'} headerActions={narrow ? undefined : kinds} title={change ? 'Change the planned price' : 'Price change on a later day'} subtitle="The new price stays. For some days only, make a sale." footer={(
       <>
         <span className={s.sum}>{missing ?? <><b>{go.length}</b> {go.length === 1 ? 'price changes' : 'prices change'} on <b>{longDay(day)}</b></>}</span><span className="grow" />
         {!narrow && <Button size="sm" onClick={onClose}>Cancel</Button>}
         <Button size={size} touch={narrow} variant="primary" heldReason={missing ?? (busy ? 'It is being saved' : null)} onClick={() => void submit()}>{change ? 'Save' : 'Plan it'}</Button>
       </>
     )}>
+      {narrow && kinds}
       {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
       <div className={s.panes}>
         <div className={s.form}>

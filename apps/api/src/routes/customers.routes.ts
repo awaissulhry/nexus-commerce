@@ -198,7 +198,7 @@ export async function customersRoutes(app: FastifyInstance) {
       const { id } = request.params as { id: string }
       const body = request.body as { body?: string; pinned?: boolean; authorEmail?: string }
       // 07 O7 — the write lives in services/customers/customer-update.service.ts (the page and Claude write one way).
-      const added = await addCustomerNote(id, body)
+      const added = await addCustomerNote(id, { ...body, authorUserId: request.authUser?.id ?? null })
       if (added.status === 'invalid') return reply.status(400).send({ error: 'body required' })
       if (added.status === 'not_found') return reply.status(404).send({ error: 'Customer not found' })
       return added.note

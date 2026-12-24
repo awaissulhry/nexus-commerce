@@ -15,7 +15,7 @@
  */
 import { commandConflictMessage, keepsKey, type CommandConflict } from '@/lib/command-key'
 import { refusalBanner, unknownOutcome, type RefusalBody } from '../../_order/refusals'
-import { draftLanguage, type ContactOrder } from '../../../../orders/[id]/_outbound/orderDetailOutbound'
+import { draftLanguage, type ContactOrder } from '../../../../orders/_window/detail/orderDetail'
 import { CHANNEL_LABEL } from '../../_lib/outboundWords'
 import { whenInSentence } from '../../../_lib/whenWords'
 import { PRINTED_HELD, printedBulkHeld, type StepBanner } from './printedModel'
@@ -171,7 +171,7 @@ export function releaseAnswer(row: ShipRow, status: number | null, body: ({ rele
   return { kind: 'refused', banner: { tone: b.tone, title: b.title, desc: b.desc ?? '' } }
 }
 
-// ── Contact buyer (R8: the order page's draft modal, orders/[id]/_outbound/ContactBuyerModal) ─────────────────────
+// ── Contact buyer (R8: the order page's draft modal, orders/_window/detail/ContactBuyerModal) ─────────────────────
 
 /** The order Contact customer… writes about; none when the parcel has no order. */
 export function contactOrderOf(row: ShipRow): ContactOrder | null {

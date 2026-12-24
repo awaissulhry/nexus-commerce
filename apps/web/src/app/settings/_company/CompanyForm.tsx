@@ -1,7 +1,7 @@
 'use client'
 
 /** Settings › Company: everything about the firm, each thing typed one time. The server writes it where it is used. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { FileText, Upload } from 'lucide-react'
 import { Banner, Field, Listbox } from '@/design-system/components'
 import { Button, Input, SegmentedControl, Skeleton, Textarea } from '@/design-system/primitives'

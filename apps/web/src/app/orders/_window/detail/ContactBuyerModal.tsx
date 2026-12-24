@@ -17,7 +17,7 @@ import { getBackendUrl } from '@/lib/backend-url'
 import { commandKeyFor, sendCommand } from '@/lib/command-key'
 import { useRouter } from '@/lib/workspaces/navigation'
 import { chatOfOrderHref, leaveStart } from '../../../messages/_lib/params'
-import { OPENER_HINT, buyerTemplates, contactHeld, contactView, type ContactOrder } from './orderDetailOutbound'
+import { OPENER_HINT, buyerTemplates, contactHeld, contactView, type ContactOrder } from './orderDetail'
 import styles from './orderDetail.module.css'
 
 export interface ContactBuyerModalProps {

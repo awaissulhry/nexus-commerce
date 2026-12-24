@@ -1,0 +1,7 @@
+.many { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.cut { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.press { flex: 1; min-width: 0; }
+.address { margin: 0; color: var(--nds-text-2); line-height: 1.5; overflow-wrap: anywhere; }
+.address b { color: var(--nds-text); }
+.address + .address, .btns + .address { margin-top: var(--nds-space-12); padding-top: var(--nds-space-12); border-top: 1px solid var(--nds-border-subtle); }
+.btns { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); margin-top: var(--nds-space-10); }

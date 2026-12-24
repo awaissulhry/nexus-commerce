@@ -43,7 +43,7 @@ export async function taxPack(ask: Asked): Promise<TaxPack> {
   const missing = tax.fix.map((f) => `${f.title}. ${f.detail}`)
 
   add(`vat-by-country_${days}.xlsx`, await vatWorkbook(tax))
-  for (const [file, name] of [['oss', 'oss'], ['invoices', 'business-invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
+  for (const [file, name] of [['oss', 'oss'], ['invoices', 'business-invoices'], ['credit-notes', 'credit-notes'], ['orders', 'all-orders'], ['takings', 'takings-by-day']] as const) add(`${name}_${days}.csv`, (await taxFile(ask, file)).body)
   if (tax.fix.some((f) => f.kind === 'WRONG_PAPERS')) { const list = await taxFile(ask, 'wrong-papers'); add(list.name, list.body) }
 
   const documents = tax.invoices.length + tax.creditNotes.length

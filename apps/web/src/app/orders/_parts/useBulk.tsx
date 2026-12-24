@@ -1,0 +1,117 @@
+'use client'
+
+/**
+ * What the ticked orders can do, for Needs you, All orders and the trash. What can be taken back is done at once with Undo; what
+ * cannot (a paid label, an invoice number, "shipped", delete for good) asks once and says how many.
+ */
+import { useState, type ReactNode } from 'react'
+import { Download, FileText, PauseCircle, PlayCircle, Printer, Star, Tag as TagIcon, Trash2, Truck, Undo2 } from 'lucide-react'
+import type { OrderRow } from '@nexus/shared/orders'
+import { ConfirmPhraseField, Modal } from '@/design-system/components'
+import { SelectionLabel } from '@/design-system/grid'
+import { Button } from '@/design-system/primitives'
+import { plural } from '../_lib/words'
+import * as act from '../_window/acts'
+import { HoldWindow } from '../_window/HoldWindow'
+import { LabelsWindow, type LabelOrder } from '../_window/LabelsWindow'
+import { TagWindow } from '../_window/TagWindow'
+import { changedOrder } from '../_window/useOrder'
+import { useOrders } from '../_shell/OrdersShell'
+import { useTold } from './useTold'
+
+type Asked = 'labels' | 'hold' | 'tag' | 'shipped' | 'invoices' | 'delete' | null
+export interface BulkInput {
+  ids: readonly string[]
+  /** The rows on the screen, for the names and the clocks. */
+  rows: readonly OrderRow[]
+  kind?: 'needs' | 'all' | 'trash'
+  narrow: boolean
+  clear: () => void
+  onExport?: () => void
+}
+const NO_RIGHT = 'You do not have the right for this. Ask the owner.'
+const PHRASE = 'DELETE'
+
+export function useBulk({ ids, rows, kind = 'needs', narrow, clear, onExport }: BulkInput): { buttons: ReactNode; windows: ReactNode } {
+  const { done, fail } = useTold()
+  const { has } = useOrders()
+  const [asked, setAsked] = useState<{ what: Exclude<Asked, null>; ids: string[] } | null>(null)
+  const [labels, setLabels] = useState<LabelOrder[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [phrase, setPhrase] = useState('')
+  const n = asked?.ids.length ?? ids.length
+  const working = busy ? 'One moment…' : null
+  const chosen = rows.filter((row) => ids.includes(row.id))
+
+  const run = async (work: () => Promise<void>) => { if (busy) return; setBusy(true); try { await work() } finally { setBusy(false); setAsked(null); clear(); changedOrder(null) } }
+  /** "3 orders on hold. 2 not: the parcel has left." */
+  const told = ({ done: count, not, error }: act.Many, words: string, all: number, undo?: () => Promise<string | null>) => {
+    if (error) { fail(error); return }
+    if (count) done(`${plural(count, 'order')} ${words}.`, undo)
+    if (count < all) fail(`${plural(all - count, 'order')} not: ${not.slice(0, 3).join(' ') || 'nothing had to change.'}`)
+  }
+  const release = () => run(async () => told(await act.releaseMany(ids), 'released', ids.length))
+  const trash = () => run(async () => { const list = [...ids]; const answer = await act.toTrash(list); if (answer.error !== null) fail(answer.error); else done(`${plural(list.length, 'order')} in the trash.`, async () => (await act.fromTrash(list)).error) })
+  const back = () => run(async () => { const list = [...ids]; const answer = await act.fromTrash(list); if (answer.error !== null) fail(answer.error); else done(`${plural(list.length, 'order')} back in All orders.`, async () => (await act.toTrash(list)).error) })
+  const reviews = () => run(async () => { const answer = await act.askReviews(ids); if (answer.error !== null) fail(answer.error); else done(answer.data.words ?? 'The buyers are asked where the channel allows it.') })
+
+  const button = (Icon: typeof TagIcon, label: string, press: () => void, options: { primary?: boolean; right?: string; danger?: boolean } = {}) => (
+    <Button key={label} size={narrow ? 'md' : 'sm'} touch={narrow} variant={options.primary ? 'primary' : options.danger ? 'danger-outline' : 'secondary'} heldReason={options.right && !has(options.right) ? NO_RIGHT : working} onClick={press}><Icon size={13} aria-hidden /> <SelectionLabel>{label}</SelectionLabel></Button>
+  )
+  const ask = (what: Exclude<Asked, null>) => { setPhrase(''); setAsked({ what, ids: [...ids] }) }
+  const print = button(Printer, 'Print labels', () => setLabels(chosen.map((row) => ({ id: row.id, number: row.number, who: row.buyer }))), { primary: true, right: 'outbound.manage' })
+  const hold = button(PauseCircle, 'Hold', () => ask('hold'), { right: 'outbound.manage' })
+  const tag = button(TagIcon, 'Tag', () => ask('tag'), { right: 'orders.edit' })
+  const buttons = kind === 'trash' ? <>{button(Undo2, 'Put back', () => void back(), { primary: true, right: 'orders.edit' })}{button(Trash2, 'Delete for good', () => ask('delete'), { danger: true, right: 'orders.edit' })}</>
+    : kind === 'needs' ? <>{print}{button(PlayCircle, 'Release', () => void release(), { right: 'outbound.manage' })}{hold}{tag}</>
+      : (
+        <>
+          {print}{button(Truck, 'Mark shipped', () => ask('shipped'), { right: 'orders.edit' })}{hold}{tag}{button(FileText, 'Make invoices', () => ask('invoices'), { right: 'orders.edit' })}{button(Star, 'Ask for a review', () => void reviews(), has('reviews.manage') ? {} : { right: 'orders.edit' })}
+          {onExport && button(Download, 'Export', onExport, { right: 'orders.export' })}{button(Trash2, 'Move to trash', () => void trash(), { right: 'orders.edit' })}
+        </>
+      )
+
+  const once = (title: string, sub: string, yes: string, press: () => void, danger?: boolean, held?: string | null, children?: ReactNode) => (
+    <Modal open onClose={() => { if (!busy) setAsked(null) }} size="sm" sheet title={title} subtitle={sub} footer={<><Button data-autofocus={!children} onClick={() => setAsked(null)}>No</Button><Button variant={danger ? 'danger' : 'primary'} heldReason={working ?? held ?? null} onClick={press}>{busy ? 'One moment…' : yes}</Button></>}>{children ?? null}</Modal>
+  )
+  let window_: ReactNode = null
+  if (asked) {
+    const list = asked.ids
+    if (asked.what === 'hold') {
+      const clocks = rows.filter((row) => list.includes(row.id)).map((row) => row.shipBy?.at).filter((at): at is string => !!at).sort()
+      window_ = <HoldWindow count={list.length} number={rows.find((row) => row.id === list[0])?.number ?? ''} who={null} shipBy={clocks[0] ?? null} noParcel={false} busy={busy} onClose={() => setAsked(null)} onHold={({ reason, until, note }) => void run(async () => {
+        const answer = await act.holdMany(list, reason, until)
+        if (note && answer.done) for (const id of list) await act.addNote(id, note)
+        told(answer, 'on hold', list.length, () => act.release(list))
+      })} />
+    } else if (asked.what === 'tag') {
+      window_ = <TagWindow count={list.length} has={list.length === 1 ? (rows.find((row) => row.id === list[0])?.tags ?? []).map((t) => t.name) : []} busy={busy} onClose={() => setAsked(null)} onTag={(name, on) => void run(async () => {
+        const answer = await act.tagOrders(list, name, on)
+        if (answer.error !== null) { fail(answer.error); return }
+        const changed = answer.data.orders
+        if (changed.length) done(`Tag “${name}” ${on ? 'on' : 'off'} ${plural(changed.length, 'order')}.`, async () => (await act.tagOrders(changed, name, !on)).error)
+        else done(on ? `They have the tag “${name}” already.` : `None of them had the tag “${name}”.`)
+      })} />
+    } else if (asked.what === 'shipped') {
+      window_ = once(`Mark ${plural(n, 'order')} as shipped?`, 'Only for parcels that have really left. The channel hears it, with the tracking number that stands in the order.', 'They have left', () => void run(async () => {
+        const answer = await act.markShipped(list)
+        if (answer.error !== null) { fail(answer.error); return }
+        const { updated, refused } = answer.data
+        if (updated) done(`${plural(updated, 'order')} marked shipped.`)
+        if (refused.length) fail(`${plural(refused.length, 'order')} not: ${[...new Set(refused.map((one) => one.reason))].slice(0, 3).join(' ')}`)
+      }))
+    } else if (asked.what === 'invoices') {
+      window_ = once(`Make ${plural(n, 'invoice')}?`, 'Each takes the next number. That cannot be undone. An order that has one already keeps it.', 'Make them', () => void run(async () => {
+        const answer = await act.makeInvoices(list)
+        if (answer.error !== null) { fail(answer.error); return }
+        const { newlyIssued, alreadyIssued, errors } = answer.data
+        done([newlyIssued && `${plural(newlyIssued, 'invoice')} made`, alreadyIssued && `${alreadyIssued} had one`].filter(Boolean).join(', ') || 'No invoice was made.')
+        if (errors.length) fail(`${plural(errors.length, 'order')} without: ${[...new Set(errors.map((one) => one.error))].slice(0, 3).join(' ')}`)
+      }))
+    } else if (asked.what === 'delete') {
+      window_ = once(`Delete ${plural(n, 'order')} for good?`, 'Nobody can bring them back. Nothing goes to the channels: they keep their own copy.', 'Delete for good', () => { if (phrase === PHRASE) void run(async () => { const answer = await act.deleteForGood(list); if (answer.error !== null) fail(answer.error); else done(`${plural(answer.data.purged ?? list.length, 'order')} deleted for good.`) }) }, true, phrase === PHRASE ? null : `Type ${PHRASE} first`,
+        <ConfirmPhraseField phrase={PHRASE} value={phrase} onChange={setPhrase} autoFocus />)
+    }
+  }
+  return { buttons, windows: <>{window_}{labels && <LabelsWindow orders={labels} onClose={() => { setLabels(null); clear() }} />}</> }
+}

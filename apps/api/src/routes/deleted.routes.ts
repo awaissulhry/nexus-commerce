@@ -8,6 +8,7 @@
  * Bringing back goes through the address of each kind (`/products/bulk-restore`, `/orders/bulk-restore`, …).
  */
 import type { FastifyPluginAsync } from 'fastify'
+import { FEATURES as F } from '@nexus/shared/permissions'
 import { sessionActor } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
 import { csv } from '../services/pricing/prices/prices-file.js'
@@ -37,6 +38,7 @@ const deletedRoutes: FastifyPluginAsync = async (app) => {
       .send(csv(['Kind', 'What', 'Detail', 'Comes back with', 'Used in', 'Must stay until', 'Deleted by', 'When (UTC)'], lines.slice(0, FILE_ROWS)))
   })
   app.post('/deleted/for-good', async (request, reply) => {
+    if (!(await viewerOf(request)).can(F.adminPurge)) return reply.code(403).send({ error: 'You do not have the right for this. Ask the owner.' })
     const { items, look, typed } = (request.body ?? {}) as { items?: unknown; look?: unknown; typed?: unknown }
     const byKind = new Map<BinKind, string[]>()
     for (const item of Array.isArray(items) ? items : []) {

@@ -37,3 +37,4 @@
   .pin, .msgs { padding-inline: var(--nds-space-12); }
 }
 .note { margin: 0; font-size: var(--nds-font-size-base); line-height: 19px; color: var(--nds-text-2); }
+.afterSend { display: flex; flex-direction: column; gap: var(--nds-space-6); margin: 0; padding-inline-start: var(--nds-space-20); list-style: decimal; color: var(--nds-text); line-height: 1.4; }

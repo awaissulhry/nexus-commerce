@@ -20,7 +20,7 @@ import { AreaToolbarEnd } from '../../fulfillment/_ui/AreaToolbarEnd'
 import { useAnswer } from '../../insights/_lib/useAnswer'
 import { useKeys } from '../../insights/_parts/useKeys'
 import type { EndAnswer, SaleRow, SalesAnswer, SaleVerb, SaleWhen } from '../_lib/answers'
-import { at, send } from '../_lib/api'
+import { at, command } from '../_lib/api'
 import { addDays, clock, many, pct, today } from '../_lib/words'
 import { useOffer, useProblem } from '../_shell/messages'
 import { usePricingArea } from '../_shell/PricingShell'
@@ -120,18 +120,18 @@ export function SalesPage() {
     if (!(await question.ask({ title: r.when === 'PLANNED' ? `Take back “${r.name}”?` : `End “${r.name}” now?`, words: endWords(r), yes: r.when === 'PLANNED' ? 'Yes, take it back' : 'Yes, end it', no: 'No, keep it', danger: true }))) return
     // The row goes away at once when nothing was sent yet; what runs waits for the channel's answer.
     if (r.when === 'PLANNED') setGone((was) => new Set([...was, r.id]))
-    const answer = r.kind === 'PRICE_CHANGE' ? await send<{ count: number; ids: string[] }>('POST', at('/planned/end'), { ids: r.changeIds }) : await send<EndAnswer>('POST', at(`/sales/${encodeURIComponent(r.id)}/end`), { listingIds: r.listingIds })
+    const answer = r.kind === 'PRICE_CHANGE' ? await command<{ count: number; ids: string[] }>('POST', at('/planned/end'), { ids: r.changeIds }) : await command<EndAnswer>('POST', at(`/sales/${encodeURIComponent(r.id)}/end`), { listingIds: r.listingIds })
     if (answer.data === null) { problem(answer.error); refresh(); return }
-    if ('ids' in answer.data) { const ids = answer.data.ids; offer(`“${r.name}”: the new price does not come.`, async () => { const back = await send('POST', at('/planned/undo-end'), { ids }); refresh(); return back.error }) } else {
+    if ('ids' in answer.data) { const ids = answer.data.ids; offer(`“${r.name}”: the new price does not come.`, async () => { const back = await command('POST', at('/planned/undo-end'), { ids }); refresh(); return back.error }) } else {
       const { ended, undoId, failed } = answer.data
       if (!ended) problem(`“${r.name}” is not ended: ${failed[0]?.words ?? 'the channel did not take it'}`)
       else if (failed.length) problem(`“${r.name}” is ended, but ${many(failed.length, 'price')} did not come back: ${failed[0].words}`)
-      else offer(`“${r.name}” ${r.when === 'PLANNED' ? 'is taken back' : `ends on ${whereLines(r).filter(Boolean).join(' · ')}`}.`, undoId ? async () => { const back = await send('POST', at(`/sales/${encodeURIComponent(undoId)}/undo-end`), {}); refresh(); return back.error } : undefined)
+      else offer(`“${r.name}” ${r.when === 'PLANNED' ? 'is taken back' : `ends on ${whereLines(r).filter(Boolean).join(' · ')}`}.`, undoId ? async () => { const back = await command('POST', at(`/sales/${encodeURIComponent(undoId)}/undo-end`), {}); refresh(); return back.error } : undefined)
     }
     refresh()
   }
   const putBack = async (r: SaleRow) => {
-    const answer = await send<EndAnswer>('POST', at(`/sales/${encodeURIComponent(r.id)}/put-back`), {})
+    const answer = await command<EndAnswer>('POST', at(`/sales/${encodeURIComponent(r.id)}/put-back`), {})
     if (answer.data === null) problem(answer.error)
     else if (answer.data.failed.length) problem(`Still not back: ${answer.data.failed[0].words}`)
     else offer(`The price of before is sent again for “${r.name}”.`)
@@ -152,7 +152,7 @@ export function SalesPage() {
     [heldEdit])
   const endLeft = async () => {
     if (!data?.leftovers) return
-    const answer = await send<{ ended: number; failed: string[] }>('POST', at('/sales/leftovers/end'), { ids: data.leftovers.ids })
+    const answer = await command<{ ended: number; failed: string[] }>('POST', at('/sales/leftovers/end'), { ids: data.leftovers.ids })
     if (answer.data === null) problem(answer.error)
     else if (answer.data.failed.length) problem(`${answer.data.ended ? `${many(answer.data.ended, 'discount')} ended. ` : ''}${answer.data.failed[0]}`)
     else offer(`${many(answer.data.ended, 'discount')} ended on eBay.`)
@@ -218,7 +218,7 @@ export function SalesPage() {
     return (
       <AreaPage title="Sales and offers" kind="sheet" actions={actions}>
         <Verbs.Provider value={verbs}>
-          <div className={s.phone}>
+          <GridDensityProvider value="compact"><div className={s.phone}>
             <div className={s.phoneChips}>{chips}</div>
             {trouble}
             {!data && !read.error && !read.noRight && [0, 1, 2].map((i) => <Skeleton key={i} height={190} />)}
@@ -233,7 +233,7 @@ export function SalesPage() {
                 <span className={s.cardButtons}><VerbButton row={r} touch /><Button touch onClick={() => setOpen(r.id)}>Open</Button></span>
               </article>
             )))}
-          </div>
+          </div></GridDensityProvider>
           {windows}
         </Verbs.Provider>
       </AreaPage>

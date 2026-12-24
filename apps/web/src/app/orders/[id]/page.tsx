@@ -1,11 +1,7 @@
-// Order detail page with timeline + items drill + shipments + returns + financials.
-import OrderDetailClient from './OrderDetailClient'
+import { redirect } from 'next/navigation'
 
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
-export const fetchCache = 'force-no-store'
-
-export default async function OrderDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  return <OrderDetailClient id={id} />
+/** The old page of one order: the order window over the list does its work. Old links and bookmarks keep working (also `ordersMoves.cjs`). */
+export default async function OrderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
+  const [{ id }, { tab }] = [await params, await searchParams]
+  redirect(`/orders/all?order=${encodeURIComponent(id)}${tab ? `&section=${encodeURIComponent(tab)}` : ''}`)
 }

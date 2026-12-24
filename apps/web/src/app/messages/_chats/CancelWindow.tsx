@@ -2,7 +2,8 @@
 
 /**
  * "Cancel" on the order: a window that says FIRST what it costs the shop, asks why, and then cancels through Orders' own
- * route (POST /api/orders/:id/cancel). The reasons are the ones of the order window in Outbound, so one list stands.
+ * route (POST /api/orders/:id/cancel). One window for Messages, the order window, Orders and Today. `buyerAsked`: the buyer
+ * pressed Cancel on the channel, so the reason stands already and one press is left.
  */
 import { useState } from 'react'
 import { channelName, type OrderView } from '@nexus/shared/messages'
@@ -14,11 +15,13 @@ import { send } from '../_lib/api'
 import { cancelCost } from '../_lib/orderPanelModel'
 import s from './cancelWindow.module.css'
 
-export function CancelWindow({ order, onClose, onDone }: { order: OrderView; onClose: () => void; onDone: (asked: string | null) => void }) {
-  const [why, setWhy] = useState<string | null>(null)
+const BUYERS_OWN = { tone: 'info' as const, title: 'The buyer pressed Cancel. It does not count against the shop.', words: 'The size is free again when it is done.' }
+
+export function CancelWindow({ order, buyerAsked, onClose, onDone }: { order: Pick<OrderView, 'id' | 'number' | 'channel'>; buyerAsked?: boolean; onClose: () => void; onDone: (asked: string | null) => void }) {
+  const [why, setWhy] = useState<string | null>(buyerAsked ? 'buyer' : null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const cost = cancelCost(order.channel)
+  const cost = buyerAsked && why === 'buyer' ? BUYERS_OWN : cancelCost(order.channel)
   const channel = channelName(order.channel)
   const reasons = cancelReasons(order.channel)
   const told = useCancelInfo(order.id, channel)

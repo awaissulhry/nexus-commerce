@@ -20,6 +20,7 @@ import { OrdersWindow } from './OrdersWindow'
 import { PapersWindow } from './PapersWindow'
 import { RateWindow, type RateFor } from './RateWindow'
 import { SendWindow } from './SendWindow'
+import { TakingsWindow } from './TakingsWindow'
 import f from '../_parts/insights.module.css'
 import s from './tax.module.css'
 
@@ -97,6 +98,7 @@ export function TaxClient() {
   const [rate, setRate] = useState<RateFor | null>(null)
   const [seen, setSeen] = useState<TaxFix | null>(null)
   const [sending, setSending] = useState(false)
+  const [takings, setTakings] = useState(false)
   const [zipping, setZipping] = useState(false)
   useAddress({})
   const mayExport = has('reports.export')
@@ -146,7 +148,7 @@ export function TaxClient() {
                 {a.papers.map((p) => (
                   <li key={p.name}>
                     {p.file === 'invoices' || p.file === 'credit-notes' ? <FileText size={15} aria-hidden className={f.quiet} /> : <FileSpreadsheet size={15} aria-hidden className={f.quiet} />}
-                    {p.file ? <Button variant="link" size="sm" className={s.fileName} heldReason={heldExport} aria-label={`Download ${p.name}`} onClick={() => void one(p.file!)}>{p.name}</Button> : <span className={s.fileName}>{p.name}</span>}
+                    {p.file === 'takings' ? <Button variant="link" size="sm" className={s.fileName} aria-label="Open Takings by day" onClick={() => setTakings(true)}>{p.name}</Button> : p.file ? <Button variant="link" size="sm" className={s.fileName} heldReason={heldExport} aria-label={`Download ${p.name}`} onClick={() => void one(p.file!)}>{p.name}</Button> : <span className={s.fileName}>{p.name}</span>}
                     <span className={f.small}>{p.what}</span><span className={s.state} data-ok={p.ready || undefined}>{p.state}</span>
                   </li>
                 ))}
@@ -195,6 +197,7 @@ export function TaxClient() {
             )}
             {rate && <RateWindow of={rate} firstDay={a.period.firstDay} onClose={() => setRate(null)} onChanged={refresh} />}
             {seen && (seen.kind === 'WRONG_PAPERS' ? <PapersWindow fix={seen} heldExport={heldExport} onClose={() => setSeen(null)} /> : <OrdersWindow fix={seen} onClose={() => setSeen(null)} />)}
+            {takings && <TakingsWindow query={query} words={words} heldExport={heldExport} onClose={() => setTakings(false)} />}
             {sending && <SendWindow a={a} query={query} words={words} onClose={() => setSending(false)} onZip={() => { setSending(false); void zip() }} />}
           </>
         )

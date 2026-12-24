@@ -19,7 +19,6 @@ import { allOrders as purchaseOrders } from '../buying/order-list.js'
 import { trackingUploadCounts } from '../fulfillment/tracking-upload-read.service.js'
 import { SIGN_IN_ENDED } from '../messages/source-health.js'
 import { listThreads } from '../messages/thread-read.js'
-import { addDays, businessPlace, dayOf } from '../numbers/period.js'
 import { needsYou } from '../orders/needs-you.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { readReplenishmentFlow } from '../replenishment/flow-counts.service.js'
@@ -28,9 +27,10 @@ import { reviewsNeedReplyCount } from '../reviews/review-counts.service.js'
 
 const LINE_MS = 6_000
 const WAITING_SHOWN = 5
+const FIRST_LABELS = 2
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 
-type Found = Pick<TodayLine, 'count' | 'tone' | 'words'> & { examples?: TodayExample[]; button?: TodayLine['button'] }
+type Found = Pick<TodayLine, 'count' | 'tone' | 'words'> & { tag?: string | null; examples?: TodayExample[]; button?: TodayLine['button'] }
 
 const NAMES: Record<TodayLineId, { label: string; good: string; right: string }> = {
   ship: { label: 'Orders to ship today', good: 'orders to ship', right: 'outbound.view' }, waits: { label: 'Orders that wait for you', good: 'waiting orders', right: 'orders.view' }, messages: { label: 'Messages to answer', good: 'messages', right: 'messages.view' },
@@ -66,10 +66,9 @@ function buyingFlow(now: Date): Promise<Flow> {
 
 /** GET /api/today */
 export async function today(viewer: Viewer, now = new Date()): Promise<TodayView> {
-  const { timeZone } = await businessPlace()
   const may = (id: TodayLineId) => viewer.can(NAMES[id].right)
-  // Two lines and the rows come from one read each: orders (ship, waits) and buying (suppliers, the next 7 days).
-  const orders = may('waits') || may('ship') ? inTime(needsYou(viewer, {}, now)) : null
+  // Two lines and the rows come from one read of the orders (ship, waits).
+  const orders = may('waits') || may('ship') ? inTime(needsYou(viewer, { first: FIRST_LABELS }, now)) : null
   const buying = may('suppliers') ? inTime(purchaseOrders(now)) : null
   const back = may('returns') ? inTime(returnsCommandCenter()) : null
   const flow = may('buy') ? inTime(buyingFlow(now)) : null
@@ -79,19 +78,20 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
     async ship() {
       const { top } = (await orders)!
       return {
-        count: top.today, tone: top.late ? 'danger' : 'warning', words: [top.late ? `${top.late} ${top.late === 1 ? 'is' : 'are'} late` : null, top.canGo === null ? 'The stock could not be read' : `${top.canGo.count} can get ${top.canGo.count === 1 ? 'its' : 'their'} label now`].filter(Boolean).join('. '),
+        count: top.today, tone: top.late ? 'danger' : 'warning', tag: top.late ? `${top.late} late` : null, words: top.canGo === null ? 'The stock could not be read' : top.canGo.count ? `${top.canGo.count} can get ${top.canGo.count === 1 ? 'its' : 'their'} label now` : 'None can get a label now',
         button: { label: top.canGo?.count ? `Print ${many(top.canGo.count, 'label')}` : 'Open the ship queue', href: '/fulfillment/outbound' },
       }
     },
     async waits() {
       const view = (await orders)!
       const mine = view.rows.filter((r) => r.need?.turn === 'YOU')
-      return { count: view.count, tone: mine[0]?.need?.tone ?? 'neutral', words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?show=order&id=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
+      const euros = mine.every((r) => r.total.currency === 'EUR') ? mine.reduce((sum, r) => sum + r.total.amount, 0) : 0
+      return { count: view.count, tag: euros ? `€${euros.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} waits` : null, tone: mine[0]?.need?.tone ?? 'neutral', words: view.chips.slice(0, 3).map((c) => `${c.label} ${c.count}`).join(' · '), examples: mine.slice(0, 2).map((r) => ({ words: r.need!.title, detail: `${r.channelName} ${r.number}`, tone: r.need!.tone, href: `/orders?order=${r.id}`, at: r.need!.by })), button: { label: `Open the ${many(view.count, 'order')}`, href: '/orders' } }
     },
     async messages() {
       const { counts, rows } = await listThreads({ view: 'answer', sort: 'urgent' }, now)
       return {
-        count: counts.answer, tone: counts.red ? 'danger' : 'warning', words: counts.red ? `${counts.red} ${counts.red === 1 ? 'is' : 'are'} late or did not go out` : 'Nobody waits too long yet',
+        count: counts.answer, tone: counts.red ? 'danger' : 'warning', tag: rows[0]?.hasFailed ? 'Not sent' : rows[0]?.clock?.words ?? null, words: counts.red ? `${counts.red} ${counts.red === 1 ? 'is' : 'are'} late or did not go out` : 'Nobody waits too long yet',
         examples: rows.slice(0, 2).map((r) => ({ words: `${r.buyer} · ${channelLabel(r.channel)}`, detail: r.clock?.words ?? null, tone: r.hasFailed ? 'danger' : r.clock?.tone ?? 'neutral', href: `/messages?chat=${r.id}`, at: r.clock?.answerBy ?? null })), button: { label: 'Open messages', href: '/messages' },
       }
     },
@@ -109,24 +109,24 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
       const { queues: q } = (await back)!
       const [unsure, pay, look] = [q.refundUnknown + q.refundFailed, q.toRefund + q.payOnChannel, q.awaitingInspection + q.inspecting]
       return {
-        count: q.needAction, tone: q.refundOverdue || unsure ? 'danger' : 'warning', button: q.refundOverdue ? { label: 'Pay back', href: '/fulfillment/returns?queue=refund-late' } : { label: 'Check', href: '/fulfillment/returns' },
+        count: q.needAction, tag: q.refundOverdue ? `${q.refundOverdue} late` : null, tone: q.refundOverdue || unsure ? 'danger' : 'warning', button: q.refundOverdue ? { label: 'Pay back', href: '/fulfillment/returns?queue=refund-late' } : { label: 'Check', href: '/fulfillment/returns' },
         words: [q.refundOverdue ? `${q.refundOverdue} ${q.refundOverdue === 1 ? 'buyer waits' : 'buyers wait'} too long for the money` : null, unsure ? `${unsure} ${unsure === 1 ? 'refund' : 'refunds'} did not go out, or nobody knows` : null, pay ? `${pay} to pay back` : null, look ? `${look} here to look at` : null, q.awaitingApproval ? `${q.awaitingApproval} to agree to` : null].filter(Boolean).slice(0, 3).join('. '),
       }
     },
     async prices() {
       const { counts } = await (await import('../pricing/prices/prices-read.js')).priceTable({ now })
-      return { count: counts.needs.UNDER, tone: 'danger', words: 'Each sale there brings less than you decided', button: { label: `Fix ${many(counts.needs.UNDER, 'price')}`, href: '/pricing?need=UNDER' } }
+      return { count: counts.needs.UNDER, tag: 'Loses money', tone: 'danger', words: 'Each sale there brings less than you decided', button: { label: `Fix ${many(counts.needs.UNDER, 'price')}`, href: '/pricing?need=UNDER' } }
     },
     async buy() {
       const { toDecide } = (await flow)!
-      return { count: toDecide.count, tone: toDecide.critical ? 'danger' : 'neutral', words: toDecide.critical ? `${toDecide.critical} ${toDecide.critical === 1 ? 'is' : 'are'} out or almost out` : 'Nothing is out yet', button: { label: 'Open the buy list', href: '/fulfillment/replenishment' } }
+      return { count: toDecide.count, tag: toDecide.critical ? `${toDecide.critical} almost out` : null, tone: toDecide.critical ? 'danger' : 'neutral', words: toDecide.critical ? 'What sells most stands first' : 'Nothing is out yet', button: { label: 'Open the buy list', href: '/fulfillment/replenishment' } }
     },
     async suppliers() {
       const live = (await buying)!.filter((e) => !e.po.deletedAt)
       const late = live.filter((e) => e.facts.due.lateDays > 0).sort((a, b) => b.facts.due.lateDays - a.facts.due.lateDays)
       const unsent = live.filter((e) => e.facts.group === 'to-send')
       return {
-        count: late.length + unsent.length, tone: late.length ? 'warning' : 'neutral', words: [late.length ? `${late.length} late` : null, unsent.length ? `${unsent.length} not sent yet` : null].filter(Boolean).join('. '),
+        count: late.length + unsent.length, tag: late.length ? `${late.length} late` : null, tone: late.length ? 'warning' : 'neutral', words: unsent.length ? `${many(unsent.length, 'order')} not sent yet` : 'All are sent',
         examples: late.slice(0, 2).map((e) => ({ words: `${e.po.poNumber} is ${many(e.facts.due.lateDays, 'day')} late`, detail: null, tone: 'warning', href: `/fulfillment/replenishment/purchase-orders?order=${e.po.id}`, at: null })), button: { label: 'Open the orders', href: '/fulfillment/replenishment/purchase-orders' },
       }
     },
@@ -143,34 +143,21 @@ export async function today(viewer: Viewer, now = new Date()): Promise<TodayView
 
   const read = await Promise.all(TODAY_LINES.map(async (id): Promise<TodayLine> => {
     const { label } = NAMES[id]
-    if (!may(id)) return { id, label, state: 'NO_RIGHT', count: null, tone: 'neutral', words: `You need the right to see this: ${NAMES[id].right}`, examples: [], button: null }
+    if (!may(id)) return { id, label, state: 'NO_RIGHT', count: null, tag: null, tone: 'neutral', words: `You need the right to see this: ${NAMES[id].right}`, examples: [], button: null }
     try {
       const found = await inTime(reads[id]())
-      return { id, label, state: 'OPEN', examples: [], button: null, ...found }
+      return { id, label, state: 'OPEN', examples: [], button: null, tag: null, ...found }
     } catch (error) {
       logger.error(`today: ${id} could not be read`, { error: error instanceof Error ? error.message : String(error) })
-      return { id, label, state: 'NOT_READ', count: null, tone: 'neutral', words: 'Not read now. Try again in a moment', examples: [], button: null }
+      return { id, label, state: 'NOT_READ', count: null, tag: null, tone: 'neutral', words: 'Not read now. Try again in a moment', examples: [], button: null }
     }
   }))
   const open = read.filter((l) => l.state === 'OPEN' && l.count! > 0)
   // The order of the list within one colour is the order of TODAY_LINES: parcels first, then people, then goods.
   const lines = [...open.sort((a, b) => RANK[a.tone] - RANK[b.tone] || TODAY_LINES.indexOf(a.id) - TODAY_LINES.indexOf(b.id)), ...read.filter((l) => l.state === 'NOT_READ'), ...read.filter((l) => l.state === 'NO_RIGHT')]
   const waiting = orders && may('waits') ? await orders.then((view): OrderRow[] => view.rows.filter((r) => r.need?.turn === 'YOU').slice(0, WAITING_SHOWN), () => null) : null
-  return { readAt: now.toISOString(), lines, allGood: read.filter((l) => l.state === 'OPEN' && l.count === 0).map((l) => NAMES[l.id].good), waiting, week: await weekOf(buying, now, timeZone) }
-}
-
-/** Goods that should arrive in the next 7 days, today with them. */
-async function weekOf(buying: Promise<Awaited<ReturnType<typeof purchaseOrders>>> | null, now: Date, timeZone: string): Promise<TodayView['week']> {
-  const entries = await buying?.catch(() => null)
-  if (!entries) return []
-  const [first, last] = [dayOf(now, timeZone), addDays(dayOf(now, timeZone), 6)]
-  return entries.flatMap((e) => {
-    const at = e.arrives ?? e.facts.due.date
-    if (e.po.deletedAt || !at || !['with-supplier', 'on-the-way'].includes(e.facts.group)) return []
-    const day = dayOf(new Date(at), timeZone)
-    const left = Math.max(0, e.pieces.pieces - e.pieces.received - e.pieces.closedShort)
-    return day >= first && day <= last && left ? [{ day, words: `${many(left, 'piece')} of ${e.po.poNumber} arrive`, href: `/fulfillment/replenishment/purchase-orders?order=${e.po.id}` }] : []
-  }).sort((a, b) => a.day.localeCompare(b.day))
+  const print = orders && may('ship') && may('waits') ? await orders.then((view) => view.top.canGo && { orders: view.top.canGo.orders, first: view.first ?? [] }, () => null) : null
+  return { readAt: now.toISOString(), lines, allGood: read.filter((l) => l.state === 'OPEN' && l.count === 0).map((l) => NAMES[l.id].good), waiting, print }
 }
 
 const partsOf = (value: unknown): TodayPart[] => (Array.isArray(value) ? [...new Set(value.filter((x): x is TodayPart => (TODAY_PARTS as readonly unknown[]).includes(x)))] : [])

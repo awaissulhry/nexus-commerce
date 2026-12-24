@@ -1,0 +1,77 @@
+/**
+ * Every press on an order that changes something, as one call with its answer in words. Orders, the order window, Outbound,
+ * Messages and Today press the same ones. A refusal is always the server's own sentence; nothing here decides.
+ */
+import type { BuyerDecision } from '@nexus/shared/buyers'
+import type { OrderChoices } from '@nexus/shared/orders'
+import { commandKeyFor } from '@/lib/command-key'
+import { get, send, type Answer } from '../../messages/_lib/api'
+
+const QUEUE = '/fulfillment/outbound/orders'
+const at = encodeURIComponent
+interface Moved { held?: number; released?: number; woken?: number; snoozed?: number; skipped?: Array<{ orderId?: string; reason: string; detail?: string }> }
+/** null = done; else why not. */
+export type Problem = string | null
+
+const moved = (answer: Answer<Moved>, field: 'held' | 'released' | 'woken' | 'snoozed'): Problem =>
+  answer.error ?? (answer.data?.[field] ? null : answer.data?.skipped?.find((s) => s.detail)?.detail ?? 'Nothing was changed.')
+
+export const hold = async (ids: readonly string[], reason: string, until: string | null): Promise<Problem> =>
+  until ? moved(await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: ids, hold: true, reason, until }), 'snoozed') : moved(await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: ids, reason }), 'held')
+/** Many at once: how many changed, and why the others did not. */
+export interface Many { done: number; not: string[]; error: string | null }
+const many = (answer: Answer<Moved>, field: 'held' | 'released' | 'snoozed'): Many => ({ done: answer.data?.[field] ?? 0, not: [...new Set((answer.data?.skipped ?? []).flatMap((one) => one.detail ?? []))], error: answer.error })
+export const holdMany = async (ids: readonly string[], reason: string, until: string | null): Promise<Many> =>
+  until ? many(await send<Moved>('POST', `${QUEUE}/snooze`, { orderIds: ids, hold: true, reason, until }), 'snoozed') : many(await send<Moved>('POST', `${QUEUE}/hold`, { orderIds: ids, reason }), 'held')
+export const releaseMany = async (ids: readonly string[]): Promise<Many> => many(await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids }), 'released')
+/** A wait, a hold or "put aside": whatever it is, it ends. */
+export async function release(ids: readonly string[], shipAnyway = false): Promise<Problem> {
+  const first = moved(await send<Moved>('POST', `${QUEUE}/release`, { orderIds: ids, ...(shipAnyway ? { shipAnyway: true } : {}) }), 'released')
+  if (!first || shipAnyway) return first
+  return (await wake(ids)) === null ? null : first
+}
+export const wake = async (ids: readonly string[]): Promise<Problem> => moved(await send<Moved>('POST', `${QUEUE}/wake`, { orderIds: ids }), 'woken')
+export const shipPart = async (id: string): Promise<Problem> => (await send('POST', `${QUEUE}/${at(id)}/ship-what-we-have`, {})).error
+export const letAmazonShip = async (id: string, speed: string): Promise<Problem> => (await send('POST', '/stock/mcf/create', { orderId: id, shippingSpeed: speed })).error
+export const createParcel = async (id: string): Promise<Problem> => {
+  const answer = await send<{ created?: number; errors?: Array<{ reason: string }> }>('POST', '/fulfillment/shipments/bulk-create', { orderIds: [id] })
+  return answer.error ?? (answer.data?.created ? null : answer.data?.errors?.[0]?.reason ?? 'No parcel was made.')
+}
+
+export const answerCancel = async (id: string, cancelled: boolean): Promise<Problem> => (await send('POST', `/orders/${at(id)}/cancel/answer`, { cancelled })).error
+export const lookAtChange = (id: string) => send<{ state: string; words: string }>('POST', `/orders/${at(id)}/change-size/look`)
+export interface SizePress { lineId: string; toProductId: string; fromProductId: string | null; way: string | null; tookOut?: boolean }
+export interface SizeAnswer { state: 'DONE' | 'NOT_SURE'; changeId: string; words: string }
+/** One key per press: a lost answer never sends another size twice. */
+export const changeSize = (id: string, press: SizePress) => send<SizeAnswer>('POST', `/orders/${at(id)}/change-size`, press, { key: commandKeyFor(`change-size:${id}:${press.lineId}:${press.toProductId}`) })
+export const undoSize = (id: string, changeId: string, tookOut?: boolean) => send<SizeAnswer>('POST', `/orders/${at(id)}/change-size/${at(changeId)}/undo`, { ...(tookOut ? { tookOut } : {}) }, { key: commandKeyFor(`change-size-undo:${id}:${changeId}`) })
+
+export const decide = async (buyerId: string, decision: BuyerDecision | null): Promise<Problem> => (await send('PUT', `/buyers/${at(buyerId)}/decision`, { decision })).error
+export interface TaxForm { fiscalKind: 'B2B' | 'B2C'; partitaIva: string; codiceFiscale: string; codiceDestinatario: string; pecEmail: string }
+export const saveTax = (path: string, tax: TaxForm) => send<{ orders: number }>('PUT', path, tax)
+
+export interface Invoiced { newlyIssued: number; alreadyIssued: number; failed: number; errors: Array<{ orderId: string; error: string }> }
+export const makeInvoices = (ids: readonly string[]) => send<Invoiced>('POST', '/orders/bulk-issue-invoices', { orderIds: ids }, { key: commandKeyFor(`orders:Issue invoices:${[...ids].sort().join(',')}`) })
+export const askReviews = (ids: readonly string[]) => send<{ sent?: number; held?: number; failed?: number; words?: string }>('POST', '/orders/bulk-request-reviews', { orderIds: ids }, { key: commandKeyFor(`orders:Request reviews:${[...ids].sort().join(',')}`) })
+export const markShipped = (ids: readonly string[]) => send<{ updated: number; refused: Array<{ orderId: string; reason: string }> }>('POST', '/orders/bulk-mark-shipped', { orderIds: ids })
+export const toTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-soft-delete', { ids }, { key: commandKeyFor(`orders:Move to Trash:${[...ids].sort().join(',')}`) })
+export const fromTrash = (ids: readonly string[]) => send('POST', '/orders/bulk-restore', { ids }, { key: commandKeyFor(`orders:Restore:${[...ids].sort().join(',')}`) })
+export const deleteForGood = (ids: readonly string[]) => send<{ purged?: number; deleted?: number }>('POST', '/orders/bulk-hard-delete', { ids })
+export interface Tagged { tag: { id: string; name: string; colour: string | null } | null; orders: string[] }
+export const tagOrders = (ids: readonly string[], name: string, on: boolean) => send<Tagged>('POST', '/orders/bulk-tag', { orderIds: ids, name, on })
+/** The tags orders have now, the most used first. */
+export const orderTags = async (): Promise<string[]> => ((await get<OrderChoices>('/orders/all/choices')).data?.tags ?? []).map((tag) => tag.label)
+
+export const addNote = async (id: string, body: string): Promise<Problem> => (await send('POST', `/orders/${at(id)}/notes`, { body }, { key: commandKeyFor(`order-note-add:${id}:${body}`) })).error
+export const changeNote = async (id: string, noteId: string, what: 'pin' | 'unpin' | 'delete'): Promise<Problem> =>
+  (await send(what === 'delete' ? 'DELETE' : 'PATCH', `/orders/${at(id)}/notes/${at(noteId)}`, what === 'delete' ? undefined : { pinned: what === 'pin' }, { key: commandKeyFor(`order-note-${what}:${id}:${noteId}`) })).error
+export const channelsAddress = async (id: string): Promise<Problem> => (await send('DELETE', `/orders/${at(id)}/ship-to`)).error
+export const markDelivered = async (id: string): Promise<Problem> => (await send('POST', `/orders/${at(id)}/mark-delivered`, { deliveredAt: new Date().toISOString() })).error
+
+// ── A buyer ─────────────────────────────────────────────────────────
+export const buyerTags = async (id: string, tags: readonly string[]): Promise<Problem> => (await send('PATCH', `/customers/${at(id)}/tags`, { tags })).error
+export const joinBuyers = async (into: string, id: string): Promise<Problem> => (await send('POST', '/buyers/join', { into, ids: [id] })).error
+export const takeApart = async (id: string): Promise<Problem> => (await send('POST', `/buyers/${at(id)}/apart`)).error
+export const addBuyerNote = async (id: string, body: string): Promise<Problem> => (await send('POST', `/customers/${at(id)}/notes`, { body }, { key: commandKeyFor(`buyer-note-add:${id}:${body}`) })).error
+export const changeBuyerNote = async (id: string, noteId: string, what: 'pin' | 'unpin' | 'delete'): Promise<Problem> =>
+  (await send(what === 'delete' ? 'DELETE' : 'PATCH', `/customers/${at(id)}/notes/${at(noteId)}`, what === 'delete' ? undefined : { pinned: what === 'pin' })).error

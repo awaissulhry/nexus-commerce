@@ -13,7 +13,7 @@ vi.mock('@/design-system/components', async (real) => ({
 }))
 
 import { ContactBuyerModal } from './ContactBuyerModal'
-import { contactView, type ContactOrder } from './orderDetailOutbound'
+import { contactView, type ContactOrder } from './orderDetail'
 
 const noop = () => {}
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s+/g, ' ').trim()

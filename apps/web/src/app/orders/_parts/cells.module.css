@@ -1,0 +1,14 @@
+/* The shared cells of an order (Needs you, All orders, the phone cards, Today): layout only. */
+.line { display: inline-flex; align-items: center; gap: var(--nds-space-6); min-width: 0; max-width: 100%; white-space: nowrap; }
+.cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strong { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.due { display: inline-flex; align-items: center; gap: var(--nds-space-4); white-space: nowrap; }
+.due[data-tone='danger'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
+.due[data-tone='warning'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
+.minus { color: var(--nds-danger-text); }
+.glyph { display: grid; place-items: center; flex: none; inline-size: 32px; block-size: 32px; border-radius: var(--nds-radius-lg); background: var(--nds-surface-sunken); color: var(--nds-text-2); }
+.glyph[data-tone='danger'] { background: var(--nds-danger-soft); color: var(--nds-danger-text); }
+.glyph[data-tone='warning'] { background: var(--nds-warning-soft); color: var(--nds-warning-text); }
+.glyph[data-tone='info'] { background: var(--nds-info-soft); color: var(--nds-info-text); }
+.tags { display: inline-flex; align-items: center; gap: var(--nds-space-4); min-width: 0; }

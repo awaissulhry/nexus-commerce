@@ -206,3 +206,9 @@ export async function readAccount(id: string, now = new Date()): Promise<Account
     } : null,
   }
 }
+
+/** For somebody who may not change connections: the same accounts, without the day on which a sign-in or a key ends. That a sign-in ENDED stands on every page. */
+export const withoutKeyDates = <T extends Pick<DeskAccount, 'state' | 'word' | 'tone'>>(account: T): T => (account.state === 'ENDS_SOON' && account.tone === 'warning' ? { ...account, word: 'Ends soon' } : account)
+export const detailWithoutKeyDates = (detail: AccountDetail): AccountDetail => ({
+  ...detail, account: withoutKeyDates(detail.account), facts: detail.facts.map((f) => (f.id === 'signIn' && f.value === 'Good' ? { ...f, sub: '' } : f)),
+})

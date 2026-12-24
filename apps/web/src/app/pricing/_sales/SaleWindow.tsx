@@ -10,7 +10,7 @@ import { CommandKey } from '@/lib/command-key'
 import { Banner, DateField, EmptyState, Modal, useNarrow } from '@/design-system/components'
 import { Button, Checkbox, Input, Pill, SegmentedControl, Skeleton } from '@/design-system/primitives'
 import type { EndAnswer, PlanAnswer, PriceColumn, SaleAsk, SaleHow, SaleSaved } from '../_lib/answers'
-import { at, send } from '../_lib/api'
+import { at, command as press, send } from '../_lib/api'
 import { placeName } from '../_lib/model'
 import { addDays, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
@@ -137,7 +137,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
     const begins = body.firstDay <= today() ? 'runs' : 'is planned'
     if (start.saleId) offer(`“${body.name}” is changed.`)
     else offer(`“${body.name}” ${begins}: ${many(made.count, 'price')} in ${many(markets, 'market')}, from ${shortDay(body.firstDay)} to ${shortDay(body.lastDay)}.`, async () => {
-      const end = await send<EndAnswer>('POST', at(`/sales/${made.saleId}/end`), {})
+      const end = await press<EndAnswer>('POST', at(`/sales/${made.saleId}/end`))
       onSent()
       return end.data === null ? end.error : end.data.failed[0]?.words ?? null
     })
@@ -154,7 +154,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
   const heldSend = missing ?? (start.running ? null : !plan || old ? (error ? error : 'The prices are worked out…') : count === 0 ? 'No price can be sent' : busy ? 'It is being sent' : null)
 
   return (
-    <Modal open onClose={onClose} size={start.running ? 'md' : 'xxl'} title={title} headerActions={kinds} subtitle={start.running ? 'It runs. Its name and its last day can change.' : `Nothing is sent before you press ${start.saleId ? 'Save' : 'Send'}`} footer={(
+    <Modal open onClose={onClose} size={start.running ? 'md' : 'xxl'} title={title} headerActions={narrow ? undefined : kinds} subtitle={start.running ? 'It runs. Its name and its last day can change.' : `Nothing is sent before you press ${start.saleId ? 'Save' : 'Send'}`} footer={(
       <>
         {!start.running && (
           <span className={s.sum} aria-live="polite">
@@ -166,6 +166,7 @@ export function SaleWindow({ start, onClose, onSent, kinds }: { start: SaleStart
         <Button size={size} touch={narrow} variant="primary" heldReason={heldSend} onClick={() => void submit()}>{verb}</Button>
       </>
     )}>
+      {narrow && kinds}
       {error && <Banner tone="danger" title={error} onDismiss={() => setError(null)} />}
       <div className={s.panes} data-one={start.running || undefined}>
         <div className={s.form}>
@@ -262,7 +263,7 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
                     <>
                       {!narrow && <span role="cell">{say(l.keepCents)}</span>}
                       <span role="cell" data-low={(l.margin !== null && l.margin < 20) || undefined}>{l.margin === null ? 'Not known' : pct(l.margin)}</span>
-                      {!narrow && <span role="cell" title={lower ? 'The lowest price of the last 30 days was lower than today’s price' : undefined}>{say(l.oldCents)}{lower && l.shownPercent !== null && <> <Pill tone="warning" size="sm">−{Math.round(l.shownPercent)} %</Pill></>}</span>}
+                      {!narrow && <span role="cell" title={!lower ? undefined : off === null || off > 0 ? 'The lowest price of the last 30 days was lower than today’s price' : 'This product was cheaper in the last 30 days. By the EU rule you may not show it as a lower price'}>{say(l.oldCents)}{lower && off !== null && <> <Pill tone="warning" size="sm">{off > 0 ? `−${off} %` : 'Was cheaper'}</Pill></>}</span>}
                     </>
                   )}
                 </div>

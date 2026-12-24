@@ -156,7 +156,7 @@ describe('Needs you', () => {
     expect(of(plain, 'RISK-1')).toMatchObject({ city: 'Torino', buyerOrders: 4, lines: [{ amount: 100 }] })
     expect(of(plain, 'CANCEL-2').buyerOrders, 'Amazon hides its buyers').toBeNull()
     expect([of(plain, 'RISK-1'), of(blind, 'RISK-1')].map((r) => 'money' in r)).toEqual([false, false])
-    expect(of(money, 'RISK-1').money).toMatchObject({ profit: null, why: [expect.stringContaining('cost')] })
+    expect(of(money, 'RISK-1').money).toMatchObject({ paid: 10_000, profit: null, why: expect.arrayContaining([expect.stringContaining('Nobody wrote the cost of')]) })
   })
   it('one tag on many orders, and off again exactly where it was put on', async () => {
     const id = async (number: string) => (await inside<any>(() => db().order.findFirstOrThrow({ where: { channelOrderId: number } }))).id as string

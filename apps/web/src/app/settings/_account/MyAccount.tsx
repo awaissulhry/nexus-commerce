@@ -1,7 +1,7 @@
 'use client'
 
 /** Settings › My account: my name and photo, how I sign in, what reaches me and how, and which apps may use my account. */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { KeyRound, Laptop, Send, Smartphone, Upload } from 'lucide-react'
 import { Banner, Field, Modal } from '@/design-system/components'
 import { Button, Input, Pill, Skeleton, Toggle } from '@/design-system/primitives'

@@ -181,8 +181,9 @@ export function ChannelsClient() {
                   <div className={s.stale}><Banner tone="danger" title={`${open.channelName} could not be read`} action={<Button size="sm" onClick={() => void detail.reload()}>Try again</Button>}>{detail.at ? `Last good read ${clock(new Date(detail.at))}. ` : ''}{detail.error}</Banner></div>
                 )}
                 {part === 'problems' && (detail.data ? <ProblemsPart key={open.id} detail={detail.data} may={may} onSignIn={() => flow.again(open.id)} onChanged={reload} onDone={done} onFailed={failed} /> : !detail.error && <Skeleton height={320} />)}
-                {part === 'connection' && <ConnectionPart key={open.id} account={open} buttons={narrow ? buttons : null} held={holdAccount} waiting={detail.data?.waiting.total ?? null} onSignIn={() => flow.again(open.id)} onChanged={reload} onDone={done} onFailed={failed} />}
-                {part === 'log' && <LogPart key={open.id} account={open} />}
+                {part !== 'problems' && !may.manage && <EmptyState title="Only people who may change connections see this" description="You see what goes in and out, and what is wrong. For the sign-in and its keys, ask the owner." />}
+                {part === 'connection' && may.manage && <ConnectionPart key={open.id} account={open} buttons={narrow ? buttons : null} held={holdAccount} waiting={detail.data?.waiting.total ?? null} onSignIn={() => flow.again(open.id)} onChanged={reload} onDone={done} onFailed={failed} />}
+                {part === 'log' && may.manage && <LogPart key={open.id} account={open} />}
               </div>
             </>}
           </main>

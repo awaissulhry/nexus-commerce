@@ -5,6 +5,7 @@
  * two are the same, with its reason. Amazon never says who its buyers are: they are counted, never listed.
  */
 import type { Tone } from './messages.js'
+import type { OrderRow } from './orders.js'
 
 export const BUYER_VIEWS = ['all', 'check', 'tax', 'companies', 'comes_back', 'returns_a_lot', 'blocked'] as const
 export type BuyerView = (typeof BUYER_VIEWS)[number]
@@ -22,8 +23,13 @@ export interface BuyerRow {
   id: string
   name: string | null
   email: string
+  /** City and country of the newest order; the market it came from. */
+  city: string | null
   country: string | null
+  market: string | null
   channels: Array<{ id: string; label: string; count: number }>
+  /** The newest order: "Write" opens its chat. */
+  newest: { id: string; number: string; channel: string } | null
   orders: number
   /** Euro cents, over the orders we were paid for. */
   spentCents: number
@@ -32,10 +38,14 @@ export interface BuyerRow {
   lastOrderAt: string | null
   /** "L", the size they bought most; null = nothing with a size. */
   usualSize: string | null
+  /** The same with the kind of product, at most two: "Gloves L · Boots 43". */
+  sizes: string | null
   tags: string[]
   company: boolean
   /** What an invoice still needs; empty = nothing. */
   taxMissing: Array<'partitaIva' | 'invoiceAddress'>
+  /** The order whose invoice waits for the tax data. */
+  taxOrder: { id: string; number: string; total: { amount: number; currency: string } } | null
   /** What a person decided, or has to decide; null = nothing to say. */
   decision: DecisionView | null
   /** Why Nexus finds an order of theirs unusual. */
@@ -58,9 +68,11 @@ export interface BuyersView {
 export interface BuyerDetail extends BuyerRow {
   readAt: string
   phone: string | null
+  /** The language of their last message ("it"); null = they never wrote, or this person may not read the chats. */
+  language: string | null
   tax: { fiscalKind: string | null; partitaIva: string | null; codiceFiscale: string | null; codiceDestinatario: string | null; pecEmail: string | null }
   /** Newest first, at most 50; `orders` counts all. */
-  orderList: Array<{ id: string; number: string; channel: string; channelName: string; boughtAt: string | null; total: { amount: number; currency: string }; words: string; tone: Tone; invoice: string | null }>
+  orderList: Array<OrderRow & { invoice: string | null }>
   /** null = this person may not read the chats. */
   chats: Array<{ id: string; channel: string; words: string; tone: Tone; lastAt: string }> | null
   addresses: Array<{ lines: string[]; country: string | null; orders: number; lastAt: string }>

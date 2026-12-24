@@ -1,12 +1,17 @@
 /** Who did something, as a name a person can read: "Anna", "You", "Claude, asked by Anna", "Nexus". Never a code. */
 import prisma from '../../db.js'
 
+/** A sale of the page Prices sets and ends its prices itself (`services/pricing/sales/sale-write.ts`). */
+const SALE = 'sale:'
+
 /** Stored ids → names. An id that names nobody is left out. */
 export async function namesOf(ids: ReadonlyArray<string | null | undefined>): Promise<Map<string, string>> {
   const wanted = [...new Set(ids.filter((id): id is string => !!id))]
   if (wanted.length === 0) return new Map()
+  const sales = wanted.filter((id) => id.startsWith(SALE)).map((id) => id.slice(SALE.length))
+  const soldBy = sales.length ? await prisma.priceSale.findMany({ where: { id: { in: sales } }, select: { id: true, name: true } }) : []
   const rows = await prisma.userProfile.findMany({ where: { OR: [{ id: { in: wanted } }, { email: { in: wanted } }] }, select: { id: true, email: true, displayName: true } })
-  const out = new Map<string, string>()
+  const out = new Map<string, string>(soldBy.map((sale) => [`${SALE}${sale.id}`, `Sale “${sale.name}”`]))
   for (const row of rows) {
     const name = row.displayName.trim() || row.email
     out.set(row.id, name)
@@ -30,6 +35,7 @@ export function whoOf(input: { actor: string | null; source?: string | null; rul
   const name = input.actor ? (input.actor === viewer ? 'You' : names.get(input.actor)) : undefined
   if (input.source === 'claude' || input.actor === 'claude') return { kind: 'claude', name: name ? `Claude, asked by ${name === 'You' ? 'you' : name}` : 'Claude' }
   if (input.rule) return { kind: 'rule', name: `Rule “${input.rule}”` }
+  if (input.actor?.startsWith(SALE)) return { kind: 'rule', name: name ?? 'A sale' }
   if (name) return { kind: 'person', name }
   if (input.order) return { kind: 'order', name: `Order ${input.order}` }
   if (input.actor && SCREENS[input.actor]) return { kind: 'person', name: SCREENS[input.actor] }

@@ -8,6 +8,7 @@ import { addNote, hideNote, readNotes } from '../services/insights/day-notes.js'
 import { LANGUAGES, readDayText, writeDayText, type Language } from '../services/insights/day-text.js'
 import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../services/insights/tab-files.js'
 import { asked, choicesTab, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
+import { takingsByDay } from '../services/insights/takings.js'
 import { mailState, sendTaxPack, taxPack } from '../services/insights/tax-pack.js'
 import { dropVatPercent, setVatPercent } from '../services/insights/vat-rates.js'
 import { wrongPapers } from '../services/insights/wrong-papers.js'
@@ -58,6 +59,8 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
 
   // Papers of any day that say another sum than the buyer paid, for the accountant.
   app.get('/insights/tabs/tax/wrong-papers', money, (request, reply) => answer(request, reply, () => wrongPapers()))
+
+  app.get<Ask>('/insights/tabs/tax/takings', money, (request, reply) => answer(request, reply, async () => takingsByDay((await askedTax(request.query)).period)))
 
   // Files. The page fetches them and saves the answer: a plain link does not say which business it is for.
   app.get<Ask>('/insights/tabs/export', (request, reply) => answer(request, reply, async () => {

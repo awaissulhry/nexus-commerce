@@ -27,7 +27,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.
 
 const A = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const scoped = <T>(work: () => Promise<T>) => withWorkspace(A, work)
-const ALL = ['audit.view', 'pricing.edit', 'inventory.adjust', 'settings.workspace.edit', 'products.edit', 'products.view', 'orders.view', 'orders.edit', 'financials.view', 'admin.purge']
+const ALL = ['audit.view', 'settings.integrations.manage', 'pricing.edit', 'inventory.adjust', 'settings.workspace.edit', 'products.edit', 'products.view', 'orders.view', 'orders.edit', 'financials.view', 'admin.purge']
 let app: FastifyInstance
 let product = '', listing = '', warehouse = ''
 const call = async (method: 'GET' | 'POST', url: string, payload?: Record<string, unknown>) => {
@@ -67,11 +67,17 @@ afterAll(async () => { await app?.close(); await state.db?.close() }, 60_000)
 beforeEach(() => { state.rights = new Set(ALL) })
 
 describe('words of a change', () => {
+  it('a price that a sale set names the sale, never "Somebody"', async () => {
+    const { namesOf, whoOf } = await import('../channel-desk/people.js')
+    const sale = await scoped(() => prisma.priceSale.create({ data: { name: 'Winter days', how: 'PERCENT', value: 10, firstDay: new Date('2026-12-01') } as never }))
+    const names = await scoped(() => namesOf([`sale:${sale.id}`, 'sale:gone']))
+    expect([whoOf({ actor: `sale:${sale.id}` }, names, null), whoOf({ actor: 'sale:gone' }, names, null)]).toEqual([{ kind: 'rule', name: 'Sale “Winter days”' }, { kind: 'rule', name: 'A sale' }])
+  })
   it('money that is kept in cents reads as money; an order that waits is one line', async () => {
     const { changesOf } = await import('./history-words.js')
     expect(changesOf({ action: 'update', before: { costCents: 980 }, after: { costCents: 1208 } }, true).changes).toEqual([{ label: 'Cost', from: '9.80', to: '12.08', currency: 'EUR' }])
     expect(changesOf({ action: 'update', before: { costCents: 980 }, after: { costCents: 1208 } }, false)).toEqual({ changes: [], hidden: 1 })
-    expect(changesOf({ action: 'order.wait', before: null, after: { kind: 'HOLD', until: '2027-01-08T14:00:00.000Z', reason: 'size' } }, true).changes).toEqual([{ label: 'Waits until', from: null, to: '2027-01-08 14:00', currency: null }])
+    expect(changesOf({ action: 'order.wait', before: null, after: { kind: 'HOLD', until: '2027-01-08T14:00:00.000Z', reason: 'size' } }, true).changes).toEqual([{ label: 'Waits until', from: null, to: '8 Jan 2027, 15:00', currency: null }])
   })
 })
 

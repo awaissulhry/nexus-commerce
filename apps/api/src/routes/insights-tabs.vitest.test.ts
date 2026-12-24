@@ -148,7 +148,7 @@ describe('the ZIP for the accountant', () => {
     const before = await inShop(() => database.client.fiscalInvoice.count())
     const { status, type, zip } = await zipOf(`/tax/export/zip?${OCTOBER}`)
     expect([status, type]).toEqual([200, 'application/zip'])
-    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-with-a-wrong-sum.csv', 'read-me.txt', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
+    expect(Object.keys(zip.files).filter((f) => !f.endsWith('/')).sort()).toEqual(['all-orders_2026-10-01_2026-10-31.csv', 'business-invoices_2026-10-01_2026-10-31.csv', 'credit-notes_2026-10-01_2026-10-31.csv', 'oss_2026-10-01_2026-10-31.csv', 'papers-with-a-wrong-sum.csv', 'read-me.txt', 'takings-by-day_2026-10-01_2026-10-31.csv', 'vat-by-country_2026-10-01_2026-10-31.xlsx'])
     const words = await zip.file('read-me.txt')!.async('string')
     expect(words).toContain('- 1 order without a price.')
     expect(words).toContain('Nexus sends nothing to the tax office.')
