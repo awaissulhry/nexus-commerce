@@ -136,11 +136,11 @@ describe('"Needs you" counts everything only this person can solve', () => {
 
   it('a new factory always has a next step: the road to its first basket, then the floor until somebody can work there, then the rest', () => {
     const lists = (order: string[], floor: Record<string, string>, road: unknown[] = []) => ({ road, order: order.map((state) => ({ id: 'product', state })), floor: Object.entries(floor).map(([id, state]) => ({ id, state, detail: { key: '' } })), aside: [], later: [] }) as never
-    expect(toReadyOf(lists(['done', 'open', 'blocked', 'off'], { letter: 'open', cartons: 'open', team: 'done' }))).toEqual({ order: 2, floor: 2, papersOnly: false, road: [] })
+    expect(toReadyOf(lists(['done', 'open', 'blocked', 'off'], { letter: 'open', cartons: 'open', team: 'done' }))).toEqual({ order: 2, floor: 2, papersOnly: false, unread: false, road: [] })
     // A printer that is not there stops nobody on the floor.
-    expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0, papersOnly: false, road: [] })
+    expect(toReadyOf(lists(['done'], { letter: 'done', workData: 'done', floorNames: 'done', device: 'done', people: 'done', printer: 'open' }))).toEqual({ order: 0, floor: 0, papersOnly: false, unread: false, road: [] })
     // What could not be read is not done: never "all is ready".
-    expect(toReadyOf(lists(['done', 'failed', 'unknown'], {}))).toEqual({ order: 2, floor: 0, papersOnly: false, road: [] })
+    expect(toReadyOf(lists(['done', 'failed', 'unknown'], {}))).toEqual({ order: 2, floor: 0, papersOnly: false, unread: true, road: [] })
     expect(toReadyOf(lists([], { people: 'failed', device: 'unknown', team: 'open' })).floor).toBe(0)
     // Where the floor names the station only the two papers count too: a basket can be moved, cutting, bundles and labels wait (the server says no).
     const station = (device: string, papers = 'open') => ({ road: [], order: [], floor: [{ id: 'letter', state: papers }, { id: 'workData', state: papers }, { id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }, { id: 'device', state: device }], aside: [], later: [] }) as never
@@ -153,7 +153,7 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(toReadyOf({ road: [], order: [], floor: [{ id: 'floorNames', state: 'done', detail: { key: 'detail.floorNames.station' } }], aside: [{ id: 'letter', state: 'open' }, { id: 'mail', state: 'open' }], later: [] } as never)).toMatchObject({ floor: 1, papersOnly: true })
     const print = { id: 'print', state: 'open', action: { label: 'print', href: '/w/A/sales/orders/o1' } }
     const road = [{ id: 'site', state: 'done' }, print]
-    const steps = (order: number, floor: number, way: unknown[] = [], still = true) => firstStepsOf({ order, floor, papersOnly: false, road: way as never }, still)
+    const steps = (order: number, floor: number, way: unknown[] = [], still = true) => firstStepsOf({ order, floor, papersOnly: false, unread: false, road: way as never }, still)
     expect(steps(10, 8, toReadyOf(lists(['open'], {}, road)).road as never).map((step) => step.kind)).toEqual(['road'])
     // A road that is walked is no road.
     expect(toReadyOf(lists([], {}, [{ id: 'site', state: 'done' }])).road).toEqual([])
@@ -163,6 +163,8 @@ describe('"Needs you" counts everything only this person can solve', () => {
     expect(firstStepsOf(null, true)).toEqual([])
     // A factory that works is asked nothing, though its newest orders all wait for their print.
     expect(steps(3, 8, [], false)).toEqual([])
+    // A read that failed: one step all the same, and it says so.
+    expect(firstStepsOf(toReadyOf(lists(['failed', 'failed'], {})), false)).toEqual([{ kind: 'ready', count: 2, unread: true }])
     expect([basketThere([{ baskets: [{ since: null }] }], []), basketThere([{ baskets: [] }], [{}]), basketThere([{ baskets: [] }], [])]).toEqual([true, true, false])
     // The order whose print is the next step is not said twice.
     expect([printsNext(steps(0, 0, road), 'o1'), printsNext(steps(0, 0, road), 'o2'), printsNext(steps(0, 0, [{ id: 'site', state: 'open' }, print]), 'o1')]).toEqual([true, false, false])
@@ -182,7 +184,7 @@ describe('"Needs you" counts everything only this person can solve', () => {
       const t = createTranslator(locale, catalogueFor(locale, 'today', 'office'))
       for (const need of ['creditAgain', 'yesAgain', 'yesAgainOf', 'yesAgainOrBack', 'yesUnknown', 'measures', 'waitsMeasures', 'waitsMoreMeasures']) expect(t(`orders.need.${need}`, { who: 'Seed Anna' }), `${locale} ${need}`).not.toMatch(/orders\.need|\{/)
       for (const kind of ['CERTIFICATE', 'PRODUCT', 'MATERIAL']) for (const key of [`orders.lacks.${kind}`, `orders.lacks.press.${kind}`]) expect(t(key, { name: 'Seed suit', amount: '3 m' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
-      for (const key of ['orders.bell', 'orders.alerts', 'orders.first.ready.sub', 'orders.first.floor.sub', 'orders.first.floor.papers', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
+      for (const key of ['orders.bell', 'orders.alerts', 'orders.first.ready.sub', 'orders.first.ready.unread', 'orders.first.floor.sub', 'orders.first.floor.papers', 'orders.lacks.waits', 'orders.lacks.waitsMore']) for (const count of [1, 2]) expect(t(key, { count, orders: 'SEED-1' }), `${locale} ${key}`).not.toMatch(/^orders\.|\{/)
     }
   })
 })

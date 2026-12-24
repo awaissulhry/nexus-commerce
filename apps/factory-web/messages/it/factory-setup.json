@@ -174,7 +174,7 @@
       "done_other": "{count} clienti e marchi"
     },
     "mail": {
-      "none": "Così le e-mail arrivano da te",
+      "none": "Le e-mail partono dal tuo indirizzo",
       "waiting": "{domain}: i record presso il tuo fornitore di posta non risultano ancora",
       "mailbox": "{address}: ora non parte nessuna e-mail da qui",
       "done": "{domain}"

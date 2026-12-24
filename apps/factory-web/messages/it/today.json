@@ -192,7 +192,8 @@
         "title": "Prepara la fabbrica",
         "sub_one": "Ancora {count} cosa utile a una fabbrica. Può aspettare",
         "sub_other": "Ancora {count} cose utili a una fabbrica. Ognuna può aspettare",
-        "press": "Continua"
+        "press": "Continua",
+        "unread": "Non è stato possibile leggere che cosa manca. Aprila e riprova"
       },
       "floor": {
         "title": "Prepara il reparto",

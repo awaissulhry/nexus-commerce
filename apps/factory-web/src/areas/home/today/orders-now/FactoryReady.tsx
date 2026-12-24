@@ -43,10 +43,12 @@ export interface ToReady {
   readonly floor: number
   /** Only the two papers are missing, and the floor names the station: a basket can be moved, the rest waits. */
   readonly papersOnly: boolean
+  /** A step of the road could not be read, so there is none to draw: it is said, and the page has its Try again. */
+  readonly unread: boolean
   /** The road to the first printed basket while it is not printed; empty: it is, or the person does not see the orders. */
   readonly road: readonly Point[]
 }
-export const NOTHING_TO_READY: ToReady = Object.freeze({ order: 0, floor: 0, papersOnly: false, road: [] })
+export const NOTHING_TO_READY: ToReady = Object.freeze({ order: 0, floor: 0, papersOnly: false, unread: false, road: [] })
 export function toReadyOf(lists: ReadyLists): ToReady {
   const floor = lists.floor.filter(isLeft)
   const station = lists.floor.some((point) => point.id === 'floorNames' && point.state === 'done' && point.detail.key === 'detail.floorNames.station')
@@ -54,7 +56,7 @@ export function toReadyOf(lists: ReadyLists): ToReady {
   // missing all the same: while a printed basket waits, the floor is told true.
   const needed = [...lists.floor, ...lists.aside].filter((point) => OPEN.includes(point.state) && FLOOR_NEEDS.includes(point.id))
   // A point that could not be read is not done: "all is ready" is said only when it is.
-  return { order: lists.order.filter(isLeft).length, floor: needed.length > 0 ? floor.length + needed.filter((point) => lists.aside.includes(point)).length : 0, papersOnly: station && needed.length > 0 && needed.every((point) => PAPERS.includes(point.id)), road: roadOpen(lists) ? lists.road : [] }
+  return { order: lists.order.filter(isLeft).length, floor: needed.length > 0 ? floor.length + needed.filter((point) => lists.aside.includes(point)).length : 0, papersOnly: station && needed.length > 0 && needed.every((point) => PAPERS.includes(point.id)), unread: lists.road.length === 0 && lists.order.some((point) => point.state === 'failed'), road: roadOpen(lists) ? lists.road : [] }
 }
 
 /** A new factory: what is still to do, by the page's own lists; null: being read. Not asked: nothing. */
@@ -79,10 +81,11 @@ export function useFactoryReady(asked: boolean, permissions: readonly string[], 
  * The next step of a new factory, first of all: the road to its first basket; then, while nothing on the floor ever moved (`still`), the floor, until
  * somebody can work there, and what else is open. A factory that works is asked nothing here.
  */
-export type FirstStep = { readonly kind: 'road'; readonly road: readonly Point[] } | { readonly kind: 'ready' | 'floor'; readonly count: number; readonly papersOnly?: boolean }
+export type FirstStep = { readonly kind: 'road'; readonly road: readonly Point[] } | { readonly kind: 'ready' | 'floor'; readonly count: number; readonly papersOnly?: boolean; readonly unread?: boolean }
 export function firstStepsOf(toReady: ToReady | null, still: boolean): FirstStep[] {
   if (!toReady) return []
   if (toReady.road.length > 0) return [{ kind: 'road', road: toReady.road }]
+  if (toReady.unread) return [{ kind: 'ready', count: toReady.order, unread: true }]
   if (!still) return []
   if (toReady.floor > 0) return [{ kind: 'floor', count: toReady.floor, papersOnly: toReady.papersOnly }]
   return toReady.order > 0 ? [{ kind: 'ready', count: toReady.order }] : []
@@ -101,7 +104,7 @@ export function FirstStepCard({ step, prefix }: { readonly step: FirstStep; read
     )
   const words = `orders.first.${step.kind}`
   return (
-    <RowCard tone={step.kind === 'floor' ? 'orange' : 'blue'} href={href} plain title={t(`${words}.title`)} sub={t(`${words}.${step.papersOnly ? 'papers' : 'sub'}`, { count: step.count })}>
+    <RowCard tone={step.kind === 'floor' ? 'orange' : 'blue'} href={href} plain title={t(`${words}.title`)} sub={t(`${words}.${step.unread ? 'unread' : step.papersOnly ? 'papers' : 'sub'}`, { count: step.count })}>
       <Link className="nds-btn sm primary" href={href}>
         {t(`${words}.press`)}
       </Link>
