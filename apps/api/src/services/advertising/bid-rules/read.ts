@@ -285,7 +285,7 @@ async function accountPosture(): Promise<AccountPosture> {
 const adsLive = () => (process.env.NEXUS_AMAZON_ADS_MODE ?? 'sandbox') === 'live'
 
 /** A market code as campaigns store it ('IT'), from any shape a rule or a query carries; null for none or 'all'. */
-const normMarket = (m: string | null | undefined) => {
+export const normMarket = (m: string | null | undefined) => {
   const raw = (m ?? '').trim()
   if (!raw || raw.toLowerCase() === 'all') return null
   return normalizeMarketplaceCode(raw, raw.toUpperCase())

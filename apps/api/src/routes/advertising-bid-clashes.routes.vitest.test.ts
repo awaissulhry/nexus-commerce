@@ -84,3 +84,35 @@ describe('GET /api/advertising/bids/clashes', () => {
     } finally { permissions = { isOwner: true, permissions: new Set() } }
   })
 })
+
+describe('the days behind the pictures', () => {
+  const day = (hoursAgo: number) => new Date(NOW - hoursAgo * HOUR).toISOString().slice(0, 10)
+  it('one keyword: 14 days, the bid as it stood and its clicks', async () => {
+    await withWorkspace(business(A), () => (database.client as any).amazonAdsDailyPerformance.create({ data: { profileId: 'P', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', entityType: 'AD_TARGET', entityId: 'EXT-two', localEntityId: 'two', date: new Date(`${day(48)}T00:00:00Z`), clicks: 7, costMicros: 3_000_000n, sales7dCents: 1200, impressions: 90, currencyCode: 'EUR', reportedAt: new Date(NOW) } }))
+    const r = await app.inject('/api/advertising/bids/two/days')
+    const { days } = r.json() as { days: Array<{ day: string; bidCents: number; clicks: number }> }
+    expect(days).toHaveLength(14)
+    expect(days[0].bidCents).toBe(60)
+    expect(days.at(-1)).toMatchObject({ day: day(0), bidCents: 40 })
+    expect(days.find((d) => d.day === day(48))?.clicks).toBe(7)
+    expect((await app.inject('/api/advertising/bids/b-two/days')).statusCode).toBe(404)
+  })
+  it('one rule: its changes by day, and the ACoS of the keywords it changed (none without a sale)', async () => {
+    const { default: rules } = await import('./advertising-bid-rules.routes.js')
+    const own = Fastify()
+    own.addHook('onRequest', (request, _reply, done) => { (request as any).__rbacResolved = permissions; withWorkspace(business(A), async () => { done() }) })
+    await own.register(rules, { prefix: '/api' })
+    const body = (await own.inject('/api/advertising/bid-rules/r-down/days?days=28')).json()
+    expect(body.days).toHaveLength(28)
+    expect(body.keywords).toBe(6)
+    expect(body.days.reduce((n: number, d: { changes: number }) => n + d.changes, 0)).toBe(8)
+    expect(body.days.find((d: { day: string }) => d.day === day(48))).toMatchObject({ acosPct: 25 })
+    expect(body.days.filter((d: { acosPct: number | null }) => d.acosPct !== null)).toHaveLength(1)
+    expect((await own.inject('/api/advertising/bid-rules/r-down/days?market=DE')).json().keywords).toBe(1)
+    expect((await own.inject('/api/advertising/bid-rules/b-r-down/days')).statusCode).toBe(404)
+    await own.close()
+    const { permissionForRoute } = await import('../lib/auth/permissions-manifest.js')
+    expect(permissionForRoute('GET', '/api/advertising/bid-rules/r-down/days')).toBe('ads.view')
+    expect(permissionForRoute('GET', '/api/advertising/bids/two/days')).toBe('ads.view')
+  })
+})

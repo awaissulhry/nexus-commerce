@@ -219,7 +219,7 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
       adGroup: { id: 'g-c-brain', name: 'group c-brain', href: '/marketing/ads/campaigns/c-brain/ad-groups/g-c-brain' },
       market: 'IT', currency: 'EUR',
       owner: { kind: 'BRAIN', name: 'Brain', id: 'brain', contested: false, alsoWrites: [] },
-      bidNow: 15, bidNormal: null, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
+      bidNow: 15, bidNormal: null, heldLow: false, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
       lastChange: { from: 18, to: 15, at: ago(22 * HOUR).toISOString(), by: { kind: 'BRAIN', name: 'Brain', id: 'brain' } },
       delivery: 'live',
       changes7d: 1, d7: { clicks: 0, orders: 0, spend: 0, acosPct: null }, spark: [18, 18, 18, 18, 18, 18, 15],
@@ -249,7 +249,7 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
 
   it('a plan bid at the night floor now: no change counted, the line keeps the bid it gives back', async () => {
     const row = byTarget((await get()).json().rows).get('t-plan')
-    expect(row).toMatchObject({ bidNow: 2, bidNormal: 12, nightFloor: true, maxCpc: 2, lastChange: null, changes7d: 0, spark: [12, 12, 12, 12, 12, 12, 12], brainAim: null, heldBy: null })
+    expect(row).toMatchObject({ bidNow: 2, bidNormal: 12, heldLow: true, nightFloor: true, maxCpc: 2, lastChange: null, changes7d: 0, spark: [12, 12, 12, 12, 12, 12, 12], brainAim: null, heldBy: null })
   })
 
   it('an auto-bid bid: 7 days of results, the highest a click can cost, its portfolio', async () => {
@@ -262,6 +262,14 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
     // The highest placement's ceiling, as Claude's ad-targets says it (effectiveMaxCpc): 30 × 3, not the top lane's 30 × 1.5.
     expect(rows.get('t-rule').maxCpc).toBe(90)
     expect(rows.get('t-low').lastChange).toMatchObject({ from: 5, to: 3, by: { kind: 'PERSON', name: 'You' } })
+  })
+})
+
+describe('the normal bid', () => {
+  it('an hour that has the bid higher: the bid now and the normal one are both said, and nothing holds it low', async () => {
+    await withWorkspace(business(A), () => (database.client as any).adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 36, baseBidFromCents: 30 } }))
+    try { expect(byTarget((await get()).json().rows).get('t-rule')).toMatchObject({ bidNow: 36, bidNormal: 30, heldLow: false }) }
+    finally { await withWorkspace(business(A), () => (database.client as any).adTarget.update({ where: { id: 't-rule' }, data: { bidCents: 30, baseBidFromCents: null } })) }
   })
 })
 

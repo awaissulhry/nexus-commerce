@@ -93,8 +93,13 @@ export interface BidRow {
   owner: BidOwner
   /** The bid now, in cents (at the night floor while it is on). */
   bidNow: number
-  /** While a stop holds the bid low: the bid it is normally, and comes back to. Null when the bid now is the normal one. */
+  /**
+   * The bid it is normally (normal-bid.ts), when the bid now is another one: a stop holds it low, or an hour's plan has it
+   * higher or lower for now. Null when the bid now is the normal one.
+   */
   bidNormal: number | null
+  /** A stop holds it low now: a bid that a person sets waits for the end of the stop. */
+  heldLow: boolean
   /** The bid sits at the night floor now (an hourly plan's Min-bid hour, the brain's included). */
   nightFloor: boolean
   /**
@@ -266,8 +271,9 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       currency: (c.marketplace ? currencies.get(c.marketplace) : null) ?? campaignCurrency(c),
       owner,
       bidNow: t.bidCents,
-      // The bid a change is worked out from ("raise by 20 %") and that comes back when the stop ends; null: the bid now is it.
-      bidNormal: isHeldLow(t) ? normalBidCents(t) : null,
+      // The bid a change is worked out from ("raise by 20 %") and that comes back; null: the bid now is it.
+      bidNormal: normalBidCents(t) !== t.bidCents ? normalBidCents(t) : null,
+      heldLow: isHeldLow(t),
       nightFloor,
       maxCpc: effectiveMaxCpc(t.bidCents, c.dynamicBidding).cents ?? t.bidCents,
       brainAim: decision?.goalBidCents ?? null,
@@ -478,7 +484,7 @@ async function ownerTargetGroups(targets: readonly TargetRow[]): Promise<Set<str
 // ── Changes, decisions, names ──────────────────────────────────────────────────────────────────────────────────────
 
 /** Each bid's changes of 30 days from the action log (oldest first), and the names its writers go by. */
-async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarget: Map<string, BidChange[]>; names: AuthorNames }> {
+export async function loadChanges(ids: readonly string[], now: Date): Promise<{ byTarget: Map<string, BidChange[]>; names: AuthorNames }> {
   const byTarget = new Map<string, BidChange[]>()
   if (!ids.length) return { byTarget, names: { rules: new Map(), plans: new Map() } }
   const since = new Date(now.getTime() - CHANGES_DAYS * DAY)
