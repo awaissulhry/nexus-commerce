@@ -479,18 +479,18 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   // B-TH-257 (O-SAL-QUO-REC.band-F03): the accepted quote's order, made now from its accepted version (orders.manage). owr-s2-ov3
   // (BLOCKS A16, A17): refused only by stops this person may pass (on hold, a PO number to follow) — "Do it anyway…" asks why, then the
   // order is asked again with the reason; a hard stop stays the notice.
-  const makeOrder = (override?: OverrideInput) => {
+  const makeOrder = (override?: OverrideInput | null, theirNumber: string | null = null) => {
     const current = quoteRef.current
     if (!current || busy || current.order?.state !== 'WAITS') return
     setBusy(true)
     setNotice(null)
-    makeOrderFromQuote(api, current.current.id, null, override)
+    makeOrderFromQuote(api, current.current.id, theirNumber, override ?? undefined)
       .then((answer) => {
         setMakeAnyway(null)
         setNotice({ key: 'notice.orderMade', tone: 'success', params: { number: answer.order.number } })
       })
       .catch((error: unknown) => {
-        const warnings = override ? null : overrideWarningsOf(error)
+        const warnings = override || theirNumber ? null : overrideWarningsOf(error)
         setMakeAnyway(warnings)
         if (!warnings) setNotice({ key: writeProblem(error).key, tone: 'danger' })
       })
@@ -695,7 +695,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         <>
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />
           <DoItAnywayWindow open={lineAnyway !== null} onClose={() => setLineAnyway(null)} warnings={lineAnyway?.warnings ?? []} act={{ words: t('lines.anyway'), run: (override) => void lineAnyway?.run(override) }} />
-          <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} />
+          <DoItAnywayWindow open={makeAnyway !== null} onClose={() => setMakeAnyway(null)} warnings={makeAnyway ?? []} act={{ words: t('record.makeOrder'), run: (override) => makeOrder(override), busy }} instead={{ code: 'PO_NUMBER_REQUIRED', label: t('record.theirNumber'), max: 100, run: (number, override) => makeOrder(override, number) }} />
         </>
       }
     />
