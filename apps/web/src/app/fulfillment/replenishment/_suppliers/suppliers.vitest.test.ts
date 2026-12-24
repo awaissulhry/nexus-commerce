@@ -8,7 +8,7 @@ import { pickSuppliers, suppliersCsv } from './supplierColumns'
 import { changedRows, effectOf, toCostRows, typeInto } from './supplierProductModel'
 import type { SupplierProductRow, SupplierSize } from './supplierTypes'
 import { parseSuppliers, supplierWindowOf, suppliersQuery, withSupplier } from './suppliersParams'
-import { bandsOf, byWords } from './toOrderModel'
+import { bandsOf, byWords, toOrderCsv } from './toOrderModel'
 
 describe('the address', () => {
   it('old links of By supplier, Suppliers and Development lead to the right view', () => {
@@ -30,6 +30,7 @@ describe('To order', () => {
     const bands = bandsOf([block('B', [cell('X', 4)]), block('A', [cell('S', 0), cell('M', 10), cell('L', 5)]), block('C', [cell('Z', 0)])], urgent)
     expect(bands.map((b) => [b.block.key, b.pieces, b.byDays])).toEqual([['A', 15, -2], ['B', 4, 3]])
     expect(bands[0].rows[0]).toMatchObject({ level: 'CRITICAL', levelSizes: 'size M', sizes: 'M: 10 · L: 5', sold: 20, here: 10, lasts: 15 })
+    expect(toOrderCsv(bands, urgent).split('\n').slice(1, 3)).toEqual(['A,T-M,Test glove,Black,M,Critical,,10,10.00,EUR,,,10,5,0', 'A,T-L,Test glove,Black,L,Low,,5,10.00,EUR,,,10,5,0'])
     expect([byWords(-1).words, byWords(0).words, byWords(null).words, byWords(5, new Date('2027-01-07T08:00:00Z')).words]).toEqual(['Passed', 'Today', 'Not known', 'Tue 12 Jan'])
   })
 })
@@ -68,7 +69,7 @@ describe('the list and new products', () => {
     const rows = [s('B', { lateByDays: 2 }), s('A', { countryCode: 'PK', state: 'new', contact: 'Lea' }), s('C', { lateByDays: 6 })]
     const pick = (f: object) => pickSuppliers(rows, { q: '', country: [], state: '', sort: 'spend', ...f }).map((r) => r.name)
     expect([pick({}), pick({ sort: 'name' }), pick({ sort: 'late' }), pick({ q: 'lea' }), pick({ country: ['PK'] }), pick({ state: 'active' })]).toEqual([['B', 'A', 'C'], ['A', 'B', 'C'], ['C', 'B', 'A'], ['A'], ['A'], ['B', 'C']])
-    expect(suppliersCsv([s('=1+1, "x"')]).split('\n')[1]).toMatch(/^"=1\+1, ""x"""/)
+    expect(suppliersCsv([s('=1+1, "x"')]).split('\n')[1]).toMatch(/^"'=1\+1, ""x"""/)
     expect(suppliersCsv([s('=1+1')]).split('\n')[1]).toMatch(/^'=1\+1,/)
   })
   it('factories are compared only when there is something to compare', () => {

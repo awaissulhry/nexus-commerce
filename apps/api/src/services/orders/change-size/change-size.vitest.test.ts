@@ -79,7 +79,7 @@ async function order(over: Record<string, unknown> = {}, o: { lines?: Array<Reco
     return id
   })
 }
-const line = (id: string, n = 0) => inside(() => db().orderItem.findUniqueOrThrow({ where: { id: `${id}-l${n}` } }))
+const line = (id: string, n = 0) => inside<any>(() => db().orderItem.findUniqueOrThrow({ where: { id: `${id}-l${n}` } }))
 /** What stands on our shelves per size: pieces there / free. Amazon's shelf must never move. */
 const stock = () => inside(async () => {
   const rows = await db().stockLevel.findMany({ where: { productId: { startsWith: 'boots-' } }, include: { location: true } })
@@ -122,13 +122,13 @@ describe('only in Nexus: the pieces, the line, the parcel', () => {
     expect(await change(id, 43)).toMatchObject({ ok: true, state: 'DONE', words: 'Size 43 is sent in place of 42.' })
     expect([await kept(id), await stock()]).toEqual([['43×1'], { 42: '5/5', 43: '2/1', 44: '0/0' }])
     expect(await line(id)).toMatchObject({ productId: 'boots-43', sku: 'MASTER-43', orderedSku: 'SELLER-42', orderedProductId: 'boots-42', quantity: 1, externalLineItemId: `${count}00` })
-    const now = await inside(() => db().order.findUniqueOrThrow({ where: { id }, include: { shipments: { include: { items: true } } } }))
+    const now = await inside<any>(() => db().order.findUniqueOrThrow({ where: { id }, include: { shipments: { include: { items: true } } } }))
     expect(now.shipments[0]).toMatchObject({ version: 2, items: [{ productId: 'boots-43', sku: 'MASTER-43', quantity: 1 }] })
     expect(now.shipSnoozeKind, 'the question about the size has its answer').toBeNull()
     const events = await inside(() => orderHistory(id, { chats: false }))
     expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ words: 'Size 43 is sent in place of 42', detail: 'The buyer wrote', who: 'Prova Titolare' })]))
     // The sale of the day stands under the size that is sent, once.
-    expect(await inside(() => db().dailySalesAggregate.findMany({ where: { sku: { in: ['SELLER-42', 'MASTER-43'] } }, select: { sku: true, unitsSold: true } }))).toEqual([{ sku: 'MASTER-43', unitsSold: 1 }])
+    expect(await inside<any>(() => db().dailySalesAggregate.findMany({ where: { sku: { in: ['SELLER-42', 'MASTER-43'] } }, select: { sku: true, unitsSold: true } }))).toEqual([{ sku: 'MASTER-43', unitsSold: 1 }])
   })
   it('🔴 the switch is off: nothing changes, and the window says why', async () => {
     const id = await order()
@@ -154,7 +154,7 @@ describe('only in Nexus: the pieces, the line, the parcel', () => {
     const before = [await kept(id), await stock(), (await line(id)).sku]
     expect(await change(id, to, input)).toMatchObject({ ok: false, code, words: expect.stringContaining(words) })
     expect([await kept(id), await stock(), (await line(id)).sku]).toEqual(before)
-    expect(await inside(() => db().orderLineChange.count())).toBe(0)
+    expect(await inside<any>(() => db().orderLineChange.count())).toBe(0)
   })
   it('a parcel in somebody’s hands: only when they say that the old size is out of it', async () => {
     const id = await order({}, { parcel: { status: 'PICKED' } })
@@ -203,7 +203,7 @@ describe('Undo, until there is a label', () => {
     expect(await undo(id, done.changeId)).toMatchObject({ ok: true, words: 'Taken back: size 42 is sent again.' })
     expect([await kept(id), await stock()]).toEqual([['42×1'], { 42: '5/4', 43: '2/2', 44: '0/0' }])
     expect(await line(id)).toMatchObject({ productId: 'boots-42', sku: 'SELLER-42', orderedSku: null, orderedProductId: null })
-    expect(await inside(() => db().shipmentItem.findMany({ select: { sku: true, productId: true } }))).toEqual([{ sku: 'SELLER-42', productId: 'boots-42' }])
+    expect(await inside<any>(() => db().shipmentItem.findMany({ select: { sku: true, productId: true } }))).toEqual([{ sku: 'SELLER-42', productId: 'boots-42' }])
     expect(await undo(id, done.changeId)).toMatchObject({ ok: false, code: 'NOTHING_TO_UNDO' })
     expect((await inside(() => sizeChangeView(id)))!.lines[0]).toMatchObject({ ordered: null, undo: null })
   })
@@ -212,7 +212,7 @@ describe('Undo, until there is a label', () => {
     const done = await change(id, 43) as { changeId: string }
     await order({}, { lines: [{ quantity: 5 }] })
     expect(await undo(id, done.changeId)).toMatchObject({ ok: false, code: 'NOT_FREE', words: 'Size 42 is not here: 0 pieces are free.' })
-    await inside(() => db().shipment.create({ data: { orderId: id, warehouseId: 'wh', carrierCode: 'SENDCLOUD', status: 'LABEL_PRINTED', labelUrl: 'https://example.test/2.pdf' } }))
+    await inside<any>(() => db().shipment.create({ data: { orderId: id, warehouseId: 'wh', carrierCode: 'SENDCLOUD', status: 'LABEL_PRINTED', labelUrl: 'https://example.test/2.pdf' } }))
     expect(await undo(id, done.changeId)).toMatchObject({ ok: false, code: 'HAS_LABEL' })
     expect(await kept(id)).toEqual(['43×1'])
   })
@@ -231,7 +231,7 @@ describe('🔴 no piece is counted twice afterwards', () => {
   it('it leaves: one piece of 43 is gone, none of 42; the hourly repair takes nothing more', async () => {
     const id = await order()
     await change(id, 43)
-    await inside(() => db().order.update({ where: { id }, data: { status: 'SHIPPED', shippedAt: new Date() } }))
+    await inside<any>(() => db().order.update({ where: { id }, data: { status: 'SHIPPED', shippedAt: new Date() } }))
     await inside(() => reconcileOpenOrderReservations())
     await inside(() => reconcileOpenOrderReservations())
     await inside(() => consumeOpenOrder({ orderId: id, actor: 'test' }))
@@ -248,7 +248,7 @@ describe('🔴 no piece is counted twice afterwards', () => {
     const id = await order()
     await change(id, 43)
     await inside(() => createShipmentForOrder({ orderId: id }, console as never))
-    expect(await inside(() => db().shipmentItem.findMany({ select: { sku: true, productId: true } }))).toEqual([{ sku: 'MASTER-43', productId: 'boots-43' }])
+    expect(await inside<any>(() => db().shipmentItem.findMany({ select: { sku: true, productId: true } }))).toEqual([{ sku: 'MASTER-43', productId: 'boots-43' }])
   })
 })
 
@@ -275,8 +275,8 @@ describe('the addresses', () => {
 
 describe('Shopify: the order itself changes', () => {
   const shopOrder = async (over: Record<string, unknown> = {}, o = {}) => { const id = await order({ channel: 'SHOPIFY', fulfillmentMethod: null, channelConnectionId: 'shop-1', ...over }, o); shop.lines = [{ id: `${count}00`, variant: 'gid://shopify/ProductVariant/542', quantity: 1, price: 100 }]; return id }
-  const row = (id: string) => inside(() => db().orderLineChange.findFirst({ where: { orderId: id }, orderBy: { askedAt: 'desc' } }))
-  const stops = async (id: string) => (await inside(() => db().order.findUniqueOrThrow({ where: { id } }))).changeOpen
+  const row = (id: string) => inside<any>(() => db().orderLineChange.findFirst({ where: { orderId: id }, orderBy: { askedAt: 'desc' } }))
+  const stops = async (id: string) => (await inside<any>(() => db().order.findUniqueOrThrow({ where: { id } }))).changeOpen
 
   it('🔴 Shopify says 43 too: the line carries its new number, and no "ordered" stays behind', async () => {
     const id = await shopOrder({}, { parcel: {} })
@@ -321,20 +321,20 @@ describe('Shopify: the order itself changes', () => {
     const id = await shopOrder()
     shop.fail = { at: 'NexusOrderEditCommit', how: 'silence' }
     await change(id, 43)
-    await inside(() => db().$executeRaw`UPDATE "OrderLineChange" SET state = 'ASKING', "askedAt" = now() - interval '10 minutes', "updatedAt" = now() - interval '10 minutes'`)
+    await inside<any>(() => db().$executeRaw`UPDATE "OrderLineChange" SET state = 'ASKING', "askedAt" = now() - interval '10 minutes', "updatedAt" = now() - interval '10 minutes'`)
     shop.fail = null
     expect(await inside(() => lookAtOpenChanges())).toEqual({ looked: 1, settled: 1, unsure: 0 })
     expect([await kept(id), await stops(id), (await row(id)).state]).toEqual([['42×1'], null, 'REFUSED'])
   })
   it('the shop has not given the right, or does not know the size: said before anything is held', async () => {
     const id = await shopOrder()
-    await inside(() => db().channelConnection.update({ where: { id: 'shop-1' }, data: { grantedScopes: ['write_orders'] } }))
+    await inside<any>(() => db().channelConnection.update({ where: { id: 'shop-1' }, data: { grantedScopes: ['write_orders'] } }))
     expect(await change(id, 43)).toMatchObject({ ok: false, code: 'NO_RIGHT_AT_SHOP' })
-    await inside(() => db().channelConnection.update({ where: { id: 'shop-1' }, data: { grantedScopes: ['write_orders', 'write_order_edits'] } }))
-    await inside(() => db().channelListing.updateMany({ where: { productId: 'boots-43' }, data: { platformAttributes: {} } }))
+    await inside<any>(() => db().channelConnection.update({ where: { id: 'shop-1' }, data: { grantedScopes: ['write_orders', 'write_order_edits'] } }))
+    await inside<any>(() => db().channelListing.updateMany({ where: { productId: 'boots-43' }, data: { platformAttributes: {} } }))
     expect(await change(id, 43)).toMatchObject({ ok: false, code: 'NOT_IN_SHOP', link: { url: expect.stringContaining('shopify.com') } })
-    await inside(() => db().channelListing.updateMany({ where: { productId: 'boots-43' }, data: { platformAttributes: { variantId: '543' } } }))
-    expect([shop.calls.filter((c) => c.startsWith('NexusOrderEdit')), await inside(() => db().orderLineChange.count())]).toEqual([[], 0])
+    await inside<any>(() => db().channelListing.updateMany({ where: { productId: 'boots-43' }, data: { platformAttributes: { variantId: '543' } } }))
+    expect([shop.calls.filter((c) => c.startsWith('NexusOrderEdit')), await inside<any>(() => db().orderLineChange.count())]).toEqual([[], 0])
   })
   it('a person changed it in Shopify already: only Nexus follows; no other channel lets a seller change the order', async () => {
     const id = await shopOrder()

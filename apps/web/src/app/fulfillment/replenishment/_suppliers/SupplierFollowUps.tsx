@@ -3,8 +3,9 @@
 /** Suppliers › a supplier › Follow-ups: what to do and when. The ones that are due stand under "Do today" too. */
 import { useState } from 'react'
 import { Check, Plus, X } from 'lucide-react'
-import { DateField, useToast } from '@/design-system/components'
+import { useToast } from '@/design-system/components'
 import { Button, Input, Pill } from '@/design-system/primitives'
+import { DayField } from '../_buying/DayField'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { isoDay, relativeDay, shortDay } from '../_buying/buyingWords'
 import { followTone } from './supplierColumns'
@@ -30,7 +31,7 @@ export function SupplierFollowUps({ w, narrow, held, onChanged }: { w: SupplierW
     <>
       <div className={s.tools}>
         <Input size="sm" touch={narrow} fieldClassName={s.grow} aria-label="What to do" placeholder="What to do: ask for the photos" maxLength={300} value={words} onChange={(e) => setWords(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add() }} />
-        <div className={s.when}><DateField size="sm" value={date} onChange={setDate} ariaLabel="When" /></div>
+        <div className={s.when}><DayField size="sm" value={date} onChange={setDate} ariaLabel="When" /></div>
         <Button size="sm" variant="primary" touch={narrow} heldReason={held ?? (busy ? 'Saving…' : !words.trim() ? 'Write what to do first' : date ? null : 'Set the day first')} onClick={add}><Plus size={13} aria-hidden /> Add</Button>
       </div>
       <section className={s.sheet} aria-label="Follow-ups">

@@ -47,7 +47,6 @@ import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
 import { bolloOf, DEFAULT_VAT, drawOldPaper, drawPaper, paperOf } from './fiscal-paper.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
-import { orderedSkuOf } from './orders/change-size/changes.js'
 
 // O3 — the issuer is the business the order belongs to: its ONE company identity (business-identity.service:
 // Settings › Company, then NEXUS_ISSUER_* for Xavia). A business whose identity lacks what a document prints is

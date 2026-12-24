@@ -37,7 +37,7 @@ import { logger } from "../utils/logger.js";
 import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
-import { lineBySku, shopLineChanges } from "../services/orders/change-size/changes.js";
+import { lineBySku, linesNow, shopLineChanges, swappedLines, writeReadLine } from "../services/orders/change-size/changes.js";
 import { captureBuyerConsentQuietly, handleEmailConsentWebhook, purgeShopifyMarketingConsent, redactShopifyMarketingConsent } from "../services/shopify/marketing-consent.service.js";
 
 interface ShopifyWebhookPayload {
@@ -358,15 +358,12 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
             price: parseFloat(item.price) || 0,
           },
         });
-        // What is SENT stays when a person sends another size; asked in the write itself, so a change that commits now stands.
-        await prisma.orderItem.updateMany({
-          where: { orderId: dbOrder.id, externalLineItemId, orderedSku: null },
-          data: { sku, ...(product?.id ? { productId: product.id } : {}) },
-        });
+        // What is SENT stays when a person sends another size.
+        await writeReadLine(dbOrder.id, externalLineItemId, { sku, ...(product?.id ? { productId: product.id } : {}) });
       }
     }
     // What is held is what the lines say now, not what this read says.
-    createdItems = await prisma.orderItem.findMany({ where: { orderId: dbOrder.id }, select: { productId: true, quantity: true, sku: true } });
+    createdItems = await linesNow(dbOrder.id);
 
     // S.2.5 — reserve at IT-MAIN. Idempotent: re-runs of the same
     // webhook (Shopify retries on 5xx) skip already-reserved lines.
@@ -737,9 +734,7 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
   let refundCents = 0;
   let currencyCode: string | null = null;
   // Another size was sent than Shopify names (orders/change-size/): that one comes back, so its stock goes up.
-  const swapped: Array<{ id: string; sku: string; orderedSku: string | null; productId: string | null; externalLineItemId: string | null }> = orderId
-    ? await (prisma as any).orderItem.findMany({ where: { orderId, orderedSku: { not: null } }, select: { id: true, sku: true, orderedSku: true, productId: true, externalLineItemId: true } })
-    : [];
+  const swapped = orderId ? await swappedLines(orderId) : [];
   for (const rli of refundLines) {
     const li = rli.line_item ?? {};
     const sku: string | undefined = li.sku;

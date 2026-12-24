@@ -277,8 +277,8 @@ function Orders() {
         <>
           {!narrow && <LiveNote updatedAt={read.updatedAt} live={read.live} failed={read.refreshFailed} reading={read.loading} onRefresh={undefined} pollSeconds={30} />}
           <Button aria-label="Refresh" touch={narrow} heldReason={read.loading ? 'Reading…' : null} onClick={refresh}><RotateCw size={14} aria-hidden /></Button>
-          {!narrow && <Button heldReason={held} onClick={() => setImporting(true)}><Upload size={14} aria-hidden /> Import</Button>}
-          {!narrow && <Button onClick={() => exportCsv()}><Download size={14} aria-hidden /> Export</Button>}
+          <Button className={s.importFirst} touch={narrow} heldReason={held} onClick={() => setImporting(true)}><Upload size={14} aria-hidden /> Import</Button>
+          <Button className={s.importFirst} touch={narrow} onClick={() => exportCsv()}><Download size={14} aria-hidden /> Export</Button>
           <Button variant="primary" touch={narrow} heldReason={held} onClick={() => openOrder({ source: 'HAND' })}><Plus size={14} aria-hidden /> New purchase order</Button>
         </>
       )}

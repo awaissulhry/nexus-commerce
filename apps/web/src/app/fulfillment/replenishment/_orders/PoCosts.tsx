@@ -4,13 +4,15 @@
  * Purchase orders › an order › Arrivals and costs: what came, the costs on top, the real cost of one piece, what it changes,
  * and the invoice of the supplier. Costs are typed in euro. A number nobody knows says "Not known" and why.
  */
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ExternalLink, FileText, Mail, Save } from 'lucide-react'
 import { Waterfall } from '@/design-system/charts/waterfall'
-import { Banner, Card, DateField, Field, FileDropzone, FileRow, SummaryTable, useToast } from '@/design-system/components'
+import { Banner, Card, Field, FileDropzone, FileRow, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Toggle } from '@/design-system/primitives'
 import { NOT_AN_AMOUNT, typedAmount, typedCents } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
+import { DayField } from '../_buying/DayField'
+import { pickFile } from '../_buying/pickFile'
 import { ORDERS_API, openFile, request, wordsOf } from '../_buying/api'
 import { amount, currencyName, HIDDEN, longDay, NOT_KNOWN, plural, shortDay } from '../_buying/buyingWords'
 import type { Cents, OrderCosts, OrderWindow } from '../_buying/types'
@@ -18,7 +20,7 @@ import s from '../_buying/buying.module.css'
 
 type Kind = 'shipping' | 'customs' | 'duties' | 'insurance'
 const KINDS: Array<[Kind, string]> = [['shipping', 'Shipping'], ['duties', 'Customs duty'], ['customs', 'Customs fees'], ['insurance', 'Insurance']]
-const text = (cents: number | undefined | null) => (cents ? String(cents / 100) : '')
+const text = (cents: number | undefined | null) => (cents ? (cents / 100).toFixed(2) : '')
 const symbol = (currency: string) => { try { return new Intl.NumberFormat('en-GB', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? currency } catch { return currency } }
 
 export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void }) {
@@ -96,7 +98,7 @@ export function CostsTab({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow
             <SummaryTable label="New cost by product" columns={['Product', 'Cost now', 'New cost', 'Profit of one sale']} align={[undefined, 'right', 'right', 'right']} widths={['40%']} rows={costs.changes.map((c) => ({
               id: c.key, cells: [<span key="p" className={s.stack}><b>{c.name}</b><span className={s.sub}>{c.colour}</span></span>, amount(c.nowCents, 'EUR'), <b key="n">{amount(c.newCents, 'EUR')}</b>, <Profit key="m" now={c.profitNowCents} next={c.profitNewCents} />],
             }))} />
-            <span className={s.row}><Toggle checked={use && canUse} disabled={!canUse || !!held} onChange={setUse} aria-label="Use the new cost" /><span className={s.stack}><b>Use the new cost</b><span className={`${s.sub} ${s.whole}`}>{canUse ? 'In Profit, Pricing and Replenishment. Old orders keep their cost.' : 'Possible when the first pieces are here. Until then the costs are only kept.'}</span></span></span>
+            <label className={`${s.row} ${s.tall}`}><Toggle checked={use && canUse} disabled={!canUse || !!held} onChange={setUse} aria-label="Use the new cost" /><span className={s.stack}><b>Use the new cost</b><span className={`${s.sub} ${s.whole}`}>{canUse ? 'In Profit, Pricing and Replenishment. Old orders keep their cost.' : 'Possible when the first pieces are here. Until then the costs are only kept.'}</span></span></label>
             <Button touch={narrow} heldReason={held ?? (busy ? 'Saving…' : hidden ? 'You need the right to see what we pay suppliers.' : bad ? NOT_AN_AMOUNT : costs.piece === null && !typed.rate ? why : !changed && !(use && canUse) ? 'Nothing was changed' : null)} onClick={() => void save()}><Save size={14} aria-hidden /> {busy ? 'Saving…' : 'Save costs'}</Button>
             {costs.piecesAtOldCost > 0 && costs.usedAt && <span className={s.sub}>{plural(costs.piecesAtOldCost, 'piece')} still count without the costs on top. Press Save costs again.</span>}
             {costs.usedAt && costs.piecesAtOldCost === 0 && <span className={s.sub}>The new cost is used since {shortDay(costs.usedAt)}.</span>}
@@ -115,13 +117,14 @@ function Profit({ now, next }: { now: Cents; next: Cents }) {
   return <span className={s.stack} style={{ alignItems: 'flex-end' }}><b>{amount(next, 'EUR')}</b>{d !== 0 && <span className={`${s.sub} ${d < 0 ? s.bad : s.good}`}>{d < 0 ? '−' : '+'}{amount(Math.abs(d), 'EUR')}</span>}</span>
 }
 
+const INVOICE_TYPES = '.pdf,.jpg,.jpeg,.png,.webp,.heic'
+
 function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow: boolean; held: string | null; onChanged: () => void; onAsk: () => void }) {
   const { toast } = useToast()
   const f = w.invoiceForm
   const hidden = f.cents === undefined
   const [typed, setTyped] = useState<{ number?: string; cents?: string; date?: string; dueAt?: string }>({})
   const [busy, setBusy] = useState(false)
-  const replace = useRef<HTMLInputElement>(null)
   const cents = typed.cents ?? (f.cents == null ? '' : (f.cents / 100).toFixed(2))
   const bad = typedCents(cents) === undefined
   const changed = Object.keys(typed).length > 0
@@ -130,7 +133,7 @@ function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow
     await request('PUT', `${ORDERS_API}/${w.id}/invoice`, { ...(typed.number === undefined ? {} : { number: typed.number }), ...(typed.cents === undefined ? {} : { cents: typedCents(typed.cents) }), ...(typed.date === undefined ? {} : { date: typed.date || null }), ...(typed.dueAt === undefined ? {} : { dueAt: typed.dueAt || null }) })
     setTyped({}); toast('The invoice is saved', 'success')
   })
-  const upload = (file: File | undefined) => { if (file) void run(async () => { const form = new FormData(); form.append('file', file); await request('POST', `${ORDERS_API}/${w.id}/invoice/file`, form); toast(`${file.name} is added`, 'success') }) }
+  const upload = (file: File | null | undefined) => { if (file) void run(async () => { const form = new FormData(); form.append('file', file); await request('POST', `${ORDERS_API}/${w.id}/invoice/file`, form); toast(`${file.name} is added`, 'success') }) }
   const d = f.differenceCents
   const early = w.group === 'to-send' ? 'Send the order first' : null
   const readOnly = !!held || !!early
@@ -141,13 +144,12 @@ function Invoice({ w, narrow, held, onChanged, onAsk }: { w: OrderWindow; narrow
         <div className={s.fields}>
           <Field label="Invoice number"><Input size="sm" touch={narrow} readOnly={readOnly} placeholder="Type it" value={typed.number ?? f.number ?? ''} onChange={(e) => setTyped((x) => ({ ...x, number: e.target.value }))} /></Field>
           <Field label="Amount" error={bad ? NOT_AN_AMOUNT : undefined}><Input size="sm" touch={narrow} prefix={symbol(w.currency)} inputMode="decimal" readOnly={readOnly || hidden} placeholder={hidden ? HIDDEN : '0.00'} value={hidden ? '' : cents} onChange={(e) => setTyped((x) => ({ ...x, cents: e.target.value }))} /></Field>
-          <Field label="Invoice date"><DateField size="sm" ariaLabel="Invoice date" disabled={readOnly} value={typed.date ?? f.date?.slice(0, 10) ?? ''} onChange={(date) => setTyped((x) => ({ ...x, date }))} /></Field>
-          <Field label="Pay by"><DateField size="sm" ariaLabel="Pay by" disabled={readOnly} value={typed.dueAt ?? f.dueAt?.slice(0, 10) ?? ''} onChange={(dueAt) => setTyped((x) => ({ ...x, dueAt }))} /></Field>
+          <Field label="Invoice date"><DayField size="sm" ariaLabel="Invoice date" disabled={readOnly} value={typed.date ?? f.date?.slice(0, 10) ?? ''} onChange={(date) => setTyped((x) => ({ ...x, date }))} /></Field>
+          <Field label="Pay by"><DayField size="sm" ariaLabel="Pay by" disabled={readOnly} value={typed.dueAt ?? f.dueAt?.slice(0, 10) ?? ''} onChange={(dueAt) => setTyped((x) => ({ ...x, dueAt }))} /></Field>
         </div>
         {early ? <span className={s.sub}>{early}. The invoice comes with the goods or after them.</span> : f.fileHeld ? <span className={s.sub}>{f.fileHeld}</span> : f.file ? (
-          <FileRow name={f.file.name ?? 'Invoice'} size={f.file.bytes ?? undefined} status={`Added${f.file.by ? ` by ${f.file.by}` : ''}, ${shortDay(f.file.at)}`} onReplace={held ? undefined : () => replace.current?.click()} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/invoice/file`); toast('The file is removed', 'info') })} actions={<Button size="sm" touch={narrow} onClick={() => openFile(f.file!.href)}><FileText size={13} aria-hidden /> Open</Button>} />
-        ) : held ? null : <FileDropzone onFiles={(files) => upload(files[0])} accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" disabled={busy} hint="PDF or photo of the invoice" />}
-        <input ref={replace} type="file" hidden accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" aria-label="Another file of the invoice" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = '' }} />
+          <FileRow name={f.file.name ?? 'Invoice'} size={f.file.bytes ?? undefined} status={`Added${f.file.by ? ` by ${f.file.by}` : ''}, ${shortDay(f.file.at)}`} onReplace={held ? undefined : () => void pickFile(INVOICE_TYPES).then(upload)} onRemove={held ? undefined : () => void run(async () => { await request('DELETE', `${ORDERS_API}/${w.id}/invoice/file`); toast('The file is removed', 'info') })} actions={<Button size="sm" touch={narrow} onClick={() => openFile(f.file!.href)}><FileText size={13} aria-hidden /> Open</Button>} />
+        ) : held ? null : <FileDropzone onFiles={(files) => upload(files[0])} accept={INVOICE_TYPES} disabled={busy} hint="PDF or photo of the invoice" />}
         {changed && <div className={s.tools}><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => setTyped({})}>Undo</Button><Button size="sm" variant="primary" touch={narrow} heldReason={busy ? 'Saving…' : bad ? NOT_AN_AMOUNT : null} onClick={() => void save()}><Save size={13} aria-hidden /> Save invoice</Button></div>}
         {f.state === 'differs' && !changed && (
           <Banner tone="warning" title={`Order ${amount(f.expectedCents, w.currency)} · invoice ${amount(f.cents, w.currency)}`} action={<Button size="sm" touch={narrow} onClick={onAsk}><Mail size={13} aria-hidden /> Ask {who}</Button>}>

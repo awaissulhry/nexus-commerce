@@ -12,6 +12,8 @@ const { fulfillmentRedirects } = require('./src/app/fulfillment/_area/moves.cjs'
 const { contentRedirects } = require('./src/app/marketing/content/_lib/contentMoves.cjs');
 // Insights 2026-12-24 — the old report pages lead to its four tabs, or to the page that does the job.
 const { insightsRedirects } = require('./src/app/insights/_lib/insightsMoves.cjs');
+// Channels and Settings 2026-12-24 — Sync Logs, the health pages, Connections, the two logs and the recycle bin.
+const { channelsRedirects } = require('./src/app/channels/_lib/channelsMoves.cjs');
 const path = require('node:path');
 
 /** @type {import('next').NextConfig} */
@@ -372,7 +374,7 @@ const nextConfig = {
       // ── Outbound redesign U-A (2026-12-09) — the legacy /outbound page is gone ──
       // It was a broken copy of the listing push queue (its relative /api calls and a Next handler proxying to
       // localhost:3001 never reached the API). The push queue's own page does the job.
-      { source: '/outbound', destination: '/sync-logs/outbound-queue', permanent: true },
+      { source: '/outbound', destination: '/channels/activity?kind=push', permanent: true },
 
       // ── Outbound v2 (2026-12-10) — Carriers, routing, FNSKU labels and MCF move under /fulfillment/outbound ──
       // One entry per move in fulfillment/_area/moves.cjs; each unit flips its own entry live with the PR that deletes the old page.
@@ -383,6 +385,9 @@ const nextConfig = {
 
       // ── Insights (2026-12-24) — one page with four tabs; every old report page leads there ──
       ...insightsRedirects(),
+
+      // ── Channels and Settings (2026-12-24) — see channelsMoves.cjs: every old address leads to its new place ──
+      ...channelsRedirects(),
     ];
     // Config redirects run before the workspace rewrite. Keep legacy bookmarks
     // and routed tabs working with their original business context.

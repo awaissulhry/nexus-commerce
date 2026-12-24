@@ -54,7 +54,7 @@ type Notice = { tone: 'success' | 'info' | 'warning' | 'danger'; title: string; 
 const UNKNOWN = 'The server did not answer in time. It may have saved them: close and look before you save again.'
 const OWNER_ONLY = 'Owner only: ticking the terms and typing capacity are the Owner’s.'
 const SELLER_CENTRAL = 'https://sellercentral-europe.amazon.com'
-const NOTIFICATIONS_HREF = '/settings/notifications'
+const NOTIFICATIONS_HREF = '/settings/alerts'
 
 export default function FbaSettingsWindow({ settings, settingsError, onRetry, today, isOwner, heldReason, onClose, onSaved }: {
   settings: FbaSettings | null

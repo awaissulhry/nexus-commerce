@@ -17,8 +17,8 @@ const db = () => database.client as any
 const ctx = (approvedPreview?: unknown) => ({ userId: 'user-1', can: () => true, approvedPreview, approvedByPerson: true, decidedVia: 'nexus' }) as unknown as ToolContext
 const ask = (args: Record<string, unknown>) => inside(() => tool.handler(args, ctx())) as Promise<any>
 const run = (args: Record<string, unknown>, preview: unknown) => inside(() => tool.execute!(args, ctx(preview))) as Promise<any>
-const sent = async (id: string) => (await inside(() => db().orderItem.findMany({ where: { orderId: id }, orderBy: { sku: 'asc' } }))).map((i: any) => i.productId)
-const order = (id: string, sizes = ['42'], over: Record<string, unknown> = {}) => inside(() => db().order.create({ data: { id, channel: 'EBAY', channelOrderId: id, marketplace: 'IT', status: 'PROCESSING', totalPrice: '10', customerName: 'x', customerEmail: 'x@example.test', shippingAddress: {}, items: { create: sizes.map((s) => ({ sku: `boots-${s}`, productId: `boots-${s}`, quantity: 1, price: '10' })) }, ...over } }))
+const sent = async (id: string) => (await inside<any>(() => db().orderItem.findMany({ where: { orderId: id }, orderBy: { sku: 'asc' } }))).map((i: any) => i.productId)
+const order = (id: string, sizes = ['42'], over: Record<string, unknown> = {}) => inside<any>(() => db().order.create({ data: { id, channel: 'EBAY', channelOrderId: id, marketplace: 'IT', status: 'PROCESSING', totalPrice: '10', customerName: 'x', customerEmail: 'x@example.test', shippingAddress: {}, items: { create: sizes.map((s) => ({ sku: `boots-${s}`, productId: `boots-${s}`, quantity: 1, price: '10' })) }, ...over } }))
 
 beforeAll(async () => {
   database = await formulaDatabase()
@@ -44,8 +44,8 @@ describe('change-order-size', () => {
     // The approval is old now: a second run changes nothing.
     expect(await run({ orderId: 'a', size: '43' }, asked.preview)).toMatchObject({ ok: false })
     // Undo is a request of the same kind.
-    expect(await inside(() => tool.undo!.current!(done.change, ctx()) as Promise<unknown>)).toMatchObject({ size: '43' })
-    const undo = (await inside(async () => tool.undo!.request(done.change, ctx()))) as { args: Record<string, unknown> }
+    expect(await inside(() => tool.undo!.current(done.change) as Promise<unknown>)).toMatchObject({ size: '43' })
+    const undo = (await inside(async () => tool.undo!.request(done.change))) as { args: Record<string, unknown> }
     expect(undo).toMatchObject({ tool: 'change-order-size', args: { orderId: 'a', takeBack: true } })
     const back = await ask(undo.args)
     expect(await run(undo.args, back.preview)).toMatchObject({ ok: true, data: { words: 'Taken back: size 42 is sent again.' } })
@@ -68,7 +68,7 @@ describe('change-order-size', () => {
   it('the order moved between the yes and the run: refused, and it says what moved', async () => {
     await order('d')
     const asked = await ask({ orderId: 'd', size: '43' })
-    await inside(() => db().orderItem.updateMany({ where: { orderId: 'd' }, data: { quantity: 2 } }))
+    await inside<any>(() => db().orderItem.updateMany({ where: { orderId: 'd' }, data: { quantity: 2 } }))
     expect(await run({ orderId: 'd', size: '43' }, asked.preview)).toMatchObject({ ok: false, error: expect.stringContaining('changed since you approved it (line)') })
     expect(await sent('d')).toEqual(['boots-42'])
   })

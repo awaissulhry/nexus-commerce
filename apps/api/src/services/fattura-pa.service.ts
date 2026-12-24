@@ -45,7 +45,6 @@ import { logger } from '../utils/logger.js'
 import { requireFatturaPaIssuer } from './business-identity.service.js'
 import { bolloOf, drawOldPaper, drawPaper, PaperRefused, pieceDecimals, type Drawn } from './fiscal-paper.js'
 import { oldLineAmount } from './orders/line-money.js'
-import { orderedSkuOf } from './orders/change-size/changes.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_SDI_DISPATCH === 'true'
 

@@ -2,17 +2,17 @@
 
 /** Suppliers › To order: for each supplier what is missing, how urgent it is, and ONE button that opens the Order window. */
 import { useMemo } from 'react'
-import { Container } from 'lucide-react'
+import { Container, Download } from 'lucide-react'
 import { StageBar } from '@/design-system/charts/stage-bar'
 import { EmptyState, Thumbnail } from '@/design-system/components'
-import { GridDensityProvider } from '@/design-system/grid'
+import { csvFileName, downloadCsv, GridDensityProvider } from '@/design-system/grid'
 import { Button, Pill } from '@/design-system/primitives'
 import { amount, inEuroWords, plural, sideBySide, toEuro } from '../_buying/buyingWords'
 import { totalOf, rowTotal } from '../_buying/sizeModel'
 import type { Plan } from '../_buying/types'
 import { LEVEL_WORDS } from '../_suggestions/supplyModel'
 import { FbaSendCard } from '../_supplier/FbaSendCard'
-import { bandsOf, byWords, type ToOrderBand, type Urgent } from './toOrderModel'
+import { bandsOf, byWords, toOrderCsv, type ToOrderBand, type Urgent } from './toOrderModel'
 import { EMPTY } from './suppliersParams'
 import s from '../_buying/buying.module.css'
 import t from './toOrder.module.css'
@@ -34,7 +34,7 @@ export function ToOrder({ plan, urgent, late, fills, narrow, held, onOrder, onTo
     <GridDensityProvider value="compact">
       <div className={s.above}>
         <section className={s.bar} aria-label="Value to order"><div className={s.grow}>
-          {known ? <StageBar title="Value to order" label="Value to order in euro" size="sm" variant="share" summary={`${sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}${bands.some((b) => b.block.currency !== 'EUR') ? ' · in euro below' : ''}`} segments={euro.map((e) => ({ id: e.id, label: e.label, value: Math.round((e.cents as number) / 100) }))} />
+          {known ? <StageBar title="Value to order" label="Value to order in euro" size="sm" variant="share" phone="scroll" summary={`${sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}${bands.some((b) => b.block.currency !== 'EUR') ? ' · in euro below' : ''}`} segments={euro.map((e) => ({ id: e.id, label: e.label, value: Math.round((e.cents as number) / 100) }))} />
             : <span><b>Value to order</b> {sideBySide(bands.map((b) => ({ currency: b.block.currency, cents: totalOf(b.block.rows) })))}</span>}
         </div></section>
         <div role="table" aria-label="To order, by supplier" className={narrow ? `${t.table} ${t.phone}` : t.table}>
@@ -42,7 +42,10 @@ export function ToOrder({ plan, urgent, late, fills, narrow, held, onOrder, onTo
           {bands.map((b) => <Band key={b.block.key} b={b} plan={plan} late={late.get(b.block.supplier.id) ?? null} fill={fills.get(b.block.supplier.id)} narrow={narrow} held={held} onOrder={onOrder} onTopUp={onTopUp} onOpen={onOpen} />)}
         </div>
         <FbaSendCard enabled />
-        <span className={s.sub}>Sold, in stock and on the way: only the sizes to order. Lasts = what you have and what is on the way, at the speed of the last 30 days.</span>
+        <div className={s.tools}>
+          <span className={`${s.sub} ${s.grow}`}>Sold, in stock and on the way: only the sizes to order. Lasts = what you have and what is on the way, at the speed of the last 30 days.</span>
+          <Button size="sm" touch={narrow} onClick={() => downloadCsv(csvFileName('to-order'), toOrderCsv(bands, urgent))}><Download size={13} aria-hidden /> Export CSV</Button>
+        </div>
         {plan.withoutSupplier.length > 0 && <span className={s.sub}>{plural(plan.withoutSupplier.length, 'product')} need stock but have no supplier: {plan.withoutSupplier.slice(0, 5).map((p) => p.sku).join(', ')}{plan.withoutSupplier.length > 5 ? ` and ${plan.withoutSupplier.length - 5} more` : ''}. Set the supplier in the product&apos;s window on Suggestions.</span>}
       </div>
     </GridDensityProvider>
@@ -58,7 +61,7 @@ function Band({ b, plan, late, fill, narrow, held, onOrder, onTopUp, onOpen }: {
   return (
     <div role="rowgroup" aria-label={x.name}>
       <div role="row" className={`${t.row} ${t.band}`}>
-        <span role="cell" className={t.name}><Button variant="link" inline onClick={() => onOpen(x.id)}><b>{x.name}</b></Button><span className={s.sub}>{[x.country, x.contact ?? 'contact not known', `here in ${plural(x.days, 'day')}${late ? `, ${late} late on average` : ''}`].filter(Boolean).join(' · ')}</span></span>
+        <span role="cell" className={t.name}><Button variant="link" inline className={s.tap} onClick={() => onOpen(x.id)}><b>{x.name}</b></Button><span className={s.sub}>{[x.country, x.contact ?? 'contact not known', `here in ${plural(x.days, 'day')}${late ? `, ${late} late on average` : ''}`].filter(Boolean).join(' · ')}</span></span>
         <span role="cell" className={t.min}>
           {minimum === undefined || total === undefined ? null : minimum === null ? <Pill size="sm" tone="neutral">Minimum not known</Pill> : total === null ? <Pill size="sm" tone="warning" dot>A price is not known</Pill>
             : <Pill size="sm" tone={reached ? 'success' : 'warning'} dot>{reached ? `Minimum ${amount(minimum, b.block.currency, 'auto')} reached` : `${amount(minimum - total, b.block.currency)} under the minimum of ${amount(minimum, b.block.currency, 'auto')}`}</Pill>}

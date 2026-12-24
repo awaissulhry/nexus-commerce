@@ -47,7 +47,7 @@ const FULFILLMENT_MOVES = [
   // pages' query keys (?status=, ?lateOnly=, ?create=, ?deleted=, ?view=in-house). The exact address stands before `:id`.
   { source: '/fulfillment/purchase-orders', destination: '/fulfillment/replenishment/purchase-orders', unit: 'BUY-4', live: true },
   { source: '/fulfillment/purchase-orders/templates', destination: '/fulfillment/replenishment/purchase-orders?view=repeat', unit: 'BUY-4', live: true },
-  { source: '/fulfillment/purchase-orders/:id', destination: '/fulfillment/replenishment/purchase-orders?po=:id', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/purchase-orders/:id', destination: '/fulfillment/replenishment/purchase-orders?view=all&po=:id', unit: 'BUY-4', live: true },
   { source: '/fulfillment/suppliers', destination: '/fulfillment/replenishment/suppliers?view=all', unit: 'BUY-4', live: true },
   { source: '/fulfillment/suppliers/development', destination: '/fulfillment/replenishment/suppliers?view=new', unit: 'BUY-4', live: true },
   { source: '/fulfillment/suppliers/development/:id', destination: '/fulfillment/replenishment/suppliers?view=new&project=:id', unit: 'BUY-4', live: true },

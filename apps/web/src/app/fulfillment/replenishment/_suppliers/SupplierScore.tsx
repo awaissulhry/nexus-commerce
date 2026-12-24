@@ -46,7 +46,7 @@ export function SupplierScore({ id, w, row, narrow, onPo, onChanged }: { id: str
           <SummaryTable label="Order by order" density="roomy" stackOnPhone columns={['Order', 'Sent', 'It came', 'Against the date', 'Pieces', 'Missing', 'Value']} align={[undefined, undefined, undefined, undefined, 'right', 'right', 'right']} rows={list.map((o) => {
             const missing = Math.max(0, o.pieces - o.received)
             const late = o.due.cameLateDays
-            return { id: o.id, cells: [<Button key="i" variant="link" inline onClick={() => onPo(o.id)}><b>{o.number}</b></Button>, shortDay(o.sentAt), longDay(o.due.cameAt), <span key="l" className={late == null ? s.muted : late > 0 ? s.bad : s.good}>{late == null ? NOT_KNOWN : late > 0 ? `${plural(late, 'day')} late` : 'on time'}</span>, o.pieces, missing ? <span key="m" className={s.bad}>{missing}</span> : 0, amount(o.totalCents, o.currency)] }
+            return { id: o.id, cells: [<Button key="i" variant="link" inline className={s.tap} onClick={() => onPo(o.id)}><b>{o.number}</b></Button>, shortDay(o.sentAt), longDay(o.due.cameAt), <span key="l" className={late == null ? s.muted : late > 0 ? s.bad : s.good}>{late == null ? NOT_KNOWN : late > 0 ? `${plural(late, 'day')} late` : 'on time'}</span>, o.pieces, missing ? <span key="m" className={s.bad}>{missing}</span> : 0, amount(o.totalCents, o.currency)] }
           })} />
         ) : <span className={s.muted}>No finished order yet.</span>}
       </Card>

@@ -36,7 +36,7 @@
 .stat b[data-low] { color: var(--nds-warning-text); }
 .low { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-6) var(--nds-space-10); border-block-start: 1px solid var(--nds-border-subtle); color: var(--nds-warning-text); font-size: var(--nds-font-size-sm); }
 .pieces, .sum { background: var(--nds-grid-totals-bg); }
-.more { align-self: flex-end; font-size: var(--nds-font-size-xs); }
+.more { position: relative; align-self: flex-end; font-size: var(--nds-font-size-xs); }
 @media (hover: hover) { .more:not(:focus-visible, [aria-expanded='true']) { opacity: 0; } .row:hover .more { opacity: 1; } }
 .blank { background: var(--nds-surface-sunken); }
 .off { display: flex; align-items: center; justify-content: center; }
@@ -58,3 +58,4 @@
 .phone .row > .off { grid-column: 1 / -1; justify-content: flex-end; border-inline-start: 0; }
 .phone .size { display: block; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
 .phone .each { grid-template-columns: minmax(0, 1fr); }
+.phone .more::after { content: ''; position: absolute; inset: -12px -10px; }

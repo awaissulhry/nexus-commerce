@@ -76,7 +76,15 @@ export interface ProfitAnswer extends Tab {
 export type TaxGroup = 'HOME' | 'EU' | 'COMPANY' | 'UK' | 'OUTSIDE' | 'NO_COUNTRY'
 export interface TaxRow { group: TaxGroup; country: string | null; area: string | null; name: string; ratePercent: number | null; orders: number; sales: number; refunds: number; vat: number | null; vatOwn: { currency: string; cents: number } | null; paidBy: 'US' | 'CHANNEL' | 'COMPANY' | 'NOBODY' }
 export interface TaxOrder { id: string; number: string; day: string; channel: string; country: string | null; currency: string; paid: number | null }
-export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
+export interface TaxFix { kind: 'NO_RATE' | 'TWO_RATES' | 'NO_COUNTRY' | 'COMPANY_NUMBER' | 'SENT_FROM' | 'NO_PRICE' | 'NO_FX' | 'DAY_SUMS' | 'WRONG_PAPERS'; country: string | null; area: string | null; orders: number; paid: number; title: string; detail: string; usualPercent: number | null; rates: { counts: number; market: number } | null; list: TaxOrder[] }
+/** A paper that says another sum than the buyer paid. Cents in its own money; `right` null = the channel sent no total. */
+export interface WrongPaper { kind: 'INVOICE' | 'CREDIT_NOTE' | 'DAY'; number: string; day: string; order: { id: string; number: string; channel: string } | null; currency: string; onPaper: number; right: number | null; difference: number | null; vatOnPaper: number; vatRight: number | null; why: string }
+export interface WrongPapersAnswer {
+  papers: WrongPaper[]; counts: { invoices: number; creditNotes: number; days: number }; tooMuch: number
+  sums: { onPaper: number; right: number; vatOnPaper: number; vatRight: number }
+  ebayOrders: { id: string; number: string; day: string; currency: string; shown: number; right: number; difference: number; paid: number | null }[]
+  ebayOutsideTakings: number
+}
 export interface TaxAnswer extends Tab {
   period: PeriodView & { over: boolean; dueDay: string | null }
   rows: TaxRow[]; totals: { orders: number; sales: number; refunds: number; vatToPay: number; paid: number; refundedPaid: number }

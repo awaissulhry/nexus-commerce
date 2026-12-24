@@ -6,13 +6,14 @@
  */
 import { useCallback, useState } from 'react'
 import { Ban, Check, ClipboardCheck, Copy, Download, Mail, PackageCheck, Phone, Plus, Printer, RefreshCw, Send, Trash2, Wand2 } from 'lucide-react'
-import { Banner, DateField, Field, Modal, useToast } from '@/design-system/components'
+import { Banner, Field, Modal, useToast } from '@/design-system/components'
 import { MilestoneTracker } from '@/design-system/components/MilestoneTracker'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Input, Tag } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePolledList } from '@/lib/sync/use-polled-list'
+import { DayField } from '../_buying/DayField'
 import { ORDERS_API, fileUrl, openFile, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN_WHY, inEuroWords, madeWords, nextButton, plural, toEuro } from '../_buying/buyingWords'
 import { StatePill } from '../_buying/cells'
@@ -162,7 +163,7 @@ function Heard({ w, narrow, onClose, onDone }: { w: OrderWindow; narrow: boolean
     <Modal open onClose={onClose} size="sm" busy={busy} title="What did they say?" subtitle="By phone or by chat. On the link they can press it themselves."
       footer={<div className={s.foot}><Button variant="danger-outline" touch={narrow} heldReason={busy ? 'One moment' : null} onClick={() => void go({ yes: false, reason })}>They said no</Button><span className={s.grow} /><Button variant="primary" touch={narrow} heldReason={busy ? 'One moment' : date ? null : 'Set their day first'} onClick={() => void go({ yes: true, date })}><Check size={14} aria-hidden /> They said yes</Button></div>}>
       <div className={s.body}>
-        <Field label="It comes on" error={error ?? undefined}><DateField value={date} onChange={setDate} ariaLabel="It comes on" /></Field>
+        <Field label="It comes on" error={error ?? undefined}><DayField value={date} onChange={setDate} ariaLabel="It comes on" /></Field>
         <Field label="If no: why?"><Input touch={narrow} value={reason} maxLength={500} placeholder="Sold out until March" onChange={(e) => setReason(e.target.value)} /></Field>
       </div>
     </Modal>

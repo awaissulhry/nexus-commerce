@@ -4,6 +4,7 @@
 import { useMemo, useState, type ClipboardEvent } from 'react'
 import { Check, Search } from 'lucide-react'
 import { Banner, EmptyState, Listbox, Modal, PressableRow, Thumbnail } from '@/design-system/components'
+import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Skeleton } from '@/design-system/primitives'
 import type { PriceRow, PricesAnswer } from '../_lib/answers'
 import { rowsOf } from '../_lib/model'
@@ -64,7 +65,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
           <Listbox size={size ?? 'md'} ariaLabel="Type" value={type} onChange={setType} emptyLabel="All types" options={(data?.types ?? []).map((t) => ({ value: t, label: t }))} width={150} />
         </div>
         {list && <Banner tone={list.missing.length ? 'warning' : 'success'} title={`${list.found.length} of ${list.found.length + list.missing.length} SKUs found`} onDismiss={() => setList(null)}>{list.missing.length ? `Not here: ${list.missing.slice(0, 8).join(', ')}${list.missing.length > 8 ? ` and ${list.missing.length - 8} more` : ''}` : 'Press “Add” to take them.'}</Banner>}
-        <div className={s.pickerList}>
+        <GridDensityProvider value="compact"><div className={s.pickerList}>
           {!data ? (error ? <EmptyState title="The products could not be read" description={error} /> : [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={44} />))
             : rows.length === 0 ? <EmptyState title="Nothing fits" description="Try another word." />
               : rows.slice(0, FIRST).map((r) => (
@@ -73,7 +74,7 @@ export function ProductPicker({ data, error, taken, touch, only, title = 'Add pr
                 </PressableRow>
               ))}
           {rows.length > FIRST && <p className={s.muted}>And {rows.length - FIRST} more. Type a word to find them, or tick all.</p>}
-        </div>
+        </div></GridDensityProvider>
       </div>
     </Modal>
   )

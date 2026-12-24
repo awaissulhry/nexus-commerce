@@ -50,7 +50,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`another size, two at once (needs ${CO
     for (const r of rows) expect(r.reserved).toBe(r.reservations.reduce((n: number, h: any) => n + h.quantity, 0))
     return Object.fromEntries(rows.map((r: any) => [r.productId.slice(jacketId.length + 1), `${r.quantity}/${r.available}`]).sort())
   })
-  const sent = async (id: string) => (await inside(() => db().orderItem.findUniqueOrThrow({ where: { id: `${id}-l` } }))).sku.split('-').at(-1)
+  const sent = async (id: string) => (await inside<any>(() => db().orderItem.findUniqueOrThrow({ where: { id: `${id}-l` } }))).sku.split('-').at(-1)
 
   beforeAll(async () => {
     process.env.NEXUS_WORKSPACES_ENABLED = '1'
@@ -101,7 +101,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`another size, two at once (needs ${CO
     for (let round = 0; round < 30; round++) {
       const j = await jacket({ M: 1, L: 1 })
       const id = await order(j)
-      const parcel = await inside(() => db().shipment.create({ data: { orderId: id, carrierCode: 'SENDCLOUD', status: 'READY_TO_PICK', items: { create: [{ orderItemId: `${id}-l`, productId: `${j}-M`, sku: 'M', quantity: 1 }] } } }))
+      const parcel = await inside<any>(() => db().shipment.create({ data: { orderId: id, carrierCode: 'SENDCLOUD', status: 'READY_TO_PICK', items: { create: [{ orderItemId: `${id}-l`, productId: `${j}-M`, sku: 'M', quantity: 1 }] } } }))
       const claim = () => inside(() => claimLabelAttempt(parcel.id, 'SENDCLOUD', undefined, parcel.version))
       const first = round % 2 ? { l: claim(), c: change(id, j, 'L') } : { c: change(id, j, 'L'), l: claim() }
       const [label, answer] = await Promise.all([first.l, first.c])
@@ -118,7 +118,7 @@ describe.skipIf(!concurrentDatabaseUrl())(`another size, two at once (needs ${CO
       const id = await order(j)
       const [, answer] = await Promise.all([inside(() => createShipmentForOrder({ orderId: id }, console as never)), change(id, j, 'L')])
       expect(answer.ok).toBe(true)
-      expect(await inside(() => db().shipmentItem.findMany({ where: { orderItemId: `${id}-l` }, select: { productId: true } }))).toEqual([{ productId: `${j}-L` }])
+      expect(await inside<any>(() => db().shipmentItem.findMany({ where: { orderItemId: `${id}-l` }, select: { productId: true } }))).toEqual([{ productId: `${j}-L` }])
     }
   }, 120_000)
 

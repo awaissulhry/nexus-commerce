@@ -7,7 +7,7 @@
  * wants to be notified about, plus the permission flow + the actual
  * fire-a-notification call.
  *
- * Operators configure preferences on /settings/notifications. The
+ * People choose them in Settings › My account (My alerts). The
  * config lives in localStorage (not server-side) because browser
  * notification permission is per-browser-profile and there's no point
  * round-tripping the preference through the server.
@@ -18,6 +18,8 @@
  */
 
 export type AlertClass =
+  // A shop's sign-in ended: nothing goes out and no order comes in (components/sign-in/SignInBar.tsx).
+  | 'signInEnded'
   | 'dlq'
   | 'accountHealth'
   | 'buyBoxLost'
@@ -32,11 +34,21 @@ export type AlertClass =
   | 'reviewNegative'
   | 'reviewSpike'
 
-interface BrowserNotificationConfig {
+export interface BrowserNotificationConfig {
   enabled: boolean
   classes: Record<AlertClass, boolean>
   /** Threshold for the high-value-order class, in cents (EUR). */
   highValueOrderThresholdCents: number
+  /** "22:00" and "07:00": nothing is shown between them, but a sign-in that ended comes through. Null = always. */
+  quiet: { from: string; to: string } | null
+}
+
+/** Is this moment between the two times? "22:00" to "07:00" goes over midnight. */
+export function inQuietHours(quiet: BrowserNotificationConfig['quiet'], at = new Date()): boolean {
+  if (!quiet || quiet.from === quiet.to) return false
+  const minutes = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m }
+  const now = at.getHours() * 60 + at.getMinutes(), from = minutes(quiet.from), to = minutes(quiet.to)
+  return from < to ? now >= from && now < to : now >= from || now < to
 }
 
 const STORAGE_KEY = 'nexus.browserNotifications.config.v1'
@@ -44,6 +56,7 @@ const STORAGE_KEY = 'nexus.browserNotifications.config.v1'
 export const DEFAULT_CONFIG: BrowserNotificationConfig = {
   enabled: false,
   classes: {
+    signInEnded: true,
     dlq: true,
     accountHealth: true,
     buyBoxLost: false,
@@ -60,48 +73,21 @@ export const DEFAULT_CONFIG: BrowserNotificationConfig = {
     reviewSpike: false,
   },
   highValueOrderThresholdCents: 10_000, // €100
+  quiet: null,
 }
 
-export const ALERT_CLASS_META: Record<
-  AlertClass,
-  { label: string; description: string }
-> = {
-  dlq: {
-    label: 'Sync pipeline DLQ',
-    description: 'A non-empty dead-letter queue means push notifications are silently failing.',
-  },
-  accountHealth: {
-    label: 'Account health',
-    description: 'Amazon flags account as at-risk / suspended / deactivated.',
-  },
-  buyBoxLost: {
-    label: 'Buy Box loss',
-    description: 'A competitor takes the Buy Box on an ASIN where you have an offer.',
-  },
-  listingSuppressed: {
-    label: 'Listing suppressed',
-    description: 'Amazon search-suppresses one of your listings.',
-  },
-  highValueOrder: {
-    label: 'High-value order',
-    description: 'New order above your configured threshold lands on any channel.',
-  },
-  imagePublishComplete: {
-    label: 'Image publish — completed',
-    description: 'An Amazon SP-API feed finished processing, or an eBay/Shopify image publish landed.',
-  },
-  imagePublishFailed: {
-    label: 'Image publish — failed',
-    description: 'A channel image publish failed (FATAL feed, eBay ReviseItem error, Shopify 4xx/5xx).',
-  },
-  reviewNegative: {
-    label: 'Negative review',
-    description: 'A new negative review (or ≤2★) landed on any channel — respond fast from the Desk.',
-  },
-  reviewSpike: {
-    label: 'Review spike',
-    description: 'A surge in negative reviews for a product/category vs its baseline.',
-  },
+/** The words of each kind in Settings › My account, in the order of the list. */
+export const ALERT_CLASS_META: Record<AlertClass, { label: string; description: string }> = {
+  signInEnded: { label: 'A sign-in ended', description: 'Amazon, eBay, Shopify, Etsy' },
+  dlq: { label: 'Changes do not arrive', description: 'prices or stock that a channel did not take' },
+  highValueOrder: { label: 'A big order', description: 'over your amount' },
+  accountHealth: { label: 'Amazon account in danger', description: 'at risk or stopped' },
+  listingSuppressed: { label: 'Amazon hides a listing', description: 'buyers cannot find it' },
+  buyBoxLost: { label: 'Buy Box lost', description: 'another seller took it' },
+  imagePublishFailed: { label: 'Photos did not go out', description: 'on any channel' },
+  imagePublishComplete: { label: 'Photos are online', description: 'on any channel' },
+  reviewNegative: { label: 'A bad review', description: '1 or 2 stars' },
+  reviewSpike: { label: 'Many bad reviews at once', description: 'more than normal' },
 }
 
 export function loadBrowserNotificationConfig(): BrowserNotificationConfig {
@@ -164,6 +150,7 @@ export function fireBrowserNotification(
   if (Notification.permission !== 'granted') return false
   const config = loadBrowserNotificationConfig()
   if (!config.enabled || !config.classes[alertClass]) return false
+  if (alertClass !== 'signInEnded' && inQuietHours(config.quiet)) return false
   const { tagSuffix, ...nativeOptions } = options
   const tag = tagSuffix ? `nexus-${alertClass}-${tagSuffix}` : `nexus-${alertClass}`
   try {

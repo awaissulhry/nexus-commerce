@@ -3,9 +3,10 @@
 /** Purchase orders › Repeat orders: saved lists, with or without a clock. "Order now" opens the Order window with the list. */
 import { useCallback, useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import { Banner, DateField, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
+import { Banner, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Select, Tag } from '@/design-system/primitives'
+import { DayField } from '../_buying/DayField'
 import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
 import { amount, longDay, plural } from '../_buying/buyingWords'
 import { Thumbs } from '../_buying/cells'
@@ -52,7 +53,7 @@ export function RepeatOrders({ narrow, held, openOrder, onOpen, onChanged }: { n
               rows={data.rows.map((r) => ({ id: r.id, cells: [
                 <b key="n">{r.name}</b>, r.supplier?.name ?? 'No supplier', <Thumbs key="t" products={r.products} count={r.productCount} />, everyWords(r.schedule),
                 !r.schedule?.isActive ? 'Never by itself' : data.clock ? longDay(r.schedule.nextRunAt) : <span key="x"><span className={s.warn}>{longDay(r.schedule.nextRunAt)}</span> <Tag>switched off</Tag></span>,
-                r.pieces, amount(r.totalCents, r.currency), r.last ? <Button key="l" variant="link" inline onClick={() => onOpen(r.last!.id)}>{r.last.number}</Button> : 'None yet',
+                r.pieces, amount(r.totalCents, r.currency), r.last ? <Button key="l" variant="link" inline className={s.tap} onClick={() => onOpen(r.last!.id)}>{r.last.number}</Button> : 'None yet',
                 <span key="b" className={`${s.row} ${s.resultButtons}`}><Button size="sm" touch={narrow} heldReason={held} onClick={() => setEdit(r)}>Edit</Button><Button size="sm" variant="primary" touch={narrow} heldReason={held ?? (r.supplier ? null : 'This list has no supplier')} onClick={() => openOrder({ ask: { listId: r.id }, source: 'REPEAT', title: r.name })}>Order now</Button></span>,
               ] }))} />
           </section>
@@ -96,7 +97,7 @@ function EditRepeat({ list, clock, narrow, onClose, onDone, onRemove }: { list: 
         <div className={s.fields}>
           <Field label="Name"><Input size="sm" touch={narrow} value={name} maxLength={200} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Every" hint={unit !== 'none' && !clock ? 'The clock is switched off on the server' : undefined}><span className={s.row}>{unit !== 'none' && <Input size="sm" touch={narrow} inputMode="numeric" aria-label="How many" value={every} onChange={(e) => setEvery(e.target.value.replace(/\D/g, '').slice(0, 2))} />}<Select size="sm" touch={narrow} aria-label="How often" value={unit} onChange={(e) => setUnit(e.target.value)}>{UNITS.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select></span></Field>
-          {unit !== 'none' && <Field label="Next time"><DateField size="sm" ariaLabel="Next time" value={next} onChange={setNext} /></Field>}
+          {unit !== 'none' && <Field label="Next time"><DayField size="sm" ariaLabel="Next time" value={next} onChange={setNext} /></Field>}
         </div>
         {rows === null ? <div className={s.reading} role="status">{error ? '' : 'Reading the lines…'}</div> : <SizeTable label={`Lines of ${list.name}`} rows={rows} currency={list.currency} narrow={narrow} onChange={(r) => { setTouched(true); setRows(r) }} />}
         {rows && <span className={s.sub}>{plural(piecesOf(rows), 'piece')} each time. The price is the supplier&apos;s own price of the day.</span>}

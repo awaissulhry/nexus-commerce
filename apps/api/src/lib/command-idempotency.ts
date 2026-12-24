@@ -46,6 +46,8 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/insights/tabs/notes': 'insights-note',
   // One mail to the accountant for one press.
   '/api/insights/tabs/tax/export/send': 'insights-tax-mail',
+  // The Calendar: one press, one note.
+  '/api/calendar/entries': 'calendar-entry',
   // Pricing: one press, one change of prices, one sale, one answer to a suggestion; a resend replays its answer.
   '/api/pricing/prices': 'pricing-prices',
   '/api/pricing/prices/send-again': 'pricing-send-again',

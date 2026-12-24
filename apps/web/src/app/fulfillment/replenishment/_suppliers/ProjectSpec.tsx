@@ -1,7 +1,7 @@
 'use client'
 
 /** New products › one idea › Spec: size chart, materials, colours, how it is made. Saved when you leave a field. */
-import { useState } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Card, Field } from '@/design-system/components'
 import { Button, Input, Textarea } from '@/design-system/primitives'
@@ -60,18 +60,16 @@ function Chart({ value, narrow, readOnly, onSave }: { value: SizeChart | null; n
         {chart.rows.length === 0 && !readOnly && <div className={s.tools}><span className={s.muted}>Start with</span>{SIZE_STARTS.map(([name, sizes]) => <Button key={name} size="sm" touch={narrow} onClick={() => put({ ...chart, rows: sizes.map((x) => ({ size: x, values: chart.columns.map(() => '') })) })}>{name}</Button>)}</div>}
         {chart.rows.length > 0 && (
           <div className={w.scroll}>
-            <table className={w.chart}>
-              <thead><tr><th scope="col">Size</th>{chart.columns.map((c, i) => <th scope="col" key={i}><span className={s.row}><Input size="sm" touch={narrow} readOnly={readOnly} aria-label={`Name of measure ${i + 1}`} value={c} maxLength={60} onChange={(e) => setChart({ ...chart, columns: chart.columns.map((x, k) => (k === i ? e.target.value : x)) })} onBlur={() => save(chart)} /><Button variant="quiet" size="sm" heldReason={held} aria-label={`Remove measure ${c}`} onClick={() => put({ ...chart, columns: chart.columns.filter((_, k) => k !== i), rows: chart.rows.map((r) => ({ ...r, values: r.values.filter((_, k) => k !== i) })) })}><Trash2 size={12} aria-hidden /></Button></span></th>)}<th aria-label="Remove" /></tr></thead>
-              <tbody>
-                {chart.rows.map((r, ri) => (
-                  <tr key={r.size + ri}>
-                    <th scope="row">{r.size}</th>
-                    {chart.columns.map((c, ci) => <td key={ci}><Input size="sm" touch={narrow} inputMode="decimal" readOnly={readOnly} aria-label={`${c}, size ${r.size}`} value={r.values[ci] ?? ''} maxLength={20} onChange={(e) => setChart({ ...chart, rows: chart.rows.map((x, k) => (k === ri ? { ...x, values: chart.columns.map((_, v) => (v === ci ? e.target.value : x.values[v] ?? '')) } : x)) })} onBlur={() => save(chart)} /></td>)}
-                    <td><Button variant="quiet" size="sm" touch={narrow} heldReason={held} aria-label={`Remove size ${r.size}`} onClick={() => put({ ...chart, rows: chart.rows.filter((_, k) => k !== ri) })}><Trash2 size={12} aria-hidden /></Button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div role="table" aria-label="Size chart" className={w.chart} style={{ '--measures': chart.columns.length } as CSSProperties}>
+              <div role="row"><b role="columnheader">Size</b>{chart.columns.map((c, i) => <span role="columnheader" key={i} className={s.row}><Input size="sm" touch={narrow} readOnly={readOnly} aria-label={`Name of measure ${i + 1}`} value={c} maxLength={60} onChange={(e) => setChart({ ...chart, columns: chart.columns.map((x, k) => (k === i ? e.target.value : x)) })} onBlur={() => save(chart)} /><Button variant="quiet" size="sm" heldReason={held} aria-label={`Remove measure ${c}`} onClick={() => put({ ...chart, columns: chart.columns.filter((_, k) => k !== i), rows: chart.rows.map((r) => ({ ...r, values: r.values.filter((_, k) => k !== i) })) })}><Trash2 size={12} aria-hidden /></Button></span>)}<span role="columnheader" aria-label="Remove" /></div>
+              {chart.rows.map((r, ri) => (
+                <div role="row" key={r.size + ri}>
+                  <b role="rowheader">{r.size}</b>
+                  {chart.columns.map((c, ci) => <span role="cell" key={ci}><Input size="sm" touch={narrow} inputMode="decimal" readOnly={readOnly} aria-label={`${c}, size ${r.size}`} value={r.values[ci] ?? ''} maxLength={20} onChange={(e) => setChart({ ...chart, rows: chart.rows.map((x, k) => (k === ri ? { ...x, values: chart.columns.map((_, v) => (v === ci ? e.target.value : x.values[v] ?? '')) } : x)) })} onBlur={() => save(chart)} /></span>)}
+                  <span role="cell"><Button variant="quiet" size="sm" touch={narrow} heldReason={held} aria-label={`Remove size ${r.size}`} onClick={() => put({ ...chart, rows: chart.rows.filter((_, k) => k !== ri) })}><Trash2 size={12} aria-hidden /></Button></span>
+                </div>
+              ))}
+            </div>
           </div>
         )}
         {!readOnly && (

@@ -17,6 +17,7 @@ import { InsightsPage } from '../_parts/InsightsPage'
 import { Box, Unknown } from '../_parts/parts'
 import { useAddress, useInsights } from '../_shell/InsightsShell'
 import { OrdersWindow } from './OrdersWindow'
+import { PapersWindow } from './PapersWindow'
 import { RateWindow, type RateFor } from './RateWindow'
 import { SendWindow } from './SendWindow'
 import f from '../_parts/insights.module.css'
@@ -69,16 +70,17 @@ function VatTable({ a, narrow, onRate }: { a: TaxAnswer; narrow: boolean; onRate
 
 // ── fix first ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-const BAD: TaxFix['kind'][] = ['NO_RATE', 'NO_COUNTRY', 'NO_PRICE', 'NO_FX']
+const BAD: TaxFix['kind'][] = ['WRONG_PAPERS', 'NO_RATE', 'NO_COUNTRY', 'NO_PRICE', 'NO_FX']
 
 function FixRow({ fix, touch, onRate, onSee }: { fix: TaxFix; touch: boolean; onRate: () => void; onSee: () => void }) {
   const bad = BAD.includes(fix.kind)
   const sets = fix.kind === 'NO_RATE' || fix.kind === 'TWO_RATES'
+  const word = sets ? 'Set rate' : fix.kind === 'WRONG_PAPERS' ? 'See the list' : 'See them'
   return (
     <li>
-      {bad ? <CircleAlert size={16} className={s.bad} role="img" aria-label="Missing" /> : <TriangleAlert size={16} className={s.warn} role="img" aria-label="To know" />}
+      {bad ? <CircleAlert size={16} className={s.bad} role="img" aria-label="To repair" /> : <TriangleAlert size={16} className={s.warn} role="img" aria-label="To know" />}
       <span className={s.fixWords}><b>{fix.title}</b><span className={f.small}>{fix.detail}</span></span>
-      {(sets || fix.list.length > 0) && <Button size="sm" touch={touch} aria-label={`${sets ? 'Set rate' : 'See them'}: ${fix.title}`} onClick={sets ? onRate : onSee}>{sets ? 'Set rate' : 'See them'}</Button>}
+      {(sets || fix.kind === 'WRONG_PAPERS' || fix.list.length > 0) && <Button size="sm" touch={touch} aria-label={`${word}: ${fix.title}`} onClick={sets ? onRate : onSee}>{word}</Button>}
     </li>
   )
 }
@@ -192,7 +194,7 @@ export function TaxClient() {
               </div>
             )}
             {rate && <RateWindow of={rate} firstDay={a.period.firstDay} onClose={() => setRate(null)} onChanged={refresh} />}
-            {seen && <OrdersWindow fix={seen} onClose={() => setSeen(null)} />}
+            {seen && (seen.kind === 'WRONG_PAPERS' ? <PapersWindow fix={seen} heldExport={heldExport} onClose={() => setSeen(null)} /> : <OrdersWindow fix={seen} onClose={() => setSeen(null)} />)}
             {sending && <SendWindow a={a} query={query} words={words} onClose={() => setSending(false)} onZip={() => { setSending(false); void zip() }} />}
           </>
         )

@@ -58,6 +58,16 @@ export function lineBySku<T extends { sku: string; orderedSku?: string | null }>
   return by === 'CHANNEL' ? lines.find(ordered) ?? lines.find(sent) : lines.find(sent) ?? lines.find(ordered)
 }
 
+/**
+ * A reader writes the SKU and the product of a line it read: only while the line is sent as ordered. Asked in the write itself,
+ * so a change that commits at this moment is not written over.
+ */
+export const writeReadLine = (orderId: string, externalLineItemId: string, data: { sku: string; productId?: string }) => prisma.orderItem.updateMany({ where: { orderId, externalLineItemId, orderedSku: null }, data })
+/** The lines as they are now, for a hold: what is sent, not what a read says. */
+export const linesNow = (orderId: string) => prisma.orderItem.findMany({ where: { orderId }, select: { productId: true, quantity: true, sku: true } })
+/** The lines of an order that are sent in another size than ordered. */
+export const swappedLines = (orderId: string) => prisma.orderItem.findMany({ where: { orderId, orderedSku: { not: null } }, select: { id: true, sku: true, orderedSku: true, productId: true, externalLineItemId: true } })
+
 const sizeWord = (size: string | null, sku: string) => size ?? sku
 /** "Size 43 is sent in place of 42". */
 export const changeWords = (c: Pick<SizeChangeRow, 'fromSize' | 'fromSku' | 'toSize' | 'toSku' | 'way' | 'state' | 'undoOfId'>): string => {

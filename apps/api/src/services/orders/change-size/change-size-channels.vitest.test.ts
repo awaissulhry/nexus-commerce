@@ -35,7 +35,7 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const db = () => database.client as any
 const stock = () => inside(async () => Object.fromEntries((await db().stockLevel.findMany({ include: { product: true } })).map((r: any) => [r.productId.slice(6), `${r.quantity}/${r.available}`]).sort()))
 const kept = (id: string) => inside(async () => (await db().stockReservation.findMany({ where: { orderId: id, releasedAt: null, consumedAt: null }, include: { stockLevel: true } })).map((r: any) => `${r.stockLevel.productId.slice(6)}×${r.quantity}`).sort())
-const orderOf = (number: string) => inside(() => db().order.findFirstOrThrow({ where: { channelOrderId: number }, include: { items: { orderBy: { externalLineItemId: 'asc' } } } }))
+const orderOf = (number: string) => inside<any>(() => db().order.findFirstOrThrow({ where: { channelOrderId: number }, include: { items: { orderBy: { externalLineItemId: 'asc' } } } }))
 const change = (order: any, to: string, way: 'HERE' | 'SHOP' = 'HERE') => inside(() => changeSize({ orderId: order.id, lineId: order.items[0].id, toProductId: `boots-${to}`, way }, null))
 const FREE = { 42: '5/5', 43: '2/1' }
 
@@ -100,7 +100,7 @@ describe('🔴 a later read never brings the old size back, and never counts a p
     for (const again of [read, read, () => inside(() => reconcileOpenOrderReservations())]) await again()
     expect((await orderOf(order.channelOrderId)).items[0]).toMatchObject({ id: order.items[0].id, sku: 'BOOTS-43', productId: 'boots-43', orderedSku: 'BOOTS-42', quantity: 1 })
     expect([await kept(order.id), await stock()]).toEqual([['43×1'], FREE])
-    const { id } = await inside(() => db().orderLineChange.findFirstOrThrow({}))
+    const { id } = await inside<any>(() => db().orderLineChange.findFirstOrThrow({}))
     expect(await inside(() => undoChange({ orderId: order.id, changeId: id }, null))).toMatchObject({ ok: true })
     await read()
     expect((await orderOf(order.channelOrderId)).items[0]).toMatchObject({ sku: 'BOOTS-42', productId: 'boots-42', orderedSku: null })
@@ -117,7 +117,7 @@ describe('🔴 a later read never brings the old size back, and never counts a p
   it('Shopify itself changed the order: an old read does not bring the old line back; while Shopify is asked nothing is written', async () => {
     const order = await readShopify()
     const row = { orderId: order.id, orderItemId: order.items[0].id, channel: 'SHOPIFY', way: 'SHOP', fromProductId: 'boots-42', fromSku: 'BOOTS-42', toProductId: 'boots-43', toSku: 'BOOTS-43', quantity: 1, fromLineRef: '501' }
-    const { id } = await inside(() => db().orderLineChange.create({ data: { ...row, state: 'ASKING', openOrderId: order.id } }))
+    const { id } = await inside<any>(() => db().orderLineChange.create({ data: { ...row, state: 'ASKING', openOrderId: order.id } }))
     const both = shopifyOrder([{ id: 501, sku: 'BOOTS-42', quantity: 1, price: '100.00' }, { id: 502, sku: 'BOOTS-43', quantity: 1, price: '100.00' }])
     await readShopify(both)
     expect((await orderOf('7001')).items, 'nobody knows yet which lines are true').toHaveLength(1)
@@ -129,18 +129,18 @@ describe('🔴 a later read never brings the old size back, and never counts a p
 })
 
 describe('🔴 what a channel reads from us goes by its own line, never by the new SKU', () => {
-  const ship = async (order: any, carrierCode = 'SENDCLOUD') => inside(() => db().shipment.create({ data: { orderId: order.id, warehouseId: 'wh', carrierCode, status: 'SHIPPED', trackingNumber: 'TRACK-1', trackingCarrier: 'BRT', shippedAt: new Date(), weightGrams: 900, items: { create: [{ orderItemId: order.items[0].id, productId: 'boots-43', sku: 'BOOTS-43', quantity: 1 }] } }, include: { items: true } }))
+  const ship = async (order: any, carrierCode = 'SENDCLOUD') => inside<any>(() => db().shipment.create({ data: { orderId: order.id, warehouseId: 'wh', carrierCode, status: 'SHIPPED', trackingNumber: 'TRACK-1', trackingCarrier: 'BRT', shippedAt: new Date(), weightGrams: 900, items: { create: [{ orderItemId: order.items[0].id, productId: 'boots-43', sku: 'BOOTS-43', quantity: 1 }] } }, include: { items: true } }))
   it('Amazon (a part parcel), eBay and Shopify get the number of the line they know', async () => {
     const [a, e] = [await readAmazon(), await readEbay()]
     await change(a, '43')
     const forAmazon = await inside(async () => buildConfirmationInputForShipment((await ship(a)).id))
     expect(forAmazon).toMatchObject({ amazonOrderId: '404-1', items: [{ amazonOrderItemId: 'AMZ-1', quantity: 1 }] })
-    await inside(() => db().stockLevel.updateMany({ where: { productId: 'boots-43' }, data: { quantity: 2, reserved: 0, available: 2 } }))
+    await inside<any>(() => db().stockLevel.updateMany({ where: { productId: 'boots-43' }, data: { quantity: 2, reserved: 0, available: 2 } }))
     await change(e, '43')
     const forEbay = await inside(async () => buildFulfillmentInputForShipment((await ship(e)).id))
     expect(forEbay!.input.lineItems).toEqual([{ lineItemId: 'EB-L1', quantity: 1 }])
     const s = await readShopify(shopifyOrder([{ id: 501, sku: 'BOOTS-42', quantity: 1, price: '100.00' }, { id: 503, sku: 'OTHER', quantity: 1, price: '1.00' }]))
-    await inside(() => db().stockLevel.updateMany({ where: { productId: 'boots-43' }, data: { quantity: 2, reserved: 0, available: 2 } }))
+    await inside<any>(() => db().stockLevel.updateMany({ where: { productId: 'boots-43' }, data: { quantity: 2, reserved: 0, available: 2 } }))
     await change(s, '43')
     const now = await orderOf('7001')
     expect(shopifyParcelLines(now.items, [{ orderItemId: s.items[0].id, quantity: 1 }])).toEqual([{ lineItemId: '501', quantity: 1 }])
@@ -166,7 +166,7 @@ describe('🔴 a return: the channel says 42, 43 comes back, and the stock of 43
     await change(a, '43')
     await inside(() => ingestAmazonReturnRow({ 'Order ID': '404-1', 'Order date': '01-Dec-2026', 'Return request date': '20-Dec-2026', 'Return request status': 'Approved', 'Amazon RMA ID': 'RMA1', 'Merchant SKU': 'BOOTS-42', 'Return quantity': '1', 'Return reason': 'TOO-SMALL', 'Currency code': 'EUR' } as never, { isFba: false }))
     expect(await items('AMAZON')).toMatchObject([{ sku: 'BOOTS-43', productId: 'boots-43', orderItemId: a.items[0].id }])
-    await inside(() => db().stockLevel.updateMany({ where: { productId: 'boots-43' }, data: { quantity: 2, reserved: 0, available: 2 } }))
+    await inside<any>(() => db().stockLevel.updateMany({ where: { productId: 'boots-43' }, data: { quantity: 2, reserved: 0, available: 2 } }))
     await change(e, '43')
     await inside(() => ingestEbayReturn({ returnId: '5001', orderId: 'EB-1', state: 'RETURN_REQUESTED', status: 'RETURN_REQUESTED', creationInfo: { creationDate: { value: '2026-12-23T09:00:00.000Z' }, reason: 'WRONG_SIZE', item: { itemId: '110', transactionId: 'EB-L1', returnQuantity: 1 } } } as never))
     expect(await items('EBAY')).toMatchObject([{ sku: 'BOOTS-43', productId: 'boots-43', orderItemId: e.items[0].id }])
@@ -176,7 +176,7 @@ describe('🔴 a return: the channel says 42, 43 comes back, and the stock of 43
     await change(order, '43')
     await inside(() => handleRefundCreate({ id: 81, order_id: 7001, created_at: '2026-12-24T09:00:00Z', refund_line_items: [{ quantity: 1, subtotal: '100.00', line_item: { id: 501, sku: 'BOOTS-42' } }] } as never))
     expect(await items('SHOPIFY')).toMatchObject([{ sku: 'BOOTS-43', productId: 'boots-43', orderItemId: order.items[0].id }])
-    await inside(() => db().return.deleteMany({}))
+    await inside<any>(() => db().return.deleteMany({}))
     const found = await inside(() => findReturnOrder('7001')) as { order: never }
     for (const sku of ['BOOTS-43', 'boots-42']) expect(await inside(() => resolveReturnLines([{ sku, quantity: 1 }], found.order, 'SHOPIFY'))).toEqual({ lines: [{ orderItemId: order.items[0].id, productId: 'boots-43', sku: 'BOOTS-43', quantity: 1 }] })
   })

@@ -5,7 +5,7 @@
  *
  * Layout (the Rithum frame, rebuilt on the Nexus DS from scratch — decision §2.10):
  *
- *   ┌ PageHeader: Channel mapping · [channel × market ▾] · [Business rules] [Errors (N)] ┐
+ *   ┌ band: Field mapping · [Copy to…] [History]; below: [channel × market ▾] [Match by itself] [Named formulas] [Errors] ┐
  *   ├──────────────┬──────────────────────────────────────────────────────────────────────┤
  *   │ Categories   │ <category> · Preview SKU [typeahead ×] · Go to product                │
  *   │  working set ├──────────────────────────────────────────────────────────────────────┤
@@ -22,12 +22,11 @@
  */
 
 import { useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, Copy, ExternalLink, FunctionSquare, RefreshCw, Wand2, X } from 'lucide-react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { AlertTriangle, Copy, ExternalLink, FunctionSquare, History, RefreshCw, Wand2, X } from 'lucide-react'
 
 import { Button, Input, Pill } from '@/design-system/primitives'
-import { Banner, Drawer, EmptyState, Listbox, ListboxPanel, MultiSelect, ToastProvider, useToast } from '@/design-system/components'
-import { PageHeader } from '@/design-system/patterns'
+import { Banner, Drawer, EmptyState, Listbox, ListboxPanel, MultiSelect, useToast } from '@/design-system/components'
 import {
   GridDensityProvider, NexusGrid, GridSheet, GridToolbar, SHEET_GRID_OPTIONS,
   type ColDef, type GridApi, type GridReadyEvent,
@@ -49,14 +48,17 @@ import { productWorkspaceHref } from '@/app/_shared/product-workspace-href'
 import { HistoryDrawer } from './_shared/HistoryDrawer'
 import { CloneMappingDrawer } from './_shared/CloneMappingDrawer'
 import { VariationsGroup } from './_shared/VariationsGroup'
-import { MappingViews } from './files/MappingViews'
+import { ChannelRules } from './_shared/ChannelRules'
+import { MappingFrame, MappingViews } from './files/MappingViews'
 
 type PreviewFilter = 'all' | 'errors' | 'empty' | 'hasValue'
 type StatusFilter = 'all' | 'mapped' | 'unmapped' | 'owned'
 
 const ALL_PRIORITIES: FieldPriority[] = ['required', 'requiredIfRelevant', 'bestPractice', 'optional']
 
-function MappingWorkspace({ viewTabs }: { viewTabs: ReactNode }) {
+const CHANNEL_NAME: Record<string, string> = { AMAZON: 'Amazon', EBAY: 'eBay', SHOPIFY: 'Shopify', ETSY: 'Etsy', WOOCOMMERCE: 'WooCommerce' }
+
+function MappingWorkspace() {
   const { toast } = useToast()
   const search = useSearchParams()
   const requestedChannel = search.get('channel')?.toUpperCase() ?? null
@@ -422,89 +424,48 @@ function MappingWorkspace({ viewTabs }: { viewTabs: ReactNode }) {
 
   if (fatal) {
     return (
-      <div style={{ padding: 24 }}>
-        {viewTabs}
-        <Banner tone="danger" title="The mapping engine could not load" action={<Button size="sm" onClick={() => setTemplateReload(value => value + 1)}>Retry</Button>}>{fatal}</Banner>
-      </div>
+      <MappingFrame><div className={styles.pick}>
+        <Banner tone="danger" title="The rules could not be read" action={<Button size="sm" onClick={() => setTemplateReload(value => value + 1)}>Try again</Button>}>{fatal}</Banner>
+      </div></MappingFrame>
     )
   }
 
   const templateOptions = templates.map((t) => ({
     value: `${t.channel}/${t.code}`,
-    label: `${t.channel} · ${t.code}${t.mappedCount > 0 ? ` — ${t.mappedCount} saved fields` : ''}`,
+    label: `${CHANNEL_NAME[t.channel] ?? t.channel}${t.code === 'GLOBAL' ? '' : ` · ${t.code}`}${t.mappedCount > 0 ? `, ${t.mappedCount} own rules` : ''}`,
   }))
 
+  const go = { size: 'sm' as const }
   return (
-    <div>
-      <PageHeader
-        title="Category & attribute mappings"
-        subtitle="How your catalogue becomes each channel's fields — category mapping, per-field rules and a live preview."
-        actions={
-          <>
-            <div style={{ width: 260 }}>
-              <Listbox
-                size="sm"
-                options={templateOptions}
-                value={templateKey}
-                onChange={key => {
-                  setTemplateKey(key); setCategory(null); setPreviewSku(null); setSkuOptions([])
-                  setEditingField(null); setRulesOpen(false); setAutoMapOpen(false); setCloneOpen(false)
-                  setCategoryMappingOpen(false)
-                }}
-                ariaLabel="Channel and market"
-                placeholder={loadingTemplates ? 'Loading…' : 'Pick a channel'}
-              />
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setAutoMapOpen(true)}
-              disabled={!catalogue || catalogue.counts.unmapped === 0}
-              title={
-                catalogue && catalogue.counts.unmapped === 0
-                  ? 'Every field on this category has a shared mapping or a listing/system source.'
-                  : 'Propose a source for every unmapped field — nothing is written until you apply.'
-              }
-            >
-              <Wand2 size={14} /> Auto-map
-              {catalogue && catalogue.counts.unmapped > 0 ? ` (${catalogue.counts.unmapped})` : ''}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCloneOpen(true)}
-              disabled={!template}
-              title="Copy this market's rules to other markets of the same channel."
-            >
-              <Copy size={14} /> Clone
-            </Button>
-            <Button variant="ghost" size="sm" onClick={() => setRulesOpen(true)}>
-              <FunctionSquare size={14} /> Business rules
-              {catalogue && Object.keys(catalogue.expressions).length > 0
-                ? ` (${Object.keys(catalogue.expressions).length})` : ''}
-            </Button>
-            <Button
-              variant={errorRows.length > 0 ? 'danger' : 'ghost'}
-              size="sm"
-              disabled={resolving || !!resolveError || errorRows.length === 0}
-              onClick={() => setErrorsOpen(true)}
-            >
-              <AlertTriangle size={14} /> {resolving ? 'Checking preview…' : resolveError || listingError ? 'Preview unavailable' : !previewSku ? 'Select a preview SKU' : !resolved ? 'Preview not checked' : `${errorRows.length} preview error${errorRows.length === 1 ? '' : 's'}`}
-            </Button>
-            <Button variant="ghost" size="sm" disabled={!catalogue} onClick={() => setHistoryOpen(true)}>History</Button>
-            <Button variant="ghost" size="sm" onClick={() => { void loadCatalogue(); void runResolve() }}>
-              <RefreshCw size={14} /> Refresh
-            </Button>
-          </>
-        }
-      />
-      {viewTabs}
+    <MappingFrame actions={<>
+      <Button {...go} heldReason={template ? null : 'Choose a channel first'} onClick={() => setCloneOpen(true)}><Copy size={13} aria-hidden /> Copy to…</Button>
+      <Button {...go} heldReason={catalogue ? null : 'The fields are being read'} onClick={() => setHistoryOpen(true)}><History size={13} aria-hidden /> History</Button>
+    </>}>
+      <div className={styles.pick}>
+        <Listbox size="sm" width={250} ariaLabel="Channel and market" options={templateOptions} value={templateKey} placeholder={loadingTemplates ? 'Reading…' : 'Choose a channel'}
+          onChange={key => {
+            setTemplateKey(key); setCategory(null); setPreviewSku(null); setSkuOptions([])
+            setEditingField(null); setRulesOpen(false); setAutoMapOpen(false); setCloneOpen(false)
+            setCategoryMappingOpen(false)
+          }} />
+        <Button {...go} heldReason={!catalogue ? 'The fields are being read' : catalogue.counts.unmapped === 0 ? 'Every field here has a source already' : null} title="Proposes a source for each open field. Nothing is saved before you accept" onClick={() => setAutoMapOpen(true)}>
+          <Wand2 size={13} aria-hidden /> Match by itself{catalogue && catalogue.counts.unmapped > 0 ? ` (${catalogue.counts.unmapped})` : ''}
+        </Button>
+        <Button {...go} onClick={() => setRulesOpen(true)}><FunctionSquare size={13} aria-hidden /> Named formulas{catalogue && Object.keys(catalogue.expressions).length > 0 ? ` (${Object.keys(catalogue.expressions).length})` : ''}</Button>
+        <Button {...go} variant={errorRows.length > 0 ? 'danger-outline' : 'secondary'} onClick={() => setErrorsOpen(true)}
+          heldReason={resolving ? 'Checking the product…' : resolveError || listingError ? 'The product could not be checked' : !previewSku ? 'Choose a product to check first' : errorRows.length === 0 ? 'This product has no error' : null}>
+          <AlertTriangle size={13} aria-hidden /> {errorRows.length > 0 ? `${errorRows.length} ${errorRows.length === 1 ? 'error' : 'errors'}` : 'Errors'}
+        </Button>
+        <span className={styles.spacer} />
+        {template && <ChannelRules channel={template.channel} market={template.code} category={category} product={previewSku} onRead={() => { void loadCatalogue(); void runResolve() }} />}
+        <Button {...go} aria-label="Read again" title="Read again" onClick={() => { void loadCatalogue(); void runResolve() }}><RefreshCw size={13} aria-hidden /></Button>
+      </div>
 
       <div className={styles.shell}>
         {/* ── rail ── */}
         <aside className={styles.rail}>
           <div className={styles.railHead}>
-            <span className={styles.railTitle}>Marketplace categories</span>
+            <span className={styles.railTitle}>Categories</span>
             <span className={styles.railCount}>
               {channelCategories.length} available
             </span>
@@ -520,7 +481,7 @@ function MappingWorkspace({ viewTabs }: { viewTabs: ReactNode }) {
           </div>
           {categoriesError && <Banner tone="danger" title="Categories could not load">{categoriesError}</Banner>}
           <div className={styles.railList}>
-            <Button block variant={category === null ? 'tonal' : 'quiet'} size="sm" onClick={() => setCategory(null)}>Market defaults</Button>
+            <Button block variant={category === null ? 'tonal' : 'quiet'} size="sm" onClick={() => setCategory(null)}>For every category</Button>
             {channelCategories.length === 0 ? (
               <p className={styles.railEmpty}>{categoryNote || 'No channel categories on this market yet.'}</p>
             ) : (
@@ -561,8 +522,8 @@ function MappingWorkspace({ viewTabs }: { viewTabs: ReactNode }) {
         <section className={styles.main}>
           <div className={styles.contextBar}>
             <div>
-              <div className={styles.contextTitle}>{category ? `Marketplace category: ${category}` : 'Market defaults'}</div>
-              <div className={styles.contextSub}>Standing rules · current and future matching products · {template?.language ? `Content language: ${template.language}` : 'Language unavailable'} · {template?.channel === 'SHOPIFY' ? 'Native rules shared across stores · metafield rules belong to the selected store' : 'all accounts on this channel and market'}</div>
+              <div className={styles.contextTitle}>{category ? `Category ${category}` : 'For every category'}</div>
+              <div className={styles.contextSub}>These rules count for all products of this category, now and later · {template?.language ? `Content language: ${template.language}` : 'Language unavailable'} · {template?.channel === 'SHOPIFY' ? 'Native rules shared across stores · metafield rules belong to the selected store' : 'all accounts on this channel and market'}</div>
               <div className={styles.contextSub}>
                 {catalogue
                   ? `${catalogue.counts.mapped} shared mappings · ${catalogue.counts.owned ?? 0} listing or system sources · ${catalogue.counts.unmapped} without a source · ${catalogue.counts.requiredUnmapped} required mappings missing`
@@ -832,7 +793,7 @@ function MappingWorkspace({ viewTabs }: { viewTabs: ReactNode }) {
       {errorsOpen && (
         <ErrorsDrawer rows={errorRows} onClose={() => setErrorsOpen(false)} onPick={(k) => { setErrorsOpen(false); setEditingField(k) }} />
       )}
-    </div>
+    </MappingFrame>
   )
 }
 
@@ -860,9 +821,6 @@ function ErrorsDrawer({
 
 export function MappingClient() {
   return (
-    <ToastProvider>
-      {/* CHMAP — Push rules (this workspace) | File mappings (`files/`), switched by `?view=`. */}
-      <MappingViews renderRules={viewTabs => <MappingWorkspace viewTabs={viewTabs} />} />
-    </ToastProvider>
+    <MappingViews rules={<MappingWorkspace />} />
   )
 }

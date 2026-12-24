@@ -23,7 +23,6 @@
 .stack > .mark, .mark { display: flex; align-items: center; gap: var(--nds-space-4); }
 .mark > svg { flex: none; }
 .cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mono { font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); }
 
 
 /* Bars above a grid */
@@ -34,7 +33,7 @@
 .follow + .follow { padding-inline-start: var(--nds-space-16); border-inline-start: 1px solid var(--nds-border-subtle); }
 .grow { flex: 1 1 auto; }
 .searchBox { min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; }
-.searchBox input { min-inline-size: 0; }
+.searchBox > input { min-inline-size: 0; }
 .stateBox { padding: var(--nds-space-48) var(--nds-space-16); background: var(--nds-surface); }
 .phoneBulk { display: flex; gap: var(--nds-space-8); align-items: center; }
 
@@ -52,7 +51,6 @@
 .col { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }
 .lead { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: var(--nds-space-16); align-items: center; }
 .row { display: flex; align-items: center; gap: var(--nds-space-8); min-width: 0; }
-.between { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); min-width: 0; }
 
 /* Order dialog: one block per supplier */
 .block { border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); overflow: hidden; }
@@ -69,7 +67,6 @@
 .mail { white-space: pre-line; line-height: 1.5; }
 .english { padding-inline-start: var(--nds-space-10); border-inline-start: 2px solid var(--nds-border); color: var(--nds-text-muted); white-space: pre-line; line-height: 1.5; }
 
-.card { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .list { display: flex; flex-direction: column; }
 .item { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) 0; border-top: 1px solid var(--nds-border-subtle); }
 .item:first-child { border-top: 0; }
@@ -121,3 +118,12 @@
 .fullRow { flex: 1 1 100%; }
 .updown { display: flex; flex-direction: column; }
 .item { flex-wrap: wrap; }
+/* The words of the date field on a phone: 28 + 14 + 2 = 44 px. */
+.touchDate { line-height: 28px; }
+/* A link in a sentence or a table: on a phone the finger gets 44 px around the word, and the word may wrap. */
+@media (max-width: 719px) {
+  .tap, .stack > .tap { position: relative; overflow: visible; white-space: normal; text-align: start; }
+  .tap::after { content: ''; position: absolute; inset: -13px -6px; }
+}
+/* The band of a phone slides: the main button stands first, Import and Export come after it. */
+@media (max-width: 719px) { .importFirst { order: 1; } .tall { min-block-size: 44px; } }

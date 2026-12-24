@@ -19,6 +19,7 @@ import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { logger } from '../../utils/logger.js'
 import { listActiveConnections, type ConnectionRow } from '../connection-resolver.service.js'
 import { sendEmail } from '../email/transport.js'
+import { mailIsOffFor, SIGN_IN_ENDED_ALERT } from '../settings/my-alerts.service.js'
 import { raiseChannelAlertInTx } from './channel-alerts.service.js'
 
 export const SIGN_IN_ENDED_KIND = 'channel-sign-in-ended' as const
@@ -128,7 +129,9 @@ async function mailOwnersAndAdmins(account: Account, alert: { title: string; bod
   const people = await peopleWhoCanRepair(account.workspaceId)
   // The server's own alert address (NEXUS_CONNECTION_ALERT_EMAIL) already got this ending from `alertService`.
   const already = process.env.NEXUS_CONNECTION_ALERT_EMAIL?.trim().toLowerCase()
-  const to = [...new Set(people.map((p) => p.email.trim()).filter((email) => email && email.toLowerCase() !== already))]
+  // Settings › My account: somebody who does not want this mail still has the bell and the red bar.
+  const off = await mailIsOffFor(people.map((p) => p.id), SIGN_IN_ENDED_ALERT)
+  const to = [...new Set(people.filter((p) => !off.has(p.id)).map((p) => p.email.trim()).filter((email) => email && email.toLowerCase() !== already))]
   if (to.length === 0) return 'nobody'
   const web = process.env.NEXUS_WEB_URL?.replace(/\/$/, '')
   const link = web ? `${web}/w/${account.workspaceId}${alert.href}` : null

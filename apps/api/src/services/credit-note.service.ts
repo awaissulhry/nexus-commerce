@@ -98,7 +98,7 @@ export async function assignCreditNoteNumber(
           select: {
             rmaNumber: true,
             orderId: true,
-            order: { select: { currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } } },
+            order: { select: { currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } } },
           },
         },
       },

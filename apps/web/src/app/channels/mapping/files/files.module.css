@@ -7,7 +7,10 @@
  *   --nds-text · --nds-text-2 · --nds-danger-text (9.7:1 light, 8.8:1 dark, measured from tokens-global.css).
  */
 
-.viewTabs { margin: 0 0 var(--nds-space-16); }
+.frame { font-size: var(--nds-font-size-base); }
+.viewTabs { padding: 0 var(--nds-space-16); border-block-end: 1px solid var(--nds-border); background: var(--nds-surface); }
+.lead { margin: 0; padding: var(--nds-space-10) var(--nds-space-16) 0; color: var(--nds-text-2); }
+@media (max-width: 760px) { .viewTabs, .lead { padding-inline: var(--nds-space-12); } }
 
 /* ── two panes: versions | the selected version ─────────────────────────────────────────────────── */
 
@@ -17,6 +20,7 @@
   grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
   gap: var(--nds-space-16);
   align-items: start;
+  padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-24);
 }
 
 .listPane { display: flex; flex-direction: column; gap: var(--nds-space-12); min-width: 0; }

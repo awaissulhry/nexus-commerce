@@ -67,7 +67,7 @@ vi.mock('../db.js', () => ({
     get: (_t, model: string) => new Proxy({}, {
       get: (_m, method: string) => async () => {
         if (/^(upsert|create|update|updateMany|createMany)$/.test(method)) m.sequence.push(`${model}.${method}`)
-        return model === 'order' && method === 'upsert' ? { id: 'order-1' } : null
+        return model === 'order' && method === 'upsert' ? { id: 'order-1' } : method === 'findMany' ? [] : null
       },
     }),
   }),
@@ -164,7 +164,7 @@ describe("a new Shopify order asks for its buyer's consent, after the order work
     await webhooks.handleOrderCreate(order as any, { connectionId: 'conn-1' })
     expect(m.capture).toHaveBeenCalledWith('conn-1', order)
     // Synchronous order work first: the order, then each of its lines; the capture comes after all of it.
-    expect(m.sequence.slice(0, 3)).toEqual(['order.upsert', 'orderItem.upsert', 'orderItem.upsert'])
+    expect(m.sequence.filter((step) => step.endsWith('.upsert')).slice(0, 3)).toEqual(['order.upsert', 'orderItem.upsert', 'orderItem.upsert'])
     expect(m.sequence.indexOf('consent capture')).toBeGreaterThan(m.sequence.lastIndexOf('orderItem.upsert'))
   })
 })

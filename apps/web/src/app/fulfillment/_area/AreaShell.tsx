@@ -128,6 +128,14 @@ function LowBand({ area, path, frame, counts, has }: {
   const table = areaTable(area)
   const pages = table.liveRoutes().filter(route => !route.parent && (!has || has(route.permission)))
   const active = table.find(path)
+  if (area.bandTabs === false) return (
+    <DetailHeader
+      dense
+      title={<span className="nds-area-band-page"><span>{area.title} › {frame?.title ?? table.title(path)}</span>{frame?.subtitle && <small>{frame.subtitle}</small>}</span>}
+      status={frame?.status}
+      actions={frame?.actions}
+    />
+  )
   return (
     <DetailHeader
       dense

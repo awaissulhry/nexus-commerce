@@ -165,6 +165,8 @@ export const ENTRIES: Entry[] = [
   // An identity route (personalSettingsRoute); the service reads and revokes the signed-in person's only.
   P(PG.dashboard, (_m, p) => p === '/api/settings/connected-apps' || p.startsWith('/api/settings/connected-apps/')),
   RW(F.settingsView, F.settingsSecurityManage, pfx('/api/settings/login-history')),
+  // What reaches ME: the service reads and writes the signed-in person's own row only.
+  P(PG.dashboard, (_m, p) => p === '/api/settings/my-alerts'),
   // FBA v3 FB-6 — supply alert settings + their delivery log: read with settings, changed by Owner / admins (X17).
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications/supply-alerts')),
   RW(F.settingsView, F.settingsNotificationsEdit, pfx('/api/settings/notifications')),
@@ -615,6 +617,10 @@ export const ENTRIES: Entry[] = [
   RW(F.insightsView, F.reportsRun, pfx('/api/insights')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/analytics')),
   RW(F.analyticsView, F.reportsRun, pfx('/api/dashboard')),
+  // The Calendar: who may open the page sees the dates of the areas they may see (services/calendar/calendar.ts asks the right of each
+  // area, also before a move). Writing notes keeps the right it had on the old page.
+  P(F.marketingCampaignsManage, (m, p) => !isRead(m) && p.startsWith('/api/calendar/entries')),
+  P(PG.marketing, (_m, p) => p === '/api/calendar' || p.startsWith('/api/calendar/')),
   // Today: everybody's first page. Each line asks the right of its own area (services/today/today.ts); the layout is one's own.
   P(PG.dashboard, (_m, p) => p === '/api/today' || p.startsWith('/api/today/')),
   RW(F.forecastView, F.reportsRun, pfx('/api/forecast')),

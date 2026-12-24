@@ -384,7 +384,6 @@ describe('the Google screens on Settings › Channels', () => {
     const css = src('./channels.css')
     expect(css).toMatch(/\.nds-connect-ident \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/)
     expect(src('./ConnectTab.tsx')).toMatch(/<span className="nds-connect-ident" title=\{names\}>\{names\}<\/span>/)
-    expect(src('./[type]/ChannelDetailClient.tsx')).toMatch(/label: 'Account', value: <span className="nds-connect-ident" title=\{identityLine\(connection\)\}>/)
   })
 
   it('the dialog holds Save with saveHeldReason, and reads the lists again after a taken_by_other_business refusal', () => {

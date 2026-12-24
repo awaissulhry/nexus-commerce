@@ -55,7 +55,7 @@ export function SupplierDetails({ w, narrow, held, onChanged, onGone }: { w: Sup
           {w.contacts.map((c) => (
             <div className={s.item} key={c.id}>
               <UserRound size={16} aria-hidden />
-              <span className={s.stack}><Button variant="link" inline onClick={() => setPerson(c)}><b>{c.name}</b></Button><span className={s.sub}>{[c.role, c.email ?? 'no e-mail', c.phone].filter(Boolean).join(' · ')}</span></span>
+              <span className={s.stack}><Button variant="link" inline className={s.tap} onClick={() => setPerson(c)}><b>{c.name}</b></Button><span className={s.sub}>{[c.role, c.email ?? 'no e-mail', c.phone].filter(Boolean).join(' · ')}</span></span>
               <span className={s.grow} />
               {c.whatsapp && <Button size="sm" touch={narrow} asChild><a href={`https://wa.me/${c.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp to ${c.name}`}><MessageCircle size={13} aria-hidden /></a></Button>}
               {c.email && c.email.toLowerCase() === x.email?.toLowerCase() ? <Pill tone="success" size="sm">Gets the orders</Pill> : <Button size="sm" touch={narrow} heldReason={held ?? (c.email ? null : 'No e-mail address yet')} onClick={() => void run(() => request('POST', `${SUPPLIERS_API}/${x.id}/contacts/${c.id}/main`), `${c.name} gets the orders from now on`)}>Send orders to them</Button>}

@@ -51,7 +51,7 @@ const cents = (euros: number) => Math.round(euros * 100)
 const dayOf = (at: Date) => at.toISOString().slice(0, 10)
 const STEP = 500
 
-const ITEMS = { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } satisfies Prisma.Order$itemsArgs
+const ITEMS = { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } satisfies Prisma.Order$itemsArgs
 const ORDER = { id: true, channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT, items: ITEMS } satisfies Prisma.OrderSelect
 
 /** Why the two sums differ, in words for the accountant. */

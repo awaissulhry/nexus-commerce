@@ -270,7 +270,7 @@ export function ConnectTab({ catalogue, catalogueError, accounts, ads, connectin
                 )}
                 {have.length > 0 && (
                   <Button asChild variant="secondary" size="sm">
-                    <Link href={`/settings/channels/${c.channelType.toLowerCase()}`}>Details</Link>
+                    <Link href={`/channels?type=${c.channelType.toLowerCase()}&part=connection`}>Details</Link>
                   </Button>
                 )}
               </div>

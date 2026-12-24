@@ -51,8 +51,12 @@ export function ChannelsClient() {
   const worst = useMemo(() => [...accounts].filter((a) => a.kind === 'shop').sort((a, b) => WORST[a.state] - WORST[b.state] || b.problems - a.problems)[0] ?? accounts[0], [accounts])
   const wanted = params.get('account')
   const missing = desk.data?.toConnect ?? []
-  const openChannel = missing.find((m) => wanted === `new:${m.channel}`) ?? null
-  const open = openChannel ? undefined : accounts.find((a) => a.id === wanted) ?? worst
+  // An old address names only the channel (`?type=google`): its first account, or the place to connect it.
+  const type = params.get('type')?.toUpperCase().replace(/-/g, '_') ?? null
+  const byType = !wanted && type ? accounts.find((a) => a.channel === type && a.isMain) ?? accounts.find((a) => a.channel === type) : undefined
+  const typeToConnect = !wanted && type && !byType ? missing.find((m) => m.channel === type) ?? null : null
+  const openChannel = missing.find((m) => wanted === `new:${m.channel}`) ?? typeToConnect
+  const open = openChannel ? undefined : accounts.find((a) => a.id === wanted) ?? byType ?? worst
   const asked = params.get('part') as Part
   const part: Part = PARTS.includes(asked) ? asked : 'problems'
   const detail = useRead<AccountDetail>(open ? `/channel-desk/accounts/${open.id}` : null, DESK_EVERY)
@@ -60,7 +64,9 @@ export function ChannelsClient() {
 
   const go = (next: { account?: string; part?: Part }) => {
     const q = new URLSearchParams(params.toString())
-    if (next.account) { q.set('account', next.account); if (!next.part) q.delete('part') }
+    q.delete('type')
+    if (next.account ?? open?.id) q.set('account', next.account ?? open!.id)
+    if (next.account) { if (!next.part) q.delete('part') }
     if (next.part) { if (next.part === 'problems') q.delete('part'); else q.set('part', next.part) }
     router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false })
   }

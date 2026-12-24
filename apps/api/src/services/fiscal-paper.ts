@@ -14,6 +14,7 @@
  * (insights/wrong-papers.ts).
  */
 import { share, type PaidNote } from '@nexus/shared/order-lines'
+import { orderedSkuOf } from './orders/change-size/changes.js'
 import { oldLineAmount, paidOf, type MoneyItem, type MoneyOrder } from './orders/line-money.js'
 
 export const DEFAULT_VAT = 22
@@ -22,7 +23,7 @@ export const OTHER_WORDS = 'Spedizione e altri importi'
 
 export interface PaperLine {
   kind: 'ITEM' | 'SHIPPING' | 'OTHER'
-  /** The SKU of the line, or the words of the shipping line. */
+  /** The SKU the buyer ordered (also when another size is sent, orders/change-size/), or the words of the shipping line. */
   name: string
   pieces: number
   vatPercent: number
@@ -40,7 +41,7 @@ export interface PaperSums {
 export interface PaperOrder extends MoneyOrder {
   channelOrderId?: string
   currencyCode?: string | null
-  items: ReadonlyArray<MoneyItem & { sku: string; itVatRatePct?: unknown }>
+  items: ReadonlyArray<MoneyItem & { sku: string; orderedSku: string | null; itVatRatePct?: unknown }>
 }
 
 /** A paper cannot be made: the words say why, and what to do. */
@@ -51,7 +52,7 @@ export const vatOfItem = (item: { itVatRatePct?: unknown }, usual = DEFAULT_VAT)
 /** What the buyer paid for this order, as the lines of a paper. */
 export function paperOf(order: PaperOrder, usualVat = DEFAULT_VAT): PaperSums {
   const paid = paidOf(order)
-  const lines: PaperLine[] = order.items.map((item, i) => ({ kind: 'ITEM', name: item.sku, pieces: item.quantity, vatPercent: vatOfItem(item, usualVat), paidCents: paid.lines[i].paid }))
+  const lines: PaperLine[] = order.items.map((item, i) => ({ kind: 'ITEM', name: orderedSkuOf(item), pieces: item.quantity, vatPercent: vatOfItem(item, usualVat), paidCents: paid.lines[i].paid }))
   const byRate = [...new Set(lines.map((l) => l.vatPercent))]
   const weights = byRate.map((rate) => lines.filter((l) => l.vatPercent === rate).reduce((s, l) => s + l.paidCents, 0))
   const extra = (kind: 'SHIPPING' | 'OTHER', name: string, cents: number) => {
@@ -110,7 +111,7 @@ export function drawOldPaper(items: PaperOrder['items'], usualVat = DEFAULT_VAT,
     const net = gross / (1 + vatPercent / 100)
     const slot = byRate.get(vatPercent) ?? { net: 0, vat: 0 }
     byRate.set(vatPercent, { net: slot.net + net, vat: slot.vat + (gross - net) })
-    return { name: item.sku, pieces: item.quantity, vatPercent, gross, net, vat: gross - net, eachGross: Number(item.price), eachNet: item.quantity > 0 ? net / item.quantity : net }
+    return { name: orderedSkuOf(item), pieces: item.quantity, vatPercent, gross, net, vat: gross - net, eachGross: Number(item.price), eachNet: item.quantity > 0 ? net / item.quantity : net }
   })
   const sum = (of: (l: DrawnLine) => number) => lines.reduce((s, l) => s + of(l), 0)
   return { lines, byRate, net: sum((l) => l.net), vat: sum((l) => l.vat), gross: sum((l) => l.net) + sum((l) => l.vat), discount: 0 }

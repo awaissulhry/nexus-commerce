@@ -26,7 +26,7 @@ export interface KeyView {
   tone: 'good' | 'warn' | 'bad'
 }
 export interface RightView { words: string; has: boolean; /** The channel's own names of it. */ scopes: string[] }
-export interface MarketView { market: string; name: string; live: number; sentAt: string | null; orderAt: string | null }
+export interface MarketView { market: string; name: string; live: number; /** Listings with a fault; the Listings page shows them. */ wrong: number; sentAt: string | null; orderAt: string | null }
 export interface ConnectionView {
   keys: KeyView[]
   checkedAt: string | null
@@ -65,12 +65,14 @@ export async function readConnection(id: string, now = new Date()): Promise<Conn
   const account = view.accounts.find((a) => a.id === id), row = rows.find((r) => r.id === id)
   if (!account || !row) return null
   const mine = account.isMain ? { OR: [{ channelConnectionId: id }, { channelConnectionId: null }] } : { channelConnectionId: id }
-  const [connection, secrets, grant, calls, circuits, listings, sent, orders, message, slow, givenUp] = await Promise.all([
+  const [connection, secrets, grant, calls, circuits, listings, wrong, sent, orders, message, slow, givenUp] = await Promise.all([
     prisma.channelConnection.findUniqueOrThrow({ where: { id }, select: { createdAt: true, lastRefreshAt: true, displayName: true, externalAccountId: true, grantedScopes: true, workspace: { select: { name: true } } } }),
     listAppSecrets(now.getTime()),
     prisma.connectionEvent.findFirst({ where: { connectionId: id, type: { in: ['grant', 'reconsent', 'adopt'] } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, actorUserId: true } }),
     accountCallsById(id, { hours: '24', take: 1 }), account.kind === 'shop' ? readCircuitBreakers().catch(() => null) : null,
     prisma.channelListing.groupBy({ by: ['marketplace'], where: { channel: account.channel, listingStatus: 'ACTIVE', product: { deletedAt: null }, ...mine }, _count: { _all: true } }),
+    // Taken down, refused, or not taken by the channel at the last sending.
+    prisma.channelListing.groupBy({ by: ['marketplace'], where: { channel: account.channel, product: { deletedAt: null }, AND: [mine, { OR: [{ listingStatus: { in: ['ERROR', 'SUPPRESSED'] } }, { listingStatus: 'ACTIVE', lastSyncStatus: 'FAILED' }] }] }, _count: { _all: true } }),
     prisma.$queryRaw<Array<{ market: string; at: Date }>>`SELECT l.marketplace AS market, MAX(o."syncedAt") AS at FROM "OutboundSyncQueue" o JOIN "ChannelListing" l ON l.id = o."channelListingId" WHERE o."syncStatus" = 'SUCCESS' AND o."syncedAt" IS NOT NULL AND l.channel = ${account.channel} AND COALESCE(o."channelConnectionId", l."channelConnectionId", ${account.isMain ? id : null}) = ${id} GROUP BY 1`,
     prisma.order.groupBy({ by: ['marketplace'], where: { channelConnectionId: id, deletedAt: null }, _max: { purchaseDate: true, createdAt: true } }),
     prisma.webhookEvent.findFirst({ where: { connectionId: id }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, eventType: true } }),
@@ -99,7 +101,7 @@ export async function readConnection(id: string, now = new Date()): Promise<Conn
     },
     safety: circuit ? (circuit.state === 'open' ? { state: 'stopped', words: 'Stopped after many errors' } : circuit.state === 'closed' ? { state: 'on', words: 'On, sending' } : { state: 'unknown', words: 'Not known' }) : null,
     rights: rightsOf(account.channel, spec?.auth.requiredScopes ?? [], drift),
-    markets: markets.map((m) => { const o = orders.find((x) => x.marketplace === m)?._max; return { market: m, name: placeName(account.channel, m), live: listings.find((l) => l.marketplace === m)?._count._all ?? 0, sentAt: sent.find((s) => s.market === m)?.at?.toISOString() ?? null, orderAt: (o?.purchaseDate ?? o?.createdAt)?.toISOString() ?? null } }),
+    markets: markets.map((m) => { const o = orders.find((x) => x.marketplace === m)?._max; return { market: m, name: placeName(account.channel, m), live: listings.find((l) => l.marketplace === m)?._count._all ?? 0, wrong: wrong.find((l) => l.marketplace === m)?._count._all ?? 0, sentAt: sent.find((s) => s.market === m)?.at?.toISOString() ?? null, orderAt: (o?.purchaseDate ?? o?.createdAt)?.toISOString() ?? null } }),
     calls: {
       total: calls?.summary.total ?? 0, failed: calls?.summary.failed ?? 0, slowMs: slow[0]?.ms ?? null,
       room: room && room.remaining !== null && room.limit !== null ? { left: room.remaining, of: room.limit } : null, givenUp, lastMessage: message ? { at: message.createdAt.toISOString(), what: plainName(message.eventType) } : null,

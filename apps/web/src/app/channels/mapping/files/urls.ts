@@ -1,17 +1,21 @@
 /**
- * CHMAP — the Mapping page's URL state for the view switch and the File mappings selection.
- * Deep link: `/channels/mapping?view=files&set=<id>`. Pure, so the round trips are tested.
+ * Field mapping's URL state: which of the four parts is open, and the File mappings selection.
+ * Deep links: `/channels/mapping?channel=EBAY&market=IT` (push rules), `?view=values&field=color`, `?view=files&set=<id>`,
+ * `?view=look&part=order`. Pure, so the round trips are tested.
  */
-export type MappingView = 'rules' | 'files'
+export type MappingView = 'rules' | 'values' | 'files' | 'look'
+const VIEWS: readonly MappingView[] = ['rules', 'values', 'files', 'look']
 
-export const readMappingView = (value: string | null | undefined): MappingView => (value === 'files' ? 'files' : 'rules')
+/** A link of the product studio names a channel and no view: it means the push rules. */
+export const readMappingView = (value: string | null | undefined): MappingView => (VIEWS.includes(value as MappingView) ? value as MappingView : 'rules')
 
-/** The page address for a view, keeping every other parameter; `set` belongs to File mappings only. */
+/** The page address for a view; channel, market and category stay, so a way back lands where it left. */
 export function mappingViewHref(currentQuery: string, view: MappingView): string {
   const next = new URLSearchParams(currentQuery)
   next.delete('view')
-  next.delete('set')
-  if (view === 'files') next.set('view', 'files')
+  for (const key of ['set', 'part', 'rule']) next.delete(key)
+  // `field` is a channel's field in the push rules and one of our attributes in Values.
+  if (view !== 'rules') { next.set('view', view); next.delete('field') }
   const query = next.toString()
   return `/channels/mapping${query ? `?${query}` : ''}`
 }

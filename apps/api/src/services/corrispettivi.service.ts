@@ -103,7 +103,7 @@ export const TAKINGS_ORDERS = {
 } satisfies Prisma.OrderWhereInput
 export const TAKINGS_SELECT = {
   id: true, channelOrderId: true, purchaseDate: true, createdAt: true, currencyCode: true, ...MONEY_ORDER_SELECT,
-  items: { select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } },
+  items: { select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } },
 } satisfies Prisma.OrderSelect
 export type TakingsOrder = Prisma.OrderGetPayload<{ select: typeof TAKINGS_SELECT }>
 

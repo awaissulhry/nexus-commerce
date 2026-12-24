@@ -1,7 +1,7 @@
 'use client'
 
 /** The parts that the supplier's page and the approver's page share: the sheet, its head, the products with their sizes. */
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Thumbnail } from '@/design-system/components'
 import { centsWords } from '../../fulfillment/_lib/money'
 import type { PublicCompany, PublicGroup } from './publicTypes'
@@ -55,14 +55,12 @@ export function PublicLine({ group, currency, words }: { group: PublicGroup; cur
         </span>
       </div>
       <div className={s.scroll} tabIndex={cells.length > 6 ? 0 : undefined} role={cells.length > 6 ? 'group' : undefined} aria-label={cells.length > 6 ? group.name : undefined}>
-        <table className={s.sizes}>
-          <thead><tr>{cells.map((c) => <th scope="col" key={c.sku}>{c.label}</th>)}<th scope="col">{words.total}</th></tr></thead>
-          <tbody>
-            <tr>{cells.map((c) => <td key={c.sku}>{c.quantity.toLocaleString('en-GB')}</td>)}<td className={s.all}>{group.pieces.toLocaleString('en-GB')}</td></tr>
-            {perSize && <tr className={s.small}>{cells.map((c) => <td key={c.sku}>{c.eachCents == null ? '—' : centsWords(c.eachCents, currency)}</td>)}<td className={s.all}>{words.each}</td></tr>}
-            {number === null && <tr className={s.small}>{cells.map((c) => <td key={c.sku} className={s.mono}>{c.theirNumber ?? '—'}</td>)}<td className={s.all}>{words.yourNumber}</td></tr>}
-          </tbody>
-        </table>
+        <div role="table" aria-label={group.name} className={s.sizes} style={{ '--cols': cells.length + 1 } as CSSProperties}>
+          <div role="row" className={s.head}>{cells.map((c) => <span role="columnheader" key={c.sku}>{c.label}</span>)}<span role="columnheader">{words.total}</span></div>
+          <div role="row" className={s.counts}>{cells.map((c) => <span role="cell" key={c.sku}>{c.quantity.toLocaleString('en-GB')}</span>)}<span role="cell" className={s.all}>{group.pieces.toLocaleString('en-GB')}</span></div>
+          {perSize && <div role="row" className={s.small}>{cells.map((c) => <span role="cell" key={c.sku}>{c.eachCents == null ? '—' : centsWords(c.eachCents, currency)}</span>)}<span role="cell" className={s.all}>{words.each}</span></div>}
+          {number === null && <div role="row" className={s.small}>{cells.map((c) => <span role="cell" key={c.sku} className={s.mono}>{c.theirNumber ?? '—'}</span>)}<span role="cell" className={s.all}>{words.yourNumber}</span></div>}
+        </div>
       </div>
       <p className={s.price}>
         <span>{group.pieces.toLocaleString('en-GB')} {words.pieces}{group.eachCents != null && <> × {centsWords(group.eachCents, currency)} {words.each}</>}</span>

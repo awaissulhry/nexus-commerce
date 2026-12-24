@@ -87,6 +87,8 @@ export interface AreaDef<Id extends string = string, Group extends string = stri
    * subtitle (Fulfillment's four areas).
    */
   band?: 'low'
+  /** `false`: the low band shows "Area › Page" and the page's one sentence instead of tabs (Settings: its pages stand in a list at the left). */
+  bandTabs?: false
   /** Menu groups after the area's own: doors to other places (Replenishment board R00: Amazon, Elsewhere in Nexus). */
   menuExtras?: readonly AreaMenuExtra[]
 }

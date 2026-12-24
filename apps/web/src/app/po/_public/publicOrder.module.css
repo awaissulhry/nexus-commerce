@@ -22,20 +22,26 @@
 .who { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-12); }
 .who > span:last-child { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
 .scroll { overflow-x: auto; border-block: 1px solid var(--nds-border-subtle); }
-.sizes { inline-size: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
-.sizes th { min-inline-size: 48px; padding: var(--nds-space-5); background: var(--nds-grid-header-bg); color: var(--nds-text-2); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
-.sizes td { padding: var(--nds-space-9); text-align: center; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-semibold); }
-.sizes :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--nds-border-subtle); }
-.sizes:has(th:nth-child(8)) { table-layout: auto; }
-.sizes .small td { padding: var(--nds-space-5) var(--nds-space-2); border-block-start: 1px solid var(--nds-border-subtle); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-regular, 400); color: var(--nds-text-2); }
-.sizes .small .mono { overflow-wrap: anywhere; }
-.sizes .all { background: var(--nds-surface-sunken); }
+.sizes { font-variant-numeric: tabular-nums; }
+.sizes > [role='row'] { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); min-inline-size: calc(var(--cols) * 48px); }
+.sizes > [role='row'] > * { display: grid; place-items: center; min-inline-size: 0; text-align: center; }
+.sizes > [role='row'] > * + * { border-inline-start: 1px solid var(--nds-border-subtle); }
+.head { background: var(--nds-grid-header-bg); color: var(--nds-text-2); font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
+.head > * { padding: var(--nds-space-5) var(--nds-space-2); }
+.counts { font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-semibold); }
+.counts > * { padding: var(--nds-space-9) var(--nds-space-2); }
+.small { border-block-start: 1px solid var(--nds-border-subtle); color: var(--nds-text-2); font-size: var(--nds-font-size-xs); }
+.small > * { padding: var(--nds-space-5) var(--nds-space-2); overflow-wrap: anywhere; }
+.all { background: var(--nds-surface-sunken); }
 .price { padding: var(--nds-space-10) var(--nds-space-12); }
 .lineNote { display: flex; flex-direction: column; padding: 0 var(--nds-space-12) var(--nds-space-10); color: var(--nds-text-2); font-size: var(--nds-font-size-base); }
 .total { font-size: var(--nds-font-size-lg); }
 .note { color: var(--nds-text-2); white-space: pre-line; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
 .big { flex: 1 1 260px; }
+.panel .big { flex: 1 1 auto; }
+/* The date field has no touch size: its words are as high as a thumb needs (28 + 14 + 2 = 44 px). */
+.touchDate { line-height: 28px; }
 .panel { display: flex; flex-direction: column; gap: var(--nds-space-12); padding: var(--nds-space-14); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
 .panel h2, .end h2 { margin: 0; font-weight: var(--nds-font-weight-semibold); font-size: var(--nds-font-size-lg); }
 .reasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-8); }

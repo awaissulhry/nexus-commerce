@@ -1,0 +1,15 @@
+/*
+ * Settings — the frame. The room under the bars is one screen: the list and the page scroll alone, so the list never goes away. On
+ * a phone the page scrolls as one and the list is one picker. The rules mirror Channels (`channels/_shell/channels-frame.css`).
+ */
+.nds-area-frame:has([data-settings-area]) > .nds-area-frame-sheet { padding: 0; }
+@media (min-width: 761px) {
+  #main-content:has([data-settings-area]) { display: flex; flex-direction: column; overflow: hidden; }
+  #main-content:has([data-settings-area]) > :last-child { flex: 1 1 0; min-height: 0; }
+  .nds-area-frame:has([data-settings-area]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .nds-area-frame:has([data-settings-area]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
+}
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-settings-area]) .nds-detailhdr.dense { padding-inline: var(--nds-space-8); }
+}
+:root:has([data-settings-area]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }

@@ -39,7 +39,7 @@ vi.mock('../db.js', () => ({
         m.calls.push({ model, method, args })
         if (model === 'order' && method === 'upsert') return { id: 'order-1', status: 'PROCESSING' }
         if (model === 'order' && method === 'findUnique') return m.existing
-        return null
+        return method === 'findMany' ? [] : null
       },
     }),
   }),

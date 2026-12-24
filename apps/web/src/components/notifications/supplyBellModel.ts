@@ -29,7 +29,7 @@ export const SUPPLY_WEBHOOK_FAILED_TYPE = 'supply-alert-webhook-failed'
 export const BELL_READ_LIMIT = 100
 export const BELL_READ_PATH = `/api/notifications?limit=${BELL_READ_LIMIT}`
 /** Where the gear goes (X14 / X18 header). */
-export const ALERT_SETTINGS_HREF = '/settings/notifications'
+export const ALERT_SETTINGS_HREF = '/settings/alerts'
 
 /** One notice as GET /api/notifications answers it. */
 export interface NotificationRow {

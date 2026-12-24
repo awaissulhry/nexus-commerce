@@ -218,19 +218,21 @@ function Suppliers() {
     { id: 'order', label: 'To order', count: plan.data ? count : counts?.toOrder ?? null }, { id: 'all', label: 'All suppliers', count: counts?.all ?? null }, { id: 'made', label: 'Made in house', count: counts?.made ?? null }, { id: 'new', label: 'New products', count: counts?.newProducts ?? null },
   ]
   const tab = win.tab
+  const orderButton = <Button variant="primary" touch={narrow} heldReason={mayOrder ?? (count ? null : plan.data ? 'Nothing to order' : 'Reading what to order')} onClick={() => order(toOrderIds)}><ShoppingCart size={14} aria-hidden /> Order · {plural(count, 'supplier')}</Button>
   return (
     <ReplFrame
       kind="sheet" title="Suppliers"
       actions={(
         <>
+          {narrow && view === 'order' && orderButton}
           {!narrow && <LiveNote updatedAt={board.updatedAt} live={board.live} failed={board.refreshFailed} reading={board.loading} pollSeconds={60} />}
           <Button aria-label="Refresh" touch={narrow} heldReason={board.loading ? 'Reading…' : null} onClick={refresh}><RotateCw size={14} aria-hidden /></Button>
           {view === 'new' ? <Button variant="primary" touch={narrow} heldReason={mayManage} onClick={() => setAdding('idea')}><Plus size={14} aria-hidden /> New product idea</Button>
             : view === 'made' ? <Button variant="primary" touch={narrow} heldReason={authed && has('replenishment.run') ? (suggested.some((r) => r.isManufactured) ? null : 'No product is marked as made by us') : NO_RUN} onClick={() => setAdding('work')}><Hammer size={14} aria-hidden /> New work order</Button> : (
               <>
-                {!narrow && <Button heldReason={mayManage} onClick={() => setAdding('prices')}><Upload size={14} aria-hidden /> Import</Button>}
+                <Button className={s.importFirst} touch={narrow} heldReason={mayManage} onClick={() => setAdding('prices')}><Upload size={14} aria-hidden /> Import</Button>
                 <Button variant={view === 'order' ? 'secondary' : 'primary'} touch={narrow} heldReason={mayManage} onClick={() => setAdding('supplier')}><Plus size={14} aria-hidden /> New supplier</Button>
-                {view === 'order' && <Button variant="primary" touch={narrow} heldReason={mayOrder ?? (count ? null : plan.data ? 'Nothing to order' : 'Reading what to order')} onClick={() => order(toOrderIds)}><ShoppingCart size={14} aria-hidden /> Order · {plural(count, 'supplier')}</Button>}
+                {!narrow && view === 'order' ? orderButton : null}
               </>
             )}
         </>
@@ -245,7 +247,7 @@ function Suppliers() {
               <h2>Do today</h2>
               {due.slice(0, 6).map((f) => (
                 <span key={f.id} className={s.follow}>
-                  <span className={s.stack}><span><b className={daysFromToday(f.dueDate) < 0 ? s.bad : s.warn}>{relativeDay(f.dueDate)}</b> · <Button variant="link" inline onClick={() => open(f.supplierId, 'follow')}>{f.supplier}</Button></span><span className={s.sub} title={f.words}>{f.words}</span></span>
+                  <span className={s.stack}><span className={s.whole}><b className={daysFromToday(f.dueDate) < 0 ? s.bad : s.warn}>{relativeDay(f.dueDate)}</b> · <Button variant="link" inline className={s.tap} onClick={() => open(f.supplierId, 'follow')}>{f.supplier}</Button></span><span className={s.sub} title={f.words}>{f.words}</span></span>
                   <Button size="sm" touch={narrow} heldReason={mayManage} aria-label={`Done: ${f.words}, ${f.supplier}`} onClick={() => void finish(f)}><Check size={13} aria-hidden /> Done</Button>
                 </span>
               ))}

@@ -15,6 +15,8 @@
  * Spacing is literal px, matching /products/next (the DS space scale is a pixel scale, not steps).
  */
 
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16); border-bottom: 1px solid var(--nds-border); }
+
 .shell {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
@@ -32,9 +34,10 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  max-height: calc(100vh - 120px);
+  /* It stays under the pinned band (48 px). */
+  max-height: calc(100dvh - 104px);
   position: sticky;
-  top: 0;
+  top: 48px;
 }
 
 .railHead {
@@ -601,3 +604,6 @@
    link-blue text (measured on screen: rgb(207,224,251) / rgb(26,96,196)), which the canvas does not
    draw. `List` and `Preview payload` stay on the default bordered variant, which the canvas does. */
 .varHead, .varRowMain { color: var(--nds-text-strong); }
+
+.tags { display: inline-flex; flex-wrap: wrap; gap: var(--nds-space-4); }
+.message { max-height: 52dvh; margin: 0; padding: var(--nds-space-10); overflow: auto; border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-xs); line-height: 1.6; }

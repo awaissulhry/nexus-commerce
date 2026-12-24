@@ -385,7 +385,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── Sessions ───────────────────────────────────────────────────
-  fastify.get('/settings/sessions', async (_request, reply) => {
+  fastify.get('/settings/sessions', async (request, reply) => {
     try {
       const user = await getSoloUser()
       if (!user) return { sessions: [] }
@@ -393,8 +393,10 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
         where: { userId: user.id },
         orderBy: [{ revokedAt: 'asc' }, { lastSeenAt: 'desc' }],
         take: 50,
+        // Never the hash of the token: a page needs to know the place and the time only.
+        select: { id: true, tokenPrefix: true, userAgent: true, ipAddress: true, ipCity: true, ipCountry: true, createdAt: true, lastSeenAt: true, revokedAt: true },
       })
-      return { sessions: rows }
+      return { sessions: rows.map((r: { id: string }) => ({ ...r, current: r.id === request.authSessionId })) }
     } catch (err: any) {
       fastify.log.error({ err }, '[settings/sessions GET] failed')
       return reply.code(500).send({ error: err?.message ?? String(err) })

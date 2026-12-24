@@ -1,0 +1,33 @@
+/* 14 days (new design part). */
+.wrap { --cols: 132px repeat(14, minmax(0, 1fr)); display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; background: var(--nds-surface); }
+.head { display: grid; flex: none; grid-template-columns: var(--cols); height: 34px; border-bottom: 1px solid var(--nds-border); background: var(--nds-surface-sunken); }
+.headCell { display: flex; min-width: 0; border-left: 1px solid var(--nds-border-subtle); }
+.headCell .dayHead { display: block; width: 100%; height: 100%; min-width: 0; overflow: hidden; padding: 0 var(--nds-space-6); border: 0; border-radius: 0; background: none; color: var(--nds-text-2); font: inherit; font-size: var(--nds-font-size-sm); text-align: left; cursor: pointer; }
+.headCell .dayHead b { color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.headCell .dayHead:hover { background: var(--nds-surface-hover); }
+.headCell .dayHead[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--nds-primary); }
+.headCell .dayHead[data-today] b { display: inline-block; min-width: 20px; border-radius: var(--nds-radius-full); background: var(--nds-primary); color: var(--nds-text-inverse); text-align: center; }
+.headCell .dayHead:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
+.body { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow-y: auto; }
+.lines { position: absolute; inset: 0; display: grid; grid-template-columns: var(--cols); pointer-events: none; }
+.lines i { border-left: 1px solid var(--nds-border-subtle); }
+.lines i[data-weekend] { background: color-mix(in srgb, var(--nds-surface-sunken) 60%, transparent); }
+.lines i[data-today], .lines i[data-day] { background: color-mix(in srgb, var(--nds-primary-soft) 60%, transparent); }
+.row { position: relative; display: grid; grid-template-columns: var(--cols); align-content: center; flex: 1 0 auto; row-gap: var(--nds-space-3); min-height: 30px; padding: var(--nds-space-3) 0; border-bottom: 1px solid var(--nds-border); }
+.row:last-child { border-bottom: 0; }
+.name { display: flex; align-items: center; gap: var(--nds-space-6); padding: 0 var(--nds-space-8) 0 var(--nds-space-14); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.name svg { flex: none; color: var(--k); }
+.name small { margin-left: auto; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-regular); }
+.entry.entry { --k: var(--nds-viz-neutral); display: flex; align-items: center; justify-content: flex-start; gap: var(--nds-space-4); min-width: 0; height: 23px; margin: 0 var(--nds-space-3); padding: 0 var(--nds-space-8); border: 0; border-radius: var(--nds-radius-sm); background: color-mix(in srgb, var(--k) 14%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--k); color: var(--nds-text); font: inherit; font-size: var(--nds-font-size-sm); white-space: nowrap; cursor: pointer; }
+.entry.entry:not([data-bar]) { justify-self: start; max-width: calc(100% - 6px); }
+.entry.entry[data-bar] { background: color-mix(in srgb, var(--k) 24%, var(--nds-surface)); font-weight: var(--nds-font-weight-medium); }
+.entry.entry span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.entry.entry svg { flex: none; }
+.entry.entry svg:last-child { margin-left: auto; }
+.entry.entry:hover { background: color-mix(in srgb, var(--k) 34%, var(--nds-surface)); }
+.entry.entry[data-before] { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: none; padding-left: var(--nds-space-2); }
+.entry.entry[data-before] svg:first-child { margin-left: 0; }
+.entry.entry[data-after] { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; padding-right: var(--nds-space-2); }
+.entry.entry[data-tone] { font-weight: var(--nds-font-weight-semibold); }
+.entry.entry[data-tone='now']:not([data-bar]) { outline: 1px solid color-mix(in srgb, var(--k) 60%, var(--nds-surface)); }
+.entry.entry[data-picked], .entry.entry:focus-visible { outline: 2px solid var(--nds-primary); }

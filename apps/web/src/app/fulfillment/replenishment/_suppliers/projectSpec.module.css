@@ -3,6 +3,6 @@
 .line :global(.nds-field), .chart :global(.nds-field) { min-inline-size: 0; inline-size: 100%; }
 .dot { inline-size: 12px; block-size: 12px; border: 1px solid var(--nds-border); border-radius: var(--nds-radius-xs); }
 .scroll { overflow-x: auto; }
-.chart { border-collapse: collapse; font-size: var(--nds-font-size-sm); }
-.chart th, .chart td { padding: var(--nds-space-2) var(--nds-space-4); text-align: start; }
-.chart td, .chart thead th:not(:first-child, :last-child) { min-inline-size: 112px; }
+.chart { display: grid; inline-size: max-content; font-size: var(--nds-font-size-sm); }
+.chart > [role='row'] { display: grid; grid-template-columns: 48px repeat(var(--measures), 132px) 40px; align-items: center; }
+.chart > [role='row'] > * { padding: var(--nds-space-2) var(--nds-space-4); }

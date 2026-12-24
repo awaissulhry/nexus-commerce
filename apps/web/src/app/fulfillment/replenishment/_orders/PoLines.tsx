@@ -1,11 +1,13 @@
 'use client'
 
 /** Purchase orders › an order › Lines: the size table, products, file, and the details of the order. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Split, Upload } from 'lucide-react'
-import { Card, DateField, Field, Listbox, useToast } from '@/design-system/components'
+import { Card, Field, Listbox, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
 import { typedCents } from '@/lib/typed-money'
+import { DayField } from '../_buying/DayField'
+import { pickFile } from '../_buying/pickFile'
 import { ORDERS_API, readPlan, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN, LANGUAGES, plural } from '../_buying/buyingWords'
 import { linesOfSheet } from '../_buying/orderModel'
@@ -27,7 +29,6 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
   const [more, setMore] = useState<PlanBlock['more'] | null>(null)
   const [places, setPlaces] = useState<Array<{ id: string; name: string }>>([])
   const [repeat, setRepeat] = useState('no')
-  const input = useRef<HTMLInputElement>(null)
   const supplierId = w.supplier?.id
   const names = useSupplierNames({ enabled: draft && editable })
   useEffect(() => {
@@ -44,7 +45,7 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
       if (p.blocks[0]) edit.change({ rows: putInto(now.rows, p.blocks[0].rows) })
     } catch (e) { toast(wordsOf(e), 'danger') }
   }
-  const file = async (f: File | undefined) => {
+  const file = async (f: File | null) => {
     if (!f || !supplierId) return
     try { const { lines, problem } = linesOfSheet(await readSheet(f), typedCents); if (problem) toast(`${f.name}: ${problem}`, 'warning', { duration: 9000 }); else await bring({ forSupplier: { supplierId, lines } }) } catch (e) { toast(wordsOf(e), 'danger') }
   }
@@ -79,8 +80,7 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
           <>
             <div className={s.picker}><Listbox size="sm" width="100%" searchable ariaLabel="Add a product" placeholder={!supplierId ? 'Pick the supplier first' : more === null ? 'Reading their products…' : open.length ? '+ Add a product' : 'All their products are here'} disabled={!open.length} options={open.map((m) => ({ value: m.key, label: [m.name, m.colour].filter(Boolean).join(', ') }))} value="" onChange={(key) => { const m = open.find((x) => x.key === key); if (m && supplierId) void bring({ forSupplier: { supplierId, productIds: m.productIds } }) }} /></div>
             <Button size="sm" touch={narrow} heldReason={piecesOf(now.rows) ? null : 'Type how many pieces first'} onClick={() => edit.change({ rows: now.rows.map((r) => typeTotal(r, rowPieces(r))) })}><Split size={13} aria-hidden /> Split by past sales</Button>
-            <Button size="sm" touch={narrow} heldReason={supplierId ? null : 'Pick the supplier first'} title="Excel or CSV with SKU and Quantity" onClick={() => input.current?.click()}><Upload size={13} aria-hidden /> Lines from a file</Button>
-            <input ref={input} type="file" hidden accept={SHEET_TYPES} aria-label="Lines from a file" onChange={(e) => { void file(e.target.files?.[0]); e.target.value = '' }} />
+            <Button size="sm" touch={narrow} heldReason={supplierId ? null : 'Pick the supplier first'} title="Excel or CSV with SKU and Quantity" onClick={() => void pickFile(SHEET_TYPES).then(file)}><Upload size={13} aria-hidden /> Lines from a file</Button>
           </>
         ) : <span className={s.muted}>{w.group === 'on-the-way' ? 'The goods are on the way: the lines stay as they are.' : w.deleted ? 'This draft is in the trash. Restore it to change it.' : w.editable ? 'You may look at this order, not change it.' : 'This order is closed. Order again makes a new one with the same lines.'}</span>}
         <span className={s.grow} />
@@ -93,7 +93,7 @@ export function LinesTab({ w, edit, narrow, editable, onChanged }: { w: OrderWin
           <div className={s.fields}>
             <Field label="Supplier">{draft && editable ? <Listbox size="sm" width="100%" searchable ariaLabel="Supplier" placeholder={names ? 'Pick a supplier' : 'Reading suppliers…'} disabled={!names?.length} options={(names ?? []).map((x) => ({ value: x.id, label: x.name }))} value={supplierId ?? ''} onChange={(id) => void toSupplier(id)} /> : <Input size="sm" touch={narrow} readOnly value={w.supplier?.name ?? 'No supplier'} />}</Field>
             <Field label="Warehouse">{editable && !w.details.shipToAddress ? <Select size="sm" touch={narrow} value={now.warehouseId ?? ''} onChange={(e) => edit.change({ warehouseId: e.target.value || null })}>{!now.warehouseId && <option value="">Pick one</option>}{(places.length ? places : w.warehouse ? [w.warehouse] : []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select> : <Input size="sm" touch={narrow} readOnly value={w.details.shipToAddress ? w.details.deliverTo?.lines.join(', ') ?? 'Another address' : w.warehouse?.name ?? 'Not set'} title={w.details.deliverTo?.lines.join('\n')} />}</Field>
-            <Field label="We want it by"><DateField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
+            <Field label="We want it by"><DayField size="sm" ariaLabel="We want it by" disabled={!editable} value={now.date ?? ''} onChange={(date) => edit.change({ date: date || null })} /></Field>
             <Field label="Language of PDF"><Select size="sm" touch={narrow} disabled={!editable || !draft} title={draft ? undefined : 'Change it on the supplier: the next mail takes it'} value={now.language} onChange={(e) => edit.change({ language: e.target.value })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></Field>
             <Field label="Tax"><Input size="sm" touch={narrow} readOnly title={w.details.tax ? 'It follows the country of the supplier' : w.supplier ? 'Set your VAT number in Settings › Company' : 'Pick a supplier first'} value={w.details.tax ? TAX_WORDS[w.details.tax.rule] : w.supplier ? 'Needs your VAT number' : 'Needs a supplier'} /></Field>
             <Field label="Payment"><Input size="sm" touch={narrow} readOnly={!editable} value={now.paymentTerms === undefined ? HIDDEN : now.paymentTerms ?? ''} placeholder="Not known" onChange={(e) => edit.change({ paymentTerms: e.target.value })} /></Field>

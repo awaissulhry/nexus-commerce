@@ -88,7 +88,7 @@ export async function assignInvoiceNumber(
 
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { id: true, channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } },
+      select: { id: true, channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, orderedSku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } },
     })
     if (!order) {
       throw new Error(`Order ${orderId} not found`)

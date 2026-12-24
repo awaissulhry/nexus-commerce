@@ -1,7 +1,5 @@
-import CompanySettingsClient from './CompanySettingsClient'
+import { CompanyForm } from '../_company/CompanyForm'
 
-export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Company · Settings · Nexus' }
 
-export default function CompanySettingsPage() {
-  return <CompanySettingsClient />
-}
+export default function CompanyPage() { return <CompanyForm /> }

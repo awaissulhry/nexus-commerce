@@ -7,6 +7,7 @@ import { StageBar } from '@/design-system/charts/stage-bar'
 import { Banner, Disclosure, KeyValue, SummaryTable } from '@/design-system/components'
 import { Button, Checkbox, ColorSwatchPicker, Input, Pill, Skeleton, Tag } from '@/design-system/primitives'
 import { useProfileScope } from '@/app/_shared/ProfileScope'
+import { listingsMarketHref } from '@/app/listings/_readiness/readinessScope'
 import { AppSecretsCard } from '@/app/settings/channels/AppSecretsCard'
 import { AssignAccountProfileDialog } from '@/app/settings/channels/AssignAccountProfileDialog'
 import { useAccounts } from '@/app/settings/channels/channels-data'
@@ -42,11 +43,16 @@ function Key({ k, now, action }: { k: KeyView; now: Date; action?: React.ReactNo
   )
 }
 
+const secondsWords = (ms: number | null) => (ms === null ? 'Not known' : ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : ms < 3_600_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 3_600_000)} h`)
+
 export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onChanged, onDone, onFailed }: {
   account: DeskAccount; /** Test and Sign in again, on a phone. */ buttons: React.ReactNode; held: string | null; /** Changes that wait for it; null = not known. */ waiting: number | null; onSignIn: () => void; onChanged: () => void
   onDone: (words: string, back?: () => Promise<string | null>) => void; onFailed: (words: string) => void
 }) {
+  const ads = account.kind === 'ads'
   const read = useRead<ConnectionView>(`/channel-desk/accounts/${account.id}/connection`, 60_000)
+  // How long after the event at the channel its message came: the same numbers for all accounts of a channel.
+  const late = useRead<{ sources: Array<{ source: string; p50Ms: number | null; p95Ms: number | null }> }>(held || ads ? null : '/admin/push-latency?window=24h')
   const { activeProfile } = useProfileScope()
   const [signal, setSignal] = useState(0)
   const full = useAccounts(signal, true, held ? null : activeProfile?.id)
@@ -85,8 +91,8 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
     setProbe(data ? { ok: !!data.sampleSearch?.ok && !!data.connection?.tokenOk, words: data.sampleSearch?.ok ? 'eBay finds categories' : data.recommendation ?? data.sampleSearch?.error ?? 'No good answer' } : { ok: false, words: error })
   }
   const waitFor = (id: string) => (busy === id ? 'One moment…' : held)
+  const delay = late.data?.sources?.find((x) => x.source === account.channel && x.p50Ms !== null)
   const has = c.rights.filter((r) => r.has).length
-  const ads = account.kind === 'ads'
   const mine = !WORKSPACES_ENABLED || activeProfile?.isOwner
   const owner = held ?? (mine ? null : 'Only an owner of the business can do this')
   const quarantine = account.channel === 'EBAY' && !held
@@ -135,8 +141,8 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
       {!ads && <section className={`${s.card} ${s.wide}`} aria-label="Markets">
         <header><h3>Markets</h3><span className={s.muted}>Times are the last good ones</span></header>
         {c.markets.length === 0 ? <p className={s.quiet}>No live listing and no order on this account yet.</p> : (
-          <SummaryTable label="Markets" density="compact" columns={['Market', 'Live listings', 'Stock and prices sent', 'Last order in', 'Use this market']} rows={c.markets.map((m) => ({ id: m.market, cells: [
-            <b key="m">{m.name}</b>, count(m.live), m.sentAt ? agoWords(new Date(m.sentAt), now) : 'Not known', m.orderAt ? `${dayWords(new Date(m.orderAt), now)} ${clock(new Date(m.orderAt))}` : 'Not known',
+          <SummaryTable label="Markets" density="compact" columns={['Market', 'Live listings', 'With a fault', 'Stock and prices sent', 'Last order in', 'Use this market']} rows={c.markets.map((m) => ({ id: m.market, cells: [
+            <Link key="m" className={s.more} href={listingsMarketHref(account.channel, m.market)}>{m.name}</Link>, count(m.live), m.wrong ? <Link key="w" className={s.more} href={listingsMarketHref(account.channel, m.market)}>{count(m.wrong)}</Link> : '0', m.sentAt ? agoWords(new Date(m.sentAt), now) : 'Not known', m.orderAt ? `${dayWords(new Date(m.orderAt), now)} ${clock(new Date(m.orderAt))}` : 'Not known',
             <span key="u" className={s.locked}><Checkbox checked disabled readOnly aria-label={`Use ${m.name}`} /> <Lock size={12} aria-hidden /></span>,
           ] }))} />
         )}
@@ -156,6 +162,7 @@ export function ConnectionPart({ account, buttons, held, waiting, onSignIn, onCh
           { label: 'Room left', value: c.calls.room ? `${count(c.calls.room.left)} of ${count(c.calls.room.of)}` : 'Not known', hint: c.calls.room ? 'at the last call' : `${account.channelName} does not say it` },
           { label: 'Given up', value: count(c.calls.givenUp), hint: c.calls.givenUp ? 'see Problems' : 'all arrived' },
           { label: 'Last message in', value: c.calls.lastMessage ? momentWords(new Date(c.calls.lastMessage.at), now) : 'Not known', hint: c.calls.lastMessage?.what ?? 'none came yet' },
+          ...(delay ? [{ label: 'Messages come after', value: secondsWords(delay.p50Ms), hint: `5 of 100 after more than ${secondsWords(delay.p95Ms)}` }] : []),
           ...(account.channel === 'EBAY' ? [{ label: 'Category check', value: probe ? (probe.ok ? 'OK' : 'Failed') : <Button size="sm" variant="link" heldReason={waitFor('probe')} onClick={() => void check()}>Check now</Button>, hint: probe?.words ?? 'asks eBay Italy for a category' }] : []),
         ]} />
       </section>

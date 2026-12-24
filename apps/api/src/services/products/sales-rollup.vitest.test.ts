@@ -19,8 +19,8 @@ beforeAll(async () => {
       ('cancelled','2026-09-10','2026-09-10','CANCELLED','EUR'),
       ('future','2026-09-16','2026-09-14','SHIPPED','EUR'),
       ('legacy',NULL,'2026-09-11','SHIPPED',NULL),
-      ('foreign','2026-09-10','2026-09-10','SHIPPED','USD'),
-      ('ebay','2026-09-10','2026-09-10','SHIPPED','EUR','EBAY',100);
+      ('foreign','2026-09-10','2026-09-10','SHIPPED','USD');
+    INSERT INTO "Order" VALUES ('ebay','2026-09-10','2026-09-10','SHIPPED','EUR','EBAY',100);
     INSERT INTO "OrderItem" VALUES
       ('old-import','live',20,50),('recent','live',2,12.34),('recent','deleted',1,0.01),
       ('cancelled','live',100,50),('future','live',100,50),('legacy','family',1,2.22),('foreign','foreign',3,10),('ebay','on-ebay',2,100);

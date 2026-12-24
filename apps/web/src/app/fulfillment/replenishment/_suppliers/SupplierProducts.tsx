@@ -1,12 +1,13 @@
 'use client'
 
 /** Suppliers › a supplier › Products and costs: one row for each product and colour, with what one sale earns. */
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ChevronUp, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, FileDropzone, FileRow, Modal, Sparkline, Thumbnail, useToast } from '@/design-system/components'
 import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input, Pill, Tag, Toggle } from '@/design-system/primitives'
 import { typedCents } from '@/lib/typed-money'
+import { pickFile } from '../_buying/pickFile'
 import { SUPPLIERS_API, request, wordsOf } from '../_buying/api'
 import { amount, HIDDEN_WHY, plural, shortDay, signed } from '../_buying/buyingWords'
 import { readSheet, SHEET_MAX, SHEET_TYPES } from '../_buying/sheetFile'
@@ -28,7 +29,6 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
   const [adding, setAdding] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
   const [unknown, setUnknown] = useState<PriceListRow[]>([])
-  const file = useRef<HTMLInputElement>(null)
   const p = read.data
   if (!p) return read.error ? <EmptyState title="Could not read their products" description={read.error} action={<Button onClick={read.reload}>Try again</Button>} /> : <div className={s.reading} role="status">Reading their products…</div>
   const x = p.supplier
@@ -45,7 +45,7 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
   const askFirst = x.priceList?.askFirst !== false
 
   /** Their price list: what is found, which costs differ. They are filled in as "not saved", or saved at once. */
-  const readList = async (f: File | undefined) => {
+  const readList = async (f: File | null) => {
     if (!f) return
     try {
       const rows = rowsOfSheet(await readSheet(f))
@@ -73,11 +73,10 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
     onChanged()
   }
   const addButton = <Button size="sm" variant={p.rows.length ? 'secondary' : 'primary'} touch={narrow} heldReason={held} onClick={() => setAdding(true)}><Plus size={13} aria-hidden /> Add product</Button>
-  const listButton = <Button size="sm" touch={narrow} heldReason={held} title="Excel or CSV with SKU and Cost" onClick={() => file.current?.click()}><Upload size={13} aria-hidden /> Read a price list</Button>
+  const listButton = <Button size="sm" touch={narrow} heldReason={held} title="Excel or CSV with SKU and Cost" onClick={() => void pickFile(SHEET_TYPES).then(readList)}><Upload size={13} aria-hidden /> Read a price list</Button>
   const note = x.priceList?.file
   return (
     <>
-      <input ref={file} type="file" hidden accept={SHEET_TYPES} aria-label="Read a price list" onChange={(e) => { void readList(e.target.files?.[0]); e.target.value = '' }} />
       {p.rows.length === 0 ? <Banner tone="info" title="Nothing from this supplier yet" action={<span className={s.row}>{addButton}{listButton}</span>}>Add a product, or read their price list from a file.</Banner> : (
         <>
           <div className={s.tools}>
@@ -97,8 +96,8 @@ export function ProductsTab({ id, read, edits, onEdits, narrow, held, onChanged 
       <div className={s.half}>
         <Card header="Price list from them" headerAction={note ? <Tag>{note.found} of {plural(p.rows.length, 'product')} found</Tag> : <Tag>None yet</Tag>}>
           <div className={s.col}>
-            {note ? <FileRow name={note.name} size={note.bytes} status={`Read ${shortDay(note.at)} · ${note.different ? `${plural(note.different, 'cost')} ${note.different === 1 ? 'was' : 'were'} different` : 'no cost was different'}`} onReplace={held ? undefined : () => file.current?.click()} /> : !held && <FileDropzone onFiles={(f) => void readList(f[0])} accept={SHEET_TYPES} maxBytes={SHEET_MAX} hint="Excel or CSV with SKU (or their number) and Cost" />}
-            <span className={s.row}><Toggle checked={askFirst} disabled={!!held} onChange={(on) => void press(() => request('PUT', `${SUPPLIERS_API}/${id}/price-list`, { askFirst: on }), on ? 'You are asked first' : 'New costs from a price list are saved at once, with Undo')} aria-label="Ask me before a cost changes" /> Ask me before a cost changes</span>
+            {note ? <FileRow name={note.name} size={note.bytes} status={`Read ${shortDay(note.at)} · ${note.different ? `${plural(note.different, 'cost')} ${note.different === 1 ? 'was' : 'were'} different` : 'no cost was different'}`} onReplace={held ? undefined : () => void pickFile(SHEET_TYPES).then(readList)} /> : !held && <FileDropzone onFiles={(f) => void readList(f[0])} accept={SHEET_TYPES} maxBytes={SHEET_MAX} hint="Excel or CSV with SKU (or their number) and Cost" />}
+            <label className={`${s.row} ${s.tall}`}><Toggle checked={askFirst} disabled={!!held} onChange={(on) => void press(() => request('PUT', `${SUPPLIERS_API}/${id}/price-list`, { askFirst: on }), on ? 'You are asked first' : 'New costs from a price list are saved at once, with Undo')} aria-label="Ask me before a cost changes" /> Ask me before a cost changes</label>
           </div>
         </Card>
         <Terms p={p} id={id} narrow={narrow} held={held} onChanged={onChanged} />
@@ -118,7 +117,7 @@ function Row({ r, p, edits, narrow, held, open, onOpen, onType, onMain, onRemove
   return (
     <>
       <div role="row" className={w.row}>
-        <span role="rowheader" className={w.who}><Thumbnail src={r.photoUrl} alt="" hoverPreview={false} /><span className={s.stack}><b title={r.name}>{r.name}</b><span className={`${s.sub} ${s.mark}`}>{r.colour && <>{r.colour} · </>}<Button variant="link" inline className={w.each} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} names, prices and days of each size of ${nameOf(r)}`} onClick={onOpen}>{r.sizes ? `${r.sizes.first} to ${r.sizes.last}` : r.sku}{open ? <ChevronUp size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />}</Button></span></span></span>
+        <span role="rowheader" className={w.who}><Thumbnail src={r.photoUrl} alt="" hoverPreview={false} /><span className={s.stack}><b title={r.name}>{r.name}</b><span className={`${s.sub} ${s.mark}`}>{r.colour && <>{r.colour} · </>}<Button variant="link" inline className={`${w.each} ${s.tap}`} aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} names, prices and days of each size of ${nameOf(r)}`} onClick={onOpen}>{r.sizes ? `${r.sizes.first} to ${r.sizes.last}` : r.sku}{open ? <ChevronUp size={11} aria-hidden /> : <ChevronDown size={11} aria-hidden />}</Button></span></span></span>
         <span role="cell" data-label="Their number"><Input size="sm" touch={narrow} readOnly={!!held} aria-label={`Their number for ${nameOf(r)}`} placeholder={r.each.some((x) => x.supplierSku) ? 'by size' : 'Not known'} value={(sameOf(r, edits, 'supplierSku') as string | null) ?? ''} onChange={(ev) => onType(r.each, { supplierSku: ev.target.value })} /></span>
         <span role="cell" data-label="Cost each" className={w.num}>
           {r.costCents === undefined && !r.costPerSize ? <span title={HIDDEN_WHY}>Hidden</span> : held ? <b>{cost == null ? (r.costPerSize ? 'by size' : 'Not known') : amount(cost, currency)}</b> : <CostField cents={cost ?? null} narrow={narrow} placeholder={r.costPerSize ? 'by size' : 'Not known'} label={`Cost of ${nameOf(r)} in ${currency}`} onCents={(costCents) => onType(r.each, { costCents })} />}

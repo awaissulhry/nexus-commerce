@@ -1,46 +1,49 @@
 'use client'
 
 /**
- * CHMAP — the two views of `/channels/mapping`, switched by `?view=`.
+ * Field mapping: one page, four parts, switched by `?view=`.
  *
- *   Push rules     (no `view`)      today's per-field rules that shape what a push SENDS (unchanged)
- *   File mappings  (`view=files`)   the versioned column decisions channel FILES are read and written with
- *
- * One page with a view switch, not a second page — the Owner's rule is "extend, don't add pages". The
- * switch keeps every other query parameter, so a return to Push rules lands on the channel, market and
- * category it left; only `set` (the File mappings selection) is dropped when leaving that view.
+ *   Push rules         (no `view`)   the rules for each field that shape what is sent
+ *   Values and sizes   (`values`)    how our words become the words of each market
+ *   File mappings      (`files`)     which column of a channel's file goes into which field
+ *   eBay look          (`look`)      the frame around the text on eBay, and the order of colours and sizes
  */
 import type { ReactNode } from 'react'
 import { useRouter, useSearchParams } from '@/lib/workspaces/navigation'
+import { History as HistoryIcon } from 'lucide-react'
 import { Tabs } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
+import Link from '@/lib/workspaces/Link'
+import { AreaPage } from '../../../fulfillment/_area/AreaShell'
+import { query, useRead } from '../../_lib/api'
+import { historyHref } from '../../_lib/channelsRoutes'
+import type { ValuesHead } from '../../_lib/types'
+import { EbayLook } from '../_look/EbayLook'
+import { ValuesView } from '../_values/ValuesView'
 import { FileMappingsView } from './FileMappingsView'
 import { mappingViewHref, readMappingView, type MappingView } from './urls'
 import styles from './files.module.css'
 
-const VIEW_TABS = [
-  { id: 'rules', label: 'Push rules' },
-  { id: 'files', label: 'File mappings' },
-]
-
-function ViewTabs({ active }: { active: MappingView }) {
-  const router = useRouter()
-  const search = useSearchParams()
+/** The frame of every part: title, the part's own buttons in the band, the four tabs. */
+export function MappingFrame({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
+  const router = useRouter(), search = useSearchParams()
+  const active = readMappingView(search.get('view'))
+  const values = useRead<ValuesHead>('/channel-desk/values')
   return (
-    <div className={styles.viewTabs}>
-      <Tabs
-        ariaLabel="Mapping views"
-        size="lg"
-        tabs={VIEW_TABS}
-        active={active}
-        onChange={id => { if (id !== active) router.replace(mappingViewHref(search.toString(), id as MappingView), { scroll: false }) }}
-      />
-    </div>
+    <AreaPage title="Field mapping" kind="sheet" actions={actions ?? <Button asChild size="sm"><Link href={query(historyHref, { kind: 'channels' })}><HistoryIcon size={13} aria-hidden /> History</Link></Button>}>
+      <div className={styles.frame} data-channels-area="">
+        <div className={styles.viewTabs}>
+          <Tabs ariaLabel="Parts of field mapping" size="sm" overflow="scroll" active={active}
+            tabs={[{ id: 'rules', label: 'Push rules' }, { id: 'values', label: 'Values and sizes', count: values.data?.missing || undefined }, { id: 'files', label: 'File mappings' }, { id: 'look', label: 'eBay look' }]}
+            onChange={(id) => { if (id !== active) router.replace(mappingViewHref(search.toString(), id as MappingView), { scroll: false }) }} />
+        </div>
+        {children}
+      </div>
+    </AreaPage>
   )
 }
 
-export function MappingViews({ renderRules }: { renderRules: (viewTabs: ReactNode) => ReactNode }) {
-  const search = useSearchParams()
-  const view = readMappingView(search.get('view'))
-  const tabs = <ViewTabs active={view} />
-  return <>{view === 'files' ? <FileMappingsView viewTabs={tabs} /> : renderRules(tabs)}</>
+export function MappingViews({ rules }: { rules: ReactNode }) {
+  const view = readMappingView(useSearchParams().get('view'))
+  return <>{view === 'files' ? <FileMappingsView /> : view === 'values' ? <ValuesView /> : view === 'look' ? <EbayLook /> : rules}</>
 }

@@ -89,7 +89,7 @@ export function linePrices(order: MoneyOrder): Array<{ price: number; lineTotal:
  * What the pieces in a parcel are worth, as paid (a label, a customs form, a return). `pieces` are the parcel's own lines:
  * each points at its line of the order and says how many of it are inside.
  */
-export function worthOfPieces(order: MoneyOrder & { items: ReadonlyArray<MoneyItem & { id: string }> }, pieces: ReadonlyArray<{ id: string; quantity: number }>): Array<{ each: number; all: number }> {
+export function worthOfPieces(order: Omit<MoneyOrder, 'items'> & { items: ReadonlyArray<MoneyItem & { id: string }> }, pieces: ReadonlyArray<{ id: string; quantity: number }>): Array<{ each: number; all: number }> {
   const paid = paidOf(order).lines
   return pieces.map((piece) => {
     const i = order.items.findIndex((item) => item.id === piece.id)

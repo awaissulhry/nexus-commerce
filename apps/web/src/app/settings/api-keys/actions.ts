@@ -57,12 +57,8 @@ export async function generateApiKey(input: CreateInput) {
   // Bad scopes get silently dropped above — but if the caller asked
   // for something we don't know AND it was the only entry, surface
   // the error so they can correct the typo.
-  if (input.scopes.length > 0 && scopes.length === 0) {
-    return {
-      success: false as const,
-      error: 'No recognised scope in the selection.',
-    }
-  }
+  // A key without a right was once a key with every right, and is now a key that opens nothing. Neither is what somebody wants.
+  if (scopes.length === 0) return { success: false as const, error: 'Choose at least one right for this key.' }
   const ipAllowlist = sanitiseList(input.ipAllowlist)
   const badIps = ipAllowlist.filter((e) => !looksLikeIpOrCidr(e))
   if (badIps.length > 0) {

@@ -42,6 +42,7 @@ import { InsufficientStockError } from './stock-movement.service.js'
 import { amazonAccount } from '../lib/amazon-sp-client.js'
 import { matchInboundSku } from './listings/channel-sku-inbound.js'
 import { raiseChannelAlertInTx } from './cx/channel-alerts.service.js'
+import { writeReadLine } from './orders/change-size/changes.js'
 import { amazonShipBy } from './fulfillment/ship-by.js'
 
 const amazonService = new AmazonService()
@@ -1207,7 +1208,7 @@ export class AmazonOrdersService {
     })
     // Another size is sent (orders/change-size/): the line keeps what is SENT, and Amazon's SKU stays what was ordered. Asked
     // in the write itself, so a change that commits at this moment is not written over.
-    if (upserted.sku !== sku) await prisma.orderItem.updateMany({ where: { id: upserted.id, orderedSku: null }, data: { sku } })
+    if (upserted.sku !== sku) await writeReadLine(orderId, externalLineItemId, { sku })
 
     // A line keeps the product it was first linked to: the ordered quantity per product is what the
     // stock guards count, so re-pointing a line after a SKU change would owe (and take) it twice. An

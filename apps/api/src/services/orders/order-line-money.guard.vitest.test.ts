@@ -29,8 +29,11 @@ const PRICE = String.raw`(?:[\w$]+\??\.)*"?(?:\w*[pP]rice(?:Cents|Eur)?|unitIncl
 const COUNT = String.raw`(?:[\w$]+\??\.)*"?(?:quantity|qty|pieces|units|quantityOrdered)"?\b`
 const wrap = (word: string) => String.raw`(?:\(*(?:Number|num|toNumber|parseFloat|Math\.round|decimalToCents)?\(*\s*${word}\s*(?:(?:\?\?|\|\|)\s*0\s*)?\)*(?:\s*\*\s*100\s*\)*)?)`
 const TIMES = new RegExp(`${wrap(PRICE)}\\s*\\*\\s*${wrap(COUNT)}|${wrap(COUNT)}\\s*\\*\\s*${wrap(PRICE)}(?![\\w])`, 'g')
-const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
-const found = (source: string) => [...code(source).matchAll(TIMES)].map((m) => m[0].trim())
+const code = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, '')
+/** Line by line, and only the lines that hold a price and a "*": the whole of three apps is read in a second or two. */
+const found = (source: string) => (/[pP]rice|unitIncl|unitGross/.test(source) ? code(source).split('\n') : [])
+  .filter((line) => line.includes('*') && /[pP]rice|unitIncl|unitGross/.test(line) && line.length < 5000)
+  .flatMap((line) => [...line.replace(/(^|[^:'"`])\/\/.*$/, '$1').matchAll(TIMES)].map((m) => m[0].trim()))
 
 describe('the one home of what an order line is worth', () => {
   it('the detector sees the ways it was written before', () => {
@@ -50,5 +53,5 @@ describe('the one home of what an order line is worth', () => {
       if (lines.length > (OTHER_PRICES[file]?.times ?? 0)) hits[file] = lines
     }
     expect(hits).toEqual({})
-  })
+  }, 60_000)
 })

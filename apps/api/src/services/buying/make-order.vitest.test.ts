@@ -93,7 +93,8 @@ describe('every door makes the same whole order', () => {
     expect(imported.notes).toBeNull() // "Imported from CSV" is for us: it stood in the supplier's mail
     expect(imported.comments.map((c) => c.body)).toEqual(['Imported from CSV (group: A)'])
     const sample = await post(`/development/projects/${ids.project}/sample-po`, { supplierId: ids.supplier, unitCostEur: 12 })
-    expect(await read(sample.body.id)).toMatchObject({ source: 'SAMPLE', poKind: 'SAMPLE', currencyCode: 'USD', totalCents: 1200 })
+    // The person typed €12 and this supplier is paid in dollars: $15 at the stored rate, never €12 as $12.
+    expect(await read(sample.body.id)).toMatchObject({ source: 'SAMPLE', poKind: 'SAMPLE', currencyCode: 'USD', totalCents: 1500 })
   })
   it('a merge keeps the factory names, and an order that was sent meanwhile stops it', async () => {
     const one = async () => (await inside(() => make.makeOrder({ source: 'HAND', supplierId: ids.supplier, lines: [{ productId: ids.jacket, quantity: 2 }] }))).order.id

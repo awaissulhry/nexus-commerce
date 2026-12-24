@@ -1,0 +1,46 @@
+/* Pricing › Sales and offers: layout only. */
+.page { --pr-end: calc(var(--nds-grid-sheet-dock-end, 0px) + 41px); display: flex; flex: 1 0 auto; flex-direction: column; min-width: 0; font-size: var(--nds-font-size-base); }
+.page[data-more] { --pr-end: calc(var(--nds-grid-sheet-dock-end, 0px) + 110px); }
+.page > :global(.nds-banner) { margin: 0 var(--nds-space-16) var(--nds-space-10); }
+.fit { --nds-grid-sheet-dock-end: var(--pr-end); }
+.how { display: flex; justify-content: space-between; align-items: center; gap: var(--nds-space-16); height: 41px; padding: 0 var(--nds-space-16); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; }
+.how > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.how b { color: var(--nds-text); }
+.how [data-held] { color: var(--nds-warning-text); }
+.actions, .views { display: flex; align-items: center; gap: var(--nds-space-8); }
+.search { flex: 0 1 200px; min-width: 150px; }
+.searchField { width: 100%; min-width: 0; }
+.stack { display: flex; flex-direction: column; justify-content: center; min-width: 0; height: 100%; line-height: 1.35; }
+.stack > * { overflow: hidden; min-width: 0; white-space: nowrap; text-overflow: ellipsis; }
+.stack small, .shots small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.stack b[data-tone='bad'] { color: var(--nds-danger-text); }
+.stack b[data-tone='warn'] { color: var(--nds-warning-text); }
+.nameLine .name { display: block; overflow: hidden; max-width: 100%; color: var(--nds-text-link); font-weight: var(--nds-font-weight-semibold); text-align: left; text-overflow: ellipsis; }
+.nameLine .name:hover { text-decoration: underline; }
+.shots { display: flex; align-items: center; height: 100%; min-width: 0; }
+.shot { flex: none; margin-right: -2px; width: 32px; height: 32px; border-radius: var(--nds-radius-sm); box-shadow: 0 0 0 2px var(--nds-surface); }
+.shotWords { display: flex; flex-direction: column; min-width: 0; margin-left: 12px; line-height: 1.35; }
+.shotWords > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.off { display: block; overflow: hidden; font-weight: var(--nds-font-weight-semibold); white-space: nowrap; text-overflow: ellipsis; }
+.progress { display: flex; align-items: center; gap: var(--nds-space-6); }
+.track { flex: none; width: 44px; height: 5px; overflow: hidden; border-radius: var(--nds-radius-full); background: var(--nds-viz-track); }
+.track i { display: block; height: 100%; background: var(--nds-viz-cat-5); }
+.none { color: var(--nds-text-2); }
+.action { display: flex; align-items: center; justify-content: flex-end; height: 100%; padding-right: var(--nds-space-10); }
+.head { display: flex; align-items: center; gap: var(--nds-space-8); height: 100%; padding: 0 var(--nds-space-16); background: var(--nds-surface-sunken); font-size: var(--nds-font-size-base); }
+.head small, .head span { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.later > span { margin-left: var(--nds-space-20); white-space: nowrap; }
+.phone { display: flex; flex-direction: column; gap: var(--nds-space-10); min-width: 0; padding: var(--nds-space-10) var(--nds-space-12) 96px; }
+.phoneChips { overflow-x: auto; margin: 0 calc(-1 * var(--nds-space-12)); padding: 0 var(--nds-space-12); scrollbar-width: none; }
+.phoneChips > * > * { flex: none; min-height: 44px; }
+.phoneHead { margin: var(--nds-space-4) 0 0; font-size: var(--nds-font-size-md); }
+.phoneHead span { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); }
+.card { display: flex; flex-direction: column; gap: var(--nds-space-8); min-width: 0; padding: var(--nds-space-12); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); background: var(--nds-surface); }
+.card p { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.cardTop { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--nds-space-8); }
+.cardButtons { display: flex; flex-wrap: wrap; gap: var(--nds-space-8); }
+.detail { display: flex; flex-direction: column; gap: var(--nds-space-14); color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.detailState { display: flex; align-items: center; gap: var(--nds-space-8); }
+.steps { margin: 0; padding-left: var(--nds-space-18); line-height: 1.5; }
+.detailProducts { display: flex; flex-direction: column; gap: var(--nds-space-8); margin: 0; padding: 0; list-style: none; }
+.detailProducts li { display: flex; align-items: center; gap: var(--nds-space-10); min-width: 0; }

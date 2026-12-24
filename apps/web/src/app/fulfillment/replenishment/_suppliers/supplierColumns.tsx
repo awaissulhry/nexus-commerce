@@ -7,6 +7,7 @@ import { Button, Pill } from '@/design-system/primitives'
 import { Thumbs, TwoLines } from '../_buying/cells'
 import { amount, daysFromToday, inEuroWords, LANGUAGES, plural, relativeDay, sideBySide, type Tone } from '../_buying/buyingWords'
 import type { SupplierRow } from '../_buying/types'
+import { csvField } from './csvField'
 import type { SupplierSort, SuppliersState, SupplierTab } from './suppliersParams'
 import s from '../_buying/buying.module.css'
 
@@ -64,9 +65,8 @@ export function pickSuppliers(rows: readonly SupplierRow[], f: Pick<SuppliersSta
   const sort = by[f.sort]
   return sort ? [...found].sort(sort) : found
 }
-const cell = (v: unknown) => { const x = v == null ? '' : String(v); return /[",\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : /^[=+\-@]/.test(x) ? `'${x}` : x }
 /** The file of "Export CSV": what is on screen. */
 export const suppliersCsv = (rows: readonly SupplierRow[]) => [
   ['Supplier', 'Country', 'Contact', 'E-mail', 'Language', 'Currency', 'Days', 'Late by (days)', 'On time %', 'Finished orders', 'Spend 12 months', 'Open orders', 'Products', 'Minimum order', 'Next follow-up', 'State'],
   ...rows.map((r) => [r.name, r.country, r.contact, r.email, LANGUAGES[r.language], r.currency, r.days, r.lateByDays, r.onTimePercent, r.finished, sideBySide(r.spend.byCurrency), r.openOrders.count, r.productCount, r.minOrderCents == null ? amount(r.minOrderCents) : (r.minOrderCents / 100).toFixed(2), r.followUp ? `${r.followUp.dueDate.slice(0, 10)} ${r.followUp.words}` : '', STATE[r.state].words]),
-].map((row) => row.map(cell).join(',')).join('\n')
+].map((row) => row.map(csvField).join(',')).join('\n')

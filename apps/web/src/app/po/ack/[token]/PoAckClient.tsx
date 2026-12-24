@@ -109,7 +109,7 @@ export default function PoAckClient({ token, lang: asked }: { token: string; lan
       {panel === 'date' && (
         <section className={s.panel} aria-label={t.askDate}>
           <h2>{both('askDate')}</h2>
-          <DateField size="md" value={day} onChange={(v) => setDate(v ?? '')} clearable={false} locale={localeOf(lang)} min={new Date().toISOString().slice(0, 10)} ariaLabel={t.askDate} />
+          <DateField size="md" className={s.touchDate} labels={{ weekdays: t.weekdays, previousMonth: t.lastMonth, nextMonth: t.nextMonth }} value={day} onChange={(v) => setDate(v ?? '')} clearable={false} locale={localeOf(lang)} min={new Date().toISOString().slice(0, 10)} ariaLabel={t.askDate} />
           <Field label={t.ref}><Input touch value={theirRef} maxLength={80} onChange={(e) => setReference(e.target.value)} /></Field>
           <div className={s.actions}>
             <Button variant="primary" size="lg" touch className={s.big} heldReason={!day ? t.pickDate : link.busy ? `${t.yes}…` : null} onClick={() => void yes(day)}>{link.busy ? <Spinner size={16} /> : <Check size={16} aria-hidden />} {t.sendDate}</Button>

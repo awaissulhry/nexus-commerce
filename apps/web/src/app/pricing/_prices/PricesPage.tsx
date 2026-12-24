@@ -225,7 +225,7 @@ export function PricesPage() {
     const box = data?.counts.buyBox
     const base = { suppressHeaderMenuButton: true, sortable: true } as const
     const market = (c: PriceColumn): ColDef<GridRow> => ({
-      ...base, colId: c.key, headerName: `${c.market === 'GLOBAL' ? 'All countries' : c.name} · ${signOf(c.currency)}`, headerTooltip: placeName(c), cellRenderer: PriceCell, cellStyle: FLUSH, flex: 1, minWidth: 112,
+      ...base, colId: c.key, headerName: `${c.account ?? (c.market === 'GLOBAL' ? 'All countries' : c.name)} · ${signOf(c.currency)}`, headerTooltip: placeName(c), cellRenderer: PriceCell, cellStyle: FLUSH, flex: 1, minWidth: 112,
       valueGetter: (p) => (p.data ? cellOf(sizesOf(p.data), c.key, p.data.kind === 'family', true).priceCents : null), comparator: sortBy((r) => oneOf(r.sizes.map((z) => z.cells[c.key]?.priceCents))),
       suppressKeyboardEvent: (p) => priceKeys(apiRef.current, p.data, c.key, p.event),
     })
@@ -333,7 +333,7 @@ export function PricesPage() {
 
   if (narrow) {
     return (
-      <AreaPage title="Prices" kind="page" actions={actions}>
+      <AreaPage title="Prices" kind="sheet" actions={actions}>
         <PricesContext.Provider value={api}>
           <PhonePrices rows={rows} total={data?.found ?? 0} chips={chips} search={search} onSearch={setSearch} loading={!data && !read.error} trouble={trouble} nothing={rows.length ? null : nothing} at={phoneAt} onAt={setPhoneAt} />
           {windows}

@@ -3,10 +3,11 @@
 /** Suppliers › New products: ideas that are no product yet, where each stands and its ONE next step. */
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
-import { DateField, EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
+import { EmptyState, Field, Modal, SummaryTable, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Tag, Textarea } from '@/design-system/primitives'
 import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
 import { useRouter } from '@/lib/workspaces/navigation'
+import { DayField } from '../_buying/DayField'
 import { PROJECTS_API, request, wordsOf } from '../_buying/api'
 import { amount } from '../_buying/buyingWords'
 import { EMPTY, type ProjectTab } from './suppliersParams'
@@ -35,7 +36,7 @@ export function NewProducts({ narrow, adding, onAdded, held, onOpen }: { narrow:
                 rows={shown.map((r) => {
                   const next = NEXT[r.step.next]
                   return { id: r.id, cells: [
-                    <span key="n" className={s.stack}><Button variant="link" inline onClick={() => onOpen(r.id, 'overview')}><b>{r.name}</b></Button><span className={s.sub}>{[r.code, r.productType].filter(Boolean).join(' · ')}</span></span>,
+                    <span key="n" className={s.stack}><Button variant="link" inline className={s.tap} onClick={() => onOpen(r.id, 'overview')}><b>{r.name}</b></Button><span className={s.sub}>{[r.code, r.productType].filter(Boolean).join(' · ')}</span></span>,
                     <span key="s" className={s.row}><Tag>{r.step.stage} of 5</Tag>{STAGES[r.step.stage - 1]}</span>, <Pill key="x" size="sm" dot tone={r.step.tone}>{r.step.now}</Pill>, r.supplier?.name ?? <span key="u" className={s.warn}>No supplier yet</span>, amount(r.targetCostCents, 'EUR'), month(r.targetLaunchDate),
                     <Button key="b" variant="primary" size="sm" touch={narrow} aria-label={`${next.words}: ${r.name}`} onClick={() => (r.step.next === 'open_product' ? router.push(`/products/${r.linkedProductId}/edit`) : onOpen(r.id, next.tab))}>{next.words}</Button>,
                   ] }
@@ -69,7 +70,7 @@ function NewIdea({ held, onClose, onDone }: { held: string | null; onClose: () =
         <div className={s.wide2}><Field label="Name" required error={error ?? undefined}><Input value={f.name} maxLength={200} placeholder="Summer mesh jacket" onChange={(e) => set({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} /></Field></div>
         <Field label="Kind of product"><Input value={f.productType} maxLength={100} placeholder="Jacket" onChange={(e) => set({ productType: e.target.value })} /></Field>
         <Field label="Target cost" hint="What one piece may cost us"><Input prefix="€" inputMode="decimal" value={f.target} onChange={(e) => set({ target: e.target.value })} /></Field>
-        <Field label="Launch"><DateField ariaLabel="Launch" value={f.launch} onChange={(launch) => set({ launch })} /></Field>
+        <Field label="Launch"><DayField ariaLabel="Launch" value={f.launch} onChange={(launch) => set({ launch })} /></Field>
         <div className={s.full}><Field label="What it must be"><Textarea rows={3} value={f.brief} maxLength={4000} onChange={(e) => set({ brief: e.target.value })} /></Field></div>
       </div>
     </Modal>

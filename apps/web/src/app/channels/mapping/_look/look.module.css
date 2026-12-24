@@ -1,0 +1,8 @@
+.part { display: flex; flex-direction: column; gap: var(--nds-space-10); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-24); min-inline-size: 0; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); }
+.grow { flex: 1; }
+.lead { color: var(--nds-text-2); }
+.rules { display: flex; flex-direction: column; gap: var(--nds-space-12); min-inline-size: 0; }
+/* The editor of the look brings its own scrolling: it takes the room under the bars. */
+.studio { block-size: max(520px, calc(100dvh - var(--nds-grid-sheet-dock, 104px) - 140px)); min-block-size: 0; }
+@media (max-width: 760px) { .part { padding-inline: var(--nds-space-12); } }

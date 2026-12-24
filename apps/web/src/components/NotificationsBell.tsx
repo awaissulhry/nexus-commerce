@@ -401,7 +401,7 @@ function BellPanel() {
       </div>
       <div className={styles.footer}>
         <Button asChild size="xs" variant="link">
-          <Link href="/inbox" onClick={() => close(false)}>View all in inbox</Link>
+          <Link href="/channels" onClick={() => close(false)}>See the problems of each channel</Link>
         </Button>
         <Button size="xs" variant="quiet" disabled={loading} onClick={() => void refresh()}>
           <RefreshCw size={12} aria-hidden /> {loading ? 'Refreshing…' : 'Refresh'}

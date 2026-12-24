@@ -14,7 +14,8 @@ export const dayWords = (at: string, lang: PublicLang, year = true) => new Intl.
 const EN = {
   hello: 'Purchase order for you', by: 'We need it by', to: 'Send it to', pay: 'Payment', pieces: 'pieces', each: 'each', total: 'Total', note: 'Note', pdf: 'PDF', yourNumber: 'Your number', andSize: '+ size', notSet: 'Not set',
   yes: 'Confirm', other: 'Other date', no: 'Decline', back: 'Back', askDate: 'When can you deliver?', sendDate: 'Confirm with this date', pickDate: 'Pick a day first', ref: 'Your order number (if you have one)',
-  why: 'Why not?', reasons: ['Material is sold out', 'Not enough time', 'Price is not right', 'Other reason'], sendNo: 'Send: we decline',
+  why: 'Why not?', weekdays: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], lastMonth: 'Previous month', nextMonth: 'Next month',
+  reasons: ['Material is sold out', 'Not enough time', 'Price is not right', 'Other reason'], sendNo: 'Send: we decline',
   changed: 'This order changed. Please look at it again and answer.',
   thanks: 'Thank you. The order is confirmed.', newDate: 'Thank you. You confirmed with another date.', yourDate: 'Your date', sees: '{company} sees your answer now. You can close this page.', change: 'Change my answer',
   noDone: 'You declined the order.', noSub: '{company} sees your reason now. They will write to you.',
@@ -28,14 +29,15 @@ const EN = {
   notSaved: 'Your answer did not arrive. Please press again.', moving: 'Goods of this order are on the way already. Please write to the buyer.', questions: 'Questions?', buyer: 'The buyer',
 }
 export type PublicWords = typeof EN
-export type WordKey = Exclude<keyof PublicWords, 'reasons'>
+export type WordKey = Exclude<keyof PublicWords, 'reasons' | 'weekdays'>
 
 export const WORDS: Record<PublicLang, PublicWords> = {
   en: EN,
   it: {
     hello: 'Un ordine per voi', by: 'Ci serve entro', to: 'Consegna a', pay: 'Pagamento', pieces: 'pezzi', each: 'al pezzo', total: 'Totale', note: 'Nota', pdf: 'PDF', yourNumber: 'Vostro codice', andSize: '+ taglia', notSet: 'Non indicato',
     yes: 'Conferma', other: 'Altra data', no: 'Rifiuta', back: 'Indietro', askDate: 'Quando potete consegnare?', sendDate: 'Conferma con questa data', pickDate: 'Prima scegliete un giorno', ref: 'Il vostro numero d’ordine (se c’è)',
-    why: 'Perché no?', reasons: ['Materiale esaurito', 'Troppo poco tempo', 'Il prezzo non è giusto', 'Altro motivo'], sendNo: 'Invia: rifiutiamo',
+    why: 'Perché no?', weekdays: ['D', 'L', 'M', 'M', 'G', 'V', 'S'], lastMonth: 'Mese prima', nextMonth: 'Mese dopo',
+    reasons: ['Materiale esaurito', 'Troppo poco tempo', 'Il prezzo non è giusto', 'Altro motivo'], sendNo: 'Invia: rifiutiamo',
     changed: 'Questo ordine è cambiato. Guardatelo di nuovo e rispondete.',
     thanks: 'Grazie. L’ordine è confermato.', newDate: 'Grazie. Avete confermato con un’altra data.', yourDate: 'La vostra data', sees: '{company} vede ora la risposta. Potete chiudere la pagina.', change: 'Cambia la risposta',
     noDone: 'Avete rifiutato l’ordine.', noSub: '{company} vede ora il motivo e vi scriverà.',
@@ -51,7 +53,8 @@ export const WORDS: Record<PublicLang, PublicWords> = {
   zh: {
     hello: '给您的采购订单', by: '交货日期', to: '送货地址', pay: '付款', pieces: '件', each: '每件', total: '合计', note: '备注', pdf: 'PDF', yourNumber: '您的货号', andSize: '+ 尺码', notSet: '未注明',
     yes: '确认', other: '其他日期', no: '拒绝', back: '返回', askDate: '您什么时候可以交货？', sendDate: '按此日期确认', pickDate: '请先选择日期', ref: '您的订单号（如有）',
-    why: '为什么拒绝？', reasons: ['材料缺货', '时间不够', '价格不对', '其他原因'], sendNo: '发送：我们拒绝',
+    why: '为什么拒绝？', weekdays: ['日', '一', '二', '三', '四', '五', '六'], lastMonth: '上个月', nextMonth: '下个月',
+    reasons: ['材料缺货', '时间不够', '价格不对', '其他原因'], sendNo: '发送：我们拒绝',
     changed: '此订单已更改。请重新查看并答复。',
     thanks: '谢谢。订单已确认。', newDate: '谢谢。您已按其他日期确认。', yourDate: '您的日期', sees: '{company} 已收到您的答复。您可以关闭此页面。', change: '更改答复',
     noDone: '您已拒绝此订单。', noSub: '{company} 已收到您的原因，会与您联系。',

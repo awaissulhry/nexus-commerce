@@ -36,6 +36,8 @@ export interface ActivityQuery {
   /** A SKU, a product name, an order, or words of the channel. */
   q?: string
   product?: string
+  /** One listing. */
+  listing?: string
   /** Only these queue rows ("Open 5"). */
   ids?: readonly string[]
   page?: number
@@ -75,7 +77,7 @@ function union(q: ActivityQuery, now: Date): Prisma.Sql {
   const hours = Math.min(Math.max(Number(q.hours) || 24, 1), MAX_HOURS)
   const since = new Date(now.getTime() - hours * HOUR)
   const words = q.q?.trim() ? like(q.q.trim()) : null
-  const channel = q.channel || null, channels = channel?.split(',').map((c) => c.trim()).filter(Boolean) ?? [], account = q.account || null, product = q.product || null
+  const channel = q.channel || null, channels = channel?.split(',').map((c) => c.trim()).filter(Boolean) ?? [], account = q.account || null, product = q.product || null, listing = q.listing || null
   const and = (parts: Array<Prisma.Sql | null>) => Prisma.join(parts.filter((p): p is Prisma.Sql => p !== null), ' AND ')
   const found = words ? text`IN (SELECT p.id FROM "Product" p WHERE p.sku ILIKE ${words} OR p.name ILIKE ${words})` : null
   const hangs = new Date(now.getTime() - JOB_HANGS_MS)
@@ -87,23 +89,23 @@ function union(q: ActivityQuery, now: Date): Prisma.Sql {
       q.ids ? text`o.id = ANY(${[...q.ids]}::text[])` : text`(o."createdAt" >= ${since} OR o."updatedAt" >= ${since})`,
       channel ? text`o."targetChannel"::text = ANY(${channels}::text[])` : null,
       account ? text`COALESCE(o."channelConnectionId", l."channelConnectionId", (SELECT c.id FROM "ChannelConnection" c WHERE c."channelType" = o."targetChannel"::text AND c."isPrimary" AND c."isActive" LIMIT 1)) = ${account}` : null,
-      product ? text`COALESCE(l."productId", o."productId") = ${product}` : null,
+      product ? text`COALESCE(l."productId", o."productId") = ${product}` : null, listing ? text`o."channelListingId" = ${listing}` : null,
       words ? text`(COALESCE(l."productId", o."productId") ${found!} OR o."errorMessage" ILIKE ${words} OR o."externalListingId" ILIKE ${words})` : null,
     ])}`
   if (q.ids) return push
   const call = text`SELECT 'call' AS kind, a.id, a."createdAt" AS at, CASE WHEN a.success THEN 'ok' WHEN a."statusCode" = 429 OR a."errorClass" = 'rate_limited' OR a."errorType" = 'RATE_LIMIT' THEN 'slow' WHEN a.outcome IN ('held', 'gated', 'would_send') THEN 'off' ELSE 'bad' END AS state
     FROM "OutboundApiCallLog" a WHERE ${and([
-      text`a."createdAt" >= ${since}`, channel ? text`a.channel = ANY(${channels}::text[])` : null, account ? text`a."connectionId" = ${account}` : null, product ? text`a."productId" = ${product}` : null,
+      text`a."createdAt" >= ${since}`, channel ? text`a.channel = ANY(${channels}::text[])` : null, account ? text`a."connectionId" = ${account}` : null, product ? text`a."productId" = ${product}` : null, listing ? text`a."listingId" = ${listing}` : null,
       words ? text`(a.operation ILIKE ${words} OR a."errorMessage" ILIKE ${words} OR a."orderId" ILIKE ${words} OR a.endpoint ILIKE ${words} OR a."requestId" ILIKE ${words} OR a."productId" ${found!})` : null,
     ])}`
   const incoming = text`SELECT 'incoming' AS kind, w.id, w."createdAt" AS at, CASE WHEN w.status = 'done' OR w."isProcessed" THEN 'ok' WHEN w.status IN ('failed', 'dlq') THEN 'bad' ELSE 'wait' END AS state
     FROM "WebhookEvent" w WHERE ${and([
-      text`w."createdAt" >= ${since}`, channel ? text`w.channel = ANY(${channels}::text[])` : null, account ? text`w."connectionId" = ${account}` : null, product ? text`false` : null,
+      text`w."createdAt" >= ${since}`, channel ? text`w.channel = ANY(${channels}::text[])` : null, account ? text`w."connectionId" = ${account}` : null, product || listing ? text`false` : null,
       words ? text`(w."eventType" ILIKE ${words} OR w."externalId" ILIKE ${words} OR w."lastError" ILIKE ${words})` : null,
     ])}`
   // A job belongs to no channel: it stands in the list only when no channel, account or product is asked for.
   const job = text`SELECT 'job' AS kind, j.id, j."startedAt" AS at, CASE WHEN j.status = 'RUNNING' AND j."startedAt" < ${hangs} THEN 'bad' WHEN j.status = 'RUNNING' THEN 'wait' WHEN j.status = 'SUCCESS' THEN 'ok' WHEN j.status = 'NOT_CONFIGURED' THEN 'off' ELSE 'bad' END AS state
-    FROM "CronRun" j WHERE ${and([text`j."startedAt" >= ${since}`, channel || account || product ? text`false` : null, words ? text`(j."jobName" ILIKE ${words} OR j."errorMessage" ILIKE ${words} OR j."outputSummary" ILIKE ${words})` : null])}`
+    FROM "CronRun" j WHERE ${and([text`j."startedAt" >= ${since}`, channel || account || product || listing ? text`false` : null, words ? text`(j."jobName" ILIKE ${words} OR j."errorMessage" ILIKE ${words} OR j."outputSummary" ILIKE ${words})` : null])}`
   return Prisma.join([push, call, incoming, job], ' UNION ALL ')
 }
 

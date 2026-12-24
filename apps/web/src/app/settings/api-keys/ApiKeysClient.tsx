@@ -311,8 +311,7 @@ function CreateForm({
           </label>
           {scopes.length === 0 && (
             <span className="text-xs text-amber-700 dark:text-amber-400 inline-flex items-center gap-1">
-              <AlertCircle size={11} /> No scopes — falls back to legacy full
-              access
+              <AlertCircle size={11} /> Choose at least one right
             </span>
           )}
         </div>
@@ -380,7 +379,7 @@ function CreateForm({
         </button>
         <button
           type="submit"
-          disabled={busy || label.trim().length === 0}
+          disabled={busy || label.trim().length === 0 || scopes.length === 0}
           className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-sm font-medium hover:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50"
         >
           {busy && <Loader2 size={13} className="animate-spin" />}

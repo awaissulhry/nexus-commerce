@@ -15,7 +15,7 @@ import { placeName } from '../_lib/model'
 import { addDays, longDay, many, money, pct, shortDay, signOf, today, toType, typedCents } from '../_lib/words'
 import { usePriceRows } from '../_prices/usePriceRows'
 import { useOffer, useProblem } from '../_shell/messages'
-import { formProblem, groupLines, type SaleForm } from './plan'
+import { formProblem, groupLines, groupWords, type SaleForm } from './plan'
 import { ProductChips } from './ProductChips'
 import { joinProducts, pickedOf, ProductPicker, type PickedProduct } from './ProductPicker'
 import s from './sale.module.css'
@@ -240,7 +240,8 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
     <div role="table" aria-label="What each market gets" className={s.table} data-narrow={narrow || undefined}>
       <div role="row" className={s.tr} data-head="">{heads.map((h) => <span role="columnheader" key={h}>{h}</span>)}</div>
       {plan.columns.map((c) => {
-        const groups = groupLines(plan.lines.filter((l) => l.column === c.key))
+        // A place that takes nothing now says why once, not on every line.
+        const groups = c.held ? [] : groupLines(plan.lines.filter((l) => l.column === c.key))
         const going = plan.lines.filter((l) => l.column === c.key && l.ok && (lowToo || !l.ask)).length
         return (
           <div role="rowgroup" key={c.key} className={s.group}>
@@ -250,7 +251,7 @@ function PlanTable({ plan, narrow, lowToo }: { plan: PlanAnswer; narrow: boolean
               const lower = l.oldCents !== null && l.nowCents !== null && l.oldCents < l.nowCents
               return (
                 <div role="row" key={g.id} className={s.tr} data-out={off || undefined}>
-                  <span role="rowheader" className={s.lineName} title={`${g.name}${g.colour ? `, ${g.colour}` : ''}`}><span>{g.name}</span><small>{[g.colour, g.sizes?.join(', ')].filter(Boolean).join(' · ')}</small></span>
+                  <span role="rowheader" className={s.lineName} title={`${g.name}${g.colour ? `, ${g.colour}` : ''}${g.sizes ? `: ${g.sizes.join(', ')}` : ''}`}><span>{g.name}</span><small>{groupWords(g)}</small></span>
                   <span role="cell">{say(l.nowCents)}</span>
                   <span role="cell"><b>{l.saleCents === null ? '' : say(l.saleCents)}</b></span>
                   {off ? <span role="cell" className={s.note} data-tone={l.no === 'OTHER_SALE' ? 'warn' : 'bad'}>{l.words ?? l.ask}</span> : (

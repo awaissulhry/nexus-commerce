@@ -65,7 +65,8 @@ export function PhonePrices({ rows, total, chips, search, onSearch, loading, tro
               {columns.map((c) => {
                 const view = cellOf(r.sizes, c.key, true, api.money)
                 const words = view.priceCents === null ? 'not sold here' : `${money(view.priceCents, c.currency)}, ${view.why}${view.end ? `, ${view.end.words}` : ''}`
-                return <Button key={c.key} variant="quiet" className={s.cardMarket} aria-label={`${shortTitle(r.row.name)} on ${placeName(c)}: ${words}`} disabled={!view.cells.length} onClick={() => onAt({ rowKey: r.row.key, column: c.key, size: null })}><span className={s.cardMarketName}>{placeName(c)}</span><CardFace view={view} column={c} money={api.money} /></Button>
+                if (!view.cells.length) return <span key={c.key} className={s.cardMarket}><span className={s.cardMarketName}>{placeName(c)}</span><CardFace view={view} column={c} money={api.money} /></span>
+                return <Button key={c.key} variant="quiet" className={s.cardMarket} aria-label={`${shortTitle(r.row.name)} on ${placeName(c)}: ${words}`} onClick={() => onAt({ rowKey: r.row.key, column: c.key, size: null })}><span className={s.cardMarketName}>{placeName(c)}</span><CardFace view={view} column={c} money={api.money} /></Button>
               })}
             </div>
           </article>
@@ -104,10 +105,10 @@ function PriceSheet({ row, column, first, onClose }: { row: FamilyRow; column: P
             return (
               <li key={z.productId}>
                 <span className={s.sizeName}>{nameOfSize(z)}</span>
-                <span className={s.cell} style={{ height: 'auto', padding: 0 }}><span className={s.line}><span className={s.cardPrice}>{v.priceCents === null ? 'No price' : money(v.priceCents, column.currency)}</span></span><span className={s.sub}><span>{v.why}{v.margin === null ? '' : ` · ${pct(v.margin)}`}</span></span></span>
+                <span className={s.cell} style={{ height: 'auto', padding: 0 }}><span className={s.line}><span className={s.cardPrice}>{v.priceCents === null ? 'No price' : money(v.priceCents, column.currency)}</span></span><span className={s.sub}><span>{v.why}{v.margin === null ? '' : ` · ${pct(v.margin)}`}{end?.kind === 'WORD' && <> · <EndWords view={v} /></>}</span></span></span>
                 {end?.kind === 'ACT' && end.does === 'type' ? <Button touch onClick={() => pick(z, end.cents)}>Win: {toType(end.cents ?? null)}</Button>
                   : end?.kind === 'ACT' && end.does === 'send' ? <Button touch heldReason={api.heldEdit} onClick={() => api.sendAgain(row.under.find((u) => u.size === z)!, column.key)}>Send again</Button>
-                    : <Button touch variant="link" aria-label={`Change size ${nameOfSize(z)} only`} onClick={() => pick(z)}>{end ? end.words : 'Change'}</Button>}
+                    : <Button touch variant="link" aria-label={`Change size ${nameOfSize(z)} only`} onClick={() => pick(z)}>Change</Button>}
               </li>
             )
           })}

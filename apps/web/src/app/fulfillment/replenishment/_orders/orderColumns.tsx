@@ -27,15 +27,15 @@ export function orderColumns(verbs: MutableRefObject<OrderVerbs>): ColDef<OrderR
     ({ colId, headerName, width, minWidth: width, sortable: false, suppressHeaderMenuButton: true, cellRenderer: ({ data }: Cell) => (data ? draw(data) : null), ...extra })
   const hidden = (key: string): ColDef<OrderRow> => ({ hide: !DEFAULT_COLUMNS.includes(key) })
   return [
-    col('po', 'Order', 118, (o) => <span className={s.stack}><Button variant="link" inline onClick={() => verbs.current.open(o.id)}><b>{o.number}</b></Button><span className={s.sub}>{placeOf(o)}</span></span>, { pinned: 'left' }),
-    col('supplier', 'Supplier', 170, (o) => <span className={s.stack}><span className={s.strong} title={o.supplier?.name}>{o.supplier?.name ?? 'No supplier'}</span><span className={s.sub}>{supplierLine(o)}</span></span>, { flex: 1.4 }),
-    col('state', 'State', 152, (o) => <span className={s.stack}><span><StatePill o={o} /></span><InvoiceLine o={o} /></span>),
-    col('products', 'Products', 98, (o) => <Thumbs products={o.products} count={o.productCount} max={2} />),
-    col('pieces', 'Pieces', 88, (o) => <TwoLines right first={o.pieces.toLocaleString('en-GB')} second={plural(o.productCount, 'product')} />, { type: 'rightAligned' }),
-    col('total', 'Total', 122, (o) => <TwoLines right hidden={o.totalCents === undefined} first={amount(o.totalCents, o.currency)} second={amount(o.totalCents) === HIDDEN ? null : inEuroWords(o.euroCents, o.currency)} />, { type: 'rightAligned' }),
+    col('po', 'Order', 136, (o) => <span className={s.stack}><Button variant="link" inline onClick={() => verbs.current.open(o.id)}><b>{o.number}</b></Button><span className={s.sub}>{placeOf(o)}</span></span>, { pinned: 'left' }),
+    col('supplier', 'Supplier', 158, (o) => <span className={s.stack}><span className={s.strong} title={o.supplier?.name}>{o.supplier?.name ?? 'No supplier'}</span><span className={s.sub}>{supplierLine(o)}</span></span>, { flex: 1.4 }),
+    col('state', 'State', 146, (o) => <span className={s.stack}><span><StatePill o={o} /></span><InvoiceLine o={o} /></span>),
+    col('products', 'Products', 106, (o) => <Thumbs products={o.products} count={o.productCount} max={2} />),
+    col('pieces', 'Pieces', 78, (o) => <TwoLines right first={o.pieces.toLocaleString('en-GB')} second={plural(o.productCount, 'product')} />, { type: 'rightAligned' }),
+    col('total', 'Total', 116, (o) => <TwoLines right hidden={o.totalCents === undefined} first={amount(o.totalCents, o.currency)} second={amount(o.totalCents) === HIDDEN ? null : inEuroWords(o.euroCents, o.currency)} />, { type: 'rightAligned' }),
     col('sent', 'Sent · mail', 150, (o) => <MailCell o={o} />, { flex: 1 }),
-    col('confirmed', 'Supplier said yes', 136, (o) => <AnswerCell o={o} />),
-    col('due', 'Due', 138, (o) => <DueCell o={o} />),
+    col('confirmed', 'Supplier said yes', 132, (o) => <AnswerCell o={o} />),
+    col('due', 'Due', 134, (o) => <DueCell o={o} />),
     col('warehouse', 'Warehouse', 120, placeOf, hidden('warehouse')),
     col('by', 'Made by', 220, (o) => madeWords(o.made), hidden('by')),
     { ...actionsColumn<OrderRow>({ primary: (row: OrderRow) => {

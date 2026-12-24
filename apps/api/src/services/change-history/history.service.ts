@@ -105,8 +105,8 @@ const REASON: Record<string, string> = {
 }
 const CONN: Record<string, string> = { grant: 'Connected', reconsent: 'Signed in again', adopt: 'Taken over', revoke: 'Sign-in ended', disconnect: 'Disconnected', status_change: 'State', secret_rotated: 'New app key', app_secret_expiry_set: 'End date of the app key', accounts_linked: 'Accounts chosen', app_credentials_set: 'App key set' }
 const SETTINGS: Record<string, [string, string, string]> = {
-  account: ['Company', 'Settings', '/settings/company'], company: ['Company', 'Settings', '/settings/company'], profile: ['My account', 'Settings', '/settings/my-account'], 'profile.password': ['Password', 'My account', '/settings/my-account'],
-  notifications: ['My alerts', 'My account', '/settings/my-account'], 'api-keys': ['API keys', 'Developer', '/settings/developer'], terminology: ['Word list', 'Catalog set-up', '/settings/catalog?tab=words'],
+  account: ['Company', 'Settings', '/settings/company'], company: ['Company', 'Settings', '/settings/company'], profile: ['My account', 'Settings', '/settings/profile'], 'profile.password': ['Password', 'My account', '/settings/profile'],
+  notifications: ['My alerts', 'My account', '/settings/profile'], 'api-keys': ['API keys', 'Developer', '/settings/developer'], terminology: ['Word list', 'Catalog set-up', '/settings/catalog?tab=words'],
   'meta-conversions-api': ['Send sales to Meta', 'Channels', '/channels'], 'meta-customer-lists': ['Customer lists to Meta', 'Channels', '/channels'],
 }
 const PRICE_BY: Record<string, string> = { PROMO_START: 'Sale', PROMO_END: 'End of a sale', FX: 'Exchange rate', MASTER_INHERIT: 'Shared price', CHANNEL_FILE_IMPORT: 'A file of the channel' }

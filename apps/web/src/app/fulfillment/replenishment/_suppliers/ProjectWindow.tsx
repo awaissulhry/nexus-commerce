@@ -3,12 +3,13 @@
 /** Suppliers › New products › one idea: Overview · Spec · Factories · Files · Papers · Pack. Each field is saved when you leave it. */
 import { useCallback, useState } from 'react'
 import { ArrowDown, ArrowUp, FileText, Package, Plus, Rocket, Send, Star, Trash2 } from 'lucide-react'
-import { Banner, Card, DateField, Field, FileDropzone, Listbox, Modal, Thumbnail, useToast } from '@/design-system/components'
+import { Banner, Card, Field, FileDropzone, Listbox, Modal, Thumbnail, useToast } from '@/design-system/components'
 import { NextStepHero } from '@/design-system/components/NextStepHero'
 import { DetailModal } from '@/design-system/patterns'
 import { Button, Checkbox, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
 import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
 import Link from '@/lib/workspaces/Link'
+import { DayField } from '../_buying/DayField'
 import { openFile, PROJECTS_API, request, wordsOf } from '../_buying/api'
 import { amount, LANGUAGES, plural } from '../_buying/buyingWords'
 import { CostField } from '../_buying/SizeTable'
@@ -84,7 +85,7 @@ function Overview({ p, url, run, narrow, held, onPo, missing, onTab }: Part & { 
         <div className={s.col}>
           <Card header="What it must be"><Textarea aria-label="What it must be" rows={6} maxLength={8000} readOnly={!!held} placeholder="For whom, what for, what must be better than what we sell now" value={brief ?? p.brief ?? ''} onChange={(e) => setBrief(e.target.value)} onBlur={() => { if (brief !== null && brief !== (p.brief ?? '')) save({ brief }); setBrief(null) }} /></Card>
           <Card header="Samples we ordered" headerAction={<Tag>{p.purchaseOrders.length}</Tag>}>
-            {p.purchaseOrders.length ? <div className={s.list}>{p.purchaseOrders.map((o) => <div key={o.id} className={s.item}><Button variant="link" inline onClick={() => onPo(o.id)}><b>{o.poNumber}</b></Button><Tag>{o.poKind === 'SAMPLE' ? 'Sample' : 'Order'}</Tag><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => onPo(o.id)}>Open</Button></div>)}</div> : <span className={s.muted}>None yet. Press Order a sample below.</span>}
+            {p.purchaseOrders.length ? <div className={s.list}>{p.purchaseOrders.map((o) => <div key={o.id} className={s.item}><Button variant="link" inline className={s.tap} onClick={() => onPo(o.id)}><b>{o.poNumber}</b></Button><Tag>{o.poKind === 'SAMPLE' ? 'Sample' : 'Order'}</Tag><span className={s.grow} /><Button size="sm" touch={narrow} onClick={() => onPo(o.id)}>Open</Button></div>)}</div> : <span className={s.muted}>None yet. Press Order a sample below.</span>}
           </Card>
         </div>
         <Card header="Details">
@@ -93,7 +94,7 @@ function Overview({ p, url, run, narrow, held, onPo, missing, onTab }: Part & { 
             <Field label="Kind of product"><SavedInput narrow={narrow} readOnly={!!held} maxLength={100} placeholder="Not known" value={p.productType ?? ''} onSave={(t) => save({ productType: t })} /></Field>
             <Field label="Step">{p.linkedProductId ? <Input size="sm" readOnly value="Launched" /> : <Select size="sm" touch={narrow} disabled={!!held} value={p.status} onChange={(e) => save({ status: e.target.value })}>{STATUSES.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select>}</Field>
             <Field label="Target cost" hint="What one piece may cost us, in euro"><SavedInput narrow={narrow} readOnly={!!held || p.targetCostCents === undefined} suffix="EUR" placeholder={p.targetCostCents === undefined ? 'Hidden' : 'Not known'} value={p.targetCostCents == null ? '' : (p.targetCostCents / 100).toFixed(2)} onSave={(t) => { const c = typedCents(t); if (c === undefined) { toast(NOT_AN_AMOUNT, 'danger'); return } save({ targetCostEur: c === null ? '' : c / 100 }) }} /></Field>
-            <Field label="Launch"><DateField size="sm" ariaLabel="Launch" disabled={!!held} value={p.targetLaunchDate?.slice(0, 10) ?? ''} onChange={(d) => save({ targetLaunchDate: d })} /></Field>
+            <Field label="Launch"><DayField size="sm" ariaLabel="Launch" disabled={!!held} value={p.targetLaunchDate?.slice(0, 10) ?? ''} onChange={(d) => save({ targetLaunchDate: d })} /></Field>
           </div>
         </Card>
       </div>
@@ -151,7 +152,7 @@ function Files({ p, url, run, narrow, held }: Part) {
             <div key={a.id} className={s.item}>
               <span className={s.updown}><Button variant="quiet" size="sm" aria-label={`Move ${a.filename ?? 'file'} up`} heldReason={held ?? (i ? null : 'It is the first one')} onClick={() => move(i, -1)}><ArrowUp size={12} aria-hidden /></Button><Button variant="quiet" size="sm" aria-label={`Move ${a.filename ?? 'file'} down`} heldReason={held ?? (i < p.attachments.length - 1 ? null : 'It is the last one')} onClick={() => move(i, 1)}><ArrowDown size={12} aria-hidden /></Button></span>
               {isImage(a) ? <Thumbnail src={a.url} alt={a.caption ?? a.filename ?? ''} size="lg" /> : <FileText size={20} aria-hidden />}
-              <span className={s.stack}><Button variant="link" inline onClick={() => openFile(a.url)}>{a.filename ?? 'File'}</Button></span>
+              <span className={s.stack}><Button variant="link" inline className={s.tap} onClick={() => openFile(a.url)}>{a.filename ?? 'File'}</Button></span>
               <span className={s.grow}><SavedInput narrow={narrow} readOnly={!!held} label={`Words for ${a.filename ?? 'this file'}`} placeholder="What it shows: where the logo goes" maxLength={300} value={a.caption ?? ''} onSave={(caption) => void run(() => request('PATCH', `${at}/${a.id}`, { caption }))} /></span>
               <Select size="sm" touch={narrow} disabled={!!held} aria-label={`Kind of ${a.filename ?? 'file'}`} value={a.kind} onChange={(e) => void run(() => request('PATCH', `${at}/${a.id}`, { kind: e.target.value }))}>{FILE_KINDS.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select>
               <Checkbox checked={a.includeInPack !== false} disabled={!!held} onChange={(e) => void run(() => request('PATCH', `${at}/${a.id}`, { includeInPack: e.target.checked }))} label="In the pack" />
@@ -182,7 +183,7 @@ function Papers({ p, url, run, narrow, held }: Part) {
                 <Checkbox checked={c.required} disabled={!!held} onChange={(e) => patch(c.id, { required: e.target.checked })} label="Needed" />
                 <Select size="sm" touch={narrow} disabled={!!held} aria-label={`State of ${paperName(c.type)}`} value={c.status} onChange={(e) => patch(c.id, { status: e.target.value })}>{PAPER_STATES.map(([v, words]) => <option key={v} value={v}>{words}</option>)}</Select>
                 <span className={s.when}><SavedInput narrow={narrow} readOnly={!!held} label={`Number of ${paperName(c.type)}`} placeholder="Number" maxLength={120} value={c.certNumber ?? ''} onSave={(certNumber) => patch(c.id, { certNumber })} /></span>
-                <span className={s.when}><DateField size="sm" disabled={!!held} ariaLabel={`${paperName(c.type)} runs out on`} placeholder="Runs out on" value={c.expiresAt?.slice(0, 10) ?? ''} onChange={(expiresAt) => patch(c.id, { expiresAt })} /></span>
+                <span className={s.when}><DayField size="sm" disabled={!!held} ariaLabel={`${paperName(c.type)} runs out on`} placeholder="Runs out on" value={c.expiresAt?.slice(0, 10) ?? ''} onChange={(expiresAt) => patch(c.id, { expiresAt })} /></span>
                 <Button variant="quiet" size="sm" touch={narrow} heldReason={held} aria-label={`Remove ${paperName(c.type)}`} onClick={() => void run(() => request('DELETE', `${at}/${c.id}`))}><Trash2 size={13} aria-hidden /></Button>
               </div>
             )

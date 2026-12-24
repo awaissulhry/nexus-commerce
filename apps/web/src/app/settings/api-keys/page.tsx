@@ -1,3 +1,4 @@
+import { SettingsPage } from '../_shell/SettingsShell'
 import { prisma } from '@nexus/database'
 import ApiKeysClient, { type ApiKeyRow } from './ApiKeysClient'
 
@@ -27,5 +28,5 @@ export default async function ApiKeysPage() {
     rotatedToId: k.rotatedToId ?? null,
     rotationGraceUntil: k.rotationGraceUntil?.toISOString() ?? null,
   }))
-  return <ApiKeysClient apiKeys={apiKeys} />
+  return <SettingsPage title="Developer" subtitle="Keys and messages for your own programs."><ApiKeysClient apiKeys={apiKeys} /></SettingsPage>
 }

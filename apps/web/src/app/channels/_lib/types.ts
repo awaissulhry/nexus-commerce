@@ -53,7 +53,7 @@ export interface ConnectionView {
   account: { name: string; nameThere: string | null; color: string | null; isMain: boolean; business: string | null; connectedAt: string; connectedBy: string | null; listings: number; region: string | null; managedBy: string; lastError: { at: string | null; words: string } | null }
   safety: { state: 'on' | 'stopped' | 'unknown'; words: string } | null
   rights: Array<{ words: string; has: boolean; scopes: string[] }>
-  markets: Array<{ market: string; name: string; live: number; sentAt: string | null; orderAt: string | null }>
+  markets: Array<{ market: string; name: string; live: number; wrong: number; sentAt: string | null; orderAt: string | null }>
   calls: { total: number; failed: number; slowMs: number | null; room: { left: number; of: number } | null; givenUp: number; lastMessage: { at: string; what: string } | null }
 }
 export interface ConnectionLogRow { id: string; at: string; words: string; detail: string | null; who: Who; tone: 'good' | 'bad' | 'plain' }
@@ -76,3 +76,16 @@ export interface PurgePlan { kind: BinKind; goes: Array<{ id: string; label: str
 export interface SavedSearch { id: string; name: string; surface: string; filters: Record<string, string> }
 export interface ErrorGroup { id: string; channel: string; operation: string; errorType: string | null; errorCode: string | null; sampleMessage: string | null; count: number; firstSeen: string; lastSeen: string; resolutionStatus: 'ACTIVE' | 'RESOLVED' | 'MUTED' | 'IGNORED'; resolvedBy: string | null; notes: string | null }
 export interface JobRun { jobName: string; startedAt: string; finishedAt: string | null; status: string; errorMessage: string | null; outputSummary: string | null; triggeredBy: string; durationMs: number | null }
+
+export type CellState = 'list' | 'known' | 'missing' | 'notUsed'
+export interface ValueCell { state: CellState; word: string | null; unseen?: true }
+export interface ValuePlace { id: string; channel: string; market: string; name: string; language: string }
+export interface ValueRow { value: string; english: string | null; code: string | null; products: number; cells: Record<string, ValueCell>; missing: number }
+export interface FieldView { attribute: string; label: string; places: ValuePlace[]; rows: ValueRow[]; missing: number }
+export interface ValuesHead { fields: Array<{ attribute: string; label: string; missing: number; values: number }>; more: Array<{ attribute: string; label: string }>; missing: number; ours: string }
+export interface ValueEdit { value: string; channel: string; market: string; word: string | null }
+export interface Proposal { value: string; channel: string; market: string; word: string; from: string }
+export interface SizeScale { id: string; label: string; from: string; to: string[]; rows: Array<{ value: string; cells: Record<string, string | null>; products: number }>; missing: number; used: boolean }
+export interface SizeEdit { from: string; to: string; value: string; word: string | null }
+export interface EventRow { id: string; at: string; type: string; words: string; tone: 'plain' | 'good' | 'bad'; title: string; detail: string; photo: string | null; href: string | null; facts: Array<{ label: string; value: string }>; who: Who | null }
+export interface EventsPage { rows: EventRow[]; total: number; page: number; pageSize: number; counts: Array<{ type: string; words: string; count: number }> }

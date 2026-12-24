@@ -32,8 +32,8 @@
 .margin[data-tone='warn'] { color: var(--nds-warning-text); font-weight: var(--nds-font-weight-semibold); }
 .cell .why { display: block; overflow: hidden; min-width: 0; text-align: left; text-overflow: ellipsis; }
 .cell .why:hover { color: var(--nds-text-link); text-decoration: underline; }
-.act, .actWords { flex: none; color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); text-decoration: underline; text-underline-offset: 2px; }
-.cell[data-tone='warning'] .act, .cell[data-tone='warning'] .actWords { color: var(--nds-warning-text); }
+.sub .act.act, .missing .act.act, .actWords { flex: none; color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); text-decoration: underline; text-underline-offset: 2px; }
+.cell[data-tone='warning'] .act.act, .cell[data-tone='warning'] .actWords { color: var(--nds-warning-text); }
 .end { flex: none; }
 .end[data-tone='good'] { color: var(--nds-success-text); }
 .end[data-tone='bad'] { color: var(--nds-danger-text); font-weight: var(--nds-font-weight-semibold); }
@@ -48,8 +48,7 @@
 .num .like { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); opacity: 0; }
 .num .like:hover, .num:hover .like { opacity: 1; }
 .missing { position: relative; display: flex; align-items: center; justify-content: flex-end; width: 100%; height: 22px; padding-inline: var(--nds-space-5) 0; background: color-mix(in srgb, var(--nds-viz-warn) 11%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--nds-viz-warn); }
-.missing .act { color: var(--nds-warning-text); font-size: var(--nds-font-size-xs); }
-.limitCell { display: flex; align-items: center; height: 100%; }
+.missing .act.act { color: var(--nds-warning-text); font-size: var(--nds-font-size-xs); }
 .sizeName { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 22px; padding: 0 var(--nds-space-6); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-sm); background: var(--nds-surface); color: var(--nds-text); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
 .sizeRow { display: flex; align-items: center; gap: var(--nds-space-10); height: 100%; min-width: 0; padding-left: 66px; }
 .sizeSub { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
@@ -89,7 +88,7 @@
 .cardSub { overflow: hidden; color: var(--nds-text-2); font-size: var(--nds-font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
 .cardMarkets { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; overflow: hidden; border: 1px solid var(--nds-border-subtle); border-radius: var(--nds-radius-md); background: var(--nds-border-subtle); }
 /* The whole cell is one button: its words are too small to be two. */
-.cardMarket.cardMarket { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-width: 0; height: auto; min-height: 66px; padding: 0; border: 0; border-radius: 0; background: var(--nds-surface); text-align: left; }
+.card .cardMarkets .cardMarket.cardMarket { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; min-width: 0; height: auto; min-height: 66px; padding: 0; border: 0; border-radius: 0; background: var(--nds-surface); text-align: left; }
 .cardMarket:focus-visible { outline-offset: -3px; }
 .cardMarketName { overflow: hidden; padding: var(--nds-space-5) var(--nds-space-8) 0; color: var(--nds-text-2); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 .cardMarket .cell { flex: 1; height: auto; padding-bottom: var(--nds-space-5); }

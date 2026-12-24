@@ -68,6 +68,10 @@ export const BRAND_SNAPSHOT_FIELDS = [
   'sdiCode',
   'pecEmail',
   'vatScheme',
+  // Who must say yes to a purchase order: a change of it stands in the history like every other one.
+  'requireApprovalForPo',
+  'poApprovalThresholdCents',
+  'poApprovalApproverEmail',
 ] as const
 
 /** The brand fields a settings audit row records (before and after a save). */

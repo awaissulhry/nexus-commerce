@@ -13,6 +13,7 @@ import { LogIn, TriangleAlert } from 'lucide-react'
 import { Button } from '@/design-system/primitives'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { getBackendUrl } from '@/lib/backend-url'
+import { fireBrowserNotification } from '@/lib/notifications/browser-notifications'
 import Link from '@/lib/workspaces/Link'
 import { workspaceFromPath } from '@/lib/workspaces/paths'
 import { SIGN_IN_PATH, signInStateOf, signInWords, type SignInState } from './signInModel'
@@ -55,6 +56,12 @@ function useSignInState(): SignInState | null {
 export function SignInBar({ overShell = false }: { overShell?: boolean }) {
   const words = signInWords(useSignInState(), new Date())
   const shown = words !== null
+  // A message of the browser too, once for each ending, when somebody chose it (Settings › My account). It comes also in quiet hours.
+  const title = words?.title ?? null, effect = words?.effect ?? ''
+  useEffect(() => {
+    if (!title || sessionStorage.getItem('nexus.signInTold') === title) return
+    if (fireBrowserNotification('signInEnded', title, { body: effect })) sessionStorage.setItem('nexus.signInTold', title)
+  }, [title, effect])
   const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {

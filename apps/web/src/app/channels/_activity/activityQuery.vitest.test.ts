@@ -12,6 +12,14 @@ describe('the address of Activity', () => {
   it('Live is everything of the last hour, whatever the time filter says', () => { expect(askOf(at('kind=live&hours=720'))).toMatchObject({ kind: '', hours: '1' }) })
   it('counts the filters for "Clear"', () => { expect(filtersOf(at(''))).toBe(0); expect(filtersOf(at('state=bad&hours=168&q=abc'))).toBe(3) })
 })
+describe('a link to an old log page', () => {
+  it('keeps its filters', () => {
+    expect(paramsOf(at('kind=call&listingId=l1&since=30d'))).toEqual({ kind: 'call', listing: 'l1', hours: '720' })
+    expect(paramsOf(at('kind=call&orderId=99-1&success=false'))).toEqual({ kind: 'call', q: '99-1', state: 'bad' })
+    expect(paramsOf(at('kind=push&tab=dead'))).toEqual({ kind: 'push', state: 'bad' })
+    expect(paramsOf(at('kind=live&productId=p1'))).toEqual({ kind: 'live', product: 'p1' })
+  })
+})
 describe('a search saved on an old page', () => {
   it('keeps its meaning', () => {
     expect(savedParams({ surface: 'api-calls', filters: { channel: 'EBAY', success: 'false', operation: 'getOrders' } })).toEqual({ kind: 'call', channel: 'EBAY', state: 'bad', q: 'getOrders' })

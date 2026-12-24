@@ -2,6 +2,7 @@
  * Settings › Change history, "Who changed what" beside a channel, and Undo (`services/change-history/`).
  *
  *   GET  /api/change-history             ?kind&q&person&since&until&channel&account&product&page&pageSize
+ *   GET  /api/change-history/events      ?type&q&days&page&pageSize — what the shop wrote down about products (`ProductEvent`)
  *   GET  /api/change-history/people      the names for the filter
  *   GET  /api/change-history/export      the same filter as a file
  *   GET  /api/change-history/:id/undo    what an Undo would do, and what it asks first
@@ -10,6 +11,7 @@
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { viewerOf } from '../lib/auth/viewer.js'
 import { listHistory, historyPeople, type HistoryQuery } from '../services/change-history/history.service.js'
+import { listProductEvents } from '../services/change-history/product-events.service.js'
 import { lookUndo, runUndo } from '../services/change-history/undo.service.js'
 import { csv } from '../services/pricing/prices/prices-file.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
@@ -23,6 +25,10 @@ const changeHistoryRoutes: FastifyPluginAsync = async (app) => {
   const at = '/change-history'
   const idOf = (request: FastifyRequest) => (request.params as { id: string }).id
   app.get(at, async (request) => listHistory(queryOf(request.query as Query), await viewerOf(request)))
+  app.get(`${at}/events`, async (request) => {
+    const q = request.query as Query
+    return listProductEvents({ type: q.type, q: q.q?.slice(0, 120), days: Number(q.days) || undefined, page: Number(q.page) || undefined, pageSize: Number(q.pageSize) || undefined }, await viewerOf(request))
+  })
   app.get(`${at}/people`, async () => ({ people: await historyPeople() }))
   app.get(`${at}/export`, async (request, reply) => {
     const viewer = await viewerOf(request), q = queryOf(request.query as Query)

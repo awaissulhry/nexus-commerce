@@ -73,13 +73,16 @@ export function WhyPanel(p: WhyPanelProps) {
     return () => window.removeEventListener('keydown', onKey)
   }, [p])
 
+  // Never "−0": a part that is nothing is €0.00.
+  const minus = (cents: number) => (cents ? -cents / 100 : 0)
   const steps: WaterfallStep[] = keep && parts ? [
     { id: 'price', kind: 'start', label: 'Price', amount: keep.priceCents / 100 },
-    { id: 'vat', kind: 'step', label: `VAT ${pct(parts.vatPercent)}`, amount: -keep.vatCents / 100, note: parts.how.vat === 'ESTIMATE' ? 'The rate is a guess' : undefined },
-    { id: 'fee', kind: 'step', label: `${column.channel === 'SHOPIFY' ? 'Payment fee' : 'Channel fee'} ${pct(parts.feeShare * 100)}`, amount: -keep.feeCents / 100, note: parts.how.fee === 'LIST' ? 'From the price list' : undefined },
-    { id: 'ship', kind: 'step', label: 'Shipping', amount: -keep.shippingCents / 100, note: parts.shippingCents === null ? 'Not known, it counts as 0' : undefined },
-    { id: 'returns', kind: 'step', label: `Returns ${pct(parts.returnsShare * 100)}`, amount: -keep.returnsCents / 100 },
-    { id: 'cost', kind: 'step', label: 'Cost', amount: -keep.costCents / 100 },
+    { id: 'vat', kind: 'step', label: `VAT ${pct(parts.vatPercent)}`, amount: minus(keep.vatCents), note: parts.how.vat === 'ESTIMATE' ? 'The rate is a guess' : undefined },
+    { id: 'fee', kind: 'step', label: `${column.channel === 'SHOPIFY' ? 'Payment fee' : 'Channel fee'} ${pct(parts.feeShare * 100)}${parts.feeCents ? ` + ${cash(parts.feeCents)}` : ''}`, amount: minus(keep.feeCents), note: parts.how.fee === 'LIST' ? 'From the price list' : undefined },
+    // Amazon's own parcel is in its fee: a step of nothing says nothing.
+    ...(parts.shippingCents === 0 ? [] : [{ id: 'ship', kind: 'step' as const, label: 'Shipping', amount: minus(keep.shippingCents), note: parts.shippingCents === null ? 'Not known, it counts as 0' : undefined }]),
+    { id: 'returns', kind: 'step', label: `Returns ${pct(parts.returnsShare * 100)}`, amount: minus(keep.returnsCents) },
+    { id: 'cost', kind: 'step', label: 'Cost', amount: minus(keep.costCents) },
     { id: 'keep', kind: 'total', label: `You keep (${pct(keep.margin)})`, amount: keep.keepCents / 100 },
   ] : []
 
@@ -112,10 +115,10 @@ export function WhyPanel(p: WhyPanelProps) {
           {columns.map((q) => {
             const y = size.cells[q.key] as PriceCell | undefined, on = q.key === column.key
             const t = y?.priceCents && y.parts !== null ? keepOf(y.priceCents, p.parts[y.parts]) : null
-            const v = (n: number) => money(n, q.currency), less = (n: number) => money(-n, q.currency)
+            const v = (n: number) => money(n, q.currency), less = (n: number) => money(n ? -n : 0, q.currency)
             return (
               <div role="row" key={q.key} className={s.tr} data-on={on || undefined}>
-                <span role="rowheader" data-left=""><Button variant="link" inline wrap touch={touch} className={s.pick} aria-pressed={on} onClick={() => p.onColumn(q.key)}>{placeName(q)}</Button></span>
+                <span role="rowheader" data-left=""><Button variant="link" inline className={s.pick} title={placeName(q)} aria-pressed={on} onClick={() => p.onColumn(q.key)}>{placeName(q)}</Button></span>
                 {!y || y.priceCents === null ? <span role="cell" className={s.rest} data-left="">{y ? 'No price' : 'Not sold here'}</span> : (
                   <>
                     <span role="cell"><b>{v(y.priceCents)}</b></span>

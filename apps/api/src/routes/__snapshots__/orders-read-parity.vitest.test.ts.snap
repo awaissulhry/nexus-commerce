@@ -206,6 +206,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "shipSnoozeReason": null,
   "shipSnoozeRunId": null,
   "cancelOpen": null,
+  "changeOpen": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -217,6 +218,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "quantity": 2,
       "price": 49.9,
       "externalLineItemId": null,
+      "orderedSku": null,
+      "orderedProductId": null,
       "itVatRatePct": null,
       "amazonMetadata": null,
       "ebayMetadata": null,
@@ -230,7 +233,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "amazonAsin": "TESTASIN01",
         "images": [],
         "thumbnailUrl": null
-      }
+      },
+      "lineTotal": 99.8
     }
   ],
   "financialTransactions": [
@@ -537,6 +541,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "shipSnoozeReason": null,
   "shipSnoozeRunId": null,
   "cancelOpen": null,
+  "changeOpen": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -548,12 +553,15 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "quantity": 1,
       "price": 25,
       "externalLineItemId": null,
+      "orderedSku": null,
+      "orderedProductId": null,
       "itVatRatePct": null,
       "amazonMetadata": null,
       "ebayMetadata": null,
       "createdAt": "<clock>",
       "updatedAt": "<clock>",
-      "product": null
+      "product": null,
+      "lineTotal": 25
     }
   ],
   "financialTransactions": [],
@@ -669,6 +677,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
   "shipSnoozeReason": null,
   "shipSnoozeRunId": null,
   "cancelOpen": null,
+  "changeOpen": null,
   "channelConnectionId": null,
   "items": [
     {
@@ -680,6 +689,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
       "quantity": 1,
       "price": 60,
       "externalLineItemId": null,
+      "orderedSku": null,
+      "orderedProductId": null,
       "itVatRatePct": null,
       "amazonMetadata": null,
       "ebayMetadata": null,
@@ -693,7 +704,8 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > d
         "amazonAsin": "TESTASIN01",
         "images": [],
         "thumbnailUrl": null
-      }
+      },
+      "lineTotal": 60
     }
   ],
   "financialTransactions": [],
@@ -825,6 +837,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-2",
           "quantity": 1,
           "price": 25,
+          "lineTotal": 25,
           "productId": null
         }
       ],
@@ -894,6 +907,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 1,
           "price": 60,
+          "lineTotal": 60,
           "productId": "test-product-1"
         }
       ],
@@ -952,6 +966,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-2",
           "quantity": 1,
           "price": 25,
+          "lineTotal": 25,
           "productId": null
         }
       ],
@@ -1028,6 +1043,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
@@ -1097,6 +1113,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 1,
           "price": 60,
+          "lineTotal": 60,
           "productId": "test-product-1"
         }
       ],
@@ -1173,6 +1190,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
@@ -1242,6 +1260,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 1,
           "price": 60,
+          "lineTotal": 60,
           "productId": "test-product-1"
         }
       ],
@@ -1329,6 +1348,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],
@@ -1416,6 +1436,7 @@ exports[`07 O4 — order reads: the routes answer exactly as before the move > l
           "sku": "TEST-SKU-1",
           "quantity": 2,
           "price": 49.9,
+          "lineTotal": 99.8,
           "productId": "test-product-1"
         }
       ],

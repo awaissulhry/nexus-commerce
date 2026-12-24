@@ -8,10 +8,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { FileSpreadsheet, FilePlus2, Mail, Send, Sparkles, StickyNote, X } from 'lucide-react'
-import { Banner, DateField, Listbox, Modal, useNarrow, useToast } from '@/design-system/components'
+import { Banner, Listbox, Modal, useNarrow, useToast } from '@/design-system/components'
 import { Button, Input, Pill, Select, Tag, Textarea } from '@/design-system/primitives'
 import { CommandKey } from '@/lib/command-key'
 import { typedCents } from '@/lib/typed-money'
+import { DayField } from './DayField'
+import { pickFile } from './pickFile'
 import { ORDERS_API, placeOrders, readPlan, request, wordsOf } from './api'
 import { amount, inEuroWords, LANGUAGES, plural, sideBySide, toEuro } from './buyingWords'
 import { addPieces, piecesToMinimum, putInto } from './sizeModel'
@@ -196,16 +198,12 @@ function FreshLine({ narrow, suppliers, chosen, busy, onSupplier, onLines, onPro
 }
 
 function LinesFromFile({ narrow, heldReason, onLines, onProblem }: { narrow: boolean; heldReason: string | null; onLines: (lines: FileLine[]) => void; onProblem: (words: string | null) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  const take = async (file: File | undefined) => {
+  const take = async (file: File | null) => {
     if (!file) return
     try { const { lines, problem } = linesOfSheet(await readSheet(file), typedCents); if (problem) onProblem(`${file.name}: ${problem}`); else onLines(lines) } catch (e) { onProblem(wordsOf(e)) }
   }
   return (
-    <>
-      <Button size="sm" touch={narrow} heldReason={heldReason} title="Excel or CSV with SKU and Quantity" onClick={() => input.current?.click()}><FileSpreadsheet size={13} aria-hidden /> Lines from a file</Button>
-      <input ref={input} type="file" hidden accept={SHEET_TYPES} aria-label="Lines from a file" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = '' }} />
-    </>
+    <Button size="sm" touch={narrow} heldReason={heldReason} title="Excel or CSV with SKU and Quantity" onClick={() => void pickFile(SHEET_TYPES).then(take)}><FileSpreadsheet size={13} aria-hidden /> Lines from a file</Button>
   )
 }
 
@@ -250,7 +248,7 @@ function Block({ block: b, plan, narrow, onChange, onRemove, onAdd, onLines, onP
               <option value="other">Another address…</option>
             </Select>
           </label>
-          <span className={`${s.set} ${s.w2}`}><span>We want it by</span><DateField size="sm" ariaLabel={`We want it by, ${b.supplier.name}`} value={b.date?.slice(0, 10) ?? ''} onChange={(date) => onChange({ date: date || null })} /></span>
+          <span className={`${s.set} ${s.w2}`}><span>We want it by</span><DayField size="sm" ariaLabel={`We want it by, ${b.supplier.name}`} value={b.date?.slice(0, 10) ?? ''} onChange={(date) => onChange({ date: date || null })} /></span>
           <label className={`${s.set} ${s.w3}`}><span>Send to</span><Input size="sm" touch={narrow} type="email" leadingIcon={<Mail size={13} />} value={b.emailTo ?? ''} placeholder="No e-mail: you get a link to copy" onChange={(e) => onChange({ emailTo: e.target.value })} /></label>
           <label className={`${s.set} ${s.w4}`}><span>PDF in</span><Select size="sm" touch={narrow} value={b.language} onChange={(e) => onChange({ language: e.target.value as Language })}>{Object.entries(LANGUAGES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</Select></label>
           <span className={`${s.set} ${s.w5}`}>

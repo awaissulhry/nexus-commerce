@@ -1,0 +1,15 @@
+.stack { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.plain { margin: 0; }
+.steps { margin: 0; padding-inline-start: var(--nds-space-20); color: var(--nds-text-2); }
+.codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-4) var(--nds-space-12); margin: 0; padding: var(--nds-space-10) var(--nds-space-12); border-radius: var(--nds-radius-md); background: var(--nds-surface-sunken); font-family: var(--nds-font-mono); list-style: none; }
+.qr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-12); }
+/* An authenticator app needs dark on light, also in the dark look. */
+.qr img { border: 8px solid var(--nds-white); border-radius: var(--nds-radius-md); background: var(--nds-white); }
+.qr code { max-inline-size: 200px; overflow-wrap: anywhere; color: var(--nds-text-2); font-family: var(--nds-font-mono); font-size: var(--nds-font-size-sm); }
+.photo { display: flex; align-items: center; gap: var(--nds-space-10); }
+.face { display: grid; flex: none; place-items: center; inline-size: 44px; block-size: 44px; overflow: hidden; border-radius: 50%; background: var(--nds-surface-sunken); font-weight: var(--nds-font-weight-bold); }
+.face img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.always { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.none { color: var(--nds-text-muted); }
+.amount { display: inline-flex; align-items: center; gap: var(--nds-space-6); }
+.amount > :last-child { inline-size: 84px; }

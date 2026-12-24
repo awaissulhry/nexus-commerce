@@ -10,7 +10,7 @@
  *   GET  /api/channel-desk/accounts/:id/log             what happened to the connection
  *   POST /api/channel-desk/problems/state               { accountId, key, to: open|muted|solved } → { was }
  *   POST /api/channel-desk/problems/fix/look | /fix     fill in a missing field for all of them
- *   GET  /api/channel-desk/activity                     ?kind&channel&account&state&hours&q&product&problem&page&pageSize
+ *   GET  /api/channel-desk/activity                     ?kind&channel&account&state&hours&q&product&listing&problem&page&pageSize
  *   GET  /api/channel-desk/activity/head | /export | /:kind/:id
  *   POST /api/channel-desk/send-again/look              { ids } | { filter } → what goes, where, and what stays behind and why
  *   GET  /api/channel-desk/values                      the fields with a value list and what is missing (Field mapping › Values and sizes)
@@ -43,7 +43,7 @@ const found = <T>(reply: FastifyReply, value: T | null, words = GONE) => value ?
 
 type Query = Record<string, string | undefined>
 const queryOf = async (q: Query): Promise<ActivityQuery> => ({
-  kind: q.kind, channel: q.channel, account: q.account, state: q.state, q: q.q?.slice(0, 120), product: q.product, hours: Number(q.hours) || undefined, page: Number(q.page) || undefined, pageSize: Number(q.pageSize) || undefined,
+  kind: q.kind, channel: q.channel, account: q.account, state: q.state, q: q.q?.slice(0, 120), product: q.product, listing: q.listing, hours: Number(q.hours) || undefined, page: Number(q.page) || undefined, pageSize: Number(q.pageSize) || undefined,
   // "Open 5": the rows of one problem of one account, as they stand now.
   ids: q.problem && q.account ? await rowsOfProblem(q.account, q.problem) : undefined,
 })

@@ -45,6 +45,8 @@ import { inboundCommands } from '@/app/fulfillment/inbound/_lib/inboundRoutes'
 import { messagesCommands } from '@/app/messages/_lib/messagesRoutes'
 import { insightsCommands } from '@/app/insights/_lib/insightsRoutes'
 import { contentCommands } from '@/app/marketing/content/_lib/contentRoutes'
+import { channelsCommands } from '@/app/channels/_lib/channelsRoutes'
+import { settingsCommands } from '@/app/settings/_lib/settingsRoutes'
 import { orderHref } from '@/app/fulfillment/outbound/_lib/orderParam'
 import { navPagePermission } from '@/lib/auth/nav-permissions'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -161,14 +163,9 @@ export const COMMANDS: Command[] = [
   { id: 'goto-replen-cannibalization', label: 'Replenishment — Cannibalization (new launch impact)', icon: ArrowRightLeft, href: '/fulfillment/replenishment/insights', group: 'Replenishment', keywords: 'cannibalization cannibalizzazione substitute substitute substitution sostituzione new launch lancio impact velocity drop' },
   { id: 'goto-returns', label: 'Go to Returns (RMA + refund workflow)', icon: RefreshCw, href: '/fulfillment/returns', group: 'Navigation', chord: 'g t' },
   { id: 'goto-returns-analytics', label: 'Go to Returns Analytics (rates, top SKUs, processing time)', icon: Activity, href: '/fulfillment/returns/analytics', group: 'Navigation', keywords: 'returns rate sku processing analytics' },
-  { id: 'goto-inbox', label: 'Go to Triage Inbox (alerts, failures, notifications)', icon: Inbox, href: '/inbox', group: 'Navigation', chord: 'g i', keywords: 'inbox triage alert sync failure notification webhook dead letter' },
-  { id: 'goto-activity', label: 'Go to Sync Logs (observability hub)', icon: Activity, href: '/sync-logs', group: 'Navigation', keywords: 'monitoring observability hub kpi cron channel' },
-  { id: 'goto-api-calls', label: 'Go to API Calls (latency, errors, live tail)', icon: Activity, href: '/sync-logs/api-calls', group: 'Navigation', keywords: 'amazon ebay sp-api requests latency p95 p99 csv export live tail' },
-  { id: 'goto-error-groups', label: 'Go to Error Groups (Sentry-tier rolled-up errors)', icon: Activity, href: '/sync-logs/errors', group: 'Navigation', keywords: 'errors fingerprint resolve mute ignore sentry' },
-  { id: 'goto-webhooks', label: 'Go to Inbound Webhooks (replay, payload)', icon: Activity, href: '/sync-logs/webhooks', group: 'Navigation', keywords: 'shopify woocommerce etsy replay payload signature' },
-  { id: 'goto-alerts', label: 'Go to Alerts (rules + events)', icon: Activity, href: '/sync-logs/alerts', group: 'Navigation', keywords: 'alert rule pagerduty error rate latency notify slack email' },
-  { id: 'goto-audit-log', label: 'Go to Audit Log (every mutation)', icon: History, href: '/audit-log', group: 'Navigation', chord: 'g a' },
-  { id: 'goto-health', label: 'Go to Sync Health', icon: HeartPulse, href: '/dashboard/health', group: 'Navigation', chord: 'g h' },
+  // Channels (accounts, activity, field mapping) and Settings: one command per page, from their route tables. The old chords keep
+  // their meaning: g i the problems, g a who changed what, g h the jobs.
+  ...channelsCommands().map((c): Command => ({ ...c, group: 'Navigation', ...(c.href === '/channels' ? { chord: 'g i' } : c.id.endsWith('jobs') ? { chord: 'g h' } : {}) })),
   // Catalog actions
   { id: 'catalog-organize', label: 'Organize catalog (group orphans, promote standalones)', icon: Layers, href: '/catalog/organize', group: 'Catalog', chord: 'g c' },
   { id: 'wizard-drafts', label: 'Resume a listing wizard draft', icon: FileEdit, href: '/products/drafts', group: 'Catalog', chord: 'g d' },
@@ -214,12 +211,10 @@ export const COMMANDS: Command[] = [
   { id: 'goto-marketing-automation-history', label: 'AI text rules: what ran', icon: History, href: '/marketing/automation/history', group: 'Marketing', keywords: 'marketing automation history executions runs log' },
 
   // System
-  { id: 'connections', label: 'Manage channel connections', icon: Plug, href: '/settings/channels', group: 'System' },
-  { id: 'settings', label: 'Open Settings', icon: SettingsIcon, href: '/settings/account', group: 'System' },
+  ...settingsCommands().map((c): Command => ({ ...c, group: 'System', ...(c.href === '/settings/history' ? { chord: 'g a' } : {}) })),
   // BV.3 / AET.3 — admin AI surface gained brand voices + acceptance
   // counters this engagement; surface it directly so the operator
   // doesn't have to dig through the sidebar.
-  { id: 'settings-ai', label: 'AI settings (prompts, brand voices, usage)', icon: SettingsIcon, href: '/settings/ai', group: 'System', keywords: 'ai prompts brand voice tone style accepted edited callcount usage budget cost' },
   // U.11 — Actions: non-navigation commands that *do* things. Keep
   // them generic enough to be available everywhere (no contextPath);
   // page-specific actions go below in PAGE_COMMANDS.
@@ -703,7 +698,7 @@ export default function CommandPalette() {
       p: '/products',
       l: '/listings',
       o: '/orders',
-      ',': '/settings/account',
+      ',': '/settings/my-account',
     }
     const cancelChord = () => {
       chordLeader.current = null

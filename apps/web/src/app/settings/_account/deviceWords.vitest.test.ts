@@ -1,0 +1,17 @@
+import { describe, expect, it } from 'vitest'
+import { inQuietHours } from '@/lib/notifications/browser-notifications'
+import { deviceOf, outcomeOf, placeOf } from './deviceWords'
+
+describe('my account', () => {
+  it('names a device the way a person does', () => {
+    expect(deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36')).toEqual({ words: 'Chrome on Mac', phone: false })
+    expect(deviceOf('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')).toEqual({ words: 'Safari on iPhone', phone: true })
+    expect([deviceOf(null).words, deviceOf('Chrome 126 on macOS').words]).toEqual(['Unknown device', 'Chrome on Mac'])
+    expect([placeOf({ ipCity: 'Vicenza', ipCountry: 'IT', ipAddress: null }), placeOf({ ipCity: null, ipCountry: null, ipAddress: null })]).toEqual(['Vicenza, IT', 'Place not known'])
+    expect([outcomeOf('success').words, outcomeOf('something_new').words]).toEqual(['Signed in', 'something new'])
+  })
+  it('quiet hours go over midnight, and the same two times are no quiet hours', () => {
+    const at = (h: number, m = 0) => new Date(2027, 0, 7, h, m), night = { from: '22:00', to: '07:00' }
+    expect([inQuietHours(night, at(23)), inQuietHours(night, at(6, 59)), inQuietHours(night, at(7)), inQuietHours(night, at(12)), inQuietHours({ from: '13:00', to: '14:00' }, at(13, 30)), inQuietHours({ from: '08:00', to: '08:00' }, at(8)), inQuietHours(null, at(2))]).toEqual([true, true, false, false, true, false, false])
+  })
+})

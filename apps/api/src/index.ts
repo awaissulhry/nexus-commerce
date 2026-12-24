@@ -25,6 +25,7 @@ import { aiRoutes } from "./routes/ai.js";
 import { adminRoutes } from "./routes/admin.js";
 import recycleBinRoutes from "./routes/recycle-bin.routes.js";
 import deletedRoutes from "./routes/deleted.routes.js";
+import companyRoutes from "./routes/company.routes.js";
 import channelDeskRoutes from "./routes/channel-desk.routes.js";
 import changeHistoryRoutes from "./routes/change-history.routes.js";
 import { monitoringRoutes } from "./routes/monitoring.js";
@@ -284,6 +285,7 @@ import { getAmazonPublishMode } from "./services/amazon-publish-gate.service.js"
 import { getEbayPublishMode } from "./services/ebay-publish-gate.service.js";
 import { getShopifyPublishMode } from "./services/shopify-publish-gate.service.js";
 import pricingRoutes from "./routes/pricing.routes.js";
+import calendarRoutes from "./routes/calendar.routes.js";
 import pricingPageRoutes from "./routes/pricing-page.routes.js";
 import pricingRulesRoutes from "./routes/pricing-rules.routes.js";
 // Phase S1 (auth core) — human authentication endpoints.
@@ -642,6 +644,7 @@ app.register(aiRoutes);
 app.register(adminRoutes);
 app.register(recycleBinRoutes, { prefix: '/api' });
 app.register(deletedRoutes, { prefix: '/api' });
+app.register(companyRoutes, { prefix: '/api' });
 app.register(channelDeskRoutes, { prefix: '/api' });
 app.register(changeHistoryRoutes, { prefix: '/api' });
 app.register(monitoringRoutes);
@@ -738,6 +741,7 @@ app.register(supplyAlertsRoutes, { prefix: '/api' }); // FBA v3 FB-6 — /api/se
 app.register(settingsPrivacyRoutes, { prefix: '/api' });
 app.register(pricingRoutes, { prefix: '/api' });
 app.register(pricingPageRoutes, { prefix: '/api' });
+app.register(calendarRoutes, { prefix: '/api' });
 app.register(pricingRulesRoutes, { prefix: '/api' });
 app.register(marketingRoutes, { prefix: '/api' });
 app.register(marketingOsRoutes, { prefix: '/api' });

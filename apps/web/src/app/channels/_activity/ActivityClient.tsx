@@ -71,7 +71,7 @@ export function ActivityClient() {
     const q = new URLSearchParams(paramsOf({ ...viewOf(params), ...(keepPage ? {} : { page: 1 }), ...next }))
     router.replace(q.size ? `${pathname}?${q}` : pathname, { scroll: false })
   }, [params, pathname, router])
-  const pick = (kind: KindPick, state = '', more: Partial<View> = {}) => { setOpenId(null); setLiveClosed(false); go({ kind, state, problem: '', about: '', q: '', product: '', hours: 24, ...more }) }
+  const pick = (kind: KindPick, state = '', more: Partial<View> = {}) => { setOpenId(null); setLiveClosed(false); go({ kind, state, problem: '', about: '', q: '', product: '', listing: '', hours: 24, ...more }) }
 
   // The words of the search box go to the server when the typing rests.
   const [words, setWords] = useState(view.q)
@@ -156,7 +156,7 @@ export function ActivityClient() {
     { key: 'state', label: 'Result', kind: 'listbox', placeholder: 'Any', options: [{ value: '', label: 'Any result' }, { value: 'wait', label: 'Waiting or running' }, { value: 'ok', label: 'Sent, read or done' }, { value: 'failed', label: 'Failed, can go again' }, { value: 'refused', label: 'Refused by the channel' }, { value: 'bad', label: 'All that failed' }, { value: 'slow', label: 'Slow down' }, { value: 'off', label: 'Cancelled or not sent' }], value: view.state, onChange: (state) => go({ state, ...(state === 'failed' || state === 'refused' ? { kind: 'push' as const } : {}) }) },
     ...(live ? [] : [{ key: 'time', label: 'Time', kind: 'listbox' as const, options: [{ value: '1', label: 'Last hour' }, { value: '24', label: 'Last 24 hours' }, { value: '168', label: '7 days' }, { value: '720', label: '30 days' }], value: String(view.hours), onChange: (hours: string) => go({ hours: Number(hours) }) }]),
   ]
-  const clear = () => { setWords(''); go({ state: '', from: '', q: '', product: '', problem: '', about: '', hours: 24 }) }
+  const clear = () => { setWords(''); go({ state: '', from: '', q: '', product: '', listing: '', problem: '', about: '', hours: 24 }) }
   const active = filtersOf(live ? { ...view, hours: 24 } : view)
   const again = page?.again ?? []
   const sendAgain = again.length > 0 && !live && <Button size="sm" variant="primary" heldReason={may.send ? null : NO_RIGHT} onClick={() => setAsk({ ids: again })}><Send size={13} aria-hidden /> Send {count(again.length)} again</Button>
@@ -169,7 +169,7 @@ export function ActivityClient() {
   const footer = <AreaGridFooter offset={(view.page - 1) * view.size} pageSize={view.size} total={total} onPage={(offset) => go({ page: Math.floor(offset / view.size) + 1 }, true)} onPageSize={(size) => go({ size })} hints={narrow ? null : [{ keyLabel: '/', label: 'Search' }, { keyLabel: 'j', label: 'Next row' }, { keyLabel: 'k', label: 'Previous row' }, { keyLabel: 'Esc', label: 'Close the row' }]} />
   const canTick = view.kind === 'push' && !narrow
   const waiting = ticked.filter((r) => r.act === 'cancel').map((r) => r.id), sendable = ticked.filter((r) => r.act === 'again').map((r) => r.id)
-  const panel = open ? <RowPanel row={open} first={at <= 0} last={at >= rows.length - 1} held={heldAct(open)} onGo={(d) => { const r = rows[at + d]; if (r) setOpenId(idOf(r)) }} onClose={() => setOpenId(null)} onAct={() => void act(open)} onProduct={(product) => { setOpenId(null); go({ kind: 'all', state: '', product, problem: '', about: open.title, hours: 24 }) }} onDone={done} mode={narrow ? 'modal' : 'embedded'} />
+  const panel = open ? <RowPanel row={open} first={at <= 0} last={at >= rows.length - 1} held={heldAct(open)} onGo={(d) => { const r = rows[at + d]; if (r) setOpenId(idOf(r)) }} onClose={() => setOpenId(null)} onAct={() => void act(open)} onProduct={(product) => { setOpenId(null); go({ kind: 'all', state: '', product, listing: '', problem: '', about: open.title, hours: 24 }) }} onDone={done} mode={narrow ? 'modal' : 'embedded'} />
     : live && !narrow && !liveClosed ? <LiveEvents events={events} paused={paused} onClose={() => setLiveClosed(true)} onDone={done} /> : null
 
   return (
@@ -204,8 +204,8 @@ export function ActivityClient() {
               <Button size="sm" variant="quiet" heldReason={may.send ? (active || view.kind !== 'all' ? null : 'Choose a filter first') : NO_RIGHT} onClick={() => setSaving(true)}><Save size={13} aria-hidden /> Save this search</Button>
             </>}
           </div>
-          {(view.problem || view.product) && (
-            <div className={s.only}><Pill tone="info">Only: {view.about || (view.product ? 'one product' : 'one problem')}</Pill><Button size="sm" variant="link" onClick={() => go({ problem: '', product: '', about: '' })}><X size={12} aria-hidden /> Show all rows</Button></div>
+          {(view.problem || view.product || view.listing) && (
+            <div className={s.only}><Pill tone="info">Only: {view.about || (view.product ? 'one product' : view.listing ? 'one listing' : 'one problem')}</Pill><Button size="sm" variant="link" onClick={() => go({ problem: '', product: '', listing: '', about: '' })}><X size={12} aria-hidden /> Show all rows</Button></div>
           )}
           {narrow && <div className={s.phoneTools}>{search}<FilterBar layout="chips" dimensions={dims} activeCount={active} onClear={clear} />{view.kind === 'errors' && <Together value={together} onChange={setTogether} />}{view.kind === 'job' && <Button touch onClick={() => setJobs(true)}><ListChecks size={14} aria-hidden /> All jobs</Button>}{live && <PauseButton paused={paused} onChange={setPaused} touch />}{sendAgain}</div>}
           <div className={s.work} data-open={panel && !narrow ? '' : undefined}>

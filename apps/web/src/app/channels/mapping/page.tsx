@@ -12,14 +12,15 @@
  *
  * Client-only data: the API session cookie is cross-site, so a server fetch cannot authenticate.
  */
+import { Suspense } from 'react'
 import { MappingClient } from './MappingClient'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 export const fetchCache = 'force-no-store'
 
-export const metadata = { title: 'Channel mapping · Nexus' }
+export const metadata = { title: 'Field mapping · Channels · Nexus' }
 
 export default function ChannelMappingPage() {
-  return <MappingClient />
+  return <Suspense><MappingClient /></Suspense>
 }

@@ -96,7 +96,13 @@ export async function autoPage(money: boolean, now = new Date()): Promise<AutoPa
   }
 }
 
-export const waitingCount = () => prisma.repricingDecision.count({ where: { state: 'WAITS' } })
+/** The number on the tab: the lines that wait, counted as the page draws them. */
+export async function waitingCount(): Promise<number> {
+  const waiting = await prisma.repricingDecision.findMany({ where: { state: 'WAITS' } })
+  if (!waiting.length) return 0
+  const table = await priceTable()
+  return waitingRows(waiting, new Map(spotsOf(table).map((s) => [s.cell.listingId, s])), new Map(), table, false).length
+}
 
 type Decision = Awaited<ReturnType<typeof prisma.repricingDecision.findMany>>[number]
 /** Sizes with the same old price, new price and reason in one place are one line. */

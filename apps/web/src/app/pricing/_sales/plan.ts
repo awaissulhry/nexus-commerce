@@ -19,6 +19,8 @@ export function groupLines(lines: readonly PlanLine[]): PlanGroup[] {
     return [...same.values()].map((group, i) => ({ id: `${key}|${i}`, name: group[0].name, colour: group[0].colour, sizes: same.size > 1 ? group.map((l) => l.size ?? l.sku) : null, lines: group, first: group[0] }))
   })
 }
+/** "Nero · 3XL" · "Nero · 5 sizes": two sizes by name, more as a number (all of them in the tip). */
+export const groupWords = (g: Pick<PlanGroup, 'colour' | 'sizes'>) => [g.colour, g.sizes && (g.sizes.length > 2 ? `${g.sizes.length} sizes` : g.sizes.join(', '))].filter(Boolean).join(' · ')
 /** The sale's words for "how much", as they stand in the list: "20 % off", "€10 off", "€89.90". */
 export interface SaleForm { name: string; how: SaleAsk['how']; amount: string; endsIn90: boolean; firstDay: string; lastDay: string; where: string[]; own: Record<string, number> }
 /** Why nothing can be asked yet; null = the form is whole. */

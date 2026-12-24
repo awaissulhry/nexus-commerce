@@ -36,7 +36,7 @@ export function SupplierMessages({ w, narrow, held, onChanged, onPo }: { w: Supp
       <div className={s.tools}>
         {people.length > 1 && <Select size="sm" touch={narrow} aria-label="Send to" value={to} onChange={(e) => setTo(e.target.value)}>{people.map((p) => <option key={p.email} value={p.email}>{p.name} · {p.email}</option>)}</Select>}
         <Input size="sm" touch={narrow} fieldClassName={s.grow} aria-label="Subject" placeholder="Subject (you can leave it empty)" maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
-        {orders.length > 0 && <span className={s.row}><span className={s.muted}>About</span>{orders.map((o) => <Button key={o.id} variant="link" inline onClick={() => onPo(o.id)}>{o.number}</Button>)}</span>}
+        {orders.length > 0 && <span className={s.row}><span className={s.muted}>About</span>{orders.map((o) => <Button key={o.id} variant="link" inline className={s.tap} onClick={() => onPo(o.id)}>{o.number}</Button>)}</span>}
       </div>
       <PartnerThread
         title={`Mail with ${x.contactName ?? x.name}`} companyName="Us" empty="No mail yet."

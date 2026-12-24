@@ -58,7 +58,7 @@ beforeEach(() => {
   m.findUnique.mockResolvedValue(null)
   m.upsert.mockResolvedValue({ id: 'order-1', status: 'PROCESSING', channelConnectionId: 'acct-A' })
   // Each write takes a moment, as a database does: an event sent early gets ahead of it.
-  const slow = (step: (args: never) => string) => async (args: never) => { await new Promise((r) => setTimeout(r, 5)); m.steps.push(step(args)); return { id: 'line', productId: 'p1' } }
+  const slow = (step: (args: never) => string) => async (args: never) => { await new Promise((r) => setTimeout(r, 5)); m.steps.push(step(args)); return { id: 'line', productId: 'p1', sku: (args as { create?: { sku?: string } }).create?.sku } }
   m.itemUpsert.mockImplementation(slow((a: { create: { externalLineItemId: string } }) => `line ${a.create.externalLineItemId}`))
   m.reserveOpenOrder.mockImplementation(slow(() => 'hold'))
   m.resolveLocationByCode.mockResolvedValue('loc-it')

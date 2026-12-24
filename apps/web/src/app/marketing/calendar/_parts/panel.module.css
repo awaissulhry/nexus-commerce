@@ -1,0 +1,47 @@
+/* The chosen day. */
+.panel { display: flex; flex: none; flex-direction: column; width: 322px; min-height: 0; border-left: 1px solid var(--nds-border); background: var(--nds-surface); color: var(--nds-text); font-size: var(--nds-font-size-base); }
+.panel h2, .panel h3, .panel p, .panel ul, .panel dl, .panel dd { margin: 0; padding: 0; }
+.panel ul { list-style: none; }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-14) var(--nds-space-6); }
+.top h2 { font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-semibold); }
+.top span { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.add { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-3); padding: 0 var(--nds-space-10) var(--nds-space-10); }
+.add > span { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.add > * { flex: none; }
+.panel .add > :not(svg) { min-width: 0; padding-inline: var(--nds-space-6); font-size: var(--nds-font-size-xs); }
+.add > svg { flex: none; color: var(--nds-text-2); }
+.late { display: flex; align-items: center; justify-content: space-between; gap: var(--nds-space-8); width: 100%; }
+.late span { display: flex; flex-direction: column; min-width: 0; }
+.late small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--nds-space-6); padding: 0 var(--nds-space-14) var(--nds-space-10); }
+.form > :first-child { width: 100%; min-width: 0; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--nds-border); }
+.panel .empty { padding: var(--nds-space-14); color: var(--nds-text-2); }
+.item { --k: var(--nds-viz-neutral); border-bottom: 1px solid var(--nds-border-subtle); }
+.item[data-open] { background: color-mix(in srgb, var(--k) 7%, var(--nds-surface)); box-shadow: inset 3px 0 0 var(--k); }
+.line.line { display: flex; align-items: flex-start; justify-content: flex-start; height: auto; border-radius: 0; white-space: normal; gap: var(--nds-space-8); width: 100%; padding: var(--nds-space-6) var(--nds-space-14); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.line.line:hover { background: var(--nds-surface-hover); }
+.line.line:focus-visible { outline: 2px solid var(--nds-primary); outline-offset: -2px; }
+.line.line svg { flex: none; margin-top: 2px; color: var(--k); }
+.line.line > span { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.line.line b { font-weight: var(--nds-font-weight-semibold); }
+.line.line small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.item[data-tone='late'] .line b { color: var(--nds-danger-text); }
+.more { display: flex; flex-direction: column; align-items: flex-start; gap: var(--nds-space-8); padding: 0 var(--nds-space-14) var(--nds-space-12) 36px; line-height: 1.45; }
+.more dl { width: 100%; }
+.more dl > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--nds-space-8); font-size: var(--nds-font-size-sm); line-height: 1.55; }
+.more dt { color: var(--nds-text-2); }
+.buttons { display: flex; flex-wrap: wrap; gap: var(--nds-space-6); }
+.lock { display: flex; align-items: center; gap: var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.panel .sub { padding: var(--nds-space-10) var(--nds-space-14) var(--nds-space-4); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); }
+.panel .daily { padding: 0 var(--nds-space-14) var(--nds-space-12); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); line-height: 1.6; }
+.daily a { color: inherit; }
+.daily a:hover { color: var(--nds-text-link); text-decoration: underline; }
+.item[data-done] .line b { color: var(--nds-text-2); font-weight: var(--nds-font-weight-regular); text-decoration: line-through; }
+.more p { margin: 0; }
+/* In a window (a phone): the same rows with room for a finger. */
+.sheet { display: flex; flex-direction: column; gap: var(--nds-space-12); }
+.sheet .add { flex-wrap: wrap; justify-content: flex-start; gap: var(--nds-space-6); padding: 0; }
+.sheet .form { grid-template-columns: minmax(0, 1fr) auto; padding: 0; }
+.sheet .more { padding: 0; }
+.sheet .more dl, .sheet .more dd { margin: 0; }

@@ -11,7 +11,8 @@
  */
 
 import { useEffect, useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { FilterChip, Skeleton } from '@/design-system/primitives'
+import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { getBackendUrl } from '@/lib/backend-url'
 import AiUsageClient from './AiUsageClient'
 import AiPromptsClient, { type PromptTemplateRow } from './AiPromptsClient'
@@ -27,6 +28,7 @@ import AiModelsClient, {
 } from './AiModelsClient'
 import { ApprovalsWaiting } from '@/app/fleet/_shared/ApprovalsWaiting'
 import AiAgentsClient from './AiAgentsClient'
+import c from './ai.module.css'
 
 interface InitialData {
   providers: any[]
@@ -134,7 +136,13 @@ async function fetchInitialData(): Promise<InitialData> {
   }
 }
 
+const PARTS = [['spend', 'Spend'], ['models', 'Models'], ['prompts', 'Prompts'], ['voices', 'Voices'], ['agents', 'Agents'], ['presets', 'Listing presets']] as const
+/** "Find a setting" names the part it wants (`?find=voices`); a link from another page names it itself (`?part=`). */
+const partOf = (value: string | null) => PARTS.find(([id]) => id === value)?.[0] ?? null
+
 export default function AiSettingsPage() {
+  const params = useSearchParams(), router = useRouter(), pathname = usePathname()
+  const part = partOf(params.get('part')) ?? partOf(params.get('find')) ?? 'spend'
   const [data, setData] = useState<InitialData | null>(null)
 
   useEffect(() => {
@@ -147,52 +155,20 @@ export default function AiSettingsPage() {
     return () => { alive = false }
   }, [])
 
-  if (!data) {
-    return (
-      <div className="space-y-6" aria-busy="true">
-        <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-100 inline-flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-purple-600" />
-            AI providers + spend
-          </h1>
-          <p className="text-base text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Per-provider configuration and token + cost telemetry across
-            every server-side AI call.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-20 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
-          ))}
-        </div>
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="h-48 rounded-md border border-default dark:border-slate-800 bg-slate-100 dark:bg-slate-800 animate-pulse" />
-        ))}
-      </div>
-    )
-  }
+  if (!data) return <div className={c.stack} aria-busy="true"><Skeleton height={80} /><Skeleton height={240} /><Skeleton height={240} /></div>
 
   return (
-    <div className="space-y-6">
-      <AiUsageClient
-        providers={data.providers}
-        killSwitch={data.killSwitch}
-        summary7={data.summary7}
-        summary30={data.summary30}
-        recent={data.recent}
-        posture={data.posture}
-        topWizards={data.topWizards}
-      />
-      <AiModelsClient
-        initialCatalog={data.modelCatalog}
-        initialPrefs={data.featurePrefs}
-      />
+    <div className={c.stack}>
+      <div className={c.chips} role="group" aria-label="Part of AI">
+        {PARTS.map(([id, label]) => <FilterChip key={id} pressed={part === id} onClick={() => router.replace(`${pathname}?part=${id}`, { scroll: false })}>{label}</FilterChip>)}
+      </div>
+      {part === 'spend' && <AiUsageClient providers={data.providers} killSwitch={data.killSwitch} summary7={data.summary7} summary30={data.summary30} recent={data.recent} posture={data.posture} topWizards={data.topWizards} />}
+      {part === 'models' && <AiModelsClient initialCatalog={data.modelCatalog} initialPrefs={data.featurePrefs} />}
+      {part === 'prompts' && <AiPromptsClient initialRows={data.prompts} />}
+      {part === 'voices' && <AiBrandVoicesClient initialRows={data.brandVoices} />}
       {/* Approvals are decided only on /fleet/approvals (Owner, 2026-10-05): here, the count and the link. */}
-      <ApprovalsWaiting id="agent-approvals" heading="Agent approvals" />
-      <AiAgentsClient />
-      <AiPromptsClient initialRows={data.prompts} />
-      <AiBrandVoicesClient initialRows={data.brandVoices} />
-      <AiWizardTemplatesClient initialRows={data.wizardTemplates} />
+      {part === 'agents' && <><ApprovalsWaiting id="agent-approvals" heading="Agent approvals" /><AiAgentsClient /></>}
+      {part === 'presets' && <AiWizardTemplatesClient initialRows={data.wizardTemplates} />}
     </div>
   )
 }

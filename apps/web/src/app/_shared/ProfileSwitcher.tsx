@@ -13,10 +13,12 @@ import { BusinessProfilePicker } from './BusinessProfilePicker'
 
 /** Business selection is an actual navigation; opening another tab retains the source tab. */
 export function ProfileSwitcher() {
-  const { status, user } = useAuth()
+  const { status, user, has } = useAuth()
   const section = workspaceSwitchPath(usePathname())
   const { profiles, activeProfile, loaded, error, hasMore, refresh } = useProfileScope()
   const [searching, setSearching] = useState(false)
+  // Inside a business "My account" stands in Settings; without the right to open Settings, or without a business, on its own page.
+  const personal = activeProfile && has('pages.settings') ? `/w/${activeProfile.id}/settings/my-account` : '/settings/profile'
   if (status !== 'authed' || !user) return null
   if (!WORKSPACES_ENABLED) return <Menu label={<><User size={15} aria-hidden />{user.displayName || user.email}</>} align="right" items={[{ id: 'personal', label: 'Personal settings', href: '/settings/profile', description: user.email }]} />
   return <><Menu
@@ -35,7 +37,7 @@ export function ProfileSwitcher() {
       { id: 'divider', separator: true },
       { id: 'create', label: 'Create business profile', icon: <Plus size={15} aria-hidden />, href: '/profiles?create=1' },
       { id: 'manage', label: 'Manage business profiles', icon: <Settings size={15} aria-hidden />, href: '/profiles' },
-      { id: 'personal', label: 'Personal settings', description: user.email, icon: <User size={15} aria-hidden />, href: '/settings/profile' },
+      { id: 'personal', label: 'My account', description: user.email, icon: <User size={15} aria-hidden />, href: personal },
     ]}
   />{searching && <BusinessProfilePicker value={activeProfile?.id} onClose={() => setSearching(false)} onSelect={profile => { setSearching(false); navigateBusinessProfile(`/w/${profile.id}${section}`) }} />}</>
 }
