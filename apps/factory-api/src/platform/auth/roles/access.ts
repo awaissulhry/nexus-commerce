@@ -79,6 +79,44 @@ export async function heldRolesToCome(client: FactoryClient | CommandTx, userIds
   return held
 }
 
+/** Of these people, those an office role was taken from since a moment, or edited: everybody else holds at least what they held then. */
+export async function rolesTakenSince(client: FactoryClient | CommandTx, userIds: readonly string[], since: Date, now: Date): Promise<ReadonlySet<string>> {
+  if (userIds.length === 0) return new Set()
+  const edited = await client.auditLog.findMany({ where: { recordType: 'Role', at: { gt: since } }, distinct: ['recordId'], select: { recordId: true } })
+  const rows = await client.roleAssignment.findMany({
+    where: { userId: { in: [...new Set(userIds)] }, role: { audience: 'OFFICE' }, OR: [{ endedAt: { gt: since } }, { validTo: { gt: since, lte: now } }, { endedAt: null, roleId: { in: edited.map((row) => row.recordId) } }] },
+    distinct: ['userId'],
+    select: { userId: true },
+  })
+  return new Set(rows.map((row) => row.userId))
+}
+
+/**
+ * What a person held at each moment from `since` until `now`, every role with the rights it had then: for a mail that goes later than the notice it tells of (platform/notifications/still-theirs).
+ * An assignment is never edited, it ends; a role's rights are edited in place, and the history says what they were (roles.update, the sync of the templates).
+ */
+export async function rolesOverTime(client: FactoryClient | CommandTx, userId: string, since: Date, now: Date): Promise<(moment: Date) => HeldAssignment[]> {
+  const rows = await client.roleAssignment.findMany({
+    where: { userId, role: { audience: 'OFFICE' }, validFrom: { lte: now }, OR: [{ endedAt: null }, { endedAt: { gt: since } }] },
+    orderBy: [{ validFrom: 'asc' }, { id: 'asc' }],
+    select: { ...HELD_SELECT, validFrom: true, validTo: true, endedAt: true },
+  })
+  const edits =
+    rows.length === 0
+      ? []
+      : await client.auditLog.findMany({ where: { recordType: 'Role', recordId: { in: [...new Set(rows.map((row) => row.roleId))] }, at: { gt: since } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { recordId: true, at: true, before: true } })
+  const listOf = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : null)
+  const roleAt = (row: (typeof rows)[number], moment: Date): HeldAssignment => {
+    const held = heldAssignmentOf(row)
+    // The first edit after that moment says what the role was before it.
+    const before = edits.find((edit) => edit.recordId === row.roleId && edit.at > moment && listOf((edit.before as Record<string, unknown> | null)?.permissions) !== null)?.before as Record<string, unknown> | undefined
+    if (!before) return held
+    return { ...held, role: { ...held.role, permissions: listOf(before.permissions) as Permission[], grains: (listOf(before.grains) ?? []).filter(isGrain) } }
+  }
+  const liveAt = (row: (typeof rows)[number], moment: Date): boolean => row.validFrom <= moment && (row.validTo === null || row.validTo > moment) && (row.endedAt === null || row.endedAt > moment)
+  return (moment) => rows.filter((row) => liveAt(row, moment)).map((row) => roleAt(row, moment))
+}
+
 function heldAssignmentOf(row: Prisma.RoleAssignmentGetPayload<{ select: typeof HELD_SELECT }>): HeldAssignment {
   return {
     assignmentId: row.id,
