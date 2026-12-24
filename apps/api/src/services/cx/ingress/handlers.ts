@@ -50,6 +50,7 @@ const RECEIPT_REGISTRY: Record<string, Record<string, () => Promise<InboundRecei
 
 const SHOPIFY_WEBHOOKS = '../../../routes/shopify-webhooks.js'
 const ETSY_WEBHOOKS = '../../../routes/etsy-webhooks.routes.js'
+const MAIL_HANDLER = '../../messages/sources/mail/handle-mail.js'
 const META_WEBHOOKS = '../../marketing/meta-ads/webhook-receiver.js'
 
 /**
@@ -91,6 +92,10 @@ const REGISTRY: Record<string, Record<string, Loader>> = {
     // Historical stored names remain replayable, never offered as subscriptions.
     'order.cancelled': async () => (await import(ETSY_WEBHOOKS)).handleEtsyOrderEvent,
     'order.refunded': async () => (await import(ETSY_WEBHOOKS)).handleEtsyOrderEvent,
+  },
+  // Messages — a mail to a reading address. The row holds ids only; the handler asks the mail service for the mail itself.
+  MAIL: {
+    'email.received': async () => (await import(MAIL_HANDLER)).handleInboundMail,
   },
   // Meta ads step 30 — the topics the Meta receiver acts on (a re-read of the ad account and/or an alerts-inbox
   // notice); META_HANDLED_TOPICS in marketing/meta-ads/webhook-topics.ts is the same list (a test holds them equal).

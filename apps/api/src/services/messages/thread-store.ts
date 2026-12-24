@@ -72,7 +72,7 @@ export const ebayBuyerOf = (order: { ebayMetadata: unknown }): string | null => 
 /** An e-mail address Nexus may write to: eBay's placeholder (".invalid") is none. */
 export const usableEmail = (email: string | null | undefined): string | null => {
   const value = (email ?? '').trim()
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/\.invalid$/i.test(value) ? value : null
+  return value.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/\.invalid$/i.test(value) ? value : null
 }
 
 /** The chat's row, locked until the transaction ends. */
@@ -185,8 +185,9 @@ export async function upsertIncoming(input: IncomingMessage): Promise<{ threadId
     }
     if (!threadId) {
       const link = await findOrder(tx, input)
-      // A chat we started for this order gets the channel's key: one chat, not two.
-      const started = link ? await tx.buyerThread.findUnique({ where: { threadKey: threadKeys.order(link.order.id) } as never, select: { id: true, channel: true } }) : null
+      // A chat we started for this order gets the channel's key: one chat, not two. Only the buyer may take it over: a
+      // notice of the channel, or a forged mail, that names the order stands apart.
+      const started = link && kind === 'BUYER' ? await tx.buyerThread.findUnique({ where: { threadKey: threadKeys.order(link.order.id) } as never, select: { id: true, channel: true } }) : null
       if (started && started.channel === input.channel) {
         await tx.buyerThread.update({ where: { id: started.id }, data: { threadKey: input.threadKey, externalThreadId: input.externalThreadId ?? null, sourceId: input.sourceId ?? null, orderBasis: link!.basis } })
         threadId = started.id

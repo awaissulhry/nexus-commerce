@@ -28,7 +28,7 @@ const unclaimedUnverifiedEbay: Prisma.WebhookEventWhereInput = {
 }
 
 /** What established trust for this event, or that nothing did. */
-export type VerifiedBy = 'ebay_ecdsa' | 'sqs_iam' | 'shopify_hmac' | 'meta_hmac' | 'none'
+export type VerifiedBy = 'ebay_ecdsa' | 'sqs_iam' | 'shopify_hmac' | 'meta_hmac' | 'resend_svix' | 'none'
 
 /** A retry cannot turn an audit record of a rejected delivery into trusted work. */
 export function isVerifiedInbound(event: { channel: string; signatureOk?: boolean | null; verifiedBy?: string | null }): boolean {

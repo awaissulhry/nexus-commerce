@@ -1,12 +1,18 @@
 /**
  * Messages — mails that come in (Amazon's buyer messages, Etsy's notices, the shop's mailbox), sent here by the mail
- * provider as a signed webhook: POST /api/webhooks/mail/resend. Public by path; the signature is its door.
- *
- * Not ready yet: until the receiver is built it answers 503 and keeps nothing, so the provider tries again later.
+ * provider as a signed webhook: POST /api/webhooks/mail/resend. Public by path; the signature is its door
+ * (services/messages/sources/mail/receive-mail.ts). Without RESEND_WEBHOOK_SECRET it answers 503 and keeps nothing.
  */
 import type { FastifyPluginAsync } from 'fastify'
+import { receiveMail } from '../services/messages/sources/mail/receive-mail.js'
+import { registerRawJsonParser, type RawBodyRequest } from '../utils/webhook.js'
 
 const mailInboundRoutes: FastifyPluginAsync = async (app) => {
-  app.post('/webhooks/mail/resend', async (_request, reply) => reply.code(503).send({ error: 'Incoming mail is not set up yet.', code: 'NOT_READY' }))
+  // The signature is over the exact bytes; the parser stays inside this plugin.
+  registerRawJsonParser(app, { rawBodyOnly: () => true })
+  app.post('/webhooks/mail/resend', async (request, reply) => {
+    const answer = await receiveMail({ rawBody: (request as RawBodyRequest).rawBody, headers: request.headers })
+    return reply.code(answer.status).send(answer.body)
+  })
 }
 export default mailInboundRoutes

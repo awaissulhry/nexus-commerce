@@ -37,16 +37,16 @@ export function tidy(text: string): string {
 
 /** The visible words of an HTML text, line by line. A link keeps its words, never its address. */
 export function htmlToPlain(html: string): string {
-  // A very long mail is cut before the work, so that a hostile one costs no time.
+  // A very long mail is cut before the work, and no pattern here may start over at every "<": a hostile mail costs no time.
   const source = html.slice(0, 2_000_000)
     .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-    .replace(/<(script|style|head|title|template|noscript|svg|object|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
+    .replace(/<(script|style|head|title|template|noscript|svg|object|iframe)\b[^<>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
   return tidy(decodeEntities(source
     .replace(/\s+/g, ' ')
-    .replace(/<br\b[^>]*>/gi, '\n')
-    .replace(/<li\b[^>]*>/gi, '\n• ')
+    .replace(/<br\b[^<>]*>/gi, '\n')
+    .replace(/<li\b[^<>]*>/gi, '\n• ')
     .replace(/<\/(?:p|div|h[1-6]|ul|ol|blockquote|table|section|article|header|footer)\s*>/gi, '\n\n')
-    .replace(/<\/(?:tr|li|dt|dd)\s*>/gi, '\n')
+    .replace(/<\/(?:tr|dt|dd)\s*>/gi, '\n')
     .replace(/<\/t[dh]\s*>/gi, ' ')
     .replace(/<\/?[a-z!][^<>]*>/gi, '')))
 }

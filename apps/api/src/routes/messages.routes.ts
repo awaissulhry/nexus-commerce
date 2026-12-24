@@ -15,7 +15,8 @@
  *   DELETE /api/messages/threads · POST …/restore · …/delete-for-good
  *   GET, PUT /api/messages/size-tables            body sizes of a product, line, family or type
  *   GET    /api/messages/events                   live hints (SSE), ids only
- *   Not ready yet, 501: …/draft-ai, …/translate, …/size, /files
+ *   GET    /api/messages/files/:id                a file the buyer sent, fetched now (services/messages/sources/open-file.ts)
+ *   Not ready yet, 501: …/draft-ai, …/translate, …/size, POST /files
  *
  * Rights (permissions-manifest.ts): messages.view reads, messages.send writes to buyers and changes chats, messages.manage
  * deletes. No answer of a write repeats the words of a message: receipts (lib/command-idempotency.ts) keep answers.
@@ -32,6 +33,7 @@ import { publishMessageEvent, replayMessageEventsSince, subscribeMessageEvents }
 import { composerForThread } from '../services/messages/composer-read.js'
 import { refuse } from '../services/messages/refusal.js'
 import { refreshEbayChatSoon } from '../services/messages/sources/ebay-read.js'
+import { openBuyerFile } from '../services/messages/sources/open-file.js'
 import { answering, bodyOf, idsOf, notReady, pressKey } from '../services/messages/route-answer.js'
 import { checkText, deleteDraft, queueSend, resolveMessage, saveDraft, sendAgain, undoSend } from '../services/messages/send.service.js'
 import { listSizeTables, saveSizeTable } from '../services/messages/size-stock.js'
@@ -115,7 +117,11 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
   app.post<Id>('/messages/threads/:id/translate', async (_request, reply) => notReady(reply))
   app.post<Id>('/messages/threads/:id/size', async (_request, reply) => notReady(reply))
   app.post('/messages/files', async (_request, reply) => notReady(reply))
-  app.get<Id>('/messages/files/:id', async (_request, reply) => notReady(reply))
+  // A buyer's file is fetched when it is opened, and never stored. Our own files come with the file storage.
+  app.get<Id>('/messages/files/:id', async (request, reply) => answering(reply, 'a file', async () => {
+    const { body, headers } = await openBuyerFile(request.params.id)
+    return reply.headers(headers).send(body)
+  }))
 
   // ── Live ──────────────────────────────────────────────────────────
   app.get<{ Querystring: { since?: string } }>('/messages/events', async (request, reply) => {

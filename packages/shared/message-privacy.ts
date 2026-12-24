@@ -19,7 +19,8 @@ export const GAPS = ['[name]', '[phone]', '[address]', '[e-mail]'] as const
 export const GAP = /\[(name|phone|address|e-mail)\]/i
 
 const LINK = /(?:https?:\/\/|www\.)[^\s<>"')\]]+/gi
-const MAIL = /[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"'.]{2,}/g
+/** Starts only at the first sign of a word: else one word of 100,000 signs without an "@" (a hostile mail) takes seconds. */
+const MAIL = /(?<![^\s@<>()[\],;:"'])[^\s@<>()[\],;:"']+@[^\s@<>()[\],;:"']+\.[^\s@<>()[\],;:"'.]{2,}/g
 /** Order numbers of Amazon and eBay look like phones: they stay. */
 const ORDER_NUMBER = /(?<![\d-])(?:\d{3}-\d{7}-\d{7}|\d{2}-\d{5}-\d{5}|#\d{3,12})(?![\d-])/g
 /** 24.12.2026, 24/12/2026, 2026-12-24: a date with a full year stays. */

@@ -1,6 +1,6 @@
 /**
- * Messages — the rules without a database: which way an answer goes and why not, the two locks, the health words of a
- * channel, body sizes out of a garment table, which right each route needs, and which database the made-up chats may touch.
+ * Messages — the rules without a database: which way an answer goes and why not, the two locks, the one
+ * health line of a channel, body sizes out of a garment table, which right each route needs, and which database the made-up chats may touch.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,7 +10,7 @@ import { permissionForRoute } from '../../lib/auth/permissions-manifest.js'
 import { foreignDatabase } from '../../scripts/seed-messages-guard.js'
 import { composerOf, openOnChannel, routeIsLive, routeOf, routeRefusal, type RouteInput, type RouteOrder, type RouteThread } from './message-route.js'
 import { bodyFromGarment, readBodySizes } from './size-stock.js'
-import { bandHealth, healthOf, type HealthSource } from './source-health.js'
+import { bandHealth, type HealthSource } from './source-health.js'
 
 const NOW = new Date('2027-01-07T12:00:00Z')
 const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000)
@@ -67,20 +67,8 @@ describe('the way out', () => {
   })
 })
 
-describe('is the channel alive', () => {
+describe('is the channel alive (one account: source-health.vitest.test.ts)', () => {
   const source = (over: Partial<HealthSource> = {}): HealthSource => ({ id: 's', kind: 'AMAZON_MAIL', label: 'Amazon IT', isOn: true, lastInAt: hoursAgo(1), lastReadAt: null, lastReadError: null, lastFailureAt: null, silentAfterHours: 48, connectionStatus: null, ...over })
-  it.each([
-    ['a mail an hour ago', source(), 'success', /^last mail .* ago$/],
-    ['silent for three days', source({ lastInAt: hoursAgo(72) }), 'warning', /^Silent: last mail/],
-    ['nothing came yet', source({ lastInAt: null }), 'neutral', /^No mail yet$/],
-    ['an answer was refused', source({ lastFailureAt: hoursAgo(2) }), 'danger', /^Answer refused/],
-    ['eBay: the sign-in ended', source({ kind: 'EBAY_API', connectionStatus: 'needs_reauth' }), 'danger', /^The sign-in ended$/],
-    ['eBay: the read broke', source({ kind: 'EBAY_API', lastReadError: 'x' }), 'danger', /^The last read broke$/],
-    ['eBay: a quiet account that is read is well', source({ kind: 'EBAY_API', lastInAt: hoursAgo(900), lastReadAt: hoursAgo(0.1) }), 'success', /^last read/],
-    ['Etsy: read only', source({ kind: 'ETSY_MAIL' }), 'locked', /^Read only/],
-    ['switched off', source({ isOn: false, lastFailureAt: NOW }), 'neutral', /^Switched off$/],
-  ])('%s', (_name, given, tone, words) => { const said = healthOf(given, NOW); expect(said.tone).toBe(tone); expect(said.words).toMatch(words) })
-
   it('one line per channel: the worst account speaks; some alive and some not = "1 of 2 live"', () => {
     const band = bandHealth([source({ id: 'a' }), source({ id: 'b', lastInAt: null }), source({ id: 'c', kind: 'EBAY_API', lastReadAt: NOW }), source({ id: 'd', kind: 'EBAY_API', lastReadAt: hoursAgo(1), lastReadError: 'x' })], NOW)
     expect(band.map(({ id, tone, words }) => [id, tone, words])).toEqual([['AMAZON', 'warning', '1 of 2 live'], ['EBAY', 'danger', 'The last read broke']])

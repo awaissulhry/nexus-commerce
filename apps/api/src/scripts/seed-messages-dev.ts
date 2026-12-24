@@ -139,9 +139,11 @@ async function seed() {
   // Where each account is read. One Amazon account refused our answer; the second eBay account's sign-in ended.
   const sources = new Map<string, string>()
   const source = async (key: string, data: Record<string, unknown>) => sources.set(key, (await prisma.messageSource.create({ data: { sourceKey: `seed:${key}`, ...data } as never, select: { id: true } })).id)
-  for (const [market, minutes] of [['IT', 7], ['DE', 26], ['FR', 60], ['ES', 95], ['UK', 420]] as const) await source(`amazon-${market.toLowerCase()}`, { kind: 'AMAZON_MAIL', connectionId: account('AMAZON')?.id ?? null, label: `Amazon ${market}`, markets: [market], address: `amazon-${market.toLowerCase()}@in.example.test`, sendingAddress: 'answers@example.test', lastInAt: ago(minutes / 60), lastReadAt: ago(minutes / 60) })
+  // Every mail account but Amazon UK is set up and tested; Amazon UK still has its steps open.
+  const setUp = { stepsDone: { sending: new Date().toISOString() }, testOkAt: ago(1) }
+  for (const [market, minutes] of [['IT', 7], ['DE', 26], ['FR', 60], ['ES', 95], ['UK', null]] as const) await source(`amazon-${market.toLowerCase()}`, { kind: 'AMAZON_MAIL', connectionId: account('AMAZON')?.id ?? null, label: `Amazon ${market}`, markets: [market], address: `amazon-${market.toLowerCase()}@in.example.test`, sendingAddress: 'answers@example.test', ...(minutes === null ? { lastInAt: null, lastReadAt: null } : { lastInAt: ago(minutes / 60), lastReadAt: ago(minutes / 60), ...setUp }) })
   for (const [i, a] of accounts.filter((x) => x.channelType === 'EBAY').entries()) await source(i === 0 ? 'ebay' : `ebay-${i}`, { kind: 'EBAY_API', connectionId: a.id, label: `eBay · ${a.accountLabel ?? a.displayName ?? 'account'}`, lastInAt: ago(2), lastReadAt: ago(i === 0 ? 0.05 : 70) })
-  await source('shop', { kind: 'SHOP_MAIL', connectionId: account('SHOPIFY')?.id ?? null, label: 'Shop mailbox', address: 'shop@in.example.test', lastInAt: ago(4), lastReadAt: ago(4) })
+  await source('shop', { kind: 'SHOP_MAIL', connectionId: account('SHOPIFY')?.id ?? null, label: 'Shop mailbox', address: 'shop@in.example.test', lastInAt: ago(4), lastReadAt: ago(4), ...setUp })
   await source('etsy', { kind: 'ETSY_MAIL', connectionId: account('ETSY')?.id ?? null, label: 'Etsy', address: 'etsy@in.example.test', lastInAt: ago(3), lastReadAt: ago(3) })
   await source('instagram', { kind: 'META_API', label: 'Instagram', lastInAt: ago(22), lastReadAt: ago(0.1) })
 

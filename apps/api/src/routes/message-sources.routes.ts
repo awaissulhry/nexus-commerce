@@ -6,6 +6,7 @@
  *   POST  /api/messages/sources            { kind, connectionId, markets? } gives a connected account its reading address
  *   PATCH /api/messages/sources/:id        { isOn?, label?, sendingAddress?, silentAfterHours?, step?: { id, done } }
  *   POST  /api/messages/sources/:id/test   eBay: one small read now. Mail: waits for the next mail
+ *   GET   /api/messages/people             who can answer: the active members of the business, id and name
  *   GET, PUT /api/messages/settings        reply goals, who answers which topic, signature, how long chats are kept;
  *                                          `version` from the read (409 when somebody was faster)
  *
@@ -13,6 +14,7 @@
  */
 import type { FastifyPluginAsync } from 'fastify'
 import { requestUserId } from '../lib/auth/request-permission.js'
+import { readPeople } from '../services/messages/people.js'
 import { refuse } from '../services/messages/refusal.js'
 import { answering, bodyOf } from '../services/messages/route-answer.js'
 import { readSettings, saveSettings } from '../services/messages/settings-store.js'
@@ -31,6 +33,7 @@ const messageSourcesRoutes: FastifyPluginAsync = async (app) => {
     return one(request.params.id)
   }))
   app.post<WithId>('/messages/sources/:id/test', async (request, reply) => answering(reply, 'testing an account', async () => one(await testSource(request.params.id, requestUserId(request)))))
+  app.get('/messages/people', async (_request, reply) => answering(reply, 'the people', () => readPeople()))
   app.get('/messages/settings', async (_request, reply) => answering(reply, 'the settings', async () => ({ settings: await readSettings() })))
   app.put('/messages/settings', async (request, reply) => answering(reply, 'the settings', async () => ({ settings: await saveSettings(bodyOf(request), requestUserId(request)) })))
 }

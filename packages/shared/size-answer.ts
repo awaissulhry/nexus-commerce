@@ -46,8 +46,9 @@ function mentionsOf(text: string, sizes: readonly string[]): Mention[] {
     for (const match of sentence.matchAll(/(?<![\p{L}\d.,])(?:\d{1,3}(?:[.,]5)?(?:\s?X[SL])?|\p{L}[\p{L}\d]*)(?![\p{L}\d])/giu)) {
       const raw = match[0]
       const at = match.index
-      const before = sentence.slice(0, at)
-      const after = sentence.slice(at + raw.length)
+      // Only the near words decide; a hostile text of 100,000 "M"s must not cost seconds.
+      const before = sentence.slice(Math.max(0, at - 120), at)
+      const after = sentence.slice(at + raw.length, at + raw.length + 40)
       const size = names.get(key(raw)) ?? names.get(key(raw.replace(',', '.'))) ?? names.get(key(LONG[raw.toLowerCase()] ?? ''))
       if (!size) continue
       if (/^\d/.test(raw) && !/x/i.test(raw)) {

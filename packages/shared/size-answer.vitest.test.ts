@@ -31,4 +31,9 @@ describe('readSizeAnswer', () => {
   it.each(CASES)('%s → %s %s', (text, kind, size, ordered = 'M', sizes = LETTERS) => {
     expect(readSizeAnswer({ text, ordered, sizes })).toEqual({ kind, ...(size ? { size } : {}), by: 'RULE' })
   })
+  it('a hostile text costs no time', () => {
+    const started = Date.now()
+    for (const word of ['M ', 'la m ', 'non m ', '? ']) readSizeAnswer({ text: word.repeat(100_000 / word.length), ordered: 'M', sizes: LETTERS })
+    expect(Date.now() - started).toBeLessThan(2_000)
+  })
 })

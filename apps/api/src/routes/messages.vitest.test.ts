@@ -296,8 +296,30 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
     expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).body.texts).toEqual([expect.objectContaining({ level: 'ALL', texts: { it: { text: 'La taglia è giusta?' } } })])
     expect((await call('GET', '/messages/templates')).body.templates).toEqual([expect.objectContaining({ name: 'Link', refusedBy: [expect.objectContaining({ channel: 'AMAZON' }), expect.objectContaining({ channel: 'EBAY' })] })])
     expect((await call('GET', '/messages/sources')).body).toMatchObject({ sources: [{ label: 'Amazon IT', health: { tone: 'warning', words: 'Silent: last mail 3 days ago' } }], band: [{ id: 'AMAZON', name: 'Amazon' }] })
-    for (const [method, url] of [['POST', '/messages/sources'], ['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', '/messages/files'], ['POST', `/messages/threads/${ids.thread}/draft-ai`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
+    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode'], ['POST', '/messages/files'], ['POST', `/messages/threads/${ids.thread}/draft-ai`]] as const) expect((await call(method, url, {})).status, url).toBe(501)
     expect((await call('POST', '/webhooks/mail/resend', {}, { 'x-test-permissions': '' })).status).toBe(503)
+  })
+})
+
+describe('a file the buyer sent', () => {
+  it('is fetched when a person of this business opens it, and nobody else can', async () => {
+    const make = (workspaceId?: string) => inside(async () => {
+      const { messageId } = await upsertIncoming(mail({ id: `file-${workspaceId ?? 'mine'}`, body: 'Ecco la foto.', threadKey: 'mail:file:1', files: [{ name: 'foto <1>.jpg', mime: 'text/html', sourceRef: 'https://i.ebayimg.com/images/g/x/s-l1600.jpg' }] }))
+      return (await database.client.buyerMessageFile.findFirstOrThrow({ where: { messageId } })).id
+    }, workspaceId)
+    const [mine, theirs] = [await make(), await make(SECOND)]
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(new Uint8Array([0xff, 0xd8, 0xff, 1, 2])))
+    try {
+      const open = (id: string, rights = ALL) => app.inject({ method: 'GET', url: `/api/messages/files/${id}`, headers: { 'x-test-permissions': rights } })
+      const answer = await open(mine)
+      expect(answer.statusCode).toBe(200)
+      expect([...answer.rawPayload]).toEqual([0xff, 0xd8, 0xff, 1, 2])
+      expect(answer.headers).toMatchObject({ 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' })
+      expect((await open(theirs)).statusCode).toBe(404)
+      expect((await open('nobody')).statusCode).toBe(404)
+      expect((await open(mine, F.ordersView)).statusCode).toBe(403)
+      expect(asked).toHaveBeenCalledTimes(1)
+    } finally { asked.mockRestore() }
   })
 })
 

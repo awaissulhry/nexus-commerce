@@ -125,3 +125,9 @@ describe('hasLink, hasMail, hasPhone', () => {
     for (const fine of ['405-7718203-5519942', '24.12.2026 10:00', '1.299,00 €', '38/40/42/44/46', 'https://www.ebay.it/itm/110000000001']) expect(hasPhone(fine), fine).toBe(false)
   })
 })
+
+it('a hostile text costs no time: long words, half addresses, half links', () => {
+  const started = Date.now()
+  for (const word of ['a', 'a.', 'a@', 'www.a', '+1-', ' ', 'via a ', 'Grazie\n', '<']) { const text = word.repeat(100_000 / word.length); withoutPerson(text, marco); hasMail(text); hasPhone(text); hasLink(text) }
+  expect(Date.now() - started).toBeLessThan(3_000)
+})

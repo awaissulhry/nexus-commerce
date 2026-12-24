@@ -413,8 +413,8 @@ export interface SourceView {
   why?: string | null
   /** What a person (or Nexus) still has to do, in order; `copy` = a value to copy (our address). */
   steps?: { id: string; words: string; copy: string | null; done: boolean; by: 'PERSON' | 'NEXUS' }[]
-  /** The one button of the row; `held` = why it is grey. */
-  action?: { kind: 'TEST' | 'CONNECT' | 'OPEN'; words: string; url: string | null; held: string | null } | null
+  /** The one button of the row; `held` = why it is grey. SETUP: a connected account without a reading address (`id` starts with "new:"). */
+  action?: { kind: 'TEST' | 'CONNECT' | 'OPEN' | 'SETUP'; words: string; url: string | null; held: string | null } | null
   testAskedAt?: string | null
   testOkAt?: string | null
 }

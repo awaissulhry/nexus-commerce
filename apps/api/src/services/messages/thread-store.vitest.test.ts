@@ -118,6 +118,16 @@ describe('our first message to an eBay buyer comes back with a conversation', ()
     expect(await thread(notice.threadId)).toMatchObject({ kind: 'SYSTEM', subject: 'Your listing ended' })
   })
 
+  it.each(['SYSTEM', 'SPAM'] as const)('a %s mail that names the order never takes the chat we started; the buyer does', async (kind) => {
+    const number = `405-0000000-000004${kind === 'SPAM' ? 1 : 2}`
+    const orderId = await order({ channelOrderId: number })
+    const mine = (await inside(() => ensureThreadForOrder(orderId)))!
+    const notice = await incoming({ kind, from: 'CHANNEL', orderNumber: number, threadKey: `mail:notice:${kind}`, body: 'Return asked.' })
+    expect(notice.threadId).not.toBe(mine)
+    expect((await thread(mine)).threadKey).toBe(threadKeys.order(orderId))
+    expect((await incoming({ orderNumber: number, threadKey: threadKeys.mail('src', 'n@marketplace.example.test', number), body: 'Buongiorno' })).threadId).toBe(mine)
+  })
+
   it('two chats fit: none is taken, a chat of its own is made; another buyer never fits', async () => {
     const one = await started('twin_rider', 'Ist die Größe richtig?', '99-20')
     const two = await started('twin_rider', 'Ist die Größe richtig?', '99-21')
