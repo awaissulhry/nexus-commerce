@@ -11,7 +11,7 @@ import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
 import { useChatNav } from '../../../lib/chat-panel/nav'
-import { beginText, useBegunText } from '../../../lib/record-thread/partner/begun-text'
+import { beginText, useBegunText, withBegun } from '../../../lib/record-thread/partner/begun-text'
 import type { TalkTarget } from '../../../lib/record-thread/talk/model'
 import { useKeptBox, wentAlready, type KeptParts } from '../../../lib/record-thread/partner/kept-box'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
@@ -322,8 +322,8 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     setReplyTo(parts.replyTo)
   })
   // Words a page began for the person ("We paid: …"): into an empty box, for them to read and send.
-  useBegunText({ type, id }, state === 'ready', (text) => {
-    setDraft((now) => (now === '' ? text : now))
+  useBegunText({ type, id }, state === 'ready', (begun) => {
+    setDraft((now) => withBegun(now, begun))
     box.current?.querySelector<HTMLTextAreaElement>('textarea.fw-rt-cx-text')?.focus()
   })
   /** Each file up, once: their ids; null: one did not make it (it says so in the box). */
@@ -571,7 +571,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
   const openTalk = nav
     ? (talk: TalkTarget) => {
         if (read?.now && draft.trim() !== '') {
-          beginText({ type: talk.type, id: talk.id, text: draft })
+          beginText({ type: talk.type, id: talk.id, text: draft, typed: true })
           setDraft('')
         }
         nav.openChat(talk)

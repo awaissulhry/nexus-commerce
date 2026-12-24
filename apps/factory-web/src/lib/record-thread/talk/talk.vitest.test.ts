@@ -36,6 +36,7 @@ describe('the talk before the order', () => {
     // Words typed there and not sent are not lost with the box: they stand on the line, and go along.
     const typed = render(createElement(NowOrderLine, { now: NOW, unsent: 'Made-up: we can do April', onOpen: open }))
     expect(textOf(typed)).toBe('This is order SO-12 now. Not sent yet: “Made-up: we can do April”. It goes along. Open the order’s chat')
+    expect(textOf(render(createElement(NowOrderLine, { now: NOW, files: 2, onOpen: open })))).toBe('This is order SO-12 now. Its files do not go along: add them there again. Open the order’s chat')
     const held = line({ type: 'SalesOrder', id: null, number: null })
     expect([textOf(held), held.includes('<button')]).toEqual(['This is an order now.', false])
   })

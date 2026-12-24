@@ -25,9 +25,10 @@ export function TalkBeforeLine({ before, onOpen }: { readonly before: TalkBefore
 
 /**
  * In the place of the box of a sent order's chat: "This is order SO-12 now." and the door to that order's chat. `unsent`: what the person had typed here
- * and not sent: it stands on the line, and the host puts it into the order's box with the press.
+ * and not sent: it stands on the line, and the host puts it into the order's box with the press. `files`: how many wait there; they are the old record's and
+ * stay, and the line says so.
  */
-export function NowOrderLine({ now, unsent = '', onOpen }: { readonly now: NowOrder; readonly unsent?: string; readonly onOpen: ((talk: TalkTarget) => void) | null }): ReactNode {
+export function NowOrderLine({ now, unsent = '', files = 0, onOpen }: { readonly now: NowOrder; readonly unsent?: string; readonly files?: number; readonly onOpen: ((talk: TalkTarget) => void) | null }): ReactNode {
   const t = useT('record-thread-feed')
   const line = nowLine(now, t)
   if (!line) return null
@@ -37,6 +38,7 @@ export function NowOrderLine({ now, unsent = '', onOpen }: { readonly now: NowOr
       <span>
         {line.words}
         {unsent.trim() !== '' ? <span className="fw-rt-talk-unsent">{t('talk.unsent', { text: excerptOf(unsent) })}</span> : null}
+        {files > 0 ? <span className="fw-rt-talk-unsent">{t('talk.files')}</span> : null}
       </span>
       {door && onOpen ? (
         <Button size="sm" variant="primary" onClick={() => onOpen(door)}>

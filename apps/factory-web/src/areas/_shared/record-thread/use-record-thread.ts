@@ -1,6 +1,6 @@
 'use client'
 
-import { useBegunText } from '../../../lib/record-thread/partner/begun-text'
+import { useBegunText, withBegun } from '../../../lib/record-thread/partner/begun-text'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
@@ -540,17 +540,22 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
     lastSaved.current = ''
     setSaved(null)
   }
+  const [draftRead, setDraftRead] = useState(false)
+  const drafted = (read: boolean) => {
+    draftReady.current = read
+    setDraftRead(read)
+  }
   // The arrival read: the newer of the server's draft and the device copy goes in the box, while nothing was typed since.
   useEffect(() => {
     // Another record: a save still waiting for the one before is not sent under this one.
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = null
-    draftReady.current = false
+    drafted(false)
     draftVersion.current = undefined
     lastSaved.current = ''
     setSaved(null)
     if (!can.post) {
-      draftReady.current = true
+      drafted(true)
       return
     }
     const controller = new AbortController()
@@ -569,19 +574,20 @@ export function useRecordThread(host: RecordThreadHost): { model: RecordThreadMo
           lastSaved.current = restored ? JSON.stringify(restored) : ''
           setSaved({ state: 'saved', at: found.savedAt })
         }
-        draftReady.current = true
+        drafted(true)
         // A newer copy on this device (typed offline, or here before the server had it) goes to the server.
         if (choice === 'local' || (found && choice === 'server' && !untouched)) scheduleSave()
       })
       .catch(() => {
         // Not read (a fault, no right): the device copy stays; saving still tries (and says "Not saved" if it fails).
-        draftReady.current = true
+        drafted(true)
       })
     return () => controller.abort()
     // Only on arrival: the record's draft.
   }, [api, key, can.post])
-  // Words that go along from the talk before this order (lib/record-thread/talk): into an empty box, for the office's eyes until the person says otherwise.
-  useBegunText(key, server.status === 'ready', (text) => setWork((now) => (now.draft.body === '' ? { ...now, draft: { ...now.draft, mode: 'note', body: text } } : now)))
+  // Words that go along from the talk before this order (lib/record-thread/talk), once the kept draft is in the box: after what stands there, for the
+  // office's eyes until the person says otherwise.
+  useBegunText(key, server.status === 'ready' && draftRead, (begun) => setWork((now) => ({ ...now, draft: { ...now.draft, mode: 'note', body: withBegun(now.draft.body, begun) } })))
   // A pause after the box changes: the draft is saved (a box the arrival read is still filling waits for it).
   const draftFiles = work.files.filter((file) => file.phase === 'done' && file.fileId).map((file) => `${file.fileId}:${file.audience}`).join(',')
   const draftLines = [...work.to, ...work.cc].map((item) => item.address).join(',')

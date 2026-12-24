@@ -64,13 +64,13 @@ export function OfficeRecordThread(host: DockedHost & { docked?: boolean; /* B-T
   // Words typed here and not sent go along, as an office note: who reads them is said there, by the person.
   const goesOn = onTalk
     ? (order: TalkTarget) => {
-        beginText({ type: order.type, id: order.id, text: draft.body })
+        beginText({ type: order.type, id: order.id, text: draft.body, typed: true })
         if (draft.body !== '') actions.onDraft({ ...draft, body: '' }, [])
         onTalk(order)
       }
     : null
   const sealed = base.server.now
-  const talk = { line: <TalkBeforeLine before={base.server.before} onOpen={onTalk} />, instead: sealed ? <NowOrderLine now={sealed} unsent={draft.body} onOpen={goesOn} /> : null }
+  const talk = { line: <TalkBeforeLine before={base.server.before} onOpen={onTalk} />, instead: sealed ? <NowOrderLine now={sealed} unsent={draft.body} files={(model.composer.files ?? []).length} onOpen={goesOn} /> : null }
   const overlays = (
     <>
       {reminder.dialog}

@@ -786,8 +786,9 @@ function Docked({ host, model, actions, base, reminder, wall, talk }: { host: Do
     party: party ? { name: party.name, role } : null,
     // B-TH-229: the API's one waiting rule and owner; a thread read without them (a design case) keeps the clock-time reading.
     answers: base.server.head ? answersOf(base.server.head.waiting) : whoAnswers(base.server.messages, partyId !== null),
-    owner: base.server.head ? base.server.head.owner : undefined,
-    ownerHeld: base.server.head ? (offline ? { key: 'held.offline' } : can.post ? null : { key: 'held.noRight', params: { right: rightRef('threads.post') } }) : undefined,
+    // A sent order that is an order now: who answers is chosen in the order's chat.
+    owner: base.server.head && !base.server.now ? base.server.head.owner : undefined,
+    ownerHeld: base.server.head && !base.server.now ? (offline ? { key: 'held.offline' } : can.post ? null : { key: 'held.noRight', params: { right: rightRef('threads.post') } }) : undefined,
     // tw- W2.1: the Files icon — the order's set on the order's own thread (its Files tab's count), else the record's documents.
     files: can.readFiles ? { count: stripFiles ? (headFiles(stripFiles)?.count ?? 0) : 0 } : null,
     projects: inProject, // B-TH-251

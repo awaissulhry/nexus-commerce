@@ -270,7 +270,7 @@ function Column({ model, actions }: { model: PartnerColumnModel; actions?: Partn
       ) : null}
       {model.state === 'ready' ? <TalkBeforeLine before={model.before} onOpen={actions?.onTalk ?? null} /> : null}
       {body}
-      {model.nowOrder ? <NowOrderLine now={model.nowOrder} unsent={model.composer?.value ?? ''} onOpen={actions?.onTalk ?? null} /> : model.composer ? (
+      {model.nowOrder ? <NowOrderLine now={model.nowOrder} unsent={model.composer?.value ?? ''} files={(model.composer?.files ?? []).length} onOpen={actions?.onTalk ?? null} /> : model.composer ? (
         <PartnerComposer
           model={{ ...model.composer, reply: replyBar, ...(model.now ? { now: model.now } : {}) }}
           actions={{
