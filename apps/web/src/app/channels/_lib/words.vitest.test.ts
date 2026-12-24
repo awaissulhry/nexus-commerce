@@ -1,6 +1,6 @@
 /** The words of Channels and Settings: times, ends, money. */
 import { describe, expect, it } from 'vitest'
-import { agoWords, changeLine, channelShort, dayWords, leftWords, momentWords, valueWords } from './words'
+import { agoWords, changeLine, channelShort, dayWords, leftAtChannel, leftWords, momentWords, valueWords } from './words'
 
 /** A time on the wall of the shop, in summer and in winter, whatever clock the test machine has. */
 const at = (year: number, month: number, day: number, hour = 0, minute = 0) => new Date(Date.UTC(year, month, day, hour - (month > 2 && month < 9 ? 2 : 1), minute))
@@ -20,5 +20,24 @@ describe('values', () => {
     expect([valueWords('529', 'EUR'), valueWords('47', 'GBP'), valueWords('1234.5', 'SEK'), valueWords('22', null), valueWords(null, 'EUR')]).toEqual(['€529.00', '£47.00', '1,234.50 SEK', '22', null])
     expect(changeLine({ label: 'Price', from: null, to: '9.9', currency: 'EUR' })).toEqual({ label: 'Price', from: null, to: '€9.90' })
     expect([channelShort('EBAY'), channelShort(null)]).toEqual(['eB', 'Nx'])
+  })
+})
+
+describe('what is left after "Disconnect"', () => {
+  const hint = { url: 'https://shop.example.test/apps', label: 'Settings, then Apps', detail: 'Only the shop can take the app away.' }
+  it('nothing, when the channel took the right away', () => {
+    expect(leftAtChannel({ revokedAtChannel: true, revokeHint: null }, 'eBay')).toBeNull()
+  })
+  it('the place and the way to it, when only a person can do it', () => {
+    expect(leftAtChannel({ revokedAtChannel: false, revokeHint: hint }, 'Shopify')).toEqual({
+      title: 'One step is left at Shopify',
+      text: 'Nexus does not use the account any more, but Shopify still lists Nexus as allowed. You find it here: Settings, then Apps.',
+      link: { href: hint.url, words: 'Open Shopify' },
+    })
+  })
+  it('a sentence also for a channel without a known place', () => {
+    const left = leftAtChannel({ revokedAtChannel: false, revokeHint: null }, 'Etsy')
+    expect(left?.text).toContain('Take Nexus away in the settings of Etsy.')
+    expect(left?.link).toBeNull()
   })
 })

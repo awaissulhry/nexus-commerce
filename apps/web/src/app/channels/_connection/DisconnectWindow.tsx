@@ -2,24 +2,25 @@
 
 /** "Disconnect eBay · Main shop?" — what stops, with the true numbers, before anything happens. No product, order or history is deleted. */
 import { useEffect, useState } from 'react'
-import { Unplug } from 'lucide-react'
+import { ExternalLink, Unplug } from 'lucide-react'
 import { Banner, KeyValue, Modal } from '@/design-system/components'
 import { Button, Skeleton } from '@/design-system/primitives'
 import { get, send } from '../_lib/api'
 import type { DeskAccount } from '../_lib/types'
-import { accountTitle, plural } from '../_lib/words'
+import { accountTitle, leftAtChannel, plural, type RevokeHint } from '../_lib/words'
 
 interface Radius { listings: number; variantListings: number; memberships: number; orders: number; policies: number; campaigns: number }
-interface Gone { revokedAtChannel: boolean; revokeHint: { url?: string; text?: string; label?: string } | string | null }
+interface Gone { revokedAtChannel: boolean; revokeHint: RevokeHint | null }
 
 export function DisconnectWindow({ open, account, waiting, onClose, onDone }: { open: boolean; account: DeskAccount; waiting: number | null; onClose: () => void; onDone: (words: string) => void }) {
   const [radius, setRadius] = useState<Radius | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [left, setLeft] = useState<ReturnType<typeof leftAtChannel>>(null)
   useEffect(() => {
     if (!open) return
     let mine = true
-    setRadius(null); setError(null)
+    setRadius(null); setError(null); setLeft(null)
     void get<Radius>(`/accounts/${account.id}/blast-radius`).then(({ data, error: no }) => { if (mine) { setRadius(data); setError(no) } })
     return () => { mine = false }
   }, [open, account.id])
@@ -28,10 +29,19 @@ export function DisconnectWindow({ open, account, waiting, onClose, onDone }: { 
     const { data, error: no } = await send<Gone>('POST', `/accounts/${account.id}/disconnect`)
     setBusy(false)
     if (!data) { setError(no); return }
-    onDone(`${accountTitle(account)} is disconnected.${data.revokedAtChannel ? '' : ` ${account.channelName} may still list Nexus as allowed: take it away there too.`}`)
-    onClose()
+    const rest = leftAtChannel(data, account.channelName)
+    // The window stays open while a step is left at the channel: a small message is gone before a person has read the way.
+    if (rest) setLeft(rest)
+    else finish()
   }
+  const finish = () => { onDone(`${accountTitle(account)} is disconnected.`); onClose() }
   const name = account.channelName
+  if (left) return (
+    <Modal open={open} onClose={finish} size="md" title={`${accountTitle(account)} is disconnected`}
+      footer={<><Button variant={left.link ? 'secondary' : 'primary'} onClick={finish}>Close</Button>{left.link && <Button asChild variant="primary"><a href={left.link.href} target="_blank" rel="noreferrer noopener"><ExternalLink size={14} aria-hidden /> {left.link.words}</a></Button>}</>}>
+      <Banner tone="warning" title={left.title}>{left.text}</Banner>
+    </Modal>
+  )
   return (
     <Modal open={open} onClose={onClose} size="md" busy={busy} title={`Disconnect ${accountTitle(account)}?`} subtitle="This is what stops."
       footer={<><Button onClick={onClose}>Keep it connected</Button><Button variant="danger" heldReason={busy ? 'Disconnecting…' : radius || error ? null : 'Nexus counts first what stops'} onClick={() => void go()}><Unplug size={14} aria-hidden /> Disconnect</Button></>}>

@@ -21,7 +21,7 @@ import { currentProfileUser } from '../lib/auth/current-user.js'
  * are intentionally unauthenticated (workspace is private).
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { generateSecret, generateURI, verifySync } from 'otplib'
 import QRCode from 'qrcode'
 import bcrypt from 'bcryptjs'
@@ -38,6 +38,11 @@ import { writeSettingsAudit } from '../utils/settings-audit.js'
 // user out.
 const TOTP_OPTIONS = { digits: 6, step: 30, window: 1 as const }
 const TOTP_ISSUER = 'Nexus Commerce'
+
+/** Whose sign-ins: the signed-in person's, in every mode. Everybody may open these, so the single user of the old mode counts only when nobody signs in at all. */
+async function signedIn(request: FastifyRequest): Promise<{ id: string } | null> {
+  return request.authUser ?? (await getSoloUser())
+}
 
 async function getSoloUser() {
   return (await currentProfileUser()) as
@@ -387,7 +392,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
   // ── Sessions ───────────────────────────────────────────────────
   fastify.get('/settings/sessions', async (request, reply) => {
     try {
-      const user = await getSoloUser()
+      const user = await signedIn(request)
       if (!user) return { sessions: [] }
       const rows = await (prisma as any).userSession.findMany({
         where: { userId: user.id },
@@ -407,7 +412,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
     '/settings/sessions/:id/revoke',
     async (request, reply) => {
       try {
-        const updated = await revokeSession(request.params.id, (await currentProfileUser())!.id)
+        const updated = await revokeSession(request.params.id, (await signedIn(request))!.id)
         if (!updated) {
           return reply.code(404).send({ error: 'Session not found or already revoked' })
         }
@@ -419,9 +424,9 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
     },
   )
 
-  fastify.post('/settings/sessions/revoke-all', async (_request, reply) => {
+  fastify.post('/settings/sessions/revoke-all', async (request, reply) => {
     try {
-      const user = await getSoloUser()
+      const user = await signedIn(request)
       if (!user) return { ok: true, revoked: 0 }
       const revoked = await revokeAllSessions(user.id)
       return { ok: true, revoked }
@@ -432,9 +437,9 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // ── Login history ──────────────────────────────────────────────
-  fastify.get('/settings/login-history', async (_request, reply) => {
+  fastify.get('/settings/login-history', async (request, reply) => {
     try {
-      const user = await getSoloUser()
+      const user = await signedIn(request)
       if (!user) return { events: [] }
       const rows = await (prisma as any).loginEvent.findMany({
         where: { userId: user.id },

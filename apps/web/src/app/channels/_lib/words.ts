@@ -67,3 +67,16 @@ export const channelShort = (channel: string | null): string => (channel ? SHORT
 export const channelTone = (channel: string | null): number => ({ AMAZON: 4, EBAY: 5, SHOPIFY: 2, ETSY: 3, AMAZON_ADS: 1, META: 1, GOOGLE: 1 })[channel ?? ''] ?? 6
 /** "eBay · Main shop"; an account without a name of its own is the channel alone. */
 export const accountTitle = (a: { channelName: string; name: string }): string => (a.name ? `${a.channelName} · ${a.name}` : a.channelName)
+
+/** Where a person takes the right away at the channel, when Nexus cannot do it from here (the channel's spec: `revokeHint`). */
+export interface RevokeHint { url: string; label: string; detail: string }
+/**
+ * What is left after "Disconnect". Null: the channel took the right away, nothing is left. Otherwise Nexus threw its own copy of
+ * the keys away, and the channel still lists Nexus as allowed: the person must hear it, with the way to the place.
+ */
+export function leftAtChannel(gone: { revokedAtChannel: boolean; revokeHint: RevokeHint | null }, channelName: string): { title: string; text: string; link: { href: string; words: string } | null } | null {
+  if (gone.revokedAtChannel) return null
+  const title = `One step is left at ${channelName}`
+  if (!gone.revokeHint) return { title, text: `Nexus does not use the account any more, but ${channelName} still lists Nexus as allowed. Take Nexus away in the settings of ${channelName}.`, link: null }
+  return { title, text: `Nexus does not use the account any more, but ${channelName} still lists Nexus as allowed. You find it here: ${gone.revokeHint.label}.`, link: { href: gone.revokeHint.url, words: `Open ${channelName}` } }
+}
