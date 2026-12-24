@@ -42,9 +42,11 @@ export interface BidRow {
   /** The campaign's currency ("EUR", "GBP"); older answers had none — then the market's. */
   currency?: string | null
   bidNow?: number
-  /** While a stop holds the bid low (a night hour, the stock or budget stop, a person's): the bid it is normally and comes
-   *  back to. Null: the bid now is the normal one. Hidden with the other money keys. */
+  /** The bid it is normally, when the bid now is another one: a stop holds it low (`heldLow`), or an hour's plan has it higher
+   *  or lower. Null: the bid now is the normal one. Hidden with the other money keys. */
   bidNormal?: number | null
+  /** A stop holds it low now (a night hour, the stock or budget stop, a person's). Older answers had no word for it. */
+  heldLow?: boolean
   nightFloor: boolean
   maxCpc?: number
   brainAim?: number | null
@@ -377,7 +379,7 @@ export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | n
   return typeof cents === 'number' && Number.isFinite(cents) ? cents : null
 }
 /** A stop holds the bid low now: a change of it is sent when the bids come back. */
-export const isLowNow = (row: Pick<BidRow, 'bidNormal'>): boolean => typeof row.bidNormal === 'number'
+export const isLowNow = (row: Pick<BidRow, 'bidNormal' | 'heldLow'>): boolean => row.heldLow ?? typeof row.bidNormal === 'number'
 
 /**
  * The bid the night floor gives back in the morning: the spark's last reading is the bid now with the floor left out
@@ -478,10 +480,11 @@ export function gridRowOf(row: BidRow, viewMarket: string | null | undefined): B
 
 /** The bids view's read: the scope as query words (an empty market or 'all' = every market); `lists` = the page's filter
  *  bar (`portfolioIds`, `campaignIds`, `adGroupIds`, `productIds`). */
-export function bidsQuery(scope: { market?: string | null; productId?: string | null; campaignId?: string | null; adGroupId?: string | null; lists?: ScopeApi | null }): string {
+export function bidsQuery(scope: { market?: string | null; markets?: readonly string[] | null; productId?: string | null; campaignId?: string | null; adGroupId?: string | null; lists?: ScopeApi | null }): string {
   const qs = new URLSearchParams()
   const market = marketParam(scope.market)
   if (market) qs.set('market', market)
+  else if (scope.markets?.length) qs.set('markets', scope.markets.join(','))
   if (scope.productId) qs.set('productId', scope.productId)
   if (scope.campaignId) qs.set('campaignId', scope.campaignId)
   if (scope.adGroupId) qs.set('adGroupId', scope.adGroupId)

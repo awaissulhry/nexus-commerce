@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { gridRowOf, type BidGridRow, type BidRow } from './bidsModel'
+import { brainSaid, changePlan, goesSaid, nextHow, startDraft } from './changeModel'
+import type { SuggestedCell } from './suggestedModel'
+
+const row = (id: string, over: Partial<BidRow> = {}): BidGridRow => gridRowOf({
+  targetId: id, text: id, match: 'EXACT', portfolio: null, campaign: { id: 'c', name: 'C' }, adGroup: { id: 'g', name: 'G' }, owner: { kind: 'NONE', name: '', id: null }, market: 'IT', currency: 'EUR',
+  bidNow: 40, bidNormal: null, heldLow: false, nightFloor: false, heldBy: null, lastChange: null, changes7d: 0, d7: { clicks: 0, orders: 0 }, auto: 'NONE', delivery: null, ...over,
+}, 'IT')
+const idea = (mid: number | null): ((r: BidGridRow) => SuggestedCell) => () => (mid == null ? { kind: 'none', reason: 'Amazon has no idea for it' } : { kind: 'bid', bid: { targetId: 'x', low: 30, mid, high: 60 }, at: null })
+
+describe('change many bids in one window', () => {
+  it('five ways, a stop, and the idea of Amazon as the sixth', () => {
+    const rows = [row('a'), row('b', { bidNow: 70 })]
+    expect(changePlan(rows, { how: 'lowerPct', amount: '10', limit: '0.38' }, idea(null)).lines.map((l) => l.next)).toEqual([38, 63])
+    expect(changePlan(rows, { how: 'idea', amount: '', limit: '' }, idea(55)).send.map((l) => [l.now, l.next])).toEqual([[40, 55], [70, 55]])
+    expect(changePlan(rows, { how: 'idea', amount: '', limit: '' }, idea(null))).toMatchObject({ send: [], nothing: 'Nothing to send: Amazon has no idea for it' })
+    expect(changePlan(rows, startDraft(rows), idea(null)).held).toBe('Type a bid')
+    expect(nextHow({ how: 'idea', amount: '', limit: '' }, 'raisePct')).toEqual({ how: 'raisePct', amount: '', limit: '' })
+  })
+  it('a bid held low counts from the normal bid, and the window says that yours waits', () => {
+    const low = row('low', { bidNow: 2, bidNormal: 40, heldLow: true }), p = changePlan([row('a'), low], { how: 'raisePct', amount: '20', limit: '' }, idea(null))
+    expect(p.send.map((l) => l.next)).toEqual([48, 48])
+    expect(goesSaid(p.send)).toBe('1 bid to Amazon now. 1 bid is held low: yours waits and goes when that ends. You can take them back for 24 hours.')
+    expect(changePlan([low], { how: 'idea', amount: '', limit: '' }, idea(55)).send[0]?.note).toContain('sent when the bids come back')
+    // An hour that has it higher is no stop: the change goes now, from the normal bid.
+    const hour = changePlan([row('h', { bidNow: 60, bidNormal: 40 })], { how: 'raisePct', amount: '10', limit: '' }, idea(null))
+    expect([hour.send[0]?.now, hour.send[0]?.next, goesSaid(hour.send).startsWith('1 bid to Amazon now.')]).toEqual([40, 44, true])
+  })
+  it('says when the Brain stops, and names both shops', () => {
+    const p = changePlan([row('a', { owner: { kind: 'BRAIN', name: 'Brain', id: 'brain' }, auto: 'AUTO' }), { ...row('e'), targetId: 'ebay:e' }], { how: 'set', amount: '0.50', limit: '' }, idea(null))
+    expect(brainSaid(p.send)).toBe('One of them is set by the Brain: it stops there until you let it in again.')
+    expect(goesSaid(p.send)).toBe('1 bid to Amazon now, 1 bid to eBay now. You can take them back for 24 hours.')
+  })
+})
