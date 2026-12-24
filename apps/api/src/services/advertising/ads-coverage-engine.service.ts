@@ -347,6 +347,9 @@ export async function runCoverageEngineOnce(opts: { previewSetId?: string } = {}
         WHERE c.id IN (${campaignIds.map((x) => `'${x}'`).join(',')})
           AND t.kind='KEYWORD' AND t."isNegative"=false AND t.status='ENABLED'
           AND t."externalTargetId" IS NOT NULL
+          -- A bid a stop holds low is no step of the ladder: one step up from 2¢ served in the stopped hour, and the old bid
+          -- came back over it. The term is decided again when the bids are back.
+          AND c."bidsSuppressedAt" IS NULL AND g."bidsSuppressedAt" IS NULL AND t."suppressedFromBidCents" IS NULL
           AND LOWER(t."expressionValue") = $1
         GROUP BY 1, 2, 3
       `, term.term)

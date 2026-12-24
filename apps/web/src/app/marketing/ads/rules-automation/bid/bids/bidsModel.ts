@@ -42,6 +42,9 @@ export interface BidRow {
   /** The campaign's currency ("EUR", "GBP"); older answers had none — then the market's. */
   currency?: string | null
   bidNow?: number
+  /** While a stop holds the bid low (a night hour, the stock or budget stop, a person's): the bid it is normally and comes
+   *  back to. Null: the bid now is the normal one. Hidden with the other money keys. */
+  bidNormal?: number | null
   nightFloor: boolean
   maxCpc?: number
   brainAim?: number | null
@@ -367,6 +370,14 @@ export function resultsWords(d7: BidRow['d7'], currency: string): { clicks: stri
   if (typeof d7.spend === 'number') parts.push(`spend ${money(d7.spend, currency)}`)
   return { clicks: d7.clicks.toLocaleString('en-IE'), orders: d7.orders.toLocaleString('en-IE'), acos: acosText(d7.acosPct), title: `${WEEK}: ${parts.join(' · ')}` }
 }
+
+/** The bid a change starts from: the normal bid, also in the hours a stop holds it low. Null = hidden. */
+export function normalBid(row: Pick<BidRow, 'bidNow' | 'bidNormal'>): number | null {
+  const cents = typeof row.bidNormal === 'number' ? row.bidNormal : row.bidNow
+  return typeof cents === 'number' && Number.isFinite(cents) ? cents : null
+}
+/** A stop holds the bid low now: a change of it is sent when the bids come back. */
+export const isLowNow = (row: Pick<BidRow, 'bidNormal'>): boolean => typeof row.bidNormal === 'number'
 
 /**
  * The bid the night floor gives back in the morning: the spark's last reading is the bid now with the floor left out

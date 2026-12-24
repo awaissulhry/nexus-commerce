@@ -100,6 +100,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { internalTokenMatches } from '../lib/auth/internal-token.js'
+import { BID_MEMORY_SELECT, isHeldLow, isStopped, normalBidCents, normalDefaultBidCents } from '../services/advertising/normal-bid.js'
 
 /**
  * CM-24 — the most targets (positives and negatives together) one ad-group read returns. A safety bound, far above
@@ -3874,7 +3875,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       },
       select: {
         id: true, externalTargetId: true, kind: true, expressionType: true, expressionValue: true,
-        bidCents: true, status: true, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true,
+        bidCents: true, ...BID_MEMORY_SELECT, status: true, impressions: true, clicks: true, spendCents: true, salesCents: true, ordersCount: true,
         isNegative: true, negativeLevel: true, createdAt: true,
         adGroup: { select: { id: true, name: true, externalAdGroupId: true, campaign: { select: { id: true, name: true, marketplace: true, externalCampaignId: true } } } },
       },
@@ -3910,6 +3911,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       const sameSkuC = tgtSame('salesSameSku7dCents')
       return {
         id: t.id, text: t.expressionValue, kind: t.kind, matchType: t.expressionType, bidCents: t.bidCents, status: t.status,
+        // While a stop holds the bid low: what it is normally, and comes back to.
+        ...(isHeldLow(t) ? { normalBidCents: normalBidCents(t) } : {}),
         isNegative: t.isNegative, negativeLevel: t.negativeLevel, createdAt: t.createdAt,
         // CM-25 — null = Amazon has never taken it; the Negatives tab says so instead of showing it live.
         externalTargetId: t.externalTargetId,
@@ -4261,7 +4264,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
       for (const g of c.adGroups) {
         const agRef = { ...campRef, 'Ad group ID': g.externalAdGroupId ?? '' }
-        push({ ...agRef, Entity: 'Ad group', [ROW_KEY_HEADER]: rowKey('Ad group', g.externalAdGroupId, g.id), 'Ad group name': g.name, State: st(g.status), 'Ad Group Default Bid': g.defaultBidCents / 100, ...perf(g.id) })
+        push({ ...agRef, Entity: 'Ad group', [ROW_KEY_HEADER]: rowKey('Ad group', g.externalAdGroupId, g.id), 'Ad group name': g.name, State: st(g.status), 'Ad Group Default Bid': normalDefaultBidCents(g) / 100, ...perf(g.id) })
 
         const shownAds = g.productAds.length > AD_CAP ? g.productAds.slice(0, AD_CAP) : g.productAds
         if (g.productAds.length > AD_CAP) adsTruncated += 1
@@ -4289,7 +4292,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             State: st(t.status),
             // Negatives carry no bid on Amazon's bulksheet — they exclude traffic,
             // they don't buy it. Writing 0 there reads as "a bid of zero".
-            Bid: t.isNegative ? '' : t.bidCents / 100,
+            // The normal bid, not a stop's 2¢ of this hour: the file is worked on for hours, and its bids are sent back.
+            Bid: t.isNegative ? '' : normalBidCents(t) / 100,
             'Keyword text': isKw ? t.expressionValue : '',
             // Match type applies to KEYWORD targets only. A negative PRODUCT target
             // is expressed by its targeting expression; stamping "Negative exact"
@@ -5305,9 +5309,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const rows = await prisma.adsRuleSuggestion.findMany({ where: { status: 'pending' } })
     const bidRows = rows.filter((r) => familyOfRow(r) === 'bids' && r.entityType === 'AD_TARGET' && r.marketplace && capByMkt.has(r.marketplace))
     const targets = bidRows.length
-      ? await prisma.adTarget.findMany({ where: { id: { in: bidRows.map((r) => r.entityId) } }, select: { id: true, bidCents: true } })
+      ? await prisma.adTarget.findMany({ where: { id: { in: bidRows.map((r) => r.entityId) } }, select: { id: true, bidCents: true, ...BID_MEMORY_SELECT } })
       : []
-    const bidByTarget = new Map(targets.map((t) => [t.id, t.bidCents]))
+    // The bid a suggestion's percent is worked out from when it is applied: the normal bid, also while a stop holds it low.
+    const bidByTarget = new Map(targets.map((t) => [t.id, normalBidCents(t)]))
 
     let clamped = 0
     const perMarket: Record<string, number> = {}
@@ -6812,7 +6817,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const dryRun = !!b.dryRun || q.dryRun === '1'
     const { currentMonth, setCampaignLimit } = await import('../services/advertising/ads-budget-manager.service.js')
     const { updateCampaignWithSync, updateAdGroupWithSync, updateAdTargetWithSync } = await import('../services/advertising/ads-mutation.service.js')
-    const { suppressCampaignBids, restoreCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
+    const { openStopHolds, suppressCampaignBids, restoreCampaignBids } = await import('../services/advertising/ads-bid-suppression.service.js')
     const month = b.month || currentMonth()
     const actor = 'user:budget-manager' as const
     // 1e — a person's commit from the Budget Manager screen (isPersonEdit): passes the halt and autonomy OFF; every other
@@ -6845,7 +6850,16 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
             if (!c.marketplace) { error = 'marketplace required'; break }
             const r = await setCampaignLimit({ marketplace: c.marketplace, month, campaignId: id, minCents: c.minCents ?? null, maxCents: c.maxCents ?? null, createdBy: actor }); ok = r.ok; error = r.ok ? undefined : r.error; break
           }
-          case 'suppress': { const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' }); ok = true; detail = `${n} entities floored`; break }
+          case 'suppress': {
+            const n = await suppressCampaignBids(id, { actor, reason: 'control plane: stop over spend (bid floor, no pause)' })
+            // What stands now, not "ok" whatever happened: his stop holds the campaign, or is kept beside an engine's.
+            const now = await prisma.campaign.findUnique({ where: { id }, select: { bidsSuppressedAt: true, bidsGiveBackAt: true, bidsSuppressedBy: true } })
+            const beside = !!now && isStopped(now) && now.bidsSuppressedBy !== actor && ((await openStopHolds([id])).get(id) ?? []).includes(actor)
+            ok = !!now && isStopped(now)
+            error = ok ? undefined : now ? 'the campaign was not stopped' : 'campaign not found'
+            detail = beside ? 'its bids were low already; your stop is kept, so they stay low when that one ends, until you restore' : `${n} entities floored`
+            break
+          }
           case 'restore': { const n = await restoreCampaignBids(id, { actor, manual, reason: 'control plane: restore prior bids' }); ok = true; detail = `${n} entities restored`; break }
           case 'campaignStatus': { if (!c.status) { error = 'status required'; break } const r = await updateCampaignWithSync({ campaignId: id, patch: { status: c.status }, actor, manual, reason: `control plane: status → ${c.status}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); break }
           case 'adgroupBid': { if (c.bidCents == null) { error = 'bidCents required'; break } const r = await updateAdGroupWithSync({ adGroupId: id, patch: { defaultBidCents: Math.max(2, Math.round(c.bidCents)) }, actor, manual, askGate, confirmOwnLimits, reason: `control plane: ad-group bid → €${(c.bidCents / 100).toFixed(2)}` }); ok = r.ok; error = r.ok ? undefined : (r.error ?? 'failed'); detail = r.outboundQueueId ?? undefined; needs = r.needsConfirmation; break }
@@ -8699,7 +8713,17 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // Disabling stamps pausedAt. The resume-paused-family-campaigns safety (mirror
     // of the AdSchedule reactivation guard) lands in RD.7, once plans actuate.
     if (data.enabled === false) data.pausedAt = new Date()
-    try { return await prisma.productRankPlan.update({ where: { id }, data }) } catch { reply.status(404); return { error: 'not found' } }
+    const before = await prisma.productRankPlan.findUnique({ where: { id }, select: { enabled: true, excludeCampaignIds: true } })
+    if (!before) { reply.status(404); return { error: 'not found' } }
+    const plan = await prisma.productRankPlan.update({ where: { id }, data })
+    // What the plan lowered comes back where it no longer holds: switched off, or a campaign taken out of it. AFTER the
+    // save, so a tick that starts meanwhile cannot lower it again. The answer keeps the plan's own fields.
+    const list = (v: unknown) => (Array.isArray(v) ? (v as string[]) : [])
+    const takenOut = list(plan.excludeCampaignIds).filter((c) => !list(before.excludeCampaignIds).includes(c))
+    if (!before.enabled || (plan.enabled && !takenOut.length)) return plan
+    const { releasePlanCampaigns } = await import('../services/advertising/rank-release.service.js')
+    const release = await releasePlanCampaigns(plan, plan.enabled ? 'a person took this campaign out of the product rank plan' : 'a person switched the product rank plan off', plan.enabled ? takenOut : undefined)
+    return { ...plan, release }
   })
 
   // ── RD.7 — revert resets the family's PLACEMENT_TOP to the baseline. ──

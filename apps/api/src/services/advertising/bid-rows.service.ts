@@ -44,6 +44,7 @@
  * not own the campaign; `autoWhy` names who sets the bid instead, in one line).
  */
 import { Prisma } from '@prisma/client'
+import { isHeldLow, normalBidCents } from './normal-bid.js'
 import { FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
@@ -92,6 +93,8 @@ export interface BidRow {
   owner: BidOwner
   /** The bid now, in cents (at the night floor while it is on). */
   bidNow: number
+  /** While a stop holds the bid low: the bid it is normally, and comes back to. Null when the bid now is the normal one. */
+  bidNormal: number | null
   /** The bid sits at the night floor now (an hourly plan's Min-bid hour, the brain's included). */
   nightFloor: boolean
   /**
@@ -163,7 +166,7 @@ export type BidRowsAnswer = { ok: true; rows: BidRow[]; totals: BidRowsTotals } 
 /** The money keys of this answer: stripped for a person without financials.adspend.view (the route). */
 export const BID_ROWS_MONEY: Readonly<Record<string, string>> = Object.fromEntries(
   // KAPI-B — `maxCents`: a keyword's own max bid (`goal.acosPct` is stripped as `acosPct` already is).
-  ['bidNow', 'maxCpc', 'brainAim', 'from', 'to', 'spend', 'acosPct', 'spark', 'maxCents'].map((k) => [k, FIELDS.financialsAdspendView]),
+  ['bidNow', 'bidNormal', 'maxCpc', 'brainAim', 'from', 'to', 'spend', 'acosPct', 'spark', 'maxCents'].map((k) => [k, FIELDS.financialsAdspendView]),
 )
 
 export const HARD_CAP = 5000
@@ -192,7 +195,7 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
   const found = await prisma.adTarget.findMany({
     where: scope.where,
     select: {
-      id: true, expressionValue: true, expressionType: true, kind: true, bidCents: true, status: true, suppressedFromBidCents: true,
+      id: true, expressionValue: true, expressionType: true, kind: true, bidCents: true, status: true, suppressedFromBidCents: true, baseBidFromCents: true,
       adGroup: {
         select: {
           id: true, name: true, status: true, bidsSuppressedAt: true, bidsSuppressedBy: true, bidsSuppressedFloorCents: true,
@@ -263,6 +266,8 @@ export async function readBidRows(q: BidRowsQuery, now: Date = new Date()): Prom
       currency: (c.marketplace ? currencies.get(c.marketplace) : null) ?? campaignCurrency(c),
       owner,
       bidNow: t.bidCents,
+      // The bid a change is worked out from ("raise by 20 %") and that comes back when the stop ends; null: the bid now is it.
+      bidNormal: isHeldLow(t) ? normalBidCents(t) : null,
       nightFloor,
       maxCpc: effectiveMaxCpc(t.bidCents, c.dynamicBidding).cents ?? t.bidCents,
       brainAim: decision?.goalBidCents ?? null,
