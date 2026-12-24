@@ -25,7 +25,7 @@ describe('why a press in a window of the print did not go through', () => {
   it('no answer from the factory stays what it is; a file that does not open here has the button that opens it', () => {
     expect(read(refusedOf(new Error('x')), 'en')).toContain('nothing was changed')
     const file = { name: 'seed.pdf', bytes: new Uint8Array() }
-    expect(read({ own: { key: 'start.drawing.password', params: { name: file.name } }, detail: null, file }, 'en')).toBe('Nothing was printed: seed.pdf asks for a password. Save it without a password and put it in again. Or open it, print it there, and tick “Start anyway”. Open the file')
-    expect(read({ own: { key: 'start.drawing.broken', params: { name: file.name } }, detail: null }, 'it')).toContain('Non è stato stampato niente: seed.pdf non si apre.')
+    expect(read({ own: { key: 'start.drawing.shut.PASSWORD', params: { name: file.name } }, detail: null, file }, 'en')).toBe('Nothing was printed: seed.pdf asks for a password. Save it without a password and put it in again. Or open it, print it there, and tick “Start anyway”. Open the file')
+    for (const why of ['NO_PRINT', 'PASSWORD', 'DAMAGED', 'UNREAD']) for (const [locale, words] of [['en', 'Nothing was printed'], ['it', 'Non è stato stampato niente']] as const) expect(read({ own: { key: `start.drawing.shut.${why}`, params: { name: file.name } }, detail: null }, locale), `${why} ${locale}`).toContain(words)
   })
 })

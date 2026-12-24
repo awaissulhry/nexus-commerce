@@ -228,7 +228,7 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
     }
     const named = (id: string) => ({ line: lineOf(id)!.seq, name: lineOf(id)!.name })
     const sentence = pagesSaid({
-      pages: filed.map(({ lineId, from, page }) => ({ ...named(lineId), page, of: now.files.length > 1 ? fresh.files.get(from)!.originalName : null })),
+      pages: filed.map(({ lineId, from, page }) => ({ ...named(lineId), page, drawing: now.files.length > 1 ? now.files.findIndex((file) => file.fileId === from) + 1 : null })),
       kept: kept.map(named),
       none: gone.map(named),
     })

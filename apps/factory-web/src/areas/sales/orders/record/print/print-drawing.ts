@@ -1,19 +1,19 @@
 import type { ApiClient } from '../../../../../lib/api/client'
 import { browserAddress } from '../../../../../lib/api/browser-address'
-import { opensHere } from '../../../../../lib/pdf/opens-here'
+import { opensHere, type Opens } from '../../../../../lib/pdf/opens-here'
 import { printPdf } from '../../../../../lib/print-pdf'
 import { downloadLink } from '../../../../../record-panels/api'
 import { readFromStore } from '../../../../../record-panels/store'
 
 type StoredDrawing = { readonly fileId: string; readonly contentType: string; readonly name?: string | null }
 
-/** A PDF that does not open here, so it does not print from here: `password`: a person who knows it opens the file themselves. */
+/** A PDF that does not print from here, and why: a person who can open it prints it themselves. */
 export class DrawingShut extends Error {
   constructor(
     readonly file: { readonly name: string; readonly bytes: Uint8Array },
-    readonly password: boolean,
+    readonly why: Exclude<Opens, 'YES'>,
   ) {
-    super('The drawing does not open.')
+    super('The drawing does not print from here.')
   }
 }
 
@@ -27,7 +27,7 @@ export async function printableOf(api: ApiClient, drawings: readonly StoredDrawi
   const pdfs = await Promise.all(drawings.filter(isPdf).map(async (drawing) => readFromStore((await downloadLink(api, drawing.fileId)).download)))
   for (const [index, drawing] of drawings.filter(isPdf).entries()) {
     const opens = await opensHere(pdfs[index]!)
-    if (opens !== 'YES') throw new DrawingShut({ name: drawing.name ?? '', bytes: pdfs[index]! }, opens === 'PASSWORD')
+    if (opens !== 'YES') throw new DrawingShut({ name: drawing.name ?? '', bytes: pdfs[index]! }, opens)
   }
   const pictures = await Promise.all(drawings.filter((drawing) => !isPdf(drawing)).map(async (drawing) => browserAddress((await downloadLink(api, drawing.fileId)).download.url)))
   const sheets = pictures.length > 0 ? await pictureSheets(pictures) : null

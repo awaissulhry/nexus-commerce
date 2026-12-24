@@ -31,7 +31,7 @@
     "line": "Line {line} · {name}",
     "keepOwn": "It has it now: its own file, from before the last change.",
     "keepDesign": "Keep this design",
-    "shutWhy": "The PDF asks for a password, or it is damaged: it does not print from here either. Save it without a password and put it in again."
+    "shutWhy": "It does not print from here either: it asks for a password, is locked against printing, or is damaged. Ask for one without a lock and put it in again."
   },
   "start": {
     "title": "Print and start the work",
@@ -247,9 +247,13 @@
       "printed": "The approved drawing was printed, {when}.",
       "again": "Print it again",
       "without": "Without a page: {names}.",
-      "password": "Nothing was printed: {name} asks for a password. Save it without a password and put it in again. Or open it, print it there, and tick “Start anyway”.",
-      "broken": "Nothing was printed: {name} does not open. Ask for a new file.",
-      "open": "Open the file"
+      "open": "Open the file",
+      "shut": {
+        "PASSWORD": "Nothing was printed: {name} asks for a password. Save it without a password and put it in again. Or open it, print it there, and tick “Start anyway”.",
+        "NO_PRINT": "Nothing was printed: {name} is locked against printing. Ask for one without the lock and put it in. Or print it another way, and tick “Start anyway”.",
+        "DAMAGED": "Nothing was printed: {name} does not open. Ask for a new file.",
+        "UNREAD": "Nothing was printed: this page could not open {name}. Load the page again, then press once more."
+      }
     },
     "goodToKnow": "Good to know",
     "look": "Look at the pages and the card",
@@ -267,8 +271,10 @@
     },
     "actStart": "Start the work",
     "divided": "{numbers} also makes another order. Only this order starts; the other one stays prepared.",
-    "customerFiles": "The customer sent {files}. It does not print. To print it, put it on the line: ⋯ of the line, “Options and artwork…”.",
-    "customerFile": "{name} for line {line}"
+    "cameWith": "Came with the order and does not print: {files}. “Options and artwork…” in the menu of a line makes a file its design.",
+    "cameFor": "{name} for line {line}",
+    "cameMore_one": "and {count} more",
+    "cameMore_other": "and {count} more"
   },
   "held": {
     "noRight": "Your role does not print and start the work",

@@ -82,7 +82,7 @@ describe('which page is which product', () => {
   })
   it('a PDF that asks for a password does not print from here either: nobody is sent there', () => {
     expect(textOf(drawnBy(modelOf('locked')))).toContain('Or print the whole drawing in the window before.')
-    expect(textOf(drawnBy(modelOf('shut')))).toContain('it does not print from here either')
+    expect(textOf(drawnBy(modelOf('shut')))).toContain('It does not print from here either')
     expect(textOf(drawnBy(modelOf('shut')))).not.toContain('in the window before')
   })
   it('opened again: what a person kept is still kept, and "Save" does not ask for it once more', () => {
@@ -90,6 +90,9 @@ describe('which page is which product', () => {
     expect(model.choice).toEqual({ 'line-10': 'KEEP', 'line-30': PAGE(1) })
     expect([pagesHeldOf(model), toSaveOf(model.read!, model.choice)]).toEqual([null, { pages: [], keep: [], none: [] }])
     expect(textOf(drawnBy(model))).toContain('Keep this page')
+    // One product and one page would be filled in: what a person kept wins.
+    const alone = { ...model.read!, lines: model.read!.lines.slice(0, 1) }
+    expect(openingOf(alone, [{ fileId: alone.files[0]!.fileId, pages: 1 }])).toEqual({ choice: { 'line-10': 'KEEP' }, filled: false })
     // It can still get the page of the new drawing.
     expect(toSaveOf(model.read!, { ...model.choice, 'line-10': PAGE(1) }).pages).toEqual([{ salesOrderLineId: 'line-10', ...PAGE(1) }])
   })

@@ -88,8 +88,8 @@ export const printStartPreviewContract = defineContract({
       /** The approved drawing of the whole order, when a product has no page of its own: one press prints it (./drawing.ts). */
       drawing: drawing.nullable(),
       /** The order has an approved drawing, whose pages a person gives to the products (./pages.ts). */
-      /** What the customer sent as a design for a line that prints none, or for the whole order: it does not print. Empty for who may not open the order's files. */
-      customerFiles: z.array(output({ name: z.string(), line: z.number().int().nullable() })),
+      /** Drawings that came with the order, for a line that prints none or for the whole order: they do not print (./came-with.ts). Empty for who may not open the order's files. */
+      cameWith: output({ files: z.array(output({ name: z.string(), line: z.number().int().nullable() })), more: z.number().int() }),
       drawingPages: z.boolean(),
       /** What this read asks about the drawing and its pages: the press sends it back, so that a tick is about these products and no other. */
       drawingSeen: z.string(),

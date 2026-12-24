@@ -242,7 +242,7 @@ function Container({ open, onClose, companyId, orderId, onStarted, onChanged }: 
       await keepDrawingPrinted(api, orderId, drawing.files.map((file) => file.fileId), newIdempotencyKey())
       await print()
     } catch (error) {
-      setProblem(error instanceof DrawingShut ? { own: { key: error.password ? 'start.drawing.password' : 'start.drawing.broken', params: { name: error.file.name } }, detail: null, file: error.file } : refusedOf(error))
+      setProblem(error instanceof DrawingShut ? { own: { key: `start.drawing.shut.${error.why}`, params: { name: error.file.name } }, detail: null, file: error.file } : refusedOf(error))
     } finally {
       setDrawingBusy(false)
       load()

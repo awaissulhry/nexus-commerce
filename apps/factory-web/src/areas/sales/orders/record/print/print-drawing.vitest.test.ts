@@ -3,11 +3,10 @@ import type { ApiClient } from '../../../../../lib/api/client'
 import { printPdf } from '../../../../../lib/print-pdf'
 import { downloadLink } from '../../../../../record-panels/api'
 import { readFromStore } from '../../../../../record-panels/store'
-import { opensHere } from '../../../../../lib/pdf/opens-here'
 import { printableOf } from './print-drawing'
 
-const opened = vi.hoisted(() => ({ fails: null as Error | null }))
-vi.mock('@nexus/ui/components/PdfViewer/index', () => ({ openPdf: vi.fn(() => ({ promise: opened.fails ? Promise.reject(opened.fails) : Promise.resolve({ destroy: () => undefined }) })) }))
+const opened = vi.hoisted(() => ({ fails: null as Error | null, allows: null as number[] | null }))
+vi.mock('@nexus/ui/components/PdfViewer/index', () => ({ openPdf: vi.fn(() => ({ promise: opened.fails ? Promise.reject(opened.fails) : Promise.resolve({ destroy: () => undefined, getPermissions: async () => opened.allows }) })) }))
 vi.mock('../../../../../lib/print-pdf', () => ({ printPdf: vi.fn(async () => undefined) }))
 vi.mock('../../../../../record-panels/api', () => ({ downloadLink: vi.fn(async (_api: unknown, fileId: string) => ({ download: { url: `/files/${fileId}` } })) }))
 vi.mock('../../../../../record-panels/store', () => ({ readFromStore: vi.fn(async (download: { url: string }) => new TextEncoder().encode(download.url)) }))
@@ -35,18 +34,23 @@ describe('the approved drawing goes to the printer', () => {
     expect(printPdf).not.toHaveBeenCalled()
   })
 
-  it('a PDF that asks for a password, or a damaged one, fails before anybody keeps it as printed, and is there to be opened by hand', async () => {
+  it('a PDF that would print nothing fails before anybody keeps it as printed, says why, and is there to be opened by hand', async () => {
     try {
       opened.fails = Object.assign(new Error('No password given'), { name: 'PasswordException' })
       const shut = await printableOf(api, [{ ...pdf('suit'), name: 'seed-suit.pdf' }]).catch((error: unknown) => error)
-      expect(shut).toMatchObject({ password: true, file: { name: 'seed-suit.pdf' } })
+      expect(shut).toMatchObject({ why: 'PASSWORD', file: { name: 'seed-suit.pdf' } })
       expect(said((shut as { file: { bytes: Uint8Array } }).file.bytes)).toBe('/files/suit')
-      opened.fails = new Error('Invalid PDF structure')
-      await expect(printableOf(api, [pdf('suit')])).rejects.toMatchObject({ password: false })
-      expect(await opensHere(new Uint8Array())).toBe('NO')
+      opened.fails = Object.assign(new Error('Invalid PDF structure'), { name: 'InvalidPDFException' })
+      await expect(printableOf(api, [pdf('suit')])).rejects.toMatchObject({ why: 'DAMAGED' })
+      opened.fails = null
+      // Locked against printing: the browser would print nothing and say nothing. Locked against changes only: it prints.
+      opened.allows = [0x10]
+      await expect(printableOf(api, [pdf('suit'), pdf('jacket')])).rejects.toMatchObject({ why: 'NO_PRINT' })
+      opened.allows = [0x04]
+      await expect(printableOf(api, [pdf('suit')])).resolves.toBeTypeOf('function')
       expect(printPdf).not.toHaveBeenCalled()
     } finally {
-      opened.fails = null
+      Object.assign(opened, { fails: null, allows: null })
     }
   })
 })

@@ -31,7 +31,7 @@
     "line": "Riga {line} · {name}",
     "keepOwn": "Ce l’ha adesso: il suo file, di prima dell’ultimo cambiamento.",
     "keepDesign": "Tenere questo disegno",
-    "shutWhy": "Il PDF chiede una password, o è danneggiato: da qui non si stampa neanche tutto. Salvatelo senza password e mettetelo di nuovo."
+    "shutWhy": "Da qui non si stampa neanche tutto: chiede una password, è protetto contro la stampa o è danneggiato. Chiedetene uno senza protezione e mettetelo di nuovo."
   },
   "start": {
     "title": "Stampa e avvia il lavoro",
@@ -247,9 +247,13 @@
       "printed": "Il disegno approvato è stato stampato, {when}.",
       "again": "Stampalo di nuovo",
       "without": "Senza pagina: {names}.",
-      "password": "Non è stato stampato niente: {name} chiede una password. Salvatelo senza password e mettetelo di nuovo. Oppure apritelo, stampatelo da lì e spuntate “Inizia lo stesso”.",
-      "broken": "Non è stato stampato niente: {name} non si apre. Chiedete un file nuovo.",
-      "open": "Apri il file"
+      "open": "Apri il file",
+      "shut": {
+        "PASSWORD": "Non è stato stampato niente: {name} chiede una password. Salvatelo senza password e mettetelo di nuovo. Oppure apritelo, stampatelo da lì e spuntate “Inizia lo stesso”.",
+        "NO_PRINT": "Non è stato stampato niente: {name} è protetto contro la stampa. Chiedetene uno senza protezione e mettetelo. Oppure stampatelo in un altro modo e spuntate “Inizia lo stesso”.",
+        "DAMAGED": "Non è stato stampato niente: {name} non si apre. Chiedete un file nuovo.",
+        "UNREAD": "Non è stato stampato niente: questa pagina non è riuscita ad aprire {name}. Ricaricate la pagina, poi premete di nuovo."
+      }
     },
     "goodToKnow": "Buono a sapersi",
     "look": "Guarda le pagine e il cartellino",
@@ -267,8 +271,10 @@
     },
     "actStart": "Inizia il lavoro",
     "divided": "{numbers} fa anche un altro ordine. Parte solo questo ordine; l’altro resta preparato.",
-    "customerFiles": "Il cliente ha mandato {files}. Non si stampa. Per stamparlo, mettetelo sulla riga: ⋯ della riga, “Opzioni e grafica…”.",
-    "customerFile": "{name} per la riga {line}"
+    "cameWith": "Arrivato con l’ordine, e non si stampa: {files}. “Opzioni e grafica…” nel menu di una riga ne fa il suo disegno.",
+    "cameFor": "{name} per la riga {line}",
+    "cameMore_one": "e un altro ({count})",
+    "cameMore_other": "e altri {count}"
   },
   "held": {
     "noRight": "Il tuo ruolo non stampa e non avvia il lavoro",

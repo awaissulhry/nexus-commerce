@@ -1,14 +1,33 @@
-import { openPdf } from '@nexus/ui/components/PdfViewer/index'
-import { loadPdfJs } from './load-pdfjs'
+import type { PdfDocumentLike } from '@nexus/ui/components/PdfViewer/index'
 
-/** Whether a PDF opens without a word from anybody: one that asks for a password is drawn nowhere and printed by nobody here. Browser only. */
-export async function opensHere(bytes: Uint8Array): Promise<'YES' | 'PASSWORD' | 'NO'> {
+/**
+ * How a PDF opens here, without a word from anybody:
+ *   YES        it is shown and it prints
+ *   NO_PRINT   it is shown, and it is locked against printing: a browser prints nothing of it, and says nothing
+ *   PASSWORD   it asks for a password: it is drawn nowhere and printed by nobody here
+ *   DAMAGED    it is no PDF that anybody can open
+ *   UNREAD     this page could not look at it (its own code did not load): nothing is said about the file
+ * Browser only.
+ */
+export type Opens = 'YES' | 'NO_PRINT' | 'PASSWORD' | 'DAMAGED' | 'UNREAD'
+/** Of the permissions that a PDF gives: to print it. */
+const PRINT = 0x04
+/** What PDF.js says of a file itself, by the name of its error. */
+const OF_THE_FILE: Readonly<Record<string, Opens>> = { PasswordException: 'PASSWORD', InvalidPDFException: 'DAMAGED', FormatError: 'DAMAGED' }
+
+export async function opensHere(bytes: Uint8Array): Promise<Opens> {
   try {
-    const document = await openPdf(loadPdfJs, bytes.slice()).promise
-    void document.destroy?.()
-    return 'YES'
+    // Fetched when a PDF is looked at, and not before: a page that only may send one stays light.
+    const [{ openPdf }, { loadPdfJs }] = await Promise.all([import('@nexus/ui/components/PdfViewer/index'), import('./load-pdfjs')])
+    const document = (await openPdf(loadPdfJs, bytes.slice()).promise) as PdfDocumentLike & { readonly getPermissions?: () => Promise<readonly number[] | null> }
+    try {
+      const allowed = (await document.getPermissions?.()) ?? null
+      return allowed === null || allowed.includes(PRINT) ? 'YES' : 'NO_PRINT'
+    } finally {
+      void document.destroy?.()
+    }
   } catch (error) {
-    return error instanceof Error && error.name === 'PasswordException' ? 'PASSWORD' : 'NO'
+    return (error instanceof Error ? OF_THE_FILE[error.name] : undefined) ?? 'UNREAD'
   }
 }
 

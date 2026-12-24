@@ -76,8 +76,8 @@ export const previewSchema = z.object({
   drawing: z.object({ files: z.array(z.object({ fileId: z.string(), /** null: this person may not open it. */ name: z.string().nullable(), contentType: z.string() })), printedAt: z.string().nullable() }).nullable().default(null),
   /** The order has an approved drawing, and this window's door gives each product its page of it. */
   drawingPages: z.boolean().default(false),
-  /** What the customer sent as a design, and what does not print. */
-  customerFiles: z.array(z.object({ name: z.string(), line: z.number().nullable() })).default([]),
+  /** Drawings that came with the order and do not print; `more`: so many are not named. */
+  cameWith: z.object({ files: z.array(z.object({ name: z.string(), line: z.number().nullable() })), more: z.number() }).default({ files: [], more: 0 }),
   /** What this read asks about the drawing and its pages: the press sends it back. */
   drawingSeen: z.string().optional(),
   designWaits: z.boolean().default(false),

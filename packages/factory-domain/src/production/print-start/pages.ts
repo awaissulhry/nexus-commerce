@@ -16,10 +16,10 @@ export interface PageOf {
 /** The history's word for the press that says it, and for each page that is cut out by it. */
 export const DRAWING_PAGES_ACTION = 'production.drawingPages'
 
-/** What a person said in the window, for the order's history: by the line's number, in both languages. `of`: the file's name, where the drawing has several. */
-export function pagesSaid(said: { readonly pages: readonly { readonly line: number; readonly name: string; readonly page: number; readonly of: string | null }[]; readonly kept: readonly { readonly line: number; readonly name: string }[]; readonly none: readonly { readonly line: number; readonly name: string }[] }): { readonly en: string; readonly it: string } {
+/** What a person said in the window, for the order's history: by the line's number, in both languages. `drawing`: the how-many-th, where there are several (its file's name is not for everybody who reads the history). */
+export function pagesSaid(said: { readonly pages: readonly { readonly line: number; readonly name: string; readonly page: number; readonly drawing: number | null }[]; readonly kept: readonly { readonly line: number; readonly name: string }[]; readonly none: readonly { readonly line: number; readonly name: string }[] }): { readonly en: string; readonly it: string } {
   const parts = [
-    ...said.pages.map(({ line, name, page, of }) => [line, `line ${line} · ${name}: page ${page}${of ? ` of ${of}` : ''}`, `riga ${line} · ${name}: pagina ${page}${of ? ` di ${of}` : ''}`] as const),
+    ...said.pages.map(({ line, name, page, drawing }) => [line, `line ${line} · ${name}: page ${page}${drawing ? ` of drawing ${drawing}` : ''}`, `riga ${line} · ${name}: pagina ${page}${drawing ? ` del disegno ${drawing}` : ''}`] as const),
     ...said.kept.map(({ line, name }) => [line, `line ${line} · ${name}: keeps what it has`, `riga ${line} · ${name}: tiene quello che ha`] as const),
     ...said.none.map(({ line, name }) => [line, `line ${line} · ${name}: no page`, `riga ${line} · ${name}: nessuna pagina`] as const),
   ].sort((a, b) => a[0] - b[0])

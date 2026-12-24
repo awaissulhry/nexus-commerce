@@ -30,7 +30,8 @@ export const keepsOf = (line: Line): Line['has'] => (line.has && (line.has.befor
 export function openingOf(read: DrawingPages, counts: readonly { readonly fileId: string; readonly pages: number }[]): { readonly choice: PageChoice; readonly filled: boolean } {
   const filled = filledPages(counts, read.lines.map((line) => ({ id: line.salesOrderLineId, page: line.page, own: line.own })))
   const kept = read.lines.flatMap((line) => (keepsOf(line) && !line.has!.before ? [[line.salesOrderLineId, 'KEEP' as const] as const] : []))
-  return { choice: { ...Object.fromEntries(kept), ...Object.fromEntries(filled) }, filled: read.lines.some((line) => filled.has(line.salesOrderLineId) && !samePage(filled.get(line.salesOrderLineId), line.page)) }
+  const choice = { ...Object.fromEntries(filled), ...Object.fromEntries(kept) }
+  return { choice, filled: read.lines.some((line) => filled.has(line.salesOrderLineId) && choice[line.salesOrderLineId] !== 'KEEP' && !samePage(filled.get(line.salesOrderLineId), line.page)) }
 }
 
 /** The page that names the product itself, by line: a hint under its picture, never a choice. */

@@ -207,9 +207,9 @@ export function PrintStartReady({ preview, model, actions = NO_ACTIONS }: { prev
       ) : null}
       {preview.dividedFrom?.length ? <p className="fw-print-mu">{t('start.divided', { numbers: preview.dividedFrom.join(', ') })}</p> : null}
       {sum.pages === 0 && !preview.drawing ? <p className="fw-print-mu">{t('start.noPages')}</p> : null}
-      {preview.customerFiles.length > 0 ? (
+      {preview.cameWith.files.length > 0 ? (
         <Note tone="info" icon={<Files aria-hidden />}>
-          {t('start.customerFiles', { files: preview.customerFiles.map((file) => (file.line === null ? file.name : t('start.customerFile', { name: file.name, line: file.line }))).join(', ') })}
+          {t('start.cameWith', { files: [...preview.cameWith.files.map((file) => (file.line === null ? file.name : t('start.cameFor', { name: file.name, line: file.line }))), ...(preview.cameWith.more > 0 ? [t('start.cameMore', { count: preview.cameWith.more })] : [])].join(', ') })}
         </Note>
       ) : null}
       {sum.pages > 0 || model.pieces.length > 0 || sum.cards !== 0 ? (

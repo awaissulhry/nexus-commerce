@@ -86,7 +86,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
         }
       }
       const closed = new Set<string>()
-      for (const file of answer.files.filter((one) => one.locked)) if ((await opensHere(await fileBytes(api, file.fileId).catch(() => new Uint8Array()))) !== 'YES') closed.add(file.fileId)
+      for (const file of answer.files.filter((one) => one.locked)) if (['NO_PRINT', 'PASSWORD', 'DAMAGED'].includes(await fileBytes(api, file.fileId).then(opensHere, () => 'UNREAD'))) closed.add(file.fileId)
       setShut(closed)
       setHas(older)
       setHints(hintsOf(answer, texts))

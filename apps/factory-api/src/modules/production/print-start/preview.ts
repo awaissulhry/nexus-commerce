@@ -16,7 +16,7 @@ import { workOrderGate } from '../../compliance/gates/at-steps'
 import { planCredit } from '../../sales/credit/check'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { floorFilesAtPrint } from '../../sales/orders/floor-designs'
-import { customerFilesOf } from './customer-files'
+import { cameWithOf, NOTHING_CAME } from './came-with'
 import { readDesigns } from './design-facts'
 import { drawingOf, drawingProblems, drawingSeen, pagesToSay, standsOf } from './drawing'
 import { sheetsKeptBack } from './kept-back'
@@ -194,7 +194,7 @@ export async function previewWith(asker: CommandCaller, orderId: string, reads: 
       floorFiles: floorFiles.map((file) => ({ ...file, lineIds: [...file.lineIds], name: opensFiles ? file.name : null })),
       drawing: drawing ? { ...drawing, files: drawing.files.map((file) => ({ ...file, name: opensFiles ? file.name : null })) } : null,
       drawingPages: pagesToSay(designs),
-      customerFiles: opensFiles ? await customerFilesOf(db, order.id, lines.filter((line) => !designs.shows.has(line.id)), seesPrices(actorOf(context))) : [],
+      cameWith: opensFiles && !first ? await cameWithOf(db, order.id, designs, lines.filter((line) => !designs.shows.has(line.id)), seesPrices(actorOf(context))) : NOTHING_CAME,
       drawingSeen: drawingSeen(aboutDrawing),
       designWaits: design.waits,
       designBefore: design.before,
