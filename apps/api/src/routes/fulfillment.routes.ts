@@ -1,4 +1,5 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
+import { pieceWorthById } from '../services/orders/line-worth.js'
 import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
 import { Prisma } from '@prisma/client'
@@ -1957,6 +1958,7 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const isIntraEU = EU_COUNTRIES.has(destCountry)
       const isInternational = !isIntraEU
 
+      const worth = pieceWorthById(shipment.order)
       const lines = parcelItems.map((it) => ({
         sku: it.sku,
         productSku: it.product?.sku ?? null,
@@ -1964,8 +1966,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         // edit page when an HS code or origin country is missing.
         productId: it.productId,
         quantity: it.quantity,
-        unitPrice: Number(it.price),
-        totalValue: Number(it.price) * it.quantity,
+        unitPrice: worth(it),
+        totalValue: worth(it) * it.quantity,
         hsCode: it.product?.hsCode ?? null,
         originCountry: it.product?.countryOfOrigin ?? null,
       }))

@@ -261,6 +261,17 @@ describe('SCR-066 and SCR-067 draw every design case in both languages', () => {
     })
   }
 
+  it('a hold makes "It left" wait with its words; one for the credit limit alone lets it answer the press, and buys no label', () => {
+    const model = recordScreen.cases.find((entry) => entry.id === 'hand-over')!.model.record
+    const left = (over: { readonly waitsForCredit?: boolean }) => {
+      const depth = { banner: null, stepHeld: 'On hold (Credit)', holds: null, held: true, noLabels: false, cartons: null, booking: null, labels: null, papers: null, delivery: null, notice: null, exportPapers: null, more: [], dialogs: null, ...over }
+      const html = renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', NAMESPACES) }, createElement(ShipmentRecordView, { model: { ...model, dialog: null }, actions: { onLeft: () => undefined }, depth })))
+      return /<button[^>]*>(?:(?!<\/button>).)*It left/.exec(html)![0]
+    }
+    expect(left({})).toContain('aria-disabled="true"')
+    expect(left({ waitsForCredit: true })).not.toContain('aria-disabled')
+  })
+
   it('an issued DDT is never offered for editing: it says it never changes (the dialogs are portals: the browser pass reads them)', () => {
     const draw = (id: string) => {
       const item = recordScreen.cases.find((entry) => entry.id === id)!

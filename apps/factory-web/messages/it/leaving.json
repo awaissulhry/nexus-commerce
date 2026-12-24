@@ -16,6 +16,22 @@
     "reason": "Annullato subito dopo aver premuto"
   },
   "stays": "{number} resta qui. {why}",
+  "again": {
+    "title_one": "Non può partire: la risposta è stata no",
+    "title_other": "{count} non possono partire: la risposta è stata no",
+    "word": "Una parola a chi decide",
+    "wordHint": "La legge insieme alla tua domanda. Che cosa c’è di nuovo dopo il no?",
+    "wordFirst": "Prima scrivi una parola.",
+    "act": "Chiedi di nuovo",
+    "done": {
+      "ASKED_one": "Chiesto di nuovo. {numbers} resta qui finché qualcuno dice di sì.",
+      "ASKED_other": "Chiesto di nuovo. {numbers} restano qui finché qualcuno dice di sì.",
+      "WAITS_one": "Il sì è già stato chiesto. {numbers} resta qui finché qualcuno lo dice.",
+      "WAITS_other": "Il sì è già stato chiesto. {numbers} restano qui finché qualcuno lo dice.",
+      "FREE_one": "Niente ferma più {numbers}. Premi “È partita”.",
+      "FREE_other": "Niente ferma più {numbers}. Premi “È partita”."
+    }
+  },
   "problem": {
     "lost": "Non è arrivata risposta. Guarda la riga prima di premere di nuovo.",
     "moved": "Nel frattempo qualcuno l'ha cambiata. Premi di nuovo.",
@@ -23,6 +39,7 @@
     "said": "Ora non può partire.",
     "credit": "Il cliente è oltre il fido. Chiedi un sì all'amministrazione.",
     "creditAsked": "Il cliente è oltre il fido. Il sì è stato chiesto.",
+    "creditNobody": "Nessun altro può dire di sì. Un amministratore indica qualcuno nelle regole di approvazione.",
     "lostNote": "Nessuna risposta. Guarda la riga: se è partita, stampa di nuovo il documento, quello vecchio è annullato."
   },
   "back": {
