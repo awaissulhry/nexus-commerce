@@ -402,7 +402,7 @@ export function PriceTab({ channel, destination, focus, onFocus, onChanged }: Pr
   focusRef.current = focus
   const [writeError, setWriteError] = useState<string | null>(null)
   const [said, setRefused] = useState<string | null>(null)
-  const mayPrice = [usePermission('products.price.edit'), usePermission('listings.publish')].every(Boolean)
+  const mayPrice = [usePermission('products.price.edit'), usePermission('listings.edit')].every(Boolean)
   const refused = said ?? (mayPrice ? null : PRICE_PERMISSION_REASON)
   const [busy, setBusy] = useState<'pin' | 'follow' | null>(null)
   const [pinOpen, setPinOpen] = useState(false)

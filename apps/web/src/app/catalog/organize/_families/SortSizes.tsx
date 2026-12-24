@@ -14,7 +14,7 @@ import s from './families.module.css'
 /** The families are drawn a screen at a time: a shop with 400 families opens as fast as one with 10. */
 const STEP = 30
 /** A colour with more sizes than this (made-to-measure) shows the first ones, and a button for the rest. */
-const SIZES = 24
+const SIZES = 16
 
 export function SortSizes({ page, ticked, onTicked, changes, best, held, onPut, onCollect, onDrop }: {
   page: FamiliesPage; ticked: ReadonlySet<string>; onTicked: (next: ReadonlySet<string>) => void; changes: readonly Change[]; best: string | null | undefined; held: string | null

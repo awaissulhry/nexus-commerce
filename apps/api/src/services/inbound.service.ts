@@ -319,8 +319,8 @@ export async function receiveItems(args: ReceiveArgs) {
   const sign = shipment.type === 'FBA' ? -1 : 1
   const conflicts: ReceiveConflictError['conflicts'] = []
   const costEstimated: string[] = []
-  // A lower total than the screen saw (an undo): only then may a status go back. Read from the request, not from what
-  // moved, so an undo that is sent again after a lost answer still puts the status right.
+  // Units went back (an undone receipt): only then may a status go back too. An undo sent again after a lost answer moves
+  // nothing, and still puts the status right.
   let correction = false
 
   for (const upd of items) {
@@ -331,7 +331,6 @@ export async function receiveItems(args: ReceiveArgs) {
     if (!Number.isFinite(target) || target < 0) continue
     // An unreadable seen total is a mismatch (NaN equals nothing): refused, never booked blind.
     const expected = upd.expectedReceived == null ? null : Number(upd.expectedReceived)
-    if (target < (expected ?? orig.quantityReceived)) correction = true
 
     // MCP full control 08 S10 — the line is locked while its received count is read and the stock moved, in one
     // transaction. Before, two identical receives of "5 received" (a double-click, a retried request) both read 0,
@@ -457,6 +456,7 @@ export async function receiveItems(args: ReceiveArgs) {
       conflicts.push({ itemId: orig.id, sku: orig.sku, quantityReceived: settled.conflict })
       continue
     }
+    if (settled.delta < 0 || ('duplicate' in settled && expected !== null && target < expected)) correction = true
     if (settled.delta === 0) {
       if ('duplicate' in settled) continue
       // Inbound A2 — a QC label change on units already counted is a decision, never a silent flip. PASS releases every

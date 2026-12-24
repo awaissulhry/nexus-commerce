@@ -44,29 +44,34 @@ export interface ChannelActionDeps {
    * verb once instead of wiring a button.
    */
   openRecordId: string | null
+  /** Opens "Copy to other markets" for these products; absent where the sheet has no such window. */
+  copyTo?: (productIds: string[]) => void
+  /** The channel of this sheet. */
+  channel?: string
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────
-// Broadcast to other markets (3.13n)
+// Copy to other markets (24 December 2026; before, "Broadcast to other markets…", grey since the sheet exists)
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Why the verb is grey, and what does the same job today. */
-export const BROADCAST_NOT_IN_USE = 'Not in use yet. Until then: copy the cells, choose the other market at the top, and paste.'
+export const COPY_AMAZON_EBAY = 'Copying works between Amazon and eBay. For another place: copy the cells, choose it at the top, and paste.'
+export const COPY_MAIN_LISTING = 'Copying takes the main listing. This is a second listing of the place.'
 
 /**
- * "Broadcast to other markets…" — on the Owner's list, not built. It stays in the menu and says so.
- *
- * Until 2026-12-24 it said "AMAZON has no other market connected to broadcast to", also with five markets connected: the
- * sheet always handed it an empty list. The write behind it is not ready either: `PATCH /api/products/bulk` can fan one
- * value out over markets, but it would write one language's text into the others and replace a market's own price.
+ * Opens the window "Copy to other markets" (`../../copy-markets/CopyMarkets.tsx`) for the ticked rows: which places, which
+ * facts, each value old → new. It writes only what a person looked at there; a price, stock or a text in another language never
+ * goes over by itself.
  */
-export function broadcastToListings(): GridAction<ChannelSheetRow> {
+export function copyToMarkets(deps: Pick<ChannelActionDeps, 'copyTo' | 'channel'>): GridAction<ChannelSheetRow> {
   return {
-    id: 'broadcast-to-listings',
-    label: 'Broadcast to other markets…',
+    id: 'copy-to-markets',
+    label: 'Copy to other markets…',
     scope: SELECTION,
-    available: () => disabled(BROADCAST_NOT_IN_USE),
-    run: async (): Promise<ActionResult> => ({ ok: false, message: BROADCAST_NOT_IN_USE }),
+    available: (rows) => (!deps.copyTo || !['AMAZON', 'EBAY'].includes(deps.channel ?? '') ? disabled(COPY_AMAZON_EBAY) : rows.some((r) => r.aliasId) ? disabled(COPY_MAIN_LISTING) : AVAILABLE),
+    run: async (rows): Promise<ActionResult> => {
+      deps.copyTo?.(rows.map((r) => r.id))
+      return { ok: true }
+    },
   }
 }
 
@@ -202,7 +207,7 @@ export function listingBandActions(deps: ListingBandDeps): GridAction<ChannelShe
 export function channelActions(deps: ChannelActionDeps): GridAction<ChannelSheetRow>[] {
   // Build shape v2 (Owner 2026-10-04): "Mark paused / active" is gone — the Status column and the selection bar's
   // Action ▾ (`actionMenuEntries` below) set what Publish sends.
-  return [openRecordAction(deps), broadcastToListings()]
+  return [openRecordAction(deps), copyToMarkets(deps)]
 }
 
 // ────────────────────────────────────────────────────────────────────────────────────────────────

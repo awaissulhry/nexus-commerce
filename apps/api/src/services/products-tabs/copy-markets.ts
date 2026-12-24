@@ -13,7 +13,7 @@ import { ask, block, contentAiProblem, DATA, languageName } from '../content/con
 import { ensureDraftListingsInTransaction } from '../pim/draft-listing.service.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { getStudioSheet } from '../pim/studio-sheet.service.js'
-import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { saveEdits } from './save-edits.js'
 import { deleteTouchedDrafts } from './draft-rows.js'
 import { readSpots, type Spot } from './places.js'
 import { rebuildOnce } from './readiness-once.js'
@@ -76,7 +76,7 @@ export async function copyPlan(id: string, want: CopyAsk): Promise<CopyPlan> {
   for (const key of want.to) {
     const to = all.find((s) => s.key === key && s.key !== from.key)
     if (!to) throw new CopyError('A place you ticked is not connected any more.')
-    const target = await sheetAt(root, to), there = new Map(mainRows(target, only).map((r) => [r.id, r]))
+    const target = await sheetAt(root, to), noCategory = to.channel === 'EBAY' && !mainRows(target, null).some((r) => shown((r.values as Record<string, Cell | undefined>).categoryId?.value)), there = new Map(mainRows(target, only).map((r) => [r.id, r]))
     const open = target.columns.filter((x) => canCopy(x as never)), taken = new Set<string>()
     // The same field first, then a field that means the same; one field takes one fact.
     const wanted = filled.filter(({ c }) => chosen.has(c.key)).map(({ c }) => ({ c, at: sameColumn(c as never, open as never) })), exact = (x: (typeof wanted)[number]) => x.at >= 0 && (open[x.at].key === x.c.key || fold(open[x.at].label) === fold(x.c.label))
@@ -87,7 +87,7 @@ export async function copyPlan(id: string, want: CopyAsk): Promise<CopyPlan> {
         const value = shown(r.values[c.key]?.value), cell = column ? there.get(r.id)?.values[column.key] : undefined
         // A size that only repeats the family's value is served by the family's row.
         if (!value || (r.parentId && r.values[c.key]?.inherited && rows.some((p) => p.id === r.parentId))) continue
-        const item = itemOf(c, column, cell, value, from, to, want.onlyEmpty), group = [item.was, item.value, item.from, item.state].join('\u0000'), same = groups.get(group)
+        const item = itemOf(c, column, cell, value, from, to, want.onlyEmpty, noCategory), group = [item.was, item.value, item.from, item.state].join('\u0000'), same = groups.get(group)
         if (same) { same.productIds.push(r.id); same.sizes++ } else groups.set(group, { ...item, key: `${to.key}|${column?.key ?? c.key}|${r.id}`, productIds: [r.id], sizes: 1, whole: !r.parentId })
       }
       items.push(...groups.values())
@@ -95,15 +95,15 @@ export async function copyPlan(id: string, want: CopyAsk): Promise<CopyPlan> {
   }
   return { product: { id: unit.id, name: unit.name.trim() }, from: { spot: from.key, name: from.name, language: languageName(from.languages[0]) }, places, facts, items, aiProblem: await contentAiProblem('listing-content') }
 }
-function itemOf(c: Column, column: Column | null, cell: Cell | undefined, value: string, from: Spot, to: Spot, onlyEmpty: boolean): Omit<CopyItem, 'key' | 'productIds' | 'sizes' | 'whole'> {
+function itemOf(c: Column, column: Column | null, cell: Cell | undefined, value: string, from: Spot, to: Spot, onlyEmpty: boolean, noCategory: boolean): Omit<CopyItem, 'key' | 'productIds' | 'sizes' | 'whole'> {
   const was = shown(cell?.value), options = column && (column as { options?: string[] }).options?.length ? (column as { options: string[] }).options : null, labels = (column as { optionLabels?: Record<string, string> } | null)?.optionLabels, max = (column as { maxLength?: number } | null)?.maxLength ?? null
-  const base = { spot: to.key, fact: column?.key ?? c.key, label: c.label, was: labels?.[was] ?? was, open: !options || (column as { mode?: string } | null)?.mode === 'open', value, from: value, note: null, options: options ? options.slice(0, 400).map((o) => ({ value: o, label: labels?.[o] ?? o })) : null, long: value.length > 90, max }
-  if (!column) return { ...base, state: 'NONE', note: `${to.name} has no such field` }
+  const base = { spot: to.key, fact: column?.key ?? c.key, label: c.label, was: labels?.[was] ?? was, open: !options || (column as { mode?: string } | null)?.mode === 'open', value, from: (c as { optionLabels?: Record<string, string> }).optionLabels?.[value] ?? value, note: null, options: options ? options.slice(0, 400).map((o) => ({ value: o, label: labels?.[o] ?? o })) : null, long: value.length > 90, max }
+  if (!column) return { ...base, state: 'NONE', note: noCategory ? `${to.name} has no category yet: its fields are not known` : `${to.name} has no such field` }
   if (!cell || cell.editable === false || cell.writable === false || cell.writeTarget !== 'channelListing') return { ...base, state: 'LOCKED', note: (cell as { writeBlockedReason?: string | null } | undefined)?.writeBlockedReason ?? 'It cannot be changed for this place alone' }
   if (onlyEmpty && was) return { ...base, state: 'KEEPS', note: 'A value stands there. It stays' }
   if (was && fold(value) === fold(was)) return { ...base, state: 'SAME' }
-  const word = options ? allowedWord(value, options, labels) : null, open = (column as { mode?: string }).mode === 'open'
-  if (options && (word || !open)) { if (!word) return { ...base, value: '', state: 'WORD', note: `“${value}” is no word of ${to.name}. Pick one` }; return { ...base, value: word, state: fold(word) === fold(was) ? 'SAME' : was ? 'REPLACES' : 'NEW' } }
+  const said = (c as { optionLabels?: Record<string, string> }).optionLabels?.[value], word = options ? allowedWord(value, options, labels) ?? (said ? allowedWord(said, options, labels) : null) : null, open = (column as { mode?: string }).mode === 'open'
+  if (options && (word || !open)) { if (!word) return { ...base, value: '', state: 'WORD', note: `“${said ?? value}” is no word of ${to.name}. Pick one` }; return { ...base, value: word, state: fold(word) === fold(was) ? 'SAME' : was ? 'REPLACES' : 'NEW' } }
   if (from.languages[0] !== to.languages[0] && !wordless(value) && !NAME.test(c.key)) return { ...base, value: '', state: 'LANGUAGE', note: ownText(c) && value.length > 300 ? 'A long text: write it in AI texts' : `It is in ${languageName(from.languages[0])}` }
   if (max && value.length > max) return { ...base, state: 'LANGUAGE', note: `Too long: ${value.length} of ${max} letters` }
   return { ...base, state: value === was ? 'SAME' : was ? 'REPLACES' : 'NEW' }
@@ -127,7 +127,7 @@ export interface CopyWrite { spot: string; fact: string; productIds: string[]; v
 export interface CopyUndo { places: Array<{ channel: string; market: string; accountId: string; drafts: string[]; before: Array<{ id: string; field: string; value: unknown; address: unknown }> }>; root: string }
 type Who = Actor & { ip?: string | null }
 async function save(place: CopyUndo['places'][number], changes: ReadonlyArray<{ id: string; field: string; value: unknown; address: unknown }>, actor: Who) {
-  const answer = await applyProductBulkEdits({
+  const answer = await saveEdits({
     changes: changes.map((c) => ({ id: c.id, field: c.field, value: c.value as never, target: 'channel' as const, intent: c.value === null ? 'reset' as const : 'set' as const, ...(c.address ? { contentAddress: c.address, contentState: 'reviewed' } : {}) })) as never,
     marketplaceContexts: [{ channel: place.channel, marketplace: place.market, accountId: place.accountId } as never],
   }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
@@ -157,7 +157,7 @@ export async function copyDo(id: string, writes: readonly CopyWrite[], actor: Wh
           if (!family.has(p) || !cell || cell.editable === false || cell.writeTarget !== 'channelListing') throw new CopyError(`${column.label} cannot be changed for ${spot.name}.`)
           const now = shown(cell.value)
           if ((labels?.[now] ?? now) !== w.was && now !== w.was) throw new CopyError(`${column.label} changed on ${spot.name} while you looked. Look again.`)
-          const address = (cell as { contentAcknowledgement?: { pin?: { address?: unknown } }; contentAddress?: unknown }).contentAcknowledgement?.pin?.address ?? (cell as { contentAddress?: unknown }).contentAddress ?? null, value = Array.isArray(cell.value) && !options ? w.value.split(/\s*,\s*/).filter(Boolean) : w.value
+          const address = (cell as { contentAcknowledgement?: { pin?: { address?: unknown } }; contentAddress?: unknown }).contentAcknowledgement?.pin?.address ?? (cell as { contentAddress?: unknown }).contentAddress ?? null, list = (column as { shape?: string }).shape === 'list' || Array.isArray(cell.value), value = !list ? w.value : options?.includes(w.value) ? [w.value] : w.value.split(/\s*,\s*/).filter(Boolean)
           changes.push({ id: p, field: cell.writeField, value, address }); place.before.push({ id: p, field: cell.writeField, value: cell.pinned ? cell.value : null, address })
         }
       }

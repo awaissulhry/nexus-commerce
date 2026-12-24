@@ -21,7 +21,7 @@ import { rebuildOnce } from './readiness-once.js'
 import { ensureDraftListingsInTransaction } from '../pim/draft-listing.service.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { writeContent } from '../pim/content-write.js'
-import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { saveEdits } from './save-edits.js'
 import { inDatabaseTransaction } from '../../lib/database-context.js'
 import { logger } from '../../utils/logger.js'
 import { claimsIn, type Claim } from './claims.js'
@@ -217,7 +217,7 @@ export async function addFact(id: string, claimId: string, word: string, actor: 
 }
 /** Through the one door of product facts; a kind of product that has no field for features gets them all the same: the AI and the studio read them there. */
 export async function setFeatures(productId: string, features: unknown, actor: Actor & { ip?: string | null }): Promise<void> {
-  const answer = await applyProductBulkEdits({ changes: [{ id: productId, field: 'attr_features', value: features as never }] }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger }).catch((error: { statusCode?: number }) => { if (error?.statusCode === 400) return { errors: [error] }; throw error })
+  const answer = await saveEdits({ changes: [{ id: productId, field: 'attr_features', value: features as never }] }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
   if (answer.errors?.length) {
     await prisma.$transaction(async (tx) => {
       const before = await tx.product.findFirst({ where: { id: productId, deletedAt: null }, select: { categoryAttributes: true } })

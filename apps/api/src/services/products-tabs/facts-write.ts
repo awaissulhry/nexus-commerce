@@ -8,7 +8,7 @@ import prisma from '../../db.js'
 import { addToProduct, undoLibrary, type LibraryUndo } from '../content/library-edit.service.js'
 import { barcodeDuplicates, barcodeProblem } from '../identity/identity-write-guards.js'
 import { PRIMARY_CONTENT_LOCALE } from '../pim/content-locale.js'
-import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { saveEdits } from './save-edits.js'
 import type { Actor } from '../pim/family-moves.service.js'
 import { productReadCacheService } from '../product-read-cache.service.js'
 import type { FactId } from './facts-read.js'
@@ -24,11 +24,11 @@ async function write(changes: readonly FieldChange[], actor: Actor & { ip?: stri
   const texts = changes.filter((c) => c.field === 'name'), rest = changes.filter((c) => c.field !== 'name')
   for (const part of [texts, rest]) {
     if (!part.length) continue
-    const answer = await applyProductBulkEdits({
+    const answer = await saveEdits({
       changes: part.map((c) => ({ ...c, ...(c.field === 'name' ? { contentAddress: { tier: 'source' as const }, contentState: 'reviewed' as const } : {}) })),
       ...(part === texts ? { marketplaceContexts: [{ locale: PRIMARY_CONTENT_LOCALE } as never] } : {}),
     }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
-    if (answer.errors?.length) throw new FactError(answer.errors[0].error, Object.fromEntries(answer.errors.map((e: { id: string; error: string }) => [e.id, e.error])))
+    if (answer.errors?.length) throw new FactError(answer.errors[0].error, Object.fromEntries(answer.errors.flatMap((e) => (e.id ? [[e.id, e.error]] : []))))
   }
 }
 

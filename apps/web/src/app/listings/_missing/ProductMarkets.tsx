@@ -50,7 +50,7 @@ export function ProductMarkets({ id, ids, from, startTab = 'markets', onGo, onCl
   return (
     <>
       <DetailModal
-        open onClose={onClose} fixedHeight title={view?.name ?? 'One moment…'} subtitle={view ? [view.sku, view.colours ? plural(view.colours, 'colour') : '', plural(view.sizes, 'size'), view.brand].filter(Boolean).join(' · ') : undefined}
+        open onClose={onClose} fixedHeight title={<span className={s.windowTitle}>{view?.name ?? 'One moment…'}</span>} subtitle={view ? [view.sku, view.colours ? plural(view.colours, 'colour') : '', plural(view.sizes, 'size'), view.brand].filter(Boolean).join(' · ') : undefined}
         meta={c && <>{c.live > 0 && <Pill tone="success" dot size="sm">{c.live} live</Pill>}{c.stuck > 0 && <Pill tone="danger" dot size="sm">{c.stuck} cannot go out</Pill>}{c.notListed > 0 && <Pill tone="neutral" dot size="sm">{c.notListed} not listed</Pill>}<Tag tone="neutral">Read now</Tag></>}
         actions={<><Button size="sm" onClick={() => openPrintSheets([id], 'SHEET')}><Printer size={13} aria-hidden /> Print sheet</Button><Button size="sm" title="Everything of this window as a file (JSON)" onClick={() => void saveFile(`/products-tabs/markets/${id}`, `${view?.sku ?? 'product'}.json`).then((no) => { if (no) say.failed(no) })}><Download size={13} aria-hidden /> Download</Button><Button asChild size="sm" variant="primary"><Link href={studio(id)}>Open in the studio <ExternalLink size={12} aria-hidden /></Link></Button></>}
         nav={ids.length > 1 ? { ids: [...ids], current: id, onGo, noun: 'product', listLabel: from } : undefined}

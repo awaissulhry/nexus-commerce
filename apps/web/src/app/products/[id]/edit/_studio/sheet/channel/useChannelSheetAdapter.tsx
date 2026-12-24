@@ -88,6 +88,7 @@ import { readinessMeta } from '@/design-system/grid/renderers/readiness';
 import { getBackendUrl } from '@/lib/backend-url';
 import { useLiveRead } from '../../live-read/useLiveRead';
 import type { TakeCell } from '../../live-read/liveReadModel';
+import { CopyMarkets } from '../../copy-markets/CopyMarkets';
 import { channelSurfaceKey } from './persistence';
 import { exportGridCsv, GridExportRefused } from '@/design-system/grid/export/exportGrid';
 import { useLanguageChips } from '../useLanguageChips';
@@ -103,7 +104,7 @@ import { useReferenceNames } from '../useReferenceNames';
 import { referenceSearchText } from '../referenceLabels';
 import { RESERVED_COLUMN_IDS } from '../views';
 import { flaggedColumnKeys } from '../flaggedColumns';
-import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, openRecordAction, listingBandActions } from './channelActions';
+import { ACTION_ROLE_CANNOT_PUBLISH, actionMenuEntries, channelActions, copyToMarkets, openRecordAction, listingBandActions } from './channelActions';
 import { invalidatePublishActions } from '../publishActionsApi';
 import { inactiveStatusMark, isInactiveCell, isWaitingCell, operationToast, publishCellKey, usePublishActions, waitingCountsOf, waitingStatusMark, waitingTotalOf, type PublishCellInput } from '../usePublishActions';
 import { sheetPublishColumnOf, usePublishCellEditing, type PublishCellPlace } from '../usePublishCellEditing';
@@ -762,10 +763,13 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
         clearSelection(); reload(); refreshReadiness(); invalidatePublishActions(productId); if (selectedAlias !== null) setListing(undefined);
     } });
     const deleteVerbs = useMemo(() => [deleteRows], [deleteRows]);
+    // "Copy to other markets…": the ticked rows, while its window is open.
+    const [copyRows, setCopyRows] = useState<string[] | null>(null);
     const recordDeps = useMemo(() => ({
         openRecord: (rowId: string) => record.open(rowId, lastDataCell.current ?? undefined),
         openRecordId: record.rowId,
-    }), [record.open, record.rowId]);
+        channel, copyTo: (productIds: string[]) => setCopyRows(productIds),
+    }), [record.open, record.rowId, channel]);
     const verbs = useMemo(() => data ? [...channelActions(recordDeps), deleteRows] : [], [data, recordDeps, deleteRows]);
     const { press, problem, clearProblem, confirmElement } = useActionPress<ChannelSheetRow>();
     const isRecordRow = useCallback((r: ChannelSheetRow) => r.rowKind === 'variant', []);
@@ -775,7 +779,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
     const studioProduct = useStudioProduct();
     const [publishListingScope, setPublishListingScope] = useState<StudioPublishScope | null>(null);
     const publishAccount = data?.scope.connectionId ?? accountId ?? null;
-    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), ...listingBandActions({
+    const bandVerbs = useMemo(() => [openRecordAction(recordDeps), copyToMarkets(recordDeps), ...listingBandActions({
         listingCount: loadedData?.aliases.length ?? 0,
         shownAliasKey: selectedAlias,
         // The `listing=` that shows one listing alone: the alias id, or THIS page's product's own main record — a
@@ -1225,7 +1229,7 @@ export function useChannelSheetAdapter({ productId, channel, marketplace, locale
                 ...(offerDrafts.mark ? [offerDrafts.mark] : []),
             ],
         },
-        toolbarExtra: <>    {liveRead.element}{pendingMasterWrite && (() => {
+        toolbarExtra: <>    {copyRows && <CopyMarkets target={{ productId, from: `${channel}:${marketplace}`, productIds: copyRows }} held={auth.has('products.edit') ? null : 'You do not have the right to change products. Ask an owner.'} onClose={() => setCopyRows(null)} onSaved={refreshReadiness}/>}{liveRead.element}{pendingMasterWrite && (() => {
                 const pm = pendingMasterWrite;
                 const choices = pm.row.values[pm.colId]?.contentAcknowledgement;
                 /* P1 (report 2 I-7) — ONE answer for the whole paste or fill: every queued edit takes it, each with its own

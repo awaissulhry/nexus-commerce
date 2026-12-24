@@ -8,8 +8,8 @@ import type { PublishActionCell } from '@nexus/shared/publish-actions'
 import { tidyServerMessage } from './rows'
 
 import {
-  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, BROADCAST_NOT_IN_USE, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
-  actionMenuEntries, broadcastToListings, channelActions, listingBandActions, openRecordAction, type ChannelActionDeps, type ListingBandDeps,
+  ACTION_NOT_ON_CHANNEL, ACTION_ROLE_CANNOT_PUBLISH, COPY_AMAZON_EBAY, COPY_MAIN_LISTING, LISTING_NOT_RECORDED, PUBLISH_THIS_LISTING, SHOW_ALL_LISTINGS, SHOW_ONLY_LISTING,
+  actionMenuEntries, channelActions, copyToMarkets, listingBandActions, openRecordAction, type ChannelActionDeps, type ListingBandDeps,
 } from './channelActions'
 import { actionsFor, ROW } from '@/design-system/grid/actions/registry'
 import type { ChannelSheetRow } from './types'
@@ -72,21 +72,22 @@ describe('#327·10 — a server sentence never ends mid-clause', () => {
   })
 })
 
-describe('Broadcast to other markets — not built, and it says so', () => {
+describe('Copy to other markets', () => {
   const row = { id: 'p1', sku: 'RV-1', rowId: 'primary:p1', rowKind: 'variant', aliasId: null, listing: { offerActive: true } } as ChannelSheetRow
-  it('is grey with the true reason and the way to do it today, never "no other market connected"', async () => {
-    const verb = broadcastToListings()
-    expect(verb.available([row])).toEqual({ kind: 'disabled', reason: BROADCAST_NOT_IN_USE })
-    expect(BROADCAST_NOT_IN_USE).toBe('Not in use yet. Until then: copy the cells, choose the other market at the top, and paste.')
-    expect(await verb.run([row])).toEqual({ ok: false, message: BROADCAST_NOT_IN_USE })
+  it('🔴 opens the window with the ticked products; on another channel and for a second listing it is grey and says why', async () => {
+    const asked: string[][] = [], verb = copyToMarkets({ channel: 'AMAZON', copyTo: (ids) => asked.push(ids) })
+    expect(verb.available([row])).toEqual(AVAILABLE)
+    expect(await verb.run([row, { ...row, id: 'p2' } as ChannelSheetRow])).toEqual({ ok: true }); expect(asked).toEqual([['p1', 'p2']])
+    expect(verb.available([{ ...row, aliasId: 'x' } as ChannelSheetRow])).toEqual({ kind: 'disabled', reason: COPY_MAIN_LISTING })
+    expect(copyToMarkets({ channel: 'SHOPIFY', copyTo: () => {} }).available([row])).toEqual({ kind: 'disabled', reason: COPY_AMAZON_EBAY })
   })
 })
 
 describe('build shape v2 — "Mark paused / active" is gone; Action ▾ counts what it would do', () => {
   const deps: ChannelActionDeps = { openRecord: () => {}, openRecordId: null }
 
-  it('the channel verbs are Open record and Broadcast — no offer toggle', () => {
-    expect(channelActions(deps).map(action => action.id)).toEqual(['open-record', 'broadcast-to-listings'])
+  it('the channel verbs are Open record and Copy to other markets — no offer toggle', () => {
+    expect(channelActions(deps).map(action => action.id)).toEqual(['open-record', 'copy-to-markets'])
   })
 
   const cell = (over: Partial<PublishActionCell> & { inactive?: boolean; end?: string | null; fba?: boolean } = {}): PublishActionCell => ({

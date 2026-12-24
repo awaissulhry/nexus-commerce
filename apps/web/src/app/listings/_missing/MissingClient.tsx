@@ -12,7 +12,7 @@ import { GridCard, GridDensityProvider, GridSearchSlot, GridSelectionActions, Gr
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { LiveNote } from '@/design-system/patterns/LiveNote'
-import { Button, FilterChip, Input } from '@/design-system/primitives'
+import { Button, FilterChip, Input, Tooltip } from '@/design-system/primitives'
 import { ProductsPublishDialog } from '@/app/products/_publication/dialog/ProductsPublishDialog'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { emitInvalidation, useInvalidationChannel } from '@/lib/sync/invalidation-channel'
@@ -82,9 +82,14 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
   const oneByOne = !!w && !['AMAZON', 'EBAY'].includes(w.channel)
   const publish = useCallback((list: readonly GapRow[]) => { const place = page?.spots.find((x) => x.key === page.spot); if (place && oneByOne) router.push(studioAt(list[0].id, place)); else if (place) setPublishing({ ids: list.flatMap((r) => r.productIds), families: list.length, keys: startKeys([{ spot: place.key, accountId: place.accountId }]) }) }, [page, oneByOne, router])
   const open = useCallback((r: GapRow, m: MissId) => { if (m === 'text') router.push(textsFor([r.id], page?.spot ?? undefined)); else if (m === 'code') router.push(studio(r.id)); else setReady(r) }, [router, page])
-  const Miss = useCallback(({ row, touch }: { row: GapRow; touch?: boolean }) => (row.miss.length
-    ? <span className={touch ? s.missList : l.miss}>{row.miss.map((m) => (m.id === 'stock' ? <span key={m.id} className={s.quiet}>{m.label}. Not now</span> : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={`${m.label} is missing for ${row.name}`} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}{m.label}</Button>))}</span>
-    : <span className={l.readyWord}><CircleCheck size={14} aria-hidden /> Nothing. It is ready</span>), [open])
+  const chip = useCallback((row: GapRow, m: GapRow['miss'][number], touch?: boolean) => (m.id === 'stock' ? <span key={m.id} className={s.quiet}>{m.label}. Not now</span>
+    : <Button key={m.id} size={touch ? 'md' : 'xs'} touch={touch} aria-label={`${m.label} is missing for ${row.name}`} onClick={() => open(row, m.id)}>{m.id === 'text' && <Sparkles size={12} aria-hidden />}{m.label}</Button>), [open])
+  const Miss = useCallback(({ row, touch }: { row: GapRow; touch?: boolean }) => {
+    if (!row.miss.length) return <span className={l.readyWord}><CircleCheck size={14} aria-hidden /> Nothing. It is ready</span>
+    // The column has room for two; the names of the others stand on "+2", and it opens the window that shows them all.
+    const first = touch || row.miss.length <= 2 ? row.miss : row.miss.slice(0, 2), rest = row.miss.slice(first.length), names = rest.map((m) => m.label).join(', ')
+    return <span className={touch ? s.missList : l.miss}>{first.map((m) => chip(row, m, touch))}{rest.length > 0 && <Tooltip portal label={`Also missing: ${names}`}><Button size="xs" aria-label={`${rest.length} more missing for ${row.name}: ${names}`} onClick={() => setReady(row)}>+{rest.length}</Button></Tooltip>}</span>
+  }, [chip])
 
   const noStock = useCallback((g: GapRow) => (g.here ? null : `There is no stock in your own house.${g.amazon ? ` ${channel} cannot sell what is at Amazon.` : ''}`), [channel])
   const onReady = useCallback((e: GridReadyEvent<GapRow>) => { grid.current = e.api }, []), onSelect = useCallback((e: { api: GridReadyEvent<GapRow>['api'] }) => setPicked(e.api.getSelectedRows().map((r) => r.id)), [])
@@ -93,8 +98,8 @@ function Missing({ lock }: { lock: ReadinessLock | null }) {
     { ...still, colId: 'sold', headerName: 'Sells on your other places', flex: 1, minWidth: 230, cellRenderer: cell(({ row }) => <span className={l.sells}><span className={l.barLine}><b>{row.sold ? plural(row.sold, 'piece') : '—'}</b>{row.sold > 0 && <span className={l.track}><i style={{ inlineSize: `${Math.max(3, (row.sold / most) * 100)}%` }} /></span>}</span><small className={`${s.cut} ${s.quiet}`} title={row.soldAt ?? undefined}>{row.sold ? `30 days · ${row.soldAt}` : row.note}</small></span>) },
     { ...still, colId: 'price', headerName: 'Price there', width: 118, cellRenderer: cell(({ row }) => <IdentityCell noImage title={row.priceCents === null ? <span className={s.quiet}>Not known</span> : <b className={s.strong}>{money(row.priceCents)}</b>} sub={<span className={row.keepCents !== null && row.keepCents < 0 ? s.bad : undefined}>{page?.hidden ? 'Hidden for you' : row.keepCents === null ? 'cost not known' : `you keep ${money(row.keepCents)}`}</span>} />) },
     { ...still, colId: 'here', headerName: 'Here', width: 74, cellRenderer: cell(({ row }) => <b className={row.here ? s.strong : s.bad} title={row.amazon ? `${row.amazon} more at Amazon: they stay there` : undefined}>{row.here}</b>) },
-    { ...still, colId: 'miss', headerName: 'What is missing', flex: 1, minWidth: 236, cellRenderer: cell(({ row }) => <Miss row={row} />) },
-    { ...still, colId: 'also', headerName: `Also not on ${channel}`, width: 128, hide: !page?.spots.some((x) => x.channel === w?.channel && x.key !== w?.key), cellRenderer: cell(({ row }) => <span className={s.quiet}>{row.also.join(', ')}</span>) },
+    { ...still, colId: 'miss', headerName: 'What is missing', flex: 1.1, minWidth: 250, cellRenderer: cell(({ row }) => <Miss row={row} />) },
+    { ...still, colId: 'also', headerName: `Also not on ${channel}`, width: 128, hide: !page?.rows.some((r) => r.also.length), cellRenderer: cell(({ row }) => <span className={s.quiet}>{row.also.join(', ')}</span>) },
     actionsColumn<GapRow>({
       primary: (g: GapRow) => (g.miss.length ? [{ id: 'fix', label: 'Make ready', ariaLabel: () => `Make ${g.name} ready`, heldReason: noStock(g), onClick: () => setReady(g) }] : [{ id: 'pub', label: 'Publish…', ariaLabel: () => `Publish ${g.name}`, tone: 'primary' as const, onClick: () => publish([g]) }]),
       items: (g: GapRow) => [{ id: 'look', label: 'What the place asks…', onSelect: () => setReady(g) }, { id: 'all', label: 'All markets of this product', onSelect: () => setMarkets(g.id) }, { id: 'studio', label: 'Open in the studio', onSelect: () => router.push(studio(g.id)) }, { id: 'no', label: 'Never on this place', disabled: !!held, onSelect: () => void neverHere([g]) }],

@@ -13,7 +13,7 @@ import { languageName } from '../content/content-ai.js'
 import { sendEmail } from '../email/transport.js'
 import { fileStoreProblem, getFile, putFile, removeFiles } from '../messages/file-store.js'
 import type { Actor } from '../pim/family-moves.service.js'
-import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { saveEdits } from './save-edits.js'
 import { nothingRead, readPaper, type PaperFacts } from './paper-read.js'
 import { daysTo, fullDay, isProtective, isTestPaper, KIND_NAME, newest, openRows, paperRows, WARN_DAYS, type PaperRow } from './papers-need.js'
 import { pdfText } from './pdf-text.js'
@@ -237,6 +237,6 @@ export async function saveHs(id: string, value: unknown, actor: Actor & { ip?: s
 }
 export async function writeHs(list: ReadonlyArray<{ id: string; value: string | null }>, actor: Actor & { ip?: string | null }): Promise<void> {
   if (!Array.isArray(list) || !list.length || list.length > 1_000 || list.some((x) => typeof x?.id !== 'string' || (x.value !== null && typeof x.value !== 'string'))) throw new PaperError('This cannot be taken back.', 400)
-  const answer = await applyProductBulkEdits({ changes: list.map((x) => ({ id: x.id, field: 'hsCode', value: x.value as never })) }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
+  const answer = await saveEdits({ changes: list.map((x) => ({ id: x.id, field: 'hsCode', value: x.value as never })) }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })
   if (answer.errors?.length) throw new PaperError(answer.errors[0].error)
 }

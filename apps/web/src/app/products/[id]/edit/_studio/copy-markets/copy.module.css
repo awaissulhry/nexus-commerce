@@ -1,0 +1,24 @@
+/* Copy to other markets: the choice left, each value old → new right. */
+.two { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: var(--nds-space-20); align-items: start; font-size: var(--nds-font-size-base); }
+.choose, .look, .choose section, .look section { display: flex; flex-direction: column; gap: var(--nds-space-8); min-inline-size: 0; }
+.choose, .look { gap: var(--nds-space-16); }
+.two h3 { display: flex; align-items: center; gap: var(--nds-space-8); margin: 0; color: var(--nds-text); font-size: var(--nds-font-size-base-plus); font-weight: var(--nds-font-weight-semibold); }
+.quiet { margin: 0; color: var(--nds-text-2); font-size: var(--nds-font-size-sm-plus); line-height: 1.45; }
+.ask { display: flex; align-items: center; gap: var(--nds-space-10); padding: var(--nds-space-8) var(--nds-space-12); border-radius: var(--nds-radius-lg); background: var(--nds-primary-soft); color: var(--nds-text); }
+.ask > span { flex: 1; }
+.row { display: grid; grid-template-columns: 20px minmax(110px, 0.8fr) minmax(0, 1fr) 14px minmax(0, 1.3fr); align-items: center; gap: var(--nds-space-10); min-block-size: 44px; padding: var(--nds-space-6) var(--nds-space-10); border: 1px solid var(--nds-border); border-radius: var(--nds-radius-lg); }
+.row[data-on] { border-color: var(--nds-primary); }
+.row > svg { color: var(--nds-text-2); }
+.fact b, .fact small, .new small { display: block; }
+.fact b { color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+.fact small, .new small { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.old, .value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.old { color: var(--nds-text-2); }
+.new { min-inline-size: 0; }
+.value { display: block; color: var(--nds-text); font-weight: var(--nds-font-weight-semibold); }
+@media (max-width: 760px) {
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .row { grid-template-columns: 24px minmax(0, 1fr); }
+  .row > svg { display: none; }
+  .old, .new { grid-column: 2; }
+}

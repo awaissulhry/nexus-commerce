@@ -14,7 +14,7 @@ import { channelCategoryField } from '../pim/mapping/category-mapping.service.js
 import { productCategoryContext } from '../pim/product-category-context.js'
 import { getStudioSheet } from '../pim/studio-sheet.service.js'
 import { priceBook } from '../pricing/prices/price-book.js'
-import { applyProductBulkEdits } from '../products/bulk-edit.service.js'
+import { saveEdits } from './save-edits.js'
 import { searchTaxonomy, taxonomyNames } from '../taxonomy/repository.js'
 import { deleteTouchedDrafts } from './draft-rows.js'
 import { keepAt, missingAt, priceThere } from './missing.js'
@@ -119,7 +119,7 @@ async function write(changes: ReadonlyArray<{ id: string; field: string; value: 
   const shared = changes.filter((c) => c.field === 'productType'), own = changes.filter((c) => c.field !== 'productType')
   for (const part of [shared, own]) {
     if (!part.length) continue
-    const answer = await applyProductBulkEdits({
+    const answer = await saveEdits({
       changes: part.map((c) => ({ ...c, ...(part === own ? { target: 'channel' as const, intent: c.value === null ? 'reset' as const : 'set' as const } : {}) })),
       ...(part === own ? { marketplaceContexts: [{ channel: at.channel, marketplace: at.market, accountId: at.accountId } as never] } : {}),
     }, { formulaCascade: false, userId: actor.id, ip: actor.ip ?? undefined, logger })

@@ -116,6 +116,11 @@ describe('Inbound A4 — status history', () => {
     // The answer was lost and the undo is sent again: nothing moves twice.
     await book(3, 2, 'undo:k2')
     expect(await states()).toEqual(['PARTIALLY_RECEIVED', 'PARTIAL'])
+    // An undo that is refused (the line moved meanwhile) takes nothing back, so no status either.
+    await scoped(() => db().purchaseOrder.update({ where: { id: 'sh-po' }, data: { status: 'RECEIVED' } }))
+    expect((await book(3, 1, 'undo:late')).statusCode).toBe(409)
+    expect(await states()).toEqual(['PARTIALLY_RECEIVED', 'RECEIVED'])
+    await scoped(() => db().purchaseOrder.update({ where: { id: 'sh-po' }, data: { status: 'PARTIAL' } }))
     expect((await book(2, 0, 'undo:k1')).statusCode).toBe(200)
     expect(await states()).toEqual(['ARRIVED', 'SUBMITTED'])
     expect((await rows('sh-undo')).map((r: { after: unknown }) => (r.after as { status: string }).status)).toEqual(['PARTIALLY_RECEIVED', 'RECEIVED', 'PARTIALLY_RECEIVED', 'ARRIVED'])
