@@ -19,6 +19,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
+import { landAdWrites } from '../../../test-support/land-ad-writes.js'
 import { withWorkspace } from '../../../lib/workspace-context.js'
 
 let database: Awaited<ReturnType<typeof formulaDatabase>>
@@ -273,6 +274,7 @@ describe('restore after a stop: never a silent stop', () => {
     const holds = newHoldLog()
     const n = await inA(() => restoreCampaignBids(ids['c-rest'], { actor: 'automation:rank-defend-test', reason: 'test restore', holds }))
     expect(n).toBe(2)
+    await inA(() => landAdWrites(database.client)) // the memory and the mark go when Amazon holds the bids
     const t = await inA(() => db().adTarget.findUniqueOrThrow({ where: { id: ids['t-rest'] }, select: { bidCents: true, suppressedFromBidCents: true } }))
     expect(t).toEqual({ bidCents: 80, suppressedFromBidCents: null })
     // The ad group's remembered 70¢ is inside the band: back exactly.
@@ -294,6 +296,7 @@ describe('restore after a stop: never a silent stop', () => {
       await db().adTarget.update({ where: { id: ids['t-rest'] }, data: { bidCents: 2, suppressedFromBidCents: 120 } })
     })
     expect(await inA(() => restoreCampaignBids(ids['c-rest'], { actor: 'user:test-person', manual: true, reason: 'person restore' }))).toBe(1)
+    await inA(() => landAdWrites(database.client))
     expect(await inA(() => db().adTarget.findUniqueOrThrow({ where: { id: ids['t-rest'] }, select: { bidCents: true, suppressedFromBidCents: true } }))).toEqual({ bidCents: 80, suppressedFromBidCents: null })
   })
 })

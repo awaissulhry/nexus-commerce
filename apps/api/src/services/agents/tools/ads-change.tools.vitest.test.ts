@@ -356,6 +356,25 @@ describe('A8 — suppress-campaign and restore-campaign (never a pause)', () => 
     expect((await preview('restore-campaign', { campaignId: 'c-a8' })).error).toMatch(/its bids are not suppressed/)
   })
 
+  it('a stop over an engine\'s is kept beside it, and restore takes back that one only', async () => {
+    const holds = () => sql('SELECT "by", "endedAt" IS NULL AS open FROM "BidHold" WHERE "campaignId" = $1', ['c-engine'])
+    const p = await preview('suppress-campaign', { campaignId: 'c-engine' })
+    expect(p.preview).toMatchObject({ keptBeside: 'automation:rank-defend-sched9', effect: expect.stringContaining('This stop is kept beside it') })
+    const stop = await ask('suppress-campaign', { campaignId: 'c-engine', why: 'out of season' })
+    expect(await approve(stop.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { moved: 0, note: expect.stringContaining('this stop is kept') } })
+    expect(await holds()).toEqual([{ by: 'user:u-approver', open: true }])
+    expect((await preview('suppress-campaign', { campaignId: 'c-engine' })).error).toMatch(/already suppressed/)
+
+    const r = await preview('restore-campaign', { campaignId: 'c-engine' })
+    expect(r.preview).toMatchObject({ endsStopOf: ['user:u-approver'], restores: { targets: 0, adGroups: 0 }, effect: expect.stringContaining('No bid moves now') })
+    // Never by a rule: a person set that stop.
+    expect(getTool('restore-campaign')!.withinLimits!(r.preview, getTool('restore-campaign')!.limits!.parse({ maxRestoredBidCents: 100 }) as Record<string, unknown>)).toMatch(/a person decides|by rule/)
+    const back = await ask('restore-campaign', { campaignId: 'c-engine' })
+    expect(await approve(back.approvalId!)).toMatchObject({ ok: true, status: 'executed', result: { restored: 0 } })
+    expect(await holds()).toEqual([{ by: 'user:u-approver', open: false }])
+    expect((await sql('SELECT "bidsSuppressedBy" AS by, "bidsGiveBackAt" AS back FROM "Campaign" WHERE id = $1', ['c-engine']))[0]).toEqual({ by: 'automation:rank-defend-sched9', back: null })
+  })
+
   it('a restore whose remembered bids changed after approval is not run', async () => {
     await ask('suppress-campaign', { campaignId: 'c-a8' }).then((a) => approve(a.approvalId!))
     const asked = await ask('restore-campaign', { campaignId: 'c-a8' })

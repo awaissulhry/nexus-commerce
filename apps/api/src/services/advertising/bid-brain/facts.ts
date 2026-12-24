@@ -37,7 +37,6 @@ import { NO_EVIDENCE, type Evidence, type PoolNode } from './estimator.js'
 import { BRAIN_PHASES, type BrainPhase, type GoalInputs } from './goal.js'
 import { hourWords, laneOf, planFacts, type PlanHour } from './plan-hour.js'
 import { stackCeiling } from './recipe.js'
-import { isHeldLow } from '../normal-bid.js'
 import { laneHeadroom } from '../rank-controller.js'
 import { MAX_MIN_BID_ENTRIES_PER_DAY } from '../rank-write-projection.js'
 import type { MoneyBrakeFact } from './money-brake.js'
@@ -442,7 +441,7 @@ export function buildFacts(m: MarketRows, run: RunRows): TargetFacts[] {
     // not count: a floor someone else wrote, which the brain only ever held, keeps its stop.
     const low = run.lowered?.get(t.id)
     const brainMemory = low?.wrote === true
-    if (!brainMemory && !overrides.stop && !overrides.stock && !overrides.minBidHour && isHeldLow(t)) {
+    if (!brainMemory && !overrides.stop && !overrides.stock && !overrides.minBidHour && t.suppressedFromBidCents != null) {
       overrides.stop = { bidCents: t.bidCents, by: `a stop (its ${t.suppressedFromBidCents}¢ bid remembered)` }
     }
     // BB-8 — stock from its source (an ad group's products), unless a retail-guard floor already says so.
