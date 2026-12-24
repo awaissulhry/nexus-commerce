@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { concurrentDatabase, concurrentDatabaseUrl } from '../../test-support/concurrent-database.js'
-import { amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, later, nexus, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, later, nexus, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
@@ -65,21 +65,27 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop and its way back, many hands a
     }
   })
 
-  it('one stops while the other lifts, two workers send, the watch and the hourly read look: nothing is lost in any order', async () => {
+  it('one stops while the other lifts, two workers send, the watch and the hourly read look: nothing is lost in any order, halted or busy in between', async () => {
     // The same rounds every run; what overlaps inside a round is up to the machine.
     let seed = 20_261_224
     const pick = (n: number) => { seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648; return Math.floor((seed / 2_147_483_648) * n) }
     const hands = [() => stop(PLAN), () => lift(PLAN), () => stop(BUDGET), () => lift(BUDGET), () => stop(PERSON), () => lift(PERSON), drain, drain, read, watch, watch]
     for (let round = 0; round < 40; round++) {
+      // In some rounds ads automation is halted, or Amazon is too busy, while the hands move.
+      const trouble = pick(4)
+      world.gate = trouble === 0 ? HALTED : () => OPEN
+      world.fail = trouble === 1 ? 'HTTP 429 too many requests' : null
       const now = [hands[pick(6)]!, hands[pick(6)]!, hands[pick(hands.length)]!, drain]
       await Promise.all(now.map((hand) => hand()))
+      world.gate = () => OPEN; world.fail = null
       await settle()
       await nothingLost(`round ${round}`)
     }
-    for (const actor of [PLAN, BUDGET, PERSON]) await lift(actor)
-    await settle()
-    for (const actor of [PLAN, BUDGET, PERSON]) await lift(actor)
-    await settle()
+    for (let i = 0; i < 2; i++) {
+      await later() // what was refused is old enough to be asked again
+      for (const actor of [PLAN, BUDGET, PERSON]) await lift(actor)
+      await settle()
+    }
     expect(atAmazon()).toEqual(FULL)
     expect(await nexus()).toMatchObject({ stop: 'none', g: [40, null], t1: [35, null], t2: [60, null] })
     expect(await owners()).toEqual([])
