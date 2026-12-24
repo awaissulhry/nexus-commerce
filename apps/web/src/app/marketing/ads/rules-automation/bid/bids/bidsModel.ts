@@ -464,6 +464,18 @@ export interface BidGridRow extends BidRow {
   writeBlock?: string | null
 }
 
+/** Why a helper may or may not set a bid, as the server says it, in the words of this page ("engine" is a helper here). Pure. */
+export function plainWhy(why: string | null | undefined): string | null {
+  const w = why?.trim()
+  if (!w) return null
+  return w
+    .replace(/^Live bid writes are off for this campaign: .*$/, 'Nexus may not change this campaign, so no helper sets its bids')
+    .replace(/^No engine runs this campaign$/, 'No helper runs this campaign').replace(/^An engine sets it/, 'The goal keeper sets it')
+    .replace(/^You set this bid, not the brain$/, 'You set this bid, no helper').replace(/^You hold this bid \(Manual\)$/, 'You keep this bid for yourself').replace(/^You hold /, 'You keep ')
+    .replace(/^Every bid of this campaign is locked \(pinned bids\)$/, 'All bids of this campaign are locked')
+    .replace(/^Paused: .*$/, 'This keyword is off, so the Brain leaves its bid').replace(/ \(kill switch\)$/, '').replace(/\bthe (bid )?brain\b/gi, (m) => (m[0] === 'T' ? 'The Brain' : 'the Brain'))
+}
+
 export function gridRowOf(row: BidRow, viewMarket: string | null | undefined): BidGridRow {
   return {
     ...row,
@@ -475,6 +487,7 @@ export function gridRowOf(row: BidRow, viewMarket: string | null | undefined): B
     ownerWhy: opensWhy(row.owner),
     others: otherWriters(row.owner).map((w) => writerLinkOf(w, viewMarket, row.campaign.id)),
     autoOn: row.auto === 'AUTO',
+    autoWhy: plainWhy(row.autoWhy),
   }
 }
 

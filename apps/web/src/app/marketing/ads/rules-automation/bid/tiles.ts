@@ -25,8 +25,8 @@ export function bidTiles({ rules, clash, clashError, onlyEbay, aloneOn, changedO
     { label: 'Waiting for you', value: rules ? waiting : '–', accent: 'var(--nds-warning)', hint: !rules ? 'Not read yet' : waiting ? 'Look and say yes or no' : 'Nothing waits', ...(waiting ? { onClick: acts.waiting } : {}) },
     { label: 'Rules that work alone', value: rules ? `${alone} of ${rules.length}` : '–', accent: 'var(--nds-success)', hint: rules ? modesSaid(rules as BidRuleRow[]) || (rules.length ? 'All of them' : 'No rule yet') : 'Not read yet', active: aloneOn, onClick: acts.alone },
     ...(onlyEbay ? [] : [
-      { label: 'Bid changes, 7 days', value: moved ?? '–', accent: 'var(--nds-primary)', hint: week ? `${week.down} down, ${week.up} up, by rules and the Brain` : unread, ...(week && moved ? { trend: { values: week.byDay, label: 'Bids changed each day' } } : {}), active: changedOn, onClick: acts.changed },
-      { label: 'Two want the same bid', value: clash ? clash.total : '–', accent: clash?.total ? 'var(--nds-danger)' : 'var(--nds-border-strong)', hint: clash ? (clash.total ? 'Between rules, the upper one goes first' : 'Nobody in 7 days') : unread, onClick: acts.order },
+      { label: 'Bid changes, 7 days', value: moved ?? '–', accent: 'var(--nds-primary)', hint: week ? `${week.down} down, ${week.up} up` : unread, ...(week && moved ? { trend: { values: week.byDay, label: 'Bids changed each day' } } : {}), active: changedOn, onClick: acts.changed },
+      { label: 'Two want the same bid', value: clash ? clash.total : '–', accent: clash?.total ? 'var(--nds-danger)' : 'var(--nds-border-strong)', hint: clash ? (clash.total ? 'Between rules, the upper one wins' : 'Nobody in 7 days') : unread, onClick: acts.order },
     ]),
   ]
 }

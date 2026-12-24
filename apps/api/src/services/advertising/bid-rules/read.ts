@@ -454,12 +454,18 @@ function pickedCampaigns(actions: unknown): string[] {
  * scope and the page narrows the rules itself; an id that is not this business's narrows the count to nothing, so a stale
  * pick never blanks the rules.
  */
-export interface ListBidRulesQuery extends ScopeIdLists { market?: string | null }
+export interface ListBidRulesQuery extends ScopeIdLists {
+  market?: string | null
+  /** Several markets at once: only what waits is counted inside them (the reader keeps the rules itself). */
+  markets?: readonly string[] | null
+}
 
 /** GET /advertising/bid-rules — every bid rule of this business (the brain first), in the market asked or every market. */
 export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = {}): Promise<{ market: string | null; rules: BidRuleRow[]; totals: BidRulesTotals }> {
   const now = opts.now ?? new Date()
   const market = normMarket(q.market)
+  // What waits is counted for the markets asked, as the list of the questions shows it (a question without a market is always counted).
+  const askedIn = [...new Set([market, ...(q.markets ?? []).map(normMarket)].filter((m): m is string => !!m))]
   const weekAgo = new Date(now.getTime() - WEEK_DAYS * DAY)
   const lookback = new Date(now.getTime() - EFFECT_LOOKBACK_DAYS * DAY)
 
@@ -482,7 +488,7 @@ export async function listBidRules(q: ListBidRulesQuery, opts: { now?: Date } = 
     runStats(ids, weekAgo),
     ids.length ? prisma.adsRuleSuggestion.groupBy({ by: ['ruleId'], where: { ruleId: { in: ids }, createdAt: { gte: weekAgo } }, _count: { _all: true } }) : Promise.resolve([]),
     ids.length ? prisma.adsRuleSuggestion.groupBy({ by: ['ruleId'], where: { ruleId: { in: ids }, status: 'applied', decidedAt: { gte: weekAgo } }, _count: { _all: true } }) : Promise.resolve([]),
-    ids.length ? prisma.adsRuleSuggestion.groupBy({ by: ['ruleId'], where: { ruleId: { in: ids }, status: 'pending' }, _count: { _all: true } }) : Promise.resolve([]),
+    ids.length ? prisma.adsRuleSuggestion.groupBy({ by: ['ruleId'], where: { ruleId: { in: ids }, status: 'pending', ...(askedIn.length ? { OR: [{ marketplace: { in: askedIn } }, { marketplace: null }] } : {}) }, _count: { _all: true } }) : Promise.resolve([]),
     (await import('../../automation-refusals.service.js')).refusalCountsByActor(WEEK_DAYS),
     writesBy([...ids.flatMap(ruleActors), BRAIN_ACTOR], lookback),
   ])

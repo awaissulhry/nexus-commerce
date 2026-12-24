@@ -28,6 +28,9 @@
 .ads-b-who em a:hover { color: var(--nds-text-link); text-decoration: underline; }
 .ads-b-who[data-inline='true'] { flex-direction: row; align-items: center; gap: var(--nds-space-6); }
 .ads-b-who[data-inline='true'] em { font-size: var(--nds-font-size-sm-plus); }
+/* what a rule works on: a link like every other in the row, not a pill */
+.ads-b-works .nds-entitylinks-count { padding: 0; background: none; font-size: inherit; color: var(--nds-text-link); }
+.ads-b-works .nds-entitylinks-count:hover { text-decoration: underline; }
 .ads-b-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ads-b-pop { display: flex; flex-direction: column; gap: var(--nds-space-8); max-width: 300px; font-size: var(--nds-font-size-sm-plus); }
 .ads-b-pop ul { margin: 0; padding: 0; list-style: none; }

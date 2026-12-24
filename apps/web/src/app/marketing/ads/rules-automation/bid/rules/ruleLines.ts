@@ -35,10 +35,12 @@ export function prioritiesFor(ids: readonly string[], rows: readonly BidRuleRow[
 
 /** One small line under the mode: what it may do now when that is less than what is set, or the part that is held. */
 export interface ModeNote { text: string; why: string; less: boolean }
+/** What it really does now, when that is not what is set. A rule made to ask also asks on Watch: that is more, not less. */
+export const nowWords = (m: Pick<BidRuleRow['mode'], 'set' | 'acts'>): string => (m.acts === 'OFF' ? 'Now it does nothing' : m.set === 'WATCH' ? 'It asks you too' : `Now only ${MODE_WORD[m.acts]}`)
 export function modeNote(row: BidRuleRow): ModeNote | null {
   const holds = holdsOf(row.mode)
   const why = holds.map((h) => holdReason(h)).join(' ')
-  if (row.mode.acts !== row.mode.set) return { text: row.mode.acts === 'OFF' ? 'Now it does nothing' : `Now only ${MODE_WORD[row.mode.acts]}`, why: why || 'Something holds it lower now.', less: true }
+  if (row.mode.acts !== row.mode.set) return { text: nowWords(row.mode), why: why || 'Something holds it lower now.', less: true }
   const h = holds[0]
   if (!h) return null
   const n = /^(\d+)\b/.exec(h.label)?.[1]

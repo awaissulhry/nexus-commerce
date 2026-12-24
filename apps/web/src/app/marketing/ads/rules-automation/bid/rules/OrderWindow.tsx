@@ -24,8 +24,9 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
   held: string | null; onKeywords: () => void; onSaved: (s: Said) => void; onClose: () => void
 }) {
   const places = useMemo(() => placesOf(rules), [rules]), base = useMemo(() => [...places.keys()], [places]), byId = useMemo(() => new Map(rules.map((r) => [r.id, r])), [rules])
-  const [ids, setIds] = useState(base), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), [all, setAll] = useState(false)
-  const order = ids.filter((id) => byId.has(id)), same = order.join() === base.join(), rows = clashes?.rows ?? [], shown = all ? rows : rows.slice(0, 5)
+  // Null until a person moves one: opened from a link, the window is there before the rules are read.
+  const [moved, setMoved] = useState<string[] | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null), [all, setAll] = useState(false)
+  const order = moved ? [...moved.filter((id) => places.has(id)), ...base.filter((id) => !moved.includes(id))] : base, same = order.join() === base.join(), rows = clashes?.rows ?? [], shown = all ? rows : rows.slice(0, 5)
   const put = async (numbers: ReadonlyMap<string, number>) => { const done: string[] = []; for (const [id, n] of numbers) { const out = await savePriority(id, n); if (!out.ok) return { done, words: `“${byId.get(id)?.name}”: ${out.words}` }; done.push(id) } return { done, words: null } }
   const save = async () => {
     setBusy(true); setBad(null)
@@ -49,7 +50,7 @@ export function OrderWindow({ rules, clashes, error, again, start, held, onKeywo
             : <p className="ads-sub">Nobody: in {clashes.days} days no two helpers changed the same keyword within 24 hours.</p>}
         {rows.length > shown.length && <div><Button size="sm" onClick={() => setAll(true)}>Show {rows.length - shown.length} more</Button></div>}
         <div><h4 className="ads-h">Your order</h4><p className="ads-sub">Pull a rule up or down, or use the arrows. The Brain and the hourly plans have no place here: they do not wait for the rules.</p></div>
-        {order.length ? <OrderedList label="Order of the rules" liveDrag disabled={!!held || busy} items={order} onChange={setIds} itemLabel={(id) => byId.get(id)?.name ?? id} renderItem={(id) => { const r = byId.get(id)!; return <span className="ads-b-ord" data-start={id === start || undefined}><i>{order.indexOf(id) + 1}</i><span className="ads-two-line"><b>{r.name}</b><em>{r.words?.line ?? r.sentence}</em></span>{r.mode.set === 'OFF' && <Tag>Off</Tag>}</span> }} /> : <p className="ads-sub">No rule yet.</p>}
+        {order.length ? <OrderedList label="Order of the rules" liveDrag disabled={!!held || busy} items={order} onChange={setMoved} itemLabel={(id) => byId.get(id)?.name ?? id} renderItem={(id) => { const r = byId.get(id)!; return <span className="ads-b-ord" data-start={id === start || undefined}><i>{order.indexOf(id) + 1}</i><span className="ads-two-line"><b>{r.name}</b><em>{r.words?.line ?? r.sentence}</em></span>{r.mode.set === 'OFF' && <Tag>Off</Tag>}</span> }} /> : <p className="ads-sub">No rule yet.</p>}
         {held && <Tooltip label={held} portal><p className="ads-sub" tabIndex={0}>You may look, not change.</p></Tooltip>}
       </div>
     </Modal>

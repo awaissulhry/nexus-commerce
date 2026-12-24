@@ -31,6 +31,8 @@ describe('the small line under the mode', () => {
   it('less than what is set, with why', () => {
     const r = row('r', { mode: { set: 'AUTO', acts: 'ASK', heldBy: { kind: 'dial', label: 'Account: Ask me', reason: 'Every change waits for you.' }, also: [], autoLocked: null } })
     expect(modeNote(r)).toEqual({ text: 'Now only Ask me', why: 'Every change waits for you.', less: true })
+    // A rule that was made to ask does so on Watch too: more than what is set, so never "only".
+    expect(modeNote({ ...r, mode: { ...r.mode, set: 'WATCH', acts: 'ASK' } })?.text).toBe('It asks you too')
     expect(modeNote({ ...r, mode: { ...r.mode, acts: 'OFF' } })?.text).toBe('Now it does nothing')
   })
   it('a part that is held; nothing when nothing holds it', () => {

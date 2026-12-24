@@ -15,7 +15,13 @@ export interface ChangePlan { lines: AdjustLine[]; send: AdjustLine[]; /** Why n
 export const startDraft = (rows: readonly BidGridRow[], how?: ChangeHow): ChangeDraft => (how ? { how, amount: '', limit: '' } : adjustStart(rows))
 export const nextHow = (d: ChangeDraft, how: ChangeHow): ChangeDraft => (how === 'idea' || d.how === 'idea' ? { how, amount: '', limit: '' } : withHow({ ...d, how: d.how }, how))
 
+/** The note of a line in the words of this window: who may change the bid again after you, by name. */
+const noteSaid = (note: string | null): string | null => note?.replace(/(?:Rule|Hourly plan) (“[^”]*”) may move it again/, '$1 may change it again').replace(/Engine may move it again/, 'The goal keeper may change it again').replace(/ · /g, '. ') ?? null
 export function changePlan(rows: readonly BidGridRow[], d: ChangeDraft, ideaOf: (r: BidGridRow) => SuggestedCell): ChangePlan {
+  const p = planOf(rows, d, ideaOf), go = new Set(p.send), lines = p.lines.map((l) => ({ ...l, note: noteSaid(l.note) }))
+  return { ...p, lines, send: lines.filter((_, i) => go.has(p.lines[i]!)) }
+}
+function planOf(rows: readonly BidGridRow[], d: ChangeDraft, ideaOf: (r: BidGridRow) => SuggestedCell): ChangePlan {
   if (d.how !== 'idea') {
     const draft: AdjustDraft = { ...d, how: d.how }, p = adjustPlan(rows, draft)
     return { lines: p.lines, send: p.send, held: p.input.held, errors: readDraft(draft, currenciesOf(rows)).errors, nothing: adjustNothing(p) }

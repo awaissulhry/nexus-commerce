@@ -45,7 +45,7 @@ function does(a: EbayRule['action']): string {
 }
 export function ebaySays(r: EbayRule): string {
   const checks = r.trigger.all.map(check).join(' and '), days = Math.max(0, ...r.trigger.all.map((c) => c.windowDays || 0))
-  const s = `${checks || 'Every line'}${days ? ` in ${days} days` : ''}: ${does(r.action)}`
+  const s = `${checks || 'Every line'}${days ? ` in ${days} ${days === 1 ? 'day' : 'days'}` : ''}: ${does(r.action)}`
   return s.charAt(0).toUpperCase() + s.slice(1)
 }
 
@@ -61,12 +61,14 @@ function holdOf(s: EbayState | null): { top: BidMode; hold: Hold | null } {
   if (s.globalMode === 'SUGGEST') return { top: 'ASK', hold: { kind: 'dial', label: 'eBay: Ask me', reason: 'The switch of the eBay rules is on Ask me, so every change waits for you.' } }
   return { top: 'AUTO', hold: null }
 }
+/** "EBAY_DE" is DE; eBay writes GB where Nexus says UK. */
+export const ebayMarket = (m: string | null | undefined): string | null => m?.replace(/^EBAY_/, '').replace(/^GB$/, 'UK') || null
 const NO_REFS = { portfolios: [], campaigns: [], adGroups: [] }
 
 export function ebayRow(r: EbayRule, waiting: number, state: EbayState | null): BidRuleRow {
   const set = setMode(r), { top, hold } = holdOf(state)
   const acts = MODES.indexOf(set) > MODES.indexOf(top) ? top : set
-  const market = r.marketplace?.replace(/^EBAY_/, '').replace(/^GB$/, 'UK') ?? null, camps = r.scope?.campaignIds?.length ?? 0
+  const market = ebayMarket(r.marketplace), camps = r.scope?.campaignIds?.length ?? 0
   return {
     id: `${EBAY_ID}${r.id}`, kind: 'rule', name: r.name, sentence: ebaySays(r), words: null, priority: null, madeAt: r.createdAt ?? null, madeBy: null, autoWay: null, market,
     mode: { set, acts, heldBy: acts !== set || !state ? hold : null, also: [], autoLocked: null },

@@ -51,8 +51,11 @@ async function send(path: string, method: 'POST' | 'PATCH', body?: unknown, slot
 export const marketQuery = (market: string) => (market && market !== 'all' ? `market=${encodeURIComponent(market)}` : '')
 
 /** The rules of the market; the filter bar's lists narrow the clash count only (the page narrows the rules itself). */
-export async function fetchRules(market: string, lists?: ScopeApi | null): Promise<BidRulesAnswer> {
-  const q = addApiParams(new URLSearchParams(marketQuery(market)), lists).toString()
+/** `markets`: several at once; the server then counts what waits inside them. */
+export async function fetchRules(market: string, lists?: ScopeApi | null, markets?: readonly string[] | null): Promise<BidRulesAnswer> {
+  const p = addApiParams(new URLSearchParams(marketQuery(market)), lists)
+  if (markets?.length) p.set('markets', markets.join(','))
+  const q = p.toString()
   return readJson(await fetch(api(`/bid-rules${q ? `?${q}` : ''}`), { cache: 'no-store' }))
 }
 

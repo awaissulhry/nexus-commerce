@@ -21,7 +21,7 @@ import { MODE_WORD, holdReason, holdsOf, nextRunView, noEffectWords, plural, sam
 import { checksOf } from './checks'
 import { isEbay } from './ebayRules'
 import type { RuleDay } from './ruleApi'
-import { modeNote } from './ruleLines'
+import { modeNote, nowWords } from './ruleLines'
 import { settingGroups, type RunRow, type StoredRule } from './ruleSettings'
 import { Refs, RuleHistory, RuleModes, RuleWhere } from './RuleParts'
 import type { RuleTasks } from './useRuleTasks'
@@ -59,7 +59,7 @@ export function RuleWindow(p: RuleWindowProps) {
   const go = (t: string) => { a.clear(); p.onTab(t as RuleTab) }
   return (
     <DetailModal open onClose={p.onClose} returnFocusTo={p.returnFocusTo} title={r.name} subtitle={r.words?.line ?? r.sentence} nav={p.nav} activeTab={tab} onTabChange={go}
-      meta={<>{r.archived ? <Tag>Archived</Tag> : <Tag tone={r.mode.set === 'AUTO' && !acts ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>}{acts && <Tag tone="warning">{r.mode.acts === 'OFF' ? 'Does nothing now' : `Now only ${MODE_WORD[r.mode.acts]}`}</Tag>}<Tag>{r.market ? marketName(r.market) : 'All markets'}</Tag>{ebay ? <Tag>eBay</Tag> : <Tag>{r.scope.all ? 'Whole market' : plural(camps, 'campaign')}</Tag>}{r.scope.product && <Tag>{r.scope.product.name}</Tag>}</>}
+      meta={<>{r.archived ? <Tag>Archived</Tag> : <Tag tone={r.mode.set === 'AUTO' && !acts ? 'positive' : 'info'}>{MODE_WORD[r.mode.set]}</Tag>}{acts && <Tag tone="warning">{nowWords(r.mode)}</Tag>}<Tag>{r.market ? marketName(r.market) : 'All markets'}</Tag>{ebay ? <Tag>eBay</Tag> : <Tag>{r.scope.all ? 'Whole market' : plural(camps, 'campaign')}</Tag>}{r.scope.product && <Tag>{r.scope.product.name}</Tag>}</>}
       actions={r.archived ? <Button size="sm" variant="primary" heldReason={p.held} onClick={() => p.tasks.askRestore([r])}><ArchiveRestore size={13} aria-hidden /> Bring back…</Button>
         : ebay ? <Button size="sm" asChild><AdsLink href={`${EBAY_RULES}/rules/${encodeURIComponent(r.id.slice(5))}`}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>
           : p.held ? <Button size="sm" heldReason={p.held}><Pencil size={13} aria-hidden /> Change the rule</Button> : <Button size="sm" asChild><AdsLink href={makerHref(r.id)}><Pencil size={13} aria-hidden /> Change the rule</AdsLink></Button>}
@@ -88,7 +88,7 @@ function What({ rule: r, place, places, saved, onSavedSeen, tasks, held, stored,
     <div className="ads-col ads-gap">
       {saved && <Banner tone="success" title={saved === 'made' ? 'The rule is made' : 'Your changes are saved'} onDismiss={onSavedSeen} action={saved === 'made' ? <Button size="sm" onClick={() => { onSavedSeen(); tasks.askArchive([r]) }}><Undo2 size={13} aria-hidden /> Take back…</Button> : undefined}>
         {saved === 'made' ? `${r.nextRunAt ? `Its first check is ${relWords(r.nextRunAt)}${r.schedule ? `, then: ${r.schedule.toLowerCase()}` : ''}. ` : 'It is off: it checks nothing. '}Take back = it goes to the archive.` : r.nextRunAt ? `It works with them from its next check, ${whenWords(r.nextRunAt)}.` : 'It is off: it checks nothing.'}</Banner>}
-      {acts && <Banner tone="warning" icon={<ShieldAlert size={18} aria-hidden />} title={`Set to ${MODE_WORD[r.mode.set]}, ${r.mode.acts === 'OFF' ? 'and it does nothing now' : `now only ${MODE_WORD[r.mode.acts]}`}`}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}</Banner>}
+      {acts && <Banner tone="warning" icon={<ShieldAlert size={18} aria-hidden />} title={`Set to ${MODE_WORD[r.mode.set]}. ${nowWords(r.mode)}`}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}</Banner>}
       {!acts && note && <Banner tone="info" icon={<ShieldCheck size={18} aria-hidden />} title={holds[0]!.kind === 'brain' ? note.text.replace('Brain in', 'The Brain decides in').replace(/ of (\d+)$/, ' of its $1 campaigns') : note.text}>{holds.map((h) => <span key={h.label} className="ads-b-block">{holdReason(h)}</span>)}{holds[0]!.kind === 'brain' && 'There a yes only gives the idea to the Brain, for 7 days.'}</Banner>}
       <div className="ads-b-plain"><h4>In plain words</h4>
         {r.words ? r.words.blocks.map((b, i) => <p key={i}>{i > 0 && 'Else: '}{b.when.length ? <>{i ? 'when' : 'When'} a keyword has {b.when.map((w, j) => <span key={j}>{j > 0 && ' and '}<b>{w.name}</b> {w.how} <b>{w.value}</b></span>)}{r.words!.days ? ` in ${plural(r.words!.days, 'day')}` : ''}, </> : i ? 'every keyword: ' : 'For every keyword: '}{mode === 'ASK' && 'ask me to '}<b>{b.then.replace('the bid', 'its bid').replace('the keyword', 'it')}</b>.</p>) : <p>{r.sentence}.</p>}

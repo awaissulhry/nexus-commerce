@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
-import { gridRowOf, type BidRow } from './bidsModel'
+import { gridRowOf, plainWhy, type BidRow } from './bidsModel'
 import { ebayKeywordId, ebayKeywordRow, isEbayRow } from './ebayKeywords'
-import { bidSaid, keeps, mayWords, setterName, SETTER } from './keywordLines'
+import { bidSaid, keeps, mayWords, noSwitchWhy, setterName, SETTER } from './keywordLines'
 
 const NOW = Date.parse('2026-05-10T12:00:00Z')
 const row = (over: Partial<BidRow> = {}) => gridRowOf({
@@ -36,7 +36,15 @@ describe('who sets it, and the filters', () => {
   it('by its kind, and its name under it', () => {
     expect([SETTER.NONE, SETTER.ENGINE, SETTER.PERSON]).toEqual(['Nobody', 'Goal keeper', 'You'])
     expect([setterName(row()), setterName(row({ owner: { kind: 'BRAIN', name: 'Brain', id: 'brain' } })), setterName(row({ owner: { kind: 'NONE', name: 'Nobody', id: null } }))]).toEqual(['Too expensive', null, null])
-    expect([mayWords(row()), mayWords(row({ auto: 'MANUAL' })), mayWords(row({ auto: 'NONE' }))]).toEqual(['Yes', 'Only you', 'No helper'])
+    const none = (kind: 'RULE' | 'PLAN' | 'ENGINE' | 'PERSON' | 'NONE') => row({ auto: 'NONE', owner: { kind, name: 'x', id: null } })
+    expect([mayWords(row()), mayWords(row({ auto: 'MANUAL' })), mayWords(none('NONE')), mayWords(none('PERSON'))]).toEqual(['Yes', 'Only you', 'No helper', 'Only you'])
+    // A rule, a plan or the goal keeper sets it: "No helper" would be a lie, though there is no switch.
+    expect([mayWords(none('RULE')), mayWords(none('PLAN')), mayWords(none('ENGINE'))]).toEqual(['Yes', 'Yes', 'Yes'])
+    expect(noSwitchWhy(row({ auto: 'NONE', autoWhy: 'The rule "x" sets it', owner: { kind: 'RULE', name: 'x', id: 'r' } }))).toBe('The rule "x" sets it. To keep it for yourself, lock the bids of its campaign.')
+  })
+  it('says why in the words of the page', () => {
+    expect([null, 'An engine sets it: the brain only watches this campaign', 'Live bid writes are off for this campaign: no engine changes its bids', 'You hold this bid (Manual)', 'The bid brain is stopped on this campaign\'s bids (kill switch)'].map(plainWhy))
+      .toEqual([null, 'The goal keeper sets it: the Brain only watches this campaign', 'Nexus may not change this campaign, so no helper sets its bids', 'You keep this bid for yourself', 'The Brain is stopped on this campaign\'s bids'])
   })
   it('keeps what fits all of them', () => {
     const f = { who: [], shows: [], match: [] }

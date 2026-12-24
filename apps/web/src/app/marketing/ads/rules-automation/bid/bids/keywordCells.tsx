@@ -11,7 +11,7 @@ import { money, moneyText, relWords } from '../_shared/format'
 import { acosText, lastChangeWords, matchWord, normalBid, type BidGridRow, type OwnerKind } from './bidsModel'
 import { isEbayRow } from './ebayKeywords'
 import { goalText } from './goalModel'
-import { bidSaid, SETTER, setterName, type BidState } from './keywordLines'
+import { bidSaid, mayWords, noSwitchWhy, SETTER, setterName, type BidState } from './keywordLines'
 import { actionCellKeys, ownerCellKeys, placeCellKeys } from './ownerKeys'
 import { suggestedWords } from './suggestedModel'
 
@@ -47,12 +47,14 @@ const euro = (p: { value: unknown; data?: KeywordRow }) => (typeof p.value === '
 /** Every column once. The names in `colId` are those of the page before: its saved views and column picks go on working. */
 export function keywordColumns(picks: ReadonlyMap<string, boolean>): ColDef<KeywordRow>[] {
   const off = (id: string) => ({ hide: picks.get(id) ?? true }), on = (id: string) => (picks.get(id) ? { hide: true } : {})
+  // A cell says more than its value (what became of a bid, the goal under the ACoS): a row that changed is drawn again whole.
+  const whole = (c: ColDef<KeywordRow>): ColDef<KeywordRow> => ({ equals: () => false, ...c })
   const quiet = (r: KeywordRow, what: string) => (isEbayRow(r) ? <span className="ads-muted" title={`eBay does not say ${what}`}>–</span> : null)
-  return [
-    { colId: 'keyword', headerName: 'Keyword', flex: 1, minWidth: 210, valueGetter: (p) => p.data?.text, cellRenderer: ({ data: r }: Cell) => <span className="ads-b-rn"><ChannelMark channel={isEbayRow(r) ? 'ebay' : 'amazon'} size={16} /><span><b title={r.text}>{r.text}</b><em>{matchWord(r.match)}</em></span></span> },
+  return ([
+    { colId: 'keyword', headerName: 'Keyword', flex: 1, minWidth: 210, valueGetter: (p) => p.data?.text, cellRenderer: ({ data: r }: Cell) => <span className="ads-b-rn"><ChannelMark channel={isEbayRow(r) ? 'ebay' : 'amazon'} size={16} /><span><b title={r.text}>{r.text}</b><em>{r.text.startsWith(matchWord(r.match)) ? 'Automatic group' : matchWord(r.match)}</em></span></span> },
     { colId: 'campaign', headerName: 'Campaign, ad group', width: 244, cellClass: 'nds-ag-cell', ...on('campaign'), valueGetter: (p) => (p.data ? `${p.data.campaign.name} · ${p.data.adGroup.name}` : ''), suppressKeyboardEvent: placeCellKeys as ColDef<KeywordRow>['suppressKeyboardEvent'], headerTooltip: 'Enter: the campaign. Shift and Enter: the ad group.', cellRenderer: ({ data: r }: Cell) => <span className="ads-two-line" onClickCapture={keepFromGrid}><AdsLink className="ads-link ads-b-cut" href={r.campaign.href ?? '#'} title={r.campaign.name}>{r.campaign.name}</AdsLink><em><AdsLink href={r.adGroup.href ?? '#'} title={r.adGroup.name}>{r.adGroup.name}</AdsLink></em></span> },
     { colId: 'owner', headerName: 'Who sets it', width: 186, cellClass: 'nds-ag-cell', ...on('owner'), valueGetter: (p) => (p.data ? [SETTER[p.data.owner.kind], setterName(p.data)].filter(Boolean).join(', ') : ''), suppressKeyboardEvent: ownerCellKeys as ColDef<KeywordRow>['suppressKeyboardEvent'], cellRenderer: ({ data: r }: Cell) => <span onClickCapture={keepFromGrid}><WhoSets row={r} /></span> },
-    { ...switchColumn<KeywordRow>('autoOn', { header: 'Nexus may', label: (r) => `Nexus may set the bid of ${r.text}`, words: { on: 'Yes', off: 'Only you' }, disabledReason: (r) => r.autoLock ?? null, pending: (r) => r.pending }), colId: 'auto', width: 146, ...on('auto'), cellRendererSelector: (p) => (p.data && (p.data.auto === 'NONE' || !p.data.auto) ? { component: ({ data: r }: Cell) => <Tooltip label={r.autoWhy?.trim() || 'No helper runs this campaign'} portal><span className="ads-muted" tabIndex={-1}>No helper</span></Tooltip> } : undefined) },
+    { ...switchColumn<KeywordRow>('autoOn', { header: 'Nexus may', label: (r) => `Nexus may set the bid of ${r.text}`, words: { on: 'Yes', off: 'Only you' }, disabledReason: (r) => r.autoLock ?? null, pending: (r) => r.pending }), colId: 'auto', width: 146, ...on('auto'), cellRendererSelector: (p) => (p.data && (p.data.auto === 'NONE' || !p.data.auto) ? { component: ({ data: r }: Cell) => <Tooltip label={noSwitchWhy(r)} portal><span className="ads-muted" tabIndex={-1}>{mayWords(r)}</span></Tooltip> } : undefined) },
     { colId: 'bidNow', headerName: 'Bid', width: 130, type: 'rightAligned', cellClass: num, ...on('bidNow'), valueGetter: (p) => (p.data ? normalBid(p.data) : null), valueFormatter: euro, headerTooltip: 'Your normal bid. When it is held low now, the small line says so.', cellRenderer: ({ data: r }: Cell) => <BidSaid row={r} /> },
     { colId: 'suggested', headerName: 'Amazon’s idea', width: 158, type: 'rightAligned', cellClass: num, ...on('suggested'), valueGetter: (p) => (p.data?.suggested?.kind === 'bid' ? p.data.suggested.bid.mid ?? null : null), valueFormatter: euro, suppressKeyboardEvent: actionCellKeys as ColDef<KeywordRow>['suppressKeyboardEvent'], cellRenderer: ({ data: r, context: c }: Cell) => <Idea row={r} doing={c?.current} /> },
     { colId: 'acos', headerName: 'ACoS, 7 d', width: 108, type: 'rightAligned', cellClass: num, ...(picks.get('results') ? { hide: true } : {}), valueGetter: (p) => p.data?.d7.acosPct ?? null, valueFormatter: (p) => (typeof p.value === 'number' ? acosText(p.value) : ''), cellRenderer: ({ data: r }: Cell) => { const pct = r.d7.acosPct, own = r.goal?.acosPct; return <span className="ads-b-num">{typeof pct === 'number' ? <span>{Math.round(pct)}%</span> : <span className="ads-muted" title={pct === undefined ? 'Hidden for you' : r.d7.clicks ? 'Clicks, no sale' : 'No click in 7 days'}>{pct === undefined ? '–' : r.d7.clicks ? 'No sale' : 'No click'}</span>}{typeof own === 'number' && <em>goal {own}%</em>}</span> } },
@@ -67,7 +69,7 @@ export function keywordColumns(picks: ReadonlyMap<string, boolean>): ColDef<Keyw
     { colId: 'spark', headerName: 'Bid, 7 days', width: 126, cellClass: 'nds-ag-cell', sortable: false, ...off('spark'), valueGetter: (p) => p.data?.spark ?? null, valueFormatter: (p) => (p.data?.spark ?? []).map((c) => money(c, p.data!.currency)).join(' '), cellRenderer: ({ data: r }: Cell) => (r.spark?.length ? <Sparkline values={r.spark} label="Bid, 7 days" format={(v) => money(v, r.currency)} /> : no) },
     { colId: 'match', headerName: 'Match', width: 100, cellClass: 'nds-ag-cell', ...off('match'), valueGetter: (p) => matchWord(p.data?.match) },
     { colId: 'goal', headerName: 'Its own goal', width: 150, cellClass: 'nds-ag-cell', hide: true, valueGetter: (p) => (p.data ? goalText(p.data.goal, p.data.currency) : ''), cellRenderer: ({ data: r }: Cell) => { const g = goalText(r.goal, r.currency); return g === '—' ? <span className="ads-muted">{r.auto === 'NONE' ? '–' : 'From campaign'}</span> : <>{g}</> } },
-  ]
+  ] satisfies ColDef<KeywordRow>[]).map(whole)
 }
 
 /** The middle of Amazon's idea, its range under it, and "Use" when it is another bid than yours. */

@@ -31,7 +31,14 @@ export function bidSaid(row: BidGridRow, now = Date.now()): { bid: string; state
   return { bid, state: null, line: null, why: null }
 }
 
-export const mayWords = (row: Pick<BidGridRow, 'auto'>): string => (row.auto === 'NONE' || !row.auto ? 'No helper' : row.auto === 'AUTO' ? 'Yes' : 'Only you')
+const HELPS: readonly OwnerKind[] = ['RULE', 'PLAN', 'ENGINE', 'BRAIN']
+/** May Nexus set it? Only the Brain can be told so keyword by keyword; what a rule, a plan or the goal keeper sets says "Yes" and has no switch. */
+export const mayWords = (row: Pick<BidGridRow, 'auto' | 'owner'>): string => (row.auto === 'AUTO' ? 'Yes' : row.auto === 'MANUAL' || row.owner.kind === 'PERSON' ? 'Only you' : HELPS.includes(row.owner.kind) ? 'Yes' : 'No helper')
+/** Why there is no switch, and what to do instead. */
+export function noSwitchWhy(row: Pick<BidGridRow, 'autoWhy' | 'owner'>): string {
+  const why = (row.autoWhy?.trim() || 'No helper runs this campaign').replace(/\.?$/, '.')
+  return HELPS.includes(row.owner.kind) ? `${why} To keep it for yourself, lock the bids of its campaign.` : why
+}
 
 export interface KeywordFilter { who: readonly OwnerKind[]; shows: readonly KeywordShow[]; match: readonly string[] }
 export function keeps(row: BidGridRow, f: KeywordFilter, clashes: ReadonlySet<string>): boolean {

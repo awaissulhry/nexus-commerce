@@ -353,6 +353,9 @@ describe('ruleWords — the rule in plain words', () => {
   })
   it('an engine rule: its own checks, or the words of its trigger', () => {
     expect(ruleWords({ trigger: 'KEYWORD_HIGH_ACOS', conditions: [{ field: 'adTarget.acos', op: 'gt', value: 0.35 }], actions: [{ type: 'bid_down', percent: 10 }] }).line).toBe('ACoS over 35%: lower the bid by 10%')
+    // A field of the engine without a word of its own never shows its code name.
+    expect(ruleWords({ trigger: 'FBA_LOW_STOCK', conditions: [{ field: 'daysOfSupply', op: 'lt', value: 7 }], actions: [{ type: 'bid_down', percent: 50 }] }).line).toBe('Under 7 days of stock: lower the bid by 50%')
+    expect(ruleWords({ trigger: 'X', conditions: [{ field: 'campaign.dailyBudgetCents', op: 'gte', value: 2000 }], actions: [{ type: 'bid_down', percent: 5 }] }).line).toBe('Daily budget at least €20.00: lower the bid by 5%')
     expect(ruleWords({ trigger: 'KEYWORD_RANK_BID', conditions: [], actions: [{ type: 'raise_bids_for_rank_defense' }] }).line).toBe('Rank: raise the bid to keep the place')
   })
   it('the money of its market', () => {

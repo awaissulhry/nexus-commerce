@@ -33,7 +33,7 @@ describe('the four numbers above the lists', () => {
     expect(tiles({ rules: [] })['Waiting for you']!.onClick).toBeUndefined()
   })
   it('the changes of the week: up and down, and a line by day', () => {
-    expect(tiles({})['Bid changes, 7 days']).toMatchObject({ value: 7, hint: '4 down, 3 up, by rules and the Brain', trend: { values: [0, 1, 0, 2, 0, 0, 4] } })
+    expect(tiles({})['Bid changes, 7 days']).toMatchObject({ value: 7, hint: '4 down, 3 up', trend: { values: [0, 1, 0, 2, 0, 0, 4] } })
   })
   it('eBay alone: the two that nobody counts there are not drawn', () => {
     expect(Object.keys(tiles({ onlyEbay: true, clash: null }))).toEqual(['Waiting for you', 'Rules that work alone'])

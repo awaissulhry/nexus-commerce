@@ -80,7 +80,7 @@ function Page() {
   useEffect(() => { const t = window.setTimeout(() => { if ((new URLSearchParams(window.location.search).get('q') ?? '') !== words) put({ q: words || null }) }, 300); return () => window.clearTimeout(t) }, [words, put])
 
   // ── the rules ──
-  const read = useBidRules(market, filter), eb = useEbayRules(ebay)
+  const read = useBidRules(market, filter, several), eb = useEbayRules(ebay, markets)
   const answer = useMemo(() => (read.answer && !filter.pending ? narrowBidRules(read.answer, filter.reach) : null), [read.answer, filter.pending, filter.reach])
   const rules = useMemo((): BidRuleRow[] | null => {
     if (amazon && !answer) return null
@@ -107,13 +107,13 @@ function Page() {
   const [draft, setDraft] = useState<ModeDraft>({}), [may, setMay] = useState<Readonly<Record<string, 'AUTO' | 'MANUAL'>>>({}), [said, setSaid] = useState<Said | null>(null), [backing, setBacking] = useState(false)
   const loadRules = read.load, loadEbay = eb.load
   const after = useCallback(async () => { const [fresh] = await Promise.all([amazon ? loadRules() : null, ebay ? loadEbay() : null]); if (fresh) setDraft((d) => ({ ...retidyModes(Object.fromEntries(Object.entries(d).filter(([id]) => !isEbay({ id }))), new Map(fresh.rules.map((r) => [r.id, r]))), ...Object.fromEntries(Object.entries(d).filter(([id]) => isEbay({ id }))) })) }, [amazon, ebay, loadRules, loadEbay])
-  const freshRules = useCallback(async () => { try { const a = await fetchRules(market, filter.api); read.put(a); return a } catch { return null } }, [market, filter.api, read])
+  const freshRules = useCallback(async () => { try { const a = await fetchRules(market, filter.api, several); read.put(a); return a } catch { return null } }, [market, several, filter.api, read])
   const ruleTasks = useRuleTasks({ market, byId, freshRules, after, onSaid: setSaid, clearDraft: useCallback((ids: string[]) => setDraft((d) => Object.fromEntries(Object.entries(d).filter(([id]) => !ids.includes(id)))), []) })
   const k = useKeywords({ on: view === 'keywords', amazon, ebay, market, markets, filter, may, openId: bidId })
   const bidTasks = useBidTasks({ market, canGoal: canCampaigns && canAutomation, ideaOf: k.ideaOf, after: k.load, onSaid: setSaid, clearMay: useCallback((ids: string[]) => setMay((m) => Object.fromEntries(Object.entries(m).filter(([id]) => !ids.includes(id)))), []) })
   const setPaused = read.setPaused
   useEffect(() => { setPaused(ruleTasks.busy || making) }, [setPaused, ruleTasks.busy, making])
-  const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, ebayAsks: eb.asks, market, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
+  const tab = ruleTabOf(q.get('tab')), wait = useWaiting({ rules: plain, ebayAsks: eb.asks, market, markets: several, on: asksAt !== null || (!!ruleId && ruleId !== BRAIN_ID) || (view === 'keywords' && !!bidId && plain.some((r) => r.waiting > 0)), heldOf: decideHeldFor })
 
   // A window adds one step to the history, so Back closes it; its tabs and arrows take the place of that step.
   const pushed = useRef(false), opened = ruleId ?? bidId ?? asksAt ?? (win === 'order' ? win : null)

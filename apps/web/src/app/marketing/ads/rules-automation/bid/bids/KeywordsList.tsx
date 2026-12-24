@@ -25,7 +25,7 @@ import { readBids, readEbayKeywords } from './bidsApi'
 import { autoHeld, gridRowOf, matchWord, normalBid, OWNER_KINDS, type BidGridRow, type BidsAnswer, type OwnerKind } from './bidsModel'
 import { ebayKeywordRow, isEbayRow } from './ebayKeywords'
 import { keywordColumns, type KeywordDoing, type KeywordRow } from './keywordCells'
-import { keeps, SETTER, SHOW_WORDS, showsIt, wordsOf } from './keywordLines'
+import { keeps, noSwitchWhy, SETTER, SHOW_WORDS, showsIt, wordsOf } from './keywordLines'
 import { inFlight, inFlightSince } from './liveModel'
 import { applyHeld, applyPlan, suggestedCellOf, type SuggestedCell } from './suggestedModel'
 import type { BidTasks } from './useBidTasks'
@@ -144,7 +144,7 @@ export function KeywordsList(p: KeywordsListProps) {
     return [
       { id: 'o', label: 'Why this bid?', onSelect: () => p.open(r.id, 'why') }, { id: 'c', label: 'Change bid…', ...held, onSelect: () => p.tasks.ask({ kind: 'change', rows: [r] }) }, ...(ebay ? [] : [{ id: 'i', label: 'Use Amazon’s idea…', disabled: !!(shut ?? idea), description: shut ?? idea ?? undefined, onSelect: () => p.tasks.ask({ kind: 'change', rows: [r], how: 'idea' }) }]),
       { id: 'h', label: 'History', onSelect: () => p.open(r.id, 'history') }, ...(ebay ? [] : [{ id: 'w', label: 'What if…', onSelect: () => p.open(r.id, 'whatif') }, { id: 'g', label: 'Its goal…', onSelect: () => p.open(r.id, 'goal') }]), { id: 's', separator: true as const },
-      r.auto === 'NONE' || !r.auto ? { id: 'l', label: 'Only I set it', disabled: true, description: r.autoWhy ?? 'No helper is here, so only you set it' } : { id: 'l', label: r.autoOn ? 'Only I set it' : 'Nexus may set it', disabled: !!r.autoLock, description: r.autoLock ?? undefined, onSelect: () => flip([r], r.autoOn ? 'MANUAL' : 'AUTO') },
+      r.auto === 'NONE' || !r.auto ? { id: 'l', label: 'Only I set it', disabled: true, description: noSwitchWhy(r) } : { id: 'l', label: r.autoOn ? 'Only I set it' : 'Nexus may set it', disabled: !!r.autoLock, description: r.autoLock ?? undefined, onSelect: () => flip([r], r.autoOn ? 'MANUAL' : 'AUTO') },
     ]
   }
   const handlers = { idea: (r: KeywordRow) => p.tasks.ask({ kind: 'change', rows: [r], how: 'idea' }), mayIdea: canBids ? null : NO_HANDS, onSwitch: canBids ? (r: KeywordRow, on: boolean) => flip([r], on ? 'AUTO' : 'MANUAL') : undefined } satisfies KeywordDoing & Record<string, unknown>

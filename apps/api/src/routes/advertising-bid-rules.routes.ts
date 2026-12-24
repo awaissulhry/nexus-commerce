@@ -46,8 +46,8 @@ import { undoApprovedAsks } from '../services/advertising/bid-rules/ask-undo.js'
 import { ID_LIST } from '../services/advertising/ads-scope-lists.js'
 
 const MARKET = z.string().trim().min(2).max(20).optional()
-// The filter bar's lists (ads-scope-lists.ts): they narrow the clash count only (listBidRules).
-const LIST_QUERY = z.object({ market: MARKET, portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
+// The filter bar's lists (ads-scope-lists.ts): they narrow the clash count only; `markets` (IT,DE) what waits (listBidRules).
+const LIST_QUERY = z.object({ market: MARKET, markets: ID_LIST.optional(), portfolioIds: ID_LIST.optional(), campaignIds: ID_LIST.optional(), adGroupIds: ID_LIST.optional(), productIds: ID_LIST.optional() })
 const HISTORY_QUERY = z.object({
   market: MARKET,
   days: z.coerce.number().int().min(1).max(90).default(7),

@@ -446,6 +446,13 @@ const HOW_WORD: Readonly<Record<string, string>> = { gt: 'over', gte: 'at least'
 /** What is counted in whole things: a list says "10 clicks", not "clicks at least 10". */
 const COUNTED: Readonly<Record<string, { one: string; many: string }>> = {
   clicks: { one: 'click', many: 'clicks' }, orders: { one: 'order', many: 'orders' }, impressions: { one: 'view', many: 'views' },
+  'days of stock': { one: 'day of stock', many: 'days of stock' },
+}
+/** The last part of a field the engine reads, as a person says it: "campaign.dailyBudgetCents" is "daily budget". */
+const LEAF_WORD: Readonly<Record<string, string>> = { acos: 'ACoS', roas: 'ROAS', ctr: 'CTR', cvr: 'CVR', daysOfSupply: 'days of stock', marginPct: 'margin', trueProfitMarginPct: 'margin' }
+const leafWord = (field: string): string => {
+  const leaf = field.split('.').pop() ?? field
+  return LEAF_WORD[leaf] ?? leaf.replace(/(Cents|Pct)$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
 }
 
 function checkWords(name: string, op: string, value: string): CheckWords {
@@ -471,7 +478,7 @@ function engineCheck(c: { field?: unknown; op?: unknown; value?: unknown }, sign
   const n = Number(c.value)
   const value = /acos|ctr|cvr/i.test(field) && Number.isFinite(n) && Math.abs(n) <= 5 ? `${Math.round(n * 1000) / 10}%`
     : /Cents$/.test(field) && Number.isFinite(n) ? `${sign}${(n / 100).toFixed(2)}` : String(c.value ?? '')
-  return checkWords(ENGINE_FIELD_WORD[field] ?? field.split('.').pop() ?? field, String(c.op ?? ''), value)
+  return checkWords(ENGINE_FIELD_WORD[field] ?? leafWord(field), String(c.op ?? ''), value)
 }
 
 /** What it does with "the bid", as a person says it. */

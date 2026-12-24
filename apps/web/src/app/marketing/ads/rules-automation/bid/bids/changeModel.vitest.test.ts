@@ -27,6 +27,10 @@ describe('change many bids in one window', () => {
     const hour = changePlan([row('h', { bidNow: 60, bidNormal: 40 })], { how: 'raisePct', amount: '10', limit: '' }, idea(null))
     expect([hour.send[0]?.now, hour.send[0]?.next, goesSaid(hour.send).startsWith('1 bid to Amazon now.')]).toEqual([40, 44, true])
   })
+  it('names who may change it again after you', () => {
+    const by = (kind: 'RULE' | 'ENGINE', name: string, amount = '10') => changePlan([row('x', { owner: { kind, name, id: 'i' } })], { how: 'lowerPct', amount, limit: '' }, idea(null)).lines[0]?.note
+    expect([by('RULE', 'Cut losers'), by('RULE', 'Cut losers', '95'), by('ENGINE', 'Auto-bid')]).toEqual(['“Cut losers” may change it again', 'Stops at the €0.05 floor. “Cut losers” may change it again', 'The goal keeper may change it again'])
+  })
   it('says when the Brain stops, and names both shops', () => {
     const p = changePlan([row('a', { owner: { kind: 'BRAIN', name: 'Brain', id: 'brain' }, auto: 'AUTO' }), { ...row('e'), targetId: 'ebay:e' }], { how: 'set', amount: '0.50', limit: '' }, idea(null))
     expect(brainSaid(p.send)).toBe('One of them is set by the Brain: it stops there until you let it in again.')
