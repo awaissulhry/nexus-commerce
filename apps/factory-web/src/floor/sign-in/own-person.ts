@@ -7,7 +7,7 @@ export interface OwnPerson {
   readonly name: string
 }
 
-/** `greet`: the new person's name and PIN; `badge`: the phone is nobody's now; null: nothing to do (the same person, or somebody is in the middle of a badge). */
+/** `greet`: the new person's name and PIN; `badge`: the phone is nobody's now; both begin the page again. Null: nothing to do (the same person, or somebody is in the middle of a badge). */
 export function afterOwnPerson(was: string | null, now: OwnPerson | null, at: { readonly kind: string; readonly workerId?: string | undefined; readonly badgeCode?: string | undefined }): 'greet' | 'badge' | null {
   if (was === (now?.id ?? null)) return null
   const greeted = at.kind === 'pin' && was !== null && at.workerId === was

@@ -57,9 +57,18 @@ describe('a person\'s own phone that the office gave to somebody else', () => {
   it('who is in the middle of a badge, or chooses a PIN, is not thrown back', () => {
     expect([afterOwnPerson(null, bilal, { kind: 'badge', badgeCode: 'B1' }), afterOwnPerson(null, bilal, { kind: 'pin', badgeCode: 'B1' }), afterOwnPerson(null, bilal, { kind: 'change' }), afterOwnPerson(ali.id, null, { kind: 'change' })]).toEqual([null, null, null, null])
   })
-  it('the page follows it, and the pad keeps no digit of the person before', () => {
+  it('the page begins again with the new person, and the pad keeps no digit of the one before', () => {
     const page = readFileSync(new URL('./SignIn.tsx', import.meta.url), 'utf8')
-    expect(page).toMatch(/held\.current = does === 'greet' && owner \? \{ workerId: owner\.id, name: owner\.name \} : \{\}\s*setProblem\(null\)\s*setStep\(/)
+    expect(page).toContain('if (does !== null) startAgain()')
+    expect(page).toMatch(/const startAgain = \(\) => \{\s*turns\.current\.begin\(\)\s*held\.current = owner \? \{ workerId: owner\.id, name: owner\.name \} : \{\}\s*heldJoin\.current = null/)
+    expect(page).toMatch(/setStep\(owner \? \{ kind: 'pin', forName: owner\.name \} : \{ kind: 'badge' \}\)\s*\}/)
     expect(readFileSync(new URL('./view/SignInView.tsx', import.meta.url), 'utf8')).toContain("key={own ? `own-${own}` : 'sign-in'}")
   })
+})
+
+it('a sign-in that ends on the page itself (a new PIN was asked, and nobody chose it): the next person finds the page as at its start, and nothing of the last one is held', () => {
+  const page = readFileSync(new URL('./SignIn.tsx', import.meta.url), 'utf8')
+  expect(page).toMatch(/const wasIn = useRef\(me !== null\)\s*useEffect\(\(\) => \{\s*if \(wasIn\.current && !me\) startAgain\(\)\s*wasIn\.current = me !== null\s*\}, \[me\]\)/)
+  // Before the page follows the owner of a phone: both may happen in one answer.
+  expect(page.indexOf('const wasIn = useRef')).toBeLessThan(page.indexOf('const ownerWas = useRef'))
 })
