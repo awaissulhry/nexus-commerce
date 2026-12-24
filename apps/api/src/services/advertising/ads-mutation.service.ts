@@ -734,7 +734,9 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date): Promi
         // W4-11 — and that this layer let an SB/SD write through (EnqueueArgs.sbSd).
         ...(args.sbSd ? { sbSd: true } : {}),
         // What it is to a stop's low bids (EnqueueArgs.lowBid).
-        ...(args.lowBid ? { lowBid: args.lowBid } : {}),
+        // A forced write that is nothing to a stop says so (null): a row without the key is from an older release
+        // (low-bid-memory.ts keepLostGiveBack).
+        ...(args.lowBid || args.force ? { lowBid: args.lowBid ?? null } : {}),
       } as object,
       holdUntil,
       externalListingId: args.externalId,

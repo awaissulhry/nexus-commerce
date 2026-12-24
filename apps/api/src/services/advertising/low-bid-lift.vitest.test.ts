@@ -211,4 +211,41 @@ describe('an old bid is never lost', () => {
     expect((await nexus()).t1).toEqual([45, 45])
   })
 
+  it('a give-back the release before queued, whose bid only the queue row holds: refused, it is remembered again and comes back', async () => {
+    await stop(RANK); await drain()
+    // As that release did it: forgotten when queued, no mark, and a queue row that says nothing about a stop.
+    await inside(async () => {
+      await updateAdTargetWithSync({ adTargetId: 't2', patch: { bidCents: 60 }, actor: RANK, reason: 'restore', force: true, applyImmediately: true })
+      const row = await db().outboundSyncQueue.findFirstOrThrow({ where: { syncStatus: 'PENDING' }, orderBy: { createdAt: 'desc' } })
+      const { lowBid: _gone, ...payload } = row.payload as Record<string, unknown>
+      await db().outboundSyncQueue.update({ where: { id: row.id }, data: { payload: payload as never } })
+      await db().adTarget.update({ where: { id: 't2' }, data: { suppressedFromBidCents: null } })
+      await db().campaign.update({ where: { id: 'c' }, data: { bidsSuppressedAt: null, bidsSuppressedBy: null, bidsSuppressedFloorCents: null } })
+    })
+    world.gate = HALTED
+    await drain()
+    expect(await nexus()).toMatchObject({ stop: 'lifting', by: RANK, t2: [2, 60] })
+    world.gate = () => OPEN
+    await hoursPass(3); await finish()
+    expect(atAmazon()).toEqual(FULL)
+    expect(await nexus()).toEqual(FREE)
+  })
+
+  it('the bid brain\'s own give-back, forgotten when it was sent: refused, it is remembered again; landed, it is not', async () => {
+    const low = () => inside(() => db().adTarget.update({ where: { id: 't1' }, data: { bidCents: 2, suppressedFromBidCents: null } }))
+    const back = () => inside(() => updateAdTargetWithSync({ adTargetId: 't1', patch: { bidCents: 35 }, actor: 'automation:bid-brain' as never, force: true, applyImmediately: true, lowBid: 'brain-back' }))
+    await low(); await back()
+    world.gate = HALTED; await drain()
+    expect(await nexus()).toMatchObject({ stop: 'none', t1: [2, 35] })
+    world.gate = () => OPEN
+    await low(); await back(); await drain()
+    expect(await nexus()).toMatchObject({ stop: 'none', t1: [35, null] })
+  })
+
+  it('a default bid still low is not dropped with a stop the bid brain lifts by its marks, and such a campaign does not join it', async () => {
+    const { flooredNow } = await import('./bid-brain/enrollment.js')
+    expect(await inside(() => flooredNow('c'))).toBeNull()
+    await inside(() => db().adGroup.update({ where: { id: 'g' }, data: { defaultBidCents: 2, suppressedFromBidCents: 40 } }))
+    expect(await inside(() => flooredNow('c'))).toContain('not back at Amazon yet')
+  })
 })

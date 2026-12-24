@@ -599,7 +599,8 @@ async function rememberFloors(rows: { campaigns: ReadonlyMap<string, CampaignRow
         await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: null }, data: { suppressedFromBidCents: d.currentCents } })
         if (d.layer === 'min_bid_hour') flooredCampaigns.set(campaignOf(d.targetId), d.bidCents)
       } else if (d.layer === 'restore') {
-        await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
+        // Only while the bid is up: a write refused already has put it back at the floor, and its memory is needed again.
+        await prisma.adTarget.updateMany({ where: { id: d.targetId, suppressedFromBidCents: { not: null }, ...(d.bidCents > d.currentCents ? { bidCents: { gt: d.currentCents } } : {}) }, data: { suppressedFromBidCents: null } })
         gaveBack.add(campaignOf(d.targetId))
       }
     }

@@ -20,7 +20,7 @@ import { marketLimitsOf } from '@nexus/shared/ads-market-limits'
 import { WorkspaceWorker as Worker } from '../lib/workspace-jobs.js'
 import prisma from '../db.js'
 import { claimEntityWrite, dispatchPayloadFromMutations, isLetGoWrite, isPersonEdit, isSuppressionWrite, putBackRefusedWrite, settleAdMutations, supersedeOlderWrites } from '../services/advertising/ads-mutation.service.js'
-import { hasBidMemory, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
+import { hasBidMemory, isLoneGiveBack, keepLostGiveBack, lowBidWriteOf, settleLowBidWrite } from '../services/advertising/low-bid-memory.js'
 import { isRetryableSyncError } from '../services/advertising/ads-write-reconcile.service.js'
 import { AD_SYNC_TYPES, ADS_STALE_INTENT_MS, classifyCrashedWrite } from '../services/ads-core/ad-mutation-state.js'
 import { redis } from '../lib/queue.js'
@@ -833,6 +833,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }),
     )
+    await keepLostGiveBack(payload, row.payload)
     await settleAdMutations(queueId, 'SKIPPED', { error: `${gate.deniedAt}: ${gate.reason}` })
     await stampEntitySync(payload, 'SKIPPED', `${gate.deniedAt}: ${gate.reason}`)
     return { status: 'SKIPPED', queueId }
@@ -859,6 +860,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
       .catch(() => { /* audit-update failure must not break the worker */ })
     // CM-17 — nothing reached Amazon: the value it replaced comes back, as below.
     await putBackRefusedWrite(payload, { queueId }).catch(() => { /* best-effort, as every put-back */ })
+    await keepLostGiveBack(payload, row.payload)
     return { status: 'FAILED', queueId }
   }
 
@@ -934,7 +936,9 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
   const permanent = !isRetryableSyncError(result.error)
   // A stop's low bid and its give-back keep asking for as long as the row is worth sending (a day): Amazon busy for ten
   // minutes left a campaign serving at full bids, or at 2¢, until somebody noticed. The same row, so nothing piles up.
-  const lowBid = lowBidWriteOf(row.payload)
+  // (The bid brain's own give-back is asked again by its next run, from its log: no longer tries for it here.)
+  const kind = lowBidWriteOf(row.payload)
+  const lowBid = kind === 'brain-back' ? null : kind
   const terminal = permanent || (!lowBid && nextRetry >= row.maxRetries)
   if (permanent) {
     logger.warn('[ads-sync] permanent write rejection — not retrying', {
@@ -977,10 +981,11 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     // by field, only where Nexus still holds the rejected value. An ad group's default bid has no sync to correct it. A
     // transient failure that ran out of retries keeps the value: the failed-write reconcile sweep sends it again — but not a
     // bid a stop's memory stands behind: that one shows what Amazon holds, and is asked again.
-    if (permanent || (await hasBidMemory(payload, lowBid))) {
+    if (permanent || (await hasBidMemory(payload, lowBid)) || isLoneGiveBack(payload, row.payload)) {
       await putBackRefusedWrite(payload, { queueId }).catch((err) => logger.warn('[ads-sync.worker] could not put back a rejected write', {
         queueId, entityType: payload.entityType, entityId: payload.entityId, error: err instanceof Error ? err.message : String(err),
       }))
+      await keepLostGiveBack(payload, row.payload)
     }
     /**
      * BID.S9 — a write that terminally failed must not wait to be discovered on page-load: the
@@ -1153,7 +1158,8 @@ export async function reclaimCrashedAdWrites(
 }
 
 /**
- * Writes that expired unsent: a bid a stop's memory stands behind (its low bid or its give-back) goes back to the bid it was to replace, so Nexus does not read as given back while Amazon holds 2¢, and the next
+ * Writes that expired unsent: a bid a stop's memory stands behind (its low bid or its give-back, one of an older release
+ * too) goes back to the bid it was to replace, so Nexus does not read as given back while Amazon holds 2¢, and the next
  * give-back asks again. Every other field keeps its value, as before.
  */
 async function putBackUnsentBids(queueIds: readonly string[]): Promise<void> {
@@ -1163,6 +1169,7 @@ async function putBackUnsentBids(queueIds: readonly string[]): Promise<void> {
       if (!payload) continue
       const stored = (await prisma.outboundSyncQueue.findUnique({ where: { id: queueId }, select: { payload: true } }))?.payload
       if (await hasBidMemory(payload, lowBidWriteOf(stored))) await putBackRefusedWrite(payload, { queueId })
+      else if (isLoneGiveBack(payload, stored)) { await putBackRefusedWrite(payload, { queueId }); await keepLostGiveBack(payload, stored) }
     } catch (err) {
       logger.warn('[ads-sync.worker] could not put back an expired bid write', { queueId, error: err instanceof Error ? err.message : String(err) })
     }

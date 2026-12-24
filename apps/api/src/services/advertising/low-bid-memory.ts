@@ -26,12 +26,14 @@ import { isRetryableSyncError } from './ads-write-reconcile.service.js'
  *   stop       it lowers a bid to a stop's (or keeps it there)
  *   back       it gives a stop's remembered bid back
  *   base-back  it gives an hour's baseline back (`baseBidFromCents`)
+ *   brain-back the bid brain gives a keyword back after its own floor: the brain decides when (no mark holds it up), and
+ *              forgets the bid before as it is sent. When it does not land, that bid is kept again (keepLostGiveBack)
  */
-export type LowBidWrite = 'stop' | 'back' | 'base-back'
+export type LowBidWrite = 'stop' | 'back' | 'base-back' | 'brain-back'
 
 export const lowBidWriteOf = (payload: unknown): LowBidWrite | null => {
   const v = (payload as { lowBid?: unknown } | null | undefined)?.lowBid
-  return v === 'stop' || v === 'back' || v === 'base-back' ? v : null
+  return v === 'stop' || v === 'back' || v === 'base-back' || v === 'brain-back' ? v : null
 }
 
 export type BidEntity = 'AD_GROUP' | 'AD_TARGET'
@@ -259,6 +261,47 @@ export async function hasBidMemory(payload: BidPayload, kind: LowBidWrite | null
     const row = await readBid(w.entity, w.id)
     return !!row && (row.remembered != null || (kind === 'base-back' && row.base != null))
   } catch { return false }
+}
+
+/** A give-back whose bid nothing but its queue row holds (keepLostGiveBack): the bid brain's, or a forced raise of an older release. Pure. */
+export function isLoneGiveBack(payload: BidPayload, stored: unknown): boolean {
+  if (lowBidWriteOf(stored) === 'brain-back') return true
+  const row = (stored ?? {}) as { force?: unknown; lowBid?: unknown; actor?: unknown; reason?: unknown }
+  if (row.force !== true || 'lowBid' in row || /^automation:(bid-brain|ads-brain)/.test(String(row.actor ?? '')) || /^rollback/i.test(String(row.reason ?? ''))) return false
+  const w = bidWriteOf(payload)
+  const from = centsOf(payload.fieldChanges?.find((c) => c.field === bidFieldOf(payload.entityType as BidEntity))?.oldValue ?? null)
+  return w != null && from != null && w.cents > from
+}
+
+/**
+ * A give-back whose old bid was forgotten when it was queued: only the queue row still holds it. When that write does not
+ * land, the bid is kept again on its row, and is asked for like any other.
+ *   the release before this one   known by its queue row: every forced bid write of this release says what it is to a stop
+ *                                 (`lowBid`, null for nothing), an older one has no such key. An undo is no give-back. Its
+ *                                 campaign reads as a lift that is not finished.
+ *   the bid brain's               it asks again from its own log while it runs; the bid kept here is what is left when it
+ *                                 was switched off before that.
+ * Call it after Nexus's copy was put back. True when the old bid was kept. Never throws.
+ */
+export async function keepLostGiveBack(payload: BidPayload, stored: unknown): Promise<boolean> {
+  const w = bidWriteOf(payload)
+  if (!w || !isLoneGiveBack(payload, stored)) return false
+  const row = stored as { actor?: unknown }
+  try {
+    const now = await readBid(w.entity, w.id)
+    if (!now || now.remembered != null || now.base != null || now.bid >= w.cents) return false
+    const where = { id: w.id, suppressedFromBidCents: null }
+    const kept = w.entity === 'AD_GROUP'
+      ? await prisma.adGroup.updateMany({ where: { ...where, defaultBidCents: now.bid }, data: { suppressedFromBidCents: w.cents } })
+      : await prisma.adTarget.updateMany({ where: { ...where, bidCents: now.bid }, data: { suppressedFromBidCents: w.cents } })
+    if (!kept.count) return false
+    if (lowBidWriteOf(stored) !== 'brain-back') await prisma.campaign.updateMany({ where: { id: now.campaignId!, bidsSuppressedAt: null, bidsGiveBackAt: null }, data: { bidsGiveBackAt: new Date(), bidsGiveBackBy: String(row.actor ?? 'automation:low-bid-watch') } })
+    logger.info('[low-bid] a give-back whose old bid was forgotten did not land — it is remembered again', { entity: w.entity, id: w.id, bidCents: now.bid, wantCents: w.cents })
+    return true
+  } catch (err) {
+    logger.warn('[low-bid] the bid of a give-back that did not land could not be kept', { entity: w.entity, id: w.id, wantCents: w.cents, error: err instanceof Error ? err.message : String(err) })
+    return false
+  }
 }
 
 // ── A sync from Amazon ──────────────────────────────────────────────────────────────────────────────────────────────

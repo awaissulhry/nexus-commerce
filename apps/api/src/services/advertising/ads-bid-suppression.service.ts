@@ -314,6 +314,18 @@ async function ownedByBrain(campaignId: string | null | undefined): Promise<bool
 }
 
 /**
+ * A stop is lifted on a campaign the brain owns: the default bids' memories go with it — but not one of a default bid that is
+ * low now. The brain gives keyword bids back from its own log and never writes a default bid, so nothing else knows that one.
+ */
+async function forgetDefaultBids(where: { id: string } | { campaignId: string; bidsSuppressedAt: null }): Promise<void> {
+  const groups = await prisma.adGroup.findMany({ where: { ...where, suppressedFromBidCents: { not: null } }, select: { id: true, defaultBidCents: true, suppressedFromBidCents: true } })
+  for (const g of groups) {
+    if (isHeldLow({ bidCents: g.defaultBidCents, suppressedFromBidCents: g.suppressedFromBidCents })) logger.warn('[no-pause] a default bid is still low on a campaign the bid brain owns — its old bid is kept', { adGroupId: g.id, bidCents: g.defaultBidCents, wantCents: g.suppressedFromBidCents })
+    else await prisma.adGroup.updateMany({ where: { id: g.id, defaultBidCents: g.defaultBidCents }, data: { suppressedFromBidCents: null } })
+  }
+}
+
+/**
  * ADS AUTONOMY W1-5 — the bounds a give-back (a restore after a stop, a base-bid revert) is held to, per ad group: the
  * campaign's own bid bounds, the bid policies and the ads strategy band of the ad group's products — whoever restores
  * (an engine, a rule, a person's Restore click or a Claude request he approved: a restore puts back what was, inside the
@@ -640,7 +652,7 @@ export async function restoreCampaignBids(
     }
     if (!opts.manual && camp.bidsSuppressedAt && await handMarkToStopHold(campaignId, opts.actor)) return 0
     // Memories first, the marks last: a run cut off half-way still reads as stopped, and the next give-back finishes it.
-    await prisma.adGroup.updateMany({ where: { campaignId, bidsSuppressedAt: null, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
+    await forgetDefaultBids({ campaignId, bidsSuppressedAt: null })
     await prisma.adTarget.updateMany({ where: { adGroup: { campaignId, bidsSuppressedAt: null }, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
     await prisma.campaign.update({ where: { id: campaignId }, data: NO_MARK })
     logger.info('[no-pause] stop lifted on a campaign the bid brain owns — the brain gives its bids back', { campaignId, by: opts.actor })
@@ -798,7 +810,8 @@ export async function restoreAdGroupBids(
   // gives the bids back (inside a campaign stop, that stop still holds them: the brain reads it).
   if (await ownedByBrain(group.campaignId)) {
     await prisma.adTarget.updateMany({ where: { adGroupId, suppressedFromBidCents: { not: null } }, data: { suppressedFromBidCents: null } })
-    await prisma.adGroup.update({ where: { id: group.id }, data: { suppressedFromBidCents: null, ...NO_MARK } })
+    await forgetDefaultBids({ id: group.id })
+    await prisma.adGroup.update({ where: { id: group.id }, data: NO_MARK })
     logger.info('[no-pause] ad group stop lifted in a campaign the bid brain owns — the brain gives its bids back', { adGroupId, by: opts.actor })
     return 0
   }
