@@ -58,10 +58,11 @@ if [ -n "$folder" ]; then
   else look "these tables have fewer rows than before the update (it can be right: lists of what waits get shorter):"; echo "$fewer"; fi
   if [ -s "$folder/factory.dump" ]; then ok "the copy from before the update is there: $(du -h "$folder/factory.dump" | awk '{ print $1 }')"; else look "the copy from before the update is not in $folder"; fi
 else look "no folder of an update was found beside the settings file"; fi
-ok "$(sql "select (select count(*) from \"Company\") || ' companies, ' || (select count(*) from \"User\") || ' people, ' || (select count(*) from \"Style\") || ' products, ' || (select count(*) from \"SalesOrder\") || ' orders, ' || (select count(*) from \"WorkOrder\") || ' work orders'")"
+counts=$(sql "select (select count(*) from \"Company\") || ' companies, ' || (select count(*) from \"User\") || ' people, ' || (select count(*) from \"Style\") || ' products, ' || (select count(*) from \"SalesOrder\") || ' orders, ' || (select count(*) from \"WorkOrder\") || ' work orders'")
+if [ -n "$counts" ]; then ok "$counts"; else look "the companies, people and orders could not be counted"; fi
 
 echo "4. People"
-since=$(docker inspect -f '{{ .State.StartedAt }}' "$api"); since=${since%%.*}
+since=$(docker inspect -f '{{ .State.StartedAt }}' "$api"); since=${since%%.*}; since=${since%Z}
 used=$(sql "select count(distinct \"userId\") from \"Session\" where \"revokedAt\" is null and \"lastSeenAt\" > '${since}Z'")
 if [ "${used:-0}" -gt 0 ] 2>/dev/null; then ok "$used people used it since this start (${since}Z)"; else look "nobody used it since this start (${since}Z): sign in once and look"; fi
 secrets=''; [ -z "$home" ] || secrets=$(setting FACTORY_SECRETS_FILE "$settings")
