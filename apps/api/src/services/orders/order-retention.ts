@@ -31,5 +31,6 @@ export function splitByKeep<T extends { purchaseDate?: Date | null; createdAt: D
   return { goes, stays }
 }
 
-const day = (date: Date): string => date.toISOString().slice(0, 10)
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const day = (date: Date): string => `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]} ${date.getUTCFullYear()}`
 export const mustStaySentence = (until: Date): string => `Orders must stay at least 7 years. This one stays until ${day(until)}.`

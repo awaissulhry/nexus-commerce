@@ -74,7 +74,7 @@ export async function syncSignInNotice(connectionId: string): Promise<NoticeOutc
   const alert = {
     kind: SIGN_IN_ENDED_KIND, severity: 'danger' as const,
     title: `${shop} sign-in ended${name ? `: ${name}` : ''}`,
-    body: `Nothing goes to ${shop} and no new orders come in until somebody signs in again. Waiting changes go out by themselves after that.`,
+    body: `Nothing goes to this ${shop} account, and none of its new orders come in, until somebody signs in again. Waiting changes go out by themselves after that.`,
     entityType: 'ChannelConnection', entityId: account.id, href: `/settings/channels?reconnect=${encodeURIComponent(account.id)}`,
     meta: { connectionId: account.id, channel: account.channelType, endedAt: ending.at.toISOString() },
   }

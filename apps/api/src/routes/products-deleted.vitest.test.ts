@@ -176,7 +176,7 @@ describe('"Delete for good" on the recycle bin page', () => {
     const old = await order('t-old', { purchaseDate: ago(2600), deletedAt: ago(40) })
     const plan = (await call('POST', '/admin/recycle-bin/purge', { entity: 'order', olderThanDays: 0, dryRun: true })).body
     expect(plan.goes.map((g: any) => g.label)).toEqual(['Order #t-old'])
-    expect(plan.stays).toEqual([{ id: young, label: 'Order #t-young', reason: expect.stringMatching(/^Orders must stay at least 7 years\. This one stays until \d{4}-\d\d-\d\d\.$/) }])
+    expect(plan.stays).toEqual([{ id: young, label: 'Order #t-young', reason: expect.stringMatching(/^Orders must stay at least 7 years\. This one stays until \d{1,2} [A-Z][a-z]{2} \d{4}\.$/) }])
     // Naming it anyway, on either page, does not take it.
     expect((await call('POST', '/admin/recycle-bin/purge', { entity: 'order', ids: [young] })).body).toMatchObject({ purged: 0, stays: [{ id: young }] })
     expect((await call('POST', '/orders/bulk-hard-delete', { ids: [young, old] })).body).toMatchObject({ purged: 1, skipped: 0, kept: [{ id: young, reason: expect.stringMatching(/7 years/) }] })

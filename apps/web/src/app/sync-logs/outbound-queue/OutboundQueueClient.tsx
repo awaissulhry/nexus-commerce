@@ -754,7 +754,9 @@ function DetailSlideOver({
 
   return (
     <div
-      className="fixed inset-0 z-40 flex justify-end"
+      // Over the top bar: under it, the panel's own title and its close button could not be seen (2026-12-24).
+      style={{ zIndex: 'var(--nds-z-drawer)', margin: 0 }}
+      className="fixed inset-0 flex justify-end"
       onClick={onClose}
       role="presentation"
     >

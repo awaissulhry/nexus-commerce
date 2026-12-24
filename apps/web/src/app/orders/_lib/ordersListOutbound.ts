@@ -419,7 +419,7 @@ export function purgeNotice(a: { purged?: unknown; skipped?: unknown; kept?: unk
   const purged = typeof a.purged === 'number' ? a.purged : null
   const kept = Array.isArray(a.kept) ? a.kept as Array<{ channelOrderId?: string; until?: string }> : []
   if (kept.length > 0) {
-    const until = kept.length === 1 && kept[0].until ? ` ${kept[0].channelOrderId ?? 'It'} stays until ${kept[0].until.slice(0, 10)}.` : ''
+    const until = kept.length === 1 && kept[0].until ? ` ${kept[0].channelOrderId ?? 'It'} stays until ${new Date(kept[0].until).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}.` : ''
     return {
       tone: 'warning',
       title: purged ? `${orders(purged)} deleted permanently, ${kept.length} must stay` : `${orders(kept.length)} must stay`,

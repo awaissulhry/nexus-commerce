@@ -1,4 +1,4 @@
-/* The red "sign-in ended" bar (SignInBar.tsx). --nds-danger-strong is the same dark red in both themes: white on it is 7.6:1. */
+/* The red "sign-in ended" bar (SignInBar.tsx): white words, 7.6:1 on the light theme's red, 5.4:1 on the dark one's. */
 .bar {
   flex: none;
   display: flex;
@@ -11,6 +11,8 @@
   font-family: var(--nds-font-sans);
   font-size: var(--nds-font-size-base);
 }
+/* `--nds-danger-strong` turns pale in the dark theme: white words on it could not be read. */
+:global(.dark) .bar { background: var(--nds-red-700); }
 .bar > svg { flex: none; }
 .text { min-inline-size: 0; margin: 0; }
 .button { flex: none; }

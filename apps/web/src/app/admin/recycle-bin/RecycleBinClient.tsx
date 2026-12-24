@@ -74,10 +74,9 @@ export default function RecycleBinClient() {
               <b key="l">{kind.label}</b>,
               kind.count.toLocaleString('en-GB'),
               ageWords(kind.oldestDeletedAt) || <span key="a" className={css.muted}>Empty</span>,
-              <Button key="o" asChild variant="link" inline><Link href={kind.href}>Open the bin</Link></Button>,
+              <Button key="o" asChild variant="link" inline className={css.open}><Link href={kind.href}>Open the bin</Link></Button>,
               <span key="d" className={css.days}>
-                <span className={css.daysField}><Input size="sm" inputMode="numeric" value={typed} onChange={(e) => setDays((all) => ({ ...all, [kind.key]: e.target.value }))} aria-label={`${kind.label}: older than how many days`} aria-invalid={n === null || undefined} /></span>
-                days
+                <span className={css.daysField}><Input size="sm" inputMode="numeric" suffix="days" value={typed} onChange={(e) => setDays((all) => ({ ...all, [kind.key]: e.target.value }))} aria-label={`${kind.label}: older than how many days`} aria-invalid={n === null || undefined} /></span>
                 <Button size="sm" variant="danger-outline" onClick={() => void look(kind.key, n!)} heldReason={kind.count === 0 ? 'This bin is empty.' : n === null ? 'Type a whole number of days.' : busy ? 'One moment.' : null}>
                   <Trash2 size={13} aria-hidden />Delete for good…
                 </Button>
@@ -90,7 +89,7 @@ export default function RecycleBinClient() {
       {plan && (
         <Modal
           open onClose={() => setPlan(null)} size="lg" sheet initialFocus="dialog" title={askTitle(plan)} closeHeld={busy ? 'Deleting now.' : null}
-          subtitle={plan.goes.length > 0 ? 'Nobody can bring them back after this. There is no Undo.' : undefined}
+          subtitle={plan.goes.length > 0 ? 'After this, nobody can bring back what goes. There is no Undo.' : undefined}
           footer={<>
             <Button onClick={() => setPlan(null)} disabled={!!busy}>{plan.goes.length > 0 ? 'Cancel' : 'Close'}</Button>
             {plan.goes.length > 0 && <Button variant="danger" onClick={() => void deleteForGood()} disabled={!!busy} aria-busy={!!busy || undefined}><Trash2 size={14} aria-hidden />{busy ? 'Deleting' : `Delete ${plan.goes.length} for good`}</Button>}

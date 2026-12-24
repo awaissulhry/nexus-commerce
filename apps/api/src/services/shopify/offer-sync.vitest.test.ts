@@ -108,7 +108,7 @@ it('follows canonical stock, applies the buffer and clamps to warehouse availabi
 })
 it('🔴 a following listing whose stock was never counted is refused by name, never sent as 0', async () => {
   state.uncounted = true
-  await expect(syncNativeShopifyOffer(item)).rejects.toMatchObject({ code: 'NO_QUANTITY', message: expect.stringMatching(/there is no stock number for BLUE-M/) })
+  await expect(syncNativeShopifyOffer(item)).rejects.toMatchObject({ code: 'NO_QUANTITY', message: expect.stringMatching(/the stock of BLUE-M was never counted.*keeps the number it has and can still sell it/) })
   expect(state.writes).toEqual([])
 })
 it('a counted 0 still goes out', async () => {

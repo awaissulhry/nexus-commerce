@@ -1,8 +1,17 @@
 .page { display: flex; flex-direction: column; gap: var(--nds-space-16); max-width: 1040px; font-size: var(--nds-font-size-base); color: var(--nds-text); }
-.days { display: inline-flex; align-items: center; gap: var(--nds-space-6); justify-content: flex-end; }
-.daysField { width: 72px; }
+.days { display: inline-flex; align-items: center; gap: var(--nds-space-8); justify-content: flex-end; }
+.daysField { flex: none; width: 116px; }
+.daysField > * { width: 100%; min-width: 0; box-sizing: border-box; }
+.daysField input { min-width: 0; }
 .body { display: flex; flex-direction: column; gap: var(--nds-space-14); }
 .body h3 { margin: 0; font-size: var(--nds-font-size-base); font-weight: var(--nds-font-weight-semibold); }
 .list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--nds-border-subtle); }
 .list li { display: flex; flex-wrap: wrap; gap: var(--nds-space-3) var(--nds-space-10); justify-content: space-between; padding: var(--nds-space-8) 0; border-bottom: 1px solid var(--nds-border-subtle); overflow-wrap: anywhere; }
 .muted { color: var(--nds-text-2); }
+
+/* The table is a list of cards on the phone: the number and its button stand under each other, inside the value's column. */
+@media (max-width: 760px) {
+  .days { display: flex; flex-direction: column; align-items: stretch; }
+  .daysField { width: auto; }
+  .open { justify-content: flex-start; padding-inline: 0; }
+}

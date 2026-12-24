@@ -13,7 +13,7 @@ import { guardedColourGraphql, withColourSyncLock } from './colour-products/sync
 import { listingSendPriceNow } from '../pim/follower-price.js'
 import { priceRefusalFor } from '../price-bounds.service.js'
 import { CHANNEL_SKU_UNRESOLVED, listingSendSku } from '../listings/listing-send-sku.js'
-import { NO_QUANTITY_CODE, noQuantitySentence } from '../outbound-rows.js'
+import { neverCountedSentence, NO_QUANTITY_CODE } from '../outbound-rows.js'
 
 /** Activated native families use named accounts and exact IDs; SKU searches never choose a variant. */
 export async function syncNativeShopifyOffer(item: any) {
@@ -102,7 +102,7 @@ async function syncNativeOffer(item: any, observedListing?: Awaited<ReturnType<t
   const productLedger = (await loadSyncLedgers(prisma, [item.product.id])).get(item.product.id)
   // A following listing whose stock was never counted has no number: refused, never sent as 0 (the resolver's UNCOUNTED).
   if (!retired && listing.followMasterQuantity && !productLedger?.uncountedIsZero && !productLedger?.ledger.length) {
-    throw Object.assign(new Error(noQuantitySentence('Shopify', item.product.sku)), { code: NO_QUANTITY_CODE })
+    throw Object.assign(new Error(neverCountedSentence('Shopify', item.product.sku)), { code: NO_QUANTITY_CODE })
   }
   let quantity = retired ? 0 : listing.followMasterQuantity ? productLedger!.quantity : listing.quantityOverride ?? listing.quantity ?? item.payload?.quantity
   if (!Number.isSafeInteger(quantity) || quantity < 0) throw new Error('A valid explicit inventory quantity is required.')
