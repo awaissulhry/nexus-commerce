@@ -14,6 +14,7 @@ import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
+import { readCatalogue } from '../portal-ordering/catalogue'
 import { everHadList, ownWithoutList } from '../portal-ordering/no-list'
 import { priceChainOf } from './store'
 
@@ -327,6 +328,52 @@ describe('for one customer', () => {
     // Company B's order of a customer priced from company A's list.
     expect(await no('writer', { companyId: companyB, styleId: cap, unitPrice: '5', partyId: P4 })).toBe('refusal/OTHER_LIST')
     expect((await listsOf()).find((list) => list.id === own!.id)).toBeDefined()
+  })
+})
+
+describe('who finds it, and who has a price of their own', () => {
+  it('a draft is found by nobody, whatever it costs: the answer is the catalogue’s own', async () => {
+    const code = 'T-FOUND'
+    const style = await product(code)
+    const finds = async () => ({ said: (await look(`&styleId=${style}`)).product.found, catalogue: await asOffice(async (client) => (await readCatalogue(client, { companyId: companyA, partyId: P4, day: TODAY })).styles.has(style)) })
+    await admin(`UPDATE "Style" SET status = 'DRAFT' WHERE id = $1`, [style])
+    await ok('writer', 'POST', '/sales/first-price', price(style, '39.90'), 201)
+    expect(await finds()).toEqual({ said: 'DRAFT', catalogue: false })
+    await admin(`UPDATE "Style" SET status = 'ACTIVE' WHERE id = $1`, [style])
+    expect(await finds()).toEqual({ said: 'NO_SIZES', catalogue: false })
+    // A colour with one size.
+    const copy = async (table: string, own: Record<string, string>, from: string, args: unknown[]) => {
+      const skip = Object.keys(own)
+      const columns = (await admin<{ column_name: string }>(`SELECT column_name FROM information_schema.columns WHERE table_name = '${table}' AND is_generated = 'NEVER'`)).map((row) => row.column_name).filter((name) => !skip.includes(name)).map((name) => `"${name}"`).join(', ')
+      await admin(`ALTER TABLE "${table}" DISABLE TRIGGER USER`)
+      await admin(`INSERT INTO "${table}" (${skip.map((name) => `"${name}"`).join(', ')}, ${columns}) SELECT ${Object.values(own).join(', ')}, ${columns} FROM "${table}" WHERE ${from} LIMIT 1`, args)
+      await admin(`ALTER TABLE "${table}" ENABLE TRIGGER USER`)
+    }
+    const colour = newId()
+    const BLK = seedId('product:colourway:JKT-01:BLK')
+    await copy('Colourway', { id: '$1', styleId: '$2' }, 'id = $3', [colour, style, BLK])
+    const unique = (await admin<{ column_name: string }>(`SELECT column_name FROM information_schema.columns WHERE table_name = 'Variant' AND column_name IN ('sku', 'gtin', 'ean')`)).map((row) => row.column_name)
+    await copy('Variant', { id: '$1', styleId: '$2', colourwayId: '$3', ...Object.fromEntries(unique.map((name) => [name, name === 'sku' ? `'T-FOUND-1'` : 'NULL'])) }, `"colourwayId" = $4 AND status = 'ACTIVE'`, [newId(), style, colour, BLK])
+    expect(await finds()).toEqual({ said: 'YES', catalogue: true })
+  })
+
+  it('for one customer: the products with no price of theirs, the ones with a price for every customer too', async () => {
+    const [cape, own] = [await product('T-CAPE'), await product('T-THEIRS')]
+    await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [own, P1])
+    await ok('writer', 'POST', '/sales/first-price', price(cape, '70'), 201)
+    const offered = async (partyId?: string) => (await look(partyId ? `&partyId=${partyId}` : '')).products.map((row: Json) => row.id as string)
+    expect(await offered()).not.toContain(cape)
+    expect(await offered(P4)).toContain(cape)
+    // What is made for another brand is not theirs to buy.
+    expect([(await offered(P4)).includes(own), (await offered(P1)).includes(own)]).toEqual([false, true])
+    await ok('writer', 'POST', '/sales/first-price', price(cape, '61', { partyId: P4 }), 201)
+    expect(await offered(P4)).not.toContain(cape)
+    expect([await found(cape, P4), await found(cape)]).toEqual(['61', '70'])
+    const seen = await look(`&styleId=${cape}`)
+    expect(seen).toMatchObject({ everyone: { no: 'PRICED', price: '70' }, own: [{ id: P4, price: '61' }], ownMore: 0 })
+    // Who keeps another customer alone reads nothing of this one.
+    SESSIONS.onlyP3 = office(WRITER, 'all', [P3])
+    expect((await look(`&styleId=${cape}`, 'onlyP3')).own).toEqual([])
   })
 })
 

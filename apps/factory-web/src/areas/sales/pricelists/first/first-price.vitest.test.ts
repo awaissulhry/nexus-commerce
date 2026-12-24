@@ -6,7 +6,7 @@ import { ApiError } from '../../../../lib/api/errors'
 import { messagesFor } from '../../../../lib/i18n/messages'
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import { answerOf, designScreen, FREE, modelOf, place } from './fixtures'
-import { elsewhereOf, heldOf, noOf, placeNow, priceOf, typesPrices, type FirstPriceModel } from './model'
+import { elsewhereOf, everyoneWords, heldOf, noOf, nothingLeft, placeNow, priceOf, typesPrices, type FirstPriceModel } from './model'
 import { FirstPriceView } from './view/FirstPriceView'
 import { firstPriceWordsFor } from './words'
 
@@ -29,6 +29,8 @@ describe('what holds Save', () => {
     expect(heldOf(modelOf({ typed: '480' }))).toBeNull()
     expect(heldOf(modelOf({ typed: '480', busy: true }))).toBe('held.busy')
     expect(heldOf(modelOf({ typed: '480', whose: 'one' }))).toBe('held.customer')
+    // For one customer their name comes first: the products without a price of theirs are asked with it.
+    expect(heldOf(modelOf({ product: null, whose: 'one' }))).toBe('held.customer')
     // The customer's own place is read before anything is saved for them.
     expect(heldOf(modelOf({ typed: '480', whose: 'one', customer: CUSTOMER }))).toBe('held.reading')
     expect(heldOf(modelOf({ typed: '480', whose: 'one', customer: CUSTOMER }, { customer: { ...CUSTOMER, ...FREE, may: true } }))).toBeNull()
@@ -94,7 +96,29 @@ describe('the window', () => {
   })
 
   it('a product of one brand says that only that brand finds it', () => {
-    expect(text(draw(modelOf({}, { product: { ...answerOf().product!, oneBrand: true } })))).toContain('only that brand finds it')
+    expect(text(draw(modelOf({}, { product: { ...answerOf().product!, oneBrand: true } })))).toContain('only that brand gets this price')
+  })
+
+  it('never says that a customer finds a product that none finds yet', () => {
+    const of = (found: 'YES' | 'DRAFT' | 'NO_SIZES', oneBrand = false) => everyoneWords(answerOf({ product: { ...answerOf().product!, found, oneBrand } }))
+    expect([of('YES'), of('DRAFT'), of('NO_SIZES'), of('DRAFT', true)]).toEqual(['everyone.words', 'everyone.draft', 'everyone.noSizes', 'everyone.brand'])
+    expect(everyoneWords(answerOf({ product: null }))).toBe('everyone.any')
+    const draft = text(draw(modelOf({ typed: '39,90' }, { product: { ...answerOf().product!, found: 'DRAFT' } })))
+    expect(draft).toContain('Every customer gets this price. They find the product when it is put into use.')
+    expect(draft).not.toContain('Every customer finds')
+  })
+
+  it('a price for one customer is there also when every product has a price for every customer', () => {
+    const all = modelOf({ product: null, picks: true, products: [] }, { product: null, everyone: null })
+    expect(nothingLeft(all)).toBe(true)
+    expect(text(draw(all))).toContain('Every product has a price already.')
+    expect(text(draw(all))).toContain('For one customer')
+    // For one customer: the customer first, then the products without a price of theirs.
+    const asked = modelOf({ ...all, whose: 'one' }, { product: null, everyone: null })
+    expect(nothingLeft(asked)).toBe(false)
+    expect(text(draw(asked))).not.toMatch(/Every product has a price already|Product Choose/)
+    expect(draw(modelOf({ ...asked, customer: CUSTOMER, products: [{ id: 'x', code: 'DEMO-X', name: 'Demo vest' }] }, { product: null, everyone: null }))).toContain('placeholder="Choose a product"')
+    expect(text(draw(modelOf({ ...asked, customer: CUSTOMER }, { product: null, everyone: null })))).toContain('Demo Racing has a price of their own for every product.')
   })
 
   it('never promises every customer a price that some do not get', () => {
@@ -125,6 +149,10 @@ describe('on the product’s page', () => {
     expect(card(model)).toContain('€ 480 for every customer.')
     expect(card({ ...model, everyone: { ...model.everyone!, notAll: true } })).toContain('€ 480 for every customer without a price list of their own.')
     expect(card({ ...model, everyone: { ...model.everyone!, price: null } })).toContain('It has a price in some colours or on some days.')
+    // A price of one customer stands there too, never "No price yet" beside it.
+    const own = card({ ...model, agreed: { status: 'ready', value: null }, everyone: { ...model.everyone!, priced: false, price: null, own: [{ id: 'c1', name: 'Demo Racing', price: '24.5' }, { id: 'c2', name: 'Demo Moto', price: null }], ownMore: 2 } })
+    for (const words of ['€ 24.50 for Demo Racing.', 'Demo Moto has a price of their own in some colours', '2 more customers have a price of their own.']) expect(own).toContain(words)
+    expect(own).not.toContain('No price yet')
     const blind = card({ ...model, grains: { ...model.grains, price: false } })
     expect(blind).toContain('Prices are not in your role.')
     expect(blind).not.toMatch(/€|for every customer/)
