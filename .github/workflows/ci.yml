@@ -80,13 +80,17 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           BEFORE: ${{ github.event.before }}
 
+      # Every step below runs also when one before it is red: one run names everything that is wrong (2026-12-24: a red gate
+      # hid the type errors and the web tests). The job is still red when any step is.
       - name: Static gates (all ~50, every failure reported)
         run: node scripts/ci/run-static-gates.mjs
 
       - name: Typecheck affected workspaces
+        if: ${{ !cancelled() }}
         run: npx turbo run typecheck --affected --cache=local:rw -- --incremental false
 
       - name: Typecheck both apps (always — each one compiles files of the other)
+        if: ${{ !cancelled() }}
         # On 2026-09-30 a review found that `--affected` picks a workspace only by the files changed inside its own
         # folder or its declared dependencies, while each app type-checks files of the other, which it does not declare:
         # @nexus/api compiles packages/ui's presence.ts, registry.ts and tone.ts; @nexus/web compiles
@@ -97,6 +101,7 @@ jobs:
         run: npx turbo run typecheck --filter=@nexus/api --filter=@nexus/web --cache=local:rw -- --incremental false
 
       - name: Web tests (whole suite — proxy, workspace paths and permission gates included)
+        if: ${{ !cancelled() }}
         env:
           # The operators' zone and the developer machines'. Some date tests assert a Rome-local day
           # (adsScope 'dates are read from LOCAL parts'); on a UTC runner their control cannot hold.
@@ -105,9 +110,11 @@ jobs:
         run: npm run test --workspace=@nexus/web --workspace=@nexus/ui
 
       - name: Sheet smoke drivers and seed types
+        if: ${{ !cancelled() }}
         run: npx tsc --noEmit -p apps/web/smoke/sheet/tsconfig.json
 
       - name: Factory, shared and events tests (affected)
+        if: ${{ !cancelled() }}
         run: npx turbo run test --affected --filter=@nexus/factory --filter=@nexus/shared --filter=@nexus/events
 
   # Four shards since 2026-09-30 (three before). In 15 runs of 2026-09-29 a shard took 6–11 min and the
