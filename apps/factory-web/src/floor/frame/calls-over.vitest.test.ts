@@ -46,7 +46,7 @@ it('a window that asks for a PIN, also one step later: every call is one line un
   expect([said, asksPin(window), asksPin(null)]).toEqual([[false, true], true, false])
   const here = readFileSync(fileURLToPath(new URL('./CallsHere.tsx', import.meta.url)), 'utf8')
   // A new ring opens nothing there, and the tap opens all of them.
-  expect(here).toMatch(/if \(inWindow && pin\) \{[^]*if \(first && !pinOpen\) return <CallLine [^\n]*more=\{more\.length\}[^\n]*setPinOpen\(true\)/)
+  expect(here).toMatch(/if \(inWindow && \(pin \|\| [^\n]*\{[^]*if \(first && !tapped\) return <CallLine [^\n]*more=\{more\.length\}[^\n]*setTapped\(true\)/)
 })
 
 it('on a phone the small card is one row, what and where, so that the number somebody types stays in sight; never a person who is hurt, never in a window', () => {
@@ -155,7 +155,7 @@ describe('how big a call stands', () => {
   })
   it('small is no answer: the line only opens the card, and the button only makes it small', () => {
     const here = readFileSync(fileURLToPath(new URL('./CallsHere.tsx', import.meta.url)), 'utf8')
-    expect(here).toContain("<MakeSmall onPress={() => (setPinOpen(false), shrinks.forEach((call) => by(call.id, 'small')))} />")
+    expect(here).toContain("<MakeSmall onPress={() => (setTapped(false), shrinks.forEach((call) => by(call.id, 'small')))} />")
     expect(here).toContain("<CallLine key={call.id} call={call} sent={strip.sent[call.id]} onOpen={() => by(call.id, 'open')} />")
     // The half minute counts from the moment itself, not from a page opened hours ago.
     expect(here).toContain('nextSmallIn(followed, Date.now())')

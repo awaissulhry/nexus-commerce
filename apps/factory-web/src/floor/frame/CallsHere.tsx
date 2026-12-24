@@ -20,6 +20,7 @@ import './calls-over.css'
  *   in a window   the same card at the top of the open window, with its presses: everything outside of a window takes no press and no key. The
  *                 window keeps what the person picked or typed, and what stands in it keeps its place under the finger (./keep-place.ts)
  *   for a PIN     all of them are ONE line at the top of the window, until it is tapped: the keys of the PIN need the height of a phone
+ *   low screen    the same in every window, or its words and buttons had no room; the card of a person hurt stays whole
  *   small         one line at the same place (./call-size.ts), so that nobody says "I am coming" only to see their page again
  *
  *   the focus     goes to the card in a window (to the card, never to its button: a key meant for the window answers no call), and only when
@@ -54,9 +55,10 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
   }, [followed, now])
 
   const { host, over, came, pin } = useOver(strip, covered)
-  /** The cards were opened by a tap while the window asks for a PIN. */
-  const [pinOpen, setPinOpen] = useState(false)
-  if (!pin && pinOpen) setPinOpen(false)
+  const low = useLowScreen()
+  /** The cards were opened by a tap in a window that needs its height. */
+  const [tapped, setTapped] = useState(false)
+  if (tapped && (!host || !(pin || low))) setTapped(false)
   const by = (id: string, hand: 'small' | 'open') => {
     const at = Date.now()
     setNow(at)
@@ -64,10 +66,10 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
   }
   const cards = (shown: readonly CallForMe[], inWindow: boolean) => {
     if (!strip) return null
-    if (inWindow && pin) {
+    if (inWindow && (pin || (low && !shown.some((call) => call.hurt)))) {
       const [first, ...more] = shown
       // Only a tap opens the cards here, never a new ring.
-      if (first && !pinOpen) return <CallLine call={first} sent={strip.sent[first.id]} more={more.length} onOpen={() => (setPinOpen(true), shown.forEach((call) => by(call.id, 'open')))} />
+      if (first && !tapped) return <CallLine call={first} sent={strip.sent[first.id]} more={more.length} onOpen={() => (setTapped(true), shown.forEach((call) => by(call.id, 'open')))} />
     }
     // On the page the card of a call this person goes to stays whole: it scrolls away with the page, and "I am here" is on it.
     const small = shownCalls(shown, strip.sent, strip.cards).filter((call) => isSmall(followed[call.id], call, Math.max(now, followed[call.id]?.since ?? 0), strip.sent[call.id]) && !call.closed && (inWindow || !mineOf(call, strip.sent[call.id]).comes))
@@ -91,7 +93,7 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
             onBasket={inWindow ? null : strip.onBasket}
           />
         </div>
-        {shrinks.length > 0 ? <MakeSmall onPress={() => (setPinOpen(false), shrinks.forEach((call) => by(call.id, 'small')))} /> : null}
+        {shrinks.length > 0 ? <MakeSmall onPress={() => (setTapped(false), shrinks.forEach((call) => by(call.id, 'small')))} /> : null}
         {small.filter((call) => !call.hurt).map(line)}
       </>
     )
@@ -124,6 +126,20 @@ export function CallsHere({ strip, notice = null, covered = false, onStay }: Cal
 }
 const NONE: readonly CallForMe[] = []
 
+/** A screen as low as a small phone (the same height as in ./calls-over.css): a window has no room for its words under a whole card. */
+const LOW_SCREEN = '(max-height: 660px)'
+function useLowScreen(): boolean {
+  const [low, setLow] = useState(false)
+  useEffect(() => {
+    const screen = window.matchMedia(LOW_SCREEN)
+    const look = () => setLow(screen.matches)
+    look()
+    screen.addEventListener('change', look)
+    return () => screen.removeEventListener('change', look)
+  }, [])
+  return low
+}
+
 /** The open window, the calls that stand in it, and the one that came last. */
 function useOver(strip: CallsStripProps | null, covered: boolean) {
   const [host, setHost] = useState<HTMLElement | null>(null)
@@ -146,8 +162,12 @@ function InWindow({ came, host, first, shows, children }: { readonly came: strin
   const card = useRef<HTMLDivElement>(null)
   // Where the inside of the window stands before this draw, and after it.
   const stood = placeOf(host)
+  // A window that opened under a call that was there before: nobody knows a place in it yet, so it begins at its first word.
+  const opened = useRef<HTMLElement | null>(null)
+  const isNew = opened.current !== host
   useLayoutEffect(() => {
-    if (Math.abs(putBack(host, stood)) > 4) restInside()
+    if (!isNew && Math.abs(putBack(host, stood)) > 4) restInside()
+    opened.current = host
   })
   // A card came, went, or got small: the finger was on its way to what stood there before.
   const height = useRef(0)
