@@ -28,13 +28,23 @@ describe('what the name of a product says about protection', () => {
     for (const name of ['Suit bag', 'Helmet stickers', 'T-shirt boots print', 'Tazza con casco', 'Schlüsselanhänger Helm']) expect(says(name), name).toBe('PROTECTS')
   })
 
-  it('harmless is only what a word says is harmless', () => {
-    for (const name of [
-      'Adesivi logo', 'Tazza', 'Portachiavi', 'Cappellino', 'T-shirt logo', 'Maglietta donna', 'Polo ricamata', 'Felpa con cappuccio', 'Zaino', 'Marsupio', 'Crema per pelle', 'Calendario', 'Calze lunghe', 'Buono regalo', 'Portafoglio in pelle', 'Cintura in pelle',
-      'Stickers', 'Mug', 'Keyring', 'Beanie', 'Hoodie', 'Backpack', 'Leather care cream', 'Umbrella', 'Gift card', 'Socks', 'Aufkleber', 'Tasse', 'Mütze', 'Kapuzenpullover', 'Rucksack', 'Gutschein',
-      'Autocollants', 'Porte-clés', 'Casquette', 'Sweat à capuche', 'Carte cadeau', 'Pegatinas', 'Taza', 'Gorra', 'Camiseta', 'Sudadera', 'Calcetines',
-    ])
+  it('a thing is harmless when it is what is sold, whatever is printed on it', () => {
+    for (const name of ['Adesivi logo', 'Tazza Speedster', 'Portachiavi', 'Calendario moto 2027', 'Buono regalo', 'Mug Race Team', 'Keyring', 'Umbrella', 'Gift card', 'Aufkleber', 'Schlüsselanhänger', 'Gutschein', 'Autocollants', 'Porte-clés', 'Carte cadeau', 'Pegatinas', 'Llavero'])
       expect(says(name), name).toBe('HARMLESS')
+    // What comes with it is not what is sold.
+    for (const name of ['Occhiali con adesivi', 'Visor + stickers', 'Goggle case, keyring included']) expect(says(name), name).not.toBe('HARMLESS')
+  })
+
+  it('what is worn or carried is harmless only when every other word is a plain one', () => {
+    for (const name of ['T-shirt', 'T-shirt nera uomo', 'Maglietta donna', 'Polo ricamata', 'Polo shirt', 'Cappellino', 'Zaino', 'Zaino 22L', 'Borsa', 'Calze lunghe', 'Socks 39-42', 'Backpack black', 'Rucksack', 'Mütze', 'Casquette', 'Gorra', 'Camiseta', 'Wallet']) expect(says(name), name).toBe('HARMLESS')
+    // One word that nobody knows is enough to look at it.
+    for (const name of [
+      'Occhiali moto con custodia', 'Maschera cross con borsa', 'Motorradbrille mit Tasche', 'Lunettes moto avec housse', 'Race leather with bag', 'Smanicato moto con tasche', 'Anfibi moto con lacci', 'Riding shell full zip', 'Bump cap', 'Cap antiurto', 'Zaino idrico', 'T-shirt compressione', 'T-shirt Monza 2025',
+      'Riding skirt', 'Lumbar support belt', 'Nieren-Gürtel', 'Cinturón lumbar', 'Cintura uomo lombare', 'Toe caps',
+      // Always: riding clothes are sold under such names.
+      'Hoodie', 'Hoodie Crow Pro', 'Felpa logo', 'Sweatshirt', 'Kapuzenpullover', 'Sudadera', 'Portafoglio in pelle', 'Leather belt',
+    ])
+      for (const variant of typed(name)) expect(says(variant), variant).not.toBe('HARMLESS')
   })
 
   it('a word that nobody knows is no harmless one', () => {
@@ -43,6 +53,8 @@ describe('what the name of a product says about protection', () => {
 
   it('its kind counts beside the name; a text about the product does not', () => {
     expect([protectionByName(other('Race Pro 2', 'boots')), protectionByName(other('Estate 2027', 'T-shirt')), protectionByName(other('Tee', 'boots')), protectionByName(other('Stivali', 'T-shirt'))]).toEqual(['PROTECTS', 'HARMLESS', 'PROTECTS', 'PROTECTS'])
+    // Riding gear is sold under these kinds too: they say nothing.
+    for (const kind of ['Belts', 'Underwear', 'Covers', 'Zip', 'Bags', 'Hoodies']) expect(protectionByName(other('Race Pro 2', kind)), kind).toBe('UNSURE')
     expect(protectionByName(other('Tee', 'A soft shirt that goes well with your boots'))).toBe('HARMLESS')
     expect([alsoCalled(other('Race Pro 2', 'boots')), alsoCalled(other('Stivali Race', 'boots')), alsoCalled(other('Tee', 'cotton'))]).toEqual([{ alsoCalled: 'boots' }, {}, {}])
     // Riding clothing by its type protects, whatever it is called.

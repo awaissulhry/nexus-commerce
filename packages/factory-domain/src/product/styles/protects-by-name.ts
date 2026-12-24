@@ -7,8 +7,10 @@ import { ridingWear } from './protection'
  *
  *   PROTECTS   riding clothing by its type, or a protective word anywhere in its name or its kind. It wins over every harmless one: "race suit with
  *              suit bag" is a suit, and "back protector bag" lands here too. Too strict costs a press, too soft costs a rider
- *   HARMLESS   a word that is surely harmless (a sticker, a mug, a T-shirt) and no protective one
- *   UNSURE     everything else. No list of words is ever whole, so a word that nobody thought of is looked at by a person, never waved through
+ *   HARMLESS   no protective word, and the thing that is sold is surely harmless: a sticker or a mug, whatever is printed on it; a T-shirt, a cap or
+ *              a bag only when EVERY other word of the name is a plain one too (a colour, a size, "cotton", "logo")
+ *   UNSURE     everything else. No list of words is ever whole, so a word that nobody thought of is looked at by a person, never waved through.
+ *              Hoodies, sweatshirts and leather are always here: riding clothes are sold under such names
  *
  * A "no" for PROTECTS and for UNSURE is a declaration: the right for it, and a reason. The words decide nothing by themselves.
  *
@@ -29,7 +31,7 @@ const PROTECTOR_ITSELF =
 const PROTECTIVE: readonly RegExp[] = [
   PROTECTOR_ITSELF,
   // Armour, airbags, sliders, belts for the kidneys, cloth and norms that are made to protect.
-  /prote[ck]t|protett|protez|schutz|panzer|schoner|\b(air ?bags?|armou?r|armatur|corazz|pettorin|corpett|plastron|peto\b|collarin|minerve|kevlar|aramid|dyneema|armalite|cordura|d3o|saponett|impact|imbottit|padd(ed|ing)|piastr|placc|coques?\b|insert|roost|goggles?\b|hi ?vis|alta visib|haute visib|high visib|reflect|rifletten|reflectan|deslizader|abrasion|abrasione)|airbag|aramid|slider|schleifer|nierengurt|warnweste/,
+  /prote[ck]t|protett|protez|schutz|panzer|schoner|\b(air ?bags?|armou?r|armatur|corazz|pettorin|corpett|plastron|peto\b|collarin|minerve|kevlar|aramid|dyneema|armalite|cordura|d3o|saponett|impact|imbottit|padd(ed|ing)|piastr|placc|coques?\b|insert|roost|goggles?\b|hi ?vis|alta visib|haute visib|high visib|reflect|rifletten|reflectan|deslizader|abrasion|abrasione|dorsalin|gonfiabil|inflatab|nomex|ignifug|fireproof|antitaglio|cut resist|rinforz|reinforc|reforzad|renforc|verstarkt)|airbag|aramid|slider|schleifer|nierengurt|warnweste/,
   /\b(ce|dpi|ppe|epi|psa)\b|\b(fascia|cintura|ceinture|faja|belt) (lomb|lumb|rena|rein|rinon|kidney)|kidney belt|\ben ?(iso ?)?(1621|13634|13594|17092|20471|343|14021|13158)|\b(ce|cat) (a{1,3}|ii?i?|level|livello|niveau)\b|\b(level|livello|niveau|nivel|liv|lvl) ?[123]\b|\ba{2,3}\b/,
   // Feet, head and hands.
   /\b(stival|boots?\b|scarp[ae]\b|scarponc|shoes?\b|sneaker|calzatur|casc(o|hi|os)\b|helmets?\b|casques?\b|guant|gants?\b|gloves?\b|chaussures?\b|baskets\b|bottes?\b|bottines?\b|zapat|botas?\b|botines?\b|calzado|portacasc|portatut|portastival)|stiefel|handschuh|schuhe?\b|helm/,
@@ -41,21 +43,39 @@ const PROTECTIVE: readonly RegExp[] = [
 ]
 const protective = (words: string): boolean => PROTECTIVE.some((pattern) => pattern.test(words))
 
-// ---- words that are surely harmless ------------------------------------------------------------------------------------------------
+// ---- what is surely harmless --------------------------------------------------------------------------------------------------------
 
-const HARMLESS: readonly RegExp[] = [
-  // Stickers, mugs, paper, small gifts.
-  /\b(adesiv[oi]|stickers?|decals?|autocollants?|pegatinas?|vinil[ei]|tazz[ae]|mugs?|tasses?|tazas?|bicchier[ei]|borracc[ae]|bottles?|poster|posters?|affiches?|calendari[oi]?|calendars?|libr[oi]|books?|buch|livres?|penn[ae]|pens?|quadern[oi]|notebooks?|cartolin[ae]|bandier[ae]|flags?|magnet[ei]?|magnets?|key ?(ring|chain|fob)s?|portachiavi|porta chiavi|porte ?cles|llaveros?|lanyards?|spill[ae]|gift ?cards?|vouchers?|buon[oi] (regalo|sconto|acquisto)|carte cadeau|tarjetas? regalo|ombrell[oi]|umbrellas?|parapluies?|paraguas|asciugaman[oi]|towels?|telo mare)\b|aufkleber|schlusselanhanger|schlusselband|gutschein|regenschirm|handtuch|kalender/,
-  // Plain clothes. With a word of armour, kevlar or riding in the name they never come here.
-  /\b(t ?shirts?|tees?|magliett[ae]|camisetas?|polo|polos|polo ?shirts?|poloshirts?|felp[ae]|hoodies?|sweatshirts?|sweaters?|pullovers?|sweats?|sudaderas?|cappell(o|i|in[oi])|berrett[oi]|caps?|beanies?|hats?|casquettes?|bonnets?|gorr[ao]s?|calz[ae]|calzin[oi]|socks?|chaussettes?|calcetines|sciarp[ae]|scarves|scarf|echarpes?|bufandas?|scaldacoll[oi]|neck ?warmers?|canottier[ae]|tank ?tops?|boxers?|mutand[ae]|underwear|gonn[ae]|skirts?|pigiam[ai]|pyjamas?|cintur[ae] (in )?(pelle|cuoio|uomo|donna)|(leather )?belts?|cinturon(es)?)\b|kapuzenpullover|socken|mutze|gurtel|schal\b/,
-  // Bags, wallets, covers, care.
-  /\b(bors[ae]|borson[ei]|borsell[oi]|sacc(a|he|o|hi)|zain[oi]|zainett[oi]|marsupi[oi]?|custodi[ae]|bags?|backpacks?|bolsas?|mochilas?|sacs?|portafogli[oa]?|wallets?|portefeuilles?|carteras?|coprimoto|tel[oi]|covers?|housses?|fundas?|spray|crem[ae]|creams?|cremes?|cera|wax|detergent[ei]|cleaners?|shampoo|pulitor[ei]|lucid[oi]|polish|grass[oi]|olio|oil|kit (di )?(riparaz|pulizia|cura|manutenz)\w*|(repair|cleaning|care) kits?|grucci[ae]|hangers?|appendiabit[oi]|topp[ae]|patch(es)?|laces?|lacc[io]|zip|cerniere?|bottoni?|buttons?)\b|rucksack|tasche|beutel|geldborse|lederpflege|pflegemittel|kleiderbugel|kleidersack/,
-]
-const harmless = (words: string): boolean => HARMLESS.some((pattern) => pattern.test(words))
+/** Things nobody wears: harmless when they are what is sold, whatever is printed on them. */
+const THINGS =
+  /\b(adesiv[oi]|stickers?|decals?|autocollants?|pegatinas?|tazz[ae]|mugs?|tasses?|tazas?|bicchier[ei]|borracc[ae]|posters?|affiches?|calendari[oi]?|calendars?|libr[oi]|books?|livres?|penn[ae]|pens?|quadern[oi]|notebooks?|cartolin[ae]|bandier[ae]|flags?|magnet[ei]?|magnets?|key ?(ring|chain|fob)s?|portachiavi|porta chiavi|porte ?cles|llaveros?|lanyards?|gift ?cards?|vouchers?|buon[oi] (regalo|sconto|acquisto)|cartes? cadeau|tarjetas? regalo|ombrell[oi]|umbrellas?|parapluies?|paraguas|asciugaman[oi]|towels?|telo mare)\b|aufkleber|schlusselanhanger|schlusselband|gutschein|regenschirm|handtuch|kalender/
+/** T-shirts and caps, the plainest of what is worn: also a kind ("T-shirt") says it of a silent name. */
+const PLAIN_CLOTHES = /\b(t ?shirts?|tees?|magliett[ae]|camisetas?|polo ?shirts?|polos?|cappell(o|i|in[oi])|berrett[oi]|caps?|beanies?|casquettes?|bonnets?|gorr[ao]s?)\b|\bmutzen?\b/g
+/** What is worn or carried. */
+const WORN_OR_CARRIED = new RegExp(
+  `${PLAIN_CLOTHES.source}|\\b(calz[ae]|calzin[oi]|socks?|chaussettes?|calcetines|socken|sciarp[ae]|scarf|scarves|echarpes?|bufandas?|schals?|scaldacoll[oi]|bors[ae]|borson[ei]|sacc(a|he)|zain[oi]|zainett[oi]|marsupi[oi]?|bags?|backpacks?|bolsas?|mochilas?|sacs?( a dos)?|rucksack|portafogli[oa]?|wallets?|portefeuilles?|carteras?|geldborsen?|cintur[ae]|belts?)\\b`,
+  'g',
+)
+/** Words that change nothing: colours, sizes, who it is for, cotton and wool, a season, a logo, a number, the small words between. */
+const PLAIN_WORD =
+  /^(\d+|\d+(x\d+|cm|mm|ml|l|g|pz|pcs|pack)|xx?s|x*[sml]|\dxl|ner[oai]|bianc(o|a|hi|he)|ross[oaie]|blu|verd[ei]|giall[oaie]|grigi[oae]?|marron[ei]|beige|aranci(o|one)|azzurr[oaie]|viola|rosa|black|white|red|blue|navy|green|yellow|gr[ea]y|brown|orange|pink|purple|schwarz|weiss|rot|blau|grun|gelb|grau|braun|noir|blanc|blanche|rouge|bleu|vert|jaune|gris|negr[oa]|blanc[oa]|roj[oa]|azul|verde|amarill[oa]|uomo|donna|bambin[oaie]|ragazz[oaie]|unisex|m[ae]ns?|wom[ae]ns?|kids?|boys?|girls?|herren|damen|kinder|homme|femme|enfant|hombre|mujer|nin[oa]s?|coton[ei]|cotton|baumwolle|algodon|lana|wool|wolle|laine|estiv[oaie]|invernal[ei]|estate|inverno|summer|winter|sommer|ete|hiver|verano|invierno|logo|logos|print|printed|stampa|stampat[oaie]|ricamat[oaie]|embroidered|bestickt|brode|team|basic|corta|corte|cort[oi]|maniche?|short|sleeves?|kurzarm|lungh[ei]|di|da|con|per|in|e|a|ed|il|la|with|and|for|the|of|mit|fur|und|avec|et|pour|de|du|des|para|y|set|paio|pack|taglia|size|colore|colou?r|made|up|sample|demo|test|prova)$/
+
+/** What is sold stands before what comes with it: "Occhiali con custodia" are glasses, "Tazza con casco" is a mug. */
+const soldThing = (text: string): string => folded(foldWord(text).split(/[+,&(]|\b(?:con|with|mit|avec|incl\w*|plus)\b/)[0] ?? '')
+const onlyPlain = (words: string, known: RegExp): boolean => {
+  const rest = words.replace(known, ' ')
+  return rest !== words && rest.split(' ').every((word) => word === '' || PLAIN_WORD.test(word))
+}
 
 const ofWords = (text: string): ProtectionByName => {
   const words = folded(text)
-  return protective(words) ? 'PROTECTS' : harmless(words) ? 'HARMLESS' : 'UNSURE'
+  if (protective(words)) return 'PROTECTS'
+  return THINGS.test(soldThing(text)) || onlyPlain(words, WORN_OR_CARRIED) ? 'HARMLESS' : 'UNSURE'
+}
+/** A kind makes a silent name harmless only where it is a thing, a T-shirt or a cap: riding gear is sold in shops as "Belts" and "Underwear" too. */
+const kindOfWords = (kind: string): ProtectionByName => {
+  const words = folded(kind)
+  if (protective(words)) return 'PROTECTS'
+  return THINGS.test(soldThing(kind)) || onlyPlain(words, PLAIN_CLOTHES) ? 'HARMLESS' : 'UNSURE'
 }
 
 // ---- a product ----------------------------------------------------------------------------------------------------------------------
@@ -74,7 +94,7 @@ export function protectionByName(product: NamedProduct): ProtectionByName {
   const own = ofWords(product.name)
   const kind = kindIn(product.description)
   if (own === 'PROTECTS' || kind === null) return own
-  const said = ofWords(kind)
+  const said = kindOfWords(kind)
   return said === 'PROTECTS' || own === 'UNSURE' ? said : own
 }
 
@@ -90,7 +110,7 @@ export function kindKept(shopKind: string, name: string): string {
     return words.length <= KIND_WORDS ? [part] : words.slice(KIND_WORDS - 1).map((_, at) => words.slice(at, at + KIND_WORDS).join(' '))
   })
   if (own === 'PROTECTS') return ''
-  return (pieces.find((piece) => ofWords(piece) === 'PROTECTS') ?? (own === 'UNSURE' ? pieces.find((piece) => ofWords(piece) === 'HARMLESS') : undefined) ?? '').slice(0, 60)
+  return (pieces.find((piece) => kindOfWords(piece) === 'PROTECTS') ?? (own === 'UNSURE' ? pieces.find((piece) => kindOfWords(piece) === 'HARMLESS') : undefined) ?? '').slice(0, 60)
 }
 
 /** What a list says beside the name, where the kind says more than it: "Race Pro (boots)". */

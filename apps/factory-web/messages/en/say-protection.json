@@ -2,7 +2,7 @@
   "ask": "Does it protect the rider?",
   "hint": "Riding jackets, trousers, suits, gloves, boots and protectors protect. A T-shirt or a cap does not.",
   "hintNamed": "Protectors, boots, helmets and airbags protect. A spare part or a bag does not.",
-  "hintUnsure": "We do not know these words. Does it lie between the body and the road? Then it protects.",
+  "hintUnsure": "Is it sold to protect the rider: from a fall, from cold metal, from wind in the eyes, or from not being seen? Then it protects.",
   "yes": "Yes, it protects",
   "no": "No",
   "busy": "One moment",
