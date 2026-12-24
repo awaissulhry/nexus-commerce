@@ -22,6 +22,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { AdsPageHeader } from '../../_shell/AdsPageHeader'
 import { useAdsMarketplace, useSharedAdsMarket } from '../../_shell/MarketplaceContext'
 import { RulesTabs, rulesTabHeader } from '../_shared/tabs'
@@ -89,25 +90,25 @@ export function PlacementRulesClient() {
               arithmetic against a number that is not on screen. */}
           {strip.governed > 0 ? (
             <> · <b>{n(strip.governed)}</b> of those governed by{' '}
-              <a
+              <Link
                 className="h10-nt-open"
                 href="/marketing/ads/rules-automation/dayparting"
                 /* The supporting measurement, on the link the clause already invites you to hover.
                    Not a bare ⓘ glyph: the sentence is complete without this, so the tooltip is
                    detail and must not look like a control. */
                 title={`Counted from the change history, one row per lane actually moved: ${n(strip.engineWrites7d)} automation writes across ${n(strip.engineCampaigns7d)} campaigns in the last 7 days${strip.engineLastWriteAt ? `, most recently ${new Date(strip.engineLastWriteAt).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}` : ''}. Humans made ${n(strip.humanWrites30d)} lane edits in 30 days. A placement rule writing to a governed campaign is snapped back on the engine's next pass.`}
-              >the rank engine</a>
+              >the rank engine</Link>
               , which rewrote these lanes <b>{n(strip.engineWrites7d)}×</b> in 7 days
               {strip.ruleWrites7d === 0 ? <> and no rule did any of it</> : <> — <b>{n(strip.ruleWrites7d)}×</b> of it from a rule</>}
               {strip.durable > 0 && <> · the remaining <b>{n(strip.durable)}</b> are where a rule&rsquo;s write is the last word</>}
             </>
           ) : strip.engineWrites7d > 0 ? (
             <> · none of them governed by{' '}
-              <a className="h10-nt-open" href="/marketing/ads/rules-automation/dayparting">the rank engine</a>
+              <Link className="h10-nt-open" href="/marketing/ads/rules-automation/dayparting">the rank engine</Link>
               , though it rewrote placement lanes <b>{n(strip.engineWrites7d)}×</b> in 7 days
             </>
           ) : null}
-          {' '}· rule output queues on <a className="h10-nt-open" href="/marketing/ads/suggestions">Suggestions</a>
+          {' '}· rule output queues on <Link className="h10-nt-open" href="/marketing/ads/suggestions">Suggestions</Link>
         </p>
       )}
       <RulesGrid

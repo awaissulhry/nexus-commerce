@@ -25,6 +25,7 @@ import type { HarvestSourceRow } from '../_shared/types'
 import { harvestingWord, roleWord, windowWord } from './sourcesModel'
 import styles from '../../bid/bid.module.css'
 import { ProductCell, TwoLineLink } from '../../_shared/ProductCell'
+import { inBusiness } from '../../../_shared/inBusiness'
 
 /** What the view hands the grid (a ref that never changes identity). */
 export interface SourcesHandlers {
@@ -104,8 +105,8 @@ function menuItems(g: SourceGridRow): MenuItemDef[] {
     r.paused
       ? { id: 'resume', label: 'Harvest from here: on…', disabled: !!held, description: held ?? undefined, onSelect: () => h.pause(r, false) }
       : { id: 'pause', label: 'Harvest from here: off…', disabled: !!held, description: held ?? undefined, onSelect: () => h.pause(r, true) },
-    ...(r.adGroup.href ? [{ id: 'open', label: 'Open ad group', href: r.adGroup.href }] : []),
-    ...(r.campaign.href ? [{ id: 'terms', label: 'Search terms', href: `${r.campaign.href}?tab=search-terms` }] : []),
+    ...(r.adGroup.href ? [{ id: 'open', label: 'Open ad group', href: inBusiness(r.adGroup.href) }] : []),
+    ...(r.campaign.href ? [{ id: 'terms', label: 'Search terms', href: inBusiness(`${r.campaign.href}?tab=search-terms`) }] : []),
   ]
 }
 

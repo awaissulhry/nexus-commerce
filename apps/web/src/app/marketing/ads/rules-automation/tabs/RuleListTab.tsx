@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { Modal } from '@/design-system/components'
 import { Plus, Trash2, ExternalLink, Clock, X, RotateCcw } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn } from '../../campaigns/_grid/AdsDataGrid'
 import { getBackendUrl } from '@/lib/backend-url'
 import { ruleBelongsToTab } from '../_shared/tabs'
@@ -132,9 +133,9 @@ export function RuleListTab({ noun, seed, onAddRule, liveType, editHref, emptyNo
     const href = editHref && r.live ? editHref(r.id) : null
     return (
       <span className="h10-nt-namew">
-        {href ? <a className="h10-nt-name" href={href}>{r.name}</a> : <a className="h10-nt-name" href="#" onClick={(e) => e.preventDefault()}>{r.name}</a>}
+        {href ? <Link className="h10-nt-name" href={href} prefetch={false}>{r.name}</Link> : <a className="h10-nt-name" href="#" onClick={(e) => e.preventDefault()}>{r.name}</a>}
         <span className="h10-nt-acts">
-          {href ? <a className="h10-nt-open" href={href} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</a>
+          {href ? <Link className="h10-nt-open" href={href} prefetch={false} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</Link>
             : <a className="h10-nt-open" href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation() }}><ExternalLink size={11} /> Open</a>}
           {r.live && <Button size="xs" className="h10-nt-open hist" onClick={(e) => { e.stopPropagation(); setHistoryRule({ id: r.id, name: r.name }) }}><Clock size={11} /> History</Button>}
         </span>

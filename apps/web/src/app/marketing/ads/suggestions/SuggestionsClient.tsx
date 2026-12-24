@@ -838,9 +838,9 @@ function SuggestionsInner() {
         if (!src.adGroupName) return dash('No ad group resolves for this row')
         return src.campaignId && src.adGroupId ? (
           <span className="h10-sug-agx">
-            <a href={`/marketing/ads/campaigns/${src.campaignId}/ad-groups/${src.adGroupId}?tab=targets`} target="_blank" rel="noopener noreferrer" title={`Open ${src.adGroupName} in a new tab`}>
+            <Link href={`/marketing/ads/campaigns/${src.campaignId}/ad-groups/${src.adGroupId}?tab=targets`} prefetch={false} target="_blank" rel="noopener noreferrer" title={`Open ${src.adGroupName} in a new tab`}>
               {src.adGroupName} <ExternalLink size={11} aria-hidden />
-            </a>
+            </Link>
           </span>
         ) : <span>{src.adGroupName}</span>
       },

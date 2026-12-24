@@ -484,7 +484,7 @@ function renderCampaignFirst(c: Camp): ReactNode {
       dailyBudgetCents={c.dailyBudget != null && c.dailyBudget !== '' ? Math.round(num(c.dailyBudget) * 100) : null}
       type={c.type} adProduct={c.adProduct}
       extra={c.externalCampaignId ? (
-        <a className="h10-open" href={`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(c.externalCampaignId)}&targetLabel=${encodeURIComponent(c.name)}`} title={`Point a worker at ${c.name} — opens Assignments with this campaign already chosen`} onClick={(e) => e.stopPropagation()}><Bot size={11} /> Assign</a>
+        <Link className="h10-open" href={`/fleet/assignments?new=1&targetKind=CAMPAIGN&targetId=${encodeURIComponent(c.externalCampaignId)}&targetLabel=${encodeURIComponent(c.name)}`} prefetch={false} title={`Point a worker at ${c.name} — opens Assignments with this campaign already chosen`} onClick={(e) => e.stopPropagation()}><Bot size={11} /> Assign</Link>
       ) : null}
     />
   )

@@ -22,6 +22,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { AdsPageHeader } from '../../_shell/AdsPageHeader'
 import { useAdsMarketplace, useSharedAdsMarket } from '../../_shell/MarketplaceContext'
 import { RulesTabs, rulesTabHeader } from '../_shared/tabs'
@@ -82,10 +83,10 @@ export function BudgetRulesClient() {
           {strip.baselines > 0 && <> · <b>{strip.baselines.toLocaleString('en-IE')}</b> baselines captured</>}
           {strip.pacerWrites7d > 0 && (
             <> · budgets moved <b>{strip.pacerWrites7d.toLocaleString('en-IE')}×</b> in 7 days by{' '}
-              <a className="h10-nt-open" href="/marketing/ads/budget-manager">Budget Manager pacing</a>
+              <Link className="h10-nt-open" href="/marketing/ads/budget-manager">Budget Manager pacing</Link>
               {strip.ruleWrites7d === 0 ? ', not by any rule' : <> and <b>{strip.ruleWrites7d.toLocaleString('en-IE')}×</b> by rules</>}</>
           )}
-          {' '}· rule output queues on <a className="h10-nt-open" href="/marketing/ads/suggestions">Suggestions</a>
+          {' '}· rule output queues on <Link className="h10-nt-open" href="/marketing/ads/suggestions">Suggestions</Link>
         </p>
       )}
       <RulesGrid
