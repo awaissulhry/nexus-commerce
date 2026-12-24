@@ -7,7 +7,8 @@ import { Button, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/p
 import { Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
 import { useLocale } from '../../../../lib/i18n/provider'
-import { cancelHeld, HURT_RESOLUTIONS, jobDraftHeld, RESOLUTIONS, solveHeld, type JobDraft, type Resolution } from '../model'
+import { HURT_RESOLUTIONS } from '@nexus/factory-domain/production/calls/rules'
+import { cancelHeld, jobDraftHeld, RESOLUTIONS, solveHeld, type JobDraft, type Resolution } from '../model'
 import type { CallDialog, CallsActions, CallsModel } from './CallsView'
 import { say, useCallsT } from './parts'
 

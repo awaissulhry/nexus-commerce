@@ -35,9 +35,11 @@ type OfficeThreadHost = DockedHost & { docked?: boolean; /* B-TH-271 */ onEmpty?
 export interface GoesOn {
   readonly id: string
   readonly number: string
+  /** The order's own page: a link to a message there leads there. */
+  readonly href: string
 }
 /** The same place with the order's own chat in it. */
-export const inOrder = (host: OfficeThreadHost, order: GoesOn): OfficeThreadHost => ({ ...host, record: { ...host.record, type: 'SalesOrder', id: order.id }, title: order.number, recordLabel: order.number })
+export const inOrder = (host: OfficeThreadHost, order: GoesOn): OfficeThreadHost => ({ ...host, record: { ...host.record, type: 'SalesOrder', id: order.id }, title: order.number, recordLabel: order.number, recordHref: order.href })
 
 function Thread(host: OfficeThreadHost) {
   const { model, actions, base } = useRecordThread(host)

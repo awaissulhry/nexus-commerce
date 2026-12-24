@@ -220,6 +220,12 @@ describe('the health in a call for a person who is hurt', () => {
     await ok('office', 'POST', `/production/calls/${third}/solve`, { resolutionCode: 'HELPED', resolutionNote: 'Made-up: a plaster on the bandaged finger' })
     expect((await ok('tablet', 'GET', '/production/calls/station')).closedHurt).toEqual({ id: third, by: 'OFFICE' })
     expect((await ok('read_only', 'GET', `/production/calls/${third}`)).call).toMatchObject({ resolutionCode: 'HELPED', resolutionNote: null, healthHidden: true })
+    // Another code would say more than that to everybody: it is not kept, and the call closes all the same.
+    const fourth = (await hurt('tablet')).call.id as string
+    await ok('office', 'POST', `/production/calls/${fourth}/on-the-way`, {})
+    await ok('office', 'POST', `/production/calls/${fourth}/here`, {})
+    expect((await ok('office', 'POST', `/production/calls/${fourth}/solve`, { resolutionCode: 'AMBULANCE' })).call).toMatchObject({ status: 'SOLVED', resolutionCode: null })
+    expect(await admin(`SELECT count(*)::int AS n FROM "AuditLog" WHERE "recordId" = $1 AND to_jsonb("AuditLog")::text LIKE '%AMBULANCE%'`, [fourth])).toEqual([{ n: 0 }])
     expect((await opened(second)).words).toBe('Made-up: only a scratch')
     expect((await ok('office', 'GET', `/production/calls/${second}`)).call.note).toBeNull()
     // Somebody else said that it was a mistake: safety asks first. Their own mistake asks nothing.
