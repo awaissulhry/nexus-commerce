@@ -4,11 +4,12 @@ import { workspaceKey } from '@nexus/database/workspace-context'
  * parse → ingest), implementing the ads-core ReportTaskDriver contract.
  *
  * Verified constraints baked in: one funding model per task; CPS tasks
- * enumerate campaignIds (≤1,000), CPC may run account-wide; TSV_GZIP only;
- * upserts are absolute, so a rerun is safe. A day that was read is not read
- * again, although eBay still corrects sales and fees for 72 hours ("Recon-
- * ciliation Period"); only keywords are, 4 days back. Unknown TSV columns are preserved in `extra` (fail-loud when NO
- * known column maps — never silently ingest garbage).
+ * enumerate campaignIds (≤1,000), CPC may run account-wide; TSV_GZIP only.
+ * Upserts are absolute, so a rerun is safe. A day that was read is not read
+ * again, although eBay corrects sales and fees for 72 hours more (its "Recon-
+ * ciliation Period"); only keyword days are, four days back. Unknown TSV
+ * columns are preserved in `extra` (fail-loud when NO known column maps —
+ * never silently ingest garbage).
  *
  * One task = ONE market. eBay makes a report for a single marketplace, so the
  * scheduler asks once for each market the account has campaigns in, and every
