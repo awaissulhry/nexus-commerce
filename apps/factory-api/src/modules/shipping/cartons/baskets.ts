@@ -7,7 +7,7 @@ import { readBundleScans, readOperationsOf } from '../../production/scans/store'
 import type { ShipmentHeader } from '../store'
 import { actorIdOf, changeContents, moveGarment, refused } from './garments'
 import { cartonLinesOf, cartonParcelsOf, readBench, type Bench } from './store'
-import { heldBackOf } from '../shipments/held-back'
+import { heldBackOf, waitingNumbers } from '../shipments/held-back'
 
 /**
  * The card of a basket at the packing bench: one scan puts all its garments into the carton (its serials with them), one scan takes them
@@ -81,14 +81,17 @@ export async function planBasket(tx: CommandTx, bench: Bench, piece: BasketPiece
   if (!decided.ok) refused(decided.refusal)
   if (!own.some((line) => line.serialTracked)) return { quantity: decided.quantity, serials: null }
 
-  const serials = await tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null }, select: { id: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
+  const serials = await tx.garmentSerial.findMany({ where: { bundleId: piece.bundleId, parcelId: null }, select: { id: true, serial: true, status: true, shipmentLineId: true }, orderBy: { serial: 'asc' } })
   const packable = serials.filter((serial) => serial.status === 'RELEASED' && (serial.shipmentLineId === null || own.some((line) => line.id === serial.shipmentLineId)))
   // Each of these garments ships under its own number: without its label nobody can say which one it is.
   if (serials.length === 0) refused({ code: 'SERIAL_NEEDED', message: `The garments of basket ${piece.code} are traced by serial and have no label yet: print their labels, then scan the card again.` })
   if (packable.length === 0) refused({ code: 'NOT_RELEASED', message: `No garment of basket ${piece.code} is released: only garments quality released are packed (QHS-073).` })
-  // One of these numbers came back opened and lies in quarantine, and the card cannot say which: each garment in the hand says its own.
-  if ((await heldBackOf(tx, [piece.cellId])).size > 0) refused({ code: 'SERIAL_NEEDED', message: `A garment like those of basket ${piece.code} came back and waits for Quality: scan each garment's own number, not the card.` })
-  const chosen = packable.slice(0, decided.quantity)
+  // Garments of this size that wait for Quality: their numbers stay out. When one waits whose number nobody knows, the card cannot say which: each
+  // garment in the hand says its own.
+  const waits = new Set((await waitingNumbers(tx, { workOrderSizeId: piece.cellId })).map((garment) => garment.serial))
+  if (((await heldBackOf(tx, [piece.cellId])).get(piece.cellId) ?? 0) > waits.size) refused({ code: 'SERIAL_NEEDED', message: `A garment like those of basket ${piece.code} came back and waits for Quality: scan each garment's own number, not the card.` })
+  const chosen = packable.filter((serial) => !waits.has(serial.serial)).slice(0, decided.quantity)
+  if (chosen.length === 0) refused({ code: 'SERIAL_NEEDED', message: `The garments of basket ${piece.code} came back and wait for Quality: they are not packed before Quality is done with them.` })
   return { quantity: chosen.length, serials: chosen.map((serial) => ({ id: serial.id, shipmentLineId: serial.shipmentLineId })) }
 }
 

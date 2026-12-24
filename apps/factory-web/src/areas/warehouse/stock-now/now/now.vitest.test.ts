@@ -13,7 +13,7 @@ import { opensStockList, stockRights } from '../model'
 import { stockWordsFor } from '../words'
 import type { Act, Cover, StockNow } from './api'
 import { act, countAct, countRow, countWindow, finishedRow, leatherItem, leatherRow, lyingPart, nowRow, PLACES, stockItem, stockNow } from './fixtures'
-import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, giveBody, giveDraft, giveHeld, groupsOf, isOver, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, numberToBuy, placeOf, placesFor, problemOf, soughtRow, sourcesOf, stillToAsk, withOrder } from './model'
+import { actSaid, backButton, countBody, countHeld, countKey, differencesOf, EMPTY_COUNT, giveBody, giveDraft, giveHeld, groupsOf, isOver, mayAskWhich, moveBody, moveDraft, moveHeld, nowAddressOf, nowQueryOf, numberToBuy, placeOf, placesFor, problemOf, soughtRow, sourcesOf, stillToAsk, withOrder } from './model'
 import { sayWith } from './say'
 import { actWho } from './view/Acts'
 import { ActBackWindow } from './view/ActBackWindow'
@@ -23,6 +23,7 @@ import { CountWindow } from './view/CountWindow'
 import { GiveWindow } from './view/GiveWindow'
 import { MoveWindow } from './view/MoveWindow'
 import { NowView, type NowModel } from './view/NowView'
+import { NOBODY_ASKS, pick, pickedPieces, stillThere, whichBody, type Waits } from './which'
 
 // A window draws itself over the page only in a browser: here its name, its body and its button stand in the page, so their words are read.
 vi.mock('../../../../lib/window-shell/view/WindowShell', () => ({
@@ -37,7 +38,7 @@ const render = (node: ReactElement, locale: 'en' | 'it' = 'en') => renderToStati
 const WAREHOUSE = ['inventory.stock.view', 'inventory.receive', 'inventory.issue', 'inventory.transfer', 'inventory.counts.view', 'inventory.counts.manage', 'inventory.locations.view', 'print.labels', 'tasks.manage']
 const OPEN = { siteId: 'site-1', itemId: 'it-zip', colourId: null }
 const model = (permissions: readonly string[], over: Partial<NowModel> = {}): NowModel => ({ prefix: '/w/SCA', permissions, rights: { ...stockRights(permissions), buy: 'ORDER', always: false }, counts: { deliveries: 3, counts: 1 }, list: stockNow(), failed: false, q: '', show: 'all', open: null, item: null, itemFailed: false, undoing: null, manySites: false, ...over })
-const NO_KEYS = /(?:now|give|move|count|undo|act|pane|hold|history|place|problem|col)\.[a-zA-Z_]+/
+const NO_KEYS = /(?:now|give|move|which|count|undo|act|pane|hold|history|place|problem|col)\.[a-zA-Z_]+/
 
 describe('the address', () => {
   it('keeps what stands open; an old link with its own words opens the long list of before', () => {
@@ -333,12 +334,60 @@ describe('what happened', () => {
     const waits = render(createElement(HistoryView, { model: { ...history, acts: [{ ...countAct(), back: { way: 'NONE', why: 'WAITS' } }, act({ id: 'mv-9', back: { way: 'NONE', why: 'QUALITY' } })] }, say: say.it, onAction: nothing }), 'it')
     for (const words of ['aspetta una seconda persona', 'solo la Qualità lo sblocca']) expect(waits, words).toContain(words)
     expect(waits).not.toMatch(NO_KEYS)
-    const move = render(createElement(MoveWindow, { state: { ref: OPEN, item: stockItem(), places: PLACES, failed: false, draft: moveDraft(sourcesOf(stockItem().lying), false), busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
+    const move = render(createElement(MoveWindow, { state: { ref: OPEN, item: stockItem(), places: PLACES, failed: false, draft: moveDraft(sourcesOf(stockItem().lying), false), waits: NOBODY_ASKS, busy: false, problem: null }, say: say.en, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }))
     for (const words of ['Zip black, 60 cm · 40 on A3-2', 'All of it: 40.', 'Move | Say where it goes.']) expect(move, words).toContain(words)
     expect(move).not.toMatch(NO_KEYS)
-    const leather = render(createElement(MoveWindow, { state: { ref: OPEN, item: leatherItem(), places: PLACES, failed: false, draft: { ...moveDraft(sourcesOf(leatherItem().lying), false), to: PLACES[1]! }, busy: false, problem: null }, say: say.it, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }), 'it')
+    const leather = render(createElement(MoveWindow, { state: { ref: OPEN, item: leatherItem(), places: PLACES, failed: false, draft: { ...moveDraft(sourcesOf(leatherItem().lying), false), to: PLACES[1]! }, waits: NOBODY_ASKS, busy: false, problem: null }, say: say.it, onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }), 'it')
     for (const words of ['Vanno 2 di 2.', 'HOLD · 4 m² · bloccato', 'B1-1', 'Sposta | goes']) expect(leather, words).toContain(words)
     expect(leather).not.toMatch(NO_KEYS)
+  })
+})
+
+describe('which garment is it', () => {
+  const [one, two, bare] = [
+    { moveId: 'mv-1', atMost: 1, number: 'SEED-SN-0002', since: '2026-12-21T09:05:00.000Z', came: 'RETURN' as const, paper: 'SEED-RMA-7' },
+    { moveId: 'mv-2', atMost: 1, number: 'SEED-SN-0003', since: '2026-12-22T09:05:00.000Z', came: 'PARCEL' as const, paper: null },
+    { moveId: 'mv-3', atMost: 3, number: null, since: '2026-12-22T10:15:00.000Z', came: 'PARCEL' as const, paper: 'SEED-SH-9' },
+  ]
+  const waits: Waits = { asks: true, pieces: 5, garments: [one, two, bare] }
+  const jacket = stockItem({ item: { ...stockItem().item, id: 'it-jacket', kind: 'FINISHED' }, lying: [lyingPart({ place: { id: 'p-hold', code: 'HOLD', name: 'waits', blocked: false, forHold: true, away: false }, quantity: '5.0000' })] })
+  const sources = sourcesOf(jacket.lying)
+  const draft = { ...moveDraft(sources, false), to: PLACES[1]! }
+
+  it('is read for finished garments that lie loose where they wait, and for nothing else', () => {
+    expect(mayAskWhich(jacket, sources[0], PLACES)).toBe(true)
+    expect(mayAskWhich(stockItem(), sourcesOf(stockItem().lying)[0], PLACES)).toBe(false)
+    expect(mayAskWhich(leatherItem(), sourcesOf(leatherItem().lying)[0], PLACES)).toBe(false)
+    expect(mayAskWhich(jacket, { ...sources[0]!, placeId: 'p-f2' }, PLACES)).toBe(false)
+    expect(mayAskWhich(jacket, undefined, PLACES)).toBe(false)
+  })
+  it('nothing is chosen for the person, and the press waits until it is said', () => {
+    expect(moveHeld(sources[0], draft, waits)?.key).toBe('which.held')
+    const chosen = { ...draft, which: pick({}, two, 1) }
+    expect(moveHeld(sources[0], chosen, waits)).toBeNull()
+    expect(moveBody(jacket, sources[0]!, chosen, waits)).toMatchObject({ fromLocationId: 'p-hold', quantity: '1', which: [{ moveId: 'mv-2', quantity: 1 }] })
+    // Nobody asks: as always, all of it, and no word about which.
+    expect(moveBody(jacket, sources[0]!, draft)).not.toHaveProperty('which')
+    expect(moveHeld(sources[0], { ...draft, which: { 'mv-3': 3, 'mv-1': 1 } }, { ...waits, pieces: 3 })).toEqual({ key: 'which.tooMany', params: { count: 3 } })
+  })
+  it('never more of one than lie there, and what left meanwhile is not chosen any more', () => {
+    expect(pick({}, bare, 9)).toEqual({ 'mv-3': 3 })
+    expect(pick({ 'mv-1': 1 }, one, 0)).toEqual({})
+    const picks = pick(pick({}, one, 1), bare, 3)
+    expect([pickedPieces(picks), whichBody(picks)]).toEqual([4, [{ moveId: 'mv-1', quantity: 1 }, { moveId: 'mv-3', quantity: 3 }]])
+    expect(stillThere(picks, { ...waits, garments: [{ ...bare, atMost: 2 }] })).toEqual({ 'mv-3': 2 })
+  })
+  it('each is known by its number, or by when and with what it came, in both languages', () => {
+    const state = { ref: OPEN, item: jacket, places: PLACES, failed: false, draft: { ...draft, which: pick({}, bare, 2) }, waits, busy: false, problem: null }
+    const window = (over: object, locale: 'en' | 'it') => render(createElement(MoveWindow, { state: { ...state, ...over }, say: say[locale], onDraft: nothing, onPress: nothing, onAgain: nothing, onClose: nothing }), locale)
+    const html = window({}, 'en')
+    for (const words of ['Which one?', 'SEED-SN-0002 · return SEED-RMA-7', 'SEED-SN-0003 · came back in an opened parcel', 'no number · opened parcel SEED-SH-9', 'of 3', '2 of 5 go.', 'Move | goes']) expect(html, words).toContain(words)
+    expect(html).not.toContain('All of it')
+    expect(html).not.toMatch(NO_KEYS)
+    const italian = window({ draft }, 'it')
+    for (const words of ['Quale?', 'SEED-SN-0002 · reso SEED-RMA-7', 'senza numero · pacco aperto SEED-SH-9', 'Sposta | Di’ quale è.']) expect(italian, words).toContain(words)
+    expect(italian).not.toMatch(NO_KEYS)
+    expect(window({ waits: null }, 'en')).toContain('Move | Reading…')
   })
 })
 

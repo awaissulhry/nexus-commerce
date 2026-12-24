@@ -554,7 +554,8 @@
       "HOLD_ONLY": "It is on hold: until Quality says it is good it goes only to a hold place.",
       "IN_ROLLS": "It lies there in rolls with their own tags: each roll moves by its tag.",
       "HOLD_PLACE": "It is on hold there. Only Quality can say that it is good.",
-      "GOOD_GARMENTS": "This place holds the good garments. Only Quality can say that a protective garment from another place is as good as new."
+      "GOOD_GARMENTS": "This place holds the good garments. Only Quality can say that a protective garment from another place is as good as new.",
+      "WHICH_ONE": "The garments there are not the same any more, or several could be meant. Look at the list and say which one it is."
     }
   },
   "count": {
@@ -706,5 +707,23 @@
       "counted": "Counted",
       "came": "Came in"
     }
+  },
+  "which": {
+    "title": "Which one?",
+    "noNumber": "no number",
+    "came": {
+      "RETURN": "came back from a customer",
+      "PARCEL": "came back in an opened parcel",
+      "HAND": "put there by hand"
+    },
+    "cameWith": {
+      "RETURN": "return {paper}",
+      "PARCEL": "opened parcel {paper}",
+      "HAND": "put there by hand"
+    },
+    "of": "of {count}",
+    "howMany": "How many: {garment}",
+    "held": "Say which one it is.",
+    "tooMany": "So many do not lie there: at most {count}."
   }
 }

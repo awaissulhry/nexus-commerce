@@ -88,10 +88,10 @@ const books = async () => (await admin<{ all: number; held: number }>(`SELECT co
 const ready = () => officeCaller().withClient(async (client) => shippable((await cellCounts(client as never, [cellId()])).get(cellId())!))
 const canReport = async () => (await finishedOf(officeCaller(), workOrderId)).finished.cells.find((cell) => cell.cellId === cellId())!.canReport
 /** A move of this jacket as the stock's page posts it. */
-const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA, reversalOfId: string | null = null) =>
+const move = (reason: string, from: string | null, to: string | null, quantity = 1, siteId = siteA, reversalOfId: string | null = null, of: string | null = null) =>
   force(
-    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'reversalOfId', $9::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
-    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId, reversalOfId],
+    `INSERT INTO "StockMove" SELECT (jsonb_populate_record(NULL::"StockMove", to_jsonb(m) || jsonb_build_object('id', $1::text, 'reason', $2::text, 'siteId', $8::text, 'fromLocationId', $3::text, 'toLocationId', $4::text, 'quantity', $5::int, 'baseQuantity', $5::int, 'workOrderId', NULL, 'returnLineId', NULL, 'returnPartyId', NULL, 'idempotencyKey', $6::text, 'reversalOfId', $9::text, 'garmentSerial', NULL, 'ofMoveId', $10::text, 'createdAt', clock_timestamp()))).* FROM "StockMove" m JOIN "Item" i ON i.id = m."itemId" JOIN "Variant" v ON v.id = i."variantId" WHERE v.sku = $7 ORDER BY m.id DESC LIMIT 1`,
+    [newId(), reason, from, to, quantity, `test.move:${newId()}`, SKU, siteId, reversalOfId, of],
   )
 /** Quality says that so many are good: from the hold place to the finished goods. */
 const good = (quantity = 1) => move('TRANSFER', holdId, schedule.finishedLocationId, quantity)
@@ -202,6 +202,30 @@ describe('a released garment', () => {
     expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, false, false])
     await move('SCRAP', holdId, null)
     expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, true, true])
+  })
+
+  it('two numbers wait and Quality names the good one: that one is packed at once, the other one waits on; also over the shelf of the second quality', async () => {
+    const cameWith = async (lineId: string) => (await admin<{ id: string; garmentSerial: string }>(`SELECT id, "garmentSerial" FROM "StockMove" WHERE "idempotencyKey" = $1`, [`return-line:${lineId}:1`]))[0]!
+    const [one, two] = [await arrived(1), await arrived(1)]
+    await take(one, ours(one.lineIds[0]!, 'SEED-SN-0002'))
+    await take(two, ours(two.lineIds[0]!, 'SEED-SN-0003'))
+    const [first, second] = [await cameWith(one.lineIds[0]!), await cameWith(two.lineIds[0]!)]
+    expect([first.garmentSerial, second.garmentSerial]).toEqual(['SEED-SN-0002', 'SEED-SN-0003'])
+    await move('TRANSFER', holdId, schedule.finishedLocationId, 1, siteA, null, second.id)
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([1, false, true])
+    // Two of second quality; the later one was called good all the same: only that one is free.
+    const [shelf] = await admin<{ id: string }>(`SELECT id FROM "Location" WHERE "siteId" = $1 AND kind::text IN ('WAREHOUSE', 'ZONE', 'BIN', 'BULK', 'PICK_FACE') AND status = 'ACTIVE' ORDER BY code LIMIT 1`, [siteA])
+    await move('TRANSFER', holdId, shelf!.id, 1, siteA, null, first.id)
+    const three = await arrived(1)
+    await take(three, ours(three.lineIds[0]!, 'SEED-SN-0003'))
+    const third = await cameWith(three.lineIds[0]!)
+    await move('TRANSFER', holdId, shelf!.id, 1, siteA, null, third.id)
+    expect(await mayPack('SEED-SN-0002', 'SEED-SN-0003')).toEqual([false, false])
+    await move('TRANSFER', shelf!.id, schedule.finishedLocationId, 1, siteA, null, third.id)
+    expect(await mayPack('SEED-SN-0002', 'SEED-SN-0003')).toEqual([false, true])
+    await move('TRANSFER', shelf!.id, schedule.finishedLocationId, 1, siteA, null, first.id)
+    expect([await ready(), ...(await mayPack('SEED-SN-0002', 'SEED-SN-0003'))]).toEqual([2, true, true])
+    await move('SCRAP', schedule.finishedLocationId, null)
   })
 
   it('that a count took off here while others lie at another site: the person says if it is one of those', async () => {

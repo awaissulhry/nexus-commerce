@@ -4,7 +4,8 @@ import { useCallback, useRef, useState } from 'react'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { pickerReasons } from '../../../_shared/reasons/api'
 import { addWriteOffPhoto, postWriteOff, raiseNcr } from './api'
-import type { WriteOffActions, WriteOffDialogModel, WriteOffDone } from './dialog-model'
+import { NOBODY_ASKS, pickedPieces, readWhich, stillThere, type Waits } from '../../stock-now/now/which'
+import { writeOffWaits, type WriteOffActions, type WriteOffDialogModel, type WriteOffDone } from './dialog-model'
 import { blankWriteOff, writeOffHeld, writeOffLines, writeOffProblem, type WriteOffTarget } from './model'
 
 export interface WriteOffAbilities {
@@ -27,17 +28,28 @@ export function useWriteOff(api: ApiClient, abilities: WriteOffAbilities, onDone
   const latest = useRef(model)
   latest.current = model
 
+  /** Only a thing without a lot can be a garment that waits by its number. */
+  const readWaits = useCallback(
+    (target: WriteOffTarget) => {
+      if (target.kind !== 'quantity' || target.lot) return
+      const found = (waits: Waits) => setModel((current) => (current?.target === target ? { ...current, waits, draft: { ...current.draft, which: stillThere(current.draft.which, waits), ...(waits.asks ? { quantity: String(pickedPieces(stillThere(current.draft.which, waits)) || '') } : {}) } } : current))
+      readWhich(api, { siteId: target.siteId, itemId: target.item.id, locationId: target.location.id }).then(found, () => found(NOBODY_ASKS))
+    },
+    [api],
+  )
+
   const open = useCallback(
     (target: WriteOffTarget) => {
       key.current = newIdempotencyKey()
       ncrKey.current = newIdempotencyKey()
       const canNcr = abilities.canNcr && (target.kind === 'hides' || target.lot !== null)
-      setModel({ target, draft: blankWriteOff(), reasons: { value: null, problem: null }, withCost: abilities.withCost, canPhoto: abilities.canPhoto, canNcr, posting: false, problem: null, done: null, prefix: abilities.prefix })
+      setModel({ target, draft: blankWriteOff(), reasons: { value: null, problem: null }, withCost: abilities.withCost, canPhoto: abilities.canPhoto, canNcr, ...(target.kind === 'quantity' && !target.lot ? { waits: null } : {}), posting: false, problem: null, done: null, prefix: abilities.prefix })
+      readWaits(target)
       pickerReasons(api, ['WRITE_OFF'])
         .then((reasons) => setModel((current) => (current ? { ...current, reasons: { value: reasons, problem: null } } : current)))
         .catch(() => setModel((current) => (current ? { ...current, reasons: { value: null, problem: 'problem.read' } } : current)))
     },
-    [api, abilities.canNcr, abilities.canPhoto, abilities.withCost, abilities.prefix],
+    [api, readWaits, abilities.canNcr, abilities.canPhoto, abilities.withCost, abilities.prefix],
   )
 
   const patchDone = (patch: Partial<WriteOffDone>) => setModel((current) => (current?.done ? { ...current, done: { ...current.done, ...patch } } : current))
@@ -88,7 +100,7 @@ export function useWriteOff(api: ApiClient, abilities: WriteOffAbilities, onDone
     onPost: () => {
       const current = latest.current
       if (!current || current.posting || current.done || !key.current || !current.reasons.value) return
-      if (writeOffHeld(current.target, current.draft, current.reasons.value, false)) return
+      if (writeOffWaits(current) || writeOffHeld(current.target, current.draft, current.reasons.value, false)) return
       setModel({ ...current, posting: true, problem: null })
       const { target, draft } = current
       postWriteOff(api, { siteId: target.siteId, reasonCode: draft.reasonCode, note: draft.note, reference: draft.reference, lines: writeOffLines(target, draft) }, key.current)
@@ -107,7 +119,10 @@ export function useWriteOff(api: ApiClient, abilities: WriteOffAbilities, onDone
           if (draft.photo) void sendPhoto(answer.writeOff.id, draft.photo)
           if (draft.openNcr && current.canNcr) void sendNcr(target, draft.note, draft.ncrSeverity)
         })
-        .catch((error: unknown) => setModel((now) => (now ? { ...now, posting: false, problem: writeOffProblem(error) } : now)))
+        .catch((error: unknown) => {
+          setModel((now) => (now ? { ...now, posting: false, problem: writeOffProblem(error) } : now))
+          readWaits(target)
+        })
     },
     onRetryPhoto: () => {
       const current = latest.current

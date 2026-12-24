@@ -177,6 +177,19 @@ export const giveContract = defineContract({
   response: { 201: output({ actId: id(), given: decimal, over: decimal, uom, hides: z.number().int(), workOrders: z.array(z.string()) }) },
 })
 
+/** What waits at a place, when it matters which garment leaves it. */
+export const whichContract = defineContract({
+  querystring: input({ siteId: id(), itemId: id(), locationId: id() }),
+  response: {
+    200: output({
+      /** More than one could be meant, and it matters which one leaves. */
+      asks: z.boolean(),
+      pieces: z.number().int(),
+      garments: z.array(output({ moveId: id(), atMost: z.number().int(), number: z.string().nullable(), since: instant(), came: z.enum(['RETURN', 'PARCEL', 'HAND']), /** The return or the shipment, for who may see it. */ paper: z.string().nullable() })),
+    }),
+  },
+})
+
 export const moveContract = defineContract({
   body: input({
     siteId: id(),
@@ -190,6 +203,8 @@ export const moveContract = defineContract({
     hideIds: z.array(id()).max(500).nullish(),
     lotId: id().nullish(),
     onHold: z.boolean().optional(),
+    /** Finished garments that wait for Quality: which of them, by the move that brought each. */
+    which: z.array(input({ moveId: id(), quantity: z.number().int().min(1).max(10_000) })).max(200).nullish(),
     note: word(300),
     override: overrideField().optional(),
   }),

@@ -31,6 +31,8 @@ import { mayAt, officeContextOf, seesCost, siteFor, assertWholeWarehouse, assert
 import { completeKeys, LEDGER_SELECT, postMoves, type MoveDraft } from './post-moves'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { remnantsOnScrap } from '../remnants/lifecycle'
+import { areasOf } from '../locations-depth/areas'
+import { whichParts, type Which } from '../stock-now/which'
 
 /**
  * Write-off (B-W2a-11; SCM-193; design warehouse.moves › Write off, warehouse.hides › Scrap N hides): stock that is
@@ -60,6 +62,8 @@ export interface WriteOffLineInput {
   readonly quantity?: string | undefined
   readonly uom?: Uom | undefined
   readonly baseQuantity?: string | undefined
+  /** Finished garments that wait for Quality: which of them (../stock-now/which). */
+  readonly which?: readonly Which[] | null | undefined
 }
 
 export interface WriteOffInput {
@@ -116,7 +120,7 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
       } else {
         const itemId = line.itemId ?? (line.lotId ? lots.get(line.lotId)?.itemId : undefined)
         if (!itemId) throw new ValidationError('Name the material.', [{ path: prefixed(`lines/${index}/itemId`), message: 'Name the material, its lot, or a hide.' }])
-        drafts.push({
+        const draft: MoveDraft = {
           siteId: site.id,
           reason: 'SCRAP',
           itemId,
@@ -131,8 +135,14 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
           // B-W2b-15: the code is the move's own column (usage counts read it); the note keeps it in front for the screens.
           reasonCode: reason.code,
           reference: body.reference ?? null,
-        })
-        lineOf.push(index)
+        }
+        // A finished garment that waits for Quality: which one it is, when several of its size lie there.
+        const waits = !line.lotId && (await tx.item.findUnique({ where: { id: itemId }, select: { kind: true } }))?.kind === 'FINISHED' && (await areasOf(tx, [line.fromLocationId!])).get(line.fromLocationId!)?.finished !== true
+        const garments = waits ? await whichParts(tx, { siteId: site.id, itemId, locationId: line.fromLocationId! }, Number(line.baseQuantity ?? line.quantity), line.which, { asks: true, path: prefixed(`lines/${index}/which`) }) : null
+        for (const garment of garments ?? [null]) {
+          drafts.push(garment ? { ...draft, quantity: String(garment.quantity), baseQuantity: undefined, ofMoveId: garment.ofMoveId, garmentSerial: garment.garmentSerial } : draft)
+          lineOf.push(index)
+        }
       }
     }
 
