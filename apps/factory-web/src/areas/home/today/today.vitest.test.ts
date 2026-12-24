@@ -569,8 +569,11 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
     expect(mayReadIncoming(new Set(['home.view', 'sales.inquiries.view']), OFFICE_PAGES)).toBe(true)
     expect(mayReadIncoming(new Set(['home.view', 'orders.view']), OFFICE_PAGES)).toBe(false)
     expect(mayReadIncoming(new Set(['sales.inquiries.view']), new Set(['/home/today']))).toBe(false)
-    for (const type of ['inquiry.received', 'inquiry.changed', 'portal_order_request.sent', 'order_change_request.asked', /* a customer waits, or we answered */ 'thread.message_posted']) expect(incomingWants(type), type).toBe(true)
-    for (const type of ['sales_order.promise_changed', 'notification.created']) expect(incomingWants(type), type).toBe(false)
+    for (const type of ['inquiry.received', 'inquiry.changed', 'portal_order_request.sent', 'order_change_request.asked']) expect(incomingWants({ type }), type).toBe(true)
+    for (const type of ['sales_order.promise_changed', 'notification.created', 'thread.message_posted']) expect(incomingWants({ type }), type).toBe(false)
+    // A message, only where a customer can wait for us: the factory writes all day.
+    const wants = (recordType: string) => incomingWants({ type: 'thread.message_posted', fields: { recordType } })
+    expect([['SalesOrder', 'Quote', 'Party', 'ChatGroup', 'PortalOrderRequest'].map(wants), ['WorkOrder', 'FloorRoom', 'TeamRoom', 'PurchaseOrder'].map(wants)]).toEqual([[true, true, true, true, true], [false, false, false, false]])
   })
 
   it('a catalogue order to decide opens Sales › Incoming with the order beside the list (it opened only its record panels before)', () => {

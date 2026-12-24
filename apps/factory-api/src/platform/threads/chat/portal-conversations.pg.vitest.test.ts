@@ -120,6 +120,24 @@ describe('the portal chat list', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     for (const draft of seeded.drafts) expect(keys).toContain(`PortalOrderRequest:${draft}`)
   })
 
+  it('their sent order that we answered with a quote keeps its chat while the quote stands, as on the Orders page', async () => {
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    const quote = newId()
+    await past(`
+      INSERT INTO "Quote" SELECT q.* FROM (SELECT to_jsonb(o) || jsonb_build_object('id', '${quote}', 'number', 'SEED-QT-9001', 'customerSeq', 9001, 'status', 'SENT', 'partyId', '${world.p1}') AS made FROM "Quote" o WHERE o."tenantId" = '${world.tenantId}' LIMIT 1) one, jsonb_populate_record(NULL::"Quote", one.made) q;
+      INSERT INTO "QuoteVersion" SELECT v.* FROM (SELECT to_jsonb(o) || jsonb_build_object('id', '${newId()}', 'quoteId', '${quote}', 'status', 'SENT', 'sentAt', now(), 'validUntil', '2099-01-22', 'partyId', '${world.p1}') AS made FROM "QuoteVersion" o WHERE o."tenantId" = '${world.tenantId}' LIMIT 1) one, jsonb_populate_record(NULL::"QuoteVersion", one.made) v;
+      UPDATE "PortalOrderRequest" SET status = 'ACCEPTED', "decidedAt" = now(), "quoteId" = '${quote}' WHERE id = '${seeded.rq1}'`)
+    const row = async (browser: Browser, tab = 'ORDERS') => (await allPages(browser, tab, 50)).find((one) => key(one) === `PortalOrderRequest:${seeded.rq1}`)
+    expect(await row(buyer)).toMatchObject({ life: { life: 'SENT', note: 'QUOTE' }, title: { ref: null }, last: null })
+    expect(await row(buyerB, 'ALL')).toBeUndefined()
+    await officeWrites('PortalOrderRequest', seeded.rq1, 'OUTBOUND', 'Made-up: here is our quote.')
+    expect(await row(buyer)).toMatchObject({ unread: 1, last: { excerpt: 'Made-up: here is our quote.' } })
+    await past(`UPDATE "QuoteVersion" SET "validUntil" = '2020-01-22' WHERE "quoteId" = '${quote}'`)
+    expect(await row(buyer)).toBeUndefined()
+    await past(`UPDATE "PortalOrderRequest" SET status = 'SENT', "decidedAt" = NULL, "quoteId" = NULL WHERE id = '${seeded.rq1}'`)
+    expect(await row(buyer)).toBeDefined()
+  })
+
   it('a Viewer does not list a draft', async () => {
     const keys = (await allPages(viewer, 'ALL', 50)).map(key)
     for (const draft of seeded.drafts) expect(keys).not.toContain(`PortalOrderRequest:${draft}`)

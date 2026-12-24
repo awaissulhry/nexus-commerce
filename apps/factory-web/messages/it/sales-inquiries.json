@@ -956,6 +956,7 @@
   },
   "recordType": {
     "SalesOrder": "Ordine",
+    "PortalOrderRequest": "Ordine dal portale",
     "Quote": "Offerta",
     "Invoice": "Fattura",
     "PaymentReminder": "Sollecito",
