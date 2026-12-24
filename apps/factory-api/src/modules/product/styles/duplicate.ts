@@ -258,7 +258,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   // its kind says so, its new name or the name it is copied from. A "yes" with its standard comes along, and so does the "no" of harmless goods.
   const productType = options.kind?.productType ?? source.productType
   const kind = options.kind?.name ?? (await typeNameOf(tx, styleId))
-  const unsaid = [body.name, source.name].some((name) => declaredNo({ productType, name, description: source.description }, source.ppeCategory, kind) !== null)
+  const unsaid = [body.name, source.name].some((name) => declaredNo({ productType, name, description: source.description, nameI18n: source.nameI18n }, source.ppeCategory, kind) !== null)
   const outcome = newStyle({ ...copiedFields(fieldsOf(source), typed, parts, range), ...(options.kind ? { productType: options.kind.productType } : {}), ...(unsaid ? { protectionSaid: false } : {}) } as StyleInput, scaleSizes)
   if (!outcome.ok) throw invalid(prefixed(outcome.issues))
   const style = outcome.style

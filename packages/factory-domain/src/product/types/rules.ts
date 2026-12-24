@@ -132,6 +132,7 @@ export function styleDefaultsOf(effective: EffectiveType): StyleDefaults {
 export interface NewStyleTyped {
   readonly name?: string | undefined
   readonly description?: string | null | undefined
+  readonly nameI18n?: unknown
   readonly productType?: string | undefined
   readonly sizeScaleId?: string | undefined
   readonly mtmAllowed?: boolean | undefined
@@ -154,7 +155,7 @@ export function fillFromType<Body extends NewStyleTyped>(body: Body, defaults: S
   if (body.sizeScaleId === undefined && defaults.sizeScaleId !== null) filled.sizeScaleId = defaults.sizeScaleId
   if (body.measurementTemplateId === undefined && body.mtmAllowed === true && defaults.measurementTemplateId !== null) filled.measurementTemplateId = defaults.measurementTemplateId
   if (body.protectionSaid === false) return filled as Body
-  if (body.ppeCategory === undefined && defaults.ppeCategory !== null && declaredNo({ productType: body.productType ?? 'OTHER', name: body.name ?? '', description: body.description }, defaults.ppeCategory, defaults.kind) === null) filled.ppeCategory = defaults.ppeCategory
+  if (body.ppeCategory === undefined && defaults.ppeCategory !== null && declaredNo({ productType: body.productType ?? 'OTHER', name: body.name ?? '', description: body.description, nameI18n: body.nameI18n }, defaults.ppeCategory, defaults.kind) === null) filled.ppeCategory = defaults.ppeCategory
   const category = (filled.ppeCategory as PpeCategory | undefined) ?? null
   if (category !== null && category !== 'NOT_PPE' && category === defaults.ppeCategory) {
     if (body.ppeStandard === undefined && defaults.ppeStandard !== null) filled.ppeStandard = defaults.ppeStandard

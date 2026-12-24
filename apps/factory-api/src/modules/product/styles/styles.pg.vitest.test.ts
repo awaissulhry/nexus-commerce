@@ -834,15 +834,35 @@ describe('garment numbering per style (Q31): PUT /product/styles/:styleId/garmen
       await ok('editor', 'POST', `/product/styles/${source!.id}/duplicate`, { code: `${code}-C`, name: 'Estate 2028' }, 201)
       expect(await row(`${code}-C`), called).toEqual({ category: expected.ppeCategory, said: expected.protectionSaid })
     }
-    // Another kind later: what was said about a T-shirt is no answer for boots; a kind that tells nothing opens nothing.
+    // Another kind later: what was said about a T-shirt is no answer for boots, nor for a kind that tells nothing; a mug stays a mug.
     const change = async (code: string, to: string) => {
       const [style] = await admin(`SELECT id, version FROM "Style" WHERE "tenantId" = $1 AND code = $2`, [tenantId, code])
       const [type] = await admin(`SELECT id FROM "ProductTypeProfile" WHERE "tenantId" = $1 AND code = $2`, [tenantId, to])
       await ok('editor', 'PUT', `/product/styles/${style!.id}/type`, { version: style!.version, typeId: type!.id })
       return row(code)
     }
-    expect(await change('NAME-13', 'KIND-GOODS')).toEqual({ category: 'NOT_PPE', said: true })
     expect(await change('NAME-13-C', 'KIND-NAME-14')).toEqual({ category: 'CATEGORY_II', said: false })
+    expect(await change('NAME-10', 'KIND-NAME-13')).toEqual({ category: 'NOT_PPE', said: true })
+    // The kind itself gets another name: the answers that leaned on the old one are open, each with its row in the history; the mug keeps its own.
+    await make('NAME-15', 'Estate 2029', { productTypeProfileId: (await admin(`SELECT id FROM "ProductTypeProfile" WHERE "tenantId" = $1 AND code = 'KIND-NAME-13'`, [tenantId]))[0]!.id })
+    expect(await row('NAME-15')).toEqual({ category: 'NOT_PPE', said: true })
+    const [type] = await admin(`SELECT id, version FROM "ProductTypeProfile" WHERE "tenantId" = $1 AND code = 'KIND-NAME-13'`, [tenantId])
+    SESSIONS.settings = { ...(SESSIONS.numbered! as Extract<SessionContext, { audience: 'office' }>), grants: [{ permissions: [VIEW, MANAGE, 'product.settings.manage'], companies: 'all', sites: 'all', parties: 'all' }] } as SessionContext
+    // One that is archived, and one with pieces out there (it came from the shop).
+    const [old, sold] = [await make('NAME-16', 'Estate 2030', { productTypeProfileId: type!.id }), await make('NAME-17', 'Estate 2031', { productTypeProfileId: type!.id })]
+    await ok('editor', 'POST', `/product/styles/${old.id}/archive`, { version: old.version })
+    await admin(`INSERT INTO "AuditLog" SELECT (jsonb_populate_record(NULL::"AuditLog", to_jsonb(a) || jsonb_build_object('id', $1::text, 'action', 'product.styles.commerceImport'))).* FROM "AuditLog" a WHERE a."recordId" = $2 AND a.action = 'product.styles.create'`, [newId(), sold.id])
+    await ok('settings', 'PATCH', `/product/types/${type!.id}`, { version: type!.version, name: 'Accessories' })
+    for (const code of ['NAME-13', 'NAME-15', 'NAME-16', 'NAME-17']) {
+      expect(await row(code), code).toEqual({ category: code === 'NAME-17' ? 'NOT_PPE' : 'CATEGORY_II', said: false })
+      expect(await admin(`SELECT a.id FROM "AuditLog" a JOIN "Style" s ON s.id::text = a."recordId"::text WHERE s."tenantId" = $1 AND s.code = $2 AND a.action = 'product.types.update'`, [tenantId, code]), code).toHaveLength(1)
+    }
+    expect(await row('NAME-10')).toEqual({ category: 'NOT_PPE', said: true })
+    // Another kind for one product, or none: the "no" that leaned on it goes too.
+    const free = newId()
+    await admin(`INSERT INTO "ProductTypeProfile" (id, "tenantId", code, name, "productType", "defaultPpeCategory", "createdAt", "updatedAt") VALUES ($1, $2, 'KIND-TEE', 'T-shirt', 'OTHER', 'NOT_PPE', now(), now())`, [free, tenantId])
+    await make('NAME-18', 'Estate 2032', { productTypeProfileId: free })
+    expect([await row('NAME-18'), await change('NAME-18', 'KIND-GOODS')]).toEqual([{ category: 'NOT_PPE', said: true }, { category: 'CATEGORY_II', said: false }])
 
     // A copy: of goods under the name of a protector, or of a protector that was declared, under any name: it gets its own answer.
     const mug = await make('NAME-20', 'Tazza', none)

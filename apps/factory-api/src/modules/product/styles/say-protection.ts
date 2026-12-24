@@ -25,7 +25,7 @@ import { styleWall } from './styles'
 
 export const SAY_PROTECTION = 'product.styles.sayProtection'
 
-const COLUMNS = { id: true, code: true, name: true, description: true, companyId: true, productType: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
+const COLUMNS = { id: true, code: true, name: true, nameI18n: true, description: true, companyId: true, productType: true, status: true, version: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } as const satisfies Prisma.StyleSelect
 
 async function lockedStyles(tools: CommandTools, ids: readonly string[]) {
   const { tx, context } = tools
