@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   at, copyDay, dayWords, emptyWeek, hiddenHours, hoursOf, lowTooOften, momentIn, next24, nextChange, paint, rowsOfWeek, weekOf, weekOfRows, weekWords, whenWords, windowsOf,
-  windowsToSave, type PlanWindow,
+  changedHours, paintSpots, spotsFromText, spotsToText, spotWindows, spotWords, windowsToSave, type PlanWindow,
 } from './week'
 
 /** The engine's own rule (apps/api rank-controller.ts): the first row that covers the hour, no days = every day. */
@@ -92,6 +92,17 @@ describe('the week of an hourly plan', () => {
     expect(whenWords({ day: 4, hour: 23 }, { day: 5, hour: 20, inHours: 21 })).toBe('tomorrow 20:00')
     expect(nextChange(emptyWeek(), 'rest', now)).toBeNull()
     expect(next24(week, 'rest', now).filter((x) => x.key === 'own').map((x) => x.hour)).toEqual([20, 21, 22, 23])
+  })
+
+  it('hours picked in the map travel in an address, and come back the same', () => {
+    const picked = new Set(['5-15', '5-16', '5-17', '6-15', '6-16', '6-17', '0-0', '0-23'])
+    expect(spotsToText(picked)).toBe('1.0-1_1.23-24_6.15-18_7.15-18')
+    expect(spotsFromText(spotsToText(picked))).toEqual(picked)
+    expect(spotsFromText('9.1-2_x_1.22-99')).toEqual(new Set(['0-22', '0-23']))
+    expect(spotsFromText(null).size).toBe(0)
+    expect(spotWords(picked)).toBe('Mon 00:00–01:00 and 23:00–24:00, Sat–Sun 15:00–18:00')
+    expect(spotWindows(new Set(['6-15']), 'own')).toEqual([{ days: [0], startHour: 15, endHour: 16, targetKey: 'own' }])
+    expect(changedHours(emptyWeek(), paintSpots(emptyWeek(), picked, 'own'))).toBe(8)
   })
 
   it('reads the clock of the plan', () => {

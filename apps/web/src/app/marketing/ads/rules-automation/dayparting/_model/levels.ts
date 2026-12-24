@@ -54,7 +54,7 @@ export interface Level {
   /** The plan names a level that somebody deleted: these hours hold nothing. */
   gone?: boolean
 }
-const GREY = '#94a3b8'
+const GREY = 'var(--nds-text-3)'
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.max(lo, Math.min(hi, Math.round(v)))
 const lanesOf = (v: unknown): Lane[] => (Array.isArray(v) ? v.filter((l): l is Lane => l != null && typeof l === 'object' && !!placeOf(String((l as Lane).placement))) : [])
 
@@ -133,6 +133,16 @@ export const bidIn = (l: Level, normal: number) => (l.base === 'floor' ? l.floor
 /** About what a click costs at one place: the bid × (1 + its %), never over the highest price. */
 export const clickAt = (l: Level, place: Place, normal: number) => Math.min(l.capCents && l.base !== 'floor' ? l.capCents : Infinity, bidIn(l, normal) * (1 + (l.places[place] ?? 0) / 100))
 export const clickCosts = (l: Level, normal: number) => Math.max(...PLACES.map((p) => clickAt(l, p.id, normal)))
+
+/** What a price is said with: a plan's middle normal bid, and how its money is written. Either can be unknown. */
+export interface PriceKit { normal: number | null; money: Money | null }
+/** "€0.90"; "×2" when the normal bid or the money is not known (or the person may not see it); '' when neither says anything. */
+export function priceWords(l: Level, { normal, money }: PriceKit, place?: Place): string {
+  const free = money ? l : { ...l, capCents: null }, of = (n: number) => (place ? clickAt(free, place, n) : clickCosts(free, n))
+  if (money && (normal != null || l.base === 'floor' || l.base === 'set')) return money(of(normal ?? 0))
+  if (l.base === 'floor' || l.base === 'set') return ''
+  return `×${of(1).toFixed(1).replace(/\.0$/, '')}`
+}
 
 // ── changes ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 

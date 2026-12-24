@@ -85,7 +85,8 @@ export function draftOf(p: StoredPlan): PlanDraft {
   }
 }
 
-export function setOwn(d: PlanDraft, level: string, own: Own | null, campaignId?: string): PlanDraft {
+/** One level's own value put into the plan's values, or one campaign's; null takes it out. */
+export function setOwn<T extends { planOwn: OwnValues; campaignOwn: Record<string, OwnValues> }>(d: T, level: string, own: Own | null, campaignId?: string): T {
   const put = (all: OwnValues): OwnValues => { const { [level]: _was, ...rest } = all; return own ? { ...rest, [level]: own } : rest }
   if (!campaignId) return { ...d, planOwn: put(d.planOwn) }
   const mine = put(d.campaignOwn[campaignId] ?? {}), { [campaignId]: _all, ...others } = d.campaignOwn

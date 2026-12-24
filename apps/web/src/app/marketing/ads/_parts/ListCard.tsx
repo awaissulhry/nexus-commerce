@@ -1,0 +1,168 @@
+'use client'
+
+/**
+ * The one list of Nexus Advertising: every new page draws its list with this, so all lists look and work the same.
+ *
+ *   toolbar   the view switch, how many, the search, the filter chips … the page's own buttons, columns, a file.
+ *   ticked    the toolbar becomes the bar of the ticked rows (`bulk`).
+ *   a row     opens its window (`onOpen`); on a phone the same columns are cards.
+ *
+ * The page filters (`filters`, `more`) and hands over the rows that are left; the search is the list's own. Which columns
+ * stand there, and in which order, is kept in this browser (`remember`).
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { GridApi } from 'ag-grid-community'
+import { Columns3, Download, RefreshCw, Search } from 'lucide-react'
+import { Menu, ToolbarButton } from '@/design-system/components'
+import { GridCard, GridPager, GridSelectionActions, GridToolbar, NexusGrid, gridSelection, type ColDef, type GridRowKind } from '@/design-system/grid'
+import { GridCardList, useCardList, type CardFieldOverride } from '@/design-system/grid/card-list'
+import { ColumnCustomizer, FilterBar, type FilterDimension } from '@/design-system/patterns'
+import { Button, Input, SegmentedControl, Skeleton } from '@/design-system/primitives'
+import { saveCsv, saveExcel } from './listFile'
+import './parts.css'
+
+/** The id of the row with the sums of all rows; it holds no box and no control. */
+export const TOTALS_ID = '__all'
+
+export interface ListCardProps<T extends { id: string }> {
+  /** "plans". */
+  noun: string
+  /** Its rows after the page's filters; null while they are read the first time. */
+  rows: readonly T[] | null
+  /** How many there are without a filter. */
+  total: number
+  cols: ColDef<T>[]
+  /** The words a search looks in. */
+  searchIn: (row: T) => string
+  /** The list's name in this browser's memory. */
+  remember: string
+  views?: { value: string; label: string }[]; view?: string; onView?: (v: string) => void
+  filters?: FilterDimension[]; more?: FilterDimension[]; onClear?: () => void
+  /** The page's own buttons at the right (one primary at most). */
+  actions?: ReactNode
+  bulk?: (rows: T[], clear: () => void) => ReactNode
+  onOpen?: (row: T) => void
+  hrefOf?: (row: T) => string | null
+  /** The row with the sums, from the rows the search leaves. */
+  totals?: (shown: readonly T[]) => T
+  /** `context.current` of the grid: `onMode` and its like. */
+  handlers?: Record<string, unknown>
+  /** Drawn when no row is left. */
+  nothing?: ReactNode
+  /** Somebody else changed something: a button reads the list again, nothing jumps by itself. */
+  onFresh?: (() => void) | null
+  kind?: GridRowKind
+  pager?: boolean
+  /** On a phone: the place of a column on the card, the line under its title, what stands at its right. */
+  card?: Record<string, CardFieldOverride<T>>
+  cardSub?: (row: T) => ReactNode
+  cardMeta?: (row: T) => ReactNode
+}
+
+interface Kept { key: string; visible: boolean }
+const keyOf = (name: string) => `nexus.ads.columns.${name}`
+function kept(name: string): Kept[] | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(keyOf(name)) ?? 'null')
+    return Array.isArray(v) && v.every((x) => typeof x?.key === 'string') ? v : null
+  } catch { return null }
+}
+const named = <T,>(c: ColDef<T>) => !!c.colId && !!c.headerName?.trim()
+
+export function ListCard<T extends { id: string }>(p: ListCardProps<T>) {
+  const phone = useCardList()
+  const [q, setQ] = useState('')
+  const [picked, setPicked] = useState<T[]>([])
+  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [layout, setLayout] = useState<Kept[] | null>(null)
+  const [per, setPer] = useState(50), [page, setPage] = useState(1), [pages, setPages] = useState(1)
+  const api = useRef<GridApi<T> | null>(null)
+  const context = useRef<Record<string, unknown>>({}); context.current = p.handlers ?? {}
+  useEffect(() => setLayout(kept(p.remember)), [p.remember])
+
+  const words = q.trim().toLowerCase()
+  const shown = useMemo(() => (p.rows ?? []).filter((r) => !words || p.searchIn(r).toLowerCase().includes(words)), [p.rows, words, p.searchIn])
+  const cols = useMemo(() => {
+    if (!layout) return p.cols
+    const at = new Map(layout.map((l, i) => [l.key, { i, visible: l.visible }]))
+    const place = p.cols.filter(named).map((c, i) => ({ c: { ...c, hide: !(at.get(c.colId!)?.visible ?? !c.hide) }, i: at.get(c.colId!)?.i ?? 100 + i })).sort((a, b) => a.i - b.i).map((x) => x.c)
+    let n = 0
+    return p.cols.map((c) => (named(c) ? place[n++]! : c))
+  }, [layout, p.cols])
+  const hidden = cols.filter((c) => named(c) && c.hide).length
+  const narrowed = !!words || shown.length !== p.total
+
+  const pick = useCallback((rows: T[]) => setPicked(rows), [])
+  const clear = useCallback(() => { api.current?.deselectAll(); setPicked([]) }, [])
+  // Ticked rows are always rows of now: new numbers reach the bar, a row that is gone leaves it.
+  const ticked = useMemo(() => { const now = new Map(shown.map((r) => [r.id, r])); return picked.flatMap((r) => now.get(r.id) ?? []) }, [picked, shown])
+
+  const views = p.views && <SegmentedControl size="sm" ariaLabel="View" options={p.views} value={p.view!} onChange={(v) => p.onView?.(v)} wrap={false} />
+  const label = `Search ${p.noun}`
+  const search = <Input size="sm" type="search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} leadingIcon={<Search size={14} />} placeholder={label} aria-label={label} />
+  const active = [...(p.filters ?? []), ...(p.more ?? [])].filter((d) => (d.kind === 'multiselect' ? d.value.length > 0 : d.kind === 'toggle' ? d.value : false)).length
+  const bar = p.filters && <FilterBar layout="chips" dimensions={p.filters} more={p.more?.length ? { dimensions: p.more } : undefined} activeCount={active} onClear={p.onClear} />
+  const fresh = p.onFresh ? <Button size="xs" variant="tonal" onClick={p.onFresh}><RefreshCw size={11} aria-hidden /> New data, read again</Button> : null
+  const count = <><b>{narrowed ? `${shown.length.toLocaleString('en-GB')} of ${p.total.toLocaleString('en-GB')}` : p.total.toLocaleString('en-GB')}</b> {p.noun}</>
+
+  if (phone) {
+    const under: ColDef<T>[] = p.cardSub ? [{ colId: '__sub', headerName: 'More', cellRenderer: (x: { data: T }) => <span className="ads-small ads-sub">{p.cardSub!(x.data)}</span> }] : []
+    const many = page * 25
+    return (
+      <div className="ads-phone-list">
+        {(views || fresh) && <div className="ads-phone-bar">{views}{fresh}</div>}
+        {p.actions && <div className="ads-phone-bar">{p.actions}</div>}
+        <GridCardList<T> label={p.noun} rows={p.rows ? shown.slice(0, many) : null} rowId={(r) => r.id} columns={[...p.cols.filter((c) => !c.hide), ...under]}
+          fields={{ ...(p.card ?? {}), ...(p.cardSub ? { __sub: { role: 'subtitle' as const } } : {}) }} count={count} search={search} tools={bar} hrefOf={p.hrefOf} cardMeta={p.cardMeta}
+          state={p.rows && !shown.length ? p.nothing : undefined} more={shown.length > many ? { label: `Show ${Math.min(25, shown.length - many)} more`, onMore: () => setPage(page + 1) } : null}
+          selection={p.bulk ? { selected: ticked.map((r) => r.id), onChange: (ids) => pick(shown.filter((r) => ids.includes(r.id))), actions: p.bulk(ticked, clear) } : undefined} />
+      </div>
+    )
+  }
+
+  const busy = !p.rows, bulk = p.bulk && ticked.length > 0
+  const file = (kind: 'csv' | 'xlsx' | 'all') => { const a = api.current; if (a) void (kind === 'csv' ? saveCsv(a, p.remember, narrowed) : saveExcel(a, p.remember, narrowed, kind === 'all')) }
+  return (
+    <>
+      {columnsOpen && (
+        <ColumnCustomizer open onClose={() => setColumnsOpen(false)} columns={cols.filter(named).map((c, i) => ({ key: c.colId!, label: c.headerName!, visible: !c.hide, locked: i === 0 }))}
+          onApply={(next) => {
+            const keep = next.map((x) => ({ key: x.key, visible: x.visible }))
+            setLayout(keep); setColumnsOpen(false)
+            try { window.localStorage.setItem(keyOf(p.remember), JSON.stringify(keep)) } catch { /* a private window keeps nothing */ }
+          }} />
+      )}
+      <GridCard
+        toolbar={
+          <GridToolbar wrap count={bulk ? undefined : <>{count}{fresh}</>} right={bulk ? undefined : <>
+            <ToolbarButton icon={<Columns3 size={14} />} label={hidden ? `Columns, ${hidden} more` : 'Columns'} onClick={() => setColumnsOpen(true)} />
+            <Menu align="right" label={<Download size={14} aria-hidden />} triggerProps={{ className: 'nds-btn sm icon', 'aria-label': 'Export' }} items={[
+              { id: 'x', label: 'This list, Excel', onSelect: () => file('xlsx') }, { id: 'c', label: 'This list, CSV', onSelect: () => file('csv') }, { id: 'a', label: 'With all columns, Excel', onSelect: () => file('all') },
+            ]} />
+            {p.actions}
+          </>}>
+            {bulk
+              ? <GridSelectionActions><b className="ads-picked">{ticked.length} picked</b>{p.bulk!(ticked, clear)}<Button size="sm" variant="link" onClick={clear}>Clear</Button></GridSelectionActions>
+              : <>{views}<span className="ads-search">{search}</span>{bar}</>}
+          </GridToolbar>
+        }
+        footer={p.pager !== false && !busy && shown.length > 25 ? <GridPager page={page} pageCount={pages} pageSize={per} pageSizes={[25, 50, 100]} onPage={(n) => api.current?.paginationGoToPage(n - 1)} onPageSize={(n) => { setPer(n); setPage(1) }} /> : undefined}
+      >
+        {busy ? <div className="ads-skeleton" role="status" aria-label={`Reading ${p.noun}`}>{Array.from({ length: 6 }, (_, i) => <div key={i}><Skeleton width="34%" /><Skeleton width="14%" /><Skeleton width="10%" /><Skeleton width="12%" /><Skeleton width="8%" /></div>)}</div>
+          : !shown.length ? <div className="ads-pick-fill">{p.nothing}</div>
+          : (
+            <NexusGrid<T>
+              density="cozy" rows={p.kind ?? 'text'} domLayout="autoHeight" rowData={shown as T[]} getRowId={(x) => x.data.id} columnDefs={cols} context={context}
+              pinnedBottomRowData={p.totals && shown.length > 1 ? [p.totals(shown)] : undefined}
+              pagination={p.pager !== false} paginationPageSize={per} suppressPaginationPanel paginationPageSizeSelector={false}
+              suppressCellFocus={false} rowSelection={p.bulk ? gridSelection<T>() : undefined}
+              onGridReady={(e) => { api.current = e.api }} onGridPreDestroyed={() => { api.current = null }}
+              onPaginationChanged={(e) => { setPage(e.api.paginationGetCurrentPage() + 1); setPages(Math.max(1, e.api.paginationGetTotalPages())) }}
+              onSelectionChanged={(e) => pick(e.api.getSelectedRows())}
+              onRowClicked={(e) => { const t = e.event?.target as HTMLElement | null; if (e.data && !e.node.rowPinned && !t?.closest('button, a, input, [role=switch], .ag-selection-checkbox, .nds-mode')) p.onOpen?.(e.data) }}
+            />
+          )}
+      </GridCard>
+    </>
+  )
+}

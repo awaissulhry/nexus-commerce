@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeOwn, clickAt, clickCosts, editFields, editHeld, isLow, levelIn, levelOf, levelSays, levelShort, NOTHING, ownWords, pushes, withOwn, without, type LevelRow, type Own } from './levels'
+import { changeOwn, clickAt, clickCosts, editFields, editHeld, isLow, levelIn, levelOf, levelSays, levelShort, NOTHING, ownWords, priceWords, pushes, withOwn, without, type LevelRow, type Own } from './levels'
 
 const row = (more: Partial<LevelRow>): LevelRow => ({ id: 'x', key: 'x', name: 'X', placement: 'PLACEMENT_TOP', biasPct: 0, maxCpcCents: null, pause: false, floorBidCents: null, lanes: null, bidMode: null, bidValueCents: null, bidDeltaPct: null, color: '#112233', builtIn: true, ...more })
 const OWN = row({ key: 'own', biasPct: 100 }), MIN = row({ key: 'min', biasPct: null, pause: true })
@@ -48,6 +48,10 @@ describe('what a level does', () => {
     expect(Math.round(clickCosts(b, 90))).toBe(120)
     expect(clickCosts(levelOf(MIN), 45)).toBe(2)
     expect(clickCosts(levelOf(OWN), 45)).toBe(90)
+    expect(priceWords(b, { normal: 45, money: eur })).toBe('€0.89')
+    expect(priceWords(b, { normal: 45, money: eur }, 'rest')).toBe('€0.69')
+    expect(priceWords(b, { normal: null, money: null })).toBe('×2') // 1.1 × 1.8, and no limit in a money nobody knows
+    expect([priceWords(levelOf(MIN), { normal: null, money: eur }), priceWords(levelOf(MIN), { normal: 45, money: null })]).toEqual(['€0.02', ''])
     expect([isLow(levelOf(MIN)), pushes(levelOf(OWN)), pushes(levelOf(MIN, { biasPct: 50 })), pushes(NOTHING), pushes(levelOf(row({ bidMode: 'deltaPct', bidDeltaPct: 5 })))]).toEqual([true, true, false, false, true])
   })
 })

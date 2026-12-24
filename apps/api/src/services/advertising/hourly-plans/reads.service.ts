@@ -7,6 +7,7 @@
  *            changes of today by hour; whether plans set anything at all now. Never one request per row.
  *   touch    what a plan would touch, for campaigns that may not be saved in it yet: how many bids, where Nexus may not
  *            write, the normal bids (for "a click costs about"), and what sold in each hour of the last 8 weeks.
+ *   hours    the same hours over another number of days, for the bars of the painter.
  *   writes   about how many changes a day an unsaved week sends (rank-write-projection.ts, the engine's own rules).
  *   without  the campaigns no plan holds, with what they spent in the night hours.
  *   versions the saved versions of a plan, newest first, with who saved each.
@@ -223,6 +224,15 @@ export async function planTouch(input: { campaignIds: readonly string[]; timezon
     test: testMode(),
     hours: { weeks: 8, daysWithData: n(hours.meta?.days), cells: hours.cells },
   }
+}
+
+/** What the ads of these campaigns did in each hour of the week, over whole weeks that end yesterday. */
+export async function planHours(input: { campaignIds: readonly string[]; timezone?: string; days: number }) {
+  const { hourlyCells } = await import('../ads-hourly.service.js')
+  const windowDays = Math.max(7, Math.floor(input.days / 7) * 7), tz = CLOCKS.has(input.timezone ?? '') ? input.timezone! : HOME
+  if (!input.campaignIds.length) return { windowDays, daysWithData: 0, cells: [] }
+  const { cells, meta } = await hourlyCells({ campaignIds: [...new Set(input.campaignIds)], windowDays, tz })
+  return { windowDays, daysWithData: n(meta?.days), cells }
 }
 
 export async function planWrites(input: { campaignIds: readonly string[]; windows: unknown[]; defaultTargetKey: string | null; values?: PlanValues | null }) {

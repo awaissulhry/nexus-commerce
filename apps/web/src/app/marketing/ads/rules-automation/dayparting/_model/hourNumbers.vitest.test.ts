@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addUp, bestHour, bestOf, HOUR_NUMBERS, hourCell, hourGrid, missedHours, needsMoney, quietHours, shareIn, type HourCellWire } from './hourNumbers'
+import { addUp, bestHour, bestHours, bestOf, HOUR_NUMBERS, hourCell, hourGrid, missedHours, needsMoney, quietHours, shareIn, type HourCellWire } from './hourNumbers'
 
 const cell = (dow: number, hour: number, more: Partial<HourCellWire>): HourCellWire => ({ dow, hour, costCents: 0, salesCents: 0, orders: 0, clicks: 0, impressions: 0, ...more })
 // Sunday 21:00 sells best; Monday 13:00 is cheapest; Tuesday 03:00 spent and sold nothing.
@@ -37,10 +37,17 @@ describe('the numbers of each hour', () => {
     expect(quietHours(hourGrid([]))).toBeNull()
   })
   it('does the plan fit the hours that sell', () => {
-    const evening = (d: number, h: number) => h >= 18
+    const evening = (_d: number, h: number) => h >= 18
     expect(shareIn(GRID, evening)).toEqual({ hours: 42, orders: 75, spend: 80, sales: 76 })
     expect(missedHours(GRID, evening)).toEqual([{ day: 0, hour: 13, orders: 2 }])
     expect(shareIn(hourGrid([]), evening)).toEqual({ hours: 42, orders: null, spend: null, sales: null })
+  })
+  it('the hours to push: stretches, never one block over a dead night', () => {
+    const at = (f: (d: number, h: number) => number) => Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => f(d, h)))
+    expect(bestHours(at((_d, h) => (h === 0 || (h >= 20 && h !== 21) ? 5 : h === 21 ? 2 : 1)))).toEqual({ hours: [0, 20, 21, 22, 23], days: [0, 1, 2, 3, 4, 5, 6] })
+    expect(bestHours(at((d, h) => (d > 4 ? 3 : 1) * (h > 11 ? 2 : 1)))?.days).toEqual([5, 6])
+    expect(bestHours(at((d, h) => (d === 0 && h > 10 ? 1 : 0)))).toBeNull() // 13 orders
+    expect(bestHours(at(() => 4))).toBeNull() // every hour is the same
   })
   it('knows which numbers are money', () => {
     expect(HOUR_NUMBERS.filter((m) => !needsMoney(m))).toEqual(['Orders', 'Clicks', 'Views', 'Orders per 100 clicks', 'Clicks per 100 views'])

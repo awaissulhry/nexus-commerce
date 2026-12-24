@@ -54,13 +54,7 @@ export function windowsOf(week: Week): PlanWindow[] {
   }
   const out: PlanWindow[] = []
   for (const days of groups.values()) {
-    const row = week[dayOf(days[0]!)]!
-    for (let h = 0; h < 24;) {
-      let end = h
-      while (end < 24 && row[end] === row[h]) end++
-      if (row[h]) out.push({ days: [...days], startHour: h, endHour: end, targetKey: row[h] })
-      h = end
-    }
+    for (const r of runsOf(week[dayOf(days[0]!)]!)) if (r.key) out.push({ days: [...days], startHour: r.from, endHour: r.to, targetKey: r.key })
   }
   return out.sort((a, b) => a.days![0]! - b.days![0]! || a.startHour! - b.startHour!)
 }
@@ -94,6 +88,28 @@ export function weekOfRows(rows: readonly ListRow[]): Week {
   return week
 }
 
+// ── hours that travel in an address ("Sat and Sun 15 to 18 as this level" from the map to a new plan) ───────────────
+
+/** "6.10-14_6.18-22": page day (1 = Monday), from, to. */
+export const spotsToText = (spots: ReadonlySet<string>) => {
+  const week = paint(emptyWeek(), 'x', (d, h) => spots.has(`${d}-${h}`))
+  return week.flatMap((r, d) => runsOf(r).filter((x) => x.key).map((x) => `${d + 1}.${x.from}-${x.to}`)).join('_')
+}
+export function spotsFromText(text: string | null): Set<string> {
+  const out = new Set<string>()
+  for (const m of (text ?? '').matchAll(/([1-7])\.(\d{1,2})-(\d{1,2})/g)) for (let h = Number(m[2]); h < Math.min(24, Number(m[3])); h++) out.add(`${Number(m[1]) - 1}-${h}`)
+  return out
+}
+export const paintSpots = (week: Week, spots: ReadonlySet<string>, key: string) => paint(week, key, (d, h) => spots.has(`${d}-${h}`))
+/** Which windows a set of hours is, for one level. */
+export const spotWindows = (spots: ReadonlySet<string>, key: string) => windowsOf(paintSpots(emptyWeek(), spots, key))
+/** "Sat–Sun 15:00–18:00, Mon 9:00–10:00". */
+export function spotWords(spots: ReadonlySet<string>): string {
+  return weekWords(paintSpots(emptyWeek(), spots, 'x')).filter((g) => g.parts.length).map((g) => `${g.days} ${g.parts.map((p) => `${hh(p.from)}–${hh(p.to)}`).join(' and ')}`).join(', ')
+}
+/** Hours that hold another level in two weeks. */
+export const changedHours = (a: Week, b: Week) => a.reduce((n, r, d) => n + r.filter((k, h) => k !== b[d]![h]).length, 0)
+
 // ── in words ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export function dayWords(days: readonly number[]): string {
@@ -101,20 +117,23 @@ export function dayWords(days: readonly number[]): string {
   const inARow = days.length > 1 && days[days.length - 1]! - days[0]! === days.length - 1
   return inARow ? `${DAYS[days[0]!]}–${DAYS[days[days.length - 1]!]}` : days.map((d) => DAYS[d]).join(', ')
 }
+function runsOf(row: readonly string[]): Array<{ from: number; to: number; key: string }> {
+  const out: Array<{ from: number; to: number; key: string }> = []
+  for (let h = 0; h < 24;) {
+    let to = h
+    while (to < 24 && row[to] === row[h]) to++
+    out.push({ from: h, to, key: row[h]! })
+    h = to
+  }
+  return out
+}
 export interface DayGroup { days: string; at: number[]; parts: Array<{ from: number; to: number; words: string; key: string }> }
 /** One line for each group of equal days: "Mon–Thu: min bid 01–06, defend top 12–15". */
 export function weekWords(week: Week): DayGroup[] {
   const groups = new Map<string, number[]>()
   week.forEach((r, d) => { const k = r.join('\u0000'); groups.set(k, [...(groups.get(k) ?? []), d]) })
   return [...groups.values()].map((ds) => {
-    const row = week[ds[0]!]!, parts: DayGroup['parts'] = []
-    for (let h = 0; h < 24;) {
-      let e = h
-      while (e < 24 && row[e] === row[h]) e++
-      if (row[h]) parts.push({ key: row[h]!, from: h, to: e, words: `${two(h)}–${two(e)}` })
-      h = e
-    }
-    return { days: dayWords(ds), at: ds, parts }
+    return { days: dayWords(ds), at: ds, parts: runsOf(week[ds[0]!]!).filter((r) => r.key).map((r) => ({ ...r, words: `${two(r.from)}–${two(r.to)}` })) }
   })
 }
 

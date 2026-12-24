@@ -108,3 +108,20 @@ export function missedHours(grid: HourGrid, on: (day: number, hour: number) => b
   return grid.flatMap((r, day) => r.map((c, hour) => ({ day, hour, orders: c.orders, sales: c.sales })))
     .filter((x) => x.orders > 0 && !on(x.day, x.hour)).sort((a, b) => b.orders - a.orders || b.sales - a.sales).slice(0, many).map(({ day, hour, orders }) => ({ day, hour, orders }))
 }
+
+/** Fewer orders than this say nothing about hours. */
+export const ENOUGH_ORDERS = 30
+/**
+ * The hours to push, from orders by day and hour: hours with a fifth more orders than a normal hour (one weaker hour
+ * between two of them stays in), on the days with a fifth more than a normal day, or on every day when no day stands out.
+ * Null with too few orders.
+ */
+export function bestHours(orders: readonly (readonly number[])[]): { days: number[]; hours: number[] } | null {
+  const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0), all = sum(orders.map(sum))
+  if (all < ENOUGH_ORDERS) return null
+  const byHour = HOURS.map((h) => sum(orders.map((r) => r[h] ?? 0))), byDay = orders.map(sum), good = byHour.map((v) => v >= (all / 24) * 1.2)
+  const hours = HOURS.filter((h) => good[h] || (h > 0 && h < 23 && good[h - 1] && good[h + 1])), days = byDay.flatMap((v, d) => (v >= (all / 7) * 1.2 ? [d] : []))
+  return hours.length ? { hours, days: days.length ? days : [0, 1, 2, 3, 4, 5, 6] } : null
+}
+/** How sure "the best hour" is. */
+export const sureWords = (orders: number) => (orders >= 300 ? 'so quite sure' : orders >= 60 ? 'so a first picture' : 'too few to be sure')
