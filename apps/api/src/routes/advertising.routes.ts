@@ -100,6 +100,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { internalTokenMatches } from '../lib/auth/internal-token.js'
+import { keptValues } from '../services/advertising/hourly-plans/values.js'
 
 /**
  * CM-24 — the most targets (positives and negatives together) one ad-group read returns. A safety bound, far above
@@ -2759,9 +2760,10 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // RDX/B1 — narrow to one market. Applied to whichever campaign set was resolved above (account,
     // schedule members, or an explicit list) so the page's market switch means the same thing on the
     // grid as it does on the list below it. Absent or 'all' = every market, the previous behaviour.
-    const market = q.marketplace && q.marketplace !== 'all' ? String(q.marketplace) : null
-    if (market && ids.length) {
-      const inMarket = await prisma.campaign.findMany({ where: { id: { in: ids }, marketplace: market }, select: { id: true } })
+    // `IT,DE` = several markets (the bar "Where").
+    const markets = q.marketplace && q.marketplace !== 'all' ? String(q.marketplace).split(',').map((m) => m.trim()).filter(Boolean) : []
+    if (markets.length && ids.length) {
+      const inMarket = await prisma.campaign.findMany({ where: { id: { in: ids }, marketplace: { in: markets } }, select: { id: true } })
       ids = inMarket.map((c) => c.id)
     }
     // whitelist the timezone — it reaches AT TIME ZONE, so never trust the raw param
@@ -7471,7 +7473,8 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     { key: 'own-top-allout', name: 'Own Top — All-Out', placement: 'PLACEMENT_TOP', targetISPct: 90, acosCapPct: null, maxCpcCents: null, biasPct: 150, pause: false, allOut: true, color: '#b91c1c', builtIn: true, sortOrder: 5 },
   ]
   fastify.get('/advertising/rank-targets', async (request, reply) => {
-    const q = request.query as { productId?: string; campaignId?: string }
+    // `all=1`: also the levels made for one campaign or product (a plan may hold hours of them): the Hourly bids page names them.
+    const q = request.query as { productId?: string; campaignId?: string; all?: string }
     reply.header('Cache-Control', 'private, max-age=15')
     // Lazy-seed the built-ins (idempotent; never overwrites operator tuning incl. renames).
     for (const t of BUILTIN_RANK_TARGETS) {
@@ -7481,7 +7484,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     const scopeOr: Record<string, unknown>[] = [{ scopeProductId: null, scopeCampaignId: null }]
     if (q.productId) scopeOr.push({ scopeProductId: q.productId })
     if (q.campaignId) scopeOr.push({ scopeCampaignId: q.campaignId })
-    const items = await prisma.rankTarget.findMany({ where: { OR: scopeOr }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
+    const items = await prisma.rankTarget.findMany({ where: q.all === '1' ? {} : { OR: scopeOr }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] })
     return { items, count: items.length, notes: RANK_TARGET_NOTES }
   })
   fastify.post('/advertising/rank-targets', async (request, reply) => {
@@ -7900,7 +7903,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
     const group = await prisma.rankScheduleGroup.findUnique({ where: { id } })
     if (!group) { reply.status(404); return { error: 'not found' } }
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true } })
+    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } })
     const campaignIds = [...new Set([...members.map((m) => m.campaignId), ...add])]
 
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
@@ -7911,7 +7914,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         campaignIds,
         windows: group.windows,
         defaultTargetKey: group.defaultTargetKey,
-        targetOverrides: group.targetOverrides,
+        targetOverrides: keptValues(group.targetOverrides as never, members),
         // C — `enabled` is not sent: the server keeps what the plan stores, so a Pause landing meanwhile stands.
         timezone: group.timezone,
         portfolioId: group.portfolioId,
@@ -8003,7 +8006,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         const g = await prisma.rankScheduleGroup.findUnique({ where: { id: gid } })
         if (!g) { failed.push({ id: gid, error: 'not found' }); continue }
-        const members = await prisma.adSchedule.findMany({ where: { groupId: gid }, select: { campaignId: true } })
+        const members = await prisma.adSchedule.findMany({ where: { groupId: gid }, select: { campaignId: true, targetOverrides: true } })
         await saveRankScheduleGroup({
           id: g.id,
           name: g.name,
@@ -8014,7 +8017,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
           // a Pause that lands meanwhile.
           windows: tpl.windows,
           defaultTargetKey: tpl.defaultTargetKey,
-          targetOverrides: g.targetOverrides,
+          targetOverrides: keptValues(g.targetOverrides as never, members),
           timezone: g.timezone,
           portfolioId: g.portfolioId,
           marketplace: g.marketplace,
@@ -8061,7 +8064,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
 
     if (b?.dryRun) return { dryRun: true, group: { id: group.id, name: group.name, enabled: group.enabled }, added: usable.length, diff }
 
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true } })
+    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } })
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
     let saved: Awaited<ReturnType<typeof saveRankScheduleGroup>>
     try {
@@ -8073,7 +8076,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         // Only the windows change. C — `enabled` is not sent: the server keeps what the plan stores, so merging into a
         // paused schedule never arms it — same guarantee apply-template makes — nor undoes a Pause that lands meanwhile.
         defaultTargetKey: group.defaultTargetKey,
-        targetOverrides: group.targetOverrides,
+        targetOverrides: keptValues(group.targetOverrides as never, members),
         timezone: group.timezone,
         portfolioId: group.portfolioId,
         marketplace: group.marketplace,
@@ -8429,7 +8432,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
     // cross-contamination, so it is refused rather than interpreted.
     if (version.groupId !== group.id) { reply.status(400); return { error: 'that version belongs to a different schedule' } }
 
-    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true } })
+    const members = await prisma.adSchedule.findMany({ where: { groupId: id }, select: { campaignId: true, targetOverrides: true } })
     const { saveRankScheduleGroup } = await import('../services/advertising/ads-create.service.js')
     try {
       const r = await saveRankScheduleGroup({
@@ -8438,7 +8441,7 @@ const advertisingRoutes: FastifyPluginAsync = async (fastify) => {
         campaignIds: members.map((m) => m.campaignId),
         windows: version.windows,
         defaultTargetKey: version.defaultTargetKey,
-        targetOverrides: group.targetOverrides,
+        targetOverrides: keptValues(group.targetOverrides as never, members),
         timezone: group.timezone,
         portfolioId: group.portfolioId,
         marketplace: group.marketplace,

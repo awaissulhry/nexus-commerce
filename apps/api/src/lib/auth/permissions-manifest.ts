@@ -444,6 +444,9 @@ export const ENTRIES: Entry[] = [
   // 2a — what deleting or pausing a rank schedule would give back: a read (it writes nothing), named on its own so no
   // reorder of the rules below can make the delete dialog need a write permission to show it.
   P(F.adsView, (m, p) => isRead(m) && /^\/api\/advertising\/rank-schedule-groups\/[^/]+\/release-preview$/.test(p)),
+  // Hourly bids (2026-12-24, routes/advertising-hourly-plans.routes.ts) — what an unsaved plan would touch and send: two POSTs
+  // that write nothing (the question holds up to 2,000 campaign ids), so ads.view, like the page's other reads.
+  P(F.adsView, (m, p) => m.toUpperCase() === 'POST' && /^\/api\/advertising\/hourly-plans\/(touch|writes)$/.test(p)),
   // Owner 2026-10-04 — live campaigns rank left bids changed on, waiting for a person: the list is a read; giving one
   // back changes bids, so it asks for what changing a rank schedule asks for (ads.campaigns.manage). Named on their own
   // for the same reason as the preview above.

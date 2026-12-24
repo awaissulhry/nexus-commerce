@@ -43,6 +43,7 @@ import { readScheduleMembers, releaseScheduleMembers, type ReleaseReport } from 
 import { isPersonCreate, isPersonEdit } from './ads-mutation.service.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
+import { memberValues, storedValues } from './hourly-plans/values.js'
 // 5b — every negative this file writes goes through the one negative write service.
 import { mirrorNegativeKeyword, pushLocalNegative, writeNegativeKeyword, writeNegativeProductTarget, type NegativeWriteResult } from './ads-negative-kw.service.js'
 
@@ -2105,7 +2106,7 @@ export async function createNegativeKeywordCampaignLocal(input: { externalCampai
 export interface RankScheduleGroupInput {
   id?: string; name: string; marketplace?: string | null; timezone?: string
   windows: unknown[]; defaultTargetKey?: string | null
-  targetOverrides?: Record<string, unknown> // per-campaign map: { [campaignId]: { targetKey: {...} } }
+  targetOverrides?: Record<string, unknown> // { [campaignId]: { targetKey: {...} } }, and `*` = the whole plan's (hourly-plans/values.ts)
   /**
    * C — on or off, said in so many words. Absent (not a boolean): an existing plan keeps what it is, a new one is born
    * switched off — a save that repaints hours or members never switches a plan.
@@ -2222,7 +2223,7 @@ export async function saveRankScheduleGroup(input: RankScheduleGroupInput): Prom
   // plan keeps what it stores (never read here and written back, so a Pause landing meanwhile stands), and a new plan is
   // born switched off, as Claude's and the playbook's are. Arming is always said in so many words.
   const said = typeof input.enabled === 'boolean' ? { enabled: input.enabled } : {}
-  const gdata = { name, marketplace, timezone: tz, windows: windows as never, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: overrides as never, portfolioId: input.portfolioId ?? null, ...said }
+  const gdata = { name, marketplace, timezone: tz, windows: windows as never, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: storedValues(overrides, campaignIds) as never, portfolioId: input.portfolioId ?? null, ...said }
   const group = targetId
     ? await prisma.rankScheduleGroup.update({ where: { id: targetId }, data: gdata })
     : await prisma.rankScheduleGroup.create({ data: { enabled: false, ...gdata, createdBy: input.userId ?? null } })
@@ -2235,9 +2236,9 @@ export async function saveRankScheduleGroup(input: RankScheduleGroupInput): Prom
   // for the campaign (rebind to this group) so we never create a duplicate → one campaign, one row.
   let moved = 0
   for (const cid of campaignIds) {
-    const perCamp = overrides[cid]
+    const perCamp = memberValues(overrides, cid)
     const memberName = nameById.get(cid) ? `${nameById.get(cid)} — ${name}` : name
-    const data = { name: memberName, windows: windows as never, timezone: tz, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: (perCamp ?? {}) as never, enabled }
+    const data = { name: memberName, windows: windows as never, timezone: tz, defaultTargetKey: input.defaultTargetKey ?? null, targetOverrides: perCamp as never, enabled }
     // C2b — now that campaignId is UNIQUE this is a real upsert rather than a read-then-branch.
     // The old shape had a race: two concurrent saves both saw no existing row and both created one,
     // which is how a campaign ended up with two schedules in the first place. The constraint makes
