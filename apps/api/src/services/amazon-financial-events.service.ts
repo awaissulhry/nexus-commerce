@@ -168,7 +168,7 @@ export function recordsToAdd<R extends Pick<RecordRow, 'transactionDate' | 'amou
 /** Stores the records of one order that are not here yet. The order's row is locked: two runs at once cannot both add one. */
 async function saveRecords(orderId: string, kind: RecordKind, records: RecordRow[]): Promise<RecordRow[]> {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId}`
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`
     const stored = await tx.financialTransaction.findMany({ where: { orderId, transactionType: kind, amazonTransactionId: String(records[0].amazonTransactionId) }, select: { transactionDate: true, amount: true } })
     const added = recordsToAdd(records, stored)
     if (added.length) await tx.financialTransaction.createMany({ data: added })

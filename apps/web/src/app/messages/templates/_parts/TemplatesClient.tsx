@@ -10,7 +10,7 @@ import { AlertTriangle, Check, Plus, Search } from 'lucide-react'
 import { languageName, type MessageLanguage } from '@nexus/shared/message-language'
 import { TOPIC_WORDS, type AutomationView, type TemplateView } from '@nexus/shared/messages'
 import { Banner, EmptyState, Modal, useNarrow, useToast } from '@/design-system/components'
-import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, type ColDef, type ICellRendererParams, type RowClickedEvent } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridCardList } from '@/design-system/grid/card-list'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, Kbd, Skeleton, Tag } from '@/design-system/primitives'
@@ -123,7 +123,7 @@ function Body({ page, narrow, held, current, setCurrent, open, setOpen, newButto
     actionsColumn<ListRow>({ primary: { label: 'Copy', onClick: (r) => void copy(r), ariaLabel: (r) => `Copy ${r.name}` } }),
   ], [copy])
 
-  const rowClicked = useCallback((e: RowClickedEvent<ListRow>) => { if (e.data && !(e.event?.target as HTMLElement).closest('button')) setCurrent(e.data.id) }, [setCurrent])
+  const rowClicked = useCallback((e: { event?: Event | null; data?: ListRow }) => { if (e.data && !(e.event?.target as HTMLElement).closest('button')) setCurrent(e.data.id) }, [setCurrent])
   const none = all.length === 0
   const noRows = useCallback(() => <EmptyState title={none ? 'There is no saved answer yet' : 'No answer fits'} description={none ? 'Press “New answer” and write the first one.' : 'Take a filter away, or search for another word.'} />, [none])
   const chips = topicChips(all)

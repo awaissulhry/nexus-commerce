@@ -9,7 +9,7 @@ import { Bot, FileText, Languages, PauseCircle, PlayCircle, Plus, Search } from 
 import { languageName } from '@nexus/shared/message-language'
 import { RULE_KIND_WORDS, type RuleView, type TextsRow, type TextsView } from '@nexus/shared/messages'
 import { Banner, Listbox, Modal, Thumbnail, useNarrow, useToast } from '@/design-system/components'
-import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, switchColumn, type ColDef, type ICellRendererParams, type RowClickedEvent } from '@/design-system/grid'
+import { GridCard, GridDensityProvider, GridSheetFooter, NexusGrid, actionsColumn, integerColumn, switchColumn, type ColDef, type ICellRendererParams } from '@/design-system/grid'
 import { GridToolbar } from '@/design-system/patterns'
 import { Button, FilterChip, Input, SegmentedControl, Skeleton, Tag, Toggle } from '@/design-system/primitives'
 import Link from '@/lib/workspaces/Link'
@@ -183,7 +183,7 @@ function Texts({ rules, rule, texts, held, aiHeld, narrow, onRule, onOpen, onSav
     { ...still, colId: 'sent', headerName: 'Sent', headerTooltip: 'In the last 30 days', type: 'rightAligned', width: 62, valueGetter: (p) => p.data?.sent ?? '–' },
     actionsColumn<TextsRow>({ primary: { label: 'Edit', onClick: (r) => onOpen(r.targetId), ariaLabel: (r) => `Edit the text of ${r.name}` } }),
   ], [onOpen])
-  const rowClicked = useCallback((e: RowClickedEvent<TextsRow>) => { if (!(e.event?.target as HTMLElement).closest('a, button') && e.data) onOpen(e.data.targetId) }, [onOpen])
+  const rowClicked = useCallback((e: { event?: Event | null; data?: TextsRow }) => { if (!(e.event?.target as HTMLElement).closest('a, button') && e.data) onOpen(e.data.targetId) }, [onOpen])
   const translate = async () => {
     setBusy(true)
     const answer = await send<{ ruleId: string; done: number; left: number }>('POST', auto.translate, { ruleId: view!.ruleId })

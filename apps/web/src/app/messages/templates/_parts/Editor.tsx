@@ -38,7 +38,9 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
   const box = useRef<HTMLTextAreaElement>(null)
   const text = wordsAt(row, draft, language)
   const english = language === 'en' ? '' : wordsAt(row, draft, 'en')
-  const state = (l: MessageLanguage) => (wordsAt(row, draft, l).trim() ? (draft.texts[l] || !row ? 'ok' : stateOf(row, l)) : 'missing')
+  // An empty new answer is not "missing" five times: that begins with its first words.
+  const begun = !!row || LANGUAGES.some((l) => wordsAt(row, draft, l).trim())
+  const state = (l: MessageLanguage) => !begun ? 'ok' :  (wordsAt(row, draft, l).trim() ? (draft.texts[l] || !row ? 'ok' : stateOf(row, l)) : 'missing')
   const put = (to: MessageLanguage, words: string, more: { by?: 'AI' | 'PERSON'; fromLanguage?: MessageLanguage | null; seen?: boolean } = {}) => onDraft((d) => ({ ...d, texts: { ...d.texts, [to]: { text: words, by: 'PERSON', fromLanguage: null, ...more } } }))
   const parts = [...new Set(LANGUAGES.flatMap((l) => partsOf(wordsAt(row, draft, l))))]
   const byHand = parts.filter((part) => !fillsItself(part))
@@ -83,9 +85,9 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
   return (
     <div className={s.edit}>
       <div className={s.head}>
-        <Input touch={touch} value={draft.name} maxLength={80} readOnly={!!held} onChange={(e) => onDraft((d) => ({ ...d, name: e.target.value }))} aria-label="Name" placeholder="Name of the answer" fieldClassName={s.title} />
+        <Input touch={touch} autoFocus={!row} value={draft.name} maxLength={80} readOnly={!!held} onChange={(e) => onDraft((d) => ({ ...d, name: e.target.value }))} aria-label="Name" placeholder="Name of the answer" fieldClassName={s.title} />
         <ToolbarButton variant="boxed" icon={<Copy size={15} />} label="Copy the text" disabled={!text.trim()} onClick={() => void copy()} />
-        {row && <ToolbarButton variant="boxed" icon={<Trash2 size={15} />} label={held ?? 'Delete'} disabled={!!held} onClick={onDelete} />}
+        {row ? <ToolbarButton variant="boxed" icon={<Trash2 size={15} />} label={held ?? 'Delete'} disabled={!!held} onClick={onDelete} /> : onCancel && <ToolbarButton variant="boxed" icon={<Trash2 size={15} />} label="Throw this new answer away" onClick={onCancel} />}
       </div>
       <SegmentedControl ariaLabel="Language" size="sm" touch={touch} value={language} onChange={(v) => setLanguage(v as MessageLanguage)} overflow="scroll" className={s.langs}
         options={LANGUAGES.map((l) => { const st = state(l); return { value: l, title: stateHelp(st, l), label: <span className={s.lang} data-bad={st === 'ok' ? undefined : ''}>{st !== 'ok' && <AlertTriangle size={12} aria-label={st === 'old' ? 'old' : 'missing'} />}{languageName(l)}</span> } })} />
@@ -111,7 +113,6 @@ export function Editor({ row, draft, onDraft, now, held, aiHeld, touch, onSave, 
         <Button {...size} heldReason={held ?? aiHeld ?? wait ?? (text.trim() ? null : 'Write a few words first.')} onClick={() => void write()}><Sparkles size={14} aria-hidden />Write with Claude</Button>
         <Button {...size} heldReason={held ?? aiHeld ?? wait ?? (from || text.trim() ? null : 'There are no words to translate.')} onClick={() => void translate()}><Languages size={14} aria-hidden />Translate</Button>
         <span className={s.grow} />
-        {onCancel && <Button touch={touch} onClick={onCancel}>Cancel</Button>}
         <Button touch={touch} variant="primary" heldReason={held ?? wait ?? problem} onClick={() => void save()}>Save</Button>
       </div>
     </div>

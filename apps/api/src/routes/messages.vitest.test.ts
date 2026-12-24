@@ -313,7 +313,7 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
     expect((await call('PUT', '/messages/size-tables', { level: 'TYPE', targetId: 'OUTERWEAR', measures: { measures: ['chest'], sizes: [{ name: 'M', chest: [102, 97] }] }, version: 1 })).status).toBe(422)
   })
 
-  it('the GET routes of the other builders read their tables; their writes say that they are not ready', async () => {
+  it('the GET routes read their tables; what is shut says why', async () => {
     await inside(async () => {
       const rule = await database.client.messageRule.create({ data: { kind: 'SIZE_CHECK', name: 'Size check', channels: ['EBAY'], scope: { types: ['OUTERWEAR'] } } })
       ids.rule = rule.id
@@ -322,10 +322,10 @@ describe('settings, size tables, saved answers, automatic, accounts', () => {
       await database.client.messageSource.create({ data: { kind: 'AMAZON_MAIL', sourceKey: 'a', label: 'Amazon IT', address: 'it@in.example.test', lastInAt: new Date(Date.now() - 3 * 86_400_000) } })
     })
     expect((await call('GET', '/messages/automation')).body).toMatchObject({ state: { mode: 'OFF' }, rules: expect.arrayContaining([expect.objectContaining({ name: 'Size check', isOn: false, scope: expect.objectContaining({ all: false, types: ['OUTERWEAR'], never: [] }) })]) })
-    expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).body.texts).toEqual([expect.objectContaining({ level: 'ALL', texts: { it: { text: 'La taglia è giusta?' } } })])
+    // What stands in these answers is tested beside the engine (services/messages/automation).
+    expect((await call('GET', `/messages/automation/rules/${ids.rule}/texts`)).status).toBe(200)
     expect((await call('GET', '/messages/templates')).body.templates).toEqual([expect.objectContaining({ name: 'Link', refusedBy: [expect.objectContaining({ channel: 'AMAZON' }), expect.objectContaining({ channel: 'EBAY' })] })])
     expect((await call('GET', '/messages/sources')).body).toMatchObject({ sources: [{ label: 'Amazon IT', health: { tone: 'warning', words: 'Silent: last mail 3 days ago' } }], band: [{ id: 'AMAZON', name: 'Amazon' }] })
-    for (const [method, url] of [['POST', '/messages/templates'], ['POST', '/messages/automation/mode']] as const) expect((await call(method, url, {})).status, url).toBe(501)
     expect((await call('POST', `/messages/threads/${ids.thread}/size`, { kind: 'EVERYTHING' })).status).toBe(400)
     expect((await call('POST', `/messages/threads/${ids.thread}/keep-size`, { size: 'L' })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/may change stock/) })
     // The AI is there, and shut: the page says why beside the grey button.

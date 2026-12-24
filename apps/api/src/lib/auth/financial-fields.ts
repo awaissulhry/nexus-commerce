@@ -110,6 +110,8 @@ export const RESTRICTED_FIELD_NAMES = new Set(Object.keys(RESTRICTED_FIELDS))
 export const FINANCIAL_ONLY_ROUTE_PREFIXES: string[] = [
   '/api/insights/profit',
   '/api/insights/fiscal',
+  '/api/insights/tabs/profit',
+  '/api/insights/tabs/tax',
   '/api/amazon/economics',
   '/api/amazon-economics',
   '/api/settlements',

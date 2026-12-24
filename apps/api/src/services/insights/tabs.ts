@@ -1,0 +1,361 @@
+/**
+ * The answers of the four tabs of Insights: Overview, Sales, Profit, Tax. Every number comes from one book of the chosen days
+ * (services/numbers); this file only chooses the rows and their names. Amounts are whole cents, in euro and without VAT,
+ * unless the field says another money.
+ */
+import { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { WorkspaceCache } from '../../lib/workspace-cache.js'
+import { channelName, lookAt, shortName } from '../numbers/look-at.js'
+import { change, EMPTY_TOTALS, NO_ROW, readPair, skuKey, tally, total, withoutCost, type Book, type Fact, type NumbersFilter, type Part, type Totals } from '../numbers/numbers.js'
+import { businessPlace, COMPARES, daysOf, periodOf, PeriodError, PERIODS, type CompareKey, type Period, type PeriodKey } from '../numbers/period.js'
+import { sharedSku, type ProductInfo } from '../numbers/products.js'
+import { COUNTS, orderedIn, readOrders, readRates, type Reading } from '../numbers/sales.js'
+import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
+import { taxPapers, taxRead } from '../numbers/tax.js'
+import { countryName, vatPercentOn } from '../numbers/vat.js'
+
+// ── what is asked ───────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface TabQuery { period?: string; first?: string; last?: string; compare?: string; channel?: string; market?: string; brand?: string; fresh?: string }
+export interface Asked { period: Period; filter: NumbersFilter; fresh: boolean }
+
+const list = (value: string | undefined) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean)
+
+export async function asked(q: TabQuery, now: Date = new Date()): Promise<Asked> {
+  const { timeZone } = await businessPlace()
+  const [key, compare] = [q.period ?? 'month', q.compare ?? 'before']
+  if (!(PERIODS as readonly string[]).includes(key)) throw new PeriodError(`Period: ${PERIODS.join(', ')}.`)
+  if (!(COMPARES as readonly string[]).includes(compare)) throw new PeriodError(`Compare with: ${COMPARES.join(', ')}.`)
+  return {
+    period: periodOf({ key: key as PeriodKey, first: q.first, last: q.last, compare: compare as CompareKey }, timeZone, now),
+    filter: { channels: list(q.channel).map((c) => c.toUpperCase()), markets: list(q.market).map((m) => m.toUpperCase()), brands: list(q.brand) }, fresh: q.fresh === '1',
+  }
+}
+
+type Pair = Awaited<ReturnType<typeof readPair>>
+type Held<T> = { at: number; read: Promise<T> }
+const pairs = new WorkspaceCache<string, Held<Pair>>(12)
+const maps = new WorkspaceCache<string, Held<Awaited<ReturnType<typeof readSizeMap>>>>(4)
+
+/** The parts of one page ask at the same moment: they share a read for some seconds. `fresh` reads again (↻, or after a change). */
+function shared<T>(cache: WorkspaceCache<string, Held<T>>, key: string, fresh: boolean, read: () => Promise<T>): Promise<T> {
+  const held = cache.get(key)
+  if (held && Date.now() - held.at < (fresh ? 1_000 : 15_000)) return held.read
+  const next = { at: Date.now(), read: read() }
+  cache.set(key, next)
+  next.read.catch(() => { if (cache.get(key) === next) cache.delete(key) })
+  return next.read
+}
+const pairOf = ({ period, filter, fresh }: Asked, costs: boolean) =>
+  shared(pairs, JSON.stringify([period.key, period.firstDay, period.lastDay, period.compare?.key, filter, costs]), fresh, () => readPair(period, filter, { costs }))
+const sizesOf = ({ filter, fresh }: Asked) => shared(maps, JSON.stringify([filter.channels, filter.markets]), fresh, () => readSizeMap({ filter }))
+
+const periodView = (p: Period) => ({
+  key: p.key, firstDay: p.firstDay, lastDay: p.lastDay, timeZone: p.timeZone, until: p.until?.toISOString() ?? null,
+  compare: p.compare && { key: p.compare.key, firstDay: p.compare.firstDay, lastDay: p.compare.lastDay },
+})
+const marketName = (market: string) => (market === 'OTHER' ? 'Not known' : countryName(market))
+
+// ── what is in the numbers ──────────────────────────────────────────────────────────────────────────────────────
+
+const howOf = (p: Part) => (p.real === 0 && p.estimate === 0 ? 'NONE' : p.estimate === 0 ? 'REAL' : p.real === 0 ? 'ESTIMATE' : 'PARTLY')
+
+async function aboutOf(ask: Asked, book: Book, ctx: Reading, money: boolean) {
+  const t = total(book)
+  const inChannels = ask.filter.channels.length ? Prisma.sql`AND o.channel::text IN (${Prisma.join([...ask.filter.channels])})` : Prisma.empty
+  const [cancelled, rates] = await Promise.all([
+    prisma.$queryRaw<Array<{ orders: number }>>`SELECT COUNT(*)::int AS orders FROM "Order" o WHERE NOT (${COUNTS}) AND o."deletedAt" IS NULL AND ${orderedIn(ask.period)} ${inChannels}`,
+    readRates(),
+  ])
+  const orders = (of: (l: Book['lines'][number], i: number) => boolean) => new Set(book.lines.filter((l, i) => l.orderId && of(l, i)).map((l) => l.orderId)).size
+  const currencies = [...new Set(book.lines.map((l) => l.currency))].filter((c) => c !== 'EUR')
+  return {
+    cancelledOrders: cancelled[0]?.orders ?? 0,
+    notPaidYetOrders: orders((l) => l.status === 'PENDING' || l.status === 'AWAITING_PAYMENT'),
+    ordersWithoutPrice: t.apart.noPrice,
+    withoutExchangeRate: t.apart.noRate,
+    /** Orders whose VAT was worked out with a usual rate, because nobody set the real one. */
+    vatEstimateOrders: orders((l) => !l.apart && l.vatFrom === 'ESTIMATE'),
+    exchangeRates: currencies.map((currency) => ({ currency, perEuro: ctx.perEuro(currency, ask.period.lastDay), day: rates.rows.filter((r) => r.currency === currency && r.day <= ask.period.lastDay).at(-1)?.day ?? null })),
+    refundsWithoutAmount: book.unknownRefunds.length,
+    /** The last day that comes from the channels' day totals: Nexus holds no orders of it. */
+    dayTotalsUntil: book.lines.filter((l) => l.source === 'DAY_TOTAL').map((l) => l.day).sort().at(-1) ?? null,
+    ...(money ? {
+      parts: { fees: howOf(t.fees), shipping: howOf(t.shipping), ads: howOf(t.ads), goods: howOf(t.goods) },
+      ordersWithoutShippingCost: orders((_l, i) => book.costs[i].shippingHow === 'NOT_KNOWN'),
+      sizesWithoutCost: withoutCost(book).size,
+      ads: { through: book.ads.amazonThrough, missingDays: book.ads.missingDays, leftOut: book.ads.leftOut, failed: book.ads.failed },
+    } : {}),
+  }
+}
+
+// ── rows ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const groupOf = (book: Book, f: Pick<Fact, 'productId' | 'sku'>) => (f.productId ? book.products.get(f.productId)?.groupId ?? f.productId : f.sku ? `sku:${f.sku}` : null)
+const productOf = (pair: Pair, id: string): ProductInfo | undefined => pair.current.products.get(id) ?? pair.before?.products.get(id)
+
+export const SALES_GROUPS = ['product', 'size', 'channel', 'market', 'brand', 'type', 'day', 'hour', 'sentby'] as const
+export type SalesGroup = (typeof SALES_GROUPS)[number]
+const hour2 = (hour: number) => String(hour).padStart(2, '0')
+
+function keyFor(by: SalesGroup, book: Book): (f: Fact) => string | null {
+  const product = (f: Fact) => (f.productId ? book.products.get(f.productId) : undefined)
+  switch (by) {
+    case 'product': return (f) => groupOf(book, f)
+    case 'size': return (f) => (f.productId || f.sku ? skuKey(f) : null)
+    case 'channel': return (f) => f.channel
+    case 'market': return (f) => f.market
+    case 'brand': return (f) => product(f)?.brand ?? ''
+    case 'type': return (f) => product(f)?.type ?? ''
+    case 'day': return (f) => f.day
+    // A day total has no hour: it stands in its own row, so the rows still add up.
+    case 'hour': return (f) => (f.hour === null || f.hour < 0 ? '' : hour2(f.hour))
+    case 'sentby': return (f) => (f.sentByAmazon ? 'AMAZON' : 'US')
+  }
+}
+
+interface Face { name: string; sub: string | null; sku: string | null; photo: string | null; productId: string | null; groupId: string | null }
+const plainFace = (name: string, sku: string | null = null): Face => ({ name, sub: null, sku, photo: null, productId: null, groupId: null })
+const bareSku = (key: string) => plainFace(key.replace(/^sku:/, '') || 'No SKU', key.replace(/^sku:/, ''))
+
+function faceOf(by: SalesGroup, key: string, pair: Pair, sizes: ReadonlyMap<string, SizeRow>): Face {
+  switch (by) {
+    case 'channel': return plainFace(channelName(key))
+    case 'market': return plainFace(marketName(key))
+    case 'brand': case 'type': case 'hour': return plainFace(key || 'Not known')
+    case 'day': return plainFace(key)
+    case 'sentby': return plainFace(key === 'AMAZON' ? 'Sent by Amazon' : 'Sent by us')
+    case 'size': {
+      const p = productOf(pair, key)
+      return p ? { name: shortName(p.name, p.colour), sub: p.size, sku: p.sku, photo: p.photo, productId: p.id, groupId: p.groupId } : bareSku(key)
+    }
+    case 'product': {
+      const own = [...pair.current.products.values(), ...(pair.before?.products.values() ?? [])].filter((p) => p.groupId === key)
+      const row = sizes.get(key)
+      if (!own.length) return bareSku(key)
+      return { name: own[0].name, sub: own[0].colour, sku: row?.sku ?? sharedSku([...new Set(own.map((p) => p.sku))]), photo: row?.photo ?? own.find((p) => p.photo)?.photo ?? null, productId: own[0].parentId ?? own[0].id, groupId: key }
+    }
+  }
+}
+
+/** One value for each day; for each week when there are more than 45 days. */
+function lineOf(days: readonly string[], of: (day: string) => number): number[] {
+  const values = days.map(of)
+  return days.length <= 45 ? values : Array.from({ length: Math.ceil(days.length / 7) }, (_, i) => values.slice(i * 7, i * 7 + 7).reduce((a, b) => a + b, 0))
+}
+
+// ── Overview ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function overviewTab(ask: Asked, money: boolean) {
+  const [pair, sizes] = await Promise.all([pairOf(ask, money), sizesOf(ask)])
+  const { current, before, ctx } = pair
+  const [now, then] = [total(current), before ? total(before) : null]
+  const tile = (value: number | null, was: number | null | undefined) => ({ now: value, before: was ?? null, change: change(value, was) })
+  const days = tally(current, (f) => f.day, 'days')
+  const daysBefore = before ? tally(before, (f) => f.day, 'days') : new Map<string, Totals>()
+  const point = (day: string, part: 'NOW' | 'BEFORE', t: Totals = EMPTY_TOTALS) => ({ day, part, sales: t.sales, orders: t.orders, pieces: t.pieces, refunds: t.refunds, ...(money ? { ads: t.ads.eur, profit: t === EMPTY_TOTALS ? 0 : t.profit } : {}) })
+
+  const own = new Map<string, Map<string, number>>()
+  for (const l of current.lines) {
+    if (l.netCents === null) continue
+    const m = own.get(l.market) ?? new Map<string, number>()
+    own.set(l.market, m)
+    m.set(l.currency, (m.get(l.currency) ?? 0) + l.netCents)
+  }
+  const markets = tally(current, (f) => f.market)
+  const marketsBefore = before ? tally(before, (f) => f.market) : new Map<string, Totals>()
+  const channels = tally(current, (f) => f.channel)
+  const best = tally(current, (f) => groupOf(current, f))
+  const bestDays = tally(current, (f) => { const g = groupOf(current, f); return g && f.kind === 'SALE' ? `${g}|${f.day}` : null })
+  const bySize = new Map(sizes.rows.map((r) => [r.groupId, r]))
+  const periodDays = daysOf(ask.period.firstDay, ask.period.lastDay)
+
+  return {
+    period: periodView(ask.period), updatedAt: new Date().toISOString(), money,
+    tiles: {
+      sales: tile(now.sales, then?.sales), orders: tile(now.orders, then?.orders), pieces: tile(now.pieces, then?.pieces), refunds: tile(now.refunds, then?.refunds),
+      ...(money ? { ads: tile(now.ads.eur, then?.ads.eur), profit: tile(now.profit, then?.profit), margin: { now: now.margin, before: then?.margin ?? null, points: now.margin !== null && then?.margin != null ? Math.round((now.margin - then.margin) * 10) / 10 : null } } : {}),
+    },
+    days: [
+      ...(ask.period.compare ? daysOf(ask.period.compare.firstDay, ask.period.compare.lastDay).map((d) => point(d, 'BEFORE', daysBefore.get(d))) : []),
+      ...periodDays.map((d) => point(d, 'NOW', days.get(d))),
+    ],
+    lookAt: lookAt({ book: current, before, sizes, costs: money }).slice(0, 6),
+    markets: [...markets].filter(([, t]) => t.orders || t.sales).map(([market, t]) => {
+      const native = [...(own.get(market) ?? [])]
+      return {
+        market, name: marketName(market), own: native.length === 1 && native[0][0] !== 'EUR' ? { currency: native[0][0], cents: native[0][1] } : null,
+        sales: t.sales, change: change(t.sales, marketsBefore.get(market)?.sales), orders: t.orders, ...(money ? { profit: t.profit, margin: t.margin } : {}),
+      }
+    }).sort((a, b) => b.sales - a.sales),
+    best: [...best].filter(([, t]) => t.pieces > 0).sort((a, b) => b[1].sales - a[1].sales).slice(0, 6).map(([key, t]) => ({
+      key, ...faceOf('product', key, pair, bySize), pieces: t.pieces, sales: t.sales, ...(money ? { profit: t.profit } : {}), line: lineOf(periodDays, (d) => bestDays.get(`${key}|${d}`)?.sales ?? 0),
+    })),
+    channels: [...channels].filter(([, t]) => t.sales > 0).map(([channel, t]) => ({ channel, name: channelName(channel), sales: t.sales, share: percent(t.sales, now.sales) })).sort((a, b) => b.sales - a.sales),
+    about: await aboutOf(ask, current, ctx, money),
+  }
+}
+const percent = (part: number, of: number) => (of > 0 ? Math.round((part / of) * 1000) / 10 : 0)
+
+// ── Sales ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export async function salesTab(ask: Asked, by: SalesGroup) {
+  const [pair, sizes] = await Promise.all([pairOf(ask, false), sizesOf(ask)])
+  const { current, before, ctx } = pair
+  const bySize = new Map(sizes.rows.map((r) => [r.groupId, r]))
+  const cells = new Map(sizes.rows.flatMap((r) => r.cells.map((c) => [c.productId, c] as const)))
+  const saleKey = (book: Book) => { const key = keyFor(by, book); return (f: Fact) => (f.kind === 'SALE' ? key(f) : null) }
+  const key = saleKey(current)
+  const rows = tally(current, key)
+  const rowsBefore = before ? tally(before, saleKey(before)) : new Map<string, Totals>()
+  const days = daysOf(ask.period.firstDay, ask.period.lastDay)
+  const inTime = by === 'day' || by === 'hour'
+  // A day or an hour without a sale stays in the list.
+  for (const k of by === 'day' ? days : by === 'hour' ? Array.from({ length: 24 }, (_, h) => hour2(h)) : []) if (!rows.has(k)) rows.set(k, EMPTY_TOTALS)
+  const perDay = inTime ? new Map<string, Totals>() : tally(current, (f) => { const k = key(f); return k === null ? null : `${k}|${f.day}` })
+  const stockOf = (k: string) => {
+    const own = by === 'product' ? bySize.get(k)?.cells ?? [] : by === 'size' && cells.has(k) ? [cells.get(k)!] : []
+    if (!own.length) return { stock: null, stockDays: null, soonGone: [] as string[], sentBackPercent: null }
+    const sum = own.reduce((s, c) => ({ sold: s.sold + c.sold, stock: s.stock + c.stock, long: s.long + c.soldLong, back: s.back + c.back }), { sold: 0, stock: 0, long: 0, back: 0 })
+    return { stock: sum.stock, stockDays: sum.sold ? Math.floor(sum.stock / (sum.sold / 30)) : null, soonGone: own.filter((c) => c.soonGone).map((c) => c.size ?? c.sku), sentBackPercent: sum.long >= 8 ? percent(sum.back, sum.long) : null }
+  }
+  const [all, then] = [total(current), before ? total(before) : null]
+  const long = [...cells.values()].reduce((s, c) => ({ sold: s.sold + c.soldLong, back: s.back + c.back }), { sold: 0, back: 0 })
+
+  // When people buy: each day of a short period, else the seven days of the week (0 = Monday).
+  const short = days.length <= 14
+  const hours = tally(current, (f) => (f.kind === 'SALE' && f.hour !== null && f.hour >= 0 ? `${short ? f.day : (new Date(`${f.day}T00:00:00Z`).getUTCDay() + 6) % 7}|${f.hour}` : null))
+  const matrix = tally(current, (f) => (f.kind === 'SALE' ? `${f.channel}|${f.market}` : null))
+
+  return {
+    period: periodView(ask.period), updatedAt: new Date().toISOString(), by,
+    totals: { sales: all.sales, orders: all.orders, pieces: all.pieces, perOrder: perOrder(all), sentBackPercent: long.sold ? percent(long.back, long.sold) : null, change: change(all.sales, then?.sales) },
+    rows: [...rows].map(([k, t]) => ({
+      key: k, ...faceOf(by, k, pair, bySize), sales: t.sales, change: change(t.sales, rowsBefore.get(k)?.sales), orders: t.orders, pieces: t.pieces, perPiece: t.pieces && t.sales ? Math.round(t.sales / t.pieces) : null,
+      share: percent(t.sales, all.sales), ...stockOf(k), line: inTime ? [] : lineOf(days, (d) => perDay.get(`${k}|${d}`)?.sales ?? 0),
+    })).sort((a, b) => (inTime ? a.key.localeCompare(b.key) : b.sales - a.sales || a.name.localeCompare(b.name))),
+    notSold: sizes.rows.flatMap((r) => r.cells.filter((c) => c.sold === 0 && c.stock > 0).map((c) => ({ productId: c.productId, groupId: r.groupId, name: shortName(r.name, r.colour), size: c.size, sku: c.sku, photo: r.photo, stock: c.stock, asleep: c.stockEur, soldIn90Days: c.soldLong })))
+      .sort((a, b) => (b.asleep ?? -1) - (a.asleep ?? -1)),
+    when: { by: short ? 'DAY' : 'WEEKDAY', rows: (short ? days : ['0', '1', '2', '3', '4', '5', '6']).map((row) => ({ key: row, hours: Array.from({ length: 24 }, (_, h) => hours.get(`${row}|${h}`)?.orders ?? 0) })) },
+    channels: [...matrix].map(([k, t]) => { const [channel, market] = k.split('|'); return { channel, channelName: channelName(channel), market, marketName: marketName(market), sales: t.sales, orders: t.orders } }),
+    about: await aboutOf(ask, current, ctx, false),
+  }
+}
+/** Orders that stand apart have no money in the sum: they are in no average. */
+const perOrder = (t: Totals) => { const n = t.orders - t.apart.noPrice - t.apart.noRate.reduce((s, x) => s + x.orders, 0); return n > 0 ? Math.round(t.sales / n) : null }
+
+/** The map of sizes. */
+export async function sizesTab(ask: Asked, money: boolean) {
+  const { rows, scales, today } = await sizesOf(ask)
+  return { today, soldDays: 30, backDays: 90, scales, rows: rows.map((r) => ({ ...r, cells: r.cells.map(({ stockEur, costKnown, ...c }) => (money ? { ...c, stockEur, costKnown } : c)) })) }
+}
+
+/** What a sleeping size cost is money too: without the right for it the list keeps the pieces only. */
+export const withoutCosts = <T extends { notSold: Array<{ asleep: number | null }> }>(answer: T): T => ({ ...answer, notSold: answer.notSold.map(({ asleep: _asleep, ...row }) => row) }) as T
+
+// ── Profit ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Why a product loses money, in few words; null when it does not. */
+export function lossWhy(t: Pick<Totals, 'profit' | 'sales' | 'refunds' | 'refundedOrders' | 'orders' | 'ads' | 'goods' | 'fees' | 'shipping'>): string | null {
+  if (t.profit === null || t.profit >= 0) return null
+  if (!t.sales) return t.refunds ? 'Loss: only refunds in these days' : 'Loss: only ads in these days'
+  const share = (eur: number) => Math.round((eur / t.sales) * 100)
+  if (t.refunds && t.profit + t.refunds >= 0) return `Loss: ${t.refundedOrders} of ${t.orders} back`
+  if (t.ads.eur && t.profit + t.ads.eur >= 0) return `Loss: ads take ${share(t.ads.eur)} %`
+  const parts: Array<[string, number]> = [['the cost takes', t.goods.eur], ['fees and post take', t.fees.eur + t.shipping.eur], ['refunds take', t.refunds], ['ads take', t.ads.eur]]
+  const [words, eur] = parts.sort((a, b) => b[1] - a[1])[0]
+  return `Loss: ${words} ${share(eur)} %`
+}
+
+const profitRow = (t: Totals, known: boolean) => ({
+  pieces: t.pieces, orders: t.orders, sales: t.sales, refunds: t.refunds, fees: t.fees.eur, shipping: t.shipping.eur, ads: t.ads.eur,
+  /** null = not known, never 0. */
+  goods: known ? t.goods.eur : null, profit: known ? t.profit : null, margin: known ? t.margin : null, why: known ? lossWhy(t) : null,
+})
+const NO_CHANNEL = 'Google and Meta ads'
+
+export async function profitTab(ask: Asked) {
+  const [pair, sizes] = await Promise.all([pairOf(ask, true), sizesOf(ask)])
+  const { current, before, ctx } = pair
+  const [t, then] = [total(current), before ? total(before) : null]
+  const noCost = withoutCost(current)
+  const channels = tally(current, (f) => f.channel ?? NO_ROW)
+  const groups = tally(current, (f) => groupOf(current, f) ?? (f.kind === 'AD' ? NO_ROW : null))
+  const bySize = new Map(sizes.rows.map((r) => [r.groupId, r]))
+  const sizeOrder = new Map(sizes.scales.flatMap((s) => s.sizes).map((size, i) => [size, i]))
+  const channelRow = (key: string) => ({ channel: key === NO_ROW ? null : key, name: key === NO_ROW ? NO_CHANNEL : channelName(key) })
+  const byChannel = (of: (x: Totals) => number | Part) => [...channels].map(([key, x]) => { const v = of(x); return { ...channelRow(key), eur: typeof v === 'number' ? v : v.eur, how: typeof v === 'number' ? 'REAL' : howOf(v) } }).filter((x) => x.eur).sort((a, b) => b.eur - a.eur)
+
+  const sizesByGroup = new Map<string, Array<{ key: string; t: Totals }>>()
+  for (const [key, x] of tally(current, (f) => (f.productId || f.sku ? skuKey(f) : null))) {
+    const group = groupOf(current, { productId: key.startsWith('sku:') ? null : key, sku: key.replace(/^sku:/, '') })!
+    sizesByGroup.set(group, [...(sizesByGroup.get(group) ?? []), { key, t: x }])
+  }
+  const products = [...groups].filter(([key]) => key !== NO_ROW).map(([key, x]) => {
+    const own = (sizesByGroup.get(key) ?? []).map(({ key: k, t: y }) => ({ key: k, productId: current.products.get(k)?.id ?? null, size: current.products.get(k)?.size ?? null, sku: current.products.get(k)?.sku ?? k.replace(/^sku:/, ''), ...profitRow(y, !noCost.has(k)) }))
+    const without = own.filter((s) => noCost.has(s.key)).length
+    return { key, ...faceOf('product', key, pair, bySize), ...profitRow(x, without === 0 || x.profit !== null), sizesWithoutCost: without, notCounted: x.notCounted, sizes: own.sort((a, b) => (sizeOrder.get(a.size ?? '') ?? 999) - (sizeOrder.get(b.size ?? '') ?? 999)) }
+  })
+  // The ones that need a person are on top: a loss, then no cost, then by sales.
+  const rank = (p: (typeof products)[number]) => (p.profit !== null && p.profit < 0 ? 0 : p.sizesWithoutCost ? 1 : 2)
+  products.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? a.profit! - b.profit! : b.sales - a.sales))
+  return {
+    period: periodView(ask.period), updatedAt: new Date().toISOString(),
+    totals: { ...profitRow(t, true), notCounted: t.notCounted, notCountedSales: t.notCountedSales, change: change(t.profit, then?.profit), marginBefore: then?.margin ?? null },
+    steps: [
+      { key: 'PAID', eur: t.paid, how: 'REAL', channels: byChannel((x) => x.paid) },
+      { key: 'VAT', eur: -t.vat, how: current.lines.some((l) => !l.apart && l.vatFrom === 'ESTIMATE') ? 'PARTLY' : 'REAL', channels: byChannel((x) => x.vat) },
+      { key: 'SALES', eur: t.sales, how: 'REAL', channels: byChannel((x) => x.sales) },
+      { key: 'REFUNDS', eur: -t.refunds, how: current.unknownRefunds.length ? 'PARTLY' : 'REAL', channels: byChannel((x) => x.refunds) },
+      { key: 'FEES', eur: -t.fees.eur, how: howOf(t.fees), channels: byChannel((x) => x.fees) },
+      { key: 'SHIPPING', eur: -t.shipping.eur, how: howOf(t.shipping), channels: byChannel((x) => x.shipping) },
+      { key: 'ADS', eur: -t.ads.eur, how: howOf(t.ads), channels: byChannel((x) => x.ads) },
+      { key: 'GOODS', eur: -t.goods.eur, how: howOf(t.goods), channels: byChannel((x) => x.goods) },
+      { key: 'NOT_COUNTED', eur: -t.notCounted, how: 'REAL', channels: byChannel((x) => x.notCounted) },
+      { key: 'PROFIT', eur: t.profit, how: 'REAL', channels: byChannel((x) => x.profit ?? 0) },
+    ],
+    channels: [...channels].map(([key, x]) => ({ ...channelRow(key), sales: x.sales, profit: x.profit, margin: x.margin })).sort((a, b) => (b.profit ?? -Infinity) - (a.profit ?? -Infinity)),
+    counts: { all: products.length, loss: products.filter((p) => p.profit !== null && p.profit < 0).length, noCost: products.filter((p) => p.sizesWithoutCost).length, under30: products.filter((p) => p.margin !== null && p.margin < 30).length },
+    products,
+    /** Brand and display ads, and ads of other channels: they belong to no product. */
+    adsWithoutProduct: groups.get(NO_ROW)?.ads.eur ?? 0,
+    about: await aboutOf(ask, current, ctx, true),
+  }
+}
+
+// ── Tax ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders'] as const
+export type TaxFile = (typeof TAX_FILES)[number]
+
+export async function taxTab(ask: Asked) {
+  const { current, ctx } = await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)
+  const tax = taxRead(current, ctx)
+  const papers = await taxPapers(ask.period, (ids) => readOrders(ids, ctx))
+  const missing = tax.rows.filter((r) => r.vat === null).map((r) => r.name)
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+  const state = (names: string[]) => (!names.length ? 'Ready' : names.length > 2 ? `${names.length} rates missing` : `${names.join(', ')} missing`)
+  const toCheck = papers.invoices.filter((i) => i.state === 'Refused' || i.state === 'Not sent').length
+  const paper = (file: TaxFile | null, name: string, what: string, words: string, ready: boolean) => ({ file, name, what, state: words, ready })
+  const places = new Map(current.lines.filter((l) => l.country && !l.apart).map((l) => [`${l.country}|${l.area ?? ''}`, { country: l.country!, area: l.area }]))
+  return {
+    period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(),
+    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: tax.fix, months: tax.months,
+    papers: [
+      paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), state(missing), !missing.length),
+      paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing), !tax.oss.missing.length),
+      paper('invoices', 'Business invoices', String(papers.invoices.length), toCheck ? `${toCheck} to check` : 'Ready', !toCheck),
+      paper('credit-notes', 'Credit notes', String(papers.creditNotes.length), 'Ready', true),
+      paper('orders', 'All orders, one line each', count(tax.totals.orders, 'order'), 'Ready', true),
+      paper(null, 'Amazon VAT report', 'Not in Nexus', 'Get it in Seller Central', false),
+    ],
+    invoices: papers.invoices, creditNotes: papers.creditNotes,
+    /** Every rate that is used and where it comes from; `otherPercent` = prices and invoices use another one. */
+    rates: [...places.values()].map((p) => ({ ...p, name: countryName(p.country), ...vatPercentOn(ctx.rates, p.country, p.area, ask.period.lastDay) })),
+    about: await aboutOf(ask, current, ctx, false),
+  }
+}
+
+/** The lines behind the tax tab, for its files. */
+export const taxBook = async (ask: Asked) => (await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)).current
