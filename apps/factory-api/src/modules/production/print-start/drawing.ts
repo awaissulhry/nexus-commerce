@@ -32,20 +32,20 @@ export interface OrderDrawing {
   readonly printedAt: string | null
 }
 
-/** Where one line stands, for a person: `NOW`: a page of the approved drawing. `KEPT`: a page of another drawing, and a person said that it stays. `OWN`: a design that was put on it by hand. `BEFORE`, `OWN_BEFORE`: something could have changed it since. `WHICH`: its own design has several pages, and nobody said which one prints. */
+/** Where one line stands, for a person: `NOW`: a page of the newest drawing with the customer's yes for it. `KEPT`: a page of another drawing, and a person said that it stays. `OWN`: a design that was put on it by hand. `BEFORE`, `OWN_BEFORE`: something could have changed it since. `WHICH`: its own design has several pages, and nobody said which one prints. */
 export type PageStands = 'NOW' | 'KEPT' | 'OWN' | 'BEFORE' | 'OWN_BEFORE' | 'WHICH'
-export function standsOf({ facts, stands, shows, offered }: DesignRead, lineId: string): PageStands | null {
+export function standsOf({ facts, stands, shows }: DesignRead, lineId: string): PageStands | null {
   const shown = shows.get(lineId)
   if (!shown) return null
   const old = stands.lines.get(lineId)?.state !== 'FRESH'
   if (stands.lines.get(lineId)?.than === 'WHICH') return 'WHICH'
   const { page } = shown
-  const ofIt = page !== null && (stands.offered.length === 0 || offered.some(({ file, only }) => isPageOf(page, file) && (only === null || only.includes(lineId))))
-  return page ? (old ? 'BEFORE' : isOfOwnDesign(facts, lineId, page) ? 'OWN' : ofIt ? 'NOW' : 'KEPT') : old ? 'OWN_BEFORE' : 'OWN'
+  return page ? (old ? 'BEFORE' : isOfOwnDesign(facts, lineId) ? 'OWN' : stands.lines.get(lineId)!.newest ? 'NOW' : 'KEPT') : old ? 'OWN_BEFORE' : 'OWN'
 }
 
-/** Everything that could change what the products of this order print, in one word: a person who saw another one is asked to look again. */
-export const seenState = ({ stands }: DesignRead): string => digestOf([...stands.lines].map(([id, { token }]) => [id, token]))
+/** Everything that could change what the products of this order print, and what they can get, in one word: a person who saw another one is asked to look again. */
+export const seenState = ({ facts, stands }: DesignRead): string =>
+  digestOf([[...stands.lines].map(([id, { token }]) => [id, token]), facts.questions.map(({ id, answer, files }) => [id, answer, files.flatMap((file) => (file.goneAt === null ? [file.id] : []))])])
 export const digestOf = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 /** Of these orders: the ones whose products show pages of an approved drawing; `BEFORE`: one of them must be asked about. */
@@ -63,7 +63,7 @@ export async function ordersWithPages(db: Reader, orderIds: readonly string[]): 
 
 /** Whether a person can say anything about the pages now: a drawing with pages to give to a product without a design of its own, or something from before that no open question and no "no" stands against. */
 export const pagesToSay = ({ stands, shows, offered }: DesignRead): boolean =>
-  [...stands.lines].some(([lineId, line]) => mayKeep(line) || (offered.some(({ only }) => only === null || only.includes(lineId)) && !(shows.get(lineId)?.page === null && line.state === 'FRESH')))
+  [...stands.lines].some(([lineId, line]) => mayKeep(line) || (offered.some((one) => one.for.includes(lineId)) && !(shows.get(lineId)?.page === null && line.state === 'FRESH')))
 /** What a line shows from before can stay by a person's word, but not against the customer's: while they are asked, or after their "no", there is nothing to keep. A design of several pages does not stay as it is: a person says which page. */
 export const mayKeep = (line: LineStands): boolean => line.state === 'OLD' && !line.which && line.last !== 'WAITS' && line.last !== 'NO'
 

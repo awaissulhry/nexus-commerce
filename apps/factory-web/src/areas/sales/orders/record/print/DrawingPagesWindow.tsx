@@ -48,6 +48,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
   const [shut, setShut] = useState<DrawingPagesViewModel['shut']>(new Set())
   const [hints, setHints] = useState<DrawingPagesViewModel['hints']>(new Map())
   const [opening, setOpening] = useState<{ readonly choice: PageChoice; readonly filled: boolean } | null>(null)
+  const [olderSaid, setOlderSaid] = useState(false)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<DrawingPagesViewModel['problem']>(null)
   const key = useRef<{ readonly body: string; readonly key: string } | null>(null)
@@ -92,6 +93,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
       setHints(hintsOf(answer, texts))
       setPages(pagesInARow(answer, counts, drawn))
       setOpening(openingOf(answer, counts))
+      setOlderSaid(false)
       setRead(answer)
     } catch (error) {
       setFailed(isApiError(error) && (error.kind === 'forbidden' || error.kind === 'not_found') ? 'pages.notForYou' : readProblem(error))
@@ -131,6 +133,7 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
     filled: opening?.filled ?? false,
     busy,
     problem,
+    olderSaid,
     shut,
   }
   return (
@@ -138,7 +141,12 @@ function Container({ open, orderId, onClose }: DrawingPagesWindowProps): ReactEl
       model={model}
       actions={{
         onClose: () => onClose(false),
-        onChoose: (lineId, chosen) => setOpening((current) => (current ? { filled: false, choice: { ...current.choice, [lineId]: chosen } } : current)),
+        onChoose: (lineId, chosen) => {
+          setOpening((current) => (current ? { filled: false, choice: { ...current.choice, [lineId]: chosen } } : current))
+          // The tick was about the products it named.
+          setOlderSaid(false)
+        },
+        onOlder: setOlderSaid,
         onSave: () => void save(),
       }}
     />

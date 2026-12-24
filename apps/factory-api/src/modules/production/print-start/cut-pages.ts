@@ -34,10 +34,10 @@ export async function seenOf(db: FactoryClient | CommandTx, fileIds: readonly st
   const rows = await db.auditLog.findMany({ where: { action: DRAWING_PAGES_ACTION, recordType: 'StoredFile', recordId: { in: [...new Set(fileIds)] } }, select: { recordId: true, at: true, after: true }, orderBy: [{ at: 'asc' }, { id: 'asc' }] })
   const out = new Map<string, { said: SaidOnIt[]; product: string | null }>()
   for (const row of rows) {
-    const { seen, question, product } = (row.after ?? {}) as { seen?: unknown; question?: unknown; product?: unknown }
+    const { seen, question, product, kept } = (row.after ?? {}) as { seen?: unknown; question?: unknown; product?: unknown; kept?: unknown }
     if (!row.recordId || typeof seen !== 'string') continue
     const now = out.get(row.recordId) ?? { said: [], product: null }
-    now.said.push({ token: seen, question: typeof question === 'string' ? question : null, at: row.at.getTime() })
+    now.said.push({ token: seen, question: typeof question === 'string' ? question : null, at: row.at.getTime(), kept: kept === true })
     if (typeof product === 'string') now.product = product
     out.set(row.recordId, now)
   }

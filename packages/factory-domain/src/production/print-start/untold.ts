@@ -54,7 +54,7 @@ const OLDER_THAN: Readonly<Record<OlderThan, Words>> = {
   NOBODY: { en: 'What prints is a file that came with the order, and nobody said that it is the design', it: 'Quello che si stampa è un file arrivato con l’ordine, e nessuno ha detto che è il disegno' },
   PICTURE: { en: 'What prints is from before the new picture of the order', it: 'Quello che si stampa è di prima della nuova immagine dell’ordine' },
   PRODUCT: { en: 'The product was changed after its page was chosen', it: 'Il prodotto è stato cambiato dopo la scelta della sua pagina' },
-  WHICH: { en: 'The design has several pages, or they could not be counted, and nobody said which one prints', it: 'Il disegno ha più pagine, o non si sono potute contare, e nessuno ha detto quale si stampa' },
+  WHICH: { en: 'The design has several pages, or they could not be counted. Nobody said which one prints, so it would be page 1', it: 'Il disegno ha più pagine, o non si sono potute contare. Nessuno ha detto quale si stampa, quindi sarebbe la pagina 1' },
   GONE: { en: 'The drawing of what prints is not there any more', it: 'Il disegno di quello che si stampa non c’è più' },
 }
 
