@@ -18,7 +18,7 @@ export const TRACKINGS = GARMENT_TRACKINGS
 export type Tracking = (typeof GARMENT_TRACKINGS)[number]
 export type RefusalCode = (typeof LABEL_REFUSALS)[number]
 
-const refusal = z.object({ code: z.string(), message: z.string(), fix: z.string(), workOrderSizeId: z.string().nullable() })
+const refusal = z.object({ code: z.string(), message: z.string(), fix: z.string(), workOrderSizeId: z.string().nullable(), parts: z.array(z.string()).optional() })
 export type Refusal = z.infer<typeof refusal>
 
 const cell = z.object({

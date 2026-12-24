@@ -41,7 +41,7 @@ export function StandardLabelView({ model, onMake, onFill, onExtra }: { readonly
   if (!model.may) return line === undefined ? why : <Line>{line}{why}</Line>
   const list = (names: readonly string[]) => new Intl.ListFormat(locale, { type: 'conjunction' }).format(names)
   const spoken = (codes: readonly string[]) => list(codes.map((code) => languageName(code, locale)))
-  const factsOf = ({ facts }: AskLine) => ({ sizes: list(facts.sizes ?? []), languages: spoken(facts.languages ?? []), site: facts.site ?? '', printer: facts.printer ?? '', holds: facts.holds ?? '', label: facts.label ?? '' })
+  const factsOf = ({ facts }: AskLine) => ({ parts: list((facts.parts ?? []).map((part) => t(`part.${part}`))), sizes: list(facts.sizes ?? []), languages: spoken(facts.languages ?? []), site: facts.site ?? '', printer: facts.printer ?? '', holds: facts.holds ?? '', label: facts.label ?? '' })
   const speaks = (
     <>
       {languages ? (

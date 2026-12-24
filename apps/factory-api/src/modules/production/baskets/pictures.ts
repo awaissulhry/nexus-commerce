@@ -3,7 +3,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { newDesignsOf } from '../../sales/orders/floor-designs'
-import { currentPictures, isOnFloor, mayReachFloor, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
+import { currentPictures, isOnFloor, mayReachFloor, ordersOfOneProduct, PICTURE_FILE, type PictureFile } from '../../sales/orders/floor-picture'
 import { lineDesigns } from '../../sales/configurator/line-designs'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -15,9 +15,9 @@ import type { BasketPictureView } from './pictures-contract'
 
 /**
  * The picture of a basket — ONE rule for the phone, the board, the team leader's lists, the office's page of the basket, the final check, the package
- * and the design page: the design of its OWN order line; a line without one, the order's picture; without that, the product's (the front of its
- * colour version, else its picture with no side marked). `of` says which. The PRINTED card
- * the same, but never the order's picture (cardPicturesOf).
+ * and the design page: the design of its OWN order line; a line without one, the order's picture when the whole order is this ONE product (of
+ * several, it can show another one: gloves are never sewn from the picture of a jacket); without that, the product's (the front of its colour
+ * version, else its picture with no side marked). `of` says which. The PRINTED card the same, but never the order's picture (cardPicturesOf).
  *
  *   the floor   only a file shared with the floor of its site (sales/orders/floor-designs.ts). A line whose design the floor may not see shows no
  *               other order file in its place: a red suit is never made from the picture of a blue one
@@ -103,13 +103,15 @@ async function onlyOpen(db: Reader, reader: Actor, pictures: Map<string, BasketP
   return new Map([...pictures].filter(([, picture]) => mayOpen.has(picture.fileId)))
 }
 
-/** The rule itself: each line's own design, else its order's picture, with its file (whether the floor has it is the caller's question). */
+/** The rule itself: each line's own design, else the picture of its order of one product, with its file (whether the floor has it is the caller's question). */
 async function linePicturesOf(db: Reader, lineIds: readonly string[]): Promise<Map<string, { readonly picture: BasketPicture; readonly file: PictureFile }>> {
   const ids = [...new Set(lineIds)]
-  const lines = ids.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, quoteLineId: true, order: { select: { pictureFileId: true } } } })
-  const current = await currentPictures(db, lines.flatMap((line) => (line.order.pictureFileId ? [line.order.pictureFileId] : [])))
+  const lines = ids.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { id: { in: ids } }, select: { id: true, orderId: true, quoteLineId: true, order: { select: { pictureFileId: true } } } })
   const designs = await lineDesigns(db, lines)
-  const named = new Map(lines.map((line) => [line.id, designs.get(line.id)?.fileId ?? (line.order.pictureFileId && current.get(line.order.pictureFileId))]))
+  const ofOne = await ordersOfOneProduct(db, lines.flatMap((line) => (line.order.pictureFileId && !designs.has(line.id) ? [line.orderId] : [])))
+  const orderPicture = (line: (typeof lines)[number]) => (ofOne.has(line.orderId) ? line.order.pictureFileId : null)
+  const current = await currentPictures(db, lines.flatMap((line) => orderPicture(line) ?? []))
+  const named = new Map(lines.map((line) => [line.id, designs.get(line.id)?.fileId ?? current.get(orderPicture(line) ?? '')]))
   const fileIds = [...new Set([...named.values()].flatMap((fileId) => (fileId ? [fileId] : [])))]
   const files = new Map((fileIds.length === 0 ? [] : await db.storedFile.findMany({ where: { id: { in: fileIds } }, select: PICTURE_FILE })).map((file) => [file.id, file]))
   const news = await newDesignsOf(db, ids, new Date(serverClock.now().getTime() - FLOOR_MESSAGES.days * DAY_MS))

@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { careOf, compositionOf, layoutOf } from '@nexus/factory-domain/compliance/labels/rules'
-import type { LineFacts, MaterialFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
+import { careOf, compositionOf, layoutOf, type CompositionPart } from '@nexus/factory-domain/compliance/labels/rules'
+import { COMPONENTS, labelFibres, type Component, type LacksOnMaterial, type LineFacts, type MaterialFacts } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import type { LeatherMaterial } from '@nexus/factory-domain/compliance/textile-rules/leather'
 import type { PlaceFacts, StepFacts } from '@nexus/factory-domain/compliance/textile-rules/origin'
 import type { ColourwayLines, LabelFacts } from '@nexus/factory-domain/compliance/textile-rules/rules'
@@ -73,7 +73,7 @@ export interface RevisionLines {
  * The revision's BOM in one size (`size` null: every line's own quantity), per ACTIVE colourway of the style (`only`:
  * those colourways; a line of another colourway is left out of each). The quantity is per garment, without wastage.
  */
-export async function revisionLines(db: Reader, input: { readonly styleId: string; readonly revisionId: string; readonly size: string | null; readonly only?: readonly string[] }): Promise<RevisionLines> {
+export async function revisionLines(db: Reader, input: { readonly styleId: string; readonly revisionId: string; readonly size: string | null; readonly only?: readonly string[]; /** The substitutes that this work order got are said on their lines. */ readonly workOrderId?: string }): Promise<RevisionLines> {
   const lines = await db.bomLine.findMany({
     where: { revisionId: input.revisionId },
     select: { id: true, seq: true, placement: true, qty: true, uom: true, sizeDependent: true, colourwayId: true, itemId: true },
@@ -82,7 +82,9 @@ export async function revisionLines(db: Reader, input: { readonly styleId: strin
   const sized = input.size === null || !lines.some((line) => line.sizeDependent)
     ? []
     : await db.bomLineSize.findMany({ where: { revisionId: input.revisionId, size: input.size, bomLineId: { in: lines.filter((line) => line.sizeDependent).map((line) => line.id) } }, select: { bomLineId: true, qty: true } })
-  const items = lines.length === 0 ? [] : await db.item.findMany({ where: { id: { in: [...new Set(lines.map((line) => line.itemId))] } }, select: ITEM_SELECT })
+  // Asked for, or already on the line: another lot of the same material changes nothing of what the garment is made of.
+  const swaps = input.workOrderId === undefined ? [] : (await db.materialSubstitution.findMany({ where: { workOrderId: input.workOrderId, status: { in: ['APPROVED', 'ISSUED'] } }, select: { bomLineId: true, fromItemId: true, toItemId: true } })).filter((swap) => swap.toItemId !== swap.fromItemId)
+  const items = lines.length === 0 ? [] : await db.item.findMany({ where: { id: { in: [...new Set([...lines.map((line) => line.itemId), ...swaps.map((swap) => swap.toItemId)])] } }, select: ITEM_SELECT })
   const byId = new Map(items.map((item) => [item.id, item]))
   const colourways = await db.colourway.findMany({
     where: { styleId: input.styleId, status: 'ACTIVE', ...(input.only ? { id: { in: [...input.only] } } : {}) },
@@ -92,13 +94,33 @@ export async function revisionLines(db: Reader, input: { readonly styleId: strin
   const factsOf = (line: (typeof lines)[number]): LineFacts => {
     const sizeRow = sized.find((row) => row.bomLineId === line.id)
     const qty = !line.sizeDependent || input.size === null ? line.qty.toFixed() : sizeRow ? sizeRow.qty.toFixed() : null
-    return { seq: line.seq, placement: line.placement, qty, uom: line.uom as Uom, material: materialOf(byId.get(line.itemId)!) }
+    return { seq: line.seq, placement: line.placement, qty, uom: line.uom as Uom, material: materialOf(byId.get(line.itemId)!), ...(input.workOrderId === undefined ? {} : { replacedBy: [...new Set(swaps.filter((swap) => swap.bomLineId === line.id).map((swap) => swap.toItemId))].flatMap((id) => { const item = byId.get(id); return item ? [materialOf(item)] : [] }) }) }
   }
   const sets: ColourwayLines[] =
     colourways.length === 0
       ? [{ colourway: null, lines: lines.filter((line) => line.colourwayId === null).map(factsOf) }]
       : colourways.map((colourway) => ({ colourway: colourway.code, lines: lines.filter((line) => line.colourwayId === null || line.colourwayId === colourway.id).map(factsOf) }))
   return { colourways: sets, materials: items.sort((a, b) => a.code.localeCompare(b.code)).map(leatherOf) }
+}
+
+/** Textile parts without fibres, and the materials where they are filled in. */
+export interface FibresLacking {
+  readonly parts: Component[]
+  readonly materials: Omit<LacksOnMaterial, 'key'>[]
+}
+
+/** The textile parts that neither this label nor the materials of these versions name fibres for, in any colour (`only`: of these); null: none. */
+export async function fibresLacking(db: Reader, made: { readonly styleId: string; readonly revisionIds: readonly string[]; readonly only?: readonly string[] }, typed: readonly CompositionPart[]): Promise<FibresLacking | null> {
+  const parts = new Set<Component>()
+  const materials = new Map<string, FibresLacking['materials'][number]>()
+  for (const revisionId of made.revisionIds) {
+    for (const { lines } of (await revisionLines(db, { styleId: made.styleId, revisionId, size: null, ...(made.only ? { only: made.only } : {}) })).colourways) {
+      const said = labelFibres(typed, lines)
+      for (const part of said.missing) parts.add(part)
+      for (const { key, ...material } of said.materials) materials.set(key, material)
+    }
+  }
+  return parts.size > 0 ? { parts: COMPONENTS.filter((part) => parts.has(part)), materials: [...materials.values()] } : null
 }
 
 // B-W2b-GF2 (G032): the origin claim too (the Made in Italy check reads it).

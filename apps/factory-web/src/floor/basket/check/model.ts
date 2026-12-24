@@ -66,7 +66,8 @@ export const waitingCheckOf = (check: BasketRead['check']): StandingCheck | null
 export const waitsAheadOf = (check: BasketRead['check']): readonly ReleaseWaitRead[] => (passesHere(check) ? (check?.rights?.waits ?? []) : [])
 
 /** The facts in the words of a label that cannot print: the size, the printer and what it holds, the label's own size. */
-export const labelFactsOf = (why: ReleaseWaitRead['labelWhy']): Readonly<Record<string, string>> => ({
+export const labelFactsOf = (why: ReleaseWaitRead['labelWhy'], parts = ''): Readonly<Record<string, string>> => ({
+  parts,
   size: why?.size ?? '',
   printer: why?.printer?.code ?? '',
   holds: why?.printer ? `${why.printer.widthMm} × ${why.printer.heightMm}` : '',

@@ -76,6 +76,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'end-roles-result', label: 'Office: the result notice, one refused', model: user({ notice: { key: 'user.bulk.done.end', tone: 'warning', params: { count: 1 }, refused: [{ name: 'Finance', problem: 'problem.conflict' }] } }) },
     { id: 'roles-self', label: 'Office: my own roles, End held', model: user({ user: USERS[0]!, selected: [ASSIGNMENTS[0]!.id] }), note: 'Nobody ends their own roles: held with the reason.' },
     { id: 'profile', label: 'Office: profile and danger zone', model: user({ tab: 'profile' }) },
+    { id: 'no-mail', label: 'Office: no mail reaches this person, and the news of the bank account did not', model: user({ tab: 'profile', blockedHref: '/w/SEED/admin/connections?view=blocked', user: { ...USERS[1]!, noMail: { why: 'BLOCKED', since: '2026-12-22T09:00:00Z' }, newsMissed: { since: '2026-12-23T16:00:00Z', company: 'Seed A' } } }), note: 'They cannot know it themselves: what to do stands beside it.' },
+    { id: 'no-mail-back', label: 'Office: the last mail came back', model: user({ tab: 'profile', user: { ...USERS[1]!, noMail: { why: 'CAME_BACK', since: '2026-12-22T09:00:00Z' }, newsMissed: null } }) },
     { id: 'last-admin', label: 'Office: the last administrator', model: user({ tab: 'profile', user: USERS[1]!, lastAdmin: true, assignments: loaded([]) }), note: 'Suspend and Deactivate are held before the click: the tenant keeps one administrator.' },
     { id: 'self', label: 'Office: my own record', model: user({ tab: 'profile', user: USERS[0]!, assignments: loaded([]) }), note: 'Nobody suspends, deactivates or gives roles to themselves.' },
     { id: 'suspend', label: 'Office: suspend', model: user({ tab: 'profile', dialog: 'suspend' }) },

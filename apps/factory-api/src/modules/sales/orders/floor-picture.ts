@@ -39,3 +39,15 @@ export async function currentPictures(db: Reader, fileIds: readonly string[]): P
   for (const file of old) out.set(file.id, newest.find((one) => one.seriesId === (file.seriesId ?? file.id))?.id ?? file.id)
   return out
 }
+
+/**
+ * Of these orders, those whose goods are all of ONE product: only there the order's picture is a picture of each of its pieces. Of several, it can
+ * show another one: gloves are never sewn from the picture of a jacket. A line that was taken out and a charge are no goods.
+ */
+export async function ordersOfOneProduct(db: Reader, orderIds: readonly string[]): Promise<ReadonlySet<string>> {
+  const ids = [...new Set(orderIds)]
+  const products = ids.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { orderId: { in: ids }, takenOut: false, kind: { not: 'FEE' } }, select: { orderId: true, styleId: true }, distinct: ['orderId', 'styleId'] })
+  const count = new Map<string, number>()
+  for (const { orderId } of products) count.set(orderId, (count.get(orderId) ?? 0) + 1)
+  return new Set(ids.filter((id) => count.get(id) === 1))
+}

@@ -1,3 +1,4 @@
+import { COMPONENTS } from '@nexus/factory-domain/compliance/textile-rules/composition'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
@@ -18,7 +19,7 @@ import { labelWhyOut } from '../baskets/check-once-contract'
 
 const status = z.enum(WORK_ORDER_STATUSES)
 const reason = () => z.string().trim().min(REASON_MIN).max(REASON_MAX)
-const refusal = output({ code: z.enum(LABEL_REFUSALS), message: z.string(), fix: z.string(), workOrderSizeId: id().nullable() })
+const refusal = output({ code: z.enum(LABEL_REFUSALS), message: z.string(), fix: z.string(), workOrderSizeId: id().nullable(), /** The textile parts the label names no fibres for, when that is all that stops it. */ parts: z.array(z.enum(COMPONENTS)).optional() })
 const jobState = z.enum(['QUEUED', 'SENT', 'PRINTED', 'FAILED'])
 const job = output({ jobId: id(), printerId: id(), scanId: z.string().nullable(), copies: z.number().int(), status: jobState, lastError: z.string().nullable(), createdAt: instant() })
 
@@ -227,6 +228,11 @@ const owedPrinted = output({
   /** The sizes that print none now, and why. */
   waits: z.array(output({ workOrderSizeId: id(), label: z.enum(LABEL_WAITS), labelWhy: labelWhyOut.nullable() })),
   pdf,
+})
+export const withoutFibresContract = defineContract({
+  params: z.object({ workOrderId: id() }),
+  body: input({ reason: reason() }),
+  response: { 200: output({ workOrderId: id(), labelTemplateId: id() }) },
 })
 export const printOwedContract = defineContract({
   body: input({ workOrderId: id(), workOrderSizeId: id().optional(), shipmentId: id().optional(), printerId: id().optional() }),

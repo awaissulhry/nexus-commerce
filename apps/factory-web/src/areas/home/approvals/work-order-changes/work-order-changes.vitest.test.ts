@@ -28,6 +28,7 @@ import {
   routeOf,
   wordsRefusalOf,
 } from './model'
+import { laysOfWorkOrder } from './use-work-order-change'
 import { WorkOrderChangeReview } from './view/WorkOrderChangeReview'
 // The work order's own door (its band notice), drawn as the work order studio's design cases draw it.
 import { recordCase, RecordDesign } from '../../../production/work-orders/record/fixtures'
@@ -465,6 +466,27 @@ describe('the calls: the routes, the version, one Idempotency-Key per write', ()
     expect(calls[0]!.options.query).toEqual({ workOrderId: WORK_ORDER.id, salesOrderId: undefined, status: 'PROPOSED', limit: 50 })
     expect(calls[2]!.options).toMatchObject({ body: { version: 3 }, idempotencyKey: 'key-apply' })
     expect(calls[3]!.options).toMatchObject({ body: { version: 4, words: 'Already sewn.' }, idempotencyKey: 'key-decline' })
+  })
+})
+
+describe('the lay a change touches', () => {
+  it('asks for the cut orders by the work order’s id (the server refuses a number), and reads only the open ones', async () => {
+    const asked: Record<string, unknown>[] = []
+    const row = (id: string, status: string, workOrderId: string) => ({ id, number: `CO-${id}`, status, workOrders: [{ id: workOrderId, number: 'any' }] })
+    const api = {
+      get: async (path: string, options: { query?: Record<string, unknown> }) => {
+        if (path === '/production/cut-orders') {
+          asked.push(options.query ?? {})
+          // As the server answers: this field is an id, else 400.
+          if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(String(options.query?.workOrderId))) throw new ApiError('invalid', 400, 'validation', 'workOrderId is not an id')
+          return { rows: [row('lay-1', 'PLANNED', WORK_ORDER.id), row('lay-2', 'DONE', WORK_ORDER.id), row('lay-3', 'PLANNED', 'another')] }
+        }
+        return { cutOrder: { id: path.split('/').pop(), number: 'CO-1', kind: 'FABRIC', status: 'PLANNED' }, lines: [{ id: 'l1', seq: 1, workOrderSizeId: 's1', quantity: 4, workOrder: { id: WORK_ORDER.id } }, { id: 'l2', seq: 2, workOrderSizeId: 's2', quantity: 9, workOrder: { id: 'another' } }] }
+      },
+    } as unknown as ApiClient
+    const lays = await laysOfWorkOrder(api, WORK_ORDER)
+    expect(asked.map((query) => query.workOrderId)).toEqual([WORK_ORDER.id])
+    expect(lays.map((lay) => [lay.cutOrder.id, lay.lines.map((line) => line.quantity)])).toEqual([['lay-1', [4]]])
   })
 })
 

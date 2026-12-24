@@ -13,6 +13,7 @@ import { ringOffice } from '../../../modules/production/calls/phone-ring/engine'
 import { companyCodeOf, pushToPerson } from '../push/subscriptions'
 import { processPush } from '../push/service'
 import type { PushUrgency } from '../push/web-push'
+import { stillTheirs } from '../still-theirs'
 import { logDeliveries, NOTIFICATION_COLUMNS } from '../store'
 import { alwaysSubject, sendInstantMail } from './mail'
 // B-TH-080 (threads plan TH-6, thread-G11): the instant mail quotes the message it is about, cut for its reader.
@@ -78,7 +79,9 @@ export async function deliverInstant(caller: CommandCaller, eventId: string, way
       if (push && row.recordType === 'HelpCall' && RINGS.has(row.messageKey)) calls.set(row.recordId, [...(calls.get(row.recordId) ?? []), row])
       if (email || (push && row.recordType !== 'HelpCall')) wanted.push({ row, kind, email, push: push && row.recordType !== 'HelpCall' })
     }
-    return wanted
+    // A mail waits in its own queue: whoever lost the record meanwhile is not told of it (../still-theirs).
+    const theirs = new Set((await stillTheirs(client, tenantId, wanted.map(({ row }) => row), now)).map((row) => row.id))
+    return wanted.filter(({ row }) => theirs.has(row.id))
   })
   let rang = 0
   for (const [callId, told] of calls) {

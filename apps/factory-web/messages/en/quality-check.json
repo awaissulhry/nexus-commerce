@@ -190,7 +190,8 @@
     "RETIRED": "The garment label of this order was put away.",
     "LABEL_CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
     "RULE": "A rule stops its garment label.",
-    "NOT_PRINTABLE": "Its garment label cannot be printed."
+    "NOT_PRINTABLE": "Its garment label cannot be printed.",
+    "NO_FIBRES": "The label names no fibres for a textile part, and the law asks for them."
   },
   "do": {
     "CERTIFICATE": "Add the certificate",

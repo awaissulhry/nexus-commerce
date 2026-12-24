@@ -320,7 +320,12 @@
       "named_other": "Ripresi: {done}. {names} restano: il lavoro è iniziato o qualcuno li ha cambiati.",
       "count_one": "Ripresi: {done}. {count} cesto resta: il lavoro è iniziato o qualcuno lo ha cambiato.",
       "count_other": "Ripresi: {done}. {count} cesti restano: il lavoro è iniziato o qualcuno li ha cambiati."
-    }
+    },
+    "pdfLost": "Le etichette sono pronte, ma il PDF non è arrivato.",
+    "pdfOnce_one": "Ristampa {count} etichetta di {name}",
+    "pdfOnce_other": "Ristampa {count} etichette di {name}",
+    "pdfPrint_one": "Stampa {count} etichetta di {name}",
+    "pdfPrint_other": "Stampa {count} etichette di {name}"
   },
   "give": {
     "whom": "A chi lo dai?",
@@ -648,7 +653,8 @@
       "RETIRED": "È stata messa via. L'ufficio ne crea una nuova.",
       "CERTIFICATE": "Il suo certificato attende una risposta. Lo guarda l'ufficio.",
       "RULE": "La ferma una regola. L'ufficio vede quale.",
-      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché."
+      "NOT_PRINTABLE": "Non si può stampare. L'ufficio vede perché.",
+      "NO_FIBRES": "L’etichetta non dice le fibre di: {parts}. La legge le chiede. Le scrive l’ufficio."
     },
     "withoutMay": "Puoi rilasciarlo senza l'etichetta, con un motivo.",
     "withoutLabel": "Rilascia senza l'etichetta…",
@@ -658,6 +664,12 @@
     "withoutTake": "Usa questo motivo",
     "withoutHeld": "Scegli un motivo, o scrivi due parole.",
     "goesWithout": "Va senza l'etichetta del capo",
-    "labelToCome": "Arriva dopo. Guardala quando è cucita."
+    "labelToCome": "Arriva dopo. Guardala quando è cucita.",
+    "part": {
+      "SHELL": "tessuto esterno",
+      "LINING": "fodera",
+      "PADDING": "imbottitura",
+      "MEMBRANE": "membrana"
+    }
   }
 }

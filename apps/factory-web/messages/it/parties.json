@@ -151,6 +151,9 @@
     "requirementsLabel": "Requisiti in vigore",
     "band": {
       "newOrder": "Nuovo ordine",
+      "orderStarted": "Scrivi le righe della bozza per {customer}.",
+      "orderHasMore": "Nella bozza c’è già qualcosa. Eliminala dalla sua pagina.",
+      "orderFailed": "La bozza non è stata creata. Riprova.",
       "onHold": "In blocco",
       "need": {
         "toConfirm": "{count} da confermare",

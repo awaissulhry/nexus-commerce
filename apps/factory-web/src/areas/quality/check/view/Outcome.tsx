@@ -23,7 +23,7 @@ const NOBODY: LabelRights = { printers: false, sizes: false, labels: false, cert
  * One thing a release waits for: what, who clears it, and when they were told (only when they were). A reader whose own role clears it is
  * not named to themselves: they get the button that opens the place to do it (a missing label: the one that makes it, here). `sizes`: only these of the pieces chosen wait for it.
  */
-export function WaitLine({ wait, prefix, sizes = null, labelAct, paperAct, may = NOBODY }: { readonly paperAct?: ((styleId: string) => ReactNode) | undefined; readonly wait: Wait; readonly prefix: string; /** What this reader may put right for a label. */ readonly may?: LabelRights | undefined; readonly sizes?: string | null; /** "Make the standard label" of the product. */ readonly labelAct?: ((styleId: string, line: ReactNode) => ReactNode) | undefined }) {
+export function WaitLine({ wait, prefix, sizes = null, labelAct, paperAct, fibresAct, may = NOBODY }: { /** A textile part without fibres: its own words and its two ways. */ readonly fibresAct?: ((wait: Wait) => ReactNode) | undefined; readonly paperAct?: ((styleId: string) => ReactNode) | undefined; readonly wait: Wait; readonly prefix: string; /** What this reader may put right for a label. */ readonly may?: LabelRights | undefined; readonly sizes?: string | null; /** "Make the standard label" of the product. */ readonly labelAct?: ((styleId: string, line: ReactNode) => ReactNode) | undefined }) {
   const t = useT(CHECK_NS)
   const locale = useLocale()
   const people = usePeopleWords()
@@ -44,6 +44,15 @@ export function WaitLine({ wait, prefix, sizes = null, labelAct, paperAct, may =
   )
   // The label is made right here: what its print asks beside it stands in the same list.
   if (wait.code === 'LABELS' && wait.label === 'NO_TEMPLATE' && wait.styleId && labelAct) return labelAct(wait.styleId, line)
+  if (wait.code === 'LABELS' && wait.label === 'NO_FIBRES' && fibresAct)
+    return (
+      <li className="fw-qc-wait">
+        <span>
+          {sizes ? `${t('forSizes', { sizes })} ` : ''}
+          {fibresAct(wait)}
+        </span>
+      </li>
+    )
   const act = way ?? label
   return (
     <li className="fw-qc-wait">

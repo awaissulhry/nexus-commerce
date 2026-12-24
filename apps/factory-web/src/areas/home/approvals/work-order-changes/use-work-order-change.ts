@@ -19,7 +19,7 @@ import { changeProblemOf, decidedNotice, type ChangeNotice, type ChangeProblem, 
  * reads the change (`GET /production/work-order-changes/:id`; another customer's, or one this reader does not reach: the neutral
  * "not there any more"), the work order as it is now (workorders.view: its cells, what is cut and bundled — its own cells only)
  * and the lay it touches (production.cutting.view: the work order's cut orders, each record's lines on those cells; only this
- * work order's number and id are sent, PW-03). Each read fails alone. Apply and Leave as is carry the change's version and an
+ * work order's id is sent, PW-03). Each read fails alone. Apply and Leave as is carry the change's version and an
  * Idempotency-Key (a retry of the same write sends the same key); a refusal says its words and reads again.
  */
 
@@ -41,9 +41,10 @@ const loadedOf = <T,>(error: unknown): Loaded<T> => {
   return { status: 'error', problem: readProblem(error) }
 }
 
-/** The work order's cut orders that may hold the change's cells, each record read (open ones only: the lay it touches). */
-async function laysOfWorkOrder(api: ApiClient, workOrder: Pick<WorkOrder, 'id' | 'number'>): Promise<LayRecord[]> {
-  const page = await listCutOrders(api, cutOrdersQuery(workOrder.number))
+/** The work order's cut orders that may hold the change's cells, each record read (open ones only: the lay it touches). The list asks by the
+ * work order's id: the server refuses its number. */
+export async function laysOfWorkOrder(api: ApiClient, workOrder: Pick<WorkOrder, 'id'>): Promise<LayRecord[]> {
+  const page = await listCutOrders(api, cutOrdersQuery(workOrder.id))
   const open = cutOrdersOf(page.rows, workOrder.id).filter((entry) => (OPEN_CUT_ORDER_STATUSES as readonly string[]).includes(entry.order.status))
   const records = await Promise.all(open.map((entry) => getCutOrder(api, entry.order.id)))
   return records.map((record) => ({ cutOrder: { id: record.cutOrder.id, number: record.cutOrder.number, kind: record.cutOrder.kind, status: record.cutOrder.status }, lines: record.lines.filter((line) => line.workOrder.id === workOrder.id).map((line) => ({ id: line.id, seq: line.seq, workOrderSizeId: line.workOrderSizeId, quantity: line.quantity })) }))
