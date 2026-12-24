@@ -21,6 +21,8 @@ const issue = output({ path: z.string(), message: z.string() })
 
 export const classificationView = output({
   isPpe: z.boolean(),
+  /** False: nobody said yet if it protects its rider (it is kept as category II, closed). */
+  said: z.boolean(),
   category: z.enum(PPE_CATEGORIES),
   standard: z.string().nullable(),
   standardCode: z.string().nullable(),

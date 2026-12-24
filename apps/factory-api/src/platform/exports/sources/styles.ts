@@ -78,7 +78,7 @@ export const styles = defineExportSource<Query, Row>({
         return row.baseSize ? with_(words('sizesBase'), { range, base: row.baseSize }) : range
       },
     },
-    protection: { value: (row, words) => (row.ppeCategory === 'NOT_PPE' ? null : row.ppeClass ? with_(words('protection.ce'), { class: row.ppeClass }) : words('protection.noClass')) },
+    protection: { value: (row, words) => (!row.protectionSaid ? words('protection.notSaid') : row.ppeCategory === 'NOT_PPE' ? null : row.ppeClass ? with_(words('protection.ce'), { class: row.ppeClass }) : words('protection.noClass')) },
     orders: { value: (row) => row.orders },
     price: {
       grain: 'price',
@@ -114,6 +114,7 @@ export const styles = defineExportSource<Query, Row>({
       sizesBase: '{range}, base {base}',
       'protection.ce': 'CE {class}',
       'protection.noClass': 'Nessuna classe',
+      'protection.notSaid': 'Non ancora detto',
     },
     en: {
       locale: 'en',
@@ -137,6 +138,7 @@ export const styles = defineExportSource<Query, Row>({
       sizesBase: '{range}, base {base}',
       'protection.ce': 'CE {class}',
       'protection.noClass': 'No class',
+      'protection.notSaid': 'Not said yet',
     },
   },
 })

@@ -156,7 +156,8 @@ export interface SheetFact {
  */
 export function sheetFactsOf(facts: SheetFacts, door: SheetDoor): SheetFact[] {
   const portal = door === 'portal'
-  const protective = isProtective(facts)
+  // Nobody said yet if it protects its rider: the paper says nothing about it, whatever its type.
+  const protective = facts.ppeCategory !== null && isProtective(facts)
   const family: SheetPart =
     facts.customerName !== null ? (portal ? { word: 'yourDesign' } : { word: 'madeFor', customer: facts.customerName }) : portal ? { word: 'factoryRange' } : { word: 'ourRange' }
   const sizes: SheetPart = facts.madeToMeasure

@@ -123,7 +123,7 @@
     "passed": "Passed: {reason}"
   },
   "lock": {
-    "RESTRICTED": "Only a named worker opens this basket.",
+    "RESTRICTED": "You are not named for this basket.",
     "OTHER_TEAM": "This basket is with another team.",
     "askLeader": "Ask the team leader",
     "helpTake": "Take it for the other team",

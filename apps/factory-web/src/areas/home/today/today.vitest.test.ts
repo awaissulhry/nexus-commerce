@@ -549,8 +549,9 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
       ['NEW', INCOMING_ANSWER.counts.NEW, '/w/DEMO/sales/incoming?tile=NEW'],
       ['CATALOGUE_ORDERS', INCOMING_ANSWER.kinds.CATALOGUE_ORDER, '/w/DEMO/sales/incoming?tile=NEW&kind=CATALOGUE_ORDER'],
       ['WAITING_US', INCOMING_ANSWER.counts.WAITING_US, '/w/DEMO/sales/incoming?tile=WAITING_US'],
+      ['CUSTOMER_REPLIES', INCOMING_ANSWER.counts.CUSTOMER_REPLIES, '/w/DEMO/sales/incoming?tile=CUSTOMER_REPLIES'],
     ])
-    expect(lines.map(countText)).toEqual(['5', '2', '3'])
+    expect(lines.map(countText)).toEqual(['5', '2', '3', '6'])
   })
 
   it('wall: a kind the reader may not see is not drawn (never a 0); an unknown count is "—"; a partial wait "1000+"', () => {
@@ -563,12 +564,12 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
     expect(countText({ count: 0, partial: false })).toBe('0')
   })
 
-  it('only a reader of requests sees the section, once Incoming is built; requests, catalogue orders and change requests read it again', () => {
+  it('only a reader of requests sees the section, once Incoming is built; requests, catalogue orders, change requests and messages read it again', () => {
     expect(mayReadIncoming(new Set(['home.view', 'sales.inquiries.view']), OFFICE_PAGES)).toBe(true)
     expect(mayReadIncoming(new Set(['home.view', 'orders.view']), OFFICE_PAGES)).toBe(false)
     expect(mayReadIncoming(new Set(['sales.inquiries.view']), new Set(['/home/today']))).toBe(false)
-    for (const type of ['inquiry.received', 'inquiry.changed', 'portal_order_request.sent', 'order_change_request.asked']) expect(incomingWants(type), type).toBe(true)
-    for (const type of ['sales_order.promise_changed', 'thread.message_posted', 'notification.created']) expect(incomingWants(type), type).toBe(false)
+    for (const type of ['inquiry.received', 'inquiry.changed', 'portal_order_request.sent', 'order_change_request.asked', /* a customer waits, or we answered */ 'thread.message_posted']) expect(incomingWants(type), type).toBe(true)
+    for (const type of ['sales_order.promise_changed', 'notification.created']) expect(incomingWants(type), type).toBe(false)
   })
 
   it('a catalogue order to decide opens Sales › Incoming with the order beside the list (it opened only its record panels before)', () => {

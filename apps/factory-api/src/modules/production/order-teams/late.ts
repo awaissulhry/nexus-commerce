@@ -30,7 +30,9 @@ export type OrderLate = (orderId: string, bundleIds?: readonly string[]) => Late
 /** An order that left or ended is never late. */
 const ENDED: readonly string[] = ['SHIPPED', 'DELIVERED', 'CLOSED', 'CANCELLED']
 
-export async function orderLatesOf(db: Client, orders: readonly LateOrder[], today: BusinessDate): Promise<OrderLate> {
+/** `today`: the day it is asked on, or each order's own (orders of several plants in one answer). */
+export async function orderLatesOf(db: Client, orders: readonly LateOrder[], today: BusinessDate | ((orderId: string) => BusinessDate)): Promise<OrderLate> {
+  const todayFor = typeof today === 'string' ? () => today : today
   const open = new Map(orders.filter((order) => !ENDED.includes(order.status)).map((order) => [order.id, order]))
   if (open.size === 0) return () => null
   const ofOrders = { salesOrderLine: { is: { orderId: { in: [...open.keys()] }, takenOut: false } } }
@@ -55,7 +57,7 @@ export async function orderLatesOf(db: Client, orders: readonly LateOrder[], tod
   }
 
   // Only an order whose day is over, or that the floor spoke of, can be late: where the baskets of the others stand is not read.
-  const asked = [...open.values()].filter((order) => (promisedOf(order) ?? today) < today || (worksOf.get(order.id) ?? []).some((work) => isOpen(work) && work.floorLateWarnings.length > 0))
+  const asked = [...open.values()].filter((order) => (promisedOf(order) ?? todayFor(order.id)) < todayFor(order.id) || (worksOf.get(order.id) ?? []).some((work) => isOpen(work) && work.floorLateWarnings.length > 0))
   const bundles = asked.length === 0
     ? []
     : await db.bundle.findMany({
@@ -79,6 +81,6 @@ export async function orderLatesOf(db: Client, orders: readonly LateOrder[], tod
       .filter((row) => going.has(row.id))
       .flatMap((row) => row.floorLateWarnings.filter((warning) => warning.bundleId === null || atWork.some((bundle) => bundle.id === warning.bundleId)))
       .map((warning) => warning.days)
-    return lateOf({ finished, promised: promisedOf(order), today, floorDays: mostFloorDays(says) })
+    return lateOf({ finished, promised: promisedOf(order), today: todayFor(orderId), floorDays: mostFloorDays(says) })
   }
 }

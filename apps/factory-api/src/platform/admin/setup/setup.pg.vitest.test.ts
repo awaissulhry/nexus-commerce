@@ -391,7 +391,7 @@ describe('what only a person can make', () => {
     expect((await at('floorNames')).state).toBe('STATION')
 
     const [style, list, version] = [newId(), newId(), newId()]
-    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory") VALUES ($1, $2, 'SEED-1', 'Seed jacket', 'JACKET', (SELECT id FROM "SizeScale" WHERE status = 'ACTIVE' LIMIT 1), 'NOT_PPE')`, [style, tenant])
+    await admin(`INSERT INTO "Style" (id, "tenantId", code, name, "productType", "sizeScaleId", "ppeCategory", "protectionSaid") VALUES ($1, $2, 'SEED-1', 'Seed jacket', 'JACKET', (SELECT id FROM "SizeScale" WHERE status = 'ACTIVE' LIMIT 1), 'NOT_PPE', true)`, [style, tenant])
     expect((await setup('owner')).products).toEqual({ may: true, count: 1 })
     await admin(`INSERT INTO "PriceList" (id, "tenantId", code, name, kind, currency) VALUES ($1, $2, 'SEED', 'Seed list', 'BASE', 'EUR')`, [list, tenant])
     await admin(`INSERT INTO "PriceListVersion" (id, "tenantId", "listId", revision) VALUES ($1, $2, $3, 1)`, [version, tenant, list])

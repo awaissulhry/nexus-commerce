@@ -123,7 +123,7 @@
     "passed": "Fatto passare: {reason}"
   },
   "lock": {
-    "RESTRICTED": "Solo un addetto indicato apre questo cesto.",
+    "RESTRICTED": "Non sei tra le persone indicate per questo cesto.",
     "OTHER_TEAM": "Questo cesto è con un'altra squadra.",
     "askLeader": "Chiedi al capo squadra",
     "helpTake": "Prendilo per l'altra squadra",

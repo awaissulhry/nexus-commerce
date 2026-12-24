@@ -29,6 +29,8 @@ export interface OverviewActions {
   onNumberChange?: (site: EmergencySite) => void
   /** The customers of a company can ask for a package: on, and back. */
   onPackages?: (company: PackagesOf, on: boolean) => void
+  /** The button of a point was pressed: its page leads on when the point is done (../next). */
+  onGo?: (point: Point) => void
   onTick?: (tick: DepartmentTick, on: boolean) => void
   /** "What happens here?" of a department, and "Another one…". */
   onSay?: (tick: DepartmentTick) => void
@@ -133,7 +135,7 @@ function Points({ model, actions }: { model: OverviewViewModel; actions?: Overvi
       )}
       {open && (
         <div className="fw-setup">
-          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} />
+          <ReadyCard lists={model.lists} plan={model.plan} onFill={actions?.onFill} onRetry={actions?.onRetry} onNumberRight={actions?.onNumberRight} onNumberChange={actions?.onNumberChange} onPackages={actions?.onPackages} onGo={actions?.onGo} />
           {model.departments && <DepartmentsCard rows={model.departments.rows} may={model.departments.may} busy={model.departments.busy} onTick={actions?.onTick} onSay={actions?.onSay} onAnother={actions?.onAnother} />}
         </div>
       )}

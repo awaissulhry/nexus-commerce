@@ -51,6 +51,7 @@ import { helpTakeBasket, helpTeamToday, stopHelpingTeam, takeNeedsReason } from 
 import { useUndoChanges } from '../undo/use-undo'
 // owr-s5-15: the locked basket's ONE-tap "Ask the team leader" (today's raise), and the read again when the team leader answers.
 import { callIsOpen, useRenew } from './renew'
+import { waitsToGo } from './sent-on'
 import { accessOutcomeOf, lockFootOf } from '../access'
 import { raiseCall, raisePayload } from '../help/api'
 import { raiseOutcome } from '../help/model'
@@ -70,6 +71,7 @@ import { kindReasonOf } from '../../tasks/shared/anyway'
 // owr-a-gh-walk2-floor (E33): a department picked in the head reads the basket again.
 import { helpDoor } from '../../frame/help-door'
 import { phoneHead, usePhoneHead, workingPersonOf } from '../../frame/phone-head'
+import { watchTopWindow } from '../../frame/calls-over'
 import type { Translate } from '../../../lib/i18n/messages'
 
 /**
@@ -274,18 +276,36 @@ export function BasketPage({ code }: { readonly code: string }) {
     held: busy || anywayBusy || labelOpen || countsOpen || [sign, override, anyway, noPhoto, takeAnyway || null, photo, notGood, pointsCode].some((open) => open !== null),
     read: () => void renew(),
   })
-  // The network is back: what waited on the phone goes first, then the start page that the same press asked for.
+  // The network is back: what waited on the phone goes first, then the start page that the same press asked for. An open window (the red Help, a call, a
+  // question) is never taken away from under a hand: the page waits until none is open.
   const goHomeNow = useRef<() => void>(() => undefined)
   useEffect(() => {
     if (!online || sentOn === null) return
     let here = true
+    let still: (() => void) | null = null
     void followed(queue, () => true)
       .catch(() => false)
-      .then(() => (here ? goHomeNow.current() : undefined))
+      .then(() => {
+        if (!here) return
+        still = watchTopWindow(document, (top) => {
+          if (top !== null || !here) return
+          here = false
+          goHomeNow.current()
+        })
+      })
     return () => {
       here = false
+      still?.()
     }
   }, [online, sentOn, queue])
+  // Who comes back to a basket whose Done still waits on this phone reads that; once the office has it, the page reads what became of it.
+  const waits = view !== null && waitsToGo(queueSnapshot.items, { id: view.basket.id, code: view.basket.code, operationId: hereOperationOf(view) })
+  const waited = useRef(waits)
+  useEffect(() => {
+    if (waited.current === waits) return
+    waited.current = waits
+    if (!waits && sentOn === null) void read(scanned, true)
+  }, [waits, sentOn, read, scanned])
   // The red Help of the head opens "What is wrong?" with this basket known; with no basket open (locked, not found) the page Help opens.
   const helpHere = HELP_READY && view !== null
   useEffect(() => (helpHere ? helpDoor.stand(() => setAskOpen(true), { above: true }) : undefined), [helpHere])
@@ -307,7 +327,7 @@ export function BasketPage({ code }: { readonly code: string }) {
   const labelReason = view ? (labelSaid ?? labelReasons.get(labelKey) ?? null) : null
   const tiles = view ? withoutItsLabel(steps, view.check, labelReason) : steps
   const quality = view ? qualityOf(view.quality, tiles) : null
-  const dock = view && sentOn === view.basket.id ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
+  const dock = view && (waits || sentOn === view.basket.id) ? ({ kind: 'kept', name: basketNameOf(view.basket.code) } as const) : view ? dockOf({ view, scanned, leader, designPending: pendingNote !== null, stepsReady: STEPS_READY, quality, labelReason }) : ({ kind: 'none' } as const)
   const nextDept = view ? deptOf(view.next.department, locale) : null
   const hereDept = view && view.here.departmentId ? (departments.find((dept) => dept.id === view.here.departmentId) ?? null) : null
   const back = dock.kind === 'working' ? dock.back : null

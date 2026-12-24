@@ -1,0 +1,27 @@
+import { PRODUCT_DRAFTS_EDIT } from '@nexus/factory-domain/product/drafts/permissions'
+import { SAY_LEFT, type SayLeft } from '@nexus/factory-domain/product/styles/say-protection'
+import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
+import type { Translate } from '../../lib/i18n/messages'
+import type { Said, SaidBack } from './api'
+
+/** "Does it protect the rider?": what the press says. Pure. */
+export const SAY_PROTECTION_NS = 'say-protection'
+
+/** Who may edit a product (or its draft) answers for it; the server asks again, for each product. */
+export const maySayProtection = (permissions: readonly string[]): boolean => permissions.includes(PRODUCT_STYLES_MANAGE) || permissions.includes(PRODUCT_DRAFTS_EDIT)
+
+const NAMED = 3
+const names = (rows: readonly { readonly name: string }[], t: Translate): string =>
+  rows.length <= NAMED ? rows.map((row) => row.name).join(', ') : t('more', { names: rows.slice(0, NAMED).map((row) => row.name).join(', '), count: rows.length - NAMED })
+
+/** What was said, and which products stay open and why. */
+export function saidWords(answer: Said, protects: boolean, t: Translate): string {
+  const { said, left } = answer
+  const done = said.length === 0 ? [] : [t(protects ? 'said.yes' : 'said.no', { count: said.length, name: said[0]!.name })]
+  const open = SAY_LEFT.flatMap((because: SayLeft) => {
+    const rows = left.filter((row) => row.because === because)
+    return rows.length === 0 ? [] : [t(`left.${because}`, { names: names(rows, t) })]
+  })
+  return [...done, ...open].join(' ')
+}
+export const undoneWords = (back: SaidBack, t: Translate): string => (back.kept.length === 0 ? t('undone', { count: back.open.length }) : t('undoneSome', { names: names(back.kept, t) }))

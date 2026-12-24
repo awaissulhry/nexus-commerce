@@ -23,6 +23,7 @@ import {
   criticalFailed,
   checkWords,
   colourHeld,
+  cuttingAsks,
   cuttingDecision,
   cuttingDraftOf,
   eolFailDecision,
@@ -135,6 +136,32 @@ describe('cutting', () => {
     expect(cuttingDecision({ pieces: 20, rejected: 2, defectId: null })).not.toHaveProperty('defectCodeId')
     expect(domain.findingProblems('CUTTING', { defectivePieces: 0, defects: 0, ...cuttingDecision({ pieces: 20, rejected: 2, defectId: null }) })).toEqual([])
     expect(domain.findingProblems('CUTTING', { defectivePieces: 0, defects: 0, ...cuttingDecision({ pieces: 20, rejected: 0, defectId: null }) })).toEqual([])
+  })
+})
+
+describe('cutting: what is wrong is said before it is saved', () => {
+  const list = { state: 'ready', defects: [{ id: 'c-shade' }] }
+  it('asks when pieces were rejected and nothing was tapped; never when there is nothing to tap', () => {
+    expect(cuttingAsks({ pieces: 20, rejected: 2, defectId: null }, list)).toBe(true)
+    expect(cuttingAsks({ pieces: 20, rejected: 2, defectId: null }, { state: 'loading', defects: [] })).toBe(true)
+    for (const [draft, defects] of [
+      [{ pieces: 20, rejected: 2, defectId: 'c-shade' }, list],
+      [{ pieces: 20, rejected: 0, defectId: null }, list],
+      [{ pieces: 20, rejected: 2, defectId: null }, { state: 'ready', defects: [] }],
+      [{ pieces: 20, rejected: 2, defectId: null }, { state: 'error', defects: [] }],
+    ] as const)
+      expect(cuttingAsks(draft, defects)).toBe(false)
+  })
+
+  it('the page says it over the reasons, in every language of the floor', () => {
+    const fail = designScreen.cases.find((one) => one.id === 'cut-fail')!.model as InlineViewModel
+    const asked = { ...fail, step: { ...fail.step, asksWhat: {} } } as InlineViewModel
+    for (const [locale, words] of [['en', 'First tap what is wrong.'], ['it', 'Prima tocca cosa non va.']] as const) {
+      const draw = (model: InlineViewModel) => renderToString(createElement(FloorWordsProvider, { locale, children: createElement(I18nProvider, { locale, messages: messagesFor(locale, [...FLOOR_NAMESPACES]) }, createElement(InlineView, { model })) }))
+      expect(draw(asked)).toContain(words)
+      expect(draw(asked)).toContain('role="alert"')
+      expect(draw(fail)).not.toContain(words)
+    }
   })
 })
 

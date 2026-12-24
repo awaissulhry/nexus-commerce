@@ -457,7 +457,7 @@ export const designScreen = defineDesignScreen<OperationViewModel>({
     { id: 'note-failed', label: 'Photo did not go up', model: model({ kind: 'note', from: started(), draft: { ...NEW_NOTE, tile: 'DAMAGED', failed: true } }) },
     { id: 'note-offline', label: 'Offline: comment saved, camera held', model: model({ kind: 'note', from: started(), draft: { ...NEW_NOTE, tile: 'DAMAGED' } }, { frame: frame({ online: false }), online: false }), note: 'The queue keeps no bytes: the camera is held with the reason; the comment queues.' },
     { id: 'note-posted', label: 'Note posted', model: model(started(), { done: { kind: 'note', bundleCode: BUNDLE, ticks: 'recorded' } }) },
-    { id: 'notice-held', label: 'Scans held by the worker notice', model: model({ kind: 'scan' }, { held: true }) },
+    { id: 'notice-held', label: 'Scans held by the worker notice', model: model({ kind: 'scan' }, { held: 'tile.held.notice' }) },
     { id: 'no-permission', label: 'No permission', model: model({ kind: 'noPermission' }), note: 'A person without production.scan at this station: nothing to scan here (fail closed).' },
     // ---- F-SA-247 (R2; 14-change-flow §5.3): an order change on the bundle's work order
     {

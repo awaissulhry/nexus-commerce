@@ -21,6 +21,8 @@ export interface CountedOrder {
   /** The day it was sent or ordered; null: not known. */
   readonly day: string | null
   readonly href: string | null
+  /** The factory answers it with a quote; ASKS: this person's yes or no is waited for. Left out: it only reads the order. */
+  readonly quote?: 'ASKS' | 'STANDS' | null
   readonly picture: { readonly source: 'customerOrder' | 'customerRequest'; readonly id: string } | null
 }
 

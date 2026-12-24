@@ -30,15 +30,18 @@ export interface NewProductModel {
   readonly busy: boolean
   /** Why "Make it" waits, in words; said when it is pressed, at its own field. */
   readonly held: string | null
-  readonly heldAt: 'NAME' | 'KIND'
+  readonly heldAt: 'NAME' | 'KIND' | 'PROTECTS'
   readonly tried: boolean
   readonly problem: string | null
+  /** The problem is a "no" this person may not say: the product can be made without the answer. */
+  readonly later?: boolean
 }
 export interface NewProductActions {
   readonly onForm: (form: NewForm) => void
   readonly onFind: (find: string) => void
   readonly onChoosing: (on: boolean) => void
   readonly onMake: () => void
+  readonly onLater?: () => void
   readonly onClose: () => void
 }
 
@@ -68,7 +71,7 @@ export function NewProductWindow({ model, actions }: { readonly model: NewProduc
             <RadioCard key={way} name="fw-np-way" checked={form.way === way} selected={form.way === way} leading={<span className="fw-np-way-i" aria-hidden>{WAY_ICON[way]}</span>} markAt="end" title={t(`way.${way}`)} description={t(`wayLine.${way}`)} onChange={() => actions.onForm(withWay(form, way, offer))} />
           ))}
         </div>
-        {model.problem ? <Banner tone="danger" title={model.problem} /> : null}
+        {model.problem ? <Banner tone={model.later ? 'warning' : 'danger'} title={model.problem} action={model.later && actions.onLater ? <Button size="sm" onClick={actions.onLater}>{t('protects.later')}</Button> : undefined} /> : null}
         {model.tried && model.held && form.way === 'DESIGN' ? <Banner tone="warning" title={model.held} /> : null}
         {form.way === 'LIKE' ? <LikeWay model={model} actions={actions} /> : form.way === 'DESIGN' ? <DesignWay model={model} actions={actions} /> : <EmptyWay model={model} actions={actions} />}
       </div>
@@ -287,8 +290,31 @@ function EmptyWay({ model, actions }: { readonly model: NewProductModel; readonl
     <div className="fw-np-side">
       <NameField model={model} actions={actions} />
       <WhoAndKind model={model} actions={actions} />
+      <Protects model={model} actions={actions} />
       <SizesAndColours model={model} actions={actions} />
     </div>
+  )
+}
+
+/** "Does it protect the rider?": the law asks a certificate of what does. No answer stands there before the person gives it. */
+function Protects({ model, actions }: { readonly model: NewProductModel; readonly actions: NewProductActions }) {
+  const t = useT(NEW_NS)
+  const { form } = model
+  const wrong = model.tried && model.heldAt === 'PROTECTS' ? model.held : null
+  return (
+    <fieldset className="fw-np-protects">
+      <legend>{t('protects.ask')}</legend>
+      <div className="fw-np-two">
+        {([true, false] as const).map((answer) => (
+          <RadioCard key={String(answer)} name="fw-np-protects" checked={form.protects === answer} selected={form.protects === answer} markAt="end" title={t(answer ? 'protects.yes' : 'protects.no')} description={t(answer ? 'protects.yesLine' : 'protects.noLine')} onChange={() => actions.onForm({ ...form, protects: answer })} />
+        ))}
+      </div>
+      {wrong ? (
+        <p className="fw-np-wrong" role="alert">
+          {wrong}
+        </p>
+      ) : null}
+    </fieldset>
   )
 }
 

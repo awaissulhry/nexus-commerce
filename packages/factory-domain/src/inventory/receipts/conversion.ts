@@ -3,6 +3,7 @@ import { convertibleUnits, dimensionOf, FACTOR_SCALE, type ItemUnits, type Uom }
 import { factorOf } from '../../purchasing/sources/sources'
 import { Dec, parseDecimal, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { QUANTITY_SCALE } from '../ledger/moves'
+import { unitList, unitShort, withUnit } from '../../product/units/words'
 
 /**
  * Receiving in the supplier's unit (B-W2a-31; SCM-123; no design part: a unit beside the W1 receipt line), pure. The
@@ -43,17 +44,17 @@ export function receivedUnitOf(uom: Uom, givenFactor: string | null | undefined,
     if (value === null) return { problems: [{ path: 'receivedFactor', message: 'Expected a plain decimal such as 10 or 48.5.' }] }
     if (value.lessThanOrEqualTo(0)) return { problems: [{ path: 'receivedFactor', message: 'Above 0.' }] }
     if (value.decimalPlaces() > FACTOR_SCALE) return { problems: [{ path: 'receivedFactor', message: `At most ${FACTOR_SCALE} decimals.` }] }
-    if (uom === units.baseUom && !value.equals(1)) return { problems: [{ path: 'receivedFactor', message: `${uom} is the material's own unit: its factor is 1.` }] }
+    if (uom === units.baseUom && !value.equals(1)) return { problems: [{ path: 'receivedFactor', message: `${unitShort(uom, 'en')} is the material's own unit: its factor is 1.` }] }
     // A unit of a fixed dimension converts by itself: a factor that says otherwise is a mistake.
     const own = dimensionOf(uom) === 'ITEM' ? null : factorOf(uom, units)
     if (own !== null && !new Dec(own).equals(value.toDecimalPlaces(FACTOR_SCALE, Dec.ROUND_HALF_UP))) {
-      return { problems: [{ path: 'receivedFactor', message: `One ${uom} is ${plain(own)} ${units.baseUom} for this material; leave the factor out, or receive in a unit of its own size.` }] }
+      return { problems: [{ path: 'receivedFactor', message: `One ${unitShort(uom, 'en', '1')} is ${withUnit(plain(own), units.baseUom, 'en')} for this material; leave the factor out, or receive in a unit of its own size.` }] }
     }
     return { unit: { uom, factor: value.toFixed(FACTOR_SCALE) } }
   }
   const own = factorOf(uom, units)
   if (own === null) {
-    return { problems: [{ path: 'receivedFactor', message: `This material does not convert ${uom} to its base unit ${units.baseUom} (it converts ${convertibleUnits(units).join(', ')}): give how many ${units.baseUom} one ${uom} holds.` }] }
+    return { problems: [{ path: 'receivedFactor', message: `This material does not convert ${unitShort(uom, 'en')} to its base unit ${unitShort(units.baseUom, 'en')} (it converts ${unitList(convertibleUnits(units), 'en')}): give how many ${unitShort(units.baseUom, 'en')} one ${unitShort(uom, 'en', '1')} holds.` }] }
   }
   return { unit: { uom, factor: own } }
 }

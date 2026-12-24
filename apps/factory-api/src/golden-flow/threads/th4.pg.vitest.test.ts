@@ -146,7 +146,7 @@ async function newStyle(code: string, name: string, brandPartyId: string): Promi
     {
       code,
       name,
-      productType: 'JACKET',
+      productType: 'OTHER',
       season: 'FW27',
       brandPartyId,
       sizeScaleId: id('product:size-scale:EU-JKT'),

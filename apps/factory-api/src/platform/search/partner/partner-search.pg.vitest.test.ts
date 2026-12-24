@@ -72,6 +72,10 @@ describe('SAL-084: a customer finds its records by its references and ours', { t
     expect(all(await search(buyer, q('po-77'))).find((result) => result.theirRef === 'SEED-PO-77')).toMatchObject({ match: 'words' })
   })
 
+  it('two letters are enough: a short number alone finds their order (no word is long enough to be looked up as a similar one)', async () => {
+    expect(all(await search(buyer, q('77'))).find((result) => result.theirRef === 'SEED-PO-77')).toMatchObject({ recordType: 'SalesOrder', match: 'words' })
+  })
+
   it('our office number (printed on the confirmation it holds) still finds it, shown by its own number; Enter opens the one reference typed whole', async () => {
     const answer = await search(buyer, q('seed-so-0001'))
     expect(all(answer)[0]).toMatchObject({ recordType: 'SalesOrder', ourRef: expect.stringMatching(/^#\d+$/), match: 'words' })

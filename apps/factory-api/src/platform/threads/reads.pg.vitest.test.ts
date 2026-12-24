@@ -399,6 +399,12 @@ describe('a new colleague begins with 0', () => {
     expect(waiting[0]!.id).toBe(M.answer)
     expect((await unread('nina'))[0]).toMatchObject({ newCount: waiting.length })
     expect(await reading('nina')).toEqual({ lastReadMessageId: null, newCount: waiting.length, firstNewMessageId: M.answer })
+    // A last word of long before their first day ("thank you", and nobody pressed Done) waits no more.
+    const shift = (days: number) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Message" SET at = at + interval '${days} days' WHERE id IN (${waiting.map((row) => `'${row.id}'`).join(', ')}); COMMIT`)
+    await shift(-61)
+    expect([(await unread('nina'))[0]!.newCount, (await reading('nina')).newCount]).toEqual([0, 0])
+    await shift(61)
+    expect((await unread('nina'))[0]).toMatchObject({ newCount: waiting.length })
     const done = (value: string) => admin(`UPDATE "Thread" SET "doneAt" = ${value}, "doneById" = ${value === 'NULL' ? 'NULL' : `'${PEOPLE.ada}'`} WHERE "recordId" = $1`, [inquiry])
     await done('now()')
     expect([(await unread('nina'))[0]!.newCount, (await reading('nina')).newCount]).toEqual([0, 0])

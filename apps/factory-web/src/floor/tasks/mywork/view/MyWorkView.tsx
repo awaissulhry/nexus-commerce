@@ -31,6 +31,7 @@ import { isOrderChange, newOrderChanges, orderChangeOf, orderChangesFirst, still
 import { OrderChangeLine } from './OrderChangeGate'
 import { useDataLanguage } from '../../../../lib/floor-words/data-words'
 import '../mywork.css'
+import { type NoticeHeld } from '../../../model'
 
 /**
  * SCR-089 — My work (design floor.mywork; MES-021, MES-022, MES-026, COL-036; Owner answers P3, F2): the station's queue from
@@ -81,7 +82,7 @@ export interface MyWorkViewModel {
   /** Just put last (said once, under the list's head). */
   putLastDone?: { readonly slotId: string } | null
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   mode: FloorMode | null
   timeZone?: string
   /** How many tasks changed in the fresher list (0: not known). */
@@ -260,7 +261,7 @@ function StationWorkView({ model, onAction, onFrame, camera, asked }: MyWorkView
   const scanField = (
     <ScanInput
       label={t('scan.label')}
-      hint={model.held ? floor('tile.held.notice') : t('scan.hint')}
+      hint={model.held ? floor(model.held) : t('scan.hint')}
       scannedLabel={(code) => floor('scan.read', { code })}
       keyboardLabel={floor('scan.type')}
       disabled={Boolean(model.held)}
@@ -273,7 +274,7 @@ function StationWorkView({ model, onAction, onFrame, camera, asked }: MyWorkView
   const inspectScanField = (
     <ScanInput
       label={ti('scan.label')}
-      hint={model.held ? floor('tile.held.notice') : ti('scan.hint')}
+      hint={model.held ? floor(model.held) : ti('scan.hint')}
       scannedLabel={(code) => floor('scan.read', { code })}
       keyboardLabel={floor('scan.type')}
       disabled={Boolean(model.held)}

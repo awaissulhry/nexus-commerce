@@ -1,4 +1,5 @@
 import { decimalOf, decimalText, type Uom } from '../units/units'
+import { withUnit } from '../units/words'
 
 /**
  * Two revisions of a style compared, part by part (B-W2b-220; features PRD-168 "compare any two versions: BOM, POMs,
@@ -298,7 +299,7 @@ function revisionFields(revision: RevisionFacts): Record<string, Written> {
   return {
     labelTemplate: revision.labelTemplate,
     plannedHideYieldPct: decimal(revision.plannedHideYieldPct),
-    output: `${revision.outputQuantity} ${revision.outputUom}`,
+    output: withUnit(revision.outputQuantity, revision.outputUom, 'en'),
     releasedColourways: list(revision.releasedColourways),
     releasedSizes: list(revision.releasedSizes),
   }

@@ -48,7 +48,7 @@ describe('the count in words', () => {
 describe('one line per source, in words without money', () => {
   it('names what it records, its document, how much of what, and its day; a return reads without its sign', () => {
     expect(afterCloseLineWords({ event: 'RETURN', label: 'RETURN · WO-00009 · LOT-7', item: { code: 'DEMO-LIN-01', baseUom: 'M' }, quantity: '-0.5', minutes: null, day: '2026-11-15' })).toBe(
-      'Returned to stock (RETURN · WO-00009 · LOT-7): 0.5 M of DEMO-LIN-01, on 2026-11-15.',
+      'Returned to stock (RETURN · WO-00009 · LOT-7): 0.5 m of DEMO-LIN-01, on 2026-11-15.',
     )
     expect(afterCloseLineWords({ event: 'LABOUR', label: 'B-0001 · 20 SEW', item: null, quantity: '2', minutes: '193', day: '2026-11-15' })).toBe('Labour reported (B-0001 · 20 SEW): 193 standard minutes, on 2026-11-15.')
     expect(afterCloseLineWords({ event: 'SUBCONTRACT', label: 'SC-0004', item: null, quantity: null, minutes: null, day: '2026-11-16' })).toBe("A workshop's fee (SC-0004), on 2026-11-16.")

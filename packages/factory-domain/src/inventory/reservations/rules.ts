@@ -1,6 +1,7 @@
 import type { CheckResult } from '../../core/overrides'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText, type ItemTracking } from '../ledger/moves'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Reservations (B-W2a-11; SCM-205 reserve to an order, SCM-209 reserve leather by area, SCM-210 release; factory-db
@@ -245,7 +246,7 @@ export function reserveRefusals(
   const taken: HeldReservation[] = [...reservations]
   for (const request of requests) {
     const quantity = dec(request.baseQuantity)
-    const text = (value: Decimal) => `${quantityText(value)} ${request.baseUom}`
+    const text = (value: Decimal) => withUnit(quantityText(value), request.baseUom, 'en')
     if (request.hideId) {
       const onHand = stock.filter((part) => part.hideId === request.hideId).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO)
       const holder = taken.find((reservation) => reservation.hideId === request.hideId)
@@ -374,7 +375,7 @@ export function issueConflict(
   options: { readonly takesHeld?: boolean } = {},
 ): string | null {
   const others = reservations.filter((reservation) => reservation.demandOpen && !mine(reservation))
-  const text = (value: Decimal) => `${quantityText(value)} ${words.baseUom}`
+  const text = (value: Decimal) => withUnit(quantityText(value), words.baseUom, 'en')
   const quantity = dec(issue.baseQuantity)
   if (issue.hideId) {
     const holder = others.find((reservation) => reservation.hideId === issue.hideId)

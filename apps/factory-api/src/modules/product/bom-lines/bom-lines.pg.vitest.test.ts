@@ -162,7 +162,7 @@ describe('alternates (PRD-083)', () => {
     const own = await refused('maker', 'POST', url, { version, itemId: await item('SEED-LIN-200') }, 400)
     expect(own.issues).toEqual([{ path: 'body/itemId', message: "SEED-LIN-200 is line 20's own material: an alternate is another one." }])
     const units = await refused('maker', 'POST', url, { version, itemId: ppeProtector }, 400)
-    expect(units.issues[0].message).toContain("BL-PRO-902 does not convert m (line 20's unit) to its base unit pz")
+    expect(units.issues[0].message).toContain("BL-PRO-902 does not convert m (line 20's unit) to its base unit pcs")
     const blocked = await refused('maker', 'POST', url, { version, itemId: blockedLining }, 400)
     expect(blocked.issues[0].message).toBe('BL-LIN-903 is blocked (refused for use): it is no alternate. Why: Colour fastness below the limit (made-up).')
     const check = await refused('maker', 'PATCH', `${jacket()}/lines/${S.bomLineIds.protector}/alternates/${S.alternateIds.protector}`, { version, certificateCheck: false }, 400)

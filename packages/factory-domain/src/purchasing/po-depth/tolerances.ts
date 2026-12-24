@@ -1,8 +1,9 @@
 import type { Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { ITEM_KINDS } from '../../product/materials/rules'
-import { QUANTITY_SCALE, UNITS, type Uom } from '../../product/units/units'
+import { QUANTITY_SCALE, type Uom } from '../../product/units/units'
 import { Dec, parseDecimal } from '../../tax/decimal'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Over and under delivery tolerances (B-W2b-296; SCM-061; design purchasing.settings "Delivery tolerances"; factory-db
@@ -124,4 +125,4 @@ export function beyondToleranceRefusal(words: string, tolerance: ReceiptToleranc
 }
 
 /** The most a line may hold, in words ("110 m²"), for the refusal. */
-export const upToWords = (upTo: string, baseUom: Uom): string => `${new Dec(upTo).toDecimalPlaces(QUANTITY_SCALE).toString()} ${UNITS[baseUom].symbol}`
+export const upToWords = (upTo: string, baseUom: Uom): string => `${withUnit(new Dec(upTo).toDecimalPlaces(QUANTITY_SCALE).toString(), baseUom, 'en')}`

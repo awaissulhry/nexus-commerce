@@ -3,6 +3,7 @@ import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { shortages } from '../../../planning/readiness/readiness'
 import { runSites } from '../kit'
 import { defineReport } from '../report'
+import { withUnit } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Planning › Shortages (design home.reports library "Planning: Shortages"; Today's "Short of material"): what open work
@@ -62,7 +63,7 @@ export default defineReport({
             site: site.code,
             material: row.material.label,
             problem: row.word,
-            short: `${decimal(row.short)} ${row.material.uom}`,
+            short: withUnit(decimal(row.short), row.material.uom, 'en'),
             neededBy: row.neededBy,
             expected: row.expected?.date ?? null,
             purchaseOrder: row.expected?.purchaseOrderNumber ?? null,

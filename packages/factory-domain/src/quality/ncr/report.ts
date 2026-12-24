@@ -6,6 +6,7 @@ import { GARMENT_ZONES, type DefectClass, type QualityStage } from '../defects/r
 import { classWordsIn } from '../defects/severity'
 import type { NcrStage } from './rules'
 import { sizeSaid } from '../../product/styles/to-measure'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The NCR report (B-W2b-113; design quality.ncr new tab "NCR report (PDF)": "To send to a supplier or attach to a
@@ -161,7 +162,7 @@ export const zoneWordsIn = (zone: string, language: DocumentLanguage): string =>
 export function ncrReport(input: NcrReportInput): EightDReport {
   const w = WORDS[input.language]
   const day = (date: BusinessDate) => formatDate(date, input.language)
-  const amount = (value: string) => `${formatDecimal(value, input.language, 0, 4)} ${input.uom}`
+  const amount = (value: string) => withUnit(formatDecimal(value, input.language, 0, 4), input.uom, input.language)
   const style = [input.style, input.colourway, input.size ? sizeSaid(w.size, input.size, input.language) : null].filter(Boolean).join(' · ')
   const facts = [
     { label: w.number, value: input.number },

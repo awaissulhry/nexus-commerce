@@ -3,6 +3,7 @@ import { Dec, type Decimal } from '../../tax/decimal'
 import { areaIn, AREA_UOMS, isAreaUom, type AreaUom } from '../../inventory/hides/area'
 import { MINIMUM_REMNANT } from '../../inventory/remnants/rules'
 import { DEFAULT_SHADE_RULE, SHADE_RULES, type ShadeRule } from '../../inventory/reservations/shade'
+import { unitList } from '../../product/units/words'
 
 /**
  * A site's cutting rules (B-W2b-219; the follow-ups of B-W2b-100, -103 and -132; Production › Floor rules & codes, the
@@ -91,7 +92,7 @@ export function cuttingRulesChangeProblems(body: CuttingRulesChange): Issue[] {
   const hasArea = body.minimumRemnantArea !== undefined
   const hasUom = body.minimumRemnantUom !== undefined
   if (hasArea !== hasUom) problems.push({ path: hasArea ? 'body/minimumRemnantUom' : 'body/minimumRemnantArea', message: 'Give the smallest remnant with its unit.' })
-  if (hasUom && (typeof body.minimumRemnantUom !== 'string' || !isAreaUom(body.minimumRemnantUom))) problems.push({ path: 'body/minimumRemnantUom', message: `The unit is one of ${AREA_UOMS.join(', ')}.` })
+  if (hasUom && (typeof body.minimumRemnantUom !== 'string' || !isAreaUom(body.minimumRemnantUom))) problems.push({ path: 'body/minimumRemnantUom', message: `The unit is one of ${unitList(AREA_UOMS, 'en')}.` })
   if (hasArea) {
     const text = typeof body.minimumRemnantArea === 'string' ? body.minimumRemnantArea.trim() : typeof body.minimumRemnantArea === 'number' ? String(body.minimumRemnantArea) : ''
     if (!AREA_TEXT.test(text) || new Dec(text).lte(0)) problems.push({ path: 'body/minimumRemnantArea', message: 'The smallest remnant is an area above 0, with up to four decimals.' })

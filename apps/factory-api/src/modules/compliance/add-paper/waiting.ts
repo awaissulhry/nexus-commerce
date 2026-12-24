@@ -15,6 +15,7 @@ import { reachesWorkOrder } from '../../production/work-orders/scope'
 import { systemView } from '../../production/scans/access'
 import { readCells } from '../../production/serials/store'
 import { certificateOf } from '../../quality/final/facts'
+import { releasedPerCell } from '../../quality/final/store'
 import { officeOf } from '../certificates/certificates'
 import { certificateWaits } from '../type-changes/waiting'
 import { boxesForPaper } from '../../shipping/papers-needed/boxes-waiting'
@@ -27,13 +28,32 @@ import { openPapersOfWorkOrder } from './read'
  * names. Read, never remembered: gone the moment the paper is there.
  */
 
-/** The orders in work whose version changed what a certificate covers, and nobody answered yet: their question stands on Today from the day the order is open, not only when a finished piece lies still for its label. */
-const openQuestions = (db: FactoryClient) =>
-  db.workOrder.findMany({
-    where: { status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'] }, styleRevision: { is: { typeChangeReviews: { some: { status: { in: [...HOLDING_STATUSES] }, certificate: { status: { in: ['VALID', 'SUSPENDED'] } } } } } } },
+/**
+ * The orders whose version changed what a certificate covers, and nobody answered yet: their question stands on Today from the day the order is open, not only
+ * when a finished piece lies still for its label, and until the last basket is released: an order can be completed while baskets still wait for their check.
+ */
+async function openQuestions(db: FactoryClient, now: Date) {
+  const orders = await db.workOrder.findMany({
+    // A repair is of a garment that has its label, and Quality releases it by no final check.
+    where: { kind: { not: 'REPAIR' }, status: { in: ['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] }, styleRevision: { is: { typeChangeReviews: { some: { status: { in: [...HOLDING_STATUSES] }, certificate: { status: { in: ['VALID', 'SUSPENDED'] } } } } } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    select: { id: true, styleRevisionId: true, companyId: true, siteId: true, partyId: true },
+    select: { id: true, status: true, styleRevisionId: true, companyId: true, siteId: true, partyId: true },
   })
+  const waiting = await withGarmentsToRelease(db, orders.filter((order) => order.status === 'COMPLETED').map((order) => order.id), now)
+  // The orders in work first: only so many are looked at in one read.
+  return [...orders.filter((order) => order.status !== 'COMPLETED'), ...orders.filter((order) => order.status === 'COMPLETED' && waiting.has(order.id))]
+}
+/** Of these orders: those whose baskets hold more garments of a size than Quality released of it (what was lost on the way is in no basket). */
+async function withGarmentsToRelease(db: FactoryClient, workOrderIds: readonly string[], now: Date): Promise<ReadonlySet<string>> {
+  if (workOrderIds.length === 0) return new Set()
+  const { facts, more } = await basketFacts(db, { workOrderId: { in: [...workOrderIds] } }, now, {}, true)
+  // Too many baskets to count them all: a question too many is better than one that nobody reads.
+  if (more) return new Set(workOrderIds)
+  const released = await releasedPerCell(db, facts.map((fact) => fact.workOrderSizeId))
+  const here = new Map<string, number>()
+  for (const fact of facts) here.set(fact.workOrderSizeId, (here.get(fact.workOrderSizeId) ?? 0) + fact.garments)
+  return new Set(facts.filter(({ workOrderSizeId }) => here.get(workOrderSizeId)! > released.get(workOrderSizeId)!.released - released.get(workOrderSizeId)!.reversed).map((fact) => fact.workOrderId))
+}
 /** The same question for the same people: one version, one place, one customer. */
 const askedBy = (order: { readonly styleRevisionId: string | null; readonly companyId: string; readonly siteId: string; readonly partyId: string | null }): string => [order.styleRevisionId, order.companyId, order.siteId, order.partyId].join('|')
 
@@ -68,7 +88,7 @@ export async function paperWaits(caller: CommandCaller): Promise<{ readonly wait
   return systemView(caller).withClient(async (db) => {
     const signed = await db.inspection.findMany({ where: { bundleId: { not: null }, status: 'PASSED', releases: { none: {} } }, orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }], select: { bundleId: true, decidedAt: true } })
     const packed = await boxesForPaper(db)
-    const questions = actor.grants.some((grant) => grant.permissions.includes(CERTIFICATES_MANAGE)) ? await openQuestions(db) : []
+    const questions = actor.grants.some((grant) => grant.permissions.includes(CERTIFICATES_MANAGE)) ? await openQuestions(db, now) : []
     if (signed.length === 0 && packed.length === 0 && questions.length === 0) return { waits: [], complete: true }
     const sinceOf = new Map(signed.map((row) => [row.bundleId!, row.decidedAt ?? now]))
     const { facts, more } = await basketFacts(db, { id: { in: [...sinceOf.keys()] } }, now, {}, true)

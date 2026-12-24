@@ -16,6 +16,7 @@ import { HeldLine, ListFooter, TaskLine, Ticks, type TickState } from '../../../
 import { forWords, routeWords, taskTitle, unitWord } from '../../../move/view/MoveView'
 import { codeOfTask, countsLine, doneHeld, isLate, KIND_TONE, quantityOf, screenOf, type StepKind, type TaskInbox, type TaskKind, type WarehouseTask } from '../model'
 import '../warehouse.css'
+import { type NoticeHeld } from '../../../../model'
 
 /**
  * SCR-089's warehouse variant — My work at the warehouse (B-W2b-308; design floor.mywork sec:queue "Variants: warehouse task
@@ -46,7 +47,7 @@ export interface InboxViewModel {
   frame: FrameModel
   online: boolean
   /** The worker notice holds scans. */
-  held?: boolean
+  held?: NoticeHeld
   step: InboxStep
   /** The inbox as this tablet shows it (its own steps applied); null: not read yet and none kept. */
   inbox: TaskInbox | null
@@ -212,7 +213,7 @@ export function InboxView({ model, onAction, onFrame, camera }: InboxViewProps) 
         {model.line && !tasks.some((task) => task.id === model.line!.taskId) ? <StepLine line={model.line} t={t} /> : null}
         <ScanInput
           label={t('inbox.scan.label')}
-          hint={model.held ? floor('tile.held.notice') : t('inbox.scan.hint')}
+          hint={model.held ? floor(model.held) : t('inbox.scan.hint')}
           scannedLabel={(code) => floor('scan.read', { code })}
           keyboardLabel={floor('scan.type')}
           disabled={Boolean(model.held)}

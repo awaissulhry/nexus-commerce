@@ -68,6 +68,10 @@
   "board": {
     "sent": "Inviati, li leggiamo",
     "sentOn": "Inviato il {date}",
+    "quote": {
+      "ASKS": "Il vostro sì o no all’offerta",
+      "STANDS": "La fabbrica risponde con un’offerta"
+    },
     "notStarted": "Da iniziare",
     "ready": "Da spedire",
     "here": "{count} di {of}",

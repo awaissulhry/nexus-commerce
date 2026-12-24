@@ -337,8 +337,24 @@
         "notReturned": "Only a shipment the carrier brought back is received.",
         "nothing": "Nothing of it is left to receive.",
         "noPlace": "This site has no finished-goods place: an administrator adds one first.",
-        "pickPlace": "Pick where they go."
-      }
+        "pickPlace": "Pick where they go.",
+        "whole": "Say if the parcel came back closed and whole.",
+        "noHoldPlace": "This site has no quarantine place: an administrator adds one first.",
+        "pickHold": "Pick the quarantine place."
+      },
+      "brought_one": "The carrier brought {count} garment back.",
+      "brought_other": "The carrier brought {count} garments back.",
+      "whole": {
+        "ask": "Did the parcel come back closed and whole?",
+        "yes": "Yes, closed and whole",
+        "yesThen": "The garments go back into finished goods.",
+        "no": "No, opened or damaged",
+        "noThen_one": "{count} protective garment goes to quarantine, and Quality looks at it.",
+        "noThen_other": "{count} protective garments go to quarantine, and Quality looks at them."
+      },
+      "holdPlace": "Quarantine place",
+      "holdThen": "What waits for Quality cannot be shipped. Quality has it on the Today page. When it lies with the finished goods again, it is ready to ship.",
+      "noWayBack": "This has no way back: look at the parcel first."
     },
     "status": {
       "why": "Say why you know better than the carrier (at least {min} characters).",
@@ -373,7 +389,9 @@
       "takenOff": "This order's garments are off {number}.",
       "ddtOff": "{number} travels without a delivery note.",
       "ddtBack": "{number} leaves with a delivery note again.",
-      "received": "{count} garments of {number} are back in finished goods."
+      "received": "{count} garments of {number} are back in finished goods.",
+      "receivedHold_one": "{number} is received. {count} garment waits for Quality.",
+      "receivedHold_other": "{number} is received. {count} garments wait for Quality."
     },
     "tracking": {
       "title": "Tracking numbers of {number}",

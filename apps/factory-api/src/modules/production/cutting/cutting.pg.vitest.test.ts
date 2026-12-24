@@ -419,7 +419,7 @@ describe('a cut (MES-056, SCM-194): the scan issues the hide and logs the set in
     const before = await counts(`SELECT count(*)::int AS n FROM "CutLog"`, [])
     const error = await refused('floor', 'POST', cutUrl(WO.main.id), { clientEventId: clientEvent(), code: hides.H01!.code, lines: sets(WO.main) }, 409)
     expect(refusalOf(error)).toBe('refusal/AREA_EXCEEDED')
-    expect(error.message).toBe(`Hide ${hides.H01!.code} has 6.8400 FT2 left for work order ${WO.main.number}; these pieces need 48.1600 (the BOM). Log fewer pieces, or close the hide with Hide done.`)
+    expect(error.message).toBe(`Hide ${hides.H01!.code} has 6.8400 ft² left for work order ${WO.main.number}; these pieces need 48.1600 (the BOM). Log fewer pieces, or close the hide with Hide done.`)
     // A typed area for a single part is held to the same cap.
     const part = { clientEventId: clientEvent(), code: hides.H01!.code, lines: [{ workOrderSizeId: WO.main.cells[0].id, parts: [{ part: 'Collar', pieces: 1 }] }], area: { area: '7', uom: 'FT2' } }
     expect(refusalOf(await refused('floor', 'POST', cutUrl(WO.main.id), part, 409))).toBe('refusal/AREA_EXCEEDED')
@@ -541,7 +541,7 @@ describe('two tablets cutting one hide take turns on its cut lock: one waits, no
     expect(codes, answers.map((response) => response.body).join('\n')).toEqual([201, 409])
     const loser = answers.find((response) => response.statusCode === 409)!.json().error
     expect(refusalOf(loser)).toBe('refusal/AREA_EXCEEDED')
-    expect(loser.message).toContain('has 6.8400 FT2 left')
+    expect(loser.message).toContain('has 6.8400 ft² left')
     expect(await counts(`SELECT count(*)::int AS n FROM "CutLog" WHERE "hideId" = $1 AND "workOrderId" = $2`, [hides.H04!.id, WO.race.id])).toBe(1)
     expect(await counts(`SELECT count(*)::int AS n FROM "StockMove" WHERE "hideId" = $1 AND reason = 'ISSUE'`, [hides.H04!.id])).toBe(1)
   })

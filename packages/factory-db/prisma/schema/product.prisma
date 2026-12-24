@@ -521,6 +521,12 @@ model Style {
   /// Its PPE classification (PRD-270; Reg. (EU) 2016/425 art. 18, Annex I): rider garments with impact protectors or
   /// abrasion protection are Category II; a climate-only garment for private use is not PPE.
   ppeCategory           PpeCategory
+  /// Somebody said if it protects its rider. False: nobody did yet (an import, a draft from a customer's request). It is kept as Category II
+  /// then, without a standard, so whatever asks for a certificate or a safety check asks for it; screens and papers say "not said yet". A
+  /// product that was already ordered or made when this column came keeps NOT_PPE beside it, so that its running work goes on; the safety
+  /// walls count it as protective (factory-domain product/styles/rules `protects`). An answer is taken back only to the closed side; who
+  /// forgets to say it writes "not said".
+  protectionSaid        Boolean     @default(false)
   /// The harmonised standard it is made to, with its edition ("EN 17092-4:2020"); null when not PPE.
   ppeStandard           String?
   /// The class it is made for (EN 17092: AAA, AA, A, B, C); the certificate that covers it says what it has.

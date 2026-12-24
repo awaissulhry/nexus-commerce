@@ -30,6 +30,23 @@ describe('what stands before the print, for every page that says it', () => {
 })
 
 describe('printProblems: only WARN rows let it go on', () => {
+  it('a product without steps: never "no work place"; said once, and the press names the code that the release reads', () => {
+    const product = { id: 'p-1', code: 'T-1', name: 'Made-up jacket' }
+    const none: ReleaseCheck = { code: 'WORK_CENTRES', state: 'BLOCKED', message: 'No step.', problems: [{ path: 'checks/WORK_CENTRES/none', message: 'No step.' }] }
+    // In use without steps: its own words, about the product.
+    const alone = printProblems([{ workOrderNumber: null, product, checklist: list(none) }])
+    expect(alone.overrideCodes).toEqual(['NO_WORK_CENTRE'])
+    expect(alone.problems).toMatchObject([{ code: 'NO_WORK_CENTRE', class: 'WARN', params: { noSteps: 1 }, said: { en: 'The product has no steps yet: nothing of it is scanned on its way through the factory.' } }])
+    // Put in use by this press: the product's own stop says it, and gives it the usual way.
+    const release = { code: 'PRODUCT_RELEASE' as const, workOrderNumber: null, product, words: 'The routing has no operation yet.', override: 'NO_STEPS' }
+    const both = printProblems([{ workOrderNumber: null, product, checklist: list(none) }], [release])
+    expect(both.problems.map((problem) => problem.code)).toEqual(['NO_STEPS'])
+    expect(both.overrideCodes).toEqual(['NO_WORK_CENTRE', 'NO_STEPS'])
+    // Another product's stop says nothing about this one; and a place that is really missing is still said.
+    expect(printProblems([{ workOrderNumber: null, product, checklist: list(none) }], [{ ...release, product: { ...product, id: 'p-2' } }]).problems.map((problem) => problem.code)).toEqual(['NO_WORK_CENTRE', 'NO_STEPS'])
+    const missing: ReleaseCheck = { ...none, problems: [{ path: 'checks/WORK_CENTRES/SEWING', message: 'No sewing place.' }] }
+    expect(printProblems([{ workOrderNumber: null, product, checklist: list(missing) }], [release]).problems[0]).toMatchObject({ code: 'NO_WORK_CENTRE', words: 'No sewing place.' })
+  })
   it('lists every problem of every work order with its class and number', () => {
     const answer = printProblems([
       { workOrderNumber: 'WO-T-1', checklist: list(check('REVISION', 'OK'), check('BOM'), check('MATERIAL')) },

@@ -1,6 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { InvoiceDocType } from '@nexus/factory-domain/invoicing/invoices'
 import { INVOICES_VIEW } from '@nexus/factory-domain/invoicing/permissions'
 import type { CommandCaller } from '../../../core/command'
@@ -9,6 +8,7 @@ import { serverClock } from '../../../core/time'
 import { whereOf } from '../../sales/orders/orders'
 import { invoiceWall } from '../invoices'
 import { officeContextOf } from '../store'
+import { groupToday } from '../../../core/today'
 
 /**
  * GET /invoicing/order-papers?q= (invoices.view): "send me the papers of this order", by whatever number the person has in hand: the order's, the
@@ -24,7 +24,7 @@ export async function findPapers(caller: CommandCaller, query: { readonly q: str
   const company = query.companyId ? { companyId: query.companyId } : {}
   const seesOrders = holds(actor, 'orders.view')
   return caller.withClient(async (db) => {
-    const own = whereOf(context, { ...(query.companyId ? { companyId: query.companyId } : {}) }, businessDate(serverClock.now()))
+    const own = whereOf(context, { ...(query.companyId ? { companyId: query.companyId } : {}) }, await groupToday(db, serverClock.now()))
     const select = { id: true, number: true, customerRef: true, companyId: true, party: { select: { id: true, legalName: true, tradeName: true } } } as const satisfies Prisma.SalesOrderSelect
     type Found = { row: Prisma.SalesOrderGetPayload<{ select: typeof select }>; foundBy: 'ORDER' | 'INVOICE' | 'DDT'; found: string | null }
     const found = new Map<string, Found>()

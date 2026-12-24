@@ -4,6 +4,7 @@ import type { ExtraProblem } from '@nexus/factory-domain/production/print-start/
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../../core/command'
 import { certificatesOfCells, madeToMeasureOf } from '../certificates/of-cell'
+import { certificatesTouched } from './detect'
 
 export interface CertificateWait {
   readonly revisionId: string
@@ -35,32 +36,50 @@ export async function certificateWaits(db: FactoryClient | CommandTx, revisionId
     select: { status: true, createdAt: true, certificate: { select: { id: true, number: true } }, revision: { select: { id: true, revision: true, style: { select: { name: true } } } } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
-  return reviews.map(({ status, createdAt, certificate, revision }) => {
-    const waits = { product: revision.style.name, revision: revision.revision, status }
-    return {
-      revisionId: revision.id,
-      certificateId: certificate.id,
-      certificateNumber: certificate.number,
-      status,
-      since: createdAt,
-      refused: status === 'REFUSED',
-      said: checkWaitsWords({ ...waits, certificateNumber: certificate.number }),
-      saidPlain: checkWaitsWords({ ...waits, certificateNumber: null }),
-    }
-  })
+  return reviews.map(({ status, createdAt, certificate, revision }) => waitOf(certificate, { id: revision.id, revision: revision.revision, product: revision.style.name }, status, createdAt))
+}
+
+function waitOf(certificate: { readonly id: string; readonly number: string }, version: { readonly id: string; readonly revision: number; readonly product: string }, status: string, since: Date): CertificateWait {
+  const waits = { product: version.product, revision: version.revision, status }
+  return {
+    revisionId: version.id,
+    certificateId: certificate.id,
+    certificateNumber: certificate.number,
+    status,
+    since,
+    refused: status === 'REFUSED',
+    said: checkWaitsWords({ ...waits, certificateNumber: certificate.number }),
+    saidPlain: checkWaitsWords({ ...waits, certificateNumber: null }),
+  }
+}
+
+/**
+ * The questions that versions which are still a draft would open when they are put into use (./detect.ts, inside that release): the press that starts the work
+ * may put them into use itself, so whoever presses reads them before.
+ */
+async function certificateWaitsToCome(db: FactoryClient | CommandTx, revisionIds: readonly (string | null)[]): Promise<CertificateWait[]> {
+  const ids = [...new Set(revisionIds.filter((id): id is string => id !== null))]
+  const drafts = ids.length === 0 ? [] : await db.styleRevision.findMany({ where: { id: { in: ids }, status: 'DRAFT' }, select: { id: true, revision: true, createdAt: true, styleId: true, style: { select: { name: true } } }, orderBy: { id: 'asc' } })
+  const found: CertificateWait[] = []
+  for (const draft of drafts) {
+    const inUse = await db.styleRevision.findFirst({ where: { styleId: draft.styleId, status: 'RELEASED' }, select: { id: true } })
+    const touched = await certificatesTouched(db, { styleId: draft.styleId, revisionId: draft.id, previousRevisionId: inUse?.id ?? null })
+    found.push(...touched.map(({ certificate }) => waitOf(certificate, { id: draft.id, revision: draft.revision, product: draft.style.name }, 'OPEN', draft.createdAt)))
+  }
+  return found
 }
 
 /**
  * The same of these sizes of work orders: only the certificates that cover one of them today. A version has a question at each certificate of its style
- * (one for black, one for red, one of another customer): an order hears only of its own. `revisions`: the version a work order is released to, by its id,
- * while its row does not name it yet.
+ * (one for black, one for red, one of another customer): an order hears only of its own. `beforeStart`: of a version
+ * that is still a draft also what it would ask once it is put into use.
  */
-export async function certificateWaitsOfCells(db: FactoryClient | CommandTx, workOrderSizeIds: readonly string[], day: BusinessDate, revisions: ReadonlyMap<string, string | null> = new Map()): Promise<CertificateWait[]> {
+export async function certificateWaitsOfCells(db: FactoryClient | CommandTx, workOrderSizeIds: readonly string[], day: BusinessDate, options: { readonly beforeStart?: boolean } = {}): Promise<CertificateWait[]> {
   const ids = [...new Set(workOrderSizeIds)]
   if (ids.length === 0) return []
-  const cells = await db.workOrderSize.findMany({ where: { id: { in: ids } }, select: { id: true, colourwayId: true, size: true, measurementProfileId: true, workOrder: { select: { id: true, kind: true, styleId: true, styleRevisionId: true } } } })
-  const versionOf = (cell: (typeof cells)[number]) => cell.workOrder.styleRevisionId ?? revisions.get(cell.workOrder.id) ?? null
-  const waits = await certificateWaits(db, cells.map(versionOf))
+  const cells = await db.workOrderSize.findMany({ where: { id: { in: ids } }, select: { id: true, colourwayId: true, size: true, measurementProfileId: true, workOrder: { select: { kind: true, styleId: true, styleRevisionId: true } } } })
+  const versionOf = (cell: (typeof cells)[number]) => cell.workOrder.styleRevisionId
+  const waits = [...(await certificateWaits(db, cells.map(versionOf))), ...(options.beforeStart ? await certificateWaitsToCome(db, cells.map(versionOf)) : [])]
   if (waits.length === 0) return []
   const asked = cells.filter((cell) => waits.some((wait) => wait.revisionId === versionOf(cell)))
   const answers = await certificatesOfCells(db, new Map(asked.map((cell) => [cell.id, { styleId: cell.workOrder.styleId, colourwayId: cell.colourwayId, size: cell.size, madeToMeasure: madeToMeasureOf(cell.workOrder, cell), measurementProfileId: cell.measurementProfileId }])), day)
@@ -69,8 +88,8 @@ export async function certificateWaitsOfCells(db: FactoryClient | CommandTx, wor
 }
 
 /** The same BEFORE work of them starts: a person who starts them all the same writes why. A warning, never the stop: that stays the label and the release of the finished piece. */
-export const certificateProblems = async (db: FactoryClient | CommandTx, made: { readonly sizeIds: readonly string[]; readonly revisions: ReadonlyMap<string, string | null>; /** May this person read certificates? Else the words name no number. */ readonly numbers: boolean }, day: BusinessDate): Promise<ExtraProblem[]> =>
-  (await certificateWaitsOfCells(db, made.sizeIds, day, made.revisions)).map((wait) => {
+export const certificateProblems = async (db: FactoryClient | CommandTx, made: { readonly sizeIds: readonly string[]; /** May this person read certificates? Else the words name no number. */ readonly numbers: boolean }, day: BusinessDate): Promise<ExtraProblem[]> =>
+  (await certificateWaitsOfCells(db, made.sizeIds, day, { beforeStart: true })).map((wait) => {
     const said = made.numbers ? wait.said : wait.saidPlain
     return { code: CERTIFICATE_CHECK, override: CERTIFICATE_CHECK, workOrderNumber: null, words: said.en, said }
   })

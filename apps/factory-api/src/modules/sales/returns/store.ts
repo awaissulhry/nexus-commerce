@@ -35,6 +35,7 @@ import {
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { creditedBefore } from './before'
 import type { RecordedOutcomeWanted } from '@nexus/factory-domain/sales/portal-returns/rules'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { CREDIT_WITHOUT_RETURN_EFFECT } from '@nexus/factory-domain/sales/returns-depth/rules'
 import type { CommandTx } from '../../../core/command'
 import { LIVE_FILE_STATUS } from '../../../platform/files/live'
@@ -236,7 +237,7 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
   const orders = orderLines.length ? await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.orderId))] } }, select: { id: true, number: true, currency: true } }) : []
   const invoices = invoiceLines.length ? await db.invoice.findMany({ where: { id: { in: [...new Set(invoiceLines.map((line) => line.invoiceId))] } }, select: { id: true, number: true, issueDate: true, currency: true } }) : []
   const styleIds = [...new Set(orderLines.map((line) => line.styleId))]
-  const kept = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const kept = styleIds.length ? await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true } }) : []
   const styles = await namedFor(db, kept, locale)
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const orderOf = new Map(orders.map((row) => [row.id, row]))
@@ -256,7 +257,7 @@ export async function soldFactsOf(db: Reader, lines: readonly { readonly salesOr
     facts.set(lineKeyOf(line), {
       orderLine: orderLine && order ? { ...orderLine, orderNumber: order.number, currency: order.currency } : null,
       invoiceLine: invoiceLine && invoice ? { id: invoiceLine.id, invoiceId: invoiceLine.invoiceId, invoiceNumber: invoice.number, issueDate: dayOrNull(invoice.issueDate), seq: invoiceLine.seq, description: invoiceLine.description, quantity: invoiceLine.quantity.toString(), netAmount: invoiceLine.netAmount, currency: invoice.currency } : null,
-      style: style ? { id: style.id, code: style.code, name: style.name, ppe: style.ppeCategory !== 'NOT_PPE' } : null,
+      style: style ? { id: style.id, code: style.code, name: style.name, ppe: protects(style) } : null,
       colourway: colourway ?? null,
     })
   }

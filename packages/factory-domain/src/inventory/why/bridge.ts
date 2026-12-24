@@ -1,8 +1,9 @@
 import type { BusinessDate } from '../../core/time'
-import { UNITS, type Uom } from '../../product/units/units'
+import type { Uom } from '../../product/units/units'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { REASON_SIDES, STOCK_MOVE_REASONS, quantityText, type StockMoveReason } from '../ledger/moves'
 import { numberText, type Language } from '../rolls/rolls'
+import { withUnit } from '../../product/units/words'
 
 /**
  * "Why is it 84.20 m²?" — the balance bridge of one stock figure (B-W2b-314; SCM-191; design warehouse.stock st-why,
@@ -126,7 +127,7 @@ export function bridgeOf(input: { readonly start: DecimalInput; readonly sums: r
   return { start: quantityText(start), steps, sum: quantityText(running), end: quantityText(end), addsUp: gap.isZero(), gap: quantityText(gap), moves }
 }
 
-const amountWords = (value: DecimalInput, uom: Uom, language: Language) => `${numberText(value, language)} ${UNITS[uom].symbol}`
+const amountWords = (value: DecimalInput, uom: Uom, language: Language) => withUnit(numberText(value, language), uom, language)
 
 const MONTHS: Readonly<Record<Language, readonly string[]>> = {
   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],

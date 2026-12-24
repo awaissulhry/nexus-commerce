@@ -334,7 +334,7 @@ export const designScreen = defineDesignScreen<MyWorkViewModel>({
     },
     { id: 'empty', label: 'Nothing queued for this station', model: model({ list: list({ next: null, entries: [] }) }), note: 'Design words: "Nothing queued for this station. Scan a bundle to work on it."' },
     { id: 'all-done', label: 'Everything planned here is done', model: model({ list: list({ next: null, entries: [ENTRIES[5]!] }) }) },
-    { id: 'notice-held', label: 'Scans held by the worker notice', model: model({ held: true }), note: 'The queue reads (it names nobody); the scan field is held with the reason until the notice is read.' },
+    { id: 'notice-held', label: 'Scans held by the worker notice', model: model({ held: 'tile.held.notice' }), note: 'The queue reads (it names nobody); the scan field is held with the reason until the notice is read.' },
     { id: 'no-permission', label: 'No permission', model: model({ step: { kind: 'noPermission' }, list: null }), note: 'A person without floor.work at this station (fail closed).' },
     // B-W2b-126 (MES-132): the repair queue.
     {

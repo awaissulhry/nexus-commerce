@@ -118,6 +118,7 @@ export const STYLE_SELECT = {
   brandPartyId: true,
   soldUnderOurName: true,
   ppeCategory: true,
+  protectionSaid: true,
   ppeStandard: true,
   ppeClass: true,
   sizes: true,

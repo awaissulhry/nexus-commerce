@@ -61,6 +61,7 @@ export const publicDocPage = output({
     maker: output({ name: z.string(), address: z.string(), role: z.enum(['BRAND', 'COMPANY']) }).nullable(),
     importer: output({ name: z.string(), address: z.string() }).nullable(),
   }),
+  /** Null: nobody of ours said yet if it protects its rider. */
   ppe: output({
     category: PPE_CATEGORY,
     /** "EN 17092-4:2020" */
@@ -69,7 +70,7 @@ export const publicDocPage = output({
     ppeClass: z.string().nullable(),
     /** Category II and III: an EU type-examination certificate of a notified body. */
     certificateRequired: z.boolean(),
-  }),
+  }).nullable(),
   /** The declaration valid for this batch (its frozen style revision) or the style's current one; null: see `missing`. */
   declaration: output({
     revision: z.number().int(),

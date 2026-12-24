@@ -328,7 +328,7 @@ export function buildBlocks(template: LabelTemplateFacts, values: LabelValues): 
     })
   }
 
-  for (const field of printedFields(template, classification.isPpe)) {
+  for (const field of printedFields(template, classification.isPpe && classification.said)) {
     const add = (block: Omit<RenderedBlock, 'field'>) => blocks.push({ field, ...block })
     switch (field) {
       case 'ceMark': {

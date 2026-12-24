@@ -154,10 +154,10 @@ describe("the supplier's unit at receipt", () => {
     expect(receivedUnitOf('BOX', '12', protector)).toEqual({ unit: { uom: 'BOX', factor: '12.00000000' } })
     expect(receivedUnitOf('M', null, fabric)).toEqual({ unit: { uom: 'M', factor: '1.40000000' } })
     // A metre of this fabric is 1.4 m²: another factor is a mistake.
-    expect(receivedUnitOf('M', '1.5', fabric)).toEqual({ problems: [{ path: 'receivedFactor', message: 'One M is 1.4 M2 for this material; leave the factor out, or receive in a unit of its own size.' }] })
-    expect(receivedUnitOf('ROLL', null, fabric)).toEqual({ problems: [expect.objectContaining({ path: 'receivedFactor', message: expect.stringContaining('does not convert ROLL') })] })
+    expect(receivedUnitOf('M', '1.5', fabric)).toEqual({ problems: [{ path: 'receivedFactor', message: 'One m is 1.4 m² for this material; leave the factor out, or receive in a unit of its own size.' }] })
+    expect(receivedUnitOf('ROLL', null, fabric)).toEqual({ problems: [expect.objectContaining({ path: 'receivedFactor', message: expect.stringContaining('does not convert rolls') })] })
     expect(receivedUnitOf('ROLL', '48.5', fabric)).toEqual({ unit: { uom: 'ROLL', factor: '48.50000000' } })
-    expect(receivedUnitOf('PCS', '2', protector)).toEqual({ problems: [{ path: 'receivedFactor', message: "PCS is the material's own unit: its factor is 1." }] })
+    expect(receivedUnitOf('PCS', '2', protector)).toEqual({ problems: [{ path: 'receivedFactor', message: "pcs is the material's own unit: its factor is 1." }] })
     expect(receivedUnitOf('BOX', '0', protector)).toEqual({ problems: [{ path: 'receivedFactor', message: 'Above 0.' }] })
   })
 
@@ -204,7 +204,7 @@ describe("the tannery's hide list", () => {
   it('a hide received before: UNCHANGED with the same area, an error with another', () => {
     const existing = { id: 'h1', values: receivedHideValues('PO-1', 'T-01', { receiptNumber: 'GR-2026-0001', tag: 'HD-X', area: '52.3000', unit: 'FT2' }) }
     expect(planHide({ order: 'PO-1', tanneryNumber: 'T-01', area: '52.3' }, existing)).toEqual({ action: 'UNCHANGED' })
-    expect(planHide({ order: 'PO-1', tanneryNumber: 'T-01', area: '52.4' }, existing)).toEqual({ action: 'ERROR', errors: [expect.objectContaining({ column: 'tanneryNumber', message: expect.stringContaining('(GR-2026-0001, tag HD-X, 52.3000 FT2)') })] })
+    expect(planHide({ order: 'PO-1', tanneryNumber: 'T-01', area: '52.4' }, existing)).toEqual({ action: 'ERROR', errors: [expect.objectContaining({ column: 'tanneryNumber', message: expect.stringContaining('(GR-2026-0001, tag HD-X, 52.3000 ft²)') })] })
     expect(planHide({ order: 'PO-1', tanneryNumber: 'T-02', area: '50' }, null)).toEqual({ action: 'CREATE', after: { order: 'PO-1', tanneryNumber: 'T-02', area: '50' } })
   })
 

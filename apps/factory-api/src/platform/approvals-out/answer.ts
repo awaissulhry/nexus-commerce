@@ -303,6 +303,8 @@ export async function questionsOfChat(request: FastifyRequest, chat: { readonly 
   const here = await system.withClient(async (client) => {
     const out: PartnerRow[] = []
     for (const row of rows) {
+      // A question about an order itself stands in that order's chat and no other: said without reading it.
+      if (row.recordType === 'SalesOrder' && (chat.type !== 'SalesOrder' || chat.id !== row.recordId)) continue
       const kind = row.kind as ApprovalKind
       const record = await adapterOf(kind, row.recordType)?.read(client, row.recordId, kind, { partyId: row.partyId, now })
       if (record?.thread && record.partyId === row.partyId && record.thread.type === chat.type && record.thread.id === chat.id) out.push(row)

@@ -9,6 +9,7 @@ const STOP_SAID: Readonly<Record<string, NonNullable<CheckResult['said']>>> = Ob
     en: 'This product is in work. Usually a second person says yes to such a change first. You can go on without: write why.',
     it: 'Questo prodotto è in lavorazione. Di solito prima dice di sì una seconda persona. Puoi andare avanti senza: scrivi perché.',
   },
+  PROTECTION_NOT_SAID: { en: 'Nobody said yet if it protects the rider. Say it on the product’s page.', it: 'Nessuno ha ancora detto se protegge chi lo indossa. Dillo sulla pagina del prodotto.' },
   NO_CE_CLASS: { en: 'It has no CE class yet. Compliance chooses it.', it: 'Non ha ancora una classe CE. La sceglie la Conformità.' },
   NO_LINES: { en: 'Its list of materials is empty.', it: 'La sua lista dei materiali è vuota.' },
   NO_ACTIVE_COLOURWAY: { en: 'It has no colour yet.', it: 'Non ha ancora un colore.' },

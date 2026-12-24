@@ -59,8 +59,8 @@ describe('a change request that waits when its order ends', () => {
 
   it('a system cancel ends them by the same rule, with its own words', async () => {
     const { tools, written, audits } = fakeTools([request('a')])
-    expect(await closeRequestsInCancel(tools, ORDER, { reason: 'Made-up: nobody paid.' })).toEqual(['a'])
+    expect(await closeRequestsInCancel(tools, ORDER)).toEqual(['a'])
     expect(written).toMatchObject([{ id: 'a', data: { status: 'WITHDRAWN' } }])
-    expect(audits[0]!.after).toMatchObject({ endedWithOrder: true, why: 'The order was cancelled: Made-up: nobody paid.' })
+    expect(audits[0]!.after).toMatchObject({ endedWithOrder: true, why: 'The order was cancelled.' })
   })
 })

@@ -1,12 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
 import { thresholdOf } from '@nexus/factory-domain/alerts/kinds'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { invoicedOf, type Invoiced } from '@nexus/factory-domain/sales/orders/invoiced'
 import { AT_RISK_STATUSES, riskDaysFor } from '@nexus/factory-domain/sales/orders/later-columns'
 import { plusCalendarDays } from '@nexus/factory-domain/timers/rules'
 import { asDay, LEFT, type Reader } from './store'
 // B-OP-043 (order page N6, lines-derived): pieces by the order of each line.
 import { piecesByOrderOf } from '../../shipping/shipments/orders-of'
+import { onItsDay, type GroupToday } from '../../../core/today'
 
 /**
  * What the orders of a whole view are, read in bulk (B-TH-058 / B-TH-059; threads plan TH-4; SHEET-G08): the overall view's
@@ -78,9 +78,11 @@ export async function riskRulesOf(client: Reader): Promise<RiskRule[]> {
   return rules.map((rule) => ({ companyId: rule.companyId, daysBeforePromise: Number(thresholdOf('ORDER_LATE_RISK', rule.threshold).daysBeforePromise) }))
 }
 
-export function atRiskWhere(rules: readonly RiskRule[], today: BusinessDate): Prisma.SalesOrderWhereInput {
+export function atRiskWhere(rules: readonly RiskRule[], today: GroupToday): Prisma.SalesOrderWhereInput {
   if (rules.length === 0) return { id: { in: [] } }
-  const within = (days: number): Prisma.SalesOrderWhereInput => ({ status: { in: [...AT_RISK_STATUSES] }, promiseDate: { gte: asDay(today), lte: asDay(plusCalendarDays(today, days)) } })
+  const within = (days: number): Prisma.SalesOrderWhereInput => ({
+    AND: [{ status: { in: [...AT_RISK_STATUSES] } }, onItsDay<Prisma.SalesOrderWhereInput>(today, (day) => ({ promiseDate: { gte: asDay(day), lte: asDay(plusCalendarDays(day, days)) } }))],
+  })
   const companies = [...new Set(rules.flatMap((rule) => (rule.companyId ? [rule.companyId] : [])))]
   const everywhere = rules.some((rule) => rule.companyId === null) ? Math.max(...rules.filter((rule) => rule.companyId === null).map((rule) => rule.daysBeforePromise)) : null
   return {

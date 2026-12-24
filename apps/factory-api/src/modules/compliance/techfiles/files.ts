@@ -20,6 +20,7 @@ import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nex
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { categorySaid } from '@nexus/factory-domain/product/styles/rules'
 import { TECHNICAL_FILE_FILTERS, technicalFileTest } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -143,7 +144,7 @@ function summaryOf(file: FileRow, gathered: Gathered, actor: Actor, today: Busin
     number: file.number,
     status: file.status,
     companyId: file.companyId,
-    style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: style.ppeCategory, ppeClass: style.ppeClass } : { id: file.styleId, code: '?', name: '?', ppeCategory: 'NOT_PPE', ppeClass: null },
+    style: style ? { id: style.id, code: style.code, name: style.name, ppeCategory: categorySaid(style), ppeClass: style.ppeClass } : { id: file.styleId, code: '?', name: '?', ppeCategory: 'NOT_PPE', ppeClass: null },
     certificate: file.certificateId ? (gathered.named.get(file.certificateId) ?? null) : null,
     certificates: { valid: covering.filter((row) => row.status === 'VALID').length, all: covering.length },
     annex: { done: annex.done, outOf: annex.outOf, open: annex.open, missingItems: annex.missingItems },
@@ -286,7 +287,7 @@ async function recordOf(db: Reader, file: FileRow, actor: Actor, now: Date) {
       signed: signed ? { id: signed.id, revision: signed.revision, signedAt: signed.signedAt ? toUtcIso(signed.signedAt) : null } : null,
       draft: draft ? { id: draft.id, revision: draft.revision } : null,
     },
-    completeProblems: file.status === 'OPEN' ? completeProblems({ status: file.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style?.ppeCategory ?? 'NOT_PPE', certificateId: file.certificateId }) : [],
+    completeProblems: file.status === 'OPEN' ? completeProblems({ status: file.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style?.ppeCategory ?? 'NOT_PPE', protectionSaid: style?.protectionSaid ?? true, certificateId: file.certificateId }) : [],
     asOf: toUtcIso(now),
   }
 }
@@ -512,7 +513,7 @@ export async function completeFile(caller: CommandCaller, fileId: string, body: 
         const before = await lockedFile(tx, context, fileId)
         const style = await readStyle(tx, before.styleId)
         const items = await readItems(tx, [fileId])
-        const problems = completeProblems({ status: before.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style.ppeCategory, certificateId: before.certificateId })
+        const problems = completeProblems({ status: before.status, items: items.map((item) => ({ point: item.point as AnnexIIIPoint, state: item.state as ItemState })), ppeCategory: style.ppeCategory, protectionSaid: style.protectionSaid, certificateId: before.certificateId })
         if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : `Technical file ${before.number} is not complete yet: ${problems.length} things are open.`, problems)
         const row = await tx.technicalFile.update({ where: { id: fileId }, data: { status: 'COMPLETE', completedAt: now, completedById: context.actorId, updatedAt: now }, select: FILE_SELECT })
         audit({ recordType: 'TechnicalFile', recordId: fileId, companyId: row.companyId, before: { status: before.status }, after: { status: 'COMPLETE' } })

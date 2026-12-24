@@ -32,7 +32,8 @@ export const styleCardSchema = z.object({
   colours: z.array(cardColour),
   sizes: z.array(z.string()),
   range: z.string(),
-  ppe: z.object({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable() }),
+  /** Null: the factory did not say yet if it protects its rider. */
+  ppe: z.object({ category: z.string(), standard: z.string().nullable(), class: z.string().nullable() }).nullable(),
   /**
    * owr-s4-33 (plan row 13; the Owner's 4A, 2026-12-02; design prod.js:42 `priceWord`, :82, :148): the customer's own AGREED prices of the
    * product, the lowest and the highest (owr-s4-1); null or absent: nothing agreed — no price is shown at all (the read's list price

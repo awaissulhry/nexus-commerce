@@ -337,8 +337,24 @@
         "notReturned": "Si riceve solo una spedizione riportata dal vettore.",
         "nothing": "Non resta nulla da ricevere.",
         "noPlace": "Questo sito non ha un luogo per i prodotti finiti: prima un amministratore ne aggiunge uno.",
-        "pickPlace": "Scegli dove vanno."
-      }
+        "pickPlace": "Scegli dove vanno.",
+        "whole": "Di’ se il pacco è tornato chiuso e intatto.",
+        "noHoldPlace": "Questo stabilimento non ha un posto di quarantena: prima un amministratore ne aggiunge uno.",
+        "pickHold": "Scegli il posto di quarantena."
+      },
+      "brought_one": "Il vettore ha riportato {count} capo.",
+      "brought_other": "Il vettore ha riportato {count} capi.",
+      "whole": {
+        "ask": "Il pacco è tornato chiuso e intatto?",
+        "yes": "Sì, chiuso e intatto",
+        "yesThen": "I capi tornano nei prodotti finiti.",
+        "no": "No, aperto o danneggiato",
+        "noThen_one": "{count} capo protettivo va in quarantena e la Qualità lo guarda.",
+        "noThen_other": "{count} capi protettivi vanno in quarantena e la Qualità li guarda."
+      },
+      "holdPlace": "Posto di quarantena",
+      "holdThen": "Ciò che attende la Qualità non si può spedire. La Qualità lo trova nella pagina Oggi. Quando è di nuovo nei prodotti finiti, è pronto da spedire.",
+      "noWayBack": "Non si può annullare: guarda prima il pacco."
     },
     "status": {
       "why": "Di' perché ne sai più del vettore (almeno {min} caratteri).",
@@ -373,7 +389,9 @@
       "takenOff": "I capi di questo ordine sono fuori da {number}.",
       "ddtOff": "{number} viaggia senza DDT.",
       "ddtBack": "{number} parte di nuovo con un DDT.",
-      "received": "{count} capi di {number} sono di nuovo nei prodotti finiti."
+      "received": "{count} capi di {number} sono di nuovo nei prodotti finiti.",
+      "receivedHold_one": "{number} è ricevuta. {count} capo attende la Qualità.",
+      "receivedHold_other": "{number} è ricevuta. {count} capi attendono la Qualità."
     },
     "tracking": {
       "title": "Numeri di tracciamento di {number}",

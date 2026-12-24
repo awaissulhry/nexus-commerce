@@ -723,7 +723,7 @@ function ListContainer() {
     id: pageOf(row)?.id ?? row.id,
     kind: row.kind,
     life: row.life ?? 'SENT',
-    refused: row.lifeNote?.kind === 'REFUSED',
+    refused: row.lifeNote?.kind === 'REFUSED' || row.lifeNote?.kind === 'QUOTE_OVER',
     row: workById.get(row.id) ?? null,
     takeBack: row.may?.takeBack ?? false,
   })
@@ -1038,6 +1038,7 @@ function ListContainer() {
       name: order.number || ts('ordersSheet.yourOrder'),
       pieces: order.pieces ?? 0,
       day: row?.orderedOn ?? inquiry?.receivedAt.slice(0, 10) ?? null,
+      quote: row?.lifeNote?.kind === 'QUOTE' ? ((row.waitCounts?.forYou ?? 0) > 0 ? 'ASKS' : 'STANDS') : null,
       href: inquiry ? requestHref(frame.prefix, inquiry.id, { email: true }) : row ? pageHref(page) : null,
       picture: row && page ? { source: row.kind === 'ORDER' ? 'customerOrder' : 'customerRequest', id: page.id } : null,
     }

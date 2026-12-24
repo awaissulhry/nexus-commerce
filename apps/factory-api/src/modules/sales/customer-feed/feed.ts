@@ -1,4 +1,4 @@
-import { answeredUpTo, firstDayOf, isAfter, readsNothing } from '../../../platform/threads/first-day'
+import { firstDayOf, isAfter, readsNothing, waitingFrom } from '../../../platform/threads/first-day'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
@@ -103,11 +103,11 @@ export async function topK<Entry extends Positioned, T extends FeedThread>(
 
 /**
  * Whether a message is new to the reader: after their read mark on its thread, and not their own. Without a mark: every message since `since` (null: every
- * one), and what somebody outside wrote after our last answer (`answered`; undefined: nobody waits there): platform/threads/first-day.ts.
+ * one), and what somebody outside wrote after `waits` (undefined: nobody waits there): platform/threads/first-day.ts.
  */
-export function isNewToReader(message: Positioned & { readonly authorId: string | null; readonly direction?: string }, readerId: string, mark: Positioned | null | undefined, since: Date | null = null, answered?: Positioned | null): boolean {
+export function isNewToReader(message: Positioned & { readonly authorId: string | null; readonly direction?: string }, readerId: string, mark: Positioned | null | undefined, since: Date | null = null, waits?: Positioned): boolean {
   if (message.authorId !== null && message.authorId === readerId) return false
-  if (!mark) return since === null || message.at >= since || (message.direction === 'INBOUND' && answered !== undefined && (answered === null || isAfter(message, answered)))
+  if (!mark) return since === null || message.at >= since || (message.direction === 'INBOUND' && waits !== undefined && isAfter(message, waits))
   return compareNewestFirst(message, mark) < 0
 }
 
@@ -247,9 +247,7 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
 
     const shown = page.items
     const onPage = [...new Set(shown.map((row) => row.threadId))].map((threadId) => byId.get(threadId)!)
-    const [since, answered, records, marks, attachments, erased, skipped] = await Promise.all([
-      firstDayOf(client, context.actorId),
-      answeredUpTo(client, onPage.map((thread) => thread.id)),
+    const [records, marks, attachments, erased, skipped] = await Promise.all([
       recordsOf(client, customer.id, onPage),
       marksOf(client, context.actorId, onPage.map((thread) => thread.id)),
       visibleAttachments(client, context, shown.flatMap((row) => row.attachmentFileIds)),
@@ -257,13 +255,16 @@ export async function readCustomerFeed(caller: CommandCaller, partyId: string, q
       skippedPartsOf(client, shown),
     ])
 
+    const since = await firstDayOf(client, context.actorId)
+    const waits = await waitingFrom(client, context.actorId, since, onPage.map((thread) => thread.id))
+
     const entries: CustomerFeedEntry[] = shown.map((row) => {
       // A floor worker's message never names its writer here (workerShown false): the card says "From the floor".
       const view = messageViewOf({ ...row, bodyHtml: null }, attachments, false, NO_LINKS)
       const parts = skipped.get(row.id)
       return {
         record: records.get(row.threadId)!,
-        new: isNewToReader(row, context.actorId, marks.at.get(row.threadId), marks.unread.has(row.threadId) ? null : since, answered.get(row.threadId)),
+        new: isNewToReader(row, context.actorId, marks.at.get(row.threadId), marks.unread.has(row.threadId) ? null : since, waits.get(row.threadId)),
         message: { ...view, ...(erased.has(row.id) ? { erased: true } : {}), ...(parts ? { skippedAttachments: parts } : {}) },
       }
     })

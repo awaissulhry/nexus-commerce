@@ -83,7 +83,7 @@ describe('reorder points and min/max (base unit)', () => {
 
   it('says why in words', () => {
     const stock = { usable: '10', onOrder: '12', reserved: '4' }
-    expect(reorderWhy(reorderNeedOf(rule(), stock)!, stock, 'PCS')).toBe('Stock 18 PCS (usable 10 + on order 12 − reserved 4) is at or below the reorder point 24: order 48 PCS.')
+    expect(reorderWhy(reorderNeedOf(rule(), stock)!, stock, 'PCS')).toBe('Stock 18 pcs (usable 10 + on order 12 − reserved 4) is at or below the reorder point 24: order 48 pcs.')
   })
 })
 

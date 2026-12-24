@@ -1,7 +1,8 @@
 import type { Issue } from '../../core/errors'
 import { SUB_ASSEMBLY_UOMS, type MaterialApproval } from '../bom-structure/rules'
 import type { MaterialStatus } from '../materials/rules'
-import { baseFactor, UNITS, type ItemUnits, type Uom } from '../units/units'
+import { baseFactor, type ItemUnits, type Uom } from '../units/units'
+import { unitShort, withUnit } from '../units/words'
 
 /**
  * BOM lines in depth (B-W2b-228; PRD-083, PRD-084, PRD-099, PRD-108; design style.bom.lines "Alternates (W2b)",
@@ -120,7 +121,7 @@ export function alternateProblems(
     if (baseFactor(line.uom, material.units) === null) {
       issues.push({
         path: 'itemId',
-        message: `${code} does not convert ${UNITS[line.uom].symbol} (line ${line.seq}'s unit) to its base unit ${UNITS[material.units.baseUom].symbol}: an alternate is counted in the line's unit. Give ${code} that conversion, or choose another material.`,
+        message: `${code} does not convert ${unitShort(line.uom, 'en')} (line ${line.seq}'s unit) to its base unit ${unitShort(material.units.baseUom, 'en')}: an alternate is counted in the line's unit. Give ${code} that conversion, or choose another material.`,
       })
     }
   }
@@ -240,13 +241,13 @@ export function customerProblems(line: SupplyLine, party: SupplyParty | undefine
 /** Why a BOM cannot make `quantity` units of `uom` (paths relative to the body). */
 export function outputProblems(quantity: number, uom: Uom): Issue[] {
   const issues: Issue[] = []
-  if (!(OUTPUT_UOMS as readonly Uom[]).includes(uom)) issues.push({ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets (PCS, PAIR or SET).' })
+  if (!(OUTPUT_UOMS as readonly Uom[]).includes(uom)) issues.push({ path: 'outputUom', message: 'A BOM makes pieces, pairs or sets.' })
   if (!Number.isInteger(quantity) || quantity < OUTPUT_LIMITS.min || quantity > OUTPUT_LIMITS.max) {
     issues.push({ path: 'outputQuantity', message: `A BOM makes ${OUTPUT_LIMITS.min} to ${OUTPUT_LIMITS.max} units.` })
   } else if (quantity !== OUTPUT_QUANTITY_COUNTED) {
     issues.push({
       path: 'outputQuantity',
-      message: `A BOM for more than one unit (here ${quantity} ${UNITS[uom].symbol}) is not counted by work orders, costing and planning yet: write its lines for 1 ${UNITS[uom].symbol}.`,
+      message: `A BOM for more than one unit (here ${withUnit(quantity, uom, 'en')}) is not counted by work orders, costing and planning yet: write its lines for 1 ${unitShort(uom, 'en', '1')}.`,
     })
   }
   return issues

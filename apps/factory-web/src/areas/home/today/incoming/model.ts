@@ -6,7 +6,8 @@ import type { Loaded } from '../model'
  * SAME read as Sales › Incoming's tiles — GET /sales/incoming (B-TH-039, #1561) with no filter — so Today and Incoming never say two
  * numbers for one thing: "New incoming requests" is the New tile's count, "Catalogue orders to decide" the New tile's catalogue orders
  * (`kinds.CATALOGUE_ORDER`: SENT and not decided yet), "Waiting on us over a working day" the WAITING_US tile (everyone's; Today's
- * own INQUIRY_WAITING alert in "Needs me now" is the reader's or nobody's). Each line opens Incoming at that tile.
+ * own INQUIRY_WAITING alert in "Needs me now" is the reader's or nobody's), "Customers waiting for our answer" the Customer replies
+ * tile. Each line opens Incoming at that tile.
  *
  * Brand wall (W27, W30, W37): the API counts only the rows the reader may open (each kind by its own view permission over each row's
  * company and customer); a kind the reader may not see comes back null and its line is not drawn. The lines show only to a reader of
@@ -16,12 +17,12 @@ import type { Loaded } from '../model'
 /** Sales › Incoming (B-TH-216): the page the lines open. */
 export const INCOMING_PAGE = '/sales/incoming'
 
-/** The live changes after which the counts are read again (requests, catalogue orders, change requests). */
-export const INCOMING_LIVE_PREFIXES: readonly string[] = Object.freeze(['inquiry.', 'portal_order_request.', 'order_change_request.'])
+/** The live changes after which the counts are read again (requests, catalogue orders, change requests, a customer's or our own message). */
+export const INCOMING_LIVE_PREFIXES: readonly string[] = Object.freeze(['inquiry.', 'portal_order_request.', 'order_change_request.', 'thread.message_posted'])
 
 export const incomingWants = (type: string): boolean => INCOMING_LIVE_PREFIXES.some((prefix) => type.startsWith(prefix))
 
-export type IncomingLineId = 'NEW' | 'CATALOGUE_ORDERS' | 'WAITING_US'
+export type IncomingLineId = 'NEW' | 'CATALOGUE_ORDERS' | 'WAITING_US' | 'CUSTOMER_REPLIES'
 
 export interface IncomingLine {
   readonly id: IncomingLineId
@@ -71,6 +72,9 @@ export function incomingLinesOf(answer: Pick<IncomingList, 'counts' | 'kinds' | 
   // A catalogue order is read with orders.view: without it the API says null and the line is not drawn (never "0").
   if (answer.kinds.CATALOGUE_ORDER !== null) lines.push({ id: 'CATALOGUE_ORDERS', label: 'today.incoming.catalogue', hint: 'today.incoming.catalogueHint', count: answer.kinds.CATALOGUE_ORDER, partial: false, href: incomingHref(prefix, { tile: 'NEW', kind: 'CATALOGUE_ORDER' }) })
   lines.push({ id: 'WAITING_US', label: 'today.incoming.waiting', hint: 'today.incoming.waitingHint', count: known(answer.counts.WAITING_US), partial: !answer.complete, href: incomingHref(prefix, { tile: 'WAITING_US' }) })
+  // Whoever wrote last is the customer: said here for everybody, also for a colleague who began today (their chats begin with nothing new).
+  const replies = answer.counts.CUSTOMER_REPLIES
+  if (typeof replies === 'number') lines.push({ id: 'CUSTOMER_REPLIES', label: 'today.incoming.replies', hint: 'today.incoming.repliesHint', count: replies, partial: false, href: incomingHref(prefix, { tile: 'CUSTOMER_REPLIES' }) })
   return lines
 }
 

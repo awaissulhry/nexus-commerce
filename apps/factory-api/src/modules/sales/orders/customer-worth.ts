@@ -24,6 +24,7 @@ import { paidOnDeposits } from '../../payments/paid-on-deposit'
 import { orderMoneyFactsOf } from './later-columns' // step 5c
 import { whereOf } from './orders'
 import { dayOrNull, LEFT, type Reader } from './store'
+import { groupToday } from '../../../core/today'
 
 /**
  * owr-s2-32 (C-O10c, the customer's Money tab: the design's green line "Orders in work: € … Delivered: € …" and Balance's "In work ·
@@ -69,7 +70,7 @@ export async function customerWorth(caller: CommandCaller, partyId: string, quer
     })
     if (!reached) throw new NotFoundError('Customer not found.')
     const where: Prisma.SalesOrderWhereInput = {
-      AND: [whereOf(context, { partyId, ...(query.companyId ? { companyId: query.companyId } : {}) }, businessDate(serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...NO_WORTH] } }],
+      AND: [whereOf(context, { partyId, ...(query.companyId ? { companyId: query.companyId } : {}) }, await groupToday(db, serverClock.now()), await ownOrdersOf(db, context)), { partyId }, { status: { notIn: [...NO_WORTH] } }],
     }
     const orders = await db.salesOrder.findMany({ where, select: { id: true, companyId: true, partyId: true, number: true, status: true, currency: true, netAmount: true, grossAmount: true }, orderBy: [{ orderDate: 'asc' }, { number: 'asc' }, { id: 'asc' }] })
     const facts = await shippedFactsOf(

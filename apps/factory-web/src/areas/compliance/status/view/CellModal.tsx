@@ -19,7 +19,7 @@ import type { StatusActions, StatusModel } from './types'
 const LINE_CHECK: Readonly<Record<LineState, CheckItem['state']>> = { OK: 'pass', MISSING: 'fail', EXPIRING: 'warning', NOT_NEEDED: 'skipped', MANUAL: 'unknown', OVERRIDDEN: 'warning' }
 
 /** The PPE categories (factory-db PpeCategory) the subtitle says in words. */
-const PPE_CATEGORIES: readonly string[] = ['NOT_PPE', 'CATEGORY_I', 'CATEGORY_II', 'CATEGORY_III']
+const PPE_CATEGORIES: readonly string[] = ['NOT_SAID', 'NOT_PPE', 'CATEGORY_I', 'CATEGORY_II', 'CATEGORY_III']
 
 /** The words of a requirement in the page's language (the API's English when it holds none). */
 const inLanguage = (words: Readonly<Record<string, string>>, locale: string, fallback: string): string => words[locale] ?? words.en ?? fallback

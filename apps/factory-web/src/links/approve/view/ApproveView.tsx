@@ -239,8 +239,8 @@ function Decided({ page, model }: { page: ApprovalPage; model: ApproveViewModel 
   const receipt = page.receipt ?? null
   return (
     <EndState
-      tone={decidedTone(request.status)}
-      title={t(`state.${request.status}`)}
+      tone={request.reversed ? 'neutral' : decidedTone(request.status)}
+      title={t(request.reversed ? 'state.TAKEN_BACK' : `state.${request.status}`)}
       body={request.decided}
       facts={[
         ...(answer ? [{ label: t('done.name'), value: answer.typedName }, { label: t('done.at'), value: formatDateTime(answer.at, { locale, timeZone: model.timeZone }) }] : []),

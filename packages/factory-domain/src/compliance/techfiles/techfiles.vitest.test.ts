@@ -45,14 +45,16 @@ describe('the Annex III checklist (PRD-296)', () => {
   })
 
   it('completes only with every point reviewed or not applicable, and a category II or III style with its certificate', () => {
-    expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory: 'CATEGORY_II', certificateId: 'c' })).toEqual([])
-    expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory: 'CATEGORY_I', certificateId: null })).toEqual([])
-    expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory: 'CATEGORY_III', certificateId: null }).map((issue) => issue.path)).toEqual(['certificateId'])
+    expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory: 'CATEGORY_II', protectionSaid: true, certificateId: 'c' })).toEqual([])
+    // Nobody said yet if the product protects its rider: it waits for that, whatever the product is kept as, with a certificate or without.
+    for (const ppeCategory of ['CATEGORY_II', 'NOT_PPE']) for (const certificateId of ['c', null]) expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory, protectionSaid: false, certificateId }).map((problem) => problem.path)).toEqual(['protectionSaid'])
+    expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory: 'CATEGORY_I', protectionSaid: true, certificateId: null })).toEqual([])
+    expect(completeProblems({ status: 'OPEN', items: allReviewed, ppeCategory: 'CATEGORY_III', protectionSaid: true, certificateId: null }).map((issue) => issue.path)).toEqual(['certificateId'])
     const linked = allReviewed.map((item) => (item.point === 'H_CALCULATIONS' ? { ...item, state: 'LINKED' as const } : item)).filter((item) => item.point !== 'K_USER_INFORMATION')
-    const problems = completeProblems({ status: 'OPEN', items: linked, ppeCategory: 'CATEGORY_II', certificateId: 'c' })
+    const problems = completeProblems({ status: 'OPEN', items: linked, ppeCategory: 'CATEGORY_II', protectionSaid: true, certificateId: 'c' })
     expect(problems.map((issue) => issue.path)).toEqual(['points/H_CALCULATIONS', 'points/K_USER_INFORMATION'])
     expect(problems[0]!.message).toContain('not reviewed')
-    expect(completeProblems({ status: 'COMPLETE', items: allReviewed, ppeCategory: 'CATEGORY_II', certificateId: 'c' })[0]!.message).toContain('complete already')
+    expect(completeProblems({ status: 'COMPLETE', items: allReviewed, ppeCategory: 'CATEGORY_II', protectionSaid: true, certificateId: 'c' })[0]!.message).toContain('complete already')
   })
 
   it('links one evidence record of a known kind, or one file', () => {

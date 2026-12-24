@@ -246,7 +246,7 @@ describe('label and packaging lines from the rules (PRD-088)', () => {
     const view = await lines()
     const base = `/product/styles/${jacket05.id}/revisions/${jacket05.revisionId}/bom/label-lines/refresh`
     expect((await refused('author', 'POST', base, { version: view.revision.version, materials: { 'branding:polybag': leaflet } }, 400)).issues[0].message).toContain('branding set')
-    expect((await refused('author', 'POST', base, { version: view.revision.version, materials: { 'compliance:user-information': ribbon } }, 400)).issues[0].message).toContain('counted in M')
+    expect((await refused('author', 'POST', base, { version: view.revision.version, materials: { 'compliance:user-information': ribbon } }, 400)).issues[0].message).toContain('counted in m')
     await refused('author', 'POST', base, { version: view.revision.version + 5 }, 409)
     await refused('viewer', 'POST', base, { version: view.revision.version }, 403)
     const released = (await admin<{ s: string; r: string }>(`SELECT s.id AS s, r.id AS r FROM "Style" s JOIN "StyleRevision" r ON r."styleId" = s.id WHERE s."tenantId" = $1 AND s.code = 'SEED-JKT-02' AND r.status = 'RELEASED' LIMIT 1`, [tenant]))[0]!

@@ -227,6 +227,24 @@ describe('technical files and the Annex III checklist (PRD-296)', () => {
     expect((await no('keeper', 'PATCH', `/compliance/techfiles/${id}`, { version: record.file.version, certificateId: idOf('compliance:certificate:PRO-300') }, 400)).issues[0].path).toBe('body/certificateId')
     record = await ok('keeper', 'PATCH', `/compliance/techfiles/${id}`, { version: record.file.version, certificateId: idOf('compliance:certificate:JKT-01') })
     expect(record.completeProblems).toEqual([])
+    // Nobody said yet if its product protects its rider: the file waits for that answer, also while the product is kept as not protective.
+    const [product] = await admin<{ id: string; category: string; standard: string | null; class: string | null }>(`SELECT s.id, s."ppeCategory"::text AS category, s."ppeStandard" AS standard, s."ppeClass" AS class FROM "Style" s JOIN "TechnicalFile" f ON f."styleId" = s.id WHERE f.id = $1`, [id])
+    const kept = async (category: string, said: boolean, standard: string | null, level: string | null) => {
+      await admin('SET session_replication_role = replica')
+      try {
+        await admin(`UPDATE "Style" SET "ppeCategory" = $2::text::"PpeCategory", "protectionSaid" = $3, "ppeStandard" = $4, "ppeClass" = $5 WHERE id = $1`, [product!.id, category, said, standard, level])
+      } finally {
+        await admin('SET session_replication_role = DEFAULT')
+      }
+    }
+    for (const category of ['CATEGORY_II', 'NOT_PPE']) {
+      await kept(category, false, null, null)
+      const open = await ok('viewer', 'GET', `/compliance/techfiles/${id}`)
+      expect(open.file.style.ppeCategory).toBe('NOT_SAID')
+      expect(open.completeProblems.map((issue: Json) => issue.path)).toEqual(['protectionSaid'])
+      expect((await no('keeper', 'POST', `/compliance/techfiles/${id}/complete`, { version: record.file.version }, 409)).message).toContain('Nobody said yet')
+    }
+    await kept(product!.category, true, product!.standard, product!.class)
     record = await ok('keeper', 'POST', `/compliance/techfiles/${id}/complete`, { version: record.file.version })
     expect(record.file).toMatchObject({ status: 'COMPLETE', annex: { done: 13 }, completedBy: { id: idOf('actor') } })
     // The database refuses an item change on a COMPLETE file: a 409 in its words.

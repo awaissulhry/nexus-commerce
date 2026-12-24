@@ -190,7 +190,7 @@ describe('the queue (SCM-034)', () => {
       hold: null,
       reorder: { method: 'REORDER_POINT', position: '24.0000', usable: '0.0000', onOrder: '24.0000', reserved: '0.0000', level: '24.0000', triggered: true, quantity: '48.0000' },
     })
-    expect(protector.reorder.why).toBe('Stock 24 PCS (usable 0 + on order 24 − reserved 0) is at or below the reorder point 24: order 48 PCS.')
+    expect(protector.reorder.why).toBe('Stock 24 pcs (usable 0 + on order 24 − reserved 0) is at or below the reorder point 24: order 48 pcs.')
     expect((await ok('buyer', 'GET', '/purchasing/requests/counts')).open).toBe(2)
     expect((await queue('buyer', '?kind=REORDER')).map((request) => request.id)).toEqual([protector.id])
     expect((await queue('buyer', '?q=so-0001')).map((request) => request.id)).toEqual([red.id])

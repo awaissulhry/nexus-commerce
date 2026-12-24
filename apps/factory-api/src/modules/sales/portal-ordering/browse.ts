@@ -44,7 +44,8 @@ import { catalogueTextsOf, type CatalogueTexts } from '../../product/style-texts
 const isPpeCategory = (code: string): code is PpeCategory => (PPE_CATEGORIES as readonly string[]).includes(code)
 const ppeWordsOf = (code: string) => (isPpeCategory(code) ? PPE_WORDS[code] : { it: code, en: code })
 
-const ppeOf = (style: CatalogueStyle) => ({ category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) })
+/** What the customer reads about its protection; null while nobody of ours said it yet. */
+const ppeOf = (style: Pick<CatalogueStyle, 'ppeCategory' | 'protectionSaid' | 'ppeStandard' | 'ppeClass'>) => (style.protectionSaid ? { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) } : null)
 
 /** What a card says beside the catalogue's own read: the leathers the product is offered in, and the customer's last order with it. */
 interface CardFacts {
@@ -122,7 +123,7 @@ function ownDesignCardOf(style: OwnDesign, facts: OwnFacts) {
     sizes: [],
     leathers: [],
     range: '',
-    ppe: { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass, words: ppeWordsOf(style.ppeCategory) },
+    ppe: ppeOf(style),
     agreed: asMoney('price', facts.agreed.get(style.id) ?? null),
     picture: null,
     last: facts.last.get(style.id) ?? null,
@@ -165,7 +166,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     if (q && !`${style.code} ${style.name} ${style.nameI18n?.it ?? ''} ${style.nameI18n?.en ?? ''} ${(texts.get(style.id)?.names ?? []).join(' ')}`.toLowerCase().includes(q)) return false
     if (query.category && style.productType !== query.category) return false
     if (query.season && style.season !== query.season) return false
-    if (query.ppe && style.ppeCategory !== query.ppe) return false
+    if (query.ppe && ppeOf(style)?.category !== query.ppe) return false
     if (query.range === 'OWN_LABEL' && !style.ownLabel) return false
     if (query.range === 'OPEN_RANGE' && style.ownLabel) return false
     return true
@@ -186,7 +187,7 @@ export async function browseCatalogue(app: FastifyInstance, request: FastifyRequ
     facets: {
       categories: count(all.map((style) => style.productType)),
       seasons: count(all.map((style) => style.season)),
-      ppe: count(all.map((style) => style.ppeCategory)),
+      ppe: count(all.flatMap((style) => (style.protectionSaid ? [style.ppeCategory] : []))),
       ownLabel: all.filter((style) => style.ownLabel).length,
       openRange: all.filter((style) => !style.ownLabel).length,
     },

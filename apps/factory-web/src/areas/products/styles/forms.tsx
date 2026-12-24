@@ -16,7 +16,8 @@ export type PpeCategory = StyleView['ppeCategory']
 export type ProductType = StyleView['productType']
 
 export interface PpeValue {
-  ppeCategory: PpeCategory
+  /** Null: nobody said yet if it protects. */
+  ppeCategory: PpeCategory | null
   ppeStandard: string | null
   ppeClass: string | null
 }

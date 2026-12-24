@@ -17,6 +17,7 @@ import { checkFactsOf, classOfDefect, defectsByCode, marksOf, readAnswers, readC
 import { viewOf } from './views'
 import { assertOpen, assertOwn, incomingFor, lockIncoming, lotOf, readResults, RESULT_COLUMNS, takeOver, type IncomingRow, type LotRow, type Subject } from './store'
 import type { RecordedWhat } from '@nexus/factory-domain/quality-incoming/events'
+import { unitShort } from '@nexus/factory-domain/product/units/words'
 
 /**
  * Recording an incoming inspection hide by hide (B-W2b-98; QHS-025 area against the tannery, QHS-028 shade group against
@@ -122,7 +123,7 @@ export async function putHide(caller: CommandCaller, inspectionId: string, hideI
   const found = await writable(caller, inspectionId)
   const { row: seen, context } = found
   const lot = lotOf(seen, found, 'hides')
-  if (seen.uom !== 'HIDE') throw new ConflictError(`Incoming inspection ${seen.number} counts ${seen.uom}, not hides: it is not inspected hide by hide.`)
+  if (seen.uom !== 'HIDE') throw new ConflictError(`Incoming inspection ${seen.number} counts ${unitShort(seen.uom, 'en')}, not hides: it is not inspected hide by hide.`)
   const shape = [...hideDraftProblems(body), ...(body.marks ? markProblems(body.marks) : [])]
   if (shape.length > 0) throw invalid(shape, 'The hide is not valid.')
   const { result } = await command(caller, { name: 'quality.incoming.recordHide', idempotencyKey, input: { inspectionId, hideId, ...body } }, async (tools) => {

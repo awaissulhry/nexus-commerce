@@ -145,6 +145,7 @@
       "approvedWithChangesBy": "Approved with changes by {by}, {at}",
       "change": "{customer} asks for a change, {at}",
       "changeBy": "{by} asks for a change, {at}",
+      "back": "The answer was taken back, {at}",
       "no": "Not sent, {at}"
     },
     "shown": {

@@ -213,6 +213,7 @@ export const NOTE_FORM: Readonly<Record<LifeNoteKind, 'word' | 'tail'>> = Object
   PRINTED: 'word',
   BEING_PACKED: 'word',
   WAITS_FOR_RELEASE: 'word',
+  QUOTE_OVER: 'word',
 })
 
 /** The note's own words (`order-life:note.<KIND>`, "40 of 114 shipped" with its numbers) — for a host that says it alone. */

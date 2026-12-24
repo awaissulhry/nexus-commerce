@@ -4,6 +4,7 @@ import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, 
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import { QUANTITY_SCALE } from '../ledger/moves'
 import { lineDifference, MAX_THICKNESS_MM, RECEIPT_LIMITS, type LineDifference } from './rules'
+import { withUnit } from '../../product/units/words'
 
 /**
  * The tannery's hide list (B-W2a-31; SCM-248; design warehouse.receipts rec "Lots & hides" › rc-hides "Import the
@@ -100,7 +101,7 @@ export function planHide(values: RowValues, existing: ExistingRecord | null): Ro
     errors: [
       {
         column: 'tanneryNumber',
-        message: `Hide ${String(values.tanneryNumber)} was received on this order before${received ? ` (${received.receiptNumber}, tag ${received.tag}, ${received.area} ${received.unit})` : ''} with another area: a hide is never received twice. Reverse that receipt to receive it again, or fix the list.`,
+        message: `Hide ${String(values.tanneryNumber)} was received on this order before${received ? ` (${received.receiptNumber}, tag ${received.tag}, ${withUnit(received.area, received.unit, 'en')})` : ''} with another area: a hide is never received twice. Reverse that receipt to receive it again, or fix the list.`,
       },
     ],
   }

@@ -5,6 +5,7 @@ import { decimalOf, QUANTITY_SCALE } from '../../product/units/units'
 import type { MaterialPegging } from '../mrp/net'
 import { orderQuantities } from '../settings/items'
 import type { LotSizing } from './parameters'
+import { withUnit } from '../../product/units/words'
 
 /**
  * Lot sizing (B-W2b-318; PLN-006), pure: how a material's net need, by the day it is short, becomes the orders the plan
@@ -150,8 +151,8 @@ export function nextLotOf(rule: LotRule | null, pegging: Pick<MaterialPegging, '
 /** The lots in one English sentence ("3 orders: 500 on 2026-11-20, …"). */
 export function lotsWords(rule: LotRule | null, lots: readonly PlannedLot[], uom: string): string {
   if (lots.length === 0) return 'Nothing to order: the need is covered.'
-  const how = rule === null ? 'lot for lot' : rule.lotSizing === 'FIXED' ? `in fixed lots of ${rule.fixedLotQty} ${uom}` : rule.lotSizing === 'PERIOD' ? `one order per ${rule.lotPeriodDays} day${rule.lotPeriodDays === 1 ? '' : 's'} of need` : 'within the order limits'
-  const list = lots.slice(0, 5).map((lot) => `${lot.quantity} ${uom} on ${lot.date}`).join(', ')
+  const how = rule === null ? 'lot for lot' : rule.lotSizing === 'FIXED' ? `in fixed lots of ${withUnit(rule.fixedLotQty ?? '', uom, 'en')}` : rule.lotSizing === 'PERIOD' ? `one order per ${rule.lotPeriodDays} day${rule.lotPeriodDays === 1 ? '' : 's'} of need` : 'within the order limits'
+  const list = lots.slice(0, 5).map((lot) => `${withUnit(lot.quantity, uom, 'en')} on ${lot.date}`).join(', ')
   const more = lots.length > 5 ? ` and ${lots.length - 5} more` : ''
   return `${lots.length} order${lots.length === 1 ? '' : 's'} ${how}: ${list}${more}. The run suggests the first; the next runs suggest the others as the earlier ones are bought.`
 }

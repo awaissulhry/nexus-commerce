@@ -91,7 +91,7 @@ export const SHIP_HORIZON_DAYS = 7
 
 export type BlockFacts =
   | { readonly kind: 'FIRST_PIECE'; readonly workOrder: string; readonly operation: string | null; readonly open: boolean }
-  | { readonly kind: 'INCOMING'; readonly lot: string | null; readonly lotStatus: string | null; readonly units: string | null; readonly neededBy: { readonly workOrders: number; readonly earliest: string | null } }
+  | { readonly kind: 'INCOMING'; readonly lot: string | null; readonly lotStatus: string | null; /** How much of it, in each language. */ readonly units: Words | null; readonly neededBy: { readonly workOrders: number; readonly earliest: string | null } }
   | { readonly kind: 'FINAL' | 'FINAL_DUE'; readonly workOrder: string; readonly garments: number; readonly dueDate: string | null }
   | { readonly kind: 'CUTTING' | 'ROVING' | 'END_OF_LINE' }
 
@@ -141,8 +141,8 @@ export function blockOf(facts: BlockFacts, today: string): Block {
           words: { it: `${n === 1 ? '1 ordine di lavoro aspetta' : `${n} ordini di lavoro aspettano`} il lotto ${lot}${by.it}.`, en: `${n === 1 ? '1 work order needs' : `${n} work orders need`} lot ${lot}${by.en}.` },
         }
       }
-      const units = facts.units ? ` (${facts.units})` : ''
-      return { what: 'STOCK', rank: 2, needBy: null, count: null, words: { it: `Il lotto ${lot}${units} aspetta in quarantena.`, en: `Lot ${lot}${units} waits in quarantine.` } }
+      const units = facts.units ? { it: ` (${facts.units.it})`, en: ` (${facts.units.en})` } : { it: '', en: '' }
+      return { what: 'STOCK', rank: 2, needBy: null, count: null, words: { it: `Il lotto ${lot}${units.it} aspetta in quarantena.`, en: `Lot ${lot}${units.en} waits in quarantine.` } }
     }
     case 'FINAL':
     case 'FINAL_DUE': {

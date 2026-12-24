@@ -91,6 +91,7 @@
     "NO_REVISION": "Il prodotto non ha ancora una versione: finisci prima il prodotto.",
     "PHRASE_MISSING": "Una frase di questa carta non è ancora scritta in questa lingua: Testi ed elenchi.",
     "EXISTS": "Questa carta è già preparata.",
+    "NOT_SAID": "Nessuno ha ancora detto se questo prodotto protegge chi lo indossa: dillo prima sulla pagina del prodotto.",
     "NOT_PPE": "Questo prodotto non ha bisogno di questa carta.",
     "file": "Qui va bene solo un PDF."
   },

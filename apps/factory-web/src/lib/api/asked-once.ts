@@ -28,6 +28,13 @@ export function forgetAsked(): void {
   brought.clear()
 }
 
+const writers = new Set<() => void>()
+/** Told after each change of this tab that the API took (never the change itself); returns the end of it. */
+export function onWritten(listener: () => void): () => void {
+  writers.add(listener)
+  return () => void writers.delete(listener)
+}
+
 /** A POST that only reads or marks as read: it changes nothing that a page asks for beside it. */
 const QUIET_POST = /\/(unread|pictures|previews|seen)(\?|$)/
 
@@ -81,7 +88,9 @@ export const askOnce: typeof fetch = async (input, init = {}) => {
     if (QUIET_POST.test(url)) return globalThis.fetch(input, init)
     forgetAsked()
     try {
-      return await globalThis.fetch(input, init)
+      const answer = await globalThis.fetch(input, init)
+      if (answer.ok) queueMicrotask(() => writers.forEach((listener) => listener()))
+      return answer
     } finally {
       forgetAsked()
     }

@@ -441,7 +441,9 @@ export function styleProblems(content: Pick<LabelContent, 'layout' | 'makerParty
     return problems
   }
   if (classification.isPpe) {
-    if (style.ppeStandard === null) {
+    if (!classification.said) {
+      problems.push({ path: 'style/protectionSaid', message: `Nobody said yet if style ${style.code} protects its rider: say it on the product's page first.` })
+    } else if (style.ppeStandard === null) {
       problems.push({ path: 'style/ppeStandard', message: `Style ${style.code} is ${CATEGORY_WORDS[style.ppeCategory]} but names no harmonised standard: the label prints the standard and the class (Reg. (EU) 2016/425 Annex II 1.4).` })
     } else {
       const classes = classesOf(classification.standardCode)

@@ -7,6 +7,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { INTL_LOCALE } from '../../../../lib/i18n/locales'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useLiveChanges } from '../../../../record-panels/live'
+import { newerThanShown } from '../../_shared/someone-else'
 import { readProblem, writeProblem, type Notice, type WriteProblem } from '../../library/model'
 import { findMaterials, findOperations, listScales, listStyles } from '../../styles/api'
 import { addEffect, addValue, getGroup, listGroups, moveGroup, moveValue, offerGroup, removeEffect, setPrice, setRules, updateEffect, updateGroup, updateValue, withdrawOffer, type GroupView } from '../api'
@@ -105,7 +106,11 @@ export function OptionGroupRecord({ groupId }: { groupId: string }) {
   useLiveChanges({
     onChange: (change) => {
       if (writing.current > 0) return
-      if (change.type === 'option_group.changed' && change.fields.optionGroupId === groupId) setChanged({ at: new Date().toISOString() })
+      if (change.type === 'option_group.changed' && change.fields.optionGroupId === groupId) {
+        // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
+        const at = new Date().toISOString()
+        getGroup(api, groupId).then((now) => (writing.current === 0 && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+      }
       if (change.type === 'style.updated' && latest.current?.styles.some((offer) => offer.style.id === change.fields.styleId)) setChanged({ at: new Date().toISOString() })
     },
   })

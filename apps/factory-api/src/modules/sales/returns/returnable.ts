@@ -4,6 +4,7 @@ import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_MANAGE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { leftOf, valueOf, windowWarning, type ReturnPolicy } from '@nexus/factory-domain/sales/returns/rules'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -130,7 +131,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
   const orderLines = orderLineIds.length ? await db.salesOrderLine.findMany({ where: { id: { in: orderLineIds } }, select: { id: true, orderId: true, seq: true, styleId: true, colourwayId: true, description: true, quantity: true, netAmount: true, unitPrice: true } }) : []
   const sizes = orderLineIds.length ? await db.salesOrderLineSize.findMany({ where: { lineId: { in: orderLineIds } }, select: { lineId: true, size: true, unitPrice: true } }) : []
   const orders = orderLines.length ? await db.salesOrder.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.orderId))] } }, select: { id: true, number: true, currency: true, customerSeq: true, customerRef: true /* follow-up (th9-web-b) */ } }) : []
-  const styles = orderLines.length ? await db.style.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, ppeCategory: true } }) : []
+  const styles = orderLines.length ? await db.style.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.styleId))] } }, select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true } }) : []
   const colourways = orderLines.length ? await db.colourway.findMany({ where: { id: { in: [...new Set(orderLines.map((line) => line.colourwayId))] } }, select: { id: true, code: true, name: true } }) : []
   const taken = await db.returnLine.findMany({
     // s4 (N28): a taken-out row takes nothing back (the guard's sums leave it out too).
@@ -188,7 +189,7 @@ export async function returnableRows(db: Reader, query: ReturnableQuery, policy:
       order: orderLine && order ? { id: order.id, number: order.number, lineSeq: orderLine.seq, customerSeq: order.customerSeq, customerRef: order.customerRef /* follow-up (th9-web-b) */ } : null,
       style: style ? { id: style.id, code: style.code, name: style.name } : null,
       colourway: orderLine ? (colourwayOf.get(orderLine.colourwayId) ?? null) : null,
-      ppe: style ? style.ppeCategory !== 'NOT_PPE' : false,
+      ppe: style ? protects(style) : false,
       currency: order?.currency ?? null,
     }
   }

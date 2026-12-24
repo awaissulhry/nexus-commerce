@@ -3,6 +3,7 @@ import type { BomLineData } from '../../product/bom/rules'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { inOrder, type StepData } from '../../product/routing/rules'
 import { decimalText, QUANTITY_SCALE, roundTo, type ItemUnits, type RoundTo, type Uom } from '../../product/units/units'
+import { unitShort } from '../../product/units/words'
 
 /**
  * The frozen specification's parts (B-W1-38 "B6 frozen spec builder"; features MES-005, PRD-192; plan A1 §2.4 E), pure:
@@ -143,7 +144,7 @@ export function planMaterials(
       const units = unitsOf(line.itemId)
       const need = units ? lineNeed(line, cell.size, units) : null
       if (!units || need === null) {
-        gaps.push({ code: 'UNIT_NOT_CONVERTIBLE', cellId: cell.id, bomLineId: line.id, message: `${label}: ${what} is in ${line.uom}, which the material does not convert to its stock unit.` })
+        gaps.push({ code: 'UNIT_NOT_CONVERTIBLE', cellId: cell.id, bomLineId: line.id, message: `${label}: ${what} is in ${unitShort(line.uom, 'en')}, which the material does not convert to its stock unit.` })
         continue
       }
       if (need.gross.isZero()) continue

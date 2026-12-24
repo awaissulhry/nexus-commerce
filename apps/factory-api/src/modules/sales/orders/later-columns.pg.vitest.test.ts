@@ -838,3 +838,57 @@ describe('B-OM-002 the order read says the row\'s still to pay; a cancelled orde
   })
 })
 // ── end B-OM-002 ──
+
+// ── late on the clock of its own company: two companies that never have the same day (26 hours apart) ──
+describe('an order is late on the clock of its company', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  const EAST = 'Pacific/Kiritimati'
+  const WEST = 'Etc/GMT+12'
+  const companyB = seedUuid(NS, 'company:B')
+  const clocks = (a: string, b: string) => admin('UPDATE "Company" SET timezone = CASE id WHEN $1::uuid THEN $2 ELSE $3 END WHERE "tenantId" = $4', [companyA, a, b, T])
+  const daysFrom = (from: string, to: string): number => (Date.parse(to) - Date.parse(from)) / 86_400_000
+  let day = ''
+
+  beforeAll(async () => {
+    day = businessDate(new Date(), WEST)
+    await copyOrder('T-DAY-EAST', partyA, day)
+    const west = await copyOrder('T-DAY-WEST', partyA, day)
+    // The other company's: nothing but the clock is under test.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "SalesOrder" SET "companyId" = '${companyB}' WHERE id = '${west}'; COMMIT;`)
+    await clocks(EAST, WEST)
+  }, 120_000)
+  afterAll(() => clocks('Europe/Rome', 'Europe/Rome'))
+
+  it('the same promised day: late in the company whose day is over, not in the other; the row, the filter, the bar and the page agree', async () => {
+    const late = daysFrom(day, businessDate(new Date(), EAST))
+    expect(late).toBeGreaterThan(0)
+    expect(await rowOf('owner', 'T-DAY-EAST')).toMatchObject({ daysLate: late, late: { days: late } })
+    expect((await rowOf('owner', 'T-DAY-WEST')).late).toBeNull()
+    for (const terms of ['late=true', `f=${encodeURIComponent('promised:late')}`]) {
+      const found = (await rows('owner', terms)).map((row) => row.number)
+      expect(found, terms).toContain('T-DAY-EAST')
+      expect(found, terms).not.toContain('T-DAY-WEST')
+    }
+    const page = async (number: string) => (await ok('owner', 'GET', `/sales/orders/${(await rowOf('owner', number)).id}`)).order
+    expect(await page('T-DAY-EAST')).toMatchObject({ daysLate: late, late: { days: late } })
+    // The clocks changed over: the same order on the same promised day is not late any more, on its page and on its row.
+    await clocks(WEST, EAST)
+    try {
+      expect((await page('T-DAY-EAST')).late).toBeNull()
+      expect((await rowOf('owner', 'T-DAY-EAST')).late).toBeNull()
+      expect((await rowOf('owner', 'T-DAY-WEST')).late).toMatchObject({ days: late })
+    } finally {
+      await clocks(EAST, WEST)
+    }
+  })
+
+  it('every count opens the rows it counts: the tile, the summary, the customers\' list; at risk begins on the company\'s day too', async () => {
+    const found = await rows('owner', 'late=true')
+    expect((await ok('owner', 'GET', '/sales/orders/board')).tiles.find((tile: Json) => tile.key === 'late').count).toBe(found.length)
+    expect((await ok('owner', 'GET', '/sales/orders/summary')).all.late.count).toBe(found.length)
+    const customers = (await ok('owner', 'GET', '/sales/orders/customers?limit=50')).customers as Json[]
+    expect(customers.reduce((sum, row) => sum + (row.late as number), 0)).toBe(found.length)
+    const risk = (await rows('owner', 'atRisk=true')).map((row) => row.number)
+    expect(risk).toContain('T-DAY-WEST')
+    expect(risk).not.toContain('T-DAY-EAST')
+  })
+})

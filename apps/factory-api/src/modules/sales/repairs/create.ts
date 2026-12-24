@@ -130,7 +130,7 @@ export async function planGarment(
   const styleId = asked.styleId ?? garment?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
   const size = asked.size ?? garment?.size ?? null
-  const style = styleId && isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: { id: true, ppeCategory: true } }) : null
+  const style = styleId && isUuid(styleId) ? await db.style.findUnique({ where: { id: styleId }, select: { id: true, ppeCategory: true, protectionSaid: true } }) : null
   if (styleId && !style) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
   if (colourwayId) {
     if (!styleId) problems.push({ path: 'body/colourwayId', message: 'A colourway is named with its style.' })

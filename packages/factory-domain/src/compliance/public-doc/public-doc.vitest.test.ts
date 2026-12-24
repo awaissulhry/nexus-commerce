@@ -188,13 +188,16 @@ describe('the public DoC page', () => {
     expect(none.versions.map((version) => version.revision)).toEqual([4, 3, 2, 1])
     const notPpe = publicDocPage(facts({ style: { ...facts().style, category: 'NOT_PPE', standard: null, ppeClass: null } }), SENDER, CONTACT)
     expect(notPpe).toMatchObject({ declaration: null, missing: 'NOT_PPE', certificate: null, versions: [] })
-    expect(notPpe.ppe.certificateRequired).toBe(false)
+    expect(notPpe.ppe?.certificateRequired).toBe(false)
+    // Nobody of ours said yet if it protects its rider: the page says neither that it does nor that it does not.
+    const notSaid = publicDocPage(facts({ style: { ...facts().style, standard: null, ppeClass: null, protectionSaid: false } }), SENDER, CONTACT)
+    expect(notSaid).toMatchObject({ ppe: null, declaration: null, missing: 'NOT_PUBLISHED', certificate: null, versions: [] })
   })
 
   it('category I names no notified body; a private label names the brand as the legal maker', () => {
     const categoryOne = publicDocPage(facts({ style: { ...facts().style, category: 'CATEGORY_I' } }), SENDER, CONTACT)
     expect(categoryOne.certificate).toBeNull()
-    expect(categoryOne.ppe.certificateRequired).toBe(false)
+    expect(categoryOne.ppe?.certificateRequired).toBe(false)
     expect(categoryOne.declaration).not.toBeNull()
     const brand = publicDocPage(facts({ style: { ...facts().style, privateLabel: true } }), SENDER, CONTACT)
     expect(brand.product.maker?.role).toBe('BRAND')

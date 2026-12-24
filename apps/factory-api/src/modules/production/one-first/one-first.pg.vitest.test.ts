@@ -17,6 +17,8 @@ import { actorOf, completeContext, testAuthenticator, type SessionContext } from
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { ruleContext } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
+import { orderWaitsOf, type WaitsReader } from '../../sales/orders/waits'
+import { orderFirstPiece } from '../../sales/portal-orders/first-piece'
 import { FIRST_PIECE_RULES } from './notices'
 
 /**
@@ -114,6 +116,8 @@ const started = async (id: string): Promise<Json> => {
 }
 /** Its basket is through: the hand move to Ready to ship. */
 const finish = async (bundleId: string) => ok('manager', 'POST', '/production/baskets/move', { bundleIds: [bundleId], toOperationId: null, kind: 'FORWARD', clientEventId: freshKey(), override: { reason: 'Made-up: it is finished', codes: ['PACK_FIRST'] } }, 201)
+/** What its customer reads of it on their order. */
+const told = (id: string) => database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, (client) => orderFirstPiece(client, id))
 const rowOf = async (id: string): Promise<Json> => ((await ok('manager', 'GET', '/production/now')).rows as Json[]).find((row) => row.orderId === id)!
 
 beforeAll(async () => {
@@ -221,6 +225,46 @@ describe('the customer’s answer, then the rest', () => {
     expect(await paths('sales', `/production/one-first/${piece.id}/answer`, { version: again.piece.version, answer: 'MAKING' })).toEqual(['refusal/STARTED'])
   })
 
+  it('its customer reads on their order that one is made first and that their word is asked, never the words written down of it; nothing once the rest is started', async () => {
+    const officer: WaitsReader = { side: 'OFFICE', seesMoney: () => true, seesApprovals: () => true, setsPrice: () => true, seesProblems: () => true, hearsLabels: () => true, readsCustomer: () => true, hearsFloor: null, isTaskForReader: () => true, partyId: null }
+    const waits = (id: string, reader: Partial<WaitsReader> = {}) =>
+      database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
+        const { forYou, onOther } = (await orderWaitsOf(client, { ...officer, ...reader }, { orderIds: [id] })).get(id)!
+        return [forYou, onOther].map((rows) => rows.filter((row) => row.kind === 'FIRST_PIECE').map((row) => row.door.id))
+      })
+    const id = await order()
+    expect(await told(id)).toBeNull()
+    const { piece, basket } = await started(id)
+    const { salesOrderLineId: lineId } = (await ok('sales', 'GET', door(id))).piece as Json
+    expect(await told(id)).toEqual({ step: 'MAKING', lineId, whole: true })
+    expect(await waits(id)).toEqual([[], []])
+    await finish(basket.bundleId)
+    expect(await told(id)).toEqual({ step: 'WAITS', lineId, whole: true })
+    // Their word is one of the things that wait: for them, when they may say it; the office reads whom it waits for.
+    expect(await waits(id)).toEqual([[], [piece.id]])
+    expect(await waits(id, { side: 'PORTAL' })).toEqual([[piece.id], []])
+    expect(await waits(id, { side: 'PORTAL', seesApprovals: () => false })).toEqual([[], []])
+    const change = await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: 1, answer: 'CHANGE', note: 'The logo two centimetres higher.' })
+    expect(await told(id)).toEqual({ step: 'CHANGE', lineId, whole: true })
+    expect(await waits(id, { side: 'PORTAL' })).toEqual([[], []])
+    await ok('sales', 'POST', `/production/one-first/${piece.id}/answer`, { version: change.piece.version, answer: 'SAID_YES' })
+    expect(await told(id)).toEqual({ step: 'YES', lineId, whole: true })
+    const made = await call('manager', 'POST', `/production/orders/${id}/make-the-rest`, { materialReason: 'Made-up: it comes tomorrow' })
+    expect(made.statusCode, made.body).toBe(200)
+    expect(await told(id)).toBeNull()
+    // Of one colour of the order only; the piece that waits for their word is said before the one that has it.
+    const two = await order('CONFIRMED', { whole: true })
+    const first = await started(two)
+    expect(await told(two)).toMatchObject({ step: 'MAKING', whole: false })
+    const second = await started(two)
+    await finish(second.basket.bundleId)
+    const lineOf = ((await ok('sales', 'GET', door(two))).pieces as Json[]).find((one) => one.id === second.piece.id)!.salesOrderLineId
+    expect(await told(two)).toEqual({ step: 'WAITS', lineId: lineOf, whole: false })
+    // Its work was cancelled: nobody makes it any more, and nothing is said of it.
+    for (const one of [first, second]) await force(`UPDATE "WorkOrder" SET status = 'CANCELLED', "cancelledAt" = now(), "cancelReason" = 'Made-up' WHERE id = $1`, [one.workOrder.id])
+    expect(await told(two)).toBeNull()
+  })
+
   it('a change says what, in words; the rest without the yes asks a reason, and the history keeps it', async () => {
     const id = await order()
     const { piece, basket } = await started(id)
@@ -317,6 +361,8 @@ describe('the series waits for the yes, by every door', () => {
     const mine = (await admin<{ v: string }>(`SELECT DISTINCT "styleRevisionId"::text AS v FROM "SalesOrderLine" WHERE "orderId" = $1`, [id])).map((row) => row.v)
     expect([[was.id], [version.id]]).toContainEqual(mine)
     await force(`UPDATE "SalesOrderLine" SET "styleRevisionId" = $2 WHERE "orderId" = $1`, [id, version.id])
+    // They read that it was changed since, never that the rest is made.
+    expect(await told(id)).toMatchObject({ step: 'CHANGED' })
     const rest = `/production/orders/${id}/make-the-rest`
     const asked = await call('manager', 'POST', rest, {})
     expect(asked.statusCode, asked.body).toBe(409)
@@ -334,9 +380,10 @@ describe('the series waits for the yes, by every door', () => {
     expect((await rowOf(id)).firsts[0].step).toBe('MAKING')
     const shipment = newId()
     await force(`INSERT INTO "Shipment" SELECT (jsonb_populate_record(NULL::"Shipment", to_jsonb(s) || jsonb_build_object('id', $1::text, 'number', $2::text, 'status', 'SHIPPED', 'salesOrderId', $3::text))).* FROM "Shipment" s LIMIT 1`, [shipment, `SH-ONE-${run}`, id])
-    await force(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'quantity', 1, 'workOrderSizeId', (SELECT c.id FROM "WorkOrderSize" c WHERE c."workOrderId" = $3)))).* FROM "ShipmentLine" l LIMIT 1`, [newId(), shipment, workOrder.id])
+    await force(`INSERT INTO "ShipmentLine" SELECT (jsonb_populate_record(NULL::"ShipmentLine", to_jsonb(l) || jsonb_build_object('id', $1::text, 'shipmentId', $2::text, 'quantity', 1, 'workOrderSizeId', c.id, 'workOrderId', c."workOrderId", 'siteId', c."siteId", 'tenantId', c."tenantId"))).* FROM "ShipmentLine" l, "WorkOrderSize" c WHERE c."workOrderId" = $3 LIMIT 1`, [newId(), shipment, workOrder.id])
     await force(`UPDATE "SalesOrder" SET status = 'PARTLY_SHIPPED' WHERE id = $1`, [id])
     expect(await rowOf(id)).toMatchObject({ reason: 'FIRST_WAITS', baskets: [], firsts: [{ step: 'WAITS' }] })
+    expect(await told(id)).toMatchObject({ step: 'WAITS' }) // it is with them: now they can say it
     // Nobody left it out of the order: the customer has it.
     expect((await piece(id)).another.counts).toBe('WITH_CUSTOMER')
     await ok('sales', 'POST', `/production/one-first/${first.id}/answer`, { version: 1, answer: 'SAID_YES' })
