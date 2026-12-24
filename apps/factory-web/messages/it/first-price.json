@@ -10,6 +10,9 @@
     "title": "Per ogni cliente",
     "words": "Ogni cliente trova il prodotto con questo prezzo.",
     "brand": "Il prodotto è fatto per un marchio: solo quel marchio lo trova.",
+    "but_one": "Ogni cliente ha questo prezzo, tranne {count}: ha un listino suo.",
+    "but_other": "Ogni cliente ha questo prezzo, tranne {count}: hanno listini propri.",
+    "brandOwn": "Il prodotto è fatto per un marchio. Quel marchio ha un listino suo: non ha questo prezzo.",
     "notYours": "Lo scrive chi tiene i prezzi di tutti i clienti."
   },
   "one": {
@@ -49,6 +52,7 @@
   },
   "done": {
     "everyone": "{product} costa {price} per ogni cliente.",
+    "but": "{product} costa {price} per ogni cliente senza un listino suo.",
     "one": "{product} costa {price} per {customer}.",
     "undone": "Annullato. Il prezzo non c'è più."
   },

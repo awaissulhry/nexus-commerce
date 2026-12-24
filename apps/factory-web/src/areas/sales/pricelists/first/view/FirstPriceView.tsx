@@ -91,7 +91,7 @@ export function FirstPriceView({ model, actions = {} }: { readonly model: FirstP
               <RadioCard
                 name="fp-whose"
                 title={p('everyone.title')}
-                description={p(oneOnly ? 'everyone.notYours' : answer.product?.oneBrand ? 'everyone.brand' : 'everyone.words')}
+                description={oneOnly ? p('everyone.notYours') : answer.notReached > 0 ? p(answer.product?.oneBrand ? 'everyone.brandOwn' : 'everyone.but', { count: answer.notReached }) : p(answer.product?.oneBrand ? 'everyone.brand' : 'everyone.words')}
                 checked={model.whose === 'everyone'}
                 selected={model.whose === 'everyone'}
                 disabled={oneOnly}

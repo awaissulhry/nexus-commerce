@@ -449,7 +449,7 @@ function PricesSection({ model, onType }: { model: StyleRecordViewModel; onType?
     <Section id="pd-prices" icon={<Tag />} tone="emerald" title={t('overview.prices.title')} answer={answer} buttons={[type, lists].filter((button) => button !== null)} info={<p>{t('overview.prices.info')}</p>}>
       {everyone?.priced ? (
         <p className="fw-pd-every">
-          {everyone.price === null ? t('overview.prices.everyoneSome') : t('overview.prices.everyone', { price: formatMoney(Number(everyone.price), everyone.currency, locale) })}{' '}
+          {everyone.price === null ? t('overview.prices.everyoneSome') : t(everyone.notAll ? 'overview.prices.everyoneBut' : 'overview.prices.everyone', { price: formatMoney(Number(everyone.price), everyone.currency, locale) })}{' '}
           {everyone.listHref ? <Link className="fw-st-link" href={everyone.listHref}>{t('overview.prices.list')}</Link> : null}
         </p>
       ) : null}

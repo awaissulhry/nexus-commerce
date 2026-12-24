@@ -17,6 +17,7 @@ const answerSchema = z.object({
   products: z.array(productSchema),
   closes: z.number().int().nullable(),
   everyone: z.object(place).nullable(),
+  notReached: z.number().int(),
   customer: z.object({ id: z.string(), name: z.string(), ...place, may: z.boolean() }).nullable(),
   may: z.object({ everyone: z.boolean(), customer: z.boolean() }),
 })

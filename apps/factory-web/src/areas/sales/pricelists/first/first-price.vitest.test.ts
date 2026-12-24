@@ -97,6 +97,13 @@ describe('the window', () => {
     expect(text(draw(modelOf({}, { product: { ...answerOf().product!, oneBrand: true } })))).toContain('only that brand finds it')
   })
 
+  it('never promises every customer a price that some do not get', () => {
+    const two = text(draw(modelOf({ typed: '480' }, { notReached: 2 })))
+    expect(two).toContain('but not 2: they have price lists of their own')
+    expect(two).not.toContain('Every customer finds the product with this price')
+    expect(text(draw(modelOf({}, { notReached: 1, product: { ...answerOf().product!, oneBrand: true } })))).toContain('it does not get this price')
+  })
+
   it('who keeps some customers alone cannot choose every customer; who changes no customer sees no second choice', () => {
     expect(draw(modelOf({ whose: 'one' }, { may: { everyone: false, customer: true } }))).toMatch(/disabled=""/)
     expect(text(draw(modelOf({}, { may: { everyone: true, customer: false } })))).not.toContain('For one customer')
@@ -116,6 +123,7 @@ describe('on the product’s page', () => {
     }
     const { model } = product.cases.find((item) => item.id === 'price-everyone')!
     expect(card(model)).toContain('€ 480 for every customer.')
+    expect(card({ ...model, everyone: { ...model.everyone!, notAll: true } })).toContain('€ 480 for every customer without a price list of their own.')
     expect(card({ ...model, everyone: { ...model.everyone!, price: null } })).toContain('It has a price in some colours or on some days.')
     const blind = card({ ...model, grains: { ...model.grains, price: false } })
     expect(blind).toContain('Prices are not in your role.')

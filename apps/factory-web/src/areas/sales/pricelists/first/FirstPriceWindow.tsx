@@ -99,7 +99,7 @@ export function FirstPriceWindow({ companyId, styleId, onClose, onDone, onWhole 
         onDone()
         const said = { product: picked.name, price: formatMoney(Number(unitPrice), answer.currency, locale), customer: customer?.name ?? '' }
         doneWithUndo({
-          message: p(whose === 'one' ? 'done.one' : 'done.everyone', said),
+          message: p(whose === 'one' ? 'done.one' : answer.notReached > 0 ? 'done.but' : 'done.everyone', said),
           undo: async (undoKey) => void (await takeFirstPriceBack(api, entryId, undoKey)),
           undone: p('done.undone'),
           refusal: (error) => {

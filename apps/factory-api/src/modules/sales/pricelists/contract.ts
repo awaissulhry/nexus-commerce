@@ -225,6 +225,8 @@ export const firstPriceContract = defineContract({
       /** The first price of the company: how many other products customers find today only because there is no list; null: there was one. */
       closes: z.number().int().nullable(),
       everyone: output(firstPlace).nullable(),
+      /** Customers whose own price list never reaches the one for every customer: they do not get its price. */
+      notReached: z.number().int(),
       customer: output({ id: id(), name: z.string(), ...firstPlace, may: z.boolean() }).nullable(),
       may: output({ everyone: z.boolean(), customer: z.boolean() }),
     }),

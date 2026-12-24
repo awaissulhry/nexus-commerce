@@ -74,6 +74,7 @@
       "none": "Ancora nessun prezzo.",
       "noneAgreed": "Ancora nessun prezzo concordato.",
       "everyone": "{price} per ogni cliente.",
+      "everyoneBut": "{price} per ogni cliente senza un listino suo.",
       "everyoneSome": "Ha un prezzo per alcuni colori o per alcuni giorni.",
       "list": "Apri il suo listino",
       "type": "Scrivi il prezzo…",

@@ -228,6 +228,27 @@ describe('the way back', () => {
     await expect(admin(`DELETE FROM "PriceListEntry" WHERE id = $1`, [made.entryId])).rejects.toThrow(/its prices are fixed/)
   })
 
+  it('a next version that copied the price since: it is changed there, whatever the clock says; a price that was there before holds nothing up', async () => {
+    const { version: draft } = await admin(`SELECT v.id, v.version FROM "PriceListVersion" v JOIN "PriceList" l ON l.id = v."listId" WHERE l."companyId" = $1 AND l.kind = 'BASE' AND v.status = 'DRAFT'`, [companyA]).then(([row]) => ({ version: row! }))
+    const [list] = await listsOf()
+    const coat = await product('T-COAT')
+    // The draft prices the coat already: that price is somebody's, stays, and the way back does not wait for it.
+    await ok('writer', 'PUT', `/sales/price-lists/${list!.id}/versions/${draft.id}/entries`, { version: draft.version, entries: [{ styleId: coat, colourwayId: null, unitPrice: '610' }] })
+    const beside = await ok('writer', 'POST', '/sales/first-price', price(coat, '600'), 201)
+    await ok('writer', 'POST', `/sales/first-price/${beside.entryId}/take-back`)
+    expect((await entriesOf(list!.id)).filter((row) => row.styleId === coat).map((row) => row.status)).toEqual(['DRAFT'])
+    // The draft goes, the price is typed, the next version copies it: begun a moment before, by its clock.
+    const now = (await ok('writer', 'GET', `/sales/price-lists/${list!.id}`)).list.versions.find((row: Json) => row.id === draft.id)
+    expect((await app.inject({ method: 'DELETE', url: `/sales/price-lists/${list!.id}/versions/${draft.id}?version=${now.version}`, headers: { 'x-test-session': 'writer' } })).statusCode).toBe(200)
+    const made = await ok('writer', 'POST', '/sales/first-price', price(coat, '600'), 201)
+    const next = await ok('writer', 'POST', `/sales/price-lists/${list!.id}/versions`, {}, 201)
+    await admin(`ALTER TABLE "PriceListVersion" DISABLE TRIGGER USER`)
+    await admin(`UPDATE "PriceListVersion" SET "createdAt" = now() - interval '1 hour' WHERE id = $1`, [next.version.id])
+    await admin(`ALTER TABLE "PriceListVersion" ENABLE TRIGGER USER`)
+    expect(await no('writer', undefined, 409, `/sales/first-price/${made.entryId}/take-back`)).toBe('refusal/MOVED_ON')
+    expect(await found(coat)).toBe('600')
+  })
+
   it('never takes away a price that this window did not write', async () => {
     const [list] = await listsOf()
     const [typed] = await admin(`SELECT e.id FROM "PriceListEntry" e JOIN "PriceListVersion" v ON v.id = e."versionId" WHERE v."listId" = $1 AND v.revision = 2 LIMIT 1`, [list!.id])
@@ -291,6 +312,25 @@ describe('for one customer', () => {
     // Company B's order of a customer priced from company A's list.
     expect(await no('writer', { companyId: companyB, styleId: cap, unitPrice: '5', partyId: P4 })).toBe('refusal/OTHER_LIST')
     expect((await listsOf()).find((list) => list.id === own!.id)).toBeDefined()
+  })
+})
+
+describe('for every customer, but not for all', () => {
+  it('says how many customers have a list of their own that never reads this price', async () => {
+    const mitt = await product('T-MITT')
+    const before = (await look(`&styleId=${mitt}`)).notReached
+    // The list this window made for a customer falls back to the standard one: they get the price.
+    expect(before).toBe(0)
+    const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyA, code: 'T-ALONE', name: 'Demo alone', kind: 'CUSTOMER', currency: 'EUR' }, 201)
+    await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers`, { partyIds: [P3] })
+    expect((await look(`&styleId=${mitt}`)).notReached).toBe(1)
+    await ok('writer', 'POST', '/sales/first-price', price(mitt, '80'), 201)
+    expect([await found(mitt), await found(mitt, P4), await found(mitt, P3)]).toEqual(['80', '80', null])
+    await ok('writer', 'POST', `/sales/price-lists/${list.id}/customers/remove`, { partyIds: [P3] })
+    expect([await found(mitt, P3), (await look(`&styleId=${mitt}`)).notReached]).toEqual(['80', 0])
+    // A product of one brand asks that brand alone.
+    await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [mitt, P1])
+    expect((await look(`&styleId=${mitt}`)).notReached).toBe(0)
   })
 })
 
@@ -360,7 +400,11 @@ describe('a list that is somebody’s work', () => {
     const [mine, other] = [await product('T-DRAFT'), await product('T-OTHER')]
     const { list } = await ok('writer', 'POST', '/sales/price-lists', { companyId: companyB, code: 'T-WRITTEN', name: 'Demo written', kind: 'BASE', currency: 'EUR' }, 201)
     const draft = list.versions[0]
-    // Empty: it is begun with this price.
+    // Empty, but somebody planned its last day: theirs to begin, and that day is never lost.
+    await ok('writer', 'PATCH', `/sales/price-lists/${list.id}/versions/${draft.id}`, { version: draft.version, validTo: addDays(TODAY, 20) })
+    expect(await no('writer', { companyId: companyB, styleId: mine, unitPrice: '8' })).toBe('refusal/WRITTEN')
+    await ok('writer', 'PATCH', `/sales/price-lists/${list.id}/versions/${draft.id}`, { version: draft.version + 1, validTo: null })
+    // Empty and with no day: it is begun with this price.
     const begun = await ok('writer', 'POST', '/sales/first-price', { companyId: companyB, styleId: mine, unitPrice: '8' }, 201)
     expect(begun.list.id).toBe(list.id)
     expect((await entriesOf(list.id)).map((row) => [row.versionId, row.status])).toEqual([[draft.id, 'ACTIVE']])

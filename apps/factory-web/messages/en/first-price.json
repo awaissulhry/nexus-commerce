@@ -10,6 +10,9 @@
     "title": "For every customer",
     "words": "Every customer finds the product with this price.",
     "brand": "The product is made for one brand: only that brand finds it.",
+    "but_one": "Every customer gets this price, but not {count}: it has a price list of its own.",
+    "but_other": "Every customer gets this price, but not {count}: they have price lists of their own.",
+    "brandOwn": "The product is made for one brand. That brand has a price list of its own: it does not get this price.",
     "notYours": "Who keeps the prices of every customer types this one."
   },
   "one": {
@@ -49,6 +52,7 @@
   },
   "done": {
     "everyone": "{product} costs {price} for every customer.",
+    "but": "{product} costs {price} for every customer without a price list of their own.",
     "one": "{product} costs {price} for {customer}.",
     "undone": "Undone. The price is gone."
   },
