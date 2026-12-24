@@ -151,6 +151,9 @@
     "requirementsLabel": "Requirements in force",
     "band": {
       "newOrder": "New order",
+      "orderStarted": "Type the lines of the draft for {customer}.",
+      "orderHasMore": "Something stands in the draft already. Delete it on its own page.",
+      "orderFailed": "The draft was not made. Try again.",
       "onHold": "On hold",
       "need": {
         "toConfirm": "{count} to confirm",
