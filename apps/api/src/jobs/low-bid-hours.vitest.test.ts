@@ -79,6 +79,23 @@ describe('an hourly plan', () => {
     expect(await bases()).toEqual(NONE)
   })
 
+  it('after a low hour, a +20 % hour that is refused: the next hour starts from the normal bids, and the +20 % never comes back', async () => {
+    await target('less', { bidMode: 'deltaPct', bidDeltaPct: -50 })
+    await hour('min')
+    await inside(() => db().adSchedule.update({ where: { id: 's' }, data: { defaultTargetKey: 'plus' } }))
+    await inside(() => runRankDefendOnce()) // the bids back and the +20 % in one run, both still in the queue
+    world.gate = HALTED
+    await drain()
+    await inside(() => db().adSchedule.update({ where: { id: 's' }, data: { defaultTargetKey: 'less' } }))
+    world.gate = () => OPEN
+    for (let i = 0; i < 2; i++) { await inside(() => runRankDefendOnce()); await drain(); await later(1) }
+    expect(atAmazon()).toEqual({ g: 20, t1: 18, t2: 30 })
+    await hour('hold'); await later(1); await hour('hold')
+    expect(atAmazon()).toEqual(FULL)
+    expect(await bases()).toEqual(NONE)
+    expect((await nexus()).stop).toBe('none')
+  })
+
   it('the way back of a fixed bid is refused: asked again at the next look', async () => {
     await hour('fixed')
     world.gate = HALTED

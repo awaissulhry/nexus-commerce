@@ -13,7 +13,7 @@ vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
 vi.mock('./ads-api-client.js', (original) => amazonMock(original as never))
 vi.mock('./ads-automation-notify.service.js', () => ({ notifyAutomation: vi.fn(async () => 0) }))
 
-const { normalBidCents, normalDefaultBidCents, isHeldLow, isStopped, shownBid } = await import('./normal-bid.js')
+const { normalBidCents, normalDefaultBidCents, isHeldLow, isLifting, isStopped, shownBid } = await import('./normal-bid.js')
 const stops = await import('./ads-bid-suppression.service.js')
 const { updateAdGroupWithSync, updateAdTargetWithSync, bulkUpdateAdTargetBids } = await import('./ads-mutation.service.js')
 const { rollbackByActionLogId, previewRollbackOfAction } = await import('./rollback.service.js')
@@ -51,9 +51,13 @@ describe('the normal bid (pure)', () => {
     expect(normalBidCents({ bidCents: 50, suppressedFromBidCents: 35 })).toBe(50)
     expect(normalDefaultBidCents({ defaultBidCents: 2, suppressedFromBidCents: 40 })).toBe(40)
     expect([isHeldLow({ bidCents: 2, suppressedFromBidCents: 35 }), isHeldLow({ bidCents: 35, suppressedFromBidCents: 35 }), isHeldLow({ bidCents: 2, suppressedFromBidCents: null })]).toEqual([true, false, false])
+    // A +20 % hour that was refused: the bid from before the hour stands, and that is no stop's bid. A stop on top of an hour is.
+    expect([isHeldLow({ bidCents: 35, suppressedFromBidCents: 42, baseBidFromCents: 35 }), isHeldLow({ bidCents: 2, suppressedFromBidCents: 42, baseBidFromCents: 35 }), isHeldLow({ bidCents: 2, suppressedFromBidCents: 18, baseBidFromCents: 35 })]).toEqual([false, true, true])
     expect(shownBid({ bidCents: 2, suppressedFromBidCents: 35 })).toEqual({ bidCents: 35, lowNowCents: 2 })
     expect(shownBid({ bidCents: 35 })).toEqual({ bidCents: 35 })
-    expect([isStopped({ bidsSuppressedAt: new Date() }), isStopped({ bidsSuppressedAt: new Date(), bidsGiveBackAt: new Date() }), isStopped({})]).toEqual([true, false, false])
+    // The mark alone says that a stop is in force; what is left of an older lift beside it says nothing.
+    const at = new Date()
+    expect([{ bidsSuppressedAt: at }, { bidsSuppressedAt: at, bidsGiveBackAt: at }, { bidsGiveBackAt: at }, {}].map((m) => [isStopped(m), isLifting(m)])).toEqual([[true, false], [true, false], [false, true], [false, false]])
   })
 })
 

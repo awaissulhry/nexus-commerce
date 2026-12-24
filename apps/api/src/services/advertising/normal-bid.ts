@@ -39,9 +39,13 @@ export function shownBid(b: BidWithMemory): { bidCents: number; lowNowCents?: nu
 export const normalBidSql = (alias: string) =>
   `COALESCE(${alias}."baseBidFromCents", GREATEST(${alias}."bidCents", COALESCE(${alias}."suppressedFromBidCents", 0)))`
 
-/** A stop holds this bid down now: it remembers a higher one. (On its way back the bid already reads as the remembered one.) */
-export function isHeldLow(b: Pick<BidWithMemory, 'bidCents' | 'suppressedFromBidCents'>): boolean {
-  return b.suppressedFromBidCents != null && b.bidCents < b.suppressedFromBidCents
+/**
+ * A stop holds this bid down now: it remembers a higher one. (On its way back the bid already reads as the remembered one.)
+ * Not a bid at or above the hour's baseline, when the caller read it: there the bid remembered is an hour's (+20 %) that was
+ * refused, and the bid from before the hour stands.
+ */
+export function isHeldLow(b: Pick<BidWithMemory, 'bidCents' | 'suppressedFromBidCents' | 'baseBidFromCents'>): boolean {
+  return b.suppressedFromBidCents != null && b.bidCents < b.suppressedFromBidCents && (b.baseBidFromCents == null || b.bidCents < b.baseBidFromCents)
 }
 
 /** The columns `normalBidCents` reads, for a select. */

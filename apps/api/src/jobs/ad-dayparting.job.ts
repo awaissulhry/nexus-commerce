@@ -177,8 +177,11 @@ async function setBySomebodyElse(adTargetId: string, cents: number | null, sched
 async function applyMultiplier(scheduleId: string, base: Record<string, number>, mult: number, reason: string): Promise<number> {
   await prisma.adSchedule.update({ where: { id: scheduleId }, data: { originalBids: { [MULT_KEY]: mult, ...base } } })
   // Not on a bid a stop still holds low: what the stop gives back is asked for by whoever asks its bids back.
-  const low = new Set((await readBids(Object.keys(base))).filter(isHeldLow).map((r) => r.id))
-  const entries = Object.entries(base).filter(([id]) => !low.has(id)).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b } }))
+  const rows = await readBids(Object.keys(base))
+  const low = new Set(rows.filter(isHeldLow).map((r) => r.id))
+  // One whose way back from a stop is not over yet: what is asked for from now on is the window's bid.
+  const onItsWay = new Set(rows.filter((r) => r.suppressedFromBidCents != null).map((r) => r.id))
+  const entries = Object.entries(base).filter(([id]) => !low.has(id)).map(([adTargetId, b]) => ({ adTargetId, bidCents: scaled(b, mult), remember: { baseBidFromCents: b, ...(onItsWay.has(adTargetId) ? { suppressedFromBidCents: scaled(b, mult) } : {}) } }))
   await bulkUpdateAdTargetBids({ entries, actor: `automation:dayparting-${scheduleId}` as AdsActor, reason, applyImmediately: true })
   const landed = new Map((await readBids(Object.keys(base))).map((r) => [r.id, r.bidCents]))
   const set: Record<string, number> = {}
