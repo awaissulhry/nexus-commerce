@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
+import Link from '@/lib/workspaces/Link'
 import { ExternalLink, ChevronDown, Plus, Upload, Cog } from 'lucide-react'
 import { AdsPageHeader } from '../../_shell/AdsPageHeader'
 import { DateRangePicker, lastCompleteDays } from '../../_shell/DateRangePicker'
@@ -216,7 +217,7 @@ export function EbayCampaignsGrid() {
             <span className="mk">{c.marketplace.replace('EBAY_', '')}</span>
             {c.isRulesBased && <span className="mk" title="Rules-based: eBay auto-adds/removes matching listings daily">rules</span>}
             {c.nexusManaged && <span className="mk" title="Created and managed by Nexus — full audit trail on the Activity tab">nexus</span>}
-            <a className="h10-open" href={`/marketing/ads/ebay/campaigns/${c.id}`} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</a>
+            <Link className="h10-open" href={`/marketing/ads/ebay/campaigns/${c.id}`} prefetch={false} onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> Open</Link>
           </div>
         )}
         firstSortValue={(c) => c.name.toLowerCase()}

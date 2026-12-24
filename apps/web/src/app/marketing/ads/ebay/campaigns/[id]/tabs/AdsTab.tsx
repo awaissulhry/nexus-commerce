@@ -11,6 +11,7 @@
 import { useMemo, useState } from 'react'
 import { Button, Pill } from '@/design-system/primitives'
 import { ExternalLink } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { AdsDataGrid, type GridColumn, type GridEditMode } from '../../../../campaigns/_grid/AdsDataGrid'
 import { pct, money } from '../../../../campaigns/_grid/format'
 import { postEbayAds, type AdRow, type CampaignDetailPayload, type WriteItemOutcome } from '../../../_lib'
@@ -94,7 +95,7 @@ export function AdsTab({ data, campaignId, strategy, reload, say, onAddListings 
             <span className="t" title={r.title ?? r.listingId ?? r.id}>{r.title ?? r.listingId ?? r.inventoryReference ?? '—'}</span>
             {r.listingId && <span className="mk">{r.listingId.slice(-6)}</span>}
             {r.listingId && <a className="h10-open" href={`https://www.ebay.it/itm/${r.listingId}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><ExternalLink size={11} /> eBay</a>}
-            {r.productId && <a className="h10-open" href="/marketing/ads/ebay/products" onClick={(e) => e.stopPropagation()}>Product</a>}
+            {r.productId && <Link className="h10-open" href="/marketing/ads/ebay/products" prefetch={false} onClick={(e) => e.stopPropagation()}>Product</Link>}
           </div>
         )}
         firstSortValue={(r) => (r.title ?? r.listingId ?? '').toLowerCase()}

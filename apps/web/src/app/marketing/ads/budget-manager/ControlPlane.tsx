@@ -22,6 +22,7 @@ import { readDailyBudget, readTargetAcosPercent } from '../_shared/budgetInput'
 import { FLAG, MARKET_NAME } from '../_shell/adsMarkets'
 import './control-plane.css'
 import { askSendAnyway, type OwnLimitLine } from '../_shared/sendAnyway'
+import { buildChanges } from './scenarioChanges'
 
 interface EnfCampaign { id: string; name: string; currentDailyCents: number; targetDailyCents: number | null; deltaCents: number; clamp: 'min' | 'max' | 'floor' | null; suppress: boolean; restore: boolean; currentlySuppressed: boolean }
 interface EnfPlan { marketplace: string; month: string; capCents: number; mtdSpendCents: number; remainingBudgetCents: number; remainingDays: number; dayOfMonth: number; daysInMonth: number; autoPacing: boolean; stopOverSpend: boolean; capReached: boolean; todayTargetCents: number | null; campaigns: EnfCampaign[] }
@@ -42,26 +43,6 @@ const loadScenarios = (): SavedScenario[] => { try { const a = JSON.parse(localS
 const saveScenarios = (s: SavedScenario[]) => { try { localStorage.setItem(SCEN_KEY, JSON.stringify(s)) } catch { /* quota */ } }
 const genId = () => `scn_${Date.now().toString(36)}_${Math.floor(Math.random() * 1e6).toString(36)}`
 
-function buildChanges(scenario: Record<string, StagedChange>, plans: EnfPlan[]): Array<Record<string, unknown>> {
-  const changes: Array<Record<string, unknown>> = []
-  for (const [id, s] of Object.entries(scenario)) {
-    const et = s.entityType ?? 'campaign'
-    if (et === 'campaign') {
-      const mp = plans.find((p) => p.campaigns.some((c) => c.id === id))?.marketplace
-      if (s.budgetCents != null) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, kind: 'budget', budgetCents: s.budgetCents })
-      if (s.minCents != null || s.maxCents != null) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, marketplace: mp, kind: 'limit', minCents: s.minCents ?? null, maxCents: s.maxCents ?? null })
-      if (s.suppress === true) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, kind: 'suppress' })
-      if (s.suppress === false) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, kind: 'restore' })
-      if (s.biddingStrategy) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, kind: 'biddingStrategy', biddingStrategy: s.biddingStrategy })
-      if (s.targetAcos != null) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, kind: 'targetAcos', targetAcos: s.targetAcos })
-      if (s.placements) changes.push({ entityType: 'campaign', entityId: id, campaignId: id, kind: 'placement', placements: s.placements })
-    } else {
-      if (s.bidCents != null) changes.push({ entityType: et, entityId: id, kind: et === 'adgroup' ? 'adgroupBid' : 'targetBid', bidCents: s.bidCents })
-      if (s.status) changes.push({ entityType: et, entityId: id, kind: et === 'adgroup' ? 'adgroupStatus' : 'targetStatus', status: s.status })
-    }
-  }
-  return changes
-}
 function summarizeStaged(s: StagedChange): string {
   const p: string[] = []
   if (s.budgetCents != null) p.push(`budget €${(s.budgetCents / 100).toFixed(2)}`)

@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Button, Input, Toggle, ToolbarButton } from '@/design-system/primitives'
 import { AlertTriangle, Plus, ShieldAlert, Trash2 } from 'lucide-react'
+import Link from '@/lib/workspaces/Link'
 import { getBackendUrl } from '@/lib/backend-url'
 
 import type { ScopeOptions } from './ScopeForm'
@@ -129,7 +130,7 @@ export function LimitsView({ scopeOptions, global }: {
             {global.halted && <em className="bad"> · HALTED — nothing writes until the halt clears</em>}
             {global.envKill && <em className="bad"> · env kill-switch is set</em>}
             {global.degraded && <em> · degraded</em>}
-            <span className="sub"> The dial and the halt are set on the <a href="/marketing/ads/rules-automation/control-room">Control Room</a>; every ceiling below binds inside them.</span>
+            <span className="sub"> The dial and the halt are set on the <Link href="/marketing/ads/rules-automation/control-room">Control Room</Link>; every ceiling below binds inside them.</span>
           </p>
         ) : <p className="h10-au-posture muted">Posture could not be loaded — the ceilings below are unaffected.</p>}
       </section>
