@@ -130,7 +130,7 @@ export interface SkcTermFact {
   spendCents: number
   salesCents: number
   /** Its exact keyword in the product's own campaigns (the one with the most clicks); null: no exact home. */
-  home: { campaignId: string; campaignName: string; adGroupId: string; targetId: string; bidCents: number | null; campaignPositives: number } | null
+  home: { campaignId: string; campaignName: string; adGroupId: string; targetId: string; /** Its normal bid (normal-bid.ts): never a stop's, nor an hour's. */ bidCents: number | null; campaignPositives: number } | null
   /** A campaign of the product that runs it alone already (a single-keyword campaign, a hero), by name; null: none. */
   ownCampaign: string | null
   /** The sibling product the market arbiter gave it to (AB-9); null: none, or this product. */

@@ -115,12 +115,12 @@ export async function loadSourceCampaigns(sel: CampaignSelector): Promise<{ camp
     adGroups: c.adGroups.map((g) => ({
       name: g.name,
       defaultBidCents: g.defaultBidCents == null ? null : memory ? g.defaultBidCents : normalDefaultBidCents(g),
-      ...(memory ? { suppressedFromBidCents: g.suppressedFromBidCents ?? null, floor: floorOf(g) } : {}),
+      ...(memory ? { suppressedFromBidCents: g.suppressedFromBidCents ?? null, baseBidFromCents: g.baseBidFromCents ?? null, floor: floorOf(g) } : {}),
       targets: g.targets.map((t) => ({
         kind: t.kind, expressionType: t.expressionType, expressionValue: t.expressionValue,
         bidCents: t.bidCents == null ? null : memory ? t.bidCents : normalBidCents(t), isNegative: t.isNegative, negativeLevel: t.negativeLevel ?? null,
         orphaned: t.orphanedAt != null,
-        ...(memory ? { suppressedFromBidCents: t.suppressedFromBidCents ?? null } : {}),
+        ...(memory ? { suppressedFromBidCents: t.suppressedFromBidCents ?? null, baseBidFromCents: t.baseBidFromCents ?? null } : {}),
       })),
       asins: g.productAds.map((a) => a.asin).filter((a): a is string => !!a),
     })),
