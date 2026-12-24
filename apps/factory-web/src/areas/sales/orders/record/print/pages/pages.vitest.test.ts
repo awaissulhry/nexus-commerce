@@ -26,6 +26,13 @@ describe('which page is which product', () => {
     expect(textOf(render(createElement(WithoutPage, { read: model.read!, choice: model.choice }), 'en'))).toContain('2 products have no page: Race suit, Jacket.')
     expect(textOf(render(createElement(WithoutPage, { read: modelOf('partly').read!, choice: modelOf('partly').choice }), 'en'))).toContain('Gloves has no page: it starts without one on paper.')
   })
+  it('one sheet for two products is chosen by nobody but a person: it can be the new drawing of one of them alone', () => {
+    const model = modelOf('one-sheet')
+    expect([model.filled, model.choice, pagesHeldOf(model)]).toEqual([false, {}, { key: 'pages.nothing' }])
+    // Both, when a person says both.
+    expect(toSaveOf(model.read!, { 'line-10': PAGE(1), 'line-20': PAGE(1) })).toHaveLength(2)
+    expect(textOf(render(createElement(DrawingPagesInside, { model }), 'en'))).not.toContain('Filled in')
+  })
   it('what was said before is not sent again, only what changed; a design put on by hand is named and never asked', () => {
     const model = modelOf('said')
     expect(model.filled).toBe(false)

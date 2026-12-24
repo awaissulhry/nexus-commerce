@@ -20,17 +20,15 @@ export const DRAWING_PAGES_ACTION = 'production.drawingPages'
 export const allPages = (files: readonly DrawingFile[]): PageOf[] => files.flatMap((file) => Array.from({ length: file.pages }, (_, index) => ({ fileId: file.fileId, page: index + 1 })))
 
 /**
- * What is filled in when the window opens, by line: what was said before stays; as many pages as products: the first page is the first product, and so on;
- * ONE page: it shows every product. Any other number: nothing, a person says it.
+ * What is filled in when the window opens, by line: what was said before stays; as many pages as products: the first page is the first product, and so on.
+ * Any other number: nothing, a person says it. So with ONE page and several products: it can show them all, or be the new drawing of one of them alone.
  */
 export function filledPages(files: readonly DrawingFile[], lines: readonly { readonly id: string; readonly page: PageOf | null; readonly own: boolean }[]): Map<string, PageOf> {
   const pages = allPages(files)
   const known = (page: PageOf | null): boolean => page !== null && pages.some((one) => one.fileId === page.fileId && one.page === page.page)
   const said = new Map(lines.flatMap((line) => (known(line.page) ? [[line.id, line.page!] as const] : [])))
   // A product with a design of its own keeps it: it takes no page by itself, and its page counts for nobody else.
-  const open = lines.filter((line) => !line.own && !said.has(line.id))
-  if (pages.length === 1) for (const line of open) said.set(line.id, pages[0]!)
-  else if (said.size === 0 && pages.length === lines.length) lines.forEach((line, index) => (line.own ? null : said.set(line.id, pages[index]!)))
+  if (said.size === 0 && pages.length === lines.length) lines.forEach((line, index) => (line.own ? null : said.set(line.id, pages[index]!)))
   return said
 }
 

@@ -4,7 +4,7 @@
     "save": "Save",
     "notForYou": "Only who prints this order, or the designer on it, can say this.",
     "none": "This order has no approved drawing.",
-    "filled": "Filled in: there are as many pages as products, or one page for all. Look, then save.",
+    "filled": "Filled in: there are as many pages as products. Look, then save.",
     "pick": "Choose the page of each product. It prints with the product from then on.",
     "own": "{name}: it has a design of its own.",
     "page": "Page {number}",

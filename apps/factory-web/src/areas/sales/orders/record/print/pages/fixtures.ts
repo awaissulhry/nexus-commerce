@@ -27,6 +27,7 @@ export const designScreen = defineDesignScreen<DrawingPagesViewModel>({
   cases: [
     { id: 'filled', label: 'As many pages as products: filled in', model: pagesModel([SUIT, JACKET], 2), note: 'A person looks and saves: one press.' },
     { id: 'pick', label: 'Three pages, two products: a person says it', model: pagesModel([SUIT, JACKET], 3), note: 'Save waits until a page is chosen.' },
+    { id: 'one-sheet', label: 'One sheet, two products: a person says it', model: pagesModel([SUIT, JACKET], 1), note: 'It can show both, or be the new drawing of one of them: nothing is chosen before a person looked.' },
     { id: 'partly', label: 'One product has no page', model: pagesModel([SUIT, JACKET, GLOVES], 2, {}, { 'line-10': PAGE(1), 'line-20': PAGE(2) }) },
     { id: 'said', label: 'Said before, and one product has a design of its own', model: pagesModel([{ ...SUIT, page: PAGE(1) }, { ...JACKET, own: true }], 2) },
     { id: 'none', label: 'No approved drawing', model: { ...pagesModel([SUIT], 1), state: 'none', read: { files: [], lines: [] } } },

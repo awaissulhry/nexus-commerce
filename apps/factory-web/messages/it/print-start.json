@@ -4,7 +4,7 @@
     "save": "Salva",
     "notForYou": "Lo può dire solo chi stampa questo ordine o il grafico che ci lavora.",
     "none": "Questo ordine non ha un disegno approvato.",
-    "filled": "Già compilato: ci sono tante pagine quanti prodotti, o una pagina per tutti. Guarda e poi salva.",
+    "filled": "Già compilato: ci sono tante pagine quanti prodotti. Guarda e poi salva.",
     "pick": "Scegli la pagina di ogni prodotto. Da qui in poi si stampa con il prodotto.",
     "own": "{name}: ha già un suo disegno.",
     "page": "Pagina {number}",
