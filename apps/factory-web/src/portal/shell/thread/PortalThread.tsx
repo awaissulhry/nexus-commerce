@@ -10,7 +10,9 @@ import { JUMP_LIMIT, JUMP_PAGE, jumpRefusal, lightRow, pageBackOrNow } from '../
 import { useJumpAsk } from '../../../lib/chat-panel/search/jump-ask'
 import type { PortalThreadMessage } from '../../../lib/record-thread/partner/model'
 import { partnerCardOf } from '../../../lib/record-thread/partner/cards'
-import { useBegunText } from '../../../lib/record-thread/partner/begun-text'
+import { useChatNav } from '../../../lib/chat-panel/nav'
+import { beginText, useBegunText, withBegun } from '../../../lib/record-thread/partner/begun-text'
+import type { TalkTarget } from '../../../lib/record-thread/talk/model'
 import { useKeptBox, wentAlready, type KeptParts } from '../../../lib/record-thread/partner/kept-box'
 import type { MessageOks } from '../../../lib/record-thread/card/view/OkPills'
 import { oksAfter, sayOk, withOksOf } from '../../../lib/record-thread/oks'
@@ -200,7 +202,8 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
         const answer = await fetchThread(frame.api, type, id, null, signal)
         setRead(answer)
         setWaits((answer.waiting ?? []).map((item) => partnerWaitingFrom(item)))
-        if (asksHere) void loadCards(signal)
+        // A sent order that is an order now: what waits for them stands in the order's chat.
+        if (asksHere && !answer.now) void loadCards(signal)
         told.current.onRecord?.(answer.record)
         // A7: the newest page MERGES into what is loaded — the older pages read stay (minus what the newest page holds now).
         const newest = new Set(answer.messages.map((message) => message.id))
@@ -312,15 +315,15 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     if (wentAlready(was, mine)) setDraft((now) => (now === was.draft ? '' : now))
   }, [read])
   // What stands in the box unsent is kept: another chat, another page, the browser closed. A preview of the portal by the office keeps nothing.
-  useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
+  const letWordsGo = useKeptBox(frame.me.preview ? null : frame.me.user.id, { type, id }, { draft, files, replyTo }, blobs, (parts) => {
     cameBack.current = parts
     setDraft(parts.draft)
     setFiles(parts.files)
     setReplyTo(parts.replyTo)
   })
   // Words a page began for the person ("We paid: …"): into an empty box, for them to read and send.
-  useBegunText({ type, id }, state === 'ready', (text) => {
-    setDraft((now) => (now === '' ? text : now))
+  useBegunText({ type, id }, state === 'ready', (begun) => {
+    setDraft((now) => withBegun(now, begun))
     box.current?.querySelector<HTMLTextAreaElement>('textarea.fw-rt-cx-text')?.focus()
   })
   /** Each file up, once: their ids; null: one did not make it (it says so in the box). */
@@ -562,6 +565,20 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
     router.push(`${frame.prefix}/waiting?decide=${encodeURIComponent(cardId)}`)
   }
 
+  // The talk before the order, and back: the panel's own door to another chat (a page without the panel has no such line). Words typed in the old chat
+  // and not sent go along into the order's box.
+  const nav = useChatNav()
+  const openTalk = nav
+    ? (talk: TalkTarget) => {
+        if (read?.now && draft.trim() !== '') {
+          beginText({ type: talk.type, id: talk.id, text: draft, typed: true })
+          letWordsGo()
+          setDraft('')
+        }
+        nav.openChat(talk)
+      }
+    : undefined
+
   usePortalUnsaved(`thread:${type}:${id}`, { dirty: draft.trim() !== '' || files.length > 0, what: t('unsaved.message'), save: send })
 
   const messages = useMemo<PortalThreadMessage[]>(() => {
@@ -721,6 +738,8 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
           said,
           accessLine,
           failed,
+          before: read?.before,
+          nowOrder: read?.now,
           // B-TH-286: one line per pin — who wrote it, one line of its words (or why not); never who pinned.
           pins: pins.map((pin) => ({ id: pin.messageId, author: pin.message.removed ? null : pin.message.authorName, words: pin.message.excerpt, date: pin.pinnedAt, pinnedAt: pin.pinnedAt, files: pin.message.attachmentCount, removed: pin.message.removed })),
           // F-CP-156: "Ask <name>, factory designer" in the box's chips row; an "@" being typed: the chip completes it.
@@ -764,6 +783,7 @@ function Conversation({ type, id, focus = false, title, onRecord, onMissing, onM
           setReplyTo(null)
         }}
         onJump={(messageId) => void jumpTo(messageId)}
+        {...(openTalk ? { onTalk: openTalk } : {})}
         onDismissNotice={() => setFailed(null)}
         onMore={() => void more()}
         onRetry={() => {

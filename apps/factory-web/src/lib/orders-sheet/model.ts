@@ -151,6 +151,8 @@ export interface OrdersSheetOrder {
   beingPacked?: boolean | undefined
   /** Some of its pieces left, the others are still here: the chip says how many of how many. */
   partly?: { shipped: number; of: number } | null
+  /** The factory said no to it (its life is WITHDRAWN, as one the customer withdrew): the chip says whose word it was. */
+  refused?: boolean
   /** A draft that a person of the office started. */
   ours?: boolean
   picture: { fileId: string; contentType: string; small: boolean } | null

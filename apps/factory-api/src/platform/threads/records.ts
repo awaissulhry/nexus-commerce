@@ -686,6 +686,19 @@ export async function threadPlaceOf(client: FactoryClient | CommandTx, record: {
   const place = Object.hasOwn(THREAD_PLACES, record.type) ? THREAD_PLACES[record.type] : undefined
   return place ? place(client, record.id) : null
 }
+
+/** The order that a sent order became, or null: any other record, or none yet. */
+export async function orderMadeOf(client: FactoryClient | CommandTx, record: { readonly type: string; readonly id: string }): Promise<{ readonly type: 'SalesOrder'; readonly id: string } | null> {
+  if (record.type !== 'PortalOrderRequest' || !isUuid(record.id)) return null
+  const request = await client.portalOrderRequest.findUnique({ where: { id: record.id }, select: { salesOrderId: true } })
+  return request?.salesOrderId ? { type: 'SalesOrder', id: request.salesOrderId } : null
+}
+
+/**
+ * Where a NEW word about a record goes (null: into its own conversation): as threadPlaceOf, and the talk about a sent order ends when the order is
+ * made. From then on it is there to read (./talk-before.ts), and whatever is written about it goes into the order's conversation: one place to talk.
+ */
+export const writePlaceOf = async (client: FactoryClient | CommandTx, record: { readonly type: string; readonly id: string }): Promise<{ readonly type: string; readonly id: string } | null> => (await orderMadeOf(client, record)) ?? threadPlaceOf(client, record)
 // ---- end B-SA-048
 
 /**

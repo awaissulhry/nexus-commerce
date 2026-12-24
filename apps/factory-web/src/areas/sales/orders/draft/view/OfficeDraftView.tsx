@@ -33,10 +33,10 @@ import type { ScaleOption } from '../../../inquiries/api'
 import type { StyleDraftDraft } from '../../../inquiries/model'
 import type { DraftRow } from '../../../customers/record/drafts/api'
 import type { ConfirmAnswer, OfficeRead } from '../api'
+import { requestLifeOf } from '../../../../../lib/order-draft/life'
 import { textOrderOf } from '../confirm-model'
 // ---- owb-of5 step 1 (L3; design § 5i): the order band on the Draft / Sent page — Back that says where it goes, the picture, "number ·
 // subject", ONE state chip (the base's StateChip, L9), ONE main button Confirm the order… ----
-import { orderLifeOf } from '@nexus/factory-domain/sales/order-life'
 import { StateChip } from '../../../../../lib/order-cells/view/StateChip'
 import { useBackPlace } from '../../../../../lib/record-frame/use-back'
 import type { ReadPictures } from '../../../../../lib/record-picture/cache'
@@ -143,6 +143,8 @@ export interface OfficeDraftModel {
   design?: RequestDesign['model']
   /** "Before the work starts" (../before-work): the page's own part, for it reads; absent: a design case. */
   beforeWork?: ReactNode
+  /** "Refuse…" of a sent order, for who may refuse it: beside the Confirm. */
+  refuse?: ReactNode
 }
 
 export interface OfficeDraftActions {
@@ -229,7 +231,8 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   }
 
   // owb-of5 step 2: an order that came as text (the customer's words, a line in its own words) and a line still without a product.
-  const textOrder = !!record && textOrderOf(record.request) !== null // owr-s1-f4c: the ONE text-order rule (confirm-model), shared with the Confirm window
+  // The ONE text-order rule (confirm-model), shared with the Confirm window; said while there is something to confirm, never on a refused one.
+  const textOrder = !!record && (record.request.status === 'DRAFT' || record.request.status === 'SENT') && textOrderOf(record.request) !== null
   // owr-s1-f4b (F4 rows 10 + 17; prototype rec.js:92 + app.js:96 sheetGo): "Open the sheet" — the office sheet with this order, the cursor on
   // its first line still without a product (the notice's door and the Sent lines card's).
   const headNumber = requestHeadOf(model.band, record?.request).number
@@ -345,7 +348,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // owr-s2-42 (item 3): both through ONE helper (`requestHeadOf`) — the page's chat title reads the same.
   const { number, subject } = requestHeadOf(model.band, record?.request)
   const bandTitle = requestTitleOf({ number, subject }, { draft: f('owr.band.draft') })
-  const life = model.band ? { life: model.band.life, note: null } : orderLifeOf({ request: { status: record?.request.status ?? 'DRAFT' } })
+  const life = record ? requestLifeOf(record.request) : { life: model.band?.life ?? ('DRAFT' as const), note: null }
   const rowCount = record ? productRowsOf(record.request).length : 0
   // A button this reader may not use is not drawn (orders.manage: the band read's may.confirm, else the office read's); held while no row.
   const mayConfirmRight = model.band ? model.band.may.confirm : (model.office?.may.confirm ?? model.writeHeld === null)
@@ -437,6 +440,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
             record={record}
             ours={model.band?.ours === true}
             life={life.life}
+            note={life.note}
             number={number}
             customer={model.customer ? { id: model.customer.id, name: model.customer.name } : null}
             prefix={model.prefix}
@@ -505,11 +509,14 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
           <Button size="sm" variant="primary" heldReason={model.design.send.held} onClick={model.design.send.onSend}>
             <Send size={14} aria-hidden /> {f(designSendKey(model.design.send.toOffice))}
           </Button>
-        ) : confirmable ? (
-          <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
-            {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
-            <Check size={14} aria-hidden /> {f('act.confirm')}
-          </Button>
+        ) : confirmable || model.refuse ? (
+          <span className="fw-od-decide">
+            {model.refuse}
+            {confirmable ? <Button size="sm" variant="primary" heldReason={confirmHeld} onClick={() => actions?.confirm?.onOpen?.()} aria-keyshortcuts="Meta+Enter Control+Enter">
+              {/* owr-s2-16 (look round 2 S2-17; prototype office.js:66): "✓ Confirm the order…" */}
+              <Check size={14} aria-hidden /> {f('act.confirm')}
+            </Button> : null}
+          </span>
         ) : undefined,
       }}
     >

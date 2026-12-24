@@ -92,6 +92,8 @@
     "retry": "Try again",
     "designPage": "Design page",
     "designTitle": "Design page · {name}",
+    "productPicture": "Picture of the product",
+    "productTitle": "Picture of the product · {name}",
     "readAloud": "Basket {code}. {state}. {step}",
     "readStep": "Step {at} of {total}: {now}.",
     "readNext": "Next: {next}."
@@ -617,6 +619,7 @@
     "releasedTitle": "Released today",
     "undoFor": "Undo the release of {code}",
     "undoOffice": "It went on. The office takes it back.",
+    "withoutFibresSaid": "Nothing was printed yet. The label prints when the garment is passed and released.",
     "ahead": "You can check it now. It is released when this is solved.",
     "wait": {
       "DOCUMENTS": "The EU declaration or the user leaflet is missing",

@@ -1,3 +1,4 @@
+import { customerOfOldAddress } from './draft/OfficeNewOrderRoute'
 import { readFileSync } from 'node:fs' // F-SA-213
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
@@ -21,7 +22,7 @@ import { WAIT_WORDS } from '@nexus/factory-domain/sales/orders-depth/rules' // F
 import { outcomeOptionsOf } from '@nexus/factory-domain/sales/change-requests/apply-plan' // owr-s1-s7-2: the server's outcomes
 import { boardRereadOf, offBoard, waitDoorsOf } from './model' // F-SA-214
 import { BOARD_LANES, DEPOSIT_KINDS, DEPOSIT_REQUEST_STATUSES, DEPOSIT_STATES, INVOICE_DOC_TYPES, INVOICE_STATUSES, LINK_STATES, ORDER_ACTIONS, ORDER_STATUSES, SDI_NEXT_ACTIONS, SDI_STATE_CODES, SETTLEMENT_GAPS, SHIPMENT_STATUSES, WORK_ORDER_STATUSES } from './api'
-import { AMEND_PREVIEW, AMENDMENTS, BOARD, BRN, CANCEL_BLOCKED, CANCEL_CHECK, canOf, deposit, LIST_ROWS, MANUAL_PREVIEW, order, PAID, PARTY, SCHEDULE, SENT_LINK, STYLE, STYLE_ID, TD02, TODAY } from './_demo/fixtures'
+import { AMEND_PREVIEW, AMENDMENTS, BOARD, BRN, CANCEL_BLOCKED, CANCEL_CHECK, canOf, deposit, LIST_ROWS, order, PAID, SCHEDULE, SENT_LINK, STYLE, STYLE_ID, TD02, TODAY } from './_demo/fixtures'
 import { DAILY_ORDER_ACTIONS, IMPACT_CODES, LINE_CHANGES, MILESTONE_KINDS, MILESTONE_STATUSES, type Milestone } from './api'
 import { stepVerbs, waiveHeld, waiveReasonProblem, waiveVerbOf } from './record/schedule/model'
 // F-SA-213: the board card's facts and name; the office's priority levels (the row schema's and the depth read's).
@@ -43,15 +44,11 @@ import {
   impactWords,
   isOverdue,
   issueWords,
-  manualLines,
   moneyChange,
-  newKey,
   REOPEN_STATUSES,
   reopenHeld,
   cellFloorsOf, // F-OP-107
-  type DraftLine,
-} from './daily-model'
-import { confirmHeld, draftKey, headerFromAddress, manualBody, newOrderAddress, newOrderHeld, parseDraft, previewByKey } from './new/new-model'
+  } from './daily-model'
 import { designScreen as changesScreen } from './record/changes/fixtures'
 import { runWithStepUp } from './hooks'
 import { isMadeToMeasure, MENU_GROUPS, RECORD_TABS, tabCountOf } from './model' // F-SA-230
@@ -431,12 +428,8 @@ describe('every design case draws in both languages with no key left on screen',
       // F-OM-303: the schedule's status words left with the old card (the plan's pills are moneyTab.plan.pill.*).
       for (const change of LINE_CHANGES) has(`changes.kind.${change}`)
       for (const need of ['NEEDED', 'NOT_NEEDED']) has(`changes.reaccept.${need}`)
-      for (const change of ['added', 'removed', 'changed', 'none', 'empty']) has(`editor.change.${change}`)
-      has('editor.empty.new') // F-OL-05: the old edit mode's empty words went with it
       for (const field of ['customerRef', 'requestedDate']) has(`amend.field.${field}`)
-      for (const status of ['PROSPECT', 'ACTIVE', 'BLOCKED', 'ARCHIVED']) has(`newOrder.partyStatus.${status}`)
       for (const mode of ['IT_B2B', 'IT_B2C', 'EU_B2B', 'EU_B2C', 'EXTRA_EU']) has(`newOrder.taxModes.${mode}`)
-      for (const state of ['missing', 'error']) has(`newOrder.state.${state}.title`)
       // Every impact code, every refusal place: words exist (never the API's English).
       for (const code of IMPACT_CODES) {
         const words = impactWords({ code, message: 'x', refs: [{ type: 'WorkOrder', id: 'w', number: 'WO-1' }], amount: null }, CANCEL_CHECK)
@@ -581,47 +574,13 @@ describe('the payment schedule and the Changes tab', () => {
   })
 })
 
-describe('a typed New order (no draft row: the page holds it)', () => {
-  const header = { companyId: 'c1', partyId: PARTY.id, contactId: 'k1', customerRef: ' PO-1 ' }
-  const lines: DraftLine[] = [
-    { key: newKey(STYLE_ID, 'blk'), lineId: null, styleId: STYLE_ID, colourwayId: 'blk', sizes: { '48': 2, '50': 0 }, price: '', locked: false },
-    { key: newKey(STYLE_ID, 'brn'), lineId: null, styleId: STYLE_ID, colourwayId: 'brn', sizes: {}, price: '430', locked: false },
-  ]
-  it('the address holds the dialog’s answers; the body sends only lines with pieces (empty price: the list price)', () => {
-    const address = newOrderAddress('/w/DEMO', header)
-    expect(address).toBe(`/w/DEMO/sales/orders/new?company=c1&party=${PARTY.id}&contact=k1&ref=PO-1`)
-    expect(headerFromAddress(new URL(address, 'http://x').searchParams)).toEqual({ ...header, customerRef: 'PO-1' })
-    expect(headerFromAddress(params('company=c1'))).toBeNull()
-    expect(manualLines(lines)).toEqual([{ styleId: STYLE_ID, colourwayId: 'blk', sizes: [{ size: '48', quantity: 2 }] }])
-    expect(manualBody(header, { lines, requestedDate: '', promiseDate: '2026-12-08', internalNote: ' ' })).toEqual({ companyId: 'c1', partyId: PARTY.id, contactId: 'k1', customerRef: 'PO-1', promiseDate: '2026-12-08', lines: manualLines(lines) })
-  })
-  it('the draft survives a reload of the tab; anything unreadable is no draft', () => {
-    expect(draftKey(header)).toBe(`factory:new-order:c1:${PARTY.id}`)
-    expect(parseDraft(JSON.stringify({ lines, requestedDate: '2026-12-01', promiseDate: '', internalNote: 'x' }))?.lines[0]!.sizes).toEqual({ '48': 2 })
-    expect(parseDraft('{nope')).toBeNull()
-    expect(parseDraft(JSON.stringify({ lines: 'x' }))).toBeNull()
-  })
-  it('the preview’s nets by line; Confirm held with its reason', () => {
-    const typed: DraftLine[] = [
-      { key: 'a', lineId: null, styleId: STYLE_ID, colourwayId: MANUAL_PREVIEW.order!.lines[0]!.colourwayId, sizes: { '48': 2 }, price: '', locked: false },
-      { key: 'b', lineId: null, styleId: STYLE_ID, colourwayId: BRN.id, sizes: { '50': 2 }, price: '430', locked: false },
-    ]
-    expect(previewByKey({ lines: typed }, MANUAL_PREVIEW)).toEqual({ nets: { a: 360000, b: 172000 }, prices: { a: '450', b: '430' } })
-    const draft = { lines: typed, requestedDate: '', promiseDate: '', internalNote: '' }
-    const ready = { phase: 'ready' as const, value: MANUAL_PREVIEW, problem: null }
-    expect(confirmHeld({ can: canOf('sales'), draft, preview: ready, today: TODAY, busy: false })).toBeNull()
-    expect(confirmHeld({ can: canOf('finance'), draft, preview: ready, today: TODAY, busy: false })?.key).toBe('held.noManage')
-    expect(confirmHeld({ can: canOf('sales'), draft: { ...draft, lines: [] }, preview: ready, today: TODAY, busy: false })?.key).toBe('newOrder.held.lines')
-    expect(confirmHeld({ can: canOf('sales'), draft: { ...draft, promiseDate: '2026-10-01' }, preview: ready, today: TODAY, busy: false })?.key).toBe('newOrder.problem.past')
-    expect(confirmHeld({ can: canOf('sales'), draft, preview: { phase: 'reading', value: null, problem: null }, today: TODAY, busy: false })?.key).toBe('newOrder.held.pricing')
-    expect(confirmHeld({ can: canOf('sales'), draft, preview: { ...ready, value: { ...MANUAL_PREVIEW, ok: false } }, today: TODAY, busy: false })?.key).toBe('newOrder.held.problems')
-  })
-  it('a customer takes an order only when active; tax details are never asked for it', () => {
-    expect(newOrderHeld(PARTY)).toBeNull()
-    expect(newOrderHeld(null)?.key).toBe('newOrder.held.customer')
-    expect(newOrderHeld({ ...PARTY, status: 'BLOCKED' })).toEqual({ key: 'newOrder.held.party', params: { status: 'BLOCKED' } })
-    expect(newOrderHeld({ status: 'ACTIVE' })).toBeNull()
+describe('the page of a new order', () => {
+  it('stands in the menu\'s pages', () => {
     expect(OFFICE_PAGES.has('/sales/orders/new')).toBe(true)
+  })
+  it('an old address that names only a customer goes to that customer\'s page, where "New order" is one press', () => {
+    expect(customerOfOldAddress('/w/DEMO/sales/orders/new', 'party 1')).toBe('/w/DEMO/sales/customers/party%201')
+    expect(customerOfOldAddress('/w/DEMO/sales/orders/new', null)).toBeNull()
   })
 })
 

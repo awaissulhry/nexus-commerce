@@ -23,16 +23,16 @@ const none = new Set<string>()
 
 describe('a person is hurt and nobody answers', () => {
   it('stands over the page after half a minute, not before, and never for another kind of call', () => {
-    expect(hurtAlarmOf([call()], none, at(10))).toEqual({ alarm: null, lookAt: T + 30_000 })
+    expect(hurtAlarmOf([call()], none, at(10))).toEqual({ alarm: null, lines: [], lookAt: T + 30_000 })
     expect(hurtAlarmOf([call()], none, at(31)).alarm).toMatchObject({ call: { id: 'c1' }, nobodyThere: false })
     expect(hurtAlarmOf([call({ code: 'MACHINE' })], none, at(300)).alarm).toBeNull()
   })
 
   it('goes when somebody comes, and is back when nobody is there two minutes later', () => {
     const coming = call({ status: 'ON_THE_WAY', coming: 40 })
-    expect(hurtAlarmOf([coming], none, at(60))).toEqual({ alarm: null, lookAt: T + 160_000 })
+    expect(hurtAlarmOf([coming], none, at(60))).toEqual({ alarm: null, lines: [], lookAt: T + 160_000 })
     expect(hurtAlarmOf([coming], none, at(161)).alarm).toMatchObject({ nobodyThere: true })
-    expect(hurtAlarmOf([call({ status: 'ON_THE_WAY', coming: 40, here: true })], none, at(400))).toEqual({ alarm: null, lookAt: null })
+    expect(hurtAlarmOf([call({ status: 'ON_THE_WAY', coming: 40, here: true })], none, at(400))).toEqual({ alarm: null, lines: [], lookAt: null })
     expect(hurtAlarmOf([call({ status: 'SOLVED', coming: 40 })], none, at(400)).alarm).toBeNull()
   })
 

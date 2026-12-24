@@ -29,7 +29,6 @@ import { sortChoicesOf, urgentRuleOf } from '../../model' // F-CW-201
 import { ArrowUpDown } from 'lucide-react' // F-CW-201: the Sort ▾ trigger's mark
 import type { OrderSort } from '../../api'
 import type { OrdersListActions, OrdersListModel } from '../list-model'
-import { NewOrderDialog } from './NewOrderDialog'
 import { marginColumn } from '../margin/MarginColumn'
 import { OrdersBoard } from './OrdersBoard'
 // ---- B-W2b-323 (orders in depth on screen) ----
@@ -201,7 +200,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       const target = event.target as HTMLElement | null
       // B-TH-225 (grid-F28, F29): o opens the focused cell's door; ⌘ / Ctrl + Enter opens it (or the row's order) in a new tab.
       const cell = target?.closest('.ag-cell')
-      if (cell && !help && !model.newOrder && !target?.closest('input, textarea, select')) {
+      if (cell && !help && !target?.closest('input, textarea, select')) {
         const door = cell.querySelector<HTMLElement>('a[data-door], button[data-door], button.fw-sheet-funnel, button[data-picture]') // F-SA-212: the picture part; F-CP-114: a window's door
         if (event.key === 'o' && !event.metaKey && !event.ctrlKey && !event.altKey && door) {
           event.preventDefault()
@@ -218,7 +217,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           return
         }
       }
-      if (event.metaKey || event.ctrlKey || event.altKey || help || model.newOrder) return
+      if (event.metaKey || event.ctrlKey || event.altKey || help) return
       if (target && (target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]') || target.isContentEditable)) return
       if (event.key === 'v' && model.layoutSwitch !== false /* F-CW-202 (S36): only where the switch is drawn */) {
         event.preventDefault()
@@ -226,7 +225,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       }
       if (event.key === 'c' && model.can.manage && !model.embedded /* F-SA-220: New order is the Orders page's band */) {
         event.preventDefault()
-        actions?.onNewOrder?.(true)
+        actions?.onNewOrder?.()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -600,7 +599,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
         (hostEmpty.newOrder && model.can.manage) || hostEmpty.link ? (
           <span className="fw-so-inline">
             {hostEmpty.newOrder && model.can.manage && (
-              <Button size="sm" variant="primary" onClick={() => actions?.onNewOrder?.(true)}>
+              <Button size="sm" variant="primary" onClick={() => actions?.onNewOrder?.()}>
                 {t('list.new')}
               </Button>
             )}
@@ -627,7 +626,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
           model.can.manage || model.can.viewQuotes ? (
             <span className="fw-so-inline">
               {model.can.manage && (
-                <Button size="sm" variant="primary" onClick={() => actions?.onNewOrder?.(true)}>
+                <Button size="sm" variant="primary" onClick={() => actions?.onNewOrder?.()}>
                   {t('list.new')}
                 </Button>
               )}
@@ -671,7 +670,7 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
                 <ExternalLink size={14} aria-hidden /> <span>{t('board.newTab')}</span>
               </a>
             </Button>
-            <Button size="sm" variant="primary" heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNewOrder?.(true)} aria-keyshortcuts="c">
+            <Button size="sm" variant="primary" heldReason={model.can.manage ? null : t('held.noManage')} onClick={() => actions?.onNewOrder?.()} aria-keyshortcuts="c">
               <Plus size={14} aria-hidden /> {t('list.new')}
             </Button>
             {/* B-W2b-323: the band's ⋯ — Import orders (dry run first). */}
@@ -828,7 +827,6 @@ function OrdersList({ model, actions }: { model: OrdersListModel; actions?: Orde
       {viewerRow && <PictureViewerFor row={viewerRow} model={model} actions={actions} onClose={() => setViewer(null)} /> /* B-TH-225; F-SA-212: the one viewer */}
       {model.ship && <ShipWindow model={model.ship} actions={actions?.ship} rows={(items ?? []).map(named) /* cw fx5 (W-8) */} prefix={model.prefix} customerName={lockedName /* cw fx6 (re-walk W-8): Warehouse's own lines of the window too */} /> /* F-CW-301: Warehouse's own window */}
       {model.urgency && <UrgencyWindow model={model.urgency} actions={actions?.urgency} /> /* F-CW-302: the shared urgency window + this page's code dialog */}
-      {model.newOrder && <NewOrderDialog model={model.newOrder} actions={actions} />}
       {model.invoiceDrafts && <InvoiceDraftsDialog state={model.invoiceDrafts} prefix={model.prefix} t={s} onClose={() => actions?.onCloseInvoiceDrafts?.()} onRetry={actions?.onInvoiceShippedRetry} /> /* B-TH-244 */}
       {/* B-W2b-323: Set priority, Import orders. */}
       {model.depth && <SetPriorityDialog model={model.depth} actions={actions?.depth} />}

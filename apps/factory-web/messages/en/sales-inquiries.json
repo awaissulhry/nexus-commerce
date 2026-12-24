@@ -1,4 +1,5 @@
 {
+  "nextUp": "Next: {next}",
   "common": {
     "dismiss": "Dismiss",
     "updated": "Updated {time}",
@@ -991,6 +992,8 @@
     "acceptOrder": "Accept as order",
     "acceptQuote": "Accept as quote",
     "refuse": "Refuse",
+    "offerMade": "Offer made",
+    "notRefused": "{number} was not refused. {why}.",
     "handled": "Someone else changed this portal order at {time}",
     "held": {
       "DRAFT": "The customer is still writing it",

@@ -1,6 +1,4 @@
 import type { ListColumnGroup } from '../../../../list-frame/ListFrame' // owr-s2-10c step 3 (O10a)
-import type { CompanyRef } from '../../../../lib/session/session'
-import type { PartyDetail, PartyRow } from '../../quotes/api'
 import type { OrderBoard, OrderRow, OrderSort } from '../api'
 import type { NewShipmentActions } from '../../../warehouse/shipments/new/use-new-shipment' // F-CW-301
 import type { ShipTogetherModel } from './sheet/ship' // F-CW-301
@@ -36,28 +34,6 @@ import type { ManyCommand, OrderCommandManyActions, OrderCommandManyModel } from
 
 /** SCR-038 — the orders list's view model (OrdersListView draws it and fetches nothing). */
 
-/** The New order dialog (design pop:orders.new, B-W2a-50): customer, contact, customer PO, the number it will get. */
-export interface NewOrderDialogModel {
-  /** The selling companies the person may take orders for (asked only when there are several). */
-  companies: readonly CompanyRef[]
-  companyId: string
-  /** null: not searched yet. */
-  results: PartyRow[] | null
-  searchProblem: string | null
-  /** The customer picked, read in full (contacts, tax identity, warnings). */
-  party: PartyDetail | null
-  partyProblem: string | null
-  contactId: string
-  customerRef: string
-  /** The number it will get: undefined while read, null when the company has no single active series. */
-  number: string | null | undefined
-  /** B-TH-221: the one pointer — a written request goes to Incoming's New request (null: the person makes no request). */
-  incomingHref?: string | null
-  /** F-CP-146 (money wall D1-c): false — the person sees no price: the window says the lines take the customer's price list. */
-  price?: boolean
-  /** F-CP-104: the host holds the customer (the customer page): it is picked on open and the window offers no Change. */
-  partyLocked?: boolean
-}
 // B-TH-230
 import type { UnreadMap } from '../../../../lib/last-message-cell/model'
 import type { ReadUnread } from '../../../../lib/last-message-cell/use-unread' // F-SA-213
@@ -82,8 +58,6 @@ export interface OrdersListModel {
   /** Live changes waiting behind "N updates · Show" (rows never move under the cursor). */
   updates: number
   notice: { tone: 'success' | 'warning' | 'danger' | 'info'; words: Phrase } | null
-  /** B-W2a-50: the New order dialog, open; null: closed. */
-  newOrder?: NewOrderDialogModel | null
   /** B-W2a-72: each order's margin % as estimated now (undefined: still reading; null: not known); null: the column is not drawn. */
   margins?: ReadonlyMap<string, string | null> | null
   /** B-TH-230: the reader's own new messages per order (one read per page); null/absent: no threads.read, the column is not drawn. */
@@ -335,12 +309,7 @@ export interface OrdersListActions {
   onOpen?: (id: string) => void
   onDismissNotice?: () => void
   // B-W2a-50: New order (the dialog makes a draft on the screen; the order is made by "Confirm order").
-  onNewOrder?: (open: boolean) => void
-  onNewCompany?: (companyId: string) => void
-  onNewSearch?: (query: string) => void
-  onNewPick?: (partyId: string | null) => void
-  onNewField?: (field: 'contactId' | 'customerRef', value: string) => void
-  onNewCreate?: () => void
+  onNewOrder?: () => void
   // ---- B-W2b-323 (orders in depth on screen) ----
   depth?: ListDepthActions
   onImport?: () => void

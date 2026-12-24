@@ -140,5 +140,13 @@
   },
   "pinned": {
     "pill": "{who} ha fissato un messaggio"
+  },
+  "talk": {
+    "before": "La chat prima di questo ordine",
+    "now": "Ora è l’ordine {number}.",
+    "nowPlain": "Ora è un ordine.",
+    "files": "I file non vengono con la chat: aggiungili di nuovo lì.",
+    "unsent": "Non ancora inviato: «{text}». Viene con la chat.",
+    "open": "Chat dell’ordine"
   }
 }

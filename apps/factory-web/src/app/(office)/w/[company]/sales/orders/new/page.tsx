@@ -4,7 +4,7 @@ import { OfficeNewOrderRoute } from '../../../../../../../areas/sales/orders/dra
 
 export const generateMetadata = officeTitle('titles:office.sales.newOrder')
 
-/** od-w2.1: `?party=` the typed catalogue order (unchanged); else the ONE draft order — `?draft=<id>`, or the start. */
+/** The ONE draft order — `?draft=<id>`, or the start; an old `?party=` goes to that customer's page. */
 export default function SalesNewOrderPage() {
   return (
     <Suspense>

@@ -149,6 +149,8 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(sheetOrdersOf(rows, ctx, false).map((entry) => entry.key)).toEqual(['order-1', 'draft-1'])
     expect(sheetOrdersOf(rows, ctx, true).map((entry) => entry.key)).toEqual(['order-1', 'gone-1', 'draft-1'])
     expect(sheetOrdersOf([row('REQUEST', { id: 'no-1', life: 'WITHDRAWN', lifeNote: { kind: 'REFUSED' } })], ctx, false).map((entry) => entry.key)).toEqual(['no-1'])
+    // Its state is the factory's word, never "Withdrawn" as if the customer had done it.
+    expect(sheetOrdersOf([row('REQUEST', { id: 'no-1', life: 'WITHDRAWN', lifeNote: { kind: 'REFUSED' } }), row('REQUEST', { id: 'own-1', life: 'WITHDRAWN' })], ctx, true).map((entry) => entry.refused)).toEqual([true, false])
     expect(draftsOf(rows).map((entry) => entry.id)).toEqual(['draft-1'])
     expect(withdrawnCount(rows)).toBe(1)
     expect(textOf(render(createElement(WithdrawnChip, { count: 1, shown: false })))).toBe('Withdrawn 1')

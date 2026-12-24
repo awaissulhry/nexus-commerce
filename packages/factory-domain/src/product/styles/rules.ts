@@ -120,7 +120,9 @@ export const protects = (style: { readonly ppeCategory: string; readonly protect
 /** The protection of a new style: as typed; nothing typed: not said yet, kept as Category II so that everything asks for it. A standard says it. */
 function newProtection(input: StyleInput): Pick<StyleFields, 'ppeCategory' | 'protectionSaid' | 'ppeStandard' | 'ppeClass'> {
   const standard = { ppeStandard: input.ppeStandard ?? null, ppeClass: input.ppeClass ?? null }
-  if (input.protectionSaid !== false && input.ppeCategory) return { ppeCategory: input.ppeCategory, protectionSaid: true, ...standard }
+  // Left open by who makes it: no category and no standard, wherever they come from, is an answer.
+  if (input.protectionSaid === false) return { ppeCategory: 'CATEGORY_II', protectionSaid: false, ppeStandard: null, ppeClass: null }
+  if (input.ppeCategory) return { ppeCategory: input.ppeCategory, protectionSaid: true, ...standard }
   return { ppeCategory: 'CATEGORY_II', protectionSaid: standard.ppeStandard !== null, ...standard }
 }
 

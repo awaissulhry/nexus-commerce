@@ -57,12 +57,12 @@ async function ok(who: Person, method: 'GET' | 'POST', url: string, payload?: un
 }
 
 /** A shared message on a record as its page writes it, and the bells the worker makes of it. */
-async function wrote(record: { type: string; id: string }, direction: 'INBOUND' | 'OUTBOUND', words = 'Made-up: a question.', name = 'Made-up outside person'): Promise<void> {
+async function wrote(record: { type: string; id: string }, direction: 'INBOUND' | 'OUTBOUND', words = 'Made-up: a question.', name = 'Made-up outside person', approvalRequestId?: string): Promise<void> {
   const context = { ...sessions.get('sara')!, requestId: newId() } as RequestContext
   const { result } = await command(callerFor(h.database, context), { name: 'threads.postNote', input: { record, direction } }, async (tools) => {
     const { thread } = await ensureThread(tools, record, PEOPLE.sara)
     const author = direction === 'INBOUND' ? ({ kind: 'PARTY', id: null, name } as const) : ({ kind: 'USER', id: PEOPLE.sara, name: 'Made-up sara' } as const)
-    const { id } = await writeMessage(tools, thread, { direction, channel: 'PORTAL', author, bodyText: words })
+    const { id } = await writeMessage(tools, thread, { direction, channel: 'PORTAL', author, bodyText: words, approvalRequestId })
     return { id }
   })
   const [event] = await admin(`SELECT * FROM "OutboxEvent" WHERE "tenantId" = $1 AND type = 'thread.message_posted' AND payload->>'messageId' = $2`, [T, result.id])
@@ -198,6 +198,21 @@ describe('a question from outside reaches who answers it', () => {
     expect(await roles('sara', ['SUPPLIER', 'CUSTOMER'])).toBe(409)
     expect(await doors('sara')).toEqual(shut)
     expect(await roles('fia', ['SUPPLIER', 'CUSTOMER'])).toBe(200)
+  })
+
+  it('a supplier’s yes to a question of ours, with nothing beside it, rings for nobody; a yes with words does', async () => {
+    const before = await bells(supplier)
+    await admin(`UPDATE "Notification" SET "readAt" = now() WHERE "recordId" = $1`, [supplier])
+    const answered = async (words: string | null) => {
+      const id = newId()
+      await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+        INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, answer, "typedName", "answeredAt", "createdAt", "updatedAt") VALUES ('${id}', '${T}', '${companyA}', 'Party', '${supplier}', '${supplier}', 'SAMPLE', 'Made-up: is it right?', now(), 'APPROVED', ${words === null ? 'NULL' : `'${words}'`}, 'Made-up supplier', now(), now(), now()); COMMIT`)
+      await wrote({ type: 'Party', id: supplier }, 'INBOUND', ['Made-up sample: approved.', words].filter(Boolean).join(' '), 'Made-up supplier', id)
+    }
+    await answered(null)
+    expect(await bells(supplier)).toEqual(before)
+    await answered('Made-up: yes, but the lining comes later.')
+    expect(await bells(supplier)).toEqual({ ...before, bob: before.bob + 1 })
   })
 
   it('on a page opened by a link: who invited them hears it, while the invitation stands', async () => {

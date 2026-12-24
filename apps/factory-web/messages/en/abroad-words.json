@@ -20,10 +20,6 @@
       "TD24": "Deferred invoice",
       "TD05": "Debit note"
     },
-    "newOrder": {
-      "customerHint": "Name, code or tax number.",
-      "noTax": "No tax details yet: the prices are without tax, and tax comes with the invoice."
-    },
     "priceCheck": {
       "col": {
         "value": "Without tax"

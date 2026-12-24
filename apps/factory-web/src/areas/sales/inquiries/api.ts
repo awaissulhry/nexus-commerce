@@ -425,9 +425,9 @@ export type WaitingPage = z.infer<typeof waitingPage>
 /** The most conversations one page brings (the API's WAITING_PAGE_MAX). */
 export const WAITING_PAGE = 100
 
-export function listCustomerReplies(api: ApiClient, query: { companyId?: string | null; partyId?: string | null; /** N33: several customers of the filter bar. */ partyIds?: readonly string[] }, options: { cursor?: string | null; signal?: AbortSignal } = {}): Promise<WaitingPage> {
+export function listCustomerReplies(api: ApiClient, query: { companyId?: string | null; partyId?: string | null; /** N33: several customers of the filter bar. */ partyIds?: readonly string[] }, options: { cursor?: string | null; /** Fewer than a page (Today names the first ones). */ limit?: number; signal?: AbortSignal } = {}): Promise<WaitingPage> {
   return api.get('/threads/waiting', {
-    query: { side: 'CUSTOMER', companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, partyIds: query.partyIds && query.partyIds.length > 0 ? query.partyIds.join(',') : undefined, limit: WAITING_PAGE, cursor: options.cursor ?? undefined },
+    query: { side: 'CUSTOMER', companyId: query.companyId ?? undefined, partyId: query.partyId ?? undefined, partyIds: query.partyIds && query.partyIds.length > 0 ? query.partyIds.join(',') : undefined, limit: options.limit ?? WAITING_PAGE, cursor: options.cursor ?? undefined },
     schema: waitingPage,
     signal: options.signal,
   })

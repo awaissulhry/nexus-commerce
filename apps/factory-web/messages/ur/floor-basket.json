@@ -92,6 +92,8 @@
     "retry": "دوبارہ کوشش کریں",
     "designPage": "ڈیزائن کا صفحہ",
     "designTitle": "ڈیزائن کا صفحہ · {name}",
+    "productPicture": "پروڈکٹ کی تصویر",
+    "productTitle": "پروڈکٹ کی تصویر · {name}",
     "readAloud": "ٹوکری {code}۔ {state}۔ {step}",
     "readStep": "مرحلہ {at} از {total}: {now}۔",
     "readNext": "اگلا: {next}۔"
@@ -617,6 +619,7 @@
     "releasedTitle": "آج ریلیز ہوئیں",
     "undoFor": "{code} کی ریلیز واپس لیں",
     "undoOffice": "یہ آگے چلی گئی۔ دفتر اسے واپس لیتا ہے۔",
+    "withoutFibresSaid": "ابھی کچھ پرنٹ نہیں ہوا۔ لیبل تب پرنٹ ہوگا جب کپڑا پاس اور ریلیز ہو جائے۔",
     "ahead": "آپ اسے ابھی چیک کر سکتے ہیں۔ یہ کمی پوری ہونے پر ریلیز ہوگی۔",
     "wait": {
       "DOCUMENTS": "یورپی اعلان یا صارف کا پرچہ موجود نہیں",

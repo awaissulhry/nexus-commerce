@@ -18,15 +18,16 @@ import { knownContentOf, OWN_FILE, wordFor } from '../files/known-content'
 import { partyReaders } from '../portal/tasks/people'
 import type { MessageView, ThreadView } from './contract'
 import { designerStepOf, mayOnThread, mayShare, notShareableRefusal, wallScopeOf, type WallScope } from './records'
-import { threadPlaceOf } from './records' // B-SA-048
+import { writePlaceOf } from './records' // B-SA-048
 import { openedRecord } from './office-record'
+import { answersTalkBefore } from './talk-before'
 import { assertTellsCustomer } from './designer-wall' // the designer's wall
 import { isPicture, isStrippable } from '@nexus/factory-domain/files/thumbs/strip'
 import { hideFiles, showFiles } from './designer/show-files'
 import { orderWallHolds } from './order-wall'
 import { attachmentProblems, CONTENT_WALL_WORDS, contextOf, ensureThread, messageViewOf, officeRecord, scopeOfThread, THREAD_OFFICE, threadViewOf, visibleAttachments, writeMessage, type RecordRef, type ThreadRow } from './threads'
 // B-TH-050: a reply names the shared message it answers, or corrects a portal reply of ours.
-import { messageLinkProblems, messageLinksOf } from './threads'
+import { inPlace, messageLinkProblems, messageLinksOf } from './threads'
 // B-TH-092: the sender's draft of the record goes with the reply.
 import { clearDraftInCommand } from './draft-keys'
 // B-SA-073: Reply to N checked on the server (one customer, at most 50 records) and the mis-send text check on every reply.
@@ -213,25 +214,22 @@ async function filesToShowProblems(tx: CommandTx, context: OfficeContext, thread
 export async function mayShowFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[], writtenAt: Date, sameFileOk: boolean): Promise<void> {
   if (fileIds.length === 0) return
   const context = contextOf(caller) as OfficeContext
-  const issues = await caller.withClient(async (client) => {
-    const thread = (await client.thread.findFirst({ where: { recordType: record.type, recordId: record.id }, select: THREAD_OFFICE })) as ThreadRow | null
-    if (!thread) throw new NotFoundError('Record not found.') // made when it was written
-    return filesToShowProblems(client as unknown as CommandTx, context, thread, await wallScopeOf(client as unknown as CommandTx, thread), fileIds, writtenAt, sameFileOk)
-  })
+  // By the record itself while nobody wrote about it: an order made in the seconds this waited has no conversation yet.
+  const issues = await caller.withClient((client) => showProblemsOf(client, context, record, fileIds, sameFileOk, writtenAt))
   if (issues.length > 0) throw new ValidationError('The reply is not valid.', issues)
 }
 
 /** What holds these files of the record back from its customer (none: they may go), for who writes now: the box's look, an e-mail (../email-out/files-shown.ts). */
-export async function showProblemsOf(client: Parameters<typeof openedRecord>[0], context: OfficeContext, record: RecordRef, fileIds: readonly string[], sameFileOk: boolean): Promise<Issue[]> {
+export async function showProblemsOf(client: Parameters<typeof openedRecord>[0], context: OfficeContext, record: RecordRef, fileIds: readonly string[], sameFileOk: boolean, writtenAt: Date = serverClock.now()): Promise<Issue[]> {
   const { thread, scope } = await openedRecord(client, context, record)
   const at = thread ?? { recordType: record.type, recordId: record.id, companyId: scope.companyId ?? null, siteId: scope.siteId ?? null, partyId: scope.partyId ?? null }
-  return filesToShowProblems(client as unknown as CommandTx, context, at, scope, fileIds, serverClock.now(), sameFileOk)
+  return filesToShowProblems(client as unknown as CommandTx, context, at, scope, fileIds, writtenAt, sameFileOk)
 }
 
 /** What the box says about these files before the press: each one's word (GOES, or why not), the same as at the press. */
 export async function lookAtFiles(caller: CommandCaller, record: RecordRef, fileIds: readonly string[]): Promise<{ files: { fileId: string; word: 'GOES' | 'ASK' | 'STAYS' | 'NO' }[] }> {
   const context = contextOf(caller) as OfficeContext
-  const at = (await caller.withClient((client) => threadPlaceOf(client, record))) ?? record
+  const at = (await caller.withClient((client) => writePlaceOf(client, record))) ?? record
   const issues = await caller.withClient(async (client) => {
     const { thread, scope } = await openedRecord(client, context, at)
     if (!mayOnThread(actorOf(context), THREADS_POST, at.type, scope)) throw new ForbiddenError()
@@ -246,9 +244,11 @@ export async function lookAtFiles(caller: CommandCaller, record: RecordRef, file
 }
 
 /** Every check of a message to the customer (this file's head), in one command that then writes it (`write`): the message now, or what waits. */
-async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, input: ReplyInput, act: { readonly name: Permission; readonly idempotencyKey?: string | undefined; /** Its files may still be the office's own: they are shown when it goes. */ readonly toShow?: boolean }, write: (tools: CommandTools, ready: ReadyReply) => Promise<T>): Promise<T> {
+async function checkedReply<T>(caller: CommandCaller, asked: RecordRef, given: ReplyInput, act: { readonly name: Permission; readonly idempotencyKey?: string | undefined; /** Its files may still be the office's own: they are shown when it goes. */ readonly toShow?: boolean }, write: (tools: CommandTools, ready: ReadyReply) => Promise<T>): Promise<T> {
   // ---- B-SA-048 (review F-6): a reply about a change request goes into its order's conversation (one place to talk).
-  const record = (await caller.withClient((client) => threadPlaceOf(client, asked))) ?? asked
+  const place = await caller.withClient((client) => writePlaceOf(client, asked))
+  const record = place ?? asked
+  const input = place ? inPlace(asked, given) : given
   // ---- end B-SA-048
   const context = contextOf(caller)
   if (context.audience !== 'office') throw new ForbiddenError()
@@ -348,6 +348,7 @@ export async function postPortalReply(caller: CommandCaller, record: RecordRef, 
       ...(input.undoable ? { undoable: true } : {}),
     })
     await input.within?.(tools, message.id)
+    await answersTalkBefore(tools, context, at)
     // ---- owr-s1-3 s3.2: the ChatMention rows and the bell, as each named office person's own walls allow (an order's: the order wall).
     const plan = await mentionPlanIn(tools.tx, context.tenantId, mentions, at, wall, tools.now)
     await writeChatMentions(tools, { id: message.id, threadId: thread.id, partyId: thread.partyId, recordType: thread.recordType, recordId: thread.recordId, companyId: thread.companyId, siteId: thread.siteId, authorId: context.actorId }, plan)

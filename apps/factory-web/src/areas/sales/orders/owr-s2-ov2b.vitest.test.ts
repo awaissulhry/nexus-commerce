@@ -2,11 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { ProductRow } from '../../../lib/order-draft/model'
 import { CATALOGUE, createTranslator } from '../../../lib/i18n/messages'
-import { canOf, MANUAL_PREVIEW, TODAY } from './_demo/fixtures'
-import { manualLines, piecesOf, type DraftLine } from './daily-model'
+import { piecesOf, type DraftLine } from './daily-model'
 import { linesStartOf, needsOf } from './confirm-row/model'
 import { confirmBodyOf, confirmHeldOf, linesAskedOf } from './draft/confirm-model'
-import { confirmHeld, parseDraft, previewStopsOf, sentLines } from './new/new-model'
 
 /**
  * owr-s2-ov2b (design/finish-audit-2026-12-03 BLOCKS A11, A13 "Sizes to follow"; P office.js:149 "Line N: sizes come later") — an order
@@ -16,7 +14,6 @@ import { confirmHeld, parseDraft, previewStopsOf, sentLines } from './new/new-mo
  */
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
-const EMPTY_DRAFT_NEW = { lines: [] as DraftLine[], requestedDate: '', promiseDate: '', internalNote: '' }
 const row = (over: Partial<ProductRow> & Pick<ProductRow, 'id' | 'seq' | 'pieces'>): ProductRow => ({
   catalogue: false,
   words: 'Made-up team jackets',
@@ -60,44 +57,13 @@ describe('the Confirm window: a row with its count is never held for its pieces 
   })
 })
 
-describe('the typed New order: "Sizes to follow" with the line’s pieces', () => {
+describe('"Sizes to follow" with the line’s pieces', () => {
   const line: DraftLine = { key: 'a', lineId: null, styleId: 's1', colourwayId: 'c1', sizes: { '48': 2 }, price: '', locked: false }
 
-  it('its pieces count when more than its sizes’, and travel as `pieces`; off, nothing changes', () => {
+  it('its pieces count when more than its sizes’, off, nothing changes', () => {
     expect(piecesOf(line)).toBe(2)
     expect(piecesOf({ ...line, pieces: 10 })).toBe(10)
     expect(piecesOf({ ...line, sizes: {}, pieces: 6 })).toBe(6)
-    expect(manualLines([line])).toEqual([{ styleId: 's1', colourwayId: 'c1', sizes: [{ size: '48', quantity: 2 }] }])
-    expect(manualLines([{ ...line, pieces: 10 }])).toEqual([{ styleId: 's1', colourwayId: 'c1', sizes: [{ size: '48', quantity: 2 }], pieces: 10 }])
-    expect(manualLines([{ ...line, sizes: {}, pieces: 6 }])).toEqual([{ styleId: 's1', colourwayId: 'c1', sizes: [], pieces: 6 }])
-    // Its pieces at or under its sizes': its sizes are its pieces.
-    expect(manualLines([{ ...line, pieces: 1 }])).toEqual([{ styleId: 's1', colourwayId: 'c1', sizes: [{ size: '48', quantity: 2 }] }])
-    expect(sentLines({ lines: [{ ...line, sizes: {}, pieces: 6 }, { ...line, key: 'b', sizes: {} }] }).map((entry) => entry.key)).toEqual(['a'])
-  })
-
-  it('the tab keeps "Sizes to follow" with its pieces on reload; anything not whole pieces is off', () => {
-    const kept = parseDraft(JSON.stringify({ ...EMPTY_DRAFT_NEW, lines: [{ ...line, pieces: 6 }, { ...line, key: 'b', pieces: 'six' }] }))
-    expect(kept?.lines.map((entry) => entry.pieces)).toEqual([6, undefined])
-  })
-
-  it('"Line N: sizes come later" is the override kit’s: it never holds Confirm (its 409 asks why in the ONE window)', () => {
-    const problem = { path: 'override/SIZES_TO_FOLLOW', message: 'Line 1: sizes come later.' }
-    const preview = { phase: 'ready' as const, value: { ...MANUAL_PREVIEW, ok: false, order: null, problems: [problem] }, problem: null }
-    expect(confirmHeld({ can: canOf('sales'), draft: { ...EMPTY_DRAFT_NEW, lines: [{ ...line, pieces: 6 }] }, preview, today: TODAY, busy: false })).toBeNull()
-    expect(previewStopsOf([problem]).stops).toEqual(['Line 1: sizes come later.'])
-  })
-
-  it('the editor draws "Sizes to follow" on a new line and its pieces box; the page passes the act', () => {
-    const editor = read('./record/view/LinesEditor.tsx')
-    expect(editor).toContain("label={t('editor.toFollow')}")
-    expect(editor).toContain("aria-label={t('editor.toFollowPieces', { colour: names.colour })}")
-    expect(read('./new/view/NewOrderView.tsx')).toContain('onSizesToFollow: actions?.onSizesToFollow')
-    expect(read('./new/NewOrderEditor.tsx')).toContain('onSizesToFollow: (key, pieces) => {')
-    for (const locale of ['en', 'it'] as const) {
-      const t = createTranslator(locale, CATALOGUE[locale].orders ?? {})
-      expect(t('editor.toFollow'), locale).not.toBe('editor.toFollow')
-      expect(t('editor.toFollowPieces', { colour: 'BLK' }), locale).toContain('BLK')
-    }
   })
 })
 

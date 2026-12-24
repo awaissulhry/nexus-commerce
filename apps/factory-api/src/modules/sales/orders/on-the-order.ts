@@ -18,6 +18,8 @@ import { mayOn, type OrderScope } from './access'
  * The customer's Factory designer slot (PortalSettings.factoryDesignerId, …BackupId) is NO key (the designer's wall): it says who gets
  * the graphics first; the office gives an order (orders/designer.ts), and only that puts a person on it. A draft the customer did not send
  * is nobody's of ours until then.
+ * One thing is not both ways: a CONVERSATION. Who is put on an order later is not put into the talk about the sent order it was made from: that
+ * chat is only for whoever was on the sent order itself (`itself`, `followedRequestIds`; asked by platform/threads/order-wall).
  * `maySeeOrder` = orders.view over the order's scope (today's rule), OR orders.view.own over the scope AND on the order.
  */
 
@@ -33,12 +35,16 @@ const givenTo = (userId: string) => ({ OR: [{ createdById: null }, { createdById
 const unique = (values: readonly (string | null | undefined)[]): string[] => [...new Set(values.filter((value): value is string => isUuid(value)))]
 
 /** Is the person on this order (or on this Draft/Sent request)? Either id may be given; both name the same pair. */
-export async function isOnOrder(client: Client, input: { tenantId: string; userId: string; salesOrderId?: string | null; requestId?: string | null }): Promise<boolean> {
+export async function isOnOrder(client: Client, input: { tenantId: string; userId: string; salesOrderId?: string | null; requestId?: string | null; /** Given to the named record itself: its pair is no way in. */ itself?: boolean }): Promise<boolean> {
   const { tenantId, userId } = input
   if (!isUuid(userId)) return false
   const salesOrderId = isUuid(input.salesOrderId) ? input.salesOrderId : null
   const requestId = isUuid(input.requestId) ? input.requestId : null
   if (!salesOrderId && !requestId) return false
+  if (input.itself) {
+    const named = [...(salesOrderId ? [{ recordType: ORDER_RECORD, recordId: salesOrderId }] : []), ...(requestId ? [{ recordType: REQUEST_RECORD, recordId: requestId }] : [])]
+    return (await client.recordFollower.findFirst({ where: { tenantId, userId, AND: givenTo(userId), OR: named }, select: { id: true } })) !== null
+  }
   // The pair: the order's requests and the request's order (one read).
   const requests = await client.portalOrderRequest.findMany({
     where: { tenantId, OR: [...(requestId ? [{ id: requestId }] : []), ...(salesOrderId ? [{ salesOrderId }] : [])] },
@@ -59,13 +65,20 @@ export async function isOnOrder(client: Client, input: { tenantId: string; userI
   return followed !== null
 }
 
+/** `followedRequestIds`: of the requests, those that were given to the person themselves (a conversation asks these). */
+export interface OwnOrders {
+  readonly salesOrderIds: string[]
+  readonly requestIds: string[]
+  readonly followedRequestIds: string[]
+}
+
 /**
  * Every order and request the person is on, for a list: filter `id in salesOrderIds` (or `requestIds`) IN SQL, before paging.
  * Both ways (a followed request brings its order, a followed order its requests).
  */
-export async function ordersUserIsOn(client: Client, input: { tenantId: string; userId: string }): Promise<{ salesOrderIds: string[]; requestIds: string[] }> {
+export async function ordersUserIsOn(client: Client, input: { tenantId: string; userId: string }): Promise<OwnOrders> {
   const { tenantId, userId } = input
-  if (!isUuid(userId)) return { salesOrderIds: [], requestIds: [] }
+  if (!isUuid(userId)) return { salesOrderIds: [], requestIds: [], followedRequestIds: [] }
   const follows = await client.recordFollower.findMany({ where: { tenantId, userId, ...givenTo(userId), recordType: { in: [ORDER_RECORD, REQUEST_RECORD] } }, select: { recordType: true, recordId: true } })
   const followedOrders = unique(follows.filter((row) => row.recordType === ORDER_RECORD).map((row) => row.recordId))
   const followedRequests = unique(follows.filter((row) => row.recordType === REQUEST_RECORD).map((row) => row.recordId))
@@ -77,14 +90,15 @@ export async function ordersUserIsOn(client: Client, input: { tenantId: string; 
   return {
     salesOrderIds: unique([...followedOrders, ...requests.map((request) => request.salesOrderId)]),
     requestIds: unique(requests.map((request) => request.id)),
+    followedRequestIds: followedRequests,
   }
 }
 
 /** May the office person see this order (or this Draft/Sent request): orders.view over its scope, OR orders.view.own AND on it. */
-export async function maySeeOrder(client: Client, context: OfficeContext, input: { scope: OrderScope; salesOrderId?: string | null; requestId?: string | null }): Promise<boolean> {
+export async function maySeeOrder(client: Client, context: OfficeContext, input: { scope: OrderScope; salesOrderId?: string | null; requestId?: string | null; itself?: boolean }): Promise<boolean> {
   if (mayOn(context, ORDERS_VIEW, input.scope)) return true
   if (!mayOn(context, ORDERS_VIEW_OWN, input.scope)) return false
-  return isOnOrder(client, { tenantId: context.tenantId, userId: context.actorId, salesOrderId: input.salesOrderId ?? null, requestId: input.requestId ?? null })
+  return isOnOrder(client, { tenantId: context.tenantId, userId: context.actorId, salesOrderId: input.salesOrderId ?? null, requestId: input.requestId ?? null, itself: input.itself ?? false })
 }
 
 /**
@@ -96,7 +110,7 @@ export function seesOwnOrdersOnly(grants: readonly Grant[]): boolean {
 }
 
 /** The ids a list adds for orders.view.own (null: the caller holds no such grant, the list is orders.view's alone). */
-export async function ownOrdersOf(client: Client, context: OfficeContext): Promise<{ salesOrderIds: string[]; requestIds: string[] } | null> {
+export async function ownOrdersOf(client: Client, context: OfficeContext): Promise<OwnOrders | null> {
   if (!seesOwnOrdersOnly(context.grants)) return null
   return ordersUserIsOn(client, { tenantId: context.tenantId, userId: context.actorId })
 }

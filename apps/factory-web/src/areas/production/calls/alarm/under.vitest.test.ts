@@ -295,7 +295,7 @@ describe('right after "I am coming"', () => {
 
   it('it is wired: it begins before the page goes, for "I am coming" and "Open the call", and ends when another person is hurt', () => {
     const screen = readFileSync(new URL('./HurtScreen.tsx', import.meta.url), 'utf8')
-    expect(screen.match(/resting\.current = rest\(window, setWaits\)\n\s+close\(\)/g)).toHaveLength(2)
+    expect(screen.match(/resting\.current = rest\(window, setWaits\)\n\s+close\(one\)/g)).toHaveLength(2)
     expect(screen).toContain('{waits ? <RestLine /> : null}')
     expect(screen).toMatch(/if \(page !== null\) resting\.current\?\.\(\)/)
     // The small page opens after the browser's step back, which would close it (seen in a browser).

@@ -41,6 +41,8 @@ describe('product types inherit (PRD-008)', () => {
     const less = { ...defaults, ppeCategory: 'NOT_PPE' as const, ppeStandard: null, ppeClass: null }
     expect(fillFromType({ productType: 'GLOVES' }, less)).not.toHaveProperty('ppeCategory')
     expect(fillFromType({ productType: 'OTHER' }, less)).toMatchObject({ ppeCategory: 'NOT_PPE' })
+    // The person leaves the question open: the type gives its sizes, and no answer.
+    expect(fillFromType({ productType: 'JACKET', protectionSaid: false }, defaults)).toEqual({ productType: 'JACKET', protectionSaid: false, sizeScaleId: 'scale' })
     expect(fillFromType({ ppeClass: null }, defaults)).toMatchObject({ ppeClass: null, ppeStandard: 'EN 17092-3:2020' })
   })
 

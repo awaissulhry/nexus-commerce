@@ -9,6 +9,7 @@ import { events as threadEvents } from '@nexus/factory-domain/threads/events'
 import type { CommandTx } from '../../../core/command'
 import { NOTHING_READ } from '../../threads/first-day'
 import { shareRecordOf } from '../../shares/records'
+import { isBareYes } from '../../threads/bare-yes'
 import { recordLabelOf } from '../../threads/labels'
 import { mayOnConversation, officeReaderOf } from '../../threads/order-wall'
 import { wallScopeOf } from '../../threads/records'
@@ -65,9 +66,12 @@ export const OUTSIDE_ASK_RULES: readonly FanOutRule[] = Object.freeze([
     name: 'threads.outsideAsks',
     events: ['thread.message_posted'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
-      const payload = payloadOf.parse(raw) as unknown as { threadId: string; messageId: string; direction: string }
+      const payload = payloadOf.parse(raw) as unknown as { threadId: string; messageId: string; direction: string; approvalRequestId?: string }
       if (payload.direction !== 'INBOUND') return []
       const { tx } = context
+      // Their yes to a question of ours, without a word beside it, asks nothing (threads/bare-yes.ts): who asked is told that it was answered.
+      const answer = payload.approvalRequestId ? await tx.approvalRequest.findUnique({ where: { id: payload.approvalRequestId }, select: { status: true, answer: true, markupFileId: true } }) : null
+      if (answer && isBareYes(answer)) return []
       const thread = await tx.thread.findUnique({ where: { id: payload.threadId }, select: { id: true, companyId: true, siteId: true, partyId: true, recordType: true, recordId: true } })
       if (!thread?.partyId) return []
       const record = { type: thread.recordType, id: thread.recordId }

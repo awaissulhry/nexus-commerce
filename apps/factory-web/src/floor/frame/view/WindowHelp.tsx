@@ -9,7 +9,7 @@ import './window-help.css'
 export function WindowHelp({ onPress }: { readonly onPress: () => void }) {
   const fw = useFloorWords('floor')
   return (
-    <FloorButton size="sm" variant="secondary" className="fw-fhead-help fw-window-help" icon={<TriangleAlert />} onClick={onPress}>
+    <FloorButton size="sm" variant="secondary" className="fw-fhead-help fw-window-help" data-help="true" icon={<TriangleAlert />} onClick={onPress}>
       {fw('frame.help')}
     </FloorButton>
   )

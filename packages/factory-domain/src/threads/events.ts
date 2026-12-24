@@ -168,6 +168,14 @@ export const events = [
     live: { permission: 'threads.read', fields: ['threadId', 'messageId', 'recordType', 'recordId'] },
   }),
   // ---- end owr-s1-2
+  // A conversation was marked done, or is open work again: whoever counts what waits counts again. No bell, and the customer is never told.
+  defineEvent({
+    type: 'thread.done_changed',
+    context: 'threads',
+    description: 'The office marked a conversation done, or opened it again.',
+    payload: z.strictObject({ threadId: z.uuid(), recordType: z.string(), recordId: z.uuid(), done: z.boolean(), partyId: livePartyId() }),
+    live: { permission: 'threads.read', fields: ['recordType', 'recordId'] },
+  }),
   // One tap under a message ("OK", "Later"; or taken back). Ids only: the open screens read the chat again. No bell and no mail.
   defineEvent({
     type: 'thread.message_ok',

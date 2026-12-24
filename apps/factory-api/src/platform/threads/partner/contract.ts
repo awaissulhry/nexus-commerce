@@ -153,6 +153,10 @@ export const partnerThreadView = output({
   reading: output({ lastReadMessageId: id().nullable(), newCount: z.number().int(), firstNewMessageId: id().nullable() }).nullable().optional(),
   /** The designer's wall: who of the factory's designers writes with the customer on this order now (first names); absent: none. */
   designers: z.array(z.string()).optional(),
+  /** On an order, its newest page: the sent order whose talk came before this one (absent: none). */
+  before: output({ type: z.literal('PortalOrderRequest'), id: id() }).optional(),
+  /** On a sent order that became an order: nothing new is written here; the order, with the customer's own number of it. */
+  now: output({ type: z.literal('SalesOrder'), id: id().nullable(), number: z.string().nullable() }).optional(),
 })
 
 // ---- B-TH-027: the person read the conversation up to a message (default the newest shared with them) ---------------------
