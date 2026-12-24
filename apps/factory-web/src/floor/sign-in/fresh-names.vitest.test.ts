@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiClient } from '../../lib/api/client'
 import type { DeviceInfo } from '../api'
-import { looksAgainAfter, NAMES_LOOK_MS, readNames } from './fresh-names'
+import { looksAgainAfter, mayPickName, NAMES_LOOK_MS, namesMoved, readNames } from './fresh-names'
+import { afterOwnPerson } from './own-person'
 
 /** The names of a tablet that was connected before the people were added. Made-up people. */
 const device = (names: string[]): DeviceInfo => ({
@@ -33,6 +34,32 @@ describe('the names come by themselves', () => {
   })
   it('the sign-in page reads them when it opens, and again when the names are opened', () => {
     const page = readFileSync(new URL('./SignIn.tsx', import.meta.url), 'utf8')
-    expect(page).toContain("useFreshNames({ api: store.api, device, names: step.kind === 'names', online: store.online, take: store.setDevice })")
+    expect(page).toMatch(/useFreshNames\(\{\s*api: store\.api,\s*device,\s*names: step\.kind === 'names',\s*online: store\.online,\s*take: \(next\) => \{\s*if \(namesMoved\(device, next\)\) movedAt\.current = Date\.now\(\)\s*store\.setDevice\(next\)/)
+    expect(page).toMatch(/case 'name': \{\s*if \(!mayPickName\(movedAt\.current, Date\.now\(\)\)\) return/)
+  })
+  it('a list that moved takes no press for a moment: the finger was on its way to another name', () => {
+    expect([namesMoved(device(['Ada']), device(['Ada'])), namesMoved(device(['Ada']), device(['Abe', 'Ada'])), namesMoved(null, device([]))]).toEqual([false, true, false])
+    expect([mayPickName(1_000, 1_599), mayPickName(1_000, 1_600)]).toEqual([false, true])
+  })
+})
+
+describe('a person\'s own phone that the office gave to somebody else', () => {
+  const ali = { id: 'ali', name: 'Ali Seed' }
+  const bilal = { id: 'bilal', name: 'Bilal Seed' }
+  it('two answers, two people: the new one is greeted, and their PIN goes out with their own name', () => {
+    expect(afterOwnPerson(ali.id, bilal, { kind: 'pin', workerId: ali.id })).toBe('greet')
+    expect(afterOwnPerson(ali.id, ali, { kind: 'pin', workerId: ali.id })).toBeNull()
+  })
+  it('nobody\'s now: back to the badge; somebody\'s now, with nothing scanned: greeted', () => {
+    expect(afterOwnPerson(ali.id, null, { kind: 'pin', workerId: ali.id })).toBe('badge')
+    expect(afterOwnPerson(null, bilal, { kind: 'badge' })).toBe('greet')
+  })
+  it('who is in the middle of a badge, or chooses a PIN, is not thrown back', () => {
+    expect([afterOwnPerson(null, bilal, { kind: 'badge', badgeCode: 'B1' }), afterOwnPerson(null, bilal, { kind: 'pin', badgeCode: 'B1' }), afterOwnPerson(null, bilal, { kind: 'change' }), afterOwnPerson(ali.id, null, { kind: 'change' })]).toEqual([null, null, null, null])
+  })
+  it('the page follows it, and the pad keeps no digit of the person before', () => {
+    const page = readFileSync(new URL('./SignIn.tsx', import.meta.url), 'utf8')
+    expect(page).toMatch(/held\.current = does === 'greet' && owner \? \{ workerId: owner\.id, name: owner\.name \} : \{\}\s*setProblem\(null\)\s*setStep\(/)
+    expect(readFileSync(new URL('./view/SignInView.tsx', import.meta.url), 'utf8')).toContain("key={own ? `own-${own}` : 'sign-in'}")
   })
 })
