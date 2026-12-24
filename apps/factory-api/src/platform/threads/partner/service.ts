@@ -86,6 +86,7 @@ import { oksOf, withOks } from '../chat/ok-reads'
 import { openedByFactory } from '../chat/seen'
 import { portalWaitingOf } from '../chat/portal-waiting'
 import { voiceLengthFits, voiceTooLong } from '../chat/voice'
+import { UPLOAD_ACTION } from './upload-action'
 // ---- end owr-s1-3
 import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
 
@@ -818,9 +819,6 @@ export interface PartnerFileOptions {
   /** The request's sender adds files to its own request (portal.orderRequests.manage, checked by modules/sales/portal-requests). */
   readonly requester?: boolean
 }
-
-/** The audit action of a portal upload (its actor is the person who sent it). */
-export const UPLOAD_ACTION = 'portal.attachFile'
 
 /** The tenant's system holding files.upload and files.manage over the record's company and the party only. */
 // B-CP-072: also the draft order's files (modules/sales/portal-ordering/draft-files.ts), with files.delete for the customer's removal.
