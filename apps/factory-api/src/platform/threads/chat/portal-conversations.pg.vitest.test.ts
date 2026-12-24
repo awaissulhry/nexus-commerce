@@ -138,6 +138,19 @@ describe('the portal chat list', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(await row(buyer)).toBeDefined()
   })
 
+  it('a draft that we started and that holds nothing yet is no chat of theirs; as soon as it holds something, it is', async () => {
+    const draft = newId()
+    const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
+    await past(`INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", number, status, "createdById") VALUES ('${draft}', '${world.tenantId}', '${world.companyA}', '${world.p1}', 'SEED-RQ-9002', 'DRAFT', '${world.officeId}')`)
+    const listed = async () => (await allPages(buyer, 'ALL', 2)).map(key)
+    const others = await listed()
+    expect(others).not.toContain(`PortalOrderRequest:${draft}`)
+    for (const own of seeded.drafts) expect(others).toContain(`PortalOrderRequest:${own}`)
+    await past(`UPDATE "PortalOrderRequest" SET subject = 'Made-up: spring suits' WHERE id = '${draft}'`)
+    expect((await listed()).sort()).toEqual([...others, `PortalOrderRequest:${draft}`].sort())
+    await past(`DELETE FROM "PortalOrderRequest" WHERE id = '${draft}'`)
+  })
+
   it('a Viewer does not list a draft', async () => {
     const keys = (await allPages(viewer, 'ALL', 50)).map(key)
     for (const draft of seeded.drafts) expect(keys).not.toContain(`PortalOrderRequest:${draft}`)

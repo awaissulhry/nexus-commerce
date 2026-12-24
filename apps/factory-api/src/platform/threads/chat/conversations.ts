@@ -40,7 +40,9 @@ import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { seenOrdersWhere, seenRequestsWhere } from '../../../modules/sales/orders/access'
+import { ourEmptyDrafts } from '../../../modules/sales/portal-ordering/empty-drafts'
 import { offersFor } from '../../../modules/sales/portal-ordering/offers'
+import { DRAFT_REQUEST } from '../../../modules/sales/portal-orders/listed'
 import { typedFor } from '../../../modules/brand-privacy/mask'
 import { ownOrdersOf } from '../../../modules/sales/orders/on-the-order'
 import { handStepOf, standingStepsOf } from '../../../modules/sales/orders/step-read' // N16: the step shown
@@ -1022,8 +1024,11 @@ async function portalQuietChats(client: FactoryClient, caller: PartnerCaller, re
     // A draft only for whoever keeps the party's drafts (the request's partner view's rule, here in SQL).
     const drafts = scopeWhere(actor, PORTAL_ORDER_DRAFTS_EDIT, ORDER_COLUMNS) as Prisma.PortalOrderRequestWhereInput
     const listed = listedRequestWhere(await offeredRequestIds(client, portalOffers(caller, reader)), drafts)
+    // A draft that we started and that holds nothing yet is not the customer's (as on their Orders page).
+    const kept = await client.portalOrderRequest.findMany({ where: { AND: [DRAFT_REQUEST, drafts] }, select: { id: true } })
+    const ourEmpty = kept.length === 0 ? new Set<string>() : await reader.inTenant((db) => ourEmptyDrafts(db, caller.context.partyId, kept.map((row) => row.id)))
     const requests = await client.portalOrderRequest.findMany({
-      where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, listed, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? [])] } }, createdAfter(after)] },
+      where: { AND: [threadsRead as Prisma.PortalOrderRequestWhereInput, listed, { id: { notIn: [...(withMessage.get('PortalOrderRequest') ?? []), ...ourEmpty] } }, createdAfter(after)] },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       select: { id: true, createdAt: true },
