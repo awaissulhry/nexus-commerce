@@ -115,6 +115,7 @@ import advertisingHarvestRoutes from "./routes/advertising-harvest.routes.js";
 import advertisingBidsRoutes from "./routes/advertising-bids.routes.js";
 import advertisingWasteRoutes from "./routes/advertising-waste.routes.js";
 import advertisingBidModeRoutes from "./routes/advertising-bid-mode.routes.js";
+import advertisingPlacesRoutes from "./routes/advertising-places.routes.js";
 // KT.6 — the Keyword Tracker's action endpoints. A separate file: see its header.
 import keywordActionsRoutes from "./routes/keyword-actions.routes.js";
 import advertisingAiRoutes from "./routes/advertising-ai.routes.js";
@@ -729,6 +730,7 @@ app.register(advertisingHarvestRoutes, { prefix: '/api' }); // Keyword Harvest p
 app.register(advertisingBidsRoutes, { prefix: '/api' }); // Bid page — every bid with its one owner (GET /advertising/bids)
 app.register(advertisingWasteRoutes, { prefix: '/api' }); // Negative Targeting page — /advertising/waste (reads, writes through the MCP tools, rules)
 app.register(advertisingBidModeRoutes, { prefix: '/api' }); // Bid page — one keyword's Auto / Manual (POST /advertising/bids/:targetId/mode)
+app.register(advertisingPlacesRoutes, { prefix: '/api' }); // Every ads page — the places (a channel in a market) and the numbers of any choice of them
 app.register(advertisingIntelRoutes, { prefix: '/api' });
 app.register(keywordActionsRoutes, { prefix: '/api' });
 app.register(advertisingAiRoutes, { prefix: '/api' }); // AIAD — AI Advertising goal wiring
