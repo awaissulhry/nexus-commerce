@@ -4,7 +4,7 @@
  * worker on PGlite; Amazon is a map (test-support/low-bid-world.ts).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, destinationMock, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
+import { HALTED, OPEN, amazonMock, atAmazon, closeWorld, db, dbMock, denied, destinationMock, gateMock, inside, nexus, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', () => queueMock())
@@ -22,6 +22,12 @@ const { ACTION_HANDLERS } = await import('../automation-rule.service.js') as unk
 await import('./automation-action-handlers.js')
 const { loadSourceCampaigns } = await import('./ads-blueprint.service.js')
 const { getBidContexts } = await import('./bidding-bridge.service.js')
+const { detectKeywordConflicts } = await import('./keyword-conflicts.service.js')
+const { getAccountKeywordContests } = await import('./ads-keyword-contests.service.js')
+const { getKeywordTerm } = await import('./keyword-term.service.js')
+const { buildPreview } = await import('./bulksheet/preview.js')
+const { applyPlan } = await import('./bulksheet/apply.js')
+const { applyHarvest } = await import('./ads-harvest.service.js')
 
 const RANK = 'automation:rank-defend-plan1' as const
 const drain = () => inside(() => drainAdsSyncOnce(200))
@@ -133,6 +139,56 @@ describe('rules in a low hour', () => {
     expect(await nexus()).toMatchObject({ t1: [2, 21], t2: [2, 36] })
     await giveBack()
     expect(atAmazon()).toEqual({ g: 40, t1: 21, t2: 36 })
+  })
+})
+
+describe('what is listed, and what starts from a listed bid', () => {
+  it('keyword clashes, the contest board and the keyword page say the normal bid at night', async () => {
+    await goLow()
+    // A rival of keyword one, not low: at 20 it bids less than the stopped 35, though more than the 2 in force now.
+    await inside(async () => {
+      await db().campaign.create({ data: { id: 'c2', name: 'Rival', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-c2', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z') } as never })
+      await db().adGroup.create({ data: { id: 'g2', campaignId: 'c2', name: 'Rival group', externalAdGroupId: 'X-g2', defaultBidCents: 20 } as never })
+      await db().adTarget.create({ data: { id: 't9', adGroupId: 'g2', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'kw t1', externalTargetId: 'X-t9', bidCents: 20 } as never })
+    })
+    const clash = await inside(() => detectKeywordConflicts(db() as never, 'c'))
+    expect(clash!.conflicts[0]!.contenders.map((c) => [c.campaignId, c.bidCents]).sort()).toEqual([['c', 35], ['c2', 20]])
+    const board = await inside(() => getAccountKeywordContests({ marketplace: 'IT' }))
+    expect(board.contests[0]!.contenders.map((c) => [c.campaignId, c.bidCents]).sort()).toEqual([['c', 35], ['c2', 20]])
+    const page = await inside(() => getKeywordTerm({ market: 'IT', keyword: 'kw t1' } as never))
+    expect(JSON.stringify(page)).toContain('"minBidCents":35,"maxBidCents":35')
+  })
+
+  it('a sheet: the day\'s file uploaded at night is no change, and a new bid in it waits for the stop\'s end', async () => {
+    await goLow()
+    const file = (bid: string) => inside(async () => {
+      await db().importJobRow.deleteMany({}); await db().importJob.deleteMany({})
+      const job = await db().importJob.create({ data: { jobName: 'sheet', source: 'upload', filename: 'sheet.xlsx', fileKind: 'xlsx', targetEntity: 'ads-bulksheet', columnMapping: {}, status: 'PENDING_PREVIEW', totalRows: 1 } as never })
+      await db().importJobRow.create({ data: { jobId: job.id, rowIndex: 0, status: 'PENDING', parsedValues: { entity: 'Keyword', operation: 'Update', rowKey: '', baseline: '', values: { Product: 'Sponsored Products', Entity: 'Keyword', Operation: 'Update', 'Keyword ID': 'X-t1', Bid: bid } } } as never })
+      return buildPreview(db() as never, job.id)
+    })
+    expect((await file('0.35')).rows[0]).toMatchObject({ status: 'UNCHANGED', diffs: [] })
+    const changed = await file('0.42')
+    expect(changed.rows[0]).toMatchObject({ status: 'UPDATE', diffs: [{ field: 'Bid', current: '0.35', next: '0.42' }] })
+    expect(await inside(() => applyPlan(db() as never, 'job-1', changed.rows, { applyImmediately: true, strict: false, conflicts: 'skip', actor: 'user:u-1', manual: true } as never))).toMatchObject({ applied: 1 })
+    await drain()
+    expect(world.sent).toEqual([])
+    expect((await nexus()).t1).toEqual([2, 42])
+  })
+
+  it('a harvested keyword that starts at "the ad group\'s bid" starts at the normal one', async () => {
+    await goLow()
+    // Found by an automatic campaign; it goes to the ad group that is low now.
+    await inside(async () => {
+      await db().campaign.create({ data: { id: 'auto', name: 'Automatic', type: 'SP', adProduct: 'SPONSORED_PRODUCTS', marketplace: 'IT', status: 'ENABLED', externalCampaignId: 'X-auto', dailyBudget: '20.00', startDate: new Date('2026-01-01T00:00:00Z') } as never })
+      await db().adGroup.create({ data: { id: 'g-auto', campaignId: 'auto', name: 'Automatic', externalAdGroupId: 'X-g-auto', targetingType: 'AUTO', defaultBidCents: 25 } as never })
+    })
+    world.gate = () => denied('campaign_allowlist') // the new keyword stays in Nexus: only its bid is asked here
+    await inside(() => applyHarvest({
+      graduations: [{ query: 'made up term', externalAdGroupId: 'X-g-auto', externalCampaignId: 'X-auto', clicks: 0, orders: 0, costCents: 0, salesCents: 0, impressions: 10 } as never],
+      plan: { 'X-g-auto': { graduate: ['EXACT'], negate: [], bid: { mode: 'adGroupDefault' } } } as never, destinations: { EXACT: 'g' }, userId: 'user:u-1',
+    }))
+    expect((await inside(() => db().adTarget.findFirstOrThrow({ where: { expressionValue: 'made up term', isNegative: false } }))).bidCents).toBe(40)
   })
 })
 

@@ -219,7 +219,7 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
       adGroup: { id: 'g-c-brain', name: 'group c-brain', href: '/marketing/ads/campaigns/c-brain/ad-groups/g-c-brain' },
       market: 'IT', currency: 'EUR',
       owner: { kind: 'BRAIN', name: 'Brain', id: 'brain', contested: false, alsoWrites: [] },
-      bidNow: 15, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
+      bidNow: 15, bidNormal: null, nightFloor: false, maxCpc: 15, brainAim: 19, heldBy: { kind: 'in_band', label: 'In band' },
       lastChange: { from: 18, to: 15, at: ago(22 * HOUR).toISOString(), by: { kind: 'BRAIN', name: 'Brain', id: 'brain' } },
       delivery: 'live',
       changes7d: 1, d7: { clicks: 0, orders: 0, spend: 0, acosPct: null }, spark: [18, 18, 18, 18, 18, 18, 15],
@@ -249,7 +249,7 @@ describe('GET /api/advertising/bids — one owner per bid', () => {
 
   it('a plan bid at the night floor now: no change counted, the line keeps the bid it gives back', async () => {
     const row = byTarget((await get()).json().rows).get('t-plan')
-    expect(row).toMatchObject({ bidNow: 2, nightFloor: true, maxCpc: 2, lastChange: null, changes7d: 0, spark: [12, 12, 12, 12, 12, 12, 12], brainAim: null, heldBy: null })
+    expect(row).toMatchObject({ bidNow: 2, bidNormal: 12, nightFloor: true, maxCpc: 2, lastChange: null, changes7d: 0, spark: [12, 12, 12, 12, 12, 12, 12], brainAim: null, heldBy: null })
   })
 
   it('an auto-bid bid: 7 days of results, the highest a click can cost, its portfolio', async () => {
@@ -379,7 +379,7 @@ describe('money', () => {
     try {
       const res = (await get('owner=BRAIN')).json()
       const row = res.rows.find((r: Row) => r.targetId === 't-brain')
-      for (const key of ['bidNow', 'maxCpc', 'brainAim', 'spark']) expect(row, key).not.toHaveProperty(key)
+      for (const key of ['bidNow', 'bidNormal', 'maxCpc', 'brainAim', 'spark']) expect(row, key).not.toHaveProperty(key)
       expect(row.lastChange).toEqual({ at: ago(22 * HOUR).toISOString(), by: { kind: 'BRAIN', name: 'Brain', id: 'brain' } })
       expect(row.d7).toEqual({ clicks: 0, orders: 0 })
       expect(res.totals.d7).toEqual({ clicks: 10, orders: 1 })
