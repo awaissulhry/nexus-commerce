@@ -1,6 +1,7 @@
 /** The files of Insights: the table a person sees, and the lists for the accountant. Amounts in euro with a dot, one line a row. */
 import type { Asked, SalesGroup, TaxFile } from './tabs.js'
 import { overviewTab, profitTab, salesTab, taxBook, taxTab } from './tabs.js'
+import { wrongPapers } from './wrong-papers.js'
 
 type Cell = string | number | null | undefined
 export interface TabFile { name: string; body: string }
@@ -83,6 +84,15 @@ export async function taxFile(ask: Asked, file: TaxFile): Promise<TabFile> {
       orders.set(l.orderId, { ...o, paid: o.paid + l.paidCents, net: o.net + l.netCents!, netEur: o.netEur === null || l.netEur === null ? null : o.netEur + l.netEur })
     }
     return { name, body: table(['Day', 'Order', 'Channel', 'Market', 'Country', 'VAT %', 'Currency', 'Paid with VAT', 'Without VAT', 'VAT', 'Without VAT in euro'], [...orders.values()].map(({ line: l, paid, net, netEur }) => [l.day, l.orderNo, l.channel, l.market, l.country, l.vatPercent ?? 'not known', l.currency, euro(paid), euro(net), l.vatPercent === null ? 'not known' : euro(paid - net), euro(netEur)])) }
+  }
+  // Of any day, not only of the chosen ones: a paper is wrong until the accountant has put it right.
+  if (file === 'wrong-papers') {
+    const { papers, ebayOrders } = await wrongPapers()
+    const KIND = { INVOICE: 'Invoice', CREDIT_NOTE: 'Credit note', DAY: 'Takings of the day' }
+    return { name: 'papers-with-a-wrong-sum.csv', body: table(['Paper', 'Number', 'Day', 'Order', 'Channel', 'Currency', 'Sum on the paper', 'Right sum', 'Too much', 'VAT on the paper', 'Right VAT', 'Why'], [
+      ...papers.map((p) => [KIND[p.kind], p.number, p.day, p.order?.number, p.order?.channel, p.currency, euro(p.onPaper), euro(p.right), p.difference === null ? 'not known' : euro(p.difference), euro(p.vatOnPaper), euro(p.vatRight), p.why]),
+      ...ebayOrders.map((o) => ['eBay order without an invoice', '', o.day, o.number, 'EBAY', o.currency, euro(o.shown), euro(o.right), euro(o.difference), '', '', 'no paper: its lines stood too high on the pages of Nexus']),
+    ]) }
   }
   const tax = await taxTab(ask)
   if (file === 'invoices') return { name, body: table(['Number', 'Day', 'Company', 'Country', 'VAT number', 'Currency', 'Without VAT', 'VAT', 'State'], tax.invoices.map((i) => [i.number, i.day, i.company, i.country, i.vatId, i.currency, euro(i.net), euro(i.vat), i.state])) }

@@ -24,6 +24,7 @@ import { getAmazonRegion } from '../../lib/amazon-sp-client.js'
 import { listActiveConnections } from '../connection-resolver.service.js'
 import { fetchSpApiReport } from '../sp-api-reports.service.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
+import { lineBySku } from '../orders/change-size/changes.js'
 import { recordChannelRefund } from '../refunds/settle-refund.service.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
 import { readReportLine, whyDropped, type AmazonReturnRow, type ReportLine } from './report-row.js'
@@ -75,7 +76,7 @@ export async function ingestAmazonReturnRow(
   // Resolve local Order (best-effort; orphan creates are fine).
   const order = await prisma.order.findFirst({
     where: { channel: 'AMAZON', channelOrderId: line.orderNumber! },
-    select: { id: true, channelConnectionId: true, marketplace: true, currencyCode: true, items: { select: { id: true, sku: true, productId: true } } },
+    select: { id: true, channelConnectionId: true, marketplace: true, currencyCode: true, items: { select: { id: true, sku: true, orderedSku: true, productId: true } } },
   })
   const step = stepOfLine(line, opts.isFba)
   const known = await prisma.return.findFirst({ where: { channel: 'AMAZON', channelReturnId: { in: keys } }, include: { items: { select: { id: true, productId: true } } } })
@@ -95,7 +96,9 @@ export async function ingestAmazonReturnRow(
     sku,
   })
   if (match.problem) logger.warn('amazon-returns: return line not linked to a product', { channelReturnId: keys[0], sku, reason: match.problem.sentence })
-  const orderLine = order?.items.find((l) => l.sku === sku) ?? null
+  const orderLine = lineBySku(order?.items ?? [], sku, 'CHANNEL') ?? null
+  // Amazon names the size that was ordered; when we sent another one, that one comes back (orders/change-size/).
+  const sent = orderLine?.orderedSku && orderLine.productId ? orderLine : null
 
   const told = line.date ?? new Date()
   const arrived = step === 'RECEIVED' ? line.deliveredAt ?? told : null
@@ -121,7 +124,7 @@ export async function ingestAmazonReturnRow(
       requestedAt: told,
       authorizedAt: step === 'AUTHORIZED' ? told : null,
       receivedAt: arrived,
-      items: { create: [{ sku, quantity: line.quantity, productId: match.productId ?? (match.problem ? null : orderLine?.productId ?? null), orderItemId: orderLine?.id ?? null }] },
+      items: { create: [{ sku: sent?.sku ?? sku, quantity: line.quantity, productId: sent?.productId ?? match.productId ?? (match.problem ? null : orderLine?.productId ?? null), orderItemId: orderLine?.id ?? null }] },
     },
     select: { id: true },
   })
@@ -151,7 +154,7 @@ type Known = NonNullable<Awaited<ReturnType<typeof readKnown>>>
 const readKnown = (id: string) => prisma.return.findFirst({ where: { id }, include: { items: { select: { id: true, productId: true } } } })
 
 /** Bring a known line up to date. Our own steps are ahead of the report's; true when something changed. */
-async function updateKnown(known: Known, news: { line: ReportLine; step: Step; isFba: boolean; extra: Record<string, string | number> | null; order: { id: string; marketplace: string | null; items: Array<{ id: string; sku: string; productId: string | null }> } | null }): Promise<boolean> {
+async function updateKnown(known: Known, news: { line: ReportLine; step: Step; isFba: boolean; extra: Record<string, string | number> | null; order: { id: string; marketplace: string | null; items: Array<{ id: string; sku: string; orderedSku: string | null; productId: string | null }> } | null }): Promise<boolean> {
   const { line, step, isFba, extra, order } = news
   const data: Record<string, unknown> = {}
   if (line.status && line.status !== known.channelState) data.channelState = line.status
@@ -162,8 +165,8 @@ async function updateKnown(known: Known, news: { line: ReportLine; step: Step; i
   if (order && !known.orderId) {
     data.orderId = order.id
     if (order.marketplace) data.marketplace = order.marketplace
-    const orderLine = order.items.find((l) => l.sku === line.sku)
-    for (const item of known.items.filter((i) => !i.productId)) if (orderLine) await prisma.returnItem.update({ where: { id: item.id }, data: { orderItemId: orderLine.id, productId: orderLine.productId } })
+    const orderLine = lineBySku(order.items, line.sku, 'CHANNEL')
+    for (const item of known.items.filter((i) => !i.productId)) if (orderLine) await prisma.returnItem.update({ where: { id: item.id }, data: { orderItemId: orderLine.id, productId: orderLine.productId, ...(orderLine.orderedSku ? { sku: orderLine.sku } : {}) } })
   }
   if (!isFba) {
     const mine = STEP[known.status]

@@ -10,6 +10,7 @@
 import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../../db.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
+import { lineBySku } from '../orders/change-size/changes.js'
 
 export interface Refusal { error: string; code: string }
 export interface AskedLine { orderItemId?: string | null; productId?: string | null; sku?: string | null; quantity: number }
@@ -17,7 +18,7 @@ export interface ReturnLine { orderItemId: string | null; productId: string | nu
 
 const ORDER_SELECT = {
   id: true, channel: true, channelOrderId: true, marketplace: true, currencyCode: true, fulfillmentMethod: true, channelConnectionId: true,
-  items: { select: { id: true, sku: true, productId: true, quantity: true }, orderBy: { id: 'asc' as const } },
+  items: { select: { id: true, sku: true, orderedSku: true, productId: true, quantity: true }, orderBy: { id: 'asc' as const } },
 } as const
 export type ReturnOrder = NonNullable<Awaited<ReturnType<typeof readOrder>>>
 const readOrder = (id: string) => prisma.order.findFirst({ where: { id, deletedAt: null }, select: ORDER_SELECT })
@@ -42,8 +43,6 @@ async function productsByCode(code: string): Promise<Array<{ id: string; sku: st
   return alias?.product ? [alias.product] : []
 }
 
-const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-
 /** The lines of the return, each with its product; or why one cannot be made. */
 export async function resolveReturnLines(asked: AskedLine[], order: ReturnOrder | null, channel: string): Promise<{ lines: ReturnLine[] } | { refusal: Refusal }> {
   const lines: ReturnLine[] = []
@@ -55,7 +54,8 @@ export async function resolveReturnLines(asked: AskedLine[], order: ReturnOrder 
       const free = (l: { id: string }) => !lines.some((made) => made.orderItemId === l.id)
       let line = item.orderItemId ? order.items.find((l) => l.id === item.orderItemId) : undefined
       if (item.orderItemId && !line) return no('LINE_NOT_FOUND', `Order ${order.channelOrderId} has no line ${item.orderItemId}.`)
-      line ??= order.items.find((l) => same(l.sku, code) && free(l)) ?? order.items.find((l) => same(l.sku, code))
+      // Another size was sent than ordered: the piece in the hand names what was sent, the channel's paper what was ordered.
+      line ??= lineBySku(order.items.filter(free), code, 'HAND') ?? lineBySku(order.items, code, 'HAND')
       let product: { id: string; sku: string } | null = null
       if (!line) {
         const products = code ? await productsByCode(code) : []
@@ -103,8 +103,8 @@ export async function productOfReturnItem(item: { sku: string; orderItemId: stri
     const line = await prisma.orderItem.findFirst({ where: { id: item.orderItemId }, select: { productId: true } })
     if (line?.productId) return line.productId
   }
-  const order = ret.orderId ? await prisma.order.findFirst({ where: { id: ret.orderId }, select: { channelConnectionId: true, marketplace: true, items: { select: { sku: true, productId: true } } } }) : null
-  const line = order?.items.find((l) => same(l.sku, item.sku) && l.productId)
+  const order = ret.orderId ? await prisma.order.findFirst({ where: { id: ret.orderId }, select: { channelConnectionId: true, marketplace: true, items: { select: { sku: true, orderedSku: true, productId: true } } } }) : null
+  const line = lineBySku(order?.items.filter((l) => l.productId) ?? [], item.sku, 'HAND')
   if (line) return line.productId
   const hit = await productOfSku(ret.channel, order?.channelConnectionId ?? null, order?.marketplace ?? null, item.sku)
   if (hit.id || hit.problem) return hit.id

@@ -175,7 +175,7 @@ export async function readAccount(id: string, now = new Date()): Promise<Account
   const read = all.size - refusedPrices.size - notArrived.size
   const parts = [refusedPrices.size && many(refusedPrices.size, 'price'), notArrived.size && `${notArrived.size} not arrived`, read > 0 && `${read} found by the comparison`].filter(Boolean)
 
-  const place = (market: string | null | undefined) => (account.channel === 'SHOPIFY' || account.channel === 'ETSY' ? name : market ? `${name} ${market}` : name)
+  const place = (market: string | null | undefined) => (account.channel === 'SHOPIFY' || account.channel === 'ETSY' ? name : market && !/GLOBAL$/i.test(market) ? `${name} ${market.replace(/^(EBAY|AMAZON)[-_ ]/i, '')}` : name)
   const orderAt = order ? order.purchaseDate ?? order.createdAt : null
   const facts: Fact[] = [
     stopped ? { id: 'signIn', label: 'Sign-in', value: 'Ended', at: ended?.ended.find((e) => e.accountId === id)?.endedAt ?? row.lastErrorAt, sub: '', tone: 'bad' }

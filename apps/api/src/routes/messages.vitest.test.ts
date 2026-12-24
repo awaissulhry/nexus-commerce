@@ -277,7 +277,9 @@ describe('the check, drafts and a send with everything switched off', () => {
     // No store on this server: the button says so before the press, and the upload is refused without reading the file.
     expect((await call('GET', `/messages/threads/${ids.thread}`)).body.composer.files).toMatchObject({ max: 5, held: 'File storage is not set up on this server.' })
     expect(await call('POST', `/messages/files?threadId=${ids.thread}`, {})).toMatchObject({ status: 503, body: { code: 'STORAGE_OFF' } })
-    expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CHANGE_SIZE' })).body.code).toBe('NOT_READY')
+    // "messages.send" alone changes no order; with the right the server's own switch still has to be on.
+    expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CHANGE_SIZE' })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/right to change orders/) })
+    expect((await call('POST', `/messages/threads/${ids.thread}/messages`, { text: 'Buongiorno', seenMessageId, action: 'CHANGE_SIZE', change: { toProductId: 'x' } }, { 'x-test-permissions': `${ALL},${F.ordersEdit}` })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/switched off/) })
     // "messages.send" alone cancels no order; with the right the channel still has to take a cancel (here: a shop order).
     expect((await send({ text: 'Buongiorno', seenMessageId, action: 'CANCEL_ORDER' })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/right to cancel orders/) })
     expect((await call('POST', `/messages/threads/${ids.thread}/messages`, { text: 'Buongiorno', seenMessageId, action: 'CANCEL_ORDER' }, { 'x-test-permissions': `${ALL},${F.ordersCancel}` })).body).toMatchObject({ code: 'HELD', error: expect.stringMatching(/only on eBay/) })

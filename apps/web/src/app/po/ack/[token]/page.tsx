@@ -1,23 +1,16 @@
-// PO.9 — Public supplier ack page.
-//
-// No auth, no app chrome. Reached from the URL embedded in the
-// PO.9 send-to-supplier email. The page renders a read-only summary
-// of the PO and a confirm / decline form.
-//
-// Token lookup happens on the backend (GET /api/po/ack/:token) — the
-// page never has access to the PO id, only the token.
-
+/**
+ * The page a supplier opens from our mail. No sign-in and no app frame: the link is the key, and the server finds the order
+ * by it (GET /api/po/ack/:token). `?lang=en|it|zh` keeps the language that was picked.
+ */
+import type { Metadata } from 'next'
 import PoAckClient from './PoAckClient'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 export const fetchCache = 'force-no-store'
+export const metadata: Metadata = { title: 'Purchase order', robots: { index: false, follow: false }, referrer: 'no-referrer' }
 
-export default async function PoAckPage({
-  params,
-}: {
-  params: Promise<{ token: string }>
-}) {
-  const { token } = await params
-  return <PoAckClient token={token} />
+export default async function PoAckPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ lang?: string | string[] }> }) {
+  const [{ token }, query] = await Promise.all([params, searchParams])
+  return <PoAckClient token={token} lang={typeof query.lang === 'string' ? query.lang : undefined} />
 }

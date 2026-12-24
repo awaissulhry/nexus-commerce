@@ -20,10 +20,13 @@
  * 4-digit year. Configurable per-issuer in a follow-up.
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
+import { keptSums, sumsForNumber, type PaperSums } from './fiscal-paper.js'
+import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT } from './orders/line-money.js'
 
 export interface FiscalInvoiceAssignment {
   invoiceNumber: string
@@ -31,6 +34,8 @@ export interface FiscalInvoiceAssignment {
   fiscalYear: number
   issuer: string
   issuedAt: Date
+  /** What the invoice says, kept with its number; null for a number of before (fiscal-paper.ts). */
+  sums: PaperSums | null
   /** True when the assignment was made on this call; false when an
    *  existing FiscalInvoice was returned. */
   newlyAssigned: boolean
@@ -76,19 +81,20 @@ export async function assignInvoiceNumber(
         fiscalYear: existing.fiscalYear,
         issuer: existing.issuer,
         issuedAt: existing.issuedAt,
+        sums: keptSums(existing.sums),
         newlyAssigned: false,
       }
     }
 
-    // Validate the order exists. Cheap pre-check — saves us a
-    // failed FK insert below.
     const order = await tx.order.findUnique({
       where: { id: orderId },
-      select: { id: true },
+      select: { id: true, channelOrderId: true, currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } },
     })
     if (!order) {
       throw new Error(`Order ${orderId} not found`)
     }
+    // What the buyer paid, before a number is taken: without it no number can be given (it could never be given back).
+    const sums = sumsForNumber(order)
 
     // Counter upsert + atomic increment via raw SQL with RETURNING
     // — Prisma's upsert+update would race under concurrent
@@ -118,6 +124,7 @@ export async function assignInvoiceNumber(
         sequenceNumber,
         invoiceNumber,
         issuedAt,
+        sums: sums as unknown as Prisma.InputJsonValue,
       },
     })
 
@@ -138,6 +145,7 @@ export async function assignInvoiceNumber(
       fiscalYear: created.fiscalYear,
       issuer: created.issuer,
       issuedAt: created.issuedAt,
+      sums,
       newlyAssigned: true,
     }
   })
@@ -160,6 +168,7 @@ export async function getInvoiceForOrder(
     fiscalYear: inv.fiscalYear,
     issuer: inv.issuer,
     issuedAt: inv.issuedAt,
+    sums: keptSums(inv.sums),
     newlyAssigned: false,
   }
 }

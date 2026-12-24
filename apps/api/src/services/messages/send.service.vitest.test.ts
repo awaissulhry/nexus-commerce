@@ -430,6 +430,64 @@ describe('"Cancel and send the link" on eBay', () => {
   })
 })
 
+describe('"Send size L anyway": the piece is changed first, then the words go', () => {
+  let c = 0
+  beforeAll(async () => {
+    await inside(async () => {
+      await db().stockLocation.create({ data: { id: 'shelf', code: 'IT-MAIN', name: 'Magazzino', type: 'WAREHOUSE', isActive: true } as never })
+      await db().product.create({ data: { id: 'jacket', sku: 'jacket', name: 'Giacca Prova', basePrice: '1', isParent: true } as never })
+      for (const size of ['M', 'L']) { await db().product.create({ data: { id: `jacket-${size}`, sku: `jacket-${size}`, name: size, basePrice: '1', parentId: 'jacket', variantAttributes: { Taglia: size } } as never }); await db().stockLevel.create({ data: { productId: `jacket-${size}`, locationId: 'shelf', quantity: 9, available: 9 } as never }) }
+    })
+  })
+  const sizeChat = async () => {
+    const number = `size-order-${++c}`
+    const { id: orderId } = await inside(() => db().order.create({ data: { channel: 'EBAY', marketplace: 'EBAY-GLOBAL', status: 'PROCESSING', channelOrderId: number, totalPrice: '10.00', customerName: 'x', customerEmail: 'x@buyer.ebay.invalid', shippingAddress: {}, items: { create: [{ sku: 'M', productId: 'jacket-M', quantity: 1, price: '10' }] } } as never }))
+    const { threadId } = await incoming({ threadKey: threadKeys.ebay(ids.ebay, `size-${c}`), externalThreadId: `size-${c}`, connectionId: ids.ebay, orderNumber: number, body: 'Lieber die L bitte.' })
+    return { orderId, threadId }
+  }
+  const press = async (threadId: string, canChange = true) => queueSend(threadId, { text: 'Hallo, wir senden Ihnen Größe L statt Größe M.', language: 'de', seenMessageId: await newest(threadId), action: 'CHANGE_SIZE', change: { toProductId: 'jacket-L' } }, { actor: ACTOR, sendKey: `size-key-${++n}`, via: 'app', canChange })
+  const sent = (orderId: string) => inside(async () => (await db().orderItem.findFirstOrThrow({ where: { orderId } })).productId)
+  const live = () => { open('EBAY'); vi.stubEnv('NEXUS_ENABLE_CHANGE_SIZE', 'true') }
+
+  it('🔴 needs its switch, the right, and a size that is here; Undo in the 10 seconds changes nothing', async () => {
+    const { threadId, orderId } = await sizeChat()
+    open('EBAY')
+    await expect(inside(() => press(threadId))).rejects.toMatchObject({ code: 'HELD', message: expect.stringMatching(/switched off/) })
+    live()
+    await expect(inside(() => press(threadId, false))).rejects.toMatchObject({ code: 'HELD', message: expect.stringMatching(/right to change orders/) })
+    await inside(() => db().stockLevel.updateMany({ where: { productId: 'jacket-L' }, data: { quantity: 0, available: 0 } }))
+    await expect(inside(() => press(threadId))).rejects.toMatchObject({ code: 'HELD', message: 'Size L is not here: 0 pieces are free.' })
+    await inside(() => db().stockLevel.updateMany({ where: { productId: 'jacket-L' }, data: { quantity: 9, available: 9 } }))
+    const { messageId } = await inside(() => press(threadId))
+    await inside(() => undoSend(messageId))
+    expect(await sent(orderId)).toBe('jacket-M')
+  })
+  it('🔴 the piece changes, then the buyer reads it; the last piece went in the 10 seconds: the buyer reads nothing', async () => {
+    live()
+    const { threadId, orderId } = await sizeChat()
+    const { messageId } = await inside(() => press(threadId))
+    await due(messageId)
+    await inside(() => deliver(messageId))
+    expect([await sent(orderId), wire.ebay.length]).toEqual(['jacket-L', 1])
+    expect(await row(messageId)).toMatchObject({ status: 'SENT', actionState: { done: true, toProductId: 'jacket-L' } })
+    // The chat shows no "another size" any more: what they want is what we send.
+    const late = await sizeChat()
+    const second = await inside(() => press(late.threadId))
+    await inside(() => db().stockLevel.updateMany({ where: { productId: 'jacket-L' }, data: { quantity: 0, available: 0 } }))
+    await due(second.messageId)
+    await inside(() => deliver(second.messageId))
+    expect(await row(second.messageId)).toMatchObject({ status: 'FAILED', errorCode: 'ACTION', error: 'Size L is not here: 0 pieces are free.' })
+    expect([await sent(late.orderId), wire.ebay.length]).toEqual(['jacket-M', 1])
+    // A person changed it in the order meanwhile: "Send again" sends only the words.
+    await inside(() => db().stockLevel.updateMany({ where: { productId: 'jacket-L' }, data: { quantity: 9, reserved: 0, available: 9 } }))
+    await inside(() => db().orderItem.updateMany({ where: { orderId: late.orderId }, data: { productId: 'jacket-L' } }))
+    await inside(() => sendAgain(second.messageId, {}, { actor: ACTOR, sendKey: `size-again-${n}`, via: 'app', canChange: true }))
+    await due(second.messageId)
+    await inside(() => deliver(second.messageId))
+    expect([(await row(second.messageId)).status, await inside(() => db().orderLineChange.count({ where: { orderId: late.orderId } }))]).toEqual(['SENT', 0])
+  })
+})
+
 describe('how it can end', () => {
   it('the channel says no: "Not sent" with its words, the chat on top; "Send again" sends the same row once more', async () => {
     open('EBAY')

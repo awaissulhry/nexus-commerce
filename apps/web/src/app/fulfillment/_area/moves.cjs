@@ -43,6 +43,15 @@ const FULFILLMENT_MOVES = [
   { source: '/fulfillment/inbound/qc-queue', destination: '/fulfillment/inbound/qc', unit: 'IN-15', live: true },
   { source: '/fulfillment/inbound/:id/receive', destination: '/fulfillment/inbound/receive?shipment=:id', unit: 'IN-15', live: true },
   { source: '/fulfillment/inbound/v2', destination: '/fulfillment/outbound/fba', unit: 'IN-15', live: true },
+  // Buying (2026-12-24): purchase orders, suppliers and new products live in Replenishment. The new pages also read the old
+  // pages' query keys (?status=, ?lateOnly=, ?create=, ?deleted=, ?view=in-house). The exact address stands before `:id`.
+  { source: '/fulfillment/purchase-orders', destination: '/fulfillment/replenishment/purchase-orders', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/purchase-orders/templates', destination: '/fulfillment/replenishment/purchase-orders?view=repeat', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/purchase-orders/:id', destination: '/fulfillment/replenishment/purchase-orders?po=:id', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/suppliers', destination: '/fulfillment/replenishment/suppliers?view=all', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/suppliers/development', destination: '/fulfillment/replenishment/suppliers?view=new', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/suppliers/development/:id', destination: '/fulfillment/replenishment/suppliers?view=new&project=:id', unit: 'BUY-4', live: true },
+  { source: '/fulfillment/replenishment/by-supplier', destination: '/fulfillment/replenishment/suppliers', unit: 'BUY-4', live: true },
 ]
 
 /** The redirects of the live moves, for `next.config.js`. */

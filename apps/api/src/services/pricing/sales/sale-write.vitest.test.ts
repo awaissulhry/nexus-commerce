@@ -26,6 +26,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-conte
 import { resetSaleWindowColumnCache } from '../../pim/sale-window.js'
 import { forgetPrices, readPriceTable } from '../prices/prices-read.js'
 import { downTo90, ebayCut, salePriceOf, type SaleAsk } from './sale-plan.js'
+import { dayWords } from '../days-words.js'
 import { changeSale, checkSale, endSale, makeSale, putBack, tickSales, undoEnd } from './sale-write.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -145,7 +146,7 @@ describe('send, end, Undo', () => {
   it('🔴 a price in another sale stays there; one with a typed sale of its own too', () => scoped(async () => {
     await product('sl-two'); await listing('sl-two', 'AMAZON')
     await makeSale(ask(['sl-two'], ['AMAZON:IT'], { name: 'First' }), who)
-    expect((await makeSale(ask(['sl-two'], ['AMAZON:IT'], { name: 'Second', firstDay: day(3), lastDay: day(9) }), who))).toMatchObject({ saleId: null, count: 0, left: [{ no: 'OTHER_SALE', words: `Already in "First" until ${day(5)}` }] })
+    expect((await makeSale(ask(['sl-two'], ['AMAZON:IT'], { name: 'Second', firstDay: day(3), lastDay: day(9) }), who))).toMatchObject({ saleId: null, count: 0, left: [{ no: 'OTHER_SALE', words: `Already in "First" until ${dayWords(day(5))}` }] })
   }))
   it('🔴 a sale after another one: Amazon holds one, so the second waits and goes out when the first is over', () => scoped(async () => {
     await product('sl-next'); const a = await listing('sl-next', 'AMAZON')
@@ -208,6 +209,10 @@ describe('change a sale', () => {
   it('🔴 a planned one can move: the new days go out, and the channel sees only those', () => scoped(async () => {
     await product('sl-move'); const a = await listing('sl-move', 'AMAZON')
     const made = await makeSale(ask(['sl-move'], ['AMAZON:IT'], { firstDay: day(3), lastDay: day(6) }), who)
+    // The window looks first: the sale is no other sale to itself.
+    const moved = ask(['sl-move'], ['AMAZON:IT'], { firstDay: day(4), lastDay: day(8), value: 10 })
+    expect((await checkSale(moved)).lines[0]).toMatchObject({ ok: false, no: 'OTHER_SALE' })
+    expect((await checkSale(moved, new Date(), made.saleId!)).lines[0]).toMatchObject({ ok: true })
     await changeSale(made.saleId!, ask(['sl-move'], ['AMAZON:IT'], { firstDay: day(4), lastDay: day(8), value: 10 }), who)
     expect(await waiting(a)).toEqual([expect.objectContaining({ salePrice: 90, salePriceStart: day(4), salePriceEnd: day(8) })])
     expect(await lines(made.saleId!)).toEqual(['AMAZON SENT'])

@@ -101,7 +101,7 @@ const BULK_STATUS_LATER = comingLater('no bulk status change on the server yet')
 const SCAN_PLACEHOLDER = 'Scan PO, reference, tracking or SKU'
 const SEARCH_PLACEHOLDER = 'Search ref, PO, SKU, tracking'
 const DENSITY_KEY = 'inbound.arrivals.density'
-const PO_LIST = '/fulfillment/purchase-orders'
+const PO_LIST = '/fulfillment/replenishment/purchase-orders'
 const SUBTITLE = 'Deliveries we expect from suppliers and from our own manufacturing'
 
 const rowIdOf = (r: ArrivalSheetRow) => r.id

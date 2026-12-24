@@ -1,357 +1,173 @@
 'use client'
 
-// PO.9 — Supplier ack client. Token-gated, no auth, minimal chrome.
-
-import { useCallback, useEffect, useState } from 'react'
+/**
+ * What a supplier opens from our mail: the order with its sizes, the day, and three answers: yes, another day, no. No sign-in.
+ * Phone first; in their language, with the English line below. The page never shows our stock, our sales or our prices, and it
+ * always says what is so now: after an answer, when the order changed, when it was cancelled, when the link is too old.
+ */
+import { useEffect, useRef, useState } from 'react'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
-import { AlertCircle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
-import { getBackendUrl } from '@/lib/backend-url'
-import { DateField } from '@/design-system/components/DateField'
+import { CalendarDays, Check, CircleCheck, CircleX, Clock, Download, MapPin, PackageCheck, RotateCw, Unlink, X } from 'lucide-react'
+import { Banner, DateField, Field, useNarrow } from '@/design-system/components'
+import { PortalActionBar } from '@/design-system/patterns/PortalActionBar'
+import { Button, Input, SegmentedControl, Spinner, Textarea } from '@/design-system/primitives'
+import { centsWords } from '../../../fulfillment/_lib/money'
+import { PublicEnd, PublicLine, PublicSheet } from '../../_public/PublicOrder'
+import type { PublicOrderBody } from '../../_public/publicTypes'
+import { dayWords, LANGUAGES, localeOf, publicLang, reasonForBuyer, WORDS, type PublicLang, type WordKey } from '../../_public/publicWords'
+import { usePublicLink, type Answered } from '../../_public/usePublicLink'
+import s from '../../_public/publicOrder.module.css'
 
-interface PublicItem {
-  sku: string
-  supplierSku: string | null
-  quantityOrdered: number
-  eachCents: number
-  note: string | null
-}
+type Panel = 'date' | 'decline' | 'answers' | null
 
-interface PublicPoView {
-  state: 'ask' | 'changed' | 'confirmed' | 'new_date' | 'declined' | 'cancelled' | 'received' | 'expired' | 'replaced'
-  poNumber: string
-  status: string
-  currencyCode: string
-  expectedDeliveryDate: string | null
-  supplierConfirmedDeliveryDate: string | null
-  supplierConfirmedAt: string | null
-  supplierAckExpiresAt: string | null
-  expired: boolean
-  supplier: { name: string; email: string | null } | null
-  totalCents: number
-  notes: string | null
-  items: PublicItem[]
-}
+export default function PoAckClient({ token, lang: asked }: { token: string; lang?: string }) {
+  const narrow = useNarrow()
+  const link = usePublicLink<PublicOrderBody>('ack', token)
+  const o = link.body
+  const [picked, setPicked] = useState<PublicLang | null>(asked ? publicLang(asked) : null)
+  const [panel, setPanel] = useState<Panel>(null)
+  const [date, setDate] = useState<string | null>(null)
+  const [reference, setReference] = useState<string | null>(null)
+  const [why, setWhy] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  const [problem, setProblem] = useState<WordKey | null>(null)
+  const [fresh, setFresh] = useState<'sent' | 'asked' | null>(null)
+  const lang = picked ?? publicLang(o?.language)
+  const t = WORDS[lang]
+  const company = o?.company.name ?? t.buyer
+  const say = (key: WordKey, of = t) => of[key].replace('{company}', o?.company.name ?? of.buyer)
+  /** The English line under Italian and Chinese. */
+  const also = (key: WordKey) => (lang === 'en' ? null : <span className={s.also} lang="en">{say(key, WORDS.en)}</span>)
+  const both = (key: WordKey) => <>{say(key)}{also(key)}</>
 
-function fmt(cents: number, code: string): string {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: code,
-    }).format(cents / 100)
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${code}`
-  }
-}
-
-type Outcome = 'confirmed' | 'declined' | null
-
-export default function PoAckClient({ token }: { token: string }) {
-  const [po, setPo] = useState<PublicPoView | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  const [proposedEta, setProposedEta] = useState<string>('')
-  const [declineReason, setDeclineReason] = useState<string>('')
-  const [busy, setBusy] = useState<'confirm' | 'decline' | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [outcome, setOutcome] = useState<Outcome>(null)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setLoadError(null)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/po/ack/${token}`, {
-        cache: 'no-store',
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
-      const data = (await res.json()) as PublicPoView
-      setPo(data)
-      if (data.expectedDeliveryDate) {
-        setProposedEta(data.expectedDeliveryDate.slice(0, 10))
-      }
-      // The server says what happened with this order; the page never guesses from a missing link.
-      setOutcome(data.state === 'confirmed' || data.state === 'new_date' ? 'confirmed' : data.state === 'declined' ? 'declined' : null)
-      if (data.state === 'cancelled') setLoadError('The buyer cancelled this order. Please do not make or send these goods.')
-      if (data.state === 'replaced') setLoadError('A newer link was sent for this order. Please use the link in the last e-mail.')
-      void fetch(`${getBackendUrl()}/api/po/ack/${token}/opened`, { method: 'POST' }).catch(() => {})
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
-
+  // The page tells once that it is open. (A mail scanner that follows the link runs no page.)
+  const told = useRef(false)
   useEffect(() => {
-    load()
-  }, [load])
+    if (!o || told.current) return
+    told.current = true
+    void fetch(`${link.base}/opened`, { method: 'POST' }).catch(() => undefined)
+  }, [o, link.base])
 
-  const confirm = async () => {
-    setBusy('confirm')
-    setActionError(null)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/po/ack/${token}/confirm`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          confirmedDeliveryDate: proposedEta || null,
-        }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
-      setOutcome('confirmed')
-      await load()
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(null)
-    }
+  const speak = (next: PublicLang) => {
+    setPicked(next)
+    const url = new URL(window.location.href); url.searchParams.set('lang', next)
+    window.history.replaceState(window.history.state, '', url)
   }
+  const switcher = <SegmentedControl size="sm" touch={narrow} ariaLabel="Language" value={lang} onChange={(v) => speak(publicLang(v))} options={[...LANGUAGES]} />
+  const sheetLang = localeOf(lang)
 
-  const decline = async () => {
-    setBusy('decline')
-    setActionError(null)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/po/ack/${token}/decline`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: declineReason || null }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
-      setOutcome('declined')
-      await load()
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  if (loading) {
+  if (!o) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-base text-slate-500 inline-flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading…
-        </div>
-      </div>
+      <PublicSheet company={null} aside={switcher} lang={sheetLang}>
+        {link.fail
+          ? <PublicEnd icon={<Unlink size={40} className={s.warn} aria-hidden />} title={both(link.fail === 'unknown' ? 'unknown' : 'loadFailed')} words={t[link.fail === 'unknown' ? 'unknownSub' : 'loadFailedSub']}>
+              {link.fail === 'load' && <Button size="lg" touch onClick={() => void link.load()}><RotateCw size={16} aria-hidden /> {t.again}</Button>}
+            </PublicEnd>
+          : <div className={s.reading}><Spinner /></div>}
+      </PublicSheet>
     )
   }
 
-  if (loadError || !po) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white border border-red-200 rounded-lg p-6">
-          <div className="inline-flex items-center gap-2 text-red-700 font-semibold mb-2">
-            <XCircle className="w-5 h-5" />
-            Link unavailable
-          </div>
-          <p className="text-base text-slate-700">
-            {loadError ?? 'This ack link is invalid or has been revoked.'}
-          </p>
-          <p className="text-sm text-slate-500 mt-3">
-            If you received this from a buyer, please contact them to request a fresh link.
-          </p>
-        </div>
-      </div>
-    )
+  const answered = (a: Answered) => {
+    if (a.code === 'BUSY') return
+    if (a.ok) { setPanel(null); setProblem(null); return }
+    setProblem(a.code === 'ARRIVED' || a.code === 'ON_THE_WAY' ? 'moving' : 'notSaved')
+    if (['CANCELLED', 'LINK_REPLACED', 'LINK_ENDED', 'ARRIVED'].includes(a.code ?? '')) { setPanel(null); if (a.code !== 'ARRIVED') setProblem(null) } // the page now says what is so
   }
+  const askedDay = o.expectedDeliveryDate?.slice(0, 10) ?? ''
+  const day = date ?? o.supplierConfirmedDeliveryDate?.slice(0, 10) ?? askedDay
+  const theirRef = reference ?? o.theirNumber ?? ''
+  const yes = async (on: string | null) => answered(await link.send('confirm', { ...(on ? { confirmedDeliveryDate: on } : {}), ...(theirRef.trim() ? { reference: theirRef.trim() } : {}) }))
+  const no = async () => { if (why != null) answered(await link.send('decline', { reason: reasonForBuyer(why, note) })) }
+  const newLink = async () => { const a = await link.send('new-link'); if (a.ok) setFresh(a.body.mailed === true ? 'sent' : 'asked'); else answered(a) }
+  const open = (next: Panel) => { setProblem(null); setPanel(next) }
+
+  const closed = o.state === 'expired' || o.state === 'replaced'
+  const waits = o.state === 'ask' || o.state === 'changed'
+  const asking = panel === null ? waits : panel === 'answers'
+  const yesLabel = askedDay ? `${t.yes} ${dayWords(askedDay, lang, false)}` : t.yes
+  // Without a day in the order, the yes needs one: the same panel asks for it.
+  const sayYes = () => (askedDay ? void yes(askedDay) : open('date'))
+  const yesButton = <Button key="yes" variant="primary" size="lg" touch className={narrow ? s.barYes : s.big} heldReason={link.busy ? `${t.yes}…` : null} onClick={sayYes}>{link.busy === 'confirm' ? <Spinner size={16} /> : <Check size={16} aria-hidden />} {yesLabel}</Button>
+  const otherButton = <Button key="other" size={narrow ? undefined : 'lg'} touch onClick={() => open('date')}>{!narrow && <CalendarDays size={16} aria-hidden />} {t.other}</Button>
+  const noButton = <Button key="no" size={narrow ? undefined : 'lg'} touch onClick={() => open('decline')}>{!narrow && <X size={16} aria-hidden />} {t.no}</Button>
+  const place = o.deliverTo
+  const address = place && (place.city || place.country) ? place.lines.filter((l) => l !== place.country && l !== place.city) : []
+  const questions = o.company.email ? <p className={s.sub}>{t.questions} <a href={`mailto:${o.company.email}`} className="nds-cell-title-link">{o.company.email}</a></p> : null
 
   return (
-    <div className="min-h-screen bg-slate-50 py-8 px-4">
-      <div className="max-w-3xl mx-auto bg-white border border-default rounded-lg shadow-sm overflow-hidden">
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-default bg-slate-900 text-white">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h1 className="text-xl font-semibold font-mono">{po.poNumber}</h1>
-            <span className="text-sm opacity-80">
-              {po.expired ? 'Link expired' : `Expires ${po.supplierAckExpiresAt?.slice(0, 10) ?? '—'}`}
-            </span>
-          </div>
-          {po.supplier?.name && (
-            <div className="text-sm opacity-80 mt-1">For: {po.supplier.name}</div>
-          )}
-        </div>
-
-        {/* Outcome banners */}
-        {outcome === 'confirmed' && (
-          <div className="px-6 py-4 bg-green-50 border-b border-green-200 inline-flex items-center gap-2 text-green-700 w-full">
-            <CheckCircle2 className="w-5 h-5" />
-            <span className="font-medium">
-              You confirmed this PO
-              {po.supplierConfirmedAt
-                ? ` on ${new Date(po.supplierConfirmedAt).toLocaleDateString()}`
-                : ''}
-              .
-              {po.supplierConfirmedDeliveryDate && (
-                <> ETA: {po.supplierConfirmedDeliveryDate.slice(0, 10)}.</>
-              )}
-            </span>
-          </div>
-        )}
-        {outcome === 'declined' && (
-          <div className="px-6 py-4 bg-red-50 border-b border-red-200 inline-flex items-center gap-2 text-red-700 w-full">
-            <XCircle className="w-5 h-5" />
-            <span className="font-medium">You declined this PO. The buyer has been notified.</span>
-          </div>
-        )}
-
-        {/* Summary grid */}
-        <div className="px-6 py-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-base border-b border-default">
-          <Field label="Total">
-            <span className="font-semibold tabular-nums">
-              {fmt(po.totalCents, po.currencyCode)}
-            </span>
-          </Field>
-          <Field label="Lines">
-            <span>{po.items.length}</span>
-          </Field>
-          <Field label="Buyer's expected ETA">
-            <span>
-              {po.expectedDeliveryDate ? po.expectedDeliveryDate.slice(0, 10) : '—'}
-            </span>
-          </Field>
-          <Field label="Currency">
-            <span className="font-mono">{po.currencyCode}</span>
-          </Field>
-        </div>
-
-        {/* Line items */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-base">
-            <thead className="bg-slate-50 text-sm text-slate-600 border-b border-default">
-              <tr>
-                <th className="text-left font-medium px-4 py-2 w-10">#</th>
-                <th className="text-left font-medium px-4 py-2">SKU</th>
-                <th className="text-right font-medium px-4 py-2">Qty</th>
-                <th className="text-right font-medium px-4 py-2">Unit cost</th>
-                <th className="text-right font-medium px-4 py-2">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {po.items.map((it, i) => (
-                <tr key={i} className="border-b border-subtle last:border-0">
-                  <td className="px-4 py-2 text-sm text-slate-500">{i + 1}</td>
-                  <td className="px-4 py-2 font-mono text-sm">
-                    {it.sku}
-                    {it.supplierSku && it.supplierSku !== it.sku && (
-                      <div className="text-xs text-slate-500">supplier ref: {it.supplierSku}</div>
-                    )}
-                    {it.note && (
-                      <div className="text-xs text-slate-600 italic mt-0.5">{it.note}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{it.quantityOrdered}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {fmt(it.eachCents, po.currencyCode)}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium">
-                    {fmt(it.eachCents * it.quantityOrdered, po.currencyCode)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {po.notes && (
-          <div className="px-6 py-4 border-t border-default">
-            <div className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-2">
-              Buyer notes
-            </div>
-            <div className="text-base text-slate-900 whitespace-pre-wrap">{po.notes}</div>
-          </div>
-        )}
-
-        {/* Confirm / decline panel */}
-        {!outcome && !po.expired && (
-          <div className="px-6 py-5 border-t border-default space-y-4 bg-slate-50">
-            <div>
-              <label className="text-sm font-medium text-slate-700 block mb-1">
-                Confirmed delivery date
-              </label>
-              <DateField
-                value={proposedEta}
-                onChange={setProposedEta}
-                ariaLabel="Confirmed delivery date"
-                className="w-56"
-              />
-              <div className="text-sm text-slate-500 mt-1">
-                Leave as-is if you can meet the buyer's date. Adjust if you need more time.
-              </div>
-            </div>
-
-            <div>
-              <label className="text-sm font-medium text-slate-700 block mb-1">
-                If declining — reason (optional)
-              </label>
-              <input
-                type="text"
-                value={declineReason}
-                onChange={(e) => setDeclineReason(e.target.value)}
-                placeholder="Out of stock, price change, capacity, …"
-                className="h-9 px-2 text-base border border-default rounded bg-white text-slate-900 w-full"
-              />
-            </div>
-
-            {actionError && (
-              <div className="text-sm text-red-700 inline-flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> {actionError}
-              </div>
-            )}
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={confirm}
-                disabled={busy !== null}
-                className="h-9 px-4 inline-flex items-center gap-1.5 text-base font-medium rounded bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
-              >
-                {busy === 'confirm' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4" />
-                )}
-                Confirm purchase order
-              </button>
-              <button
-                type="button"
-                onClick={decline}
-                disabled={busy !== null}
-                className="h-9 px-4 inline-flex items-center gap-1.5 text-base font-medium rounded bg-white text-red-700 border border-red-200 hover:bg-red-50 disabled:opacity-50"
-              >
-                {busy === 'decline' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <XCircle className="w-4 h-4" />
-                )}
-                Decline
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="px-6 py-3 text-xs text-slate-500 border-t border-default">
-          This confirmation is logged on the buyer's side and can't be edited after submission.
-          If anything looks wrong, contact the buyer directly before confirming.
-        </div>
+    <PublicSheet company={o.company} aside={switcher} lang={sheetLang}>
+      <div className={s.title}>
+        <div><p className={s.kicker}>{both('hello')}</p><h1>{o.poNumber}</h1>{o.supplier && <p className={s.sub}>{o.supplier.name}</p>}</div>
+        {o.pdfHref && <Button touch={narrow} asChild><a href={`${link.base}/order.pdf`} target="_blank" rel="noreferrer"><Download size={14} aria-hidden /> {t.pdf}</a></Button>}
       </div>
-    </div>
-  )
-}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="text-sm text-slate-500 uppercase tracking-wide mb-1">{label}</div>
-      <div className="text-base text-slate-900">{children}</div>
-    </div>
+      {o.state === 'changed' && panel === null && <Banner variant="warning" title={say('changed')}>{also('changed')}</Banner>}
+      {problem && <Banner variant="danger" title={say(problem)}>{also(problem)}</Banner>}
+
+      {panel === 'date' && (
+        <section className={s.panel} aria-label={t.askDate}>
+          <h2>{both('askDate')}</h2>
+          <DateField size="md" value={day} onChange={(v) => setDate(v ?? '')} clearable={false} locale={localeOf(lang)} min={new Date().toISOString().slice(0, 10)} ariaLabel={t.askDate} />
+          <Field label={t.ref}><Input touch value={theirRef} maxLength={80} onChange={(e) => setReference(e.target.value)} /></Field>
+          <div className={s.actions}>
+            <Button variant="primary" size="lg" touch className={s.big} heldReason={!day ? t.pickDate : link.busy ? `${t.yes}…` : null} onClick={() => void yes(day)}>{link.busy ? <Spinner size={16} /> : <Check size={16} aria-hidden />} {t.sendDate}</Button>
+            <Button size="lg" touch onClick={() => open(waits ? null : 'answers')}>{t.back}</Button>
+          </div>
+        </section>
+      )}
+      {panel === 'decline' && (
+        <section className={s.panel} aria-label={t.why}>
+          <h2>{both('why')}</h2>
+          <div className={s.reasons} role="group" aria-label={t.why}>
+            {t.reasons.map((r, i) => <Button key={r} size="lg" touch aria-pressed={why === i} variant={why === i ? 'primary' : 'secondary'} onClick={() => setWhy(i)}>{r}</Button>)}
+          </div>
+          <Textarea rows={2} className={s.reasonNote} aria-label={t.note} placeholder={t.note} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className={s.actions}>
+            <Button variant="danger" size="lg" touch className={s.big} heldReason={why == null ? t.why : link.busy ? `${t.sendNo}…` : null} onClick={() => void no()}>{link.busy && <Spinner size={16} />}{t.sendNo}</Button>
+            <Button size="lg" touch onClick={() => open(waits ? null : 'answers')}>{t.back}</Button>
+          </div>
+        </section>
+      )}
+
+      {panel === null && (o.state === 'confirmed' || o.state === 'new_date') && (
+        <PublicEnd icon={<CircleCheck size={40} className={s.good} aria-hidden />} title={both(o.state === 'confirmed' ? 'thanks' : 'newDate')} words={say('sees')}>
+          {o.supplierConfirmedDeliveryDate && <p><b>{t.yourDate}: {dayWords(o.supplierConfirmedDeliveryDate, lang)}</b></p>}
+          {o.canAnswer && <Button size="lg" touch onClick={() => open('answers')}>{t.change}</Button>}
+        </PublicEnd>
+      )}
+      {panel === null && o.state === 'declined' && (
+        <PublicEnd icon={<CircleX size={40} className={s.bad} aria-hidden />} title={both('noDone')} words={say('noSub')}>
+          {o.canAnswer && <Button size="lg" touch onClick={() => open('answers')}>{t.change}</Button>}
+        </PublicEnd>
+      )}
+      {o.state === 'cancelled' && <PublicEnd icon={<CircleX size={40} className={s.bad} aria-hidden />} title={both('cancelled')} words={<>{say('cancelledSub')}{also('cancelledSub')}</>}>{questions}</PublicEnd>}
+      {o.state === 'received' && <PublicEnd icon={<PackageCheck size={40} className={s.good} aria-hidden />} title={both('received')} words={say('receivedSub')}>{questions}</PublicEnd>}
+      {closed && (
+        <PublicEnd icon={<Clock size={40} className={s.warn} aria-hidden />} title={both(fresh === 'sent' ? 'freshSent' : fresh === 'asked' || o.linkAsked ? 'freshAsked' : o.state === 'expired' ? 'old' : 'replaced')}
+          words={fresh || o.linkAsked ? null : o.state === 'expired' && o.canAskNewLink ? t.oldSub : o.state === 'expired' ? t.unknownSub : t.replacedSub}>
+          {o.canAskNewLink && !fresh && !o.linkAsked && <Button variant={o.state === 'expired' ? 'primary' : 'secondary'} size="lg" touch heldReason={link.busy ? `${t.fresh}…` : null} onClick={() => void newLink()}>{link.busy && <Spinner size={16} />}{t.fresh}</Button>}
+          {questions}
+        </PublicEnd>
+      )}
+
+      {!closed && (
+        <>
+          <dl className={s.facts}>
+            <div><dt><CalendarDays size={14} aria-hidden /> {both('by')}</dt><dd>{o.expectedDeliveryDate ? dayWords(o.expectedDeliveryDate, lang) : t.notSet}</dd></div>
+            <div><dt><MapPin size={14} aria-hidden /> {both('to')}</dt><dd>{place ? [place.city, place.country].filter(Boolean).join(', ') || place.lines[0] : t.notSet}{address.length > 0 && <span className={s.address}>{address.join(', ')}</span>}</dd></div>
+            {o.payment && <div><dt>{both('pay')}</dt><dd>{o.payment}</dd></div>}
+          </dl>
+          {(o.groups ?? []).map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={t} />)}
+          <p className={s.total}><span>{t.total} · {(o.pieces ?? 0).toLocaleString('en-GB')} {t.pieces}</span><b>{centsWords(o.totalCents, o.currencyCode)}</b></p>
+          {o.notes && <p className={s.note}><b>{t.note}:</b> {o.notes}</p>}
+        </>
+      )}
+
+      {asking && o.canAnswer && (narrow
+        ? <PortalActionBar aboveBottomBar={false} className={s.bar} label={company} secondary={<>{otherButton}{noButton}{yesButton}</>} />
+        : <div className={s.actions}>{yesButton}{otherButton}{noButton}</div>)}
+    </PublicSheet>
   )
 }

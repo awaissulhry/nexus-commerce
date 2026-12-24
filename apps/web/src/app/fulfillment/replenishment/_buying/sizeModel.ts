@@ -70,6 +70,12 @@ export function piecesToMinimum(rows: readonly SizeRow[], minimum: Cents): { gap
   return { gapCents: minimum - total, pieces: cost ? Math.ceil((minimum - total) / cost) : 0 }
 }
 
+/** A size with pieces, but fewer than the supplier makes at once. */
+export const isUnderMinimum = (c: SizeCell) => c.quantity > 0 && !!c.minimum && c.quantity < c.minimum
+export const sizesUnderMinimum = (rows: readonly SizeRow[]) => add(rows.map((r) => r.cells.filter(isUnderMinimum).length))
+/** "Round up": each of these sizes to its minimum, in whole packs. */
+export const roundUp = (rows: readonly SizeRow[]): SizeRow[] => rows.map((r) => (r.cells.some(isUnderMinimum) ? { ...r, cells: r.cells.map((c) => (isUnderMinimum(c) ? { ...c, quantity: c.casePack && c.casePack > 1 ? Math.ceil(c.minimum! / c.casePack) * c.casePack : c.minimum! } : c)) } : r))
+
 /** Products with the same sizes stand under one head. */
 export function sizeGroups(rows: readonly SizeRow[]): Array<{ labels: string[]; rows: Array<{ row: SizeRow; at: number }> }> {
   const out: Array<{ labels: string[]; rows: Array<{ row: SizeRow; at: number }> }> = []

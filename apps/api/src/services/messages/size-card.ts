@@ -21,6 +21,7 @@ import { logger } from '../../utils/logger.js'
 import { threadChanged } from '../message-events.service.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { waitOf } from '../fulfillment/order-wait.js'
+import { changeSizeIsOn } from '../orders/change-size/changes.js'
 import { shipToCountryOf } from '../orders/ship-to.js'
 import { aiProblem } from './ai-state.js'
 import { cancelIsLive } from './order-cancel.js'
@@ -119,8 +120,10 @@ export async function sizeCard({ thread, order, sizes, image, buyer, language, t
   const kept = storedSize(thread.sizeAnswer)
   const fresh = kept && (!kept.messageId || kept.messageId === newest.id) ? kept : null
   if (fresh?.gone) return null
-  const answer = fresh ?? readByRules(newest.body, line, sizes.cells.map((cell) => cell.size), false)
-  if (!answer) return null
+  const read = fresh ?? readByRules(newest.body, line, sizes.cells.map((cell) => cell.size), false)
+  if (!read) return null
+  // The size they want is in the order already ("Change size"): what is left is to say so.
+  const answer: StoredSize = read.kind === 'OTHER' && read.size && read.size === line.size ? { ...read, kind: 'RIGHT' } : read
   const left = hasLeft(order!)
   if (left && answer.kind !== 'OTHER') return null
   const cell = (size: string | null | undefined) => sizes.cells.find((c) => c.size === size) ?? null
@@ -131,6 +134,7 @@ export async function sizeCard({ thread, order, sizes, image, buyer, language, t
   const card = sizeSteps({
     kind: answer.kind, channel: thread.channel, ships, shipped: left, buyer: buyer.replace(/[.\s]+$/, ''), ordered: line.size, wanted: wanted?.size ?? null, wantedHere: wanted?.here ?? null,
     orderedHere: !!sizes.kept || (cell(line.size)?.here ?? 0) > 0, waitEnds: wait ? timeWords(wait.until, now, timeZone) : null, canCancel,
+    canChangeOrder: changeSizeIsOn() && order!.channel === 'SHOPIFY', canSwap: changeSizeIsOn() && order!.channel !== 'SHOPIFY',
   })
   const country = shipToCountryOf(order!)
   const link = thread.channel === 'EBAY' && answer.kind === 'OTHER' ? await ebayLink(order!, wanted?.productId ?? null, country) : null
@@ -141,7 +145,7 @@ export async function sizeCard({ thread, order, sizes, image, buyer, language, t
       ...step,
       reply: stepReply(step, { kind: answer.kind === 'RIGHT' ? 'RIGHT' : 'OTHER', channel: thread.channel, ships, shipped: left, ordered: line.size, wanted: wanted?.size ?? null, language, until: wait?.until ?? null, timeZone: place?.timeZone ?? timeZone, link, cancels: step.action === 'CANCEL_ORDER' }),
     })),
-    kind: answer.kind, ordered: line.size, wanted: wanted?.size ?? null, by: answer.by, readBy: answer.readBy ?? null, product: sizes.name, image, here: wanted?.here ?? null, picked: null,
+    kind: answer.kind, ordered: line.size, wanted: wanted?.size ?? null, wantedProductId: wanted?.productId ?? null, by: answer.by, readBy: answer.readBy ?? null, product: sizes.name, image, here: wanted?.here ?? null, picked: null,
     keep: wanted && !left && ships === 'US' ? await keepState(thread.id, wanted.productId, wanted.here) : null,
   }
 }

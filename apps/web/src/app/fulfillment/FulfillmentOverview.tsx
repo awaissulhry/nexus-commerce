@@ -220,7 +220,7 @@ export default function FulfillmentOverview() {
               icon={ShoppingCart}
               title="Purchase Orders"
               tone="bg-amber-50 text-amber-600"
-              href="/fulfillment/purchase-orders"
+              href="/fulfillment/replenishment/purchase-orders"
               stats={[
                 { label: 'Active', value: data.purchaseOrders?.active ?? 0, tone: 'default' },
               ]}

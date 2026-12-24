@@ -114,12 +114,12 @@ const messagesRoutes: FastifyPluginAsync = async (app) => {
 
   // ── Sending ───────────────────────────────────────────────────────
   app.post<Id>('/messages/threads/:id/messages', async (request, reply) => answering(reply, 'a send', async () => {
-    const queued = await queueSend(request.params.id, bodyOf(request), { actor: requestUserId(request), sendKey: pressKey(request), via: 'app', canCancel: await mayAlso(request, F.ordersCancel) })
+    const queued = await queueSend(request.params.id, bodyOf(request), { actor: requestUserId(request), sendKey: pressKey(request), via: 'app', canCancel: await mayAlso(request, F.ordersCancel), canChange: await mayAlso(request, F.ordersEdit) })
     return reply.code(202).send(queued)
   }))
   app.post<Id>('/messages/messages/:id/undo', async (request, reply) => answering(reply, 'an undo', async () => { requestUserId(request); await undoSend(request.params.id); return { ok: true } }))
   app.post<Id>('/messages/messages/:id/again', async (request, reply) => answering(reply, 'a second try', async () => {
-    const queued = await sendAgain(request.params.id, { seenMessageId: text(bodyOf(request).seenMessageId) }, { actor: requestUserId(request), sendKey: pressKey(request), via: 'app', canCancel: await mayAlso(request, F.ordersCancel) })
+    const queued = await sendAgain(request.params.id, { seenMessageId: text(bodyOf(request).seenMessageId) }, { actor: requestUserId(request), sendKey: pressKey(request), via: 'app', canCancel: await mayAlso(request, F.ordersCancel), canChange: await mayAlso(request, F.ordersEdit) })
     return reply.code(202).send(queued)
   }))
   app.post<Id>('/messages/messages/:id/resolve', async (request, reply) => answering(reply, 'a yes or no', async () => {

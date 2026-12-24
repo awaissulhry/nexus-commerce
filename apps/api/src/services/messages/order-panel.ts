@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client'
 import type { ActionState, EarlierView, OrderPanelView, OrderView, Tone } from '@nexus/shared/messages'
 import prisma from '../../db.js'
 import { isAmazonFulfilledOrder, MCF_NOT_SHIPPING_STATUSES } from '../fulfillment/amazon-fulfilled-order.js'
-import { blockOf, BLOCKED_WAY_OUT, cancelOf, hiddenUntil, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
+import { blockOf, BLOCKED_WAY_OUT, cancelOf, changeOf, hiddenUntil, openAtChannel, SHIP_BY_MARGIN_HOURS, WAIT_SELECT, waitOf } from '../fulfillment/order-wait.js'
 import { WAITING_FOR_STOCK } from '../fulfillment/part-shipment.service.js'
 import { holdsUnrecordedLabel } from '../fulfillment/shipment.service.js'
 import { userNames } from '../pim/publication-history/users.js'
@@ -54,9 +54,10 @@ export function actionsOf(order: PanelOrder, now: Date): OrderView['actions'] {
   const wait = !!waitOf(order, now)
   const canRelease = wait || onHold.some((s) => s.heldReason !== WAITING_FOR_STOCK && !holdsUnrecordedLabel(s.heldReason))
   const waits = wait || onHold.length > 0
-  // A cancel is open at the channel: only its answer ends that, no button here.
+  // A cancel, or a change of the size, is open at the channel: only its answer ends that, no button here.
   const open = cancelOf(order)
-  const asked = open && held(`${open.reason}.${open.state === 'NOT_SURE' ? ' Look on the channel, then say in the order what you saw.' : ''}`)
+  const change = changeOf(order)
+  const asked = open ? held(`${open.reason}.${open.state === 'NOT_SURE' ? ' Look on the channel, then say in the order what you saw.' : ''}`) : change && held(`${change.reason}.${change.state === 'NOT_SURE' ? ' Press “Look again” in the order.' : ''}`)
   // Only "Ship anyway" in the order ends a block: a "Release" beside a chat must not ship to a blocked buyer by habit.
   const block = blockOf(order)
   const blocked = block && held(`${block.reason}. ${BLOCKED_WAY_OUT}`)
@@ -101,7 +102,7 @@ export function orderView(order: PanelOrder, lines: OrderView['lines'], now: Dat
     tracking: parcel ? { number: parcel.trackingNumber!, carrier: parcel.trackingCarrier ?? String(parcel.carrierCode), url: parcel.trackingUrl } : null,
     wait: left || !until ? null : { kind: order.shipSnoozeKind, reason: wait?.reason ?? order.shipSnoozeReason ?? 'Hidden from the Ship queue.', until: until.toISOString(), stopsParcel: !!wait },
     hasLabel: order.shipments.some((s) => s.status !== 'CANCELLED' && (s.labelPrintedAt || s.labelUrl)),
-    notes: [...(cancelOf(order) && !left ? [{ words: cancelOf(order)!.reason, tone: 'warning' as Tone }] : []), ...(blockOf(order) && !left ? [{ words: blockOf(order)!.reason, tone: 'warning' as Tone }] : []), ...(heldParcel ? [{ words: `On hold: ${heldParcel.heldReason ?? 'no reason written'}`, tone: 'warning' as Tone }] : []), ...returnNotes(order)],
+    notes: [...(openAtChannel(order) && !left ? [{ words: openAtChannel(order)!.reason, tone: 'warning' as Tone }] : []), ...(blockOf(order) && !left ? [{ words: blockOf(order)!.reason, tone: 'warning' as Tone }] : []), ...(heldParcel ? [{ words: `On hold: ${heldParcel.heldReason ?? 'no reason written'}`, tone: 'warning' as Tone }] : []), ...returnNotes(order)],
     actions: actionsOf(order, now),
   }
 }

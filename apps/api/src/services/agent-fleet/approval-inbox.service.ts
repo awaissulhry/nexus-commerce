@@ -1239,6 +1239,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'confirm-shipment': ['shipments', 'stock'],
   // 07 O10 — the order's status and total, what the cancel undoes in Nexus, and the channel's live/dry-run mode.
   'cancel-order': ['order', 'inNexus', 'channelCancel'],
+  // Another size: the line and its size now, the size asked for, and whether Shopify changes the order itself.
+  'change-order-size': ['order', 'line', 'changes', 'way'],
   // 07 O12 — returns: the order and its lines (create); each return's starting state and step (update); what each
   // restock puts back where (dispose); the refund, what is still refundable and the channel's mode (refund).
   'create-return': ['order', 'items', 'returnType'],

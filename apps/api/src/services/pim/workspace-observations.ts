@@ -3,6 +3,7 @@ import prisma from '../../db.js'
 import { resolveWorkspaceDestination, type WorkspaceDestination, type WorkspaceDestinationInput } from './workspace-destination.js'
 import { userNames } from './publication-history/users.js'
 import { workspaceMetadataWhere } from './workspace-history.js'
+import { lineValueSql } from '../orders/line-money.js'
 
 /**
  * The rows a page is about: its product and, on a family's page, the variants. Sales, stock, prices and most edits are
@@ -69,12 +70,9 @@ export async function getWorkspacePerformance(input: WorkspaceDestinationInput &
   const cutoff = new Date(Date.now() - input.days * 86400_000)
   // Order lines carry account/product attribution, but no listing-alias attribution.
   const attributed = !destination.listing && destination.aliasKey === null
-  // The value of a line: `price` is one piece, but an eBay line holds the price of the whole line. The reading that fits the
-  // order's total is the right one, as in Insights (services/numbers/definition.ts, lineValues).
-  const lineValue = Prisma.sql`CASE WHEN CASE WHEN COALESCE(o."totalPrice", 0) <= 0 THEN o.channel::text = 'EBAY'
-        ELSE ABS(t.whole - o."totalPrice") < ABS(t.each - o."totalPrice") END THEN i.price ELSE i.price * i.quantity END`
+  // The value of a line, as every reader says it (orders/line-money.ts).
+  const lineValue = lineValueSql('o', 'i')
   const orderLines = Prisma.sql`FROM "OrderItem" i JOIN "Order" o ON o.id = i."orderId"
-      JOIN LATERAL (SELECT SUM(x.price) AS whole, SUM(x.price * x.quantity) AS each FROM "OrderItem" x WHERE x."orderId" = o.id) t ON TRUE
       WHERE i."productId" IN (${Prisma.join(ids)}) AND o."channelConnectionId" = ${destination.accountId}
         AND o.channel::text = ${destination.channel} AND ${orderMarket(destination)}
         AND COALESCE(o."purchaseDate", o."createdAt") >= ${cutoff} AND o.status::text <> 'CANCELLED'`

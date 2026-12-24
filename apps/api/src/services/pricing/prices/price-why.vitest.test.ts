@@ -10,6 +10,7 @@ vi.mock('../../outbound-enqueue.js', async (importOriginal) => ({ ...await impor
 vi.mock('../../../lib/queue.js', () => ({ outboundSyncQueue: null, redis: null, searchIndexQueue: null, readCacheQueue: null, addJobSafely: vi.fn(async () => null) }))
 vi.mock('../../product-event.service.js', () => ({ productEventService: { emit: vi.fn(async () => undefined), emitMany: vi.fn(), emitManyTx: vi.fn() } }))
 
+import { dayWords } from '../days-words.js'
 import prisma from '../../../db.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
 import { resetSaleWindowColumnCache } from '../../pim/sale-window.js'
@@ -59,7 +60,7 @@ describe('why this price', () => {
     await writeChannelPrices({ targets: [{ listingId, sale: { value: 80, start: day(-1), end: day(5) }, expectedVersion: v }], actor: 'user-1', source: 'MANUAL_OVERRIDE' })
     const sale = (await whyThisPrice(listingId, 'user-1'))!
     expect(sale.steps.map((s) => `${s.key} ${s.state}`)).toEqual(['SALE WINS', 'OWN BEHIND', 'AUTO NOT_SET', 'MASTER BEHIND'])
-    expect(sale.sentence).toBe(`Amazon Italy sells it in a sale at €80.00 until ${day(5)}. The normal price is €95.00.`)
+    expect(sale.sentence).toBe(`Amazon Italy sells it in a sale at €80.00 until ${dayWords(day(5))}. The normal price is €95.00.`)
     // The sale runs since a moment ago: it is the lowest price from now on, and for a sale that starts next week.
     expect(sale.lowest30Cents).toBe(8000)
     expect((await lowestBefore([{ listingId, productId: 'wh', channel: 'AMAZON', marketplace: 'IT', normalCents: 9500 }], day(20))).get(listingId)).toBe(8000)

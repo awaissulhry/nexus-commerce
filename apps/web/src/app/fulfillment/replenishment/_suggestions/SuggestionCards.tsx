@@ -76,7 +76,7 @@ function cardFields(v: RowVerbs) {
       draw: (d: DisplayRow): ReactNode => d.kind === 'family'
         ? d.family.dismissed
           ? <Button touch heldReason={v.heldReason} onClick={() => v.bringBackFamily(d.family)}>Bring back · {d.family.dismissed} sizes</Button>
-          : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Draft PO · {d.family.needing} sizes</Button>
+          : <Button touch heldReason={d.family.needing ? v.heldReason : 'No size needs an order'} onClick={() => v.draftFamily(d.family)}>Order · {d.family.needing} {d.family.needing === 1 ? 'size' : 'sizes'}</Button>
         : <span className={s.cardActions}><RowAction r={d.row} v={v} /><RowMenu r={d.row} v={v} /></span>,
     },
   }

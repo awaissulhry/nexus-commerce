@@ -24,6 +24,7 @@ import { loadShipReadiness } from '../fulfillment/ship-readiness.js'
 import { pendingOrdersWhere } from '../fulfillment/shipment-read.service.js'
 import { businessPlace } from '../numbers/period.js'
 import { OPEN_RETURN, orderListScope, PAID_BACK_WHERE } from './order-scope.js'
+import { linePrices } from './line-money.js'
 
 /** One page of the order list, exactly as GET /api/orders answers it. */
 export async function listOrders(q: any) {
@@ -113,6 +114,7 @@ export async function listOrders(q: any) {
       // Amazon-style cell can render thumbnail + name + ASIN +
       // line subtotal without an N+1 fetch.
       const firstItem = o.items[0]
+      const prices = linePrices(o)
       const firstProduct = firstItem?.product ?? null
       const isBusinessOrder = !!(o.amazonMetadata as any)?.IsBusinessOrder
       return {
@@ -156,19 +158,19 @@ export async function listOrders(q: any) {
         tags: o.tags.map((t: any) => t.tag),
         // Audit C7: the Requests page's own status words, never a raw code ("SCHE", "SUPP").
         reviewRequests: o.reviewRequests.map((rr) => ({ ...rr, statusWords: QUEUE_STATUS_WORDS[queueStatusOf(rr, listNow)] })),
-        items: o.items.map((it) => ({
+        items: o.items.map((it, i) => ({
           id: it.id,
           sku: it.sku,
           quantity: it.quantity,
-          price: Number(it.price),
+          ...prices[i],
           productId: it.productId,
         })),
         firstItem: firstItem
           ? {
               sku: firstItem.sku,
               quantity: firstItem.quantity,
-              price: Number(firstItem.price),
-              subtotal: Number(firstItem.price) * firstItem.quantity,
+              price: prices[0].price,
+              subtotal: prices[0].lineTotal,
               productName: firstProduct?.name ?? null,
               // Outbound v2 — "Black · L", the same words as every Outbound line (inbound-line-product.ts).
               variant: firstProduct ? variantLabel(variationBag(firstProduct)) : null,
@@ -232,12 +234,14 @@ export async function orderDetail(id: string) {
     take: 10,
   })
 
+  const prices = linePrices(order)
   return {
     ...order,
     totalPrice: Number(order.totalPrice),
-    items: order.items.map((it) => ({
+    items: order.items.map((it, i) => ({
       ...it,
-      price: Number(it.price),
+      // `price` is one piece and `lineTotal` the whole line, on every channel (orders/line-money.ts).
+      ...prices[i],
       product: it.product
         ? { ...it.product, basePrice: Number(it.product.basePrice), thumbnailUrl: it.product.images?.[0]?.url ?? null }
         : null,

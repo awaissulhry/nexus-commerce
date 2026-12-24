@@ -12,7 +12,7 @@ it('🔴 every page for people outside has no frame, and each one opens without 
   }
 })
 it('our own pages keep their menu, also when the name begins the same', () => {
-  for (const page of ['/reconciliation', '/reports/business', '/tracking', '/products', '/pos', '/fulfillment/purchase-orders', '/']) expect(isOutsidePage(page), page).toBe(false)
+  for (const page of ['/reconciliation', '/reports/business', '/tracking', '/products', '/pos', '/fulfillment/replenishment/purchase-orders', '/']) expect(isOutsidePage(page), page).toBe(false)
 })
 it('the frame asks this list', () => {
   const shell = readFileSync(join(__dirname, '../../components/layout/AppShell.tsx'), 'utf8')

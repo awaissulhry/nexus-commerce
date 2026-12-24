@@ -81,6 +81,14 @@ const RETURN: Texts = {
 const SWAP: Texts = {
   en: (f) => `We have changed your order: you will get ${f.w}.`, it: (f) => `Abbiamo cambiato il suo ordine: riceverà ${f.w}.`, de: (f) => `Wir haben Ihre Bestellung geändert: Sie bekommen ${f.w}.`, fr: (f) => `Nous avons modifié votre commande : vous recevrez ${f.w}.`, es: (f) => `Hemos cambiado su pedido: recibirá ${f.w}.`,
 }
+/** We send the other size, and the order on the channel keeps the old one: the buyer must not be surprised by its papers. */
+const ANYWAY: Texts = {
+  en: (f) => `We will send you ${f.w} instead of ${f.o}. Your order still shows ${f.o}, because it cannot be changed. The parcel contains ${f.w}.`,
+  it: (f) => `Le spediremo ${f.w} al posto di ${f.o}. Nel suo ordine si legge ancora ${f.o}, perché non si può modificare. Nel pacco trova ${f.w}.`,
+  de: (f) => `Wir senden Ihnen ${f.w} statt ${f.o}. In Ihrer Bestellung steht weiterhin ${f.o}, weil sie sich nicht ändern lässt. Im Paket ist ${f.w}.`,
+  fr: (f) => `Nous vous envoyons ${f.w} au lieu de ${f.o}. Votre commande indique toujours ${f.o}, car elle ne peut pas être modifiée. Le colis contient ${f.w}.`,
+  es: (f) => `Le enviaremos ${f.w} en lugar de ${f.o}. En su pedido sigue apareciendo ${f.o}, porque no se puede cambiar. El paquete contiene ${f.w}.`,
+}
 const ASK: Texts = {
   en: (f) => `Unfortunately ${f.w} is not in stock at the moment. Shall we ship ${f.o} as ordered, or would you rather cancel the order?`,
   it: (f) => `Purtroppo ${f.w} al momento non è disponibile. Spediamo ${f.o} come da ordine, oppure preferisce annullare l’ordine?`,
@@ -100,6 +108,7 @@ function textsOf(step: SizeStepId, input: StepTextInput): Texts | null {
     case 'keep': return KEEP
     case 'return': return input.ships === 'AMAZON' && input.channel === 'AMAZON' ? RETURN_AMAZON : RETURN
     case 'swap': return SWAP
+    case 'anyway': return ANYWAY
     case 'cancel': return input.channel === 'AMAZON' ? AMAZON_CANCEL : input.channel === 'EBAY' ? (input.cancels ? EBAY_CANCELLED : EBAY_ASK) : input.channel === 'ETSY' ? ETSY : null
     default: return null
   }

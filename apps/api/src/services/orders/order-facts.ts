@@ -41,7 +41,7 @@ const PRODUCT = { id: true, sku: true, name: true, parentId: true, hsCode: true,
 export const FACT_SELECT = {
   id: true, channel: true, marketplace: true, channelOrderId: true, status: true, totalPrice: true, currencyCode: true, purchaseDate: true, createdAt: true, deliveredAt: true, shippedAt: true, cancelledAt: true, isPrime: true,
   fulfillmentMethod: true, customerId: true, customerName: true, customerEmail: true, shippingAddress: true, shippingAddressOverride: true, amazonMetadata: true, ebayMetadata: true, ...TAX_SELECT, ...WAIT_SELECT, shipSnoozedBy: true, shipSnoozeRunId: true,
-  items: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }], select: { id: true, sku: true, quantity: true, productId: true, amazonMetadata: true, product: { select: PRODUCT } } },
+  items: { orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }], select: { id: true, sku: true, orderedSku: true, quantity: true, productId: true, amazonMetadata: true, product: { select: PRODUCT } } },
   shipments: { where: { deletedAt: null, status: { not: 'CANCELLED' as const } }, orderBy: { createdAt: 'asc' as const }, select: { id: true, status: true, labelUrl: true, labelPrintedAt: true, sendcloudParcelId: true, labelAttemptId: true, heldReason: true, trackingNumber: true, trackingUrl: true, carrierCode: true, carrierShipmentId: true } },
   mcfShipments: { where: { status: { notIn: [...MCF_NOT_SHIPPING_STATUSES] } }, select: { id: true } },
   channelCancels: { where: { openOrderId: { not: null } }, take: 1, select: { askedAt: true } },
@@ -190,7 +190,11 @@ const sized = (order: FactOrderRow) => order.items.flatMap((item) => { const siz
 function wantOf(order: FactOrderRow, now: Date): { size: string | null } | null {
   for (const thread of order.buyerThreads) {
     const answer = thread.state === 'TO_ANSWER' && (!thread.snoozedUntil || thread.snoozedUntil <= now) ? storedSize(thread.sizeAnswer) : null
-    if (answer?.kind === 'OTHER') return { size: answer.size ?? null }
+    if (answer?.kind !== 'OTHER') continue
+    // The size they want is sent already (orders/change-size/): only the answer is missing.
+    const lines = sized(order)
+    if (answer.size && lines.length === 1 && sizeKey(lines[0].size) === sizeKey(answer.size)) continue
+    return { size: answer.size ?? null }
   }
   return null
 }

@@ -12,6 +12,7 @@
  */
 
 import prisma from '../db.js'
+import { valueOfLine } from './orders/line-money.js'
 
 const DAY = 86_400_000
 const num = (v: unknown): number => (v == null ? 0 : Number(v as never))
@@ -207,7 +208,7 @@ export async function getRealFeeRatesBySku(
   for (const it of items)
     orderRev.set(
       it.orderId,
-      (orderRev.get(it.orderId) ?? 0) + num(it.price) * it.quantity,
+      (orderRev.get(it.orderId) ?? 0) + valueOfLine('AMAZON', it) / 100,
     )
 
   interface Acc {
@@ -220,7 +221,7 @@ export async function getRealFeeRatesBySku(
   const bySku = new Map<string, Acc>()
   let attributedFees = 0
   for (const it of items) {
-    const itemRev = num(it.price) * it.quantity
+    const itemRev = valueOfLine('AMAZON', it) / 100
     const base = orderRev.get(it.orderId) ?? 0
     const orderFees = feesByOrder.get(it.orderId) ?? 0
     const attributed = base > 0 ? orderFees * (itemRev / base) : 0
@@ -379,7 +380,7 @@ export async function getRealReferralRateResolver(
   for (const it of items)
     orderRev.set(
       it.orderId,
-      (orderRev.get(it.orderId) ?? 0) + num(it.price) * it.quantity,
+      (orderRev.get(it.orderId) ?? 0) + valueOfLine('AMAZON', it) / 100,
     )
 
   type RR = { rev: number; ref: number }
@@ -387,7 +388,7 @@ export async function getRealReferralRateResolver(
   const perMarket = new Map<string, RR>()
   const overall: RR = { rev: 0, ref: 0 }
   for (const it of items) {
-    const itemRev = num(it.price) * it.quantity
+    const itemRev = valueOfLine('AMAZON', it) / 100
     const base = orderRev.get(it.orderId) ?? 0
     const orderRef = refByOrder.get(it.orderId) ?? 0
     const attributed = base > 0 ? orderRef * (itemRev / base) : 0
@@ -609,12 +610,12 @@ export async function getRealCombinedRateByMarketplace(
   for (const it of items)
     orderRev.set(
       it.orderId,
-      (orderRev.get(it.orderId) ?? 0) + num(it.price) * it.quantity,
+      (orderRev.get(it.orderId) ?? 0) + valueOfLine('AMAZON', it) / 100,
     )
   const perMkt = new Map<string, { rev: number; fee: number }>()
   const overall = { rev: 0, fee: 0 }
   for (const it of items) {
-    const itemRev = num(it.price) * it.quantity
+    const itemRev = valueOfLine('AMAZON', it) / 100
     const base = orderRev.get(it.orderId) ?? 0
     const orderFee = feeByOrder.get(it.orderId) ?? 0
     const attributed = base > 0 ? orderFee * (itemRev / base) : 0

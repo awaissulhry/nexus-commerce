@@ -94,6 +94,8 @@ export function changeOf(order: WaitRow): { state: CancelOpen; reason: string } 
   const state: CancelOpen = order.changeOpen === 'NOT_SURE' ? 'NOT_SURE' : 'ASKED'
   return { state, reason: CHANGE_WORDS[state] }
 }
+/** What is open at the channel and stops the parcel: a cancel, or a change of the size. */
+export const openAtChannel = (order: WaitRow): { state: CancelOpen; reason: string } | null => cancelOf(order) ?? changeOf(order)
 /** The kind of a stop because of the buyer. Not one of WAIT_KINDS: those end by themselves. */
 export const BLOCKED = 'BLOCKED'
 /** The block that stops the parcel until a person decides; null = none. The reason names who blocked the buyer, and when. */

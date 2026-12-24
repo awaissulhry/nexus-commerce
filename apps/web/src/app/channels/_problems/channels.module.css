@@ -1,0 +1,59 @@
+.split { display: grid; flex: 1; grid-template-columns: 324px minmax(0, 1fr); block-size: 100%; min-block-size: 0; font-size: var(--nds-font-size-base); }
+
+/* ── Left: every channel with its accounts ── */
+.list { display: flex; flex-direction: column; overflow-y: auto; border-inline-end: 1px solid var(--nds-border); background: var(--nds-surface); }
+.wide { inline-size: 100%; }
+.find { padding: var(--nds-space-10) var(--nds-space-12) var(--nds-space-6); }
+.groupName { margin: 0; padding: var(--nds-space-8) var(--nds-space-12) var(--nds-space-4); color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); font-weight: var(--nds-font-weight-semibold); }
+.account { border-block-end: 1px solid var(--nds-border-subtle); }
+.accountRow { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: var(--nds-space-10); inline-size: 100%; min-block-size: 52px; padding: var(--nds-space-6) var(--nds-space-12); border-inline-start: 3px solid transparent; text-align: start; font-weight: var(--nds-font-weight-normal); }
+.account:hover { background: var(--nds-surface-hover); }
+.account[data-on] { background: var(--nds-primary-soft); }
+.account[data-on] .accountRow { border-inline-start-color: var(--nds-primary); }
+.accountWords { display: flex; flex-direction: column; min-inline-size: 0; }
+.accountName, .accountSub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.accountName b { font-weight: var(--nds-font-weight-semibold); }
+.accountName span { color: var(--nds-text-2); }
+.accountSub { color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+.state { display: inline-flex; align-items: center; gap: var(--nds-space-4); font-size: var(--nds-font-size-sm); font-weight: var(--nds-font-weight-semibold); white-space: nowrap; }
+.state[data-tone='danger'] { color: var(--nds-danger-text); }
+.state[data-tone='warning'] { color: var(--nds-warning-text); }
+.state[data-tone='success'] { color: var(--nds-success-text); }
+.state[data-tone='neutral'] { color: var(--nds-text-muted); }
+.listFoot { display: flex; align-items: center; gap: var(--nds-space-6); margin: 0; padding: var(--nds-space-10) var(--nds-space-12); color: var(--nds-text-muted); font-size: var(--nds-font-size-xs); }
+
+/* ── Right: the open channel ── */
+.open { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; min-inline-size: 0; background: var(--nds-surface); }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-16) var(--nds-space-8); }
+.title { margin: 0; font-size: var(--nds-font-size-lg); font-weight: var(--nds-font-weight-bold); }
+.grow { flex: 1; }
+.headActions { display: inline-flex; gap: var(--nds-space-8); }
+.facts { padding: 0 var(--nds-space-16) var(--nds-space-6); }
+.factValue[data-tone='bad'] { color: var(--nds-danger-text); }
+.factValue[data-tone='good'] { color: var(--nds-success-text); }
+.tabs { padding: 0 var(--nds-space-16); }
+.body { flex: 1; padding: var(--nds-space-12) var(--nds-space-16) var(--nds-space-24); background: var(--nds-bg); }
+
+.phoneFacts { display: flex; flex-wrap: wrap; gap: var(--nds-space-2) var(--nds-space-12); margin: 0; padding: 0 var(--nds-space-12) var(--nds-space-8); color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
+.phoneFacts b { color: var(--nds-text); }
+.phoneFacts b[data-tone='good'] { color: var(--nds-success-text); }
+.phoneFacts b[data-tone='bad'] { color: var(--nds-danger-text); }
+.phonePick { padding: var(--nds-space-12) var(--nds-space-12) 0; background: var(--nds-surface); }
+/* The lists and the open account scroll alone from here on; below, the page scrolls as one. */
+.stale { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-8); margin-block-end: var(--nds-space-10); }
+.notice { padding: var(--nds-space-10) var(--nds-space-16) 0; }
+.phoneConnect { display: flex; gap: var(--nds-space-8); padding: var(--nds-space-10) var(--nds-space-12) 0; background: var(--nds-surface); }
+.phoneConnect > * { flex: 1; }
+.skeleton { display: flex; flex-direction: column; gap: var(--nds-space-10); }
+
+@media (max-width: 760px) {
+  .split { display: block; }
+  .open { overflow: visible; }
+  .notice { padding-inline: var(--nds-space-12); }
+  .head { padding-inline: var(--nds-space-12); }
+  .title { font-size: var(--nds-font-size-md); }
+  .headActions { inline-size: 100%; }
+  .headActions > * { flex: 1; }
+  .facts, .tabs { padding-inline: var(--nds-space-12); }
+  .body { padding-inline: var(--nds-space-12); }
+}

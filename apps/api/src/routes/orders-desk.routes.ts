@@ -8,14 +8,19 @@
  *   GET /api/orders/all/export.csv?…&columns=     the rows of the screen, all pages, as a file (needs orders.export)
  *   GET /api/orders/:id/window                    everything the order window shows when it opens (services/orders/order-window.ts)
  *   GET /api/orders/:id/history                   what happened, newest first
+ *   POST /api/orders/:id/change-size              another size is sent: { lineId, toProductId, fromProductId?, way?, reason?, tookOut? }
+ *   POST /api/orders/:id/change-size/:changeId/undo   the size before it, until there is a label
+ *   POST /api/orders/:id/change-size/look         "Look again": what Shopify did, when its answer was not clear
  *
- * Rights (permissions-manifest.ts): the rules of /api/orders. What a person may not do comes back as a grey button with its
+ * Rights (permissions-manifest.ts): the rules of /api/orders (a change needs orders.edit). What a person may not do comes back as a grey button with its
  * reason; what they may not see (money) is not in the answer.
  */
 import type { FastifyPluginAsync, FastifyReply } from 'fastify'
+import { requestUserId } from '../lib/auth/request-permission.js'
 import { viewerOf } from '../lib/auth/viewer.js'
 import { logger } from '../utils/logger.js'
 import { allOrders, exportAllOrders, orderChoices } from '../services/orders/all-orders.js'
+import { changeSize, lookAtChange, undoChange, type ChangeAnswer } from '../services/orders/change-size/change-size.service.js'
 import { needsYou } from '../services/orders/needs-you.js'
 import { orderHistory } from '../services/orders/order-history.js'
 import { orderWindow } from '../services/orders/order-window.js'
@@ -27,6 +32,21 @@ export async function reading<T>(reply: FastifyReply, what: string, work: () => 
     if (status === 413) return reply.code(413).send({ error: (error as Error).message, code: 'TOO_MANY' })
     logger.error(`orders: ${what} could not be read`, { error: error instanceof Error ? error.message : String(error) })
     return reply.code(500).send({ error: `Nexus could not read ${what}. Try again in a moment.`, code: 'NOT_READ' })
+  }
+}
+
+const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
+/** 200 = done · 202 = Shopify gave no clear answer · 404 / 409 = not changed, and why. */
+async function changing(reply: FastifyReply, work: () => Promise<ChangeAnswer>) {
+  try {
+    const answer = await work()
+    if (answer.ok === false) return reply.code(answer.status).send({ error: answer.words, code: answer.code, ...(answer.link ? { link: answer.link } : {}) })
+    return reply.code(answer.state === 'DONE' ? 200 : 202).send({ state: answer.state, changeId: answer.changeId, words: answer.words })
+  } catch (error) {
+    // Nobody is signed in: the server's own answer (403).
+    if ((error as { statusCode?: number }).statusCode) throw error
+    logger.error('orders: a size could not be changed', { error: error instanceof Error ? error.message : String(error) })
+    return reply.code(500).send({ error: 'Nexus could not change the size. Load the order again, look, then try once more.', code: 'NOT_CHANGED' })
   }
 }
 
@@ -51,5 +71,15 @@ const ordersDeskRoutes: FastifyPluginAsync = async (app) => {
     const events = await orderHistory(request.params.id, { chats: (await viewerOf(request)).can('messages.view') })
     return events ? { events } : reply.code(404).send(gone)
   }))
+
+  app.post<{ Params: { id: string } }>('/orders/:id/change-size', async (request, reply) => {
+    const body = (request.body ?? {}) as Record<string, unknown>
+    const [lineId, toProductId] = [text(body.lineId), text(body.toProductId)]
+    if (!lineId || !toProductId) return reply.code(400).send({ error: 'Say which line, and which size.', code: 'BAD_INPUT' })
+    const way = body.way === 'HERE' || body.way === 'SHOP' ? body.way : null
+    return changing(reply, () => changeSize({ orderId: request.params.id, lineId, toProductId, fromProductId: text(body.fromProductId), way, reason: text(body.reason), tookOut: body.tookOut === true }, requestUserId(request)))
+  })
+  app.post<{ Params: { id: string } }>('/orders/:id/change-size/look', async (request, reply) => changing(reply, () => lookAtChange(request.params.id, requestUserId(request))))
+  app.post<{ Params: { id: string; changeId: string } }>('/orders/:id/change-size/:changeId/undo', async (request, reply) => changing(reply, () => undoChange({ orderId: request.params.id, changeId: request.params.changeId, tookOut: (request.body as { tookOut?: unknown } | null)?.tookOut === true }, requestUserId(request))))
 }
 export default ordersDeskRoutes

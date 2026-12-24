@@ -15,6 +15,7 @@ import { auditLogService } from '../../audit-log.service.js'
 import type { PriceChangeSourceLiteral } from '../../price-history.service.js'
 import { writeChannelPrices, type PriceWriteOutcome, type PriceWriteTarget, type PriceWriteUnguardedReason } from '../../pim/channel-price-write.service.js'
 import { forgetPrices, readPriceTable, type PriceCell, type PriceColumn, type PriceSize, type PriceTable } from './prices-read.js'
+import { dayWords } from '../days-words.js'
 
 export interface PriceAsk {
   listingId: string
@@ -84,7 +85,7 @@ function check(ask: PriceAsk, place: Place | undefined, table: PriceTable): Pric
     if (currency !== table.master) return no('CURRENCY', `${placeName(column)} sells in ${currency} and the master price is in ${table.master}. It needs a price of its own.`)
     if (nextCents === null) return no('NO_MASTER', 'This product has no master price.')
   } else if (!Number.isInteger(nextCents) || nextCents! <= 0) return no('ZERO', 'A price must be above 0.')
-  if (cell.sale && cell.sale.saleId && column.channel === 'SHOPIFY') return no('SALE', `A sale runs here${cell.sale.until ? ` until ${cell.sale.until}` : ''}. End the sale first.`)
+  if (cell.sale && cell.sale.saleId && column.channel === 'SHOPIFY') return no('SALE', `A sale runs here${cell.sale.until ? ` until ${dayWords(cell.sale.until)}` : ''}. End the sale first.`)
   if (nextCents === cell.normalCents && !toMaster) return { ...line, same: true }
   const sale = cell.sale ?? cell.next
   if (sale && sale.priceCents >= nextCents!) return no('SALE', `A sale at ${say(sale.priceCents)} ${cell.sale ? 'runs' : 'is planned'} here. The normal price must stay above it.`)

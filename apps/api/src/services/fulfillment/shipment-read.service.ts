@@ -25,6 +25,7 @@ import { doesNotWaitWhere, hiddenUntil, hasPrintedLabel, hiddenWhere, notHiddenW
 import { loadShipReadiness, type ShipReadiness } from './ship-readiness.js'
 import { parcelLines } from './parcel-lines.js'
 import { ORDER_FLAG_SELECT, productWeightGrams, rowDisplay, withoutOrderMetadata } from './row-display.js'
+import { linePrices } from '../orders/line-money.js'
 
 function safeNum(v: unknown, fallback?: number): number | undefined {
   if (v == null) return fallback
@@ -154,13 +155,14 @@ export async function pendingOrdersQueue(q: any) {
   // serialize Decimal → number to keep the wire shape JSON-safe
   // (D.2 lesson — see TECH_DEBT.md on Decimal+gzip).
   const decorated = items.map(({ shippingAddressOverride, ...o }) => {
+    const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n, it) => n + it.quantity, 0)
     return {
       ...o,
       // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
       shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
-      items: o.items.map((it) => ({ ...it, price: Number(it.price) })),
+      items: o.items.map((it, i) => ({ ...it, ...prices[i] })),
       itemCount: o.items.length,
       totalQuantity,
       urgency: urgencyOf(o.shipByDate, { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d }),
@@ -339,6 +341,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
   // Outbound v2 — every line's title · variant · photo and the order's tags (3 queries for the page).
   const display = await rowDisplay({ productIds: items.flatMap((o: any) => o.items.map((it: any) => it.productId)), orderIds: items.map((o: any) => o.id) })
   const decorated = items.map((o: any) => {
+    const prices = linePrices(o)
     const totalQuantity = o.items.reduce((n: number, it: any) => n + it.quantity, 0)
     const r = readiness.get(o.id) ?? unknownReadiness
     const { shipments, shipSnoozedUntil: _until, shipSnoozedBy, shipSnoozeKind: _kind, shipSnoozeReason: _reason, cancelOpen: _cancel, changeOpen: _change, shippingAddressOverride, ...rest } = withoutOrderMetadata(o)
@@ -352,7 +355,7 @@ export async function shipQueueTab(q: any, tab: ShipQueueTab) {
       // The effective ship-to country (the Nexus override, else the channel's, in any spelling).
       shipToCountry: shipToCountryOf({ shippingAddress: o.shippingAddress, shippingAddressOverride }),
       totalPrice: Number(o.totalPrice),
-      items: o.items.map((it: any) => ({ ...it, price: Number(it.price), ...display.line(it.productId) })),
+      items: o.items.map((it: any, i: number) => ({ ...it, ...prices[i], ...display.line(it.productId) })),
       itemCount: o.items.length,
       totalQuantity,
       urgency: urgencyOf(o.shipByDate, { now, tomorrowStart: t24, dayAfterStart: t48, weekEnd: t7d }),

@@ -2,6 +2,7 @@
  * "Send size 43 in place of 42": the stock of both sizes, the line, the parcel, the words of every refusal, Undo, and Shopify's
  * own order edit. Real SQL (PGlite, production schema and policies); Shopify is a script. Invented orders only.
  */
+import Fastify from 'fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -47,7 +48,7 @@ import { createShipmentForOrder } from '../../fulfillment/shipment.service.js'
 import { consumeOpenOrder, reserveOpenOrder, takeOrderUnitsInTx } from '../../stock-level.service.js'
 import { reconcileOpenOrderReservations } from '../../reservation-reconcile.js'
 import { orderHistory } from '../order-history.js'
-import { changeSize, lookAtChange, lookAtOpenChanges, sizeChangeView, undoChange } from './change-size.service.js'
+import { changeSize, checkChange, lookAtChange, lookAtOpenChanges, sizeChangeView, undoChange } from './change-size.service.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
@@ -168,6 +169,19 @@ describe('only in Nexus: the pieces, the line, the parcel', () => {
     spy.mockRestore()
     expect(await kept(id)).toEqual(['42×1'])
   })
+  it('🔴 a piece that was put aside for this buyer is used, also when no other is free', async () => {
+    const id = await order()
+    const { reserveStock } = await import('../../stock-level.service.js')
+    await inside(async () => {
+      await db().buyerThread.create({ data: { id: `t-${id}`, channel: 'AMAZON', threadKey: `t-${id}`, orderId: id, lastAt: new Date() } })
+      await reserveStock({ productId: 'boots-43', locationId: 'here', quantity: 1, reason: 'PENDING_ORDER', actor: 'test', reference: { type: 'BuyerThread', id: `t-${id}` } })
+    })
+    await order({}, { lines: [{ productId: 'boots-43' }] })
+    expect(await stock()).toMatchObject({ 43: '2/0' })
+    expect(await inside(() => checkChange({ orderId: id, lineId: `${id}-l0`, toProductId: 'boots-43' }))).toMatchObject({ ok: true, free: 1 })
+    expect(await change(id, 43)).toMatchObject({ ok: true })
+    expect([await kept(id), await stock()]).toEqual([['43×1'], { 42: '5/5', 43: '2/0', 44: '0/0' }])
+  })
   it('two lines of one size: only one of them changes, the other keeps its piece', async () => {
     const id = await order({}, { lines: [{}, {}, { productId: 'boots-43', sku: 'SELLER-43' }] })
     expect(await kept(id)).toEqual(['42×2', '43×1'])
@@ -236,6 +250,27 @@ describe('🔴 no piece is counted twice afterwards', () => {
     await inside(() => createShipmentForOrder({ orderId: id }, console as never))
     expect(await inside(() => db().shipmentItem.findMany({ select: { sku: true, productId: true } }))).toEqual([{ sku: 'MASTER-43', productId: 'boots-43' }])
   })
+})
+
+describe('the addresses', () => {
+  it('🔴 change, undo and "look again": the words and the code of every answer; nobody without a name', async () => {
+    const { default: routes } = await import('../../../routes/orders-desk.routes.js')
+    const app = Fastify()
+    app.addHook('preHandler', (request, _reply, done) => { if (request.headers['x-who']) (request as { authUser?: { id: string } }).authUser = { id: 'user-1' }; withWorkspace(business, done) })
+    await app.register(routes, { prefix: '/api' })
+    const post = async (url: string, payload: object = {}, who = 'user-1') => { const r = await app.inject({ method: 'POST', url: `/api/orders/${url}`, payload, headers: who ? { 'x-who': who } : {} }); return { status: r.statusCode, body: r.json() } }
+    const id = await order()
+    expect(await post(`${id}/change-size`, { lineId: `${id}-l0` })).toMatchObject({ status: 400, body: { code: 'BAD_INPUT' } })
+    expect((await post(`${id}/change-size`, { lineId: `${id}-l0`, toProductId: 'boots-43' }, '')).status).toBeGreaterThanOrEqual(400)
+    expect(await kept(id)).toEqual(['42×1'])
+    expect(await post(`${id}/change-size`, { lineId: `${id}-l0`, toProductId: 'boots-44' })).toEqual({ status: 409, body: { error: 'Size 44 is not here: 0 pieces are free.', code: 'NOT_FREE' } })
+    const done = await post(`${id}/change-size`, { lineId: `${id}-l0`, toProductId: 'boots-43', fromProductId: 'boots-42' })
+    expect(done).toMatchObject({ status: 200, body: { state: 'DONE', words: 'Size 43 is sent in place of 42.' } })
+    expect(await post(`${id}/change-size/look`)).toMatchObject({ status: 409, body: { error: 'No change of a size is open in this order.' } })
+    expect(await post(`${id}/change-size/${done.body.changeId}/undo`)).toMatchObject({ status: 200, body: { state: 'DONE' } })
+    expect(await post('nobody/change-size', { lineId: 'x', toProductId: 'boots-43' })).toMatchObject({ status: 404 })
+    await app.close()
+  }, 60_000)
 })
 
 describe('Shopify: the order itself changes', () => {

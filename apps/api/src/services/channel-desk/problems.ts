@@ -40,6 +40,8 @@ export interface ProblemView {
   products: ProblemProduct[]
   faces: Array<string | null>
   total: number
+  /** Changes of the group in Activity (`?problem=`); 0 = the channel only reported it. */
+  changes: number
   /** The queue rows of the group that can go again (one press, the look before it counts them). */
   sendIds: string[]
   /** Which button the group gets: fill in the field, send again, or open them. */
@@ -91,7 +93,7 @@ async function viewsOf(groups: readonly FaultGroup[], shown = SHOWN): Promise<Pr
     return {
       key: g.cause.key, kind: g.cause.kind, tone: g.cause.tone, title, why,
       says: g.words ? { who: g.words.fromChannel ? channelName(g.channel) : 'Nexus', text: g.words.text, code: g.words.code } : null,
-      products: rows.slice(0, shown), faces: rows.slice(shown, shown + FACES).map((r) => r.photo), total: rows.length,
+      products: rows.slice(0, shown), faces: rows.slice(shown, shown + FACES).map((r) => r.photo), total: rows.length, changes: g.count.changes,
       sendIds: g.cause.again ? g.members.flatMap((m) => m.changes.map((c) => c.rowId)) : [],
       act: g.cause.kind === 'MISSING' ? 'fix' : g.cause.again && g.count.changes > 0 ? 'again' : 'open',
       link: g.cause.kind === 'LIMIT' && LIMIT_HREF[g.channel] ? { words: `Ask ${channelName(g.channel)} for a higher limit`, href: LIMIT_HREF[g.channel] } : null,

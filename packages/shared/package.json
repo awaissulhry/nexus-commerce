@@ -414,6 +414,10 @@
       "types": "./dist/channel-links.d.ts",
       "default": "./dist/channel-links.js"
     },
+    "./order-lines": {
+      "types": "./dist/order-lines.d.ts",
+      "default": "./dist/order-lines.js"
+    },
     "./buyers": {
       "types": "./dist/buyers.d.ts",
       "default": "./dist/buyers.js"

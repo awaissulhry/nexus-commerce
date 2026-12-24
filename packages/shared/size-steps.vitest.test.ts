@@ -49,8 +49,15 @@ describe('sizeSteps', () => {
     expect(sizeSteps({ ...base, channel: 'EBAY', shipped: true }).steps.map((s) => s.id)).toEqual(['return'])
   })
 
-  it('"Send it anyway" is always grey: Nexus cannot swap the stock yet; a size that is not here cannot be kept', () => {
-    for (const channel of ['AMAZON', 'EBAY', 'ETSY']) expect(sizeSteps({ ...base, channel }).steps.find((s) => s.id === 'anyway')!.held).toBeTruthy()
+  it('"Send it anyway": grey while the switch is off; then it swaps the piece and warns that the order keeps its size', () => {
+    const anyway = (input: Partial<SizeStepsInput>) => sizeSteps({ ...base, ...input }).steps.find((s) => s.id === 'anyway')!
+    for (const channel of ['AMAZON', 'EBAY', 'ETSY']) expect(anyway({ channel }).held).toContain('switched off')
+    expect(anyway({ canSwap: true })).toMatchObject({ held: null, action: 'CHANGE_SIZE', warn: 'Order papers still say M.', after: ['L is kept for this order, M is free again.', 'Pick list and label say L. The order on Amazon still says M.', 'Marco gets the reply.'] })
+    expect(anyway({ canSwap: true, best: undefined } as never).best).toBeFalsy()
+    // Etsy: the text is copied, no message of ours leaves, so nothing could carry the change.
+    expect(anyway({ channel: 'ETSY', canSwap: true }).held).toContain('in the order first')
+    expect(anyway({ canSwap: true, wanted: null }).held).toContain('which size')
+    expect(best({ channel: 'SHOPIFY', canChangeOrder: true, wanted: null })!.held).toContain('which size')
     expect(sizeSteps({ ...base, orderedHere: false }).steps.find((s) => s.id === 'keep')!.held).toBe('Size M is not here: 0 pieces.')
   })
 })

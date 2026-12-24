@@ -193,6 +193,7 @@ import { ADS_ENGINE_SETTINGS_TOOLS } from './tools/ads-engine-settings.tools.js'
 import { ORDER_DESK_TOOLS } from './tools/order-desk.tools.js'
 import { SHIPPING_TOOLS } from './tools/shipping.tools.js'
 import { ORDER_ACTION_TOOLS } from './tools/order-actions.tools.js'
+import { ORDER_SIZE_TOOLS } from './tools/order-size.tools.js'
 import { RETURN_TOOLS } from './tools/return.tools.js'
 import { REVIEW_ACTION_TOOLS } from './tools/review-actions.tools.js'
 import { REVIEW_TIMING_TEST_TOOLS } from './tools/review-timing-tests.tools.js'
@@ -243,6 +244,7 @@ const ALL: AgentTool[] = [
   ...ORDER_DESK_TOOLS,
   ...SHIPPING_TOOLS,
   ...ORDER_ACTION_TOOLS,
+  ...ORDER_SIZE_TOOLS,
   ...RETURN_TOOLS,
   ...REVIEW_ACTION_TOOLS,
   // Reviews PR J — start a timing test or A/B split; apply its winner (each approved by a person).

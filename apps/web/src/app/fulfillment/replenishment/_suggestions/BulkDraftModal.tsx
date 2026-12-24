@@ -28,6 +28,7 @@ import {
 } from './bulkModel'
 import { PackStepper } from '../_lib/PackStepper'
 import { euros, rowValueCents, type ContainerFill, type SuggestionRow } from './suggestionsModel'
+import { PO_PAGE, poHref } from '../_orders/ordersParams'
 import s from './suggestions.module.css'
 
 export interface BulkDraftModalProps {
@@ -93,7 +94,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
         footer={(
           <>
             <Button onClick={onClose}>Close</Button>
-            <Button variant="primary" asChild><Link href="/fulfillment/purchase-orders?status=DRAFT"><ExternalLink size={13} aria-hidden /> Open Purchase orders</Link></Button>
+            <Button variant="primary" asChild><Link href={`${PO_PAGE}?view=to-send`}><ExternalLink size={13} aria-hidden /> Open Purchase orders</Link></Button>
           </>
         )}
       >
@@ -111,7 +112,7 @@ export function BulkDraftModal({ rows, fills, heldReason, windowHref, onClose, o
               cells: [
                 <span key="ref" className={s.cardHead}>
                   {m.kind === 'po'
-                    ? <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(m.id)}`} className="nds-cell-title-link">{m.ref}</Link>
+                    ? <Link href={poHref(m.id)} className="nds-cell-title-link">{m.ref}</Link>
                     : <span>{m.ref}</span>}
                   <Pill tone={m.kind === 'po' ? 'neutral' : 'info'}>{m.kind === 'po' ? 'Draft' : 'Planned'}</Pill>
                 </span>,
@@ -204,7 +205,7 @@ function GroupCard({ g, gi, edit, setLine, windowHref }: {
             {openDraftWords(g)}
           </Banner>
           <div className={s.groupActions}>
-            <Button size="sm" asChild><Link href={`/fulfillment/purchase-orders/${encodeURIComponent(g.openDraft.purchaseOrderId)}`}><ExternalLink size={13} aria-hidden /> Open {g.openDraft.poNumber}</Link></Button>
+            <Button size="sm" asChild><Link href={poHref(g.openDraft.purchaseOrderId)}><ExternalLink size={13} aria-hidden /> Open {g.openDraft.poNumber}</Link></Button>
             <Button size="sm" heldReason="Coming later: the server adds new lines to the open draft; a second PO for the same supplier needs new backend.">Make a new PO</Button>
             <Button size="sm" active={g.skipped} aria-pressed={g.skipped} onClick={() => edit(gi, x => ({ ...x, skipped: !x.skipped }))}>Skip this supplier</Button>
           </div>

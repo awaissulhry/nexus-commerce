@@ -29,8 +29,8 @@ export const whenOf = (sale: Pick<SaleDays, 'firstDay' | 'lastDay'>, marketplace
 
 export interface SaleAnswer { saleId: string | null; /** Prices in the sale now. */ count: number; left: SalePlanLine[]; low: SalePlanLine[]; question?: string; refused: Array<{ sku: string; column: string; words: string }> }
 
-/** Look first: nothing is saved or sent. */
-export const checkSale = async (ask: SaleAsk, now = new Date()): Promise<SalePlan> => planSale(ask, await priceTable({ now }), { now })
+/** Look first: nothing is saved or sent. `saleId`: the planned sale that is being changed; it is no other sale to itself. */
+export const checkSale = async (ask: SaleAsk, now = new Date(), saleId?: string): Promise<SalePlan> => planSale(ask, await priceTable({ now }), { now, saleId })
 
 export async function makeSale(ask: SaleAsk, opts: { by: string | null; lowToo?: boolean; now?: Date }): Promise<SaleAnswer> {
   const now = opts.now ?? new Date()

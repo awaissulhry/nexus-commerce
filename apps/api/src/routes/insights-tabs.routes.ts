@@ -10,6 +10,7 @@ import { overviewFile, profitFile, salesFile, taxFile, type TabFile } from '../s
 import { asked, choicesTab, forgetNumbers, overviewTab, profitTab, SALES_GROUPS, salesTab, sizesTab, TAX_FILES, taxTab, withoutCosts, type SalesGroup, type TabQuery, type TaxFile } from '../services/insights/tabs.js'
 import { mailState, sendTaxPack, taxPack } from '../services/insights/tax-pack.js'
 import { dropVatPercent, setVatPercent } from '../services/insights/vat-rates.js'
+import { wrongPapers } from '../services/insights/wrong-papers.js'
 import { PeriodError } from '../services/numbers/period.js'
 import { readSizeMap } from '../services/numbers/sizes.js'
 
@@ -54,6 +55,9 @@ export default async function insightsTabsRoutes(app: FastifyInstance) {
   app.get<Ask>('/insights/tabs/sizes', (request, reply) => answer(request, reply, async () => sizesTab(await asked(request.query), seesMoney(request))))
   app.get<Ask>('/insights/tabs/profit', money, (request, reply) => answer(request, reply, async () => profitTab(await asked(request.query))))
   app.get<Ask>('/insights/tabs/tax', money, (request, reply) => answer(request, reply, async () => ({ ...(await taxTab(await askedTax(request.query))), mail: mailState() })))
+
+  // Papers of any day that say another sum than the buyer paid, for the accountant.
+  app.get('/insights/tabs/tax/wrong-papers', money, (request, reply) => answer(request, reply, () => wrongPapers()))
 
   // Files. The page fetches them and saves the answer: a plain link does not say which business it is for.
   app.get<Ask>('/insights/tabs/export', (request, reply) => answer(request, reply, async () => {

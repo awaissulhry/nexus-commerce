@@ -52,6 +52,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/pricing/changes/:id/undo': 'pricing-undo',
   '/api/pricing/sales': 'pricing-sale',
   '/api/pricing/sales/:id/end': 'pricing-sale-end',
+  '/api/pricing/planned': 'pricing-planned',
+  '/api/pricing/planned/end': 'pricing-planned-end',
+  '/api/pricing/planned/undo-end': 'pricing-planned-undo-end',
   '/api/pricing/sales/leftovers/end': 'pricing-leftovers-end',
   '/api/pricing/sales/:id/undo-end': 'pricing-sale-undo-end',
   '/api/pricing/sales/:id/put-back': 'pricing-sale-back',
@@ -216,6 +219,9 @@ const COMMAND_SCOPES: Record<string, string> = {
   '/api/messages/automation/runs/:id/send': 'message-run-send',
   // Outbound v2 — one Add note press adds one note: a resend after a lost answer replays it, never a second note.
   '/api/orders/:id/notes': 'order-note-add',
+  // Another size: one press asks Shopify once and moves the pieces once.
+  '/api/orders/:id/change-size': 'order-change-size',
+  '/api/orders/:id/change-size/:changeId/undo': 'order-change-size-undo',
   // Outbound v2 order page (B7) — one review request per press: a resend never asks the buyer twice.
   '/api/orders/:id/request-review': 'order-request-review',
   // One "Send to SDI" per press: a resend replays the answer, never sends the e-invoice to SDI twice.

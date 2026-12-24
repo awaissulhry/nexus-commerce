@@ -45,7 +45,9 @@ import prisma from '../db.js'
 import { assignInvoiceNumber, getInvoiceForOrder } from './fiscal-invoice.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
+import { bolloOf, DEFAULT_VAT, drawOldPaper, drawPaper, paperOf } from './fiscal-paper.js'
 import { requireCompanyIdentity, requireInvoiceIdentity } from './business-identity.service.js'
+import { orderedSkuOf } from './orders/change-size/changes.js'
 
 // O3 — the issuer is the business the order belongs to: its ONE company identity (business-identity.service:
 // Settings › Company, then NEXUS_ISSUER_* for Xavia). A business whose identity lacks what a document prints is
@@ -61,11 +63,9 @@ function escapeHtml(s: unknown): string {
     .replace(/'/g, '&#39;')
 }
 
-function fmtEur(n: number): string {
-  return new Intl.NumberFormat('it-IT', {
-    style: 'currency',
-    currency: 'EUR',
-  }).format(n)
+function moneyIn(currency: string): (n: number) => string {
+  const format = new Intl.NumberFormat('it-IT', { style: 'currency', currency })
+  return (n) => format.format(n)
 }
 
 function fmtItDate(d: Date | string | null): string {
@@ -100,17 +100,6 @@ const PRINT_CSS = `
   @media print { body { margin: 16px; } }
 `
 
-interface InvoiceLine {
-  sku: string
-  description: string
-  quantity: number
-  unitPriceEur: number
-  vatRatePct: number
-  netEur: number
-  vatEur: number
-  totalEur: number
-}
-
 /**
  * Render the Italian fattura HTML for an order. Lazy-assigns the
  * fiscal invoice number when none has been issued yet (idempotent
@@ -133,61 +122,33 @@ export async function invoiceHtml(orderId: string): Promise<string> {
     order.marketplace === 'IT' || order.fiscalKind === 'B2B' || order.fiscalKind === 'B2C'
   let invoiceLabel = 'PRO FORMA'
   let invoiceNumber = ''
+  let inv: Awaited<ReturnType<typeof getInvoiceForOrder>> = null
   let issuedAtItalian = fmtItDate(new Date())
   if (isItalianFiscal) {
-    const inv = (await getInvoiceForOrder(orderId)) ?? (await assignInvoiceNumber(orderId))
+    inv = (await getInvoiceForOrder(orderId)) ?? (await assignInvoiceNumber(orderId))
     invoiceNumber = inv.invoiceNumber
     invoiceLabel = `Fattura n. ${inv.invoiceNumber}`
     issuedAtItalian = fmtItDate(inv.issuedAt)
   }
 
-  // Compute per-line + totals. Default VAT 22% on Italian orders
-  // when itVatRatePct is NULL (legacy).
-  const lines: InvoiceLine[] = order.items.map((it) => {
-    const unitPrice = Number(it.price)
-    const qty = it.quantity
-    const totalEur = unitPrice * qty
-    const vatRatePct =
-      it.itVatRatePct != null
-        ? Number(it.itVatRatePct)
-        : isItalianFiscal
-          ? 22
-          : 0
-    // Prices on Order are gross (VAT-inclusive); decompose to net.
-    const netEur = vatRatePct > 0 ? totalEur / (1 + vatRatePct / 100) : totalEur
-    const vatEur = totalEur - netEur
-    return {
-      sku: it.sku,
-      description: it.sku,
-      quantity: qty,
-      unitPriceEur: unitPrice,
-      vatRatePct,
-      netEur,
-      vatEur,
-      totalEur,
-    }
-  })
-
-  // Group VAT subtotal by rate.
-  const vatByRate = new Map<number, { net: number; vat: number }>()
-  for (const l of lines) {
-    const cur = vatByRate.get(l.vatRatePct) ?? { net: 0, vat: 0 }
-    cur.net += l.netEur
-    cur.vat += l.vatEur
-    vatByRate.set(l.vatRatePct, cur)
-  }
-  const grandNet = lines.reduce((a, l) => a + l.netEur, 0)
-  const grandVat = lines.reduce((a, l) => a + l.vatEur, 0)
+  // The amounts: kept with the number; a number of before is drawn as it was then; a pro forma from the order of now.
+  // VAT 22 % on Italian orders when a line has no rate (legacy); prices hold the VAT.
+  const usualVat = isItalianFiscal ? DEFAULT_VAT : 0
+  const sums = inv ? inv.sums : paperOf(order, usualVat)
+  const paper = sums ? drawPaper(sums) : drawOldPaper(order.items, usualVat)
+  // In the money the buyer paid. A paper of before always said €.
+  const money = moneyIn(sums?.currency ?? 'EUR')
+  const lines = paper.lines
+  const vatByRate = paper.byRate
 
   // FU.4 — bollo virtuale (€2 stamp duty). Italian law: when the
   // VAT-exempt portion of an invoice exceeds €77.47, the issuer
   // owes a €2 stamp duty paid via virtual bollo. Common for
   // cross-border B2B (non-EU exports), intra-EU reverse charge,
   // and Article-10 exempt sales.
-  const exemptNet = vatByRate.get(0)?.net ?? 0
-  const bolloApplies = exemptNet > 77.47
-  const bolloAmount = bolloApplies ? 2 : 0
-  const grandTotal = grandNet + grandVat + bolloAmount
+  const bolloAmount = bolloOf(paper)
+  const bolloApplies = bolloAmount > 0
+  const grandTotal = paper.gross + bolloAmount
 
   const ship = (order.shippingAddress ?? {}) as any
   const shipLine1 = ship.line1 ?? ship.AddressLine1 ?? ship.address1 ?? ship.street ?? ''
@@ -240,14 +201,14 @@ export async function invoiceHtml(orderId: string): Promise<string> {
       .map(
         (l) => `
       <tr>
-        <td>${escapeHtml(l.sku)}</td>
-        <td>${escapeHtml(l.description)}</td>
-        <td class="num">${l.quantity}</td>
-        <td class="num">${fmtEur(l.unitPriceEur)}</td>
-        <td class="num">${l.vatRatePct}%</td>
-        <td class="num">${fmtEur(l.netEur)}</td>
-        <td class="num">${fmtEur(l.vatEur)}</td>
-        <td class="num">${fmtEur(l.totalEur)}</td>
+        <td>${escapeHtml(l.name)}</td>
+        <td>${escapeHtml(l.name)}</td>
+        <td class="num">${l.pieces}</td>
+        <td class="num">${money(l.eachGross)}</td>
+        <td class="num">${l.vatPercent}%</td>
+        <td class="num">${money(l.net)}</td>
+        <td class="num">${money(l.vat)}</td>
+        <td class="num">${money(l.gross)}</td>
       </tr>`,
       )
       .join('')}
@@ -270,8 +231,8 @@ export async function invoiceHtml(orderId: string): Promise<string> {
         ([rate, v]) => `
       <tr>
         <td class="num">${rate}%</td>
-        <td class="num">${fmtEur(v.net)}</td>
-        <td class="num">${fmtEur(v.vat)}</td>
+        <td class="num">${money(v.net)}</td>
+        <td class="num">${money(v.vat)}</td>
       </tr>`,
       )
       .join('')}
@@ -279,10 +240,10 @@ export async function invoiceHtml(orderId: string): Promise<string> {
 </table>
 
 <table class="totals" style="width: 320px; margin-left: auto;">
-  <tr><td>Imponibile</td><td class="num">${fmtEur(grandNet)}</td></tr>
-  <tr><td>IVA totale</td><td class="num">${fmtEur(grandVat)}</td></tr>
-  ${bolloApplies ? `<tr><td>Imposta di bollo<br><span style="font-size:10px;color:#6b7280">Esente IVA &gt; €77,47 — DPR 642/72</span></td><td class="num">${fmtEur(bolloAmount)}</td></tr>` : ''}
-  <tr class="grand"><td>Totale fattura</td><td class="num">${fmtEur(grandTotal)}</td></tr>
+  ${paper.discount > 0 ? `<tr><td>Sconto già detratto</td><td class="num">${money(paper.discount)}</td></tr>\n  ` : ''}<tr><td>Imponibile</td><td class="num">${money(paper.net)}</td></tr>
+  <tr><td>IVA totale</td><td class="num">${money(paper.vat)}</td></tr>
+  ${bolloApplies ? `<tr><td>Imposta di bollo<br><span style="font-size:10px;color:#6b7280">Esente IVA &gt; €77,47 — DPR 642/72</span></td><td class="num">${money(bolloAmount)}</td></tr>` : ''}
+  <tr class="grand"><td>Totale fattura</td><td class="num">${money(grandTotal)}</td></tr>
 </table>
 
 <p style="margin-top: 24px; font-size: 10px; color: #6b7280;">
@@ -351,7 +312,7 @@ export async function packingSlipHtml(orderId: string): Promise<string> {
         (it) => `
       <tr>
         <td>${escapeHtml(it.sku)}</td>
-        <td>${escapeHtml(it.sku)}</td>
+        <td>${escapeHtml(it.sku)}${it.orderedSku ? `<br><small>Ordinato · Ordered: ${escapeHtml(it.orderedSku)}</small>` : ''}</td>
         <td class="num">${it.quantity}</td>
       </tr>`,
       )

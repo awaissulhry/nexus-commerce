@@ -280,7 +280,7 @@ export function useOrderWindow({ onDone, onOpenOrder }: { onDone?: () => void; o
     <OrderDialog
       key={ask.n} start={ask.start} onDone={onDone}
       onOpenOrder={(id) => { setAsk(null); onOpenOrder(id) }}
-      onClose={(kept) => { setAsk(null); if (kept) toast(<span className={s.row}>The order was not sent. {suppliersWords(kept.kept!.blocks.length)} stand in it. <Button size="sm" onClick={() => open(kept)}>Open it again</Button></span>, 'info', { duration: 12_000 }) }}
+      onClose={(kept) => { setAsk(null); if (kept) toast(<span className={s.row}>The order was not sent. {suppliersWords(kept.kept!.blocks.length)} {kept.kept!.blocks.length === 1 ? 'stands' : 'stand'} in it. <Button size="sm" onClick={() => open(kept)}>Open it again</Button></span>, 'info', { duration: 8_000 }) }}
     />
   )
   return { open, isOpen: !!ask, window }

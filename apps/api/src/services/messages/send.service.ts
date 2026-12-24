@@ -25,6 +25,7 @@ import type { OutgoingFile, OutgoingMessage } from './adapters/types.js'
 import { forgetFiles } from './message-files.js'
 import { routeIsLive } from './message-route.js'
 import { cancelForBuyer, cancelProblem } from './order-cancel.js'
+import { changeForBuyer, readChange, type CarriedChange } from './order-size.js'
 import { loadPanelOrder, type PanelOrder } from './order-panel.js'
 import { MessageRefusal, refuse } from './refusal.js'
 import { finishSend, settleThread } from './send-outcome.js'
@@ -37,8 +38,8 @@ export const UNDO_SECONDS = 10
 /** A row in SENDING for longer than this lost its process: nobody knows whether the channel got it. */
 export const STUCK_AFTER_MS = 5 * 60_000
 
-/** `canCancel` = this person has the right to cancel orders; not said = no (a rule never has it). */
-export interface SendContext { actor: string | null; sendKey: string; via: 'app' | 'rule'; runId?: string | null; canCancel?: boolean }
+/** `canCancel`, `canChange` = this person has the right to cancel or to change orders; not said = no (a rule never has it). */
+export interface SendContext { actor: string | null; sendKey: string; via: 'app' | 'rule'; runId?: string | null; canCancel?: boolean; canChange?: boolean }
 export interface Queued { messageId: string; undoUntil: string | null; status: string }
 
 type Tx = Prisma.TransactionClient
@@ -47,17 +48,16 @@ const databaseNow = async (tx: Tx): Promise<Date> => (await tx.$queryRaw<{ now: 
 const newestIncoming = (tx: Tx, threadId: string) => tx.buyerMessage.findFirst({ where: { threadId, direction: 'IN', via: { not: NOTICE }, deletedAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } })
 const undoOf = (row: { status: string; sendAfter: Date | null }) => (row.status === 'QUEUED' ? row.sendAfter?.toISOString() ?? null : null)
 
-/** The actions a message can carry today. "Change the size" waits until Nexus can change the lines of a Shopify order. */
-const ACTIONS_READY: MessageAction[] = ['RELEASE', 'CANCEL_ORDER']
+const ACTIONS: MessageAction[] = ['RELEASE', 'CANCEL_ORDER', 'CHANGE_SIZE']
 
 function readRequest(input: Record<string, unknown>): SendRequest {
   const text = typeof input.text === 'string' ? input.text.replace(/\r\n?/g, '\n').trim() : refuse('BAD_INPUT')
   const optional = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null)
-  const action = input.action == null ? null : (['RELEASE', 'CANCEL_ORDER', 'CHANGE_SIZE'] as const).find((a) => a === input.action) ?? refuse('BAD_INPUT')
-  if (action && !ACTIONS_READY.includes(action)) refuse('NOT_READY', 'Nexus cannot do this with a message yet. Do it on the order, then send the message.')
+  const action = input.action == null ? null : ACTIONS.find((a) => a === input.action) ?? refuse('BAD_INPUT')
+  const change = action === 'CHANGE_SIZE' ? { toProductId: optional((input.change as { toProductId?: unknown } | null | undefined)?.toProductId) ?? '' } : null
   // Not said = every file on the draft goes; a list = exactly these, the others are taken off.
   const fileIds = Array.isArray(input.fileIds) ? [...new Set(input.fileIds.filter((id): id is string => typeof id === 'string'))] : undefined
-  return { ...(fileIds ? { fileIds } : {}), text, textEn: optional(input.textEn), language: optional(input.language)?.slice(0, 8) ?? 'und', seenMessageId: optional(input.seenMessageId), templateId: optional(input.templateId), action, draftId: optional(input.draftId), copied: input.copied === true }
+  return { ...(fileIds ? { fileIds } : {}), text, textEn: optional(input.textEn), language: optional(input.language)?.slice(0, 8) ?? 'und', seenMessageId: optional(input.seenMessageId), templateId: optional(input.templateId), action, change, draftId: optional(input.draftId), copied: input.copied === true }
 }
 
 /** What stops this text on this route, as the page's check line says it. */
@@ -78,6 +78,16 @@ function mayCancel(action: string | null, order: PanelOrder | null, ctx: SendCon
   if (!ctx.canCancel) refuse('HELD', 'Only a person with the right to cancel orders can do this. Ask an owner.')
   const problem = cancelProblem(order)
   if (problem) refuse('HELD', problem)
+}
+
+/** "Change the size and send" needs the right to change orders and a size that is free now; else nothing is queued. */
+async function mayChange(action: string | null, order: PanelOrder | null, toProductId: string | null | undefined, ctx: SendContext, copied = false): Promise<CarriedChange | null> {
+  if (action !== 'CHANGE_SIZE') return null
+  if (!ctx.canChange) refuse('HELD', 'Only a person with the right to change orders can do this. Ask an owner.')
+  // A copied text never leaves from here, so it could carry nothing.
+  if (copied) refuse('HELD', 'Press “Change size” in the order first, then copy your answer.')
+  const read = await readChange(order, toProductId)
+  return 'held' in read ? refuse('HELD', read.held) : read.change
 }
 
 /** Puts the job on the send queue; without Redis or workers the minute tick carries the row (jobs/messages-tick.job.ts). */
@@ -111,6 +121,7 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
   const copied = request.copied || composer.copyOnly
   if (!copied && composer.heldCode && composer.heldCode !== 'SENDING_OFF') refuse(composer.heldCode === 'PURGED' ? 'PURGED' : 'HELD', composer.held ?? undefined, { heldCode: composer.heldCode })
   mayCancel(request.action ?? null, order, ctx)
+  const change = await mayChange(request.action ?? null, order, request.change?.toProductId, ctx, copied)
   const onDraft = await filesOf(prisma, request.draftId)
   const going = request.fileIds ?? onDraft.map((file) => file.id)
   if (going.some((id) => !onDraft.some((file) => file.id === id))) refuse('BAD_INPUT', 'A file is not on this message any more. Add it again.')
@@ -129,7 +140,7 @@ export async function queueSend(threadId: string, raw: Record<string, unknown>, 
     const status = copied ? 'DRAFT' : composer.live ? 'QUEUED' : 'DRY_RUN'
     const data = {
       threadId, orderId: thread!.orderId, direction: 'OUT', channel: thread!.channel, route: composer.route, connectionId: thread!.connectionId, sendKey: ctx.sendKey, language: request.language, subject: thread!.subject, body: request.text,
-      bodyEn: request.textEn, bodyEnBy: request.textEn ? 'PERSON' : null, status, sendAfter: status === 'QUEUED' ? sendAfter : null, sendingAt: null, seenMessageId: newest?.id ?? null, action: request.action ?? null, actionState: Prisma.DbNull,
+      bodyEn: request.textEn, bodyEnBy: request.textEn ? 'PERSON' : null, status, sendAfter: status === 'QUEUED' ? sendAfter : null, sendingAt: null, seenMessageId: newest?.id ?? null, action: request.action ?? null, actionState: change ? (change as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
       sentByUserId: ctx.actor, via: ctx.via, runId: ctx.runId ?? null, templateId: template?.id ?? null, error: null, errorCode: status === 'DRY_RUN' ? 'SENDING_OFF' : copied ? COPIED : null,
     }
     const draft = request.draftId ? await tx.buyerMessage.findFirst({ where: { id: request.draftId, threadId, status: 'DRAFT' }, select: { id: true, runId: true, via: true } }) : null
@@ -167,7 +178,7 @@ export async function undoSend(messageId: string): Promise<void> {
   if (threadId) threadChanged(threadId)
 }
 
-interface Claimed { id: string; threadId: string | null; route: MessageRoute; seenMessageId: string | null; action: MessageAction | null; actionState: { done?: boolean } | null }
+interface Claimed { id: string; threadId: string | null; route: MessageRoute; seenMessageId: string | null; action: MessageAction | null; actionState: Partial<CarriedChange> | null }
 
 /** QUEUED and due → SENDING, in one statement: of two workers, a worker and the tick, or a worker and Undo, one wins. */
 async function claim(messageId: string): Promise<Claimed | null> {
@@ -197,7 +208,14 @@ function outgoing(message: { id: string; body: string; subject: string | null; l
 /** The action a message carries runs before its words; it is remembered, so "Send again" never does it twice. */
 async function runAction(message: Claimed, thread: { orderId: string | null }, actor: string | null): Promise<string | null> {
   if (!message.action || message.actionState?.done) return null
-  if (!thread.orderId || !ACTIONS_READY.includes(message.action)) return 'Nexus cannot do this with a message yet.'
+  if (!thread.orderId || !ACTIONS.includes(message.action)) return 'Nexus cannot do this with a message yet.'
+  if (message.action === 'CHANGE_SIZE') {
+    const change = message.actionState as CarriedChange | null
+    const problem = await changeForBuyer(await loadPanelOrder(thread.orderId), change, actor)
+    if (problem) return problem
+    await prisma.buyerMessage.update({ where: { id: message.id }, data: { actionState: { ...change, done: true, at: new Date().toISOString() } } })
+    return null
+  }
   if (message.action === 'CANCEL_ORDER') {
     const problem = await cancelForBuyer(thread.orderId)
     if (problem) return problem
@@ -268,7 +286,8 @@ export async function sendAgain(messageId: string, input: { seenMessageId?: stri
   const order = await loadPanelOrder(thread!.orderId)
   const composer = await composerFor(thread!, order, new Date())
   if (composer.heldCode && composer.heldCode !== 'SENDING_OFF') refuse(composer.heldCode === 'PURGED' ? 'PURGED' : 'HELD', composer.held ?? undefined, { heldCode: composer.heldCode })
-  if (!(message!.actionState as { done?: boolean } | null)?.done) mayCancel(message!.action, order, ctx)
+  const carried = message!.actionState as Partial<CarriedChange> | null
+  if (!carried?.done) { mayCancel(message!.action, order, ctx); await mayChange(message!.action, order, carried?.toProductId, ctx) }
   const files = (await filesOf(prisma, messageId)).length
   if (files && composer.files.max && composer.files.held) refuse('STORAGE_OFF', composer.files.held)
   mustPass(checkText({ text: message!.body, route: composer.route, language: composer.language, proactive: !thread!.lastInAt, files }))

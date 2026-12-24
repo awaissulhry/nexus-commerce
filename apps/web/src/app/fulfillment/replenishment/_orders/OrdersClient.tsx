@@ -36,6 +36,7 @@ import { NO_CREATE, useOrderActions } from '../_buying/useOrderActions'
 import { useSupplierNames } from '../_buying/useSupplierNames'
 import { ReplFrame } from '../_shell/ReplShell'
 import { ImportOrders } from './ImportOrders'
+import { useOldViewsOnce } from './oldViews'
 import { CARD_COLUMNS, COLUMN_SPECS, DEFAULT_COLUMNS, orderColumns, type OrderVerbs } from './orderColumns'
 import { boardUrl, clearFilters, EMPTY, filterCount, MAIL_CHOICES, ordersQuery, parseOrders, PO_PAGE, windowOf, withPo, type OrdersState, type OrdersView, type PoTab } from './ordersParams'
 import { PoWindow } from './PoWindow'
@@ -167,6 +168,7 @@ function Orders() {
     applyPageState: (kept) => { if (restoring.current === 'again' || (restoring.current === 'first' && landing.current)) return; setState((x) => parseOrders(ordersQuery({ ...x, ...kept, page: 1 }))) },
     persistKeys: ['columnVisibility', 'columnOrder', 'columnSizing'],
   })
+  useOldViewsOnce(getBackendUrl(), authed, gridState)
   const [shown, setShown] = useState<string[]>(DEFAULT_COLUMNS)
   const [density, setDensity] = useState<GridDensityName>('compact')
   const verbs = useRef<OrderVerbs>(null as never)

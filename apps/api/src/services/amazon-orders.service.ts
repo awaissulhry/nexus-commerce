@@ -1200,12 +1200,14 @@ export class AmazonOrdersService {
         ...(productId ? { productId } : {}),
       },
       update: {
-        sku,
         quantity: item.QuantityOrdered,
         price: unitPrice,
         amazonMetadata: item as object,
       },
     })
+    // Another size is sent (orders/change-size/): the line keeps what is SENT, and Amazon's SKU stays what was ordered. Asked
+    // in the write itself, so a change that commits at this moment is not written over.
+    if (upserted.sku !== sku) await prisma.orderItem.updateMany({ where: { id: upserted.id, orderedSku: null }, data: { sku } })
 
     // A line keeps the product it was first linked to: the ordered quantity per product is what the
     // stock guards count, so re-pointing a line after a SKU change would owe (and take) it twice. An

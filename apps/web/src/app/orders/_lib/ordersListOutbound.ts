@@ -9,6 +9,7 @@
  *   orderRowView(row)                       one row's words: order sub, lines, status, parcels, money, Outbound link
  *   invoiceNotice / reviewNotice / trashNotice   the banner after a bulk step, from the API's answer
  */
+import { lineTotalOf } from '@nexus/shared/order-lines'
 import { channelWords } from '../../fulfillment/outbound/_lib/outboundWords'
 import { moneyWords } from '../../fulfillment/_lib/money'
 import { whenWords } from '../../fulfillment/_lib/whenWords'
@@ -47,7 +48,7 @@ export interface OrderListRow {
   hasRefund?: boolean
   isPrime?: boolean | null
   isBusinessOrder?: boolean
-  items?: Array<{ id: string; sku: string; quantity: number; price: number; productId: string | null }>
+  items?: Array<{ id: string; sku: string; quantity: number; price: number; lineTotal?: number; productId: string | null }>
   firstItem?: {
     sku: string
     quantity: number
@@ -278,9 +279,9 @@ export function shipsToWords(address: unknown): string {
   return typeof v === 'string' && v.trim() ? v.trim().toUpperCase() : '—'
 }
 
-/** The lines' value: Σ price × quantity. */
+/** The lines' value. */
 export function itemsTotal(row: Pick<OrderListRow, 'items'>): number {
-  return (row.items ?? []).reduce((sum, it) => sum + Number(it.price || 0) * Number(it.quantity || 0), 0)
+  return (row.items ?? []).reduce((sum, it) => sum + lineTotalOf(it), 0)
 }
 
 export function returnWords(row: Pick<OrderListRow, 'hasActiveReturn' | 'returnCount' | 'hasRefund'>): string {

@@ -115,7 +115,7 @@
   .place { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .resultButtons { justify-content: flex-start; }
 }
-.noteBox { min-block-size: 96px; }
+.noteBox { min-block-size: 80px; block-size: 96px; }
 .stackLines { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .when { inline-size: 150px; }
 .fullRow { flex: 1 1 100%; }

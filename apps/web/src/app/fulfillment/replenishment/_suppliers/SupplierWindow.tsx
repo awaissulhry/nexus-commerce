@@ -64,7 +64,7 @@ export function SupplierWindow({ id, row, ids, tab, narrow, held, mayOrder, onTa
       subtitle={[x.country, `with us since ${month(x.since)}`, x.contactName ? `${x.contactName} is the contact` : 'no contact person yet'].filter(Boolean).join(' · ')}
       meta={(
         <>
-          <SupplierState state={state} size="md" /><Tag>{x.currency}</Tag><Tag>{plural(days, 'day')} to make</Tag>
+          <SupplierState state={state} size="md" /><Tag>{x.currency}</Tag><Tag>here in {plural(row?.days ?? days, 'day')}</Tag>
           {!!row?.lateByDays && <Tag tone="warning">{plural(row.lateByDays, 'day')} late on average</Tag>}
           {row && <Tag>{plural(row.openOrders.count, 'open order')}</Tag>}
           {follow && <Tag tone={followTone(follow.dueDate) === 'bad' ? 'danger' : daysFromToday(follow.dueDate) === 0 ? 'warning' : undefined}>{relativeDay(follow.dueDate)}: {follow.words}</Tag>}

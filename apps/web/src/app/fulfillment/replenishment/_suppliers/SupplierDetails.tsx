@@ -71,7 +71,7 @@ export function SupplierDetails({ w, narrow, held, onChanged, onGone }: { w: Sup
 
 function Notes({ value, readOnly, onSave }: { value: string; readOnly: boolean; onSave: (text: string) => void }) {
   const [text, setText] = useState<string | null>(null)
-  return <Field label="Notes (only your team sees them)"><Textarea rows={3} readOnly={readOnly} maxLength={4000} value={text ?? value} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== null && text !== value) onSave(text); setText(null) }} /></Field>
+  return <Field label="Notes (only your team sees them)"><Textarea rows={3} className={s.noteBox} readOnly={readOnly} maxLength={4000} value={text ?? value} onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== null && text !== value) onSave(text); setText(null) }} /></Field>
 }
 
 const FIELDS: Array<[Exclude<keyof SupplierContact, 'id' | 'isPrimary' | 'notes'>, string, string?]> = [['name', 'Name'], ['role', 'What they do', 'Orders, quality…'], ['email', 'E-mail'], ['phone', 'Phone'], ['whatsapp', 'WhatsApp'], ['wechat', 'WeChat']]

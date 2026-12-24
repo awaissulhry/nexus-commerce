@@ -330,6 +330,8 @@ export interface SizeCardView extends SizeSteps {
   kind: SizeAnswerKind
   ordered: string
   wanted: string | null
+  /** The product of the wanted size, for a step that changes the size (`SendRequest.change`). */
+  wantedProductId: string | null
   /** Who read it: a word rule, the AI, or a person said so. */
   by: 'RULE' | 'AI' | 'PERSON'
   /** Which AI ("Claude"), when an AI read it. */
@@ -385,6 +387,8 @@ export interface SendRequest {
   fileIds?: string[]
   templateId?: string | null
   action?: MessageAction | null
+  /** CHANGE_SIZE only: the product of the size that is sent instead, as the card showed it (`wantedProductId`). */
+  change?: { toProductId: string } | null
   draftId?: string | null
   /** "Copy and answer on the channel": nothing is sent; a person then says whether they sent it (POST …/resolve). */
   copied?: boolean

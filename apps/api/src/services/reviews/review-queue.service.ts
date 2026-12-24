@@ -45,6 +45,7 @@ import {
 } from './review-queue-words.js'
 import { amazonLastAnswer, deliveryIsEstimate, requestTimeline, requestWindow, type AmazonTry } from './review-request-timeline.js'
 import { findReviewMailerState, pauseReviewMailer, resumeReviewMailer } from './review-mailer-state.service.js'
+import { linePrices } from '../orders/line-money.js'
 import {
   REQUEST_TEXT_LANGUAGE_NAMES,
   checkRequestText,
@@ -473,7 +474,7 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
       rule: { select: { id: true, name: true, scope: true, marketplace: true, minDaysSinceDelivery: true, sendDelayDays: true, exclusions: true, useSentimentDiversion: true } },
       order: {
         select: {
-          id: true, channelOrderId: true, customerName: true, customerEmail: true, deliveredAt: true, deliveredAtSource: true,
+          id: true, channel: true, channelOrderId: true, customerName: true, customerEmail: true, deliveredAt: true, deliveredAtSource: true,
           marketplace: true, status: true, purchaseDate: true, shippedAt: true, cancelledAt: true, fulfillmentMethod: true,
           totalPrice: true, currencyCode: true,
           items: { select: { sku: true, quantity: true, price: true, product: { select: { name: true, productType: true } } } },
@@ -520,6 +521,7 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
     to: iso(new Date(snoozeFrom(facts, now).getTime() + days * DAY_MS)),
     held: snoozeHeldFor(facts, now, days),
   }))
+  const prices = linePrices(order)
   return {
     request: {
       ...base,
@@ -538,7 +540,7 @@ export async function reviewQueueDetail(id: string, now = new Date()) {
       fulfilment: order.fulfillmentMethod,
       total: order.totalPrice != null ? Number(order.totalPrice) : null,
       currency: order.currencyCode,
-      lines: order.items.map((i) => ({ sku: i.sku, name: i.product?.name ?? null, productType: i.product?.productType ?? null, quantity: i.quantity, price: Number(i.price) })),
+      lines: order.items.map((i, n) => ({ sku: i.sku, name: i.product?.name ?? null, productType: i.product?.productType ?? null, quantity: i.quantity, price: prices[n].price })),
       dates: { ordered: iso(order.purchaseDate), shipped: iso(order.shippedAt), delivered: iso(order.deliveredAt), cancelled: iso(order.cancelledAt) },
       refund: refund ? { at: iso(refund.transactionDate), amount: Math.round(refund.amount * 100) / 100, currency: refund.currencyCode } : null,
       return: lastReturn ? { id: lastReturn.id, rma: lastReturn.rmaNumber, status: lastReturn.status, open: !!openReturn, openedAt: iso(lastReturn.createdAt) } : null,

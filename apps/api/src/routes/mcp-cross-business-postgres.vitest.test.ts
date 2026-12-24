@@ -1232,6 +1232,7 @@ const EXTRA: Record<string, Record<string, unknown> | (() => Record<string, unkn
   'update-inbound-shipment': { get shipmentId() { return seeded.b.inboundShipmentId } },
   // 07 O7 — an update names at least one change.
   'update-order': { note: 'MCP.8 probe note' },
+  'change-order-size': { size: '43', takeBack: undefined, sku: undefined },
   'update-customer': { note: 'MCP.8 probe note' },
   // 07 O12 — its steps are restock or scrap (B_FORMS.returns is update-return's); read after the seeding.
   'dispose-return-items': () => ({ returns: [{ returnId: seeded.b.returnId, action: 'restock' }] }),

@@ -321,7 +321,7 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * GET    /api/sync-logs/saved-searches?surface=api-calls
    * POST   /api/sync-logs/saved-searches
-   *           Body: { name, surface, filters, createdBy? }
+   *           Body: { name, surface, filters }; the signed-in person is written down as its maker
    * DELETE /api/sync-logs/saved-searches/:id
    *
    * Operators pin their useful filter combinations and re-apply
@@ -351,23 +351,22 @@ const syncLogsRoutes: FastifyPluginAsync = async (fastify) => {
       name: string
       surface: string
       filters: Record<string, unknown>
-      createdBy?: string
     }
   }>('/sync-logs/saved-searches', async (request, reply) => {
     try {
-      const { name, surface, filters, createdBy } = request.body
+      const { name, surface, filters } = request.body
       if (!name || !surface || !filters) {
         return reply
           .code(400)
           .send({ error: 'name, surface, filters are required' })
       }
-      if (!['api-calls', 'errors', 'webhooks'].includes(surface)) {
+      if (!['activity', 'api-calls', 'errors', 'webhooks'].includes(surface)) {
         return reply
           .code(400)
-          .send({ error: 'surface must be api-calls | errors | webhooks' })
+          .send({ error: 'surface must be activity | api-calls | errors | webhooks' })
       }
       const row = await prisma.syncLogSavedSearch.create({
-        data: { name, surface, filters: filters as never, createdBy },
+        data: { name, surface, filters: filters as never, createdBy: sessionActor(request) ?? null },
       })
       return reply.code(201).send(row)
     } catch (err) {

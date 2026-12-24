@@ -382,7 +382,7 @@ function SupplyDeskPage() {
     <span className={s.headActions}>
       {liveNote}
       <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
-      <Button size="sm" asChild><Link href="/fulfillment/replenishment/by-supplier"><Users size={13} aria-hidden /> By supplier</Link></Button>
+      <Button size="sm" asChild><Link href="/fulfillment/replenishment/suppliers"><Users size={13} aria-hidden /> Suppliers</Link></Button>
     </span>
   )
 

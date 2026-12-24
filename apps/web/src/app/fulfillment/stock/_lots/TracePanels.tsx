@@ -19,6 +19,7 @@ import { windowHref } from '../../_area/window/windowParam'
 import { SHIPMENT_WINDOW } from '../../inbound/_lib/inboundParams'
 import { readLotSerials, readTrace } from './lotsApi'
 import { dayWords, recallRef, shareWords, traceSplit, unitsWords, type ApiSerial, type LotTrace, type RecallRow, type TraceSplit } from './lotsModel'
+import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './lots.module.css'
 
 export interface TraceRead { trace: LotTrace | null; serials: ApiSerial[] | null; failed: string | null; loading: boolean; reload: () => void }
@@ -96,7 +97,7 @@ function Provenance({ t, now }: { t: LotTrace; now: number }) {
         : b?.originReceiveMovement ? `Booked by hand${b.originReceiveMovement.actor ? ` by ${b.originReceiveMovement.actor}` : ''}` : 'Not recorded'}
         {lot ? ` · ${dayWords(lot.receivedAt, now)}` : ''}</dd>
       <dt>Purchase order</dt>
-      <dd>{b?.originPoId ? <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(b.originPoId)}`} className="nds-cell-title-link">Open the PO <ExternalLink size={11} aria-hidden /></Link> : 'Not recorded'}</dd>
+      <dd>{b?.originPoId ? <Link href={purchaseOrderHref(b.originPoId)} className="nds-cell-title-link">Open the PO <ExternalLink size={11} aria-hidden /></Link> : 'Not recorded'}</dd>
       <dt>Supplier lot</dt>
       <dd>{b?.supplierLotRef ?? lot?.supplierLotRef ?? 'Not recorded'}</dd>
       <dt>Units in</dt>

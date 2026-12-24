@@ -80,9 +80,10 @@ export async function sampleIsAsked(projectId: string, supplierId: string): Prom
   await prisma.developmentProjectSupplier.updateMany({ where: { projectId, supplierId, OR: [{ sampleStatus: null }, { sampleStatus: 'REJECTED' }] }, data: { sampleStatus: 'REQUESTED' } })
 }
 
-/** Who the pack for the factory comes from. Without a company name nothing is made: never in the name of another business. */
+/** Who the pack for the factory comes from. Without a company name nothing is made: never in the name of another business.
+ * (The address was read from fields that do not exist, so it was never on the pack.) */
 export async function packCompany() {
   const b = await prisma.brandSettings.findFirst()
   if (!b?.companyName?.trim()) throw new BuyingError('NO_COMPANY', 'Settings › Company needs the name of your company first: the factory must see who asks.')
-  return { name: b.companyName.trim(), addressLines: [b.addressLine1, [b.postalCode, b.city].filter(Boolean).join(' '), b.country].filter((x): x is string => !!x && !!String(x).trim()), taxId: b.piva ?? null, email: b.factoryEmailFrom ?? null }
+  return { name: b.companyName.trim(), addressLines: b.addressLines.filter((line) => line.trim()), taxId: b.piva ?? null, email: b.factoryEmailFrom ?? null }
 }

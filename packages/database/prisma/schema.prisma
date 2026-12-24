@@ -6911,6 +6911,10 @@ model FiscalInvoice {
   // F1.4 — credit notes (note di credito) tied to this invoice.
   creditNotes CreditNote[]
 
+  /// What this invoice says, line by line, kept with the number (services/fiscal-paper.ts): every later page and XML is
+  /// drawn from it, whatever happens to the order. Null = numbered before 24 December 2026: drawn by the rule of then.
+  sums Json?
+
   @@unique([workspaceId, issuer, fiscalYear, sequenceNumber], name: "issuer_fiscalYear_sequenceNumber", map: "FiscalInvoice_issuer_fiscalYear_sequenceNumber_key")
   @@index([invoiceNumber])
   @@index([issuedAt])
@@ -6974,6 +6978,9 @@ model CreditNote {
   // Italian "Causale" shown on the PDF and submitted via SDI TD04.
   // e.g. "Resa merce — RMA-2026-0001"
   causale String?
+
+  /// What this credit note says, line by line; null = numbered before 24 December 2026 (as FiscalInvoice.sums).
+  sums Json?
 
   sdiTransmissionId String?
   sdiStatus         String? // 'PENDING' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'NOT_APPLICABLE'
@@ -24250,6 +24257,9 @@ model Workspace {
   name                     String
   status                   String                    @default("active")
   version                  Int                       @default(1)
+  /// The daily takings (corrispettivi) of a day that was over at this moment keep the sums of the old rule; later days say
+  /// what the buyers paid. Set once by the migration; null (a business made later) = the right rule for every day.
+  takingsRuleFrom          DateTime?
   createdByUserId          String
   creationKey              String
   creationFingerprint      String                    @default("")

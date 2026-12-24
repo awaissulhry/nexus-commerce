@@ -13,7 +13,7 @@ import { GridDensityProvider } from '@/design-system/grid'
 import { Button, Input } from '@/design-system/primitives'
 import { NOT_AN_AMOUNT, typedCents } from '@/lib/typed-money'
 import { amount, HIDDEN_WHY } from './buyingWords'
-import { costOf, isShort, rowDays, rowPieces, rowTotal, sizeGroups, typeCost, typeQuantity, typeSizeCost, typeTotal } from './sizeModel'
+import { costOf, isShort, isUnderMinimum, roundUp, rowDays, rowPieces, rowTotal, sizeGroups, sizesUnderMinimum, typeCost, typeQuantity, typeSizeCost, typeTotal } from './sizeModel'
 import type { SizeRow } from './types'
 import s from './sizeTable.module.css'
 
@@ -32,6 +32,7 @@ const nameOf = (r: SizeRow) => [r.name, r.colour].filter(Boolean).join(' ')
 
 export function SizeTable({ rows, currency, label, readOnly, narrow, came, onChange }: SizeTableProps) {
   const root = useRef<HTMLDivElement>(null)
+  const low = readOnly ? 0 : sizesUnderMinimum(rows)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const set = (at: number, next: SizeRow) => onChange?.(rows.map((r, i) => (i === at ? next : r)))
   const onKey = (e: KeyboardEvent<HTMLInputElement>, row: number, col: number) => {
@@ -82,6 +83,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                           {came ? <span className={s.stat}>{c.quantity ? <>came <b data-bad={(c.received ?? 0) < c.quantity - (c.closedShort ?? 0) || undefined}>{c.received ?? 0}</b></> : ' '}</span> : (
                             <>
                               <span className={s.stat}>sold <b>{c.sold ?? 0}</b></span>
+                              {!readOnly && isUnderMinimum(c) && <span className={s.stat}><b data-low>min {c.minimum}</b></span>}
                               <span className={s.stat} title={c.fba ? `${c.own ?? 0} own, ${c.fba} at Amazon FBA${c.toFba ? `, ${c.toFba} between us and Amazon` : ''}` : undefined}><b data-bad={(c.here ?? 0) <= 0 || undefined}>{c.here ?? 0}</b> here{c.way ? <> +<b>{c.way}</b></> : ''}</span>
                             </>
                           )}
@@ -97,7 +99,7 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
                             onFocus={(e) => e.currentTarget.select()} onKeyDown={(e) => onKey(e, at, row.cells.length)} onChange={(e) => set(at, typeTotal(row, digits(e.target.value)))}
                           />
                         )}
-                        <span className={s.stat}>{came ? <>came <b>{row.cells.reduce((sum, c) => sum + (c.received ?? 0), 0)}</b></> : days == null ? 'no sales yet' : <>lasts <b>{days > 365 ? 'over a year' : `${days} d`}</b></>}</span>
+                        <span className={s.stat}>{came ? <>came <b>{row.cells.reduce((sum, c) => sum + (c.received ?? 0), 0)}</b></> : days == null ? 'no sales yet' : <>lasts <b>{days > 365 ? '> 1 year' : `${days} d`}</b></>}</span>
                       </span>
                       <span role="cell" className={s.cell}>
                         <span className={s.size} aria-hidden>Cost each</span>
@@ -145,6 +147,12 @@ export function SizeTable({ rows, currency, label, readOnly, narrow, came, onCha
             </div>
           )
         })}
+        {low > 0 && (
+          <div className={s.low}>
+            <span>{low} {low === 1 ? 'size is' : 'sizes are'} under what the supplier makes at once.</span>
+            <Button size="sm" touch={narrow} onClick={() => onChange?.(roundUp(rows))}>Round up · {low} {low === 1 ? 'size' : 'sizes'}</Button>
+          </div>
+        )}
       </div>
     </GridDensityProvider>
   )

@@ -21,6 +21,7 @@ import { GridCard, GridLoadingOverlay, GridNoRowsOverlay, GridDensityProvider, G
 import { GridCardList } from '@/design-system/grid/card-list'
 import { FilterBar, GridToolbar } from '@/design-system/patterns'
 import { Button, Input, NumberStepper, Pill, Select, Tag } from '@/design-system/primitives'
+import { SupplyLevelPill } from '@/design-system/viz/supply'
 import { getBackendUrl } from '@/lib/backend-url'
 import Link from '@/lib/workspaces/Link'
 import { AreaGridFooter } from '../../_ui/AreaGridFooter'
@@ -31,8 +32,10 @@ import { BulkDraftModal } from '../_suggestions/BulkDraftModal'
 import type { SuggestionRow } from '../_suggestions/suggestionsModel'
 import { LEVEL_WORDS, levelOf } from '../_suggestions/supplyModel'
 import { planRequest, planWords, recentOrders, toMake, woPressGate, woRef, workOrderRows, isOpen, type MakeRow, type WorkOrder, type WorkOrderRow } from './inHouseModel'
-import { LevelPill } from './supplierColumns'
 import s from './supplier.module.css'
+
+/** A SKU's supply status, as on Suggestions. */
+const LevelPill = ({ r }: { r: SuggestionRow }) => <SupplyLevelPill level={levelOf(r)} title={r.supply?.rule} />
 
 export const COMPLETE_HELD = 'Coming later: Complete books the units into stock, but Nexus does not yet refuse a second Complete, ask where the units go, or check that nobody booked first, so it could book the same units twice.'
 

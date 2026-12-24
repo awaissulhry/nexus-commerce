@@ -277,7 +277,9 @@ const orderDetailTool: AgentTool = {
         items: order.items.map((it) => ({
           sku: it.sku,
           quantity: it.quantity,
+          // One piece, and the whole line.
           price: it.price,
+          lineTotal: it.lineTotal,
           productId: it.productId,
           productName: it.product?.name ?? null,
         })),

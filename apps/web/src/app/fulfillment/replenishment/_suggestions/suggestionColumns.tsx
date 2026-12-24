@@ -27,6 +27,7 @@ import {
   type DisplayRow, type Family, type OrderStep, type SuggestionRow,
 } from './suggestionsModel'
 import { SuggestionSupplyCell } from './supplyParts'
+import { poHref } from '../_orders/ordersParams'
 import s from './suggestions.module.css'
 
 export interface RowVerbs {
@@ -159,7 +160,7 @@ function comingWords(r: SuggestionRow) {
   const coming = Math.max(0, r.effectiveStock - r.currentStock)
   if (po) {
     return (
-      <>+{po.remainingUnits || coming} · <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(po.purchaseOrderId)}`} className="nds-cell-title-link" title={`Open ${po.poNumber}`} onClick={own}>{po.poNumber}</Link></>
+      <>+{po.remainingUnits || coming} · <Link href={poHref(po.purchaseOrderId)} className="nds-cell-title-link" title={`Open ${po.poNumber}`} onClick={own}>{po.poNumber}</Link></>
     )
   }
   if (coming > 0) return `+${coming} · inbound`
@@ -257,13 +258,11 @@ function rowVerb(r: SuggestionRow, v: RowVerbs): RowVerb<DisplayRow> {
   }
 }
 
-const poHref = (id: string) => `/fulfillment/purchase-orders/${encodeURIComponent(id)}`
 
-/** The words of the press that orders: "Raise PO-2655 1 → 22" · "Draft PO · 22" · "Work order · 22". */
+/** The words of the press that orders: "Raise PO-2655 1 → 22" · "Order · 22" · "Work order · 22". */
 function orderWords(r: SuggestionRow, step: Exclude<OrderStep, { kind: 'open' | 'supplier' }>): { label: string; aria: string } {
   if (step.kind === 'raise') return { label: raiseWords(step.raise), aria: `${raiseWords(step.raise)} for ${r.sku}` }
-  const what = step.kind === 'make' ? 'Work order' : 'Draft PO'
-  return { label: `${what} · ${step.ask}`, aria: `${what} for ${step.ask} × ${r.sku}` }
+  return step.kind === 'make' ? { label: `Work order · ${step.ask}`, aria: `Work order for ${step.ask} × ${r.sku}` } : { label: `Order · ${step.ask}`, aria: `Order ${step.ask} × ${r.sku}` }
 }
 
 /** Button words that wrap on a narrow card, with the PO number kept in one piece. */
@@ -324,8 +323,8 @@ const actionColumn = (verbs: RefObject<RowVerbs>): ColDef<DisplayRow> => ({
         }]
       }
       return [{
-        id: 'family', label: `Draft PO · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
-        ariaLabel: () => `Draft PO for ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,
+        id: 'family', label: `Order · ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'}`, onClick: () => v.draftFamily(f),
+        ariaLabel: () => `Order ${f.needing} ${f.needing === 1 ? 'size' : 'sizes'} of ${f.name}`,
         disabled: () => (f.needing ? v.heldReason : 'No size of this family needs an order'),
       }]
     },

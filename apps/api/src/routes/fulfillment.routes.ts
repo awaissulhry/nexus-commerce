@@ -293,6 +293,7 @@ import { shipToCountryOf, shipToOf } from '../services/orders/ship-to.js'
 import { preflightAddressIssues, type PreflightAddressIssue } from '../services/address-validation/index.js'
 import { SHIP_TO_AUDIT_ACTIONS } from '../services/orders/ship-to-edit.service.js'
 import { readReplenishmentFlow } from '../services/replenishment/flow-counts.service.js'
+import { linePrices, worthOfPieces } from '../services/orders/line-money.js'
 
 const DISCREPANCY_STATUSES: string[] = ['REPORTED', 'ACKNOWLEDGED', 'RESOLVED', 'DISPUTED', 'WAIVED']
 
@@ -1972,15 +1973,16 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
       const isIntraEU = EU_COUNTRIES.has(destCountry)
       const isInternational = !isIntraEU
 
-      const lines = parcelItems.map((it) => ({
+      const worth = worthOfPieces(shipment.order, parcelItems)
+      const lines = parcelItems.map((it, i) => ({
         sku: it.sku,
         productSku: it.product?.sku ?? null,
         // O.66: include productId so the drawer can deep-link to the
         // edit page when an HS code or origin country is missing.
         productId: it.productId,
         quantity: it.quantity,
-        unitPrice: Number(it.price),
-        totalValue: Number(it.price) * it.quantity,
+        unitPrice: worth[i].each,
+        totalValue: worth[i].all,
         hsCode: it.product?.hsCode ?? null,
         originCountry: it.product?.countryOfOrigin ?? null,
       }))
@@ -2573,14 +2575,15 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
 
       // Decimal → number on the wire (D.2 lesson). Only fields the
       // drawer reads; preserves channel metadata blobs verbatim.
+      const prices = linePrices(order)
       return {
         ...order,
         ...extras.order,
         totalPrice: Number(order.totalPrice),
-        items: order.items.map((it) => ({
+        items: order.items.map((it, i) => ({
           ...it,
           ...extras.item(it.productId),
-          price: Number(it.price),
+          ...prices[i],
           product: it.product
             ? {
                 id: it.product.id,

@@ -11,7 +11,7 @@ const THINGS: Partial<Record<HistoryKind, readonly string[]>> = {
   stock: ['Lot', 'StockPoolGrant', 'ReplenishmentRule', 'FbaAutomationProposal', 'ProductPackage', 'ProductCaseSize'],
   orders: ['Order', 'Shipment', 'Return', 'Refund', 'InboundShipment', 'PurchaseOrder', 'Customer', 'BuyerThread', 'BuyerMessage', 'ChannelCancel', 'Supplier', 'FbaInboundClaim', 'PickupSchedule', 'Review', 'ReturnPolicy'],
   settings: ['Settings', 'BrandSettings', 'User', 'Role', 'Invitation', 'Workspace', 'WorkspaceMembership', 'MessageSettings', 'MessageRule', 'MessageTemplate', 'MessageSource', 'AutomationSwitch', 'AutomationRule', 'NotificationWebhook', 'CustomAttribute', 'Carrier', 'ScheduledExport', 'AgentTool', 'AssortmentShare'],
-  channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet'],
+  channels: ['ChannelConnection', 'ChannelApp', 'Channel', 'ChannelMappingSet', 'FieldValueMap', 'SizeScaleMap'],
 }
 /** Never in the list: sign-ins stand in My account, the bookkeeping of an Undo stands on the change it took back, and a price change stands there with its old and new price from the price log. */
 export const NOT_LISTED = ['Auth', 'PasswordReset', 'Undo', 'PriceChange']
@@ -59,6 +59,11 @@ export function changesOf(row: { action: string; before: unknown; after: unknown
     if (SECRET_FIELD.test(after.field) || (!seesMoney && MONEY_FIELD.test(after.field))) return { changes: [], hidden: 1 }
     const known = 'value' in before
     return { changes: [{ label: fieldName(after.field), from: known ? valueWords(before.value) : null, to: valueWords(after.value), currency: null, ...(known ? {} : { unknownBefore: true as const }) }], hidden: 0 }
+  }
+  // An order that waits reads as one line: since when it waits, or that it goes on.
+  if (row.action === 'order.wait' || row.action === 'order.wait.end') {
+    const until = valueWords(before.until), next = valueWords(after.until)
+    return { changes: [{ label: 'Waits until', from: until, to: row.action === 'order.wait' ? next ?? valueWords(after.reason) : 'goes on', currency: null }], hidden: 0 }
   }
   const skip = /^(id|workspaceId|updatedAt|createdAt|version|deletedAt|.*Id)$/
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !skip.test(k) && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null))

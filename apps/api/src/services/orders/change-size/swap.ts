@@ -114,9 +114,17 @@ async function keptNow(tx: Tx, orderId: string, productId: string) {
 }
 const unitsOf = (order: ChangeOrder, productId: string, but?: string) => order.items.filter((i) => i.productId === productId && i.id !== but).reduce((n, i) => n + i.quantity, 0)
 
+/** A piece of this size that a person kept for this buyer for 24 hours (messages/size-card.ts keepSize). It is theirs: the change uses it. */
+export async function keptForBuyer(db: Pick<Tx, 'buyerThread' | 'stockMovement' | 'stockReservation'>, orderId: string, productId: string): Promise<Array<{ id: string; quantity: number }>> {
+  const threads = await db.buyerThread.findMany({ where: { orderId }, select: { id: true } })
+  if (!threads.length) return []
+  const made = await db.stockMovement.findMany({ where: { referenceType: 'BuyerThread', referenceId: { in: threads.map((t) => t.id) }, productId, reason: 'RESERVATION_CREATED' }, select: { reservationId: true } })
+  return made.length ? db.stockReservation.findMany({ where: { id: { in: made.flatMap((m) => m.reservationId ?? []) }, orderId: null, releasedAt: null, consumedAt: null }, select: { id: true, quantity: true } }) : []
+}
+
 interface Fit { order: ChangeOrder; actor: string; why: string }
 /** Makes what the order keeps of a product exactly `units`: gives back what is too much, or holds what is missing. */
-async function keep(tx: Tx, fit: Fit, productId: string, units: number, near?: string | null): Promise<OrderHoldsAfterCommit> {
+async function keepExactly(tx: Tx, fit: Fit, productId: string, units: number, near?: string | null): Promise<OrderHoldsAfterCommit> {
   const { order, actor, why } = fit
   const after = nothingAfter()
   const now = await keptNow(tx, order.id, productId)
@@ -133,21 +141,33 @@ async function keep(tx: Tx, fit: Fit, productId: string, units: number, near?: s
   return addAfter(after, held.after)
 }
 
+export const notFreeWords = (size: string, free: number, units: number): string =>
+  free === 0 ? `Size ${size} is not here: 0 pieces are free.` : free < units ? `Size ${size}: only ${free} ${free === 1 ? 'piece is' : 'pieces are'} free, this order needs ${units}.` : `Size ${size}: no warehouse has ${units} free pieces together.`
 /** The other size is not free: how many are, in words. */
 async function notFree(tx: Tx, to: Target, units: number): Promise<never> {
   const levels = await tx.stockLevel.findMany({ where: { productId: to.id, location: { type: 'WAREHOUSE', isActive: true } }, select: { available: true } })
   const free = levels.reduce((n, l) => n + Math.max(0, l.available), 0)
-  return no('NOT_FREE', free === 0 ? `Size ${to.size} is not here: 0 pieces are free.` : free < units ? `Size ${to.size}: only ${free} ${free === 1 ? 'piece is' : 'pieces are'} free, this order needs ${units}.` : `Size ${to.size}: no warehouse has ${units} free pieces together.`)
+  return no('NOT_FREE', notFreeWords(to.size, free, units))
+}
+
+/** Keeps the new size for the order: first the piece somebody put aside for this buyer. Refused with words when too few are free. */
+async function keepTarget(tx: Tx, fit: Fit, to: Target, units: number, near?: string | null): Promise<OrderHoldsAfterCommit> {
+  const after = nothingAfter()
+  if (units > 0) for (const piece of await keptForBuyer(tx, fit.order.id, to.id)) { await releaseReservationInTx(tx, piece.id, { actor: fit.actor, reason: fit.why }); after.heldProducts.add(to.id) }
+  try { return addAfter(after, await keepExactly(tx, fit, to.id, units, near)) } catch (error) {
+    if (error instanceof InsufficientStockError || error instanceof StockLevelMissingError) return notFree(tx, to, units)
+    if (error instanceof StockLocationUnresolved) return no('NOT_FREE', 'Nexus does not know which warehouse to take the piece from.')
+    throw error
+  }
 }
 
 /** Holds the new size beside the old one, before anybody is asked (Shopify). Refused when it is not free. */
 export async function holdTarget(tx: Tx, order: ChangeOrder, line: ChangeLine, to: Target, actor: string): Promise<OrderHoldsAfterCommit> {
-  const units = unitsOf(order, to.id) + line.quantity
   const near = (await keptNow(tx, order.id, line.productId!)).holds[0]?.stockLevel.locationId
-  return keep(tx, { order, actor, why: `Size ${to.size} is sent instead` }, to.id, units, near).catch((error: unknown) => { if (error instanceof InsufficientStockError || error instanceof StockLevelMissingError) return notFree(tx, to, units); if (error instanceof StockLocationUnresolved) return no('NOT_FREE', 'Nexus does not know which warehouse to take the piece from.'); throw error })
+  return keepTarget(tx, { order, actor, why: `Size ${to.size} is sent instead` }, to, unitsOf(order, to.id) + line.quantity, near)
 }
 /** The shop refused: only the pieces of the other lines stay. */
-export const letGoOfTarget = (tx: Tx, order: ChangeOrder, to: Target, actor: string): Promise<OrderHoldsAfterCommit> => keep(tx, { order, actor, why: `Size ${to.size} is not sent` }, to.id, unitsOf(order, to.id))
+export const letGoOfTarget = (tx: Tx, order: ChangeOrder, to: Target, actor: string): Promise<OrderHoldsAfterCommit> => keepExactly(tx, { order, actor, why: `Size ${to.size} is not sent` }, to.id, unitsOf(order, to.id))
 
 export interface SwapWrite { way: ChangeWay; actor: string; changeId: string; reason: string | null; /** The new line at the shop (SHOP). */ lineRef?: string | null; tookOut?: boolean }
 /**
@@ -176,8 +196,8 @@ export async function writeSwap(tx: Tx, order: ChangeOrder, line: ChangeLine, fr
     },
   })
   const fit = { order: next, actor, why }
-  addAfter(after, await keep(tx, fit, from.id, Math.min(units(from.id), had.held + had.taken)))
-  addAfter(after, await keep(tx, fit, to.id, units(to.id), had.holds[0]?.stockLevel.locationId).catch((error: unknown) => { if (error instanceof InsufficientStockError || error instanceof StockLevelMissingError) return notFree(tx, to, units(to.id)); if (error instanceof StockLocationUnresolved) return no('NOT_FREE', 'Nexus does not know which warehouse to take the piece from.'); throw error }))
+  addAfter(after, await keepExactly(tx, fit, from.id, Math.min(units(from.id), had.held + had.taken)))
+  addAfter(after, await keepTarget(tx, fit, to, units(to.id), had.holds[0]?.stockLevel.locationId))
 
   const parcels = order.shipments.filter((s) => !LEFT_PARCEL.includes(s.status)).map((s) => s.id)
   if (parcels.length) {

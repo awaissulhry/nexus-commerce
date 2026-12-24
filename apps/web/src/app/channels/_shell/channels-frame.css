@@ -1,0 +1,28 @@
+/*
+ * Channels — the frame. Channels and Activity fill the room under the bars and never scroll as a whole: the list, the open
+ * account and the side window scroll alone (`data-channels-fill`; the room is what the app leaves, so the red bar on top takes its
+ * own height). On a phone the page scrolls as one and the band is one row of tabs, with the page's buttons in the page itself.
+ */
+.nds-area-frame:has([data-channels-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-channels-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+.nds-area-frame:has([data-channels-area]) .nds-detailhdr-tabs { flex: 0 0 auto; }
+.nds-area-frame:has([data-channels-area]) .nds-detailhdr-title { flex: none; }
+.nds-area-frame:has([data-channels-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }
+.nds-area-frame:has([data-channels-area]) > .nds-area-frame-sheet { padding: 0; }
+
+@media (min-width: 761px) {
+  #main-content:has([data-channels-fill]) { display: flex; flex-direction: column; overflow: hidden; }
+  #main-content:has([data-channels-fill]) > :last-child { flex: 1 1 0; min-height: 0; }
+  .nds-area-frame:has([data-channels-fill]) { flex: 1 1 0; min-height: 0; overflow: hidden; }
+  .nds-area-frame:has([data-channels-fill]) > .nds-area-frame-sheet { flex: 1 1 0; min-height: 0; overflow: hidden; }
+}
+@media (max-width: 760px) {
+  .nds-area-frame:has([data-channels-area]) .nds-detailhdr-tabs { flex: 1 1 auto; }
+  .nds-area-frame:has([data-channels-area]) .nds-detailhdr-right { display: none; }
+  .nds-area-frame:has([data-channels-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-title { display: none; }
+  .nds-area-frame:has([data-channels-area]) .nds-detailhdr.dense.has-tabs { padding-inline: var(--nds-space-4); }
+  .nds-area-frame:has([data-channels-area]) .nds-detailhdr.dense.has-tabs .nds-detailhdr-row { padding-block: 0; }
+}
+
+/* "OK" and "Sent" in blue, like everywhere outside the fulfillment pages (the shared frame draws them green for them). */
+:root:has([data-channels-area]) .nds-pill.success { --nds-pill-success-fg: inherit; --nds-pill-success-bg: inherit; }

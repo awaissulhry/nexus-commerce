@@ -1298,6 +1298,15 @@ const READERS: Record<string, Reader> = {
       changes: [{ label: 'Status', from: text(order.status), to: 'CANCELLED' }],
     }
   },
+  'change-order-size': (p) => {
+    const order = rec(p.order) ?? {}
+    const size = rec(rec(p.changes)?.size) ?? {}
+    return {
+      channel: channelOf(order.channel),
+      market: marketOf(order.marketplace),
+      changes: [{ label: 'Size', from: text(size.from), to: text(size.to) }],
+    }
+  },
 
   /* Stock rows name a location, not a market; the product count is the products named. */
   'set-stock': (p, a, ctx) => {

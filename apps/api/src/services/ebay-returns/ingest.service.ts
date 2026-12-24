@@ -19,6 +19,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { listActiveConnections } from '../connection-resolver.service.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
+import { lineBySku } from '../orders/change-size/changes.js'
 import { recordChannelRefund } from '../refunds/settle-refund.service.js'
 import { generateRmaNumber } from '../returns/return-actions.service.js'
 import { MONEY_JOB, moneyWhere } from '../returns/return-facts.js'
@@ -55,8 +56,8 @@ function refundOf(raw: EbayReturnPayload): { amountCents: number | null; currenc
   return /REFUND_SENT|REFUND_ISSUED|REFUNDED/.test(words) ? { amountCents: null, currency: null } : null
 }
 
-type OrderHit = { id: string; channelConnectionId: string | null; marketplace: string | null; currencyCode: string | null; items: Array<{ id: string; sku: string; productId: string | null; quantity: number; externalLineItemId: string | null; ebayMetadata: unknown }> }
-const ORDER = { id: true, channelConnectionId: true, marketplace: true, currencyCode: true, items: { select: { id: true, sku: true, productId: true, quantity: true, externalLineItemId: true, ebayMetadata: true } } } as const
+type OrderHit = { id: string; channelConnectionId: string | null; marketplace: string | null; currencyCode: string | null; items: Array<{ id: string; sku: string; orderedSku: string | null; productId: string | null; quantity: number; externalLineItemId: string | null; ebayMetadata: unknown }> }
+const ORDER = { id: true, channelConnectionId: true, marketplace: true, currencyCode: true, items: { select: { id: true, sku: true, orderedSku: true, productId: true, quantity: true, externalLineItemId: true, ebayMetadata: true } } } as const
 
 async function orderOf(raw: EbayReturnPayload): Promise<OrderHit | null> {
   const item = raw.creationInfo?.item ?? raw.returnLineItems?.[0]
@@ -87,11 +88,13 @@ async function linesOf(raw: EbayReturnPayload, order: OrderHit | null, connectio
     const named = li.sku?.trim()
     const quantity = Math.max(1, Math.trunc(Number(li.returnQuantity ?? li.quantity ?? 1)) || 1)
     const line = order?.items.find((l) => !!li.transactionId && l.externalLineItemId === String(li.transactionId))
-      ?? order?.items.find((l) => !!named && l.sku === named)
+      ?? lineBySku(order?.items ?? [], named, 'CHANNEL')
       ?? order?.items.find((l) => !!li.itemId && listingOf(l) === String(li.itemId))
       ?? (order?.items.length === 1 ? order.items[0] : undefined)
     const sku = named ?? line?.sku ?? (li.itemId ? `EBAY-ITEM-${li.itemId}` : null)
     if (!sku) continue
+    // eBay names the size that was ordered; when we sent another one, that one comes back (orders/change-size/).
+    if (line?.productId && line.orderedSku) { lines.push({ sku: line.sku, quantity, productId: line.productId, orderItemId: line.id }); continue }
     if (line?.productId && !named) { lines.push({ sku, quantity, productId: line.productId, orderItemId: line.id }); continue }
     // S6 — the SKU through the one inbound match, on the eBay account the return came from (else its order's):
     // a listing's own SKU, also one renamed in Nexus that eBay still holds; then the master SKU. Several products:
@@ -181,7 +184,7 @@ async function updateKnown(known: Known, news: { state: ReturnType<typeof mapEba
   if (order && !known.orderId) {
     Object.assign(data, { orderId: order.id, marketplace: known.marketplace ?? order.marketplace })
     for (const item of known.items.filter((i) => !i.productId)) {
-      const line = order.items.find((l) => l.sku === item.sku) ?? (order.items.length === 1 ? order.items[0] : undefined)
+      const line = lineBySku(order.items, item.sku, 'CHANNEL') ?? (order.items.length === 1 ? order.items[0] : undefined)
       if (line) await prisma.returnItem.update({ where: { id: item.id }, data: { sku: line.sku, orderItemId: line.id, productId: line.productId } })
     }
   }

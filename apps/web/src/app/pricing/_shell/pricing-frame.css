@@ -1,0 +1,9 @@
+/*
+ * Pricing — the frame. Desktop: the low band in one row. On a phone the button stands beside the title and the tabs have their
+ * own row under them.
+ */
+.nds-area-frame:has([data-pricing-area]) .nds-detailhdr-tabs .nds-tabs.scrollable { padding-block: 0; background: none; }
+.nds-area-frame:has([data-pricing-area]) .nds-detailhdr-tabs .nds-tab:focus-visible { outline-offset: -3px; }
+.nds-area-frame:has([data-pricing-area]) .nds-detailhdr-tabs { flex: 0 0 auto; }
+.nds-area-frame:has([data-pricing-area]) .nds-detailhdr-title { flex: none; }
+.nds-area-frame:has([data-pricing-area]) .nds-detailhdr-right { flex: 1 1 0; min-width: 0; justify-content: flex-end; }

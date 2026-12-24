@@ -135,6 +135,8 @@ export const ENTRIES: Entry[] = [
   // POST that reads.
   P(PG.syncLogs, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix/look'),
   P(F.listingsEdit, (m, p) => m.toUpperCase() === 'POST' && p === '/api/channel-desk/problems/fix'),
+  // The value lists are field mapping: the same right as the push rules (/api/pim).
+  RW(F.pimManage, F.pimManage, (m, p) => p.startsWith('/api/channel-desk/values') || p.startsWith('/api/channel-desk/sizes')),
   RW(PG.syncLogs, F.syncManage, pfx('/api/channel-desk')),
   // The history of changes. An Undo is a change of the thing itself: its own right is checked in the service, with this one.
   P(F.auditView, pfx('/api/change-history')),

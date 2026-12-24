@@ -111,7 +111,7 @@ export function PoWindow({ id, ids, tab, narrow, actions, onTab, onGo, onClose, 
               : <LiveNote updatedAt={read.lastFetchedAt} live={status === 'authed'} failed={!!read.error} reading={read.loading} pollSeconds={60} />}
             <Button touch={narrow} heldReason={w.supplier ? null : 'Pick a supplier first'} onClick={() => openFile(w.pdfHref)}><Download size={14} aria-hidden /> PDF</Button>
             {!narrow && <Button heldReason={w.supplier ? null : 'Pick a supplier first'} onClick={print}><Printer size={14} aria-hidden /> Print</Button>}
-            <Button touch={narrow} heldReason={linkHeld} onClick={() => actions.copyLink(w)}><Copy size={14} aria-hidden /> Copy link</Button>
+            {w.next !== 'by_hand' && <Button touch={narrow} heldReason={linkHeld} onClick={() => actions.copyLink(w)}><Copy size={14} aria-hidden /> Copy link</Button>}
             {canHear && <Button touch={narrow} onClick={() => setAsk('heard')}><Phone size={14} aria-hidden /> They answered</Button>}
             {!closed && (draft ? <Button variant="danger-outline" touch={narrow} heldReason={mayWrite ? null : NO_CREATE} onClick={() => onTrash(w)}><Trash2 size={14} aria-hidden /> Move to trash</Button>
               : <Button variant="danger-outline" touch={narrow} heldReason={cancelHeld} onClick={() => setAsk('cancel')}><Ban size={14} aria-hidden /> Cancel order</Button>)}

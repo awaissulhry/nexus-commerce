@@ -231,7 +231,10 @@ export function Conversation(props: ConversationProps) {
     if (button.held || out || flying) { toast(button.held ?? 'A message is on its way. One moment.', 'info'); return }
     const text = words
     if (button.copies) { void copyAndOpen(text); return }
-    void box.submit({ action: pickedStep?.action ?? null }, composer.seenMessageId).then((answer) => after(answer, text))
+    const action = pickedStep?.action ?? null
+    // The size the card showed is the size that is sent, whatever the buyer writes meanwhile.
+    const change = action === 'CHANGE_SIZE' && card?.wantedProductId ? { toProductId: card.wantedProductId } : null
+    void box.submit({ action, change }, composer.seenMessageId).then((answer) => after(answer, text))
   }
   /** Copies the text, opens the channel's own page, and keeps the question "Did you send it?" in the chat. */
   const copyAndOpen = async (text: Box, other = false) => {

@@ -32,6 +32,12 @@ describe('why an order waits', () => {
     expect(first({ cancel: { state: 'NOT_SURE', since: null } })).toMatchObject({ tone: 'danger', verbs: [{ id: 'answer_cancel' }, { id: 'look_channel', label: 'Open on Shopify' }] })
     expect(first({ cancel: { state: 'ASKED', since: at(-1) } })).toMatchObject({ kind: 'CANCEL_ASKED', turn: 'OTHERS', short: 'Asked 60 min ago. Do not ship it. Nexus reads the answer'.replace('60 min', '1 h'), verbs: [] })
   })
+  it('🔴 nobody knows which size Shopify has: no label button, "Look again", and no second "Change size"', () => {
+    const wants = chat({ wants: { size: 'M', here: 3 } })
+    expect(first({ change: { state: 'NOT_SURE' }, chat: wants })).toMatchObject({ kind: 'CHANGE_NOT_SURE', chip: 'size', tone: 'danger', verbs: [{ id: 'look_change', label: 'Look again' }, { id: 'look_channel' }] })
+    expect(kinds({ change: { state: 'NOT_SURE' }, chat: wants })).not.toContain('WANTS_SIZE')
+    expect(orderStateOf(f({ change: { state: 'ASKED' } }))).toBe('ON_HOLD')
+  })
   it('the buyer pressed Cancel; while our own cancel is open that is no second reason', () => {
     expect(first({ buyerCancels: true })).toMatchObject({ kind: 'BUYER_CANCELS', title: 'Marco F. pressed Cancel on Shopify', verbs: [{ id: 'confirm_cancel', label: 'Confirm cancel' }, { id: 'write' }] })
     expect(kinds({ buyerCancels: true, cancel: { state: 'ASKED', since: null } })).toEqual(['CANCEL_ASKED'])

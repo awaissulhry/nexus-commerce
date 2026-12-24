@@ -147,7 +147,7 @@ export function SizeMap({ read, mode, onMode, touch, start }: { read: Read<Sizes
           <>
             <span className={s.footWords}><b>{shortTitle(picked.row.name)} {picked.cell.size}</b> {cellWords(picked.cell)}.{picked.cell.stockEur ? <span className={f.quiet}> The stock cost {euros(picked.cell.stockEur)}.</span> : null}</span>
             {picked.cell.coming?.order
-              ? <Button size="sm" touch={touch} asChild><Link href={`/fulfillment/purchase-orders/${encodeURIComponent(picked.cell.coming.order.id)}`}>Open order</Link></Button>
+              ? <Button size="sm" touch={touch} asChild><Link href={`/fulfillment/replenishment/purchase-orders?view=all&po=${encodeURIComponent(picked.cell.coming.order.id)}`}>Open order</Link></Button>
               : <Button size="sm" touch={touch} asChild><Link href={`/fulfillment/replenishment?sku=${encodeURIComponent(picked.cell.sku)}`}>Reorder</Link></Button>}
             <Button size="sm" touch={touch} asChild><Link href={productHref(picked.cell.productId)!}>Open product</Link></Button>
           </>

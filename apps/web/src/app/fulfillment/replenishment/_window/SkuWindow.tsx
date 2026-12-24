@@ -11,7 +11,7 @@
  *   X10      (FBA v3) the M card "Supply status" on Overview, the header tag and the last tab read lane F's supply status
  *            and story, live on `supply.status_changed`. The card has no button: the footer keeps the one primary.
  *   footer   live note + Dismiss… + Work order left · quantity (steps by the case pack) + "= 14 cases · €5,796" +
- *            supplier + the ONE primary "Draft PO · 168" right; after a draft: "In draft PO-2662 …" + Open PO-2662.
+ *            supplier + the ONE primary "Order · 168" right: it opens the Order window (a made product: a work order at once).
  *            `windowStep`: a draft that holds too little → "Raise PO-2662 1 → 168"; nobody to buy from → "Set supplier";
  *            the drafts cover the need → "Open PO-2662", until a person types another quantity.
  *            On a phone: quantity row, then the primary full width (44 px); the secondary actions in ⋯.
@@ -32,13 +32,15 @@ import { Banner, EmptyState, Menu, Modal, Thumbnail, useNarrow, type MenuItemDef
 import { DetailModal, LiveNote } from '@/design-system/patterns'
 import { Button, Input, Select, Skeleton, Tag } from '@/design-system/primitives'
 import { SupplyLevelPill } from '@/design-system/viz/supply'
-import { usePathname, useSearchParams } from '@/lib/workspaces/navigation'
+import { usePathname, useRouter, useSearchParams } from '@/lib/workspaces/navigation'
 import { useAreaLive } from '../../_area/live/useAreaLive'
 import { SupplyStory } from '../../_area/supply/SupplyStory'
 import { useSupplyStatus } from '../../_area/supply/useSupplyStatus'
 import { windowHref } from '../../_area/window/windowParam'
 import { useStoryCount } from '../../stock/_window/windowSupply'
 import { crossLinkHref } from '../../_area/links'
+import { useOrderWindow } from '../_buying/OrderDialog'
+import { PO_PAGE, poHref } from '../_orders/ordersParams'
 import { SKU_WINDOW, SKU_WINDOW_TABS, parseSkuTab, type SkuWindowTab } from '../_lib/replParams'
 import { DISMISS_RULE, type RestoreAnswer } from '../_lib/dismissed'
 import { createDraftPress, pressWhat } from './draftPress'
@@ -98,6 +100,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
   const refreshSupply = supply.refresh
   const storyCount = useStoryCount(productId, true)
   const pathname = usePathname()
+  const router = useRouter()
   const search = useSearchParams()
   const storyHref = windowHref(SKU_WINDOW, `${pathname ?? ''}?${search?.toString() ?? ''}`, sku, undefined, 'supply')
 
@@ -136,6 +139,15 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     live.refresh(); comparison.reload(); history.reload(); refreshSupply()
     if (!pageRow) own.reload()
   }, [live, comparison, history, own, pageRow, refreshSupply])
+
+  // What we buy goes through the ONE Order window; only a work order is made here at once.
+  const order = useOrderWindow({ onDone: () => { emitInvalidation({ type: 'po.created', meta: { productId } }); setEdited(false); reload() }, onOpenOrder: (id) => router.push(id ? poHref(id) : `${PO_PAGE}?view=all`) })
+  const openOrder = () => {
+    if (!row || !productId || qty == null) return
+    if (raisePoId) order.open({ ask: { orderIds: [raisePoId], quantities: { [productId]: qty } }, source: 'SUGGESTIONS' })
+    else if (supplierId && supplierId !== row.preferredSupplierId) order.open({ ask: { forSupplier: { supplierId, lines: [{ sku: row.sku, quantity: qty }] } }, source: 'SUGGESTIONS' })
+    else order.open({ ask: { productIds: [productId], quantities: { [productId]: qty } }, source: 'SUGGESTIONS' })
+  }
 
   const draft = useCallback(async (kind: 'po' | 'wo') => {
     if (!row || !productId || qty == null) return
@@ -303,11 +315,11 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       {candidates.map((c) => <option key={c.supplierId} value={c.supplierId}>{c.supplierName}{c.isCurrentlyPreferred ? ' · preferred' : ''}</option>)}
     </Select>
   ) : null
-  const primaryLabel = next?.kind === 'raise' ? next.label : make ? `Work order · ${qty ?? '—'}` : `Draft PO · ${qty ?? '—'}`
+  const primaryLabel = next?.kind === 'raise' ? next.label : make ? `Work order · ${qty ?? '—'}` : `Order · ${qty ?? '—'}`
   const wide = narrow ? styles.wide : undefined
   const primary = next?.kind === 'open' ? (
     <Button variant="primary" touch={narrow} className={wide} asChild>
-      <Link href={`/fulfillment/purchase-orders/${encodeURIComponent(next.poId)}`}><ExternalLink size={14} aria-hidden /> Open {next.poNumber}</Link>
+      <Link href={poHref(next.poId)}><ExternalLink size={14} aria-hidden /> Open {next.poNumber}</Link>
     </Button>
   ) : next?.kind === 'supplier' ? (
     // While the suppliers are read the button waits, so it never turns into another one under the finger.
@@ -315,15 +327,15 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       <Users size={14} aria-hidden /> Set supplier
     </Button>
   ) : (
-    <Button variant="primary" touch={narrow} className={wide} heldReason={held} onClick={() => void draft(make ? 'wo' : 'po')}>
+    <Button variant="primary" touch={narrow} className={wide} heldReason={held} onClick={() => (make ? void draft('wo') : openOrder())}>
       {make ? <Factory size={14} aria-hidden /> : <ShoppingCart size={14} aria-hidden />} {primaryLabel}
     </Button>
   )
   const dismissHeld = !recId ? 'No stored suggestion to dismiss' : busy ? 'Working…' : null
   const otherHeld = make ? 'This SKU is made in-house: a work order, not a PO' : 'This SKU is bought, not made in-house'
   const liveNote = <LiveNote updatedAt={live.updatedAt} live={live.live} failed={live.refreshFailed} reading={live.loading && !detail} />
-  const poHref = outcome && (outcome.kind === 'made' || outcome.kind === 'already') && outcome.poId && !('workOrder' in outcome && outcome.workOrder)
-    ? `/fulfillment/purchase-orders/${encodeURIComponent(outcome.poId)}` : null
+  const madeHref = outcome && (outcome.kind === 'made' || outcome.kind === 'already') && outcome.poId && !('workOrder' in outcome && outcome.workOrder)
+    ? poHref(outcome.poId) : null
 
   let footer: ReactNode
   if (rowFailed || rowMissing || detailFailed) {
@@ -336,8 +348,8 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       <div className={narrow ? styles.phoneFoot : styles.foot}>
         {!narrow && liveNote}
         <span className={`${styles.small} ${styles.grow}`}>{words}</span>
-        {poHref
-          ? <Button variant="primary" touch={narrow} className={narrow ? styles.wide : undefined} asChild><Link href={poHref}><ExternalLink size={14} aria-hidden /> Open {outcome.poNumber ?? 'the PO'}</Link></Button>
+        {madeHref
+          ? <Button variant="primary" touch={narrow} className={narrow ? styles.wide : undefined} asChild><Link href={madeHref}><ExternalLink size={14} aria-hidden /> Open {outcome.poNumber ?? 'the PO'}</Link></Button>
           : <Button variant="primary" touch={narrow} className={narrow ? styles.wide : undefined} onClick={onClose}>Close</Button>}
       </div>
     )
@@ -345,7 +357,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
     const more: MenuItemDef[] = [
       row?.dismissed ? { id: 'bringBack', label: 'Bring back', disabled: !!dismissHeld, onSelect: () => void bringBack() } : { id: 'dismiss', label: 'Dismiss…', disabled: !!dismissHeld, description: dismissHeld ?? undefined, onSelect: () => setAskDismiss(true) },
       make
-        ? { id: 'po', label: 'Draft PO', disabled: true, description: otherHeld }
+        ? { id: 'po', label: 'Order', disabled: true, description: otherHeld }
         : { id: 'wo', label: 'Work order', disabled: true, description: otherHeld },
       ...(!make && candidates && candidates.length > 1 ? [{ id: 'sep', separator: true } as MenuItemDef, ...candidates.map((c) => ({
         id: `sup-${c.supplierId}`, label: `${c.supplierName}${c.isCurrentlyPreferred ? ' · preferred' : ''}`,
@@ -370,7 +382,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
         {row?.dismissed
           ? <Button heldReason={dismissHeld} onClick={() => void bringBack()}><Undo2 size={14} aria-hidden /> Bring back</Button>
           : <Button heldReason={dismissHeld} onClick={() => setAskDismiss(true)}><X size={14} aria-hidden /> Dismiss…</Button>}
-        <Button heldReason={otherHeld}>{make ? <><ShoppingCart size={14} aria-hidden /> Draft PO</> : <><Factory size={14} aria-hidden /> Work order</>}</Button>
+        <Button heldReason={otherHeld}>{make ? <><ShoppingCart size={14} aria-hidden /> Order</> : <><Factory size={14} aria-hidden /> Work order</>}</Button>
         <span className={styles.grow} />
         {qtyBox}
         {money}
@@ -452,6 +464,7 @@ export function SkuWindow({ sku, tab, onGo, onTab, onClose }: SkuWindowProps) {
       >
         {body}
       </DetailModal>
+      {order.window}
       <Modal open={askDismiss} onClose={() => setAskDismiss(false)} size="md" title={`Dismiss the suggestion for ${sku}?`}
         subtitle={`It leaves To decide. ${DISMISS_RULE} Nothing is ordered or changed in stock.`}
         footer={<>

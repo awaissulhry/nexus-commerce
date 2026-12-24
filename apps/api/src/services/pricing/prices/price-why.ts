@@ -7,6 +7,7 @@ import { lowestIn, priceHistory } from './lowest-price.js'
 import { money } from './price-change.js'
 import { cents } from './price-now.js'
 import { readPriceTable, type PriceTable } from './prices-read.js'
+import { dayWords } from '../days-words.js'
 
 export interface WhyStep { key: 'SALE' | 'OWN' | 'AUTO' | 'MASTER'; name: string; words: string; priceCents: number | null; state: 'WINS' | 'WAITS' | 'NOT_SET' | 'BEHIND' }
 export interface PriceWhy {
@@ -50,7 +51,7 @@ export async function whyThisPrice(listingId: string, viewer: string | null, now
   const nextCents = cell.next?.priceCents ?? null
   const steps: WhyStep[] = [
     { key: 'SALE', name: 'Sale', priceCents: cell.sale?.priceCents ?? nextCents, state: cell.sale ? 'WINS' : cell.next ? 'WAITS' : 'NOT_SET',
-      words: cell.sale ? `${cell.sale.name ? `"${cell.sale.name}" ` : ''}${cell.sale.until ? `until ${cell.sale.until}` : 'without a last day'}`.trim() : cell.next ? `Starts on ${cell.next.from}` : 'No sale on this market today' },
+      words: cell.sale ? `${cell.sale.name ? `"${cell.sale.name}" ` : ''}${cell.sale.until ? `until ${dayWords(cell.sale.until)}` : 'without a last day'}`.trim() : cell.next ? `Starts on ${dayWords(cell.next.from)}` : 'No sale on this market today' },
     { key: 'OWN', name: 'Own price of this market', priceCents: isOwn ? cell.normalCents : null, state: isOwn ? (cell.sale ? 'BEHIND' : 'WINS') : 'NOT_SET',
       words: !isOwn ? 'Not set' : cell.follows ? `This market sells in ${column.currency}: the master price is not converted` : cell.whyNormal === 'AUTO' ? `You said yes to a suggestion${last ? ` on ${day(last.at)}` : ''}` : setBy(last?.at, last?.by) },
     { key: 'AUTO', name: 'Auto-pricing', priceCents: cell.suggestion?.priceCents ?? null, state: cell.suggestion ? 'WAITS' : 'NOT_SET', words: cell.suggestion ? 'A suggestion. It waits for your yes' : 'No suggestion now' },
@@ -72,7 +73,7 @@ export async function whyThisPrice(listingId: string, viewer: string | null, now
 
   function sentenceOf(): string {
     if (cell.priceCents === null) return `${where} has no price for this size.`
-    const first = cell.why === 'SALE' ? `${where} sells it in a sale at ${say(cell.priceCents)}${cell.sale?.until ? ` until ${cell.sale.until}` : ''}. The normal price is ${cell.normalCents === null ? 'not known' : say(cell.normalCents)}.`
+    const first = cell.why === 'SALE' ? `${where} sells it in a sale at ${say(cell.priceCents)}${cell.sale?.until ? ` until ${dayWords(cell.sale.until)}` : ''}. The normal price is ${cell.normalCents === null ? 'not known' : say(cell.normalCents)}.`
       : cell.why === 'OWN' && cell.follows ? `${where} keeps its own price, ${say(cell.priceCents)}: it sells in ${column.currency}.`
         : cell.why === 'OWN' || cell.why === 'AUTO' ? `${where} has its own price: ${say(cell.priceCents)}. A new master price does not change it.`
           : cell.why === 'AMAZON' ? `${where} follows "Match Amazon": ${say(cell.priceCents)}.`

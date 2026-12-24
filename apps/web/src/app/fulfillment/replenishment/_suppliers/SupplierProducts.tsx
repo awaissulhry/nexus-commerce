@@ -129,7 +129,7 @@ function Row({ r, p, edits, narrow, held, open, onOpen, onType, onMain, onRemove
         <span role="cell" data-label="Profit of one sale" className={w.num}><b className={diff && typeof e.profit === 'number' && typeof e.before === 'number' ? (e.profit < e.before ? s.bad : s.good) : undefined}>{amount(e.profit, 'EUR')}</b><span className={s.sub}>{diff && e.before != null ? `was ${amount(e.before, 'EUR')}` : r.sale?.priceCents != null ? `at ${amount(r.sale.priceCents, 'EUR')}` : 'no price yet'}</span></span>
         <span role="cell" data-label="Minimum" className={w.num}>{sameOf(r, edits, 'moq') ?? 'by size'}<span className={s.sub}>{r.each.length > 1 ? 'per size' : 'pieces'}</span></span>
         <span role="cell" data-label="Carton" className={w.num}>{r.each.some((x) => valueOf(x, edits, 'casePack') != null) ? sameOf(r, edits, 'casePack') ?? 'by size' : <span className={s.muted}>Not known</span>}<span className={s.sub}>pieces</span></span>
-        <span role="cell" data-label="Days" className={w.num}>{r.days}<span className={s.sub}>to make</span></span>
+        <span role="cell" data-label="Days" className={w.num}>{r.days}<span className={s.sub}>until here</span></span>
         <span role="cell" data-label="Buy here">{r.main ? <Pill tone="success" size="sm" dot>Main</Pill> : <Button size="sm" touch={narrow} heldReason={held} onClick={onMain}>Make main</Button>}</span>
       </div>
       {open && <Sizes r={r} currency={currency} edits={edits} narrow={narrow} held={held} onType={onType} onRemove={onRemove} />}

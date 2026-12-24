@@ -168,6 +168,12 @@ export async function readFaults(opts: { accountId?: string; now?: Date } = {}):
   }).sort((a, b) => (a.cause.tone === b.cause.tone ? 0 : a.cause.tone === 'danger' ? -1 : 1) || b.members.length - a.members.length || a.cause.key.localeCompare(b.cause.key))
 }
 
+/** The queue rows of one group, for "Open 5" in Activity. */
+export async function rowsOfProblem(accountId: string, key: string): Promise<string[]> {
+  const group = (await readFaults({ accountId })).find((g) => g.cause.key === key)
+  return group ? group.members.flatMap((m) => m.changes.map((c) => c.rowId)) : []
+}
+
 export class ProblemGone extends Error {}
 /** Mute, solve or open a group. Answers the state it had, for Undo. */
 export async function setProblemState(input: { accountId: string; key: string; to: FaultState }, actor: string | null): Promise<{ was: FaultState; products: number }> {

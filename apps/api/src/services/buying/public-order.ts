@@ -86,7 +86,7 @@ export async function readPublicOrder(token: string, now = new Date()) {
     ...(closed ? { currencyCode: po.currencyCode, totalCents: 0, items: [], expectedDeliveryDate: null, supplierConfirmedAt: null, supplierConfirmedDeliveryDate: null, notes: null } : {
       currencyCode: po.currencyCode, totalCents: po.totalCents, pieces: po.items.reduce((n, i) => n + i.quantityOrdered, 0),
       expectedDeliveryDate: po.expectedDeliveryDate, supplierConfirmedDeliveryDate: po.supplierConfirmedDeliveryDate, supplierConfirmedAt: po.supplierConfirmedAt,
-      deliverTo: place ? { city: place.city, country: countryWords(place.country, language === 'zh' ? 'zh-CN' : language), lines: place.lines } : null,
+      deliverTo: place ? { city: place.city, country: countryWords(place.country, language === 'zh' ? 'zh-CN' : language), lines: place.lines.filter((l) => l !== countryWords(place.country)) } : null,
       payment: po.paymentTerms ?? po.supplier?.paymentTerms ?? null,
       notes: noteForSupplier(po.notes), groups: await publicGroups(po.items),
       items: po.items.map((i) => ({ sku: i.sku, supplierSku: i.supplierSku, quantityOrdered: i.quantityOrdered, eachCents: i.unitCostCents, note: i.note })),

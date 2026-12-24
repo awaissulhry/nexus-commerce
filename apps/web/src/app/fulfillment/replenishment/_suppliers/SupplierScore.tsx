@@ -34,7 +34,7 @@ export function SupplierScore({ id, w, row, narrow, onPo, onChanged }: { id: str
   return (
     <>
       <MetricStrip size="sm" metrics={[
-        { label: 'On time', value: row?.onTimePercent == null ? NOT_KNOWN : `${row.onTimePercent} %`, hint: enough ? `${plural(finished, 'finished order')}` : 'Under 3 finished orders: too few' },
+        { label: 'On time', value: row?.onTimePercent == null ? NOT_KNOWN : `${row.onTimePercent} %`, hint: enough ? `${plural(finished, 'finished order')}` : 'Too few finished orders' },
         { label: 'Late on average', value: row?.lateByDays == null ? NOT_KNOWN : plural(row.lateByDays, 'day'), hint: 'All finished orders' },
         { label: 'Pieces that came', value: !c ? '…' : (c.fillRate.shipmentCount ?? 0) >= ENOUGH ? percent(c.fillRate.percent) : NOT_KNOWN, hint: 'Short deliveries count here' },
         { label: 'Came with a fault', value: !c ? '…' : enough ? percent(c.defectRate.percent) : NOT_KNOWN, hint: 'From the quality check' },

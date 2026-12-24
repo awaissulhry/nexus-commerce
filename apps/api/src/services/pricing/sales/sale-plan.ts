@@ -17,6 +17,7 @@ import { todayIn } from '../sale-days.js'
 import { lowestBefore } from '../prices/lowest-price.js'
 import { money } from '../prices/price-change.js'
 import type { PriceCell, PriceColumn, PriceRow, PriceSize, PriceTable } from '../prices/prices-read.js'
+import { dayWords } from '../days-words.js'
 
 export type SaleHow = 'PERCENT' | 'AMOUNT' | 'PRICE'
 export type SaleWay = 'AMAZON' | 'EBAY' | 'SHOPIFY' | 'BY_HAND'
@@ -160,10 +161,10 @@ function lineOf({ row, size, cell, column }: Spot, ask: SaleAsk, table: PriceTab
   if (saleCents <= 0 || saleCents >= cell.normalCents) return no('NOT_BELOW', `${say(Math.max(0, saleCents))} is not below the price ${say(cell.normalCents)}`)
   if (at.lowest !== null && at.lowest > 0) base.shownPercent = Math.round((1 - saleCents / at.lowest) * 100)
   const other = at.others.find((o) => overlaps(o, { first: ask.firstDay, last: ask.lastDay }))
-  if (other) return no('OTHER_SALE', `Already in "${other.name}"${other.last ? ` until ${other.last}` : ''}`)
+  if (other) return no('OTHER_SALE', `Already in "${other.name}"${other.last ? ` until ${dayWords(other.last)}` : ''}`)
   // A sale typed on the listing itself, that no sale of this page made.
   const typed = cell.sale && !cell.sale.saleId ? { first: cell.sale.from ?? at.today, last: cell.sale.until } : cell.next && !cell.next.name ? { first: cell.next.from, last: cell.next.until } : null
-  if (typed && overlaps(typed, { first: ask.firstDay, last: ask.lastDay })) return no('OTHER_SALE', `It has a sale of its own${typed.last ? ` until ${typed.last}` : ` from ${typed.first}`}`)
+  if (typed && overlaps(typed, { first: ask.firstDay, last: ask.lastDay })) return no('OTHER_SALE', `It has a sale of its own${typed.last ? ` until ${dayWords(typed.last)}` : ` from ${dayWords(typed.first)}`}`)
   return { ...base, ...floorOf(saleCents, cell, table, currency) }
 }
 

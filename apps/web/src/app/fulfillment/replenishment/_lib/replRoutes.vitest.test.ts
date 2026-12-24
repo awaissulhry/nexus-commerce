@@ -20,8 +20,8 @@ describe('Replenishment route table', () => {
     for (const route of REPL_ROUTES) expect([route.id, pageOnDisk(route.path)]).toEqual([route.id, route.live])
   })
 
-  it('keeps the R00 menu (+ X19 Supply desk under Suggestions): 7 rows in order, in 3 groups', () => {
-    expect(REPL_ROUTES.map(r => r.label)).toEqual(['Suggestions', 'Supply desk', 'By supplier', 'Plan', 'Rules', 'Health', 'Insights'])
+  it('Suggestions, then the two buying pages, then the rest: 8 rows in order, in 3 groups', () => {
+    expect(REPL_ROUTES.map(r => r.label)).toEqual(['Suggestions', 'Purchase orders', 'Suppliers', 'Supply desk', 'Plan', 'Rules', 'Health', 'Insights'])
     expect(REPL_ROUTES.find(r => r.id === 'supplyDesk')).toMatchObject({ path: `${R}/supply-desk`, group: 'work', frame: 'sheet' })
     expect(REPL_AREA.groups.map(g => [g.label, g.hideLabel])).toEqual([
       ['Replenishment', true], ['Plan and rules', false], ['How it runs', false],
@@ -30,9 +30,9 @@ describe('Replenishment route table', () => {
     for (const r of REPL_ROUTES) expect([r.id, r.path === R || r.path.startsWith(`${R}/`)]).toEqual([r.id, true])
   })
 
-  it('badges: Suggestions = To decide (red), Supply desk = Out + Critical (red), By supplier (neutral), Health = late jobs (yellow)', () => {
+  it('badges: Suggestions = To decide (red), Purchase orders = to send, Suppliers = with something to order, Supply desk = Out + Critical (red), Health = late jobs (yellow)', () => {
     expect(REPL_ROUTES.filter(r => r.count).map(r => [r.id, r.count, r.countTone])).toEqual([
-      ['suggestions', 'toDecide', 'red'], ['supplyDesk', 'supplyDesk', 'red'], ['bySupplier', 'suppliers', undefined], ['health', 'healthLate', 'yellow'],
+      ['suggestions', 'toDecide', 'red'], ['purchaseOrders', 'toSend', undefined], ['suppliers', 'suppliers', undefined], ['supplyDesk', 'supplyDesk', 'red'], ['health', 'healthLate', 'yellow'],
     ])
   })
 
@@ -42,7 +42,7 @@ describe('Replenishment route table', () => {
     expect(rows.map(r => r.label)).toEqual(REPL_ROUTES.filter(r => r.live).map(r => r.label))
     // R00: the outside groups come after the area's own, never current.
     const elsewhere = groups.find(g => g.label === 'Elsewhere in Nexus')
-    expect(elsewhere?.items.map(i => i.label)).toEqual(['Purchase orders', 'Suppliers', 'Stock › Insights'])
+    expect(elsewhere?.items.map(i => i.label)).toEqual(['Stock › Insights'])
     expect(elsewhere?.items.some(i => i.active)).toBe(false)
     expect(rows.find(r => r.label === 'Suggestions')).toMatchObject({ active: true, badge: 47, badgeTone: 'red' })
   })
@@ -60,10 +60,15 @@ describe('Replenishment route table', () => {
     expect(commands.some(c => c.href.includes('#'))).toBe(false)
     expect(commands.map(c => c.href)).toContain(`${R}/supply-desk`)
     expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)
+    expect(commands.map(c => c.href)).toEqual(expect.arrayContaining([`${R}/purchase-orders?view=late`, `${R}/suppliers?view=new`]))
   })
 
   it('RE-8: every menu row is a live, rebuilt page (the old page is gone)', () => {
     for (const route of REPL_ROUTES) expect([route.id, route.live]).toEqual([route.id, true])
+  })
+
+  it('each page asks the right that its own read needs: Finance sees orders and suppliers without Replenishment', () => {
+    expect(Object.fromEntries(REPL_ROUTES.map(r => [r.id, r.permission]))).toMatchObject({ suggestions: 'replenishment.view', purchaseOrders: 'po.view', suppliers: 'suppliers.view' })
   })
 
   it('menu links out of the area land on pages that exist', () => {

@@ -5,6 +5,7 @@
 import { Prisma, type AuditLog, type PriceChangeEvent, type StockMovement } from '@prisma/client'
 import { FEATURES as F } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
+import { listEditsOf } from '../channel-desk/values.js'
 import { namesOf } from '../channel-desk/people.js'
 import { KNOWN_KEYS, PERSONAL_KEYS } from '../settings/settings-revert.service.js'
 
@@ -100,6 +101,7 @@ export async function undoStates({ prices, moves, audits }: UndoInput, viewer: U
       state = !gone.has(a.entityId) ? no('It is back, or gone for good') : !viewer.can(F.productsEdit) ? no(NO_RIGHT) : { can: true, words: null, label: 'Restore' }
     } else if (a.entityType === 'Product' && a.action === 'hard-delete') state = no('Deleted for good')
     else if (cell) state = fact?.newer ? no('A newer value is set') : !fact?.known ? no('The value before was not kept') : !viewer.can(F.productsEdit) ? no(NO_RIGHT) : { can: true, words: null, asks: true }
+    else if (listEditsOf(a)) state = !viewer.can(F.pimManage) ? no(NO_RIGHT) : { can: true, words: null }
     else if (a.entityType === 'Order' || a.entityType === 'Shipment' || a.entityType === 'Refund' || a.entityType === 'Return') state = no('Change it in the order')
     else if (a.entityType === a.entityType.toUpperCase() || a.entityType === 'campaign') state = no('Undo it in Advertising')
     put(`audit:${a.id}`, state)

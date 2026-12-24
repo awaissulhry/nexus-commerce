@@ -20,6 +20,7 @@ import { dayOf } from '../numbers/period.js'
 import { channelLabel } from '../pim/matrix-cells.js'
 import { sizeOfVariant } from '../reviews/review-fit.js'
 import { lineProducts, productOf, type LineProduct } from '../supply/inbound-line-product.js'
+import { CHANGE_SIZE_OFF, changeSizeIsOn } from './change-size/changes.js'
 import { amazonShipsOrder, hasLeftOrder, readFacts, shortBuyer, type FactOrderRow, type FactsAnswer, type OrderFact } from './order-facts.js'
 import { shipToCountryOf } from './ship-to.js'
 
@@ -30,14 +31,12 @@ export const ROW_LINES = 3
 /** Every order that can wait for somebody: open, ours to ship, not in the bin. */
 export const OPEN_OURS: Prisma.OrderWhereInput = { deletedAt: null, status: { in: ['PENDING', 'PROCESSING', 'ON_HOLD', 'PARTIALLY_SHIPPED'] }, NOT: AMAZON_SHIPS_WHERE }
 
-/** The step that swaps the piece in the order and in the stock is not built: the button says so, it never pretends. */
-export const NO_CHANGE_SIZE = 'Nexus cannot change the size of an order yet. Answer the buyer first.'
 const MCF_OFF = 'Amazon ships for us only when this is switched on. It is off now.'
 /** The buttons as this person sees them: grey with the reason when they may not, or when it is switched off. */
 export function verbsFor(verbs: readonly Verb[], viewer: Viewer): Verb[] {
   return verbs.map((verb) => {
     const right = VERB_RIGHT[verb.id]
-    const held = right && !viewer.can(right) ? 'You do not have the right for this. Ask the owner.' : verb.id === 'mcf' && process.env.AMAZON_MCF_LIVE !== '1' ? MCF_OFF : verb.id === 'change_size' ? NO_CHANGE_SIZE : null
+    const held = right && !viewer.can(right) ? 'You do not have the right for this. Ask the owner.' : verb.id === 'mcf' && process.env.AMAZON_MCF_LIVE !== '1' ? MCF_OFF : verb.id === 'change_size' && !changeSizeIsOn() ? CHANGE_SIZE_OFF : null
     return held ? { ...verb, held } : verb
   })
 }
@@ -53,7 +52,7 @@ export function shipByView(order: Pick<FactOrderRow, 'shipByDate' | 'status'>, l
 
 export function linesOfOrder(items: FactOrderRow['items'], photos: Map<string, LineProduct>): OrderLine[] {
   return items.map((item) => ({
-    id: item.id, sku: item.sku, productId: item.productId, name: item.product?.parent?.name ?? item.product?.name ?? item.sku, size: item.product ? sizeOfVariant(item.product) : null, colour: item.product ? colourOfVariant(item.product) : null,
+    id: item.id, sku: item.sku, orderedSku: item.orderedSku, productId: item.productId, name: item.product?.parent?.name ?? item.product?.name ?? item.sku, size: item.product ? sizeOfVariant(item.product) : null, colour: item.product ? colourOfVariant(item.product) : null,
     quantity: item.quantity, image: productOf(photos, item.productId).thumbnailUrl,
   }))
 }

@@ -10,9 +10,14 @@
  *   GET  /api/channel-desk/accounts/:id/log             what happened to the connection
  *   POST /api/channel-desk/problems/state               { accountId, key, to: open|muted|solved } → { was }
  *   POST /api/channel-desk/problems/fix/look | /fix     fill in a missing field for all of them
- *   GET  /api/channel-desk/activity                     ?kind&channel&account&state&hours&q&product&ids&page&pageSize
+ *   GET  /api/channel-desk/activity                     ?kind&channel&account&state&hours&q&product&problem&page&pageSize
  *   GET  /api/channel-desk/activity/head | /export | /:kind/:id
  *   POST /api/channel-desk/send-again/look              { ids } | { filter } → what goes, where, and what stays behind and why
+ *   GET  /api/channel-desk/values                      the fields with a value list and what is missing (Field mapping › Values and sizes)
+ *   GET  /api/channel-desk/values/:attribute           one field: our words × the markets
+ *   POST /api/channel-desk/values/:attribute/propose   words for the missing cells; nothing is saved
+ *   POST /api/channel-desk/values/:attribute           { edits } → { saved, before }; sending `before` back is the Undo
+ *   GET  /api/channel-desk/sizes, POST /api/channel-desk/sizes { scale, edits }
  * Sending again, cancelling, reading a message again and running a job stay at their old addresses.
  * Rights: `permissions-manifest.ts` (pages.syncLogs reads, sync.manage presses, listings.edit fills in).
  */
@@ -24,9 +29,10 @@ import { readAccount, readDesk } from '../services/channel-desk/accounts.js'
 import { activityDetail, activityHead, KINDS, listActivity, type ActivityQuery, type Kind } from '../services/channel-desk/activity.js'
 import { activityCsv } from '../services/channel-desk/activity-file.js'
 import { connectionLog, readConnection } from '../services/channel-desk/connection.js'
-import { ProblemGone, setProblemState, type FaultState } from '../services/channel-desk/faults.js'
+import { ProblemGone, rowsOfProblem, setProblemState, type FaultState } from '../services/channel-desk/faults.js'
 import { fixLook, fixSave, problemOf, problemsOf } from '../services/channel-desk/problems.js'
 import { lookSendAgain, type SendAgainAsk } from '../services/channel-desk/send-again.js'
+import { proposeValues, readField, readSizes, readValues, saveSizes, saveValues, ValuesRefused, type SizeEdit, type ValueEdit } from '../services/channel-desk/values.js'
 import { permissionCheckerFor } from './studio-matrix.routes.js'
 
 const STATES: readonly FaultState[] = ['open', 'muted', 'solved']
@@ -36,9 +42,10 @@ const PROBLEM_GONE = 'This problem is gone already. Nothing to do.'
 const found = <T>(reply: FastifyReply, value: T | null, words = GONE) => value ?? reply.code(404).send({ error: words })
 
 type Query = Record<string, string | undefined>
-const queryOf = (q: Query): ActivityQuery => ({
+const queryOf = async (q: Query): Promise<ActivityQuery> => ({
   kind: q.kind, channel: q.channel, account: q.account, state: q.state, q: q.q?.slice(0, 120), product: q.product, hours: Number(q.hours) || undefined, page: Number(q.page) || undefined, pageSize: Number(q.pageSize) || undefined,
-  ids: q.ids ? q.ids.split(',').filter(Boolean).slice(0, 500) : undefined,
+  // "Open 5": the rows of one problem of one account, as they stand now.
+  ids: q.problem && q.account ? await rowsOfProblem(q.account, q.problem) : undefined,
 })
 
 const channelDeskRoutes: FastifyPluginAsync = async (app) => {
@@ -81,10 +88,10 @@ const channelDeskRoutes: FastifyPluginAsync = async (app) => {
     return found(reply, answer, PROBLEM_GONE)
   })
 
-  app.get(`${at}/activity`, async (request) => listActivity(queryOf(request.query as Query), sessionActor(request) ?? null))
+  app.get(`${at}/activity`, async (request) => listActivity(await queryOf(request.query as Query), sessionActor(request) ?? null))
   app.get(`${at}/activity/head`, async () => activityHead())
   app.get(`${at}/activity/export`, async (request, reply) => {
-    const { name, csv } = await activityCsv(queryOf(request.query as Query), sessionActor(request) ?? null)
+    const { name, csv } = await activityCsv(await queryOf(request.query as Query), sessionActor(request) ?? null)
     return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${name}"`).send(csv)
   })
   app.get(`${at}/activity/:kind/:id`, async (request, reply) => {
@@ -99,6 +106,18 @@ const channelDeskRoutes: FastifyPluginAsync = async (app) => {
     if (!ids?.length && !ask.filter) return reply.code(400).send({ error: 'Say which changes to send again.' })
     return lookSendAgain(ids?.length ? { ids } : { filter: ask.filter })
   })
+
+  // ── Field mapping › Values and sizes ──
+  const FIELD_GONE = 'This field has no value list any more. Reload the page.'
+  const attributeOf = (request: FastifyRequest) => (request.params as { attribute: string }).attribute
+  const saved = async (reply: FastifyReply, run: () => Promise<unknown>) => { try { return await run() } catch (error) { if (error instanceof ValuesRefused) return reply.code(400).send({ error: error.message }); throw error } }
+  const edits = <T>(request: FastifyRequest): T[] => { const e = (request.body as { edits?: unknown } | undefined)?.edits; return Array.isArray(e) ? e as T[] : [] }
+  app.get(`${at}/values`, async () => readValues())
+  app.get(`${at}/values/:attribute`, async (request, reply) => found(reply, await readField(attributeOf(request)), FIELD_GONE))
+  app.post(`${at}/values/:attribute/propose`, async (request, reply) => found(reply, await proposeValues(attributeOf(request)), FIELD_GONE))
+  app.post(`${at}/values/:attribute`, async (request, reply) => saved(reply, () => saveValues(attributeOf(request), edits<ValueEdit>(request), sessionActor(request) ?? null)))
+  app.get(`${at}/sizes`, async () => ({ scales: await readSizes() }))
+  app.post(`${at}/sizes`, async (request, reply) => saved(reply, () => saveSizes(text((request.body as { scale?: unknown })?.scale), edits<SizeEdit>(request), sessionActor(request) ?? null)))
 }
 
 export default channelDeskRoutes

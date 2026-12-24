@@ -12,6 +12,7 @@
  *   reviewHeld · contactHeld · issueAnswer · TRASH words
  */
 import { amazonFeedback, amazonMessages } from '@nexus/shared/channel-links'
+import { lineTotalOf } from '@nexus/shared/order-lines'
 import { languageName, languageOfPlace } from '@nexus/shared/message-language'
 import { channelWords, fulfilmentWord } from '../../../fulfillment/outbound/_lib/outboundWords'
 import { orderOutboundHref, returnsSearchHref, stageWhere } from '../../../fulfillment/_area/links'
@@ -62,7 +63,7 @@ export interface DetailOrder {
   totalPrice: number
   currencyCode: string | null
   items: ReadonlyArray<{
-    id: string; sku: string; quantity: number; price: number; productId?: string | null; externalLineItemId?: string | null
+    id: string; sku: string; quantity: number; price: number; lineTotal?: number; productId?: string | null; externalLineItemId?: string | null
     itVatRatePct?: number | string | null; product?: { name?: string | null; thumbnailUrl?: string | null; amazonAsin?: string | null } | null
   }>
   shipments: readonly DetailShipment[]
@@ -192,7 +193,7 @@ function vatLine(o: DetailOrder, it: DetailOrder['items'][number]) {
   const rate = vatRate(o, it)
   const unitIncl = Number(it.price)
   const unitExcl = rate > 0 ? unitIncl / (1 + rate / 100) : unitIncl
-  const incl = unitIncl * it.quantity
+  const incl = lineTotalOf(it)
   const excl = rate > 0 ? incl / (1 + rate / 100) : incl
   return { rate, unitIncl, unitExcl, incl, excl, vat: incl - excl }
 }

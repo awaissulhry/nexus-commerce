@@ -71,7 +71,7 @@ export function lookTarget(to: LookLine['to'], now: Choice): string {
     case 'SALES': { const query = new URLSearchParams(writeChoice({ ...now, channel: to.channel ?? '', market: to.market ?? '' })).toString(); return `/insights/sales${query ? `?${query}` : ''}` }
     case 'PROFIT': return `/insights/profit?show=${to.show === 'NO_COST' ? 'nocost' : 'loss'}`
     case 'SIZES': return `/insights/sales?show=back&size=${encodeURIComponent(to.productId ?? '')}#sizes`
-    case 'PURCHASE_ORDER': return `/fulfillment/purchase-orders/${encodeURIComponent(to.id ?? '')}`
+    case 'PURCHASE_ORDER': return `/fulfillment/replenishment/purchase-orders?view=all&po=${encodeURIComponent(to.id ?? '')}`
     case 'REPLENISHMENT': return to.sku ? `/fulfillment/replenishment?sku=${encodeURIComponent(to.sku)}` : '/fulfillment/replenishment'
   }
 }

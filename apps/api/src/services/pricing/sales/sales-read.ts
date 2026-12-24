@@ -58,7 +58,9 @@ export interface SaleRow {
   ask: Omit<SaleAsk, 'own'> | null
   /** TYPED: what "End now" ends. */
   listingIds?: string[]
-  productId?: string
+  /** PRICE_CHANGE: every size it is for. One row = one product, one day. */
+  changeIds?: string[]
+  productIds?: string[]
 }
 export interface SalesList { rows: SaleRow[]; counts: { RUNNING: number; PLANNED: number; ENDED: number }; channels: Array<{ channel: string; way: string; words: string; held: string | null }>; /** Ended here, and never on eBay: they wait for a person. */ leftovers: Leftovers | null; money: boolean; at: string }
 
@@ -109,7 +111,7 @@ export async function salesList(money: boolean, now = new Date()): Promise<Sales
       actions: parts.some((p) => p.state === 'NOT_BACK') ? ['PUT_BACK'] : when === 'ENDED' ? ['AGAIN'] : when === 'RUNNING' ? ['END', 'CHANGE'] : parts.every((p) => wayOf(p.column.split(':')[0]) === 'BY_HAND') ? ['BY_HAND', 'CHANGE', 'END'] : ['CHANGE', 'END'],
     })
   }
-  drafts.push(...typedSales(spots, today), ...volumes.map((v) => volumeRow(v, bySku, today)), ...changes.map((c) => changeRow(c, byProduct, table, now)))
+  drafts.push(...typedSales(spots, today), ...volumes.map((v) => volumeRow(v, bySku, today)), ...changeGroups(changes, byProduct).map((g) => changeRow(g, byProduct, table, now)))
   for (const a of actions) {
     if (made.has(`action:${a.id}`)) continue
     const first = iso(a.event.startDate)!
@@ -171,22 +173,33 @@ function volumeRow(v: Volume, bySku: ReadonlyMap<string, { row: PriceRow; size: 
 }
 
 type Change = Awaited<ReturnType<typeof prisma.scheduledProductChange.findMany>>[number]
-function changeRow(c: Change, byProduct: ReadonlyMap<string, { row: PriceRow; size: PriceSize }>, table: PriceTable, now: Date): Draft {
-  const p = byProduct.get(c.productId)
-  const payload = (c.payload ?? {}) as { basePrice?: number; adjustPercent?: number }
-  const from = p?.size.masterCents ?? null
-  const to = typeof payload.basePrice === 'number' ? cents(payload.basePrice) : from !== null && typeof payload.adjustPercent === 'number' ? Math.round(from * (1 + payload.adjustPercent / 100)) : null
-  const cells = Object.entries(p?.size.cells ?? {}).filter(([, cell]) => !cell.off)
-  // Only markets that follow the master get the new price; the others keep their own, and that is said.
-  const follow = cells.filter(([key, cell]) => cell.follows && table.columns.find((col) => col.key === key)!.currency === table.master)
-  const keep = cells.length - follow.length
+/** Sizes of one product that change on the same day are one row, in the order of their sizes. */
+function changeGroups(changes: readonly Change[], byProduct: ReadonlyMap<string, { row: PriceRow; size: PriceSize }>): Change[][] {
+  const groups = new Map<string, Change[]>()
+  for (const c of changes) { const key = `${byProduct.get(c.productId)?.row.key ?? c.productId}|${dayOf(c.scheduledFor, 'Europe/Rome')}|${c.status}`; groups.set(key, [...(groups.get(key) ?? []), c]) }
+  const rank = (c: Change) => { const p = byProduct.get(c.productId); return p ? p.row.sizes.indexOf(p.size) : 0 }
+  return [...groups.values()].map((g) => g.sort((a, b) => rank(a) - rank(b)))
+}
+function changeRow(group: readonly Change[], byProduct: ReadonlyMap<string, { row: PriceRow; size: PriceSize }>, table: PriceTable, now: Date): Draft {
+  const c = group[0]
+  const mine = group.map((one) => {
+    const p = byProduct.get(one.productId)
+    const payload = (one.payload ?? {}) as { basePrice?: number; adjustPercent?: number }
+    const from = p?.size.masterCents ?? null
+    const to = typeof payload.basePrice === 'number' ? cents(payload.basePrice) : from !== null && typeof payload.adjustPercent === 'number' ? Math.round(from * (1 + payload.adjustPercent / 100)) : null
+    const cells = Object.entries(p?.size.cells ?? {}).filter(([, cell]) => !cell.off)
+    // Only markets that follow the master get the new price; the others keep their own, and that is said.
+    return { one, p, from, to, cells, follow: cells.filter(([key, cell]) => cell.follows && table.columns.find((col) => col.key === key)!.currency === table.master) }
+  })
+  const places = (list: Array<Array<[string, PriceCell]>>) => new Set(list.flatMap((cells) => cells.map(([key]) => key)))
+  const follow = places(mine.map((m) => m.follow)), keep = [...places(mine.map((m) => m.cells))].filter((key) => !follow.has(key)).length
   const done = c.status === 'APPLIED'
   const first = dayOf(c.scheduledFor, 'Europe/Rome')
   const stays = keep ? ` ${keep} ${keep === 1 ? 'market keeps its' : 'markets keep their'} own price.` : ''
   return {
-    id: `change:${c.id}`, kind: 'PRICE_CHANGE', when: done || c.status === 'FAILED' ? 'ENDED' : 'PLANNED', name: p?.row.name ?? 'A product that is gone', how: { type: 'FROM_TO', value: null, currency: table.master, fromCents: from, toCents: to }, where: follow.map(([key]) => key), firstDay: first, lastDay: null, createdAt: c.createdAt, ask: null,
-    actions: done || c.status === 'FAILED' ? [] : ['CHANGE', 'END'], productId: c.productId,
-    parts: follow.map(([key, cell]) => ({ spot: { ...p!, key, column: null as never, cell }, productId: c.productId, sku: p!.size.sku, column: key, saleCents: to, state: 'PLANNED', words: null })),
+    id: `change:${c.id}`, kind: 'PRICE_CHANGE', when: done || c.status === 'FAILED' ? 'ENDED' : 'PLANNED', name: mine[0].p?.row.name ?? 'A product that is gone', how: { type: 'FROM_TO', value: null, currency: table.master, fromCents: mine[0].from, toCents: mine[0].to }, where: [...follow], firstDay: first, lastDay: null, createdAt: c.createdAt, ask: null,
+    actions: done || c.status === 'FAILED' ? [] : ['CHANGE', 'END'], changeIds: group.map((g) => g.id), productIds: group.map((g) => g.productId),
+    parts: mine.flatMap((m) => m.follow.map(([key, cell]) => ({ spot: { ...m.p!, key, column: null as never, cell }, productId: m.one.productId, sku: m.p!.size.sku, column: key, saleCents: m.to, state: 'PLANNED', words: null }))),
     code: c.status === 'FAILED' ? { code: 'NOT_SENT', words: c.error ?? 'It did not work.' } : c.status === 'UNKNOWN' ? { code: 'NOT_SENT', words: 'Nobody knows if it was done. Look at the price.' } : done ? { code: 'ENDED', words: `Done.${stays}` } : { code: 'PLANNED', words: `Waits for its day${c.scheduledFor < now ? ', it is due' : ''}.${stays}` },
   }
 }

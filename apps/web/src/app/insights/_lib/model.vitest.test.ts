@@ -69,7 +69,7 @@ describe('small things', () => {
     expect(lookTarget({ place: 'SALES' }, START)).toBe('/insights/sales')
     expect(lookTarget({ place: 'PROFIT', show: 'NO_COST' }, now)).toBe('/insights/profit?show=nocost')
     expect(lookTarget({ place: 'SIZES', productId: 'p 1' }, now)).toBe('/insights/sales?show=back&size=p%201#sizes')
-    expect(lookTarget({ place: 'PURCHASE_ORDER', id: 'po1' }, now)).toBe('/fulfillment/purchase-orders/po1')
+    expect(lookTarget({ place: 'PURCHASE_ORDER', id: 'po1' }, now)).toBe('/fulfillment/replenishment/purchase-orders?view=all&po=po1')
     expect(lookTarget({ place: 'REPLENISHMENT', sku: 'TEST-1' }, now)).toBe('/fulfillment/replenishment?sku=TEST-1')
   })
   it('a change is good or bad by what it counts', () => {

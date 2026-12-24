@@ -47,6 +47,7 @@ import { getPendingMcfReservedByProduct } from '../amazon-mcf.service.js'
 import { primaryConnectionIds } from '../connection-resolver.service.js'
 import { sizeSearch } from './size-search.js'
 import { loadPoolSources, summarizePoolSources, type PoolSourceSummary } from '../stock-pool/pool-sources.js'
+import { lineValueSql } from '../orders/line-money.js'
 import {
   shadowCompareProductRead,
   isShadowEnabled,
@@ -1128,7 +1129,7 @@ export async function listProducts(q: ProductListQuery, opts: ListProductsOption
         SELECT o.channel::text AS channel,
                COUNT(DISTINCT o.id)::bigint AS orders,
                SUM(oi.quantity)::bigint AS units,
-               ROUND(SUM(oi.quantity * oi.price) * 100)::bigint AS "revenueCents"
+               ROUND(SUM(${lineValueSql('o', 'oi')}) * 100)::bigint AS "revenueCents"
         FROM "OrderItem" oi
         JOIN "Order" o ON o.id = oi."orderId"
         WHERE oi."productId" IS NULL

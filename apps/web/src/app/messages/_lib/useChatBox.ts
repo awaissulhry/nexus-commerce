@@ -19,7 +19,7 @@ export interface ChatBox {
   state: BoxState | null
   set: (box: Box, more?: Partial<Pick<BoxState, 'prepared' | 'templateId'>>) => void
   /** Sends (or notes as copied) what stands in the box; the box is empty when the server took it. */
-  submit: (extra: Pick<SendRequest, 'action' | 'copied'>, seenMessageId: string | null, words?: Box) => Promise<Answer<Sent>>
+  submit: (extra: Pick<SendRequest, 'action' | 'change' | 'copied'>, seenMessageId: string | null, words?: Box) => Promise<Answer<Sent>>
   /** Ready words (a step of the size card) for a person to read: shown, not kept as a draft until somebody changes them. */
   suggest: (box: Box, prepared: string | null) => void
   /** Adds a file to the draft of this chat (the draft is made when there is none), or takes one off. */
@@ -101,7 +101,7 @@ export function useChatBox(id: string | null, detail: ThreadDetail | null, canSe
       const state = live.current.get(which)
       const box = words ?? state?.box ?? EMPTY_BOX
       const answer = await send<Sent>('POST', paths.sendTo(which), {
-        text: box.text, textEn: box.textEn.trim() || null, language: state?.language ?? 'und', seenMessageId, action: extra.action ?? null, copied: extra.copied ?? false,
+        text: box.text, textEn: box.textEn.trim() || null, language: state?.language ?? 'und', seenMessageId, action: extra.action ?? null, change: extra.change ?? null, copied: extra.copied ?? false,
         // Words of another message (a refused one, copied again) are not this box's draft.
         ...(words ? {} : { draftId: state?.draftId ?? null, templateId: state?.templateId ?? null }),
       }, { key: commandKeyFor(`message-send:${which}`) })

@@ -15,6 +15,7 @@ import { pricesFile } from '../services/pricing/prices/prices-file.js'
 import { SaleAskError, type SaleAsk, type SalePlan, type SalePlanLine } from '../services/pricing/sales/sale-plan.js'
 import { endOther, undoOther } from '../services/pricing/sales/sale-other.js'
 import { endLeftovers } from '../services/pricing/sales/leftovers.js'
+import { changePlanned, dropPlanned, planPrices, putBackPlanned, type PlannedLine } from '../services/pricing/sales/planned-prices.js'
 import { salesList } from '../services/pricing/sales/sales-read.js'
 import { changeSale, checkSale, endSale, makeSale, putBack, undoEnd, type SaleAnswer } from '../services/pricing/sales/sale-write.js'
 
@@ -124,7 +125,7 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
   const NO_SALE = 'This sale is not there any more.'
   const sold = (request: FastifyRequest, a: SaleAnswer) => (seesMoney(request) ? a : plainSale(a))
   app.get('/pricing/sales', (request, reply) => answer(request, reply, () => salesList(seesMoney(request))))
-  app.post('/pricing/sales/check', (request, reply) => answer(request, reply, async () => { const plan = await checkSale(saleOf(request.body)); return seesMoney(request) ? plan : plainPlan(plan) }))
+  app.post('/pricing/sales/check', (request, reply) => answer(request, reply, async () => { const id = (request.body as { saleId?: unknown } | null)?.saleId; const plan = await checkSale(saleOf(request.body), new Date(), typeof id === 'string' ? id : undefined); return seesMoney(request) ? plan : plainPlan(plan) }))
   app.post('/pricing/sales', (request, reply) => answer(request, reply, async () => sold(request, await makeSale(saleOf(request.body), { by: who(request), lowToo: lowToo(request.body) }))))
   app.post('/pricing/sales/leftovers/end', (request, reply) => answer(request, reply, () => endLeftovers(ids(request.body, 'ids'), who(request))))
   app.patch<{ Params: { id: string } }>('/pricing/sales/:id', (request, reply) => answer(request, reply, async () => {
@@ -136,6 +137,19 @@ export default async function pricingPageRoutes(app: FastifyInstance) {
     (request.params.id.includes(':') ? await endOther(request.params.id, texts((request.body as { listingIds?: unknown } | null)?.listingIds), who(request)) : await endSale(request.params.id, who(request))) ?? notThere(reply, NO_SALE)))
   app.post<{ Params: { id: string } }>('/pricing/sales/:id/undo-end', (request, reply) => answer(request, reply, async () => (request.params.id.includes(':') ? await undoOther(request.params.id, who(request)) : await undoEnd(request.params.id, who(request))) ?? notThere(reply, NO_SALE)))
   app.post<{ Params: { id: string } }>('/pricing/sales/:id/put-back', (request, reply) => answer(request, reply, async () => (await putBack(request.params.id, who(request))) ?? notThere(reply, NO_SALE)))
+
+  // ── A new master price on a later day ──
+  app.post('/pricing/planned', (request, reply) => answer(request, reply, () => {
+    const body = (request.body ?? {}) as { day?: unknown; lines?: unknown }
+    const lines = (Array.isArray(body.lines) ? body.lines : []).flatMap((l: { productId?: unknown; priceCents?: unknown } | null): PlannedLine[] => (typeof l?.productId === 'string' ? [{ productId: l.productId, priceCents: Number(l.priceCents) }] : []))
+    return planPrices({ day: text(body.day), lines }, who(request))
+  }))
+  app.patch('/pricing/planned', (request, reply) => answer(request, reply, () => {
+    const body = (request.body ?? {}) as { day?: unknown; priceCents?: unknown }
+    return changePlanned(ids(request.body, 'ids'), { ...(body.day === undefined ? {} : { day: text(body.day) }), ...(body.priceCents === undefined ? {} : { priceCents: Number(body.priceCents) }) })
+  }))
+  app.post('/pricing/planned/end', (request, reply) => answer(request, reply, () => dropPlanned(ids(request.body, 'ids'))))
+  app.post('/pricing/planned/undo-end', (request, reply) => answer(request, reply, () => putBackPlanned(ids(request.body, 'ids'))))
 
   // ── Auto-pricing: it only suggests ──
   app.get('/pricing/auto', (request, reply) => answer(request, reply, () => autoPage(seesMoney(request))))

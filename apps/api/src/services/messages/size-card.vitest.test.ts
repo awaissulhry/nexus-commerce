@@ -107,6 +107,21 @@ describe('what each channel allows', () => {
     expect(await best(threadId)).toMatchObject({ action: 'CANCEL_ORDER', send: 'Cancel and send the link', reply: { textEn: expect.stringMatching(/we have cancelled it/) } })
   })
 
+  it('🔴 "Send size L anyway" and Shopify\'s own change: with their switch, with the product to send, and a reply that is true', async () => {
+    const step = async (threadId: string, id: string) => (await card(threadId))!.steps.find((s) => s.id === id)!
+    const [amazon, shop] = [await chat('AMAZON', 'Meglio la L.'), await chat('SHOPIFY', 'Meglio la L.')]
+    expect(await step(amazon.threadId, 'anyway')).toMatchObject({ held: expect.stringContaining('switched off'), reply: null })
+    expect(await step(shop.threadId, 'swap')).toMatchObject({ action: null, warn: expect.stringContaining('in Shopify first') })
+    vi.stubEnv('NEXUS_ENABLE_CHANGE_SIZE', 'true')
+    expect((await card(amazon.threadId))!.wantedProductId).toBe(sizes.L)
+    expect(await step(amazon.threadId, 'anyway')).toMatchObject({ held: null, action: 'CHANGE_SIZE', warn: 'Order papers still say M.', reply: { textEn: expect.stringMatching(/size L instead of size M\. Your order still shows size M/) } })
+    expect(await best(shop.threadId)).toMatchObject({ id: 'swap', action: 'CHANGE_SIZE' })
+    // It is in the order already: the card asks for nothing but the words.
+    await inside(() => db().orderItem.updateMany({ where: { orderId: amazon.orderId }, data: { productId: sizes.L } }))
+    expect(await card(amazon.threadId)).toMatchObject({ kind: 'RIGHT', ordered: 'L', steps: [{ id: 'keep' }] })
+    vi.unstubAllEnvs()
+  })
+
   it('the parcel has left: only the free return', async () => {
     const { threadId } = await chat('SHOPIFY', 'Meglio la L.', { status: 'SHIPPED' })
     expect((await card(threadId))!.steps.map((step) => step.id)).toEqual(['return'])

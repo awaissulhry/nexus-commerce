@@ -55,7 +55,7 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
   {
     id: 'purchaseOrders', label: 'Purchase orders', path: `${R}/purchase-orders`, group: 'work', icon: ClipboardList, frame: 'sheet',
     permission: 'po.view', live: true, count: 'toSend',
-    palette: { label: 'Go to Purchase orders', chord: 'g p', keywords: 'po purchase order ordine acquisto fornitore supplier draft approve send receipt' },
+    palette: { label: 'Go to Purchase orders', chord: 'g u', keywords: 'po purchase order ordine acquisto fornitore supplier draft approve send receipt' },
     morePalette: [
       { id: 'late', label: 'Purchase orders — Late', query: { view: 'late' }, keywords: 'late ritardo overdue in ritardo' },
       { id: 'repeat', label: 'Purchase orders — Repeat orders', query: { view: 'repeat' }, keywords: 'template modello ricorrente recurring schedule repeat' },
@@ -68,9 +68,9 @@ export const REPL_ROUTES: readonly ReplRoute[] = [
     permission: 'suppliers.view', live: true, count: 'suppliers',
     palette: { label: 'Go to Suppliers', keywords: 'supplier fornitore vendor container draft po contact cost price list lead time' },
     morePalette: [
-      { id: 'all', label: 'Suppliers — All suppliers', query: { view: 'all' }, keywords: 'vendor directory rubrica fornitori scorecard' },
+      { id: 'all-suppliers', label: 'Suppliers — All suppliers', query: { view: 'all' }, keywords: 'vendor directory rubrica fornitori scorecard' },
       { id: 'made', label: 'Suppliers — Made in house (work orders)', query: { view: 'made' }, keywords: 'work order ordine di lavoro in-house produzione' },
-      { id: 'new', label: 'Suppliers — New products', query: { view: 'new' }, keywords: 'development sviluppo sourcing sample campione new product quote preventivo' },
+      { id: 'new-products', label: 'Suppliers — New products', query: { view: 'new' }, keywords: 'development sviluppo sourcing sample campione new product quote preventivo' },
     ],
   },
   {

@@ -6,6 +6,7 @@
  *   stockFacts(o)     Stock (from the parcels: picked / not picked yet), Invoice (+ fiscal line), Returns
  *   shippingFacts(o)  Ship by (+ source), Deliver by, Ordered, Ships from, Flags, Order tags, Buyer note
  */
+import { lineTotalOf } from '@nexus/shared/order-lines'
 import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, type FulfilmentInput } from '../_lib/outboundWords'
 import { gone, liveParcels, type OutboundOrder, type Tone } from './orderModalModel'
@@ -14,7 +15,7 @@ import { crossLinkHref } from '../../_area/links'
 import { dayWords, whenWords } from '../../_lib/whenWords'
 
 export interface OverviewOrder extends OutboundOrder {
-  items: ReadonlyArray<OrderLineItem & { price: number; productId?: string | null; itVatRatePct?: number | string | null }>
+  items: ReadonlyArray<OrderLineItem & { price: number; lineTotal?: number; productId?: string | null; itVatRatePct?: number | string | null }>
   shipments: readonly ParcelShipment[]
   customerEmail?: string | null
   purchaseDate?: string | null
@@ -48,7 +49,7 @@ const vatWords = (rate: number | string | null | undefined) => (rate == null || 
 
 export function itemsCard(o: OverviewOrder) {
   const units = o.items.reduce((s, it) => s + it.quantity, 0)
-  const itemsTotal = o.items.reduce((s, it) => s + Number(it.price) * it.quantity, 0)
+  const itemsTotal = o.items.reduce((s, it) => s + lineTotalOf(it), 0)
   const shipping = Math.round((Number(o.totalPrice) - itemsTotal) * 100) / 100
   const tags = [{ tone: 'neutral' as Tone, word: channelWords(o.channel, o.marketplace) }, ...flagTags(o)]
   const anyVat = o.items.some((it) => it.itVatRatePct != null && it.itVatRatePct !== '')
@@ -62,7 +63,7 @@ export function itemsCard(o: OverviewOrder) {
       image: it.thumbnailUrl ?? it.product?.imageUrl ?? null,
       productHref: it.productId ? crossLinkHref('product', it.productId) : null,
       tags,
-      lineTotal: moneyWords(Number(it.price) * it.quantity, o.currencyCode),
+      lineTotal: moneyWords(lineTotalOf(it), o.currencyCode),
       qtyPrice: `${it.quantity} × ${moneyWords(Number(it.price), o.currencyCode)}`,
       vat: vatWords(it.itVatRatePct),
     })),

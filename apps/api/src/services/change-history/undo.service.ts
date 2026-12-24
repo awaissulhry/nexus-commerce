@@ -9,6 +9,7 @@
 import prisma from '../../db.js'
 import { randomUUID } from 'node:crypto'
 import { placeName } from '@nexus/shared/listing-readiness'
+import { listEditsOf, listChangedSince, saveSizes, saveValues } from '../channel-desk/values.js'
 import { channelName } from '../channel-desk/cause.js'
 import { namesOf } from '../channel-desk/people.js'
 import { savePrices, type Yes } from '../pricing/prices/price-change.js'
@@ -107,6 +108,8 @@ export async function lookUndo(id: string, viewer: UndoViewer): Promise<UndoLook
     if (changed?.length === 0 || (changed === null && a.entityId === 'notifications')) return { ok: true, asks: false }
     return { ok: true, asks: true, question: { title: 'Put the old setting back?', sub: 'Only we see it.', line: null, changed: true, yes: 'Put it back', notes: [changed ? `Somebody changed ${changed.map(fieldName).join(', ')} again after this. Your Undo writes over it.` : `Nexus does not know if somebody changed ${fields.map(fieldName).join(', ') || 'it'} again after this.`] } }
   }
+  const list = listEditsOf(a)
+  if (list && await listChangedSince(list)) return { ok: true, asks: true, question: { title: 'Put the old words back?', sub: 'The next sending uses them.', line: null, changed: true, yes: 'Put them back', notes: ['Somebody changed one of these words again after this. Your Undo takes that away too.'] } }
   return { ok: true, asks: false }
 }
 
@@ -154,6 +157,12 @@ export async function runUndo(id: string, viewer: UndoViewer & { bulk: ProductBu
     if (!back.ok) return refuse(409, back.error ?? 'The setting was not put back.')
     await writeSettingsAudit({ key: a.entityId as SettingsAuditKey, action: 'update', before: back.before ?? null, after: back.after ?? null, metadata: { event: 'reverted', fromAuditId: a.id } })
     return done('The old setting is back.')
+  }
+  const list = listEditsOf(a)
+  if (list) {
+    if (list.kind === 'values') await saveValues(a.entityId, list.before, actor, true)
+    else await saveSizes(a.entityId, list.before, actor, true)
+    return done('The old words are back. The next sending uses them.')
   }
   const answer = await restoreProducts([a.entityId], { withSizes: true, actor })
   if (answer.changed === 0) return refuse(409, answer.refused[0]?.reason ?? 'It is back already.')

@@ -150,7 +150,7 @@ describe('on the database', () => {
     })
     it('the four `where`s say exactly what the pure rules say, also with empty columns', async () => {
       const marks: Record<string, unknown>[] = []
-      for (const kind of [null, 'PERSON', 'HOLD', 'SIZE_CHECK']) for (const until of [null, hours(-1), hours(3)]) for (const by of [null, hours(1), hours(26)]) for (const cancelOpen of [null, 'ASKED', 'NOT_SURE']) marks.push({ shipSnoozeKind: kind, shipSnoozedUntil: until, shipByDate: by, cancelOpen })
+      for (const kind of [null, 'PERSON', 'HOLD', 'SIZE_CHECK']) for (const until of [null, hours(-1), hours(3)]) for (const by of [null, hours(1), hours(26)]) for (const [cancelOpen, changeOpen] of [[null, null], ['ASKED', null], ['NOT_SURE', null], [null, 'ASKED'], [null, 'NOT_SURE']]) marks.push({ shipSnoozeKind: kind, shipSnoozedUntil: until, shipByDate: by, cancelOpen, changeOpen })
       const ids: string[] = []
       for (const mark of marks) ids.push(await order(mark))
       const rows = await inside(() => db().order.findMany({ where: { id: { in: ids } } }))
@@ -190,6 +190,18 @@ describe('on the database', () => {
       expect((await call('POST', '/fulfillment/shipments', { orderId: bare })).status).toBe(200)
       const { claimLabelAttempt } = await import('./label-attempt.js')
       expect(await inside(() => claimLabelAttempt(`${packed}-s`, 'SENDCLOUD'))).toMatchObject({ ok: true })
+    })
+    it('🔴 the same while Shopify is asked for another size: no parcel, no label, no "shipped", no wait; and the queue says why', async () => {
+      const [bare, packed] = [await order({ status: 'PENDING', changeOpen: 'NOT_SURE' }), await order({ changeOpen: 'ASKED' }, {})]
+      const held = { status: 409, body: { code: 'CHANGE_OPEN', until: null } }
+      expect(await call('POST', '/fulfillment/shipments', { orderId: bare })).toMatchObject({ ...held, body: { ...held.body, error: expect.stringContaining('Look again') } })
+      expect(await call('POST', `/fulfillment/shipments/${packed}-s/print-label`, {})).toMatchObject(held)
+      expect((await call('POST', '/orders/bulk-mark-shipped', { orderIds: [bare] })).body).toMatchObject({ shipped: 0 })
+      const { claimLabelAttempt } = await import('./label-attempt.js')
+      expect(await inside(() => claimLabelAttempt(`${packed}-s`, 'SENDCLOUD'))).toMatchObject({ ok: false, refusal: { code: 'CHANGE_OPEN' } })
+      expect(await wait(await order({ changeOpen: 'ASKED' }))).toMatchObject({ ok: false, code: 'CHANGE_OPEN' })
+      const row = (await call('GET', '/fulfillment/outbound/pending-orders?tab=snoozed')).body.items?.find((r: { id: string }) => r.id === bare)
+      if (row) expect(row.wait).toMatchObject({ kind: 'CHANGE' })
     })
     it('a carrier\'s scan passes: the parcel is on its way', async () => {
       const id = await order({}, { status: 'LABEL_PRINTED', trackingNumber: 'TEST-SCAN' })

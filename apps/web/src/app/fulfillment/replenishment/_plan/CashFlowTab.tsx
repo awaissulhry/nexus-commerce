@@ -41,6 +41,7 @@ import {
   type CashProjection, type Horizon, type WeekKind, type WeekRow,
 } from './cashFlowModel'
 import { answerError, dayWords, euros, plural, readFailedWords, weekWords } from './planWords'
+import { poHref } from '../_orders/ordersParams'
 import s from './plan.module.css'
 
 const INVALIDATES: InvalidationType[] = ['po.created', 'po.updated', 'po.transitioned', 'po.deleted', 'po.received', 'inbound.received']
@@ -235,7 +236,7 @@ export function CashFlowTab({ ctx, enabled, onOpenWhatIf }: CashFlowTabProps) {
           cells: [
             <span key="w" className={s.cellStack}>
               {p.poNumber && p.refId
-                ? <span><Link href={`/fulfillment/purchase-orders/${encodeURIComponent(p.refId)}`}>{p.poNumber}</Link>{p.what.slice(p.poNumber.length)}</span>
+                ? <span><Link href={poHref(p.refId)}>{p.poNumber}</Link>{p.what.slice(p.poNumber.length)}</span>
                 : <span>{p.what}</span>}
               {p.sub && <span className={s.cellSub}>{p.sub}</span>}
             </span>,

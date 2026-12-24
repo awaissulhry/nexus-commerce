@@ -24,6 +24,7 @@
 
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
+import { lineValueSql } from './orders/line-money.js'
 
 interface RefreshArgs {
   /** Inclusive start date (UTC, day boundary). */
@@ -48,7 +49,7 @@ interface RefreshResult {
  * Re-aggregate OrderItem rows in a date window into DailySalesAggregate.
  *
  * The aggregate query groups by `(sku, channel, marketplace, day)` and
- * sums quantity + price * quantity. Marketplace coalesces to 'GLOBAL' for
+ * sums the pieces and what was paid. Marketplace coalesces to 'GLOBAL' for
  * legacy Order rows where the column is null.
  *
  * Postgres `INSERT ... ON CONFLICT DO UPDATE` ensures we don't trample
@@ -97,7 +98,7 @@ export async function refreshSalesAggregates(
   //                                (PRIMARY — includes shipping/tax
   //                                so DailySalesAggregate.grossRevenue
   //                                actually means *gross*)
-  //      - else oi.price > 0     → use oi.price * oi.quantity
+  //      - else oi.price > 0     → use the value of the line (orders/line-money.ts)
   //                                (FALLBACK for the SHIPPED+€0 long
   //                                tail where SP-API withheld OrderTotal
   //                                but item prices are real)
@@ -122,6 +123,7 @@ export async function refreshSalesAggregates(
         oi.sku,
         oi.quantity,
         oi.price,
+        ${lineValueSql('o', 'oi').sql} AS line_value,
         o.id AS order_id,
         o.channel::text AS channel,
         COALESCE(o.marketplace, 'GLOBAL') AS marketplace,
@@ -160,7 +162,7 @@ export async function refreshSalesAggregates(
           WHEN order_total IS NOT NULL AND order_total > 0 AND order_qty_total > 0
             THEN order_total * (quantity::numeric / order_qty_total)
           WHEN price IS NOT NULL AND price > 0
-            THEN price * quantity
+            THEN line_value
           ELSE 0
         END
       )::numeric(14,2) AS "grossRevenue",

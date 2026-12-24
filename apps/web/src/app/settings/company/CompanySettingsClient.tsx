@@ -893,7 +893,7 @@ function PoApprovalSection({
   return (
     <Card
       title="Purchase order approval"
-      description="Value-based ladder for /fulfillment/purchase-orders. POs above the threshold stop at REVIEW until approved."
+      description="An order over this amount waits for a second yes before it goes to the supplier (Replenishment › Purchase orders)."
       icon={<FileText size={14} />}
     >
       <div className="space-y-4">

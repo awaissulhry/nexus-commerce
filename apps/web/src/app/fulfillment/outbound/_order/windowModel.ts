@@ -20,6 +20,7 @@
  * Honest: a fact the read does not carry is said as unknown, never guessed (no warehouse before a shipment: "in stock").
  */
 import type { NextAction, OrderBlocker, OrderSteps, UploadView, WindowShortLine, WindowTab } from '@nexus/shared/outbound-order-window'
+import { lineTotalOf } from '@nexus/shared/order-lines'
 import { durationWords, hoursBetween, lateWords, leftWords } from '../../_lib/ageWords'
 import { moneyWords } from '../../_lib/money'
 import { channelWords, fulfilmentWord, STATE_NAMES, type FulfilmentInput } from '../_lib/outboundWords'
@@ -32,7 +33,7 @@ import { STATUS, SOURCE_WORD, type ParcelShipment } from './parcelsModel'
 /** The order read with the window's facts (all optional: an older API answers without them). */
 export interface WindowOrder extends OutboundOrder {
   shipments: readonly (ParcelShipment & { trackingUrl?: string | null; voidUnconfirmed?: boolean; firstScanAt?: string | null; lastScanAt?: string | null })[]
-  items: ReadonlyArray<{ id?: string; sku: string; quantity: number; price?: number; productId?: string | null }>
+  items: ReadonlyArray<{ id?: string; sku: string; quantity: number; price?: number; lineTotal?: number; productId?: string | null }>
   purchaseDate?: string | null
   latestDeliveryDate?: string | null
   shipBySource?: string | null
@@ -512,7 +513,7 @@ export function lineStock(o: WindowOrder): LineStock[] {
 export function moneyFacts(o: WindowOrder, rates?: { toBuy: number | null }): Array<{ k: string; v: string; hint: string | null }> {
   const cur = o.currencyCode
   const units = o.items.reduce((s, it) => s + it.quantity, 0)
-  const items = o.items.reduce((s, it) => s + Number(it.price ?? 0) * it.quantity, 0)
+  const items = o.items.reduce((s, it) => s + lineTotalOf(it), 0)
   const shipping = Math.round((Number(o.totalPrice) - items) * 100) / 100
   const live = liveParcels(o) as ParcelShipment[]
   const bought = live.filter((p) => !needsLabel(p) && p.costCents != null && p.costCents > 0).reduce((s, p) => s + (p.costCents ?? 0) / 100, 0)

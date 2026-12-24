@@ -40,9 +40,13 @@
  *     end-of-day stamping
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
+import { workspaceIdForQuery } from '../lib/workspace-context.js'
 import { logger } from '../utils/logger.js'
+import { drawPaper, paperOf, vatOfItem } from './fiscal-paper.js'
+import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT, oldLineAmount } from './orders/line-money.js'
 
 const ENABLED = process.env.NEXUS_ENABLE_CORRISPETTIVI_DISPATCH === 'true'
 
@@ -55,7 +59,11 @@ export interface CorrispettiviDailyResult {
   totalImponibile: number
   totalImposta: number
   grandTotal: number
+  /** Orders whose channel sent no total: they stand at the full price of their lines, and a person must look. */
+  toCheck: Array<{ orderId: string; orderNo: string }>
 }
+
+export interface Takings { byRate: Array<{ rate: number; imponibile: number; imposta: number }>; totalImponibile: number; totalImposta: number; toCheck: CorrispettiviDailyResult['toCheck'] }
 
 function fmtDecimal(n: number): string {
   return n.toFixed(2)
@@ -74,6 +82,66 @@ function escapeXml(s: unknown): string {
 // The issuer (P.IVA, codice fiscale, RT matricola) is the business the day belongs to: its company identity
 // (business-identity.service: Settings › Company, then NEXUS_ISSUER_* / NEXUS_RT_MATRICOLA for Xavia). Without a
 // P.IVA the day is refused: never reported under another business's or a made-up number.
+
+// Channels Xavia is responsible for direct VAT settlement on:
+//   SHOPIFY (always; not a facilitator under IT law for domestic)
+//   MANUAL  (offline sales operator entered)
+// Excluded:
+//   AMAZON  (marketplace facilitator regime)
+//   EBAY    (facilitator for cross-EU; we conservatively exclude
+//            all eBay since the per-marketplace gate isn't set on
+//            Order rows yet — operators can include manually)
+export const RESPONSIBLE_CHANNELS = ['SHOPIFY', 'MANUAL'] as const
+
+/** The orders that belong in the takings; the caller adds the day. */
+export const TAKINGS_ORDERS = {
+  channel: { in: [...RESPONSIBLE_CHANNELS] },
+  status: { notIn: ['CANCELLED', 'REFUNDED'] },
+  // IT-marketplace orders without an explicit fiscalKind default to B2C (B2B requires partita IVA which we'd have
+  // captured via FU.3, flipping fiscalKind='B2B').
+  OR: [{ fiscalKind: 'B2C' }, { marketplace: 'IT', fiscalKind: null }],
+} satisfies Prisma.OrderWhereInput
+export const TAKINGS_SELECT = {
+  id: true, channelOrderId: true, purchaseDate: true, createdAt: true, currencyCode: true, ...MONEY_ORDER_SELECT,
+  items: { select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } },
+} satisfies Prisma.OrderSelect
+export type TakingsOrder = Prisma.OrderGetPayload<{ select: typeof TAKINGS_SELECT }>
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/** The takings of these orders: what the buyers paid, less discounts and with the shipping, by VAT rate. */
+export function takingsOf(orders: readonly TakingsOrder[]): Takings {
+  const papers = orders.map((o) => paperOf(o))
+  const day = drawPaper({ rule: 'PAID', currency: 'EUR', totalCents: papers.reduce((s, p) => s + p.totalCents, 0), discountCents: 0, lines: papers.flatMap((p) => p.lines), notes: [] })
+  return {
+    byRate: [...day.byRate].sort((a, b) => b[0] - a[0]).map(([rate, sum]) => ({ rate, imponibile: sum.net, imposta: sum.vat })), totalImponibile: day.net, totalImposta: day.vat,
+    toCheck: orders.flatMap((o, i) => (papers[i].notes.includes('NO_TOTAL') ? [{ orderId: o.id, orderNo: o.channelOrderId }] : [])),
+  }
+}
+
+/** The same by the rule of before 24 December 2026 (price × pieces, no discount, no shipping): only for a day that was over then. */
+export function oldTakingsOf(orders: readonly TakingsOrder[]): Takings {
+  const byRate = new Map<number, { imponibile: number; imposta: number }>()
+  let [totalImponibile, totalImposta] = [0, 0]
+  for (const it of orders.flatMap((o) => o.items)) {
+    const gross = oldLineAmount(it)
+    const rate = vatOfItem(it)
+    const net = rate > 0 ? gross / (1 + rate / 100) : gross
+    const slot = byRate.get(rate) ?? { imponibile: 0, imposta: 0 }
+    byRate.set(rate, { imponibile: slot.imponibile + net, imposta: slot.imposta + (gross - net) })
+    totalImponibile += net
+    totalImposta += gross - net
+  }
+  return { byRate: [...byRate].sort((a, b) => b[0] - a[0]).map(([rate, v]) => ({ rate, imponibile: cents(v.imponibile), imposta: cents(v.imposta) })), totalImponibile, totalImposta, toCheck: [] }
+}
+
+/** From this moment on a day says what the buyers paid; a day that was over before keeps its old sum. null: every day is right. */
+export async function takingsRuleFrom(): Promise<Date | null> {
+  return (await prisma.workspace.findUnique({ where: { id: workspaceIdForQuery() }, select: { takingsRuleFrom: true } }))?.takingsRuleFrom ?? null
+}
+
+/** The day as this service has always cut it (UTC). */
+export const takingsDay = (date: string) => ({ start: new Date(`${date}T00:00:00Z`), end: new Date(`${date}T23:59:59.999Z`) })
 
 /**
  * Aggregate B2C orders for a given date + emit the daily summary.
@@ -94,66 +162,14 @@ export async function generateCorrispettiviDaily(
 ): Promise<CorrispettiviDailyResult> {
   const legal = await requireCompanyIdentity(['vat'], 'the daily corrispettivi')
   const ISSUER = { vatNumber: legal.vatNumber ?? '', fiscalCode: legal.fiscalCode, rtMatricola: legal.rtMatricola }
-  const dayStart = new Date(`${date}T00:00:00Z`)
-  const dayEnd = new Date(`${date}T23:59:59.999Z`)
-
-  // Channels Xavia is responsible for direct VAT settlement on:
-  //   SHOPIFY (always; not a facilitator under IT law for domestic)
-  //   MANUAL  (offline sales operator entered)
-  // Excluded:
-  //   AMAZON  (marketplace facilitator regime)
-  //   EBAY    (facilitator for cross-EU; we conservatively exclude
-  //            all eBay since the per-marketplace gate isn't set on
-  //            Order rows yet — operators can include manually)
-  const RESPONSIBLE_CHANNELS = ['SHOPIFY', 'MANUAL'] as const
-
-  const orders = await prisma.order.findMany({
-    where: {
-      channel: { in: [...RESPONSIBLE_CHANNELS] as any },
-      status: { notIn: ['CANCELLED', 'REFUNDED'] },
-      OR: [
-        { fiscalKind: 'B2C' },
-        // IT-marketplace orders without an explicit fiscalKind
-        // default to B2C (B2B requires partita IVA which we'd have
-        // captured via FU.3, flipping fiscalKind='B2B').
-        { marketplace: 'IT', fiscalKind: null },
-      ],
-    },
-    include: { items: true },
-  })
-
-  // Filter on day-window via purchaseDate || createdAt at the JS
-  // layer (Prisma doesn't easily express "either column").
-  const dayOrders = orders.filter((o) => {
-    const at = o.purchaseDate ?? o.createdAt
-    return at >= dayStart && at <= dayEnd
-  })
-
-  // Aggregate by VAT rate.
-  const byRateMap = new Map<number, { imponibile: number; imposta: number }>()
-  let totalImponibile = 0
-  let totalImposta = 0
-  for (const o of dayOrders) {
-    for (const it of o.items) {
-      const gross = Number(it.price) * it.quantity
-      const rate = it.itVatRatePct != null ? Number(it.itVatRatePct) : 22
-      const net = rate > 0 ? gross / (1 + rate / 100) : gross
-      const tax = gross - net
-      const cur = byRateMap.get(rate) ?? { imponibile: 0, imposta: 0 }
-      cur.imponibile += net
-      cur.imposta += tax
-      byRateMap.set(rate, cur)
-      totalImponibile += net
-      totalImposta += tax
-    }
-  }
-  const byRate = [...byRateMap.entries()]
-    .sort((a, b) => b[0] - a[0])
-    .map(([rate, v]) => ({
-      rate,
-      imponibile: Math.round(v.imponibile * 100) / 100,
-      imposta: Math.round(v.imposta * 100) / 100,
-    }))
+  const { start, end } = takingsDay(date)
+  const within = { gte: start, lte: end }
+  const [dayOrders, ruleFrom] = await Promise.all([
+    prisma.order.findMany({ where: { ...TAKINGS_ORDERS, AND: [{ OR: [{ purchaseDate: within }, { purchaseDate: null, createdAt: within }] }] }, select: TAKINGS_SELECT }),
+    takingsRuleFrom(),
+  ])
+  // A finished day of before is not changed: its file may be with the tax office already (insights/wrong-papers.ts names it).
+  const { byRate, totalImponibile, totalImposta, toCheck } = ruleFrom && end < ruleFrom ? oldTakingsOf(dayOrders) : takingsOf(dayOrders)
   const grandTotal = totalImponibile + totalImposta
 
   // XML — simplified tracciato. The real Agenzia delle Entrate
@@ -195,6 +211,7 @@ export async function generateCorrispettiviDaily(
     totalImponibile: Math.round(totalImponibile * 100) / 100,
     totalImposta: Math.round(totalImposta * 100) / 100,
     grandTotal: Math.round(grandTotal * 100) / 100,
+    toCheck,
   }
 }
 

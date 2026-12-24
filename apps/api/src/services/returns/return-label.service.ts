@@ -12,6 +12,7 @@ import prisma from '../../db.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { shipToOf } from '../orders/ship-to.js'
 import type { ReturnWho } from './return-actions.service.js'
+import { worthOfPieces } from '../orders/line-money.js'
 
 /** POST /fulfillment/returns/:id/generate-label — a prepaid Sendcloud label for the buyer to send the return back. */
 export async function generateReturnLabel(id: string, log: RouteLog, who: ReturnWho = { userId: null, ip: null }): Promise<RouteAnswer> {
@@ -94,10 +95,9 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
     }, 0)
     const weightKg = summedKg > 0 ? summedKg : 1.5
 
-    const totalValue = pieces.reduce(
-      (acc, it) => acc + Number(it.price) * it.quantity,
-      0,
-    )
+    // What the buyer paid for the pieces that come back.
+    const worth = worthOfPieces(order, pieces)
+    const totalValue = worth.reduce((sum, w) => sum + w.all, 0)
 
     const isTest = process.env.NEXUS_ENABLE_SENDCLOUD_REAL !== 'true'
     try {
@@ -111,11 +111,11 @@ export async function generateReturnLabel(id: string, log: RouteLog, who: Return
         is_return: true,
         // Customs items only matter for international returns;
         // Sendcloud silently ignores them domestically.
-        parcel_items: pieces.map((it) => ({
+        parcel_items: pieces.map((it, i) => ({
           description: it.product?.sku ?? it.sku,
           quantity: it.quantity,
           weight: '0.100',
-          value: Number(it.price).toFixed(2),
+          value: worth[i].each.toFixed(2),
           hs_code: it.product?.hsCode ?? undefined,
           origin_country: it.product?.countryOfOrigin ?? undefined,
           sku: it.sku,

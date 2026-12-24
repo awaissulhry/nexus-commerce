@@ -19,6 +19,7 @@ import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-conte
 import { resetSaleWindowColumnCache } from '../../pim/sale-window.js'
 import { forgetPrices } from '../prices/prices-read.js'
 import { endOther, undoOther } from './sale-other.js'
+import { changePlanned, dropPlanned, planPrices, putBackPlanned } from './planned-prices.js'
 import { adoptMarkdowns, followMarkdown } from './sale-records.js'
 import { salesList, type SaleRow } from './sales-read.js'
 import { makeSale, undoEnd } from './sale-write.js'
@@ -91,5 +92,26 @@ describe('the one list of sales', () => {
       expect(await undoOther(id, 'u')).toMatchObject({ count: 1 })
       expect((await list()).rows.some((r) => r.id === id)).toBe(true)
     }
+  }))
+  it('🔴 a new price on a later day for all sizes is one row; it moves with Undo, and is taken back with Undo', () => scoped(async () => {
+    await expect(planPrices({ day: day(0), lines: [{ productId: 'boots', priceCents: 12000 }] }, 'u')).rejects.toThrow('after today')
+    await expect(planPrices({ day: day(4), lines: [{ productId: 'boots', priceCents: 0 }] }, 'u')).rejects.toThrow('above 0')
+    const family = await prisma.product.create({ data: { id: 'suit', sku: 'SUIT', name: 'suit', basePrice: 200, status: 'ACTIVE', isParent: true } as never })
+    for (const size of ['50', '52']) {
+      await prisma.product.create({ data: { id: `suit-${size}`, sku: `SUIT-${size}`, name: 'suit', parentId: family.id, basePrice: 200, costPrice: 60, status: 'ACTIVE', variantAttributes: { size } } as never })
+      await prisma.channelListing.create({ data: { productId: `suit-${size}`, channel: 'AMAZON', marketplace: 'IT', region: 'IT', channelMarket: 'AMAZON_IT', channelConnectionId: accounts.AMAZON, listingStatus: 'ACTIVE', isPublished: true, externalListingId: `X-${size}`, price: 200, followMasterPrice: true } as never })
+    }
+    const made = await planPrices({ day: day(4), lines: ['suit-50', 'suit-52', 'gone'].map((productId) => ({ productId, priceCents: 21900 })) }, 'u')
+    expect(made).toMatchObject({ count: 2, day: day(4) })
+    const suits = async () => (await list()).rows.filter((r) => r.kind === 'PRICE_CHANGE' && r.name === 'suit')
+    expect(await suits()).toMatchObject([{ sizes: 2, firstDay: day(4), how: { fromCents: 20000, toCents: 21900 }, whereNames: ['Amazon IT'], productIds: ['suit-50', 'suit-52'], day: 4 }])
+    const [{ changeIds }] = await suits()
+    expect(await changePlanned(changeIds!, { day: day(6) })).toMatchObject({ count: 2, day: day(6), fromDay: day(4) })
+    expect((await suits())[0].firstDay).toBe(day(6))
+    await dropPlanned(changeIds!)
+    expect(await suits()).toEqual([])
+    await expect(changePlanned(changeIds!, { day: day(7) })).rejects.toThrow('does not wait any more')
+    expect(await putBackPlanned(changeIds!)).toEqual({ count: 2 })
+    expect(await suits()).toHaveLength(1)
   }))
 })

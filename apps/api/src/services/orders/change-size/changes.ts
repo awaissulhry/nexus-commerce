@@ -45,6 +45,19 @@ export function undoable(changes: readonly SizeChangeRow[], lineId: string): Siz
 /** What the buyer ordered on this line, as the channel and the invoice have it. */
 export const orderedSkuOf = (line: { sku: string; orderedSku?: string | null }): string => line.orderedSku?.trim() || line.sku
 
+/**
+ * The line somebody means by a SKU. The CHANNEL names what the buyer ordered; a person with the piece in the HAND names what was
+ * sent. Both are tried, their own word first: with 42 and 43 swapped on two lines the other order would find the wrong piece.
+ * The piece that comes back is always the one that was sent: `line.productId`, also when the channel says the old size.
+ */
+export function lineBySku<T extends { sku: string; orderedSku?: string | null }>(lines: readonly T[], sku: string | null | undefined, by: 'CHANNEL' | 'HAND'): T | undefined {
+  const name = sku?.trim().toLowerCase()
+  if (!name) return undefined
+  const is = (text: string | null | undefined) => text?.trim().toLowerCase() === name
+  const [ordered, sent] = [(l: T) => is(orderedSkuOf(l)), (l: T) => is(l.sku)]
+  return by === 'CHANNEL' ? lines.find(ordered) ?? lines.find(sent) : lines.find(sent) ?? lines.find(ordered)
+}
+
 const sizeWord = (size: string | null, sku: string) => size ?? sku
 /** "Size 43 is sent in place of 42". */
 export const changeWords = (c: Pick<SizeChangeRow, 'fromSize' | 'fromSku' | 'toSize' | 'toSku' | 'way' | 'state' | 'undoOfId'>): string => {

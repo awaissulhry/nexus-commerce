@@ -22,7 +22,7 @@ import { shopifyOrderAccount } from '../../shopify/order-actions.service.js'
 import { editSize, lookAtSize, mayEditOrders, NOT_SURE_WORDS, variantOfSku, type SizeEdit, type SizeEditAnswer } from '../../shopify/order-edit.service.js'
 import { addAfter, afterOrderHoldsCommit, nothingAfter, type OrderHoldsAfterCommit } from '../../stock-level.service.js'
 import { ASKING_DEAD_MS, CHANGE_SELECT, CHANGE_SIZE_OFF, changeSizeIsOn, changesOf, changeWords, undoable, type ChangeWay, type SizeChangeRow } from './changes.js'
-import { CHANGE_ORDER, ChangeRefused, holdTarget, isPicked, letGoOfTarget, lockAndRead, lockSizes, orderProblem, readTarget, sizeOfLine, writeSwap, type ChangeCode, type ChangeOrder, type Target, type Tx } from './swap.js'
+import { CHANGE_ORDER, ChangeRefused, holdTarget, isPicked, keptForBuyer, letGoOfTarget, lockAndRead, lockSizes, notFreeWords, orderProblem, readTarget, sizeOfLine, writeSwap, type ChangeCode, type ChangeOrder, type Target, type Tx } from './swap.js'
 
 export interface ChangeInput {
   orderId: string
@@ -72,6 +72,19 @@ const newRow = (tx: Tx, { order, from, to, lineRef }: Row, input: ChangeInput & 
 })
 /** The change that was taken back says so. */
 const closeUndone = (tx: Tx, undoOfId: string | null | undefined, actor: string | null) => (undoOfId ? tx.orderLineChange.updateMany({ where: { id: undoOfId, state: 'DONE' }, data: { state: 'UNDONE', settledBy: actor } }) : Promise.resolve(null))
+
+/** What a press would say now, before anybody presses (a message that waits its 10 seconds, Claude's request). Writes nothing. */
+export async function checkChange(input: ChangeInput): Promise<{ ok: true; from: Target; to: Target; quantity: number; free: number; way: ChangeWay; order: ChangeOrder } | { ok: false; code: ChangeCode; words: string }> {
+  if (!changeSizeIsOn()) return { ok: false, code: 'SWITCH_OFF', words: CHANGE_SIZE_OFF }
+  const order = await prisma.order.findFirst({ where: { id: input.orderId, deletedAt: null }, select: CHANGE_ORDER })
+  if (!order) return { ok: false, code: 'NOT_FOUND', words: 'This order is not here.' }
+  try {
+    const { line, size, to } = await readTarget(prisma as unknown as Tx, order, input)
+    const free = (await prisma.stockLevel.findMany({ where: { productId: to.id, location: { type: 'WAREHOUSE', isActive: true } }, select: { available: true } })).reduce((n, l) => n + Math.max(0, l.available), 0) + (await keptForBuyer(prisma, order.id, to.id)).reduce((n, piece) => n + piece.quantity, 0)
+    if (free < line.quantity) return { ok: false, code: 'NOT_FREE', words: notFreeWords(to.size, free, line.quantity) }
+    return { ok: true, from: { id: line.productId, sku: line.sku, size }, to, quantity: line.quantity, free, way: input.way ?? (order.channel === 'SHOPIFY' ? 'SHOP' : 'HERE'), order }
+  } catch (error) { if (error instanceof ChangeRefused) return { ok: false, code: error.code, words: error.words }; throw error }
+}
 
 /** Changes the size of one line, or says why not. Throws only for a fault of the database: then nothing was changed. */
 export async function changeSize(input: ChangeInput, actor: string | null): Promise<ChangeAnswer> {

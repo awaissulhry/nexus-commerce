@@ -28,6 +28,7 @@ import { parcelLines } from './fulfillment/parcel-lines.js'
 import { requireCompanyIdentity } from './business-identity.service.js'
 import { logger } from '../utils/logger.js'
 import { shipToOf } from './orders/ship-to.js'
+import { worthOfPieces } from './orders/line-money.js'
 
 // EU customs union — duplicates the inline set in
 // fulfillment.routes.ts /shipments/:id/customs-preflight. Kept local
@@ -155,10 +156,9 @@ export async function customsDeclarationHtml(
     weightGrams = summed > 0 ? Math.round(summed) : 1500
   }
 
-  const totalValueEur = parcelItems.reduce(
-    (sum, it) => sum + Number(it.price) * it.quantity,
-    0,
-  )
+  // What the buyer paid for the pieces in this parcel (orders/line-money.ts): the value the customs office asks for.
+  const worth = worthOfPieces(shipment.order, parcelItems)
+  const totalValueEur = worth.reduce((sum, w) => sum + w.all, 0)
 
   const isLargeForm =
     totalValueEur >= CN22_VALUE_LIMIT_EUR ||
@@ -169,7 +169,7 @@ export async function customsDeclarationHtml(
   // can pass category=RETURNED_GOODS for a returns-related shipment.
   const category: CustomsCategory = opts.category ?? 'COMMERCIAL'
 
-  const lines = parcelItems.map((it) => {
+  const lines = parcelItems.map((it, i) => {
     const v = it.product?.weightValue
     const u = (it.product?.weightUnit ?? '').toLowerCase()
     const lineWeight =
@@ -182,8 +182,8 @@ export async function customsDeclarationHtml(
       quantity: it.quantity,
       hsCode: it.product?.hsCode ?? null,
       originCountry: it.product?.countryOfOrigin ?? null,
-      unitValueEur: Number(it.price),
-      lineValueEur: Number(it.price) * it.quantity,
+      unitValueEur: worth[i].each,
+      lineValueEur: worth[i].all,
       lineWeightGrams: lineWeight != null ? Math.round(lineWeight) : null,
     }
   })

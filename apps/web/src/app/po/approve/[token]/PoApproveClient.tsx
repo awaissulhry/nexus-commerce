@@ -1,314 +1,83 @@
 'use client'
 
-// PO-Plus.2 — Public approver client. Token-gated, no auth.
+/**
+ * What the person who must say yes opens from their mail: the order, "Yes, order it", "No". No sign-in. After the yes the
+ * order goes to the supplier by itself when that was asked; the page says whether it did.
+ */
+import { useState } from 'react'
+import '@/design-system/styles/tokens.css'
+import '@/design-system/styles/components.css'
+import { CalendarDays, Check, CircleCheck, CircleX, Clock, Factory, MapPin, RotateCw, Unlink, X } from 'lucide-react'
+import { Banner, useNarrow } from '@/design-system/components'
+import { PortalActionBar } from '@/design-system/patterns/PortalActionBar'
+import { Button, Spinner, Textarea } from '@/design-system/primitives'
+import { centsWords } from '../../../fulfillment/_lib/money'
+import { PublicEnd, PublicLine, PublicSheet } from '../../_public/PublicOrder'
+import type { ApproverOrderBody } from '../../_public/publicTypes'
+import { dayWords, WORDS } from '../../_public/publicWords'
+import { usePublicLink } from '../../_public/usePublicLink'
+import s from '../../_public/publicOrder.module.css'
 
-import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, CheckCircle2, Loader2, XCircle } from 'lucide-react'
-import { getBackendUrl } from '@/lib/backend-url'
-
-interface PublicItem {
-  sku: string
-  quantityOrdered: number
-  eachCents: number
-  note: string | null
-}
-
-interface PublicView {
-  state: 'ask' | 'approved' | 'declined' | 'closed' | 'expired'
-  poNumber: string
-  status: string
-  currencyCode: string
-  totalCents: number
-  expectedDeliveryDate: string | null
-  notes: string | null
-  expired: boolean
-  approverAckExpiresAt: string | null
-  supplier: { name: string; email: string | null } | null
-  items: PublicItem[]
-}
-
-function fmt(cents: number, code: string): string {
-  try {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: code,
-    }).format(cents / 100)
-  } catch {
-    return `${(cents / 100).toFixed(2)} ${code}`
-  }
-}
-
-type Outcome = 'approved' | 'declined' | null
+/** What happened after the yes, in the server's own words ("PO-1 is sent", "Not mailed: sending is off"). */
+const sentWords = (body: Record<string, unknown>) => { const sent = body.sent as { title?: unknown } | null | undefined; return typeof sent?.title === 'string' ? sent.title : null }
 
 export default function PoApproveClient({ token }: { token: string }) {
-  const [po, setPo] = useState<PublicView | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [declineReason, setDeclineReason] = useState('')
-  const [busy, setBusy] = useState<'approve' | 'decline' | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [outcome, setOutcome] = useState<Outcome>(null)
+  const narrow = useNarrow()
+  const link = usePublicLink<ApproverOrderBody>('approve', token)
+  const o = link.body
+  const [saysNo, setSaysNo] = useState(false)
+  const [note, setNote] = useState('')
+  const [failed, setFailed] = useState(false)
+  const [sent, setSent] = useState<string | null>(null)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    setLoadError(null)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/po/approve/${token}`, {
-        cache: 'no-store',
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
-      const data = (await res.json()) as PublicView
-      setPo(data)
-      // Pre-existing outcomes: PO already left REVIEW.
-      setOutcome(data.state === 'approved' ? 'approved' : data.state === 'declined' ? 'declined' : null)
-      if (data.state === 'closed') setLoadError('This order was cancelled or changed in the meantime. There is nothing to approve.')
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setLoading(false)
-    }
-  }, [token])
-
-  useEffect(() => {
-    load()
-  }, [load])
-
-  const approve = async () => {
-    setBusy('approve')
-    setActionError(null)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/po/approve/${token}/approve`, {
-        method: 'POST',
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
-      setOutcome('approved')
-      await load()
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const decline = async () => {
-    setBusy('decline')
-    setActionError(null)
-    try {
-      const res = await fetch(`${getBackendUrl()}/api/po/approve/${token}/decline`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reason: declineReason || null }),
-      })
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}))
-        throw new Error(body?.error ?? `HTTP ${res.status}`)
-      }
-      setOutcome('declined')
-      await load()
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  if (loading) {
+  if (!o) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <div className="text-base text-slate-500 inline-flex items-center gap-2">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading…
-        </div>
-      </div>
+      <PublicSheet company={null}>
+        {link.fail
+          ? <PublicEnd icon={<Unlink size={40} className={s.warn} aria-hidden />} title={link.fail === 'unknown' ? 'This link does not work any more' : 'The order did not load'} words={link.fail === 'unknown' ? 'Open Purchase orders in Nexus, or ask the person who sent you the mail.' : 'Check your internet and try again.'}>
+              {link.fail === 'load' && <Button size="lg" touch onClick={() => void link.load()}><RotateCw size={16} aria-hidden /> Try again</Button>}
+            </PublicEnd>
+          : <div className={s.reading}><Spinner /></div>}
+      </PublicSheet>
     )
   }
-
-  if (loadError || !po) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white border border-red-200 rounded-lg p-6">
-          <div className="inline-flex items-center gap-2 text-red-700 font-semibold mb-2">
-            <XCircle className="w-5 h-5" />
-            Approval link unavailable
-          </div>
-          <p className="text-base text-slate-700">
-            {loadError ?? 'This approval link is invalid or has been revoked.'}
-          </p>
-          <p className="text-sm text-slate-500 mt-3">
-            If you received this from a teammate, ask them to re-submit the PO for review.
-          </p>
-        </div>
-      </div>
-    )
+  const press = async (what: 'approve' | 'decline') => {
+    const a = await link.send(what, what === 'decline' ? { reason: note.trim() || null } : undefined)
+    if (a.code === 'BUSY') return
+    setFailed(!a.ok && a.code === 'FAILED')
+    if (a.ok) { setSaysNo(false); setSent(sentWords(a.body)) }
   }
-
+  const total = centsWords(o.totalCents, o.currencyCode)
+  const yes = <Button variant="primary" size="lg" touch className={narrow ? s.barYes : s.big} heldReason={link.busy ? 'Working…' : null} onClick={() => void press('approve')}>{link.busy === 'approve' ? <Spinner size={16} /> : <Check size={16} aria-hidden />} Yes, order it · {total}</Button>
+  const no = <Button size={narrow ? undefined : 'lg'} touch onClick={() => setSaysNo(true)}><X size={16} aria-hidden /> No</Button>
+  const place = o.deliverTo
   return (
-    <div className="min-h-screen bg-slate-50 py-8 px-4">
-      <div className="max-w-3xl mx-auto bg-white border border-default rounded-lg shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-default bg-slate-900 text-white">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <h1 className="text-xl font-semibold font-mono">{po.poNumber}</h1>
-            <span className="text-sm opacity-80">
-              {po.expired
-                ? 'Link expired'
-                : `Expires ${po.approverAckExpiresAt?.slice(0, 10) ?? '—'}`}
-            </span>
+    <PublicSheet company={o.company}>
+      <div className={s.title}><div><p className={s.kicker}>This order waits for your yes</p><h1>{o.poNumber}</h1><p className={s.sub}>{o.goesOutAfter ? 'After your yes it goes to the supplier by itself.' : 'After your yes a person sends it to the supplier.'}</p></div></div>
+      {failed && <Banner variant="danger" title="Your answer did not arrive. Please press again." />}
+      {saysNo && (
+        <section className={s.panel} aria-label="Why not?">
+          <h2>Why not?</h2>
+          <Textarea rows={2} className={s.reasonNote} aria-label="Why not" placeholder="Too many pieces, wait for next month, … (you can leave this empty)" maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className={s.actions}>
+            <Button variant="danger" size="lg" touch className={s.big} heldReason={link.busy ? 'Working…' : null} onClick={() => void press('decline')}>{link.busy && <Spinner size={16} />}Send: no</Button>
+            <Button size="lg" touch onClick={() => setSaysNo(false)}>Back</Button>
           </div>
-          {po.supplier?.name && (
-            <div className="text-sm opacity-80 mt-1">Supplier: {po.supplier.name}</div>
-          )}
-        </div>
-
-        {outcome === 'approved' && (
-          <div className="px-6 py-4 bg-green-50 border-b border-green-200 inline-flex items-center gap-2 text-green-700 w-full">
-            <CheckCircle2 className="w-5 h-5" />
-            <span className="font-medium">
-              You approved this PO. The buyer can now send it to the supplier.
-            </span>
-          </div>
-        )}
-        {outcome === 'declined' && (
-          <div className="px-6 py-4 bg-red-50 border-b border-red-200 inline-flex items-center gap-2 text-red-700 w-full">
-            <XCircle className="w-5 h-5" />
-            <span className="font-medium">
-              You declined this PO. It has been sent back to the buyer as a draft.
-            </span>
-          </div>
-        )}
-
-        <div className="px-6 py-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-base border-b border-default">
-          <Field label="Total">
-            <span className="font-semibold tabular-nums">
-              {fmt(po.totalCents, po.currencyCode)}
-            </span>
-          </Field>
-          <Field label="Lines">
-            <span>{po.items.length}</span>
-          </Field>
-          <Field label="Expected delivery">
-            <span>
-              {po.expectedDeliveryDate ? po.expectedDeliveryDate.slice(0, 10) : '—'}
-            </span>
-          </Field>
-          <Field label="Currency">
-            <span className="font-mono">{po.currencyCode}</span>
-          </Field>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-base">
-            <thead className="bg-slate-50 text-sm text-slate-600 border-b border-default">
-              <tr>
-                <th className="text-left font-medium px-4 py-2 w-10">#</th>
-                <th className="text-left font-medium px-4 py-2">SKU</th>
-                <th className="text-right font-medium px-4 py-2">Qty</th>
-                <th className="text-right font-medium px-4 py-2">Unit cost</th>
-                <th className="text-right font-medium px-4 py-2">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {po.items.map((it, i) => (
-                <tr key={i} className="border-b border-subtle last:border-0">
-                  <td className="px-4 py-2 text-sm text-slate-500">{i + 1}</td>
-                  <td className="px-4 py-2 font-mono text-sm">
-                    {it.sku}
-                    {it.note && (
-                      <div className="text-xs text-slate-600 italic mt-0.5">{it.note}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{it.quantityOrdered}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">
-                    {fmt(it.eachCents, po.currencyCode)}
-                  </td>
-                  <td className="px-4 py-2 text-right tabular-nums font-medium">
-                    {fmt(it.eachCents * it.quantityOrdered, po.currencyCode)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {po.notes && (
-          <div className="px-6 py-4 border-t border-default">
-            <div className="text-sm font-semibold text-slate-700 uppercase tracking-wide mb-2">
-              Buyer notes
-            </div>
-            <div className="text-base text-slate-900 whitespace-pre-wrap">{po.notes}</div>
-          </div>
-        )}
-
-        {!outcome && !po.expired && po.status === 'REVIEW' && (
-          <div className="px-6 py-5 border-t border-default space-y-4 bg-slate-50">
-            <div>
-              <label className="text-sm font-medium text-slate-700 block mb-1">
-                If declining — reason (optional)
-              </label>
-              <input
-                type="text"
-                value={declineReason}
-                onChange={(e) => setDeclineReason(e.target.value)}
-                placeholder="e.g. revise quantities, wait for next quarter, …"
-                className="h-9 px-2 text-base border border-default rounded bg-white text-slate-900 w-full"
-              />
-            </div>
-
-            {actionError && (
-              <div className="text-sm text-red-700 inline-flex items-center gap-1">
-                <AlertCircle className="w-3 h-3" /> {actionError}
-              </div>
-            )}
-
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={approve}
-                disabled={busy !== null}
-                className="h-9 px-4 inline-flex items-center gap-1.5 text-base font-medium rounded bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50"
-              >
-                {busy === 'approve' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="w-4 h-4" />
-                )}
-                Approve
-              </button>
-              <button
-                type="button"
-                onClick={decline}
-                disabled={busy !== null}
-                className="h-9 px-4 inline-flex items-center gap-1.5 text-base font-medium rounded bg-white text-red-700 border border-red-200 hover:bg-red-50 disabled:opacity-50"
-              >
-                {busy === 'decline' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <XCircle className="w-4 h-4" />
-                )}
-                Decline
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="px-6 py-3 text-xs text-slate-500 border-t border-default">
-          Your decision is logged on the buyer's side. If you weren't expecting this,
-          forward the email to the sender for context.
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="text-sm text-slate-500 uppercase tracking-wide mb-1">{label}</div>
-      <div className="text-base text-slate-900">{children}</div>
-    </div>
+        </section>
+      )}
+      {o.state === 'approved' && <PublicEnd icon={<CircleCheck size={40} className={s.good} aria-hidden />} title="You said yes" words={sent ?? 'The order can go to the supplier. You can close this page.'} />}
+      {o.state === 'declined' && <PublicEnd icon={<CircleX size={40} className={s.bad} aria-hidden />} title="You said no" words="The order is a draft again, and your reason stands on it." />}
+      {o.state === 'closed' && <PublicEnd icon={<CircleX size={40} className={s.warn} aria-hidden />} title="There is nothing to approve" words="This order was cancelled or changed in the meantime." />}
+      {o.state === 'expired' && <PublicEnd icon={<Clock size={40} className={s.warn} aria-hidden />} title="This link is too old" words="Open Purchase orders in Nexus, or ask the person who sent you the mail to ask again." />}
+      <dl className={s.facts}>
+        <div><dt><Factory size={14} aria-hidden /> Supplier</dt><dd>{o.supplier?.name ?? 'Not set'}{o.supplier?.email && <span className={s.address}>{o.supplier.email}</span>}</dd></div>
+        <div><dt><CalendarDays size={14} aria-hidden /> We need it by</dt><dd>{o.expectedDeliveryDate ? dayWords(o.expectedDeliveryDate, 'en') : 'Not set'}</dd></div>
+        <div><dt><MapPin size={14} aria-hidden /> Send it to</dt><dd>{place?.city ?? place?.lines[0] ?? 'Not set'}{place?.city && place.lines.length > 0 && <span className={s.address}>{place.lines.join(', ')}</span>}</dd></div>
+      </dl>
+      {o.groups.map((g) => <PublicLine key={g.key} group={g} currency={o.currencyCode} words={{ ...WORDS.en, yourNumber: 'Their number' }} />)}
+      <p className={s.total}><span>Total · {o.pieces.toLocaleString('en-GB')} pieces</span><b>{total}</b></p>
+      {o.notes && <p className={s.note}><b>Note to the supplier:</b> {o.notes}</p>}
+      {o.state === 'ask' && !saysNo && (narrow ? <PortalActionBar aboveBottomBar={false} className={s.bar} label="Your answer" secondary={<>{no}{yes}</>} /> : <div className={s.actions}>{yes}{no}</div>)}
+    </PublicSheet>
   )
 }

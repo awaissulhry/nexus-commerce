@@ -7,8 +7,9 @@
  *   Amazon ships      nothing can be held or changed: a free return, and a new order.
  *   eBay              cancel with the reason "buyer asked to cancel" (never "out of stock": that is a defect) and a link.
  *                     While Nexus may not cancel on eBay, the buyer asks for the cancel there: also no defect.
- *   Shopify           the only place where the order itself can change; a person does it in Shopify until Nexus can.
+ *   Shopify           the only place where the order itself can change: Nexus does it, while its switch is on.
  *   Etsy              agree in Etsy's own messages.
+ *   "Send it anyway"  on every channel where WE ship: Nexus swaps the piece, and the order on the channel keeps its size.
  *
  * The wanted size is not here: nobody is asked to order it again. The best step says so and asks what they want.
  * "Keep the ordered size" is never the best step for a buyer who wants another one: one press would ship the wrong size.
@@ -52,8 +53,9 @@ export interface SizeStepsInput {
   orderedHere: boolean
   /** "tomorrow 10:00": when the wait ends; null = the parcel does not wait. */
   waitEnds?: string | null
-  /** Can Nexus change the lines of a Shopify order? Not before "Change the size" is built. */
+  /** Can Nexus change the size of the order itself (Shopify), or only of what is sent (every other channel)? Its switch on the server. */
   canChangeOrder?: boolean
+  canSwap?: boolean
   /** May Nexus cancel on eBay now (its switch on the server)? */
   canCancel?: boolean
 }
@@ -71,7 +73,9 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
   }
   const anyway: SizeStep = {
     id: 'anyway', title: `Send size ${wanted} anyway`, what: '', warn: `Order papers still say ${ordered}.`,
-    held: none ?? 'Nexus cannot swap the stock of an order yet.', send: `Send and ship ${wanted}`, action: null, after: [],
+    held: none ?? (!input.canSwap ? 'Changing a size is switched off on this server.' : !input.wanted ? 'Say first which size they want.' : input.channel === 'ETSY' ? 'Press “Change size” in the order first, then copy your answer.' : null),
+    send: `Send and ship ${wanted}`, action: 'CHANGE_SIZE',
+    after: [`${wanted} is kept for this order, ${ordered} is free again.`, `Pick list and label say ${wanted}. The order on ${input.channel === 'AMAZON' ? 'Amazon' : input.channel === 'EBAY' ? 'eBay' : 'the channel'} still says ${ordered}.`, `${buyer} gets the reply.`],
   }
   const freeReturn: SizeStep = {
     id: 'return', title: 'Offer a free return', what: `They send ${ordered} back and order ${wanted}.`, best: true, held: null, send: 'Send', action: null,
@@ -134,8 +138,8 @@ export function sizeSteps(input: SizeStepsInput): SizeSteps {
         why: 'Your own shop can change an order that has not left.', effect: 'No effect on any score.',
         steps: [
           input.canChangeOrder ? {
-            id: 'swap', best: true, title: `Change to ${wanted} in the order`, what: 'Order, invoice and stock then all say the same.', held: none, send: `Change to ${wanted} and tell ${buyer}`, action: 'CHANGE_SIZE',
-            after: [`The order says 1 × ${wanted} in place of 1 × ${ordered}.`, `${ordered} is free again, ${wanted} is kept.`, `${buyer} gets the reply.`, 'The parcel is released.'],
+            id: 'swap', best: true, title: `Change to ${wanted} in the order`, what: 'Order, invoice and stock then all say the same. Only for the same price.', held: none ?? (input.wanted ? null : 'Say first which size they want.'), send: `Change to ${wanted} and tell ${buyer}`, action: 'CHANGE_SIZE',
+            after: [`The order says ${wanted} in place of ${ordered}.`, `${ordered} is free again, ${wanted} is kept.`, `${buyer} gets the reply.`, 'The parcel can go.'],
           } : {
             id: 'swap', best: true, title: `Tell them: size ${wanted} comes`, what: '', warn: `Change the order in ${shop} first. Nexus cannot do it yet.`, held: none, send: 'Send', action: null,
             after: [`First you change ${ordered} to ${wanted} in ${shop}.`, `The reply goes to ${buyer}.`, 'Then release the parcel, on the right.'],

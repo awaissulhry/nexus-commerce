@@ -27,9 +27,10 @@ export const MAX_HOURS = 24 * 30
 export interface ActivityQuery {
   /** `push`, `call`, `incoming`, `job`; `errors` = every row that failed; empty = all. */
   kind?: string
+  /** One channel, or more with a comma. */
   channel?: string
   account?: string
-  /** `wait`, `ok`, `bad`, `slow`, `off`, comma separated. */
+  /** `wait`, `ok`, `bad`, `slow`, `off`, comma separated; `failed` or `refused` alone = the failed pushes that can go again, or cannot. */
   state?: string
   hours?: number
   /** A SKU, a product name, an order, or words of the channel. */
@@ -59,8 +60,10 @@ export interface ActivityRow {
   who: Who | null
   /** Its button: cancel a waiting change, send a failed one again, read a message again, run a job now. */
   act: 'cancel' | 'again' | 'read' | 'run' | null
+  /** The name that starts a job (`POST /api/sync-logs/cron/:job/trigger`). */
+  job?: string
 }
-export interface ActivityPage { rows: ActivityRow[]; total: number; page: number; pageSize: number; counts: Record<Kind | 'all' | 'errors', number> }
+export interface ActivityPage { /** Failed changes of this filter that can go again. */ again: string[]; rows: ActivityRow[]; total: number; page: number; pageSize: number; counts: Record<Kind | 'all' | 'errors', number> }
 
 interface Raw { kind: Kind; id: string; at: Date; state: RowState }
 
@@ -72,7 +75,7 @@ function union(q: ActivityQuery, now: Date): Prisma.Sql {
   const hours = Math.min(Math.max(Number(q.hours) || 24, 1), MAX_HOURS)
   const since = new Date(now.getTime() - hours * HOUR)
   const words = q.q?.trim() ? like(q.q.trim()) : null
-  const channel = q.channel || null, account = q.account || null, product = q.product || null
+  const channel = q.channel || null, channels = channel?.split(',').map((c) => c.trim()).filter(Boolean) ?? [], account = q.account || null, product = q.product || null
   const and = (parts: Array<Prisma.Sql | null>) => Prisma.join(parts.filter((p): p is Prisma.Sql => p !== null), ' AND ')
   const found = words ? text`IN (SELECT p.id FROM "Product" p WHERE p.sku ILIKE ${words} OR p.name ILIKE ${words})` : null
   const hangs = new Date(now.getTime() - JOB_HANGS_MS)
@@ -82,7 +85,7 @@ function union(q: ActivityQuery, now: Date): Prisma.Sql {
     FROM "OutboundSyncQueue" o LEFT JOIN "ChannelListing" l ON l.id = o."channelListingId"
     WHERE ${and([
       q.ids ? text`o.id = ANY(${[...q.ids]}::text[])` : text`(o."createdAt" >= ${since} OR o."updatedAt" >= ${since})`,
-      channel ? text`o."targetChannel"::text = ${channel}` : null,
+      channel ? text`o."targetChannel"::text = ANY(${channels}::text[])` : null,
       account ? text`COALESCE(o."channelConnectionId", l."channelConnectionId", (SELECT c.id FROM "ChannelConnection" c WHERE c."channelType" = o."targetChannel"::text AND c."isPrimary" AND c."isActive" LIMIT 1)) = ${account}` : null,
       product ? text`COALESCE(l."productId", o."productId") = ${product}` : null,
       words ? text`(COALESCE(l."productId", o."productId") ${found!} OR o."errorMessage" ILIKE ${words} OR o."externalListingId" ILIKE ${words})` : null,
@@ -90,12 +93,12 @@ function union(q: ActivityQuery, now: Date): Prisma.Sql {
   if (q.ids) return push
   const call = text`SELECT 'call' AS kind, a.id, a."createdAt" AS at, CASE WHEN a.success THEN 'ok' WHEN a."statusCode" = 429 OR a."errorClass" = 'rate_limited' OR a."errorType" = 'RATE_LIMIT' THEN 'slow' WHEN a.outcome IN ('held', 'gated', 'would_send') THEN 'off' ELSE 'bad' END AS state
     FROM "OutboundApiCallLog" a WHERE ${and([
-      text`a."createdAt" >= ${since}`, channel ? text`a.channel = ${channel}` : null, account ? text`a."connectionId" = ${account}` : null, product ? text`a."productId" = ${product}` : null,
-      words ? text`(a.operation ILIKE ${words} OR a."errorMessage" ILIKE ${words} OR a."orderId" ILIKE ${words} OR a.endpoint ILIKE ${words} OR a."productId" ${found!})` : null,
+      text`a."createdAt" >= ${since}`, channel ? text`a.channel = ANY(${channels}::text[])` : null, account ? text`a."connectionId" = ${account}` : null, product ? text`a."productId" = ${product}` : null,
+      words ? text`(a.operation ILIKE ${words} OR a."errorMessage" ILIKE ${words} OR a."orderId" ILIKE ${words} OR a.endpoint ILIKE ${words} OR a."requestId" ILIKE ${words} OR a."productId" ${found!})` : null,
     ])}`
   const incoming = text`SELECT 'incoming' AS kind, w.id, w."createdAt" AS at, CASE WHEN w.status = 'done' OR w."isProcessed" THEN 'ok' WHEN w.status IN ('failed', 'dlq') THEN 'bad' ELSE 'wait' END AS state
     FROM "WebhookEvent" w WHERE ${and([
-      text`w."createdAt" >= ${since}`, channel ? text`w.channel = ${channel}` : null, account ? text`w."connectionId" = ${account}` : null, product ? text`false` : null,
+      text`w."createdAt" >= ${since}`, channel ? text`w.channel = ANY(${channels}::text[])` : null, account ? text`w."connectionId" = ${account}` : null, product ? text`false` : null,
       words ? text`(w."eventType" ILIKE ${words} OR w."externalId" ILIKE ${words} OR w."lastError" ILIKE ${words})` : null,
     ])}`
   // A job belongs to no channel: it stands in the list only when no channel, account or product is asked for.
@@ -104,10 +107,23 @@ function union(q: ActivityQuery, now: Date): Prisma.Sql {
   return Prisma.join([push, call, incoming, job], ' UNION ALL ')
 }
 
+/** Of the failed pushes of this filter: the ones that can go again, and the ones that the channel refused (the same again gives the same answer). */
+async function failedPushes(q: ActivityQuery, now: Date): Promise<{ again: string[]; refused: string[] }> {
+  if (kindOf(q) && kindOf(q) !== 'push' && kindOf(q) !== 'errors') return { again: [], refused: [] }
+  const found = await prisma.$queryRaw<Array<{ id: string }>>(text`SELECT u.id FROM (${union(q, now)}) u WHERE u.kind = 'push' AND u.state = 'bad' ORDER BY u.at DESC LIMIT 2000`)
+  const rows = await prisma.outboundSyncQueue.findMany({ where: { id: { in: found.map((r) => r.id) } }, select: { id: true, targetChannel: true, syncType: true, errorCode: true, errorMessage: true } })
+  const again = rows.filter((r) => !REMOVALS.has(r.syncType) && causeOf({ channel: r.targetChannel, market: null, code: r.errorCode, message: r.errorMessage }).again).map((r) => r.id)
+  const goes = new Set(again)
+  return { again, refused: rows.filter((r) => !goes.has(r.id)).map((r) => r.id) }
+}
+
 const states = (q: ActivityQuery): string[] => (q.state ?? '').split(',').map((s) => s.trim()).filter((s) => ['wait', 'ok', 'bad', 'slow', 'off'].includes(s))
 const kindOf = (q: ActivityQuery): Kind | 'errors' | null => ((KINDS as readonly string[]).includes(q.kind ?? '') || q.kind === 'errors' ? q.kind as Kind | 'errors' : null)
 
-export async function listActivity(q: ActivityQuery, viewer: string | null, now = new Date()): Promise<ActivityPage> {
+export async function listActivity(asked: ActivityQuery, viewer: string | null, now = new Date()): Promise<ActivityPage> {
+  const failed = await failedPushes(asked, now)
+  const split = asked.state === 'failed' ? failed.again : asked.state === 'refused' ? failed.refused : null
+  const q: ActivityQuery = split ? { ...asked, kind: 'push', state: 'bad', ids: split } : asked
   const pageSize = Math.min(Math.max(Math.trunc(Number(q.pageSize) || 25), 1), PAGE_MAX), page = Math.max(1, Math.trunc(Number(q.page) || 1))
   const all = union(q, now), wanted = states(q), kind = kindOf(q)
   const inState = wanted.length ? text`u.state = ANY(${wanted}::text[])` : text`true`
@@ -118,7 +134,7 @@ export async function listActivity(q: ActivityQuery, viewer: string | null, now 
   ])
   const counts: ActivityPage['counts'] = { all: 0, errors: 0, push: 0, call: 0, incoming: 0, job: 0 }
   for (const c of counted) { counts[c.kind] = c.n; counts.all += c.n; counts.errors += c.bad }
-  return { rows: await rowsOf(found, viewer), total: kind ? counts[kind] : counts.all, page, pageSize, counts }
+  return { again: asked.state === 'refused' ? [] : failed.again, rows: await rowsOf(found, viewer), total: kind ? counts[kind] : counts.all, page, pageSize, counts }
 }
 
 const PUSH = { id: true, productId: true, channelListingId: true, targetChannel: true, targetRegion: true, channelConnectionId: true, syncType: true, syncStatus: true, isDead: true, payload: true, retryCount: true, errorCode: true, errorMessage: true, nextRetryAt: true, createdAt: true, updatedAt: true, syncedAt: true, holdUntil: true, externalListingId: true, traceId: true, channelListing: { select: { productId: true, marketplace: true, channelConnectionId: true } }, product: { select: { sku: true } } } satisfies Prisma.OutboundSyncQueueSelect
@@ -195,7 +211,7 @@ async function rowsOf(raw: readonly Raw[], viewer: string | null): Promise<Activ
     const j = job.get(r.id)
     if (!j) return []
     const hangs = j.status === 'RUNNING' && r.state === 'bad'
-    return [{ ...base, title: plainName(j.jobName), detail: j.triggeredBy === 'manual' ? 'started by hand' : 'by itself', photo: null, productId: null, what: { words: hangs ? 'It runs for more than 2 hours. It hangs.' : j.errorMessage ?? j.outputSummary ?? (j.status === 'RUNNING' ? 'Runs now' : 'Nothing to tell'), change: null }, channel: null, place: 'Nexus', accountId: null, word: hangs ? 'Hangs' : j.status === 'PARTIAL' ? 'Partly' : WORD.job[r.state], tries: null, who: null, act: 'run' }]
+    return [{ ...base, title: plainName(j.jobName), detail: j.triggeredBy === 'manual' ? 'started by hand' : 'by itself', photo: null, productId: null, what: { words: hangs ? 'It runs for more than 2 hours. It hangs.' : j.errorMessage ?? j.outputSummary ?? (j.status === 'RUNNING' ? 'Runs now' : 'Nothing to tell'), change: null }, channel: null, place: 'Nexus', accountId: null, word: hangs ? 'Hangs' : j.status === 'PARTIAL' ? 'Partly' : WORD.job[r.state], tries: null, who: null, act: 'run', job: j.jobName }]
   })
 }
 
@@ -286,7 +302,8 @@ export async function activityDetail(kind: Kind, id: string, viewer: { userId: s
     facts.push({ label: 'Took', value: j.finishedAt ? `${((j.finishedAt.getTime() - j.startedAt.getTime()) / 1000).toFixed(1)} s` : 'Not done yet' }, { label: 'Name', value: j.jobName })
   }
   const sameProduct = row.productId ? (await listActivityCount({ product: row.productId, hours: 24 }, now)) - (now.getTime() - Date.parse(row.at) <= 24 * HOUR ? 1 : 0) : 0
-  const seen = raw === null || viewer.seesRaw
+  // A change that we send holds a value of a listing, never a buyer: everybody who may see the page may read it.
+  const seen = raw === null || kind === 'push' || viewer.seesRaw
   return { row, means, says, steps, facts, sameProduct: Math.max(0, sameProduct), raw: seen ? raw : null, rawHeld: seen ? null : RAW_HELD }
 }
 async function listActivityCount(q: ActivityQuery, now: Date): Promise<number> {

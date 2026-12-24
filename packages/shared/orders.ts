@@ -5,7 +5,8 @@
 import type { Need, NeedKind, OrderState } from './order-needs.js'
 import type { SizeStockView, Tone } from './messages.js'
 
-export interface OrderLine { id: string; sku: string; productId: string | null; name: string; size: string | null; colour: string | null; quantity: number; image: string | null }
+/** `sku` and `size` = what is SENT. `orderedSku` = what the buyer ordered, only when we send another size; null = as ordered. */
+export interface OrderLine { id: string; sku: string; orderedSku: string | null; productId: string | null; name: string; size: string | null; colour: string | null; quantity: number; image: string | null }
 export interface ShipByView { at: string; /** "today 17:00", "2 days late". */ words: string; tone: Tone }
 /** One order in a list. Money of the shop (cost, profit) is never here: `MoneyRow` holds it, for those who may see it. */
 export interface OrderRow {

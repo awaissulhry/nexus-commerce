@@ -9,10 +9,10 @@
  *                 a number no read gives is "—"
  *   Supply bar    the DS SupplyLadderBar (FBA v3 X09): Out · Critical · Low · OK · Over, a press filters; presets, Basis
  *                 chip, shared stock. The statuses are put on the rows (`useSuggestionsSupply`): one level everywhere
- *   Grid          family rows (SUM), Why?, one-press Draft PO / Raise PO / Work order (ONE Idempotency-Key per press), "…" menu;
+ *   Grid          family rows (SUM), Why?, one button "Order · n" / "Raise PO" (both open the ONE Order window) or Work order, "…" menu;
  *                 toolbar = count · search · chips (Supply status · Channel·market · Supplier · More · Sort) · Clear |
  *                 Views · Columns · Export CSV; footer = the shared area footer with the keys
- *   Bulk          Draft POs (grouped by supplier NAME, one POST) · Dismiss with a reason
+ *   Bulk          Order (one order for each supplier, the same window) · Dismiss with a reason
  *   Phone         the DS card list, "Select" → ticks → the bottom bulk bar
  *
  * Every filter, sort, view and page sits in the address (replParams + suggestionsModel). The pure logic lives in
@@ -55,6 +55,10 @@ import { useScopedHref } from '../_lib/useScopedHref'
 import { useTreeTicks } from '../_lib/useTreeTicks'
 import { ReplFrame } from '../_shell/ReplShell'
 import { BasisChip } from './BasisChip'
+import { useOrderWindow } from '../_buying/OrderDialog'
+import { NO_CREATE } from '../_buying/useOrderActions'
+import { PO_PAGE, poHref as purchaseOrderHref } from '../_orders/ordersParams'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import { BulkDraftModal } from './BulkDraftModal'
 import { DismissModal } from './DismissModal'
 import { dismissReason, dismissedWords } from './bulkModel'
@@ -90,6 +94,8 @@ const MORE_WORDS: Record<MoreKey, string> = {
   buy: 'Bought from a supplier', make: 'Made in-house', forecast: 'From the forecast', trailing: 'From past sales (no forecast)', all: 'Also SKUs that need nothing',
 }
 const rowIdOf = (d: DisplayRow) => d.id
+/** "4 suppliers": how many orders a press makes. */
+const suppliersOf = (rows: readonly SuggestionRow[]) => { const n = new Set(rows.flatMap(r => (r.preferredSupplierId && !r.isManufactured ? [r.preferredSupplierId] : []))).size; return `${n} ${n === 1 ? 'supplier' : 'suppliers'}` }
 const dismissedIds = (rows: readonly SuggestionRow[]) => rows.filter(r => r.dismissed).map(r => r.recommendationId).filter((x): x is string => !!x)
 const isFamily = (d: DisplayRow) => d.kind === 'family'
 const sizesOf = (d: DisplayRow) => (d.kind === 'family' ? d.sizes : null)
@@ -192,7 +198,27 @@ function SuggestionsPage() {
   const [conflict, setConflict] = useState<string | null>(null)
   const [bulkRows, setBulkRows] = useState<SuggestionRow[] | null>(null)
   const [dismissRows, setDismissRows] = useState<SuggestionRow[] | null>(null)
-  const heldReason = !canRun ? RUN_HELD : null
+  const heldReason = !canRun ? RUN_HELD : authed && !has('po.create') ? NO_CREATE : null
+
+  const listRef = useRef<() => void>(() => undefined)
+  const order = useOrderWindow({ onDone: useCallback(() => listRef.current(), []), onOpenOrder: id => router.push(id ? purchaseOrderHref(id) : `${PO_PAGE}?view=all`) })
+  const { open: openOrder } = order
+
+  /** Several products: one order for each supplier. What we make ourselves goes to the work orders. */
+  const orderMany = useCallback((rows: readonly SuggestionRow[]) => {
+    const buy = rows.filter(r => ['draft', 'raise'].includes(orderStepOf(r).kind))
+    const make = rows.filter(r => r.isManufactured)
+    const nobody = rows.filter(r => orderStepOf(r).kind === 'supplier').length
+    if (buy.length) {
+      // A draft that holds a part already: only the rest is new.
+      const quantities = Object.fromEntries(buy.map(r => { const step = orderStepOf(r); return [r.productId, step.kind === 'raise' ? step.raise.to - step.raise.from : step.kind === 'draft' ? step.ask : r.reorderQuantity] }))
+      openOrder({ ask: { productIds: buy.map(r => r.productId), quantities }, source: 'SUGGESTIONS' })
+    }
+    if (make.length && !buy.length) setBulkRows([...make])
+    else if (make.length) toast(<span className={s.mutedLine}>{make.length} {make.length === 1 ? 'product is' : 'products are'} made by us. <Button size="xs" onClick={() => setBulkRows([...make])}>Plan work orders</Button></span>, 'info', { duration: 12_000 })
+    if (!buy.length && !make.length) toast(nobody ? `${nobody} ${nobody === 1 ? 'product has' : 'products have'} no supplier. Set it in the product's window first.` : 'These products wait in a draft already.', 'info')
+    else if (nobody) toast(`${nobody} ${nobody === 1 ? 'product has' : 'products have'} no supplier: left out.`, 'warning', { duration: 8000 })
+  }, [openOrder, toast])
 
   const draftOne = useCallback(async (r: SuggestionRow) => {
     if (!canRun || busyRef.current.has(r.productId)) return // one press, one draft: a second press while it runs sends nothing
@@ -200,15 +226,17 @@ function SuggestionsPage() {
     const step = orderStepOf(r)
     if (step.kind === 'open') { toast(`${r.sku} is already in ${step.draft.poNumber}. Nothing new was made.`, 'info'); return }
     if (step.kind === 'supplier') { open(r.sku, 'supplier'); return }
+    // What we buy goes through the ONE Order window: the person sees every size, the price and the day before anything is made.
+    if (step.kind === 'raise') { openOrder({ ask: { orderIds: [step.raise.poId], quantities: { [r.productId]: step.raise.to } }, source: 'SUGGESTIONS' }); return }
+    if (step.kind === 'draft') { openOrder({ ask: { productIds: [r.productId], quantities: { [r.productId]: step.ask } }, source: 'SUGGESTIONS' }); return }
     busyRef.current.add(r.productId)
     setBusy(new Set(busyRef.current))
     const qty = step.ask
-    const raisePoId = step.kind === 'raise' ? step.raise.poId : undefined
     let out
     try {
-      const res = await sendCommand<RowDraftAnswer>(commandKeyFor(draftIntent(r.productId, qty, r.isManufactured ? 'wo' : 'po', raisePoId)), `${getBackendUrl()}${API}/${encodeURIComponent(r.productId)}/draft-po`, {
+      const res = await sendCommand<RowDraftAnswer>(commandKeyFor(draftIntent(r.productId, qty, 'wo')), `${getBackendUrl()}${API}/${encodeURIComponent(r.productId)}/draft-po`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ quantity: qty, supplierId: r.preferredSupplierId ?? undefined, recommendationId: r.recommendationId ?? undefined, raisePoId }),
+        body: JSON.stringify({ quantity: qty, supplierId: r.preferredSupplierId ?? undefined, recommendationId: r.recommendationId ?? undefined }),
       })
       out = res.conflict ? { kind: 'conflict' as const, sentence: commandConflictMessage(res.conflict, 'draft') } : rowDraftWords(r.sku, qty, res.response.status, res.body)
     } catch {
@@ -220,7 +248,7 @@ function SuggestionsPage() {
     if (out.kind === 'made') { toast(out.text, 'success'); list.refetch() }
     else if (out.kind === 'conflict') setConflict(out.sentence)
     else toast(out.text, 'danger')
-  }, [canRun, toast, list, open])
+  }, [canRun, toast, list, open, openOrder])
 
   // Undo, and Bring back in the Dismissed list: one request, one key.
   const bringBack = useCallback(async (ids: string[]) => {
@@ -275,7 +303,10 @@ function SuggestionsPage() {
     }
   }, [toast, list, clearTicks])
 
-  const draftFamily = useCallback((f: Family) => setBulkRows(all.filter(r => f.childIds.includes(r.productId) && waitsForOrder(r))), [all])
+  const draftFamily = useCallback((f: Family) => orderMany(all.filter(r => f.childIds.includes(r.productId) && waitsForOrder(r))), [all, orderMany])
+  listRef.current = () => { clearTicks(); list.refetch() }
+  /** Everything we buy that waits for an order ("Order all"). */
+  const waiting = useMemo(() => all.filter(r => waitsForOrder(r) && !r.isManufactured && !!r.preferredSupplierId && orderStepOf(r).kind !== 'open'), [all])
   const bringBackFamily = useCallback((f: Family) => void bringBack(dismissedIds(all.filter(r => f.childIds.includes(r.productId)))), [all, bringBack])
   const salesMap = useMemo(() => {
     if (state.salesDays === 30 || !sales.data?.items) return null
@@ -371,7 +402,7 @@ function SuggestionsPage() {
     { key: 'k', label: 'Previous row', run: () => moveFocus(-1), repeat: true },
     { key: 'x', label: 'Tick the row', run: () => { const d = focused(); if (d) ticks.toggle(d.id) } },
     { key: 'Enter', label: 'Open the SKU', run: () => { const d = focused(); if (d?.kind === 'sku') open(d.row.sku); else if (d) toggleRow(d) } },
-    { key: 'p', label: 'Draft PO for the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: dismissedList ? 'Bring the suggestion back first' : heldReason ?? false },
+    { key: 'p', label: 'Order the row', run: () => { const d = focused(); if (d?.kind === 'sku') void draftOne(d.row); else if (d) draftFamily(d.family) }, disabled: dismissedList ? 'Bring the suggestion back first' : heldReason ?? false },
     { key: 'd', label: 'Dismiss…', run: () => { const d = focused(); if (d?.kind === 'sku' && d.row.recommendationId) setDismissRows([d.row]) }, disabled: dismissedList ? 'Already dismissed' : heldReason ?? false },
     ...SUPPLY_LEVELS.map((l, i) => ({ key: String(i + 1), label: `${LEVEL_WORDS[l]} only`, run: () => toggleLevel(l) })),
     { key: '0', label: 'Every supply status', run: () => toggleLevel(null) },
@@ -480,12 +511,14 @@ function SuggestionsPage() {
     <span className={s.headActions}>
       {liveNote}
       <Button size="sm" asChild><Link href="/fulfillment/outbound/fba?view=skus"><Truck size={13} aria-hidden /> Send to FBA</Link></Button>
-      <Button size="sm" asChild><Link href="/fulfillment/replenishment/by-supplier"><Users size={13} aria-hidden /> By supplier</Link></Button>
+      <Button size="sm" asChild><Link href={SUPPLIERS_PAGE}><Users size={13} aria-hidden /> Suppliers</Link></Button>
+      <Button size="sm" variant="primary" heldReason={heldReason ?? (waiting.length ? null : answer ? 'Nothing to order' : 'Reading…')} onClick={() => orderMany(waiting)}><ShoppingCart size={13} aria-hidden /> Order all{waiting.length > 0 && ` · ${suppliersOf(waiting)}`}</Button>
     </span>
   )
 
   const dialogs = (
     <>
+      {order.window}
       {bulkRows && (
         <BulkDraftModal
           rows={bulkRows}
@@ -521,7 +554,7 @@ function SuggestionsPage() {
         {dismissedList
           ? <Button variant="primary" touch heldReason={bulkHeld} onClick={() => void bringBack(dismissedIds(selected))}><Undo2 size={15} aria-hidden /> Bring back · {selected.length}</Button>
           : <>
-            <Button variant="primary" touch heldReason={bulkHeld} onClick={() => setBulkRows(selected)}><ShoppingCart size={15} aria-hidden /> Draft POs · {selected.length}</Button>
+            <Button variant="primary" touch heldReason={bulkHeld} onClick={() => orderMany(selected)}><ShoppingCart size={15} aria-hidden /> Order · {suppliersOf(selected)}</Button>
             <Button touch heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>Dismiss</Button>
           </>}
         <Button variant="link" onClick={clearTicks}>Clear</Button>
@@ -582,8 +615,8 @@ function SuggestionsPage() {
         </Button>
       ) : (
         <>
-          <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => setBulkRows(selected)}>
-            <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Draft POs · {selected.length}</SelectionLabel>
+          <Button size="sm" variant="primary" heldReason={bulkHeld} onClick={() => orderMany(selected)}>
+            <ShoppingCart size={13} aria-hidden /> <SelectionLabel>Order · {suppliersOf(selected)}</SelectionLabel>
           </Button>
           <Button size="sm" heldReason={bulkHeld ?? (tickedDismissable.length ? null : 'No ticked suggestion is stored yet')} onClick={() => setDismissRows(tickedDismissable)}>
             <XCircle size={13} aria-hidden /> <SelectionLabel>Dismiss</SelectionLabel>

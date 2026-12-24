@@ -43,6 +43,7 @@ import { chosenServiceRate } from './shipment-read.service.js'
 import { labelBoughtStateChanged, money as formatMoney, parsePickedRate, pickedRateRefusal, rateGone, sameService, sourceRefusal, voidedStateChanged } from './picked-rate.js'
 import { pickBuyShippingService, type BuyShippingPick } from './buy-shipping-pick.js'
 import { publishEvent } from '../../lib/events/publish.js'
+import { worthOfPieces } from '../orders/line-money.js'
 
 // ── Outbound K4 (G5) — one way to create a shipment ─────────────────────────────────────────────────────────────
 //
@@ -618,11 +619,13 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
     // Parcel items for customs declaration. Sendcloud uses these for
     // international shipments + ignores for domestic. HS code +
     // country-of-origin live on Product (per schema comment 1746).
-    const parcelItems = parcelItemsOfOrder.map((it) => ({
+    // The value of one piece is what the buyer paid for it (orders/line-money.ts).
+    const worth = worthOfPieces(order, parcelItemsOfOrder)
+    const parcelItems = parcelItemsOfOrder.map((it, i) => ({
       description: it.product?.sku ?? it.sku,
       quantity: it.quantity,
       weight: '0.100', // per-line weight rarely matters for our use
-      value: Number(it.price).toFixed(2),
+      value: worth[i].each.toFixed(2),
       hs_code: it.product?.hsCode ?? undefined,
       origin_country: it.product?.countryOfOrigin ?? undefined,
       sku: it.sku,
@@ -672,7 +675,7 @@ export async function printShipmentLabel(id: string, log: RouteLog, body?: unkno
       ...addr,
       weight: weightKg.toFixed(3),
       order_number: order.channelOrderId,
-      total_order_value: (parcelSet.whole ? Number(order.totalPrice) : parcelItemsOfOrder.reduce((sum, it) => sum + Number(it.price) * it.quantity, 0)).toFixed(2),
+      total_order_value: (parcelSet.whole ? Number(order.totalPrice) : worth.reduce((sum, w) => sum + w.all, 0)).toFixed(2),
       total_order_value_currency: order.currencyCode ?? 'EUR',
       shipment: pickedMethodId != null ? { id: pickedMethodId } : serviceId ? { id: serviceId } : undefined,
       sender_address: senderId,

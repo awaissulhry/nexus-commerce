@@ -198,7 +198,7 @@ export const ROUTE_COVERAGE: Readonly<Record<string, RouteCoverage>> = {
   orders: { part: '07', feature: 26, also: 'the bulk hard delete stays excluded (#13)' },
   buyers: { part: '07', feature: 26, also: 'Orders › Buyers. Claude reads a buyer with customer-lookup and asks for a note, tags or the review with update-customer; a review always waits for a person in Nexus, and joining two buyers stays a person\'s' },
   today: { part: '09', feature: 73, also: 'reads only (Home): the counts of the other areas side by side. Claude reads them with business-overview and with the tool of each area; the layout is a person\'s own' },
-  'orders-desk': { part: '07', feature: 26, also: 'reads only (Orders › Needs you): the reasons and the buttons a person sees. Claude reads the same orders with order-search, order-detail, shipping-queue and outbound-today, and asks for a change with the tools of each area; the page itself has no write' },
+  'orders-desk': { part: '07', feature: 26, also: 'Orders › Needs you, All orders and the order window: the reasons and the buttons a person sees. Claude reads the same orders with order-search, order-detail, shipping-queue and outbound-today; the one write here, another size, it asks for with change-order-size (a person approves each one)' },
   'outbound-latency': { excluded: 'platform operations (job monitor, queues, telemetry, circuit breakers) are platform-wide, not one business (09 §2)', feature: 80 },
   'outbound-overview': { part: '07', feature: 28, also: 'the counts of the Outbound strip and of today: outbound-today reads both; shipping-queue lists the orders still to ship' },
   'outbound-queue': { part: '09', feature: 79 },

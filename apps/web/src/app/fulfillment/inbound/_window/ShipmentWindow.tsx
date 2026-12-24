@@ -68,6 +68,7 @@ import {
   milestonesOf, receiptCount, receivingSheetHtml, notesOn, refusalWords, undoBody, undoOf, windowTab,
   type ExpectedEditOutcome, type WindowFlash, type WindowLine, type WindowShipment, type WindowTab,
 } from './windowModel'
+import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './window.module.css'
 
 /** IN-12: the window opened on one line from Quality check (`_qc/RowWindow`). */
@@ -99,7 +100,6 @@ type Flash = WindowFlash
 const api = (path: string) => `${getBackendUrl()}/api${path}`
 const EVENTS: InvalidationType[] = ['inbound.updated', 'inbound.received', 'inbound.discrepancy', 'inbound.cancelled']
 const MANAGE = needsPermission('Manage inbound', 'receive or change inbound shipments')
-const PO_ROOT = '/fulfillment/purchase-orders'
 const PROBLEMS_HELD = 'Coming later: the Problems page.'
 
 async function post(path: string, body: unknown): Promise<{ ok: boolean; status: number; body: any }> {
@@ -382,7 +382,7 @@ export function ShipmentWindow({ shipmentId, line: linePart, tab: tabParam, onGo
   // ── Header ──
   const rowTitle = row?.title ?? null
   const title: ReactNode = head ? <span className={s.title}>{head.title}</span> : loading && !rowTitle ? <Skeleton width={200} height={18} /> : <span className={s.title}>{rowTitle ?? 'Shipment'}</span>
-  const poHref = data?.purchaseOrderId ? `${PO_ROOT}/${encodeURIComponent(data.purchaseOrderId)}` : null
+  const poHref = data?.purchaseOrderId ? purchaseOrderHref(data.purchaseOrderId) : null
   const subtitle: ReactNode = head ? (
     <>
       {oldFba && data ? oldFbaSubtitle(data) : head.subtitle}

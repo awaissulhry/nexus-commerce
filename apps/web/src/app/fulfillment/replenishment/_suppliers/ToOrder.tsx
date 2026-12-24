@@ -11,6 +11,7 @@ import { amount, inEuroWords, plural, sideBySide, toEuro } from '../_buying/buyi
 import { totalOf, rowTotal } from '../_buying/sizeModel'
 import type { Plan } from '../_buying/types'
 import { LEVEL_WORDS } from '../_suggestions/supplyModel'
+import { FbaSendCard } from '../_supplier/FbaSendCard'
 import { bandsOf, byWords, type ToOrderBand, type Urgent } from './toOrderModel'
 import { EMPTY } from './suppliersParams'
 import s from '../_buying/buying.module.css'
@@ -40,7 +41,8 @@ export function ToOrder({ plan, urgent, late, fills, narrow, held, onOrder, onTo
           <div role="row" className={`${t.row} ${t.head}`}>{HEADS.map((h, i) => <span role="columnheader" key={h || 'do'} className={i > 1 && i < 8 ? t.num : undefined}>{h}</span>)}</div>
           {bands.map((b) => <Band key={b.block.key} b={b} plan={plan} late={late.get(b.block.supplier.id) ?? null} fill={fills.get(b.block.supplier.id)} narrow={narrow} held={held} onOrder={onOrder} onTopUp={onTopUp} onOpen={onOpen} />)}
         </div>
-        <span className={s.sub}>Lasts = what you have and what is on the way, at the speed of the last 30 days.</span>
+        <FbaSendCard enabled />
+        <span className={s.sub}>Sold, in stock and on the way: only the sizes to order. Lasts = what you have and what is on the way, at the speed of the last 30 days.</span>
         {plan.withoutSupplier.length > 0 && <span className={s.sub}>{plural(plan.withoutSupplier.length, 'product')} need stock but have no supplier: {plan.withoutSupplier.slice(0, 5).map((p) => p.sku).join(', ')}{plan.withoutSupplier.length > 5 ? ` and ${plan.withoutSupplier.length - 5} more` : ''}. Set the supplier in the product&apos;s window on Suggestions.</span>}
       </div>
     </GridDensityProvider>
@@ -56,7 +58,7 @@ function Band({ b, plan, late, fill, narrow, held, onOrder, onTopUp, onOpen }: {
   return (
     <div role="rowgroup" aria-label={x.name}>
       <div role="row" className={`${t.row} ${t.band}`}>
-        <span role="cell" className={t.name}><Button variant="link" inline onClick={() => onOpen(x.id)}><b>{x.name}</b></Button><span className={s.sub}>{[x.country, x.contact ?? 'contact not known', `${plural(x.days, 'day')} to make${late ? `, ${late} late on average` : ''}`].filter(Boolean).join(' · ')}</span></span>
+        <span role="cell" className={t.name}><Button variant="link" inline onClick={() => onOpen(x.id)}><b>{x.name}</b></Button><span className={s.sub}>{[x.country, x.contact ?? 'contact not known', `here in ${plural(x.days, 'day')}${late ? `, ${late} late on average` : ''}`].filter(Boolean).join(' · ')}</span></span>
         <span role="cell" className={t.min}>
           {minimum === undefined || total === undefined ? null : minimum === null ? <Pill size="sm" tone="neutral">Minimum not known</Pill> : total === null ? <Pill size="sm" tone="warning" dot>A price is not known</Pill>
             : <Pill size="sm" tone={reached ? 'success' : 'warning'} dot>{reached ? `Minimum ${amount(minimum, b.block.currency, 'auto')} reached` : `${amount(minimum - total, b.block.currency)} under the minimum of ${amount(minimum, b.block.currency, 'auto')}`}</Pill>}
@@ -74,7 +76,7 @@ function Band({ b, plan, late, fill, narrow, held, onOrder, onTopUp, onOpen }: {
           <span role="cell" className={t.prod}><Thumbnail src={r.row.photoUrl} alt="" /><span className={s.stack}><b title={r.row.name}>{r.row.name}</b><span className={s.sub} title={r.sizes}>{[r.row.colour, r.sizes || r.row.sku].filter(Boolean).join(' · ')}</span></span></span>
           <span role="cell"><span className={s.row}>{r.level ? <Pill size="sm" dot tone={TONE[r.level] ?? 'neutral'}>{LEVEL_WORDS[r.level]}</Pill> : <span className={s.muted}>Not known</span>}<span className={s.sub}>{r.level ? r.levelSizes : ''}</span></span></span>
           <span role="cell" data-label="Sold 30 d" className={t.num}>{r.sold}</span><span role="cell" data-label="In stock" className={t.num}>{r.here}</span><span role="cell" data-label="On the way" className={t.num}>{r.way}</span>
-          <span role="cell" data-label="Lasts" className={t.num}>{r.lasts == null ? 'no sales' : r.lasts > 365 ? 'over a year' : plural(r.lasts, 'day')}</span><span role="cell" data-label="Order" className={t.num}>{r.pieces}</span>
+          <span role="cell" data-label="Lasts" className={t.num}>{r.lasts == null ? 'no sales' : r.lasts > 365 ? '> 1 year' : plural(r.lasts, 'day')}</span><span role="cell" data-label="Order" className={t.num}>{r.pieces}</span>
           <span role="cell" data-label="Value" className={t.num}>{amount(rowTotal(r.row), b.block.currency)}</span><span role="cell" className={t.gone}>{byWords(r.byDays).words}</span><span role="cell" className={t.gone} />
         </div>
       ))}

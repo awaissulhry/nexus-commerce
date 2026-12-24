@@ -83,7 +83,7 @@ export function flowSegments(f: ReplFlowBody | null): StageSegment[] {
   return [
     {
       id: 'toDecide', label: 'To decide', value: f ? f.toDecide.count : null, href: `${REPL_ROOT}?filter=NEEDS_REORDER`,
-      sub: f && f.toDecide.critical ? `${f.toDecide.critical} critical` : undefined,
+      sub: f && f.toDecide.critical ? `${f.toDecide.critical} out or critical` : undefined,
       tone: f && f.toDecide.critical ? 'bad' : undefined,
     },
     {

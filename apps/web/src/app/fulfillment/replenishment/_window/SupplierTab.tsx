@@ -17,6 +17,7 @@ import { answerWords } from '../../_lib/readErrorWords'
 import { foreignWords, leadWords, noEuroWhy, perDay, shareFraction, unitEuros, type WindowRow } from './skuWindowModel'
 import { sendJson, type WindowRead } from './useWindowRead'
 import type { ComparisonBody, DetailBody, DetailSubstitution } from './windowTypes'
+import { SUPPLIERS_PAGE } from '../_suppliers/suppliersParams'
 import styles from './skuWindow.module.css'
 
 export interface SupplierTabProps {
@@ -88,7 +89,7 @@ export function SupplierTab({ row, detail, narrow, productId, comparison, onChan
               })} />
           )}
         <div className={styles.row}>
-          <Button size="sm" variant="link" asChild><Link href="/fulfillment/suppliers"><ExternalLink size={14} aria-hidden /> Opens Suppliers in Nexus</Link></Button>
+          <Button size="sm" variant="link" asChild><Link href={`${SUPPLIERS_PAGE}?view=all`}><ExternalLink size={14} aria-hidden /> Open Suppliers</Link></Button>
           <span className={styles.small}>Making it preferred changes the next suggestion and every new PO.</span>
         </div>
       </section>

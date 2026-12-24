@@ -403,8 +403,10 @@ export function pageOf(table: PriceTable, ask: PricesAsk, money: boolean): Omit<
   const found = table.rows.flatMap((row): PriceRow[] => {
     if (ask.types?.length && !ask.types.includes(row.type ?? '')) return []
     const inRow = `${row.name} ${row.colour ?? ''} ${row.sku} ${row.brand ?? ''}`.toLowerCase()
+    // "storm m": a word that is a size of this product means that size, not the letter in the name.
+    const named = new Set(row.sizes.flatMap((x) => x.size?.toLowerCase() ?? []))
     const sizes = row.sizes.flatMap((size): PriceSize[] => {
-      if (words.length && !words.every((w) => inRow.includes(w) || size.sku.toLowerCase().includes(w) || size.size?.toLowerCase() === w)) return []
+      if (!words.every((w) => (named.has(w) ? size.size?.toLowerCase() === w : inRow.includes(w) || size.sku.toLowerCase().includes(w)))) return []
       const cells = channels.size ? Object.fromEntries(Object.entries(size.cells).filter(([key]) => keys.has(key))) : size.cells
       if (!Object.keys(cells).length) return []
       if (need === 'NO_COST' && size.costCents !== null) return []

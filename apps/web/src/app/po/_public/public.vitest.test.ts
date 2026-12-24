@@ -1,0 +1,29 @@
+/** The pages behind a link: words, days, their numbers, the reason that goes to the buyer. All names are invented. */
+import { describe, expect, it } from 'vitest'
+import { dayWords, publicLang, reasonForBuyer, WORDS } from './publicWords'
+import { numberWords } from './PublicOrder'
+
+describe('the page of a supplier', () => {
+  it('every language has every word, and the same four reasons', () => {
+    for (const lang of ['it', 'zh'] as const) {
+      expect(Object.keys(WORDS[lang])).toEqual(Object.keys(WORDS.en))
+      expect(WORDS[lang].reasons).toHaveLength(WORDS.en.reasons.length)
+      for (const [key, value] of Object.entries(WORDS[lang])) expect([key, String(value).includes('{company}')]).toEqual([key, String(WORDS.en[key as 'yes']).includes('{company}')])
+    }
+    expect([publicLang('it'), publicLang('xx'), publicLang(undefined)]).toEqual(['it', 'en', 'en'])
+  })
+  it('🔴 a day is the same day everywhere: midnight in London is not the day before', () => {
+    expect([dayWords('2027-02-14T00:00:00.000Z', 'en'), dayWords('2027-02-14T00:00:00.000Z', 'en', false), dayWords('2027-02-14T00:00:00.000Z', 'it'), dayWords('2027-02-14T00:00:00.000Z', 'zh', false)]).toEqual(['14 Feb 2027', '14 Feb', '14 feb 2027', '2月14日'])
+  })
+  it('the buyer reads the reason in English, whatever language was pressed', () => {
+    expect([reasonForBuyer(1, ''), reasonForBuyer(1, ' fino a marzo '), reasonForBuyer(3, ''), reasonForBuyer(3, 'x')]).toEqual(['Not enough time', 'Not enough time: fino a marzo', 'Other reason', 'x'])
+  })
+  it('their number once when it is the same, once with the size when only the size differs, else for each size', () => {
+    const c = (label: string, theirNumber: string | null) => ({ label, theirNumber })
+    expect(numberWords([c('S', 'F-9'), c('M', 'F-9')], 'T', '+ size')).toBe('F-9')
+    expect(numberWords([c('S', 'F-9-S'), c('M', 'F-9-m')], 'T', '+ size')).toBe('F-9-… + size')
+    expect(numberWords([c('S', 'A1'), c('M', 'B7')], 'T', '+ size')).toBeNull()
+    expect(numberWords([c('S', null), c('M', null)], 'T', '+ size')).toBeUndefined()
+    expect(numberWords([c('S', 'T')], 'T', '+ size')).toBeUndefined()
+  })
+})

@@ -27,6 +27,7 @@ import { backfillNormalizeProductImageUrls } from '../services/images/normalize-
 import { resolveSlotTaxonomy } from '../services/images/amazon-slot-taxonomy.service.js'
 import { restoreFbaListings } from '../services/fba-restore.service.js'
 import { hydrateAmazonAttributes } from '../services/amazon/flat-file-hydrate.service.js'
+import { lineValueSql } from '../services/orders/line-money.js'
 import {
   isSearchConfigured,
   searchHealthy,
@@ -781,19 +782,17 @@ export async function adminRoutes(app: FastifyInstance) {
    * One-shot migration for OrderItem rows where the ingest stored
    * Amazon's ItemPrice.Amount (line total across all units) as
    * `price` while keeping `quantity = QuantityOrdered`. Downstream
-   * `SUM(price * quantity)` then double-counts. The ingest itself
+   * sum of price × quantity then double-counts. The ingest itself
    * is fixed in DA-RT.15; this endpoint repairs the historical
    * rows so they line up with the new ingest's per-unit semantics.
    *
-   * Scope (defensive): only touches rows where
-   *   - quantity > 1
-   *   - the parent Order has totalPrice > 0
-   *   - the row's `price * quantity` overshoots the proportional
-   *     share of the Order's totalPrice by more than 1% — i.e. the
-   *     row was demonstrably double-counted, not already correct.
+   * Scope (defensive): only rows of AMAZON orders with more than one
+   * piece whose `price` really holds the whole line: Amazon's own sum of
+   * the line, else the order's total, says so (services/orders/line-money.ts).
+   * An eBay line always holds the whole line and is right as it is, and a
+   * discounted order of a shop is no double count: neither is touched.
    *
-   * Idempotent: running twice on the same rows is a no-op because
-   * after the first run `price * quantity` equals the share.
+   * Idempotent: after the first run `price` is one piece.
    *
    * Query param: dryRun=true (default) returns the count + sample
    *   without writing. dryRun=false applies the fix.
@@ -803,8 +802,7 @@ export async function adminRoutes(app: FastifyInstance) {
     async (request, reply) => {
       try {
         const dryRun = request.query.dryRun !== 'false'
-        // Find rows where qty > 1 AND (price * qty) overshoots the
-        // order's totalPrice by >1%. These are the smoking-gun rows.
+        // Rows with several pieces whose value is their price: the price holds the whole line.
         const candidates = await prisma.$queryRaw<Array<{
           id: string
           orderId: string
@@ -822,11 +820,11 @@ export async function adminRoutes(app: FastifyInstance) {
             (oi.price / oi.quantity)::float AS "newPrice"
           FROM "OrderItem" oi
           JOIN "Order" o ON o.id = oi."orderId"
-          WHERE oi.quantity > 1
-            AND oi.price IS NOT NULL
+          WHERE o.channel::text = 'AMAZON'
+            AND oi.quantity > 1
             AND oi.price > 0
             AND o."totalPrice" > 0
-            AND ABS((oi.price * oi.quantity) - o."totalPrice") > GREATEST(1, o."totalPrice" * 0.01)
+            AND ${lineValueSql('o', 'oi')} = oi.price
           ORDER BY o."purchaseDate" DESC NULLS LAST
         `
 

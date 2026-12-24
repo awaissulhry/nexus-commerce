@@ -64,6 +64,7 @@ import {
   DECIDED_CSV_COLUMNS, PHOTO_OFF, QC_CSV_COLUMNS, QC_ROW_WINDOW, QC_TABS_WORDS, ageParts, bucketOf, decidedUrl, emptyWords, euro,   decidedComplete, lineAnswerWords, newLinesWords, parseQcParams, photoAnswer, photoTitle, queueComplete, qcRowOf, rowWindowQuery, serializeQcParams, supplierParts, tabRows, unitsIn, waitSummary, waitTotals,
   type DecidedAnswer, type DecidedItem, type QcBucket, type QcDetail, type QcParams, type QcRow, type QueueAnswer,
 } from './qcModel'
+import { poHref as purchaseOrderHref } from '../../replenishment/_orders/ordersParams'
 import s from './qc.module.css'
 
 const QC_ROOT = `${INBOUND_ROOT}/qc`
@@ -248,7 +249,7 @@ function Qc() {
   const apiRef = useRef<GridApi<QcRow> | null>(null)
   const decidedApi = useRef<GridApi<DecidedItem> | null>(null)
   const verbs = useMemo<QcVerbs>(() => ({
-    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => `/fulfillment/purchase-orders/${encodeURIComponent(poId)}`,
+    bucket, now, windowHref, rowHref, open: (row) => goRow(row), poHref: (poId) => purchaseOrderHref(poId),
     pass: (row) => (bucket === 'HELD' ? void passNow(row) : setDecide({ kind: 'pass', bucket, ids: [row.id] })),
     scrap: (row) => setDecide({ kind: 'scrap', bucket, ids: [row.id] }),
     photos: (row) => setPhotos({ row, index: 0 }),

@@ -6,12 +6,14 @@
  * is a refund, on the day it was paid back (refunds.ts). FBA and our own shipping count the same.
  *
  * WHAT A SALE IS WORTH: what the buyer paid for the whole order, with shipping and after discounts (`Order.totalPrice`),
- * else the sum of its lines. "Sales" is that amount WITHOUT VAT. The amount is shared over the lines by their value, to
- * the cent, so the rows of every table add up to its total.
+ * else the sum of its lines. "Sales" is that amount WITHOUT VAT. The amount is shared over the lines by what was paid for
+ * them (their value, less a discount the channel names for the line), to the cent, so the rows of every table add up to
+ * its total. What a line is worth: @nexus/shared/order-lines.
  *
  * WHAT IS SHOWN APART, NEVER ADDED: an order without a price yet (Amazon holds it back for a while), and an order in a
  * currency without any stored rate. Both count as orders and pieces, and are named with their number.
  */
+import { lineValues, paidOrder, share } from '@nexus/shared/order-lines'
 import { areaOf, isEu, vatPercentOn, type VatRates } from './vat.js'
 
 export interface OrderInput {
@@ -33,7 +35,9 @@ export interface OrderInput {
   city: string | null
   /** The VAT of this order in the channel's own money record, with the price it belongs to. */
   channelVat: { vatCents: number; netCents: number } | null
-  lines: Array<{ lineId: string | null; sku: string; productId: string | null; pieces: number; priceCents: number; typedVatPercent: number | null }>
+  lines: Array<{ lineId: string | null; sku: string; productId: string | null; pieces: number; priceCents: number; typedVatPercent: number | null
+    /** The channel's own sum of the line, and what it took off this line, where it said so. */
+    channelCents?: number | null; discountCents?: number | null }>
 }
 
 /** Where the VAT of a sale goes. */
@@ -78,34 +82,8 @@ export interface SaleLine {
   apart: 'NO_PRICE' | 'NO_RATE' | null
 }
 
-/** Share whole cents by weight, to the last cent: the parts always add up to the total. */
-export function share(total: number, weights: readonly number[]): number[] {
-  if (!weights.length) return []
-  const sum = weights.reduce((a, b) => a + b, 0)
-  const by = sum > 0 ? weights : weights.map(() => 1)
-  const all = sum > 0 ? sum : weights.length
-  const exact = by.map((w) => (total * w) / all)
-  const parts = exact.map(Math.floor)
-  let left = total - parts.reduce((a, b) => a + b, 0)
-  for (const [i] of exact.map((x, i) => [i, x - Math.floor(x)] as const).sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
-    if (left <= 0) break
-    parts[i] += 1
-    left -= 1
-  }
-  return parts
-}
-
-/**
- * The value of each line. `OrderItem.price` is the price of one piece, but eBay's lines hold the price of the whole line
- * (its lineItemCost is already times the quantity). The reading that fits the order's total is the right one.
- */
-export function lineValues(channel: string, totalCents: number, lines: ReadonlyArray<{ pieces: number; priceCents: number }>): number[] {
-  const each = lines.map((l) => l.priceCents * l.pieces)
-  const whole = lines.map((l) => l.priceCents)
-  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0)
-  if (totalCents <= 0) return channel === 'EBAY' ? whole : each
-  return Math.abs(sum(whole) - totalCents) < Math.abs(sum(each) - totalCents) ? whole : each
-}
+/** The one home of what a line is worth and of sharing cents: every reader of Nexus uses it. */
+export { lineValues, share }
 
 export const marketOf = (marketplace: string | null, country: string | null): string => {
   const code = (marketplace ?? '').toUpperCase()
@@ -157,7 +135,8 @@ export function saleLines(order: OrderInput, ctx: SalesContext): SaleLine[] {
   const lines = order.lines.length ? order.lines : [{ lineId: null, sku: '', productId: null, pieces: 0, priceCents: 0, typedVatPercent: null }]
   const values = lineValues(order.channel, order.totalCents, lines)
   const priced = order.totalCents > 0 || (lines.every((l) => l.priceCents > 0) && order.lines.length > 0)
-  const paid = priced ? share(order.totalCents > 0 ? order.totalCents : values.reduce((a, b) => a + b, 0), values) : null
+  const forLines = paidOrder({ channel: order.channel, totalCents: order.totalCents, lines }).lines.map((l) => l.paid)
+  const paid = priced ? share(order.totalCents > 0 ? order.totalCents : values.reduce((a, b) => a + b, 0), forLines.some((p) => p > 0) ? forLines : values) : null
   const perEuro = order.currency === 'EUR' ? 1 : ctx.perEuro(order.currency, order.day)
   const vats = lines.map((line) => vatOf({ ...order, country, area }, line.typedVatPercent, ctx))
   // The VAT is worked out and rounded once for the order (per rate), as on its invoice, and then shared over the lines.

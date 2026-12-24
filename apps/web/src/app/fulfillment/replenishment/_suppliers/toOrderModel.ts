@@ -18,7 +18,7 @@ export function bandsOf(blocks: readonly PlanBlock[], urgent: ReadonlyMap<string
       const facts = wanted.flatMap((c) => { const u = c.productId ? urgent.get(c.productId) : undefined; return u ? [{ c, u }] : [] })
       const level = worst(facts.map((f) => f.u.level))
       const bad = facts.filter((f) => f.u.level === level)
-      const [sold, here, way] = (['sold', 'here', 'way'] as const).map((k) => row.cells.reduce((n, c) => n + Math.max(0, c[k] ?? 0) + (k === 'way' ? c.toFba ?? 0 : 0), 0))
+      const [sold, here, way] = (['sold', 'here', 'way'] as const).map((k) => wanted.reduce((n, c) => n + Math.max(0, c[k] ?? 0) + (k === 'way' ? c.toFba ?? 0 : 0), 0))
       const days = facts.flatMap((f) => (f.u.orderByInDays == null ? [] : [f.u.orderByInDays]))
       const urgentSizes = level === 'OUT' || level === 'CRITICAL'
       return {

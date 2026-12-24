@@ -1,0 +1,24 @@
+/** The words of Channels and Settings: times, ends, money. */
+import { describe, expect, it } from 'vitest'
+import { agoWords, changeLine, channelShort, dayWords, leftWords, momentWords, valueWords } from './words'
+
+/** A time on the wall of the shop, in summer and in winter, whatever clock the test machine has. */
+const at = (year: number, month: number, day: number, hour = 0, minute = 0) => new Date(Date.UTC(year, month, day, hour - (month > 2 && month < 9 ? 2 : 1), minute))
+const now = at(2027, 0, 7, 9, 12)
+describe('times', () => {
+  it('names the day the way a person says it', () => {
+    expect([dayWords(at(2027, 0, 7, 0, 1), now), dayWords(at(2027, 0, 6, 23, 59), now), dayWords(at(2027, 0, 4, 16, 12), now), dayWords(at(2026, 8, 14), now)]).toEqual(['Today', 'Yesterday', 'Mon 4 Jan', '14 Sep 2026'])
+    expect([momentWords(at(2027, 0, 7, 8, 20), now), momentWords(at(2027, 0, 4, 16, 12), now)]).toEqual(['today 08:20', 'Mon 4 Jan 16:12'])
+  })
+  it('counts back and forward', () => {
+    expect([agoWords(at(2027, 0, 7, 9, 12), now), agoWords(at(2027, 0, 7, 9, 10), now), agoWords(at(2027, 0, 7, 6, 12), now), agoWords(at(2027, 0, 1, 6, 12), now)]).toEqual(['just now', '2 min ago', '3 h ago', 'Fri 1 Jan'])
+    expect([leftWords(at(2028, 2, 14), now), leftWords(at(2027, 0, 26, 9, 12), now), leftWords(at(2027, 0, 7, 10, 2), now), leftWords(at(2027, 0, 7, 9, 0), now)]).toEqual(['14 months left', '19 days left', '50 min left', 'ended'])
+  })
+})
+describe('values', () => {
+  it('money has its sign; a number without money stays a number; nothing is never 0', () => {
+    expect([valueWords('529', 'EUR'), valueWords('47', 'GBP'), valueWords('1234.5', 'SEK'), valueWords('22', null), valueWords(null, 'EUR')]).toEqual(['€529.00', '£47.00', '1,234.50 SEK', '22', null])
+    expect(changeLine({ label: 'Price', from: null, to: '9.9', currency: 'EUR' })).toEqual({ label: 'Price', from: null, to: '€9.90' })
+    expect([channelShort('EBAY'), channelShort(null)]).toEqual(['eB', 'Nx'])
+  })
+})

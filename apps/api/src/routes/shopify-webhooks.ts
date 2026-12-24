@@ -37,6 +37,7 @@ import { logger } from "../utils/logger.js";
 import { mergeShipBy, shopifyShipBy } from "../services/fulfillment/ship-by.js";
 import { matchInboundSku, shopifyVariantListingStore } from "../services/listings/channel-sku-inbound.js";
 import { shopifyOrderIngressGate, type ShopifyOrderEventType, type ShopifyOrderGate } from "../services/shopify/order-ingest-switch.js";
+import { lineBySku, shopLineChanges } from "../services/orders/change-size/changes.js";
 import { captureBuyerConsentQuietly, handleEmailConsentWebhook, purgeShopifyMarketingConsent, redactShopifyMarketingConsent } from "../services/shopify/marketing-consent.service.js";
 
 interface ShopifyWebhookPayload {
@@ -320,11 +321,15 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
     // ReturnItem.orderItemId reference survives). Same SKU on
     // multiple lines stays valid because the unique key is the line
     // id, not the SKU.
-    const createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = [];
-    if (order.line_items && Array.isArray(order.line_items)) {
+    let createdItems: Array<{ productId: string | null; quantity: number; sku: string }> = [];
+    // Another size (orders/change-size/): a line that another one took the place of never comes back from an old read, and while
+    // Shopify is being asked nobody knows which lines are true: they are left alone.
+    const changed = await shopLineChanges(dbOrder.id);
+    if (order.line_items && Array.isArray(order.line_items) && !changed.open) {
       for (const item of order.line_items) {
         const sku = item.sku || item.title || `shopify-line-${item.id}`;
         const externalLineItemId = String(item.id);
+        if (changed.gone.has(externalLineItemId)) continue;
         // S6 — the one inbound match: this store's listings (own SKU, also one renamed in Nexus that Shopify
         // still holds), the master SKU, then the line's variant id against the variant a listing records.
         const match = await matchInboundSku(prisma, {
@@ -349,15 +354,19 @@ export async function handleOrderCreate(payload: ShopifyWebhookPayload, context?
             ...(product?.id ? { productId: product.id } : {}),
           },
           update: {
-            sku,
             quantity: item.quantity,
             price: parseFloat(item.price) || 0,
-            ...(product?.id ? { productId: product.id } : {}),
           },
         });
-        createdItems.push({ productId: product?.id ?? null, quantity: item.quantity, sku });
+        // What is SENT stays when a person sends another size; asked in the write itself, so a change that commits now stands.
+        await prisma.orderItem.updateMany({
+          where: { orderId: dbOrder.id, externalLineItemId, orderedSku: null },
+          data: { sku, ...(product?.id ? { productId: product.id } : {}) },
+        });
       }
     }
+    // What is held is what the lines say now, not what this read says.
+    createdItems = await prisma.orderItem.findMany({ where: { orderId: dbOrder.id }, select: { productId: true, quantity: true, sku: true } });
 
     // S.2.5 — reserve at IT-MAIN. Idempotent: re-runs of the same
     // webhook (Shopify retries on 5xx) skip already-reserved lines.
@@ -727,6 +736,10 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
   const itemCreates: Array<{ sku: string; quantity: number; productId: string | null; orderItemId: string | null }> = [];
   let refundCents = 0;
   let currencyCode: string | null = null;
+  // Another size was sent than Shopify names (orders/change-size/): that one comes back, so its stock goes up.
+  const swapped: Array<{ id: string; sku: string; orderedSku: string | null; productId: string | null; externalLineItemId: string | null }> = orderId
+    ? await (prisma as any).orderItem.findMany({ where: { orderId, orderedSku: { not: null } }, select: { id: true, sku: true, orderedSku: true, productId: true, externalLineItemId: true } })
+    : [];
   for (const rli of refundLines) {
     const li = rli.line_item ?? {};
     const sku: string | undefined = li.sku;
@@ -737,6 +750,11 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     refundCents += Math.round(Number(sub) * 100);
     if (!currencyCode) {
       currencyCode = rli.subtotal_set?.shop_money?.currency_code ?? null;
+    }
+    const sent = swapped.find((l) => li.id != null && l.externalLineItemId === String(li.id)) ?? lineBySku(swapped, sku, 'CHANNEL');
+    if (sent?.productId) {
+      itemCreates.push({ sku: sent.sku, quantity, productId: sent.productId, orderItemId: sent.id });
+      continue;
     }
     // Resolve our productId by SKU (Product.sku is unique).
     const product = await (prisma as any).product.findUnique({

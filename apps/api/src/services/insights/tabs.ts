@@ -16,6 +16,7 @@ import { COUNTS, orderedIn, readOrders, readRates, type Reading } from '../numbe
 import { readSizeMap, type SizeRow } from '../numbers/sizes.js'
 import { taxPapers, taxRead } from '../numbers/tax.js'
 import { countryName, vatPercentOn } from '../numbers/vat.js'
+import { forgetWrongPapers, papersFix, wrongPapers } from './wrong-papers.js'
 
 // ── what is asked ───────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -50,7 +51,7 @@ function shared<T>(cache: WorkspaceCache<string, Held<T>>, key: string, fresh: b
   return next.read
 }
 /** After a change of a rate or a cost: the next question reads again. */
-export function forgetNumbers(): void { pairs.clear(); maps.clear(); gaps.clear() }
+export function forgetNumbers(): void { pairs.clear(); maps.clear(); gaps.clear(); forgetWrongPapers() }
 const pairOf = ({ period, filter, fresh }: Asked, costs: boolean) =>
   shared(pairs, JSON.stringify([period.key, period.firstDay, period.lastDay, period.compare?.key, filter, costs]), fresh, () => readPair(period, filter, { costs }))
 const gaps = new WorkspaceCache<string, Held<Book>>(6)
@@ -378,13 +379,15 @@ export async function profitTab(ask: Asked) {
 
 // ── Tax ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders'] as const
+export const TAX_FILES = ['vat', 'oss', 'invoices', 'credit-notes', 'orders', 'wrong-papers'] as const
 export type TaxFile = (typeof TAX_FILES)[number]
 
 export async function taxTab(ask: Asked) {
   const { current, ctx } = await pairOf({ ...ask, period: { ...ask.period, compare: null } }, false)
   const tax = taxRead(current, ctx)
-  const papers = await taxPapers(ask.period, (ids) => readOrders(ids, ctx))
+  const [papers, wrong] = await Promise.all([taxPapers(ask.period, (ids) => readOrders(ids, ctx)), wrongPapers()])
+  // Papers of any day that say another sum: first of all, whatever period is chosen.
+  const alarm = papersFix(wrong)
   const missing = [...new Set(tax.rows.filter((r) => r.vat === null && r.country).map((r) => r.name))]
   const nowhere = tax.rows.filter((r) => !r.country).reduce((n, r) => n + r.orders, 0)
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -402,7 +405,7 @@ export async function taxTab(ask: Asked) {
   const places = new Map(current.lines.filter((l) => l.country && !l.apart).map((l) => [`${l.country}|${l.area ?? ''}`, { country: l.country!, area: l.area }]))
   return {
     period: { ...periodView(ask.period), over: ask.period.to <= new Date(), dueDay: tax.oss.dueDay }, updatedAt: new Date().toISOString(),
-    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) })), months: tax.months,
+    rows: tax.rows, totals: tax.totals, notInVat: tax.notInVat, fix: [...(alarm ? [alarm] : []), ...tax.fix.map(({ orderIds, ...f }) => ({ ...f, list: orderIds.flatMap((id) => orderOf.get(id) ?? []) }))], months: tax.months,
     papers: [
       paper('vat', 'VAT by country and rate', count(tax.rows.length, 'row'), missing.length || !nowhere ? state(missing, guessed) : `${count(nowhere, 'order')} without a country`, !missing.length && !nowhere && !guessed),
       paper('oss', 'OSS table', count(tax.oss.countries, 'country', 'countries'), state(tax.oss.missing, guessedEu), !tax.oss.missing.length && !guessedEu),

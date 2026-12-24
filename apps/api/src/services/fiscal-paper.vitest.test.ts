@@ -1,0 +1,217 @@
+/**
+ * What a paper for the tax office says must be what the buyer paid (24 December 2026: an eBay line with 2 pieces stood
+ * twice on the invoice, and no paper knew a discount or the shipping). Real PostgreSQL (PGlite), no real names.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { formulaDatabase } from '../test-support/formula-database.js'
+import { LEGACY_WORKSPACE_ID, withWorkspace } from '../lib/workspace-context.js'
+
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 })
+let database: Awaited<ReturnType<typeof formulaDatabase>>
+vi.mock('../db.js', async () => {
+  const { contextualDatabase } = await import('../lib/database-context.js')
+  let wrapped: object | null = null
+  return { default: new Proxy({}, { get: (_t, key) => Reflect.get((wrapped ??= contextualDatabase(database.client as never)), key) }) }
+})
+import { generateCorrispettiviDaily } from './corrispettivi.service.js'
+import { generateCreditNoteXml, generateFatturaPaXml } from './fattura-pa.service.js'
+import { invoiceHtml } from './fiscal-pdf.service.js'
+import { forgetWrongPapers, papersFix, wrongPapers } from './insights/wrong-papers.js'
+
+const inside = <T,>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: ['OWNER'] }, work)
+const db = () => database.client as any
+type Line = { sku?: string; quantity: number; price: string; itVatRatePct?: string; amazonMetadata?: object; ebayMetadata?: object; externalLineItemId?: string }
+let n = 0
+const order = (channel: string, totalPrice: string, items: Line[], more: object = {}) => inside(() => db().order.create({
+  data: {
+    channel, marketplace: 'IT', channelOrderId: `TEST-${++n}`, status: 'SHIPPED', totalPrice, currencyCode: 'EUR', customerName: 'Test Company', customerEmail: 'test@example.test', fiscalKind: 'B2B', partitaIva: 'IT01234567890',
+    shippingAddress: { line1: 'Test Street 1', city: 'Testville', postalCode: '10000', countryCode: 'IT' }, purchaseDate: new Date('2026-12-10T10:00:00Z'),
+    items: { create: items.map((l, i) => ({ sku: `TEST-SKU-${i + 1}`, externalLineItemId: `${n}-${i + 1}`, createdAt: new Date(Date.UTC(2026, 11, 10, 10, 0, i)), ...l })) }, ...more,
+  }, include: { items: true },
+})) as Promise<{ id: string; items: Array<{ id: string }> }>
+
+const euro = (text: string) => Number(text.replace(/[^\d,-]/g, '').replace(',', '.'))
+const htmlOf = async (id: string) => {
+  const html = await inside(() => invoiceHtml(id))
+  const rows = html.slice(html.indexOf('<h2>Dettaglio'), html.indexOf('<h2>Riepilogo')).split('<tr>').slice(2).map((r) => [...r.matchAll(/<td[^>]*>([^<]*)</g)].map((m) => m[1]))
+  return { html, total: euro(html.match(/Totale fattura<\/td><td class="num">([^<]+)</)![1]), lines: rows.map((r) => ({ name: r[1], pieces: Number(r[2]), each: euro(r[3]), all: euro(r[7]) })) }
+}
+const numbers = (xml: string, tag: string) => [...xml.matchAll(new RegExp(`<${tag}>([^<]+)</${tag}>`, 'g'))].map((m) => Number(m[1]))
+const xmlOf = async (id: string) => {
+  const { xml } = await inside(() => generateFatturaPaXml(id))
+  return { xml, total: numbers(xml, 'ImportoTotaleDocumento')[0], net: numbers(xml, 'ImponibileImporto'), vat: numbers(xml, 'Imposta'), lines: numbers(xml, 'PrezzoTotale'), each: numbers(xml, 'PrezzoUnitario'), pieces: numbers(xml, 'Quantita') }
+}
+
+beforeAll(async () => {
+  for (const [key, value] of Object.entries({ NAME: 'Test Issuer', ADDRESS: 'Test Road 1', POSTAL: '10000', CITY: 'Testville', COUNTRY: 'IT', PROVINCE: 'TS', VAT: 'IT11111111111', CF: '11111111111', REGIME: 'RF01', EMAIL: 'issuer@example.test', PHONE: '000' })) vi.stubEnv(`NEXUS_ISSUER_${key}`, value)
+  database = await formulaDatabase()
+})
+afterAll(async () => { vi.unstubAllEnvs(); await database?.close() })
+
+describe('an invoice says what the buyer paid', () => {
+  it.each([1, 2, 3])('🔴 eBay, %i pieces of €50: the line stands once', async (pieces) => {
+    const { id } = await order('EBAY', `${pieces * 50}.00`, [{ quantity: pieces, price: `${pieces * 50}.00` }])
+    expect(await htmlOf(id)).toMatchObject({ total: pieces * 50, lines: [{ pieces, each: 50, all: pieces * 50 }] })
+    const xml = await xmlOf(id)
+    expect(xml.total).toBe(pieces * 50)
+    expect(xml.net[0] + xml.vat[0]).toBeCloseTo(pieces * 50, 2)
+  })
+  it.each([1, 2, 3])('Amazon, %i pieces of €50: as before', async (pieces) => {
+    const { id } = await order('AMAZON', `${pieces * 50}.00`, [{ quantity: pieces, price: '50.00' }])
+    expect(await htmlOf(id)).toMatchObject({ total: pieces * 50, lines: [{ pieces, each: 50, all: pieces * 50 }] })
+  })
+  it('🔴 two eBay lines, one with 2 pieces', async () => {
+    const { id } = await order('EBAY', '130.00', [{ quantity: 2, price: '100.00' }, { quantity: 1, price: '30.00' }])
+    expect(await htmlOf(id)).toMatchObject({ total: 130, lines: [{ all: 100 }, { all: 30 }] })
+    expect((await xmlOf(id)).total).toBe(130)
+  })
+  it('🔴 three pieces for €100.00: the paper says 100.00, not 99.99, and piece × pieces fits in the XML', async () => {
+    const { id } = await order('AMAZON', '100.00', [{ quantity: 3, price: '33.33', amazonMetadata: { ItemPrice: { Amount: '100.00' } } }])
+    expect((await htmlOf(id)).total).toBe(100)
+    const xml = await xmlOf(id)
+    expect(xml.total).toBe(100)
+    expect(Math.abs(xml.each[0] * xml.pieces[0] - xml.lines[0])).toBeLessThan(0.005)
+  })
+  it('🔴 shipping stands as its own line: with its name when the channel says so, else as "other amounts"', async () => {
+    const amazon = await order('AMAZON', '105.90', [{ quantity: 2, price: '50.00', amazonMetadata: { ItemPrice: { Amount: '100.00' }, ShippingPrice: { Amount: '5.90' } } }])
+    expect(await htmlOf(amazon.id)).toMatchObject({ total: 105.9, lines: [{ all: 100 }, { name: 'Spese di spedizione', all: 5.9 }] })
+    const ebay = await order('EBAY', '108.90', [{ quantity: 2, price: '100.00' }])
+    expect(await htmlOf(ebay.id)).toMatchObject({ total: 108.9, lines: [{ all: 100 }, { name: 'Spedizione e altri importi', all: 8.9 }] })
+    expect((await xmlOf(ebay.id)).total).toBe(108.9)
+  })
+  it('🔴 a promotion: on its line when the channel names it, else shared by value', async () => {
+    const ebay = await order('EBAY', '120.00', [{ quantity: 2, price: '100.00', ebayMetadata: { discountAmount: 10 } }, { quantity: 1, price: '30.00', ebayMetadata: { discountAmount: 0 } }])
+    expect(await htmlOf(ebay.id)).toMatchObject({ total: 120, lines: [{ each: 45, all: 90 }, { all: 30 }] })
+    const shop = await order('SHOPIFY', '117.00', [{ quantity: 2, price: '50.00' }, { quantity: 1, price: '30.00' }])
+    const paper = await htmlOf(shop.id)
+    expect(paper).toMatchObject({ total: 117, lines: [{ all: 90 }, { all: 27 }] })
+    expect(paper.html).toContain('Sconto già detratto')
+    expect((await xmlOf(shop.id)).total).toBe(117)
+  })
+  it('two VAT rates: each has its own sum, and the shipping is shared over them', async () => {
+    const { id } = await order('SHOPIFY', '236.00', [{ quantity: 1, price: '122.00', itVatRatePct: '22' }, { quantity: 1, price: '110.00', itVatRatePct: '10' }], { shopifyMetadata: { shipping_lines: [{ price: '4.00' }], line_items: [] } })
+    const xml = await xmlOf(id)
+    expect(xml.total).toBe(236)
+    expect(xml.net.reduce((a, b) => a + b, 0) + xml.vat.reduce((a, b) => a + b, 0)).toBeCloseTo(236, 2)
+    expect(xml.net).toHaveLength(2)
+  })
+  it('🔴 an order in pounds is not printed as euros, and gets no XML and no number for one', async () => {
+    const { id } = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }], { currencyCode: 'GBP' })
+    await expect(inside(() => generateFatturaPaXml(id))).rejects.toThrow('must be in euro')
+    expect(await inside(() => db().fiscalInvoice.count({ where: { orderId: id } }))).toBe(0)
+    const html = await inside(() => invoiceHtml(id))
+    expect(html).toContain('100,00\u00a0£')
+    expect(html.slice(html.indexOf('<h2>Dettaglio'))).not.toContain('€')
+  })
+  it('🔴 without a total nothing is guessed: no number is taken', async () => {
+    const { id } = await order('EBAY', '0.00', [{ quantity: 2, price: '100.00' }])
+    await expect(inside(() => invoiceHtml(id))).rejects.toThrow('sent no total')
+    expect(await inside(() => db().fiscalInvoice.count({ where: { orderId: id } }))).toBe(0)
+  })
+})
+
+describe('what was issued stays as it is', () => {
+  it('🔴 an invoice with a number from before keeps its sum at every new download', async () => {
+    const { id } = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
+    await inside(() => db().fiscalInvoice.create({ data: { orderId: id, fiscalYear: 2026, sequenceNumber: 900, invoiceNumber: '00900/2026', issuedAt: new Date('2026-12-01T10:00:00Z') } }))
+    expect((await htmlOf(id)).total).toBe(200)
+    expect((await xmlOf(id)).total).toBe(200)
+  })
+  it('🔴 an invoice of today keeps its sum when the order changes later', async () => {
+    const { id, items } = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
+    expect((await htmlOf(id)).total).toBe(100)
+    await inside(async () => { await db().order.update({ where: { id }, data: { totalPrice: '60.00' } }); await db().orderItem.update({ where: { id: items[0].id }, data: { sku: 'TEST-OTHER-SIZE', itVatRatePct: '10' } }) })
+    const paper = await htmlOf(id)
+    expect(paper).toMatchObject({ total: 100, lines: [{ name: 'TEST-SKU-1' }] })
+    expect((await xmlOf(id)).total).toBe(100)
+  })
+})
+
+describe('a credit note', () => {
+  const refund = async (orderId: string, amountCents: number) => inside(async () => {
+    const ret = await db().return.create({ data: { orderId, channel: 'EBAY', status: 'REFUNDED', refundStatus: 'REFUNDED' } })
+    return db().refund.create({ data: { returnId: ret.id, amountCents, channel: 'EBAY' } }) as Promise<{ id: string }>
+  })
+  it('🔴 shares the refund over the lines as they were paid', async () => {
+    const { id } = await order('EBAY', '130.00', [{ quantity: 2, price: '100.00' }, { quantity: 1, price: '30.00' }])
+    await inside(() => invoiceHtml(id))
+    const refundId = (await refund(id, 6500)).id
+    const { xml } = await inside(() => generateCreditNoteXml(refundId))
+    expect(numbers(xml, 'ImportoTotaleDocumento')[0]).toBe(65)
+    const lines = numbers(xml, 'PrezzoTotale')
+    expect(lines[0] * 1.22).toBeCloseTo(50, 1)
+    expect(lines[1] * 1.22).toBeCloseTo(15, 1)
+  })
+})
+
+describe('the takings of a day', () => {
+  const shop = (day: string, totalPrice: string, items: Line[], more: object = {}) => order('SHOPIFY', totalPrice, items, { fiscalKind: 'B2C', partitaIva: null, purchaseDate: new Date(`${day}T10:00:00Z`), ...more })
+  it('🔴 are what the buyers paid: less the discounts, with the shipping', async () => {
+    await shop('2026-12-11', '95.00', [{ quantity: 2, price: '50.00' }], { shopifyMetadata: { shipping_lines: [{ price: '5.00' }], line_items: [] } })
+    await shop('2026-12-11', '30.00', [{ quantity: 1, price: '30.00', itVatRatePct: '10' }])
+    const day = await inside(() => generateCorrispettiviDaily('2026-12-11'))
+    expect(day).toMatchObject({ orderCount: 2, grandTotal: 125 })
+    expect(day.byRate.map((r) => [r.rate, Math.round((r.imponibile + r.imposta) * 100) / 100])).toEqual([[22, 95], [10, 30]])
+    expect(day.xml).toContain('<TotaleGenerale>125.00</TotaleGenerale>')
+  })
+  it('🔴 a day that was over before the repair keeps its old sum; the day of the repair has the right one', async () => {
+    for (const day of ['2026-12-12', '2026-12-13']) await shop(day, '80.00', [{ quantity: 2, price: '50.00' }])
+    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: new Date('2026-12-13T09:00:00Z') } })
+    expect((await inside(() => generateCorrispettiviDaily('2026-12-12'))).grandTotal).toBe(100)
+    expect((await inside(() => generateCorrispettiviDaily('2026-12-13'))).grandTotal).toBe(80)
+    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: null } })
+  })
+  it('an order without a total is named, never left out in silence', async () => {
+    const { id } = await shop('2026-12-14', '0.00', [{ quantity: 1, price: '30.00' }])
+    expect((await inside(() => generateCorrispettiviDaily('2026-12-14')))).toMatchObject({ grandTotal: 30, toCheck: [{ orderId: id }] })
+  })
+})
+
+describe('the list for the accountant', () => {
+  const old = async (orderId: string, sequenceNumber: number) => inside(() => db().fiscalInvoice.create({ data: { orderId, fiscalYear: 2026, sequenceNumber, invoiceNumber: `00${sequenceNumber}/2026`, issuedAt: new Date('2026-12-01T10:00:00Z') } }))
+  const list = async () => { forgetWrongPapers(); return inside(() => wrongPapers()) }
+
+  it('🔴 names every paper of before that says another sum, with both sums, and no right one', async () => {
+    const before = await list()
+    const two = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
+    const three = await order('EBAY', '185.90', [{ quantity: 3, price: '150.00' }, { quantity: 1, price: '30.00' }])
+    const promo = await order('SHOPIFY', '90.00', [{ quantity: 2, price: '50.00' }])
+    const right = await order('EBAY', '50.00', [{ quantity: 1, price: '50.00' }])
+    const lost = await order('EBAY', '0.00', [{ quantity: 2, price: '80.00' }])
+    for (const [i, o] of [two, three, promo, right, lost].entries()) await old(o.id, 910 + i)
+    const papers = (await list()).papers.filter((p) => !before.papers.some((b) => b.number === p.number))
+    expect(papers.map((p) => [p.kind, p.number, p.onPaper, p.right, p.difference, p.why])).toEqual([
+      ['INVOICE', '00910/2026', 20000, 10000, 10000, 'a line with 2 or more pieces was counted more than once'],
+      ['INVOICE', '00911/2026', 48000, 18590, 29410, 'a line with 2 or more pieces was counted more than once; the shipping was left out'],
+      ['INVOICE', '00912/2026', 10000, 9000, 1000, 'the discount was not taken off'],
+      ['INVOICE', '00914/2026', 16000, null, null, 'a line with 2 or more pieces was counted more than once; the channel sent no total: look at the order there'],
+    ])
+    expect(papers[0]).toMatchObject({ vatOnPaper: 3607, vatRight: 1803, order: { id: two.id, channel: 'EBAY' } })
+    // The sum in the list is the sum a new download prints.
+    expect((await htmlOf(two.id)).total * 100).toBe(papers[0].onPaper)
+  })
+  it('🔴 days of takings that were over before the repair, and the eBay orders that no takings ever held', async () => {
+    const shop = (day: string, total: string, items: Line[]) => order('SHOPIFY', total, items, { fiscalKind: 'B2C', partitaIva: null, purchaseDate: new Date(`${day}T10:00:00Z`) })
+    await shop('2026-11-20', '80.00', [{ quantity: 2, price: '50.00' }])
+    await shop('2026-11-21', '100.00', [{ quantity: 2, price: '50.00' }])
+    const ebay = await order('EBAY', '105.00', [{ quantity: 2, price: '100.00' }], { fiscalKind: 'B2C', partitaIva: null, purchaseDate: new Date('2026-11-20T10:00:00Z') })
+    expect((await list()).counts.days).toBe(0)
+    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: new Date('2026-12-01T00:00:00Z') } })
+    const answer = await list()
+    await db().workspace.update({ where: { id: LEGACY_WORKSPACE_ID }, data: { takingsRuleFrom: null } })
+    expect(answer.papers.filter((p) => p.kind === 'DAY').map((p) => [p.number, p.onPaper, p.right, p.why])).toEqual([['2026-11-20', 10000, 8000, 'the discount was not taken off']])
+    expect(answer.ebayOutsideTakings).toBe(1)
+    expect(answer.ebayOrders.find((o) => o.id === ebay.id)).toMatchObject({ shown: 20000, right: 10000, difference: 10000, paid: 10500 })
+  })
+  it('an invoice made now never comes into the list, and the line says how many', async () => {
+    const before = (await list()).papers.length
+    const now = await order('EBAY', '100.00', [{ quantity: 2, price: '100.00' }])
+    await htmlOf(now.id)
+    const answer = await list()
+    expect(answer.papers).toHaveLength(before)
+    expect(papersFix(answer)).toMatchObject({ kind: 'WRONG_PAPERS', orders: before, title: expect.stringContaining(`${before} papers show`), detail: expect.stringContaining('Your accountant must see them.') })
+    const one = answer.papers.filter((p) => p.number === '00910/2026')
+    expect(papersFix({ ...answer, papers: one, tooMuch: 1, counts: { invoices: 1, creditNotes: 0, days: 0 } })).toMatchObject({ title: '1 paper shows too much', detail: '1 invoice. Your accountant must see them.' })
+    expect(papersFix({ ...answer, papers: [] })).toBeNull()
+  })
+})

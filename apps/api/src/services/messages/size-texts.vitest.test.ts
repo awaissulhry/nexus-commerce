@@ -14,7 +14,7 @@ const LANGUAGES = ['it', 'de', 'fr', 'es', 'en']
 const base: StepTextInput = { kind: 'OTHER', channel: 'AMAZON', ships: 'US', shipped: false, ordered: 'M', wanted: 'L', language: 'it', until: new Date('2027-01-08T09:00:00Z'), timeZone: 'Europe/Rome', link: 'https://www.ebay.it/itm/110000000001', cancels: false }
 
 const cases = Object.keys(ROUTE).flatMap((channel) => (['RIGHT', 'OTHER'] as const).flatMap((kind) => [[false, false], [true, false], [false, true]].flatMap(([shipped, canCancel]) => ['L', null].flatMap((wanted) => [4, 0].flatMap((here) =>
-  sizeSteps({ kind, channel, ships: 'US', shipped, buyer: 'Marta', ordered: 'M', wanted, wantedHere: wanted ? here : null, orderedHere: true, waitEnds: 'tomorrow', canCancel }).steps.map((step) => ({ channel, kind, shipped, wanted, step })))))))
+  sizeSteps({ kind, channel, ships: 'US', shipped, buyer: 'Marta', ordered: 'M', wanted, wantedHere: wanted ? here : null, orderedHere: true, waitEnds: 'tomorrow', canCancel, canSwap: canCancel, canChangeOrder: canCancel }).steps.map((step) => ({ channel, kind, shipped, wanted, step })))))))
 
 describe('the ready answers', () => {
   it('pass the check of their channel in five languages', () => {

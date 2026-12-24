@@ -1,0 +1,79 @@
+'use client'
+
+/** The parts that the supplier's page and the approver's page share: the sheet, its head, the products with their sizes. */
+import type { ReactNode } from 'react'
+import { Thumbnail } from '@/design-system/components'
+import { centsWords } from '../../fulfillment/_lib/money'
+import type { PublicCompany, PublicGroup } from './publicTypes'
+import s from './publicOrder.module.css'
+
+export function PublicSheet({ company, aside, lang, children }: { company: PublicCompany | null; aside?: ReactNode; lang?: string; children: ReactNode }) {
+  return (
+    <div className={s.screen} lang={lang}>
+      <div className={s.sheet}>
+        <header className={s.top}>
+          <span className={s.shop}>
+            {company?.logoUrl
+              /* eslint-disable-next-line @next/next/no-img-element -- the business's own logo, from its own address */
+              ? <img src={company.logoUrl} alt="" className={s.logoPicture} />
+              : company?.name ? <span className={s.logo} aria-hidden>{company.name.slice(0, 1).toUpperCase()}</span> : null}
+            {company?.name && <b>{company.name}</b>}
+          </span>
+          {aside}
+        </header>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export interface LineWords { pieces: string; each: string; total: string; yourNumber: string; andSize: string }
+
+/** Their numbers in one line: the same for every size, or "S2-AB-" and then the size. Null: they differ, so each size shows its own. */
+export function numberWords(cells: ReadonlyArray<{ label: string; theirNumber: string | null }>, sku: string, andSize: string): string | null | undefined {
+  const all = [...new Set(cells.map((c) => c.theirNumber))]
+  if (all.length === 1) return all[0] && all[0] !== sku ? all[0] : undefined
+  const stems = new Set(cells.map((c) => (c.theirNumber?.toLowerCase().endsWith(c.label.toLowerCase()) ? c.theirNumber.slice(0, -c.label.length) : null)))
+  const [stem] = stems
+  return stems.size === 1 && stem ? `${stem}… ${andSize}` : null
+}
+
+/** One product colour: its sizes with their pieces, then "390 pieces × $14.20 each". */
+export function PublicLine({ group, currency, words }: { group: PublicGroup; currency: string; words: LineWords }) {
+  const cells = group.cells.filter((c) => c.quantity > 0)
+  const perSize = group.eachCents == null && cells.some((c) => c.eachCents != null)
+  const number = numberWords(cells, group.sku, words.andSize)
+  const notes = cells.filter((c) => c.note)
+  return (
+    <section className={s.line} aria-label={[group.name, group.colour].filter(Boolean).join(', ')}>
+      <div className={s.who}>
+        <Thumbnail src={group.photoUrl} alt="" hoverPreview={false} />
+        <span>
+          <b>{group.name}</b>
+          <span className={s.sub}>{group.colour && <>{group.colour} · </>}<span className={s.mono}>{group.sku}</span></span>
+          {number && <span className={s.sub}>{words.yourNumber}: <span className={s.mono}>{number}</span></span>}
+        </span>
+      </div>
+      <div className={s.scroll} tabIndex={cells.length > 6 ? 0 : undefined} role={cells.length > 6 ? 'group' : undefined} aria-label={cells.length > 6 ? group.name : undefined}>
+        <table className={s.sizes}>
+          <thead><tr>{cells.map((c) => <th scope="col" key={c.sku}>{c.label}</th>)}<th scope="col">{words.total}</th></tr></thead>
+          <tbody>
+            <tr>{cells.map((c) => <td key={c.sku}>{c.quantity.toLocaleString('en-GB')}</td>)}<td className={s.all}>{group.pieces.toLocaleString('en-GB')}</td></tr>
+            {perSize && <tr className={s.small}>{cells.map((c) => <td key={c.sku}>{c.eachCents == null ? '—' : centsWords(c.eachCents, currency)}</td>)}<td className={s.all}>{words.each}</td></tr>}
+            {number === null && <tr className={s.small}>{cells.map((c) => <td key={c.sku} className={s.mono}>{c.theirNumber ?? '—'}</td>)}<td className={s.all}>{words.yourNumber}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className={s.price}>
+        <span>{group.pieces.toLocaleString('en-GB')} {words.pieces}{group.eachCents != null && <> × {centsWords(group.eachCents, currency)} {words.each}</>}</span>
+        {group.sumCents != null && <b>{centsWords(group.sumCents, currency)}</b>}
+      </p>
+      {notes.length > 0 && <p className={s.lineNote}>{notes.map((c) => <span key={c.sku}><b>{c.label}:</b> {c.note}</span>)}</p>}
+    </section>
+  )
+}
+
+/** Something happened, or nothing can happen: one picture, one sentence, one button. */
+export function PublicEnd({ icon, title, words, children }: { icon: ReactNode; title: ReactNode; words?: ReactNode; children?: ReactNode }) {
+  return <section className={s.end} role="status">{icon}<h2>{title}</h2>{words && <p>{words}</p>}{children}</section>
+}

@@ -23,8 +23,11 @@ export const orderedIn = (span: Span) => Prisma.sql`((o."purchaseDate" >= ${span
 interface Row extends Pick<ShipToSource, 'shippingAddress' | 'shippingAddressOverride'> {
   orderId: string; orderNo: string; channel: string; marketplace: string | null; status: string; currency: string; day: string; hour: number
   total: number; method: string | null; kind: string | null; vatId: string | null; vatCents: number | null; netCents: number | null
-  lineId: string | null; sku: string | null; productId: string | null; pieces: number | null; price: number | null; typedVat: number | null
+  lineId: string | null; sku: string | null; productId: string | null; pieces: number | null; price: number | null; typedVat: number | null; lineCents: number | null; discount: number | null
 }
+
+/** An amount as a channel writes it. */
+const AMOUNT = '^[0-9]+([.][0-9]+)?$'
 
 async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInput[]> {
   const local = Prisma.sql`(COALESCE(o."purchaseDate", o."createdAt") AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})`
@@ -33,7 +36,10 @@ async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInpu
            COALESCE(o."currencyCode", 'EUR') AS currency, to_char(${local}, 'YYYY-MM-DD') AS day, EXTRACT(HOUR FROM ${local})::int AS hour,
            ROUND(o."totalPrice" * 100)::float8 AS total, o."fulfillmentMethod" AS method, o."fiscalKind" AS kind, o."partitaIva" AS "vatId",
            o."shippingAddress", o."shippingAddressOverride", vat."vatCents", vat."netCents",
-           i.id AS "lineId", i.sku, i."productId", i.quantity AS pieces, ROUND(i.price * 100)::float8 AS price, i."itVatRatePct"::float8 AS "typedVat"
+           i.id AS "lineId", i.sku, i."productId", i.quantity AS pieces, ROUND(i.price * 100)::float8 AS price, i."itVatRatePct"::float8 AS "typedVat",
+           CASE WHEN o.channel = 'AMAZON' AND i."amazonMetadata"->'ItemPrice'->>'Amount' ~ ${AMOUNT} THEN ROUND((i."amazonMetadata"->'ItemPrice'->>'Amount')::numeric * 100)::float8 END AS "lineCents",
+           CASE WHEN o.channel = 'AMAZON' AND i."amazonMetadata"->'PromotionDiscount'->>'Amount' ~ ${AMOUNT} THEN ROUND((i."amazonMetadata"->'PromotionDiscount'->>'Amount')::numeric * 100)::float8
+                WHEN o.channel = 'EBAY' AND i."ebayMetadata"->>'discountAmount' ~ ${AMOUNT} THEN ROUND((i."ebayMetadata"->>'discountAmount')::numeric * 100)::float8 END AS discount
       FROM "Order" o
       LEFT JOIN "OrderItem" i ON i."orderId" = o.id
       LEFT JOIN LATERAL (
@@ -57,7 +63,7 @@ async function orderRows(where: Prisma.Sql, timeZone: string): Promise<OrderInpu
         channelVat: r.vatCents === null || r.netCents === null ? null : { vatCents: Number(r.vatCents), netCents: Number(r.netCents) }, lines: [],
       }))
     }
-    if (r.lineId) order.lines.push({ lineId: r.lineId, sku: r.sku ?? '', productId: r.productId, pieces: r.pieces ?? 0, priceCents: Number(r.price ?? 0), typedVatPercent: r.typedVat })
+    if (r.lineId) order.lines.push({ lineId: r.lineId, sku: r.sku ?? '', productId: r.productId, pieces: r.pieces ?? 0, priceCents: Number(r.price ?? 0), typedVatPercent: r.typedVat, channelCents: r.lineCents, discountCents: r.discount })
   }
   return [...orders.values()]
 }

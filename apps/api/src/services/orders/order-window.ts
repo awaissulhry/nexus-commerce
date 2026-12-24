@@ -27,7 +27,8 @@ import { lineProducts } from '../supply/inbound-line-product.js'
 import { userNames } from '../supply/inbound-user-names.js'
 import { amazonShipsOrder, hasLeftOrder, type FactOrderRow } from './order-facts.js'
 import { rowsOf } from './all-orders.js'
-import { linesOfOrder, NO_CHANGE_SIZE, verbsFor } from './needs-you.js'
+import { sizeChangeView } from './change-size/change-size.service.js'
+import { linesOfOrder, verbsFor } from './needs-you.js'
 import { shipToOf } from './ship-to.js'
 
 const SIZES_MAX = 3
@@ -74,7 +75,7 @@ export function stepsOf(order: Pick<FactOrderRow, 'status' | 'purchaseDate' | 'c
 }
 
 /** What each button may do for this person, and why it is grey. */
-function buttons(input: { panel: ReturnType<typeof actionsOf>; order: FactOrderRow; needs: readonly Need[]; viewer: Viewer; papers: WindowPapers; hasSize: boolean }): WindowActions {
+function buttons(input: { panel: ReturnType<typeof actionsOf>; order: FactOrderRow; needs: readonly Need[]; viewer: Viewer; papers: WindowPapers; hasSize: boolean; sizeHeld: string | null }): WindowActions {
   const { panel, order, viewer, papers } = input
   const free = { held: null as string | null }
   const right = (name: string, state: { held: string | null }) => (viewer.can(name) ? state : { held: NO_RIGHT })
@@ -83,7 +84,8 @@ function buttons(input: { panel: ReturnType<typeof actionsOf>; order: FactOrderR
   const blocked = input.needs.some((n) => n.kind === 'BLOCKED_BUYER')
   return {
     hold: right('outbound.manage', panel.hold), release: right('outbound.manage', panel.release), ship_anyway: right('outbound.manage', blocked ? free : { held: 'Nobody blocked this buyer.' }),
-    change_size: right('messages.send', amazon ? { held: 'Amazon ships this order: nobody can change it.' } : left ? { held: 'The parcel has left.' } : order.status === 'CANCELLED' ? { held: 'This order is cancelled.' } : !input.hasSize ? { held: 'Nothing in this order has a size.' } : { held: NO_CHANGE_SIZE }),
+    // An order that is over says so first; the switch of the server is the last reason.
+    change_size: right('orders.edit', amazon ? { held: 'Amazon ships this order: nobody can change it.' } : left ? { held: 'The parcel has left.' } : order.status === 'CANCELLED' ? { held: 'This order is cancelled.' } : { held: input.hasSize ? input.sizeHeld : 'Nothing in this order has a size.' }),
     address: right('orders.edit', panel.address), cancel: right('orders.cancel', panel.cancel), refund: right('orders.refund', panel.refund), return: right('returns.process', panel.return), invoice: papers.invoice ? free : right('orders.edit', { held: papers.invoiceHeld }),
     write: right('messages.send', free),
   }
@@ -144,15 +146,16 @@ export async function orderWindow(orderId: string, viewer: Viewer, now = new Dat
   // One table per product and colour: two sizes of one jacket are one table with both marked.
   const tables = [...new Map(sized.map((i) => [i.product!.parentId ?? i.product!.id, i.productId!])).values()].slice(0, SIZES_MAX)
   const want = fact.facts.chat?.wants?.size ?? null
-  const [buyer, sizes, photos, names] = await Promise.all([
+  const [change, buyer, sizes, photos, names] = await Promise.all([
+    sizeChangeView(orderId),
     buyerOf(order, more), open && tables.length ? part('the stock of the sizes', [], Promise.all(tables.map((productId) => sizeStock({ productId, orderId, orderedProductIds: order.items.flatMap((i) => i.productId ?? []), wanted: want }))).then((all) => all.flatMap((view) => view ?? []))) : [],
     lineProducts(order.items.map((i) => i.productId)), userNames(more.notes.map((n) => n.authorUserId)),
   ])
   const papers = await papersOf(order, more, buyer)
   return {
-    readAt: now.toISOString(), row, lines: linesOfOrder(order.items, photos), needs, steps: stepsOf(order, more), actions: buttons({ panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0 }), buyer,
+    readAt: now.toISOString(), row, lines: linesOfOrder(order.items, photos), needs, steps: stepsOf(order, more), actions: buttons({ panel: actionsOf(panelOrder, now), order, needs, viewer, papers, hasSize: sized.length > 0, sizeHeld: change!.held }), buyer,
     chats: viewer.can('messages.view') ? order.buyerThreads.map((t) => ({ id: t.id, ...(t.hasFailed ? { words: 'An answer did not go out', tone: 'danger' as Tone } : t.state === 'TO_ANSWER' ? { words: 'To answer', tone: 'warning' as Tone } : t.state === 'WAITING' ? { words: 'We wait for the buyer', tone: 'neutral' as Tone } : { words: 'Done', tone: 'neutral' as Tone }), lastAt: t.lastAt.toISOString() })) : null,
-    parcels: more.shipments.map((s) => parcelOf(s, viewer.seesMoney)), sizes, papers, returns: more.returns.map(returnOf),
+    parcels: more.shipments.map((s) => parcelOf(s, viewer.seesMoney)), sizes, sizeChange: change!, papers, returns: more.returns.map(returnOf),
     notes: more.notes.map((n) => ({ id: n.id, text: n.body, pinned: n.pinned, by: (n.authorUserId && names.get(n.authorUserId)) || null, at: n.createdAt.toISOString() })), notRead: [...found.notRead, ...notRead],
   }
 }

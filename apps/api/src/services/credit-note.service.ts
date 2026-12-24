@@ -18,10 +18,13 @@
  * Pattern mirrors fiscal-invoice.service.ts (F.2).
  */
 
+import type { Prisma } from '@prisma/client'
 import prisma from '../db.js'
 import { logger } from '../utils/logger.js'
 import { currentInvoiceIssuer } from './business-identity.service.js'
 import { publishEvent } from '../lib/events/publish.js'
+import { creditSums, keptSums, paperOf, type PaperSums } from './fiscal-paper.js'
+import { MONEY_ITEM_SELECT, MONEY_ORDER_SELECT } from './orders/line-money.js'
 
 export interface CreditNoteAssignment {
   creditNoteNumber: string
@@ -33,6 +36,8 @@ export interface CreditNoteAssignment {
   currencyCode: string
   causale: string | null
   originalInvoiceId: string | null
+  /** What the credit note says, kept with its number; null for a number of before (fiscal-paper.ts). */
+  sums: PaperSums | null
   /** True when the assignment was made on this call; false when an
    *  existing CreditNote was returned. */
   newlyAssigned: boolean
@@ -81,6 +86,7 @@ export async function assignCreditNoteNumber(
         currencyCode: existing.currencyCode,
         causale: existing.causale,
         originalInvoiceId: existing.originalInvoiceId,
+        sums: keptSums(existing.sums),
         newlyAssigned: false,
       }
     }
@@ -92,6 +98,7 @@ export async function assignCreditNoteNumber(
           select: {
             rmaNumber: true,
             orderId: true,
+            order: { select: { currencyCode: true, ...MONEY_ORDER_SELECT, items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { sku: true, itVatRatePct: true, ...MONEY_ITEM_SELECT } } } },
           },
         },
       },
@@ -105,9 +112,13 @@ export async function assignCreditNoteNumber(
     const originalInvoice = refund.return?.orderId
       ? await tx.fiscalInvoice.findUnique({
           where: { orderId: refund.return.orderId },
-          select: { id: true },
+          select: { id: true, sums: true },
         })
       : null
+    // The lines of the invoice when they were kept, else the order as it was paid.
+    const order = refund.return?.order
+    const paper = keptSums(originalInvoice?.sums) ?? (order ? paperOf(order) : null)
+    const sums = paper?.lines.length ? creditSums(paper, refund.amountCents) : null
 
     const causale =
       opts.causale ??
@@ -142,6 +153,7 @@ export async function assignCreditNoteNumber(
         currencyCode: refund.currencyCode,
         causale,
         issuedAt,
+        ...(sums ? { sums: sums as unknown as Prisma.InputJsonValue } : {}),
       },
     })
 
@@ -167,6 +179,7 @@ export async function assignCreditNoteNumber(
       currencyCode: created.currencyCode,
       causale: created.causale,
       originalInvoiceId: created.originalInvoiceId,
+      sums,
       newlyAssigned: true,
     }
   })
@@ -193,6 +206,7 @@ export async function getCreditNoteForRefund(
     currencyCode: cn.currencyCode,
     causale: cn.causale,
     originalInvoiceId: cn.originalInvoiceId,
+    sums: keptSums(cn.sums),
     newlyAssigned: false,
   }
 }

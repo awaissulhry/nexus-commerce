@@ -16,7 +16,7 @@
  * passes requestUserId); it goes on the audit rows and on shipSnoozedBy. Nothing here touches stock.
  */
 import prisma from '../../db.js'
-import { blockOf, BLOCKED_WAY_OUT, cancelOf, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, setOrderWait, unblockOrder, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
+import { blockOf, BLOCKED_WAY_OUT, doesNotWaitWhere, endOrderWait, hiddenUntil, NO_WAIT, openAtChannel, setOrderWait, unblockOrder, waitOf, waitTime, WAIT_SELECT } from './order-wait.js'
 import { canTransition, moveShipment } from './shipment-state.js'
 
 export const SHIP_QUEUE_ACTION_MAX = 200
@@ -169,10 +169,10 @@ export async function snoozeOrders(body: unknown, actor: string, now = new Date(
   if (until.getTime() > now.getTime() + SNOOZE_MAX_DAYS * 86_400_000) return { status: 400, body: { error: `until may be at most ${SNOOZE_MAX_DAYS} days ahead` } }
 
   const rows = await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, status: true, deletedAt: true, ...WAIT_SELECT } })
-  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !cancelOf(r) && !blockOf(r) && !waitOf(r, now)).map((r) => r.id))
+  const open = new Set(rows.filter((r) => ['PENDING', 'PROCESSING'].includes(String(r.status)) && r.deletedAt == null && !openAtChannel(r) && !blockOf(r) && !waitOf(r, now)).map((r) => r.id))
   const skipped: Skipped[] = ids.filter((id) => !open.has(id)).map((orderId) => {
     const row = rows.find((r) => r.id === orderId)
-    const cancel = row && cancelOf(row)
+    const cancel = row && openAtChannel(row)
     if (cancel) return { orderId, reason: 'WAITS' as const, detail: `${cancel.reason}. Do not ship it.` }
     const block = row && blockOf(row)
     if (block) return { orderId, reason: 'BLOCKED' as const, detail: `${block.reason}. ${BLOCKED_WAY_OUT}` }
