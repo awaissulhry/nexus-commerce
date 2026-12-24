@@ -16,6 +16,7 @@ import { localeOf } from '../../../platform/approvals-out/store'
 import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { authSecrets, type AuthSecrets } from '../../../platform/auth/sessions/secrets'
 import { processEmail } from '../../../platform/email-out/service'
+import { stillTheirs } from '../../../platform/notifications/still-theirs'
 import { logDeliveries } from '../../../platform/notifications/store'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 
@@ -161,11 +162,12 @@ async function mailPerson(caller: CommandCaller, tenantId: string, subscription:
       where: { userId: subscription.userId, category: 'APPROVAL', readAt: null, doneAt: null, createdAt: { gte: since, lte: now }, deliveries: { none: { channel: 'EMAIL' } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 200,
-      select: { id: true, recordLabel: true, messageKey: true, companyId: true },
+      select: { id: true, userId: true, recordType: true, recordId: true, recordLabel: true, messageKey: true, companyId: true, createdAt: true },
     })
     const user = await client.user.findUnique({ where: { id: subscription.userId }, select: { email: true } })
     const company = await client.company.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })
-    return { rows: rows.filter((row) => asksForDecision(row.messageKey)), user, company }
+    // Only what they may still see: a role may have been taken away since.
+    return { rows: await stillTheirs(client, tenantId, rows.filter((row) => asksForDecision(row.messageKey)), now), user, company }
   })
   if (facts.rows.length === 0 || !facts.user) return null
   const listed = facts.rows.slice(0, MAX_ITEMS)

@@ -921,7 +921,7 @@ describe('a reminder waits the same way', () => {
 })
 
 describe('one paper, one piece of news for its customer', () => {
-  const people = { sameAddress: 'accounts.p1@example.com', pays: 'fina.finance@seed-racing.example', looks: 'vito.viewer@seed-racing.example' }
+  const people = { sameAddress: 'accounts.p1@example.com', pays: 'fina.finance@seed-racing.example', looks: 'vito.viewer@seed-racing.example', buys: 'made-up.buys@brand-p.example.com' }
   const ids = {} as Record<keyof typeof people, string>
   const done = new Set<string>()
   const partnerEvents = ['invoice.issued', 'partner_task.opened', 'thread.message_posted', 'email.outbound_left']
@@ -955,7 +955,7 @@ describe('one paper, one piece of news for its customer', () => {
     await portalWorld(h, { id: A.tenant, slug: ns.a, companies: [{ id: A.companyA, code: 'SCA' }] })
     await h.database.withScope({ audience: 'office', tenantId: A.tenant, actorId: newId() }, async (client) => {
       await client.portalSettings.upsert({ where: { id: A.brand }, create: { id: A.brand, partyId: A.brand, portalOn: true }, update: { portalOn: true } })
-      for (const [who, roleKey] of [['sameAddress', 'customer-finance'], ['pays', 'customer-finance'], ['looks', 'customer-viewer']] as const) {
+      for (const [who, roleKey] of [['sameAddress', 'customer-finance'], ['pays', 'customer-finance'], ['looks', 'customer-viewer'], ['buys', 'customer-buyer']] as const) {
         ids[who] = newId()
         await client.user.create({ data: { id: ids[who], email: people[who], displayName: who, locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId: A.brand, partnerKind: 'CUSTOMER' }, select: { id: true } })
         const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: A.tenant, key: roleKey } }, select: { id: true } })
@@ -974,6 +974,9 @@ describe('one paper, one piece of news for its customer', () => {
     // The invoice itself went to this address, with its PDF: that is their one mail.
     expect(await mailed('sameAddress', number)).toEqual([expect.stringMatching(new RegExp(`^(Invoice|Fattura) ${number} — `))])
     expect((await news('sameAddress', one.id)).map((row) => row.messageKey)).toEqual(['portal.invoice.issued'])
+    // Who sees the prices and may not pay is told, and asked for nothing.
+    expect(await news('buys', one.id)).toEqual([{ messageKey: 'portal.invoice.issued', params: { toPay: true, toPayBy: expect.any(String), pays: false } }])
+    expect(await mailed('buys', number)).toEqual([`Invoice ${number} was issued: to be paid by 31 Dec`])
     // No price right, no news of money.
     expect(await news('looks', one.id)).toEqual([])
     S.toCredit = { ...one, number }

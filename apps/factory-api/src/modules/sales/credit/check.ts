@@ -243,8 +243,10 @@ export class CreditHeldError extends DomainError {
   constructor(
     message: string,
     readonly creditHolds: readonly PendingHold[],
+    /** The yes is asked (by this step, or by one before it). A page says so in its reader's own words, by the path. */
+    asked = false,
   ) {
-    super('conflict', message, [{ path: 'credit', message }])
+    super('conflict', message, [{ path: asked ? 'credit/ASKED' : 'credit', message }])
   }
 }
 
@@ -308,8 +310,9 @@ export async function creditGateInCommand(tools: CommandTools, input: GateInput)
     pending.push({ plan, record: { recordType: input.recordType, recordId: input.recordId } })
   }
   if (pending.length === 0 && waiting.length === 0) return
-  const words = [...pending.map((hold) => heldWords(input.label, hold.plan.findings, hold.plan.approver && actor ? 'ASKED' : 'TO_ASK')), ...waiting]
-  throw new CreditHeldError([...new Set(words)].join(' '), pending)
+  const asks = (hold: PendingHold) => hold.plan.approver !== null && actor !== null
+  const words = [...pending.map((hold) => heldWords(input.label, hold.plan.findings, asks(hold) ? 'ASKED' : 'TO_ASK')), ...waiting]
+  throw new CreditHeldError([...new Set(words)].join(' '), pending, pending.every(asks))
 }
 
 /**

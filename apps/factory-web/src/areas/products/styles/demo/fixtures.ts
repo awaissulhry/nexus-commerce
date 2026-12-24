@@ -123,6 +123,8 @@ export const REVISIONS: Revision[] = [
 ]
 
 interface StyleOptions {
+  /** False: nobody said yet if it protects its rider. */
+  protectionSaid?: boolean
   status?: StyleView['status']
   /** Cells left without a SKU (`BLK:58`). */
   missing?: string[]
@@ -184,6 +186,7 @@ export function demoStyle(options: StyleOptions = {}): StyleView {
     sizes: [...SIZES],
     baseSize: '52',
     ...ppe,
+    protectionSaid: options.protectionSaid ?? true,
     mtmAllowed: false,
     hsCode: '42031000',
     originCountry: 'IT',
@@ -298,6 +301,7 @@ const row = (n: number, code: string, name: string, extra: Partial<ProductRow>):
   sizes: SIZES,
   baseSize: '52',
   ppeCategory: 'CATEGORY_II',
+  protectionSaid: true,
   ppeStandard: 'EN 17092-4:2020',
   ppeClass: 'A',
   mtmAllowed: false,
@@ -666,8 +670,8 @@ export function demoCompliance(options: { revision?: Revision; docs?: 'current' 
     style: { id: STYLE_ID, code: 'DEMO-JKT-01', name: 'Giacca Touring Demo', status: 'ACTIVE', companyId: COMPANY_ID, productType: 'JACKET', brandPartyId: null, mtmAllowed: false },
     date: '2026-10-29',
     classification: notPpe
-      ? { isPpe: false, category: 'NOT_PPE', standard: null, standardCode: null, part: null, edition: null, ppeClass: null, partClass: null, certificateRequired: false, documentsRequired: false, legalMaker: 'COMPANY', message: 'x' }
-      : { isPpe: true, category: 'CATEGORY_II', standard: 'EN 17092-4:2020', standardCode: 'EN 17092', part: '4', edition: '2020', ppeClass: 'A', partClass: 'A', certificateRequired: true, documentsRequired: true, legalMaker: 'COMPANY', message: 'x' },
+      ? { isPpe: false, said: true, category: 'NOT_PPE', standard: null, standardCode: null, part: null, edition: null, ppeClass: null, partClass: null, certificateRequired: false, documentsRequired: false, legalMaker: 'COMPANY', message: 'x' }
+      : { isPpe: true, said: true, category: 'CATEGORY_II', standard: 'EN 17092-4:2020', standardCode: 'EN 17092', part: '4', edition: '2020', ppeClass: 'A', partClass: 'A', certificateRequired: true, documentsRequired: true, legalMaker: 'COMPANY', message: 'x' },
     revision: { id: rev.id, revision: rev.revision, status: rev.status, releasedAt: rev.releasedAt, isReleased: rev.status === 'RELEASED', labelTemplate: options.label === false ? null : { id: uid('8888', 1), code: 'ETI-DEMO-JKT', revision: 2, status: 'ACTIVE', languages } },
     releasedRevision: { id: REV.r2, revision: 2 },
     revisions: REVISIONS.map((entry) => ({ id: entry.id, revision: entry.revision, status: entry.status })),
@@ -695,6 +699,7 @@ export function demoCompliance(options: { revision?: Revision; docs?: 'current' 
       takenBack: [],
       maker: notPpe ? null : { makerPartyId: null, makerName: 'Officina Demo S.r.l.', makerAddress: 'Via dell’Esempio 1, 00000 Città Demo (IT)' },
     },
+    fibres: null,
     checks,
     blockers: checks.filter((check) => check.state === 'BLOCKED'),
   }

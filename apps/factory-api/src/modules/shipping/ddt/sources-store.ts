@@ -235,7 +235,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
           safetyCheckedAt: true,
           repairedAt: true,
           shippedAt: true,
-          style: { select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true } },
+          style: { select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } },
           colourway: { select: { name: true } },
         },
       })
@@ -255,7 +255,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
             colourway: repair?.colourway?.name ?? null,
             size: repair?.size ?? null,
             serial: repair?.serial ?? null,
-            ppe: style ? { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass } : null,
+            ppe: style?.protectionSaid ? { category: style.ppeCategory, standard: style.ppeStandard, class: style.ppeClass } : null,
           },
           language,
         ),
@@ -280,7 +280,7 @@ async function sourceGoodsOf(db: CommandTx, header: SourceHeader, language: Docu
           id: true,
           quantity: true,
           serials: true,
-          shipmentLine: { select: { size: true, salesOrderLine: { select: { orderId: true } }, workOrderSize: { select: { colourway: { select: { name: true } }, workOrder: { select: { batchNumber: true, style: { select: { id: true, code: true, name: true, ppeCategory: true, ppeStandard: true, ppeClass: true } } } } } } } },
+          shipmentLine: { select: { size: true, salesOrderLine: { select: { orderId: true } }, workOrderSize: { select: { colourway: { select: { name: true } }, workOrder: { select: { batchNumber: true, style: { select: { id: true, code: true, name: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true } } } } } } } },
         },
         orderBy: { id: 'asc' },
       })

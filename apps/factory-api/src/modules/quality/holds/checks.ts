@@ -8,6 +8,7 @@ import { heldByQuality } from '@nexus/factory-domain/inventory/issue/overrides'
 import type { CommandTx } from '../../../core/command'
 import type { RequestContext } from '../../../core/context'
 import { reasonWords } from '../../../platform/reasons/service'
+import { waitingNumbers } from '../../shipping/shipments/held-back'
 
 /**
  * What a hold blocks, said in words BEFORE the database's "…_awaits_quality_hold" triggers (and wave 5's work order gate)
@@ -154,7 +155,9 @@ export async function basketHoldsOnScan(tx: Tx, context: RequestContext, subject
   }
   if (standing.length === 0) return { stops: [], open: [], refusal: null, covering: [], workOrderPassed: false }
   // `passes: false` (an act no pass is for: the office's outside report): every stop refuses, as before the passes.
-  const passes = options.passes === false ? [] : await tx.holdPass.findMany({ where: { bundleId: subject.bundleId, kind: { in: ['QUALITY_HOLD', 'PRODUCTION_HOLD'] } }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+  const rows = options.passes === false ? [] : await tx.holdPass.findMany({ where: { bundleId: subject.bundleId, kind: { in: ['QUALITY_HOLD', 'PRODUCTION_HOLD'] } }, select: { kind: true, recordId: true, bundleId: true, reason: true, givenAt: true } })
+  // A basket is let on by these two kinds alone (a label's pass is of the whole work order, and of its print only).
+  const passes = rows.flatMap((row) => (row.kind === 'QUALITY_HOLD' || row.kind === 'PRODUCTION_HOLD' ? [{ ...row, kind: row.kind }] : []))
   const stops = standing.map((entry) => entry.stop)
   const { open, covering } = passedStops(stops, passes, subject.bundleId)
   const first = standing.find((entry) => open.includes(entry.stop)) ?? null
@@ -330,5 +333,8 @@ export async function holdOnPacking(
     const serial = await tx.garmentSerial.findFirst({ where: { id: { in: serialHold.subjectIds.filter((id) => serials.includes(id)) } }, select: { serial: true } })
     return blockedWords(await blocking(tx, serialHold, 'GarmentSerial', serial?.serial ?? ''), 'it is not packed')
   }
+  // Taken back as ours from a customer's parcel: it lies in quarantine, and Quality has not said yet that it is good.
+  const waits = serials.length > 0 ? (await waitingNumbers(tx, { id: { in: [...serials] } }))[0] : undefined
+  if (waits) return `Garment ${waits.serial} came back from a customer, and it or one like it still waits for Quality in quarantine: it is not packed before Quality is done with them.`
   return null
 }

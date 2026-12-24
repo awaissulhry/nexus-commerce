@@ -46,6 +46,7 @@ import {
   W2A_TILES,
   newVerbsFor,
   nextAfter,
+  nextReadAt,
   wantsChange,
   type FlowAnswer,
   type FlowLensView,
@@ -338,7 +339,7 @@ function TodayLists() {
     }, 500)
   }, [loadIncoming])
   useEffect(() => () => (incomingTimer.current ? clearTimeout(incomingTimer.current) : undefined), [])
-  useLiveBus({ onChange: (change) => incomingWants(change.type) && incomingAgain(), onReconnect: incomingAgain }, readsIncoming)
+  useLiveBus({ onChange: (change) => incomingWants(change) && incomingAgain(), onReconnect: incomingAgain }, readsIncoming)
   // ---- end B-TH-239
 
   const loadLayout = useCallback(async () => {
@@ -373,20 +374,26 @@ function TodayLists() {
   // ---- live ------------------------------------------------------------------------------------------------------------
   const events = useMemo(() => new Set([...(queue.status === 'ready' ? queue.data.answer.live.events : []), ...flowEvents, ...comingEvents]), [queue, flowEvents, comingEvents])
   const pendingRead = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const readAgain = useCallback(() => {
-    // Several events of one change arrive together: one read for them (half a second).
+  const readDue = useRef<number | null>(null)
+  const lastRead = useRef(Date.now())
+  const readAgain = useCallback((type: string | null = null) => {
+    const now = Date.now()
+    const due = nextReadAt(type, now, lastRead.current, readDue.current)
     if (pendingRead.current) clearTimeout(pendingRead.current)
+    readDue.current = due
     pendingRead.current = setTimeout(() => {
       pendingRead.current = null
+      readDue.current = null
+      lastRead.current = Date.now()
       void refreshQueue()
       void loadFlow()
       void loadPanels()
       void loadComing()
       if (Date.now() - numbersReadAt.current > 60_000) void loadNumbers()
-    }, 500)
+    }, due - now)
   }, [refreshQueue, loadFlow, loadPanels, loadComing, loadNumbers])
   useEffect(() => () => (pendingRead.current ? clearTimeout(pendingRead.current) : undefined), [])
-  const live = useTodayLive({ onChange: (type) => wantsChange(events, type) && readAgain(), onReconnect: readAgain }, allowed)
+  const live = useTodayLive({ onChange: (type) => wantsChange(events, type) && readAgain(type), onReconnect: () => readAgain() }, allowed)
 
   // ---- decisions -------------------------------------------------------------------------------------------------------
   const decide = async (key: string, run: (review: Parameters<typeof approveQuote>[1]) => Promise<unknown>, done: Notice): Promise<boolean> => {

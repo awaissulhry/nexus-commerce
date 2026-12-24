@@ -71,7 +71,8 @@
     "RETIRED": "The label was put away.",
     "CERTIFICATE": "Its certificate must be looked at first: a change waits for its answer.",
     "RULE": "A rule stops the label.",
-    "NOT_PRINTABLE": "Something on the label is not right."
+    "NOT_PRINTABLE": "Something on the label is not right.",
+    "NO_FIBRES": "The label names no fibres for a textile part, and the law asks for them."
   },
   "do": {
     "printerAdd": "Add a printer",
@@ -85,6 +86,10 @@
   "who": "Quality prints it here, or the packer on the phone: ask them.",
   "file": {
     "lost": "The labels are made, and the PDF did not come.",
-    "again": "Print the PDF"
+    "made": "The labels were made as a PDF a moment ago.",
+    "once_one": "Print the {count} label of {name} again",
+    "once_other": "Print the {count} labels of {name} again",
+    "again_one": "Print the {count} label of {name}",
+    "again_other": "Print the {count} labels of {name}"
   }
 }

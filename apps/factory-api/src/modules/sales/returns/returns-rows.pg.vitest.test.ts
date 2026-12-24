@@ -424,18 +424,7 @@ describe('s4 office: rows taken out and put back, free rows linked (S7)', { time
     expect(rows.find((row) => row.id === split.newLine.id)).toMatchObject({ kind: 'FREE', outcomeWanted: 'REPAIR', quantity: 1, description: 'Two gloves of the trial pair, both torn at the thumb.', salesOrderLineId: null, unitPrice: null })
   })
 
-  it('"It is ours" is offered to nobody and refused in words, and nothing moves; a row that names what was sold can never be it', async () => {
-    const made = await createReturn(officeCaller(), { companyId: companyA, partyId: P1, siteId: siteA, lines: [{ kind: 'FREE', description: 'A jacket we did not order.', quantity: 1, reasonCode: 'WRONG_ITEM' }] } as never)
-    const lineId = made.return.lines[0]!.id as string
-    const received = await receiveReturn(officeCaller(), made.return.id, { version: made.return.version, parcels: 1, parcelCondition: 'INTACT', lines: [{ lineId, quantity: 1 }] })
-    const graded = await gradeReturn(officeCaller(), made.return.id, { version: received.return.version, lines: [{ lineId, grade: 'NEW', cause: 'NO_FAULT' }] })
-    const ours = { lineId, disposition: 'OURS' as const, goodsOutcome: 'QUARANTINE' as const, garment: 'SEED-SN-0001' }
-    const byHand = expect.objectContaining({ path: 'body/lines/0/disposition', message: expect.stringContaining('the warehouse puts it into quarantine and corrects the count by hand') })
-    const said = (await previewDecisions(officeCaller(), made.return.id, { lines: [ours] })).lines[0]!
-    expect(said.problems).toContainEqual(byHand)
-    expect(said.options.map((option) => option.disposition)).not.toContain('OURS')
-    await expect(decideReturn(officeCaller(), made.return.id, { version: graded.return.version, lines: [ours] })).rejects.toMatchObject({ issues: expect.arrayContaining([byHand]) })
-    expect(await one('SELECT disposition, (SELECT count(*)::int FROM "StockMove" m WHERE m."returnLineId" = l.id) AS moves FROM "ReturnLine" l WHERE id = $1', [lineId])).toEqual({ disposition: null, moves: 0 })
+  it('a row that names what was sold can never be "It is ours" (the rest: ours.pg)', async () => {
     const [soldLine] = await admin<{ id: string }>(`SELECT id FROM "ReturnLine" WHERE "tenantId" = $1 AND kind = 'SOLD' AND disposition IS NULL LIMIT 1`, [T])
     await expect(force(`UPDATE "ReturnLine" SET disposition = 'OURS' WHERE id = $1`, [soldLine!.id])).rejects.toThrow(/ReturnLine_ours_check/)
   })

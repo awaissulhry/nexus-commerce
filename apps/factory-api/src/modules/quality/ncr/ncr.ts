@@ -30,6 +30,7 @@ import {
   type NcrStage,
   type StageCheck,
 } from '@nexus/factory-domain/quality/ncr/rules'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
@@ -327,8 +328,8 @@ async function resolveReferences(tx: Reader, site: { readonly id: string; readon
 /** Opens the NCR's PPE register entry in the command (Reg. (EU) 2016/425 art. 8(4)) and links it. Null: no PPE style. */
 async function openRegister(tools: CommandTools, row: NcrRow, description: string | null): Promise<{ id: string; reference: string; opened: boolean } | null> {
   if (!row.styleId) return null
-  const style = await tools.tx.style.findUnique({ where: { id: row.styleId }, select: { ppeCategory: true } })
-  if (!style || style.ppeCategory === 'NOT_PPE') return null
+  const style = await tools.tx.style.findUnique({ where: { id: row.styleId }, select: { ppeCategory: true, protectionSaid: true } })
+  if (!style || !protects(style)) return null
   const workOrder = row.workOrderId ? await tools.tx.workOrder.findUnique({ where: { id: row.workOrderId }, select: { id: true, styleId: true } }) : null
   // The finding in our words; what the customer said in the return or the complaint it was raised from stands behind their mark.
   const said = await customerTextsOf(tools.tx, row)
@@ -523,8 +524,8 @@ export async function raiseNcrInCommand(tools: CommandTools, body: RaiseBody, ra
   }
 
   // A PPE nonconformity that may present a risk goes to the PPE register.
-  const style = row.styleId ? await tx.style.findUnique({ where: { id: row.styleId }, select: { ppeCategory: true } }) : null
-  const ppe = style !== null && style.ppeCategory !== 'NOT_PPE'
+  const style = row.styleId ? await tx.style.findUnique({ where: { id: row.styleId }, select: { ppeCategory: true, protectionSaid: true } }) : null
+  const ppe = style !== null && protects(style)
   const wanted = body.register ?? opensRegisterEntry({ ppe, severity: row.severity as DefectClass, foundAt: row.foundAt as QualityStage, source: row.source as NcrSource })
   if (body.register && !ppe) refuse([{ path: 'register', message: 'The PPE register keeps PPE: the NCR names no PPE style.' }], 'No PPE style.')
   const entry = wanted ? await openRegister(tools, row, null) : null
@@ -644,9 +645,9 @@ export async function editNcr(caller: CommandCaller, ncrId: string, body: EditBo
     tools.audit({ recordType: NCR_RECORD, recordId: ncrId, ...SCOPE_FIELDS(current), before: pick(before), after: pick(after) })
     // A PPE style or a critical severity named now: the register entry, once.
     if (fields.some((field) => field === 'styleId' || field === 'severity' || field === 'foundAt' || field === 'source')) {
-      const style = after.styleId ? await tx.style.findUnique({ where: { id: after.styleId }, select: { ppeCategory: true } }) : null
+      const style = after.styleId ? await tx.style.findUnique({ where: { id: after.styleId }, select: { ppeCategory: true, protectionSaid: true } }) : null
       const exists = await tx.ppeRegisterEntry.findFirst({ where: { sourceType: NCR_RECORD, sourceId: ncrId }, select: { id: true } })
-      if (!exists && opensRegisterEntry({ ppe: style !== null && style.ppeCategory !== 'NOT_PPE', severity: after.severity as DefectClass, foundAt: after.foundAt as QualityStage, source: after.source as NcrSource })) {
+      if (!exists && opensRegisterEntry({ ppe: style !== null && protects(style), severity: after.severity as DefectClass, foundAt: after.foundAt as QualityStage, source: after.source as NcrSource })) {
         if (await openRegister(tools, after, null)) fields.push('register')
       }
     }

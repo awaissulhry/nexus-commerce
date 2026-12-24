@@ -43,10 +43,36 @@ export interface LeaveOptions {
    * a warning of the override kit, ddt.ts): it is not asked again here.
    */
   readonly collectionChecked?: boolean | undefined
+  /** `hardStopsInCommand` ran in this command, before the door's questions: the credit check is written once. */
+  readonly hardStopsChecked?: boolean | undefined
   /** When the goods left (the audit names it beside the recording time; stock and cost of sales post now, D5). */
   readonly shippedAt?: Date | undefined
 }
 // ---- end B-OP-032
+
+const creditOfLeaving = (tools: CommandTools, shipment: ShipmentHeader): Promise<void> =>
+  creditGateInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
+
+function assertNoRepair(cells: Awaited<ReturnType<typeof shippedCells>>): void {
+  const repairs = cells.filter((cell) => cell.repair)
+  if (repairs.length > 0) throw new InvalidStateError([...new Set(repairs.map((cell) => repairCellWords(cell.workOrderNumber)))].join(' ') + ' Unpack the shipment and take that line off first.')
+}
+
+async function assertNoneClosedShort(tools: CommandTools, shipmentId: string): Promise<void> {
+  const closed = closedShortAtShipProblems(await closedShortLinesOf(tools.tx, shipmentId))
+  if (closed.length > 0) throw new InvalidStateError(closed.join(' '))
+}
+
+/**
+ * The stops that whoever stands at the door can not answer, before the door asks anything: nobody types who took the goods only to hear
+ * that they stay. What must come out of the shipment first is said before Finance is asked for a yes about it. `whenShipped` looks at the
+ * garments again under their locks.
+ */
+export async function hardStopsInCommand(tools: CommandTools, shipment: ShipmentHeader): Promise<void> {
+  assertNoRepair(await shippedCells(tools.tx, shipment.id))
+  await assertNoneClosedShort(tools, shipment.id)
+  await creditOfLeaving(tools, shipment)
+}
 
 export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader, options: LeaveOptions = {}): Promise<void> {
   const periodLockOverride = options.periodLockOverride
@@ -58,17 +84,14 @@ export async function whenShipped(tools: CommandTools, shipment: ShipmentHeader,
   if (!options.elsewhere && !options.collectionChecked) await assertCollectedInCommand(tools, shipment)
   // B-W2b-304: over the credit limit where the company holds, the shipment waits for a yes (409 in words; the caller's
   // withCreditHolds writes the hold and asks for the yes after the rollback).
-  if (!overridden) await creditGateInCommand(tools, { step: 'SHIPMENT', recordType: 'Shipment', recordId: shipment.id, label: `Shipment ${shipment.number}`, companyId: shipment.companyId, partyIds: [shipment.partyId] })
+  if (!overridden && !options.hardStopsChecked) await creditOfLeaving(tools, shipment)
   const tenantId = tenantOf(tools.context)
   const cells = await shippedCells(tools.tx, shipment.id)
-  const repairs = cells.filter((cell) => cell.repair)
-  if (repairs.length > 0) throw new InvalidStateError([...new Set(repairs.map((cell) => repairCellWords(cell.workOrderNumber)))].join(' ') + ' Unpack the shipment and take that line off first.')
+  assertNoRepair(cells)
   await lockCells(tools.tx, tenantId, cells.map((cell) => cell.cellId))
   const orderLines = await tools.tx.shipmentLine.findMany({ where: { shipmentId: shipment.id }, select: { salesOrderLineId: true } })
   await lockOrderLinesForShipping(tools.tx, tenantId, orderLines.map((line) => line.salesOrderLineId))
-  const lines = await closedShortLinesOf(tools.tx, shipment.id)
-  const closed = closedShortAtShipProblems(lines)
-  if (closed.length > 0) throw new InvalidStateError(closed.join(' '))
+  await assertNoneClosedShort(tools, shipment.id)
   const stock = await takeFromFinishedGoodsInCommand(tools, shipment, cells, periodLockOverride)
   const freight = await applyFreightInCommand(tools, shipment)
   const evidence = await markAwaitedInCommand(tools, shipment)

@@ -120,7 +120,7 @@ export const printNeedsContract = defineContract({
     200: output({
       rows: z.array(
         output({
-          kind: z.enum(['CUSTOMER_ASKS', 'CERTIFICATE', 'PRODUCT', 'MATERIAL']),
+          kind: z.enum(['CUSTOMER_ASKS', 'PROTECTION', 'CERTIFICATE', 'PRODUCT', 'MATERIAL']),
           on: output({ id: z.string(), name: z.string() }),
           /** CUSTOMER_ASKS: what the customer asked, in both languages. */
           said: output({ en: z.string(), it: z.string() }).nullable(),

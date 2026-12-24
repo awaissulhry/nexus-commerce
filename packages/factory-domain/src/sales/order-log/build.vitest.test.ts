@@ -48,6 +48,15 @@ describe('buildOrderLog: one log, three faces', () => {
     for (const secret of ['Pia', 'Sam', 'office note', 'rush', 'URGENT', '48000', 'EUR', 'price list', FILE_OFFICE]) expect(said, secret).not.toContain(secret)
   })
 
+  it('a sent order answered with a quote says "Offer made" at both doors, and no status; made an order, it says "Confirmed"', () => {
+    const answered = (as: 'ORDER' | 'QUOTE', action = 'portalOrdering.accept') => row({ id: '0195f5d0-0000-7000-8000-000000000011', at: '2026-11-21T10:00:00.000Z', action, recordType: 'PortalOrderRequest', before: { status: 'SENT' }, after: { status: 'ACCEPTED', as } })
+    for (const door of ['office', 'portal'] as const) {
+      const said = (one: LogAuditRow) => buildOrderLog([one], { ...base, door, gate: { workerNamesOpen: false, viewerPartyId: ALPHA } }).map(({ action, from, to }) => ({ action, from, to }))
+      for (const action of ['portalOrdering.accept', 'portalOrdering.confirm']) expect(said(answered('QUOTE', action)), `${door} ${action}`).toEqual([{ action: 'OFFER_MADE', from: null, to: null }])
+      expect(said(answered('ORDER')), door).toEqual([{ action: 'CONFIRMED', from: { kind: 'LIFE', life: 'SENT' }, to: { kind: 'LIFE', life: 'CONFIRMED' } }])
+    }
+  })
+
   it('portal: an order that was Ready and has a piece to mend says neither the step back nor Ready once more; the office reads both', () => {
     const status = (id: string, at: string, action: string, from: string, to: string) => row({ id: `0195f5d0-0000-7000-8000-0000000000${id}`, at: `2026-11-${at}T09:00:00.000Z`, action, before: { status: from }, after: { status: to } })
     const rows = [status('21', '20', 'orders.markReady', 'IN_PRODUCTION', 'READY'), status('22', '21', 'orders.markReady', 'READY', 'IN_PRODUCTION'), status('23', '22', 'orders.markReady', 'IN_PRODUCTION', 'READY'), status('24', '23', 'orders.markReady', 'READY', 'PARTLY_SHIPPED')]

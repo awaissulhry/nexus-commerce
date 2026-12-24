@@ -414,7 +414,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
       {
         code: 'BX-200',
         name: 'Brand Beta city jacket (made up)',
-        productType: 'JACKET',
+        productType: 'OTHER',
         season: 'FW27',
         brandPartyId: P3(),
         sizeScaleId: id('product:size-scale:EU-JKT'),

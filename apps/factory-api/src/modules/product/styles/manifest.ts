@@ -21,6 +21,9 @@ export const manifest = defineManifest({
   'GET /product/styles/:styleId/orders': view,
   'POST /product/styles': draft,
   'PATCH /product/styles/:styleId': draft,
+  // "Does it protect the rider?", for one product or many: who may edit each one (checked by the handler), and the way back.
+  'POST /product/styles/say-protection': draft,
+  'POST /product/styles/say-protection/undo': draft,
   'POST /product/styles/:styleId/archive': manage,
   'POST /product/styles/:styleId/reactivate': manage,
   'PUT /product/styles/:styleId/garment-tracking': manage,

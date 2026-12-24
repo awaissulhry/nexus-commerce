@@ -28,6 +28,7 @@ import { workDoor as listWorkDoor } from '../list/doors'
 // ---- F-CP-104 ----
 import { rightRef } from '../../../../lib/i18n/rights'
 import { workAskAddress } from './use-customer-work'
+import { takesOrders } from './band-status'
 // ---- end F-CP-104
 // F-SA-279: the dock follows the row
 import { DOCK_FOLLOW_MS, DOCK_PARAM, DOCK_TABS, dockable, dockAddress, dockFollower, dockKeyOf, dockOnTab, dockTermOf, dockValueOf, draftKeptOf, GENERAL_DOCK, pickOfSummary, scopeOf } from './use-customer-work'
@@ -1059,10 +1060,10 @@ describe('F-CP-103: each tile opens the rows it counts; the Views counts come fr
 // ---- end F-CP-103
 
 // ---- F-CP-104 (customer page plan C2a; fx-12, review G4, A9): New order and Import orders in place ---------------------------------
-// The band's New order and ⋯ Import orders for <customer>… are asks kept in the page's memory, never address terms: on the Work tab
+// The band's ⋯ Import orders for <customer>… is an ask kept in the page's memory, never an address term: on the Work tab
 // nothing is written (the window opens in place); on another tab the page writes `tab=work`, the Work entry writes its lock and view
-// once, then nothing — two replaces at most, then none. The window holds the page's customer (no Change); held without orders.manage.
-describe('F-CP-104: New order and Import orders open on the customer page', () => {
+// once, then nothing — two replaces at most, then none. New order makes the customer's draft (use-start-order.ts); held without orders.manage.
+describe('F-CP-104: New order and Import orders on the customer page', () => {
   const RECORD = `/w/acme/sales/customers/${ALPHA}`
   const search = (address: string) => address.slice(address.indexOf('?') + 1)
 
@@ -1084,9 +1085,23 @@ describe('F-CP-104: New order and Import orders open on the customer page', () =
     expect(page).toContain("const address = workAskAddress(`${prefix}/sales/customers/${encodeURIComponent(partyId)}`, tab)")
     expect(page).toContain('onAsked={() => setAsk(null) /* F-CP-104 */}')
     const tab = readFileSync(new URL('./view/WorkTab.tsx', import.meta.url), 'utf8')
-    expect(tab).toContain("if (ask === 'new') latest.current.onNewOrder?.(true)")
-    expect(tab).toContain('else latest.current.onImport?.()')
+    expect(tab).toContain('latest.current.onImport?.()')
     expect(tab.match(/router\.replace\(/g)?.length).toBe(1)
+  })
+
+  it('New order is one way: the band and the empty sheet both make the draft of this customer, from every tab; no window here', () => {
+    const page = readFileSync(new URL('./CustomerRecord.tsx', import.meta.url), 'utf8')
+    expect(page).toContain("const doors = can.orders ? { onNewOrder: () => void startOrder(), onImport: () => askWork('import') } : {}")
+    // The empty sheet asks the band's own rule: an active customer with no hold in force.
+    expect(page).toContain('const newOrderHere = !!record.party && takesOrders(record.party.status, onHold)')
+    expect(page).toContain('{...(newOrderHere ? { onNewOrder: () => void startOrder() } : {})}')
+    expect([takesOrders('ACTIVE', false), takesOrders('ACTIVE', null), takesOrders('ACTIVE', true), takesOrders('PROSPECT', false), takesOrders('BLOCKED', false)]).toEqual([true, true, false, false, false])
+    const t = createTranslator('en', messagesFor('en', ['parties']).parties!)
+    expect(workEmptyOf('all', null, 'Brand Alpha', t, '/all', { mayNew: false })).toEqual({ title: 'Brand Alpha has no order yet.', view: 'all' })
+    const tab = readFileSync(new URL('./view/WorkTab.tsx', import.meta.url), 'utf8')
+    expect(tab).toContain('onNewOrder: () => onNewOrder?.(),')
+    expect(tab).not.toContain('NewOrderEditor')
+    expect(tab).not.toContain('onAddLines')
   })
 
   it('the band: New order is a button on this page; ⋯ Import orders opens here; both held with the right\'s words without orders.manage', () => {
@@ -1103,34 +1118,6 @@ describe('F-CP-104: New order and Import orders open on the customer page', () =
   })
 })
 // ---- end F-CP-104
-
-// ---- F-CP-113 (customer page plan C2a; review A2): "Add the lines" opens the lines editor in a large window on this page ------------
-describe('F-CP-113: the lines editor in a large window on the customer page', () => {
-  const tab = () => readFileSync(new URL('./view/WorkTab.tsx', import.meta.url), 'utf8')
-
-  it('"Add the lines" hands the header to the page\'s window (the New order window closes); Sales › Orders keeps the editor\'s page', () => {
-    expect(tab()).toContain('onAddLines: setLines, // F-CP-113')
-    const sheet = readFileSync(new URL('../../orders/list/use-orders-sheet.ts', import.meta.url), 'utf8')
-    expect(sheet).toContain('if (host.onAddLines) {')
-    expect(sheet).toContain('return host.onAddLines(header)')
-    expect(sheet).toContain('router.push(newOrderAddress(prefix, header))')
-  })
-
-  it('no address term and no page hop: the window lives in the page\'s memory; Confirm closes it on the new order and says so', () => {
-    const source = tab()
-    expect(source.match(/router\.replace\(/g)?.length).toBe(1)
-    expect(source).toContain("toast(o('newOrder.window.made', { number: order.number }), 'success')")
-    expect(source).toContain('if (can.threads) onPick(pickOfRow({ id: order.id, number: order.number, companyId: lines.companyId }))')
-    expect(source).toContain('onDiscarded={() => setLines(null)}')
-    expect(source).toContain('onClose={() => setLines(null)}')
-  })
-
-  it('the design cases: the window with lines, without prices, and the Discard question', () => {
-    const fixtures = readFileSync(new URL('./fixtures.ts', import.meta.url), 'utf8')
-    for (const id of ['work-new-order-lines', 'work-new-order-lines-no-price', 'work-new-order-discard']) expect(fixtures).toContain(`id: '${id}'`)
-  })
-})
-// ---- end F-CP-113
 
 // ---- F-CP-141 (customer page plan C2d, C4; 11-money §3.2; 10 §5; review E5, E6): the "Not equal" view ------------------------------
 // `rows=all&priceMatch=NOT_EQUAL`, offered only with the price grain; its preset MONEY_PRESET; its count from the customer's own
@@ -1364,7 +1351,7 @@ describe('cp-walk: the Work design cases draw the live page\'s band and the shee
   }
   const NEEDS_ORDERS = 'Needs the right Work on sales orders'
   it('the band\'s New order opens for a person who takes orders (the Owner, Sales); held in words only without orders.manage', () => {
-    for (const id of ['quotes-orders', 'work-new-order', 'work-new-order-no-price', 'work-bulk-bar']) expect(html(id), id).not.toContain(NEEDS_ORDERS)
+    for (const id of ['quotes-orders', 'quotes-orders-no-price', 'work-bulk-bar']) expect(html(id), id).not.toContain(NEEDS_ORDERS)
     for (const id of ['cp-148-work-manager', 'work-bulk-bar-manager']) expect(html(id), id).toContain(NEEDS_ORDERS)
   })
   // F-CW-202 (10-design §4; S8, S9): at most three acts with their words, the rest behind More ▾ (a closed menu draws no item); an

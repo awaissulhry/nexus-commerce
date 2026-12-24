@@ -48,13 +48,15 @@ export interface DocumentsTabActions {
 /**
  * Documents & qualification (design rec:Supplier/documents): what we ask of this supplier by its kinds and what the
  * materials it sells us need — each with its state, its law and what it unlocks at PO send ("POs for A12 need a valid
- * chromium VI test report") —, the documents in force with their expiry, the office review of what the supplier sent
+ * chromium VI test report") —, the documents in force with their expiry, the office review (on top while something waits) of what the supplier sent
  * through its portal (accept with the kind and the last valid day, or refuse with why: it is asked again) and of the
  * company data it asks to change, and its qualifications (the workshop profile: what it is qualified for now, per kind of
  * work or material, on what evidence, until when). The record's files (upload, what a file is and until when) are below.
  */
 export function DocumentsTab({ model, actions }: { model: DocumentsTabModel; actions?: DocumentsTabActions }) {
   const { t, say } = useSay()
+  // What waits for our yes stands on top (Today opens this tab for it); with nothing waiting the card keeps its quiet place.
+  const waits = reviewWaits(model)
   return (
     <div className="fw-spd-stack">
       {model.notice ? (
@@ -70,8 +72,9 @@ export function DocumentsTab({ model, actions }: { model: DocumentsTabModel; act
           />
         </div>
       ) : null}
+      {waits ? <ReviewCard model={model} actions={actions} /> : null}
       <VaultCard model={model} actions={actions} />
-      <ReviewCard model={model} actions={actions} />
+      {waits ? null : <ReviewCard model={model} actions={actions} />}
       <QualificationsCard model={model} actions={actions} />
       <DocumentsDialogs dialog={model.dialog} companies={model.companies} today={model.today} actions={actions?.dialogs} />
       {model.docType && <DocTypeDialog model={model.docType} actions={actions?.docType} />}
@@ -215,6 +218,10 @@ function VaultCard({ model, actions }: { model: DocumentsTabModel; actions?: Doc
   )
 }
 
+/** Something the supplier sent waits for us: a document, or a change of its company data (also one only a colleague may decide). */
+const reviewWaits = ({ vault, changes }: DocumentsTabModel): boolean =>
+  (changes?.status === 'ready' && changes.value.length > 0) || (vault.status === 'ready' && (vault.value.review.uploads.length > 0 || (changes === null && vault.value.review.changes.length > 0)))
+
 function ReviewCard({ model, actions }: { model: DocumentsTabModel; actions?: DocumentsTabActions | undefined }) {
   const { t, say } = useSay()
   const locale = useLocale()
@@ -223,12 +230,48 @@ function ReviewCard({ model, actions }: { model: DocumentsTabModel; actions?: Do
   const reviewHeld = model.can.review ? null : t('held.review')
   const decideHeld = model.can.decideChanges ? null : t('held.decideChanges')
   const changes = model.changes?.status === 'ready' ? model.changes.value : []
-  if (!vault) return null
-  const uploads = vault.review.uploads
-  const empty = uploads.length === 0 && changes.length === 0 && (model.changes === null || model.changes.status === 'ready')
+  // A change is read by itself: it shows also while the documents are read, or when they could not be.
+  if (!vault && changes.length === 0) return null
+  const uploads = vault?.review.uploads ?? []
+  const heldChanges = model.changes === null ? (vault?.review.changes.length ?? 0) : 0
+  const empty = uploads.length === 0 && changes.length === 0 && heldChanges === 0 && (model.changes === null || model.changes.status === 'ready')
   return (
     <DepthCard title={title} hint={t('review.hint')}>
       {empty ? <p className="fw-spd-hint">{t('review.empty')}</p> : null}
+      {heldChanges > 0 ? <p className="fw-spd-hint">{t('review.changesHeld', { count: heldChanges })}</p> : null}
+      {model.changes !== null ? (
+        <ReadOr status={model.changes.status} problem={model.changes.status === 'error' ? model.changes.problem : undefined} title={t('review.changes')} onRetry={actions?.onRetry} rows={2}>
+          {changes.map((request) => (
+            <div key={request.requestId} className="fw-spd-change">
+              <div className="fw-spd-change-text">
+                <strong>{t('review.changeFrom', { name: request.sentBy ?? '—', date: formatDateTime(request.sentAt, { locale }) })}</strong>
+                <ul className="fw-spd-list">
+                  {changeLines(request.changes).map((line, index) => (
+                    <li key={index}>
+                      {say(line.words)}
+                      {line.fields.length > 0 ? (
+                        <span className="fw-spd-hint">
+                          {' '}
+                          {line.fields.map((field) => t('change.field', { field: t(`field.${field.field}`, {}), before: field.before, after: field.after })).join(' · ')}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+                {request.note ? <p className="fw-spd-hint">{t('review.note', { note: request.note })}</p> : null}
+              </div>
+              <span className="fw-spd-actions">
+                <Button size="sm" variant="primary" onClick={() => actions?.onApproveChange?.(request.requestId)} heldReason={decideHeld}>
+                  {t('review.approve')}
+                </Button>
+                <Button size="sm" variant="danger-outline" onClick={() => actions?.onRefuseChange?.(request.requestId)} heldReason={decideHeld}>
+                  {t('review.refuse')}
+                </Button>
+              </span>
+            </div>
+          ))}
+        </ReadOr>
+      ) : null}
       {uploads.length > 0 ? (
         <SummaryTable
           label={t('review.uploads')}
@@ -267,40 +310,6 @@ function ReviewCard({ model, actions }: { model: DocumentsTabModel; actions?: Do
             ],
           }))}
         />
-      ) : null}
-      {model.changes === null && vault.review.changes.length > 0 ? <p className="fw-spd-hint">{t('review.changesHeld', { count: vault.review.changes.length })}</p> : null}
-      {model.changes !== null ? (
-        <ReadOr status={model.changes.status} problem={model.changes.status === 'error' ? model.changes.problem : undefined} title={t('review.changes')} onRetry={actions?.onRetry} rows={2}>
-          {changes.map((request) => (
-            <div key={request.requestId} className="fw-spd-change">
-              <div className="fw-spd-change-text">
-                <strong>{t('review.changeFrom', { name: request.sentBy ?? '—', date: formatDateTime(request.sentAt, { locale }) })}</strong>
-                <ul className="fw-spd-list">
-                  {changeLines(request.changes).map((line, index) => (
-                    <li key={index}>
-                      {say(line.words)}
-                      {line.fields.length > 0 ? (
-                        <span className="fw-spd-hint">
-                          {' '}
-                          {line.fields.map((field) => t('change.field', { field: t(`field.${field.field}`, {}), before: field.before, after: field.after })).join(' · ')}
-                        </span>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-                {request.note ? <p className="fw-spd-hint">{t('review.note', { note: request.note })}</p> : null}
-              </div>
-              <span className="fw-spd-actions">
-                <Button size="sm" variant="primary" onClick={() => actions?.onApproveChange?.(request.requestId)} heldReason={decideHeld}>
-                  {t('review.approve')}
-                </Button>
-                <Button size="sm" variant="danger-outline" onClick={() => actions?.onRefuseChange?.(request.requestId)} heldReason={decideHeld}>
-                  {t('review.refuse')}
-                </Button>
-              </span>
-            </div>
-          ))}
-        </ReadOr>
       ) : null}
     </DepthCard>
   )

@@ -165,6 +165,30 @@ function UserRecord({ model, actions, thread, partner, sessions }: { model: User
   )
 }
 
+/** No mail reaches this person: they cannot know it, so it stands at their name, with what to do. */
+function NoMail({ user, blockedHref }: { user: NonNullable<UserRecordModel['user']>; blockedHref: string | null }) {
+  const t = useT('admin')
+  const locale = useLocale()
+  if (!user.noMail && !user.newsMissed) return null
+  const day = (at: string) => formatDateTime(at, { locale })
+  return (
+    <Banner
+      tone="warning"
+      title={user.noMail ? t(`users.noMail.${user.noMail.why}`, { name: user.displayName, email: user.email, day: day(user.noMail.since) }) : t('users.noMail.news', { name: user.displayName, company: user.newsMissed!.company, day: day(user.newsMissed!.since) })}
+      action={
+        user.noMail?.why === 'BLOCKED' && blockedHref ? (
+          <Button size="sm" asChild>
+            <Link href={blockedHref}>{t('users.noMail.open')}</Link>
+          </Button>
+        ) : undefined
+      }
+    >
+      {user.noMail && user.newsMissed && <p>{t('users.noMail.news', { name: user.displayName, company: user.newsMissed.company, day: day(user.newsMissed.since) })}</p>}
+      <p>{t(user.newsMissed ? 'users.noMail.tell' : 'users.noMail.fix')}</p>
+    </Banner>
+  )
+}
+
 function ProfileTab({ model, open, partnerHref }: { model: UserRecordModel; open: (dialog: UserDialog) => void; partnerHref?: string | null }) {
   const t = useT('admin')
   const locale = useLocale()
@@ -186,6 +210,7 @@ function ProfileTab({ model, open, partnerHref }: { model: UserRecordModel; open
   )
   return (
     <div className="fw-adm-stack">
+      <NoMail user={user} blockedHref={model.blockedHref ?? null} />
       <Card header={t('user.who')} headingLevel={2} padded>
         <KeyValue
           columns={2}

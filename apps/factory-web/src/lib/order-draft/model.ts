@@ -465,9 +465,9 @@ export function personChanges(person: DraftPerson, draft: PersonDraft): Partial<
 // the hosts' own cards (portal "Your price", office "Price").
 
 /** A catalogue line without its prices. */
-export type DraftViewLine = Omit<DraftLine, 'unitPriceShown' | 'priceNow' | 'amount' | 'brandUnitPrice'>
+export type DraftViewLine = Omit<DraftLine, 'unitPriceShown' | 'priceNow' | 'priceSource' | 'priceList' | 'amount' | 'brandUnitPrice'>
 /** A line in the customer's own words without its price (owr-s2-27b: nor its price now, the office's read). */
-export type DraftViewCustomLine = Omit<CustomLine, 'brandUnitPrice' | 'priceNow'>
+export type DraftViewCustomLine = Omit<CustomLine, 'brandUnitPrice' | 'priceNow' | 'priceSource' | 'priceList'>
 export type DraftViewRequest = Omit<DraftRequest, 'lines' | 'customLines' | 'summary' | 'pricesChanged' | 'currency'> & {
   lines: DraftViewLine[]
   customLines?: DraftViewCustomLine[]
@@ -486,8 +486,8 @@ export function draftViewOf(record: Pick<DraftRecord, 'request' | 'addresses' | 
   return {
     request: {
       ...rest,
-      lines: lines.map(({ unitPriceShown: _shown, priceNow: _now, amount: _amount, brandUnitPrice: _brand, ...line }) => line),
-      ...(customLines ? { customLines: customLines.map(({ brandUnitPrice: _brand, priceNow: _now, ...line }) => line) } : {}),
+      lines: lines.map(({ unitPriceShown: _shown, priceNow: _now, priceSource: _source, priceList: _list, amount: _amount, brandUnitPrice: _brand, ...line }) => line),
+      ...(customLines ? { customLines: customLines.map(({ brandUnitPrice: _brand, priceNow: _now, priceSource: _source, priceList: _list, ...line }) => line) } : {}),
       summary: { lines: summary.lines, pieces: summary.pieces },
     },
     addresses: record.addresses,

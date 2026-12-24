@@ -18,7 +18,7 @@ import { checkHrefOf, NO_DOORS, solverHrefOf, solverOfProblem, type CheckDoors }
 import { useFlowWords } from '../../flow-words'
 import type { MaterialsRead, PrintPreview, PrintProblem } from '../api'
 import { askAnswered, asksWords, goodToKnowOf, notStartingOf, openAsks, startAsksOf, type AskKey, type MaterialRow, type StartAnswers } from '../asks'
-import { labelStyleOf, problemGroupsOf, problemPhraseOf, saidOf } from '../model'
+import { labelStyleOf, problemGroupsOf, problemPhraseOf, protectionStyleOf, saidOf } from '../model'
 import './start-asks.css'
 
 /**
@@ -50,6 +50,8 @@ export interface StartAsksActions {
   readonly onPages?: () => void
   /** "Make the standard label" beside a product without one, its press and its problem in one; absent: not drawn. */
   readonly labelAct?: (styleId: string) => ReactNode
+  /** "Does it protect the rider?" beside a product nobody spoke about yet: its two answers; absent: not drawn. */
+  readonly protectionAct?: (styleId: string) => ReactNode
 }
 
 export function StartAsks({ model, actions }: { readonly model: StartAsksModel; readonly actions?: StartAsksActions }): ReactElement {
@@ -96,13 +98,19 @@ export function StartAsks({ model, actions }: { readonly model: StartAsksModel; 
     const styleId = labelStyleOf(problem)
     return styleId && actions?.labelAct ? actions.labelAct(styleId) : null
   }
+  // Nobody said yet if the product protects: answered here, and the print goes on.
+  const protectionAct = (problem: PrintProblem): ReactNode => {
+    const styleId = protectionStyleOf(problem)
+    return styleId && actions?.protectionAct ? actions.protectionAct(styleId) : null
+  }
   const rows = (problems: readonly PrintProblem[], who = true) => (
     <ul className="fw-print-problems">
       {sameThingOnce(problems).map(({ problem, about }, index) => (
         <li key={`${problem.code}-${index}`}>
           {about.length > 0 ? <b>{about.join(', ')}: </b> : null}
-          {said(problem)} {who ? solver(problem) : null}
+          {said(problem)} {who && !(actions?.protectionAct && protectionStyleOf(problem)) ? solver(problem) : null}
           {labelAct(problem)}
+          {protectionAct(problem)}
         </li>
       ))}
     </ul>

@@ -152,7 +152,8 @@ const PROMISE = addDays(TODAY, 60)
 /** A quote for P1 (8 × 450 + 6 × 440 = 6240.00 net, 7612.80 gross, deposit 30 % = 2283.84), sent and accepted by link. */
 // B-CP-011: made, priced and sent by the Owner (a Sales worker may not send unitPrice any more).
 // B-OO-013: `terms` (the quote's delivery terms, PUT …/terms on the draft) go with the quote before it is sent.
-async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null; depositKind: string | null }): Promise<{ quoteId: string; versionId: string; number: string }> {
+// `asked`: the customer's sent order that the office answered with this quote.
+async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null; depositKind: string | null }, asked?: string): Promise<{ quoteId: string; versionId: string; number: string }> {
   let quote = (await as(owner, 'POST', '/sales/quotes', { companyId: companyA, partyId: P1, customerRef: 'RFQ-0077', promiseDate: PROMISE, ...deposit }, 201)).quote
   quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jacket, colourwayId: BLK, sizes: BLK_GRID, unitPrice: '450' }, 201)).quote
   quote = (await as(owner, 'POST', `/sales/quotes/${quote.id}/lines`, { version: quote.version, styleId: jacket, colourwayId: RED, sizes: RED_GRID, unitPrice: '440' }, 201)).quote
@@ -161,6 +162,10 @@ async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null
     const answer = await owner.send('PUT', `/sales/quotes/${quote.id}/terms`, { version: quote.version, ...terms }, { headers: { 'idempotency-key': key('terms') } })
     expect(answer.status, JSON.stringify(answer.body)).toBe(200)
     sendVersion = (answer.body as Json).quoteVersion
+  }
+  if (asked) {
+    await admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; INSERT INTO "PortalOrderRequest" (id, "tenantId", "companyId", "partyId", status, number, "sentAt", "sentById", "decidedAt", "decidedById", "createdById", "quoteId")
+      SELECT '${asked}', q."tenantId", q."companyId", q."partyId", 'ACCEPTED', 'T-RQ-OF-QUOTE', now(), '${newId()}', now(), '${newId()}', '${newId()}', q.id FROM "Quote" q WHERE q.id = '${quote.id}'; END $$`)
   }
   const before = h.ses.mails.length
   const sent = await as(owner, 'POST', `/sales/quotes/${quote.id}/send`, { version: sendVersion }, 200, { 'idempotency-key': key('send') })
@@ -173,6 +178,9 @@ async function acceptedQuote(terms?: Json, deposit?: { depositPct: string | null
     payload: { versionId: quote.current.id, typedName: 'Anna Finta', email: 'buyer.p1@example.com' },
   })
   expect(accepted.statusCode, accepted.body).toBe(200)
+  // The customer's page says "confirmed" exactly when the order made of the yes is.
+  const [made] = await admin<{ status: string }>(`SELECT status::text AS status FROM "SalesOrder" WHERE "quoteVersionId" = $1`, [quote.current.id])
+  expect(accepted.json().orderConfirmed, made?.status ?? 'no order').toBe(made !== undefined && made.status !== 'PENDING_APPROVAL')
   return { quoteId: quote.id, versionId: quote.current.id, number: quote.number }
 }
 
@@ -292,7 +300,8 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
   })
 
   it('the acceptance makes the order CONFIRMED in its own step: lines, sizes, prices, costs, tax mode, addresses, dates as accepted', async () => {
-    accepted = await acceptedQuote()
+    const asked = newId()
+    accepted = await acceptedQuote(undefined, undefined, asked)
     const version = await one('SELECT "taxMode"::text AS "taxMode", currency, language, "billTo", "shipTo", "paymentTerms", "promiseDate", "netAmount", "vatAmount", "grossAmount", "costAmount", "noWithdrawal" FROM "QuoteVersion" WHERE id = $1', [accepted.versionId])
     order = await one('SELECT *, "promiseDate"::text AS promise, "originalPromiseDate"::text AS original, "orderDate"::text AS day FROM "SalesOrder" WHERE "quoteVersionId" = $1', [accepted.versionId])
     expect(order).toMatchObject({
@@ -331,6 +340,10 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
     expect(lines.map((line) => [line.colourwayId, line.quantity, line.unitPrice])).toEqual([[BLK, 8, '450.000000'], [RED, 6, '440.000000']])
     const sizes = await admin('SELECT l.seq, s.size, s.quantity FROM "SalesOrderLineSize" s JOIN "SalesOrderLine" l ON l.id = s."lineId" WHERE l."orderId" = $1 ORDER BY l.seq, s.size', [order.id])
     expect(sizes.map((row) => [row.seq, row.size, row.quantity])).toEqual([[10, '50', 2], [10, '52', 4], [10, '54', 2], [20, '50', 1], [20, '52', 3], [20, '54', 2]])
+    // The sent order that this quote answered names the order from now on: its people, its designer and its history follow it there.
+    expect(await one('SELECT status::text AS status, "salesOrderId", "quoteId", version FROM "PortalOrderRequest" WHERE id = $1', [asked])).toEqual({ status: 'ACCEPTED', salesOrderId: order.id, quoteId: accepted.quoteId, version: 2 })
+    expect((await one(`SELECT after FROM "AuditLog" WHERE action = 'portalOrdering.orderOfQuote' AND "recordId" = $1`, [asked])).after).toEqual({ salesOrderId: order.id, quoteId: accepted.quoteId })
+    expect((await one(`SELECT payload FROM "OutboxEvent" WHERE type = 'portal_order_request.accepted' AND subject = $1`, [asked])).payload).toMatchObject({ requestId: asked, salesOrderId: order.id, quoteId: accepted.quoteId })
     // The deposit request names it; the step's audit row says so; sales_order.created follows.
     expect(await one('SELECT status, "orderId" FROM "DepositRequest" WHERE "quoteVersionId" = $1', [accepted.versionId])).toEqual({ status: 'OPEN', orderId: order.id })
     const step = await one(`SELECT after FROM "AuditLog" WHERE action = 'quotes.afterAccept' AND "recordId" = $1`, [accepted.quoteId])
@@ -369,7 +382,7 @@ describe('the order from the accepted quote (SAL-200, SAL-203; Owner answer S1: 
       netAmount: 624000,
       grossAmount: 761280,
       // B-OC-016: an order made from a quote names no portal order.
-      chain: { quote: { id: accepted.quoteId, number: accepted.number, versionId: accepted.versionId, revision: 1 }, portalOrder: null, workOrders: [], shipments: [], invoices: [] },
+      chain: { quote: { id: accepted.quoteId, number: accepted.number, versionId: accepted.versionId, revision: 1 }, portalOrder: expect.objectContaining({ number: 'T-RQ-OF-QUOTE' }), workOrders: [], shipments: [], invoices: [] },
       settlement: { settled: false, source: 'invoicing' },
       actions: [
         { action: 'changePromise', allowed: true },

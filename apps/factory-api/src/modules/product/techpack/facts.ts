@@ -414,7 +414,7 @@ async function protectionOf(db: Reader, styleId: string, revisionId: string, com
         ? `Covered: every one of the ${counts.offered} switched-on colourway × size.`
         : `${counts.covered} of ${counts.offered} switched-on colourway × size covered; ${counts.notCovered + counts.expired + counts.suspended} not covered.`
   return {
-    classification: { category: compliance.classification.category, standard: compliance.classification.standard, ppeClass: compliance.classification.ppeClass, words: compliance.classification.message },
+    classification: { category: compliance.classification.said ? compliance.classification.category : 'NOT_SAID', standard: compliance.classification.standard, ppeClass: compliance.classification.ppeClass, words: compliance.classification.message },
     placements: placements.map((row) => ({ seq: row.seq, pocket: row.pocket, protector: { code: protectorOf.get(row.protectorItemId)?.code ?? '?', name: protectorOf.get(row.protectorItemId)?.name ?? '' }, standard: row.standard, level: row.level, sizes: [...row.sizes], positionNote: row.positionNote })),
     coverage: { required: compliance.coverage.required, covered: counts.covered, notCovered: counts.notCovered + counts.expired + counts.suspended, words: coverageWords },
     certificates: compliance.coverage.certificates.map((cover) => ({
@@ -477,7 +477,7 @@ async function certificateStatesOf(db: Reader, styleId: string): Promise<string[
 function complianceFactsOf(compliance: StyleComplianceView, scope: string, certifiedParts: readonly string[], certificateStates: readonly string[]): NonNullable<TechPackFacts['compliance']> {
   return {
     words: compliance.classification.message,
-    classification: { category: compliance.classification.category, standard: compliance.classification.standard, ppeClass: compliance.classification.ppeClass },
+    classification: { category: compliance.classification.said ? compliance.classification.category : 'NOT_SAID', standard: compliance.classification.standard, ppeClass: compliance.classification.ppeClass },
     documentsRequired: compliance.documents.required,
     documents: [...compliance.documents.declarations, ...compliance.documents.leaflets].map((status) => ({ kind: status.kind, language: status.language, state: status.state, words: status.message })),
     blockers: compliance.blockers.map((check) => check.message),

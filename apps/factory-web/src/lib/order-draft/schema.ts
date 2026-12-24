@@ -183,6 +183,9 @@ export const lineSchema = z.object({
   pieces: z.number(),
   unitPriceShown: z.string().nullable().optional(),
   priceNow: z.string().nullable().optional(),
+  /** Where it comes from, and (the office) the price list's name. */
+  priceSource: z.enum(['HAND', 'AGREED', 'OFFER', 'LIST']).nullable().optional(),
+  priceList: z.string().nullable().optional(),
   amount: z.string().nullable().optional(),
   note: z.string().nullable(),
   // B-TH-304: `orderNumber` is the office's (never drawn in the portal); `yourNumber` the customer's own ("Your order 12").
@@ -253,6 +256,9 @@ export const customLineSchema = z.object({
   /** owr-s2-27b (the server's contract since owr-s2-9b, portal-ordering contract.ts `priceNow`): a line that names a product and its colour —
    * its price now from the ONE price function (a price of ours typed by hand first, owb-of-wf4); null: none known; absent: no price grain. */
   priceNow: z.string().nullable().optional(),
+  /** Where it comes from, and (the office) the price list's name. */
+  priceSource: z.enum(['HAND', 'AGREED', 'OFFER', 'LIST']).nullable().optional(),
+  priceList: z.string().nullable().optional(),
   // od- R1: Standard sizes · Custom size (made to measure) · null = Not decided yet; the line's open options (names only).
   sizing: sizingSchema,
   choices: choicesSchema,

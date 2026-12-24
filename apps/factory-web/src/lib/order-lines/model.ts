@@ -26,7 +26,7 @@ export interface LinePrices {
   /** May the reader type their own price now (a draft, a price holder). */
   readonly edit: boolean
   /** Line id → today's list price (`list`, decimal string or null) and the customer's own price (`own`). */
-  readonly byLine: Readonly<Record<string, { readonly list: string | null; readonly own: string | null }>>
+  readonly byLine: Readonly<Record<string, { readonly list: string | null; readonly own: string | null; /** The office: where our price comes from, and its list's name. */ readonly source?: 'HAND' | 'AGREED' | 'OFFER' | 'LIST' | null; readonly listName?: string | null }>>
 }
 
 const MATERIAL_TOPIC = /^(material|materiale|materials|materiali|leather|pelle)$/i

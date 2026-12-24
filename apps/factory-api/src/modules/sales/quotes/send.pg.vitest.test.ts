@@ -335,6 +335,9 @@ describe('the link: open, accept with a typed name, the evidence, the deposit (S
     expect((await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'deposit_request.created' AND payload->>'versionId' = $1`, [first.current.id]))[0]!.n).toBe(1)
     // The confirmation: a record mail (no link) the worker sends, with the PDF and the deposit's instructions.
     const confirmation = await one(`SELECT o.status, o.subject, m."bodyText", m."attachmentFileIds" FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE 'Conferma%'`, [first.id])
+    // The page says that the order is confirmed only when it is (here nothing is made of it yet), and never by which day it will be.
+    const orders = await admin(`SELECT status::text AS status FROM "SalesOrder" WHERE "quoteVersionId" = $1`, [first.current.id])
+    expect({ said: accepted.body.orderConfirmed, orders }).toEqual({ said: false, orders: [] })
     // Q2 = A: the acceptance mail names the customer's own number; the bank's reference in it KEEPS the office number (unique), then the deposit's code.
     const own = await ownOf(first.id)
     expect(confirmation).toMatchObject({ status: 'QUEUED', subject: `Conferma di accettazione dell'offerta ${own} v1`, attachmentFileIds: [firstSent.sent.documentFileId] })

@@ -1,5 +1,8 @@
 'use client'
 
+import { maySayProtection } from '../../../../record-panels/protection/model'
+import { ProtectionWindow } from '../../../../record-panels/protection/Protection'
+import type { AskedProduct } from '../../../../record-panels/protection/view/ManyProtection'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useT } from '../../../../lib/i18n/provider'
@@ -70,6 +73,8 @@ function StylesContainer() {
   // B-W2b-237: the gate summed up for the rows on screen (25 per call), read again when the rows are read again.
   const [gate, setGate] = useState<ListGate>(NO_GATE)
   const gateRef = useRef<ListGate>(NO_GATE)
+  /** "Does it protect the rider?" for the ticked rows: the window with their names. */
+  const [protecting, setProtecting] = useState<readonly AskedProduct[] | null>(null)
   const [season, setSeason] = useState<{ result: SeasonResult | null }>({ result: null })
   const addToProject = useAddToProject('Style', false) // B-TH-251
 
@@ -269,6 +274,7 @@ function StylesContainer() {
   }
 
   return (
+    <>
     <StylesListView
       model={model}
       actions={{
@@ -282,6 +288,7 @@ function StylesContainer() {
         onOpen: (id) => router.push(`${prefix}/products/styles/${id}`),
         onExport: exportCsv,
         onArchiveMany: archiveMany,
+        ...(maySayProtection(session.permissions) ? { onProtection: setProtecting } : {}),
         onNewStyle: () => openNew(),
         onFill: openNew,
         onDismissNotice: () => setNotice(null),
@@ -293,6 +300,17 @@ function StylesContainer() {
         addToProject: addToProject.actions,
       }}
     />
+    {protecting ? (
+      <ProtectionWindow
+        products={protecting}
+        onSaid={() => {
+          void load()
+          loadTiles()
+        }}
+        onClose={() => setProtecting(null)}
+      />
+    ) : null}
+    </>
   )
 }
 

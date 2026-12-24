@@ -34,10 +34,12 @@ export interface LabelsOwedModel {
   /** Why a size did not print at the last press. */
   readonly waits: readonly OwedWait[]
   readonly problem: string | null
-  /** The labels were made, and their PDF did not come: a press brings it. */
-  readonly file?: boolean
+  /** This list's labels were made as a PDF a moment ago: it did not come, or it can be printed again. */
+  readonly file?: { readonly came: boolean; readonly name: string; readonly count: number } | null
   /** An order that was started without a label: the act that makes it, on the line. */
   readonly labelAct?: (styleId: string) => ReactNode
+  /** A textile part without fibres: where they are filled in, and "Print without them". */
+  readonly fibresAct?: (line: OwedLine, why: OwedWait['labelWhy']) => ReactNode
 }
 
 export type LabelsOwedAction =
@@ -61,7 +63,7 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
   const t = useT(LABELS_OWED_NS)
   const { read, busy } = model
   const [whole, setWhole] = useState(false)
-  if (read.lines.length === 0 && !model.file) return null
+  if (read.lines.length === 0 && (!model.file || model.file.came)) return null
   const lines = whole ? read.lines : read.lines.slice(0, LINES_SHOWN)
   const all = printable(read.lines)
   const held = busy ? t('busy') : null
@@ -83,10 +85,10 @@ export function LabelsOwedView({ model, onAction }: { readonly model: LabelsOwed
         : {})}
     >
       {model.file ? (
-        <div role="alert" className="fw-owed-why">
-          {t('file.lost')}
-          <Button size="sm" variant="primary" heldReason={held} onClick={() => onAction({ type: 'file' })}>
-            {busy === 'file' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t('file.again')}
+        <div role={!model.file.came ? 'alert' : 'status'} className="fw-owed-why">
+          {t(!model.file.came ? 'file.lost' : 'file.made')}
+          <Button size="sm" variant={!model.file.came ? 'primary' : 'secondary'} heldReason={held} onClick={() => onAction({ type: 'file' })}>
+            {busy === 'file' ? <Spinner size={14} /> : <Printer size={14} aria-hidden />} {t(!model.file.came ? 'file.again' : 'file.once', { count: model.file.count, name: model.file.name })}
           </Button>
         </div>
       ) : null}
@@ -120,7 +122,11 @@ function Line({ line, model, held, onAction }: { readonly line: OwedLine; readon
     <li>
       <span className="fw-owed-name">{lineName(line)}</span>
       {said.length > 0 ? <span>{said.join(' ')}</span> : null}
-      {wait ? (
+      {wait?.label === 'NO_FIBRES' && model.fibresAct ? (
+        <span role="alert" className="fw-owed-why">
+          {model.fibresAct(line, wait.labelWhy)}
+        </span>
+      ) : wait ? (
         <span role="alert" className="fw-owed-why">
           {t(`wait.${wait.label}`, { size: line.size })}{' '}
           {way ? (

@@ -335,6 +335,7 @@ export function nextStepWords(vault: Vault): Words {
   const expiring = vault.documents.filter((doc) => doc.state === 'EXPIRING').length
   const waiting = vault.review.uploads.length
   if (waiting > 0) return w('next.waiting', { count: waiting })
+  if (vault.review.changes.length > 0) return w('next.changes', { count: vault.review.changes.length })
   if (missing > 0) return w('next.missing', { count: missing })
   if (expired > 0) return w('next.expired', { count: expired })
   if (expiring > 0) return w('next.expiring', { count: expiring })

@@ -355,37 +355,24 @@ export default defineStage({
     })
     // ---- end ct T.3
 
-    // ---- F-CP-112 (customer page plan C2a, F-CP-104 / F-CP-113): New order from the band opens in place — the customer held (no
-    // Change), Add the lines opens the New order page's own editor in a large window — with no document and no address written.
-    await flow.step('New order opens in place on the customer page: the customer held (no Change), its lines in a large window, no navigation', async () => {
+    // ---- New order from the band: ONE press makes the draft of THIS customer and opens its lines (no window, no customer asked again);
+    // Undo takes the draft away and goes back to the customer.
+    await flow.step('New order on the customer page: one press makes the draft of this customer and opens its lines; Undo takes it away and goes back', async () => {
       const P = words('parties')
-      const O = words('orders')
+      const D = words('order-draft')
+      const drafts = async (): Promise<string[]> => ((await flow.read(page, `/sales/order-requests?partyId=${party.id}&status=DRAFT`)).requests as { id: string }[]).map((row) => row.id)
+      expect(await drafts()).toEqual([])
       await sales.go(`/sales/customers/${party.id}?tab=work`)
       await expect(page).toHaveURL(/[?&]rows=all(&|$)/)
-      const at = new URL(page.url())
-      const activity = await routerActivity(page, 4_000, async () => {
-        await press(page.getByRole('button', { name: P('customers.band.newOrder'), exact: true }).first())
-        const form = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: O('newOrder.addLines'), exact: true }) }).last()
-        await seen(form, 30_000)
-        // The customer is the page's: picked on open, no search, no Change.
-        await expect(form.getByText(CUSTOMER.legalName).first()).toBeVisible({ timeout: 30_000 })
-        await expect(form.getByRole('button', { name: O('newOrder.change'), exact: true })).toHaveCount(0)
-        await expect(form.getByRole('textbox', { name: O('newOrder.customer'), exact: true })).toHaveCount(0)
-        await press(form.getByRole('button', { name: O('newOrder.addLines'), exact: true }))
-        // The lines window: the New order page's own editor (Discard · Confirm order) over the Work tab.
-        const lines = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: O('newOrder.confirm'), exact: true }) }).last()
-        await seen(lines, 30_000)
-      })
-      const said = activity.lines.join('\n')
-      expect(activity.documents, said).toBe(0)
-      expect(activity.writes, said).toBe(0)
-      expect(new URL(page.url()).pathname, said).toBe(at.pathname)
-      await flow.shot(page, 'customer-new-order-lines-window')
-      // Nothing typed: the window closes without asking and nothing is made.
-      await page.keyboard.press('Escape')
-      const ask = page.getByRole('dialog', { name: O('newOrder.discardAsk.title') })
-      if (await ask.isVisible().catch(() => false)) await press(ask.getByRole('button', { name: O('newOrder.discard'), exact: true }))
-      await expect(page.getByRole('dialog').filter({ has: page.getByRole('button', { name: O('newOrder.confirm'), exact: true }) })).toHaveCount(0, { timeout: 15_000 })
+      await press(page.getByRole('button', { name: P('customers.band.newOrder'), exact: true }).first())
+      await expect(page).toHaveURL(/\/sales\/orders\/new\?draft=[^&]+&tab=lines/, { timeout: 60_000 })
+      const made = new URL(page.url()).searchParams.get('draft')!
+      expect(await drafts()).toEqual([made])
+      // The customer stands on the draft, and nothing asks for them. (No picture here: the line with Undo stands for ten seconds.)
+      await expect(page.getByRole('textbox', { name: D('start.customer'), exact: true }).first()).toHaveValue(CUSTOMER.legalName, { timeout: 60_000 })
+      await press(page.getByRole('button', { name: words('undo')('undo'), exact: true }).last())
+      await expect(page).toHaveURL(new RegExp(`/sales/customers/${party.id}`), { timeout: 30_000 })
+      expect(await drafts()).toEqual([])
       expect(((await flow.read(page, `/sales/orders?partyId=${party.id}&limit=5`)).orders as unknown[]).length).toBe(0)
     })
 

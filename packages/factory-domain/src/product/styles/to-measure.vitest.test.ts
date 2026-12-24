@@ -42,6 +42,13 @@ describe('what is still open names its place', () => {
     expect(openThings({ ...facts, blockers: blockers('NO_SIZE_RANGE', 'NO_ACTIVE_COLOURWAY', 'SCOPE_EMPTY') }).map((thing) => thing.code)).toEqual(['SIZES', 'COLOURWAY', 'RELEASE'])
     expect(openThings({ ...facts, blockers: blockers('SCOPE_EMPTY') }).map((thing) => thing.code)).toEqual(['CHECK', 'RELEASE'])
   })
+  it('nobody said yet if it protects its rider: the first thing, once, for who writes the draft, also of a product in use', () => {
+    const open = openThings({ ...facts, protectionSaid: false, blockers: blockers('PROTECTION_NOT_SAID', 'NO_SIZE_RANGE') })
+    expect(open.map((thing) => thing.code)).toEqual(['PROTECTION', 'SIZES', 'RELEASE'])
+    expect(open[0]).toMatchObject({ stops: 'LAW', solver: 'DRAFT' })
+    expect(openThings({ ...facts, released: true, protectionSaid: false, blockers: [] }).map((thing) => thing.code)).toEqual(['PROTECTION'])
+    expect(openThings({ ...facts, released: true, blockers: [] })).toEqual([])
+  })
 })
 
 describe('one garment made to measure is one person’s', () => {

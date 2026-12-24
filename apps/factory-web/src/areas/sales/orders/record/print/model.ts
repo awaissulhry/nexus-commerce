@@ -102,6 +102,7 @@ export const PROBLEM_WORD_CODES = [
   'MINUTES_NOT_POSITIVE',
   'NO_LEATHER',
   'NO_CE_CLASS',
+  'PROTECTION_NOT_SAID',
   'CHANGE_ORDER_NOT_APPROVED',
   'CHANGE_ORDER_NOT_EFFECTIVE',
   // Said by the server in both languages (`said`); these stand in when it does not.
@@ -175,6 +176,9 @@ export const labelStyleOf = (problem: Pick<PrintProblem, 'code' | 'params'>): st
   const styleId = problem.code === 'NO_LABEL' || problem.code === 'LABEL_NUMBER' ? problem.params?.styleId : undefined
   return typeof styleId === 'string' ? styleId : null
 }
+
+/** The product nobody spoke about yet: "does it protect the rider?" is answered beside the problem; null: another problem. */
+export const protectionStyleOf = (problem: Pick<PrintProblem, 'code' | 'product'>): string | null => (problem.code === 'PROTECTION_NOT_SAID' ? (problem.product?.id ?? null) : null)
 
 /** What a problem's row says, as one key: rows that say the same are one row (one cell after another of one check). */
 const rowKeyOf = (problem: PrintProblem): string => {

@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocale } from '../../../lib/i18n/provider'
+import { WithoutFibresFloor } from '../../without-fibres/WithoutFibresFloor'
 import { useConfirmFeedback } from '@nexus/ui/floor'
 import { zxingCamera } from '../../camera'
 import { useFloor, useFloorRouter } from '../../FloorApp'
@@ -53,6 +55,7 @@ export function FloorLabels() {
   const feedback = useConfirmFeedback()
   const { frame, onFrame } = store.frame('tile.labels', { showHome: true })
   const { api, me, online, sessionEnded } = store
+  const locale = useLocale()
   const permissions = useMemo(() => new Set(me?.permissions ?? []), [me?.permissions])
   const can = { serials: permissions.has('production.serials'), jobs: permissions.has('print.view') }
 
@@ -461,5 +464,5 @@ export function FloorLabels() {
     step = model?.size ? { kind: 'spoil', order, spoil: { size: model.size.label, printed: model.size.printed, used: model.size.used, logged: model.size.spoiled + model.size.returned, room: model.room, count: spoilCount(stage.count, model.room), held: model.held } } : (labelsStep ?? { kind: 'loading' })
   } else step = labelsStep ?? { kind: 'loading' }
 
-  return <LabelsView model={{ frame, online, step, asOf, busy, notice }} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
+  return <LabelsView model={{ frame, online, step, asOf, busy, notice, fibresAct: view && permissions.has('print.labels') ? <WithoutFibresFloor api={api} workOrderId={view.workOrder.id} language={locale} onSaid={() => void open(view.workOrder.id, picked)} /> : null }} onFrame={onFrame} onAction={(action) => void onAction(action)} camera={zxingCamera} />
 }

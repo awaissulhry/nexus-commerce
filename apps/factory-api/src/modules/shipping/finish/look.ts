@@ -22,10 +22,11 @@ import { readPapers } from '../papers-needed/read'
 import { draftInCommand, planNewShipment, type CreateShipmentInput } from '../shipments/shipments'
 import { orderRefsOfShipment } from '../shipments/orders-of'
 import { packLineOf, readContents, readShipment, type ShipmentHeader } from '../store'
-import { leavingWarningsOf, UNPAID_AT_LEAVING } from '../warehouse-leg/payment'
+import { leavingWarningsOf, unpaidAtLeaving } from '../warehouse-leg/payment'
 import { freeSerialsOf, pieceLabel } from './boxes'
 import type { WindowView } from './contract'
 import { courierLabelFilesOf } from './papers'
+import { twinNamesOf } from '../twin-names'
 
 /**
  * What the window "Pack…" shows (./contract.ts windowView): everything the app knows, so the person types the weight and presses once.
@@ -66,7 +67,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
   const live = await liveDdtOf(db, shipment.id)
   const mayNote = mayOn(context, SHIPPING_DDT_ISSUE, shipment)
   const due = shipment.status === 'DRAFT' || shipment.status === 'PACKED' ? await leavingWarningsOf(db, shipment, { toOurWarehouse: leg !== null }) : []
-  const unpaid = !due.includes('PAYMENT_DUE_AT_SHIP') ? [] : await db.salesOrderMilestone.findMany({ where: { orderId: { in: orders.map((order) => order.id) }, ...UNPAID_AT_LEAVING }, select: { orderId: true } })
+  const unpaid = due.includes('PAYMENT_DUE_AT_SHIP') ? await unpaidAtLeaving(db, orders.map((order) => order.id)) : new Set<string>()
   const hold = await holdInForce(db, shipment.id)
 
   // The usual courier first, then what this customer's packages allow, then who carried before.
@@ -86,7 +87,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
 
   return {
     shipment: isNew ? null : { id: shipment.id, number: shipment.number, status: shipment.status, version: shipment.version, packageId: shipment.packageId },
-    customer: { id: shipment.partyId, name: party?.tradeName?.trim() || party?.legalName || '' },
+    customer: { id: shipment.partyId, name: (await twinNamesOf(db, [shipment.partyId])).get(shipment.partyId) ?? (party?.tradeName?.trim() || party?.legalName || '') },
     orders: orders.map((order) => ({ id: order.id, number: order.number })),
     to: {
       name: text(shipment.shipTo, 'name'),
@@ -131,7 +132,7 @@ async function readFacts(db: CommandTx, caller: CommandCaller, shipment: Shipmen
     },
     invoiceTravels: !shipment.ddtRequired && (await billedWithoutDdt(db, shipment.id)),
     leavingAsks: due,
-    notPaid: [...new Set(unpaid.map((row) => orders.find((order) => order.id === row.orderId)?.number ?? ''))].filter((number) => number !== ''),
+    notPaid: orders.filter((order) => unpaid.has(order.id)).map((order) => order.number).filter((number) => number !== ''),
     papers: await readPapers(db, context, shipment),
     hold: hold?.reason ?? null,
     printers: { labels: byItself.has(settings?.labelPrinterId ?? ''), papers: byItself.has(settings?.documentPrinterId ?? '') },

@@ -91,6 +91,7 @@
     "NO_REVISION": "The product has no version yet: finish the product first.",
     "PHRASE_MISSING": "A sentence of this paper is not written in this language yet: Texts and lists.",
     "EXISTS": "This paper is made already.",
+    "NOT_SAID": "Nobody said yet if this product protects its rider: say it on the product’s page first.",
     "NOT_PPE": "This product needs no such paper.",
     "file": "Only a PDF fits here."
   },

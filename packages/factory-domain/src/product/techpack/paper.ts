@@ -246,6 +246,7 @@ const WORDS = {
     specWords: (points: number, sizes: number, base: string, missing: number, status: string) => `${points} punti × ${sizes} taglie, taglia base ${base} · ${missing === 0 ? 'nessun valore mancante' : `${missing} valori mancanti`} · ${status}`,
     specStatus: { DRAFT: 'bozza', APPROVED: 'approvata', ARCHIVED: 'archiviata' } as Record<string, string>,
     notPpe: 'Non è un DPI: non servono certificato, dichiarazione di conformità né nota informativa.',
+    notSaid: 'Non è ancora stato detto se protegge chi lo indossa.',
     category: { CATEGORY_I: 'DPI di categoria I', CATEGORY_II: 'DPI di categoria II', CATEGORY_III: 'DPI di categoria III' } as Record<string, string>,
     classWord: 'classe',
     noCertificate: 'Nessun certificato necessario.',
@@ -402,6 +403,7 @@ const WORDS = {
     specWords: (points: number, sizes: number, base: string, missing: number, status: string) => `${points} points × ${sizes} sizes, base size ${base} · ${missing === 0 ? 'nothing missing' : `${missing} values missing`} · ${status}`,
     specStatus: { DRAFT: 'draft', APPROVED: 'approved', ARCHIVED: 'archived' } as Record<string, string>,
     notPpe: 'Not PPE: no certificate, declaration of conformity or user information is needed.',
+    notSaid: 'It is not said yet if it protects its rider.',
     category: { CATEGORY_I: 'Category I PPE', CATEGORY_II: 'Category II PPE', CATEGORY_III: 'Category III PPE' } as Record<string, string>,
     classWord: 'class',
     noCertificate: 'No certificate is needed.',
@@ -432,6 +434,7 @@ function scopeText(view: TechPackView, w: Words): string {
 
 /** The PPE classification, in the paper's words. */
 function classificationText(classification: { readonly category: string; readonly standard: string | null; readonly ppeClass: string | null }, w: Words): string {
+  if (classification.category === 'NOT_SAID') return w.notSaid
   if (classification.category === 'NOT_PPE') return w.notPpe
   return [w.category[classification.category] ?? classification.category, classification.standard, classification.ppeClass ? `${w.classWord} ${classification.ppeClass}` : null].filter((part): part is string => part !== null).join(' · ')
 }
@@ -748,7 +751,7 @@ function protectionOf(view: TechPackView, w: Words, language: TechPackLanguage):
   const day = (value: string | null) => (value ? formatDate(value, language) : w.no)
   // owr-s4-7s (round 38 TECH_ZONES): a suit and a jacket say what each zone needs — a proposal, said so.
   const zones = ZONES[view.style.productType]
-  const ppe = protection.classification.category !== 'NOT_PPE'
+  const ppe = !['NOT_PPE', 'NOT_SAID'].includes(protection.classification.category)
   const extra: PaperBlock[] = [
     ...(zones ? [table(w.zones.title, [col(w.zones.zone, 140), col(w.zones.where, 400), col(w.zones.needs, 460)], zones.map((row) => [...row]), w.none), { kind: 'notes' as const, title: null, notes: [ZONES_PROPOSAL] }] : []),
     ...missingNotes(w, ppe && protection.classification.ppeClass === null ? [w.gaps.ce] : []),

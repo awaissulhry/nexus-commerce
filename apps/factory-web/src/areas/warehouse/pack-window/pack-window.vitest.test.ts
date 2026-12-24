@@ -164,7 +164,7 @@ describe('the window, drawn', () => {
   })
   it('names the package, the place, the box and who brings it, in both languages', () => {
     const en = draw({})
-    for (const words of ['Pack Package 3', 'Volta Riders', 'Seedlyon', 'everything is in it · 4 pieces', 'Seed Parcel', 'Our driver', 'They collect it', 'Order SEED-SO-0101 is not paid', 'Make paper and label', 'annulled']) expect(en, words).toContain(words)
+    for (const words of ['Pack Package 3', 'Volta Riders', 'Seedlyon', 'everything is in it · 4 pieces', 'Seed Parcel', 'Our driver', 'They collect it', 'A payment for order SEED-SO-0101 is still open', 'Make paper and label', 'annulled']) expect(en, words).toContain(words)
     const it = draw({}, 'it')
     for (const words of ['Prepara Package 3', 'Peso', 'Il nostro autista', 'Fai documento ed etichetta']) expect(it, words).toContain(words)
     // No key shows as words.
@@ -179,8 +179,8 @@ describe('the window, drawn', () => {
     // What is read of a payment is of the first order only: one by one it is no tick for all of them.
     const due = { ...NEW_FACTS, notPaid: ['SEED-SO-0109'], leavingAsks: undefined }
     const leaves = { kind: 'OUR_DRIVER' as const, leaves: true }
-    expect(draw({ target: ORDERS, facts: due, draft: draft({ ...leaves, way: 'TOGETHER' }, due) })).toContain('is not paid')
-    expect(draw({ target: ORDERS, facts: due, draft: draft({ ...leaves, way: 'EACH' }, due) })).not.toContain('is not paid')
+    expect(draw({ target: ORDERS, facts: due, draft: draft({ ...leaves, way: 'TOGETHER' }, due) })).toContain('is still open')
+    expect(draw({ target: ORDERS, facts: due, draft: draft({ ...leaves, way: 'EACH' }, due) })).not.toContain('is still open')
     expect(draw({ facts: facts({ note: { state: 'OFFICE', number: null } }) })).toContain('It is packed')
   })
   it('prints by itself only where both printers are', () => {

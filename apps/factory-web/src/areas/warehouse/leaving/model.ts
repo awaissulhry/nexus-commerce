@@ -38,6 +38,8 @@ export function stoppedOf(error: unknown): Stopped {
   if (stops) return { kind: 'ask', stops }
   if (paths.some((path) => path.split(/[./]/).includes('version'))) return { kind: 'said', key: 'problem.moved', words: null }
   if (error.kind === 'forbidden') return { kind: 'said', key: 'problem.forbidden', words: null }
+  if (paths.includes('credit/ASKED')) return { kind: 'said', key: 'problem.creditAsked', words: null }
+  if (paths.includes('credit')) return { kind: 'said', key: 'problem.credit', words: null }
   const stop = paths.find((path) => path.startsWith('refusal/'))?.slice('refusal/'.length) ?? ''
   if ((BACK_STOPS as readonly string[]).includes(stop)) return { kind: 'said', key: `back.stop.${stop}`, words: null }
   if (error.kind === 'conflict' || error.kind === 'invalid') return { kind: 'said', key: 'problem.said', words: error.message || null }

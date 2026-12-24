@@ -22,7 +22,8 @@ import { partnerQuotes, QUOTE_MAX_CHARACTERS, quoteOf } from './message-text'
  * B-TH-080 (threads plan TH-6, thread-G11; T06, T31): a notification mail carries the message it is about, cut per reader.
  *
  *   - the office's instant mail and daily digest quote the note a mention points at — and not for a person who may no longer
- *     read that record's thread (their access moved to another company after the mention);
+ *     read that record's thread (their access moved to another company after the mention): they get no line of it either
+ *     (platform/notifications/still-theirs);
  *   - a customer's portal mail quotes only a message we shared with THAT customer: never an internal note, never another
  *     customer's message (brand B's mail never holds brand A's text; the quotes are cut here, the mail composed by
  *     factory-domain portal/notifications/mail, whose own test renders them).
@@ -134,27 +135,22 @@ describe('B-TH-080: the office mail quotes the message, cut per reader', () => {
     expect(text).toContain('“Planner: check the delivery plan for AX-100 before Friday.”')
   })
 
-  it('the daily digest quotes each note; a person who may no longer read the thread gets the line, never the text', async () => {
+  it('the daily digest quotes each note; a person who may no longer read the thread gets neither the line nor the text', async () => {
     for (const key of ['reader', 'mover'] as const) await ok(key, 'PUT', '/notifications/digest', { on: true, sendTime: '00:00', weekdays: [1, 2, 3, 4, 5, 6, 7], categories: ['MENTION'], version: 0 })
     mark = new Date()
     await mention(['reader', 'mover'], 'Reader and mover: the size chart BX-200 is the new one.')
     expect(await fanOutSince()).toBeGreaterThan(0)
     // The mover's access moves to the other company after the mention (the company's threads no longer theirs).
-    await admin(`SET session_replication_role = replica`)
-    try {
-      await admin(`UPDATE "RoleAssignment" SET "allCompanies" = false, "companyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [PEOPLE.mover, otherCompany])
-    } finally {
-      await admin(`SET session_replication_role = DEFAULT`)
-    }
+    await admin(`UPDATE "RoleAssignment" SET "endedAt" = now() WHERE "userId" = $1`, [PEOPLE.mover])
+    await admin(`INSERT INTO "RoleAssignment" (id, "tenantId", "userId", "roleId", "allCompanies", "companyIds", "validFrom") SELECT $1, "tenantId", "userId", "roleId", false, ARRAY[$3]::uuid[], now() FROM "RoleAssignment" WHERE "userId" = $2`, [newId(), PEOPLE.mover, otherCompany])
     const before = h.ses.mails.length
     const result = await runDigests({ database: h.database, log: { info() {}, warn() {}, error() {} }, runtime: () => h.email })
-    expect(result.sent).toBeGreaterThanOrEqual(2)
+    expect(result.sent).toBeGreaterThanOrEqual(1)
     const reader = textOf(mailsTo('reader', before)[0]!.raw)
     expect(reader).toContain('Person sales mentioned you on C1')
     expect(reader).toContain('“Reader and mover: the size chart BX-200 is the new one.”')
-    const mover = textOf(mailsTo('mover', before)[0]!.raw)
-    expect(mover).toContain('Person sales mentioned you on C1')
-    expect(mover).not.toContain('BX-200')
+    // It was all there was to tell them: no mail.
+    expect(mailsTo('mover', before)).toEqual([])
   })
 })
 

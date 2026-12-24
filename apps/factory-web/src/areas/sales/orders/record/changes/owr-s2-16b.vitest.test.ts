@@ -19,6 +19,11 @@ describe('Customer\'s agreement: the design face', () => {
     expect(section).toContain('if (model.flow) return <DesignAgreement order={order} model={model} actions={actions} state={state} title={title} info={info} askButton={buttons?.[0] ?? null} answer={answer} />')
     expect(section).toContain('<Section id="confirmation" {...sectionMarkOf(model.flow, \'confirmation\')} title={title} answer={answer} info={info} buttons={buttons}>')
   })
+  it('THEIR ORDER: an order made of a quote names the customer\'s yes to it, also when they had sent an order before', () => {
+    const theirs = design.slice(design.indexOf('const theirs ='))
+    expect(theirs.indexOf("t('changesTab.agreement.accepted'")).toBeGreaterThan(0)
+    expect(theirs.indexOf("t('changesTab.agreement.accepted'")).toBeLessThan(theirs.indexOf("f('owr.agree.sentBy'"))
+  })
   it('the chip and the sentence: waiting · not confirmed · agreed (or the design waits); the other states keep today\'s words', () => {
     expect(design).toContain("state.kind === 'waiting'\n      ? { tag: f('owr.agree.tag.waiting'), tone: 'warning', sentence: f('owr.agree.waiting') }")
     expect(design).toContain("{ tag: f('owr.agree.tag.notConfirmed'), tone: 'neutral', sentence: f('owr.agree.notConfirmed') }")

@@ -1,4 +1,5 @@
-import { isCertificateCoverage, notApplying, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
+import { refusalIssues } from '@nexus/factory-domain/compliance/gates/gate'
+import { isCertificateCoverage, notApplying, PROTECTION_SAID_REQUIREMENT, type ComplianceGate } from '@nexus/factory-domain/compliance/requirements/rules'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { systemContext } from '../../../platform/outbox/system'
@@ -74,6 +75,9 @@ function certificatePending(answer: GateAnswer, targetKey: string, words: string
 export async function releaseGate(tools: CommandTools, workOrder: GatedWorkOrder, w1Refusal: Error | null): Promise<GateAnswer> {
   const answer = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', workOrder, tools.now)
   const createdById = actorOf({ factoryContext: tools.context })
+  // Nobody said yet if the product protects its rider: said first, before a certificate it may not need. Nobody passes it, so no event waits for that.
+  const asked = answer.decision.refusal
+  if (asked?.line.requirement.code === PROTECTION_SAID_REQUIREMENT.code) throw new GateRefusedError(asked.words, refusalIssues(asked), [])
   if (w1Refusal) throw attachRefusals(w1Refusal, answer.decision.refusal ? [pendingOf(answer, answer.decision.refusal, createdById)] : [])
   const refused = refusalError(answer, createdById)
   if (refused) throw refused

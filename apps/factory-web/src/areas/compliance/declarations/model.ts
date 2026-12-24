@@ -642,7 +642,7 @@ const SOURCE_KINDS = new Set(['STYLE', 'STYLE_REVISION', 'OPERATOR', 'PARTY', 'C
 export const sourceKey = (source: Source): string => (SOURCE_KINDS.has(source.kind) ? `source.${source.kind}` : 'source.OTHER')
 
 /** Composition codes that refuse a draft (the rest are warnings). */
-export const BLOCKING: ReadonlySet<string> = new Set(['NOT_PPE', 'NO_REVISION', 'NO_MAKER', 'NO_CERTIFICATE', 'PHRASE_MISSING'])
+export const BLOCKING: ReadonlySet<string> = new Set(['NOT_SAID', 'NOT_PPE', 'NO_REVISION', 'NO_MAKER', 'NO_CERTIFICATE', 'PHRASE_MISSING'])
 const PROBLEM_CODES = new Set([
   ...BLOCKING,
   'STANDARD_NOT_IN_REGISTER',

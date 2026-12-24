@@ -28,6 +28,16 @@ describe('where a point is solved', () => {
   })
 })
 
+describe('a product nobody spoke about yet', () => {
+  it('says it in both languages, with the two answers in its line; without them, who answers and where', () => {
+    for (const [locale, words] of [['en', 'Nobody said yet if T-shirt Demo protects the rider.'], ['it', 'Nessuno ha ancora detto se T-shirt Demo protegge chi lo indossa.']] as const) expect(textOf(body('not-said', locale))).toContain(words)
+    const model = modelOf('not-said')
+    const asked = render(createElement(PrintStartReady, { preview: model.preview!, model, actions: { onClose: () => undefined, protectionAct: (styleId: string) => `answers:${styleId}` } }), 'en')
+    expect(asked).toContain('answers:st-1')
+    expect(solverHrefOf({ code: 'PROTECTION_NOT_SAID', product: { id: 'st-1' } })).toBe('/products/styles/st-1?tab=overview')
+  })
+})
+
 describe('the print window names what is missing', () => {
   it('the material by name: how much, what lies here, when it comes, for which lines; one tick; nobody counted is not "0 left"', () => {
     const text = textOf(body('warn'))

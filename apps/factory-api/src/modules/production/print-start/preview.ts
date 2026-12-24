@@ -245,7 +245,10 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
       const numberOf = (index: number) => (found.drafts[index]!.made ? null : found.drafts[index]!.number)
       const checks = found.checks.map((entry, index) => ({ ...entry, workOrderNumber: numberOf(index) }))
       const extras: ExtraProblem[] = [...found.refusals, ...(await waysAtPrint(tools.tx, current.id, lines, found.drafts)).problems, ...startProblems(at)] // vid PR-17
+      const notSaid = new Set(found.refusals.flatMap((refusal) => (refusal.code === 'PROTECTION_NOT_SAID' && refusal.product ? [refusal.product.id] : [])))
       for (const [index, draft] of found.drafts.entries()) {
+        // Nobody said yet if it protects its rider: said once, above; the law asks when that is answered.
+        if (notSaid.has(draft.styleId)) continue
         const gate = await workOrderGate(tools.tx, 'WORK_ORDER_RELEASE', { id: draft.id, number: draft.number, companyId: draft.companyId, siteId: draft.siteId, styleId: draft.styleId, labelTemplateId: draft.labelTemplateId }, tools.now)
         const refusal = gate.decision.refusal
         // The certificate is the release's own check too (the press names that one): said once.
@@ -273,7 +276,7 @@ async function dryRunChecks(caller: CommandCaller, context: Parameters<typeof pr
         const revisionId = draft.revisionId
         if (!revisionId || tried.has(revisionId) || !draftRevisionOfChecks(found.checks[index]!.checklist, rights)) continue
         tried.add(revisionId)
-        for (const stop of await productStopsInCommand(tools, { styleId: draft.styleId, revisionId, companyId: draft.companyId })) extras.push({ code: 'PRODUCT_RELEASE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: stop.words, ...(stop.overridable ? { override: stop.code } : {}) })
+        for (const stop of (await productStopsInCommand(tools, { styleId: draft.styleId, revisionId, companyId: draft.companyId })).filter((entry) => entry.code !== 'PROTECTION_NOT_SAID')) extras.push({ code: 'PRODUCT_RELEASE', workOrderNumber: numberOf(index), product: { id: draft.styleId, code: draft.styleCode }, words: stop.words, ...(stop.overridable ? { override: stop.code } : {}) })
       }
       throw new DryRunAnswer(checks, extras, found.divided.map((entry) => entry.from))
     })

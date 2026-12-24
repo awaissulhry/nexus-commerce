@@ -29,6 +29,7 @@ import { scrapPostingHeld } from '../scrap/over-limit'
 import { SCRAP_FILTERS } from '@nexus/factory-domain/views/filters/lists/production'
 import { asksOf } from '../../../platform/list-filters/where'
 import { secondWhere, typedWhere, withoutKind } from '../scrap/filters'
+import { protects } from '@nexus/factory-domain/product/styles/rules'
 import type { ScrapRowView } from '@nexus/factory-domain/production/scrap/rules'
 import { assertMay, bodyIssue, downgradeReach, may, officeOf, refuse } from './access'
 import { viaCell, workOrderWhere } from '../work-orders/scope' // B-PR-05
@@ -115,7 +116,7 @@ async function finishedGoodsIds(db: Reader, siteId: string): Promise<Set<string>
 /** The facts the rules need for one source (inside or outside the command). */
 async function factsOf(db: Reader, source: Source) {
   const workOrder = (await readOrder(db, source.workOrderId))!
-  const style = await db.style.findUnique({ where: { id: workOrder.styleId }, select: { id: true, code: true, name: true, companyId: true, garmentTracking: true, ppeCategory: true } })
+  const style = await db.style.findUnique({ where: { id: workOrder.styleId }, select: { id: true, code: true, name: true, companyId: true, garmentTracking: true, ppeCategory: true, protectionSaid: true } })
   const cell = await db.workOrderSize.findUnique({ where: { id: source.cellId }, select: { id: true, colourwayId: true, size: true } })
   const colourway = cell ? await db.colourway.findUnique({ where: { id: cell.colourwayId }, select: { code: true, name: true } }) : null
   const skus = cell && style ? await readSkus(db, style.id, [{ colourwayId: cell.colourwayId, size: cell.size }]) : new Map()
@@ -147,7 +148,7 @@ export async function downgradeOptions(caller: CommandCaller, query: DowngradeSo
       downgraded: facts.downgraded,
       left,
       approval: facts.approval,
-      ppe: facts.style ? facts.style.ppeCategory !== 'NOT_PPE' : false,
+      ppe: facts.style ? protects(facts.style) : false,
       sku: facts.sku ? { variantId: facts.sku.variantId, sku: facts.sku.sku } : null,
       items,
       places: places.map((place) => ({ ...place, finishedGoods: finished.has(place.id) })),
@@ -208,7 +209,7 @@ export async function downgrade(caller: CommandCaller, body: DowngradeBody, idem
       reasonCode: body.reasonCode,
       note: body.note,
       approval: facts.approval,
-      ppe: facts.style ? facts.style.ppeCategory !== 'NOT_PPE' : false,
+      ppe: facts.style ? protects(facts.style) : false,
       ppeConfirmed: body.ppeConfirmed === true,
       target: body.target,
       skuKnown: facts.sku !== null,

@@ -54,6 +54,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   reader: office(READ),
   priced: office([...READ, 'money.price' as Permission]),
   manager: office(MANAGE),
+  margins: office([...READ, 'money.margin' as Permission]),
   // Hears that an order waits for money (it may have to wait with its work), and reads no price.
   starter: office([...READ, 'production.print.start' as Permission]),
   onlyR1: office(MANAGE, [R1]),
@@ -282,6 +283,16 @@ describe('the history follows who hears that an order waits for money (office)',
     }
     expect(await words('reader')).toEqual([null, null, 'Made-up words: the thread comes today'])
     for (const session of ['priced', 'manager']) expect(await words(session), session).toEqual(['Made-up words: far below our price', 'Made-up words: they pay on Friday', 'Made-up words: the thread comes today'])
+  })
+})
+
+describe('why an order aims at another margin (office)', () => {
+  it('the row for everybody, what was typed only for who reads margins: not for who reads prices or has the order in hand', async () => {
+    const row = audit({ recordType: 'SalesOrder', recordId: seeded.order, action: 'orders.marginTarget', after: {}, reason: 'Made-up words: we live with less on this one', at: '2026-12-14T10:00:00.000Z' })
+    await planted([row])
+    const words = async (session: string) => ((await get(session, `/sales/orders/${seeded.order}/log?limit=100`)).json().rows as Json[]).find((entry) => entry.id === row.values[0])!.reason
+    for (const session of ['reader', 'priced', 'manager', 'starter']) expect(await words(session), session).toBeNull()
+    expect(await words('margins')).toBe('Made-up words: we live with less on this one')
   })
 })
 

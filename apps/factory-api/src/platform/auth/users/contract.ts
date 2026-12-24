@@ -33,6 +33,10 @@ export const userView = output({
   lastSignInAt: instant().nullable(),
   /** The open invitation's expiry, for an invited user. */
   invitationExpiresAt: instant().nullable(),
+  /** No mail reaches this person: none goes to their address, or the last one came back (`why`), and since when; null: mail arrives, as far as we know. */
+  noMail: output({ why: z.enum(['BLOCKED', 'CAME_BACK']), since: instant() }).nullable(),
+  /** The news of the factory's own bank account that did not reach them by mail and that they did not read in the app; null: none. */
+  newsMissed: output({ since: instant(), company: z.string() }).nullable(),
   /** B-W2b-180: OFFICE, or PARTNER (a person of one partner organisation, who signs in to its portal). */
   audience: z.enum(['OFFICE', 'PARTNER']),
   /** B-W2b-180: a partner's organisation (null for the office). */

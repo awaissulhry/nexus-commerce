@@ -75,6 +75,8 @@ export interface StyleFacts {
   readonly code: string
   readonly productType: ProductType
   readonly ppeCategory: PpeCategory
+  /** False: nobody said yet if it protects its rider (left out: said). */
+  readonly protectionSaid?: boolean | undefined
   readonly ppeStandard: string | null
   readonly ppeClass: string | null
   readonly brandPartyId: string | null
@@ -101,6 +103,8 @@ export type LegalMaker = 'BRAND' | 'COMPANY'
 
 export interface Classification {
   readonly isPpe: boolean
+  /** False: nobody said yet if it protects its rider. No paper, label or customer's page says a word about it. */
+  readonly said: boolean
   readonly category: PpeCategory
   readonly standard: string | null
   readonly standardCode: string | null
@@ -124,13 +128,17 @@ export function classificationOf(style: StyleFacts): Classification {
   const parts = standardParts(style.ppeStandard)
   const certificateRequired = CERTIFIED_CATEGORIES.includes(style.ppeCategory)
   const made = style.ppeStandard ? ` made to ${style.ppeStandard}${style.ppeClass ? `, class ${style.ppeClass}` : ''}` : ''
-  const message = !isPpe
+  const said = style.protectionSaid !== false
+  const message = !said
+    ? `Nobody said yet if style ${style.code} protects its rider.`
+    : !isPpe
     ? `Style ${style.code} is not PPE: no certificate, Declaration of Conformity or user information leaflet is needed.`
     : certificateRequired
       ? `Style ${style.code} is ${style.ppeCategory === 'CATEGORY_III' ? 'category III' : 'category II'} PPE${made}: a valid EU type-examination certificate must cover every colourway and size, and its EU Declaration of Conformity and user information travel with the goods (Reg. (EU) 2016/425).`
       : `Style ${style.code} is category I PPE${made}: it is self-certified (no notified body), and its EU Declaration of Conformity and user information travel with the goods (Reg. (EU) 2016/425 Annex I, art. 15).`
   return {
     isPpe,
+    said,
     category: style.ppeCategory,
     standard: style.ppeStandard,
     standardCode: parts?.code ?? null,

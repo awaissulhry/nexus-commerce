@@ -174,7 +174,7 @@ export async function seed(context: SeedContext): Promise<OptionsSeed> {
 
       // --- SEED-LNR-01: the removable thermal liner, a sub-assembly made here, revision 1 released ------------------------
       await tx.style.create({
-        data: { id: result.linerStyleId, code: 'SEED-LNR-01', name: 'Seed removable thermal liner', nameI18n: words('Imbottitura termica removibile seed', 'Seed removable thermal liner'), productType: ProductType.OTHER, season: 'FW27', sizeScaleId: scale.id, sizes: ['50', '52', '54'], baseSize: '52', ppeCategory: PpeCategory.NOT_PPE, status: StyleStatus.ACTIVE, ...stamp(T.library) },
+        data: { id: result.linerStyleId, code: 'SEED-LNR-01', name: 'Seed removable thermal liner', nameI18n: words('Imbottitura termica removibile seed', 'Seed removable thermal liner'), productType: ProductType.OTHER, season: 'FW27', sizeScaleId: scale.id, sizes: ['50', '52', '54'], baseSize: '52', ppeCategory: PpeCategory.NOT_PPE, protectionSaid: true, status: StyleStatus.ACTIVE, ...stamp(T.library) },
         select: { id: true },
       })
       await tx.colourway.create({ data: { id: id('options:colourway:LNR-01:GRY'), styleId: result.linerStyleId, code: 'GRY', name: 'Grey', colourId: colour.GRY, ...stamp(T.library) }, select: { id: true } })
@@ -266,6 +266,7 @@ export async function seed(context: SeedContext): Promise<OptionsSeed> {
           sizes: ['50', '52', '54'],
           baseSize: '52',
           ppeCategory: PpeCategory.CATEGORY_II,
+          protectionSaid: true,
           ppeStandard: 'EN 17092-3:2020',
           ppeClass: 'AA',
           status: StyleStatus.DRAFT,

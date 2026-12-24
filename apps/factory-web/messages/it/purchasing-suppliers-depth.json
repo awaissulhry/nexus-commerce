@@ -297,6 +297,8 @@
     "nothing": "Niente in attesa.",
     "waiting_one": "{count} caricamento attende il nostro controllo.",
     "waiting_other": "{count} caricamenti attendono il nostro controllo.",
+    "changes_one": "{count} modifica dei suoi dati attende il nostro controllo.",
+    "changes_other": "{count} modifiche dei suoi dati attendono il nostro controllo.",
     "missing_one": "Manca {count} documento obbligatorio.",
     "missing_other": "Mancano {count} documenti obbligatori.",
     "expired_one": "{count} documento è scaduto.",

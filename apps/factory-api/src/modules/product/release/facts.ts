@@ -5,7 +5,7 @@ import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { releaseRefusal as changeOrderRefusal, type ChangeEffect } from '@nexus/factory-domain/product/changes/rules'
 import { checkedCells, coverageCell, type CoverageCell } from '@nexus/factory-domain/product/compliance/rules'
 import { isGoverned, pendingOf } from '@nexus/factory-domain/product/minutes/rules'
-import type { GateCertificate, GateDrift, GateFacts, GateLine, GateStep } from '@nexus/factory-domain/product/release/gate'
+import { PROTECTION_NOT_SAID_MESSAGE, type GateCertificate, type GateDrift, type GateFacts, type GateLine, type GateStep } from '@nexus/factory-domain/product/release/gate'
 import {
   inScope,
   orderedScope,
@@ -98,9 +98,11 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
   const planned = orderedScope(held.scope, scopeStyle)
   const asked = orderedScope(options.asked ?? planned, scopeStyle)
   const problems = problemsOf(revision, planned, asked, scopeStyle)
-  const details = await db.style.findUniqueOrThrow({ where: { id: style.id }, select: { ppeCategory: true, ppeClass: true, productTypeProfileId: true, productType: true } })
+  const details = await db.style.findUniqueOrThrow({ where: { id: style.id }, select: { ppeCategory: true, protectionSaid: true, ppeClass: true, productTypeProfileId: true, productType: true } })
 
-  const certificate = await certificateOf(db, style, details.ppeCategory as PpeCategory, colourways, asked, options.today)
+  // Nobody said yet if it protects its rider: that alone is asked first, no certificate and no material by a guess.
+  const category = details.protectionSaid ? (details.ppeCategory as PpeCategory) : null
+  const certificate: GateCertificate = category === null ? { required: false, notRequiredMessage: PROTECTION_NOT_SAID_MESSAGE, cells: [] } : await certificateOf(db, style, category, colourways, asked, options.today)
   const scope = { asked, problems, words: scopeWords(asked, scopeStyle), waiting: waitingWords(asked, scopeStyle), style: scopeStyle }
   const base = {
     revision: { revision: revision.revision, status: revision.status },
@@ -122,7 +124,7 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
       changeOrders: { proposing: null, others: [] },
       drift: null,
       // A frozen revision is not checked again (owr-s4-15b): no names are read.
-      mainMaterial: { productType: details.productType, ppeCategory: details.ppeCategory as PpeCategory, names: [] },
+      mainMaterial: { productType: details.productType, ppeCategory: category, names: [] },
     }
     return { facts: frozen, ...loadedBase }
   }
@@ -155,7 +157,7 @@ export async function loadGate(db: Reader, style: BomStyleRow, revision: Revisio
     changeOrders: await changeOrdersOf(db, style.id, revision.id, options.today),
     drift: await driftOf(db, style, revision, options.actor),
     // owr-s4-15b (look SP-7 / W80): the leather check reads the ONE main-material rule of this draft.
-    mainMaterial: { productType: details.productType, ppeCategory: details.ppeCategory as PpeCategory, names: await mainMaterialOf(db, style.id, revision.id), ppeClass: details.ppeClass }, // owr-s4-f10 (W3)
+    mainMaterial: { productType: details.productType, ppeCategory: category, names: await mainMaterialOf(db, style.id, revision.id), ppeClass: details.ppeClass, protectionSaid: details.protectionSaid }, // owr-s4-f10 (W3)
   }
   return { facts, ...loadedBase }
 }

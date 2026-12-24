@@ -13,6 +13,7 @@ import {
   type RequirementRow,
   type RequirementSubject,
   type Who,
+  PROTECTION_SAID_REQUIREMENT,
 } from '../requirements/rules'
 
 /**
@@ -154,6 +155,8 @@ const WHO_WORDS: Readonly<Record<Who, string>> = { COMPLIANCE: 'compliance', QUA
 export function explain(gate: ComplianceGate, subjectWords: string, line: Pick<GateLine, 'requirement' | 'target' | 'message' | 'fix' | 'who'>): string {
   const where = line.target.market ? ` for ${line.target.market.name} (${line.target.market.code})` : ''
   const what = line.target.label ? ` (${line.target.label})` : ''
+  // Nobody said yet if the product protects its rider: who may edit it says so, and no row or paper is named for it.
+  if (line.requirement.code === PROTECTION_SAID_REQUIREMENT.code) return `${subjectWords} cannot ${GATE_WORDS[gate].verb}: ${stripStop(line.message)}. Who may edit the product says it on the product's page.`
   const how = line.fix ? ` How: ${line.fix}` : ''
   return `${subjectWords}${what}${where} cannot ${GATE_WORDS[gate].verb}: ${stripStop(line.message)}. Who can fix it: ${WHO_WORDS[line.who]}.${how} Requirement ${line.requirement.code} (${line.requirement.legalReference}).`
 }

@@ -14,7 +14,8 @@ import { customerNumberOfParcel, customerUrlOfParcel } from '../../sales/portal-
 import type { LinePicture } from '../../sales/portal-orders/line-pictures'
 import type { CustomerPicture, MadeFor } from './made-for'
 import { boxesOf, officeBoxesOf, type BoxesView, type BoxReader, type BoxShipment, type OfficeBoxesView } from '../box-receipt/store'
-import { UNPAID_AT_LEAVING } from '../warehouse-leg/payment'
+import { twinNamesOf } from '../twin-names'
+import { unpaidAtLeaving } from '../warehouse-leg/payment'
 import type { FloorPackageView, OfficePackageView, PortalPackageView } from './contract'
 import { packersOf, type PackerView } from './packer'
 import { customerPieces, pieceNames, type CustomerPieces, type PieceOf } from './pieces'
@@ -317,7 +318,8 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
       names.set(key, name)
       partyOfLine.set(key, partyId)
     }
-  const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, { id: party.id, code: party.code, name: party.tradeName?.trim() || party.legalName }]))
+  const twins = await twinNamesOf(db, partyIds)
+  const parties = new Map((await db.party.findMany({ where: { id: { in: partyIds } }, select: { id: true, code: true, legalName: true, tradeName: true } })).map((party) => [party.id, { id: party.id, code: party.code, name: twins.get(party.id) ?? (party.tradeName?.trim() || party.legalName) }]))
   const steps = [...facts.values()].flatMap((fact) => fact.steps)
   const userIds = [...new Set([...packs.flatMap((pack) => [pack.askedById, pack.answeredById]), ...steps.map((step) => step.byUserId)].filter((id): id is string => id !== null))]
   const users = new Map((userIds.length > 0 ? await db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
@@ -329,7 +331,7 @@ export async function officeFacts(db: Reader, facts: ReadonlyMap<string, Package
   const labelIds = packs.flatMap((pack) => (pack.labelFileId ? [pack.labelFileId] : []))
   const labels = new Map((labelIds.length > 0 ? await db.storedFile.findMany({ where: { id: { in: labelIds } }, select: { id: true, originalName: true } }) : []).map((file) => [file.id, file.originalName]))
   const orderIds = [...new Set([...names.values()].map((name) => name.orderId))]
-  const unpaid = new Set((orderIds.length > 0 ? await db.salesOrderMilestone.findMany({ where: { orderId: { in: orderIds }, ...UNPAID_AT_LEAVING }, select: { orderId: true } }) : []).map((step) => step.orderId))
+  const unpaid = await unpaidAtLeaving(db, orderIds)
   const countries = new Map((orderIds.length > 0 ? await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, shipTo: true } }) : []).map((order) => [order.id, countryOf(order.shipTo)]))
   const cells = ids.length > 0 ? await db.workOrderSize.findMany({ where: { salesOrderLineId: { in: ids } }, select: { salesOrderLineId: true, siteId: true } }) : []
   const sites = new Map<string, string[]>()

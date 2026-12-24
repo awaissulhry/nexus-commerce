@@ -15,9 +15,11 @@ import { asDay, capped, partyNames, SOURCE_LIMIT, type Source } from './common'
 /**
  * Money (B-W1-28 invoices, B-W1-50 SDI, B-W1-51 shipped goods): issued invoices that SDI rejected (with the 5-working-day
  * resend deadline of the invoicing module), that nobody sent there (the rule and the last day of the page Invoices), that did not reach SDI, that SDI could not deliver while no courtesy copy
- * went out, or whose XML or PDF is not stored yet; credit notes that are written and not issued; and shipped goods not invoiced, per customer, company and month, with
+ * went out, or whose XML or PDF is not stored yet; credit notes that are written and not issued; drafts that name an annulled delivery note; and shipped goods not invoiced, per customer, company and month, with
  * the deadline the invoicing module's own queue (GET /invoicing/shipped-not-invoiced) gives them.
  */
+
+const ANNULLED_NOTE = { ddt: { is: { cancellations: { some: {} } } } } as const satisfies Prisma.InvoiceLineWhereInput
 
 /** INVOICE_SDI: invoices that need a person before SDI holds them for the customer. */
 export const invoiceSdi: Source = async ({ caller, viewer }) => {
@@ -64,6 +66,33 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
         amounts: { currency: row.currency, netAmount: row.netTotal },
       })
     }
+    // Drafts that bill goods of a delivery note that was annulled since: they are never issued so, and only the press "Issue" said it.
+    const stale = capped(
+      await db.invoice.findMany({
+        where: { AND: [scope, { status: 'DRAFT', lines: { some: ANNULLED_NOTE } }] },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: SOURCE_LIMIT + 1,
+        select: { id: true, companyId: true, buyerPartyId: true, createdAt: true, currency: true, netTotal: true, lines: { where: ANNULLED_NOTE, select: { ddt: { select: { number: true, cancellations: { select: { cancelledAt: true } } } } } } },
+      }),
+      SOURCE_LIMIT,
+    )
+    const billed = await partyNames(db, stale.rows.map((row) => row.buyerPartyId))
+    for (const row of stale.rows) {
+      const customer = billed.get(row.buyerPartyId) ?? 'the customer'
+      const notes = row.lines.flatMap((line) => line.ddt ?? [])
+      const annulled = notes.flatMap((note) => note.cancellations.map((entry) => entry.cancelledAt.getTime()))
+      candidates.push({
+        kind: 'INVOICE_SDI',
+        state: 'NOTE_ANNULLED',
+        severity: 'MEDIUM',
+        record: { type: 'Invoice', id: row.id, label: customer },
+        scope: { companyId: row.companyId, siteId: null, partyId: row.buyerPartyId },
+        ...invoiceSdiWords({ number: [...new Set(notes.map((note) => note.number))].sort().join(', '), customer, state: 'NOTE_ANNULLED', deadline: null }),
+        due: null,
+        since: annulled.length > 0 ? new Date(Math.min(...annulled)) : row.createdAt,
+        amounts: { currency: row.currency, netAmount: row.netTotal },
+      })
+    }
     for (const row of rows) {
       // Its files are made when it is sent: that is the job, not the files.
       if (nobodySent.has(row.id)) continue
@@ -105,7 +134,7 @@ export const invoiceSdi: Source = async ({ caller, viewer }) => {
         amounts: { currency: row.currency, netAmount: row.netTotal },
       })
     }
-    return { kind: 'INVOICE_SDI', candidates, complete: complete && drafts.complete }
+    return { kind: 'INVOICE_SDI', candidates, complete: complete && drafts.complete && stale.complete }
   })
 }
 

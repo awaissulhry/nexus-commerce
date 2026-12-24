@@ -93,6 +93,8 @@ export interface LabelsViewModel {
   busy?: boolean
   /** A refused write, said on the step. */
   notice?: TaskProblem | null
+  /** "Print without them": the label names no fibres for a textile part. */
+  fibresAct?: ReactNode
   timeZone?: string
 }
 
@@ -137,7 +139,8 @@ const JOB_TONE: Readonly<Record<JobStatus, FloorTone>> = {
 }
 
 /** The refusal's words: this screen's for a code it knows (with the size and style), else the API's (data). */
-function refusalWords(refusal: { code: string; message: string; fix: string }, t: Translate, params: Record<string, string | number>): { title: string; body: string } {
+function refusalWords(refusal: { code: string; message: string; fix: string; parts?: readonly string[] | undefined }, t: Translate, params: Record<string, string | number>, locale = 'en'): { title: string; body: string } {
+  if (refusal.parts) return { title: t('refusal.NO_FIBRES.title', { ...params, parts: new Intl.ListFormat(locale, { type: 'conjunction' }).format(refusal.parts.map((part) => t(`part.${part}`))) }), body: t('refusal.NO_FIBRES.body') }
   if (isWorded(refusal.code)) return { title: t(`refusal.${refusal.code}.title`, params), body: t(`refusal.${refusal.code}.body`, params) }
   return { title: refusal.message, body: refusal.fix }
 }
@@ -234,7 +237,7 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
       const { order, groups, picked, gate, main } = step
       const cell = picked ? `${picked.colourwayCode} ${picked.size}` : ''
       const params = { size: picked?.size ?? '', colour: picked?.colourwayName ?? '', style: order.style.name, number: order.number }
-      const refusedHere = gate?.kind === 'refused' ? refusalWords(gate, t, params) : null
+      const refusedHere = gate?.kind === 'refused' ? refusalWords(gate, t, params, locale) : null
       // A pick still to make comes first (nothing prints before it); once picked, the printer line follows the sizes.
       const needsPick = step.printer.kind === 'pick' && step.printer.picked === null
       const mainLabel =
@@ -297,7 +300,10 @@ export function LabelsView({ model, onAction, onFrame, camera }: LabelsViewProps
                 {t('gate.title', { size: cell })}
               </h2>
               {refusedHere ? (
-                <FloorState tone="danger" icon={<ShieldX />} title={refusedHere.title} text={refusedHere.body} alert />
+                <>
+                  <FloorState tone={gate?.kind === 'refused' && gate.parts ? 'warning' : 'danger'} icon={<ShieldX />} title={refusedHere.title} text={refusedHere.body} alert />
+                  {gate?.kind === 'refused' && gate.parts ? model.fibresAct : null}
+                </>
               ) : gate?.kind === 'covered' ? (
                 <TaskLine tone="success" icon={<ShieldCheck />}>
                   {t(gate.ppeClass ? 'gate.coveredClass' : 'gate.covered', { standard: gate.standard, ppeClass: gate.ppeClass ?? '', number: gate.number, until: day(gate.validTo), style: order.style.name, size: cell })}

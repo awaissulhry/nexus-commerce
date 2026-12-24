@@ -12,6 +12,7 @@ import { command, type CommandCaller, type CommandTx } from '../../core/command'
 import { actorOf } from '../../core/context'
 import { heldRoles } from '../auth/roles/access'
 import { ownerKey, workingCalendarsFor } from '../calendars/service'
+import { lastWordOf } from './bare-yes'
 import { mayOnThread } from './records'
 import { wallScopeOf } from './records' // B-PR-08a part 2
 import { openedRecord } from './office-record'
@@ -136,11 +137,13 @@ async function closedOf(client: Reader, record: RecordRef): Promise<boolean> {
 /** What the conversation waits on now (see the module's head), or null. */
 export async function waitingNow(client: Reader, record: RecordRef, thread: { readonly id: string; readonly companyId: string | null; readonly partyId: string | null } | null, now: Date): Promise<WaitingView | null> {
   const request = record.type === 'Inquiry' ? await client.inquiry.findUnique({ where: { id: record.id }, select: { status: true, receivedAt: true, companyId: true, partyId: true } }) : null
-  const shared = thread ? await client.message.findFirst({ where: { threadId: thread.id, direction: { in: ['INBOUND', 'OUTBOUND'] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { direction: true, at: true } }) : null
+  // Their yes with nothing beside it asks nothing of us, and it is the answer we waited for: then nobody waits (./bare-yes.ts).
+  const word = thread ? await lastWordOf(client, thread.id) : null
+  const shared = word && !(word.direction === 'OUTBOUND' && word.yesAfter) ? word : null
   const lastOutbound = thread && request ? ((await client.message.findFirst({ where: { threadId: thread.id, direction: 'OUTBOUND' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { at: true } }))?.at ?? null) : null
   const waiting: Waiting | null = waitingOf({
     ...(request ? { request: { status: request.status as InquiryStatus, receivedAt: request.receivedAt } } : {}),
-    lastShared: shared ? { direction: shared.direction as 'INBOUND' | 'OUTBOUND', at: shared.at } : null,
+    lastShared: shared ? { direction: shared.direction, at: shared.at } : null,
     lastOutbound,
     hasParty: (thread?.partyId ?? request?.partyId ?? null) !== null,
     closed: request ? false : await closedOf(client, record), // B-CQ-051

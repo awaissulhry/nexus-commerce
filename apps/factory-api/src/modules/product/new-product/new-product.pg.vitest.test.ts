@@ -82,7 +82,7 @@ let source: Json = {}
 /** The empty draft an order's Confirm makes for one customer. */
 async function draftOf(party: string, name: string): Promise<string> {
   const id = newId()
-  const columns = '"tenantId", "companyId", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "ppeStandard", "ppeClass", "productTypeProfileId"'
+  const columns = '"tenantId", "companyId", "productType", "sizeScaleId", sizes, "baseSize", "ppeCategory", "protectionSaid", "ppeStandard", "ppeClass", "productTypeProfileId"'
   await replica(`INSERT INTO "Style" (id, code, name, status, "brandPartyId", "createdAt", "updatedAt", ${columns}) SELECT $1, $2, $3, 'DRAFT', $4, now(), now(), ${columns} FROM "Style" WHERE id = $5`, [id, `ORD-${run}-${++keys}`.toUpperCase(), name, party, jacket])
   await replica(`INSERT INTO "StyleRevision" (id, "tenantId", "styleId", revision, status, "createdAt", "updatedAt") VALUES ($1, $2, $3, 1, 'DRAFT', now(), now())`, [newId(), A.tenant, id])
   return id
@@ -148,9 +148,9 @@ describe('like one we make', () => {
   })
 
   it('else what is left out stays empty and stops nobody: no material, no route (it takes the normal one)', async () => {
-    // The same product, for a moment a vest: no protective clothing, so no law asks its leather.
+    // The same product, for a moment other goods: no protective clothing, so no law asks its leather.
     const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
-    await replica(`UPDATE "Style" SET "productType" = 'VEST', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
+    await replica(`UPDATE "Style" SET "productType" = 'OTHER', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
     const answer = await ok('manager', 'POST', URL_NEW, like('Only the sizes', { parts: ['COLOURS'] }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
     expect(answer.stops).toEqual([])
     expect(answer).toMatchObject({ released: true, copied: { materials: 0, steps: 0, label: false } })
@@ -166,13 +166,13 @@ describe('like one we make', () => {
     expect(departments).toHaveLength(3)
     const way = [departments[1]!.id, departments[2]!.id, departments[0]!.id]
     const template = newId()
-    await admin(`INSERT INTO "RouteTemplate" (id, "tenantId", name) VALUES ($1, $2, 'Made-up vests')`, [template, A.tenant])
+    await admin(`INSERT INTO "RouteTemplate" (id, "tenantId", name) VALUES ($1, $2, 'Made-up bags')`, [template, A.tenant])
     for (const [index, department] of way.entries()) await admin(`INSERT INTO "RouteTemplateStep" (id, "tenantId", "templateId", seq, "departmentId", minutes) VALUES ($1, $2, $3, $4, $5, $6)`, [newId(), A.tenant, template, index + 1, department, index === 0 ? '7.5' : null])
-    const { type } = await ok('manager', 'POST', '/product/types', { code: 'TEST-VEST-WAY', name: 'Made-up vests', productType: 'VEST', routeTemplateId: template }, 201)
-    expect(type.route).toEqual({ own: { id: template, name: 'Made-up vests' }, inUse: { id: template, name: 'Made-up vests' } })
+    const { type } = await ok('manager', 'POST', '/product/types', { code: 'TEST-BAG-WAY', name: 'Made-up bags', productType: 'OTHER', routeTemplateId: template }, 201)
+    expect(type.route).toEqual({ own: { id: template, name: 'Made-up bags' }, inUse: { id: template, name: 'Made-up bags' } })
     const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
-    await replica(`UPDATE "Style" SET "productType" = 'VEST', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
-    const answer = await ok('manager', 'POST', URL_NEW, like('A vest of that kind', { parts: ['COLOURS'], kindId: type.id }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
+    await replica(`UPDATE "Style" SET "productType" = 'OTHER', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
+    const answer = await ok('manager', 'POST', URL_NEW, like('A bag of that kind', { parts: ['COLOURS'], kindId: type.id }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
     const steps = await admin<{ department: string; minutes: string }>(`SELECT "departmentId"::text AS department, "standardMinutes"::text AS minutes FROM "RoutingOperation" WHERE "styleId" = $1 ORDER BY seq`, [answer.product.id])
     expect(steps.map((step) => step.department)).toEqual(way)
     // With its minutes; where the ready route has none, the product's page says so.
@@ -180,8 +180,25 @@ describe('like one we make', () => {
     expect(((await ok('manager', 'GET', `${URL_NEW}/${answer.product.id}/open`)).things as Json[]).map((thing) => thing.code)).toContain('MINUTES')
     // A closed ready route gives nothing: the kind goes the normal way again, and nobody may pick it.
     await admin(`UPDATE "RouteTemplate" SET status = 'CLOSED' WHERE id = $1`, [template])
-    expect((await ok('manager', 'GET', `/product/types/${type.id}`)).type.route).toEqual({ own: { id: template, name: 'Made-up vests' }, inUse: null })
-    expect((await call('manager', 'POST', '/product/types', { code: 'TEST-VEST-2', name: 'Another', productType: 'VEST', routeTemplateId: template })).statusCode).toBe(400)
+    expect((await ok('manager', 'GET', `/product/types/${type.id}`)).type.route).toEqual({ own: { id: template, name: 'Made-up bags' }, inUse: null })
+    expect((await call('manager', 'POST', '/product/types', { code: 'TEST-BAG-2', name: 'Another', productType: 'OTHER', routeTemplateId: template })).statusCode).toBe(400)
+  })
+
+  it('riding clothing made like another product does not take its "no": nobody said yet if it protects, and it stays a draft until somebody does', async () => {
+    const { type } = await ok('manager', 'POST', '/product/types', { code: 'TEST-VEST-ASK', name: 'Made-up vests two', productType: 'VEST' }, 201)
+    const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
+    const make = async (source: string, name: string) => {
+      await replica(`UPDATE "Style" SET "productType" = $2::"ProductType", "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket, source])
+      const answer = await ok('manager', 'POST', URL_NEW, like(name, { parts: ['COLOURS', 'ROUTING'], kindId: type.id }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
+      const [row] = await admin<{ category: string; said: boolean }>('SELECT "ppeCategory"::text AS category, "protectionSaid" AS said FROM "Style" WHERE id = $1', [answer.product.id])
+      return { answer, row }
+    }
+    const goods = await make('OTHER', 'A vest like a T-shirt')
+    expect(goods.row).toEqual({ category: 'CATEGORY_II', said: false })
+    expect(goods.answer.released).toBe(false)
+    expect(((await ok('manager', 'GET', `${URL_NEW}/${goods.answer.product.id}/open`)).things as Json[])[0]).toMatchObject({ code: 'PROTECTION', stops: 'LAW', mine: true })
+    // Like another vest of which somebody declared it: that was said about the other one.
+    expect((await make('VEST', 'A vest like a vest')).row).toEqual({ category: 'CATEGORY_II', said: false })
   })
 
   it('without a colour there is nothing to make: it stays a draft, and says why', async () => {
@@ -273,7 +290,7 @@ describe('who may do what', () => {
     expect(draft).toMatchObject({ released: false, certificateWaits: 'NOT_IN_USE', copied: { certificates: [] } })
     expect(await covered(draft.product.id)).toEqual([])
     const [was] = await admin<{ type: string; standard: string | null; level: string | null }>('SELECT "productType"::text AS type, "ppeStandard" AS standard, "ppeClass" AS level FROM "Style" WHERE id = $1', [jacket])
-    await replica(`UPDATE "Style" SET "productType" = 'VEST', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
+    await replica(`UPDATE "Style" SET "productType" = 'OTHER', "ppeCategory" = 'NOT_PPE', "ppeStandard" = NULL, "ppeClass" = NULL WHERE id = $1`, [jacket])
     const other = await ok('owner', 'POST', URL_NEW, like('Without its materials', { parts: ['COLOURS'], certificate: true }), 201).finally(() => replica(`UPDATE "Style" SET "productType" = $4::"ProductType", "ppeCategory" = 'CATEGORY_II', "ppeStandard" = $2, "ppeClass" = $3 WHERE id = $1`, [jacket, was!.standard, was!.level, was!.type]))
     expect(other).toMatchObject({ released: true, certificateWaits: 'OTHER_PARTS', copied: { certificates: [] } })
     expect(await covered(other.product.id)).toEqual([])

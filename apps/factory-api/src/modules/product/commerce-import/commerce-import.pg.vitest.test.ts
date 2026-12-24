@@ -194,7 +194,9 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     expect(applied).toMatchObject({ status: 'APPLIED', appliedCount: 5, skippedCount: 0 })
     const style = await styleByCode('DEMO-TOUR')
     styleId = style.id
-    expect(style).toMatchObject({ code: 'DEMO-TOUR', name: 'Giacca Touring Demo', productType: 'JACKET', season: 'FW27', status: 'DRAFT', companyId: companyA, sizes: ['50', '52'], baseSize: null, ppeCategory: 'NOT_PPE' })
+    expect(style).toMatchObject({ code: 'DEMO-TOUR', name: 'Giacca Touring Demo', productType: 'JACKET', season: 'FW27', status: 'DRAFT', companyId: companyA, sizes: ['50', '52'], baseSize: null })
+    // The file says nothing about its protection, so nobody said it yet: kept closed, never "not protective".
+    expect(style).toMatchObject({ ppeCategory: 'CATEGORY_II', protectionSaid: false, ppeStandard: null })
     // Colourways made together are listed by code (the style page's order).
     expect(style.colourways.map((colourway: Json) => [colourway.code, colourway.name])).toEqual([['GRIGIO_ANTRA', 'Grigio antracite'], ['NERO', 'Nero']])
     const skus = await admin<{ sku: string; gtin: string | null; size: string }>('SELECT sku, gtin, size FROM "Variant" WHERE "styleId" = $1 ORDER BY sku', [styleId])

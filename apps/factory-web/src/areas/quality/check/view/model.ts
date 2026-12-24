@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Read } from '../../_shared/model'
 import type { LiveState, Notice } from '../../_shared/model'
-import type { CheckBasket, Checks, ReleasedRow, WaitingRow } from '../api'
+import type { CheckBasket, Checks, ReleasedRow, Wait, WaitingRow } from '../api'
 import type { CheckTab, Draft, GroupId, LabelRights, Outcome, Show } from '../model'
 
 /** What the Quality check page draws, and what a person can do on it. */
@@ -50,6 +50,8 @@ export interface QualityCheckModel {
   readonly mayLabel?: LabelRights | undefined
   /** "Add the paper…" of a product, for who keeps the declarations. */
   readonly paperAct?: ((styleId: string) => ReactNode) | undefined
+  /** A label that names no fibres for a textile part: where they are filled in, and "Print without them". */
+  readonly fibresAct?: ((wait: Wait) => ReactNode) | undefined
   readonly can: { readonly orders: boolean; readonly workOrders: boolean; readonly bundles: boolean; readonly record: boolean; readonly reverse: boolean }
 }
 

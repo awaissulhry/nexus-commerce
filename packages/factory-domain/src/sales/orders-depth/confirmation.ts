@@ -198,10 +198,10 @@ export function confirmationMail(input: { readonly language: DocumentLanguage; r
   return { subject: `Order confirmation ${input.number}`, body: opening }
 }
 
-/** The PPE words of a style ("PPE cat. II · EN 17092-4 · class AA"); null for a garment that is not PPE. */
-export function ppeWords(style: { readonly ppeCategory: string; readonly ppeStandard: string | null; readonly ppeClass: string | null }, language: DocumentLanguage): string | null {
+/** The PPE words of a style ("PPE cat. II · EN 17092-4 · class AA"); null for a garment that is not PPE, or while nobody said yet if it is. */
+export function ppeWords(style: { readonly ppeCategory: string; readonly protectionSaid?: boolean; readonly ppeStandard: string | null; readonly ppeClass: string | null }, language: DocumentLanguage): string | null {
   const category = { CATEGORY_I: 'I', CATEGORY_II: 'II', CATEGORY_III: 'III' }[style.ppeCategory as 'CATEGORY_I' | 'CATEGORY_II' | 'CATEGORY_III']
-  if (!category) return null
+  if (!category || style.protectionSaid === false) return null
   const parts = [language === 'it' ? `DPI cat. ${category}` : `PPE cat. ${category}`, ...(style.ppeStandard ? [style.ppeStandard] : []), ...(style.ppeClass ? [language === 'it' ? `classe ${style.ppeClass}` : `class ${style.ppeClass}`] : [])]
   return parts.join(' · ')
 }

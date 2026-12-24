@@ -337,6 +337,7 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + MAIL_STOPPED (the factory's own mailbox lets no mail out).
     // + HURT_REPORT (calls for a hurt person without a report).
     // + LEFT_SIGN_IN_OPEN (people who left and can still sign in to the office).
+    // + OWNER_UNREACHED (an Owner no mail reaches).
     // + ACCIDENT_REPORTED, INAIL_DEADLINE (a person was hurt).
     // + PAPER_MISSING (a paper that checked pieces wait for).
     // + FINAL_INSPECTION (pieces that wait for their final inspection).
@@ -352,7 +353,8 @@ describe('the owner: everything that waits, from every area and company, ranked'
     // + GARMENT_ON_HOLD (finished garments in quarantine).
     // + RETURN_TURN, REPAIR_TURN (the next act of ours on a return whose goods are here, and on a repair).
     // + NOTE_MISSING (packed goods without their delivery note).
-    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(50)
+    // + PRODUCT_PROTECTION (products nobody said yet if they protect their rider, one row for each company).
+    expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toHaveLength(52)
     expect(answer.counts.byKind.map((entry: Json) => entry.kind)).toContain('WORK_ORDER_CHANGE')
     for (const entry of answer.counts.byKind as Json[]) {
       const pressed = await ok('owner', `/home/today?limit=200&kind=${entry.kind}`)

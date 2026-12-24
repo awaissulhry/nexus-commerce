@@ -27,6 +27,7 @@ import {
   groupItems,
   newVerbsFor,
   nextAfter,
+  nextReadAt,
   queueKey,
   rejectReasonProblem,
   tileCount,
@@ -381,6 +382,7 @@ describe('navigation, pages, words and the design fixtures', () => {
     used.add('today.kind.MACHINE_BROKEN')
     for (const kind of ['ACCIDENT_REPORTED', 'INAIL_DEADLINE', 'HURT_REPORT']) used.add(`today.kind.${kind}`)
     used.add('today.kind.LEFT_SIGN_IN_OPEN')
+    used.add('today.kind.OWNER_UNREACHED')
     used.add('today.kind.PAPER_MISSING')
     used.add('today.kind.SUPPLIER_INVOICE_YES')
     used.add('today.kind.CUSTOMER_LATE')
@@ -568,8 +570,11 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
     expect(mayReadIncoming(new Set(['home.view', 'sales.inquiries.view']), OFFICE_PAGES)).toBe(true)
     expect(mayReadIncoming(new Set(['home.view', 'orders.view']), OFFICE_PAGES)).toBe(false)
     expect(mayReadIncoming(new Set(['sales.inquiries.view']), new Set(['/home/today']))).toBe(false)
-    for (const type of ['inquiry.received', 'inquiry.changed', 'portal_order_request.sent', 'order_change_request.asked', /* a customer waits, or we answered */ 'thread.message_posted']) expect(incomingWants(type), type).toBe(true)
-    for (const type of ['sales_order.promise_changed', 'notification.created']) expect(incomingWants(type), type).toBe(false)
+    for (const type of ['inquiry.received', 'inquiry.changed', 'portal_order_request.sent', 'order_change_request.asked']) expect(incomingWants({ type }), type).toBe(true)
+    for (const type of ['sales_order.promise_changed', 'notification.created', 'thread.message_posted']) expect(incomingWants({ type }), type).toBe(false)
+    // A message, only where a customer can wait for us: the factory writes all day.
+    const wants = (recordType: string) => incomingWants({ type: 'thread.message_posted', fields: { recordType } })
+    expect([['SalesOrder', 'Quote', 'Party', 'ChatGroup', 'PortalOrderRequest'].map(wants), ['WorkOrder', 'FloorRoom', 'TeamRoom', 'PurchaseOrder'].map(wants)]).toEqual([[true, true, true, true, true], [false, false, false, false]])
   })
 
   it('a catalogue order to decide opens Sales › Incoming with the order beside the list (it opened only its record panels before)', () => {
@@ -640,3 +645,18 @@ describe('B-TH-239: Today counts with Incoming’s own read, opens catalogue ord
   })
 })
 // ---- end B-TH-239
+
+describe('when Today reads itself again', () => {
+  it('after half a second; for a scan of the floor once a minute, and a scan never puts off another read', () => {
+    const now = 1_000_000
+    expect(nextReadAt('return.received', now, now - 1000, null)).toBe(now + 500)
+    // Several of one change: the last one counts.
+    expect(nextReadAt('return.received', now + 100, now - 1000, now + 500)).toBe(now + 600)
+    expect(nextReadAt(null, now, now, now + 40_000)).toBe(now + 500)
+    // A scan: a minute after the last read, or soon when that is long ago; the next scans of that minute wait for the same read.
+    expect(nextReadAt('production.scan_recorded', now, now - 10_000, null)).toBe(now + 50_000)
+    expect(nextReadAt('production.scan_recorded', now + 5000, now - 10_000, now + 50_000)).toBe(now + 50_000)
+    expect(nextReadAt('production.scan_recorded', now, now - 90_000, null)).toBe(now + 500)
+    expect(nextReadAt('production.scan_recorded', now, now - 10_000, now + 300)).toBe(now + 300)
+  })
+})

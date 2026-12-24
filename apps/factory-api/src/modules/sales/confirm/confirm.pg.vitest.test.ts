@@ -382,6 +382,36 @@ describe('what confirmed orders lack before their print, for who solves it', () 
   })
 })
 
+describe('nobody said yet if the product protects its rider', () => {
+  it('Confirm says it ahead, the print asks it alone and first, and Today asks who edits the products', async () => {
+    const [was] = await admin<{ ppe: string; standard: string | null; class: string | null }>(`SELECT "ppeCategory"::text AS ppe, "ppeStandard" AS standard, "ppeClass" AS class FROM "Style" WHERE id = $1`, [G.style])
+    const whole = await draftWith(jackets([{ size: '50', quantity: 1 }]))
+    const order = await confirmedOrder()
+    const needs = async (session: string) => ((await ok(session, 'GET', '/production/print-start/needs')).rows as Json[]).filter((row) => row.on.id === G.style)
+    await force(`UPDATE "Style" SET "ppeCategory" = 'CATEGORY_II', "ppeStandard" = NULL, "ppeClass" = NULL, "protectionSaid" = false WHERE id = $1`, [G.style])
+    try {
+      const look = await ok('sales', 'POST', `${requestUrl(whole.id)}/confirm/look`, { version: whole.version, as: 'ORDER' })
+      expect(look.ahead.map((stop: Json) => [stop.code, stop.stops])).toEqual([['PROTECTION', 'PRINT']])
+      expect(look.held).toBeNull()
+      const preview = await ok('sales', 'GET', `/production/orders/${order}/print-start`)
+      const problems = (preview.problems as Json[]).filter((problem) => problem.product?.id === G.style && problem.class !== 'WARN')
+      expect(problems.map((problem) => problem.code)).toEqual(['PROTECTION_NOT_SAID'])
+      expect(problems[0]).toMatchObject({ class: 'LAW', said: { en: expect.stringContaining('Nobody said yet'), it: expect.stringContaining('protegge') } })
+      expect(preview.refused).toBe(true)
+      const pressed = await call('sales', 'POST', `/production/orders/${order}/print-and-start`, {})
+      expect(pressed.statusCode, pressed.body).toBe(409)
+      expect(pressed.body).toContain('problem/PROTECTION_NOT_SAID')
+      // Whoever starts the work reads that it waits; no certificate is asked before the answer.
+      expect(await needs('sales')).toMatchObject([{ kind: 'PROTECTION', stopsPrint: true, maySolve: false }])
+      expect(await needs('certificates')).toEqual([])
+    } finally {
+      await force(`UPDATE "Style" SET "protectionSaid" = true, "ppeCategory" = $2::text::"PpeCategory", "ppeStandard" = $3, "ppeClass" = $4 WHERE id = $1`, [G.style, was!.ppe, was!.standard, was!.class])
+      await force(`UPDATE "SalesOrder" SET status = 'CANCELLED', "cancelReason" = 'Made-up', "closedAt" = now() WHERE id = $1`, [order])
+    }
+    expect((await needs('sales')).filter((row) => row.kind === 'PROTECTION')).toEqual([])
+  })
+})
+
 describe('the answer of a Confirm says what is true', () => {
   it('an order that a second person has to allow is not "confirmed": said before the press, and after it', async () => {
     const rule = newId()

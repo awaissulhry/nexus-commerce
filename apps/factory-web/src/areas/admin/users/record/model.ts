@@ -70,6 +70,8 @@ export interface UserRecordModel {
   lastAdmin: boolean
   /** gh-b-1: this person holds the Owner role and the viewer does not: their access changes only by an Owner. */
   ownerOnly?: boolean
+  /** The blocked addresses on Connections, for who may open them; null: not this person's. */
+  blockedHref?: string | null
   /** gh-b-3 (B20): the viewer holds the Owner role (a role that sees prices is given only by an Owner). */
   giverIsOwner?: boolean
   dialog?: UserDialog | null

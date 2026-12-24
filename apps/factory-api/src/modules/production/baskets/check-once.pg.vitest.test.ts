@@ -1558,7 +1558,7 @@ describe('a label that cannot print is no dead end: the screen says why before t
   const WITHOUT = { override: { reason: REASON, codes: ['GARMENT_LABELS_OUTSIDE'] } }
   /** The one wait of a basket, as a screen reads it: why there is no label, with its facts, and the code a reason passes it with. */
   const stuck = (label: string, why: Json | null) => [expect.objectContaining({ code: 'LABELS', pass: 'GARMENT_LABELS_OUTSIDE', label, labelWhy: why })]
-  const NOTHING = { size: null, scaleId: null, profileId: null, again: null, lacks: [], open: [], languages: [], printer: null, label: null }
+  const NOTHING = { size: null, scaleId: null, profileId: null, again: null, lacks: [], open: [], languages: [], parts: [], materials: [], printer: null, label: null }
   const measures = (value: Json | null) => admin(`UPDATE "Size" s SET "bodyMeasures" = $2 FROM "Style" y WHERE y.id = $1 AND s."scaleId" = y."sizeScaleId" AND s.code = '50'`, [A.style, value === null ? null : JSON.stringify(value)])
   const printerIs = (set: string) => admin(`UPDATE "Printer" SET ${set} WHERE id = $1`, [A.printer])
   let usual: Json
@@ -3091,6 +3091,62 @@ describe('a new factory: from "Fill in" to the label that prints when the piece 
     expect(again).toMatchObject({ printerId: null, pdf: [expect.any(String)], reprinted: { job: null, problem: null } })
     expect(pdfPageCount((await fetched(again.pdf)).rawPayload)).toBe(1)
     expect([await labelsOf('sheets'), await jobs()]).toEqual([6, 0])
+
+    // The lining's material loses its fibres, and the label never named them: said before the print, with the part and the material, and no stop for good.
+    const lining = (await admin<{ id: string; composition: unknown }>(`SELECT i.id::text, i.composition FROM "BomLine" b JOIN "Item" i ON i.id = b."itemId" WHERE b."revisionId" = (SELECT "styleRevisionId" FROM "WorkOrder" WHERE id = $1) AND i.kind = 'LINING'`, [WO.sheets.id]))
+    expect(lining.length).toBeGreaterThan(0)
+    const template = (await admin<{ l: string }>(`SELECT "labelTemplateId"::text AS l FROM "WorkOrder" WHERE id = $1`, [WO.sheets.id]))[0]!.l ?? (await plan()).label.id
+    const typed = (await admin<{ c: unknown }>(`SELECT composition AS c FROM "LabelTemplate" WHERE id = $1`, [template]))[0]!.c
+    const fibresAre = (material: unknown, label: unknown) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "Item" SET composition = ${material === null ? 'NULL' : `'${JSON.stringify(material)}'::jsonb`} WHERE id IN (${lining.map((row) => `'${row.id}'`).join()}); UPDATE "LabelTemplate" SET composition = '${JSON.stringify(label)}'::jsonb WHERE id = '${template}'; COMMIT;`)
+        await fibresAre(null, [])
+    // Released garments whose labels are away: owed again, and the press says why it prints none.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = '${cellOf('sheets')}'; COMMIT;`)
+    expect((await owedOf({ workOrderId: WO.sheets.id })).total).toBe(6)
+    const printNow = (key = freshKey()) => as(inspector1.browser, 'POST', '/production/serials/owed/print', { workOrderId: WO.sheets.id }, 200, key)
+    const bare = await printNow()
+    expect(bare).toMatchObject({ printed: 0, waits: [{ label: 'NO_FIBRES', labelWhy: { parts: ['LINING'], materials: [{ id: lining[0]!.id }] } }] })
+    expect(kindsOf(await plan())).toContain('FIBRES')
+    expect((await ok('docs', 'GET', `/product/styles/${A.style}/compliance`)).compliance.fibres).toMatchObject({ parts: ['LINING'] })
+    // Who may print no labels says nothing here; a reason of one letter is none.
+    const without = (session: string, reason: string) => call(session, 'POST', `/production/serials/work-orders/${WO.sheets.id}/without-fibres`, { reason }, freshKey())
+    for (const session of ['viewer', 'otherParty']) expect([403, 404], session).toContain((await without(session, 'The fibres are on another label.')).statusCode)
+    expect((await without('labeller', 'x')).statusCode).toBe(400)
+    // A label that several products share takes the yes too.
+    const shared = (styleId: string) => admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "LabelTemplate" SET "styleId" = ${styleId} WHERE id = '${template}'; COMMIT;`)
+    if ((await admin<{ l: string | null }>(`SELECT "labelTemplateId"::text AS l FROM "WorkOrder" WHERE id = $1`, [WO.sheets.id]))[0]!.l === null) await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "WorkOrder" SET "labelTemplateId" = '${template}' WHERE id = '${WO.sheets.id}'; COMMIT;`)
+    await shared('NULL')
+    // Two people at once: one yes, kept with its reason; then the same press prints, and the fibres filled in later stand on the label.
+    const both = await Promise.all([1, 2].map(() => without('labeller', 'The fibres are on another label.')))
+    expect(both.map((answer) => answer.statusCode), both.map((answer) => answer.body).join()).toEqual([200, 200])
+    expect(await admin(`SELECT kind::text, reason, named, "bundleId", "recordId"::text AS label FROM "HoldPass" WHERE "workOrderId" = $1`, [WO.sheets.id])).toEqual([{ kind: 'LABEL_FIBRES', reason: 'The fibres are on another label.', named: [`LINING|FIBRES|${lining[0]!.id}`], bundleId: null, label: template }])
+    expect((await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND after ? 'labelWithoutFibres' ORDER BY at LIMIT 1`, [WO.sheets.id]))[0]!.after.labelWithoutFibres).toMatchObject({ labelTemplateId: template, parts: ['LINING'] })
+    const now = await printNow()
+    expect(now).toMatchObject({ printed: 6, waits: [] })
+    expect(pdfFlatText((await fetched(now.pdf)).rawPayload)).not.toContain('polyester')
+    await fibresAre([{ fibre: 'polyester', percent: '100' }], [])
+    // Nothing is missing any more: there is nothing to say yes to.
+    expect((await without('labeller', 'The fibres are on another label.')).statusCode).toBe(409)
+    expect(pdfFlatText((await fetched(now.pdf)).rawPayload)).toContain('100% polyester')
+    // The work order gets a cotton lining in its place: the list and the label's own words speak of a material that is not in the garments.
+    const cottonLining = newId()
+    const substitute = newId()
+    await fibresAre([{ fibre: 'polyester', percent: '100' }], [{ part: 'lining', fibres: [{ fibre: 'polyester', percent: '100' }] }])
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica;
+      INSERT INTO "Item" SELECT (jsonb_populate_record(i, jsonb_build_object('id', '${cottonLining}', 'code', 'SEED-LIN-COT', 'name', 'Cotton lining (made up)', 'composition', '[{"fibre":"cotton","percent":"100"}]'::jsonb))).* FROM "Item" i WHERE i.id = '${lining[0]!.id}';
+      INSERT INTO "MaterialSubstitution" (id, "tenantId", "siteId", "workOrderId", "styleRevisionId", "bomLineId", "fromItemId", "toItemId", quantity, uom, "baseQuantity", reason, "ruleAnswer", status)
+      SELECT '${substitute}', '${A.tenant}', '${A.siteA1}', w.id, w."styleRevisionId", b.id, b."itemId", '${cottonLining}', 1, b.uom, 1, 'Short (made up).', '{}', 'APPROVED' FROM "WorkOrder" w JOIN "BomLine" b ON b."revisionId" = w."styleRevisionId" AND b."itemId" = '${lining[0]!.id}' WHERE w.id = '${WO.sheets.id}' LIMIT 1; COMMIT;`)
+    // The yes of before was for something else: it is asked again, with both materials.
+    expect((await fetched(now.pdf)).statusCode).toBe(409)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "GarmentLabelPrint" WHERE "workOrderSizeId" = '${cellOf('sheets')}'; COMMIT;`)
+    expect(await printNow()).toMatchObject({ printed: 0, waits: [{ label: 'NO_FIBRES', labelWhy: { parts: ['LINING'], materials: [{ id: lining[0]!.id, lacks: 'SUBSTITUTE', by: 'Cotton lining (made up)' }] } }] })
+    expect((await without('labeller', 'The fibres are on another label.')).statusCode).toBe(200)
+    const swapped = await printNow()
+    expect(swapped).toMatchObject({ printed: 6, waits: [] })
+    expect(pdfFlatText((await fetched(swapped.pdf)).rawPayload)).not.toMatch(/polyester/)
+    expect((await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "HoldPass" WHERE "workOrderId" = $1`, [WO.sheets.id]))[0]!.n).toBe(2)
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; DELETE FROM "MaterialSubstitution" WHERE id = '${substitute}'; DELETE FROM "Item" WHERE id = '${cottonLining}'; COMMIT;`)
+    await fibresAre(lining[0]!.composition, typed)
+    await shared(`'${A.style}'`)
     await admin(`UPDATE "Printer" SET status = 'ACTIVE' WHERE id = ANY($1::uuid[])`, [active])
     usePrintRelays(printRelays({ FAKE: fakePrintRelay({ environment: 'test' }) }))
   })

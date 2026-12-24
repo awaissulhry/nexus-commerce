@@ -261,6 +261,8 @@ export const styleDraftBody = input({
   ppeCategory: z.enum(PPE_CATEGORIES).optional(),
   /** Files of the request (or of its mail) to carry to the style. */
   fileIds: z.array(id()).max(STYLE_DRAFTS_MAX).optional(),
+  /** As a new product's: riding clothing made as "not protective". */
+  override: overrideField().optional(),
 })
 export type StyleDraftBody = z.output<typeof styleDraftBody>
 // ---- end B-TH-025 / B-TH-026

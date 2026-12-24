@@ -1,6 +1,9 @@
+import { PROTECTION_GOES } from '@nexus/factory-domain/product/styles/protection'
 import { PARTS_TICKED, type NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
 import { codeFromName, colourCodeFromName, isStyleCode } from '@nexus/factory-domain/product/styles/code'
+import { ApiError, issuePath } from '../../../../lib/api/errors'
 import type { Translate } from '../../../../lib/i18n/messages'
+import type { TypeChip } from '../list/list-model'
 import type { Ask, Design, FillBody, LikeBody, LikeProduct, Made, Offer } from './api'
 
 /** "A new product": what the window holds, what may be pressed, and what it sends. Pure. */
@@ -21,6 +24,8 @@ export interface NewForm {
   readonly brandPartyId: string | null
   /** The factory's own kind; null: the kind of the product it is like (LIKE), or none named yet (EMPTY). */
   readonly kindId: string | null
+  /** EMPTY: "does it protect the rider?"; null: not answered. No answer is chosen for the person. */
+  readonly protects: boolean | null
   /** EMPTY: the size list it is made in (all its sizes), or TO_MEASURE; null: the first list, as the field shows it. */
   readonly sizing: string | null
   /** EMPTY: its colours, by name, with a comma between; empty: later. */
@@ -40,6 +45,7 @@ export const newForm = (start: { readonly way?: Way | undefined; readonly design
   name: '',
   brandPartyId: null,
   kindId: null,
+  protects: null,
   sizing: null,
   colours: '',
   parts: new Set(PARTS_TICKED),
@@ -68,7 +74,19 @@ export function heldOf(form: NewForm, offer: Offer | null, empty: { readonly kin
   if (form.way === 'LIKE') return null
   if (!isStyleCode(codeFromName(form.name))) return 'held.letters'
   if (empty.kinds > 0 && form.kindId === null) return 'held.kind'
+  if (form.protects === null) return 'held.protects'
   return empty.scales === 0 ? 'held.scale' : null
+}
+
+/** What the answer stores. Yes: the category the factory's own kind says (its standard and class come with it), else category II, which is certified. */
+export const protectionOf = (protects: boolean, kind: Pick<TypeChip, 'says'> | undefined): { readonly ppeCategory: NonNullable<TypeChip['says']>; readonly ppeStandard?: null; readonly ppeClass?: null } =>
+  protects && kind?.says && kind.says !== 'NOT_PPE' ? { ppeCategory: kind.says } : { ppeCategory: protects ? 'CATEGORY_II' : 'NOT_PPE', ppeStandard: null, ppeClass: null }
+
+/** A "no" of riding clothing that did not go through: STOP, this person keeps no declarations; ASK, the reason was not given; null: another refusal. */
+export function declarationStopOf(error: unknown): 'STOP' | 'ASK' | null {
+  if (!(error instanceof ApiError)) return null
+  const paths = error.issues.map((issue) => issuePath(issue))
+  return paths.includes(`check/${PROTECTION_GOES}`) ? 'STOP' : paths.includes(`override/${PROTECTION_GOES}`) ? 'ASK' : null
 }
 
 /** The choice "made to measure" beside the size lists. */

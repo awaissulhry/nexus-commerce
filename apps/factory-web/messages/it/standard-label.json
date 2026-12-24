@@ -30,7 +30,8 @@
     "leaflet": "Il foglio per chi la usa in {languages}.",
     "certificate": "Un certificato per ogni colore e taglia.",
     "noPrinter": "Una stampante di etichette: {site}.",
-    "printerSmall": "Etichette più grandi: {site}. La stampante {printer} contiene {holds} mm, questa etichetta è {label} mm."
+    "printerSmall": "Etichette più grandi: {site}. La stampante {printer} contiene {holds} mm, questa etichetta è {label} mm.",
+    "fibres": "L’etichetta non dice le fibre di: {parts}. La legge le chiede per le parti tessili."
   },
   "do": {
     "fill": "Scrivi quelle usuali da uomo",
@@ -39,12 +40,19 @@
     "paper": "Aggiungi",
     "certificate": "Aggiungi",
     "printerAdd": "Aggiungi una stampante",
-    "printerChange": "Cambia la stampante"
+    "printerChange": "Cambia la stampante",
+    "fibres": "Scrivile"
   },
   "fillFailed": "Le misure non sono state scritte. Apri le taglie.",
   "said": {
     "made_one": "Ora {count} prodotto ha la sua etichetta.",
     "made_other": "Ora {count} prodotti hanno la loro etichetta.",
     "open": "Non ancora: {name}. {why}"
+  },
+  "part": {
+    "SHELL": "tessuto esterno",
+    "LINING": "fodera",
+    "PADDING": "imbottitura",
+    "MEMBRANE": "membrana"
   }
 }

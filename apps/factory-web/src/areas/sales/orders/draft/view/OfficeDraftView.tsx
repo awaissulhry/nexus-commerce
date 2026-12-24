@@ -243,7 +243,7 @@ export function OfficeDraftView({ model, actions, thread = null }: { model: Offi
   // MONEY WALL: the price columns only for a person whose read carries the prices (`seesPrices`); before the first save, for one whose
   // session holds that same right (nothing is typed or shown in them then). The office types no price here.
   const prices: LinePrices | null = (record ? record.seesPrices : model.priceRight === true)
-    ? { currency: record?.request.currency ?? 'EUR', edit: false, byLine: Object.fromEntries((record ? [...record.request.lines, ...customLinesOf(record.request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null }] as const)) }
+    ? { currency: record?.request.currency ?? 'EUR', edit: false, byLine: Object.fromEntries((record ? [...record.request.lines, ...customLinesOf(record.request)] : []).map((line) => [line.id, { list: line.priceNow ?? null, own: line.brandUnitPrice ?? null, source: line.priceSource ?? null, listName: line.priceList ?? null }] as const)) }
     : null
   // The order's picture stands beside the fields on a draft's Lines (design 2), in the band on the other tabs and on a SENT order.
   const pictureTile =
