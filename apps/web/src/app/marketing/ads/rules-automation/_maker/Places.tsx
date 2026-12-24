@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, ArrowRight, Check, ChevronRight, MousePointerClick, Plus, RotateCw, Search, Trash2, WandSparkles, X } from 'lucide-react'
 import type { RuleAdGroup, RuleMakerPlaces } from '@nexus/shared/ads-rule-maker'
-import { EmptyState, Modal, Tabs } from '@/design-system/components'
+import { EmptyState, Modal, PressableRow, Tabs } from '@/design-system/components'
 import { Badge, Button, Checkbox, Input, Select, Tag, ToolbarButton } from '@/design-system/primitives'
 import { MARKET_NAME } from '../../_shell/adsMarkets'
 import { Line, focusSoon, kindsOf } from './bits'
@@ -83,7 +83,7 @@ export function Places({ d, places, read, onRetry, onPaths, held, picking, onPic
       <div className="ads-row ads-r-head">
         <b>{neg ? 'Where to look and block' : 'From where to where'}</b>
         <span className="ads-sub ads-grow">{neg ? 'Nexus reads the searches of these ad groups, one ad group at a time.' : 'Nexus finds a search in one place and makes the keyword in another. Each ad group is counted alone.'}</span>
-        {!readOnly && <Button size="sm" heldReason={read === 'ready' ? null : read === 'notRead' ? 'Your ad groups could not be read' : 'Nexus reads your ad groups'} onClick={make}><WandSparkles size={13} aria-hidden /> {some ? 'Suggest again' : 'Suggest'}</Button>}
+        {!readOnly && <Button size="sm" className="ads-r-suggest" heldReason={read === 'ready' ? null : read === 'notRead' ? 'Your ad groups could not be read' : 'Nexus reads your ad groups'} onClick={make}><WandSparkles size={13} aria-hidden /> {some ? 'Suggest again' : 'Suggest'}</Button>}
       </div>
       {read === 'notRead' && <p className="ads-r-line warn"><AlertTriangle size={14} aria-hidden /><span>Your ad groups could not be read. What is in the rule is safe. <Button size="xs" onClick={onRetry}>Read again</Button></span></p>}
       {said && <Line>{said}</Line>}
@@ -94,10 +94,8 @@ export function Places({ d, places, read, onRetry, onPaths, held, picking, onPic
             const name = pathName(p, i, places), here = open === p.key
             return (
               <div className="ads-r-path" key={p.key} data-open={here}>
-                <div className="ph">
-                  <button type="button" className="tog" aria-expanded={here} onClick={() => setOpen(here ? null : p.key)}><ChevronRight size={15} aria-hidden /><b>{name}</b>{goes(p)}</button>
-                  {paths.length > 1 && !readOnly && <ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Remove the path ${name}`} onClick={() => { onPaths(paths.filter((x) => x.key !== p.key)); focusSoon('add-path') }} />}
-                </div>
+                <PressableRow className="ph" leading={<ChevronRight size={15} />} label={name} expanded={here} onClick={() => setOpen(here ? null : p.key)}
+                  actions={paths.length > 1 && !readOnly ? <ToolbarButton size="sm" tone="danger" icon={<Trash2 size={14} />} label={`Remove the path ${name}`} onClick={() => { onPaths(paths.filter((x) => x.key !== p.key)); focusSoon('add-path') }} /> : undefined}>{goes(p)}</PressableRow>
                 {here && <Groups d={d} path={p} held={held} readOnly={readOnly} onPath={put} onAdd={() => onPicking(p.key)} />}
               </div>
             )

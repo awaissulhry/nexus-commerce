@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, Check, Copy, ExternalLink, Lock, Plus, Sparkles } from 'lucide-react'
 import type { RuleMakerPlaces } from '@nexus/shared/ads-rule-maker'
 import { Banner, Field, Listbox } from '@/design-system/components'
+import { SelectableCard } from '@/design-system/components/SelectableCard'
 import { Button, Input, SegmentedControl, Tag } from '@/design-system/primitives'
 import { usePermission } from '@/lib/auth/AuthProvider'
 import { useRouter } from '@/lib/workspaces/navigation'
@@ -237,8 +238,8 @@ export function RuleMaker({ kind, stored, copy, market = '' }: RuleMakerProps) {
       {closed && <ClosedNote d={d} />}
       {!closed && !readOnly && (
         <div className="ads-starters" role="group" aria-label="Ready rules">
-          {k.starters.map((s, i) => <button type="button" aria-pressed={start === i} key={s.name} onClick={() => useStarter(i)}><Sparkles size={14} aria-hidden /><b>{s.name}</b><span>{inSign(s.says, sign)}</span></button>)}
-          <button type="button" className="mine" onClick={() => setWin('templates')}><b>My templates</b><span>{templates.state === 'notRead' && !mine ? 'Not read' : list.length ? `${list.length} saved` : templates.state === 'reading' ? 'Reading' : 'None yet'}</span></button>
+          {k.starters.map((s, i) => <SelectableCard key={s.name} title={s.name} selected={start === i} onSelect={() => useStarter(i)} aside={start === i ? undefined : <Sparkles size={14} aria-hidden />}>{inSign(s.says, sign)}</SelectableCard>)}
+          <SelectableCard className="mine" title="My templates" selected={false} onSelect={() => setWin('templates')}>{templates.state === 'notRead' && !mine ? 'Not read' : list.length ? `${list.length} saved` : templates.state === 'reading' ? 'Reading' : 'None yet'}</SelectableCard>
         </div>
       )}
       <Checks d={d} sign={sign} onParts={(parts) => set({ parts })} onDays={setDays} held={heldMetrics} readOnly={readOnly} then={k.groups ? <Then d={d} set={set} readOnly={readOnly} /> : undefined} />
