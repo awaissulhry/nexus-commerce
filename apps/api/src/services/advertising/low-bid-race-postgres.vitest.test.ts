@@ -77,6 +77,7 @@ describe.skipIf(!concurrentDatabaseUrl())('a stop and its way back, many hands a
       world.fail = trouble === 1 ? 'HTTP 429 too many requests' : null
       const now = [hands[pick(6)]!, hands[pick(6)]!, hands[pick(hands.length)]!, drain]
       await Promise.all(now.map((hand) => hand()))
+      await drain() // what the hands asked for meets the same trouble
       world.gate = () => OPEN; world.fail = null
       await settle()
       await nothingLost(`round ${round}`)
