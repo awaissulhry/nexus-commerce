@@ -49,7 +49,7 @@ const SPECS: Readonly<Partial<Record<RuleKind, Spec>>> = {
 const PLACE: Readonly<Record<string, RulePlaceKey>> = { [PLACEMENT_TOP]: 'tos', [PLACEMENT_REST]: 'ros', [PLACEMENT_PRODUCT]: 'pdp' }
 const PAIR = /^€?([\d.]+)[¢%]?\s*→\s*€?([\d.]+)[¢%]?$/
 /** The engine's names for "this one is low on purpose". */
-const LOW = new Set(['suppressed_flag', 'suppressed_by_bid', 'campaign_suppressed'])
+const LOW = new Set(['suppressed_flag', 'suppressed_by_bid', 'campaign_suppressed', 'held-low'])
 
 export const kindOfDraft = (actions: unknown): RuleKind | null => {
   const type = Array.isArray(actions) ? (actions[0] as { type?: unknown } | undefined)?.type : null

@@ -203,7 +203,8 @@ function Facts({ d, k, a, days, until }: { d: RuleDraft; k: Kind; a: RuleTryAnsw
       </> : d.kind === 'keyword-tracker' ? <><Line><b>Searches:</b> the newest week of Amazon, never older than 14 days. It is one number, not a middle of many weeks.</Line><Line><b>Spend and ACoS:</b> 30 days{read30}.</Line></>
         : waste ? <><Line><b>Numbers:</b> {days} days. Clicks and spend until 3 days ago, orders until today. Days out of stock are left out.</Line><Line><b>The safe test of step 4</b> counts, too: more clicks and more spend than your checks ask for.</Line></>
         : <Line><b>Numbers:</b> {days} days{until ? `, ${daysRead(days, until.sp)}` : ''}. The newest days wait, because late sales still come in.</Line>}
-      {k.moves === 'bid' && <Line><b>Bids:</b> read today at {clock(a.readAt)}.{a.low > 0 ? ` ${plural(a.low, 'keyword is', 'keywords are')} low on purpose. No rule wakes them up.` : ''}</Line>}
+      {k.moves === 'bid' && <Line><b>Bids:</b> read today at {clock(a.readAt)}.</Line>}
+      {k.moves === 'bid' && a.low > 0 && <Line><b>Held low:</b> {plural(a.low, 'keyword is', 'keywords are')} low on purpose. Rules skip {a.low === 1 ? 'it, and its old bid comes back' : 'them, and their old bids come back'} when the stop ends.</Line>}
       {k.moves === 'place' && <Line><b>The % now:</b> read today at {clock(a.readAt)}. Where an hourly plan runs, it changes again in the next hour, so the plan decides there.</Line>}
       {a.asks > 0 && <Line><b>Asks you first:</b> {plural(a.asks, 'of them does', 'of them do')} not change alone, also when the rule is on Auto.</Line>}
     </div>
