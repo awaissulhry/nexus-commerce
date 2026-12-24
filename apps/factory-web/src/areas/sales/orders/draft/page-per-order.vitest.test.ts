@@ -208,7 +208,7 @@ describe('a colleague answers while the reason of a no is being typed', () => {
     await open('draft=7')
     await pressRefuse()
     await settle(() => refuse().onReason('Made-up: no leather before March.'))
-    expect(refuse()).toMatchObject({ reason: 'Made-up: no leather before March.', answered: null })
+    expect(refuse()).toMatchObject({ number: 'RQ-DEMO-7', reason: 'Made-up: no leather before March.', answered: null })
     colleagueConfirms()
     h.refuse = null
     await settle(hears)

@@ -951,6 +951,8 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
   // ---- end N14
   // "Before the work starts": the four things of an order that is not confirmed yet, each with who has it.
   const piecesNow = useMemo(() => (record ? requestPiecesOf(record.request, t, mayStyles) : null), [record, t, mayStyles])
+  /** A sent order is named by its number wherever something is said about it. */
+  const sentNumber = (of: DraftRecord): string => requestHeadOf(band, of.request).number ?? draftMailName(of.request, t)
   const beforeWork =
     record && requestId && piecesNow && (record.request.status === 'DRAFT' || record.request.status === 'SENT') ? (
       <BeforeWorkCard
@@ -968,7 +970,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
         }}
       />
     ) : record?.request.status === 'REFUSED' ? (
-      <RefusedBack requestId={record.request.id} version={record.request.version} number={draftMailName(record.request, t)} reason={record.request.refuseReason ?? null} onDone={() => void read()} />
+      <RefusedBack requestId={record.request.id} version={record.request.version} number={sentNumber(record)} reason={record.request.refuseReason ?? null} onDone={() => void read()} />
     ) : null
   // Its own read of this order names the customer, what this person may do and who answered it.
   const own = office && record && office.request.id === record.request.id ? office : null
@@ -976,7 +978,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
     record
       ? {
           requestId: record.request.id,
-          number: draftMailName(record.request, t),
+          number: sentNumber(record),
           customer: own?.request.party.name ?? null,
           offered: record.request.status === 'SENT' && own?.may.refuse === true,
           held,

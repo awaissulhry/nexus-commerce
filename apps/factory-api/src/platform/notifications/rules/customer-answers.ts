@@ -1,12 +1,13 @@
 import { events as approvalEvents } from '@nexus/factory-domain/approvals-out/events'
 import { isAnswered, type ApprovalDecision, type ApprovalKind, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
+import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PAYMENTS_RECORD } from '@nexus/factory-domain/payments/permissions'
 import { events as portalEvents } from '@nexus/factory-domain/portal/events'
 import { events as orderingEvents } from '@nexus/factory-domain/portal-ordering/events'
-import { answerOfficeNotice, FILE_ASK_OFFICE_KEYS, fileAskNoticeParams, fileAskNoticeSettled, fileAskOfficeNotice, paidOfficeNotice, taskDoneOfficeNotice } from '@nexus/factory-domain/sales/orders/office-notices'
+import { answerOfficeNotice, FILE_ASK_OFFICE_KEYS, fileAskNoticeParams, fileAskNoticeSettled, fileAskOfficeNotice, paidOfficeNotice, taskDoneOfficeNotice, YES_WAITS_OFFICE_KEY, yesWaitsOfficeNotice } from '@nexus/factory-domain/sales/orders/office-notices'
 import type { OfficeNotice } from '@nexus/factory-domain/production-brand/office-notices'
 import type { OrderRequestKind } from '@nexus/factory-domain/sales/change-requests/rules'
 import { recordLabelOf } from '../../threads/labels'
@@ -14,6 +15,7 @@ import { isContactRecord } from '@nexus/factory-domain/threads/designer/contact'
 import { mayOnThread, readsCustomerWords } from '../../threads/records'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../fan-out'
 import { openNoticesOn } from '../store' // next round PR-11b (D3 = A)
+import { ACCEPTED_WITHOUT_ORDER, orderWaitReason } from '../../../modules/sales/quotes/order-wait'
 import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, ownOrders, type AnsweredRequest, type ApprovalAbout, type Customer } from './brand-production'
 
 /**
@@ -25,6 +27,9 @@ import { approvalAbout, BRAND_PRODUCTION_RULES, customerOf, orderManagersOf, own
  *                                colour or a leather — exactly the answers production's notices (./brand-production.ts) say nothing
  *                                about, so an answer makes one or the other, never both
  *   payment_notice.sent          "I paid", while it waits for our answer
+ *   quote.accepted               yes to our quote, when its order cannot be made at once (sales/quotes/order-wait.ts), to who may make it and reads
+ *                                the quote. An order that follows the yes by itself tells nothing here. The notice is settled when the order is made
+ *                                or the yes is no more
  *   partner_task.closed          what an office person asked of the customer by hand (the task source `Ask`), marked done by the customer
  *   customer_file_ask.asked      the customer asks us for a file, or asks again, while it waits
  *   customer_file_ask.withdrawn  next round PR-11b (the Owner's answer D3 = A, 2026-12-18): the customer cancelled that ask — the ask's
@@ -139,6 +144,37 @@ export const CUSTOMER_ANSWER_RULES: readonly FanOutRule[] = Object.freeze([
         if (reader && answers(reader)) people.push(userId)
       }
       return draftsFor(people, { record: { type: 'SalesOrder', id: order.id, label: order.number }, companyId: order.companyId }, paidOfficeNotice(), customer)
+    },
+  },
+  {
+    name: 'orders.customerSaidYes',
+    events: ['quote.accepted'],
+    async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
+      const event = raw as { readonly quoteId: string; readonly partyId: string }
+      const quote = await context.tx.quote.findFirst({ where: { id: event.quoteId, partyId: event.partyId, ...ACCEPTED_WITHOUT_ORDER }, select: { id: true, number: true, companyId: true, partyId: true, customerRef: true } })
+      // Held back by nothing: its order is being made in this moment.
+      if (!quote || (await orderWaitReason(context.tx, quote)) === 'NOT_MADE') return []
+      const customer = await customerOf(context, quote.partyId)
+      if (!customer) return []
+      const place = { companyId: quote.companyId, siteId: null, partyId: quote.partyId }
+      const people: string[] = []
+      for (const userId of await orderManagersOf(context, 'Quote', quote.companyId, quote.partyId)) {
+        const reader = await context.reader(userId)
+        if (reader && can(reader.actor, QUOTES_VIEW, place)) people.push(userId)
+      }
+      return draftsFor(people, { record: { type: 'Quote', id: quote.id, label: quote.number }, companyId: quote.companyId }, yesWaitsOfficeNotice(), customer)
+    },
+  },
+  {
+    name: 'orders.yesWaitsNoMore',
+    events: ['sales_order.created', 'quote.cancelled'],
+    async drafts(): Promise<Draft[]> {
+      return []
+    },
+    async settles(context: RuleContext, raw: unknown): Promise<string[]> {
+      const { quoteId } = raw as { readonly quoteId: string | null }
+      if (!quoteId || (await context.tx.quote.findFirst({ where: { id: quoteId, ...ACCEPTED_WITHOUT_ORDER }, select: { id: true } }))) return []
+      return (await openNoticesOn(context.tx, { eventTypes: ['quote.accepted'], messageKeys: [YES_WAITS_OFFICE_KEY], recordType: 'Quote', recordIds: [quoteId] })).map((row) => row.id)
     },
   },
   {
