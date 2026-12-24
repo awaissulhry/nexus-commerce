@@ -2,7 +2,6 @@ import { payableOf } from '@nexus/factory-domain/payables/proposal/rules'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
 import { isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { PAYABLES_APPROVE, PAYABLES_DIFFERENCES_ACCEPT, PAYABLES_MANAGE, PAYABLES_PAY } from '@nexus/factory-domain/payables/permissions'
 import { actionProblems, approvalProblems, type InvoiceSource, type InvoiceStatus } from '@nexus/factory-domain/payables/rules'
 import { ownReference } from '@nexus/factory-domain/payments/payments'
@@ -30,6 +29,7 @@ import { lockSupplierInvoices, paidWithLine, payWithLines } from './to-pay/paid-
 import { approvalFactsOf, newSupplierRefusals } from './to-pay/who-says-yes'
 import type { DetailView } from './views'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
+import { companyDay } from '../../core/zones'
 
 /**
  * Approval and payment of supplier invoices (B-W2a-62; FIN-137; design finance.payables, record tabs Match ("Accept
@@ -150,7 +150,7 @@ export async function payInvoice(caller: CommandCaller, invoiceId: string, input
   const { invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_PAY)
   const held = actionProblems({ number: seen.number, status: seen.status as InvoiceStatus, source: seen.source as InvoiceSource }).pay
   if (held && !(await answeredBefore(caller, 'payables.pay', idempotencyKey))) throw new RefusedError([{ code: 'NOT_APPROVED', message: held }])
-  if (input.paidOn > businessDate(now())) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record a payment once the transfer left the bank.' }])
+  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record a payment once the transfer left the bank.' }])
   // Without the bank's words the payment gets a reference of its own, as money that comes in does.
   const paymentRef = input.paymentRef?.trim() || ownReference(invoiceId)
   const { result } = await command(caller, { name: 'payables.pay', idempotencyKey, input: { invoiceId, ...input }, record: { type: 'SupplierInvoice', id: invoiceId, expectedVersion: input.version } }, async (tools) => {

@@ -16,6 +16,12 @@ export interface GroupToday {
   readonly by: 'companyId' | 'siteId'
 }
 
+/** The one day a list is said to be of: the asked company's; without one, the day all of them have, else Italy's. */
+export const dayToSay = (today: GroupToday, id?: string | null): BusinessDate => (id ? today.of(id) : today.groups.length === 1 ? today.groups[0]!.day : today.of(null))
+
+/** The last day it is anywhere in the group: a read "up to today" leaves out nothing that happened. */
+export const lastDayOf = (today: GroupToday): BusinessDate => today.groups.at(-1)?.day ?? today.of(null)
+
 /** From the companies (or plants) as they are read (pure). */
 export function todayOfCompanies(places: readonly { readonly id: string; readonly timezone: string }[], now: Date, by: GroupToday['by'] = 'companyId'): GroupToday {
   const days = new Map(places.map((place) => [place.id, businessDate(now, place.timezone)]))
@@ -42,4 +48,14 @@ export const oneDay = (day: BusinessDate): GroupToday => ({ of: () => day, group
 export function onItsDay<Where extends object>(today: GroupToday, where: (day: BusinessDate) => Where): Where {
   if (today.groups.length <= 1) return where(today.groups[0]?.day ?? today.of(null))
   return { OR: today.groups.map(({ day, ids }) => ({ AND: [{ [today.by]: { in: [...ids] } }, where(day)] })) } as unknown as Where
+}
+
+/** The same for rows worked out in code: a test that asks for a day, made once for each day there is. */
+export function testOnItsDay<Row>(today: GroupToday, testOf: (day: BusinessDate) => (row: Row) => boolean, idOf: (row: Row) => string): (row: Row) => boolean {
+  const tests = new Map<BusinessDate, (row: Row) => boolean>()
+  return (row) => {
+    const day = today.of(idOf(row))
+    if (!tests.has(day)) tests.set(day, testOf(day))
+    return tests.get(day)!(row)
+  }
 }

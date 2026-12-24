@@ -1,6 +1,6 @@
 import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_REPAIR_STAGES, REPAIR_NUMBER_KIND, safetyRequiredFor, type RepairKind } from '@nexus/factory-domain/sales/repairs/rules'
 import { problemOf, requestProblems, type OutsideChannel } from '@nexus/factory-domain/sales/repairs-depth/rules'
 import type { CommandTools } from '../../../core/command'
@@ -132,7 +132,7 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
     }
   }
   const id = newId()
-  const number = await allocateNumber(tools, { companyId: place.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id, date: businessDate(now) })
+  const number = await allocateNumber(tools, { companyId: place.companyId, kind: REPAIR_NUMBER_KIND }, { type: 'RepairOrder', id })
   const workWanted = blank(body.workWanted)
   const problem = problemOf(body)
   await tx.repairOrder.create({

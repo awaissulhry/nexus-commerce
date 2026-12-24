@@ -1,4 +1,3 @@
-import { businessDate } from '@nexus/factory-domain/core/time'
 import type { QuoteIssue } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { WarningSeverity } from '@nexus/factory-domain/sales/quote-warnings/contracts'
 import { COMMAND_SETTINGS, type CommandCaller } from '../../../core/command'
@@ -7,6 +6,7 @@ import { runLineChecks, type LineFinding } from '../line-checks/index'
 import { officeQuote, type QuoteRow } from '../quotes/store'
 import { readFacts } from '../quotes/views'
 import { overdueWarning } from './overdue'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The quote's Warnings section (B-W2b-294; SAL-147 "Customer and product warnings"; design sales.quotes quote.lines.warnings
@@ -82,7 +82,7 @@ export async function quoteWarnings(caller: CommandCaller, quoteId: string) {
         open: openOf(issue, quote, styleOfLine),
         details: issue.size ? { size: issue.size } : {},
       }))
-    const overdue = await overdueWarning(db, { companyId: quote.companyId, partyId: quote.partyId }, businessDate(now))
+    const overdue = await overdueWarning(db, { companyId: quote.companyId, partyId: quote.partyId }, await companyDay(db, quote.companyId, now))
     const fromCustomer = overdue
       ? [{ code: overdue.finding.code, severity: overdue.finding.severity as WarningSeverity, source: 'QUOTE' as const, check: null, message: overdue.finding.message, lineIds: [] as string[], seqs: [] as number[], open: overdue.finding.open, details: overdue.details }]
       : []

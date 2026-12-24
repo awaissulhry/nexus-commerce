@@ -4,9 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
-import { romeToday } from '../../costing/model'
 import { downloadText, useLive } from '../../_shared/hooks'
-import { withParams } from '../../_shared/model'
+import { withParams, companyToday } from '../../_shared/model'
 import { getCreditLimits, getCustomers, setCreditLimit, type CustomerOption, type LimitRow } from './api'
 import { creditCanOf, creditCsv, creditLiveTouches, creditViewOf, readProblem } from './model'
 // N33: the view and the filter bar, in the page's address.
@@ -132,7 +131,7 @@ export function CreditLimits({ prefix }: { prefix: string }) {
   const model: CreditLimitsModel = {
     prefix,
     can,
-    today: romeToday(),
+    today: companyToday(),
     view,
     filter: f,
     q,

@@ -1,7 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { DomainError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
-import { businessDate } from '@nexus/factory-domain/core/time'
 import { holdChecks } from '@nexus/factory-domain/receivables/reminders'
 import { PRESS_REFUSED, pressWaitMs, type PressOutcome, type PressRefused } from '@nexus/factory-domain/invoicing/presses/rules'
 import { events as pressEvents } from '@nexus/factory-domain/invoicing-presses/events'
@@ -19,6 +18,7 @@ import { sendToSdi } from '../sdi/send'
 import { mayOn, readInvoice } from '../store'
 import { mailInvoice, MailNotSentError } from './mail'
 import { asPerson, lockPress, movePress, outcomeOf, PRESS_RIGHT, problemRows, readPress, type PressProblem, type PressRow } from './store'
+import { companyDay } from '../../../core/zones'
 
 /**
  * The worker acts on a press when its seconds are over (event money_press.asked, its job delayed to `goesAt`), as the person who pressed and
@@ -88,7 +88,7 @@ async function actOnInvoice(person: CommandCaller, row: PressRow, causationId: s
     const press = await lockPress(tools, row.id)
     if (press.status !== 'WAITING') throw new NotWaiting()
     // The number, the date and the year are those of this moment: over midnight they are not the ones that were seen.
-    if (asked.day && asked.day !== businessDate(tools.now)) throw new DomainError('conflict', PRESS_REFUSED.DAY_CHANGED, [{ path: 'press/DAY_CHANGED', message: PRESS_REFUSED.DAY_CHANGED }])
+    if (asked.day && asked.day !== (await companyDay(tools.tx, press.companyId, tools.now))) throw new DomainError('conflict', PRESS_REFUSED.DAY_CHANGED, [{ path: 'press/DAY_CHANGED', message: PRESS_REFUSED.DAY_CHANGED }])
     const issued = await issueInCommand(tools, press.recordId, asked.periodLockOverride, asked.override)
     await movePress(tools, press, 'ACTED', { outcome: { number: issued.number } })
     return { number: issued.number }

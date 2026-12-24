@@ -6,7 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useT } from '../../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { downloadText, useLive } from '../../_shared/hooks'
-import { readProblem, romeToday, withParams } from '../../_shared/model'
+import { readProblem, companyToday, withParams } from '../../_shared/model'
 import { csvOf, PAY_DEPTH, payProblem, scoped, type PayProblem, type Phrase } from '../../payments/riba/depth'
 import { changeStop, liftStop, listStops, STOP_REFUSALS, STOPS_LIMIT, type ReminderStop, type StopState } from './api'
 import { stopsCanOf, stopsTouched } from './model'
@@ -89,7 +89,7 @@ export function ReminderStops({ prefix }: { prefix: string }) {
   if (!can.view) return null
   return (
     <StopsSection
-      model={{ prefix, today: romeToday(), can, state, filter: f, stops, problem, updates, dialog, busy, writeProblem, notice }}
+      model={{ prefix, today: companyToday(), can, state, filter: f, stops, problem, updates, dialog, busy, writeProblem, notice }}
       actions={{
         onState: (next) => go({ stops: next === 'all' ? 'all' : null, f4: withoutField(f, 'state') }),
         onFilter: (term) => go({ f4: term }),
@@ -112,7 +112,7 @@ export function ReminderStops({ prefix }: { prefix: string }) {
           const picked = (stops ?? []).filter((row) => ids.includes(row.id))
           const header = [p('stops.csv.customer'), p('stops.csv.invoice'), p('stops.csv.reason'), p('stops.csv.until'), p('stops.csv.state'), p('stops.csv.note')]
           const rows = picked.map((row) => [row.customer.name, row.invoice.number ?? '', p(`stops.reason.${row.reason}`), row.until ?? '', p(`stops.state.${row.state}`), row.note ?? ''])
-          downloadText(`reminder-stops-${romeToday()}.csv`, csvOf(header, rows))
+          downloadText(`reminder-stops-${companyToday()}.csv`, csvOf(header, rows))
         },
       }}
     />

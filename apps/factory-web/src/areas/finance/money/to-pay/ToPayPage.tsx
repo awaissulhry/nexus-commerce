@@ -10,7 +10,7 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
-import { dayInstant, money, readProblem, romeToday } from '../../_shared/model'
+import { dayInstant, money, readProblem, companyToday } from '../../_shared/model'
 import { acceptDifference, approveInvoice, disputeInvoice, getInvoice, pickUpNow, withdrawApproval, type SupplierInvoice } from '../../payables/api'
 import { invoiceHref, payablesCanOf, writeProblem } from '../../payables/model'
 import { MoneyTop } from '../top/MoneyTop'
@@ -47,7 +47,7 @@ function Container() {
   const prefix = pathname.replace(/\/finance\/payables\/?$/, '')
   const companyId = session.company?.id ?? null
   const can = useMemo(() => ({ ...payablesCanOf(session.permissions), account: session.permissions.includes('purchasing.bank.reveal'), closeMonth: session.permissions.includes('accounting.lock') }), [session.permissions])
-  const today = romeToday()
+  const today = companyToday()
   const pick = params?.get('pick') ?? null
 
   const [list, setList] = useState<{ value: ToPay | null; problem: string | null }>({ value: null, problem: null })
