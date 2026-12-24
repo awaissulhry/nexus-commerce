@@ -8,6 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '@/design-system/styles/tokens.css'
 import '@/design-system/styles/components.css'
 import { Listbox } from '@/design-system/components/Listbox'
+import { Banner } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
 import { useSearchParams } from 'next/navigation'
 import { useRouter } from '@/lib/workspaces/navigation'
 import Link from '@/lib/workspaces/Link'
@@ -66,6 +68,7 @@ import {
   type SavedView,
 } from '@/app/_shared/returns'
 import CommandCenter from './CommandCenter'
+import { filterQuery, gradesToSave, mailResult, moneyBadge, queueFilters, REFUND_WORDS, refundTone } from './returnsModel'
 
 export default function ReturnsWorkspace() {
   const router = useRouter()
@@ -119,6 +122,8 @@ export default function ReturnsWorkspace() {
   const [items, setItems] = useState<ReturnRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
+  // Why the list could not be read. "No returns" is said only when the server said so.
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [density, setDensity] = useState<Density>(() => {
@@ -133,7 +138,10 @@ export default function ReturnsWorkspace() {
     return (n === 5 || n === 15) ? n : 0
   })
   useEffect(() => { try { window.localStorage.setItem('returns.autoRefreshMin', String(autoRefreshMin)) } catch {} }, [autoRefreshMin])
-  const [drawerId, setDrawerId] = useState<string | null>(null)
+  // A notice and the inspection page open one return by `?drawer=<id>`.
+  const linkedId = searchParams.get('drawer')
+  const [drawerId, setDrawerId] = useState<string | null>(linkedId)
+  useEffect(() => { if (linkedId) setDrawerId(linkedId) }, [linkedId])
   const [createOpen, setCreateOpen] = useState(false)
   const [savedViews, setSavedViews] = useState<SavedView[]>([])
   const [viewsOpen, setViewsOpen] = useState(false)
@@ -181,13 +189,7 @@ export default function ReturnsWorkspace() {
   const fetchReturns = useCallback(async () => {
     setLoading(true)
     try {
-      const qs = new URLSearchParams()
-      if (statusFilter !== 'ALL') qs.set('status', statusFilter)
-      if (queueFilter) qs.set('queue', queueFilter)
-      if (channelFilter) qs.set('channel', channelFilter)
-      if (tab === 'FBA') qs.set('fbaOnly', 'true')
-      else if (tab === 'NON_FBA') qs.set('fbaOnly', 'false')
-      if (search.trim()) qs.set('q', search.trim())
+      const qs = filterQuery({ tab, status: statusFilter, queue: queueFilter, channel: channelFilter, search })
       qs.set('sortBy', sortBy)
       qs.set('sortDir', sortDir)
       qs.set('page', String(page))
@@ -198,7 +200,12 @@ export default function ReturnsWorkspace() {
         setItems(data.items ?? [])
         setTotal(data.total ?? 0)
         setLastFetchedAt(Date.now())
+        setLoadError(null)
+      } else {
+        setLoadError((await res.json().catch(() => null))?.error ?? `Nexus answered ${res.status}.`)
       }
+    } catch {
+      setLoadError('Nexus did not answer. Check the connection.')
     } finally { setLoading(false) }
   }, [tab, statusFilter, queueFilter, channelFilter, search, sortBy, sortDir, page, pageSize])
 
@@ -361,20 +368,16 @@ export default function ReturnsWorkspace() {
     }
   }, [selected, askConfirm, toast, fetchReturns])
 
-  const exportCsv = useCallback(() => {
-    const qs = new URLSearchParams()
-    if (statusFilter !== 'ALL') qs.set('status', statusFilter)
-    if (channelFilter) qs.set('channel', channelFilter)
-    if (tab === 'FBA') qs.set('fbaOnly', 'true')
-    else if (tab === 'NON_FBA') qs.set('fbaOnly', 'false')
-    if (search.trim()) qs.set('q', search.trim())
-    window.open(`${getBackendUrl()}/api/fulfillment/returns/export.csv?${qs.toString()}`, '_blank')
-  }, [statusFilter, channelFilter, tab, search])
+  const exportCsv = useCallback(async () => {
+    const qs = filterQuery({ tab, status: statusFilter, queue: queueFilter, channel: channelFilter, search })
+    const problem = await saveFile(`/api/fulfillment/returns/export.csv?${qs.toString()}`, 'returns.csv')
+    if (problem) toast.error(problem)
+  }, [statusFilter, queueFilter, channelFilter, tab, search, toast])
 
   // R1.3 — Cmd+K page event listeners.
   useEffect(() => {
     const onNew = () => setCreateOpen(true)
-    const onExport = () => exportCsv()
+    const onExport = () => void exportCsv()
     const onFocus = () => searchInputRef.current?.focus()
     const onFilterPending = () => setFilters({ status: 'REQUESTED', queue: null, page: '1' })
     window.addEventListener('nexus:returns:new', onNew)
@@ -402,7 +405,7 @@ export default function ReturnsWorkspace() {
         e.preventDefault(); setCreateOpen(true); return
       }
       if (e.key === 'Escape') {
-        if (drawerId) { setDrawerId(null); return }
+        if (drawerId) { setDrawerId(null); if (linkedId) setFilters({ drawer: null }); return }
         if (createOpen) { setCreateOpen(false); return }
         if (viewsOpen) { setViewsOpen(false); return }
       }
@@ -437,7 +440,7 @@ export default function ReturnsWorkspace() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [items, activeIdx, drawerId, createOpen, viewsOpen, toggleOne])
+  }, [items, activeIdx, drawerId, linkedId, setFilters, createOpen, viewsOpen, toggleOne])
 
   // O.76: parallel KPI fetch. Same trigger as the list so it stays
   // in sync (e.g., creating a new return bumps the last30 count).
@@ -527,7 +530,7 @@ export default function ReturnsWorkspace() {
           refetches so the numbers and the grid never disagree. */}
       <CommandCenter
         activeQueue={queueFilter || null}
-        onQueue={(qv) => setFilters({ queue: qv === queueFilter ? null : qv, status: null, page: '1' })}
+        onQueue={(qv) => setFilters(queueFilters(qv, queueFilter))}
         reloadSignal={lastFetchedAt ?? 0}
         onOpenReturn={(rid) => setDrawerId(rid)}
       />
@@ -644,7 +647,7 @@ export default function ReturnsWorkspace() {
                 <Activity size={12} /> Analytics
               </a>
               <button
-                onClick={exportCsv}
+                onClick={() => void exportCsv()}
                 className="h-8 px-3 text-base border border-default dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
                 title="Export current filtered set as CSV"
               >
@@ -726,7 +729,12 @@ export default function ReturnsWorkspace() {
         </div>
       )}
 
-      {loading && items.length === 0 ? (
+      {loadError && (
+        <Banner tone="danger" title="The returns could not be read." action={<Button size="sm" onClick={() => void fetchReturns()}>Try again</Button>}>
+          {loadError}{items.length > 0 ? ' The list below is from before.' : ''}
+        </Banner>
+      )}
+      {loadError && items.length === 0 ? null : loading && items.length === 0 ? (
         <Card><div className="text-md text-slate-500 dark:text-slate-400 py-8 text-center">Loading returns…</div></Card>
       ) : items.length === 0 ? (
         <EmptyState
@@ -790,6 +798,7 @@ export default function ReturnsWorkspace() {
                     </td>
                     <td className="px-3 py-2">
                       <Badge variant={STATUS_TONE[r.status] ?? 'default'} size="sm">{r.status.replace(/_/g, ' ')}</Badge>
+                      {moneyBadge(r.money) && <> <Badge variant="warning" size="sm">{moneyBadge(r.money)}</Badge></>}
                     </td>
                     <td className="px-3 py-2 text-base text-slate-700 dark:text-slate-300">
                       <span className="tabular-nums">{r.items.reduce((n, i) => n + i.quantity, 0)}</span> units · {r.items.length} SKU
@@ -874,7 +883,7 @@ export default function ReturnsWorkspace() {
         </Card>
       )}
 
-      {drawerId && <ReturnDrawer id={drawerId} onClose={() => setDrawerId(null)} onChanged={fetchReturns} />}
+      {drawerId && <ReturnDrawer id={drawerId} onClose={() => { setDrawerId(null); if (linkedId) setFilters({ drawer: null }) }} onChanged={fetchReturns} />}
       {createOpen && (
         <CreateReturnModal
           initialOrderId={prefillOrderId ?? undefined}
@@ -943,10 +952,32 @@ function SortHeader({
   )
 }
 
+/** Read a file with the business and the sign-in of this page (a plain link carries neither) and save it; the reason when it fails. */
+async function saveFile(path: string, fallbackName: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${getBackendUrl()}${path}`, { cache: 'no-store' })
+    if (!res.ok) return ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? `The file was not made (Nexus answered ${res.status}).`
+    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
+    const url = URL.createObjectURL(await res.blob())
+    const a = document.createElement('a')
+    a.href = url
+    a.download = name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    return null
+  } catch {
+    return 'Nexus did not answer. Check the connection, then try again.'
+  }
+}
+
 function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const { toast } = useToast()
   const [ret, setRet] = useState<ReturnRow | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  // Only the grades a person set here; the saved ones come from the return.
   const [conditions, setConditions] = useState<Record<string, string>>({})
   // R2.1 + R5.1 — activity log + refund history. Fetched in parallel
   // with the return detail so the drawer paints once with full
@@ -975,7 +1006,12 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
         setRefunds(data.refunds?.items ?? [])
         setDeadline(data.policy?.deadline ?? null)
         setResolvedPolicy(data.policy?.resolved ?? null)
+        setLoadError(null)
+      } else {
+        setLoadError((await res.json().catch(() => null))?.error ?? `Nexus answered ${res.status}.`)
       }
+    } catch {
+      setLoadError('Nexus did not answer. Check the connection.')
     } finally { setLoading(false) }
   }, [id])
 
@@ -992,24 +1028,33 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
   // row can disable while in flight. Surfaces the send-email endpoint
   // (which had no UI) with the new authorized / label_ready stages.
   const [emailBusy, setEmailBusy] = useState<string | null>(null)
-  const sendEmail = async (kind: string) => {
+  const askConfirm = useConfirm()
+  const sendEmail = async (kind: string, locale?: 'it' | 'en', written?: string) => {
+    // The buyer reads our reason, never their own.
+    const reason = written ?? (kind === 'rejected' ? window.prompt('Why do you not accept this return? The buyer reads your words.')?.trim() : undefined)
+    if (kind === 'rejected' && !reason) return
     setEmailBusy(kind)
     try {
       const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns/${id}/send-email`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind, locale: 'it' }),
+        body: JSON.stringify({ kind, locale, reason }),
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) { toast.error(data.error ?? 'Email failed'); return }
-      toast.success(data.dryRun ? `Email queued (dry-run): ${kind}` : `Email sent: ${kind}`)
+      const said = mailResult(res.status, await res.json().catch(() => ({})))
+      if (said.ask) {
+        if (await askConfirm({ title: 'Send this mail in English?', description: said.words, confirmLabel: 'Send in English', tone: 'warning' })) await sendEmail(kind, 'en', reason)
+        return
+      }
+      if (said.ok) toast.success(said.words)
+      else toast.error(said.words)
       await fetchOne()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Email failed')
     } finally { setEmailBusy(null) }
   }
 
-  const action = async (path: string, body?: any) => {
+  /** True when the server took it. */
+  const action = async (path: string, body?: any): Promise<boolean> => {
     const init: RequestInit = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1017,32 +1062,31 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
     }
     // Restock is a stock movement: one press, one restock, even when the answer is lost and the press repeats.
     if (path === 'restock') {
-      const { response, body: answer, conflict } = await sendCommand<{ error?: string }>(commandKeyFor(`return-restock:${id}`), `${getBackendUrl()}/api/fulfillment/returns/${id}/restock`, init)
+      const { response, body: answer, conflict } = await sendCommand<{ error?: string; skipped?: Array<{ sku: string; reason: string }> }>(commandKeyFor(`return-restock:${id}`), `${getBackendUrl()}/api/fulfillment/returns/${id}/restock`, init)
       if (!response.ok) {
         toast.error(conflict ? commandConflictMessage(conflict, 'restock request') : answer?.error ?? `${path} failed`)
-        return
+        return false
       }
+      if (answer?.skipped?.length) toast.error(`Not in stock: ${answer.skipped.map((s) => `${s.sku} (${s.reason})`).join(', ')}.`)
       await fetchOne()
       onChanged()
-      return
+      return true
     }
     const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns/${id}/${path}`, init)
     if (!res.ok) {
       const err = await res.json().catch(() => ({}))
       toast.error(err.error ?? `${path} failed`)
-      return
+      return false
     }
     await fetchOne()
     onChanged()
+    return true
   }
 
   const submitInspect = () => {
-    const items = ret?.items.map((it) => ({
-      itemId: it.id,
-      conditionGrade: conditions[it.id] || 'GOOD',
-    })).filter((u) => u.conditionGrade) ?? []
-    if (items.length === 0) { toast.error('Grade at least one item'); return }
-    action('inspect', { items })
+    const items = gradesToSave(ret?.items ?? [], conditions)
+    if (items.length === 0) { toast.error('Choose a grade first. Nothing was changed.'); return }
+    void action('inspect', { items }).then((saved) => { if (saved) setConditions({}) })
   }
 
   /**
@@ -1050,8 +1094,9 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
    * marking the local row REFUNDED. We surface the channel outcome
    * inline so the operator sees:
    *   OK                   → refund posted, channelRefundId rendered
-   *   OK_MANUAL_REQUIRED   → Amazon FBM / FBA hint with deep link
-   *   NOT_IMPLEMENTED      → Shopify/Woo stubbed, retry later
+   *   OK_MANUAL_REQUIRED,
+   *   NOT_IMPLEMENTED      → nothing paid yet: Amazon, Etsy, … (OpenRefund)
+   *   UNKNOWN              → no clear answer: the money may be paid (OpenRefund)
    *   FAILED               → channel rejected; retry button visible
    *   DRY_RUN              → the channel's refund switch is off: no money
    *                          moved and the return stays unrefunded
@@ -1074,10 +1119,13 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
       )
       const json = await res.json().catch(() => ({}))
       if (!res.ok) {
+        // UNKNOWN: the money may be paid. Without an outcome of the channel nothing was sent.
         setRefundResult({
-          outcome: 'FAILED',
+          outcome: json?.channelOutcome ?? 'REFUSED',
           error: json?.channelError ?? json?.error ?? 'Refund failed',
         })
+        await fetchOne()
+        onChanged()
       } else {
         setRefundResult({
           outcome: json.channelOutcome ?? 'OK',
@@ -1087,11 +1135,9 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
         await fetchOne()
         onChanged()
       }
-    } catch (e) {
-      setRefundResult({
-        outcome: 'FAILED',
-        error: e instanceof Error ? e.message : String(e),
-      })
+    } catch {
+      // This browser got no answer: nobody here knows what the channel did.
+      setRefundResult({ outcome: 'UNKNOWN', error: 'Nexus did not answer. Open this return again before you try once more.' })
     } finally {
       setRefundBusy(false)
     }
@@ -1108,7 +1154,8 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
           <button onClick={onClose} className="h-7 w-7 inline-flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-slate-700"><X size={16} /></button>
         </header>
         <div className="p-5 space-y-4">
-          {loading || !ret ? <div className="text-base text-slate-500 dark:text-slate-400">Loading…</div> : (
+          {loadError && <Banner tone="danger" title="This return could not be read." action={<Button size="sm" onClick={() => void fetchOne()}>Try again</Button>}>{loadError}</Banner>}
+          {loading || !ret ? (loadError ? null : <div className="text-base text-slate-500 dark:text-slate-400">Loading…</div>) : (
             <>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`inline-block text-xs font-semibold uppercase tracking-wider px-1.5 py-0.5 border rounded ${CHANNEL_TONE[ret.channel] ?? ''}`}>{ret.channel}</span>
@@ -1119,7 +1166,8 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
                     refunded; the colour tracks safe/approaching/
                     overdue. Fetched from /returns/:id/policy on
                     drawer load. */}
-                <RefundDeadlineBadge deadline={deadline} status={ret.status} refundStatus={ret.refundStatus} />
+                <RefundDeadlineBadge deadline={deadline} />
+                {moneyBadge(ret.money) && <Badge variant="warning" size="sm">{moneyBadge(ret.money)}</Badge>}
                 {ret.returnType && ret.returnType !== 'STANDARD' && (
                   <span className="inline-block text-xs font-semibold uppercase tracking-wider px-1.5 py-0.5 border rounded bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-900">{ret.returnType}</span>
                 )}
@@ -1144,15 +1192,13 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               {!ret.isFbaReturn && (
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Documents</span>
-                  <a
-                    href={`${getBackendUrl()}/api/fulfillment/returns/${ret.id}/modulo-recesso.pdf`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-7 px-2 text-sm border border-default dark:border-slate-700 bg-white dark:bg-slate-900 rounded hover:bg-slate-100 dark:hover:bg-slate-700 inline-flex items-center gap-1.5"
+                  <Button
+                    size="sm"
                     title="Italian statutory 14-day withdrawal form (bilingual IT/EN), pre-filled from this return"
+                    onClick={async () => { const problem = await saveFile(`/api/fulfillment/returns/${ret.id}/modulo-recesso.pdf`, 'modulo-recesso.pdf'); if (problem) toast.error(problem) }}
                   >
                     <Download size={12} /> Modulo di recesso (PDF)
-                  </a>
+                  </Button>
                 </div>
               )}
 
@@ -1214,6 +1260,8 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
 
               {ret.reason && <div><div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Reason</div><div className="text-base text-slate-700 dark:text-slate-300 mt-0.5">{ret.reason}</div></div>}
 
+              {ret.buyerComment && <div><div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">The buyer wrote</div><div className="text-base text-slate-700 dark:text-slate-300 mt-0.5">{ret.buyerComment}</div></div>}
+
               {/* R2.2 — writable Return-level notes (FBA stays read-only) */}
               {!ret.isFbaReturn && (
                 <ReturnNotesEditor returnId={ret.id} initial={ret.notes ?? ''} onSaved={fetchOne} />
@@ -1228,7 +1276,7 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
                       returnId={ret.id}
                       item={it}
                       isFba={ret.isFbaReturn}
-                      isInspecting={ret.status === 'INSPECTING' || ret.status === 'RECEIVED'}
+                      isInspecting={ret.goods === 'graded' || ret.goods === 'arrived'}
                       stagedGrade={conditions[it.id]}
                       onStageGrade={(grade) => setConditions({ ...conditions, [it.id]: grade })}
                       onChanged={fetchOne}
@@ -1251,17 +1299,18 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
               {!ret.isFbaReturn && (
                 <div className="pt-3 border-t border-subtle dark:border-slate-800 space-y-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    {ret.status === 'REQUESTED' || ret.status === 'AUTHORIZED' || ret.status === 'IN_TRANSIT' ? (
+                    {/* By the goods, not by the status: a refunded return is received and restocked too. */}
+                    {ret.goods === 'requested' || ret.goods === 'approved' || ret.goods === 'on_the_way' || (ret.goods === 'none' && ret.status === 'REFUNDED') ? (
                       <button onClick={() => action('receive')} className="h-8 px-3 text-base bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 rounded hover:bg-blue-100 dark:hover:bg-blue-900/60 inline-flex items-center gap-1.5">
                         <ArrowDownToLine size={12} /> Mark received
                       </button>
                     ) : null}
-                    {(ret.status === 'RECEIVED' || ret.status === 'INSPECTING') && (
+                    {(ret.goods === 'arrived' || ret.goods === 'graded') && (
                       <button onClick={submitInspect} className="h-8 px-3 text-base bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900 rounded hover:bg-amber-100 dark:hover:bg-amber-900/60 inline-flex items-center gap-1.5">
                         <CheckCircle2 size={12} /> Save inspection
                       </button>
                     )}
-                    {ret.status === 'INSPECTING' && (
+                    {ret.goods === 'graded' && (
                       <>
                         <button onClick={() => action('restock')} className="h-8 px-3 text-base bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 rounded hover:bg-emerald-100 dark:hover:bg-emerald-900/60 inline-flex items-center gap-1.5">
                           <Package size={12} /> Restock
@@ -1273,8 +1322,8 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
 
                   {/* RX.7 — customer comms journey. Stage-aware buttons
                       surface the send-email endpoint (previously UI-less)
-                      across the whole return lifecycle. Sends Italian
-                      (buyer-facing); errors if no customer email on file. */}
+                      across the whole return lifecycle, in the buyer's language
+                      where a text exists. */}
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold inline-flex items-center gap-1"><Mail size={11} /> Notify</span>
                     {(ret.status === 'REQUESTED' || ret.status === 'AUTHORIZED') && (
@@ -1286,7 +1335,7 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
                     {(ret.status === 'IN_TRANSIT' || ret.status === 'RECEIVED' || ret.status === 'INSPECTING') && (
                       <CommsBtn label="Received" busy={emailBusy === 'received'} disabled={!!emailBusy} onClick={() => sendEmail('received')} />
                     )}
-                    {ret.status === 'REFUNDED' && (
+                    {ret.money === 'paid' && (
                       <CommsBtn label="Refunded" busy={emailBusy === 'refunded'} disabled={!!emailBusy} onClick={() => sendEmail('refunded')} />
                     )}
                     <CommsBtn label="Rejected" busy={emailBusy === 'rejected'} disabled={!!emailBusy} onClick={() => sendEmail('rejected')} muted />
@@ -1297,11 +1346,20 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
                       operator clicks "Retry now" to bypass the cron's
                       backoff window. The cron also picks the row up
                       hourly when NEXUS_ENABLE_REFUND_RETRY=1. */}
-                  {ret.refundStatus === 'CHANNEL_FAILED' && (
+                  {(ret.money === 'to_be_paid' || ret.money === 'unknown') && (
+                    <OpenRefund ret={ret} amount={refunds[0] ? `${(refunds[0].amountCents / 100).toFixed(2)} ${refunds[0].currencyCode}` : ''} onChanged={async () => { await fetchOne(); onChanged() }} />
+                  )}
+                  {ret.money === 'failed' && (
                     <RefundRetryBanner returnId={ret.id} onRetried={async () => { await fetchOne(); onChanged() }} />
                   )}
+                  {/* The answer of the last press, also when it closed the form below. */}
+                  {refundResult && ret.money !== 'to_be_paid' && (
+                    <Banner tone={refundTone(refundResult.outcome)} title={REFUND_WORDS[refundResult.outcome] ?? refundResult.outcome}>
+                      {[refundResult.message, refundResult.error, refundResult.channelRefundId && `Channel refund id: ${refundResult.channelRefundId}`].filter(Boolean).join(' ')}
+                    </Banner>
+                  )}
 
-                  {ret.refundStatus !== 'REFUNDED' && (
+                  {(ret.money === 'open' || ret.money === 'failed') && (
                     <div className="pt-2 border-t border-subtle dark:border-slate-800 space-y-2">
                       {/* RX.3 — refund composer: kind (cash / store-credit
                           / exchange), per-line allocation, and policy-
@@ -1315,43 +1373,6 @@ function ReturnDrawer({ id, onClose, onChanged }: { id: string; onClose: () => v
                         busy={refundBusy}
                         onSubmit={submitRefund}
                       />
-                      {/* H.14 — channel outcome surface. Each tone
-                          maps to one of the four publisher outcomes. */}
-                      {refundResult && (
-                        <div
-                          className={`text-sm rounded px-2.5 py-1.5 ${
-                            refundResult.outcome === 'OK'
-                              ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-800'
-                              : refundResult.outcome === 'OK_MANUAL_REQUIRED' || refundResult.outcome === 'DRY_RUN'
-                                ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-800'
-                                : refundResult.outcome === 'NOT_IMPLEMENTED'
-                                  ? 'bg-slate-50 dark:bg-slate-800 border border-default dark:border-slate-700 text-slate-700 dark:text-slate-300'
-                                  : 'bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-rose-800'
-                          }`}
-                        >
-                          <div className="font-medium">
-                            {refundResult.outcome === 'OK' && 'Refund posted to channel.'}
-                            {refundResult.outcome === 'OK_MANUAL_REQUIRED' && 'Channel requires manual finish.'}
-                            {refundResult.outcome === 'NOT_IMPLEMENTED' && 'Channel adapter not yet wired.'}
-                            {refundResult.outcome === 'SKIPPED' && 'Marked refunded locally (channel skipped).'}
-                            {refundResult.outcome === 'FAILED' && 'Channel push failed.'}
-                            {refundResult.outcome === 'DRY_RUN' && 'Dry run — no money moved. The return is not refunded.'}
-                          </div>
-                          {refundResult.channelRefundId && (
-                            <div className="mt-0.5 font-mono text-xs">
-                              Channel refund id: {refundResult.channelRefundId}
-                            </div>
-                          )}
-                          {refundResult.message && (
-                            <div className="mt-0.5">{refundResult.message}</div>
-                          )}
-                          {refundResult.error && (
-                            <div className="mt-0.5 font-mono text-xs">
-                              {refundResult.error}
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
                   )}
                   {ret.refundStatus === 'REFUNDED' && (ret as any).channelRefundId && (
@@ -1394,6 +1415,8 @@ function CreateReturnModal({
   const [returnType, setReturnType] = useState('STANDARD') // RX.6b
   const [items, setItems] = useState<Array<{ sku: string; quantity: number }>>([{ sku: '', quantity: 1 }])
   const [busy, setBusy] = useState(false)
+  // One window, one return: a second press sends the same key and gets the same return.
+  const [pressKey] = useState(() => crypto.randomUUID())
   const [orderLoading, setOrderLoading] = useState(false)
   const [orderHint, setOrderHint] = useState<string | null>(null)
 
@@ -1432,9 +1455,9 @@ function CreateReturnModal({
     try {
       const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': pressKey },
         body: JSON.stringify({
-          orderId: orderId || null, channel, reason, returnType,
+          orderId: orderId.trim() || undefined, channel, reason, returnType,
           items: items.filter((i) => i.sku.trim()),
         }),
       })
@@ -1470,7 +1493,7 @@ function CreateReturnModal({
                 ]} />
             </div>
             <div>
-              <div className="text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-1">Order ID (optional)</div>
+              <div className="text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-1">Order number (the marketplace&apos;s own)</div>
               <input type="text" value={orderId} onChange={(e) => setOrderId(e.target.value)} className="h-8 w-full px-2 text-md font-mono border border-default dark:border-slate-700 rounded" />
               {orderHint && (
                 <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">{orderLoading ? 'Loading order…' : orderHint}</div>
@@ -1501,7 +1524,7 @@ function CreateReturnModal({
             <div className="space-y-1.5">
               {items.map((row, i) => (
                 <div key={i} className="flex items-center gap-2">
-                  <input type="text" value={row.sku} onChange={(e) => setItems(items.map((s, j) => j === i ? { ...s, sku: e.target.value } : s))} placeholder="SKU" className="flex-1 h-7 px-2 text-base font-mono border border-default dark:border-slate-700 rounded" />
+                  <input type="text" value={row.sku} onChange={(e) => setItems(items.map((s, j) => j === i ? { ...s, sku: e.target.value } : s))} placeholder="SKU or barcode" className="flex-1 h-7 px-2 text-base font-mono border border-default dark:border-slate-700 rounded" />
                   <input type="number" min="1" value={row.quantity} onChange={(e) => setItems(items.map((s, j) => j === i ? { ...s, quantity: Number(e.target.value) || 1 } : s))} className="h-7 w-20 px-2 text-right tabular-nums border border-default dark:border-slate-700 rounded" />
                   <button onClick={() => setItems(items.filter((_, j) => j !== i))} className="h-7 w-7 inline-flex items-center justify-center text-tertiary dark:text-slate-500 hover:text-rose-600"><X size={14} /></button>
                 </div>
@@ -1591,7 +1614,7 @@ function ActivityTimeline({ entries }: { entries: AuditEntry[] }) {
                 </div>
                 <div className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                   {fmtRel(e.createdAt)}
-                  {e.userId && <span className="ml-2">· {e.userId}</span>}
+                  {e.userName && <span className="ml-2">· {e.userName}</span>}
                   {(md as any).bulk && <span className="ml-2 italic">· bulk</span>}
                 </div>
               </div>
@@ -1609,6 +1632,7 @@ function RefundHistory({ refunds, onAfterCreditNote }: { refunds: RefundRow[]; o
     POSTED: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-900',
     PENDING: 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-default dark:border-slate-700',
     FAILED: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900',
+    UNKNOWN: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900',
     MANUAL_REQUIRED: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900',
     NOT_IMPLEMENTED: 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-default dark:border-slate-700',
   }
@@ -1630,7 +1654,7 @@ function RefundHistory({ refunds, onAfterCreditNote }: { refunds: RefundRow[]; o
                   </span>
                 )}
                 <span className={`text-xs uppercase tracking-wider font-semibold px-1.5 py-0.5 border rounded ${STATUS_TONE[r.channelStatus] ?? 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-default dark:border-slate-700'}`}>
-                  {r.channelStatus.replace(/_/g, ' ')}
+                  {r.channelStatus === 'MANUAL_REQUIRED' || r.channelStatus === 'NOT_IMPLEMENTED' ? 'To be paid' : r.channelStatus === 'UNKNOWN' ? 'No clear answer' : r.channelStatus.replace(/_/g, ' ')}
                 </span>
               </div>
               <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -1644,6 +1668,7 @@ function RefundHistory({ refunds, onAfterCreditNote }: { refunds: RefundRow[]; o
               </div>
             )}
             {r.channelError && <div className="text-xs font-mono text-rose-700 dark:text-rose-300">{r.channelError}</div>}
+            {(r.actorName || r.confirmedByName) && <div className="text-xs text-slate-500 dark:text-slate-400">{[r.actorName && `Asked for by ${r.actorName}`, r.confirmedByName && `Paid, says ${r.confirmedByName}`].filter(Boolean).join(' · ')}</div>}
             {r.attempts.length > 1 && (
               <div className="text-xs text-slate-500 dark:text-slate-400">
                 {r.attempts.length} attempts · last:{' '}
@@ -2111,6 +2136,43 @@ function ReturnItemCard({
   )
 }
 
+// A refund that is not finished: to be paid on the channel's own page, or sent without a clear answer.
+function OpenRefund({ ret, amount, onChanged }: { ret: ReturnRow; amount: string; onChanged: () => Promise<void> }) {
+  const { toast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const unknown = ret.money === 'unknown'
+  const press = async (path: 'refund/confirm-paid' | 'refund/check' | 'refund/retry') => {
+    setBusy(true)
+    try {
+      const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns/${ret.id}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const answer = await res.json().catch(() => ({}))
+      const outcome = answer.channelOutcome ?? answer.outcome
+      const words = answer.channelMessage ?? answer.error ?? REFUND_WORDS[outcome] ?? 'Nexus gave no answer.'
+      if (res.ok && refundTone(outcome) === 'success') toast.success(words)
+      else toast.error(words)
+      await onChanged()
+    } catch {
+      toast.error('Nexus did not answer. Open this return again before you try once more.')
+    } finally { setBusy(false) }
+  }
+  return (
+    <Banner
+      tone="warning"
+      title={unknown ? `Refund of ${amount}: no clear answer. The money may be paid.` : `Refund of ${amount}: not paid yet.`}
+      action={(
+        <>
+          {ret.moneyPage && <Button size="sm" onClick={() => window.open(ret.moneyPage!.url, '_blank', 'noopener')}>{ret.moneyPage.label}</Button>}
+          {unknown && <Button size="sm" disabled={busy} onClick={() => void press('refund/check')}>Check now</Button>}
+          {unknown && <Button size="sm" disabled={busy} onClick={() => void press('refund/retry')}>Send again</Button>}
+          <Button size="sm" variant="primary" disabled={busy} onClick={() => void press('refund/confirm-paid')}>I have paid it</Button>
+        </>
+      )}
+    >
+      {unknown ? '"Send again" looks at the channel first: a refund that is there is never sent twice.' : 'Pay it on the channel. Then press "I have paid it". Until then it stays open.'}
+    </Banner>
+  )
+}
+
 function RefundRetryBanner({
   returnId, onRetried,
 }: {
@@ -2149,14 +2211,14 @@ function RefundRetryBanner({
         },
       )
       const j = await r.json()
-      if (r.ok && (j.outcome === 'OK' || j.outcome === 'OK_MANUAL_REQUIRED' || j.outcome === 'NOT_IMPLEMENTED')) {
-        toast.success('Refund retry posted')
+      if (r.ok && (j.outcome === 'OK' || j.outcome === 'CONFIRMED')) {
+        toast.success(j.channelMessage ?? 'Refund paid on the channel.')
       } else if (j.outcome === 'SKIPPED') {
         toast.error(`Skipped: ${j.reason ?? 'unknown'}`)
       } else if (j.outcome === 'DRY_RUN') {
         toast.error(j.channelMessage ?? 'Dry run — no money moved.')
       } else {
-        toast.error(j.error ?? 'Retry failed')
+        toast.error(j.error ?? j.channelMessage ?? 'Retry failed')
       }
       await fetchStatus()
       await onRetried()
@@ -2482,27 +2544,12 @@ function RefundComposer({
   )
 }
 
-// R6.2 — refund deadline countdown badge.
-// Reads /returns/:id/policy and renders the days-until-deadline if
-// the return is in a relevant state. Hidden for FBA (Amazon owns
-// the deadline), already-refunded, or pre-receipt returns —
-// nothing to count down to in those cases.
-function RefundDeadlineBadge({
-  deadline, status, refundStatus,
-}: {
-  deadline: RefundDeadlineView | null
-  status: string
-  refundStatus: string
-}) {
-  // RX.0 — presentational. The deadline now arrives via the drawer's
-  // aggregate fetch; the badge no longer makes its own round-trip. The
-  // relevance gate (only after receipt, before refund) is unchanged.
-  const relevant =
-    refundStatus !== 'REFUNDED' &&
-    (status === 'RECEIVED' || status === 'INSPECTING')
-  const data = relevant ? deadline : null
-
-  if (!data || data.status === 'no_receive_date' || data.status === 'safe') return null
+// R6.2 — deadline countdown badge: the clock that ends first, worked out by
+// the server (it starts on the day the buyer told us, and runs until the
+// money is paid). Hidden while there is time.
+function RefundDeadlineBadge({ deadline: data }: { deadline: RefundDeadlineView | null }) {
+  const due = data?.due
+  if (!data || !due || data.status === 'safe') return null
 
   // F1.12 — non-color signals: explicit severity prefix + role=status
   // + aria-label + dark-mode tones. Colorblind operators (and screen
@@ -2513,19 +2560,15 @@ function RefundDeadlineBadge({
     ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-900'
     : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900'
   const severityWord = isOverdue ? 'Critical' : 'Warning'
-  const detail = isOverdue
-    ? `Overdue ${Math.abs(data.daysUntilDeadline ?? 0)}d`
-    : `Refund due in ${data.daysUntilDeadline}d`
-  const ariaLabel = isOverdue
-    ? `Critical: refund overdue by ${Math.abs(data.daysUntilDeadline ?? 0)} days under Italian consumer law (${data.refundDeadlineDays}-day deadline)`
-    : `Warning: refund due in ${data.daysUntilDeadline} days under Italian consumer law (${data.refundDeadlineDays}-day deadline)`
+  const what = due.job === 'answer' ? 'Answer' : 'Refund'
+  const detail = isOverdue ? `${what} ${Math.abs(due.daysLeft)}d late` : due.daysLeft === 0 ? `${what} due within a day` : `${what} due in ${due.daysLeft}d`
 
   return (
     <span
       role="status"
-      aria-label={ariaLabel}
+      aria-label={`${severityWord}: ${detail}. ${due.why}`}
       className={`inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider px-1.5 py-0.5 border rounded ${tone}`}
-      title={`Italian consumer law: refund within ${data.refundDeadlineDays} days of receipt`}
+      title={`${due.why} ${due.lateMeans}`}
     >
       <AlertTriangle size={11} aria-hidden="true" />
       <span className="font-bold">{severityWord}:</span>
@@ -2644,7 +2687,7 @@ function ReturnLabelPanel({
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`)
       toast.success(
         body.dryRun
-          ? 'Mock label generated (NEXUS_ENABLE_SENDCLOUD_REAL=false)'
+          ? 'Test label made. No carrier takes it.'
           : 'Sendcloud return label generated',
       )
       await onUpdated()
@@ -2668,6 +2711,9 @@ function ReturnLabelPanel({
     <div className="pt-3 border-t border-subtle dark:border-slate-800">
       <div className="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold mb-2 inline-flex items-center gap-1.5">
         <Tag size={11} /> Return label
+        {hasLabel && returnRow.labelIsTest && (
+          <Badge variant="warning" size="sm">Test label, no carrier takes it</Badge>
+        )}
         {hasLabel && !isEmailed && (
           <Badge variant="warning" size="sm">Not emailed yet</Badge>
         )}
@@ -2812,7 +2858,7 @@ function ReturnLabelPanel({
                 <Copy size={11} /> Copy tracking
               </button>
             )}
-            {!isEmailed && (
+            {!isEmailed && !returnRow.labelIsTest && (
               <button
                 onClick={handleMarkEmailed}
                 disabled={busy}

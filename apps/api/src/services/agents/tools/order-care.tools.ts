@@ -10,6 +10,7 @@
 import { z } from 'zod'
 import { FEATURES as F, FIELDS } from '@nexus/shared/permissions'
 import prisma from '../../../db.js'
+import { goodsOf, moneyOf } from '../../returns/return-facts.js'
 import { workspaceIdForQuery } from '../../../lib/workspace-context.js'
 import { likeEscaped } from '../../../lib/like-pattern.js'
 import {
@@ -88,7 +89,7 @@ const returnSearchInput = z.object({
     .describe(`one or more return statuses: ${RETURN_STATUSES.join(', ')}; omit for every status`),
   channel: z.preprocess(upper, z.enum(ORDER_CHANNELS)).optional().describe('only this channel'),
   marketplace: z.string().trim().toUpperCase().min(2).max(20).optional().describe('only this marketplace code, e.g. IT'),
-  refundStatus: z.preprocess(upper, z.string().min(1).max(40)).optional().describe('only this refund status, e.g. PENDING, REFUNDED, FAILED'),
+  refundStatus: z.preprocess(upper, z.string().min(1).max(40)).optional().describe('only this refund status: PENDING, REFUNDED, CHANNEL_FAILED, CHANNEL_MANUAL (to be paid on the channel\'s own page) or CHANNEL_UNKNOWN (sent, no clear answer)'),
   fba: flag.optional().describe('true = only FBA returns (Amazon handles them), false = none of them'),
   search: z.string().trim().min(1).max(200).optional().describe('an RMA, a channel return id, an order number or a SKU (a fragment)'),
   dateFrom: isoDate.optional().describe('opened on or after this date (ISO)'),
@@ -136,6 +137,7 @@ const returnSearch: AgentTool = {
             conditionGrade: true, refundStatus: true, refundCents: true, currencyCode: true, isFbaReturn: true, returnType: true,
             warrantyStatus: true, returnLabelCarrier: true, returnTrackingNumber: true, channelRefundError: true,
             createdAt: true, receivedAt: true, inspectedAt: true, refundedAt: true, restockedAt: true,
+            authorizedAt: true, inTransitAt: true, scrappedAt: true,
             items: { select: { sku: true, quantity: true, conditionGrade: true, disposition: true } },
             refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, currencyCode: true, kind: true, channelStatus: true, channelError: true, channelPostedAt: true } },
             order: { select: { id: true, channelOrderId: true, customerName: true, customerEmail: true, shippingAddress: true } },
@@ -149,8 +151,11 @@ const returnSearch: AgentTool = {
           total,
           count: page.items.length,
           nextCursor: page.nextCursor,
-          returns: page.items.map(({ order, createdAt, receivedAt, inspectedAt, refundedAt, restockedAt, refunds, ...r }) => ({
+          returns: page.items.map(({ order, createdAt, receivedAt, inspectedAt, refundedAt, restockedAt, authorizedAt, inTransitAt, scrappedAt, refunds, ...r }) => ({
             ...r,
+            // Two stories: where the goods are, and where the money is (services/returns/return-facts.ts).
+            goods: goodsOf({ status: r.status, authorizedAt, inTransitAt, receivedAt, inspectedAt, restockedAt, scrappedAt }),
+            money: moneyOf({ status: r.status, refundStatus: r.refundStatus, isFbaReturn: r.isFbaReturn, refunds }),
             dates: { opened: iso(createdAt), received: iso(receivedAt), inspected: iso(inspectedAt), refunded: iso(refundedAt), restocked: iso(restockedAt) },
             refunds: refunds.map((refund) => ({ ...refund, channelPostedAt: iso(refund.channelPostedAt) })),
             order: order
@@ -353,7 +358,7 @@ const orderReportInput = z.object({
   kind: z.enum(REPORT_KINDS).describe(
     'which report: orders (by status, channel, marketplace; sales; to ship and late), sync-health (newest order per '
       + 'channel), shipping (queue by urgency, shipments, tracking uploads), returns (by status, refund status, reason; '
-      + 'return rate), refund-deadlines (received returns against the 14-day refund rule), review-requests (by status '
+      + 'return rate), refund-deadlines (returns whose money is not paid yet, by the clock that ends first), review-requests (by status '
       + 'and channel), corrispettivi (one day\'s B2C summary by VAT rate, preview only)',
   ),
   days: z.coerce.number().int().min(1).max(365).optional().describe('the window in days, for the reports that have one (default 30)'),

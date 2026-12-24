@@ -389,14 +389,13 @@ export async function startScheduler(): Promise<void> {
   // the channel publisher against Returns stuck in CHANNEL_FAILED.
   // Default-OFF — operators flip NEXUS_ENABLE_REFUND_RETRY=1 once
   // the live channel adapters are confirmed (eBay OAuth alive,
-  // Shopify NEXUS_ENABLE_SHOPIFY_REFUND=true). Running with stub
-  // adapters would silently clear CHANNEL_FAILED via NOT_IMPLEMEN-
-  // TED responses — masking real issues.
+  // Shopify NEXUS_ENABLE_SHOPIFY_REFUND=true). A refund without a
+  // clear answer is looked up at the channel, never sent blindly.
   startRefundRetryCron();
 
-  // R6.2 — refund-deadline tracker. Scans Returns approaching
-  // their channel-specific 14-day refund deadline (Italian
-  // consumer law); fires Notifications for the configured ops
+  // R6.2 — refund-deadline tracker. Scans Returns whose deadline
+  // is near or over (services/returns/return-clock.ts); fires
+  // Notifications for the configured ops
   // user. Default-OFF; flip NEXUS_ENABLE_REFUND_DEADLINE_TRACKER=1
   // and set NEXUS_REFUND_DEADLINE_NOTIFY_USER_ID once we have an
   // ops account.

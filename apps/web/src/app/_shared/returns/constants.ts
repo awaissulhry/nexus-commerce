@@ -34,6 +34,10 @@ export const ACTION_LABEL: Record<string, { label: string; tone: 'info' | 'succe
   'restock':               { label: 'Restocked',                tone: 'success' },
   'refund':                { label: 'Refund issued',            tone: 'success' },
   'refund-failed':         { label: 'Refund failed',            tone: 'danger' },
+  'refund-unknown':        { label: 'Refund sent, no clear answer', tone: 'warning' },
+  'refund-to-be-paid':     { label: 'Refund to be paid on the channel', tone: 'warning' },
+  'refund-confirmed':      { label: 'Refund confirmed as paid', tone: 'success' },
+  'channel-update':        { label: 'Updated by the channel',   tone: 'info' },
   'refund-retry-manual':   { label: 'Refund retry (manual)',    tone: 'warning' },
   'refund-retry-auto':     { label: 'Refund retry (auto)',      tone: 'info' },
   'scrap':                 { label: 'Scrapped',                 tone: 'danger' },
@@ -55,5 +59,6 @@ export const ACTION_LABEL: Record<string, { label: string; tone: 'info' | 'succe
   'email-refunded':        { label: 'Email: refunded',          tone: 'info' },
   'email-rejected':        { label: 'Email: rejected',          tone: 'warning' },
   'email-authorized':      { label: 'Email: approved',          tone: 'info' },
+  'email-not-sent':        { label: 'Email not sent',           tone: 'warning' },
   'email-label_ready':     { label: 'Email: label ready',       tone: 'info' },
 }

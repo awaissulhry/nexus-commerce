@@ -1,77 +1,32 @@
 /**
- * R4.2 — eBay returns ingest.
+ * R4.2 — eBay returns → Nexus returns. Repaired on 24 December 2026: nothing came in before (wrong sign-in word, and
+ * eBay's answer holds no SKU, which the reader wanted), only the first 100 open ones were asked for, a return was read
+ * once and never again, and a closed return counted as refunded also when the buyer had given up.
  *
- * Mirrors return cases from eBay's Post Order Return API into Nexus
- * Return rows so /fulfillment/returns shows eBay-initiated cases
- * alongside Amazon FBM and Shopify channel-issued refunds. The
- * canonical surface eBay exposes for "list seller's open returns"
- * still lives on the legacy Post Order API:
+ *   - Every return of the last 90 days, all pages (client.ts). A known, still open return that is older is asked for
+ *     by its number.
+ *   - The order is found by eBay's order number, else by the sold line (eBay's transaction number is our order line's
+ *     `externalLineItemId`). The product comes from that order line.
+ *   - A known return is updated: its state moves forward only (a person's later step stays), eBay's date for our answer
+ *     is kept, and a refund eBay shows closes the refund job here (`recordChannelRefund`), so it counts for the cap.
+ *   - Refunded = eBay shows a refund. A return closed without one is ended here as REJECTED ("no money, no goods"),
+ *     with eBay's own word in `channelState`.
  *
- *   GET https://api.ebay.com/post-order/v2/return/search
- *     ?return_state=OPEN
- *     &limit=100
- *     &offset=0
- *
- * The modern Sell Fulfillment API only surfaces returns inside an
- * order's `paymentSummary.refunds[]` — no dedicated list endpoint
- * — which makes Post Order the right fit for this poller.
- *
- * Idempotency: every Return we create stamps `channelReturnId =
- * payload.returnId`. The next poll dedupes via that lookup. The
- * poller is safe to run on overlapping schedules (we never race-
- * create two Returns for the same eBay returnId thanks to the
- * lookup + the @@unique on idempotencyKey at the DB level).
- *
- * Status mapping is conservative — when in doubt, map to
- * REQUESTED so the operator sees the case in their workspace and
- * makes the call. We don't auto-promote past RECEIVED because
- * that would skip the physical-receipt confirmation.
+ * Only reads: nothing changes at eBay. Idempotent by (channel EBAY, channelReturnId).
  */
 
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
-import { ebayAuthService } from '../ebay-auth.service.js'
-import { recordApiCall } from '../outbound-api-call-log.service.js'
 import { listActiveConnections } from '../connection-resolver.service.js'
 import { matchInboundSku } from '../listings/channel-sku-inbound.js'
+import { recordChannelRefund } from '../refunds/settle-refund.service.js'
+import { generateRmaNumber } from '../returns/return-actions.service.js'
+import { MONEY_JOB, moneyWhere } from '../returns/return-facts.js'
+import { centsOf, EBAY_PAGE, EBAY_WINDOW_DAYS, getEbayReturn, searchEbayReturns, stampOf, textOf, type EbayReturnPayload } from './client.js'
 
-// Subset of fields we read from eBay's Post Order Return payload.
-// Documented at developer.ebay.com/devzone/post-order/post-order_v2_return-search.html.
-// The shape varies between OPEN/CLOSED returns; nullable everywhere
-// so a partial payload doesn't crash the mapper.
-export interface EbayReturnPayload {
-  returnId?: string
-  state?: string
-  creationInfo?: {
-    creationDate?: string
-    type?: string
-    reason?: string
-    comments?: string
-    item?: {
-      itemId?: string
-      transactionId?: string
-      sku?: string
-      title?: string
-      quantity?: number
-      amount?: { value?: number | string; currency?: string }
-    }
-  }
-  buyerLoginName?: string
-  sellerLoginName?: string
-  lastModifiedDate?: string
-  rmaProvided?: string | null
-  // Newer/alt shape:
-  returnLineItems?: Array<{
-    itemId?: string
-    transactionId?: string
-    sku?: string
-    title?: string
-    quantity?: number
-    amount?: { value?: number | string; currency?: string }
-  }>
-}
+export type { EbayReturnPayload } from './client.js'
 
-export type IngestOutcome = 'created' | 'duplicate' | 'no_lines'
+export type IngestOutcome = 'created' | 'updated' | 'duplicate' | 'no_lines'
 
 export interface IngestResult {
   outcome: IngestOutcome
@@ -79,190 +34,214 @@ export interface IngestResult {
   channelReturnId?: string
 }
 
-// eBay return.state → our ReturnStatusFlow. Conservative defaults.
-function mapEbayState(state: string | undefined): string {
-  if (!state) return 'REQUESTED'
-  const s = state.toUpperCase()
-  if (s.includes('REQUESTED') || s.includes('PENDING')) return 'REQUESTED'
-  if (s.includes('AUTHORIZED') || s.includes('WAITING_FOR_RETURN')) return 'AUTHORIZED'
-  if (s.includes('IN_TRANSIT') || s.includes('SHIPPED')) return 'IN_TRANSIT'
-  if (s.includes('DELIVERED') || s.includes('RECEIVED')) return 'RECEIVED'
-  if (s.includes('REFUND')) return 'REFUNDED'
-  if (s.includes('DENIED') || s.includes('REJECTED')) return 'REJECTED'
-  if (s === 'CLOSED') return 'REFUNDED' // most CLOSED returns settled with a refund
+/** Our word for eBay's state. Steps of the goods only: whether money went is read from the refund itself. */
+export function mapEbayState(state: string | undefined, status?: string): 'REQUESTED' | 'AUTHORIZED' | 'IN_TRANSIT' | 'RECEIVED' | 'REJECTED' | 'CLOSED' {
+  const s = `${state ?? ''} ${status ?? ''}`.toUpperCase()
+  if (/CLOSED/.test(s)) return 'CLOSED'
+  if (/DECLINED|DENIED|REJECTED/.test(s)) return 'REJECTED'
+  // Not REPLACEMENT_DELIVERED / _SHIPPED: that parcel goes to the buyer.
+  if (/(?:^| )(?:ITEM_)?(?:DELIVERED|RECEIVED)/.test(s)) return 'RECEIVED'
+  if (/(?:^| )(?:ITEM_)?(?:SHIPPED|IN_TRANSIT)/.test(s)) return 'IN_TRANSIT'
+  if (/READY_TO_SHIP|READY_FOR_SHIPPING|AUTHORIZED|ACCEPTED|APPROVED|WAITING_FOR_RETURN|LABEL/.test(s)) return 'AUTHORIZED'
   return 'REQUESTED'
 }
 
-function generateRmaNumber(): string {
-  const d = new Date()
-  const yymmdd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase()
-  return `RMA-${yymmdd}-${rand}`
+/** The refund eBay shows for this return, or null. eBay names an actual amount only once a refund was made. */
+function refundOf(raw: EbayReturnPayload): { amountCents: number | null; currency: string | null } | null {
+  const actual = raw.sellerTotalRefund?.actualRefundAmount ?? raw.buyerTotalRefund?.actualRefundAmount
+  const amountCents = centsOf(actual)
+  if (amountCents) return { amountCents, currency: actual?.currency ?? null }
+  const words = `${raw.state ?? ''} ${raw.status ?? ''}`.toUpperCase()
+  return /REFUND_SENT|REFUND_ISSUED|REFUNDED/.test(words) ? { amountCents: null, currency: null } : null
 }
 
-/**
- * Pure-ish mapper: takes a raw eBay return + DB context, persists
- * one Return + N ReturnItems (or returns 'duplicate' / 'no_lines'
- * with no writes). Designed to be unit-testable without a real
- * eBay session.
- */
-export async function ingestEbayReturn(raw: EbayReturnPayload, opts: { connectionId?: string | null } = {}): Promise<IngestResult> {
-  const channelReturnId = raw.returnId?.toString().trim()
-  if (!channelReturnId) {
-    return { outcome: 'no_lines' }
-  }
+type OrderHit = { id: string; channelConnectionId: string | null; marketplace: string | null; currencyCode: string | null; items: Array<{ id: string; sku: string; productId: string | null; quantity: number; externalLineItemId: string | null; ebayMetadata: unknown }> }
+const ORDER = { id: true, channelConnectionId: true, marketplace: true, currencyCode: true, items: { select: { id: true, sku: true, productId: true, quantity: true, externalLineItemId: true, ebayMetadata: true } } } as const
 
-  // Idempotency check.
-  const existing = await prisma.return.findFirst({
-    where: { channel: 'EBAY', channelReturnId },
-    select: { id: true, channelReturnId: true },
+async function orderOf(raw: EbayReturnPayload): Promise<OrderHit | null> {
+  const item = raw.creationInfo?.item ?? raw.returnLineItems?.[0]
+  const number = raw.orderId?.toString().trim()
+  if (number) {
+    const order = await prisma.order.findFirst({ where: { channel: 'EBAY', channelOrderId: number }, select: ORDER })
+    if (order) return order
+  }
+  const transaction = item?.transactionId?.toString().trim()
+  if (!transaction) return null
+  // eBay's older order numbers are "item-transaction"; a line sold today carries the transaction number itself.
+  return prisma.order.findFirst({
+    where: { channel: 'EBAY', OR: [{ items: { some: { externalLineItemId: transaction } } }, { channelOrderId: transaction }, ...(item?.itemId ? [{ channelOrderId: `${item.itemId}-${transaction}` }] : [])] },
+    select: ORDER,
   })
-  if (existing) {
-    return { outcome: 'duplicate', returnId: existing.id, channelReturnId }
-  }
+}
 
-  // Resolve the originating Order. Prefer matching the eBay
-  // transactionId on Order.channelOrderId; fall back to itemId.
-  // Orphan creates with orderId=null are fine — a later sync can
-  // attach via channelReturnId.
-  const txId = raw.creationInfo?.item?.transactionId
-    ?? raw.returnLineItems?.[0]?.transactionId
-    ?? null
-  const itemId = raw.creationInfo?.item?.itemId
-    ?? raw.returnLineItems?.[0]?.itemId
-    ?? null
-  let orderId: string | null = null
-  let orderConnectionId: string | null = null
-  for (const candidate of [txId, itemId].filter(Boolean) as string[]) {
-    const order = await prisma.order.findFirst({
-      where: { channel: 'EBAY', channelOrderId: candidate },
-      select: { id: true, channelConnectionId: true },
-    })
-    if (order) { orderId = order.id; orderConnectionId = order.channelConnectionId; break }
-  }
+const listingOf = (line: OrderHit['items'][number]) => String((line.ebayMetadata as { legacyItemId?: unknown } | null)?.legacyItemId ?? '')
 
-  // Resolve line items. eBay returns either a single creationInfo.item
-  // or a returnLineItems[] depending on case type; normalize to one
-  // path. Skip items without a SKU — those are non-mappable
-  // adjustments.
-  const lines = Array.isArray(raw.returnLineItems) && raw.returnLineItems.length > 0
-    ? raw.returnLineItems
-    : raw.creationInfo?.item
-      ? [raw.creationInfo.item]
-      : []
-  const itemCreates: Array<{ sku: string; quantity: number; productId: string | null }> = []
+interface Line { sku: string; quantity: number; productId: string | null; orderItemId: string | null }
+
+/** The returned lines, each tied to its order line and product as far as eBay lets us know. */
+async function linesOf(raw: EbayReturnPayload, order: OrderHit | null, connectionId: string | null): Promise<{ lines: Line[]; unlinked: Array<{ sku: string; reason: string }> }> {
+  const given = raw.returnLineItems?.length ? raw.returnLineItems : raw.creationInfo?.item ? [raw.creationInfo.item] : []
+  const lines: Line[] = []
   const unlinked: Array<{ sku: string; reason: string }> = []
-  let amountCents = 0
-  let currencyCode: string | null = null
-  for (const li of lines) {
-    const sku = li.sku?.trim()
-    const qty = Number(li.quantity ?? 0)
-    if (!sku || qty <= 0) continue
-    const amount = li.amount?.value
-    if (amount != null) amountCents += Math.round(Number(amount) * 100)
-    if (!currencyCode && li.amount?.currency) currencyCode = li.amount.currency
+  for (const li of given) {
+    const named = li.sku?.trim()
+    const quantity = Math.max(1, Math.trunc(Number(li.returnQuantity ?? li.quantity ?? 1)) || 1)
+    const line = order?.items.find((l) => !!li.transactionId && l.externalLineItemId === String(li.transactionId))
+      ?? order?.items.find((l) => !!named && l.sku === named)
+      ?? order?.items.find((l) => !!li.itemId && listingOf(l) === String(li.itemId))
+      ?? (order?.items.length === 1 ? order.items[0] : undefined)
+    const sku = named ?? line?.sku ?? (li.itemId ? `EBAY-ITEM-${li.itemId}` : null)
+    if (!sku) continue
+    if (line?.productId && !named) { lines.push({ sku, quantity, productId: line.productId, orderItemId: line.id }); continue }
     // S6 — the SKU through the one inbound match, on the eBay account the return came from (else its order's):
     // a listing's own SKU, also one renamed in Nexus that eBay still holds; then the master SKU. Several products:
     // not linked, with the reason.
-    const match = await matchInboundSku(prisma, { channel: 'EBAY', channelConnectionId: opts.connectionId ?? orderConnectionId, sku })
-    if (match.problem) {
-      unlinked.push({ sku, reason: match.problem.sentence })
-      logger.warn('ebay-returns: return line not linked to a product', { channelReturnId, sku, reason: match.problem.sentence })
-    }
-    itemCreates.push({ sku, quantity: qty, productId: match.productId })
+    const match = await matchInboundSku(prisma, { channel: 'EBAY', channelConnectionId: connectionId ?? order?.channelConnectionId, sku })
+    const productId = match.productId ?? (match.problem ? null : line?.productId ?? null)
+    if (!productId) unlinked.push({ sku, reason: match.problem?.sentence ?? (order ? 'No product in Nexus has this SKU.' : 'Nexus does not have the order of this return.') })
+    lines.push({ sku, quantity, productId, orderItemId: line?.id ?? null })
   }
-  if (itemCreates.length === 0) {
-    return { outcome: 'no_lines' }
+  return { lines, unlinked }
+}
+
+/** Goods steps of a return from eBay's side; a person's later steps are ahead of all of them. */
+const STEP: Record<string, number> = { REQUESTED: 0, AUTHORIZED: 1, IN_TRANSIT: 2, RECEIVED: 3 }
+const STEP_TIME = { AUTHORIZED: 'authorizedAt', IN_TRANSIT: 'inTransitAt', RECEIVED: 'receivedAt' } as const
+
+/**
+ * One eBay return: written the first time, brought up to date every time after.
+ */
+export async function ingestEbayReturn(raw: EbayReturnPayload, opts: { connectionId?: string | null } = {}): Promise<IngestResult> {
+  const channelReturnId = raw.returnId?.toString().trim()
+  if (!channelReturnId) return { outcome: 'no_lines' }
+
+  const known = await prisma.return.findFirst({ where: { channel: 'EBAY', channelReturnId }, include: { items: { select: { id: true, sku: true, productId: true, orderItemId: true } } } })
+  const order = await orderOf(raw)
+  const state = mapEbayState(raw.state, raw.status)
+  const refund = refundOf(raw)
+  const changedAt = stampOf(raw.lastModifiedDate) ?? new Date()
+  const estimate = raw.sellerTotalRefund?.estimatedRefundAmount ?? raw.creationInfo?.item?.amount ?? raw.returnLineItems?.[0]?.amount
+  const word = [...new Set([raw.state, raw.status].filter((w): w is string => !!w))].join(' / ') || null
+  const facts = {
+    channelState: word,
+    channelRespondBy: stampOf(raw.sellerResponseDue?.respondByDate),
+    ...(raw.sellerResponseDue?.activityDue ? { channelData: { activityDue: raw.sellerResponseDue.activityDue } } : {}),
   }
 
-  const status = mapEbayState(raw.state)
-  const isRefunded = status === 'REFUNDED'
-  const createdAt = raw.creationInfo?.creationDate
-    ? new Date(raw.creationInfo.creationDate)
-    : new Date()
+  if (known) {
+    const changed = await updateKnown(known, { state, refund, changedAt, facts, order })
+    return { outcome: changed ? 'updated' : 'duplicate', returnId: known.id, channelReturnId }
+  }
 
+  // Closed before Nexus ever saw it, and no money went: nothing to do here, and nothing to show as refunded.
+  if (state === 'CLOSED' && !refund) return { outcome: 'duplicate', channelReturnId }
+
+  const { lines, unlinked } = await linesOf(raw, order, opts.connectionId ?? null)
+  if (!lines.length) return { outcome: 'no_lines' }
+  for (const line of unlinked) logger.warn('ebay-returns: return line not linked to a product', { channelReturnId, ...line })
+
+  const step = state === 'CLOSED' ? 'AUTHORIZED' : state
+  const requestedAt = stampOf(raw.creationInfo?.creationDate)
   const ret = await prisma.return.create({
     data: {
-      orderId,
+      orderId: order?.id ?? null,
       channel: 'EBAY',
+      marketplace: order?.marketplace ?? null,
       channelReturnId,
       rmaNumber: generateRmaNumber(),
-      status: status as any,
-      reason: raw.creationInfo?.reason
-        ? raw.creationInfo.reason.replace(/_/g, ' ').toLowerCase()
-        : 'eBay return request',
-      notes: raw.creationInfo?.comments?.trim() || null,
-      refundStatus: isRefunded ? 'REFUNDED' : 'PENDING',
-      refundCents: amountCents > 0 ? amountCents : null,
-      currencyCode: currencyCode ?? 'EUR',
-      // For CLOSED/refunded states we mirror the channel refund id
-      // (the eBay refund id is the same as the returnId for buyer-
-      // initiated returns; partial refunds carry their own id we
-      // don't get here).
-      channelRefundId: isRefunded ? channelReturnId : null,
-      channelRefundedAt: isRefunded ? new Date() : null,
-      refundedAt: isRefunded ? new Date() : null,
-      createdAt,
-      items: {
-        create: itemCreates.map((it) => ({
-          sku: it.sku,
-          quantity: it.quantity,
-          productId: it.productId,
-        })),
-      },
+      status: step,
+      reason: raw.creationInfo?.reason ? raw.creationInfo.reason.replace(/_/g, ' ').toLowerCase() : 'eBay return request',
+      // The buyer's words, apart from our own notes.
+      buyerComment: textOf(raw.creationInfo?.comments),
+      refundCents: refund?.amountCents ?? centsOf(estimate),
+      currencyCode: refund?.currency ?? estimate?.currency ?? order?.currencyCode ?? 'EUR',
+      ...(requestedAt ? { createdAt: requestedAt, requestedAt } : {}),
+      ...(step in STEP_TIME ? { [STEP_TIME[step as keyof typeof STEP_TIME]]: changedAt } : {}),
+      ...facts,
+      items: { create: lines },
     },
     select: { id: true },
   })
+  if (refund) await recordChannelRefund(ret.id, { how: 'EBAY_RETURN', at: changedAt, amountCents: refund.amountCents, currencyCode: refund.currency, channelRefundId: null, detail: { ebayReturnId: channelReturnId, ebayState: word } })
 
-  // Audit attribution — operators reading the timeline see the
-  // poller, not a phantom local create.
-  try {
-    await prisma.auditLog.create({
-      data: {
-        userId: null,
-        ip: null,
-        entityType: 'Return',
-        entityId: ret.id,
-        action: 'create',
-        metadata: {
-          source: 'ebay-returns-poll',
-          ebayReturnId: channelReturnId,
-          ebayState: raw.state ?? null,
-          mappedStatus: status,
-          itemCount: itemCreates.length,
-          amountCents,
-          mirroredOrder: !!orderId,
-          ...(unlinked.length ? { unlinked } : {}),
-        } as any,
-      },
-    })
-  } catch (err) {
-    logger.warn('ebay-returns-poll: audit write failed (non-fatal)', { err })
-  }
-
+  await note(ret.id, 'create', { source: 'ebay-returns-poll', ebayReturnId: channelReturnId, ebayState: word, mappedStatus: step, itemCount: lines.length, mirroredOrder: !!order, ...(unlinked.length ? { unlinked } : {}) })
   return { outcome: 'created', returnId: ret.id, channelReturnId }
 }
 
+type Known = NonNullable<Awaited<ReturnType<typeof readKnown>>>
+const readKnown = (id: string) => prisma.return.findFirst({ where: { id }, include: { items: { select: { id: true, sku: true, productId: true, orderItemId: true } } } })
+
+/** Bring a return Nexus knows up to date. Writes only what changed; true when something did. */
+async function updateKnown(known: Known, news: { state: ReturnType<typeof mapEbayState>; refund: ReturnType<typeof refundOf>; changedAt: Date; facts: { channelState: string | null; channelRespondBy: Date | null; channelData?: object }; order: OrderHit | null }): Promise<boolean> {
+  const { state, refund, changedAt, facts, order } = news
+  const data: Record<string, unknown> = {}
+  if (facts.channelState && facts.channelState !== known.channelState) data.channelState = facts.channelState
+  if ((facts.channelRespondBy?.getTime() ?? null) !== (known.channelRespondBy?.getTime() ?? null)) data.channelRespondBy = facts.channelRespondBy
+  if (facts.channelData && JSON.stringify(facts.channelData) !== JSON.stringify(known.channelData)) data.channelData = facts.channelData
+  if (order && !known.orderId) {
+    Object.assign(data, { orderId: order.id, marketplace: known.marketplace ?? order.marketplace })
+    for (const item of known.items.filter((i) => !i.productId)) {
+      const line = order.items.find((l) => l.sku === item.sku) ?? (order.items.length === 1 ? order.items[0] : undefined)
+      if (line) await prisma.returnItem.update({ where: { id: item.id }, data: { sku: line.sku, orderItemId: line.id, productId: line.productId } })
+    }
+  }
+  const mine = STEP[known.status]
+  const theirs = STEP[state]
+  if (theirs !== undefined && mine !== undefined && theirs > mine) {
+    data.status = state
+    const time = STEP_TIME[state as keyof typeof STEP_TIME]
+    if (time && !known[time]) data[time] = changedAt
+  }
+  if (state === 'REJECTED' && known.status === 'REQUESTED') data.status = 'REJECTED'
+  // Closed at eBay without a refund: the buyer gave up, or eBay ended it. Goods that are here stay a job of ours.
+  if (state === 'CLOSED' && !refund && mine !== undefined && !known.receivedAt && known.status !== 'RECEIVED') data.status = 'REJECTED'
+  // eBay's estimate was never paid: it must not stand as refunded money in the reports.
+  if (data.status === 'REJECTED' && known.refundStatus === 'PENDING') data.refundCents = null
+
+  const changed = Object.keys(data).length > 0
+  if (changed) {
+    // Only when nobody moved it since it was read: the next read tries again.
+    await prisma.return.updateMany({ where: { id: known.id, version: known.version }, data: { ...data, version: { increment: 1 } } })
+    if (data.status) await note(known.id, 'channel-update', { source: 'ebay-returns-poll', from: known.status, to: data.status, ebayState: facts.channelState })
+  }
+  if (!refund) return changed
+  const marked = await recordChannelRefund(known.id, { how: 'EBAY_RETURN', at: changedAt, amountCents: refund.amountCents, currencyCode: refund.currency, detail: { ebayReturnId: known.channelReturnId, ebayState: facts.channelState } })
+  return changed || marked.result === 'confirmed' || marked.result === 'recorded'
+}
+
+async function note(returnId: string, action: string, metadata: Record<string, unknown>) {
+  // Audit attribution — operators reading the timeline see the poller, not a phantom local create.
+  try {
+    await prisma.auditLog.create({ data: { userId: null, ip: null, entityType: 'Return', entityId: returnId, action, metadata: metadata as any } })
+  } catch (err) {
+    logger.warn('ebay-returns-poll: audit write failed (non-fatal)', { err })
+  }
+}
+
+/** So many older open returns are asked for one by one in a run (every 5 minutes; eBay allows 5,000 calls a day). */
+const OLDER_PER_RUN = 5
+
 /**
- * Live polling path. Walks active OAuth-managed eBay connections,
- * fetches the OPEN return queue, and ingests each. Network failures
- * mark the connection's lastSyncStatus and continue to the next
- * connection — one bad token shouldn't poison the whole sweep.
+ * Live polling path. Walks active OAuth-managed eBay connections, reads every page and ingests each return. A failure
+ * is counted and the next account is read: one bad token shouldn't poison the whole sweep.
  *
- * fetchImpl override is for tests; default uses global fetch.
+ * `read` is for tests; default: client.ts through the gateway.
  */
 export async function pollEbayReturns(opts?: {
-  fetchImpl?: typeof fetch
+  read?: { search: typeof searchEbayReturns; get: typeof getEbayReturn }
   pageSize?: number
 }): Promise<{
   connectionsScanned: number
+  read: number
   created: number
+  updated: number
   duplicate: number
   failed: number
   noLines: number
 }> {
-  const fetchImpl = opts?.fetchImpl ?? fetch
-  const limit = Math.min(200, Math.max(1, opts?.pageSize ?? 100))
+  const read = opts?.read ?? { search: searchEbayReturns, get: getEbayReturn }
+  const limit = Math.min(EBAY_PAGE, Math.max(1, opts?.pageSize ?? EBAY_PAGE))
+  const from = new Date(Date.now() - EBAY_WINDOW_DAYS * 86_400_000)
 
   // MAP.3 — this one already meant EVERY account, and was right to; it goes
   // through the resolver so one definition of "active" serves every caller.
@@ -270,89 +249,56 @@ export async function pollEbayReturns(opts?: {
     .filter((c) => c.managedBy === 'oauth')
     .map((c) => ({ id: c.id, ebaySignInName: c.ebaySignInName }))
 
-  const counters = { connectionsScanned: 0, created: 0, duplicate: 0, failed: 0, noLines: 0 }
+  const counters = { connectionsScanned: 0, read: 0, created: 0, updated: 0, duplicate: 0, failed: 0, noLines: 0 }
+  const seen = new Set<string>()
 
+  const take = async (member: EbayReturnPayload, connectionId: string) => {
+    counters.read++
+    if (member.returnId) seen.add(String(member.returnId))
+    try {
+      const r = await ingestEbayReturn(member, { connectionId })
+      counters[r.outcome === 'no_lines' ? 'noLines' : r.outcome]++
+    } catch (err) {
+      counters.failed++
+      logger.warn('ebay-returns-poll: ingest failed for one return', { connectionId, channelReturnId: member.returnId ?? null, error: err instanceof Error ? err.message : String(err) })
+    }
+  }
+  const failed = (connectionId: string, err: unknown) => {
+    counters.failed++
+    logger.warn('ebay-returns-poll: eBay could not be read', { connectionId, status: (err as { status?: number })?.status ?? null, error: err instanceof Error ? err.message : String(err) })
+  }
+
+  let complete = connections.length > 0
   for (const conn of connections) {
     counters.connectionsScanned++
-    let token: string
     try {
-      token = await ebayAuthService.getValidToken(conn.id)
-    } catch (err) {
-      counters.failed++
-      logger.warn('ebay-returns-poll: token fetch failed', {
-        connectionId: conn.id,
-        signInName: conn.ebaySignInName ?? null,
-        error: err instanceof Error ? err.message : String(err),
-      })
-      continue
-    }
-
-    const url = `https://api.ebay.com/post-order/v2/return/search?return_state=OPEN&limit=${limit}&offset=0`
-    let json: { members?: EbayReturnPayload[] }
-    try {
-      json = await recordApiCall<{ members?: EbayReturnPayload[] }>(
-        {
-          channel: 'EBAY',
-          operation: 'searchReturns',
-          endpoint: '/post-order/v2/return/search',
-          method: 'GET',
-          connectionId: conn.id,
-          triggeredBy: 'cron',
-        },
-        async () => {
-          const resp = await fetchImpl(url, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: 'application/json',
-            },
-          })
-          if (!resp.ok) {
-            const errorBody = await resp.text().catch(() => '')
-            const e = new Error(
-              `eBay API error ${resp.status}: ${errorBody.slice(0, 500)}`,
-            ) as Error & { statusCode: number; body: string }
-            e.statusCode = resp.status
-            e.body = errorBody
-            throw e
-          }
-          return (await resp.json().catch(() => ({}))) as {
-            members?: EbayReturnPayload[]
-          }
-        },
-      )
-    } catch (err) {
-      counters.failed++
-      const status = (err as { statusCode?: number })?.statusCode
-      if (status != null) {
-        logger.warn('ebay-returns-poll: non-200 from eBay', {
-          connectionId: conn.id,
-          status,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      } else {
-        logger.warn('ebay-returns-poll: HTTP error', {
-          connectionId: conn.id,
-          error: err instanceof Error ? err.message : String(err),
-        })
+      for (let offset = 0; ; offset += limit) {
+        const page = await read.search(conn.id, { from, offset, limit })
+        for (const member of page.members) await take(member, conn.id)
+        const more = page.total !== null ? offset + limit < page.total : page.members.length === limit
+        if (!more || !page.members.length) break
       }
-      continue
+    } catch (err) {
+      complete = false
+      failed(conn.id, err)
     }
+  }
 
-    const members = Array.isArray(json.members) ? json.members : []
-
-    for (const member of members) {
+  // Returns Nexus still works on that the 90 days did not show: asked for by number. Only after a full read.
+  if (complete) {
+    const where = { AND: [{ channel: 'EBAY', channelReturnId: { not: null, notIn: [...seen] } }, moneyWhere(...MONEY_JOB)] }
+    const count = await prisma.return.count({ where })
+    // Another few each run, so all of them get their turn.
+    const turn = Math.floor(Date.now() / 300_000) % Math.max(1, Math.ceil(count / OLDER_PER_RUN))
+    const older = count === 0 ? [] : await prisma.return.findMany({ where, select: { channelReturnId: true, order: { select: { channelConnectionId: true } } }, orderBy: { id: 'asc' }, skip: turn * OLDER_PER_RUN, take: OLDER_PER_RUN })
+    for (const row of older) {
+      const connectionId = row.order?.channelConnectionId ?? (connections.length === 1 ? connections[0].id : null)
+      if (!connectionId || !connections.some((c) => c.id === connectionId)) continue
       try {
-        const r = await ingestEbayReturn(member, { connectionId: conn.id })
-        if (r.outcome === 'created') counters.created++
-        else if (r.outcome === 'duplicate') counters.duplicate++
-        else counters.noLines++
+        const one = await read.get(connectionId, row.channelReturnId!)
+        if (one) await take(one, connectionId)
       } catch (err) {
-        counters.failed++
-        logger.warn('ebay-returns-poll: ingest failed for one return', {
-          connectionId: conn.id,
-          channelReturnId: member.returnId ?? null,
-          error: err instanceof Error ? err.message : String(err),
-        })
+        failed(connectionId, err)
       }
     }
   }

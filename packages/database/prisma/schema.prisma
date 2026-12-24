@@ -2677,6 +2677,8 @@ model ProductImage {
   languageTag    String  @default("zxx")
   /// Images rebuild §4.8 — language versions of one photo (a size chart in IT, DE, FR…) share this id.
   versionGroupId String?
+  /// The alt text per language: `{ "it": "…", "de": "…" }`. `alt` stays the text for a language that has none here.
+  altByLanguage  Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2726,6 +2728,192 @@ model ProductMediaPlan {
   @@unique([workspaceId, productId, layer, channel, marketplace, channelConnectionId, aliasKey], name: "media_plan_layer")
   @@index([workspaceId])
   @@index([productId])
+}
+
+/// Images server 2026-12-24 — one photo as an Amazon ZIP takes it, made once and kept. A good JPEG goes in as it is
+/// (`asIs`, no bytes here); any other photo becomes a JPEG copy, kept in `data`. `sourceKey` = sha256 of the photo's
+/// address and the profile (SMALL | MAX), so a photo at another address is another row.
+model MediaZipPhoto {
+  workspaceId  String   @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id           String   @id @default(cuid())
+  sourceKey    String
+  sourceUrl    String
+  profile      String
+  /// READY | FAILED (`error` says why, in words for a person)
+  state        String
+  asIs         Boolean  @default(false)
+  bytes        Int?
+  width        Int?
+  height       Int?
+  sourceBytes  Int?
+  sourceWidth  Int?
+  sourceHeight Int?
+  /// CRC-32 of the bytes that go into the ZIP, 8 hex digits: the ZIP is written as a stream, its size known before.
+  crc32        String?
+  data         Bytes?
+  error        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([workspaceId, sourceKey], name: "media_zip_photo")
+  @@index([workspaceId])
+}
+
+/// Images server 2026-12-24 — one file a person gave to a family's library, from its arrival until its photo has a place.
+/// The photo stays when the page closes in the middle; the page finds here what still waits for a place (`closedAt` null).
+model MediaUpload {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// The family root (no FK: an upload is a record, not part of the product).
+  productId   String
+  fileName    String
+  fileSize    Int
+  contentHash String
+  /// SAVING | READY | SAME (the library has this file already) | LOOKS_ALIKE (the person decides) | FAILED
+  state       String
+  message     String?
+  assetId     String?
+  /// LOOKS_ALIKE: the library photo it looks like.
+  candidateId String?
+  /// Where the person dropped it: `{ address, set, position, language, swatch }`.
+  target      Json?
+  actorId     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  /// Its photo has a place, or the person kept it in the library only.
+  closedAt    DateTime?
+  /// The lock for the same file: family and content hash while the file is being saved, else null (one save at a time).
+  savingKey   String?
+
+  @@unique([workspaceId, savingKey], name: "media_upload_saving")
+  @@index([workspaceId])
+  @@index([workspaceId, productId, createdAt])
+}
+
+/// Images server 2026-12-24 — one press of "Publish photos". The worker does the work; the press answers at once.
+model MediaPublishRun {
+  workspaceId     String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id              String    @id @default(cuid())
+  /// The family root.
+  productId       String
+  /// The page's own key for this press: the same press twice is one run.
+  requestKey      String
+  /// WAITING | WORKING | DONE | STOPPED
+  status          String    @default("WAITING")
+  actorId         String?
+  stopRequestedAt DateTime?
+  leaseToken      String?
+  leaseUntil      DateTime?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, requestKey], name: "media_publish_press")
+  @@index([workspaceId])
+  @@index([workspaceId, productId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// One SKU (Amazon) or one listing (eBay, Shopify) of a run, with the channel's own words.
+model MediaPublishLine {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  runId       String
+  productId   String
+  /// The photo plan's destination key (`LISTING:EBAY:IT:<account>:<alias>`).
+  placeKey    String
+  channel     String
+  marketplace String
+  accountId   String
+  aliasKey    String    @default("")
+  /// What is sent: the listing (ChannelListing.id), or the destination key when the channel has one listing for the family.
+  lineKey     String
+  sku         String
+  /// WAITING | SENDING | SENT | LIVE | SAME | FAILED | UNKNOWN | STOPPED
+  status      String    @default("WAITING")
+  message     String?
+  /// The photos of the press (slot → address), so a photo changed after the press is never sent unseen.
+  photos      Json
+  /// The channel's own reference (submission id, review id) and what is needed to go on after a restart.
+  reference   Json?
+  attempts    Int       @default(0)
+  /// Family, place and listing while the line waits or is sent, else null: one open send per listing.
+  openKey     String?
+  sentAt      DateTime?
+  checkedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, openKey], name: "media_publish_open")
+  @@index([workspaceId])
+  @@index([workspaceId, runId])
+  @@index([workspaceId, productId, updatedAt])
+}
+
+/// Images server 2026-12-24 — the photos a channel shows now for one place, as last read, with the time of the read.
+model MediaLiveRead {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  productId   String
+  placeKey    String
+  /// Amazon: the market read (one place holds every market of an account). "" elsewhere.
+  market      String    @default("")
+  /// READING | OK | FAILED
+  state       String
+  askedAt     DateTime
+  /// The last read that worked; the rows below are from it.
+  readAt      DateTime?
+  error       String?
+  rows        Json?
+  digest      String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, productId, placeKey, market], name: "media_live_place")
+  @@index([workspaceId])
+}
+
+/// Images server 2026-12-24 — a family's move to the photo plan by the all-products step: its numbers, and its way back.
+model MediaPlanMove {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  productId   String
+  /// MOVED | FAILED | UNDONE
+  state       String
+  /// Photos, placed, not placed, layers, places.
+  numbers     Json?
+  report      Json?
+  error       String?
+  /// Layer key → digest of the plan the move wrote: an undo is refused when somebody changed a photo after it.
+  layers      Json?
+  /// Library rows the move added (addresses the family's library did not hold yet).
+  importedIds String[]  @default([])
+  actorId     String?
+  movedAt     DateTime?
+  undoneAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, productId], name: "media_plan_move")
+  @@index([workspaceId])
+}
+
+/// Images server 2026-12-24 — a photo a person took out of the library, whole, with the places it was in: Undo.
+model MediaPhotoRemoval {
+  workspaceId String    @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String    @id @default(cuid())
+  /// The family root.
+  productId   String
+  photoId     String
+  photo       Json
+  layers      Json
+  actorId     String?
+  createdAt   DateTime  @default(now())
+  restoredAt  DateTime?
+
+  @@index([workspaceId])
+  @@index([workspaceId, productId, createdAt])
 }
 
 // (Phase 31 Image model removed 2026-05-02 — see RESTORATION_NOTES.
@@ -12159,7 +12347,9 @@ model Return {
   status             ReturnStatusFlow      @default(REQUESTED)
   reason             String?
   conditionGrade     ReturnConditionGrade?
-  refundStatus       String                @default("PENDING") // PENDING | APPROVED | REFUNDED | REJECTED | CHANNEL_FAILED
+  // PENDING | APPROVED | REFUNDED | REJECTED | CHANNEL_FAILED (the channel said no) | CHANNEL_MANUAL (to be paid on the
+  // channel's own page) | CHANNEL_UNKNOWN (sent, no clear answer: money may have moved).
+  refundStatus       String                @default("PENDING")
   refundCents        Int?
   currencyCode       String                @default("EUR")
   // H.14 — channel refund traceability. channelRefundId comes back
@@ -12185,11 +12375,29 @@ model Return {
   warrantyResolution String? // REPAIR | REPLACE | REFUND | REJECTED
   defectReportedAt   DateTime?
   manufacturerRef    String? // claim ref to the manufacturer / distributor
-  // Lifecycle
+  // Lifecycle. Goods and money are two stories: each goods step has its own time, so a refund that writes
+  // status=REFUNDED loses none of them (services/returns/return-facts.ts reads them).
+  /// The day the buyer told us; null = createdAt. The refund deadline starts here.
+  requestedAt        DateTime?
+  authorizedAt       DateTime?
+  inTransitAt        DateTime?
   receivedAt         DateTime?
   inspectedAt        DateTime?
   refundedAt         DateTime?
   restockedAt        DateTime?
+  scrappedAt         DateTime?
+
+  // What the channel says, apart from our own notes.
+  /// The buyer's own words, from the channel.
+  buyerComment       String?
+  /// The channel's own state word (eBay return state, Amazon report status), as last read.
+  channelState       String?
+  /// Amazon's word for the unit it took back (SELLABLE, CUSTOMER_DAMAGED, …).
+  channelDisposition String?
+  /// The channel's own date for our next answer (eBay).
+  channelRespondBy   DateTime?
+  /// Other facts of the channel's return record: who pays the label, label cost, refunded amount, SAFE-T claim, …
+  channelData        Json?
 
   // Return label tracking. Pre-this, operators generated labels in
   // their carrier's dashboard (Sendcloud / DHL / etc.) and emailed
@@ -12202,6 +12410,8 @@ model Return {
   returnTrackingNumber   String?
   returnLabelGeneratedAt DateTime?
   returnLabelEmailedAt   DateTime?
+  /// A made-up label (the carrier switch is off): never a real parcel, never sent to a buyer.
+  returnLabelIsTest      Boolean   @default(false)
 
   notes   String?
   version Int     @default(1)
@@ -12332,6 +12542,13 @@ model Refund {
   channelError    String?
   channelPostedAt DateTime?
 
+  /// How a refund Nexus did not see paid was closed: PERSON (somebody pressed "I have paid it") or the channel's own
+  /// record (EBAY_ORDER, EBAY_RETURN, AMAZON_RECORD, AMAZON_REPORT, SHOPIFY). Null: the channel answered at once.
+  confirmedHow String?
+  confirmedAt  DateTime?
+  /// The person who confirmed it (User.id); null for a channel record.
+  confirmedBy  String?
+
   actor String?
   notes String?
 
@@ -12362,6 +12579,8 @@ enum RefundChannelStatus {
   FAILED
   MANUAL_REQUIRED
   NOT_IMPLEMENTED
+  /// Sent, but the channel gave no clear answer: the money may have moved. Never sent again without a check.
+  UNKNOWN
 }
 
 // One row per channel-API call. Lets us retry FAILED refunds with full
@@ -12375,7 +12594,8 @@ model RefundAttempt {
   refundId    String
 
   attemptedAt     DateTime @default(now())
-  outcome         String // OK | FAILED | NOT_IMPLEMENTED | OK_MANUAL_REQUIRED | SKIPPED
+  // OK | FAILED | UNKNOWN | NOT_IMPLEMENTED | OK_MANUAL_REQUIRED | SKIPPED | CONFIRMED (closed by proof, see Refund.confirmedHow)
+  outcome         String
   channelRefundId String?
   errorMessage    String?
   rawRequest      Json?
@@ -23046,6 +23266,7 @@ model CellFormula {
   /// Why the last evaluation produced no value (syntax, cap, closed list, required). §1.6(G):
   /// when this is set the previous valid stored value is retained with a visible error.
   /**
+   * /**
    * /**
    * /**
    * /**

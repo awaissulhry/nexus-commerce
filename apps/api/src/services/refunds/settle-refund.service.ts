@@ -1,0 +1,240 @@
+/**
+ * A refund Nexus did not see paid is closed here, by proof: a person pressed "I have paid it", or the channel's own
+ * record shows the money (24 December 2026). Until then "to be paid on Amazon / on Etsy" is an open job, never REFUNDED.
+ *
+ *   confirmRefundPaid                a person: who and when, and the amount really paid when it differs.
+ *   recordChannelRefund              a refund seen at the channel (eBay return or order, Amazon's returns report, a
+ *                                    Shopify message). It closes the open refund of the return, or — when Nexus has none —
+ *                                    writes one, so the refund cap counts it.
+ *   settleAmazonRefundsFromRecords   Amazon's money records (FinancialTransaction "Refund") close the open refunds of
+ *                                    orders we ship. Runs after each financial sync and with the returns read.
+ *
+ * All go through `markPaid`: one transaction that holds the return's row, so a double press or two records close it once.
+ * The credit note number follows the rule of a refund Nexus paid itself; a refund that was made at the channel without
+ * Nexus takes no number by itself (as before: a person assigns it).
+ */
+import type { Prisma } from '@prisma/client'
+import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
+import { auditLogService } from '../audit-log.service.js'
+import { publishEvent } from '../../lib/events/publish.js'
+import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
+import { goodsTimesToKeep, NO_CLEAR_ANSWER_STATUSES, TO_BE_PAID_STATUSES } from '../returns/return-facts.js'
+import { suppressReviewRequestsForRefund } from '../reviews/review-request.service.js'
+import { refundableOn } from './refundable.js'
+import type { ReturnWho } from '../returns/return-actions.service.js'
+
+export type ConfirmedHow = 'PERSON' | 'EBAY_ORDER' | 'EBAY_RETURN' | 'AMAZON_RECORD' | 'AMAZON_REPORT' | 'SHOPIFY'
+
+export interface PaidProof {
+  how: ConfirmedHow
+  /** When the money went. */
+  at: Date
+  /** What was paid, in cents; absent = the amount of the refund that waits. */
+  amountCents?: number | null
+  currencyCode?: string | null
+  channelRefundId?: string | null
+  /** Kept with the try, for whoever looks later. */
+  detail?: Record<string, unknown>
+}
+
+const SYSTEM: ReturnWho = { userId: null, ip: null }
+const quiet: RouteLog = { warn: (...args) => logger.warn('[refund settle]', { detail: String(args[1] ?? args[0]) }), error: (...args) => logger.error('[refund settle]', { detail: String(args[1] ?? args[0]) }) }
+const OPEN = [...TO_BE_PAID_STATUSES, 'UNKNOWN'] as const
+
+class OverCap extends Error {
+  constructor(readonly leftCents: number, readonly currencyCode: string, readonly channelOrderId: string) { super('over the cap') }
+}
+
+type Marked = { result: 'confirmed' | 'recorded' | 'already' | 'nothing'; refundId: string | null }
+
+/** `refundId`: close exactly this try (a check found it). `onlyOpen`: never write a new refund row. */
+async function markPaid(returnId: string, proof: PaidProof, opts: { who?: ReturnWho; log?: RouteLog; refundId?: string; onlyOpen?: boolean; capAmount?: boolean } = {}): Promise<Marked> {
+  const who = opts.who ?? SYSTEM
+  const log = opts.log ?? quiet
+  const seen = await prisma.return.findUnique({ where: { id: returnId }, select: { orderId: true } })
+  if (!seen) return { result: 'nothing', refundId: null }
+  const done = await prisma.$transaction(async (tx) => {
+    // The order first, then the return: the same order of locks as a new refund (issue-refund.service.ts).
+    if (seen.orderId) await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${seen.orderId} FOR UPDATE`
+    await tx.$queryRaw`SELECT id FROM "Return" WHERE id = ${returnId} FOR UPDATE`
+    const ret = await tx.return.findUniqueOrThrow({ where: { id: returnId }, include: { refunds: { orderBy: { createdAt: 'desc' } } } })
+    const posted = ret.refunds.find((r) => r.channelStatus === 'POSTED')
+    if (posted) {
+      if (proof.channelRefundId && !posted.channelRefundId) await tx.refund.update({ where: { id: posted.id }, data: { channelRefundId: proof.channelRefundId } })
+      return { ret, refundId: posted.id, result: 'already' as const, amountCents: posted.amountCents }
+    }
+    const open = opts.refundId
+      ? ret.refunds.find((r) => r.id === opts.refundId)
+      : ret.refunds.find((r) => (OPEN as readonly string[]).includes(r.channelStatus))
+    // A send is in progress: its own answer decides, not a record read beside it.
+    if (!open && ret.refunds.some((r) => r.channelStatus === 'PENDING')) return { ret, refundId: null, result: 'nothing' as const, amountCents: 0 }
+    if (!open && opts.onlyOpen) return { ret, refundId: null, result: 'nothing' as const, amountCents: 0 }
+
+    const amountCents = proof.amountCents || open?.amountCents || ret.refundCents || 0
+    const currencyCode = proof.currencyCode ?? open?.currencyCode ?? ret.currencyCode
+    if (opts.capAmount && ret.orderId && open && amountCents > open.amountCents) {
+      const cap = await refundableOn(ret.orderId, tx)
+      // The waiting refund is part of what is counted as refunded.
+      if (cap && amountCents > cap.leftCents + open.amountCents) throw new OverCap(cap.leftCents + open.amountCents, cap.currencyCode, cap.channelOrderId)
+    }
+    const paid = {
+      channelStatus: 'POSTED' as const, channelPostedAt: proof.at, channelError: null, amountCents, currencyCode,
+      confirmedHow: proof.how, confirmedAt: new Date(), confirmedBy: proof.how === 'PERSON' ? who.userId : null,
+      ...(proof.channelRefundId ? { channelRefundId: proof.channelRefundId } : {}),
+    }
+    const refund = open
+      ? await tx.refund.update({ where: { id: open.id }, data: paid })
+      : await tx.refund.create({ data: { returnId, kind: 'CASH', channel: ret.channel, notes: 'Refunded at the channel, not from Nexus', ...paid } })
+    await tx.refundAttempt.create({
+      data: {
+        refundId: refund.id, outcome: 'CONFIRMED', channelRefundId: proof.channelRefundId ?? null,
+        rawResponse: { how: proof.how, at: proof.at.toISOString(), amountCents, currencyCode, ...(proof.detail ?? {}) } as Prisma.InputJsonValue,
+      },
+    })
+    await tx.return.update({
+      where: { id: returnId },
+      data: {
+        ...goodsTimesToKeep(ret),
+        // A return we said no to and the channel paid all the same: it stays rejected, and its money says paid.
+        ...(ret.status === 'REJECTED' ? {} : { status: 'REFUNDED' as const }),
+        refundStatus: 'REFUNDED', refundCents: amountCents || ret.refundCents, refundedAt: proof.at, channelRefundedAt: proof.at,
+        channelRefundError: null, ...(proof.channelRefundId ? { channelRefundId: proof.channelRefundId } : {}),
+        version: { increment: 1 },
+      },
+    })
+    return { ret, refundId: refund.id, result: open ? 'confirmed' as const : 'recorded' as const, amountCents }
+  })
+  if (done.result === 'already' || done.result === 'nothing') return { result: done.result, refundId: done.refundId }
+
+  void auditLogService.write({
+    ...who, entityType: 'Return', entityId: returnId, action: 'refund-confirmed',
+    after: { refundId: done.refundId, how: proof.how, paidAt: proof.at.toISOString(), amountCents: done.amountCents, channelRefundId: proof.channelRefundId ?? null },
+  })
+  await afterMoneyMoved(log, { refundId: done.refundId!, returnId, orderId: done.ret.orderId, channel: done.ret.channel, outcome: 'SKIPPED' }, done.ret.rmaNumber, done.result === 'confirmed')
+  return { result: done.result, refundId: done.refundId }
+}
+
+/**
+ * What follows once the money really moved: the event, no review request to a refunded buyer, and the credit note
+ * number. The refund already went through: nothing here turns it into a failure.
+ */
+export async function afterMoneyMoved(
+  log: RouteLog,
+  payload: { refundId: string; returnId: string; orderId: string | null; channel: string; outcome: 'OK' | 'SKIPPED' },
+  rmaNumber: string | null,
+  creditNote: boolean,
+): Promise<void> {
+  try {
+    await publishEvent(prisma, 'refund.issued', payload)
+  } catch (err) {
+    log.error({ err, refundId: payload.refundId }, 'refund.issued event write failed')
+  }
+  await askNoReview(log, payload.orderId, rmaNumber)
+  if (!creditNote) return
+  // F1.4 — the Italian nota di credito number, taken when value actually moves. Errors do not block the refund; a
+  // person can take the number later.
+  void (async () => {
+    try {
+      const { assignCreditNoteNumber } = await import('../credit-note.service.js')
+      await assignCreditNoteNumber(payload.refundId)
+    } catch (e: any) {
+      log.error({ refundId: payload.refundId, err: e?.message }, 'credit-note auto-assign failed')
+    }
+  })()
+}
+
+/** A buyer who gets the money back is not asked for a review (2026-10-02). */
+export async function askNoReview(log: RouteLog, orderId: string | null, rmaNumber: string | null): Promise<void> {
+  if (!orderId) return
+  try {
+    await suppressReviewRequestsForRefund(orderId, rmaNumber)
+  } catch (err) {
+    log.error({ err, orderId }, 'review-request suppression after a refund failed')
+  }
+}
+
+/** A refund the channel shows for this return. */
+export const recordChannelRefund = (returnId: string, proof: PaidProof): Promise<Marked> => markPaid(returnId, proof)
+/** The try a check found at the channel. */
+export const confirmFoundRefund = (returnId: string, refundId: string, proof: PaidProof, who?: ReturnWho, log?: RouteLog): Promise<Marked> => markPaid(returnId, proof, { refundId, who, log })
+
+export interface ConfirmPaidBody {
+  /** When it was paid (ISO); absent = now. */
+  paidAt?: string
+  /** What was really paid, in cents, when it is not the amount that waits. */
+  amountCents?: number
+  /** The number the channel shows for it. */
+  reference?: string
+}
+
+/** POST /fulfillment/returns/:id/refund/confirm-paid — a person says: I have paid it on the channel. */
+export async function confirmRefundPaid(id: string, body: ConfirmPaidBody, who: ReturnWho, log: RouteLog): Promise<RouteAnswer> {
+  const reply = new AnswerReply()
+  const ret = await prisma.return.findUnique({ where: { id }, include: { refunds: { select: { id: true, channelStatus: true, amountCents: true } } } })
+  if (!ret) return reply.code(404).send({ error: 'Return not found' })
+  const at = body.paidAt ? new Date(body.paidAt) : new Date()
+  if (Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 60_000) return reply.code(400).send({ error: 'The day of the payment cannot be read, or it is in the future.', code: 'BAD_DATE' })
+  if (body.amountCents !== undefined && (!Number.isInteger(body.amountCents) || body.amountCents <= 0)) return reply.code(400).send({ error: 'The amount paid is a whole number of cents above 0.', code: 'BAD_AMOUNT' })
+  if (!ret.refunds.some((r) => r.channelStatus === 'POSTED' || (OPEN as readonly string[]).includes(r.channelStatus))) {
+    const sending = ret.refunds.some((r) => (NO_CLEAR_ANSWER_STATUSES as readonly string[]).includes(r.channelStatus))
+    return reply.code(409).send(sending
+      ? { error: 'This refund is being sent right now. Wait for its answer.', code: 'REFUND_IN_PROGRESS' }
+      : { error: 'No refund waits to be paid on this return. Enter the amount first.', code: 'NOTHING_TO_CONFIRM' })
+  }
+  try {
+    const marked = await markPaid(id, { how: 'PERSON', at, amountCents: body.amountCents, channelRefundId: body.reference?.trim() || null }, { who, log, onlyOpen: true, capAmount: true })
+    // Between the look above and the lock somebody sent it again: that send's own answer decides.
+    if (marked.result === 'nothing') return reply.code(409).send({ error: 'This refund is being sent right now. Wait for its answer.', code: 'REFUND_IN_PROGRESS' })
+    const updated = await prisma.return.findUniqueOrThrow({ where: { id } })
+    return answered({ ...updated, refundId: marked.refundId, channelOutcome: 'CONFIRMED', alreadyPaid: marked.result === 'already', money: 'paid' })
+  } catch (err) {
+    if (err instanceof OverCap) {
+      return reply.code(400).send({ error: `That is more than can be refunded on order ${err.channelOrderId}: ${(err.leftCents / 100).toFixed(2)} ${err.currencyCode}. Nothing was changed.`, code: 'OVER_REFUNDABLE', refundableCents: err.leftCents })
+    }
+    throw err
+  }
+}
+
+/**
+ * Amazon's own money records close the open refunds of orders we ship. One record closes one refund, the oldest first;
+ * a record from before the buyer asked belongs to something else. The amount stays the one a person decided: Amazon's
+ * record can hold the price without its tax.
+ */
+export async function settleAmazonRefundsFromRecords(): Promise<{ open: number; settled: number }> {
+  const open = await prisma.refund.findMany({
+    where: { channelStatus: { in: [...TO_BE_PAID_STATUSES] }, return: { channel: 'AMAZON', isFbaReturn: false, orderId: { not: null }, refunds: { none: { channelStatus: 'POSTED' } } } },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true, returnId: true, amountCents: true, currencyCode: true, return: { select: { orderId: true, createdAt: true, requestedAt: true } } },
+  })
+  const counters = { open: open.length, settled: 0 }
+  const orderIds = [...new Set(open.map((r) => r.return.orderId!))]
+  for (const orderId of orderIds) {
+    const [records, paid] = await Promise.all([
+      prisma.financialTransaction.findMany({ where: { orderId, transactionType: 'Refund' }, orderBy: { transactionDate: 'asc' }, select: { id: true, transactionDate: true, amount: true, currencyCode: true } }),
+      prisma.refund.findMany({ where: { return: { orderId }, channelStatus: 'POSTED' }, orderBy: { createdAt: 'asc' }, select: { attempts: { select: { rawResponse: true } }, return: { select: { createdAt: true, requestedAt: true } } } }),
+    ])
+    const recordOf = (attempts: Array<{ rawResponse: unknown }>) => attempts.map((a) => (a.rawResponse as { financialTransactionId?: string } | null)?.financialTransactionId).find(Boolean)
+    const used = new Set(paid.map((r) => recordOf(r.attempts)))
+    const free = records.filter((record) => !used.has(record.id))
+    /** Take the first record that can belong to this return: not older than the day the buyer told us (one day of slack). */
+    const take = (ret: { createdAt: Date; requestedAt: Date | null }) => {
+      const told = (ret.requestedAt ?? ret.createdAt).getTime() - 86_400_000
+      const i = free.findIndex((record) => record.transactionDate.getTime() >= told)
+      return i < 0 ? null : free.splice(i, 1)[0]
+    }
+    // A refund a person confirmed has its record too, once Amazon writes it: it is not free for another refund.
+    for (const refund of paid) if (!recordOf(refund.attempts)) take(refund.return)
+    for (const refund of open.filter((r) => r.return.orderId === orderId)) {
+      const record = take(refund.return)
+      if (!record) continue
+      const marked = await markPaid(refund.returnId, {
+        how: 'AMAZON_RECORD', at: record.transactionDate,
+        detail: { financialTransactionId: record.id, amazonAmount: String(record.amount), amazonCurrency: record.currencyCode },
+      }, { refundId: refund.id })
+      if (marked.result === 'confirmed') counters.settled++
+    }
+  }
+  if (counters.settled) logger.info('refund settle: closed by Amazon\'s money records', counters)
+  return counters
+}

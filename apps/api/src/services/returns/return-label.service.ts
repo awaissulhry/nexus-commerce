@@ -3,19 +3,24 @@
  * Claude's buy-shipping-label write one way. The code is the route's own: the route answers exactly as before
  * (routes/shipment-write-parity.vitest.test.ts). A Sendcloud return parcel (is_return): a dry run unless
  * NEXUS_ENABLE_SENDCLOUD_REAL=true. It runs in the caller's business.
+ *
+ * 24 December 2026: a dry run makes a label nobody can send. It is stored as what it is (`returnLabelIsTest`), so every
+ * page can say "test label" and no mail carries it. And the parcel weighs what comes back, not the whole order.
  */
 
 import prisma from '../../db.js'
 import { AnswerReply, answered, type RouteAnswer, type RouteLog } from '../../lib/route-answer.js'
 import { shipToOf } from '../orders/ship-to.js'
+import type { ReturnWho } from './return-actions.service.js'
 
 /** POST /fulfillment/returns/:id/generate-label — a prepaid Sendcloud label for the buyer to send the return back. */
-export async function generateReturnLabel(id: string, log: RouteLog): Promise<RouteAnswer> {
+export async function generateReturnLabel(id: string, log: RouteLog, who: ReturnWho = { userId: null, ip: null }): Promise<RouteAnswer> {
   const reply = new AnswerReply()
   return answered(await (async () => {
     const ret = await prisma.return.findUnique({
       where: { id },
       include: {
+        items: { select: { sku: true, quantity: true, orderItemId: true } },
         order: {
           include: {
             items: {
@@ -72,20 +77,29 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
       email: order.customerEmail || undefined,
     }
 
+    // The pieces that come back: the return's own items on their order lines. A return without items, or with one no
+    // line holds, falls back to the whole order.
+    const back = ret.items.map((item) => {
+      const line = order.items.find((l) => l.id === item.orderItemId) ?? order.items.find((l) => l.sku === item.sku)
+      return line ? { ...line, quantity: item.quantity } : null
+    })
+    const pieces = back.length && back.every((line) => line !== null) ? back.filter((line) => line !== null) : order.items
+
     // Weight: aggregate from product master if available, else 1.5kg
     // baseline (same fallback as outbound print-label).
-    const summedKg = order.items.reduce((acc, it) => {
+    const summedKg = pieces.reduce((acc, it) => {
       const w = it.product?.weightValue ? Number(it.product.weightValue) : 0
       const factor = it.product?.weightUnit === 'g' ? 0.001 : 1
       return acc + w * factor * it.quantity
     }, 0)
     const weightKg = summedKg > 0 ? summedKg : 1.5
 
-    const totalValue = order.items.reduce(
+    const totalValue = pieces.reduce(
       (acc, it) => acc + Number(it.price) * it.quantity,
       0,
     )
 
+    const isTest = process.env.NEXUS_ENABLE_SENDCLOUD_REAL !== 'true'
     try {
       const parcel = await sendcloud.createParcel(creds, {
         ...addr,
@@ -97,7 +111,7 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
         is_return: true,
         // Customs items only matter for international returns;
         // Sendcloud silently ignores them domestically.
-        parcel_items: order.items.map((it) => ({
+        parcel_items: pieces.map((it) => ({
           description: it.product?.sku ?? it.sku,
           quantity: it.quantity,
           weight: '0.100',
@@ -123,6 +137,7 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
           returnLabelCarrier: 'SENDCLOUD',
           returnTrackingNumber: parcel.tracking_number ?? null,
           returnLabelGeneratedAt: new Date(),
+          returnLabelIsTest: isTest,
           // R0.3 (B3) — persist parcel id so the Sendcloud webhook
           // can resolve incoming carrier-scan events back to this
           // Return when the customer ships the box.
@@ -137,11 +152,13 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
             entityType: 'Return',
             entityId: id,
             action: 'generate-return-label',
+            userId: who.userId,
+            ip: who.ip,
             metadata: {
               carrier: 'SENDCLOUD',
               tracking: parcel.tracking_number,
               parcelId: parcel.id,
-              dryRun: process.env.NEXUS_ENABLE_SENDCLOUD_REAL !== 'true',
+              dryRun: isTest,
             } as any,
           },
         })
@@ -151,7 +168,7 @@ export async function generateReturnLabel(id: string, log: RouteLog): Promise<Ro
       return reply.send({
         success: true,
         return: updated,
-        dryRun: process.env.NEXUS_ENABLE_SENDCLOUD_REAL !== 'true',
+        dryRun: isTest,
       })
     } catch (e: any) {
       if (e instanceof sendcloud.SendcloudError) {

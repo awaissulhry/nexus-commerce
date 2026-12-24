@@ -12,6 +12,7 @@
 
 import cron from '../lib/cron/clustered.js'
 import { syncYesterdayFinancialEvents } from '../services/amazon-financial-events.service.js'
+import { settleAmazonRefundsFromRecords } from '../services/refunds/settle-refund.service.js'
 import { logger } from '../utils/logger.js'
 import { recordCronRun } from '../utils/cron-observability.js'
 
@@ -21,7 +22,9 @@ async function runFinancialSync(): Promise<void> {
   try {
     await recordCronRun('amazon-financial-sync', async () => {
       const summary = await syncYesterdayFinancialEvents()
-      return `orderEvents=${summary.orderEventsFetched} refundEvents=${summary.refundEventsFetched} created=${summary.txCreated} skipped=${summary.txSkipped} matched=${summary.ordersMatched} ms=${summary.durationMs}`
+      // Refunds that wait to be paid in Seller Central are closed by the records just read.
+      const settled = await settleAmazonRefundsFromRecords()
+      return `refundsClosed=${settled.settled} orderEvents=${summary.orderEventsFetched} refundEvents=${summary.refundEventsFetched} created=${summary.txCreated} skipped=${summary.txSkipped} matched=${summary.ordersMatched} ms=${summary.durationMs}`
     })
   } catch (err) {
     logger.error('amazon-financial-sync cron: top-level failure', {

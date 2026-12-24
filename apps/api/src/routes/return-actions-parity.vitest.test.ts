@@ -7,6 +7,11 @@
  * approve / deny / receive, and the refund (skip-channel, channel OK, Amazon manual, channel failure, its refusals) —
  * with the rows they leave.
  *
+ * 24 December 2026 — the snapshots were written again, on purpose, for the Returns repair: the new columns stand in every
+ * row; restock answers what it booked and what it left out; a refund to finish in Seller Central no longer says REFUNDED;
+ * a refund answers `goods`, `money` and `beforeGoods`; the person comes from the session, never from x-user-id (the
+ * header sent below is ignored); a missing return is 404, not 500.
+ *
  * Real SQL (PGlite with the production schema) and the real route plugins; the channel refund publisher is mocked
  * (nothing leaves the machine). Ids, RMA numbers and times the database or the clock make are masked.
  */
@@ -51,7 +56,7 @@ const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membersh
 const inside = <T>(work: () => Promise<T>) => withWorkspace(business, work)
 const MADE = new Set([
   'id', 'createdAt', 'updatedAt', 'workspaceId', 'rmaNumber', 'receivedAt', 'inspectedAt', 'restockedAt', 'refundedAt', 'channelRefundedAt',
-  'channelPostedAt', 'defectReportedAt', 'refundId', 'existingRefundId', 'returnId',
+  'channelPostedAt', 'defectReportedAt', 'authorizedAt', 'inTransitAt', 'scrappedAt', 'refundId', 'existingRefundId', 'returnId',
 ])
 const stable = (value: unknown) => JSON.parse(JSON.stringify(value, (key, v) => (MADE.has(key) && v !== null ? '<made>' : v)))
 
@@ -151,7 +156,7 @@ describe('07 O12 — return writes and the refund: the routes answer exactly as 
       await call('POST', '/fulfillment/returns/test-return-none/restock', {}),
       await call('POST', '/fulfillment/returns/test-return-none/scrap', {}),
       await statusOnly('POST', '/fulfillment/returns/test-return-none/receive', {}),
-      await statusOnly('POST', '/fulfillment/returns/test-return-none/inspect', { items: [] }),
+      await statusOnly('POST', '/fulfillment/returns/test-return-none/inspect', { items: [{ itemId: 'x', conditionGrade: 'GOOD' }] }),
     ]).toMatchSnapshot()
   })
 

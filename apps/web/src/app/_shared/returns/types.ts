@@ -20,6 +20,7 @@ export type ItemChecklist = {
 export type AuditEntry = {
   id: string
   userId: string | null
+  userName?: string | null
   action: string
   before: unknown
   after: unknown
@@ -57,7 +58,12 @@ export type RefundRow = {
   currencyCode: string
   kind: 'CASH' | 'STORE_CREDIT' | 'EXCHANGE'
   channel: string
-  channelStatus: 'PENDING' | 'POSTED' | 'FAILED' | 'MANUAL_REQUIRED' | 'NOT_IMPLEMENTED'
+  channelStatus: 'PENDING' | 'POSTED' | 'FAILED' | 'MANUAL_REQUIRED' | 'NOT_IMPLEMENTED' | 'UNKNOWN'
+  // How a refund Nexus did not see paid was closed, and by whom.
+  confirmedHow?: string | null
+  confirmedAt?: string | null
+  confirmedByName?: string | null
+  actorName?: string | null
   channelRefundId: string | null
   channelError: string | null
   channelPostedAt: string | null
@@ -68,7 +74,28 @@ export type RefundRow = {
   creditNote?: CreditNoteRow | null
 }
 
+// Two stories: where the goods are, and where the money is. Worked out by the server.
+export type ReturnGoods = 'requested' | 'approved' | 'on_the_way' | 'arrived' | 'graded' | 'in_stock' | 'written_off' | 'none'
+export type ReturnMoney = 'open' | 'to_be_paid' | 'unknown' | 'failed' | 'paid' | 'none'
+
+// The deadline that ends first.
+export type ReturnDue = {
+  code: string
+  job: 'answer' | 'refund'
+  at: string
+  why: string
+  lateMeans: string
+  daysLeft: number
+  state: 'later' | 'soon' | 'late'
+}
+
 export type ReturnRow = {
+  goods?: ReturnGoods
+  money?: ReturnMoney
+  due?: ReturnDue | null
+  moneyPage?: { url: string; label: string } | null
+  labelIsTest?: boolean
+  buyerComment?: string | null
   id: string
   orderId: string | null
   channel: string
@@ -146,7 +173,9 @@ export type ReturnRow = {
 export type RefundDeadlineView = {
   daysUntilDeadline: number | null
   refundDeadlineDays: number
-  status: 'safe' | 'approaching' | 'overdue' | 'no_receive_date'
+  status: 'safe' | 'approaching' | 'overdue'
+  due?: ReturnDue | null
+  goodsArrivedAt?: string | null
 }
 
 // R6.1 — return-window check returned alongside the deadline.

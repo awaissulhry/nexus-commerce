@@ -571,6 +571,13 @@
     "MetaAdsAd",
     "MetaAdsDailyMetric",
     "MetaAdsReadState",
-    "MetaInstagramCommentPoll"
+    "MetaInstagramCommentPoll",
+    "MediaZipPhoto",
+    "MediaUpload",
+    "MediaPublishRun",
+    "MediaPublishLine",
+    "MediaLiveRead",
+    "MediaPlanMove",
+    "MediaPhotoRemoval"
   ]
 }

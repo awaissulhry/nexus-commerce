@@ -628,6 +628,32 @@ export async function handleOrderUpdate(payload: ShopifyWebhookPayload, context?
   }
 }
 
+/** What a Shopify refund message says was paid back in all (its successful refund transactions), in cents. */
+function refundedInAll(refund: any): number | null {
+  const paid = (Array.isArray(refund.transactions) ? refund.transactions : []).filter((t: any) => t.kind === 'refund' && t.status === 'success');
+  const cents = paid.reduce((sum: number, t: any) => sum + Math.round(Math.abs(Number(t.amount)) * 100), 0);
+  return Number.isFinite(cents) && cents > 0 ? cents : null;
+}
+
+/** The return whose refund, sent by Nexus, this message is about; null when somebody refunded in Shopify. */
+async function ownShopifyRefund(refundId: string, channelOrderId: string | null, refund: any): Promise<string | null> {
+  const known = await prisma.refund.findFirst({ where: { channel: 'SHOPIFY', channelRefundId: { in: [refundId, `gid://shopify/Refund/${refundId}`] } }, select: { returnId: true } });
+  if (known) return known.returnId;
+  const amountCents = refundedInAll(refund);
+  if (!channelOrderId || !amountCents) return null;
+  const waiting = await prisma.refund.findFirst({
+    where: { channel: 'SHOPIFY', channelStatus: { in: ['PENDING', 'UNKNOWN'] }, amountCents, createdAt: { gte: new Date(Date.now() - 86_400_000) }, return: { order: { channel: 'SHOPIFY', channelOrderId } } },
+    orderBy: { createdAt: 'desc' }, select: { id: true, returnId: true, channelStatus: true },
+  });
+  if (!waiting) return null;
+  // PENDING: its own answer is on the way and writes it.
+  if (waiting.channelStatus === 'UNKNOWN') {
+    const { confirmFoundRefund } = await import('../services/refunds/settle-refund.service.js');
+    await confirmFoundRefund(waiting.returnId, waiting.id, { how: 'SHOPIFY', at: refund.created_at ? new Date(refund.created_at) : new Date(), amountCents, channelRefundId: `gid://shopify/Refund/${refundId}` });
+  }
+  return waiting.returnId;
+}
+
 /**
  * R4.1 — Process refund/create webhook → Nexus Return.
  *
@@ -672,6 +698,11 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
     console.log(`[ShopifyWebhooks] Refund ${refundId} already mirrored as Return ${existing.id}`);
     return { kind: 'duplicate', returnId: existing.id };
   }
+
+  // 1b) A refund Nexus sent itself comes back here as a message: it is that refund, not a second one. A send whose
+  //     answer is still open (or never came) is recognised by its order and amount, and confirmed by this message.
+  const ownRefund = await ownShopifyRefund(refundId, channelOrderId, refund);
+  if (ownRefund) return { kind: 'duplicate', returnId: ownRefund };
 
   // 2) Resolve the originating Order. Shopify's order_id is the
   //    numeric channel id; we stored it as Order.channelOrderId
@@ -752,6 +783,16 @@ export async function handleRefundCreate(payload: ShopifyWebhookPayload): Promis
       channelRefundId: refundId,
       channelRefundedAt: refundedAt,
       refundedAt,
+      requestedAt: refundedAt,
+      // Shopify's word "return" on a line: the goods were delivered and come back to us. Other words announce no goods.
+      authorizedAt: refundLines.some((rli) => rli.restock_type === 'return') ? refundedAt : null,
+      // The refund itself, so what is still refundable on the order is true (refunds/refundable.ts).
+      refunds: {
+        create: [{
+          amountCents: refundedInAll(refund) ?? refundCents, currencyCode: currencyCode ?? 'EUR', channel: 'SHOPIFY', channelRefundId: refundId,
+          channelStatus: 'POSTED', channelPostedAt: refundedAt, confirmedHow: 'SHOPIFY', confirmedAt: new Date(), notes: 'Refunded in Shopify, not from Nexus',
+        }],
+      },
       items: {
         create: itemCreates.map((it) => ({
           sku: it.sku,

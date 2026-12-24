@@ -1280,6 +1280,8 @@ const dashboardRoutes: FastifyPluginAsync = async (fastify) => {
         prisma.return
           .count({
             where: {
+              // Returns of orders Amazon ships are Amazon's work: they stay RECEIVED for ever.
+              isFbaReturn: false,
               status: {
                 in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT', 'RECEIVED'],
               },

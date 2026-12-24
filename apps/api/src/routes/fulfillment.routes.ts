@@ -1,3 +1,5 @@
+import { publicTokenBody } from '../lib/workspace-public-links.js'
+import { buyerContact } from '../services/business-identity.service.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 import { FBA_SEND_COPY } from '@nexus/shared/fba-send'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify'
@@ -421,8 +423,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         prisma.inboundShipment.count({ where: { deletedAt: null, status: 'RECEIVING' as any } }),
         prisma.product.count({ where: { totalStock: { gt: 0, lte: 5 }, isParent: false } }),
         prisma.product.count({ where: { totalStock: 0, isParent: false } }),
-        prisma.return.count({ where: { status: { in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT'] as any } } }),
-        prisma.return.count({ where: { status: 'INSPECTING' as any } }),
+        prisma.return.count({ where: { isFbaReturn: false, status: { in: ['REQUESTED', 'AUTHORIZED', 'IN_TRANSIT'] as any } } }),
+        prisma.return.count({ where: { isFbaReturn: false, status: 'INSPECTING' as any } }),
         // The strip's own number on Replenishment: products to decide that are Out or Critical in the supply status.
         readReplenishmentFlow().then((flow) => flow.toDecide.critical),
         prisma.workOrder.count({ where: { status: { in: ['PLANNED', 'IN_PROGRESS'] as any } } }),
@@ -1016,8 +1018,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
   // may need translation; v0 surfaces them as-is.
   fastify.get('/public/track/:trackingNumber', async (request, reply) => {
     try {
-      const { trackingNumber } = request.params as { trackingNumber: string }
-      if (!trackingNumber || trackingNumber.length < 6 || trackingNumber.length > 64) {
+      const trackingNumber = publicTokenBody((request.params as { trackingNumber?: string }).trackingNumber ?? '')
+      if (trackingNumber.length < 6 || trackingNumber.length > 64) {
         return reply.code(400).send({ error: 'Invalid tracking number' })
       }
       const shipment = await prisma.shipment.findFirst({
@@ -1069,6 +1071,8 @@ const fulfillmentRoutes: FastifyPluginAsync = async (fastify) => {
         estimatedDelivery: shipment.order?.latestDeliveryDate ?? null,
         destinationCity: destCity,
         events: shipment.trackingEvents,
+        // The business the parcel is from; null when it has not said who it is. The page never names a fixed one.
+        seller: await buyerContact(),
       }
     } catch (error: any) {
       fastify.log.error({ err: error }, '[public/track] failed')

@@ -19,10 +19,9 @@
  *                 automatically when the unit hits their warehouse;
  *                 we no-op with a confirmation message.
  *
- *   Amazon FBM  — MANUAL_REQUIRED. SP-API has no seller-issued
- *                 refund endpoint (the legacy POST_PAYMENT_-
- *                 ADJUSTMENT_DATA feed is dead). Operator finishes
- *                 in Seller Central; we surface a deep link.
+ *   Amazon FBM  — MANUAL_REQUIRED. Nexus sends nothing: a person
+ *                 pays in Seller Central, and the refund stays an
+ *                 open job until it is confirmed (settle-refund).
  *
  *   Shopify     — REAL behind NEXUS_ENABLE_SHOPIFY_REFUND=true
  *                 (default-OFF). Real path uses Admin GraphQL
@@ -32,11 +31,14 @@
  *                 can be exercised without live credentials.
  *
  *   WooCommerce — NOT_IMPLEMENTED. Out of active-channel scope
- *                 (Xavia is Amazon + eBay + Shopify). Adapter
- *                 returns NOT_IMPLEMENTED with the path-forward
- *                 hint so operators don't get a silent failure.
+ *                 Adapter returns NOT_IMPLEMENTED; the refund stays
+ *                 an open job, as for Amazon.
  *
  *   Etsy        — NOT_IMPLEMENTED. Same reason as Woo.
+ *
+ * "No answer" is not "failed" (24 December 2026). A network error, a
+ * timeout or a 5xx answers UNKNOWN: the channel may have paid. Only a
+ * clear no of the channel, or a call that never left Nexus, is FAILED.
  *
  * Caller contract: publish() never throws. Returns a structured
  * result so the route handler can persist (or surface) the outcome
@@ -52,12 +54,18 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { recordApiCall } from '../outbound-api-call-log.service.js'
 import { tryResolveConnection } from '../connection-resolver.service.js'
+import { GatewayNoAnswer, GatewayRefusal } from '../gateway/gateway.js'
+import { channelMoneyPage } from '../returns/return-facts.js'
+import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 
 export type RefundOutcome =
   | 'OK'
   | 'OK_MANUAL_REQUIRED'
   | 'NOT_IMPLEMENTED'
+  /** A clear no: the channel refused it, or nothing left Nexus. No money moved. */
   | 'FAILED'
+  /** Sent, no clear answer: the money may have moved. Never send it again without a check at the channel. */
+  | 'UNKNOWN'
   /** The channel's refund switch is off: nothing was sent and no money moved (callers write nothing). */
   | 'DRY_RUN'
 
@@ -68,8 +76,10 @@ export interface RefundPublishResult {
   /** Operator-facing message. For OK_MANUAL_REQUIRED carries the
    *  reason + a deep link to finish in the channel's back office. */
   channelMessage?: string
-  /** Provider error when outcome=FAILED. */
+  /** Provider error when outcome=FAILED; what happened when outcome=UNKNOWN. */
   error?: string
+  /** The channel's own page to pay or check this refund. */
+  moneyPage?: { url: string; label: string } | null
 }
 
 /**
@@ -141,13 +151,13 @@ export function getRefundChannelAdapterStatus(): RefundChannelAdapterStatus[] {
       channel: 'WOOCOMMERCE',
       mode: 'not_implemented',
       notes:
-        'Out of active-channel scope (Xavia ships Amazon + eBay + Shopify). Path forward: POST /wp-json/wc/v3/orders/{id}/refunds with basic-auth from the existing Woo connection.',
+        'Nexus sends nothing: pay the refund in WooCommerce, then confirm it here. Path forward: POST /wp-json/wc/v3/orders/{id}/refunds with basic-auth from the existing Woo connection.',
     },
     {
       channel: 'ETSY',
       mode: 'not_implemented',
       notes:
-        'Out of active-channel scope. Etsy refund API is also restricted to specific seller programs, so this would need an Etsy partner-app review even when scope expands.',
+        'Nexus sends nothing: Etsy has no refund call. Pay the refund on Etsy, then confirm it here.',
     },
   ]
 }
@@ -165,7 +175,9 @@ interface RefundPublishInput {
   actor?: string
 }
 
-const DEFAULT_REASON = 'BUYER_RETURNED_ITEM'
+/** eBay's words for why money goes back (ReasonForRefundEnum). Any other word is refused by eBay. */
+export const EBAY_REFUND_REASONS = ['BUYER_CANCEL', 'BUYER_RETURN', 'ITEM_NOT_AS_DESCRIBED', 'ITEM_NOT_RECEIVED', 'OTHER_ADJUSTMENT', 'SELLER_CANCEL', 'SHIPPING_DISCOUNT'] as const
+export type EbayRefundReason = (typeof EBAY_REFUND_REASONS)[number]
 
 export async function publishRefundToChannel(
   input: RefundPublishInput,
@@ -215,15 +227,9 @@ export async function publishRefundToChannel(
     case 'SHOPIFY':
       return publishShopifyRefund(ret, input)
     case 'WOOCOMMERCE':
-      return notImplemented(
-        'WooCommerce',
-        'POST /wp-json/wc/v3/orders/{id}/refunds',
-      )
+      return notImplemented('WooCommerce', ret)
     case 'ETSY':
-      return notImplemented(
-        'Etsy',
-        'Etsy refund API limited to specific seller programs',
-      )
+      return notImplemented('Etsy', ret)
     default:
       return {
         outcome: 'FAILED',
@@ -232,15 +238,18 @@ export async function publishRefundToChannel(
   }
 }
 
-function notImplemented(
-  channel: string,
-  pathHint: string,
-): RefundPublishResult {
+function notImplemented(channel: string, ret: LoadedReturn): RefundPublishResult {
+  const moneyPage = moneyPageOf(ret)
   return {
     outcome: 'NOT_IMPLEMENTED',
-    channelMessage: `${channel} refund publish not yet wired (${pathHint}). Issue this refund manually in the ${channel} back office, then mark this Return refunded with skipChannelPush=true.`,
+    channelMessage: `Nexus cannot pay a refund on ${channel}. Pay it on ${channel}${moneyPage ? `: ${moneyPage.url}` : ''}. Then confirm it here: until then it stays open.`,
+    moneyPage,
   }
 }
+
+const moneyPageOf = (ret: LoadedReturn) => channelMoneyPage({
+  channel: ret.channel, marketplace: normalizeMarketplaceCode(ret.marketplace ?? ret.order?.marketplace, 'IT'), channelOrderId: ret.order?.channelOrderId,
+})
 
 /**
  * eBay refund via Fulfillment API issue_refund.
@@ -322,12 +331,9 @@ async function publishEbayRefund(
 
   const refundCurrency = ret.currencyCode || 'EUR'
   const totalAmount = (ret.refundCents / 100).toFixed(2)
-  const reasonForRefund = mapEbayRefundReason(ret.reason)
-  const comment = (
-    input.reasonText ??
-    ret.notes ??
-    'Refund issued via Nexus Commerce'
-  ).slice(0, 500)
+  const reasonForRefund = ebayRefundReason(ret.reason)
+  // The buyer can read this. Never our own notes. eBay takes 100 characters.
+  const comment = (input.reasonText?.trim() || 'Refund issued via Nexus Commerce').slice(0, 100)
 
   // An order-level refund of exactly ret.refundCents (07 O12: before, the amount was computed and never sent, and
   // eBay takes either orderLevelRefundAmount or refundItems[]). Per-line refunds need refundItems[] with eBay
@@ -346,7 +352,8 @@ async function publishEbayRefund(
   }
 
   const url = `https://api.ebay.com/sell/fulfillment/v1/order/${encodeURIComponent(order.channelOrderId)}/issue_refund`
-  const ebayMarketplace = `EBAY_${ret.marketplace ?? 'GB'}`
+  const market = normalizeMarketplaceCode(ret.marketplace ?? order.marketplace, 'GB')
+  const ebayMarketplace = `EBAY_${market === 'UK' ? 'GB' : market}`
   let json: { refundId?: string }
   try {
     json = await recordApiCall<{ refundId?: string }>(
@@ -405,18 +412,13 @@ async function publishEbayRefund(
     )
   } catch (err) {
     const status = (err as { statusCode?: number })?.statusCode
-    if (status != null) {
-      // recordApiCall has already logged the failure to the DB via
-      // parseError; surface as outcome=FAILED with the channel message.
-      return {
-        outcome: 'FAILED',
-        error: err instanceof Error ? err.message : String(err),
-      }
-    }
-    return {
-      outcome: 'FAILED',
-      error: `eBay HTTP error: ${err instanceof Error ? err.message : String(err)}`,
-    }
+    const text = err instanceof Error ? err.message : String(err)
+    // A clear no: eBay answered 4xx, or the gateway held the call back and nothing was sent.
+    // (An EbayApiError is thrown here only by the signing step, before the refund itself is sent.)
+    if ((status != null && status < 500) || err instanceof GatewayRefusal || (err as Error)?.name === 'EbayApiError') return { outcome: 'FAILED', error: text }
+    // eBay may have paid: a 5xx, a timeout, a broken connection — or anything else nobody can explain.
+    logger.warn('eBay refund: no clear answer', { returnId: ret.id, status: status ?? null, error: text })
+    return { outcome: 'UNKNOWN', error: NO_ANSWER_WORDS('eBay'), moneyPage: moneyPageOf(ret) }
   }
 
   const channelRefundId = json.refundId
@@ -434,72 +436,41 @@ async function publishEbayRefund(
   }
 }
 
-/** Translate our internal reason text to one of eBay's enum values.
- *  When in doubt, default to BUYER_RETURNED_ITEM since this service
- *  only fires after a return has been received. */
-function mapEbayRefundReason(reason: string | null | undefined): string {
-  if (!reason) return DEFAULT_REASON
-  const r = reason.toUpperCase()
-  if (r.includes('NOT_AS_DESCRIBED') || r.includes('NOT AS')) {
-    return 'ITEM_NOT_AS_DESCRIBED'
-  }
-  if (r.includes('DAMAGED')) return 'ITEM_DAMAGED'
-  if (r.includes('NOT_RECEIVED') || r.includes('NEVER')) {
-    return 'ORDER_NOT_RECEIVED'
-  }
-  if (r.includes('CHANGE_OF_MIND') || r.includes('CHANGED')) {
-    return 'BUYERS_REMORSE'
-  }
-  return DEFAULT_REASON
+/** What a person reads when the channel gave no clear answer. */
+export const NO_ANSWER_WORDS = (channel: string) =>
+  `${channel} did not answer clearly. The money may be paid. Check the order on ${channel} before you send it again.`
+
+/** Our reason text as one of eBay's words. A return without a better word is BUYER_RETURN. */
+export function ebayRefundReason(reason: string | null | undefined): EbayRefundReason {
+  const r = (reason ?? '').toUpperCase().replace(/[^A-Z]+/g, ' ')
+  if (/NOT RECEIVED|NEVER (ARRIVED|RECEIVED|CAME)|NOT ARRIVED/.test(r)) return 'ITEM_NOT_RECEIVED'
+  if (/NOT AS|DAMAGE|DEFECT|BROKEN|FAULTY|WRONG ITEM|MISSING PART/.test(r)) return 'ITEM_NOT_AS_DESCRIBED'
+  return 'BUYER_RETURN'
 }
 
 /**
- * Amazon refund handling. SP-API has no FBM seller-issued refund
- * endpoint — the legacy POST_PAYMENT_ADJUSTMENT_DATA feed is
- * deprecated. We classify FBA vs FBM:
+ * Amazon refund handling: Nexus sends nothing.
  *
- *   FBA: Amazon issues refunds automatically per their policy when
- *        the buyer-returned-item event hits their warehouse. We
- *        no-op locally with a confirmation message.
- *
- *   FBM: Operator must finish the refund in Seller Central. We
- *        return OK_MANUAL_REQUIRED with a deep link so the next
- *        click opens the right Seller Central page.
+ *   FBA: Amazon refunds the buyer itself. issue-refund refuses before it comes here.
+ *   FBM: a person finishes the refund in Seller Central. The answer carries the page, and the refund stays an open
+ *        job until it is confirmed.
  */
 function publishAmazonRefund(ret: LoadedReturn): RefundPublishResult {
   const isFba =
     ret.isFbaReturn ||
     (ret.order?.fulfillmentMethod ?? '').toUpperCase() === 'FBA'
+  if (isFba) return { outcome: 'FAILED', error: AMAZON_PAYS_WORDS }
 
-  if (isFba) {
-    return {
-      outcome: 'OK_MANUAL_REQUIRED',
-      channelMessage:
-        'FBA returns: Amazon issues refunds automatically when the unit hits their warehouse. No action needed here unless you want to override.',
-    }
-  }
-
-  const orderId = ret.order?.channelOrderId
-  const marketplace = (ret.marketplace ?? ret.order?.marketplace ?? 'IT').toLowerCase()
-  const sellerCentralDomain =
-    {
-      it: 'sellercentral-europe.amazon.com',
-      de: 'sellercentral-europe.amazon.com',
-      fr: 'sellercentral-europe.amazon.com',
-      es: 'sellercentral-europe.amazon.com',
-      uk: 'sellercentral.amazon.co.uk',
-      us: 'sellercentral.amazon.com',
-      ca: 'sellercentral.amazon.ca',
-    }[marketplace] ?? 'sellercentral-europe.amazon.com'
-  const sellerCentralUrl = orderId
-    ? `https://${sellerCentralDomain}/orders-v3/order/${encodeURIComponent(orderId)}`
-    : `https://${sellerCentralDomain}/orders-v3`
-
+  const moneyPage = moneyPageOf(ret)!
   return {
     outcome: 'OK_MANUAL_REQUIRED',
-    channelMessage: `Amazon FBM refunds aren't issuable via SP-API. Open Seller Central to complete: ${sellerCentralUrl}`,
+    channelMessage: `Nothing was paid yet. Pay this refund in Seller Central: ${moneyPage.url}. Then confirm it here: until then it stays open.`,
+    moneyPage,
   }
 }
+
+/** Why Nexus refunds nothing for an order Amazon ships. */
+export const AMAZON_PAYS_WORDS = 'Amazon ships this order and pays its buyer itself. Nothing to refund from Nexus.'
 
 /**
  * O.55 — Shopify refund via Admin GraphQL refundCreate.
@@ -555,17 +526,17 @@ async function publishShopifyRefund(
   // order-actions.service.ts), not the env credentials; `refundCreate` carries `@idempotent(key)`.
   const refundCurrency = ret.currencyCode || 'EUR'
   const totalAmount = (ret.refundCents! / 100).toFixed(2)
-  const reasonText = (input.reasonText ?? ret.notes ?? 'Refund issued via Nexus Commerce').slice(0, 500)
+  // Shopify mails this note to the buyer: never our own notes.
+  const reasonText = (input.reasonText?.trim() || 'Refund issued via Nexus Commerce').slice(0, 500)
   let refundId: string | null
   try {
     const { shopifyOrderAccount, refundShopifyOrder } = await import('../shopify/order-actions.service.js')
     const accountId = await shopifyOrderAccount({ orderId: order.id })
     ;({ refundId } = await refundShopifyOrder({ accountId, channelOrderId: order.channelOrderId, returnId: ret.id, amount: totalAmount, note: reasonText }))
   } catch (err) {
-    return {
-      outcome: 'FAILED',
-      error: err instanceof Error ? err.message : String(err),
-    }
+    const text = err instanceof Error ? err.message : String(err)
+    if (err instanceof GatewayNoAnswer || /HTTP 5\d\d/.test(text)) return { outcome: 'UNKNOWN', error: NO_ANSWER_WORDS('Shopify') }
+    return { outcome: 'FAILED', error: text }
   }
   logger.info('shopify refund issued', {
     returnId: ret.id,

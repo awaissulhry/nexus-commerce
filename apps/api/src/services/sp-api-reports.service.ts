@@ -42,6 +42,8 @@ export interface FetchReportArgs {
   dataEndTime: Date
   /** Optional report-specific options forwarded to createReport.body. */
   reportOptions?: Record<string, unknown>
+  /** The Amazon account whose report it is (ChannelConnection.id); absent = the business's one account. */
+  accountId?: string
 }
 
 export interface FetchReportResult<T = unknown> {
@@ -69,7 +71,7 @@ export async function getSpApiClient(): Promise<SellingPartner> {
   return getClient()
 }
 
-function getClient(): SellingPartner { return amazonSpClient() }
+function getClient(accountId?: string): SellingPartner { return amazonSpClient(accountId) }
 
 /**
  * RPT.9 — how many rows a report actually returned.
@@ -219,7 +221,7 @@ async function doFetchSpApiReport<T = unknown>(
   args: FetchReportArgs,
 ): Promise<FetchReportResult<T>> {
   const startedAt = Date.now()
-  const sp = await getClient()
+  const sp = await getClient(args.accountId)
 
   // ── Step 1: createReport ────────────────────────────────────────
   logger.info('sp-api-reports: createReport', {

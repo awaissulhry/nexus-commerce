@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { getBackendUrl } from '@/lib/backend-url'
 import { CHANNEL_TONE } from '@/app/_shared/returns'
+import { Banner } from '@/design-system/components'
+import { Button } from '@/design-system/primitives'
 
 type ChannelAdapter = {
   channel: string
@@ -35,6 +37,10 @@ type CommandCenterData = {
     inspecting: number
     refundFailed: number
     highValue: number
+    toRefund: number
+    payOnChannel: number
+    refundUnknown: number
+    needAction: number
     refundApproaching: number
     refundOverdue: number
     total: number
@@ -95,6 +101,7 @@ export default function CommandCenter({
 }) {
   const [data, setData] = useState<CommandCenterData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false
     return window.localStorage.getItem('returns.cc.collapsed') === '1'
@@ -106,8 +113,9 @@ export default function CommandCenter({
   const fetchData = useCallback(async () => {
     try {
       const res = await fetch(`${getBackendUrl()}/api/fulfillment/returns/command-center`, { cache: 'no-store' })
+      setFailed(!res.ok)
       if (res.ok) setData((await res.json()) as CommandCenterData)
-    } catch { /* non-fatal — header is supplemental to the grid */ }
+    } catch { setFailed(true) }
     finally { setLoading(false) }
   }, [])
 
@@ -118,7 +126,7 @@ export default function CommandCenter({
       <div className="h-24 rounded-lg border border-default dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 animate-pulse" aria-hidden="true" />
     )
   }
-  if (!data) return null
+  if (!data) return failed ? <Banner tone="danger" title="The numbers could not be read." action={<Button size="sm" onClick={() => void fetchData()}>Try again</Button>} /> : null
 
   const q = data.queues
   const tiles: TileSpec[] = [
@@ -126,11 +134,15 @@ export default function CommandCenter({
     { queue: 'awaiting-arrival',    label: 'Awaiting arrival',   icon: Truck,          count: q.awaitingArrival,    tone: 'slate' },
     { queue: 'awaiting-inspection', label: 'Awaiting inspection', icon: PackageCheck,  count: q.awaitingInspection, tone: 'amber' },
     { queue: 'inspecting',          label: 'Inspecting',         icon: Microscope,     count: q.inspecting,         tone: 'blue' },
+    { queue: 'to-refund',           label: 'Goods checked, not paid', icon: Euro,       count: q.toRefund,           tone: 'amber' },
+    { queue: 'pay-on-channel',      label: 'To be paid on the channel', icon: Euro,     count: q.payOnChannel,       tone: 'rose' },
+    { queue: 'refund-unknown',      label: 'Refund: no answer',  icon: AlertTriangle,  count: q.refundUnknown,      tone: 'rose' },
     { queue: 'refund-failed',       label: 'Refund failed',      icon: RotateCcw,      count: q.refundFailed,       tone: 'rose' },
     { queue: 'high-value',          label: `High value (≥${euros(data.highValueThresholdCents)})`, icon: Euro, count: q.highValue, tone: 'violet' },
   ]
 
-  const actionable = q.awaitingApproval + q.awaitingInspection + q.inspecting + q.refundFailed + q.refundOverdue
+  // Each return once, by the server: the sum of the numbers counted a late one two times.
+  const actionable = q.needAction
   const agingTotal = data.aging.fresh + data.aging.day2 + data.aging.day5 + data.aging.stale || 1
   const channels = data.channelStatus.filter((c) => ACTIVE_CHANNELS.has(c.channel))
 
@@ -200,7 +212,7 @@ export default function CommandCenter({
             <div className="lg:col-span-2 rounded-lg border border-default dark:border-slate-700 p-3">
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 inline-flex items-center gap-1.5">
-                  <Clock size={12} /> Refund deadline (IT 14-day)
+                  <Clock size={12} /> Deadlines (answer or refund)
                 </h3>
                 <div className="flex items-center gap-2 text-xs">
                   <span className={`font-semibold ${data.deadlineSummary.overdue > 0 ? 'text-rose-700 dark:text-rose-300' : 'text-tertiary'}`}>{data.deadlineSummary.overdue} overdue</span>
@@ -209,7 +221,7 @@ export default function CommandCenter({
                 </div>
               </div>
               {data.deadlineSummary.overdue === 0 && data.deadlineSummary.approaching === 0 ? (
-                <p className="text-sm text-slate-500 dark:text-slate-400">No refunds near the statutory deadline. 👍</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">Nothing is due in the next days.</p>
               ) : (
                 <ul className="space-y-1">
                   {data.deadlineSummary.overduePreview.map((r) => (
@@ -236,7 +248,7 @@ export default function CommandCenter({
                           <span className={`text-[10px] font-semibold uppercase tracking-wider px-1 py-0.5 border rounded shrink-0 ${CHANNEL_TONE[r.channel] ?? ''}`}>{r.channel}</span>
                           <span className="font-mono text-xs text-slate-700 dark:text-slate-300 truncate">{r.rmaNumber ?? r.id.slice(-6)}</span>
                         </span>
-                        <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 shrink-0">Due in {r.daysUntilDeadline}d</span>
+                        <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 shrink-0">{r.daysUntilDeadline === 0 ? 'Due within a day' : `Due in ${r.daysUntilDeadline}d`}</span>
                       </button>
                     </li>
                   ))}

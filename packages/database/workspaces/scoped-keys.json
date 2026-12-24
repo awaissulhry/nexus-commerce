@@ -7741,5 +7741,66 @@
     },
     "compound": {},
     "relations": []
+  },
+  "MediaZipPhoto": {
+    "scalar": {},
+    "compound": {
+      "media_zip_photo": [
+        "sourceKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaUpload": {
+    "scalar": {},
+    "compound": {
+      "media_upload_saving": [
+        "savingKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPublishRun": {
+    "scalar": {},
+    "compound": {
+      "media_publish_press": [
+        "requestKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPublishLine": {
+    "scalar": {},
+    "compound": {
+      "media_publish_open": [
+        "openKey"
+      ]
+    },
+    "relations": []
+  },
+  "MediaLiveRead": {
+    "scalar": {},
+    "compound": {
+      "media_live_place": [
+        "productId",
+        "placeKey",
+        "market"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPlanMove": {
+    "scalar": {},
+    "compound": {
+      "media_plan_move": [
+        "productId"
+      ]
+    },
+    "relations": []
+  },
+  "MediaPhotoRemoval": {
+    "scalar": {},
+    "compound": {},
+    "relations": []
   }
 }

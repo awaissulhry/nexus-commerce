@@ -10,20 +10,22 @@ import prisma from '../db.js'
 import { generateReturnLabel } from '../services/returns/return-label.service.js'
 import { auditLogService } from '../services/audit-log.service.js'
 import {
-  authorizeRequestedReturn, bulkReceiveReturn, createReturn, inspectReturn, receiveReturn, rejectRequestedReturn, restockReturn, scrapReturn,
+  authorizeRequestedReturn, bulkReceiveReturn, CONDITION_GRADES, createReturn, DISPOSITIONS, gradingClosed, inspectReturn, receiveReturn, rejectRequestedReturn, restockReturn, scrapReturn,
   updateReturnWarranty, type CreateReturnBody, type InspectBody, type WarrantyBody,
 } from '../services/returns/return-actions.service.js'
+import { labelIsTest } from '../services/returns/return-facts.js'
+import {
+  exportReturnsCsv, listReturns, readReturn, readReturnFull, readReturnPolicy, returnActivity, returnRefunds, returnsCommandCenter, type ReturnsQuery,
+} from '../services/returns/return-read.service.js'
 import { issueRefund, type RefundBody } from '../services/refunds/issue-refund.service.js'
+import { confirmRefundPaid, type ConfirmPaidBody } from '../services/refunds/settle-refund.service.js'
+import { sendReturnMail, type ReturnMailBody } from '../services/return-comms/send-return-mail.service.js'
 
-// Pull a stable client identity off the request for AuditLog without
-// pulling in the auth stack. userId comes from the existing
-// x-user-id header convention (set by the web app's middleware);
-// remoteAddress is the request IP. Both are nullable — auditing is
-// fail-open and we never want a missing header to block a write.
+// Who does it, for the audit log and the refund: the signed-in person of the session, never a header a client can
+// write (24 December 2026: it was read from x-user-id, which no page sends, so no step had a name). An API key acts
+// for nobody by name. Auditing is fail-open: a missing person never blocks a write.
 function auditCtx(req: FastifyRequest): { userId: string | null; ip: string | null } {
-  const userId = (req.headers['x-user-id'] as string | undefined) ?? null
-  const ip = req.ip ?? null
-  return { userId, ip }
+  return { userId: req.authUser?.id ?? null, ip: req.ip ?? null }
 }
 
 const returnsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -213,327 +215,39 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // R1.1 — list endpoint upgrades:
-  //   q       — case-insensitive search across rmaNumber, reason,
-  //             notes, returnTrackingNumber, channelReturnId, and
-  //             the parent Order's channelOrderId / customerName.
-  //             Items SKU is intentionally NOT searched here — that
-  //             requires a join + duplicates rows; we'll add it via
-  //             a dedicated SKU lookup endpoint when search volume
-  //             justifies the cost.
-  //   sortBy  — whitelisted column. Default createdAt.
-  //   sortDir — asc | desc. Default desc.
-  //   page / pageSize — pagination (R0.3).
+  // The list, its numbers and the export share one set of filters (services/returns/return-read.service.ts):
+  //   status · channel · fbaOnly · refundStatus · goods · money · queue (QUEUE_NAMES; decides over status)
+  //   q        — RMA, reason, notes, the buyer's words, tracking, channel return number, order number, buyer, SKU
+  //   sortBy / sortDir / page / pageSize
   fastify.get('/fulfillment/returns', async (request, reply) => {
     try {
-      const q = request.query as any
-      const where: any = {}
-      if (q.status && q.status !== 'ALL') where.status = q.status
-      if (q.channel) where.channel = q.channel
-      if (q.fbaOnly === 'true') where.isFbaReturn = true
-      if (q.fbaOnly === 'false') where.isFbaReturn = false
-      if (q.refundStatus) where.refundStatus = q.refundStatus
-
-      // RX.1 — named urgency queues driven by the command-center tiles.
-      // The backend owns the queue → filter mapping so a tile's count
-      // can never disagree with the grid it opens (a class of "the
-      // number said 7 but I see 5" inconsistency bugs). Applied last so
-      // the queue is authoritative over a stale status param.
-      if (typeof q.queue === 'string' && q.queue) {
-        const HIGH_VALUE_CENTS = Math.max(0, Number(process.env.NEXUS_RETURNS_HIGH_VALUE_CENTS) || 15000)
-        switch (q.queue) {
-          case 'awaiting-approval':   where.status = 'REQUESTED'; break
-          case 'awaiting-arrival':    where.status = { in: ['AUTHORIZED', 'IN_TRANSIT'] }; break
-          case 'awaiting-inspection': where.status = 'RECEIVED'; break
-          case 'inspecting':          where.status = 'INSPECTING'; break
-          case 'refund-failed':       where.refundStatus = 'CHANNEL_FAILED'; break
-          case 'high-value':
-            where.status = { notIn: ['REFUNDED', 'REJECTED', 'SCRAPPED'] }
-            where.refundCents = { gte: HIGH_VALUE_CENTS }
-            break
-        }
-      }
-
-      const search = typeof q.q === 'string' ? q.q.trim() : ''
-      if (search) {
-        where.OR = [
-          { rmaNumber: { contains: search, mode: 'insensitive' } },
-          { reason: { contains: search, mode: 'insensitive' } },
-          { notes: { contains: search, mode: 'insensitive' } },
-          { returnTrackingNumber: { contains: search, mode: 'insensitive' } },
-          { channelReturnId: { contains: search, mode: 'insensitive' } },
-          { order: { channelOrderId: { contains: search, mode: 'insensitive' } } },
-          { order: { customerName: { contains: search, mode: 'insensitive' } } },
-        ]
-      }
-
-      const SORT_WHITELIST = new Set([
-        'createdAt', 'rmaNumber', 'channel', 'status', 'refundCents',
-        'receivedAt', 'inspectedAt', 'refundedAt',
-      ])
-      const sortBy = SORT_WHITELIST.has(q.sortBy) ? q.sortBy : 'createdAt'
-      const sortDir: 'asc' | 'desc' = q.sortDir === 'asc' ? 'asc' : 'desc'
-
-      const pageSize = Math.min(200, Math.max(1, Number(q.pageSize) || 50))
-      const page = Math.max(1, Number(q.page) || 1)
-      const skip = (page - 1) * pageSize
-
-      const [items, total] = await Promise.all([
-        prisma.return.findMany({
-          where,
-          include: {
-            items: true,
-            // UI.1 — surface latest active credit-note number on the
-            // returns list so REFUNDED rows show "NC-NNNNN/YYYY" inline
-            // without forcing the operator into the drawer. Pulls only
-            // the most recent POSTED refund's creditNote (the
-            // operationally interesting one); historical/failed
-            // refunds + their credit notes still live in the drawer's
-            // RefundHistory section.
-            refunds: {
-              where: { channelStatus: 'POSTED' },
-              orderBy: { channelPostedAt: 'desc' },
-              take: 1,
-              select: {
-                id: true,
-                creditNote: {
-                  select: {
-                    creditNoteNumber: true,
-                    sdiStatus: true,
-                  },
-                },
-              },
-            },
-          },
-          orderBy: { [sortBy]: sortDir },
-          skip,
-          take: pageSize,
-        }),
-        prisma.return.count({ where }),
-      ])
-      return { items, total, page, pageSize, sortBy, sortDir }
+      return await listReturns(request.query as ReturnsQuery)
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
 
-  // R2.1 — drawer detail include. Pulls the parent Order's customer
-  // info, shipping address, channelOrderId + the latest shipment for
-  // back-link rendering. Narrow select keeps the payload small.
   fastify.get('/fulfillment/returns/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const ret = await prisma.return.findUnique({
-      where: { id },
-      include: {
-        items: true,
-        order: {
-          select: {
-            id: true,
-            channel: true,
-            marketplace: true,
-            channelOrderId: true,
-            customerName: true,
-            customerEmail: true,
-            shippingAddress: true,
-            createdAt: true,
-            shipments: {
-              select: {
-                id: true, status: true,
-                trackingNumber: true, trackingUrl: true,
-                carrierCode: true, shippedAt: true, deliveredAt: true,
-              },
-              orderBy: { createdAt: 'desc' },
-              take: 1,
-            },
-          },
-        },
-      },
-    })
-    if (!ret) return reply.code(404).send({ error: 'Return not found' })
-    return ret
+    const ret = await readReturn(id)
+    return ret ?? reply.code(404).send({ error: 'Return not found' })
   })
 
-  // RX.0 — Drawer aggregate. The detail drawer used to fire four
-  // separate client round-trips on every open: detail, audit-log,
-  // refunds, and (inside RefundDeadlineBadge) policy. On a flaky
-  // warehouse connection that's four chances to stall and four TLS
-  // handshakes. This endpoint batches all four server-side into one
-  // response so the drawer paints from a single fetch. Each sub-query
-  // is identical to its standalone route, so behaviour is unchanged —
-  // only the round-trip count drops 4 → 1.
+  // RX.0 — everything the return's window shows, in one round-trip.
   fastify.get('/fulfillment/returns/:id/full', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-
-      const ret = await prisma.return.findUnique({
-        where: { id },
-        include: {
-          items: true,
-          order: {
-            select: {
-              id: true,
-              channel: true,
-              marketplace: true,
-              channelOrderId: true,
-              customerName: true,
-              customerEmail: true,
-              shippingAddress: true,
-              createdAt: true,
-              deliveredAt: true,
-              purchaseDate: true,
-              shipments: {
-                select: {
-                  id: true, status: true,
-                  trackingNumber: true, trackingUrl: true,
-                  carrierCode: true, shippedAt: true, deliveredAt: true,
-                },
-                orderBy: { createdAt: 'desc' },
-                take: 1,
-              },
-            },
-          },
-        },
-      })
-      if (!ret) return reply.code(404).send({ error: 'Return not found' })
-
-      const { checkReturnWindow, checkRefundDeadline, resolveReturnPolicy } = await import(
-        '../services/return-policies/resolver.service.js'
-      )
-
-      const [audit, refunds, window, deadline, resolved] = await Promise.all([
-        prisma.auditLog.findMany({
-          where: { entityType: 'Return', entityId: id },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-          select: {
-            id: true, userId: true, action: true,
-            before: true, after: true, metadata: true, createdAt: true,
-          },
-        }),
-        prisma.refund.findMany({
-          where: { returnId: id },
-          include: {
-            attempts: { orderBy: { attemptedAt: 'desc' } },
-            creditNote: true,
-          },
-          orderBy: { createdAt: 'desc' },
-        }),
-        checkReturnWindow({
-          channel: ret.channel,
-          marketplace: ret.marketplace,
-          deliveredAt: ret.order?.deliveredAt ?? ret.order?.purchaseDate ?? null,
-        }),
-        checkRefundDeadline({
-          channel: ret.channel,
-          marketplace: ret.marketplace,
-          receivedAt: ret.receivedAt,
-        }),
-        // RX.3 — resolved policy drives the refund composer's fee
-        // suggestions (restocking %, who pays return shipping).
-        resolveReturnPolicy({
-          channel: ret.channel,
-          marketplace: ret.marketplace,
-        }),
-      ])
-
-      // Strip the drawer-only order date fields that the detail route
-      // doesn't expose, so the `return` payload stays shape-compatible
-      // with GET /returns/:id consumers.
-      const { order, ...rest } = ret
-      const slimOrder = order
-        ? (() => { const { deliveredAt: _d, purchaseDate: _p, ...o } = order; return o })()
-        : null
-
-      return reply.send({
-        return: { ...rest, order: slimOrder },
-        audit: { items: audit },
-        refunds: { items: refunds },
-        policy: { window, deadline, resolved },
-      })
+      const full = await readReturnFull(id)
+      return full ? reply.send(full) : reply.code(404).send({ error: 'Return not found' })
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
   })
 
-  // RX.1 — Returns Command Center aggregate. One endpoint feeds the
-  // triage header: urgency-queue counts, days-in-status aging buckets,
-  // the Italian refund-deadline summary, and per-channel refund-adapter
-  // health — each previously either un-surfaced (deadline summary,
-  // channel status) or an N-tile fetch. Queue counts, aging, high-value
-  // and refund-failed all derive from ONE scan of non-terminal returns,
-  // so the whole header costs two DB round-trips (this scan + the
-  // deadline service's scan) regardless of tile count.
-  fastify.get('/fulfillment/returns/command-center', async (_request, reply) => {
+  // RX.1 — the numbers above the list, each by the filter of the queue it opens; `channel` and `q` narrow both.
+  fastify.get('/fulfillment/returns/command-center', async (request, reply) => {
     try {
-      const HIGH_VALUE_CENTS = Math.max(0, Number(process.env.NEXUS_RETURNS_HIGH_VALUE_CENTS) || 15000)
-
-      const open = await prisma.return.findMany({
-        where: { status: { notIn: ['REFUNDED', 'REJECTED', 'SCRAPPED'] } },
-        select: {
-          id: true, status: true, refundStatus: true, refundCents: true,
-          createdAt: true, updatedAt: true,
-        },
-        take: 5000,
-        orderBy: { createdAt: 'asc' },
-      })
-
-      const now = Date.now()
-      const DAY = 86_400_000
-      const ageDays = (d: Date) => Math.floor((now - new Date(d).getTime()) / DAY)
-
-      const queues = {
-        awaitingApproval: 0,    // REQUESTED — operator must approve/deny
-        awaitingArrival: 0,     // AUTHORIZED | IN_TRANSIT — waiting on the box
-        awaitingInspection: 0,  // RECEIVED — landed, not yet graded
-        inspecting: 0,          // INSPECTING — mid-grade
-        refundFailed: 0,        // refundStatus CHANNEL_FAILED — needs retry
-        highValue: 0,           // open + refundCents >= threshold
-        total: open.length,
-      }
-      // Aging by time-in-current-status (proxied by updatedAt): the
-      // longer a return sits untouched the worse the buyer experience
-      // and the closer the refund deadline.
-      const aging = { fresh: 0, day2: 0, day5: 0, stale: 0, staleMaxDays: 0 }
-
-      for (const r of open) {
-        switch (r.status) {
-          case 'REQUESTED': queues.awaitingApproval++; break
-          case 'AUTHORIZED':
-          case 'IN_TRANSIT': queues.awaitingArrival++; break
-          case 'RECEIVED': queues.awaitingInspection++; break
-          case 'INSPECTING': queues.inspecting++; break
-        }
-        if (r.refundStatus === 'CHANNEL_FAILED') queues.refundFailed++
-        if ((r.refundCents ?? 0) >= HIGH_VALUE_CENTS) queues.highValue++
-
-        const age = ageDays(r.updatedAt)
-        if (age < 2) aging.fresh++
-        else if (age < 5) aging.day2++
-        else if (age < 10) aging.day5++
-        else { aging.stale++; if (age > aging.staleMaxDays) aging.staleMaxDays = age }
-      }
-
-      const { summarizeRefundDeadlines } = await import(
-        '../services/return-policies/deadline-tracker.service.js'
-      )
-      const { getRefundChannelAdapterStatus } = await import(
-        '../services/refunds/refund-publisher.service.js'
-      )
-      const deadlineSummary = await summarizeRefundDeadlines()
-      const channelStatus = getRefundChannelAdapterStatus()
-
-      return reply.send({
-        queues: {
-          ...queues,
-          refundApproaching: deadlineSummary.approaching,
-          refundOverdue: deadlineSummary.overdue,
-        },
-        aging,
-        deadlineSummary,
-        channelStatus,
-        highValueThresholdCents: HIGH_VALUE_CENTS,
-        generatedAt: new Date().toISOString(),
-      })
+      return reply.send(await returnsCommandCenter(request.query as ReturnsQuery))
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -587,27 +301,18 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   /**
-   * H.14 — refund publish.
-   *
-   * Was: flip Return.refundStatus to REFUNDED locally only — operator
-   * had to re-issue the refund manually in the channel back office.
-   *
-   * Now: post the refund to the originating channel (eBay real,
-   * Amazon manual-confirm, Shopify/Woo stubbed). On success, persist
-   * channelRefundId + channelRefundedAt and mark local REFUNDED. On
-   * channel failure, mark refundStatus=CHANNEL_FAILED with the error
-   * message but DO NOT mark the row REFUNDED — the operator must
-   * resolve before re-trying.
+   * H.14 — refund publish: the refund goes to the return's channel. The answer says what became of the money:
+   *   channelOutcome OK                                   paid; the return is REFUNDED
+   *   channelOutcome OK_MANUAL_REQUIRED, NOT_IMPLEMENTED  nothing paid: `money` is to_be_paid, `moneyPage` says where
+   *   channelOutcome UNKNOWN (502)                        no clear answer: `money` is unknown, never sent again unseen
+   *   channelOutcome FAILED (502)                         a clear no; nothing moved
+   * `beforeGoods` is true when the goods were not here yet. A rejected return is refused.
    *
    * Body:
-   *   refundCents      — number, the amount in cents to refund. Used
-   *                      to set Return.refundCents before publish.
-   *   skipChannelPush  — boolean, when true marks local REFUNDED
-   *                      without calling the channel. Use when the
-   *                      refund was already issued in Seller Central
-   *                      and we just need Nexus to reflect that.
-   *   reason           — optional override for the channel reason
-   *                      enum (passed through to publisher).
+   *   refundCents      — number, the amount in cents to refund.
+   *   skipChannelPush  — true records a refund that was made at the channel already ("Mark only"); on a refund that
+   *                      waits to be paid it means "I have paid it".
+   *   reason           — optional text the channel shows the buyer.
    */
   // R5.1 — refund engine cutover.
   //
@@ -631,8 +336,24 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   //                     `comment` field, etc.).
   fastify.post('/fulfillment/returns/:id/refund', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const actor = (request.headers['x-user-id'] as string | undefined) ?? null
-    const answer = await issueRefund(id, (request.body ?? {}) as RefundBody, actor, auditCtx(request), request.log)
+    const who = auditCtx(request)
+    const answer = await issueRefund(id, (request.body ?? {}) as RefundBody, who.userId, who, request.log)
+    return reply.code(answer.status).send(answer.body)
+  })
+
+  // "I have paid it": closes a refund that waits to be paid on the channel's own page, or one without a clear answer.
+  // Body: { paidAt?, amountCents?, reference? }.
+  fastify.post('/fulfillment/returns/:id/refund/confirm-paid', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const answer = await confirmRefundPaid(id, (request.body ?? {}) as ConfirmPaidBody, auditCtx(request), request.log)
+    return reply.code(answer.status).send(answer.body)
+  })
+
+  // A look at the channel for a refund without a clear answer. Never sends anything.
+  fastify.post('/fulfillment/returns/:id/refund/check', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const { checkRefund } = await import('../services/refunds/retry.service.js')
+    const answer = await checkRefund(id, auditCtx(request), request.log)
     return reply.code(answer.status).send(answer.body)
   })
 
@@ -672,6 +393,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
           returnLabelCarrier: body.carrier?.trim() ?? null,
           returnTrackingNumber: body.trackingNumber?.trim() ?? null,
           returnLabelGeneratedAt: new Date(),
+          returnLabelIsTest: false,
         },
       })
       void auditLogService.write({
@@ -701,6 +423,9 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       try {
         const { id } = request.params
+        const now = await prisma.return.findUnique({ where: { id }, select: { returnLabelUrl: true, returnLabelIsTest: true, returnTrackingNumber: true } })
+        if (now && !now.returnLabelUrl) return reply.code(409).send({ error: 'This return has no label.', code: 'NO_LABEL' })
+        if (now && labelIsTest(now)) return reply.code(409).send({ error: 'This is a test label: no carrier takes it. Do not send it to a buyer.', code: 'TEST_LABEL' })
         const updated = await prisma.return.update({
           where: { id },
           data: { returnLabelEmailedAt: new Date() },
@@ -736,6 +461,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
             returnTrackingNumber: null,
             returnLabelGeneratedAt: null,
             returnLabelEmailedAt: null,
+            returnLabelIsTest: false,
             sendcloudParcelId: null,
           },
         })
@@ -772,7 +498,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/returns/:id/generate-label', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const answer = await generateReturnLabel(id, fastify.log)
+      const answer = await generateReturnLabel(id, fastify.log, auditCtx(request))
       return reply.code(answer.status).send(answer.body)
     } catch (err: any) {
       fastify.log.error({ err }, '[returns/:id/generate-label] failed')
@@ -812,10 +538,9 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   //      enforce withdrawal rights independently.
   //
   //   2. POST /returns/:id/send-email
-  //      Body: { kind: 'received' | 'refunded' | 'rejected', locale?: 'it' | 'en', reason? }
-  //      Sends a transactional email to the buyer. dryRun by
-  //      default (logs to console) until NEXUS_ENABLE_OUTBOUND_-
-  //      EMAILS=true + RESEND_API_KEY are set in production.
+  //      Body: { kind, locale?: 'it' | 'en', reason? } → services/return-comms/send-return-mail.service.ts.
+  //      `sent` says whether the mail went out. dryRun (not sent) until NEXUS_ENABLE_OUTBOUND_EMAILS=true +
+  //      RESEND_API_KEY are set in production.
 
   fastify.get('/fulfillment/returns/:id/modulo-recesso.pdf', async (request, reply) => {
     try {
@@ -869,65 +594,8 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post('/fulfillment/returns/:id/send-email', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const body = (request.body ?? {}) as {
-        kind?: 'received' | 'refunded' | 'rejected' | 'authorized' | 'label_ready'
-        locale?: 'it' | 'en'
-        reason?: string
-        toOverride?: string
-      }
-      if (!body.kind || !['received', 'refunded', 'rejected', 'authorized', 'label_ready'].includes(body.kind)) {
-        return reply.code(400).send({ error: 'kind must be received | refunded | rejected | authorized | label_ready' })
-      }
-      const ret = await prisma.return.findUnique({
-        where: { id },
-        include: {
-          order: { select: { channelOrderId: true, customerName: true, customerEmail: true } },
-        },
-      })
-      if (!ret) return reply.code(404).send({ error: 'Return not found' })
-
-      const to = body.toOverride?.trim() || ret.order?.customerEmail
-      if (!to) return reply.code(400).send({ error: 'Customer email unknown — pass toOverride' })
-
-      // Resolve refund deadline for the receipt-stage copy.
-      const { resolveReturnPolicy } = await import(
-        '../services/return-policies/resolver.service.js'
-      )
-      const policy = await resolveReturnPolicy({
-        channel: ret.channel,
-        marketplace: ret.marketplace,
-      })
-
-      const { sendReturnEmail } = await import(
-        '../services/return-comms/return-emails.service.js'
-      )
-      const result = await sendReturnEmail(body.kind, {
-        to,
-        customerName: ret.order?.customerName ?? null,
-        rmaNumber: ret.rmaNumber,
-        channelOrderId: ret.order?.channelOrderId ?? null,
-        channel: ret.channel,
-        refundCents: ret.refundCents,
-        currencyCode: ret.currencyCode,
-        reason: body.reason ?? ret.reason ?? null,
-        refundDeadlineDays: policy.refundDeadlineDays,
-        locale: body.locale ?? 'it',
-      })
-
-      void auditLogService.write({
-        ...auditCtx(request),
-        entityType: 'Return',
-        entityId: id,
-        action: `email-${body.kind}`,
-        after: {
-          to,
-          locale: body.locale ?? 'it',
-          provider: result.provider,
-          dryRun: result.dryRun,
-          ok: result.ok,
-        },
-      })
-      return reply.send(result)
+      const answer = await sendReturnMail(id, (request.body ?? {}) as ReturnMailBody, auditCtx(request))
+      return reply.code(answer.status).send(answer.body)
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -969,27 +637,18 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // R5.3 — manual retry for a failed refund. Bypasses the cron's
-  // backoff window when force=true (default) so the operator can
-  // try again immediately. Returns the same outcome shape the cron
-  // sweep produces; the drawer surfaces channelMessage / error.
+  // R5.3 — a person's next try of a refund. `force` (default) skips only the waiting time between tries: a refund
+  // without a clear answer is looked up at the channel first, and the cap and the locks are those of a first try.
+  // FAILED and UNKNOWN answer 502, REFUSED (nothing was sent, `code` says why) 409, the rest 200.
   fastify.post('/fulfillment/returns/:id/refund/retry', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
       const body = (request.body ?? {}) as { force?: boolean }
       const { retryRefund } = await import('../services/refunds/retry.service.js')
-      const result = await retryRefund(id, {
-        force: body.force !== false, // default true for manual button
-        actor: (request.headers['x-user-id'] as string | undefined) ?? null,
-      })
-      // SKIPPED outcomes are 200 with the reason — operator UI
-      // shows "still in backoff (next at HH:MM)". FAILED returns
-      // 502 so the drawer can show a toast. OK and friends are
-      // 200.
-      if (result.outcome === 'FAILED') {
-        return reply.code(502).send(result)
-      }
-      return reply.send(result)
+      const who = auditCtx(request)
+      const result = await retryRefund(id, { force: body.force !== false, actor: who.userId, who, log: request.log })
+      if (result.outcome === 'FAILED' || result.outcome === 'UNKNOWN') return reply.code(502).send(result)
+      return reply.code(result.outcome === 'REFUSED' ? 409 : 200).send(result)
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -1194,33 +853,12 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
-  // Per-return policy view: drawer shows the matched policy +
-  // refund-deadline countdown for the loaded Return.
+  // Per-return policy view: the matched policy, whether the return was asked for in time, and what is due.
   fastify.get('/fulfillment/returns/:id/policy', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const ret = await prisma.return.findUnique({
-        where: { id },
-        include: {
-          order: { select: { deliveredAt: true, purchaseDate: true } },
-        },
-      })
-      if (!ret) return reply.code(404).send({ error: 'Return not found' })
-
-      const { checkReturnWindow, checkRefundDeadline } = await import(
-        '../services/return-policies/resolver.service.js'
-      )
-      const window = await checkReturnWindow({
-        channel: ret.channel,
-        marketplace: ret.marketplace,
-        deliveredAt: ret.order?.deliveredAt ?? ret.order?.purchaseDate ?? null,
-      })
-      const deadline = await checkRefundDeadline({
-        channel: ret.channel,
-        marketplace: ret.marketplace,
-        receivedAt: ret.receivedAt,
-      })
-      return reply.send({ window, deadline })
+      const view = await readReturnPolicy(id)
+      return view ? reply.send({ window: view.window, deadline: view.deadline }) : reply.code(404).send({ error: 'Return not found' })
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -1230,16 +868,7 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get('/fulfillment/returns/:id/audit-log', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const rows = await prisma.auditLog.findMany({
-        where: { entityType: 'Return', entityId: id },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-        select: {
-          id: true, userId: true, action: true,
-          before: true, after: true, metadata: true, createdAt: true,
-        },
-      })
-      return { items: rows }
+      return { items: await returnActivity(id) }
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -1286,9 +915,14 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const { id, itemId } = request.params
       const body = request.body ?? {}
-      const item = await prisma.returnItem.findUnique({ where: { id: itemId }, select: { returnId: true } })
+      const item = await prisma.returnItem.findUnique({ where: { id: itemId }, select: { returnId: true, return: { select: { status: true, restockedAt: true, scrappedAt: true } } } })
       if (!item) return reply.code(404).send({ error: 'Item not found' })
       if (item.returnId !== id) return reply.code(400).send({ error: 'Item does not belong to this return' })
+      if (body.conditionGrade && !(CONDITION_GRADES as readonly string[]).includes(body.conditionGrade)) return reply.code(400).send({ error: `${body.conditionGrade} is not a grade`, code: 'BAD_GRADE' })
+      if (body.disposition && !(DISPOSITIONS as readonly string[]).includes(body.disposition)) return reply.code(400).send({ error: `${body.disposition} is not a place`, code: 'BAD_PLACE' })
+      // Grade and place decided what went into stock: they do not change after that.
+      const closed = 'conditionGrade' in body || 'disposition' in body ? gradingClosed(item.return) : null
+      if (closed) return reply.code(409).send(closed)
       const data: Record<string, unknown> = {}
       for (const k of ['notes', 'conditionGrade', 'inspectionChecklist', 'disposition', 'scrapReason', 'lotId'] as const) {
         if (k in body) data[k] = body[k]
@@ -1447,104 +1081,23 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   fastify.post<{ Body: BulkBody }>('/fulfillment/returns/automation/apply', async (request) =>
-    bulkApply(request, request.body, async (id) => {
-      const r = await prisma.return.updateMany({
-        where: { id, status: 'REQUESTED' },
-        data: { status: 'AUTHORIZED', version: { increment: 1 } },
-      })
-      return r.count > 0 ? { ok: true } : { ok: false, error: 'Not in REQUESTED state' }
-    }, 'auto-approve'),
+    bulkApply(request, request.body, authorizeRequestedReturn, 'auto-approve'),
   )
 
+  // The rows of the list, with the list's own filters (also the queue).
   fastify.get('/fulfillment/returns/export.csv', async (request, reply) => {
-    const q = request.query as any
-    const where: any = {}
-    if (q.status && q.status !== 'ALL') where.status = q.status
-    if (q.channel) where.channel = q.channel
-    if (q.fbaOnly === 'true') where.isFbaReturn = true
-    if (q.fbaOnly === 'false') where.isFbaReturn = false
-    if (q.refundStatus) where.refundStatus = q.refundStatus
-    const search = typeof q.q === 'string' ? q.q.trim() : ''
-    if (search) {
-      where.OR = [
-        { rmaNumber: { contains: search, mode: 'insensitive' } },
-        { reason: { contains: search, mode: 'insensitive' } },
-        { notes: { contains: search, mode: 'insensitive' } },
-        { returnTrackingNumber: { contains: search, mode: 'insensitive' } },
-        { channelReturnId: { contains: search, mode: 'insensitive' } },
-        { order: { channelOrderId: { contains: search, mode: 'insensitive' } } },
-        { order: { customerName: { contains: search, mode: 'insensitive' } } },
-      ]
-    }
-    const rows = await prisma.return.findMany({
-      where,
-      include: {
-        items: true,
-        order: { select: { channelOrderId: true, customerName: true, customerEmail: true } },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 10_000,
-    })
-    const esc = (v: unknown): string => {
-      const s = v == null ? '' : String(v)
-      if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
-        return `"${s.replace(/"/g, '""')}"`
-      }
-      return s
-    }
-    const header = [
-      'RMA', 'Order ID', 'Channel Order ID', 'Channel', 'Marketplace',
-      'Status', 'Refund Status', 'Refund EUR', 'Currency', 'FBA',
-      'Customer Name', 'Customer Email',
-      'Reason', 'Items SKUs', 'Item Count',
-      'Tracking Number', 'Carrier',
-      'Created At', 'Received At', 'Inspected At', 'Refunded At', 'Restocked At',
-      'Notes',
-    ]
-    const lines = [header.join(',')]
-    for (const r of rows) {
-      const skus = r.items.map((i) => `${i.sku}×${i.quantity}`).join(' | ')
-      lines.push([
-        esc(r.rmaNumber), esc(r.orderId), esc(r.order?.channelOrderId),
-        esc(r.channel), esc(r.marketplace),
-        esc(r.status), esc(r.refundStatus),
-        esc(r.refundCents != null ? (r.refundCents / 100).toFixed(2) : ''),
-        esc(r.currencyCode),
-        esc(r.isFbaReturn ? 'true' : 'false'),
-        esc(r.order?.customerName), esc(r.order?.customerEmail),
-        esc(r.reason), esc(skus),
-        esc(r.items.reduce((n, i) => n + i.quantity, 0)),
-        esc(r.returnTrackingNumber), esc(r.returnLabelCarrier),
-        esc(r.createdAt?.toISOString() ?? ''),
-        esc(r.receivedAt?.toISOString() ?? ''),
-        esc(r.inspectedAt?.toISOString() ?? ''),
-        esc(r.refundedAt?.toISOString() ?? ''),
-        esc(r.restockedAt?.toISOString() ?? ''),
-        esc(r.notes),
-      ].join(','))
-    }
-    const filename = `returns-export-${new Date().toISOString().slice(0, 10)}.csv`
+    const csv = await exportReturnsCsv(request.query as ReturnsQuery)
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
-      .header('Content-Disposition', `attachment; filename="${filename}"`)
-      .send(lines.join('\n') + '\n')
+      .header('Content-Disposition', `attachment; filename="returns-export-${new Date().toISOString().slice(0, 10)}.csv"`)
+      .send(csv)
   })
 
   // ─── R5.1 — Refund history (read-only list of Refund rows) ──────
   fastify.get('/fulfillment/returns/:id/refunds', async (request, reply) => {
     try {
       const { id } = request.params as { id: string }
-      const refunds = await prisma.refund.findMany({
-        where: { returnId: id },
-        include: {
-          attempts: { orderBy: { attemptedAt: 'desc' } },
-          // F1.4 — surface nota di credito so the UI doesn't have to
-          // make N extra round-trips per refund row.
-          creditNote: true,
-        },
-        orderBy: { createdAt: 'desc' },
-      })
-      return { items: refunds }
+      return { items: await returnRefunds(id) }
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })
     }
@@ -1570,13 +1123,9 @@ const returnsRoutes: FastifyPluginAsync = async (fastify) => {
     }
     try {
       const body = (request.body ?? {}) as { members?: unknown[] }
-      const members = Array.isArray(body.members) ? body.members : []
-      const fakeFetch: typeof fetch = async () =>
-        new Response(JSON.stringify({ members }), {
-          status: 200, headers: { 'Content-Type': 'application/json' },
-        })
+      const members = (Array.isArray(body.members) ? body.members : []) as Array<{ returnId?: string }>
       const { pollEbayReturns } = await import('../services/ebay-returns/ingest.service.js')
-      const result = await pollEbayReturns({ fetchImpl: fakeFetch })
+      const result = await pollEbayReturns({ read: { search: async () => ({ members, total: members.length }), get: async () => null } })
       return reply.send({ success: true, ...result })
     } catch (error: any) {
       return reply.code(500).send({ error: error?.message ?? String(error) })

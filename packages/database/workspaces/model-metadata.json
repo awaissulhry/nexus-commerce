@@ -1386,6 +1386,34 @@
       ]
     },
     {
+      "name": "MediaZipPhoto",
+      "fields": []
+    },
+    {
+      "name": "MediaUpload",
+      "fields": []
+    },
+    {
+      "name": "MediaPublishRun",
+      "fields": []
+    },
+    {
+      "name": "MediaPublishLine",
+      "fields": []
+    },
+    {
+      "name": "MediaLiveRead",
+      "fields": []
+    },
+    {
+      "name": "MediaPlanMove",
+      "fields": []
+    },
+    {
+      "name": "MediaPhotoRemoval",
+      "fields": []
+    },
+    {
       "name": "TerminologyPreference",
       "fields": []
     },

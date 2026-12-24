@@ -21,6 +21,9 @@
  */
 
 import prisma from '../../db.js'
+import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
+import { returnClocks, type ReturnDue } from '../returns/return-clock.js'
+import { goodsOf, moneyOf, type GoodsRow, type MoneyRow } from '../returns/return-facts.js'
 
 export interface ResolvedPolicy {
   id: string | null
@@ -49,34 +52,44 @@ const EU_BASELINE: Omit<ResolvedPolicy, 'channel' | 'marketplace' | 'productType
   notes: 'EU Consumer Rights Directive baseline (no policy row matched)',
 }
 
-export async function resolveReturnPolicy(input: {
+const POLICY_SELECT = {
+  id: true,
+  channel: true,
+  marketplace: true,
+  productType: true,
+  windowDays: true,
+  refundDeadlineDays: true,
+  buyerPaysReturn: true,
+  restockingFeePct: true,
+  autoApprove: true,
+  highValueThresholdCents: true,
+  notes: true,
+} as const
+type PolicyRow = Awaited<ReturnType<typeof policyRows>>[number]
+const policyRows = (channel?: string) => prisma.returnPolicy.findMany({ where: { ...(channel ? { channel } : {}), isActive: true }, select: POLICY_SELECT })
+
+interface PolicyInput {
   channel: string
   marketplace?: string | null
   productType?: string | null
-}): Promise<ResolvedPolicy> {
-  const channel = input.channel.toUpperCase()
-  const marketplace = input.marketplace ?? null
-  const productType = input.productType ?? null
+}
 
-  // Pull all active policies for the channel in one query, then
-  // pick the best match in JS. Active-channel scope means the
-  // candidate set is small (single-digit rows per channel).
-  const rows = await prisma.returnPolicy.findMany({
-    where: { channel, isActive: true },
-    select: {
-      id: true,
-      channel: true,
-      marketplace: true,
-      productType: true,
-      windowDays: true,
-      refundDeadlineDays: true,
-      buyerPaysReturn: true,
-      restockingFeePct: true,
-      autoApprove: true,
-      highValueThresholdCents: true,
-      notes: true,
-    },
-  })
+export async function resolveReturnPolicy(input: PolicyInput): Promise<ResolvedPolicy> {
+  return pickPolicy(await policyRows(input.channel.toUpperCase()), input)
+}
+
+/** All policies read once, for a list of returns (one read, not one per return). */
+export async function returnPolicyReader(): Promise<(input: PolicyInput) => ResolvedPolicy> {
+  const rows = await policyRows()
+  return (input) => pickPolicy(rows.filter((row) => row.channel === input.channel.toUpperCase()), input)
+}
+
+/** The most specific of the channel's active policies. */
+function pickPolicy(rows: PolicyRow[], input: PolicyInput): ResolvedPolicy {
+  const channel = input.channel.toUpperCase()
+  // Amazon returns read before 24 December 2026 hold Amazon's long market id; a policy names "IT".
+  const marketplace = input.marketplace ? normalizeMarketplaceCode(input.marketplace, input.marketplace) : null
+  const productType = input.productType ?? null
 
   type Score = { score: number; src: ResolvedPolicy['source']; row: typeof rows[number] }
   const scored: Score[] = []
@@ -174,43 +187,49 @@ export async function checkReturnWindow(input: {
   }
 }
 
-/**
- * Refund-deadline-eligibility check. Used by the deadline-tracker
- * in R6.2 to flag refunds approaching the 14-day post-receipt
- * legal limit.
- */
-export interface DeadlineCheck {
-  daysUntilDeadline: number | null
-  refundDeadlineDays: number
-  policy: ResolvedPolicy
-  status: 'no_receive_date' | 'safe' | 'approaching' | 'overdue'
+/** What the clocks need of a return (Return.id is not read). */
+export interface DeadlineRow extends GoodsRow, MoneyRow {
+  channel: string
+  marketplace: string | null
+  createdAt: Date
+  requestedAt: Date | null
+  channelRespondBy: Date | null
 }
 
-export async function checkRefundDeadline(input: {
-  channel: string
-  marketplace?: string | null
-  productType?: string | null
-  receivedAt: Date | null
-}): Promise<DeadlineCheck> {
-  const policy = await resolveReturnPolicy(input)
-  if (!input.receivedAt) {
-    return {
-      daysUntilDeadline: null,
-      refundDeadlineDays: policy.refundDeadlineDays,
-      policy,
-      status: 'no_receive_date',
-    }
-  }
-  const ms = Date.now() - input.receivedAt.getTime()
-  const daysSinceReceived = Math.floor(ms / 86_400_000)
-  const daysUntilDeadline = policy.refundDeadlineDays - daysSinceReceived
-  let status: DeadlineCheck['status'] = 'safe'
-  if (daysUntilDeadline < 0) status = 'overdue'
-  else if (daysUntilDeadline <= 3) status = 'approaching'
+/**
+ * The deadline of one return: the clock that ends first (services/returns/return-clock.ts). It starts on the day the
+ * buyer told us; when the goods arrived is said apart. `status` and `daysUntilDeadline` are the older names of the same
+ * answer.
+ */
+export interface DeadlineCheck {
+  due: ReturnDue | null
+  clocks: ReturnDue[]
+  toldAt: string
+  goodsSentAt: string | null
+  goodsArrivedAt: string | null
+  daysUntilDeadline: number | null
+  refundDeadlineDays: number
+  status: 'safe' | 'approaching' | 'overdue'
+  policy: ResolvedPolicy
+}
+
+export function refundDeadlineOf(row: DeadlineRow, policy: ResolvedPolicy, now: Date = new Date()): DeadlineCheck {
+  const toldAt = row.requestedAt ?? row.createdAt
+  const receivedAt = row.receivedAt ?? null
+  const clocks = returnClocks({
+    channel: row.channel, isFbaReturn: row.isFbaReturn, goods: goodsOf(row), money: moneyOf(row),
+    toldAt, receivedAt, channelRespondBy: row.channelRespondBy, refundDays: policy.refundDeadlineDays,
+  }, now)
+  const due = clocks[0] ?? null
   return {
-    daysUntilDeadline,
+    due,
+    clocks,
+    toldAt: toldAt.toISOString(),
+    goodsSentAt: row.inTransitAt?.toISOString() ?? null,
+    goodsArrivedAt: receivedAt?.toISOString() ?? null,
+    daysUntilDeadline: due?.daysLeft ?? null,
     refundDeadlineDays: policy.refundDeadlineDays,
+    status: due?.state === 'late' ? 'overdue' : due?.state === 'soon' ? 'approaching' : 'safe',
     policy,
-    status,
   }
 }

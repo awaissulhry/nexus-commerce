@@ -715,7 +715,7 @@ const buyShippingLabel: AgentTool = {
     const before: Array<{ shipmentId: string; status: string }> = []
     const failed: Array<{ id: string; error: string }> = []
     const unrecorded: PaidNotRecorded[] = []
-    const returns: Array<{ returnId: string; trackingNumber: string | null }> = []
+    const returns: Array<{ returnId: string; trackingNumber: string | null; testLabel?: true }> = []
     const unclear: Unclear[] = []
     // A throw can come after the carrier was asked: then nobody knows, and the labels bought before it must still be told.
     const asked = async (work: Promise<RouteAnswer>) => work.catch((error: unknown) => new RouteAnswer(500, { error: error instanceof Error ? error.message : String(error) }))
@@ -739,7 +739,7 @@ const buyShippingLabel: AgentTool = {
       // No answer, or a 5xx of Sendcloud: the return parcel may be made. Only its 4xx is a clear no.
       if (!answer.ok && !(answer.status >= 400 && answer.status < 500)) { unclear.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
       if (!answer.ok) { failed.push({ id, error: answer.body?.error ?? String(answer.status) }); continue }
-      returns.push({ returnId: id, trackingNumber: answer.body?.return?.returnTrackingNumber ?? null })
+      returns.push({ returnId: id, trackingNumber: answer.body?.return?.returnTrackingNumber ?? null, ...(answer.body?.dryRun ? { testLabel: true } : {}) })
     }
     // What was bought is recorded (money left; it can be voided where the carrier allows); what failed is said.
     // A label paid but not recorded is money that left: never "No label bought", never under `failed`.

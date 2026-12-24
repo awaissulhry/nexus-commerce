@@ -116,6 +116,11 @@ export default function InspectClient({ returnId }: { returnId: string }) {
   // sees their scan landed on the right row.
   const [focusedItemId, setFocusedItemId] = useState<string | null>(null)
   const itemRefs = useRef<Record<string, HTMLDivElement | null>>({})
+  // Items a person changed here and did not save yet: a tick, a note or a photo reads the return again, and must not
+  // put the saved grade back over their choice.
+  const touched = useRef(new Set<string>())
+  const keepMine = <T,>(saved: Record<string, T>) => (mine: Record<string, T>): Record<string, T> =>
+    ({ ...saved, ...Object.fromEntries(Object.entries(mine).filter(([itemId]) => touched.current.has(itemId))) })
 
   const fetchOne = useCallback(async () => {
     setLoading(true)
@@ -136,9 +141,9 @@ export default function InspectClient({ returnId }: { returnId: string }) {
           if (it.disposition) seedDisp[it.id] = it.disposition
           if (it.scrapReason) seedReason[it.id] = it.scrapReason
         }
-        setGrades(seed)
-        setDispositions(seedDisp)
-        setScrapReasons(seedReason)
+        setGrades(keepMine(seed))
+        setDispositions(keepMine(seedDisp))
+        setScrapReasons(keepMine(seedReason))
       } else if (res.status === 404) {
         toast.error('Return not found')
       }
@@ -222,6 +227,7 @@ export default function InspectClient({ returnId }: { returnId: string }) {
         const err = await res.json().catch(() => ({}))
         throw new Error(err.error ?? `HTTP ${res.status}`)
       }
+      touched.current.clear()
       toast.success('Inspection saved')
       // Land back on the desktop drawer so the operator can pick the
       // restock vs scrap action with the larger context.
@@ -241,6 +247,7 @@ export default function InspectClient({ returnId }: { returnId: string }) {
     return 'SCRAP'
   }, [])
   const onGradeChange = useCallback((itemId: string, grade: Grade) => {
+    touched.current.add(itemId)
     setGrades((prev) => ({ ...prev, [itemId]: grade }))
     setDispositions((prev) => prev[itemId] ? prev : { ...prev, [itemId]: deriveDisposition(grade) })
   }, [deriveDisposition])
@@ -353,8 +360,8 @@ export default function InspectClient({ returnId }: { returnId: string }) {
             <DispositionPicker
               value={dispositions[it.id]}
               scrapReason={scrapReasons[it.id] ?? ''}
-              onChange={(d) => setDispositions((p) => ({ ...p, [it.id]: d }))}
-              onScrapReasonChange={(r) => setScrapReasons((p) => ({ ...p, [it.id]: r }))}
+              onChange={(d) => { touched.current.add(it.id); setDispositions((p) => ({ ...p, [it.id]: d })) }}
+              onScrapReasonChange={(r) => { touched.current.add(it.id); setScrapReasons((p) => ({ ...p, [it.id]: r })) }}
             />
             <ItemChecklistEditor
               returnId={returnId}

@@ -40,6 +40,8 @@ export interface ReturnEmailContext {
   currencyCode: string
   /** Operator-supplied reason — required for 'rejected', optional otherwise. */
   reason?: string | null
+  /** The label's address, for 'label_ready'. */
+  labelUrl?: string | null
   /** Refund deadline in days from receipt (renders "you'll see it
    *  within 14 days of receipt" copy). */
   refundDeadlineDays: number
@@ -56,6 +58,12 @@ export interface ReturnEmailRendered {
 const escapeHtml = (value: string) =>
   value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
+/** The refund in the order's own currency. */
+function amountText(cents: number, currencyCode: string, it: boolean): string {
+  if (currencyCode === 'EUR') return `€${(cents / 100).toFixed(2)}`
+  return new Intl.NumberFormat(it ? 'it-IT' : 'en-GB', { style: 'currency', currency: currencyCode }).format(cents / 100)
+}
+
 /** O3 — rendered as `identity`, the business the return belongs to (Xavia's copy is unchanged). */
 export function renderReturnEmail(
   kind: ReturnEmailKind,
@@ -71,10 +79,7 @@ export function renderReturnEmail(
     : `Hi ${ctx.customerName?.trim() || 'there'},`
 
   const rmaSuffix = ctx.rmaNumber ? ` · ${ctx.rmaNumber}` : ''
-  const refundEur =
-    ctx.refundCents != null
-      ? `€${(ctx.refundCents / 100).toFixed(2)}`
-      : null
+  const refundAmount = ctx.refundCents != null ? amountText(ctx.refundCents, ctx.currencyCode, it) : null
 
   let subject = ''
   let body = ''
@@ -115,10 +120,10 @@ export function renderReturnEmail(
         : ctx.channel === 'EBAY'
           ? 'The refund will appear on your eBay/PayPal payment method within 3 business days.'
           : 'The refund will appear on your original payment method within 5 business days.'
-    const amount = refundEur
+    const amount = refundAmount
       ? it
-        ? ` di ${refundEur}`
-        : ` of ${refundEur}`
+        ? ` di ${refundAmount}`
+        : ` of ${refundAmount}`
       : ''
     body = it
       ? `Abbiamo emesso il tuo rimborso${amount}. ${channelNote}`
@@ -138,6 +143,12 @@ export function renderReturnEmail(
       : `After reviewing your return, we're unable to accept it.${reasonLine} We'll be in touch within 24 hours to explain next steps and arrange the return of your item.`
   }
 
+  const labelUrl = kind === 'label_ready' ? ctx.labelUrl : null
+  const labelWords = it ? 'Apri la tua etichetta' : 'Open your label'
+  const labelLine = labelUrl
+    ? `<p style="font-size:16px;margin:0 0 20px 0;"><a href="${escapeHtml(labelUrl)}" style="color:#2563eb;">${labelWords}</a></p>`
+    : ''
+
   const orderLine = ctx.channelOrderId
     ? it
       ? `<p style="font-size:13px;color:#64748b;font-family:monospace;">Ordine ${ctx.channel} · ${ctx.channelOrderId}</p>`
@@ -148,6 +159,8 @@ export function renderReturnEmail(
     ? `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email inviata per il tuo reso${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Per dubbi: <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
     : `<p style="font-size:11px;color:#94a3b8;margin-top:24px;">Email sent for your return${rmaSuffix ? ` ${ctx.rmaNumber}` : ''}. Questions? <a href="mailto:${support}" style="color:#2563eb;">${support}</a>.</p>`
 
+  // A name or a reason can hold < or &: text, never markup.
+  const escapedBody = escapeHtml(body)
   const html = `<!doctype html>
 <html><body style="margin:0;padding:0;background:#f8fafc;">
 <table cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f8fafc;padding:32px 16px;">
@@ -155,9 +168,9 @@ export function renderReturnEmail(
     <table cellpadding="0" cellspacing="0" border="0" width="560" style="max-width:560px;background:#fff;border-radius:8px;border:1px solid #e2e8f0;padding:32px;font-family:Inter,-apple-system,sans-serif;color:#0f172a;">
       <tr><td>
         <div style="font-size:22px;font-weight:700;color:#0f172a;margin-bottom:24px;">${brand}</div>
-        <p style="font-size:16px;margin:0 0 12px 0;">${greet}</p>
-        <p style="font-size:16px;margin:0 0 20px 0;">${body}</p>
-        ${orderLine}
+        <p style="font-size:16px;margin:0 0 12px 0;">${escapeHtml(greet)}</p>
+        <p style="font-size:16px;margin:0 0 20px 0;">${escapedBody}</p>
+        ${labelLine}${orderLine}
         ${footer}
       </td></tr>
     </table>
@@ -165,7 +178,7 @@ export function renderReturnEmail(
 </table>
 </body></html>`
 
-  const text = `${greet}\n\n${body}\n\n${ctx.channelOrderId ? `${ctx.channel} · ${ctx.channelOrderId}\n` : ''}${ctx.rmaNumber ? `RMA: ${ctx.rmaNumber}\n` : ''}— ${brandName}`
+  const text = `${greet}\n\n${body}\n\n${labelUrl ? `${labelWords}: ${labelUrl}\n\n` : ''}${ctx.channelOrderId ? `${ctx.channel} · ${ctx.channelOrderId}\n` : ''}${ctx.rmaNumber ? `RMA: ${ctx.rmaNumber}\n` : ''}— ${brandName}`
 
   return { subject, html, text }
 }

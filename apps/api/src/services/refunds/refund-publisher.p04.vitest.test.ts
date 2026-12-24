@@ -91,7 +91,7 @@ describe('P0.4 — eBay issue_refund is signed', () => {
     })
     expect(request.headers['Signature-Input']).toMatch(/^sig1=\("content-digest" "x-ebay-signature-key" "@method" "@path" "@authority"\);created=\d+$/)
     // 07 O12 — the amount Nexus records is the amount eBay is asked for (before: no amount was sent at all).
-    expect(JSON.parse(request.body)).toEqual({ reasonForRefund: 'ITEM_DAMAGED', comment: 'Refund issued via Nexus Commerce', orderLevelRefundAmount: { value: '49.90', currency: 'EUR' } })
+    expect(JSON.parse(request.body)).toEqual({ reasonForRefund: 'ITEM_NOT_AS_DESCRIBED', comment: 'Refund issued via Nexus Commerce', orderLevelRefundAmount: { value: '49.90', currency: 'EUR' } })
     // The call ledger row is unchanged.
     expect(h.recorded).toEqual([expect.objectContaining({ channel: 'EBAY', operation: 'issueRefund', connectionId: 'conn-ebay-it', marketplace: 'EBAY_IT' })])
   })

@@ -1,3 +1,4 @@
+import { scopePublicToken } from '../lib/workspace-public-links.js'
 import { workspaceKey } from '@nexus/database/workspace-context'
 /**
  * O.7 — Sendcloud webhook receiver.
@@ -179,6 +180,8 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
           status: true,
           rmaNumber: true,
           returnTrackingNumber: true,
+          inTransitAt: true,
+          receivedAt: true,
         },
       })
       if (ret) {
@@ -187,13 +190,15 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
         // auto-promote to RECEIVED — that requires physical-receipt
         // confirmation by the operator (we don't trust "delivered to
         // warehouse" scans to skip the inspection workflow).
-        const isFirstScan =
-          (mapped.trackingCode === 'PICKED_UP' || mapped.trackingCode === 'IN_TRANSIT') &&
-          ret.status === 'REQUESTED'
+        // An approved return moves too (it stayed AUTHORIZED for ever before 24 December 2026), and a refunded one gets
+        // the time of its first scan: its goods are still on the way.
+        const scanned = mapped.trackingCode === 'PICKED_UP' || mapped.trackingCode === 'IN_TRANSIT'
+        const isFirstScan = scanned && (ret.status === 'REQUESTED' || ret.status === 'AUTHORIZED')
         const updateData: any = {
           version: { increment: 1 },
         }
         if (isFirstScan) updateData.status = 'IN_TRANSIT'
+        if (scanned && !ret.inTransitAt && !ret.receivedAt) updateData.inTransitAt = new Date()
         if (parcel.tracking_number && !ret.returnTrackingNumber) {
           updateData.returnTrackingNumber = parcel.tracking_number
         }
@@ -415,7 +420,7 @@ export async function sendcloudWebhookRoutes(app: FastifyInstance) {
                   destinationCity: destCity,
                   brandedTrackingUrl:
                     baseUrl && shipment.trackingNumber
-                      ? `${baseUrl}/track/${encodeURIComponent(shipment.trackingNumber)}`
+                      ? `${baseUrl}/track/${encodeURIComponent(scopePublicToken(shipment.trackingNumber))}`
                       : null,
                   locale: 'it',
                 })
